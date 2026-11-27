@@ -10,6 +10,7 @@ use gpui::{
 };
 use std::path::PathBuf;
 
+#[derive(Debug, Clone)]
 pub(crate) struct AlbumCardData {
     pub key: String,
     pub lead_id: String,

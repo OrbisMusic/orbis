@@ -59,6 +59,10 @@ fn redirect_policy() -> Policy {
     })
 }
 
+fn ensure_tls_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 /// Returns a lazily initialized shared `reqwest::Client` reusing TLS roots and HTTP connection pools.
 /// Callers should apply per-request `.timeout(...)` on each request built from this client.
 ///
@@ -68,6 +72,7 @@ pub fn shared_client() -> Result<&'static Client> {
     static CLIENT: OnceLock<std::result::Result<Client, String>> = OnceLock::new();
     CLIENT
         .get_or_init(|| {
+            ensure_tls_provider();
             Client::builder()
                 .user_agent(USER_AGENT)
                 .redirect(redirect_policy())
@@ -83,6 +88,7 @@ pub fn shared_client() -> Result<&'static Client> {
 /// # Errors
 /// Returns an error if the underlying TLS/HTTP client fails to initialize.
 pub fn build_client(timeout: Duration) -> Result<Client> {
+    ensure_tls_provider();
     Client::builder()
         .timeout(timeout)
         .user_agent(USER_AGENT)

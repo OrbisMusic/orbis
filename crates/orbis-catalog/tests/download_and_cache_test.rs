@@ -99,6 +99,7 @@ async fn downloader_streams_tags_imports_and_cleans_cancelled_parts() {
     let _ = fs::remove_dir_all(&tmp);
     fs::create_dir_all(&tmp).unwrap();
 
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let downloader = CatalogDownloader::new(2);
     let raw_client = reqwest::Client::new();
 

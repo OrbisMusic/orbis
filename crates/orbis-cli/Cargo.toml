@@ -17,5 +17,6 @@ orbis-remote = { path = "../orbis-remote" }
 orbis-types = { path = "../orbis-types" }
 orbis-ui = { path = "../orbis-ui" }
 reqwest.workspace = true
+rustls.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

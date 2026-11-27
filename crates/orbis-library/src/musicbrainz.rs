@@ -13,6 +13,7 @@ pub async fn fetch_album_credits_mb(artist: &str, album: &str, track_ids: &[Stri
     if artist.is_empty() || album.is_empty() || track_ids.is_empty() {
         return Ok(Vec::new());
     }
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let client = reqwest::Client::builder()
         .user_agent(MB_USER_AGENT)
         .timeout(Duration::from_secs(10))

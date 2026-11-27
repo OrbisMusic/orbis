@@ -6,6 +6,7 @@ use std::time::Duration;
 const MAX_SEARCH_DURATION_DIFF_SEC: f64 = 15.0;
 
 static LRCLIB_CLIENT: LazyLock<Option<reqwest::Client>> = LazyLock::new(|| {
+    crate::ai_http::ensure_tls_provider();
     reqwest::Client::builder()
         .timeout(Duration::from_secs(3))
         .redirect(reqwest::redirect::Policy::none())

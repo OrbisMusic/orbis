@@ -113,6 +113,7 @@ fn mcp_exposes_8_tools_4_resources_3_prompts_and_pushes_live_subscriptions() {
         .expect("start http mcp");
         let url = format!("http://{bound}/mcp");
         let body = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
+        let _ = rustls::crypto::ring::default_provider().install_default();
         let client = reqwest::Client::new();
 
         let no_auth = client.post(&url).json(&body).send().await.unwrap();

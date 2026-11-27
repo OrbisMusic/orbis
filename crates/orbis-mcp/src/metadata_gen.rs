@@ -19,6 +19,7 @@ use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 static META_API_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
+    crate::ai_http::ensure_tls_provider();
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()

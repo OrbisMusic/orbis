@@ -35,7 +35,12 @@ pub fn validate_api_endpoint_for_provider(provider: AiApiProvider, endpoint: &st
     Ok(url)
 }
 
+pub(crate) fn ensure_tls_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 pub(crate) fn no_redirect_client(timeout: Duration) -> Result<reqwest::Client, String> {
+    ensure_tls_provider();
     reqwest::Client::builder()
         .timeout(timeout)
         .redirect(reqwest::redirect::Policy::none())
