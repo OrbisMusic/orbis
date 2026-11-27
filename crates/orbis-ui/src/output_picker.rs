@@ -85,26 +85,25 @@ fn device_meta(dev: &AudioTargetInfo) -> String {
     if dev.dop_capable { format!("{khz} · DoP") } else if dev.integer_mode { format!("{khz} · INT") } else { format!("{khz} · CoreAudio") }
 }
 
-fn other_output_devices<'a>(devices: &'a [AudioTargetInfo], active_name: &str) -> Vec<&'a AudioTargetInfo> {
-    devices.iter().filter(|d| !d.name.eq_ignore_ascii_case(active_name)).collect()
-}
-
-fn render_device_row(idx: usize, dev: &AudioTargetInfo, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_device_row(idx: usize, dev: &AudioTargetInfo, active: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let dev_name = dev.name.clone();
+    let active_border = Rgba { a: 0.42, ..p.accent };
+    let icon_bg = if active { Rgba { a: 0.24, ..p.accent } } else { p.card_glass };
     div()
         .id(SharedString::from(format!("out-dev-{idx}")))
         .h(px(ROW_H)).w_full().px(px(9.0)).rounded(px(9.0))
-        .bg(rgba(0x00000000))
-        .border_1().border_color(rgba(0x00000000))
+        .bg(if active { p.active_glass } else { rgba(0x00000000) })
+        .border_1().border_color(if active { active_border } else { rgba(0x00000000) })
         .flex().items_center().gap(px(9.0)).cursor_pointer()
         .hover(|s| s.bg(p.active_glass))
-        .child(div().size(px(28.0)).rounded(px(7.0)).flex_shrink_0().bg(p.card_glass).flex().items_center().justify_center().child(icon_svg(device_icon(&dev.name), 14.5, p.subtle)))
+        .child(div().size(px(28.0)).rounded(px(7.0)).flex_shrink_0().bg(icon_bg).flex().items_center().justify_center().child(icon_svg(device_icon(&dev.name), 14.5, if active { p.accent } else { p.subtle })))
         .child(
             div()
                 .flex_1().min_w(px(0.0)).flex().flex_col().gap(px(1.0))
-                .child(div().text_size(px(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.nav_ink).truncate().child(dev.name.clone()))
+                .child(div().text_size(px(12.4)).font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM }).text_color(if active { p.ink } else { p.nav_ink }).truncate().child(dev.name.clone()))
                 .child(div().text_size(px(10.3)).text_color(p.muted).truncate().child(device_meta(dev))),
         )
+        .when(active, |el| el.child(icon_svg("check", 14.0, p.accent)))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.select_output_device(&dev_name);
             cx.notify();
@@ -119,8 +118,8 @@ pub fn render_output_picker(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
     let expanded = t_anim > 0.002;
     let rest_bg = if app.session.slots.sidebar_blur { p.card_glass } else { p.card };
     let card_w = (app.layout.sidebar_w - 28.0).max(160.0);
-    let others = other_output_devices(&app.output_picker.devices, &app.audio.device_name);
-    let visible = others.len().clamp(1, MAX_VISIBLE_ROWS);
+    let devices = &app.output_picker.devices;
+    let visible = devices.len().clamp(1, MAX_VISIBLE_ROWS);
     let tray_h = HEADER_H + visible as f32 * ROW_H + visible.saturating_sub(1) as f32 * ROW_GAP + TRAY_PAD_Y + 1.0;
     let content_alpha = ((t_anim - 0.14) / 0.86).clamp(0.0, 1.0);
     let active_rate = format!("{:.1} kHz", f64::from(app.audio.device_rate) / 1000.0);
@@ -159,17 +158,11 @@ pub fn render_output_picker(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
 
     if expanded {
-        let rows: Vec<_> = if others.is_empty() {
-            vec![
-                div()
-                    .h(px(ROW_H)).w_full().px(px(10.0)).flex().items_center()
-                    .text_size(px(11.6)).text_color(p.muted)
-                    .child(t(loc, "output.no_other"))
-                    .into_any_element(),
-            ]
-        } else {
-            others.iter().enumerate().map(|(i, d)| render_device_row(i, d, p, cx)).collect()
-        };
+        let rows: Vec<_> = devices
+            .iter()
+            .enumerate()
+            .map(|(i, d)| render_device_row(i, d, d.name.eq_ignore_ascii_case(&app.audio.device_name), p, cx))
+            .collect();
         let tray = div()
             .w_full().h(px(tray_h * t_anim)).overflow_hidden()
             .flex().flex_col().justify_end()
@@ -182,9 +175,7 @@ pub fn render_output_picker(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
                             .h(px(HEADER_H)).px(px(12.0)).pt(px(4.0))
                             .flex().items_center().justify_between()
                             .child(div().text_size(px(10.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "nav.audio_output").to_uppercase()))
-                            .when(!others.is_empty(), |el| {
-                                el.child(div().px(px(5.5)).py(px(1.0)).rounded(px(999.0)).bg(p.badge_bg).text_size(px(9.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(others.len().to_string()))
-                            }),
+                            .child(div().px(px(5.5)).py(px(1.0)).rounded(px(999.0)).bg(p.badge_bg).text_size(px(9.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(devices.len().to_string())),
                     )
                     .child(div().id("output-device-list").flex_1().min_h(px(0.0)).overflow_y_scroll().px(px(7.0)).py(px(5.0)).flex().flex_col().gap(px(ROW_GAP)).children(rows))
                     .child(div().mx(px(11.0)).h(px(1.0)).bg(p.row_border)),
@@ -234,13 +225,5 @@ mod tests {
         assert_eq!(device_icon("AirPods Pro"), "headphones");
         assert_eq!(device_icon("Studio Display"), "monitor");
         assert_eq!(device_icon("MacBook Air Speakers"), "speaker");
-        let list = vec![
-            AudioTargetInfo { name: "MacBook Air Speakers".into(), ..Default::default() },
-            AudioTargetInfo { name: "Microsoft Teams Audio".into(), ..Default::default() },
-        ];
-        let others = other_output_devices(&list, "macbook air speakers");
-        assert_eq!(others.len(), 1);
-        assert_eq!(others[0].name, "Microsoft Teams Audio");
-        assert!(other_output_devices(&list[..1], "MacBook Air Speakers").is_empty());
     }
 }

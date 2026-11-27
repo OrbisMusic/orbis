@@ -632,7 +632,6 @@
   "mytags.toast_exists": "同じ名前のタグがすでに存在します",
   "mytags.toast_tagged": "タグ {name} に追加しました",
   "mytags.toast_untagged": "タグ {name} から削除しました",
-  "output.no_other": "他のオーディオ出力はありません",
   "signal.fix_clip_btn": "-3 dB ヘッドルーム",
   "signal.toast_clip_fixed": "クリップ防止のため -3 dB のヘッドルームを適用しました",
   "settings.upsample": "PCM アップサンプリング",

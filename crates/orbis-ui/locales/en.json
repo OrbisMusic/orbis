@@ -632,7 +632,6 @@
   "mytags.toast_exists": "A tag with that name already exists",
   "mytags.toast_tagged": "Added to tag {name}",
   "mytags.toast_untagged": "Removed from tag {name}",
-  "output.no_other": "No other audio outputs",
   "signal.fix_clip_btn": "-3 dB Headroom",
   "signal.toast_clip_fixed": "Applied -3 dB anti-clip headroom",
   "settings.upsample": "PCM Upsampling",

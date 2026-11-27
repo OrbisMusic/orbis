@@ -632,7 +632,6 @@
   "mytags.toast_exists": "Tên thẻ này đã tồn tại",
   "mytags.toast_tagged": "Đã gắn vào thẻ {name}",
   "mytags.toast_untagged": "Đã gỡ khỏi thẻ {name}",
-  "output.no_other": "Không có ngõ ra âm thanh khác",
   "signal.fix_clip_btn": "Giảm -3 dB Preamp",
   "signal.toast_clip_fixed": "Đã giảm -3 dB preamp để chống vỡ tiếng",
   "settings.upsample": "Nâng mẫu PCM (Upsampling)",
