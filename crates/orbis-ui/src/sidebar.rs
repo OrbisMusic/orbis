@@ -43,6 +43,10 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 this.nav = target_nav.clone();
                 this.modal = target_modal.clone();
                 this.album_filter_active = false;
+                this.favorites_view.filter_active = false;
+                this.history_view.close_menus();
+                this.history_view.filter_active = false;
+                this.compact_sidebar_open = false;
                 this.queue_ui.close_menus();
                 this.tracks_view.close_popovers();
                 this.tracks_view.active_search = None;
@@ -155,7 +159,8 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .child(section_label(t(loc, "nav.discover")))
                         .child(nav_btn("nav-home", "house", t(loc, "nav.home"), app.nav == ActiveNav::Home && app.modal.is_none(), ActiveNav::Home, None, cx))
                         .child(nav_btn("nav-genres", "tag", t(loc, "nav.genres"), app.nav == ActiveNav::Genres && app.modal.is_none(), ActiveNav::Genres, None, cx))
-                        .child(nav_btn("nav-queue", "list-music", t(loc, "nav.queue"), app.nav == ActiveNav::Queue && app.modal.is_none(), ActiveNav::Queue, None, cx)),
+                        .child(nav_btn("nav-queue", "list-music", t(loc, "nav.queue"), app.nav == ActiveNav::Queue && app.modal.is_none(), ActiveNav::Queue, None, cx))
+                        .child(nav_btn("nav-history", "history", t(loc, "nav.history"), app.nav == ActiveNav::History && app.modal.is_none(), ActiveNav::History, None, cx)),
                 )
                 .child(
                     div()
@@ -165,7 +170,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .child(section_label(t(loc, "nav.library")))
                         .child(nav_btn("nav-albums", "disc-3", t(loc, "nav.albums"), app.nav == ActiveNav::Albums && app.modal.is_none(), ActiveNav::Albums, None, cx))
                         .child(nav_btn("nav-tracks", "music-2", t(loc, "nav.tracks"), app.nav == ActiveNav::Tracks && app.modal.is_none(), ActiveNav::Tracks, None, cx))
-                        .child(nav_btn("nav-favs", "heart", t(loc, "nav.favorites"), app.nav == ActiveNav::Favorites, ActiveNav::Favorites, Some(ModalKind::Favorites), cx)),
+                        .child(nav_btn("nav-favs", "heart", t(loc, "nav.favorites"), app.nav == ActiveNav::Favorites && app.modal.is_none(), ActiveNav::Favorites, None, cx)),
                 )
                 .child(
                     div()

@@ -67,6 +67,15 @@ pub struct Playlist {
     pub songs: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PlayHistoryEntry {
+    pub id: u64,
+    pub track_id: String,
+    pub played_at_unix: u64,
+    pub played_pct: u8,
+    pub duration: f64,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub enum RepeatMode {
     #[default]

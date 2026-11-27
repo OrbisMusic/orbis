@@ -5,12 +5,14 @@ pub mod albums;
 pub mod assets;
 pub mod avatar_menu;
 pub mod cover;
+pub mod favorites;
 pub mod genre_art;
 pub mod genre_catalog;
 pub mod genre_data;
 pub mod genre_detail;
 pub mod genres;
 pub mod hero;
+pub mod history;
 pub mod i18n;
 pub mod keymap;
 pub mod lens_drawer;
@@ -43,6 +45,7 @@ pub use remote_bridge::RemoteConnectSession;
 use albums::render_albums_page;
 use assets::OrbisAssets;
 use avatar_menu::render_avatar_menu;
+use favorites::render_favorites_page;
 use genres::render_genres_page;
 use gpui::{
     App, Application, Bounds, Context, CursorStyle, Focusable, InteractiveElement, IntoElement,
@@ -51,6 +54,7 @@ use gpui::{
     point, prelude::*, px, size,
 };
 use hero::render_hero;
+use history::render_history_page;
 use mini_player::render_mini_player;
 use modals::render_modal;
 use output_picker::render_output_picker;
@@ -175,13 +179,15 @@ impl Render for OrbisApp {
                             .id("main-scroll")
                             .flex_1().min_w(px(0.0)).h_full().bg(p.canvas).px(px(layout.main_pad_x))
                             .when(self.nav == ActiveNav::Tracks, |el| el.overflow_hidden().flex().flex_col().child(render_tracks_page(self, p, cx)))
-                            .when(self.nav != ActiveNav::Tracks, |el| {
+                            .when(self.nav == ActiveNav::History, |el| el.overflow_hidden().flex().flex_col().child(render_history_page(self, p, cx)))
+                            .when(!matches!(self.nav, ActiveNav::Tracks | ActiveNav::History), |el| {
                                 el.overflow_y_scroll()
                                     .when(self.nav == ActiveNav::Settings, |el| el.child(render_settings_page(self, p, cx)))
                                     .when(self.nav == ActiveNav::Genres, |el| el.child(render_genres_page(self, p, cx)))
                                     .when(self.nav == ActiveNav::Queue, |el| el.child(render_queue_page(self, p, cx)))
                                     .when(self.nav == ActiveNav::Albums, |el| el.child(render_albums_page(self, p, cx)))
-                                    .when(!matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Queue | ActiveNav::Albums), |el| {
+                                    .when(self.nav == ActiveNav::Favorites, |el| el.child(render_favorites_page(self, p, cx)))
+                                    .when(!matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Queue | ActiveNav::Albums | ActiveNav::Favorites | ActiveNav::History), |el| {
                                         el.child(render_topbar(p, loc))
                                             .when_some(meter_snap, |el, snap| el.child(div().mb(px(14.0)).child(render_spectrum_canvas(snap, 48, p))))
                                             .when(slots.show_hero, |el| el.child(render_hero(self, p, cx)))

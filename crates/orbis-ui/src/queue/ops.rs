@@ -38,6 +38,8 @@ impl OrbisApp {
             return;
         }
         self.record_current_played();
+        self.sync_active_history_progress(false);
+        self.reset_active_history_session();
         self.session.slot = slot;
         self.load_current(true, 0.0);
     }

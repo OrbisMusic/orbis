@@ -8,8 +8,8 @@ pub use writer::{IngestTrack, OrbisDb, SearchOutboxDoc};
 
 use anyhow::Result;
 use orbis_types::{
-    ColorMode, DeckThemeId, DspConfig, LayoutSlots, LocaleId, Mix, Playlist, RepeatMode, Track,
-    VolumeMode,
+    ColorMode, DeckThemeId, DspConfig, LayoutSlots, LocaleId, Mix, PlayHistoryEntry, Playlist,
+    RepeatMode, Track, VolumeMode,
 };
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -35,6 +35,7 @@ pub struct PersistedSession {
     pub liked: Vec<String>,
     pub saved_mixes: Vec<usize>,
     pub playlists: Vec<Playlist>,
+    pub play_history: Vec<PlayHistoryEntry>,
     pub theme: DeckThemeId,
     pub color_mode: ColorMode,
     pub locale: LocaleId,
@@ -73,6 +74,7 @@ impl PersistedSession {
                 Playlist { key: "afterdark".into(), name: "After Midnight".into(), songs: after_dark },
                 Playlist { key: "focus".into(), name: "Deep Focus".into(), songs: deep_focus },
             ],
+            play_history: Vec::new(),
             theme: DeckThemeId::ObsidianLavender,
             color_mode: ColorMode::Dark,
             locale: LocaleId::En,
@@ -225,6 +227,7 @@ impl OrbisStore {
         let valid: HashSet<&str> = track_ids.iter().map(String::as_str).collect();
         s.queue.retain(|id| valid.contains(id.as_str()));
         s.base_queue.retain(|id| valid.contains(id.as_str()));
+        s.play_history.retain(|h| valid.contains(h.track_id.as_str()));
         if s.queue.is_empty() {
             s.queue = track_ids.to_vec();
             s.base_queue = track_ids.to_vec();

@@ -37,7 +37,6 @@ pub(crate) fn choice_btn(
 pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let (title, body): (String, AnyElement) = match kind {
         ModalKind::Search => library::render_search_body(app, p, cx),
-        ModalKind::Favorites => library::render_favorites_body(app, p, cx),
         ModalKind::AlbumDetail(id) => library::render_album_detail_body(app, id, p, cx),
         ModalKind::TrackOptions(id) => library::render_track_options_body(app, id, p, cx),
         ModalKind::PlaylistDetail(key) => system::render_playlist_body(app, key, p, cx),

@@ -20,6 +20,9 @@ impl OrbisApp {
         } else {
             self.audio.load(cur.audio_path, self.session.elapsed, autoplay);
         }
+        if autoplay {
+            self.record_history_start();
+        }
         self.persist();
     }
 
@@ -31,6 +34,11 @@ impl OrbisApp {
         if self.current_track().is_none() { return; }
         let next = !self.audio.is_playing();
         self.audio.set_playing(next);
+        if next {
+            self.record_history_start();
+        } else {
+            self.sync_active_history_progress(false);
+        }
         self.persist();
     }
 
@@ -39,6 +47,8 @@ impl OrbisApp {
         if valid_ids.is_empty() {
             return;
         }
+        self.sync_active_history_progress(false);
+        self.reset_active_history_session();
         let clamped_pos = pos.min(valid_ids.len() - 1);
         self.session.base_queue = valid_ids.clone();
         if self.session.shuffle {
@@ -66,14 +76,19 @@ impl OrbisApp {
         }
         if self.session.queue.is_empty() { return; }
         if automatic && self.session.repeat == RepeatMode::One {
+            self.sync_active_history_progress(true);
             self.seek_to(0.0);
             self.audio.set_playing(true);
+            self.record_history_start();
+            self.persist();
             return;
         }
         if delta < 0 && self.session.elapsed > 3.0 { self.seek_to(0.0); return; }
         let len = self.session.queue.len() as isize;
         let next = self.session.slot as isize + delta;
         self.record_current_played();
+        self.sync_active_history_progress(automatic);
+        self.reset_active_history_session();
         if automatic && next >= len && self.session.repeat == RepeatMode::Off {
             if self.try_auto_orbit_radio() { return; }
             self.audio.set_playing(false);
@@ -94,6 +109,7 @@ impl OrbisApp {
         } else {
             self.audio.seek(clamped);
         }
+        self.sync_active_history_progress(false);
         self.persist();
     }
 

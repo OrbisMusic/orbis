@@ -48,19 +48,24 @@ impl OrbisApp {
             cx.notify();
             return;
         }
-        if key == "escape" && (self.modal.is_some() || self.avatar_menu_open || self.output_picker.open || self.compact_sidebar_open || self.queue_ui.has_open_menu() || matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Albums | ActiveNav::Queue | ActiveNav::Tracks)) {
-            if self.modal.is_some() || self.avatar_menu_open || self.output_picker.open || self.compact_sidebar_open || self.queue_ui.has_open_menu() {
+        if key == "escape" && (self.modal.is_some() || self.avatar_menu_open || self.output_picker.open || self.compact_sidebar_open || self.queue_ui.has_open_menu() || self.history_view.has_open_menu() || matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Albums | ActiveNav::Queue | ActiveNav::History | ActiveNav::Tracks | ActiveNav::Favorites)) {
+            if self.modal.is_some() || self.avatar_menu_open || self.output_picker.open || self.compact_sidebar_open || self.queue_ui.has_open_menu() || self.history_view.has_open_menu() {
                 self.close_modal();
                 self.close_avatar_menu();
                 self.close_output_picker();
                 self.compact_sidebar_open = false;
                 self.queue_ui.close_menus();
+                self.history_view.close_menus();
             } else if self.nav == ActiveNav::Tracks && (self.tracks_view.popover.is_some() || self.tracks_view.active_search.is_some()) {
                 self.tracks_view.close_popovers();
                 self.tracks_view.active_search = None;
+            } else if self.nav == ActiveNav::History && self.history_view.filter_active {
+                self.history_view.clear_filter();
             } else if self.nav == ActiveNav::Albums && self.album_filter_active {
                 self.album_filter.clear();
                 self.album_filter_active = false;
+            } else if self.nav == ActiveNav::Favorites && self.favorites_view.filter_active {
+                self.favorites_view.clear_filter();
             } else if self.nav == ActiveNav::Albums && self.selected_album.is_some() {
                 self.selected_album = None;
             } else if self.nav == ActiveNav::Genres && self.selected_genre.is_some() {
@@ -91,6 +96,26 @@ impl OrbisApp {
                 self.album_filter_active = false;
                 cx.notify();
             } else if apply_text_key(&mut self.album_filter, ev) {
+                cx.notify();
+            }
+            return;
+        }
+
+        if self.modal.is_none() && self.nav == ActiveNav::Favorites && self.favorites_view.filter_active {
+            if key == "enter" {
+                self.favorites_view.filter_active = false;
+                cx.notify();
+            } else if apply_text_key(&mut self.favorites_view.filter, ev) {
+                cx.notify();
+            }
+            return;
+        }
+
+        if self.modal.is_none() && self.nav == ActiveNav::History && self.history_view.filter_active {
+            if key == "enter" {
+                self.history_view.filter_active = false;
+                cx.notify();
+            } else if apply_text_key(&mut self.history_view.filter, ev) {
                 cx.notify();
             }
             return;
@@ -149,6 +174,8 @@ impl OrbisApp {
             "/genres" => { self.open_genres(); return; }
             "/albums" => { self.open_albums(); return; }
             "/tracks" => { self.open_tracks(); return; }
+            "/favorites" | "/favs" => { self.open_favorites(); return; }
+            "/history" => { self.open_history(); return; }
             "/queue" => { self.open_queue(); return; }
             "/settings" => { self.open_settings(); return; }
             "/remote" => { self.open_remote_pair(); return; }

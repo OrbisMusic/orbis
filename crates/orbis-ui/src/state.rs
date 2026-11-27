@@ -1,4 +1,6 @@
 use crate::album_logic::AlbumSort;
+use crate::favorites::FavoritesViewState;
+use crate::history::HistoryViewState;
 use crate::i18n::{t, tf};
 use crate::library_logic::GenreSort;
 use crate::menubar::MenuBarMarquee;
@@ -26,6 +28,7 @@ pub enum ActiveNav {
     Home,
     Genres,
     Queue,
+    History,
     Albums,
     Tracks,
     Favorites,
@@ -51,7 +54,6 @@ pub enum AvatarSubmenu {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModalKind {
     Search,
-    Favorites,
     AlbumDetail(String),
     TrackOptions(String),
     PlaylistDetail(String),
@@ -89,6 +91,8 @@ pub struct OrbisApp {
     pub mini_player: MiniPlayerState,
     pub queue_ui: QueueUiState,
     pub tracks_view: TracksViewState,
+    pub favorites_view: FavoritesViewState,
+    pub history_view: HistoryViewState,
     pub input_text: String,
     pub lens_filter: String,
     pub active_deck_id: String,
@@ -138,6 +142,7 @@ impl OrbisApp {
             tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
         let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
         let session = store.load_session(&ids);
+        let history_view = HistoryViewState::from_existing(&session.play_history);
         crate::theme::sync_native_appearance(session.color_mode);
         let eff_vol = linear_volume_for(session.muted, session.volume_mode, session.volume);
         let audio = AudioEngine::start(&session.dsp, eff_vol);
@@ -185,6 +190,8 @@ impl OrbisApp {
             mini_player: MiniPlayerState::default(),
             queue_ui: QueueUiState::default(),
             tracks_view: TracksViewState::default(),
+            favorites_view: FavoritesViewState::default(),
+            history_view,
             input_text: String::new(),
             lens_filter: String::new(),
             active_deck_id: "studio-reference".into(),
@@ -260,7 +267,7 @@ impl OrbisApp {
 
     pub fn close_modal(&mut self) {
         self.modal = None;
-        if !matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Queue | ActiveNav::Albums | ActiveNav::Tracks) {
+        if !matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Queue | ActiveNav::History | ActiveNav::Albums | ActiveNav::Tracks | ActiveNav::Favorites) {
             self.nav = ActiveNav::Home;
         }
     }
@@ -268,6 +275,9 @@ impl OrbisApp {
     fn reset_overlays(&mut self) {
         self.modal = None;
         self.album_filter_active = false;
+        self.favorites_view.filter_active = false;
+        self.history_view.close_menus();
+        self.history_view.filter_active = false;
         self.compact_sidebar_open = false;
         self.queue_ui.close_menus();
         self.tracks_view.close_popovers();
@@ -279,8 +289,10 @@ impl OrbisApp {
     pub fn go_home(&mut self) { self.reset_overlays(); self.selected_genre = None; self.selected_album = None; self.genre_bio_expanded = false; self.nav = ActiveNav::Home; }
     pub fn open_genres(&mut self) { self.reset_overlays(); self.selected_genre = None; self.genre_bio_expanded = false; self.nav = ActiveNav::Genres; }
     pub fn open_queue(&mut self) { self.reset_overlays(); self.nav = ActiveNav::Queue; }
+    pub fn open_history(&mut self) { self.reset_overlays(); self.nav = ActiveNav::History; }
     pub fn open_albums(&mut self) { self.reset_overlays(); self.selected_album = None; self.nav = ActiveNav::Albums; }
     pub fn open_tracks(&mut self) { self.reset_overlays(); self.nav = ActiveNav::Tracks; }
+    pub fn open_favorites(&mut self) { self.reset_overlays(); self.nav = ActiveNav::Favorites; }
     pub fn open_settings(&mut self) { self.reset_overlays(); self.nav = ActiveNav::Settings; }
     pub fn open_remote_pair(&mut self) {
         self.close_avatar_menu();

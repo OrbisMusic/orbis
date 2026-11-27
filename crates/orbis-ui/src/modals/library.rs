@@ -1,43 +1,15 @@
 use super::choice_btn;
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
-use crate::i18n::{t, tf};
+use crate::i18n::t;
 use crate::library_logic::{track_matches_query, tracks_in_album};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, px,
 };
-use orbis_types::Mix;
-
-fn render_mix_row(i: usize, m: &Mix, id_prefix: &str, app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let loc = app.session.locale;
-    let title = format!("{} {}", m.first, m.last);
-    let mix_seed = format!("mix-{title}");
-    let n = m.ids.len().to_string();
-    let meta = format!("{} · {}", m.genre, tf(loc, "modal.tracks_count", &[("n", &n)]));
-    div()
-        .id(SharedString::from(format!("{id_prefix}-{i}")))
-        .p(px(9.0))
-        .rounded(px(10.0))
-        .flex()
-        .items_center()
-        .gap(px(12.0))
-        .cursor_pointer()
-        .hover(|s| s.bg(p.active_bg))
-        .child(div().size(px(48.0)).rounded(px(8.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(m.cover_path.as_deref(), &mix_seed, 24.0, 8.0)))
-        .child(div().flex_1().flex().flex_col().child(div().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(title)).child(div().text_size(px(12.0)).text_color(p.muted).child(meta)))
-        .child(icon_svg("disc-3", 17.0, p.subtle))
-        .on_click(cx.listener(move |this, _, _, cx| {
-            this.session.feature_index = i;
-            this.close_modal();
-            this.persist();
-            cx.notify();
-        }))
-        .into_any_element()
-}
 
 pub fn render_search_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
     let q = app.input_text.trim().to_lowercase();
@@ -74,31 +46,6 @@ pub fn render_search_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .children(match_rows)
         .into_any_element();
     (t(loc, "modal.search_title").into(), body)
-}
-
-pub fn render_favorites_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
-    let loc = app.session.locale;
-    let liked_tracks: Vec<_> = app.session.liked.iter().filter_map(|id| app.track_by_id(id)).collect();
-    let saved_mixes: Vec<_> = app
-        .session
-        .saved_mixes
-        .iter()
-        .filter_map(|&idx| app.mixes.get(idx).map(|m| (idx, m)))
-        .collect();
-    if liked_tracks.is_empty() && saved_mixes.is_empty() {
-        return (
-            t(loc, "modal.favorites_title").into(),
-            div().py(px(16.0)).text_size(px(13.5)).text_color(p.subtle).child(t(loc, "modal.favorites_empty")).into_any_element(),
-        );
-    }
-    let mut items = Vec::with_capacity(saved_mixes.len() + liked_tracks.len());
-    for (idx, mix) in saved_mixes {
-        items.push(render_mix_row(idx, mix, "fav-mix", app, p, cx));
-    }
-    for tr in liked_tracks {
-        items.push(render_track_row(tr, &format!("fav-{}", tr.id), None, false, false, p, cx));
-    }
-    (t(loc, "modal.favorites_title").into(), div().flex().flex_col().gap(px(6.0)).children(items).into_any_element())
 }
 
 pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
