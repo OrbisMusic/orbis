@@ -1,6 +1,7 @@
 use crate::assets::icon_svg;
 use crate::i18n;
 use crate::library_logic::track_matches_query;
+use crate::markdown::render_markdown;
 use crate::state::{ModalKind, OrbisApp, SettingsTab};
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
@@ -9,7 +10,6 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, prelude::*, px,
 };
 use orbis_control::{GearProfileStore, parse_slash_command};
-use orbis_mcp::VoicePttController;
 use orbis_types::{DspConfig, OrbisCommand, SearchHitKind};
 
 /// 3-Tier `Cmd+K` Sonic Assistant + live `Tantivy` fuzzy search + isolated Voice PTT palette.
@@ -76,9 +76,9 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         .flex().items_center().gap(px(6.0)).cursor_pointer()
         .text_size(px(11.8)).text_color(p.ink)
         .child(icon_svg("audio-lines", 12.5, p.accent))
-        .child(i18n::t(loc, if app.engine_ui.voice_listening { "cmdk.voice_guard" } else { "cmdk.voice_ptt" }))
+        .child(i18n::t(loc, if app.engine_ui.voice_listening { "cmdk.voice_stop" } else { "cmdk.voice_ptt" }))
         .on_click(cx.listener(|this, _, _, cx| {
-            this.trigger_voice_ptt_check();
+            this.toggle_voice_ptt(cx);
             cx.notify();
         }));
 
@@ -131,7 +131,24 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         )
         .child(div().flex().flex_wrap().gap(px(6.0)).children(quick_chips))
         .when_some(app.engine_ui.ai_reply.clone(), |el, reply| {
-            el.child(div().px(px(12.0)).py(px(8.0)).rounded(px(8.0)).bg(p.active_bg).border_1().border_color(p.badge_border).text_size(px(12.2)).text_color(p.ink).child(reply))
+            let streaming = app.engine_ui.ai_busy;
+            let pending_actions = app.engine_ui.ai_actions_pending;
+            let stream_tag = app.engine_ui.ai_stream_backend.clone();
+            el.child(
+                div().w_full().px(px(13.0)).py(px(10.0)).rounded(px(10.0))
+                    .bg(p.active_bg).border_1().border_color(p.badge_border)
+                    .flex().flex_col().gap(px(6.0))
+                    .when(streaming, |box_el| {
+                        let lbl = stream_tag.unwrap_or_else(|| "AI".into());
+                        let status = if pending_actions { format!("{lbl} · Applying actions...") } else { format!("{lbl} · Streaming...") };
+                        box_el.child(
+                            div().flex().items_center().gap(px(6.0))
+                                .child(div().size(px(6.0)).rounded(px(999.0)).bg(p.accent))
+                                .child(div().text_size(px(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(status)),
+                        )
+                    })
+                    .child(render_markdown(&reply, p)),
+            )
         })
         .when(!prev_turns.is_empty(), |el| el.child(div().flex().flex_col().gap(px(4.0)).children(prev_turns)))
         .children(rows)
@@ -140,21 +157,6 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
 }
 
 impl OrbisApp {
-    pub fn trigger_voice_ptt_check(&mut self) {
-        let loc = self.session.locale;
-        let target = self.audio.current_target();
-        let report = VoicePttController::default().check_isolation(&target);
-        self.engine_ui.voice_listening = false;
-        if report.safe {
-            let msg = i18n::tf(loc, "cmdk.voice_ready", &[("input", &report.selected_input), ("dac", &target.name)]);
-            self.engine_ui.ai_reply = Some(msg);
-            self.toast_success(i18n::t(loc, "cmdk.voice_verified"));
-        } else {
-            self.engine_ui.ai_reply = Some(report.reason.clone());
-            self.toast_error(report.reason);
-        }
-    }
-
     pub fn run_slash_or_action(&mut self, raw: &str, cx: &mut Context<Self>) {
         let cmd = raw.trim().to_lowercase();
         if cmd.is_empty() { return; }

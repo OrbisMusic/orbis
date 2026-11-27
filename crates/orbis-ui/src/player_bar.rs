@@ -20,6 +20,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     };
     let is_live = app.is_playing();
     let liked = app.session.liked.contains(&cur.id);
+    let has_lyrics = app.current_track_has_lyrics();
     let progress = (app.session.elapsed / cur.duration.max(0.1)).clamp(0.0, 1.0) as f32;
     let ledger = app.audio.build_ledger(&cur, &app.session.dsp, app.session.volume_mode, app.session.volume);
     let tier_label = tier_badge(app.session.locale, ledger.derive_tier());
@@ -175,7 +176,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                 .child(transport)
                 .child(seek_row),
         )
-        // Right: Queue Shortcut + Fidelity Pill
+        // Right: Karaoke Lyrics (when track has lyrics) + Queue Shortcut + Fidelity Pill
         .child(
             div()
                 .flex_shrink_0()
@@ -183,6 +184,22 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                 .items_center()
                 .justify_end()
                 .gap(px(8.0))
+                .when(has_lyrics, |el| {
+                    let kar_on = app.karaoke_open;
+                    el.child(
+                        div()
+                            .id("btn-player-karaoke")
+                            .h(px(30.0)).px(px(if hide_badge_text { 8.0 } else { 10.0 })).rounded(px(999.0))
+                            .bg(if kar_on { p.active_glass } else { p.badge_bg })
+                            .border_1().border_color(if kar_on { p.accent } else { p.badge_border })
+                            .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                            .child(icon_svg("mic-vocal", 13.5, p.accent))
+                            .when(!hide_badge_text, |el| {
+                                el.child(div().text_size(px(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("KARAOKE"))
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| { this.toggle_karaoke(); cx.notify(); })),
+                    )
+                })
                 .child(
                     div()
                         .id("btn-player-queue")

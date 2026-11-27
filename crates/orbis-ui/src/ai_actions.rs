@@ -3,14 +3,20 @@ use crate::state::{ModalKind, OrbisApp};
 use gpui::Context;
 use orbis_control::GearProfileStore;
 use orbis_mcp::ai_engine::ActiveBackend;
-use orbis_mcp::ai_runtime::{AiLiveContext, register_mcp_in_cli, run_ai_turn};
+use orbis_mcp::ai_runtime::{
+    AiLiveContext, AiStreamEvent, register_mcp_in_cli, run_ai_turn_stream, visible_stream_markdown,
+};
 use orbis_types::AiCliKind;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 impl OrbisApp {
     pub fn active_ai_label(&self) -> String {
         match self.ai_ui.active_backend(&self.session.ai) {
-            ActiveBackend::Cli(k) => k.label().into(),
+            ActiveBackend::Cli(k) => match self.session.ai.cli_model(k) {
+                Some(m) if !m.display_name.is_empty() => format!("{} · {}", k.label(), m.display_name),
+                _ => k.label().into(),
+            },
             ActiveBackend::Api(p) => p.label().into(),
             ActiveBackend::Offline => t(self.session.locale, "ai.offline").into(),
         }
@@ -80,58 +86,84 @@ impl OrbisApp {
         }
         let label = self.active_ai_label();
         self.engine_ui.ai_busy = true;
-        self.engine_ui.ai_reply = Some(tf(self.session.locale, "ai.thinking_via", &[("name", &label)]));
+        self.engine_ui.ai_stream_backend = Some(label.clone());
+        self.engine_ui.ai_stream_raw.clear();
+        self.engine_ui.ai_actions_pending = false;
+        self.engine_ui.ai_reply = Some(format!("*{}*", tf(self.session.locale, "ai.thinking_via", &[("name", &label)])));
         let core = self.remote_bridge.core_handle();
         let cfg = self.session.ai.clone();
         let clis = self.ai_ui.clis.clone();
         let ctx = self.build_ai_live_context();
         let prompt_for_hist = prompt.clone();
-        let (tx, rx) = async_channel::bounded(1);
+        let (tx, rx) = async_channel::unbounded::<AiStreamEvent>();
+        let emit: Arc<dyn Fn(AiStreamEvent) + Send + Sync> = Arc::new(move |ev| { let _ = tx.try_send(ev); });
 
         if let Some(rt) = self.remote_bridge.tokio_host() {
-            rt.spawn(async move {
-                let out = run_ai_turn(&core, &cfg, &clis, &ctx, &prompt).await;
-                let _ = tx.send(out).await;
-            });
+            rt.spawn(async move { run_ai_turn_stream(&core, &cfg, &clis, &ctx, &prompt, emit).await; });
         } else {
             std::thread::spawn(move || {
                 if let Ok(rt) = orbis_control::TokioRuntimeHost::start() {
-                    let out = rt.block_on(async move { run_ai_turn(&core, &cfg, &clis, &ctx, &prompt).await });
-                    let _ = tx.send_blocking(out);
+                    rt.block_on(async move { run_ai_turn_stream(&core, &cfg, &clis, &ctx, &prompt, emit).await; });
                 }
             });
         }
 
         cx.spawn(async move |this, cx| {
-            if let Ok(out) = rx.recv().await {
+            let mut finished = false;
+            while let Ok(ev) = rx.recv().await {
+                match ev {
+                    AiStreamEvent::Started { backend_label } => {
+                        let _ = this.update(cx, |app, cx| {
+                            app.engine_ui.ai_stream_backend = Some(backend_label);
+                            cx.notify();
+                        });
+                    }
+                    AiStreamEvent::Delta(chunk) => {
+                        let _ = this.update(cx, |app, cx| {
+                            app.engine_ui.ai_stream_raw.push_str(&chunk);
+                            let (vis, in_actions) = visible_stream_markdown(&app.engine_ui.ai_stream_raw);
+                            app.engine_ui.ai_actions_pending = in_actions;
+                            app.engine_ui.ai_reply = Some(vis.to_string());
+                            cx.notify();
+                        });
+                    }
+                    AiStreamEvent::Done(out) => {
+                        finished = true;
+                        let _ = this.update(cx, |app, cx| {
+                            let loc = app.session.locale;
+                            app.engine_ui.ai_busy = false;
+                            app.engine_ui.ai_actions_pending = false;
+                            app.engine_ui.ai_stream_backend = Some(out.backend_label.clone());
+                            let header = if out.executed_actions.is_empty() {
+                                format!("**{}**", out.backend_label)
+                            } else {
+                                format!("**{}** · `{}`", out.backend_label, out.executed_actions.join(" · "))
+                            };
+                            let formatted = format!("{header}\n\n{}", out.reply);
+                            app.engine_ui.ai_reply = Some(formatted.clone());
+                            app.engine_ui.ai_history.push((prompt_for_hist.clone(), formatted));
+                            if app.engine_ui.ai_history.len() > 3 { app.engine_ui.ai_history.remove(0); }
+                            if let Some(hits) = out.search_hits { app.engine_ui.search_hits = hits; }
+                            if let Some(lens) = out.lens_result {
+                                app.engine_ui.lens_result = Some(lens);
+                                app.modal = Some(ModalKind::FacetLens);
+                            }
+                            if out.reply.starts_with("AI error:") {
+                                app.toast_error(out.reply);
+                            } else if !out.executed_actions.is_empty() {
+                                app.toast_success(format!("{}: {}", out.backend_label, out.executed_actions.join(" · ")));
+                            } else {
+                                app.notify_toast(tf(loc, "ai.replied", &[("name", &out.backend_label)]));
+                            }
+                            cx.notify();
+                        });
+                    }
+                }
+            }
+            if !finished {
                 let _ = this.update(cx, |app, cx| {
-                    let loc = app.session.locale;
                     app.engine_ui.ai_busy = false;
-                    let actions_suffix = if out.executed_actions.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" · {}: {}", t(loc, "ai.actions_label"), out.executed_actions.join(", "))
-                    };
-                    let formatted = format!("[{}]{} — {}", out.backend_label, actions_suffix, out.reply);
-                    app.engine_ui.ai_reply = Some(formatted.clone());
-                    app.engine_ui.ai_history.push((prompt_for_hist, formatted));
-                    if app.engine_ui.ai_history.len() > 3 {
-                        app.engine_ui.ai_history.remove(0);
-                    }
-                    if let Some(hits) = out.search_hits {
-                        app.engine_ui.search_hits = hits;
-                    }
-                    if let Some(lens) = out.lens_result {
-                        app.engine_ui.lens_result = Some(lens);
-                        app.modal = Some(ModalKind::FacetLens);
-                    }
-                    if out.reply.starts_with("AI error:") {
-                        app.toast_error(out.reply);
-                    } else if !out.executed_actions.is_empty() {
-                        app.toast_success(format!("{}: {}", out.backend_label, out.executed_actions.join(" · ")));
-                    } else {
-                        app.notify_toast(tf(loc, "ai.replied", &[("name", &out.backend_label)]));
-                    }
+                    app.engine_ui.ai_actions_pending = false;
                     cx.notify();
                 });
             }

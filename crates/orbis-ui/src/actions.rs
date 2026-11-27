@@ -15,6 +15,7 @@ pub fn next_playlist_key(playlists: &[Playlist]) -> String {
 impl OrbisApp {
     pub fn load_current(&mut self, autoplay: bool, start_sec: f64) {
         let Some(cur) = self.current_track().cloned() else { return };
+        self.probe_local_lyrics(&cur.id);
         let safe = if start_sec.is_finite() { start_sec } else { 0.0 };
         self.session.elapsed = safe.clamp(0.0, (cur.duration - 0.05).max(0.0));
         if self.remote_bridge.is_remote_client() {

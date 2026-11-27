@@ -1,5 +1,8 @@
 use orbis_db::{IngestTrack, OrbisDb};
-use orbis_types::{Credit, CreditRole, CurationState, LensCriteria, Track, TrackAnalysis};
+use orbis_types::{
+    Credit, CreditRole, CurationState, LensCriteria, LoudnessNormMode, Movement, Track,
+    TrackAnalysis, Work,
+};
 use std::fs;
 use std::path::PathBuf;
 use std::thread;
@@ -121,6 +124,24 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
     let embs = db.list_tracks_with_embeddings().unwrap();
     let cd_emb = embs.iter().find(|(id, _, _, _)| id == "ed-cd").expect("ed-cd row");
     assert_eq!(cd_emb.3.len(), 64, "re-ingest must preserve 64-D Mel embedding");
+
+    // Verify EBU R128 loudness normalization (Off / Track / Album) and Classical Works/Credits graph.
+    assert_eq!(db.track_loudness_db("ed-cd", LoudnessNormMode::Off), None);
+    let trk_gain = db.track_loudness_db("ed-cd", LoudnessNormMode::Track).expect("track gain");
+    assert!((trk_gain - (-2.0)).abs() < 0.05, "expected -18 - (-16) = -2 dB, got {trk_gain}");
+    let loud_gain = db.track_loudness_db("mp3-loud", LoudnessNormMode::Track).expect("loud gain");
+    assert!((loud_gain - (-11.0)).abs() < 0.05, "expected -18 - (-7) = -11 dB, got {loud_gain}");
+    let alb_gain = db.track_loudness_db("ed-cd", LoudnessNormMode::Album).expect("album gain");
+    assert!((alb_gain - (-2.0)).abs() < 0.05);
+
+    db.save_work(
+        Work { id: "w-beeth-5".into(), title: "Symphony No. 5".into(), composer: "Beethoven".into(), catalog_no: Some("Op. 67".into()) },
+        vec![Movement { work_id: "w-beeth-5".into(), index: 1, title: "Allegro con brio".into(), track_id: "conc-0".into() }],
+    ).unwrap();
+    let graph = db.album_graph(&["conc-0".into()]).unwrap();
+    assert_eq!(graph.works.len(), 1);
+    assert_eq!(graph.works[0].1.len(), 1);
+    assert!(graph.credits.iter().any(|c| c.person == "Teo Macero"));
 
     let _ = fs::remove_dir_all(&dir);
 }

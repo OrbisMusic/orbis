@@ -19,6 +19,7 @@ pub fn render_track_row(
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     let tid = t.id.clone();
+    let tid_ai = t.id.clone();
     let tid_opt = t.id.clone();
 
     div()
@@ -79,6 +80,26 @@ pub fn render_track_row(
             el.child(div().w(px(164.0)).min_w(px(0.0)).text_size(px(12.6)).text_color(p.subtle).truncate().child(t.album.clone()))
         })
         .child(div().w(px(44.0)).text_size(px(11.5)).text_color(p.muted).child(format_clock(t.duration)))
+        .child(
+            div()
+                .id(SharedString::from(format!("row-ai-meta-{row_key}")))
+                .size(px(28.0))
+                .rounded(px(999.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(|s| s.bg(p.active_glass))
+                .child(icon_svg("sparkles", 14.0, p.accent))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if this.engine_ui.meta.track_meta.contains_key(&tid_ai) {
+                        this.open_track_metadata(&tid_ai);
+                    } else {
+                        this.generate_track_metadata_ai(tid_ai.clone(), true, cx);
+                    }
+                    cx.notify();
+                })),
+        )
         .child(
             div()
                 .id(SharedString::from(format!("row-opt-{row_key}")))

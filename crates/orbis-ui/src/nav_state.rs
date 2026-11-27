@@ -26,6 +26,7 @@ impl OrbisApp {
 
     pub(crate) fn reset_overlays(&mut self) {
         self.modal = None;
+        self.karaoke_open = false;
         self.album_filter_active = false;
         self.favorites_view.filter_active = false;
         self.history_view.close_menus();
@@ -38,6 +39,7 @@ impl OrbisApp {
         self.tracks_view.active_search = None;
         self.flush_ai_config();
         self.ai_ui.active_field = None;
+        self.ai_ui.model_menu.close();
         self.close_avatar_menu();
         self.close_output_picker();
     }

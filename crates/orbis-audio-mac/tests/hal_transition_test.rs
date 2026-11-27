@@ -1,6 +1,6 @@
 use orbis_audio_mac::{
-    DrainBarrier, HogGuard, HogStatus, MacAudioHal, RateLockOutcome, SleepAssertion,
-    list_output_devices, lock_nominal_sample_rate,
+    DiskVolumeWatcher, DrainBarrier, HogGuard, HogStatus, MacAudioHal, RateLockOutcome,
+    SleepAssertion, list_output_devices, lock_nominal_sample_rate,
 };
 use orbis_dsp::{DOP_MARKER_EVEN, DOP_MARKER_ODD, DSD_SILENCE_BYTE, DoPPacker};
 use orbis_types::{IntegrityTier, StreamMode};
@@ -58,4 +58,8 @@ fn unsupported_rate_falls_back_cleanly_and_hal_reports_ledger_stage() {
     #[cfg(target_os = "macos")]
     assert!(sleep.is_active());
     drop(sleep);
+
+    let watcher = DiskVolumeWatcher::start();
+    let _ = watcher.take_changed();
+    drop(watcher);
 }

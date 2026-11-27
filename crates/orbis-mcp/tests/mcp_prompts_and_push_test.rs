@@ -88,12 +88,16 @@ fn mcp_exposes_8_tools_4_resources_3_prompts_and_pushes_live_subscriptions() {
         assert_eq!(reply.tier, AssistantTier::Tier0Slash);
     });
 
-    // Voice PTT Bluetooth HFP isolation check.
+    // Voice PTT Bluetooth HFP isolation check + 16kHz PCM16 WAV encoder check.
     let bt_out = AudioTargetInfo { name: "AirPods Max".into(), ..Default::default() };
     let bad_ptt = validate_ptt_input_isolation("AirPods Max Hands-Free", &bt_out);
     assert!(!bad_ptt.safe, "must reject Bluetooth HFP input");
     let good_ptt = validate_ptt_input_isolation("MacBook Pro Microphone", &bt_out);
     assert!(good_ptt.safe, "dedicated built-in mic should pass isolation check");
+    let wav = orbis_mcp::encode_pcm16_wav(&[0, 16000, -16000, 32767], 16_000);
+    assert_eq!(&wav[0..4], b"RIFF");
+    assert_eq!(&wav[8..12], b"WAVE");
+    assert_eq!(wav.len(), 44 + 8);
 
     // SonicAssistant JSON extractor must never panic on reversed braces.
     assert_eq!(orbis_mcp::sonic_assistant::extract_json_object("} {"), "} {");

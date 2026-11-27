@@ -39,6 +39,8 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         ModalKind::Search => crate::cmd_k_palette::render_cmd_k_body(app, p, cx),
         ModalKind::AlbumDetail(id) => library::render_album_detail_body(app, id, p, cx),
         ModalKind::TrackOptions(id) => library::render_track_options_body(app, id, p, cx),
+        ModalKind::TrackMetadata(id) => crate::metadata_modal::render_track_metadata_body(app, id, p, cx),
+        ModalKind::TagEditor(_) => crate::tag_editor_modal::render_tag_editor_body(app, p, cx),
         ModalKind::NewPlaylist(track_id) => system::render_new_playlist_body(app, track_id.clone(), p, cx),
         ModalKind::AddToPlaylist(track_id) => system::render_add_to_playlist_body(app, track_id, p, cx),
         ModalKind::FidelityLedger => system::render_fidelity_body(app, p, cx),
@@ -56,6 +58,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         .flex()
         .items_center()
         .justify_center()
+        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
         .on_click(cx.listener(|this, _, _, cx| {
             this.close_modal();
             cx.notify();

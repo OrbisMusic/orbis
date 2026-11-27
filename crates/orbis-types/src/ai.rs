@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub enum AiEngineMode {
@@ -122,11 +123,20 @@ impl AiApiProvider {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(default)]
+pub struct AiCliModelPref {
+    pub model_id: String,
+    pub display_name: String,
+    pub effort: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct AiEngineConfig {
     pub mode: AiEngineMode,
     pub preferred_cli: Option<AiCliKind>,
+    pub cli_models: BTreeMap<String, AiCliModelPref>,
     pub api_provider: AiApiProvider,
     pub api_endpoint: String,
     pub api_model: String,
@@ -137,6 +147,7 @@ impl Default for AiEngineConfig {
         Self {
             mode: AiEngineMode::Auto,
             preferred_cli: None,
+            cli_models: BTreeMap::new(),
             api_provider: AiApiProvider::Anthropic,
             api_endpoint: String::new(),
             api_model: String::new(),
@@ -153,5 +164,13 @@ impl AiEngineConfig {
     pub fn effective_model(&self) -> &str {
         let trimmed = self.api_model.trim();
         if trimmed.is_empty() { self.api_provider.default_model() } else { trimmed }
+    }
+
+    pub fn cli_model(&self, kind: AiCliKind) -> Option<&AiCliModelPref> {
+        self.cli_models.get(kind.id()).filter(|m| !m.model_id.trim().is_empty())
+    }
+
+    pub fn set_cli_model(&mut self, kind: AiCliKind, model_id: String, display_name: String, effort: Option<String>) {
+        self.cli_models.insert(kind.id().to_string(), AiCliModelPref { model_id, display_name, effort });
     }
 }

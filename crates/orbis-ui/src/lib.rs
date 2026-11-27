@@ -10,6 +10,7 @@ pub mod cmd_k_palette;
 pub mod core_facade;
 pub mod core_sync;
 pub mod cover;
+pub mod deck_layout_host;
 pub mod deck_materializer;
 pub mod device_actions;
 pub mod favorites;
@@ -18,6 +19,7 @@ pub mod genre_catalog;
 pub mod genre_data;
 pub mod genre_detail;
 pub mod genres;
+pub mod graph_credits_panel;
 pub mod hero;
 pub mod history;
 pub mod i18n;
@@ -25,6 +27,7 @@ pub mod keymap;
 pub mod lens_drawer;
 pub mod library_logic;
 pub mod listen_later;
+pub mod markdown;
 pub mod menubar;
 pub mod mini_player;
 pub mod modals;
@@ -42,50 +45,39 @@ pub mod settings;
 pub mod shelf;
 pub mod sidebar;
 pub mod state;
+pub mod tag_editor_modal;
 pub mod theme;
 pub mod thumb_cache;
 pub mod toast;
 pub mod topbar;
 pub mod track_list;
 pub mod tracks;
+pub mod voice_actions;
 pub mod vu_spectrum_canvas;
 pub mod wave_canvas;
 
 pub use remote_bridge::RemoteConnectSession;
 
-use albums::render_albums_page;
 use assets::OrbisAssets;
 use avatar_menu::render_avatar_menu;
-use deck_materializer::{apply_deck_theme, render_deck_stage_widgets};
-use favorites::render_favorites_page;
-use genres::render_genres_page;
+use deck_layout_host::{layout_has_sidebar, render_deck_window};
+use deck_materializer::apply_deck_theme;
 use gpui::{
     App, Application, Bounds, Context, CursorStyle, Focusable, InteractiveElement, IntoElement,
-    MouseButton, MouseMoveEvent, ParentElement, Render, StatefulInteractiveElement, Styled,
+    MouseButton, MouseMoveEvent, ParentElement, Render, Styled,
     TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, actions, div,
     point, prelude::*, px, size,
 };
-use hero::render_hero;
-use history::render_history_page;
-use listen_later::render_listen_later_page;
 use mini_player::render_mini_player;
 use modals::render_modal;
 use output_picker::render_output_picker;
-use player_bar::render_player_bar;
-use playlist::render_playlist_page;
-use queue::render_queue_page;
 use responsive::{FULL_WIN_MIN_H, FULL_WIN_MIN_W, LayoutMetrics, SIDEBAR_COLLAPSE_W};
-use settings::render_settings_page;
-use shelf::render_shelf;
 use sidebar::render_sidebar;
-use state::{ActiveNav, OrbisApp, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH};
+use state::{OrbisApp, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH};
 use std::time::Instant;
 use theme::Palette;
 use toast::render_toaster;
-use topbar::{render_titlebar, render_topbar};
-use track_list::render_up_next;
-use tracks::render_tracks_page;
-use vu_spectrum_canvas::render_spectrum_canvas;
+use topbar::render_titlebar;
 
 actions!(orbis, [Quit]);
 
@@ -102,8 +94,8 @@ impl Render for OrbisApp {
         let vp = window.viewport_size();
         let (vw, vh) = (f32::from(vp.width), f32::from(vp.height));
         if vw >= SIDEBAR_COLLAPSE_W && self.compact_sidebar_open { self.compact_sidebar_open = false; }
-        let compact_deck = self.active_deck_id == "compact-bar";
-        self.layout = LayoutMetrics::compute(vw, vh, slots.show_sidebar && !compact_deck, self.sidebar_width, self.compact_sidebar_open);
+        let deck_sidebar = layout_has_sidebar(&self.engine_ui.deck_bundle.layout);
+        self.layout = LayoutMetrics::compute(vw, vh, slots.show_sidebar && deck_sidebar, self.sidebar_width, self.compact_sidebar_open);
         let blur_on = self.mini_player.active || (self.layout.sidebar_shown() && slots.sidebar_blur);
         if self.applied_blur != blur_on {
             self.applied_blur = blur_on;
@@ -113,11 +105,9 @@ impl Render for OrbisApp {
         let now = Instant::now();
         if self.toasts.step(now) { window.request_animation_frame(); }
 
-        let loc = self.session.locale;
         let active_modal = self.modal.clone();
         let live_meter = self.audio.meter_snapshot();
         let meter_snap = slots.show_vu_strip.then(|| live_meter.clone());
-        let deck_widgets = render_deck_stage_widgets(self, &live_meter, p, cx);
         let mini_active = self.mini_player.active;
 
         let root = div()
@@ -174,42 +164,13 @@ impl Render for OrbisApp {
         });
 
         root
-            .child(
-                div()
-                    .flex_1().min_h(px(0.0)).w_full().flex()
-                    .when(layout.sidebar_pinned(), |el| el.child(render_sidebar(self, p, cx)))
-                    .child(
-                        div()
-                            .id("main-scroll")
-                            .flex_1().min_w(px(0.0)).h_full().bg(p.canvas).px(px(layout.main_pad_x))
-                            .when(self.nav == ActiveNav::Tracks, |el| el.overflow_hidden().flex().flex_col().child(render_tracks_page(self, p, cx)))
-                            .when(self.nav == ActiveNav::History, |el| el.overflow_hidden().flex().flex_col().child(render_history_page(self, p, cx)))
-                            .when(self.nav == ActiveNav::Albums && self.selected_album.is_none(), |el| el.overflow_hidden().flex().flex_col().child(render_albums_page(self, p, cx)))
-                            .when(!(matches!(self.nav, ActiveNav::Tracks | ActiveNav::History) || (self.nav == ActiveNav::Albums && self.selected_album.is_none())), |el| {
-                                el.overflow_y_scroll()
-                                    .when(self.nav == ActiveNav::Settings, |el| el.child(render_settings_page(self, p, cx)))
-                                    .when(self.nav == ActiveNav::Genres, |el| el.child(render_genres_page(self, p, cx)))
-                                    .when(self.nav == ActiveNav::Queue, |el| el.child(render_queue_page(self, p, cx)))
-                                    .when(self.nav == ActiveNav::Albums && self.selected_album.is_some(), |el| el.child(render_albums_page(self, p, cx)))
-                                    .when(self.nav == ActiveNav::Favorites, |el| el.child(render_favorites_page(self, p, cx)))
-                                    .when(self.nav == ActiveNav::ListenLater, |el| el.child(render_listen_later_page(self, p, cx)))
-                                    .when_some(match &self.nav { ActiveNav::Playlist(key) => Some(key.clone()), _ => None }, |el, key| el.child(render_playlist_page(self, &key, p, cx)))
-                                    .when(!matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Queue | ActiveNav::Albums | ActiveNav::Favorites | ActiveNav::ListenLater | ActiveNav::History | ActiveNav::Playlist(_)), |el| {
-                                        el.child(render_topbar(p, loc))
-                                            .children(deck_widgets)
-                                            .when_some(meter_snap, |el, snap| el.child(div().mb(px(14.0)).child(render_spectrum_canvas(snap, 48, p))))
-                                            .when(slots.show_hero && !compact_deck, |el| el.child(render_hero(self, p, cx)))
-                                            .when(slots.show_shelf && !compact_deck, |el| el.child(render_shelf(self, p, cx)))
-                                            .when(slots.show_up_next && !compact_deck, |el| el.child(render_up_next(self, p, cx)))
-                                    })
-                            }),
-                    ),
-            )
-            .child(render_player_bar(self, p, cx))
+            .child(render_deck_window(self, p, &live_meter, meter_snap, cx))
+            .when(self.karaoke_open, |el| el.child(karaoke_view::render_karaoke_overlay(self, p, cx)))
             .when_some(drawer_sidebar, |el, d| el.child(d))
             .child(render_titlebar(self, p, cx))
             .when(layout.sidebar_shown(), |el| el.child(render_output_picker(self, p, cx)))
             .when(self.avatar_menu_open, |el| el.child(render_avatar_menu(self, p, cx)))
+            .when(self.ai_ui.model_menu.open.is_some(), |el| el.child(settings::render_ai_model_menu(self, p, cx)))
             .when_some(active_modal, |el, m| el.child(render_modal(self, &m, p, cx)))
             .when(!self.toasts.is_empty(), |el| el.child(render_toaster(self, p, now, cx)))
     }

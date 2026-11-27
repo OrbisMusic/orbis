@@ -1,5 +1,8 @@
 mod ai_engine;
+pub mod ai_model_menu;
+pub mod ai_model_state;
 pub mod ai_state;
+pub use ai_model_menu::render_ai_model_menu;
 mod audio;
 mod audio_hal;
 pub(crate) mod general;

@@ -55,19 +55,23 @@ impl OrbisApp {
         if self.handle_active_text_field(ev, cx) {
             return;
         }
-        if let Some(modal) = self.modal.clone()
-            && matches!(modal, ModalKind::Search | ModalKind::NewPlaylist(_))
-        {
-            if key == "enter" {
-                self.submit_modal_input(modal, cx);
-                cx.notify();
-            } else if apply_text_key(&mut self.input_text, ev) {
-                if matches!(modal, ModalKind::Search) {
-                    self.refresh_search();
-                }
-                cx.notify();
+        if let Some(modal) = self.modal.clone() {
+            if matches!(modal, ModalKind::TagEditor(_)) {
+                if key == "tab" { if let Some(ref mut ed) = self.engine_ui.tag_editor { ed.cycle_field(); cx.notify(); } }
+                else if key == "enter" { self.preview_tag_edits(); cx.notify(); }
+                else if let Some(ref mut ed) = self.engine_ui.tag_editor && apply_text_key(ed.active_buf_mut(), ev) { ed.preview_diffs.clear(); cx.notify(); }
+                return;
             }
-            return;
+            if matches!(modal, ModalKind::Search | ModalKind::NewPlaylist(_)) {
+                if key == "enter" {
+                    self.submit_modal_input(modal, cx);
+                    cx.notify();
+                } else if apply_text_key(&mut self.input_text, ev) {
+                    if matches!(modal, ModalKind::Search) { self.refresh_search(); }
+                    cx.notify();
+                }
+                return;
+            }
         }
         if mods.platform || mods.control || mods.alt {
             return;
@@ -84,6 +88,7 @@ impl OrbisApp {
     fn handle_escape_key(&mut self) -> bool {
         let has_overlay = self.modal.is_some()
             || self.avatar_menu_open
+            || self.ai_ui.model_menu.open.is_some()
             || self.output_picker.open
             || self.compact_sidebar_open
             || self.queue_ui.has_open_menu()
@@ -101,6 +106,7 @@ impl OrbisApp {
         if has_overlay {
             self.close_modal();
             self.close_avatar_menu();
+            self.ai_ui.model_menu.close();
             self.close_output_picker();
             self.compact_sidebar_open = false;
             self.queue_ui.close_menus();

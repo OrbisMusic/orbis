@@ -18,6 +18,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
     let is_live = app.is_playing();
     let album_ids: Vec<String> = grp.tracks.iter().map(|t| t.id.clone()).collect();
     let album_ids_shuf = album_ids.clone();
+    let graph_section = crate::graph_credits_panel::render_album_graph_section(app, &album_ids, p, cx);
     let (alb_play, alb_shuf) = (lead.album.clone(), lead.album.clone());
     let lead_id_like = lead.id.clone();
     let lead_id_pl = lead.id.clone();
@@ -44,6 +45,9 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
         f64::from(lead.sample_rate) / 1000.0
     );
     let cluster_key = lead.cluster_key();
+    let cluster_key_ai = cluster_key.clone();
+    let ai_meta_busy = app.engine_ui.meta.busy_albums.contains(&cluster_key);
+    let ai_meta_section = crate::metadata_panel::render_album_metadata_section(app, &cluster_key, p, cx);
     let editions = match app.audio.send(OrbisCommand::ListEditions { cluster_key: Some(cluster_key.clone()) }) {
         OrbisResponse::Editions(eds) => eds,
         _ => Vec::new(),
@@ -187,6 +191,18 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                                     this.ask_ai_with_prompt(ai_curate_prompt.clone(), true, cx);
                                     cx.notify();
                                 })),
+                        )
+                        .child(
+                            div()
+                                .id("alb-detail-ai-meta")
+                                .h(px(38.0)).px(px(15.0)).rounded(px(999.0)).bg(p.badge_bg).border_1().border_color(p.badge_border)
+                                .flex().items_center().gap(px(7.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                                .child(icon_svg("sparkles", 13.5, p.accent))
+                                .child(div().text_size(px(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(if ai_meta_busy { "Generating..." } else { "AI Metadata" }))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.generate_album_metadata_ai(cluster_key_ai.clone(), cx);
+                                    cx.notify();
+                                })),
                         ),
                 ),
         )
@@ -209,6 +225,8 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
     div()
         .w_full().pb(px(36.0)).flex().flex_col().gap(px(22.0))
         .child(div().mt(px(48.0)).pt(px(6.0)).child(header_card))
+        .when_some(ai_meta_section, |el, sec| el.child(sec))
+        .when_some(graph_section, |el, sec| el.child(sec))
         .child(
             div().flex().flex_col().gap(px(10.0))
                 .child(div().text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "nav.tracks")))

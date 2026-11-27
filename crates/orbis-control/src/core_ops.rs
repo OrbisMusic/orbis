@@ -166,6 +166,7 @@ impl OrbisCore {
             if let Some(tr) = self.current_track().cloned() {
                 self.audio.load(tr.audio_path, 0.0, true);
                 self.loaded_track_id = Some(tr.id);
+                self.sync_dsp();
                 self.preload_next_slot();
             }
         }

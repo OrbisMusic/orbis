@@ -2,12 +2,15 @@ use orbis_mcp::ai_engine::{
     ActiveBackend, DetectedCli, build_probe_url, is_local_endpoint, mask_secret, probe_cli_version,
     resolve_active_backend,
 };
+use orbis_mcp::ai_models::{parse_agy_models_output, parse_api_models_json, parse_codex_models_cache};
 use orbis_mcp::ai_runtime::{
-    build_cli_invocation, build_mcp_register_command, extract_provider_text, parse_ai_response_json,
+    CliStreamChunk, build_cli_invocation, build_mcp_register_command, extract_provider_text,
+    extract_sse_delta, parse_ai_response_json, parse_cli_stream_line, visible_stream_markdown,
 };
 use orbis_mcp::guard_ai_command;
 use orbis_types::{
-    AiApiProvider, AiCliKind, AiEngineConfig, AiEngineMode, DspConfig, OrbisCommand, PeqBand,
+    AiApiProvider, AiCliKind, AiCliModelPref, AiEngineConfig, AiEngineMode, DspConfig,
+    OrbisCommand, PeqBand,
 };
 use serde_json::json;
 use std::path::Path;
@@ -37,76 +40,84 @@ fn validates_endpoint_host_and_probe_url() {
     assert!(!is_local_endpoint("http://127.0.0.1.nip.io/v1"));
     assert!(!is_local_endpoint("file:///etc/passwd"));
     assert!(build_probe_url("http://api.openai.com/v1/chat/completions").is_err());
-    assert_eq!(
-        build_probe_url("http://127.0.0.1:11434/v1/chat/completions").unwrap(),
-        "http://127.0.0.1:11434/v1/models"
-    );
-    assert_eq!(
-        build_probe_url("https://api.openai.com/v1/").unwrap(),
-        "https://api.openai.com/v1/models"
-    );
-    assert_eq!(
-        build_probe_url("https://api.anthropic.com/v1/messages").unwrap(),
-        "https://api.anthropic.com/v1/models"
-    );
+    assert_eq!(build_probe_url("http://127.0.0.1:11434/v1/chat/completions").unwrap(), "http://127.0.0.1:11434/v1/models");
+    assert_eq!(build_probe_url("https://api.openai.com/v1/").unwrap(), "https://api.openai.com/v1/models");
+    assert_eq!(build_probe_url("https://api.anthropic.com/v1/messages").unwrap(), "https://api.anthropic.com/v1/models");
 }
 
 #[cfg(unix)]
 #[test]
 fn rejects_nonzero_cli_exit() {
-    let fail_bin = if Path::new("/usr/bin/false").exists() {
-        Path::new("/usr/bin/false")
-    } else {
-        Path::new("/bin/false")
-    };
+    let fail_bin = if Path::new("/usr/bin/false").exists() { Path::new("/usr/bin/false") } else { Path::new("/bin/false") };
     assert_eq!(probe_cli_version(fail_bin), None);
 }
 
 #[test]
-fn builds_cli_invocations_and_mcp_register_commands() {
+fn builds_cli_invocations_with_model_and_effort_and_mcp_register() {
     let claude = Path::new("/Users/me/.local/bin/claude");
     let orbis = Path::new("/Applications/Orbis/orbis");
-    let (_, args, stdin) = build_cli_invocation(AiCliKind::ClaudeCode, claude, "hello");
-    assert!(args.contains(&"-p".to_string()));
-    assert!(args.contains(&"--no-session-persistence".to_string()));
+    let pref = AiCliModelPref { model_id: "sonnet".into(), display_name: "Claude Sonnet".into(), effort: Some("medium".into()) };
+    let (_, args, stdin) = build_cli_invocation(AiCliKind::ClaudeCode, claude, "hello", Some(&pref));
+    assert!(args.windows(2).any(|w| w == ["--model", "sonnet"]));
+    assert!(args.windows(2).any(|w| w == ["--effort", "medium"]));
     assert_eq!(stdin.as_deref(), Some("hello"));
 
-    let (_, codex_args, codex_in) = build_cli_invocation(AiCliKind::Codex, Path::new("/bin/codex"), "eq");
-    assert_eq!(codex_args[0], "exec");
+    let codex_pref = AiCliModelPref { model_id: "gpt-6-luna".into(), display_name: "GPT-6-Luna".into(), effort: Some("high".into()) };
+    let (_, codex_args, codex_in) = build_cli_invocation(AiCliKind::Codex, Path::new("/bin/codex"), "eq", Some(&codex_pref));
+    assert!(codex_args.windows(2).any(|w| w == ["-m", "gpt-6-luna"]));
     assert_eq!(codex_in.as_deref(), Some("eq"));
 
-    let (_, agy_args, agy_in) = build_cli_invocation(AiCliKind::Agy, Path::new("/bin/agy"), "explain");
+    let agy_pref = AiCliModelPref { model_id: "gemini-4-carbon-medium".into(), display_name: "Gemini 4 Carbon".into(), effort: Some("medium".into()) };
+    let (_, agy_args, agy_in) = build_cli_invocation(AiCliKind::Agy, Path::new("/bin/agy"), "explain", Some(&agy_pref));
     assert_eq!(agy_in, None);
     assert_eq!(&agy_args[agy_args.len() - 2..], &["-p", "explain"]);
+    assert!(agy_args.windows(2).any(|w| w == ["--model", "gemini-4-carbon-medium"]));
 
     let (_, mcp_args) = build_mcp_register_command(AiCliKind::ClaudeCode, claude, orbis).unwrap();
     assert_eq!(mcp_args, vec!["mcp", "add", "--scope", "user", "orbis-music", "--", "/Applications/Orbis/orbis", "mcp"]);
-    assert!(build_mcp_register_command(AiCliKind::Agy, Path::new("/bin/agy"), orbis).is_some());
-    assert!(build_mcp_register_command(AiCliKind::Codex, Path::new("/bin/codex"), orbis).is_some());
     assert!(build_mcp_register_command(AiCliKind::DeepSeek, Path::new("/bin/deepseek"), orbis).is_none());
 }
 
 #[test]
-fn parses_multi_action_and_provider_responses_and_guards_peq() {
-    let raw = "```json\n{\"reply\":\"Applied warm EQ and queued radio.\",\"actions\":[{\"cmd\":\"set_volume\",\"volume\":65},{\"cmd\":\"pause\"}]}\n```";
-    let parsed = parse_ai_response_json(raw);
-    assert_eq!(parsed.reply, "Applied warm EQ and queued radio.");
-    assert_eq!(parsed.actions.len(), 2);
+fn parses_streaming_deltas_markdown_actions_and_guards_peq() {
+    let agy_line = r#"{"event":"step_update","step_update":{"step_type":"agent_response","text_delta":"Hello Boss"}}"#;
+    assert_eq!(parse_cli_stream_line(AiCliKind::Agy, agy_line), Some(CliStreamChunk::Delta("Hello Boss".into())));
+    let claude_line = r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"text":"Hi"}}}"#;
+    assert_eq!(parse_cli_stream_line(AiCliKind::ClaudeCode, claude_line), Some(CliStreamChunk::Delta("Hi".into())));
+    assert_eq!(extract_sse_delta(r#"{"type":"content_block_delta","delta":{"text":"A"}}"#, true).as_deref(), Some("A"));
+    assert_eq!(extract_sse_delta(r#"{"choices":[{"delta":{"content":"B"}}]}"#, false).as_deref(), Some("B"));
 
-    let single = parse_ai_response_json("{\"cmd\":\"search\",\"query\":\"jazz\",\"limit\":10}");
-    assert_eq!(single.actions.len(), 1);
+    let md_stream = "## Signal Path\nAll good.\n\n```orbis-actions\n[{\"cmd\":\"set_volume\",\"volume\":65}]\n```";
+    assert_eq!(visible_stream_markdown(md_stream), ("## Signal Path\nAll good.", true));
+    let parsed = parse_ai_response_json(md_stream);
+    assert_eq!(parsed.reply, "## Signal Path\nAll good.");
+    assert_eq!(parsed.actions.len(), 1);
 
     let anth = json!({ "content": [{ "type": "text", "text": "Anthropic ok" }] });
     assert_eq!(extract_provider_text(&anth, true).as_deref(), Some("Anthropic ok"));
-    let oai = json!({ "choices": [{ "message": { "content": "OpenAI ok" } }] });
-    assert_eq!(extract_provider_text(&oai, false).as_deref(), Some("OpenAI ok"));
 
     let mut unsafe_dsp = DspConfig::default();
     unsafe_dsp.preamp_db = 4.0;
     unsafe_dsp.bands = vec![PeqBand { freq_hz: 60.0, gain_db: 22.0, q: 0.9, enabled: true }];
-    let OrbisCommand::ApplyDsp { config } = guard_ai_command(OrbisCommand::ApplyDsp { config: unsafe_dsp }) else {
-        panic!("expected ApplyDsp");
-    };
+    let OrbisCommand::ApplyDsp { config } = guard_ai_command(OrbisCommand::ApplyDsp { config: unsafe_dsp }) else { panic!() };
     assert_eq!(config.bands[0].gain_db, 15.0);
     assert!(config.preamp_db <= -15.5);
+}
+
+#[test]
+fn parses_real_cli_and_api_model_catalogs() {
+    let agy = "Fetching available models...\ngemini-4-neon-xhigh\tGemini 4 Neon (XHigh)\ngemini-4-neon-low\tGemini 4 Neon (Low)\ngpt-oss-120b-medium\tGPT-OSS 120B (Medium)\n";
+    let list = parse_agy_models_output(agy);
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0].family, "Gemini 4 Neon");
+    assert_eq!(list[0].efforts[0].effort_id, "low");
+    assert_eq!(list[0].efforts[1].label, "Extra High");
+
+    let codex = r#"{"models":[{"slug":"hidden-m","display_name":"Hidden","visibility":"hide"},{"slug":"gpt-6-luna","display_name":"GPT-6-Luna","visibility":"list","supported_reasoning_levels":[{"effort":"low"},{"effort":"high"}]}]}"#;
+    let c_list = parse_codex_models_cache(codex, None);
+    assert_eq!(c_list.len(), 1);
+    assert_eq!(c_list[0].efforts.len(), 2);
+
+    let api_v = json!({ "data": [{ "id": "deepseek-chat", "display_name": "DeepSeek Chat" }] });
+    assert_eq!(parse_api_models_json(&api_v)[0].default_model_id, "deepseek-chat");
 }

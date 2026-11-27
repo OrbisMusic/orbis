@@ -2,12 +2,16 @@ pub mod ai;
 pub mod control;
 pub mod deck;
 pub mod graph;
+pub mod lyrics;
+pub mod metadata;
 pub mod signal;
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-pub use ai::{AiApiProvider, AiCliKind, AiEngineConfig, AiEngineMode};
+pub use ai::{AiApiProvider, AiCliKind, AiCliModelPref, AiEngineConfig, AiEngineMode};
+pub use lyrics::{LyricLine, LyricWord, ParsedLyrics, parse_lrc};
+pub use metadata::{AlbumMetadata, MetadataCredit, TrackMetadata};
 
 pub use control::{
     AudioTargetInfo, CoreEvent, CoreSnapshot, GearProfile, MeterTapSnapshot, OrbisCommand,

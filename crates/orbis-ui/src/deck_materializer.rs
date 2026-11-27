@@ -82,7 +82,7 @@ pub fn render_deck_stage_widgets(
     out
 }
 
-fn render_sandboxed_widget(
+pub(crate) fn render_sandboxed_widget(
     app: &OrbisApp,
     script: &str,
     snap: &MeterTapSnapshot,

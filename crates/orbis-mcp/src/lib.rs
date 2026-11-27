@@ -1,10 +1,14 @@
+pub mod ai_api_stream;
 pub mod ai_cli_runner;
 pub mod ai_engine;
+pub mod ai_models;
 pub mod ai_runtime;
 pub mod deck_tool;
 pub mod http_transport;
 pub mod keychain;
+pub mod lyrics_fetch;
 pub mod mcp_server;
+pub mod metadata_gen;
 pub mod prompts;
 pub mod resources;
 pub mod sonic_assistant;
@@ -19,4 +23,7 @@ pub use resources::{
     URI_ACTIVE_DECK, URI_FIDELITY_LEDGER, URI_NOW_PLAYING, URI_QUEUE, list_resources, read_resource,
 };
 pub use sonic_assistant::{AssistantConfig, AssistantReply, AssistantTier, SonicAssistant, guard_ai_command};
-pub use voice_ptt::{PttBackend, PttIsolationReport, VoicePttController, validate_ptt_input_isolation};
+pub use voice_ptt::{
+    PttBackend, PttIsolationReport, VoicePttController, encode_pcm16_wav, record_isolated_wav,
+    select_isolated_input_device, validate_ptt_input_isolation,
+};

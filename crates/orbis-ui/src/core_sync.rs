@@ -1,10 +1,13 @@
 use crate::i18n::tf;
+use crate::metadata_actions::MetadataUiState;
 use crate::state::OrbisApp;
+use crate::tag_editor_modal::TagEditorState;
 use gpui::{Bounds, Context, Pixels};
 use orbis_db::OrbisStore;
 use orbis_deck::{DeckBundle, DeckHotWatcher, DeckStore, export_orbis_deck_dts, register_custom_font};
 use orbis_types::{AlbumEdition, LensCriteria, LensResult, OrbisCommand, OrbisResponse, SearchHit};
 use std::path::Path;
+use std::sync::{Arc, atomic::AtomicBool};
 use std::time::{Duration, Instant};
 
 pub struct EngineUiState {
@@ -13,9 +16,15 @@ pub struct EngineUiState {
     pub search_hits: Vec<SearchHit>,
     pub editions_cache: Vec<AlbumEdition>,
     pub ai_reply: Option<String>,
+    pub ai_stream_backend: Option<String>,
+    pub ai_stream_raw: String,
+    pub ai_actions_pending: bool,
     pub ai_history: Vec<(String, String)>,
     pub ai_busy: bool,
     pub voice_listening: bool,
+    pub voice_stop: Option<Arc<AtomicBool>>,
+    pub tag_editor: Option<TagEditorState>,
+    pub meta: MetadataUiState,
     pub peq_dragging_band: Option<usize>,
     pub peq_bounds: Option<Bounds<Pixels>>,
     pub deck_store: Option<DeckStore>,
@@ -24,7 +33,7 @@ pub struct EngineUiState {
 }
 
 impl EngineUiState {
-    pub fn init() -> Self {
+    pub fn init(store: &OrbisStore) -> Self {
         let decks_dir = OrbisStore::app_support_dir().join("decks");
         let deck_store = DeckStore::open(&decks_dir).ok();
         let _ = export_orbis_deck_dts(&decks_dir);
@@ -43,9 +52,15 @@ impl EngineUiState {
             search_hits: Vec::new(),
             editions_cache: Vec::new(),
             ai_reply: None,
+            ai_stream_backend: None,
+            ai_stream_raw: String::new(),
+            ai_actions_pending: false,
             ai_history: Vec::new(),
             ai_busy: false,
             voice_listening: false,
+            voice_stop: None,
+            tag_editor: None,
+            meta: MetadataUiState::load_from_store(store),
             peq_dragging_band: None,
             peq_bounds: None,
             deck_store,
@@ -110,9 +125,15 @@ impl OrbisApp {
         }
         if self.audio.is_playing() {
             self.session.elapsed = self.audio.elapsed();
-            if self.session.slots.show_vu_strip || self.mini_player.active || self.tick_counter.is_multiple_of(5) {
+            if self.karaoke_open || self.session.slots.show_vu_strip || self.mini_player.active || self.tick_counter.is_multiple_of(5) {
                 dirty = true;
             }
+        }
+        if let Some(cur_id) = self.current_track().map(|t| t.id.clone())
+            && !self.engine_ui.meta.local_lyrics.contains_key(&cur_id)
+        {
+            self.probe_local_lyrics(&cur_id);
+            dirty = true;
         }
         if let Some(ref watcher) = self.engine_ui.deck_watcher
             && !watcher.drain_changes().is_empty()

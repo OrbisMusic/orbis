@@ -1,3 +1,4 @@
+use super::ai_model_state::AiModelMenuState;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use gpui::Context;
@@ -25,6 +26,7 @@ pub struct AiEngineUiState {
     pub key_draft: String,
     pub key_epoch: u64,
     pub config_dirty: bool,
+    pub model_menu: AiModelMenuState,
 }
 
 impl Default for AiEngineUiState {
@@ -46,6 +48,7 @@ impl Default for AiEngineUiState {
             key_draft: String::new(),
             key_epoch: 0,
             config_dirty: false,
+            model_menu: AiModelMenuState::default(),
         }
     }
 }

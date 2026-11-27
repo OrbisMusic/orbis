@@ -64,6 +64,8 @@ pub enum ModalKind {
     Search,
     AlbumDetail(String),
     TrackOptions(String),
+    TrackMetadata(String),
+    TagEditor(String),
     NewPlaylist(Option<String>),
     AddToPlaylist(String),
     FidelityLedger,
@@ -92,6 +94,7 @@ pub struct OrbisApp {
     pub album_filter_active: bool,
     pub selected_album: Option<String>,
     pub modal: Option<ModalKind>,
+    pub karaoke_open: bool,
     pub avatar_menu_open: bool,
     pub avatar_submenu: Option<AvatarSubmenu>,
     pub output_picker: OutputPickerState,
@@ -189,19 +192,20 @@ impl OrbisApp {
         })
         .detach();
 
-        Self {
+        let engine_ui = EngineUiState::init(&store);
+        let mut app = Self {
             focus_handle: cx.focus_handle(),
             store, audio, tracks, track_index, mixes, session,
             nav: ActiveNav::Home, settings_tab: SettingsTab::General,
             genre_sort: GenreSort::ByAlbums, genre_only_library: false, selected_genre: None, genre_bio_expanded: false,
             album_sort: AlbumSort::ByArtist, album_fav_only: false, album_filter: String::new(), album_filter_active: false, selected_album: None,
-            modal: None, avatar_menu_open: false, avatar_submenu: None,
+            modal: None, karaoke_open: false, avatar_menu_open: false, avatar_submenu: None,
             output_picker: OutputPickerState::default(), mini_player: MiniPlayerState::default(),
             queue_ui: QueueUiState::default(), tracks_view: TracksViewState::default(),
             favorites_view: FavoritesViewState::default(), history_view,
             listen_later_view: ListenLaterViewState::default(),
             playlist_view: PlaylistViewState::default(), ai_ui: AiEngineUiState::default(),
-            engine_ui: EngineUiState::init(),
+            engine_ui,
             input_text: String::new(), lens_filter: String::new(),
             active_deck_id: "studio-reference".into(), exclusive_mode: false, resync_delay_ms: 50,
             remote_auth: Arc::new(PairingManager::new(remote_db)),
@@ -210,6 +214,10 @@ impl OrbisApp {
             sidebar_width: SIDEBAR_MIN_WIDTH, resizing_sidebar: false, compact_sidebar_open: false,
             layout: LayoutMetrics::default(), applied_blur: true, importing: false, tick_counter: 0,
             persist_dirty: false, last_persist: Instant::now(),
+        };
+        if let Some(id) = app.current_track().map(|t| t.id.clone()) {
+            app.probe_local_lyrics(&id);
         }
+        app
     }
 }

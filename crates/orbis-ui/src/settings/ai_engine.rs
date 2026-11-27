@@ -9,6 +9,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, rgb, rgba,
 };
 use orbis_mcp::ai_engine::{ActiveBackend, ApiKeySource};
+use orbis_mcp::ai_models::format_effort_label;
 use orbis_mcp::ai_runtime::build_mcp_register_command;
 use orbis_types::{AiApiProvider, AiEngineMode};
 
@@ -55,18 +56,14 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
     let (dot_col, status_title, status_sub) = match active {
         ActiveBackend::Cli(kind) => {
             let ver = app.ai_ui.clis.iter().find(|c| c.kind == kind).and_then(|c| c.version.clone()).unwrap_or_else(|| kind.binary().into());
-            (emerald, tf(loc, "settings.ai_connected_cli", &[("name", kind.label())]), format!("{} · {ver}", t(loc, "settings.ai_mode_cli")))
+            let mod_suf = cfg.cli_model(kind).map(|m| match m.effort.as_deref() {
+                Some(e) if !e.is_empty() => format!(" · {} ({})", m.display_name, format_effort_label(e)),
+                _ => format!(" · {}", m.display_name),
+            }).unwrap_or_default();
+            (emerald, tf(loc, "settings.ai_connected_cli", &[("name", kind.label())]), format!("{} · {ver}{mod_suf}", t(loc, "settings.ai_mode_cli")))
         }
-        ActiveBackend::Api(prov) => (
-            emerald,
-            tf(loc, "settings.ai_connected_api", &[("name", prov.label())]),
-            format!("{} · {}", t(loc, "settings.ai_mode_api"), cfg.effective_model()),
-        ),
-        ActiveBackend::Offline => (
-            if app.ai_ui.scanning { amber } else { p.muted },
-            t(loc, "settings.ai_offline").to_string(),
-            t(loc, "settings.ai_offline_desc").to_string(),
-        ),
+        ActiveBackend::Api(prov) => (emerald, tf(loc, "settings.ai_connected_api", &[("name", prov.label())]), format!("{} · {}", t(loc, "settings.ai_mode_api"), cfg.effective_model())),
+        ActiveBackend::Offline => (if app.ai_ui.scanning { amber } else { p.muted }, t(loc, "settings.ai_offline").to_string(), t(loc, "settings.ai_offline_desc").to_string()),
     };
 
     let test_note = app.ai_ui.last_test.as_ref().map(|r| match r {
@@ -132,7 +129,19 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
         let badge_txt = if is_active { t(loc, "settings.ai_cli_connected") } else if cli.installed { t(loc, "settings.ai_cli_detected") } else { t(loc, "settings.ai_cli_missing") };
         let badge_col = if is_active { emerald } else if cli.installed { p.accent } else { p.muted };
         let can_mcp = cli.installed && cli.binary_path.as_deref().and_then(|b| build_mcp_register_command(kind, b, b)).is_some();
-        let right_actions = div().flex().items_center().gap(px(6.0))
+        let chosen_model_lbl = cfg.cli_model(kind).map(|m| match m.effort.as_deref() {
+            Some(e) if !e.is_empty() => format!("{} · {}", m.display_name, format_effort_label(e)),
+            _ => m.display_name.clone(),
+        }).unwrap_or_else(|| "Model".into());
+        let right_actions = div().flex_shrink_0().flex().items_center().gap(px(6.0))
+            .when(cli.installed, |el| el.child(
+                div().id(SharedString::from(format!("set-ai-mod-{}", kind.id())))
+                    .h(px(28.0)).max_w(px(190.0)).px(px(10.0)).rounded(px(999.0)).border_1().border_color(p.edge).bg(p.canvas)
+                    .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
+                    .child(div().text_size(px(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(chosen_model_lbl))
+                    .child(icon_svg("chevron-down", 12.0, p.muted))
+                    .on_click(cx.listener(move |this, _, _, cx| { this.open_cli_model_menu(kind, false, cx); cx.notify(); })),
+            ))
             .when(can_mcp, |el| el.child(
                 div().id(SharedString::from(format!("set-ai-mcp-{}", kind.id())))
                     .h(px(28.0)).px(px(10.0)).rounded(px(999.0)).border_1().border_color(p.badge_border).bg(p.badge_bg)
@@ -215,27 +224,14 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
         .when(matches!(key_src, ApiKeySource::Keychain { .. }), |el| el.child(pill_btn("set-ai-key-clear", t(loc, "settings.ai_clear").into(), false, p, |a, cx| a.clear_ai_api_key(cx), cx)))
         .into_any_element();
 
-    let key_row = setting_row(
-        format!("{} · {key_badge_txt}", t(loc, "settings.ai_api_key")),
-        t(loc, "settings.ai_api_key_desc"),
-        key_controls,
-        false,
-        p,
-    );
-    let ep_row = setting_row(
-        t(loc, "settings.ai_endpoint"),
-        t(loc, "settings.ai_endpoint_desc"),
-        editable_input("set-ai-ep-input", AiInputField::Endpoint, cfg.api_endpoint.clone(), cfg.api_provider.default_endpoint().into(), app.ai_ui.active_field == Some(AiInputField::Endpoint), false, p, cx),
-        false,
-        p,
-    );
-    let model_row = setting_row(
-        t(loc, "settings.ai_model"),
-        t(loc, "settings.ai_model_desc"),
-        editable_input("set-ai-model-input", AiInputField::Model, cfg.api_model.clone(), cfg.api_provider.default_model().into(), app.ai_ui.active_field == Some(AiInputField::Model), false, p, cx),
-        true,
-        p,
-    );
+    let key_row = setting_row(format!("{} · {key_badge_txt}", t(loc, "settings.ai_api_key")), t(loc, "settings.ai_api_key_desc"), key_controls, false, p);
+    let ep_row = setting_row(t(loc, "settings.ai_endpoint"), t(loc, "settings.ai_endpoint_desc"), editable_input("set-ai-ep-input", AiInputField::Endpoint, cfg.api_endpoint.clone(), cfg.api_provider.default_endpoint().into(), app.ai_ui.active_field == Some(AiInputField::Endpoint), false, p, cx), false, p);
+    let cur_prov = cfg.api_provider;
+    let model_ctrl = div().flex().items_center().gap(px(6.0))
+        .child(editable_input("set-ai-model-input", AiInputField::Model, cfg.api_model.clone(), cur_prov.default_model().into(), app.ai_ui.active_field == Some(AiInputField::Model), false, p, cx))
+        .child(pill_btn("set-ai-api-models", "Models".into(), false, p, move |a, cx| a.open_api_model_menu(cur_prov, false, cx), cx))
+        .into_any_element();
+    let model_row = setting_row(t(loc, "settings.ai_model"), t(loc, "settings.ai_model_desc"), model_ctrl, true, p);
 
     div()
         .flex().flex_col().gap(px(20.0))

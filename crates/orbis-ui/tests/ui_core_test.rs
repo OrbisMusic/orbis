@@ -6,7 +6,9 @@ use orbis_types::{
     Track, VolumeMode,
 };
 use orbis_ui::core_facade::CoreAudioFacade;
+use orbis_ui::deck_layout_host::layout_has_sidebar;
 use orbis_ui::deck_materializer::apply_deck_theme;
+use orbis_ui::tag_editor_modal::TagEditorState;
 use orbis_ui::theme::Palette;
 use orbis_ui::thumb_cache::resolve_thumbnail;
 use std::path::PathBuf;
@@ -167,6 +169,20 @@ fn deck_materializer_theme_sandbox_vimage_and_lru_eviction_work() {
         art.insert_lru(format!("k{i}"), chunk.clone());
     }
     assert!(art.used_bytes() <= 48 * 1024 * 1024, "LRU exceeded 48MB cap: {}", art.used_bytes());
+
+    // 4. Recursive DeckLayout sidebar detection & TagEditorState diff generation.
+    assert!(layout_has_sidebar(&store.load("studio-reference").layout));
+    assert!(!layout_has_sidebar(&store.load("compact-bar").layout));
+    let right_dock_json = r#"{"id":"personal/right","name":"Right","root":{"kind":"split","id":"r","direction":"vertical","ratio":0.8,"visible":true,"children":[{"kind":"dock","id":"d","side":"right","size_px":240,"visible":true,"child":{"kind":"slot","id":"s","slot":"sidebar","visible":true}}]}}"#;
+    assert!(layout_has_sidebar(&orbis_deck::DeckLayout::from_json_or_safe(right_dock_json)));
+
+    let sample = sample_tracks(&dir)[0].clone();
+    let mut ed = TagEditorState::from_track(&sample);
+    assert!(ed.build_patch(&sample).is_none());
+    ed.title = "So What (Remastered)".into();
+    let patch = ed.build_patch(&sample).expect("title change produces patch");
+    assert_eq!(patch.title.as_deref(), Some("So What (Remastered)"));
+    assert!(patch.artist.is_none());
 
     let _ = std::fs::remove_dir_all(&dir);
 }
