@@ -103,8 +103,8 @@ impl MacAudioHal {
         }
     }
 
-    /// Produces the authoritative output stage for the Fidelity Ledger.
-    pub fn build_output_stage(&self, stream_mode: StreamMode) -> ChainStage {
+    /// Produces the authoritative output stage for the Fidelity Ledger using the live active stream rate.
+    pub fn build_output_stage(&self, stream_mode: StreamMode, active_rate: u32) -> ChainStage {
         let native_locked = matches!(self.last_rate_lock, RateLockOutcome::LockedNative(_));
         let bit_perfect_out = self.target.exclusive_hog
             && native_locked
@@ -125,12 +125,13 @@ impl MacAudioHal {
         } else {
             "CoreAudio Shared Bus"
         };
+        let shown_rate = if active_rate >= 8_000 { active_rate } else { self.target.nominal_rate };
         ChainStage {
             icon: "speaker".into(),
             title: self.target.name.clone(),
             detail: format!(
                 "{mode_label} · {:.1} kHz · Resync {}ms",
-                f64::from(self.target.nominal_rate) / 1000.0,
+                f64::from(shown_rate) / 1000.0,
                 self.target.resync_delay_ms
             ),
             tier,

@@ -1,7 +1,7 @@
 use crate::crossfade::{CrossfadeState, maybe_mix_smart_crossfade};
 use crate::decoder::DecodedStream;
 pub use crate::worker_helpers::{AudioCmd, RingFrame, SharedTelemetry, WorkerInit};
-use crate::worker_helpers::{DirectHalChannel, DirectPump, DirectPumpCtx, load_ir_channels, pump_direct_hal, resolve_dsp_hw_rate, update_telemetry};
+use crate::worker_helpers::{DirectHalChannel, DirectPump, DirectPumpCtx, can_gapless_swap, load_ir_channels, pump_direct_hal, resolve_dsp_hw_rate, update_telemetry};
 use orbis_audio_mac::{MacAudioHal, RateLockOutcome};
 use orbis_dsp::{DspProcessor, MeterTap};
 use orbis_types::{DspConfig, StreamMode, VolumeMode};
@@ -22,6 +22,7 @@ struct WorkerState {
     active: Option<DecodedStream>,
     preloaded: Option<DecodedStream>,
     active_duration: f64,
+    preloaded_duration: f64,
     preloaded_same_album: bool,
     crossfade: CrossfadeState,
     prev_rate: u32,
@@ -39,6 +40,7 @@ impl WorkerState {
 
     fn sync_direct_flag(&self, tel: &SharedTelemetry) {
         tel.hal_direct_active.store(self.direct_hal.is_some(), Ordering::Release);
+        tel.sdm_active.store(self.direct_hal.as_ref().is_some_and(|h| h.sdm.is_some()), Ordering::Release);
         tel.hal_changed.store(true, Ordering::Release);
     }
 
@@ -47,16 +49,11 @@ impl WorkerState {
             AudioCmd::Load { path, start_sec, duration_secs, autoplay } => {
                 self.stream_gen = tel.active_gen.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
                 self.dsp.reset_stream_state();
-                self.preloaded = None;
-                self.preloaded_same_album = false;
+                self.preloaded = None; self.preloaded_duration = 0.0; self.preloaded_same_album = false;
                 self.active_duration = if duration_secs.is_finite() { duration_secs.max(0.0) } else { 0.0 };
-                self.crossfade.reset();
-                self.direct_hal = None;
-                tel.hal_direct_active.store(false, Ordering::Release);
-                self.eof_pending = false;
-                tel.clipped_samples.store(0, Ordering::Relaxed);
-                tel.peak_l_bits.store(0, Ordering::Relaxed);
-                tel.peak_r_bits.store(0, Ordering::Relaxed);
+                self.crossfade.reset(); self.direct_hal = None; self.eof_pending = false;
+                tel.hal_direct_active.store(false, Ordering::Release); tel.sdm_active.store(false, Ordering::Release);
+                tel.clipped_samples.store(0, Ordering::Relaxed); tel.peak_l_bits.store(0, Ordering::Relaxed); tel.peak_r_bits.store(0, Ordering::Relaxed);
                 match DecodedStream::open(&path, self.device_rate) {
                     Ok(mut dec) => {
                         let next_mode = self.resolve_mode(dec.is_dsd);
@@ -93,8 +90,9 @@ impl WorkerState {
                     }
                 }
             }
-            AudioCmd::PreloadNext { path, same_album } => {
+            AudioCmd::PreloadNext { path, duration_secs, same_album } => {
                 self.preloaded = DecodedStream::open(&path, self.device_rate).ok();
+                self.preloaded_duration = if duration_secs.is_finite() { duration_secs.max(0.0) } else { 0.0 };
                 self.preloaded_same_album = same_album;
             }
             AudioCmd::SetPlaying(play) => {
@@ -128,18 +126,13 @@ impl WorkerState {
             AudioCmd::LoadIr { path } => {
                 if let Some((l, r)) = load_ir_channels(&path, self.device_rate) {
                     self.dsp.load_impulse_response(&l, &r);
-                    if self.direct_hal.as_ref().is_some_and(|h| h.is_dop) { self.direct_hal = None; self.sync_direct_flag(tel); }
+                    if self.direct_hal.as_ref().is_some_and(|h| h.is_dop && h.sdm.is_none()) { self.direct_hal = None; self.sync_direct_flag(tel); }
                 }
             }
             AudioCmd::ClearIr => self.dsp.clear_impulse_response(),
             AudioCmd::ConfigureHal { device_rate } => {
-                self.direct_hal = None;
-                self.crossfade.reset();
-                if self.device_rate != device_rate {
-                    self.device_rate = device_rate;
-                    tel.device_rate.store(device_rate, Ordering::Release);
-                    self.dsp.set_sample_rate(device_rate);
-                }
+                self.direct_hal = None; self.crossfade.reset();
+                if self.device_rate != device_rate { self.device_rate = device_rate; tel.device_rate.store(device_rate, Ordering::Release); self.dsp.set_sample_rate(device_rate); }
                 self.sync_direct_flag(tel);
             }
             AudioCmd::SwapOutput { .. } => {}
@@ -148,8 +141,10 @@ impl WorkerState {
 
     fn try_gapless_swap(&mut self, tel: &SharedTelemetry) -> bool {
         let (Some(cur), Some(next)) = (&self.active, &self.preloaded) else { return false };
-        if cur.src_rate != next.src_rate || self.prev_mode != self.resolve_mode(next.is_dsd) { return false; }
-        self.active = self.preloaded.take();
+        let (supported, can_dop) = self.hal.read().map(|h| (h.target.supported_rates.clone(), h.exclusive_requested && h.target.dop_capable)).unwrap_or_default();
+        let sdm_on = self.direct_hal.as_ref().is_some_and(|h| h.sdm.is_some());
+        if !can_gapless_swap(cur.src_rate, cur.out_rate, next.src_rate, next.out_rate, next.is_dsd, self.prev_rate, self.prev_mode, self.resolve_mode(next.is_dsd), sdm_on, &self.dsp_cfg, &supported, can_dop) { return false; }
+        (self.active, self.active_duration, self.preloaded_duration) = (self.preloaded.take(), self.preloaded_duration, 0.0);
         self.crossfade.reset();
         tel.elapsed_bits.store(0.0_f64.to_bits(), Ordering::Relaxed);
         tel.gapless_advanced.store(true, Ordering::Release);
@@ -165,7 +160,7 @@ pub fn spawn_audio_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFra
         let WorkerInit { device_rate, init_cfg, ring_cap, mut has_output, hal, .. } = init;
         let mut st = WorkerState {
             dsp, dsp_cfg: init_cfg, vol_mode: VolumeMode::Dsp64Bit, vol_pct: 72,
-            hal, direct_hal: None, active: None, preloaded: None, active_duration: 0.0,
+            hal, direct_hal: None, active: None, preloaded: None, active_duration: 0.0, preloaded_duration: 0.0,
             preloaded_same_album: false, crossfade: CrossfadeState::default(),
             prev_rate: device_rate, prev_mode: StreamMode::BitPerfectPcm, stream_gen: 0, eof_pending: false, device_rate,
         };
@@ -184,8 +179,8 @@ pub fn spawn_audio_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFra
             if !tel.playing.load(Ordering::Relaxed) { continue; }
             if let Some(ref mut direct) = st.direct_hal {
                 let xf = DirectPumpCtx {
-                    preloaded: &mut st.preloaded, same_album: st.preloaded_same_album,
-                    crossfade_secs: st.dsp_cfg.crossfade_secs, active_duration: st.active_duration,
+                    preloaded: &mut st.preloaded, same_album: st.preloaded_same_album, crossfade_secs: st.dsp_cfg.crossfade_secs,
+                    active_duration: &mut st.active_duration, preloaded_duration: &mut st.preloaded_duration,
                     cf: &mut st.crossfade, xfade_scratch: &mut xfade_scratch,
                 };
                 match pump_direct_hal(direct, &st.hal, &mut st.dsp, &mut st.active, &mut st.eof_pending, st.stream_gen, st.device_rate, &tel, &mut scratch, &mut silence, &mut dop_buf, xf) {
@@ -213,7 +208,7 @@ pub fn spawn_audio_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFra
                 if frames > 0 {
                     let promoted = maybe_mix_smart_crossfade(
                         &mut st.active, &mut st.preloaded, st.preloaded_same_album, st.dsp_cfg.crossfade_secs,
-                        st.active_duration, st.device_rate, &mut st.crossfade, &mut xfade_scratch, &mut scratch[..frames * 2], frames,
+                        &mut st.active_duration, &mut st.preloaded_duration, st.device_rate, &mut st.crossfade, &mut xfade_scratch, &mut scratch[..frames * 2], frames,
                     );
                     st.dsp.process_stereo_f32(&mut scratch[..frames * 2]);
                     for pair in scratch[..frames * 2].as_chunks::<2>().0 { let _ = producer.push((st.stream_gen, *pair)); }

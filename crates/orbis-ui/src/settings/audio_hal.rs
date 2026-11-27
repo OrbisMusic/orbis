@@ -151,7 +151,8 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
                 } else {
                     let dev = a.audio.device_name.clone();
                     let _ = a.audio.select_target(&dev, a.exclusive_mode, delay);
-                    a.apply_dsp(cfg.clone());
+                    let merged = if cfg.is_identity() { cfg.clone() } else { a.session.dsp.with_eq_preset(cfg.clone()) };
+                    a.apply_dsp(merged);
                 }
                 a.notify_toast(tf(a.session.locale, "settings.toast_gear_profile", &[("name", &name)]));
             }, cx)
@@ -176,7 +177,7 @@ fn set_vol_mode(app: &mut OrbisApp, mode: VolumeMode) {
     if app.remote_bridge.is_remote_client() {
         app.remote_bridge.send_async(orbis_types::OrbisCommand::SetVolumeMode { mode });
     } else {
-        app.sync_audio_dsp();
+        app.audio.set_volume_mode(mode);
     }
     app.persist();
 }

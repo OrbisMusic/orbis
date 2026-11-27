@@ -1,8 +1,11 @@
 use orbis_audio_mac::MacAudioHal;
 use orbis_types::{ChainStage, DsdModulatorMode, DspConfig, FidelityLedger, IntegrityTier, StreamMode, Track, UpsampleMode, VolumeMode};
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn build_fidelity_ledger(
     hal: Option<&MacAudioHal>,
+    hal_direct_active: bool,
+    sdm_active: bool,
     device_name: &str,
     device_rate: u32,
     headroom_x: f32,
@@ -40,6 +43,8 @@ pub(crate) fn build_fidelity_ledger(
         });
     }
     let sdm_live = !track.is_dsd
+        && hal_direct_active
+        && sdm_active
         && dsp.dsd_modulator != DsdModulatorMode::Off
         && hal.is_some_and(|h| h.target.exclusive_hog && h.target.dop_capable && Some(device_rate) == dsp.dsd_modulator.dop_carrier_rate());
     let expected_hw_rate = if track.is_dsd {
@@ -70,8 +75,14 @@ pub(crate) fn build_fidelity_ledger(
             tier: IntegrityTier::StudioDsp64,
         });
     }
-    let out_mode = if sdm_live { StreamMode::BitPerfectDoP } else { stream_mode };
-    let out_stage = hal.map(|h| h.build_output_stage(out_mode)).unwrap_or(ChainStage {
+    let out_mode = if !hal_direct_active {
+        StreamMode::ActiveDspF64
+    } else if sdm_live {
+        StreamMode::BitPerfectDoP
+    } else {
+        stream_mode
+    };
+    let out_stage = hal.map(|h| h.build_output_stage(out_mode, device_rate)).unwrap_or(ChainStage {
         icon: "speaker".into(),
         title: device_name.to_string(),
         detail: format!("CoreAudio Shared Bus · {:.1} kHz", f64::from(device_rate) / 1000.0),
@@ -98,26 +109,32 @@ mod tests {
     }
 
     #[test]
-    fn exclusive_locked_pcm_and_dop_report_bit_perfect_without_resampler() {
+    fn exclusive_locked_pcm_and_dop_report_bit_perfect_and_never_fake_sdm_on_shared_fallback() {
         let mut hal = MacAudioHal::open_default();
         hal.target.exclusive_hog = true;
         hal.target.integer_mode = true;
         hal.target.nominal_rate = 96_000;
         hal.last_rate_lock = RateLockOutcome::LockedNative(96_000);
-        let pcm = build_fidelity_ledger(Some(&hal), "USB DAC", 96_000, 120.0, 0, &sample_track(96_000, false), &DspConfig::default(), VolumeMode::Fixed, 100);
+        let pcm = build_fidelity_ledger(Some(&hal), true, false, "USB DAC", 96_000, 120.0, 0, &sample_track(96_000, false), &DspConfig::default(), VolumeMode::Fixed, 100);
         assert_eq!(pcm.derive_tier(), IntegrityTier::BitPerfect);
         assert_eq!(pcm.stages.len(), 2);
 
         hal.target.nominal_rate = 176_400;
         hal.last_rate_lock = RateLockOutcome::LockedNative(176_400);
-        let dop = build_fidelity_ledger(Some(&hal), "USB DAC", 176_400, 120.0, 0, &sample_track(2_822_400, true), &DspConfig::default(), VolumeMode::Fixed, 100);
+        let dop = build_fidelity_ledger(Some(&hal), true, false, "USB DAC", 176_400, 120.0, 0, &sample_track(2_822_400, true), &DspConfig::default(), VolumeMode::Fixed, 100);
         assert_eq!(dop.derive_tier(), IntegrityTier::BitPerfect);
         assert_eq!(dop.stages.len(), 2);
 
         hal.target.dop_capable = true;
         let sdm_cfg = DspConfig { dsd_modulator: orbis_types::DsdModulatorMode::Dsd64DoP, ..Default::default() };
-        let sdm = build_fidelity_ledger(Some(&hal), "USB DAC", 176_400, 90.0, 0, &sample_track(44_100, false), &sdm_cfg, VolumeMode::Dsp64Bit, 80);
+        let sdm = build_fidelity_ledger(Some(&hal), true, true, "USB DAC", 176_400, 90.0, 0, &sample_track(44_100, false), &sdm_cfg, VolumeMode::Dsp64Bit, 80);
         assert_eq!(sdm.derive_tier(), IntegrityTier::StudioDsp64);
         assert!(sdm.stages.iter().any(|s| s.title == "64-Bit Sigma-Delta Modulator"));
+
+        // If direct HAL stream refused Float32 and fell back to shared cpal, ledger must NOT claim SDM or Exclusive DoP.
+        let fallback = build_fidelity_ledger(Some(&hal), false, false, "USB DAC", 48_000, 90.0, 0, &sample_track(44_100, false), &sdm_cfg, VolumeMode::Dsp64Bit, 80);
+        assert!(!fallback.stages.iter().any(|s| s.title == "64-Bit Sigma-Delta Modulator"));
+        assert_eq!(fallback.derive_tier(), IntegrityTier::SystemResampled);
+        assert!(fallback.stages.last().unwrap().detail.contains("48.0 kHz"));
     }
 }

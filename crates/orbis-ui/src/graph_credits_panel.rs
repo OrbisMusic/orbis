@@ -38,10 +38,15 @@ impl OrbisApp {
                 match outcome {
                     Ok(Ok(credits)) if !credits.is_empty() => {
                         let uniq = credits.iter().map(|c| (&c.person, c.role.as_str())).collect::<std::collections::HashSet<_>>().len();
-                        let _ = app.audio.send(OrbisCommand::SaveTrackCredits { credits });
-                        app.tracks_view.invalidate_cache();
-                        let n = uniq.to_string();
-                        app.resolve_toast(toast_id, ToastKind::Success, tf(loc, "graph.mb_saved", &[("n", &n)]));
+                        match app.audio.send(OrbisCommand::SaveTrackCredits { credits }) {
+                            OrbisResponse::Error { message, .. } => app.resolve_toast(toast_id, ToastKind::Error, message),
+                            _ => {
+                                app.engine_ui.ipc_cache.borrow_mut().album_graph = None;
+                                app.tracks_view.invalidate_cache();
+                                let n = uniq.to_string();
+                                app.resolve_toast(toast_id, ToastKind::Success, tf(loc, "graph.mb_saved", &[("n", &n)]));
+                            }
+                        }
                     }
                     Ok(Ok(_)) => app.resolve_toast(toast_id, ToastKind::Blank, t(loc, "graph.mb_none")),
                     Ok(Err(err)) => app.resolve_toast(toast_id, ToastKind::Error, err),
@@ -63,10 +68,8 @@ pub fn render_album_graph_section(
     p: Palette,
     cx: &mut Context<OrbisApp>,
 ) -> Option<AnyElement> {
-    let details = match app.audio.send(OrbisCommand::GetAlbumGraph { track_ids: album_ids.to_vec() }) {
-        OrbisResponse::AlbumGraph(g) => g,
-        _ => AlbumGraphDetails::default(),
-    };
+    let key = format!("{}::{}::{}", artist.to_ascii_lowercase(), album.to_ascii_lowercase(), album_ids.len());
+    let details = app.engine_ui.ipc_cache.borrow_mut().album_graph(&app.audio, &key, album_ids);
     render_album_graph_details(app, artist, album, album_ids, &details, p, cx)
 }
 

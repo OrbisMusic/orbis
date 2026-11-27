@@ -9,7 +9,7 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
 };
-use orbis_types::{ListenLaterKind, OrbisCommand, OrbisResponse, format_clock};
+use orbis_types::{ListenLaterKind, OrbisCommand, format_clock};
 
 pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
@@ -46,10 +46,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
     let cluster_key_ai = cluster_key.clone();
     let ai_meta_busy = app.engine_ui.meta.busy_albums.contains(&cluster_key);
     let ai_meta_section = crate::metadata_panel::render_album_metadata_section(app, &cluster_key, p, cx);
-    let editions = match app.audio.send(OrbisCommand::ListEditions { cluster_key: Some(cluster_key.clone()) }) {
-        OrbisResponse::Editions(eds) => eds,
-        _ => Vec::new(),
-    };
+    let editions = app.engine_ui.ipc_cache.borrow_mut().album_editions(&app.audio, &cluster_key);
     let edition_pills: Vec<AnyElement> = editions
         .into_iter()
         .enumerate()
@@ -68,6 +65,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                 .child(format!("{}{dr}", ed.edition_label))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let _ = this.audio.send(OrbisCommand::SwitchEdition { cluster_key: ck.clone(), edition_label: lbl.clone() });
+                    this.engine_ui.ipc_cache.borrow_mut().album_editions = None;
                     this.toast_success(tf(this.session.locale, "toast.edition_switched", &[("name", &lbl)]));
                     cx.notify();
                 }))

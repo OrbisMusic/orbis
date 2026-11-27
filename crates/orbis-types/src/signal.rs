@@ -197,6 +197,16 @@ impl DspConfig {
             && self.bands.iter().take(MAX_PEQ_BANDS).all(|b| !b.enabled || (b.gain_db.is_finite() && b.gain_db.abs() < 1e-6))
     }
 
+    /// Applies an EQ/preamp preset while preserving hardware DAC, room speaker, R128, and crossfade settings.
+    pub fn with_eq_preset(&self, mut preset: Self) -> Self {
+        preset.upsample_mode = self.upsample_mode;
+        preset.dsd_modulator = self.dsd_modulator;
+        preset.speaker = self.speaker;
+        preset.loudness_norm = self.loudness_norm;
+        preset.crossfade_secs = self.crossfade_secs;
+        preset
+    }
+
     /// Hardware tweeter safety interlock: DoP (`0x05`/`0xFA`) forbids digital attenuation or DSP.
     pub fn resolve_stream_mode(&self, is_dsd: bool, vol_mode: VolumeMode, vol_pct: u8) -> StreamMode {
         self.resolve_stream_mode_checked(is_dsd, vol_mode, vol_pct, false, false)

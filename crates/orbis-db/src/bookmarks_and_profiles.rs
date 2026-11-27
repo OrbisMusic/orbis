@@ -152,7 +152,8 @@ pub(crate) fn exec_save_credits_batch(conn: &mut Connection, credits: &[Credit])
     }
     let tx = conn.transaction()?;
     let mut last_seq = 0_u64;
-    for c in credits.iter().take(512) {
+    let mut indexed_people = std::collections::HashSet::<(String, &'static str)>::new();
+    for c in credits.iter().take(4_096) {
         let person = c.person.trim();
         if c.track_id.trim().is_empty() || person.is_empty() {
             continue;
@@ -161,11 +162,13 @@ pub(crate) fn exec_save_credits_batch(conn: &mut Connection, credits: &[Credit])
             "INSERT OR REPLACE INTO credits (track_id, person, role) VALUES (?1, ?2, ?3)",
             params![c.track_id, person, c.role.as_str()],
         )?;
-        tx.execute(
-            "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('credit', ?1, ?2, ?3, ?4)",
-            params![c.track_id, person, c.role.as_str(), format!("{person} {}", c.role.as_str())],
-        )?;
-        last_seq = tx.last_insert_rowid().max(0) as u64;
+        if indexed_people.insert((person.to_ascii_lowercase(), c.role.as_str())) {
+            tx.execute(
+                "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('credit', ?1, ?2, ?3, ?4)",
+                params![c.track_id, person, c.role.as_str(), format!("{person} {}", c.role.as_str())],
+            )?;
+            last_seq = tx.last_insert_rowid().max(0) as u64;
+        }
     }
     tx.commit()?;
     Ok(last_seq)

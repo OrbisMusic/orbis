@@ -7,27 +7,12 @@ use std::path::PathBuf;
 impl OrbisCore {
     pub fn handle_command(&mut self, cmd: OrbisCommand) -> OrbisResponse {
         match cmd {
-            OrbisCommand::Play => {
-                self.clear_preview_state();
-                self.playing = !self.queue.is_empty();
-                self.sync_loaded_play_state();
-                self.emit_state_and_ledger();
-                OrbisResponse::Snapshot(self.snapshot())
-            }
+            OrbisCommand::Play => { self.clear_preview_state(); self.playing = !self.queue.is_empty(); self.sync_loaded_play_state(); self.emit_state_and_ledger(); OrbisResponse::Snapshot(self.snapshot()) }
             OrbisCommand::Pause => {
                 if self.preview_path.is_some() { return self.handle_stop_preview(); }
-                self.playing = false;
-                self.audio.set_playing(false);
-                self.emit_state_and_ledger();
-                OrbisResponse::Snapshot(self.snapshot())
+                self.playing = false; self.audio.set_playing(false); self.emit_state_and_ledger(); OrbisResponse::Snapshot(self.snapshot())
             }
-            OrbisCommand::TogglePlay => {
-                self.clear_preview_state();
-                self.playing = !self.playing && !self.queue.is_empty();
-                self.sync_loaded_play_state();
-                self.emit_state_and_ledger();
-                OrbisResponse::Snapshot(self.snapshot())
-            }
+            OrbisCommand::TogglePlay => { self.clear_preview_state(); self.playing = !self.playing && !self.queue.is_empty(); self.sync_loaded_play_state(); self.emit_state_and_ledger(); OrbisResponse::Snapshot(self.snapshot()) }
             OrbisCommand::Next => { self.clear_preview_state(); self.resume_elapsed = None; self.step_queue(1) }
             OrbisCommand::Prev => { self.clear_preview_state(); self.resume_elapsed = None; self.step_queue(-1) }
             OrbisCommand::Seek { seconds } => self.handle_seek(seconds),
@@ -38,10 +23,13 @@ impl OrbisCore {
                 {
                     return Self::dop_locked_error("dop_volume_locked", "Fixed/Hardware mode while muted");
                 }
+                let changed = self.volume_mode != mode;
                 self.volume_mode = mode;
                 self.sync_dsp();
-                self.save_active_device_profile();
-                self.emit_state_and_ledger();
+                if changed {
+                    self.save_active_device_profile();
+                    self.emit_state_and_ledger();
+                }
                 OrbisResponse::Snapshot(self.snapshot())
             }
             OrbisCommand::SetMute { muted } => {
@@ -84,6 +72,9 @@ impl OrbisCore {
                 enforce_safe_headroom(&mut config);
                 if !config.is_identity() && self.is_dop_locked() {
                     return Self::dop_locked_error("dop_dsp_locked", "DSP processing");
+                }
+                if self.dsp == config {
+                    return OrbisResponse::Snapshot(self.snapshot());
                 }
                 let rate_changed = self.dsp.upsample_mode != config.upsample_mode || self.dsp.dsd_modulator != config.dsd_modulator;
                 self.dsp = config;

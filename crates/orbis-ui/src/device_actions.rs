@@ -20,7 +20,7 @@ impl OrbisApp {
         if self.remote_bridge.is_remote_client() {
             self.remote_bridge.send_async(OrbisCommand::ApplyDsp { config: cfg });
         } else {
-            self.sync_audio_dsp();
+            self.audio.apply_dsp_only(cfg);
         }
         self.persist();
         true
@@ -97,13 +97,18 @@ impl OrbisApp {
             self.close_output_picker();
             return;
         }
-        let was_playing = self.is_playing();
-        let prev_rate = self.audio.device_rate;
         match self.audio.switch_output(name) {
-            Ok(info) => {
-                self.sync_audio_dsp();
-                if info.nominal_rate != prev_rate && self.current_track().is_some() {
-                    self.load_current(was_playing, self.session.elapsed);
+            Ok(snap_opt) => {
+                // Sync UI state from the target DAC's restored profile without pushing old DAC DSP back to Core.
+                if let Some(snap) = snap_opt {
+                    self.exclusive_mode = snap.target.exclusive_hog;
+                    self.resync_delay_ms = snap.target.resync_delay_ms;
+                    self.session.elapsed = snap.elapsed;
+                    self.session.volume = snap.volume;
+                    self.session.volume_mode = snap.volume_mode;
+                    self.session.muted = snap.muted;
+                    self.session.dsp = snap.dsp;
+                    self.persist();
                 }
                 let dev = self.audio.device_name.clone();
                 self.toast_success(tf(loc, "toast.output_switched", &[("device", &dev)]));
@@ -167,6 +172,7 @@ impl OrbisApp {
                     app.tracks_rev = app.tracks_rev.wrapping_add(1);
                     app.classical_graph = app.store.load_classical_graph();
                     app.tracks_view.invalidate_cache();
+                    app.engine_ui.ipc_cache.borrow_mut().clear();
                 }
                 if !had_current && !app.session.queue.is_empty() {
                     app.session.slot = 0;

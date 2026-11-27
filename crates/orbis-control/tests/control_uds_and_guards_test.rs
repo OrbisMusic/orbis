@@ -56,6 +56,22 @@ fn slash_parser_and_gear_anti_clip_work_deterministically() {
     let mut zero_bands_nan = DspConfig { preamp_db: f64::NAN, ..Default::default() };
     enforce_safe_headroom(&mut zero_bands_nan);
     assert!(zero_bands_nan.preamp_db.is_finite() && zero_bands_nan.preamp_db <= 0.0);
+
+    // Peak-curve headroom preserves curated headphone catalog preamp instead of over-attenuating disjoint bands.
+    for id in ["hd650", "lcd2c"] {
+        let preset = orbis_dsp::find_headphone_preset(id).expect("preset");
+        let mut cfg = preset.to_dsp_config();
+        let expected = cfg.preamp_db;
+        enforce_safe_headroom(&mut cfg);
+        assert!((cfg.preamp_db - expected).abs() < 0.25, "{id}: expected ~{expected}, got {}", cfg.preamp_db);
+    }
+    // Resetting speaker trim recovers clean 0.0 dB required headroom when EQ is flat.
+    let mut spk_only = DspConfig::default();
+    spk_only.speaker.trim_l_db = 3.0;
+    enforce_safe_headroom(&mut spk_only);
+    assert!(spk_only.preamp_db <= -3.5);
+    spk_only.speaker = Default::default();
+    assert_eq!(orbis_control::required_headroom_db(&spk_only), 0.0);
 }
 
 fn write_silent_wav(path: &std::path::Path) {

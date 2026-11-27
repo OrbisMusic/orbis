@@ -109,7 +109,7 @@ pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                                     let _ = entity.update(cx, |app, cx| {
                                         if let Some(cfg) = parsed && !cfg.bands.is_empty() {
                                             app.engine_ui.peq_selected_band = 0;
-                                            app.apply_dsp(cfg);
+                                            app.apply_dsp(app.session.dsp.with_eq_preset(cfg));
                                         } else {
                                             app.toast_error(t(app.session.locale, "settings.peq_autoeq_empty"));
                                         }

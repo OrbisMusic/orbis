@@ -160,7 +160,7 @@ pub fn magnitude_response_curve(bands: &[PeqBand], sample_rate: u32, points: usi
         .collect()
 }
 
-/// Parses standard AutoEQ / EqualizerAPO / OPRA ParametricEQ text into a safe `DspConfig`.
+/// Parses standard AutoEQ / EqualizerAPO ParametricEQ text into a safe `DspConfig`.
 pub fn parse_autoeq_parametric(name: impl Into<String>, text: &str) -> DspConfig {
     let mut preamp_db = 0.0_f64;
     let mut bands = Vec::new();

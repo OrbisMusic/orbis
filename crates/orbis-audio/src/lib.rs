@@ -1,6 +1,7 @@
 mod crossfade;
 pub mod decoder;
 mod ledger;
+mod rate_plan;
 mod worker;
 mod worker_helpers;
 
@@ -135,7 +136,7 @@ impl AudioEngine {
         self.telemetry.ended.store(false, Ordering::Relaxed);
         self.send_cmd(AudioCmd::Load { path, start_sec, duration_secs, autoplay });
     }
-    pub fn preload_next(&self, path: PathBuf, same_album: bool) { self.send_cmd(AudioCmd::PreloadNext { path, same_album }); }
+    pub fn preload_next(&self, path: PathBuf, duration_secs: f64, same_album: bool) { self.send_cmd(AudioCmd::PreloadNext { path, duration_secs, same_album }); }
     pub fn load_ir(&self, path: PathBuf) { self.send_cmd(AudioCmd::LoadIr { path }); }
     pub fn clear_ir(&self) { self.send_cmd(AudioCmd::ClearIr); }
     pub fn set_playing(&self, playing: bool) {
@@ -241,6 +242,8 @@ impl AudioEngine {
 
     pub fn build_ledger(&self, track: &Track, dsp: &DspConfig, vol_mode: VolumeMode, vol: u8) -> FidelityLedger {
         let guard = self.hal_state.read().ok();
-        build_fidelity_ledger(guard.as_deref(), &self.device_name, self.live_device_rate(), self.headroom_x(), self.telemetry.clipped_samples.load(Ordering::Relaxed), track, dsp, vol_mode, vol)
+        let direct = self.telemetry.hal_direct_active.load(Ordering::Acquire);
+        let sdm = self.telemetry.sdm_active.load(Ordering::Acquire);
+        build_fidelity_ledger(guard.as_deref(), direct, sdm, &self.device_name, self.live_device_rate(), self.headroom_x(), self.telemetry.clipped_samples.load(Ordering::Relaxed), track, dsp, vol_mode, vol)
     }
 }

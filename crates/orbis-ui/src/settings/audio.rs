@@ -23,8 +23,8 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
     let preset_ctrl = segment_group(
         vec![
             segment_btn("set-dsp-bypass", t(loc, "settings.dsp_bypass"), is_bypass, p, |a, _| a.apply_dsp(DspConfig::default()), cx),
-            segment_btn("set-dsp-warm", t(loc, "settings.dsp_warm"), is_warm && !is_bypass, p, |a, _| a.apply_dsp(DspConfig::warm_late_night()), cx),
-            segment_btn("set-dsp-ref", t(loc, "settings.dsp_ref"), is_ref && !is_bypass, p, |a, _| a.apply_dsp(DspConfig::studio_reference_eq()), cx),
+            segment_btn("set-dsp-warm", t(loc, "settings.dsp_warm"), is_warm && !is_bypass, p, |a, _| a.apply_dsp(a.session.dsp.with_eq_preset(DspConfig::warm_late_night())), cx),
+            segment_btn("set-dsp-ref", t(loc, "settings.dsp_ref"), is_ref && !is_bypass, p, |a, _| a.apply_dsp(a.session.dsp.with_eq_preset(DspConfig::studio_reference_eq())), cx),
         ],
         p,
     );

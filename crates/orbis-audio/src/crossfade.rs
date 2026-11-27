@@ -72,12 +72,14 @@ pub fn mix_crossfade_chunk(
 }
 
 /// Applies Smart Crossfade when approaching track end across different albums; returns `true` when promoted to `preloaded`.
+#[allow(clippy::too_many_arguments)]
 pub fn maybe_mix_smart_crossfade(
     active: &mut Option<DecodedStream>,
     preloaded: &mut Option<DecodedStream>,
     same_album: bool,
     crossfade_secs: u8,
-    active_duration: f64,
+    active_duration: &mut f64,
+    preloaded_duration: &mut f64,
     device_rate: u32,
     cf: &mut CrossfadeState,
     xfade_scratch: &mut Vec<f32>,
@@ -86,7 +88,7 @@ pub fn maybe_mix_smart_crossfade(
 ) -> bool {
     let Some(cur) = active.as_ref() else { return false };
     if !cf.active {
-        let rem = active_duration - cur.position_secs;
+        let rem = *active_duration - cur.position_secs;
         let same_rate = preloaded.as_ref().is_some_and(|n| !n.is_dsd && n.out_rate == cur.out_rate);
         if same_rate && should_start_crossfade(crossfade_secs, same_album, cur.is_dsd, rem, true) {
             cf.start(crossfade_secs, device_rate);
@@ -96,6 +98,8 @@ pub fn maybe_mix_smart_crossfade(
         && mix_crossfade_chunk(cur_buf, next, xfade_scratch, frames, cf)
     {
         *active = preloaded.take();
+        *active_duration = *preloaded_duration;
+        *preloaded_duration = 0.0;
         cf.reset();
         return true;
     }

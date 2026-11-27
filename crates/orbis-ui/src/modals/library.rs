@@ -105,16 +105,14 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
     let (id1, id2, id3, id4, id5, id6, id7, artist_name) = (
         tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.artist.clone(),
     );
-    let attached_tags = match app.audio.send(orbis_types::OrbisCommand::ListTrackTags { track_id: tr.id.clone() }) {
-        orbis_types::OrbisResponse::TrackTags(list) => list,
-        _ => Vec::new(),
+    let (attached_tags, existing_tags) = {
+        let mut cache = app.engine_ui.ipc_cache.borrow_mut();
+        (cache.track_tags(&app.audio, &tr.id), cache.user_tags(&app.audio))
     };
     let mut all_tags: Vec<String> = crate::lens_bookmarks::QUICK_USER_TAGS.iter().map(|s| (*s).to_string()).collect();
-    if let orbis_types::OrbisResponse::Tags(existing) = app.audio.send(orbis_types::OrbisCommand::ListUserTags) {
-        for b in existing {
-            if !all_tags.iter().any(|x| x.eq_ignore_ascii_case(&b.label)) {
-                all_tags.push(b.label);
-            }
+    for b in existing_tags {
+        if !all_tags.iter().any(|x| x.eq_ignore_ascii_case(&b.label)) {
+            all_tags.push(b.label);
         }
     }
     let tag_pills: Vec<AnyElement> = all_tags

@@ -46,11 +46,11 @@ impl ChannelSdm {
 }
 
 /// Stereo real-time PCM -> DSD64/DSD128 DoP v1.1 modulator (`176.4 kHz` -> DSD64, `352.8 kHz` -> DSD128).
+/// Marker alternation (`0x05`/`0xFA`) is owned by the caller's single shared `DoPPacker` across barriers and seeks.
 #[derive(Debug, Default)]
 pub struct StereoSdm {
     ch_l: ChannelSdm,
     ch_r: ChannelSdm,
-    packer: DoPPacker,
 }
 
 impl StereoSdm {
@@ -61,17 +61,16 @@ impl StereoSdm {
     pub fn reset(&mut self) {
         self.ch_l = ChannelSdm::default();
         self.ch_r = ChannelSdm::default();
-        self.packer = DoPPacker::new();
     }
 
     /// Modulates interleaved stereo `f32` PCM frames (at `176.4 kHz` or `352.8 kHz`) into DoP v1.1 24-bit `[L, R]` words.
-    pub fn modulate_stereo_f32_to_dop(&mut self, interleaved: &[f32], out_words: &mut Vec<[u32; 2]>) {
+    pub fn modulate_stereo_f32_to_dop(&mut self, interleaved: &[f32], packer: &mut DoPPacker, out_words: &mut Vec<[u32; 2]>) {
         out_words.clear();
         out_words.reserve(interleaved.len() / 2);
         for pair in interleaved.as_chunks::<2>().0 {
             let bl = self.ch_l.modulate_frame_16x(f64::from(pair[0]));
             let br = self.ch_r.modulate_frame_16x(f64::from(pair[1]));
-            self.packer.pack_bytes(&bl, &br, out_words);
+            packer.pack_bytes(&bl, &br, out_words);
         }
     }
 }
@@ -79,11 +78,11 @@ impl StereoSdm {
 #[cfg(test)]
 mod tests {
     use super::StereoSdm;
-    use crate::dsd_pcm::{DOP_MARKER_EVEN, DOP_MARKER_ODD, DsdToPcm64};
+    use crate::dsd_pcm::{DOP_MARKER_EVEN, DOP_MARKER_ODD, DSD_SILENCE_BYTE, DoPPacker, DsdToPcm64};
     use std::f64::consts::PI;
 
     #[test]
-    fn sdm_modulates_sine_to_valid_dop_and_recovers_cleanly_through_dsd_decimator() {
+    fn sdm_modulates_sine_to_valid_dop_and_preserves_marker_cadence_across_barriers_and_seeks() {
         let carrier_rate = 176_400.0_f64;
         let frames = 2_048_usize;
         let mut pcm_in = vec![0.0_f32; frames * 2];
@@ -92,12 +91,26 @@ mod tests {
             pcm_in[i * 2] = s;
             pcm_in[i * 2 + 1] = -s;
         }
+        let mut packer = DoPPacker::new();
+        // Simulate an odd-frame (3 frames) DrainBarrier preceding SDM modulation.
+        let mut barrier_words = Vec::new();
+        packer.pack_bytes(&[DSD_SILENCE_BYTE; 6], &[DSD_SILENCE_BYTE; 6], &mut barrier_words);
+        assert_eq!((barrier_words[2][0] >> 16) as u8, DOP_MARKER_EVEN);
+
         let mut sdm = StereoSdm::new();
         let mut dop = Vec::new();
-        sdm.modulate_stereo_f32_to_dop(&pcm_in, &mut dop);
+        sdm.modulate_stereo_f32_to_dop(&pcm_in, &mut packer, &mut dop);
         assert_eq!(dop.len(), frames);
-        assert_eq!((dop[0][0] >> 16) as u8, DOP_MARKER_EVEN);
-        assert_eq!((dop[1][0] >> 16) as u8, DOP_MARKER_ODD);
+        // Must continue strictly with ODD after 3 EVEN/ODD/EVEN barrier frames.
+        assert_eq!((dop[0][0] >> 16) as u8, DOP_MARKER_ODD);
+        assert_eq!((dop[1][0] >> 16) as u8, DOP_MARKER_EVEN);
+
+        // Seeking resets SDM integrators while keeping strict alternating DoP marker cadence.
+        let last_marker = (dop[frames - 1][0] >> 16) as u8;
+        sdm.reset();
+        let mut after_seek = Vec::new();
+        sdm.modulate_stereo_f32_to_dop(&pcm_in[..8], &mut packer, &mut after_seek);
+        assert_ne!((after_seek[0][0] >> 16) as u8, last_marker);
 
         // Extract DSD bytes from DoP words and decimate back to PCM via DsdToPcm64 (4x -> 88.2 kHz).
         let mut dsd_l = Vec::with_capacity(frames * 2);
@@ -112,7 +125,6 @@ mod tests {
         let mut recovered = Vec::new();
         dec.decimate_stereo(&dsd_l, &dsd_r, &mut recovered);
         assert!(recovered.len() > 200);
-        // Verify opposite-phase channels survived modulation + decimation with strong energy and zero NaN.
         let mut corr = 0.0_f64;
         let mut energy = 0.0_f64;
         for &[l, r] in recovered.iter().skip(64) {

@@ -151,11 +151,20 @@ impl OrbisApp {
         let freq = 20.0 * (max_f / 20.0).powf(tx);
         let gain = (((mid_y - f32::from(pos.y)) / (h * 0.46)) * 15.0).clamp(-15.0, 15.0);
 
+        let new_freq = f64::from(freq).round().clamp(20.0, 20_000.0);
+        let new_gain = (f64::from(gain) * 2.0).round() / 2.0;
+        if let Some(cur) = self.session.dsp.bands.get(idx)
+            && cur.enabled
+            && (cur.freq_hz - new_freq).abs() < 1e-6
+            && (cur.gain_db - new_gain).abs() < 1e-6
+        {
+            return;
+        }
         let mut cfg = self.session.dsp.clone();
         if let Some(band) = cfg.bands.get_mut(idx) {
             band.enabled = true;
-            band.freq_hz = f64::from(freq).round().clamp(20.0, 20_000.0);
-            band.gain_db = (f64::from(gain) * 2.0).round() / 2.0;
+            band.freq_hz = new_freq;
+            band.gain_db = new_gain;
             cfg.preset_name = "Custom Matrix".into();
             enforce_safe_headroom(&mut cfg);
             if !cfg.is_identity() && self.is_dop_locked() {
@@ -167,7 +176,7 @@ impl OrbisApp {
             if self.remote_bridge.is_remote_client() {
                 self.remote_bridge.send_async(OrbisCommand::ApplyDsp { config: cfg });
             } else {
-                self.sync_audio_dsp();
+                self.audio.apply_dsp_only(cfg);
             }
         }
     }

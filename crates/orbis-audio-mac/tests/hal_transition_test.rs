@@ -50,7 +50,7 @@ fn unsupported_rate_falls_back_cleanly_and_hal_reports_ledger_stage() {
 
     let mut hal = MacAudioHal::open_default();
     hal.set_playback_active(true);
-    let stage = hal.build_output_stage(StreamMode::BitPerfectPcm);
+    let stage = hal.build_output_stage(StreamMode::BitPerfectPcm, 48_000);
     assert_eq!(stage.tier, IntegrityTier::SystemResampled);
     hal.set_playback_active(false);
 

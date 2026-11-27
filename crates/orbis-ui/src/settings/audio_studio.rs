@@ -65,13 +65,7 @@ pub(super) fn render_studio_dsp_cards(app: &OrbisApp, p: Palette, cx: &mut Conte
                 .child(div().text_size(px(10.0)).text_color(p.muted).child(hp.form.label()))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let cur = &this.session.dsp;
-                    let mut cfg = hp_clone.to_dsp_config();
-                    // Preserve DAC output, room speaker alignment, R128, and crossfade settings.
-                    cfg.upsample_mode = cur.upsample_mode;
-                    cfg.dsd_modulator = cur.dsd_modulator;
-                    cfg.speaker = cur.speaker;
-                    cfg.loudness_norm = cur.loudness_norm;
-                    cfg.crossfade_secs = cur.crossfade_secs;
+                    let mut cfg = cur.with_eq_preset(hp_clone.to_dsp_config());
                     cfg.crossfeed_enabled = cur.crossfeed_enabled;
                     let label = cfg.preset_name.clone();
                     if this.apply_dsp_silent(cfg) {
@@ -116,7 +110,10 @@ pub(super) fn render_studio_dsp_cards(app: &OrbisApp, p: Palette, cx: &mut Conte
                 .flex().items_center().cursor_pointer().hover(|s| s.border_color(p.accent))
                 .text_size(px(11.2)).text_color(p.subtle).child(t(loc, "settings.spk_reset"))
                 .on_click(cx.listener(|this, _, _, cx| {
-                    edit_speaker(this, |s| *s = SpeakerSetupConfig::default());
+                    let mut cfg = this.session.dsp.clone();
+                    cfg.speaker = SpeakerSetupConfig::default();
+                    cfg.preamp_db = orbis_control::required_headroom_db(&cfg);
+                    this.apply_dsp_silent(cfg);
                     cx.notify();
                 })),
         )

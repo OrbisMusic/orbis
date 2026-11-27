@@ -122,6 +122,19 @@ impl CoreAudioFacade {
         }
     }
 
+    /// Sends only `ApplyDsp` (1 RPC instead of 4) for interactive PEQ/DSP/Speaker updates.
+    pub fn apply_dsp_only(&mut self, cfg: DspConfig) {
+        if let OrbisResponse::Snapshot(s) = self.send(OrbisCommand::ApplyDsp { config: cfg }) {
+            self.apply_snapshot(&s);
+        }
+    }
+
+    pub fn set_volume_mode(&mut self, mode: VolumeMode) {
+        if let OrbisResponse::Snapshot(s) = self.send(OrbisCommand::SetVolumeMode { mode }) {
+            self.apply_snapshot(&s);
+        }
+    }
+
     pub fn load_ir(&mut self, path: Option<PathBuf>) -> bool {
         let path_str = path.map(|p| p.to_string_lossy().into_owned());
         let ok = !matches!(self.send(OrbisCommand::LoadIr { path: path_str.clone() }), OrbisResponse::Error { .. });
@@ -155,17 +168,21 @@ impl CoreAudioFacade {
         self.target.clone()
     }
 
-    pub fn switch_output(&mut self, target_name: &str) -> Result<AudioTargetInfo, String> {
+    pub fn switch_output(&mut self, target_name: &str) -> Result<Option<CoreSnapshot>, String> {
         match self.send(OrbisCommand::SwitchOutput { name: target_name.to_string() }) {
             OrbisResponse::Targets(list) => {
                 let info = list.into_iter().next().unwrap_or_default();
                 self.target = info.clone();
                 self.device_name = info.name.clone();
                 self.device_rate = info.nominal_rate;
-                Ok(info)
+                if let OrbisResponse::Snapshot(snap) = self.send(OrbisCommand::GetSnapshot) {
+                    self.apply_snapshot(&snap);
+                    return Ok(Some(snap));
+                }
+                Ok(None)
             }
             OrbisResponse::Error { message, .. } => Err(message),
-            _ => Ok(self.target.clone()),
+            _ => Ok(None),
         }
     }
 

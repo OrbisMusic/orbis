@@ -36,6 +36,7 @@ pub struct EngineUiState {
     pub deck_watcher: Option<DeckHotWatcher>,
     pub mb_busy_albums: std::collections::HashSet<String>,
     pub hp_form_filter: Option<orbis_dsp::HeadphoneForm>,
+    pub ipc_cache: std::cell::RefCell<crate::lens_bookmarks::UiIpcCache>,
 }
 
 impl EngineUiState {
@@ -79,6 +80,7 @@ impl EngineUiState {
             deck_watcher,
             mb_busy_albums: std::collections::HashSet::new(),
             hp_form_filter: None,
+            ipc_cache: std::cell::RefCell::new(crate::lens_bookmarks::UiIpcCache::default()),
         }
     }
 }

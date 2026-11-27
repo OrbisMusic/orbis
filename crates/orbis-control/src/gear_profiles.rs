@@ -1,4 +1,5 @@
 use orbis_db::OrbisDb;
+use orbis_dsp::{BiquadCoeffs, magnitude_response_curve};
 use orbis_types::{DspConfig, GearProfile, MAX_PEQ_BANDS, PeqBand};
 
 /// Manages per-headphone/speaker/DAC Gear Profiles with automatic anti-clip preamp headroom.
@@ -45,7 +46,38 @@ impl GearProfileStore {
     }
 }
 
-/// Clamps bands (`<= MAX_PEQ_BANDS`, `-15..=+15 dB`) and applies additive positive-boost headroom.
+/// Computes minimum safe negative preamp (dB) from true peak PEQ magnitude response plus speaker trim + 0.5 dB margin.
+pub fn required_headroom_db(dsp: &DspConfig) -> f64 {
+    const EVAL_SR: f64 = 96_000.0;
+    let coeffs: Vec<BiquadCoeffs> = dsp
+        .bands
+        .iter()
+        .take(MAX_PEQ_BANDS)
+        .copied()
+        .map(|b| BiquadCoeffs::from_band(b.clamped(), EVAL_SR))
+        .collect();
+    let mut peak_eq_db = magnitude_response_curve(&dsp.bands, EVAL_SR as u32, 128)
+        .into_iter()
+        .map(|(_, db)| f64::from(db))
+        .fold(0.0_f64, f64::max);
+    for f in [5.0_f64, 20.0, 20_000.0, 24_000.0]
+        .into_iter()
+        .chain(dsp.bands.iter().take(MAX_PEQ_BANDS).filter(|b| b.enabled).map(|b| b.clamped().freq_hz))
+    {
+        let total: f64 = coeffs.iter().map(|c| c.magnitude_db(f, EVAL_SR)).sum();
+        if total.is_finite() {
+            peak_eq_db = peak_eq_db.max(total);
+        }
+    }
+    let peak_boost = peak_eq_db + dsp.speaker.sanitized().max_positive_trim_db();
+    if peak_boost > 1e-6 {
+        -(((peak_boost + 0.5) * 10.0).ceil() / 10.0).clamp(0.0, 24.0)
+    } else {
+        0.0
+    }
+}
+
+/// Clamps bands (`<= MAX_PEQ_BANDS`, `-15..=+15 dB`) and enforces peak-curve anti-clip headroom.
 pub fn enforce_safe_headroom(dsp: &mut DspConfig) {
     if !dsp.preamp_db.is_finite() {
         dsp.preamp_db = 0.0;
@@ -53,18 +85,12 @@ pub fn enforce_safe_headroom(dsp: &mut DspConfig) {
     dsp.preamp_db = dsp.preamp_db.clamp(-24.0, 0.0);
     dsp.speaker = dsp.speaker.sanitized();
     dsp.bands.truncate(MAX_PEQ_BANDS);
-    let mut sum_boost = dsp.speaker.max_positive_trim_db();
     for band in &mut dsp.bands {
         *band = band.clamped();
-        if band.enabled && band.gain_db > 0.0 {
-            sum_boost += band.gain_db;
-        }
     }
-    if sum_boost > 0.0 {
-        let required_preamp = -(sum_boost + 0.5).min(24.0);
-        if dsp.preamp_db > required_preamp {
-            dsp.preamp_db = required_preamp.clamp(-24.0, 0.0);
-        }
+    let required = required_headroom_db(dsp);
+    if dsp.preamp_db > required {
+        dsp.preamp_db = required.clamp(-24.0, 0.0);
     }
 }
 
