@@ -1,7 +1,7 @@
 use super::state::format_spec_label;
 use super::table_header::{
-    COL_ALBUM_GROW, COL_ALBUM_MIN, COL_ARTIST_GROW, COL_ARTIST_MIN, COL_FMT_W, COL_GENRE_W,
-    COL_HEART_W, COL_IDX_W, COL_LEN_W, COL_OPT_W, COL_TRACK_GROW, COL_TRACK_MIN,
+    COL_ALBUM_GROW, COL_ARTIST_GROW, COL_FMT_W, COL_GENRE_W,
+    COL_HEART_W, COL_IDX_W, COL_LEN_W, COL_OPT_W, COL_TRACK_GROW,
 };
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
@@ -26,7 +26,8 @@ pub fn render_track_table_row(
     p: Palette,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
-    let cols = app.tracks_view.columns;
+    let cols = app.layout.tracks_visible_cols(app.tracks_view.columns);
+    let (track_min, artist_min, album_min) = app.layout.tracks_flex_mins();
     let (tid_play, tid_like, tid_opt) = (tr.id.clone(), tr.id.clone(), tr.id.clone());
     let (artist_filter, album_key) = (tr.artist.clone(), tr.cluster_key());
     let (fmt_tag, fmt_detail) = format_spec_label(tr);
@@ -34,7 +35,7 @@ pub fn render_track_table_row(
     let hover_bg = Rgba { a: 0.08, ..p.accent };
 
     let mut track_cell = div()
-        .flex_1().min_w(px(COL_TRACK_MIN)).px(px(10.0))
+        .flex_1().min_w(px(track_min)).px(px(10.0))
         .flex().items_center().gap(px(14.0)).overflow_hidden()
         .child(
             div()
@@ -52,7 +53,7 @@ pub fn render_track_table_row(
     track_cell.style().flex_grow = Some(COL_TRACK_GROW);
 
     let mut artist_cell = div()
-        .flex_1().min_w(px(COL_ARTIST_MIN)).px(px(10.0)).overflow_hidden()
+        .flex_1().min_w(px(artist_min)).px(px(10.0)).overflow_hidden()
         .child(
             div()
                 .id(SharedString::from(format!("tr-art-{}", tr.id)))
@@ -70,7 +71,7 @@ pub fn render_track_table_row(
     artist_cell.style().flex_grow = Some(COL_ARTIST_GROW);
 
     let mut album_cell = div()
-        .flex_1().min_w(px(COL_ALBUM_MIN)).px(px(10.0)).overflow_hidden()
+        .flex_1().min_w(px(album_min)).px(px(10.0)).overflow_hidden()
         .child(
             div()
                 .id(SharedString::from(format!("tr-alb-{}", tr.id)))

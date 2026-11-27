@@ -46,7 +46,7 @@ pub fn render_genre_detail(
 
     let hero_actions = if has_tracks {
         div()
-            .flex().items_center().gap(px(10.0))
+            .flex().flex_wrap().items_center().gap(px(10.0))
             .child(
                 div().id("genre-play-all").h(px(38.0)).px(px(18.0)).rounded(px(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
                     .flex().items_center().gap(px(8.0)).cursor_pointer().hover(|s| s.opacity(0.92))
@@ -72,8 +72,10 @@ pub fn render_genre_detail(
         div().text_size(px(13.0)).text_color(rgba(0xf4f2f8b8)).child(t(loc, "genres.empty_meta")).into_any_element()
     };
 
+    let compact_hero = app.layout.content_w < 680.0;
     let hero = div()
-        .relative().mt(px(46.0)).mx(px(-16.0)).h(px(340.0)).rounded(px(14.0)).overflow_hidden().bg(p.card)
+        .relative().mt(px(46.0)).when(!compact_hero, |el| el.mx(px(-16.0)))
+        .h(px(if compact_hero { 268.0 } else { 340.0 })).rounded(px(14.0)).overflow_hidden().bg(p.card)
         .child(render_genre_cover(&group.name, lead_cover, &seed, 96.0, 14.0))
         .child(div().absolute().inset_0().rounded(px(14.0)).bg(linear_gradient(180.0, linear_color_stop(rgba(0x09080f2e), 0.0), linear_color_stop(rgba(0x09080fea), 1.0))))
         .child(corner_mask(14.0, p.canvas))
@@ -90,8 +92,8 @@ pub fn render_genre_detail(
                 .on_click(cx.listener(|this, _, _, cx| { this.selected_genre = None; this.genre_bio_expanded = false; cx.notify(); })),
         )
         .child(
-            div().absolute().left(px(28.0)).right(px(28.0)).bottom(px(26.0)).flex().flex_col().gap(px(12.0))
-                .child(div().text_size(px(42.0)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xf8f6fc)).truncate().child(group.name.clone()))
+            div().absolute().left(px(if compact_hero { 20.0 } else { 28.0 })).right(px(if compact_hero { 20.0 } else { 28.0 })).bottom(px(22.0)).flex().flex_col().gap(px(10.0))
+                .child(div().text_size(px(if compact_hero { 30.0 } else { 42.0 })).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xf8f6fc)).truncate().child(group.name.clone()))
                 .child(hero_actions),
         );
 
@@ -120,16 +122,18 @@ pub fn render_genre_detail(
     let mut page = div().w_full().pb(px(36.0)).flex().flex_col().gap(px(22.0)).child(hero).child(bio_block);
 
     if has_tracks {
-        let album_cards: Vec<AnyElement> = albums
-            .iter().take(6)
+        let alb_cols = app.layout.genre_detail_cols();
+        let alb_h = app.layout.album_card_h(alb_cols, 14.0).min(168.0);
+        let mut album_cards: Vec<AnyElement> = albums
+            .iter().take(alb_cols)
             .map(|grp| {
                 let lead = grp.lead;
                 let tid = lead.id.clone();
                 div()
                     .id(SharedString::from(format!("g-alb-{tid}")))
-                    .w(px(154.0)).flex_shrink_0().flex().flex_col().cursor_pointer()
+                    .flex_1().min_w(px(0.0)).flex().flex_col().cursor_pointer()
                     .child(
-                        div().relative().size(px(154.0)).rounded(px(10.0)).overflow_hidden().bg(p.card)
+                        div().relative().w_full().h(px(alb_h)).rounded(px(10.0)).overflow_hidden().bg(p.card)
                             .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 54.0, 10.0))
                             .child(corner_mask(10.0, p.canvas))
                             .child(div().absolute().inset_0().rounded(px(10.0)).border_1().border_color(rgba(0xffffff18)).hover(|s| s.border_color(p.accent))),
@@ -140,10 +144,14 @@ pub fn render_genre_detail(
                     .into_any_element()
             })
             .collect();
+        if !album_cards.is_empty() && album_cards.len() < alb_cols {
+            album_cards.resize_with(alb_cols, || div().flex_1().min_w(px(0.0)).into_any_element());
+        }
 
+        let show_album_col = app.layout.show_track_row_album();
         let mut track_rows = Vec::with_capacity(group.tracks.len());
         for tr in &group.tracks {
-            track_rows.push(render_track_row(tr, &format!("g-tr-{}", tr.id), None, is_live && tr.id == cur_id, true, p, cx));
+            track_rows.push(render_track_row(tr, &format!("g-tr-{}", tr.id), None, is_live && tr.id == cur_id, show_album_col, p, cx));
         }
 
         page = page
@@ -161,7 +169,7 @@ pub fn render_genre_detail(
         page = page.child(
             div()
                 .w_full().max_w(px(860.0)).p(px(20.0)).rounded(px(12.0)).bg(p.card).border_1().border_color(p.edge)
-                .flex().items_center().justify_between().gap(px(16.0))
+                .flex().flex_wrap().items_center().justify_between().gap(px(14.0))
                 .child(div().flex_1().min_w(px(0.0)).text_size(px(13.0)).text_color(p.muted).child(tf(loc, "genres.empty_hint", &[("name", &group.name)])))
                 .child(
                     div()

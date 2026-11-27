@@ -7,7 +7,7 @@ use crate::theme::Palette;
 use crate::track_list::render_track_row;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, px, rgba,
+    StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
 };
 use orbis_types::format_clock;
 
@@ -38,26 +38,31 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
         f64::from(lead.sample_rate) / 1000.0
     );
 
+    let show_album_col = app.layout.show_track_row_album();
+    let stacked = app.layout.album_detail_stacked();
+    let cover_sz = if stacked { 132.0 } else { 176.0 };
     let mut rows = Vec::with_capacity(grp.tracks.len());
     for (idx, tr) in grp.tracks.iter().enumerate() {
-        rows.push(render_track_row(tr, &format!("alb-pg-tr-{idx}-{}", tr.id), None, is_live && tr.id == cur_id, true, p, cx));
+        rows.push(render_track_row(tr, &format!("alb-pg-tr-{idx}-{}", tr.id), None, is_live && tr.id == cur_id, show_album_col, p, cx));
     }
 
     let header_card = div()
-        .w_full().p(px(22.0)).rounded(px(14.0)).bg(p.card).border_1().border_color(p.edge)
-        .flex().items_center().gap(px(24.0))
+        .w_full().p(px(if stacked { 16.0 } else { 22.0 })).rounded(px(14.0)).bg(p.card).border_1().border_color(p.edge)
+        .flex()
+        .when(stacked, |el| el.flex_col().items_start().gap(px(16.0)))
+        .when(!stacked, |el| el.items_center().gap(px(24.0)))
         .child(
             div()
-                .relative().size(px(176.0)).rounded(px(10.0)).overflow_hidden().bg(p.canvas).flex_shrink_0()
+                .relative().size(px(cover_sz)).rounded(px(10.0)).overflow_hidden().bg(p.canvas).flex_shrink_0()
                 .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 66.0, 10.0))
                 .child(corner_mask(10.0, p.card))
                 .child(div().absolute().inset_0().rounded(px(10.0)).border_1().border_color(rgba(0xffffff18))),
         )
         .child(
             div()
-                .flex_1().min_w(px(0.0)).flex().flex_col().gap(px(10.0))
+                .flex_1().min_w(px(0.0)).w_full().flex().flex_col().gap(px(10.0))
                 .child(
-                    div().flex().items_center().gap(px(8.0))
+                    div().flex().flex_wrap().items_center().gap(px(8.0))
                         .child(div().text_size(px(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "modal.album_edition")))
                         .child(
                             div()
@@ -66,10 +71,10 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                                 .child(spec_pill),
                         ),
                 )
-                .child(div().text_size(px(28.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone()))
+                .child(div().text_size(px(if stacked { 22.0 } else { 28.0 })).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone()))
                 .child(div().text_size(px(13.2)).text_color(p.subtle).truncate().child(meta_line))
                 .child(
-                    div().mt(px(4.0)).flex().items_center().gap(px(10.0))
+                    div().mt(px(4.0)).flex().flex_wrap().items_center().gap(px(10.0))
                         .child(
                             div()
                                 .id("alb-detail-play")

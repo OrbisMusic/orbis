@@ -49,6 +49,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         ModalKind::Shortcuts => system::render_shortcuts_body(app.session.locale, p),
     };
 
+    let (modal_w, modal_h) = app.layout.modal_size();
     div()
         .id("modal-backdrop")
         .absolute()
@@ -64,8 +65,8 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         .child(
             div()
                 .id("modal-card")
-                .w(px(508.0))
-                .max_h(px(640.0))
+                .w(px(modal_w))
+                .max_h(px(modal_h))
                 .rounded(px(18.0))
                 .bg(p.modal)
                 .border_1()

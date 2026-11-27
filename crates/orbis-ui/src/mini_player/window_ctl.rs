@@ -30,17 +30,13 @@ pub fn anchor_top_left_frame(
     screen: WindowFrame,
 ) -> WindowFrame {
     let top_y = current.y + current.h;
-    let raw_x = current.x;
-    let raw_y = top_y - target_h;
-
     let min_x = screen.x + SCREEN_EDGE_PAD;
     let max_x = (screen.x + screen.w - target_w - SCREEN_EDGE_PAD).max(min_x);
     let min_y = screen.y + SCREEN_EDGE_PAD;
     let max_y = (screen.y + screen.h - target_h - SCREEN_EDGE_PAD).max(min_y);
-
     WindowFrame {
-        x: raw_x.clamp(min_x, max_x),
-        y: raw_y.clamp(min_y, max_y),
+        x: current.x.clamp(min_x, max_x),
+        y: (top_y - target_h).clamp(min_y, max_y),
         w: target_w,
         h: target_h,
     }
@@ -66,17 +62,11 @@ mod macos {
     const NS_FLOATING_WINDOW_LEVEL: NSInteger = 3;
 
     #[repr(C)]
-    struct DispatchQueue {
-        _private: [u8; 0],
-    }
+    struct DispatchQueue { _private: [u8; 0] }
 
     unsafe extern "C" {
         static _dispatch_main_q: DispatchQueue;
-        fn dispatch_async_f(
-            queue: *const DispatchQueue,
-            context: *mut c_void,
-            work: extern "C" fn(*mut c_void),
-        );
+        fn dispatch_async_f(queue: *const DispatchQueue, context: *mut c_void, work: extern "C" fn(*mut c_void));
     }
 
     extern "C" fn run_deferred(ctx: *mut c_void) {
@@ -107,34 +97,22 @@ mod macos {
 
     unsafe fn active_window() -> Option<id> {
         let app = unsafe { NSApp() };
-        if app == nil {
-            return None;
-        }
+        if app == nil { return None; }
         let key: id = unsafe { msg_send![app, keyWindow] };
-        if key != nil {
-            return Some(key);
-        }
+        if key != nil { return Some(key); }
         let main: id = unsafe { msg_send![app, mainWindow] };
-        if main != nil {
-            return Some(main);
-        }
+        if main != nil { return Some(main); }
         let list: id = unsafe { msg_send![app, windows] };
-        if list == nil {
-            return None;
-        }
+        if list == nil { return None; }
         let count: usize = unsafe { msg_send![list, count] };
-        if count == 0 {
-            return None;
-        }
+        if count == 0 { return None; }
         let first: id = unsafe { msg_send![list, objectAtIndex: 0usize] };
-        if first != nil { Some(first) } else { None }
+        (first != nil).then_some(first)
     }
 
     unsafe fn visible_screen_frame(win: id) -> WindowFrame {
         let mut screen: id = unsafe { win.screen() };
-        if screen == nil {
-            screen = unsafe { NSScreen::mainScreen(nil) };
-        }
+        if screen == nil { screen = unsafe { NSScreen::mainScreen(nil) }; }
         if screen == nil {
             return WindowFrame { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 };
         }

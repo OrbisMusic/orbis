@@ -23,6 +23,7 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
         ("set-tab-about", "info", "settings.tab.about", SettingsTab::About),
     ];
 
+    let stacked = app.layout.settings_stacked();
     let nav_items: Vec<_> = tabs
         .into_iter()
         .map(|(id, ico, key, tab)| {
@@ -30,23 +31,23 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
             div()
                 .id(id)
                 .relative()
-                .w_full()
-                .min_h(px(38.0))
+                .when(!stacked, |el| el.w_full())
+                .min_h(px(36.0))
                 .px(px(12.0))
-                .py(px(8.0))
+                .py(px(7.0))
                 .rounded(px(9.0))
                 .flex()
                 .items_center()
-                .gap(px(10.0))
+                .gap(px(8.0))
                 .cursor_pointer()
                 .bg(if active { p.active_glass } else { rgba(0x00000000) })
                 .text_color(if active { p.accent } else { p.subtle })
                 .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                .when(active, |el| {
+                .when(active && !stacked, |el| {
                     el.child(div().absolute().left(px(1.0)).w(px(2.5)).h(px(18.0)).rounded(px(4.0)).bg(p.accent))
                 })
-                .child(icon_svg(ico, 16.0, if active { p.accent } else { p.subtle }))
-                .child(div().text_size(px(13.6)).font_weight(FontWeight::MEDIUM).truncate().child(t(loc, key)))
+                .child(icon_svg(ico, 15.5, if active { p.accent } else { p.subtle }))
+                .child(div().text_size(px(13.2)).font_weight(FontWeight::MEDIUM).truncate().child(t(loc, key)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.settings_tab = tab;
                     cx.notify();
@@ -108,10 +109,16 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
             div()
                 .w_full()
                 .flex()
-                .items_start()
-                .gap(px(28.0))
-                .child(div().w(px(204.0)).flex_shrink_0().flex().flex_col().gap(px(4.0)).children(nav_items))
-                .child(div().flex_1().min_w(px(0.0)).max_w(px(740.0)).flex().flex_col().gap(px(20.0)).child(pane)),
+                .when(stacked, |el| el.flex_col().gap(px(16.0)))
+                .when(!stacked, |el| el.items_start().gap(px(24.0)))
+                .child(
+                    div()
+                        .flex()
+                        .when(stacked, |el| el.w_full().flex_wrap().gap(px(6.0)))
+                        .when(!stacked, |el| el.w(px(196.0)).flex_shrink_0().flex_col().gap(px(4.0)))
+                        .children(nav_items),
+                )
+                .child(div().flex_1().min_w(px(0.0)).w_full().max_w(px(740.0)).flex().flex_col().gap(px(20.0)).child(pane)),
         )
         .into_any_element()
 }
@@ -139,13 +146,14 @@ pub(crate) fn setting_row(
         .py(px(13.0))
         .when(!is_last, |el| el.border_b_1().border_color(p.row_border))
         .flex()
+        .flex_wrap()
         .items_center()
         .justify_between()
-        .gap(px(16.0))
+        .gap(px(12.0))
         .child(
             div()
                 .flex_1()
-                .min_w(px(0.0))
+                .min_w(px(180.0))
                 .flex()
                 .flex_col()
                 .child(div().text_size(px(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(title.into()))

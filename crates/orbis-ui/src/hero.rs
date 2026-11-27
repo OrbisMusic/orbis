@@ -48,10 +48,16 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
         );
     }
 
+    let cw = app.layout.content_w;
+    let compact = cw < 680.0;
+    let hero_h = if compact { 256.0 } else { 292.0 };
+    let pad_x = if compact { 22.0 } else { 36.0 };
+    let title_sz = if cw >= 820.0 { 54.0 } else if cw >= 620.0 { 40.0 } else { 30.0 };
+
     div()
         .relative()
         .w_full()
-        .h(px(292.0))
+        .min_h(px(hero_h))
         .rounded(px(16.0))
         .overflow_hidden()
         .bg(rgb(0x242032))
@@ -66,9 +72,10 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
         .child(
             div()
                 .relative()
-                .h_full()
-                .px(px(36.0))
-                .py(px(26.0))
+                .min_h(px(hero_h))
+                .px(px(pad_x))
+                .pt(px(24.0))
+                .pb(px(if compact { 44.0 } else { 26.0 }))
                 .flex()
                 .flex_col()
                 .justify_center()
@@ -88,21 +95,23 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                     div()
                         .mt(px(8.0))
                         .flex()
+                        .flex_wrap()
                         .items_baseline()
-                        .gap(px(12.0))
-                        .text_size(px(54.0))
+                        .gap_x(px(10.0))
+                        .text_size(px(title_sz))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(0xf8f5ff))
                         .child(mix.first.clone())
                         .child(div().italic().text_color(rgb(0xe6d9fa)).child(mix.last.clone())),
                 )
-                .child(div().mt(px(6.0)).text_size(px(14.5)).text_color(rgb(0xe1dceb)).child(mix.description.clone()))
+                .child(div().mt(px(6.0)).text_size(px(if compact { 13.4 } else { 14.5 })).text_color(rgb(0xe1dceb)).child(mix.description.clone()))
                 .child(
                     div()
                         .mt(px(8.0))
                         .flex()
+                        .flex_wrap()
                         .items_center()
-                        .gap(px(10.0))
+                        .gap(px(8.0))
                         .text_size(px(12.0))
                         .text_color(rgb(0xc1b8cb))
                         .child(mix.genre.clone())
@@ -111,7 +120,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                 )
                 .child(
                     div()
-                        .mt(px(20.0))
+                        .mt(px(if compact { 14.0 } else { 20.0 }))
                         .flex()
                         .items_center()
                         .gap(px(10.0))

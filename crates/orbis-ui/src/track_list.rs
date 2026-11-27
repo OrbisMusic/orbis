@@ -81,7 +81,7 @@ pub fn render_track_row(
                 })),
         )
         .when(show_album, |el| {
-            el.child(div().w(px(190.0)).text_size(px(12.6)).text_color(p.subtle).truncate().child(t.album.clone()))
+            el.child(div().w(px(164.0)).min_w(px(0.0)).text_size(px(12.6)).text_color(p.subtle).truncate().child(t.album.clone()))
         })
         .child(div().w(px(44.0)).text_size(px(11.5)).text_color(p.muted).child(format_clock(t.duration)))
         .child(
@@ -113,9 +113,10 @@ pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
         .take(3)
         .filter_map(|(slot, id)| app.track_by_id(id).cloned().map(|t| (slot, t)))
         .collect();
+    let show_album = app.layout.show_track_row_album();
     let mut rows = Vec::with_capacity(next_slots.len());
     for (slot, t) in &next_slots {
-        rows.push(render_track_row(t, &format!("up-{slot}"), Some(*slot), false, true, p, cx));
+        rows.push(render_track_row(t, &format!("up-{slot}"), Some(*slot), false, show_album, p, cx));
     }
 
     let loc = app.session.locale;

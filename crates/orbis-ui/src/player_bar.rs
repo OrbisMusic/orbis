@@ -96,7 +96,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         .child(render_waveform_seekbar(cur.wave, progress, p, cx))
         .child(div().flex_shrink_0().text_size(px(10.8)).text_color(p.muted).child(format_clock(cur.duration)));
 
-    let left_max = if layout.win_w >= 1120.0 { 268.0 } else if layout.win_w >= 860.0 { 216.0 } else { 184.0 };
+    let left_max: f32 = if layout.win_w >= 1120.0 { 268.0 } else if layout.win_w >= 860.0 { 216.0 } else { 184.0 };
     let text_max = (left_max - if compact { 82.0 } else { 104.0 }).max(74.0);
     let cover_sz = if compact { 42.0 } else { 50.0 };
 

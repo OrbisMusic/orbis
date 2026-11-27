@@ -66,10 +66,13 @@ fn render_genres_mosaic(
     };
     let count_str = groups.len().to_string();
 
+    let cols = app.layout.genre_cols();
+    let card_h = if cols >= 3 { 232.0 } else if cols == 2 { 196.0 } else { 172.0 };
+    let title_sz = if cols >= 3 { 24.0 } else { 20.0 };
     let mut rows: Vec<AnyElement> = Vec::new();
-    for (row_idx, chunk) in groups.chunks(3).enumerate() {
-        let wide_slot = if chunk.len() == 3 { Some(row_idx % 3) } else { None };
-        let mut cards: Vec<AnyElement> = Vec::with_capacity(3);
+    for (row_idx, chunk) in groups.chunks(cols).enumerate() {
+        let wide_slot = if cols == 3 && chunk.len() == 3 { Some(row_idx % 3) } else { None };
+        let mut cards: Vec<AnyElement> = Vec::with_capacity(cols);
         for (col_idx, g) in chunk.iter().enumerate() {
             let is_wide = wide_slot == Some(col_idx);
             let name = g.name.clone();
@@ -80,7 +83,7 @@ fn render_genres_mosaic(
             let lead_cover = g.lead.and_then(|t| t.cover_path.as_deref());
             let mut card = div()
                 .id(SharedString::from(format!("genre-card-{row_idx}-{col_idx}")))
-                .relative().flex_1().min_w(px(0.0)).h(px(232.0)).rounded(px(12.0)).overflow_hidden()
+                .relative().flex_1().min_w(px(0.0)).h(px(card_h)).rounded(px(12.0)).overflow_hidden()
                 .bg(p.card).cursor_pointer()
                 .child(render_genre_cover(&g.name, lead_cover, &seed, if is_wide { 74.0 } else { 62.0 }, 12.0))
                 .child(div().absolute().inset_0().rounded(px(12.0)).bg(linear_gradient(180.0, linear_color_stop(rgba(0x09080f12), 0.0), linear_color_stop(rgba(0x09080fe2), 1.0))))
@@ -96,7 +99,7 @@ fn render_genres_mosaic(
                 })
                 .child(
                     div().absolute().left_0().right_0().bottom(px(20.0)).px(px(18.0)).flex().justify_center()
-                        .child(div().text_size(px(24.0)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xf8f6fc)).truncate().child(name.clone())),
+                        .child(div().text_size(px(title_sz)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xf8f6fc)).truncate().child(name.clone())),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.selected_genre = Some(name.clone());
@@ -106,7 +109,7 @@ fn render_genres_mosaic(
             if is_wide { card.style().flex_grow = Some(2.0); }
             cards.push(card.into_any_element());
         }
-        for _ in chunk.len()..3 {
+        for _ in chunk.len()..cols {
             cards.push(div().flex_1().min_w(px(0.0)).into_any_element());
         }
         rows.push(div().w_full().flex().gap(px(14.0)).children(cards).into_any_element());
@@ -134,7 +137,7 @@ fn render_genres_mosaic(
                         .child(div().text_size(px(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
                 )
                 .child(
-                    div().flex().items_center().gap(px(12.0))
+                    div().flex().flex_wrap().items_center().gap(px(10.0))
                         .child(scope_bar)
                         .child(
                             div()

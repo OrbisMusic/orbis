@@ -67,10 +67,6 @@ pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         })
         .collect::<Vec<_>>();
 
-    let mut card_iter = theme_cards.into_iter();
-    let row_one: Vec<AnyElement> = card_iter.by_ref().take(2).collect();
-    let row_two: Vec<AnyElement> = card_iter.collect();
-
     let theme_row = div()
         .w_full()
         .px(px(16.0))
@@ -85,8 +81,7 @@ pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 .child(div().text_size(px(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.theme_pack")))
                 .child(div().mt(px(2.0)).text_size(px(12.0)).text_color(p.muted).child(t(loc, "settings.theme_pack_desc"))),
         )
-        .child(div().flex().gap(px(10.0)).children(row_one))
-        .child(div().flex().gap(px(10.0)).children(row_two))
+        .child(div().flex().flex_wrap().gap(px(10.0)).children(theme_cards))
         .into_any_element();
 
     let appearance_card = section_card(

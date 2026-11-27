@@ -67,7 +67,7 @@ pub fn render_tracks_header(
 
     div()
         .mt(px(42.0)).pt(px(8.0)).mb(px(12.0))
-        .flex().items_center().justify_between().gap(px(16.0))
+        .flex().flex_wrap().items_center().justify_between().gap(px(12.0))
         .child(
             div().flex().items_end()
                 .child(div().text_size(px(32.0)).line_height(px(36.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "tracks.title")))

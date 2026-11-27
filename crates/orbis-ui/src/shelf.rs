@@ -12,11 +12,13 @@ use gpui::{
 
 pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let albums = group_albums(&app.tracks);
-    let page_size = 5_usize;
+    let page_size = app.layout.shelf_cols();
+    let card_gap = if app.layout.content_w < 640.0 { 12.0 } else { 18.0 };
+    let card_h = app.layout.album_card_h(page_size, card_gap);
     let max_offset = albums.len().saturating_sub(page_size);
     let offset = app.shelf_offset.min(max_offset);
     let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
-    let is_live = app.audio.is_playing();
+    let is_live = app.is_playing();
 
     let mut cards = Vec::with_capacity(page_size);
     for grp in albums.iter().skip(offset).take(page_size) {
@@ -29,7 +31,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
         cards.push(
             div()
                 .flex_1()
-                .min_w(px(136.0))
+                .min_w(px(0.0))
                 .flex()
                 .flex_col()
                 .child(
@@ -37,7 +39,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                         .id(SharedString::from(format!("card-cover-{tid}")))
                         .relative()
                         .w_full()
-                        .h(px(176.0))
+                        .h(px(card_h))
                         .rounded(px(10.0))
                         .overflow_hidden()
                         .bg(rgb(0x292932))
@@ -150,6 +152,6 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                         ),
                 ),
         )
-        .child(div().flex().gap(px(18.0)).children(cards))
+        .child(div().flex().gap(px(card_gap)).children(cards))
         .into_any_element()
 }

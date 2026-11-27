@@ -10,13 +10,10 @@ use gpui::{
 };
 
 pub const COL_IDX_W: f32 = 50.0;
-pub const COL_TRACK_MIN: f32 = 180.0;
 pub const COL_TRACK_GROW: f32 = 2.2;
 pub const COL_HEART_W: f32 = 42.0;
 pub const COL_LEN_W: f32 = 88.0;
-pub const COL_ARTIST_MIN: f32 = 120.0;
 pub const COL_ARTIST_GROW: f32 = 1.1;
-pub const COL_ALBUM_MIN: f32 = 120.0;
 pub const COL_ALBUM_GROW: f32 = 1.25;
 pub const COL_FMT_W: f32 = 136.0;
 pub const COL_GENRE_W: f32 = 124.0;
@@ -25,20 +22,21 @@ pub const COL_OPT_W: f32 = 44.0;
 pub fn render_table_header(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.tracks_view;
-    let cols = st.columns;
+    let cols = app.layout.tracks_visible_cols(st.columns);
+    let (track_min, artist_min, album_min) = app.layout.tracks_flex_mins();
     let gear_open = st.popover == Some(TracksPopover::Columns);
 
     let track_hdr = filterable_header(
         app, "hdr-track", t(loc, "tracks.col_track"),
-        TrackSortColumn::Title, TrackFilterColumn::Title, COL_TRACK_MIN, COL_TRACK_GROW, p, cx,
+        TrackSortColumn::Title, TrackFilterColumn::Title, track_min, COL_TRACK_GROW, p, cx,
     );
     let artist_hdr = filterable_header(
         app, "hdr-artist", t(loc, "tracks.col_artist"),
-        TrackSortColumn::Artist, TrackFilterColumn::Artist, COL_ARTIST_MIN, COL_ARTIST_GROW, p, cx,
+        TrackSortColumn::Artist, TrackFilterColumn::Artist, artist_min, COL_ARTIST_GROW, p, cx,
     );
     let album_hdr = filterable_header(
         app, "hdr-album", t(loc, "tracks.col_album"),
-        TrackSortColumn::Album, TrackFilterColumn::Album, COL_ALBUM_MIN, COL_ALBUM_GROW, p, cx,
+        TrackSortColumn::Album, TrackFilterColumn::Album, album_min, COL_ALBUM_GROW, p, cx,
     );
 
     div()

@@ -54,7 +54,7 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
         let active = b.enabled && b.gain_db.abs() > 1e-6;
         div()
             .id(("set-peq-b", i))
-            .flex_1().py(px(8.0)).px(px(8.0)).rounded(px(9.0))
+            .flex_1().min_w(px(64.0)).py(px(8.0)).px(px(8.0)).rounded(px(9.0))
             .bg(if active { p.active_bg } else { p.canvas })
             .border_1().border_color(if active { p.accent } else { p.edge })
             .flex().flex_col().items_center().cursor_pointer()
@@ -81,7 +81,7 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
                 .child(div().text_size(px(11.6)).text_color(p.muted).child(t(loc, "settings.peq_hint"))),
         )
         .child(render_peq_canvas(&dsp.bands, app.audio.device_rate, p))
-        .child(div().flex().gap(px(8.0)).children(band_chips))
+        .child(div().flex().flex_wrap().gap(px(8.0)).children(band_chips))
         .into_any_element();
 
     let dsp_card = section_card(

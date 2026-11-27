@@ -111,13 +111,14 @@ fn render_header(
 ) -> AnyElement {
     let loc = app.session.locale;
     let menu_open = app.queue_ui.header_menu_open;
+    let compact = app.layout.content_w < 620.0;
     let mut bar = div()
         .relative()
         .mt(px(42.0)).min_h(px(58.0)).pt(px(8.0)).mb(px(14.0))
         .pb(px(14.0)).border_b_1().border_color(p.row_border)
-        .flex().items_center().justify_between().gap(px(16.0))
+        .flex().flex_wrap().items_center().justify_between().gap(px(12.0))
         .child(
-            div().flex().items_end().gap(px(12.0))
+            div().flex().flex_wrap().items_end().gap_x(px(12.0))
                 .child(
                     div().flex().items_baseline()
                         .child(div().text_size(px(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "nav.queue")))
@@ -142,11 +143,13 @@ fn render_header(
                 .child(
                     div()
                         .id("q-btn-clear-up")
-                        .h(px(30.0)).px(px(11.0)).rounded(px(8.0)).flex().items_center().gap(px(6.0))
+                        .h(px(30.0)).px(px(if compact { 8.0 } else { 11.0 })).rounded(px(8.0)).flex().items_center().gap(px(6.0))
                         .when(upcoming_count > 0, |el| el.cursor_pointer().hover(|s| s.bg(p.active_glass)))
                         .when(upcoming_count == 0, |el| el.opacity(0.42))
                         .child(icon_svg("x", 13.5, p.subtle))
-                        .child(div().text_size(px(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.subtle).child(t(loc, "queue.clear_upcoming")))
+                        .when(!compact, |el| {
+                            el.child(div().text_size(px(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.subtle).child(t(loc, "queue.clear_upcoming")))
+                        })
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if upcoming_count > 0 { this.clear_upcoming(); cx.notify(); }
                         })),

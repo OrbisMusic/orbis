@@ -56,6 +56,7 @@ use modals::render_modal;
 use output_picker::render_output_picker;
 use player_bar::render_player_bar;
 use queue::render_queue_page;
+use responsive::{FULL_WIN_MIN_H, FULL_WIN_MIN_W, LayoutMetrics, SIDEBAR_COLLAPSE_W};
 use settings::render_settings_page;
 use shelf::render_shelf;
 use sidebar::render_sidebar;

@@ -12,7 +12,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
 };
 
-fn render_album_card(row_idx: usize, col_idx: usize, grp: &AlbumGroup<'_>, cur_id: &str, is_live: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_album_card(row_idx: usize, col_idx: usize, card_h: f32, grp: &AlbumGroup<'_>, cur_id: &str, is_live: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let (lead, key, album_name) = (grp.lead, grp.key.clone(), grp.lead.album.clone());
     let album_ids: Vec<String> = grp.tracks.iter().map(|t| t.id.clone()).collect();
     let playing = is_live && grp.tracks.iter().any(|t| t.id == cur_id);
@@ -22,7 +22,7 @@ fn render_album_card(row_idx: usize, col_idx: usize, grp: &AlbumGroup<'_>, cur_i
         .flex_1().min_w(px(0.0)).flex().flex_col().cursor_pointer()
         .child(
             div()
-                .relative().w_full().h(px(176.0)).rounded(px(10.0)).overflow_hidden().bg(p.card)
+                .relative().w_full().h(px(card_h)).rounded(px(10.0)).overflow_hidden().bg(p.card)
                 .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 60.0, 10.0))
                 .child(corner_mask(10.0, p.canvas))
                 .child(div().absolute().inset_0().rounded(px(10.0)).border_1().border_color(rgba(0xffffff18)).hover(|s| s.border_color(p.accent)))
@@ -48,10 +48,11 @@ fn render_album_card(row_idx: usize, col_idx: usize, grp: &AlbumGroup<'_>, cur_i
 
 fn render_filter_control(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
+    let filter_w = (app.layout.content_w - 40.0).clamp(140.0, 216.0);
     if app.album_filter_active || !app.album_filter.is_empty() {
         return div()
             .id("albums-filter-box")
-            .w(px(216.0)).h(px(30.0)).px(px(10.0)).rounded(px(999.0))
+            .w(px(filter_w)).h(px(30.0)).px(px(10.0)).rounded(px(999.0))
             .bg(p.card).border_1().border_color(if app.album_filter_active { p.accent } else { p.edge })
             .flex().items_center().gap(px(7.0)).cursor_pointer()
             .child(icon_svg("search", 13.0, if app.album_filter_active { p.accent } else { p.muted }))
@@ -145,7 +146,7 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 
     let toolbar = div()
         .w_full().mb(px(20.0)).pb(px(12.0)).border_b_1().border_color(p.row_border)
-        .flex().items_center().justify_between().gap(px(12.0))
+        .flex().flex_wrap().items_center().justify_between().gap(px(10.0))
         .child(
             div().flex().items_center().gap(px(10.0))
                 .child(
@@ -214,12 +215,15 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
             })
             .into_any_element()
     } else {
-        let rows: Vec<AnyElement> = albums.chunks(5).enumerate().map(|(row_idx, chunk)| {
-            let mut cards: Vec<AnyElement> = chunk.iter().enumerate().map(|(col_idx, grp)| render_album_card(row_idx, col_idx, grp, cur_id, is_live, p, cx)).collect();
-            cards.resize_with(5, || div().flex_1().min_w(px(0.0)).into_any_element());
-            div().w_full().flex().gap(px(18.0)).children(cards).into_any_element()
+        let cols = app.layout.album_cols();
+        let gap = if app.layout.content_w < 640.0 { 12.0 } else { 18.0 };
+        let card_h = app.layout.album_card_h(cols, gap);
+        let rows: Vec<AnyElement> = albums.chunks(cols).enumerate().map(|(row_idx, chunk)| {
+            let mut cards: Vec<AnyElement> = chunk.iter().enumerate().map(|(col_idx, grp)| render_album_card(row_idx, col_idx, card_h, grp, cur_id, is_live, p, cx)).collect();
+            cards.resize_with(cols, || div().flex_1().min_w(px(0.0)).into_any_element());
+            div().w_full().flex().gap(px(gap)).children(cards).into_any_element()
         }).collect();
-        div().w_full().flex().flex_col().gap(px(22.0)).children(rows).into_any_element()
+        div().w_full().flex().flex_col().gap(px(20.0)).children(rows).into_any_element()
     };
 
     div()
