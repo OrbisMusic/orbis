@@ -98,6 +98,7 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         )
         .child(submenu_row("av-theme", "palette", t(loc, "menu.theme"), AvatarSubmenu::Theme, cx))
         .child(submenu_row("av-surface", "sliders", t(loc, "menu.ui_surface"), AvatarSubmenu::UiSurface, cx))
+        .child(action_row("av-settings", "settings", t(loc, "nav.settings"), |a, _| a.open_settings(), cx))
         .child(action_row("av-fidelity", "audio-lines", t(loc, "modal.profile_fidelity"), |a, _| a.modal = Some(ModalKind::FidelityLedger), cx))
         .child(action_row("av-import", "folder", t(loc, "modal.profile_import"), OrbisApp::import_default_music_folder, cx))
         .child(action_row("av-shortcuts", "search", t(loc, "modal.profile_shortcuts"), |a, _| a.modal = Some(ModalKind::Shortcuts), cx));
@@ -182,8 +183,9 @@ type SlotEntry = (&'static str, &'static str, bool, fn(&mut LayoutSlots));
 
 fn render_surface_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
     let (loc, slots) = (app.session.locale, app.session.slots);
-    let entries: [SlotEntry; 5] = [
+    let entries: [SlotEntry; 6] = [
         ("sub-sl-side", "modal.slot_sidebar", slots.show_sidebar, |s| s.show_sidebar = !s.show_sidebar),
+        ("sub-sl-blur", "modal.slot_sidebar_blur", slots.sidebar_blur, |s| s.sidebar_blur = !s.sidebar_blur),
         ("sub-sl-vu", "modal.slot_vu", slots.show_vu_strip, |s| s.show_vu_strip = !s.show_vu_strip),
         ("sub-sl-hero", "modal.slot_hero", slots.show_hero, |s| s.show_hero = !s.show_hero),
         ("sub-sl-shelf", "modal.slot_shelf", slots.show_shelf, |s| s.show_shelf = !s.show_shelf),

@@ -85,8 +85,10 @@ impl DeckThemeId {
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
 pub struct LayoutSlots {
     pub show_sidebar: bool,
+    pub sidebar_blur: bool,
     pub show_hero: bool,
     pub show_shelf: bool,
     pub show_up_next: bool,
@@ -97,6 +99,7 @@ impl Default for LayoutSlots {
     fn default() -> Self {
         Self {
             show_sidebar: true,
+            sidebar_blur: true,
             show_hero: true,
             show_shelf: true,
             show_up_next: true,

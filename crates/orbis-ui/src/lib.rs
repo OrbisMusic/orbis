@@ -6,6 +6,7 @@ pub mod i18n;
 pub mod library_logic;
 pub mod modals;
 pub mod player_bar;
+pub mod settings;
 pub mod shelf;
 pub mod sidebar;
 pub mod state;
@@ -26,10 +27,11 @@ use library_logic::{DEFAULT_NEW_PLAYLIST_NAME, track_matches_query};
 use modals::render_modal;
 use orbis_types::DspConfig;
 use player_bar::render_player_bar;
+use settings::render_settings_page;
 use shelf::render_shelf;
 use sidebar::render_sidebar;
 use avatar_menu::render_avatar_menu;
-use state::{ModalKind, OrbisApp, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH};
+use state::{ActiveNav, ModalKind, OrbisApp, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH};
 use theme::Palette;
 use topbar::{render_titlebar, render_topbar};
 use track_list::render_up_next;
@@ -54,40 +56,33 @@ impl OrbisApp {
             cx.notify();
             return;
         }
+        if mods.platform && key == "," {
+            if self.nav == ActiveNav::Settings { self.go_home(); } else { self.open_settings(); }
+            cx.notify();
+            return;
+        }
         if mods.platform && mods.shift && key.eq_ignore_ascii_case("r") {
             self.reset_deck_safe();
             cx.notify();
             return;
         }
-        if key == "escape" && (self.modal.is_some() || self.avatar_menu_open) {
-            self.close_modal();
-            self.close_avatar_menu();
+        if key == "escape" && (self.modal.is_some() || self.avatar_menu_open || self.nav == ActiveNav::Settings) {
+            if self.modal.is_some() || self.avatar_menu_open {
+                self.close_modal();
+                self.close_avatar_menu();
+            } else {
+                self.go_home();
+            }
             cx.notify();
             return;
         }
-
-        if let Some(modal) = self.modal.clone()
-            && matches!(modal, ModalKind::Search | ModalKind::NewPlaylist(_))
-        {
-            if key == "backspace" {
-                self.input_text.pop();
-                cx.notify();
-            } else if key == "enter" {
-                self.submit_modal_input(modal, cx);
-                cx.notify();
-            } else if !mods.platform && !mods.control && !mods.alt {
-                if key == "space" {
-                    self.input_text.push(' ');
-                    cx.notify();
-                } else if let Some(ch) = ev.keystroke.key_char.as_deref()
-                    && !ch.is_empty()
-                {
-                    self.input_text.push_str(ch);
-                    cx.notify();
-                } else if key.len() == 1 {
-                    self.input_text.push_str(key);
-                    cx.notify();
-                }
+        if let Some(modal) = self.modal.clone() && matches!(modal, ModalKind::Search | ModalKind::NewPlaylist(_)) {
+            if key == "backspace" { self.input_text.pop(); cx.notify(); }
+            else if key == "enter" { self.submit_modal_input(modal, cx); cx.notify(); }
+            else if !mods.platform && !mods.control && !mods.alt {
+                if key == "space" { self.input_text.push(' '); cx.notify(); }
+                else if let Some(ch) = ev.keystroke.key_char.as_deref() && !ch.is_empty() { self.input_text.push_str(ch); cx.notify(); }
+                else if key.len() == 1 { self.input_text.push_str(key); cx.notify(); }
             }
             return;
         }
@@ -137,6 +132,7 @@ impl OrbisApp {
                     }
                     "/vu" => { self.session.slots.show_vu_strip = !self.session.slots.show_vu_strip; self.persist(); self.close_modal(); }
                     "/import" => { self.import_default_music_folder(cx); self.close_modal(); }
+                    "/settings" => { self.open_settings(); }
                     s if s.starts_with('/') => self.notify_toast(format!("Unknown command: {s}")),
                     _ => {
                         if let Some(first) = self.tracks.iter().find(|t| track_matches_query(t, &cmd)).map(|t| t.id.clone()) {
@@ -158,6 +154,11 @@ impl Render for OrbisApp {
         }
         let p = Palette::from_theme(self.session.theme, self.session.color_mode);
         let slots = self.session.slots;
+        let blur_on = slots.show_sidebar && slots.sidebar_blur;
+        if self.applied_blur != blur_on {
+            self.applied_blur = blur_on;
+            window.set_background_appearance(if blur_on { WindowBackgroundAppearance::Blurred } else { WindowBackgroundAppearance::Opaque });
+        }
         let loc = self.session.locale;
         let active_modal = self.modal.clone();
         let toast_msg = self.toast.as_ref().map(|(m, _)| m.clone());
@@ -179,32 +180,21 @@ impl Render for OrbisApp {
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| {
                 if this.resizing_sidebar { this.resizing_sidebar = false; cx.notify(); }
             }))
-            .relative()
-            .size_full()
-            .text_color(p.ink)
-            .flex()
-            .flex_col()
-            .overflow_hidden()
+            .relative().size_full().text_color(p.ink).flex().flex_col().overflow_hidden()
             .child(
                 div()
-                    .flex_1()
-                    .min_h(px(0.0))
-                    .w_full()
-                    .flex()
+                    .flex_1().min_h(px(0.0)).w_full().flex()
                     .when(slots.show_sidebar, |el| el.child(render_sidebar(self, p, cx)))
                     .child(
                         div()
-                            .id("main-scroll")
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .h_full()
-                            .bg(p.canvas)
-                            .overflow_y_scroll()
-                            .px(px(36.0))
-                            .child(render_topbar(p, loc))
-                            .when(slots.show_hero, |el| el.child(render_hero(self, p, cx)))
-                            .when(slots.show_shelf, |el| el.child(render_shelf(self, p, cx)))
-                            .when(slots.show_up_next, |el| el.child(render_up_next(self, p, cx))),
+                            .id("main-scroll").flex_1().min_w(px(0.0)).h_full().bg(p.canvas).overflow_y_scroll().px(px(36.0))
+                            .when(self.nav == ActiveNav::Settings, |el| el.child(render_settings_page(self, p, cx)))
+                            .when(self.nav != ActiveNav::Settings, |el| {
+                                el.child(render_topbar(p, loc))
+                                    .when(slots.show_hero, |el| el.child(render_hero(self, p, cx)))
+                                    .when(slots.show_shelf, |el| el.child(render_shelf(self, p, cx)))
+                                    .when(slots.show_up_next, |el| el.child(render_up_next(self, p, cx)))
+                            }),
                     ),
             )
             .child(render_player_bar(self, p, cx))

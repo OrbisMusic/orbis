@@ -142,6 +142,7 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette) -> (String, AnyElement) 
 
 pub fn render_shortcuts_body(loc: LocaleId, p: Palette) -> (String, AnyElement) {
     let pairs = [
+        ("shortcut.settings", "⌘ ,"),
         ("shortcut.search", "⌘ K"),
         ("shortcut.play", "Space"),
         ("shortcut.seek", "← / →"),

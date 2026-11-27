@@ -16,6 +16,16 @@ pub enum ActiveNav {
     Tracks,
     Favorites,
     Playlist(String),
+    Settings,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SettingsTab {
+    #[default]
+    General,
+    Audio,
+    Library,
+    About,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,6 +59,7 @@ pub struct OrbisApp {
     pub mixes: Vec<Mix>,
     pub session: PersistedSession,
     pub nav: ActiveNav,
+    pub settings_tab: SettingsTab,
     pub modal: Option<ModalKind>,
     pub avatar_menu_open: bool,
     pub avatar_submenu: Option<AvatarSubmenu>,
@@ -59,6 +70,7 @@ pub struct OrbisApp {
     pub vol_bounds: Option<Bounds<Pixels>>,
     pub sidebar_width: f32,
     pub resizing_sidebar: bool,
+    pub(crate) applied_blur: bool,
     pub importing: bool,
     tick_counter: u8,
 }
@@ -110,6 +122,7 @@ impl OrbisApp {
             mixes,
             session,
             nav: ActiveNav::Home,
+            settings_tab: SettingsTab::General,
             modal: None,
             avatar_menu_open: false,
             avatar_submenu: None,
@@ -120,6 +133,7 @@ impl OrbisApp {
             vol_bounds: None,
             sidebar_width: SIDEBAR_MIN_WIDTH,
             resizing_sidebar: false,
+            applied_blur: true,
             importing: false,
             tick_counter: 0,
         }
@@ -155,7 +169,21 @@ impl OrbisApp {
 
     pub fn close_modal(&mut self) {
         self.modal = None;
+        if self.nav != ActiveNav::Settings {
+            self.nav = ActiveNav::Home;
+        }
+    }
+
+    pub fn go_home(&mut self) {
+        self.modal = None;
+        self.close_avatar_menu();
         self.nav = ActiveNav::Home;
+    }
+
+    pub fn open_settings(&mut self) {
+        self.modal = None;
+        self.close_avatar_menu();
+        self.nav = ActiveNav::Settings;
     }
 
     pub fn close_avatar_menu(&mut self) {

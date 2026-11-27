@@ -10,6 +10,8 @@ use gpui::{
 
 pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
+    let blur = app.session.slots.sidebar_blur;
+    let card_bg = if blur { p.card_glass } else { p.card };
     let nav_btn = |id: &'static str,
                    icon: &'static str,
                    label: &'static str,
@@ -93,9 +95,9 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
         .flex()
         .flex_col()
         .flex_shrink_0()
-        .bg(p.rail_glass)
+        .bg(if blur { p.rail_glass } else { p.rail })
         .border_r_1()
-        .border_color(p.hairline)
+        .border_color(if blur { p.hairline } else { p.edge })
         .child(
             div()
                 .id("brand-home")
@@ -104,7 +106,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 .child(icon_svg("orbit", 34.0, p.accent))
                 .child(div().text_size(px(19.5)).font_weight(FontWeight::BOLD).text_color(p.ink).child("O R B I S"))
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.close_modal();
+                    this.go_home();
                     cx.notify();
                 })),
         )
@@ -112,7 +114,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
             div()
                 .id("sidebar-search")
                 .mx(px(14.0)).mb(px(8.0)).h(px(32.0)).px(px(10.0)).rounded(px(9.0))
-                .bg(p.card_glass).border_1().border_color(p.edge)
+                .bg(card_bg).border_1().border_color(p.edge)
                 .flex().items_center().gap(px(8.0)).cursor_pointer()
                 .hover(|s| s.bg(p.active_glass).border_color(p.accent))
                 .child(icon_svg("search", 13.5, p.muted))
@@ -212,17 +214,9 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
         .child(
             div()
                 .id("zone-card")
-                .mx(px(14.0))
-                .mb(px(14.0))
-                .p(px(11.0))
-                .rounded(px(12.0))
-                .bg(p.card_glass)
-                .border_1()
-                .border_color(p.edge)
-                .flex()
-                .items_center()
-                .gap(px(10.0))
-                .cursor_pointer()
+                .mx(px(14.0)).mb(px(14.0)).p(px(11.0)).rounded(px(12.0))
+                .bg(card_bg).border_1().border_color(p.edge)
+                .flex().items_center().gap(px(10.0)).cursor_pointer()
                 .hover(|s| s.bg(p.active_glass).border_color(p.accent))
                 .child(div().size(px(32.0)).rounded(px(8.0)).bg(p.active_glass).flex().items_center().justify_center().child(icon_svg("speaker", 17.0, p.accent)))
                 .child(
