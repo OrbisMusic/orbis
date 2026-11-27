@@ -42,7 +42,7 @@ impl Palette {
     }
 
     fn dark(theme: DeckThemeId) -> Self {
-        let (canvas, rail, player, card, modal, ink, subtle, muted, edge, accent, active_bg, primary_btn, primary_ink, badge_bg, badge_border, wave_idle, toast_bg, toast_border) = match theme {
+        let (canvas, rail, player, card, modal, ink, subtle, muted, edge, accent, active_bg, primary_btn, primary_ink, _badge_bg, badge_border, wave_idle, toast_bg, toast_border) = match theme {
             DeckThemeId::ObsidianLavender => (
                 0x101014, 0x141419, 0x18181e, 0x1b1b22, 0x1a191f,
                 0xf4f3f7, 0xaaa8b5, 0x92909f, 0x2b2a32, 0xcbb5ff,
@@ -69,12 +69,13 @@ impl Palette {
             ),
         };
         let rail_rgb = rgb(rail);
+        let accent_rgb = rgb(accent);
         Self {
             canvas: rgb(canvas),
             rail: rail_rgb,
             rail_glass: Rgba { r: rail_rgb.r * 0.5, g: rail_rgb.g * 0.5, b: rail_rgb.b * 0.5, a: 0.84 },
-            active_glass: Rgba { a: 0.90, ..rgb(active_bg) },
-            card_glass: Rgba { a: 0.86, ..rgb(card) },
+            active_glass: Rgba { a: 0.22, ..accent_rgb },
+            card_glass: Rgba { a: 0.30, ..rgb(wave_idle) },
             nav_ink: rgb(0xc8c5d4),
             player: rgb(player),
             card: rgb(card),
@@ -85,11 +86,11 @@ impl Palette {
             edge: rgb(edge),
             hairline: rgba(0xffffff14),
             row_border: rgba(0xffffff0f),
-            accent: rgb(accent),
+            accent: accent_rgb,
             active_bg: rgb(active_bg),
             primary_btn: rgb(primary_btn),
             primary_ink: rgb(primary_ink),
-            badge_bg: rgb(badge_bg),
+            badge_bg: Rgba { a: 0.16, ..accent_rgb },
             badge_border: rgb(badge_border),
             wave_idle: rgb(wave_idle),
             vol_track: rgb(0x46434d),
@@ -102,7 +103,7 @@ impl Palette {
     }
 
     fn light(theme: DeckThemeId) -> Self {
-        let (canvas, rail, player, card, modal, ink, subtle, muted, edge, accent, active_bg, primary_btn, primary_ink, badge_bg, badge_border, wave_idle, toast_bg, toast_border) = match theme {
+        let (canvas, rail, player, card, modal, ink, subtle, muted, edge, accent, active_bg, primary_btn, primary_ink, _badge_bg, badge_border, wave_idle, toast_bg, toast_border) = match theme {
             DeckThemeId::ObsidianLavender => (
                 0xf6f5fa, 0xeeecf5, 0xfbfafe, 0xffffff, 0xffffff,
                 0x171522, 0x524e66, 0x6f6b82, 0xdedbe9, 0x6d4aff,
@@ -129,6 +130,7 @@ impl Palette {
             ),
         };
         let rail_rgb = rgb(rail);
+        let accent_rgb = rgb(accent);
         Self {
             canvas: rgb(canvas),
             rail: rail_rgb,
@@ -138,8 +140,8 @@ impl Palette {
                 b: 0.65 + rail_rgb.b * 0.35,
                 a: 0.88,
             },
-            active_glass: Rgba { a: 0.92, ..rgb(active_bg) },
-            card_glass: Rgba { a: 0.90, ..rgb(card) },
+            active_glass: Rgba { a: 0.16, ..accent_rgb },
+            card_glass: Rgba { a: 0.30, ..rgb(card) },
             nav_ink: rgb(subtle),
             player: rgb(player),
             card: rgb(card),
@@ -150,11 +152,11 @@ impl Palette {
             edge: rgb(edge),
             hairline: rgba(0x00000016),
             row_border: rgba(0x00000010),
-            accent: rgb(accent),
+            accent: accent_rgb,
             active_bg: rgb(active_bg),
             primary_btn: rgb(primary_btn),
             primary_ink: rgb(primary_ink),
-            badge_bg: rgb(badge_bg),
+            badge_bg: Rgba { a: 0.11, ..accent_rgb },
             badge_border: rgb(badge_border),
             wave_idle: rgb(wave_idle),
             vol_track: rgb(0xd4d1de),

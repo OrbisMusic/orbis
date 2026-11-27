@@ -43,9 +43,9 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                             div()
                                 .id("topbar-mode")
                                 .size(px(28.0)).rounded(px(999.0))
-                                .bg(p.card_glass).border_1().border_color(p.edge)
+                                .bg(p.card_glass)
                                 .flex().items_center().justify_center().cursor_pointer()
-                                .hover(|s| s.border_color(p.accent))
+                                .hover(|s| s.bg(p.active_glass))
                                 .child(icon_svg(if is_light { "moon" } else { "sun" }, 13.5, p.accent))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.toggle_color_mode();
@@ -56,9 +56,9 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                             div()
                                 .id("topbar-lang")
                                 .h(px(28.0)).px(px(9.0)).rounded(px(999.0))
-                                .bg(p.card_glass).border_1().border_color(p.edge)
+                                .bg(p.card_glass)
                                 .flex().items_center().gap(px(5.0)).cursor_pointer()
-                                .hover(|s| s.border_color(p.accent))
+                                .hover(|s| s.bg(p.active_glass))
                                 .child(icon_svg("globe", 13.0, p.accent))
                                 .child(div().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(loc.code().to_uppercase()))
                                 .on_click(cx.listener(|this, _, _, cx| {
@@ -95,7 +95,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                                         .id("titlebar-mute")
                                         .size(px(28.0)).rounded(px(999.0))
                                         .flex().items_center().justify_center().cursor_pointer()
-                                        .hover(|s| s.bg(p.active_bg))
+                                        .hover(|s| s.bg(p.active_glass))
                                         .child(icon_svg(if eff_vol == 0 { "volume-x" } else { "volume-2" }, 15.0, p.subtle))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.toggle_mute();
@@ -108,10 +108,10 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                             div()
                                 .id("topbar-avatar")
                                 .size(px(28.0)).rounded(px(999.0))
-                                .bg(p.active_bg).border_1()
+                                .bg(if menu_open { p.active_glass } else { p.card_glass }).border_1()
                                 .border_color(if menu_open { p.accent } else { p.badge_border })
                                 .flex().items_center().justify_center().cursor_pointer()
-                                .hover(|s| s.border_color(p.accent))
+                                .hover(|s| s.bg(p.active_glass).border_color(p.accent))
                                 .text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent)
                                 .child("H")
                                 .on_click(cx.listener(|this, _, _, cx| {
@@ -137,7 +137,7 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
             .id(id)
             .w_full().px(px(10.0)).py(px(8.5)).rounded(px(8.0))
             .flex().items_center().gap(px(10.0)).cursor_pointer()
-            .hover(|s| s.bg(p.active_bg))
+            .hover(|s| s.bg(p.active_glass))
             .child(icon_svg(ico, 15.5, p.accent))
             .child(div().flex_1().min_w(px(0.0)).text_size(px(13.0)).text_color(p.ink).truncate().child(label))
             .when(has_sub, |el| el.child(icon_svg("chevron-right", 13.5, p.muted)))
@@ -170,7 +170,7 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                         .flex().items_center().gap(px(10.0))
                         .child(
                             div()
-                                .size(px(30.0)).rounded(px(999.0)).bg(p.active_bg).border_1().border_color(p.badge_border)
+                                .size(px(30.0)).rounded(px(999.0)).bg(p.active_glass).border_1().border_color(p.badge_border)
                                 .flex().items_center().justify_center().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("H"),
                         )
                         .child(

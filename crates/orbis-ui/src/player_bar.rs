@@ -36,7 +36,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
             .items_center()
             .justify_center()
             .cursor_pointer()
-            .hover(|s| s.bg(p.active_bg))
+            .hover(|s| s.bg(p.active_glass))
             .child(icon_svg(ico, 15.5, if active { p.accent } else { p.subtle }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 on_press(this);
@@ -95,7 +95,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
-                        .hover(|s| s.bg(p.active_bg))
+                        .hover(|s| s.bg(p.active_glass))
                         .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 16.0, if liked { p.accent } else { p.subtle }))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.toggle_like(&cur_id_like);

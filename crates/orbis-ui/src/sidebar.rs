@@ -115,7 +115,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 .mx(px(14.0)).mb(px(8.0)).h(px(32.0)).px(px(10.0)).rounded(px(9.0))
                 .bg(p.card_glass).border_1().border_color(p.edge)
                 .flex().items_center().gap(px(8.0)).cursor_pointer()
-                .hover(|s| s.border_color(p.accent))
+                .hover(|s| s.bg(p.active_glass).border_color(p.accent))
                 .child(icon_svg("search", 13.5, p.muted))
                 .child(div().flex_1().min_w(px(0.0)).text_size(px(12.2)).text_color(p.muted).truncate().child(t(loc, "topbar.search_placeholder")))
                 .child(div().px(px(5.0)).py(px(1.0)).rounded(px(4.0)).border_1().border_color(p.edge).flex_shrink_0().text_size(px(10.0)).text_color(p.subtle).child("⌘ K"))
@@ -198,7 +198,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                                         .items_center()
                                         .justify_center()
                                         .cursor_pointer()
-                                        .hover(|s| s.bg(p.active_bg))
+                                        .hover(|s| s.bg(p.active_glass))
                                         .child(icon_svg("plus", 14.0, p.muted))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.input_text.clear();
@@ -224,8 +224,8 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 .items_center()
                 .gap(px(10.0))
                 .cursor_pointer()
-                .hover(|s| s.border_color(p.accent))
-                .child(div().size(px(32.0)).rounded(px(8.0)).bg(p.active_bg).flex().items_center().justify_center().child(icon_svg("speaker", 17.0, p.accent)))
+                .hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                .child(div().size(px(32.0)).rounded(px(8.0)).bg(p.active_glass).flex().items_center().justify_center().child(icon_svg("speaker", 17.0, p.accent)))
                 .child(
                     div()
                         .flex_1().min_w(px(0.0)).flex().flex_col().gap(px(2.0))
