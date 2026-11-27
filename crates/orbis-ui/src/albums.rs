@@ -12,7 +12,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
 };
 
-fn render_album_card(row_idx: usize, col_idx: usize, card_h: f32, grp: &AlbumGroup<'_>, cur_id: &str, is_live: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_album_card((row_idx, col_idx): (usize, usize), card_h: f32, grp: &AlbumGroup<'_>, cur_id: &str, is_live: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let (lead, key, album_name) = (grp.lead, grp.key.clone(), grp.lead.album.clone());
     let album_ids: Vec<String> = grp.tracks.iter().map(|t| t.id.clone()).collect();
     let playing = is_live && grp.tracks.iter().any(|t| t.id == cur_id);
@@ -219,7 +219,7 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         let gap = if app.layout.content_w < 640.0 { 12.0 } else { 18.0 };
         let card_h = app.layout.album_card_h(cols, gap);
         let rows: Vec<AnyElement> = albums.chunks(cols).enumerate().map(|(row_idx, chunk)| {
-            let mut cards: Vec<AnyElement> = chunk.iter().enumerate().map(|(col_idx, grp)| render_album_card(row_idx, col_idx, card_h, grp, cur_id, is_live, p, cx)).collect();
+            let mut cards: Vec<AnyElement> = chunk.iter().enumerate().map(|(col_idx, grp)| render_album_card((row_idx, col_idx), card_h, grp, cur_id, is_live, p, cx)).collect();
             cards.resize_with(cols, || div().flex_1().min_w(px(0.0)).into_any_element());
             div().w_full().flex().gap(px(gap)).children(cards).into_any_element()
         }).collect();
