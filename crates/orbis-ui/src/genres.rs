@@ -147,14 +147,25 @@ fn render_genre_detail(app: &OrbisApp, group: &GenreGroup<'_>, p: Palette, cx: &
     }
 
     let hero = div()
-        .relative().w_full().h(px(252.0)).rounded(px(14.0)).overflow_hidden().bg(p.card)
+        .relative().mt(px(46.0)).mx(px(-16.0)).h(px(340.0)).rounded(px(14.0)).overflow_hidden().bg(p.card)
         .child(render_genre_cover(&group.name, group.lead.cover_path.as_deref(), &seed, 96.0, 14.0))
-        .child(div().absolute().inset_0().rounded(px(14.0)).bg(linear_gradient(180.0, linear_color_stop(rgba(0x09080f20), 0.0), linear_color_stop(rgba(0x09080fe8), 1.0))))
+        .child(div().absolute().inset_0().rounded(px(14.0)).bg(linear_gradient(180.0, linear_color_stop(rgba(0x09080f2e), 0.0), linear_color_stop(rgba(0x09080fea), 1.0))))
         .child(corner_mask(14.0, p.canvas))
         .child(div().absolute().inset_0().rounded(px(14.0)).border_1().border_color(rgba(0xffffff1c)))
         .child(
-            div().absolute().left(px(28.0)).right(px(28.0)).bottom(px(24.0)).flex().flex_col().gap(px(12.0))
-                .child(div().text_size(px(40.0)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xf8f6fc)).truncate().child(group.name.clone()))
+            div()
+                .id("genre-back-btn")
+                .absolute().top(px(16.0)).left(px(20.0)).h(px(32.0)).px(px(12.0)).rounded(px(999.0))
+                .bg(rgba(0x0e0d14b8)).border_1().border_color(rgba(0xffffff34))
+                .flex().items_center().gap(px(6.0)).cursor_pointer()
+                .hover(|s| s.bg(rgba(0x181622dc)).border_color(p.accent))
+                .child(icon_svg("chevron-left", 14.0, rgb(0xf5f2fa)))
+                .child(div().text_size(px(12.4)).font_weight(FontWeight::MEDIUM).text_color(rgb(0xf5f2fa)).child(t(loc, "genres.title")))
+                .on_click(cx.listener(|this, _, _, cx| { this.selected_genre = None; this.genre_bio_expanded = false; cx.notify(); })),
+        )
+        .child(
+            div().absolute().left(px(28.0)).right(px(28.0)).bottom(px(26.0)).flex().flex_col().gap(px(12.0))
+                .child(div().text_size(px(42.0)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xf8f6fc)).truncate().child(group.name.clone()))
                 .child(
                     div().flex().items_center().gap(px(10.0))
                         .child(
@@ -204,18 +215,7 @@ fn render_genre_detail(app: &OrbisApp, group: &GenreGroup<'_>, p: Palette, cx: &
 
     div()
         .w_full().pb(px(36.0)).flex().flex_col().gap(px(22.0))
-        .child(
-            div().mt(px(42.0)).pt(px(8.0)).flex().flex_col().gap(px(14.0))
-                .child(
-                    div().id("genre-back-btn").w(px(116.0)).h(px(32.0)).px(px(12.0)).rounded(px(999.0))
-                        .border_1().border_color(p.edge).flex().items_center().gap(px(6.0)).cursor_pointer()
-                        .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                        .child(icon_svg("chevron-left", 14.0, p.subtle))
-                        .child(div().text_size(px(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "genres.title")))
-                        .on_click(cx.listener(|this, _, _, cx| { this.selected_genre = None; this.genre_bio_expanded = false; cx.notify(); })),
-                )
-                .child(hero),
-        )
+        .child(hero)
         .child(bio_block)
         .child(
             div().flex().flex_col().gap(px(12.0))
