@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let Some(cur) = app.current_track().cloned() else {
-        return div().h(px(90.0)).bg(p.player).into_any_element();
+        return div().h(px(78.0)).bg(p.player).into_any_element();
     };
     let is_live = app.audio.is_playing();
     let liked = app.session.liked.contains(&cur.id);
@@ -45,7 +45,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     };
 
     div()
-        .h(px(92.0))
+        .h(px(78.0))
         .w_full()
         .px(px(28.0))
         .bg(p.player)
@@ -54,18 +54,19 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         .flex()
         .items_center()
         .justify_between()
-        .gap(px(20.0))
-        // Left: Cover + Track Info + Heart
+        .gap(px(24.0))
+        // Left: Cover + Track Info + Favorite tight beside info
         .child(
             div()
-                .w(px(290.0))
+                .flex_shrink_0()
+                .max_w(px(268.0))
                 .flex()
                 .items_center()
                 .gap(px(12.0))
                 .child(
                     div()
                         .id("now-cover-btn")
-                        .size(px(52.0))
+                        .size(px(50.0))
                         .rounded(px(6.0))
                         .overflow_hidden()
                         .bg(p.card)
@@ -79,8 +80,8 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                 )
                 .child(
                     div()
-                        .flex_1()
                         .min_w(px(0.0))
+                        .max_w(px(164.0))
                         .flex()
                         .flex_col()
                         .child(div().text_size(px(14.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(cur.title))
@@ -91,6 +92,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                         .id("now-like-btn")
                         .size(px(32.0))
                         .rounded(px(999.0))
+                        .flex_shrink_0()
                         .flex()
                         .items_center()
                         .justify_center()
@@ -103,20 +105,21 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                         })),
                 ),
         )
-        // Center: Transport + Interactive Waveform
+        // Center: Single-row Transport + Interactive Waveform
         .child(
             div()
                 .flex_1()
-                .max_w(px(620.0))
+                .min_w(px(0.0))
+                .max_w(px(780.0))
                 .flex()
-                .flex_col()
                 .items_center()
-                .gap(px(5.0))
+                .gap(px(20.0))
                 .child(
                     div()
+                        .flex_shrink_0()
                         .flex()
                         .items_center()
-                        .gap(px(18.0))
+                        .gap(px(10.0))
                         .child(icon_btn("btn-shuffle", "shuffle", app.session.shuffle, OrbisApp::toggle_shuffle, cx))
                         .child(icon_btn("btn-prev", "prev-fill", false, |a| a.move_track(-1, false), cx))
                         .child(
@@ -152,24 +155,24 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                 )
                 .child(
                     div()
-                        .w_full()
-                        .h(px(22.0))
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .h(px(24.0))
                         .flex()
                         .items_center()
                         .gap(px(10.0))
-                        .child(div().w(px(36.0)).text_size(px(10.8)).text_color(p.muted).child(format_clock(app.session.elapsed)))
+                        .child(div().flex_shrink_0().text_size(px(10.8)).text_color(p.muted).child(format_clock(app.session.elapsed)))
                         .child(render_waveform_seekbar(cur.wave, progress, p, cx))
-                        .child(div().w(px(36.0)).text_size(px(10.8)).text_color(p.muted).child(format_clock(cur.duration))),
+                        .child(div().flex_shrink_0().text_size(px(10.8)).text_color(p.muted).child(format_clock(cur.duration))),
                 ),
         )
-        // Right: Fidelity Pill + Queue + Mute + Volume
+        // Right: Fidelity Pill
         .child(
             div()
-                .w(px(290.0))
+                .flex_shrink_0()
                 .flex()
                 .items_center()
                 .justify_end()
-                .gap(px(10.0))
                 .child(
                     div()
                         .id("btn-fidelity-pill")
@@ -190,8 +193,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                             this.modal = Some(ModalKind::FidelityLedger);
                             cx.notify();
                         })),
-                )
-                .child(icon_btn("btn-footer-queue", "list-music", false, |a| a.modal = Some(ModalKind::Queue), cx)),
+                ),
         )
         .into_any_element()
 }

@@ -155,11 +155,12 @@ fn render_theme_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
     let cur = app.session.theme;
     DeckThemeId::ALL
         .into_iter()
-        .map(|th| {
+        .enumerate()
+        .map(|(idx, th)| {
             let active = cur == th;
             let swatch = Palette::from_theme(th, mode).accent;
             div()
-                .id(format!("sub-th-{th:?}"))
+                .id(("sub-th", idx))
                 .w_full().px(px(10.0)).py(px(8.5)).rounded(px(8.0))
                 .flex().items_center().gap(px(10.0)).cursor_pointer()
                 .when(active, |el| el.bg(p.active_glass))
@@ -177,9 +178,11 @@ fn render_theme_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
         .collect()
 }
 
+type SlotEntry = (&'static str, &'static str, bool, fn(&mut LayoutSlots));
+
 fn render_surface_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
     let (loc, slots) = (app.session.locale, app.session.slots);
-    let entries: [(&'static str, &'static str, bool, fn(&mut LayoutSlots)); 5] = [
+    let entries: [SlotEntry; 5] = [
         ("sub-sl-side", "modal.slot_sidebar", slots.show_sidebar, |s| s.show_sidebar = !s.show_sidebar),
         ("sub-sl-vu", "modal.slot_vu", slots.show_vu_strip, |s| s.show_vu_strip = !s.show_vu_strip),
         ("sub-sl-hero", "modal.slot_hero", slots.show_hero, |s| s.show_hero = !s.show_hero),
