@@ -1,14 +1,13 @@
 use crate::assets::icon_svg;
+use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::library_logic::group_albums;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, img, prelude::*, px, rgb, rgba,
+    StatefulInteractiveElement, Styled, div, px, rgb, rgba,
 };
-use std::path::Path;
-use std::sync::Arc;
 
 pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let albums = group_albums(&app.tracks);
@@ -25,7 +24,6 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
         let album_ids: Vec<String> = grp.tracks.iter().map(|t| t.id.clone()).collect();
         let album_name = lead.album.clone();
         let playing = is_live && grp.tracks.iter().any(|t| t.id == cur_id);
-        let cover = lead.cover_path.as_deref().map(Arc::<Path>::from);
 
         cards.push(
             div()
@@ -39,13 +37,13 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                         .relative()
                         .w_full()
                         .h(px(176.0))
-                        .rounded(px(9.0))
+                        .rounded(px(10.0))
                         .overflow_hidden()
                         .bg(rgb(0x292932))
                         .border_1()
                         .border_color(rgba(0xffffff18))
                         .cursor_pointer()
-                        .when_some(cover, |el, path| el.child(img(path).size_full().object_fit(gpui::ObjectFit::Cover)))
+                        .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 62.0, 10.0))
                         .child(
                             div()
                                 .id(SharedString::from(format!("card-play-{tid}")))

@@ -1,6 +1,7 @@
 pub mod actions;
 pub mod assets;
 pub mod avatar_menu;
+pub mod cover;
 pub mod hero;
 pub mod i18n;
 pub mod library_logic;

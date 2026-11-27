@@ -1,14 +1,13 @@
 use crate::assets::icon_svg;
+use crate::cover::render_cover_fill;
 use crate::i18n::t;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, img, prelude::*, px,
+    StatefulInteractiveElement, Styled, div, prelude::*, px,
 };
 use orbis_types::{Track, format_clock};
-use std::path::Path;
-use std::sync::Arc;
 
 pub fn render_track_row(
     t: &Track,
@@ -21,7 +20,6 @@ pub fn render_track_row(
 ) -> AnyElement {
     let tid = t.id.clone();
     let tid_opt = t.id.clone();
-    let cover = t.cover_path.as_deref().map(Arc::<Path>::from);
 
     div()
         .min_h(px(56.0))
@@ -45,11 +43,11 @@ pub fn render_track_row(
                 .child(
                     div()
                         .size(px(39.0))
-                        .rounded(px(6.0))
+                        .rounded(px(7.0))
                         .overflow_hidden()
                         .bg(p.card)
                         .flex_shrink_0()
-                        .when_some(cover, |el, path| el.child(img(path).size_full().object_fit(gpui::ObjectFit::Cover))),
+                        .child(render_cover_fill(t.cover_path.as_deref(), &t.id, 20.0, 7.0)),
                 )
                 .child(
                     div()

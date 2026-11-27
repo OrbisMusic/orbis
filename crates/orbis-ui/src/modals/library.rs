@@ -1,5 +1,6 @@
 use super::choice_btn;
 use crate::assets::icon_svg;
+use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::library_logic::{group_albums, track_matches_query, tracks_in_album};
 use crate::state::{ModalKind, OrbisApp};
@@ -7,16 +8,14 @@ use crate::theme::Palette;
 use crate::track_list::render_track_row;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, img, prelude::*, px,
+    StatefulInteractiveElement, Styled, div, prelude::*, px,
 };
 use orbis_types::Mix;
-use std::path::Path;
-use std::sync::Arc;
 
 fn render_mix_row(i: usize, m: &Mix, id_prefix: &str, app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
-    let cover = m.cover_path.as_deref().map(Arc::<Path>::from);
     let title = format!("{} {}", m.first, m.last);
+    let mix_seed = format!("mix-{title}");
     let n = m.ids.len().to_string();
     let meta = format!("{} · {}", m.genre, tf(loc, "modal.tracks_count", &[("n", &n)]));
     div()
@@ -28,7 +27,7 @@ fn render_mix_row(i: usize, m: &Mix, id_prefix: &str, app: &OrbisApp, p: Palette
         .gap(px(12.0))
         .cursor_pointer()
         .hover(|s| s.bg(p.active_bg))
-        .child(div().size(px(48.0)).rounded(px(8.0)).overflow_hidden().bg(p.card).when_some(cover, |el, path| el.child(img(path).size_full().object_fit(gpui::ObjectFit::Cover))))
+        .child(div().size(px(48.0)).rounded(px(8.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(m.cover_path.as_deref(), &mix_seed, 24.0, 8.0)))
         .child(div().flex_1().flex().flex_col().child(div().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(title)).child(div().text_size(px(12.0)).text_color(p.muted).child(meta)))
         .child(icon_svg("disc-3", 17.0, p.subtle))
         .on_click(cx.listener(move |this, _, _, cx| {
@@ -93,7 +92,6 @@ pub fn render_albums_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     for grp in albums {
         let lead = grp.lead;
         let tid = lead.id.clone();
-        let cover = lead.cover_path.as_deref().map(Arc::<Path>::from);
         let n = grp.tracks.len().to_string();
         let meta = format!("{} · {} · {}", lead.artist, tf(loc, "modal.tracks_count", &[("n", &n)]), lead.format);
         rows.push(
@@ -106,7 +104,7 @@ pub fn render_albums_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 .gap(px(12.0))
                 .cursor_pointer()
                 .hover(|s| s.bg(p.active_bg))
-                .child(div().size(px(48.0)).rounded(px(8.0)).overflow_hidden().bg(p.card).when_some(cover, |el, path| el.child(img(path).size_full().object_fit(gpui::ObjectFit::Cover))))
+                .child(div().size(px(48.0)).rounded(px(8.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 24.0, 8.0)))
                 .child(div().flex_1().flex().flex_col().child(div().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(lead.album.clone())).child(div().text_size(px(12.0)).text_color(p.muted).child(meta)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.modal = Some(ModalKind::AlbumDetail(tid.clone()));
@@ -171,7 +169,6 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
     let Some(&lead) = album_tracks.first() else {
         return (t(loc, "modal.album_details").into(), div().into_any_element());
     };
-    let cover = lead.cover_path.as_deref().map(Arc::<Path>::from);
     let album_ids: Vec<String> = album_tracks.iter().map(|t| t.id.clone()).collect();
     let album_name = lead.album.clone();
     let tid_pl = lead.id.clone();
@@ -185,7 +182,7 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
         .flex().flex_col().gap(px(14.0))
         .child(
             div().flex().items_center().gap(px(16.0))
-                .child(div().size(px(88.0)).rounded(px(10.0)).overflow_hidden().bg(p.card).when_some(cover, |el, path| el.child(img(path).size_full().object_fit(gpui::ObjectFit::Cover))))
+                .child(div().size(px(88.0)).rounded(px(10.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 42.0, 10.0)))
                 .child(div().flex_1().flex().flex_col().child(div().text_size(px(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "modal.album_edition"))).child(div().mt(px(3.0)).text_size(px(21.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(lead.album.clone())).child(div().mt(px(2.0)).text_size(px(13.2)).text_color(p.subtle).child(format!("{} · {}", lead.artist, lead.genre)))),
         )
         .child(

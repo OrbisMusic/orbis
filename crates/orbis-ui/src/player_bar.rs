@@ -1,14 +1,13 @@
 use crate::assets::icon_svg;
+use crate::cover::render_cover_fill;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::wave_canvas::render_waveform_seekbar;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, img, prelude::*, px,
+    StatefulInteractiveElement, Styled, div, px,
 };
 use orbis_types::{RepeatMode, format_clock};
-use std::path::Path;
-use std::sync::Arc;
 
 pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let Some(cur) = app.current_track().cloned() else {
@@ -19,7 +18,6 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     let progress = (app.session.elapsed / cur.duration.max(0.1)).clamp(0.0, 1.0) as f32;
     let ledger = app.audio.build_ledger(&cur, &app.session.dsp, app.session.volume_mode, app.session.volume);
     let tier_badge = ledger.derive_tier().badge();
-    let cover = cur.cover_path.as_deref().map(Arc::<Path>::from);
     let cur_id_album = cur.id.clone();
     let cur_id_like = cur.id.clone();
 
@@ -67,12 +65,12 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                     div()
                         .id("now-cover-btn")
                         .size(px(50.0))
-                        .rounded(px(6.0))
+                        .rounded(px(8.0))
                         .overflow_hidden()
                         .bg(p.card)
                         .cursor_pointer()
                         .flex_shrink_0()
-                        .when_some(cover, |el, path| el.child(img(path).size_full().object_fit(gpui::ObjectFit::Cover)))
+                        .child(render_cover_fill(cur.cover_path.as_deref(), &cur.id, 26.0, 8.0))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.modal = Some(ModalKind::AlbumDetail(cur_id_album.clone()));
                             cx.notify();

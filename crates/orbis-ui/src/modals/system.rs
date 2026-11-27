@@ -1,5 +1,6 @@
 use super::choice_btn;
 use crate::assets::icon_svg;
+use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::library_logic::DEFAULT_NEW_PLAYLIST_NAME;
 use crate::state::OrbisApp;
@@ -7,11 +8,9 @@ use crate::theme::Palette;
 use crate::track_list::render_track_row;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    StatefulInteractiveElement, Styled, div, img, prelude::*, px,
+    StatefulInteractiveElement, Styled, div, prelude::*, px,
 };
 use orbis_types::LocaleId;
-use std::path::Path;
-use std::sync::Arc;
 
 pub fn render_playlist_body(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
@@ -93,7 +92,6 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette) -> (String, AnyElement) 
     let Some(cur) = app.current_track() else {
         return (t(loc, "modal.fidelity_title").into(), div().into_any_element());
     };
-    let cover = cur.cover_path.as_deref().map(Arc::<Path>::from);
     let source_badge = t(loc, if cur.is_lossy { "modal.signal_source_standard" } else { "modal.signal_source_lossless" });
     let track_rate = format!("{:.1}", f64::from(cur.sample_rate) / 1000.0);
     let dev_rate = format!("{:.1}", f64::from(app.audio.device_rate) / 1000.0);
@@ -129,7 +127,7 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette) -> (String, AnyElement) 
     });
     let header = div()
         .mb(px(20.0)).flex().items_center().gap(px(16.0))
-        .child(div().size(px(88.0)).rounded(px(8.0)).overflow_hidden().bg(p.card).flex_shrink_0().when_some(cover, |el, path| el.child(img(path).size_full().object_fit(gpui::ObjectFit::Cover))))
+        .child(div().size(px(88.0)).rounded(px(10.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(cur.cover_path.as_deref(), &cur.id, 42.0, 10.0)))
         .child(
             div()
                 .flex_1().min_w(px(0.0)).flex().flex_col()

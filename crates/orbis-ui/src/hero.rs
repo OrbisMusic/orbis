@@ -1,14 +1,12 @@
 use crate::assets::icon_svg;
+use crate::cover::render_hero_backdrop;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, img, linear_color_stop, linear_gradient, prelude::*,
-    px, rgb, rgba,
+    StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, px, rgb, rgba,
 };
-use std::path::Path;
-use std::sync::Arc;
 
 pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let mix_count = app.mixes.len().max(1);
@@ -20,7 +18,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
     let is_mix_live = app.session.mix_index == Some(idx) && app.audio.is_playing();
     let loc = app.session.locale;
     let count_str = mix.ids.len().to_string();
-    let cover = mix.cover_path.as_deref().map(Arc::<Path>::from);
+    let mix_seed = format!("mix-{} {}", mix.first, mix.last);
 
     let mut dots = Vec::with_capacity(mix_count);
     for i in 0..mix_count {
@@ -58,10 +56,8 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
         .bg(rgb(0x242032))
         .border_1()
         .border_color(rgba(0xffffff1a))
-        .when_some(cover, |el, path| {
-            el.child(img(path).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Cover))
-        })
-        .child(div().absolute().inset_0().bg(linear_gradient(
+        .child(render_hero_backdrop(mix.cover_path.as_deref(), &mix_seed, 16.0))
+        .child(div().absolute().inset_0().rounded(px(16.0)).bg(linear_gradient(
             90.0,
             linear_color_stop(rgba(0x0b0a14c8), 0.0),
             linear_color_stop(rgba(0x0b0a1418), 0.78),
