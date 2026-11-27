@@ -41,7 +41,9 @@ impl DrainBarrier {
         if prev_rate == next_rate && prev_mode == next_mode {
             return 0;
         }
-        let frames = ((u64::from(next_rate.max(8_000)) * u64::from(self.resync_delay_ms)) / 1_000) as usize;
+        let safe_rate = next_rate.clamp(8_000, 768_000);
+        let max_frames = 768_000_usize * 2;
+        let frames = (((u64::from(safe_rate) * u64::from(self.resync_delay_ms)) / 1_000) as usize).min(max_frames);
         self.pending_silence_frames = frames;
         self.pending_mode = next_mode;
         frames

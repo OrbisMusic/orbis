@@ -23,8 +23,8 @@ pub use graph::{
     LensResult, Movement, SearchHit, SearchHitKind, TrackAnalysis, Work,
 };
 pub use signal::{
-    ChainStage, DspConfig, FidelityLedger, IntegrityTier, LoudnessNormMode, PeqBand, StreamMode,
-    VolumeMode,
+    ChainStage, DspConfig, FidelityLedger, IntegrityTier, LoudnessNormMode, MAX_PEQ_BANDS,
+    PeqBand, StreamMode, VolumeMode,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

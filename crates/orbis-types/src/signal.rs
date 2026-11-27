@@ -131,17 +131,49 @@ impl DspConfig {
             .collect()
     }
 
+    pub fn sanitized(&self) -> Self {
+        let preamp_db = if self.preamp_db.is_finite() {
+            self.preamp_db.clamp(-24.0, 12.0)
+        } else {
+            0.0
+        };
+        let bands = self.bands.iter().take(MAX_PEQ_BANDS).copied().map(PeqBand::clamped).collect();
+        Self {
+            preamp_db,
+            bands,
+            crossfeed_enabled: self.crossfeed_enabled,
+            dither_24bit: self.dither_24bit,
+            loudness_norm: self.loudness_norm,
+            preset_name: self.preset_name.chars().take(128).collect(),
+        }
+    }
+
     pub fn is_identity(&self) -> bool {
         self.preamp_db.is_finite()
             && self.preamp_db.abs() < 1e-6
             && !self.crossfeed_enabled
             && !self.dither_24bit
             && self.loudness_norm == LoudnessNormMode::Off
-            && self.bands.iter().all(|b| !b.enabled || (b.gain_db.is_finite() && b.gain_db.abs() < 1e-6))
+            && self.bands.iter().take(MAX_PEQ_BANDS).all(|b| !b.enabled || (b.gain_db.is_finite() && b.gain_db.abs() < 1e-6))
     }
 
     /// Hardware tweeter safety interlock: DoP (`0x05`/`0xFA`) forbids digital attenuation or DSP.
     pub fn resolve_stream_mode(&self, is_dsd: bool, vol_mode: VolumeMode, vol_pct: u8) -> StreamMode {
+        self.resolve_stream_mode_checked(is_dsd, vol_mode, vol_pct, false, false)
+    }
+
+    /// Full safety interlock accounting for software mute and active convolution IR.
+    pub fn resolve_stream_mode_checked(
+        &self,
+        is_dsd: bool,
+        vol_mode: VolumeMode,
+        vol_pct: u8,
+        muted: bool,
+        convolver_active: bool,
+    ) -> StreamMode {
+        if muted || convolver_active {
+            return StreamMode::ActiveDspF64;
+        }
         let unity_vol = matches!(vol_mode, VolumeMode::Fixed | VolumeMode::DeviceHardware)
             || (vol_pct == 100 && self.is_identity());
         if is_dsd {

@@ -32,7 +32,17 @@ impl HogGuard {
         {
             use crate::devices::ffi::*;
             let a = addr(K_AUDIO_DEVICE_PROP_HOG_MODE, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
-            let pid = std::process::id() as i32;
+            let my_pid = std::process::id() as i32;
+            if let Some(owner) = read_hog_pid(device_id, &a) {
+                if owner == my_pid {
+                    return Self { device_id, acquired: false, status: HogStatus::Acquired };
+                }
+                if owner != -1 {
+                    return Self { device_id, acquired: false, status: HogStatus::Failed(-1) };
+                }
+            }
+            // CoreAudio mutates `*inData` in place with the resulting owner `pid_t`.
+            let mut pid = my_pid;
             let st = unsafe {
                 AudioObjectSetPropertyData(
                     device_id,
@@ -40,13 +50,13 @@ impl HogGuard {
                     0,
                     std::ptr::null(),
                     std::mem::size_of::<i32>() as u32,
-                    (&pid as *const i32).cast(),
+                    std::ptr::addr_of_mut!(pid).cast(),
                 )
             };
-            if st == 0 {
+            if st == 0 && pid == my_pid {
                 Self { device_id, acquired: true, status: HogStatus::Acquired }
             } else {
-                Self { device_id, acquired: false, status: HogStatus::Failed(st) }
+                Self { device_id, acquired: false, status: HogStatus::Failed(if st == 0 { -1 } else { st }) }
             }
         }
         #[cfg(not(target_os = "macos"))]
@@ -69,7 +79,12 @@ impl Drop for HogGuard {
         {
             use crate::devices::ffi::*;
             let a = addr(K_AUDIO_DEVICE_PROP_HOG_MODE, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
-            let release_pid: i32 = -1;
+            let my_pid = std::process::id() as i32;
+            if read_hog_pid(self.device_id, &a) != Some(my_pid) {
+                return;
+            }
+            // Mutable stack slot: CoreAudio writes the updated owner `pid_t` back into `inData`.
+            let mut release_pid: i32 = -1;
             let _ = unsafe {
                 AudioObjectSetPropertyData(
                     self.device_id,
@@ -77,11 +92,29 @@ impl Drop for HogGuard {
                     0,
                     std::ptr::null(),
                     std::mem::size_of::<i32>() as u32,
-                    (&release_pid as *const i32).cast(),
+                    std::ptr::addr_of_mut!(release_pid).cast(),
                 )
             };
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+fn read_hog_pid(device_id: u32, prop: &crate::devices::ffi::AudioObjectPropertyAddress) -> Option<i32> {
+    use crate::devices::ffi::AudioObjectGetPropertyData;
+    let mut owner: i32 = -1;
+    let mut sz = std::mem::size_of::<i32>() as u32;
+    let st = unsafe {
+        AudioObjectGetPropertyData(
+            device_id,
+            prop,
+            0,
+            std::ptr::null(),
+            &mut sz,
+            std::ptr::addr_of_mut!(owner).cast(),
+        )
+    };
+    (st == 0).then_some(owner)
 }
 
 /// Requests CoreAudio nominal sample rate lock and waits up to `timeout_ms` (`1500ms` default)

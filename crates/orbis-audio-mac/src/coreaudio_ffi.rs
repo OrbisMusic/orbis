@@ -39,13 +39,25 @@ pub const K_AUDIO_DEVICE_PROP_HOG_MODE: AudioObjectPropertySelector = u32::from_
 pub const K_AUDIO_STREAM_PROP_AVAIL_PHYS_FORMATS: AudioObjectPropertySelector = u32::from_be_bytes(*b"pfta");
 #[cfg(target_os = "macos")]
 pub const K_AUDIO_STREAM_PROP_PHYS_FORMAT: AudioObjectPropertySelector = u32::from_be_bytes(*b"pft ");
+#[cfg(target_os = "macos")]
+pub const K_AUDIO_STREAM_PROP_VIRTUAL_FORMAT: AudioObjectPropertySelector = u32::from_be_bytes(*b"sfmt");
 
+#[cfg(target_os = "macos")]
+pub const K_AUDIO_FORMAT_LINEAR_PCM: u32 = u32::from_be_bytes(*b"lpcm");
 #[cfg(target_os = "macos")]
 pub const K_AUDIO_FORMAT_FLAG_IS_FLOAT: u32 = 1 << 0;
 #[cfg(target_os = "macos")]
+pub const K_AUDIO_FORMAT_FLAG_IS_BIG_ENDIAN: u32 = 1 << 1;
+#[cfg(target_os = "macos")]
 pub const K_AUDIO_FORMAT_FLAG_IS_SIGNED_INTEGER: u32 = 1 << 2;
 #[cfg(target_os = "macos")]
+pub const K_AUDIO_FORMAT_FLAG_IS_NON_INTERLEAVED: u32 = 1 << 5;
+#[cfg(target_os = "macos")]
 pub const K_AUDIO_FORMAT_FLAG_IS_NON_MIXABLE: u32 = 1 << 6;
+#[cfg(target_os = "macos")]
+pub const K_AUDIO_HARDWARE_BAD_OBJECT_ERROR: OSStatus = i32::from_be_bytes(*b"!obj");
+#[cfg(target_os = "macos")]
+pub const K_AUDIO_HARDWARE_BAD_DEVICE_ERROR: OSStatus = i32::from_be_bytes(*b"!dev");
 
 #[cfg(target_os = "macos")]
 pub type AudioDeviceIOProcID = *mut c_void;
