@@ -7,7 +7,7 @@ use reqwest::Method;
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt};
@@ -140,6 +140,7 @@ pub(crate) async fn run_fetch_with_redirects(
 pub(crate) async fn run_bounded_exec(
     bin: String,
     args: Vec<String>,
+    resolved_cwd: Option<PathBuf>,
     opts: ExecOptions,
 ) -> Result<ExecResult, CapError> {
     let timeout = clamped_timeout(opts.timeout_ms);
@@ -150,10 +151,11 @@ pub(crate) async fn run_bounded_exec(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .envs(&opts.env);
-    if let Some(ref cwd) = opts.cwd {
-        if !Path::new(cwd).is_dir() {
+    if let Some(ref cwd) = resolved_cwd {
+        if !cwd.is_dir() {
             return Err(CapError::IoError(format!(
-                "invalid working directory: {cwd}"
+                "invalid working directory: {}",
+                cwd.display()
             )));
         }
         cmd.current_dir(cwd);

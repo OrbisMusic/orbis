@@ -166,10 +166,13 @@ impl AsyncIoBackend {
             .map_err(|e| CapError::IoError(format!("write task failed: {e}")))?
     }
 
-    /// Spawns an allowlisted subprocess with bounded timeout and `1 MiB` output caps.
+    /// Spawns an allowlisted subprocess with sanitized `env`, `check_fs`-validated `cwd`,
+    /// bounded timeout, and `1 MiB` output caps.
     ///
     /// # Errors
-    /// Returns [`CapError`] if capability enforcement fails or spawning/timing out fails.
+    /// Returns [`CapError`] if capability enforcement fails, `opts.env` sets a disallowed
+    /// lookup/loader variable, `opts.cwd` fails [`CapabilityEnforcer::check_fs`], or
+    /// spawning/timing out fails.
     #[expect(
         clippy::too_many_arguments,
         reason = "aligns capability check context with JS orbis.exec(bin, args, opts) signature"
@@ -186,11 +189,47 @@ impl AsyncIoBackend {
     ) -> Result<ExecResult, CapError> {
         self.enforcer
             .check_exec(mod_name, manifest, shipped_verified, settings, bin)?;
+        validate_exec_env(&opts.env)?;
+        let resolved_cwd = match opts.cwd.as_deref() {
+            Some(cwd) => Some(self.enforcer.check_fs(
+                mod_name,
+                manifest,
+                shipped_verified,
+                settings,
+                Path::new(cwd),
+                false,
+            )?),
+            None => None,
+        };
         let bin_owned = bin.to_string();
         let args_owned = args.to_vec();
         self.rt
-            .spawn(run_bounded_exec(bin_owned, args_owned, opts))
+            .spawn(run_bounded_exec(bin_owned, args_owned, resolved_cwd, opts))
             .await
             .map_err(|e| CapError::IoError(format!("exec task failed: {e}")))?
     }
+}
+
+fn validate_exec_env(env: &BTreeMap<String, String>) -> Result<(), CapError> {
+    for (key, val) in env {
+        let trimmed = key.trim();
+        let upper = trimmed.to_ascii_uppercase();
+        let blocked = trimmed.is_empty()
+            || trimmed != key
+            || key.contains('=')
+            || key.contains('\0')
+            || val.contains('\0')
+            || matches!(
+                upper.as_str(),
+                "PATH" | "PATHEXT" | "IFS" | "ENV" | "BASH_ENV"
+            )
+            || upper.starts_with("LD_")
+            || upper.starts_with("DYLD_");
+        if blocked {
+            return Err(CapError::IoError(format!(
+                "disallowed exec environment variable: {key}"
+            )));
+        }
+    }
+    Ok(())
 }
