@@ -1,7 +1,7 @@
 use crate::assets::icon_svg;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
-use crate::wave_canvas::{render_volume_bar, render_waveform_seekbar};
+use crate::wave_canvas::render_waveform_seekbar;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, img, prelude::*, px, rgb,
@@ -22,7 +22,6 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     let cover = cur.cover_path.as_deref().map(Arc::<Path>::from);
     let cur_id_album = cur.id.clone();
     let cur_id_like = cur.id.clone();
-    let eff_vol = if app.session.muted { 0 } else { app.session.volume };
 
     let icon_btn = |id: &'static str,
                     ico: &'static str,
@@ -192,9 +191,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                             cx.notify();
                         })),
                 )
-                .child(icon_btn("btn-footer-queue", "list-music", false, |a| a.modal = Some(ModalKind::Queue), cx))
-                .child(icon_btn("btn-mute", if eff_vol == 0 { "volume-x" } else { "volume-2" }, false, OrbisApp::toggle_mute, cx))
-                .child(render_volume_bar(eff_vol, p, cx)),
+                .child(icon_btn("btn-footer-queue", "list-music", false, |a| a.modal = Some(ModalKind::Queue), cx)),
         )
         .into_any_element()
 }

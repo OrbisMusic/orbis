@@ -95,8 +95,9 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
         .child(
             div()
                 .id("brand-home")
-                .pt(px(38.0))
-                .pb(px(16.0))
+                .mt(px(42.0))
+                .pt(px(10.0))
+                .pb(px(14.0))
                 .px(px(24.0))
                 .flex()
                 .items_center()

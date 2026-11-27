@@ -25,7 +25,7 @@ use shelf::render_shelf;
 use sidebar::render_sidebar;
 use state::{ModalKind, OrbisApp};
 use theme::Palette;
-use topbar::{render_topbar, render_vu_strip};
+use topbar::{render_titlebar, render_topbar, render_vu_strip};
 use track_list::render_up_next;
 
 actions!(orbis, [Quit]);
@@ -185,7 +185,7 @@ impl Render for OrbisApp {
                             .h_full()
                             .overflow_y_scroll()
                             .px(px(36.0))
-                            .child(render_topbar(p, cx))
+                            .child(render_topbar(p))
                             .when(slots.show_vu_strip, |el| el.child(render_vu_strip(self, p)))
                             .when(slots.show_hero, |el| el.child(render_hero(self, p, cx)))
                             .when(slots.show_shelf, |el| el.child(render_shelf(self, p, cx)))
@@ -193,6 +193,7 @@ impl Render for OrbisApp {
                     ),
             )
             .child(render_player_bar(self, p, cx))
+            .child(render_titlebar(self, p, cx))
             .when_some(active_modal, |el, m| el.child(render_modal(self, &m, p, cx)))
             .when_some(toast_msg, |el, msg| {
                 el.child(
@@ -223,7 +224,7 @@ pub fn run_orbis_gui() {
                 titlebar: Some(TitlebarOptions {
                     title: Some("Orbis Music".into()),
                     appears_transparent: true,
-                    traffic_light_position: Some(point(px(18.0), px(16.0))),
+                    traffic_light_position: Some(point(px(16.0), px(12.0))),
                 }),
                 focus: true,
                 ..Default::default()
