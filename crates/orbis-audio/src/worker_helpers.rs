@@ -1,5 +1,5 @@
 use crate::decoder::DecodedStream;
-use orbis_audio_mac::{HalOutputStream, HalWordFrame, MacAudioHal};
+use orbis_audio_mac::{HalOutputStream, HalWordFrame, MacAudioHal, RateLockOutcome};
 use orbis_dsp::{DoPPacker, DspProcessor};
 use orbis_types::{DspConfig, StreamMode, VolumeMode};
 use rtrb::{Producer, RingBuffer};
@@ -87,6 +87,18 @@ pub fn load_ir_channels(path: &Path, sample_rate: u32) -> Option<(Vec<f64>, Vec<
     if ir_l.is_empty() { None } else { Some((ir_l, ir_r)) }
 }
 
+/// Maps track source rate into the CoreAudio hardware PCM carrier rate (DoP uses DSD/16, DSD->PCM uses DSD/32).
+pub fn target_hw_rate(src_rate: u32, is_dsd: bool, mode: StreamMode) -> u32 {
+    if !is_dsd {
+        return src_rate.max(8_000);
+    }
+    if mode == StreamMode::BitPerfectDoP {
+        (src_rate / 16).max(88_200)
+    } else {
+        (src_rate / 32).max(44_100)
+    }
+}
+
 /// Manages direct CoreAudio HAL IOProc stream for Exclusive Integer PCM and DoP v1.1 output.
 pub struct DirectHalChannel {
     pub _stream: HalOutputStream,
@@ -101,12 +113,13 @@ impl DirectHalChannel {
         active_gen: Arc<AtomicU32>,
         playing: Arc<AtomicBool>,
         mode: StreamMode,
+        expected_hw_rate: u32,
     ) -> Option<Self> {
         if !hal.target.exclusive_hog {
             return None;
         }
         let is_dop = mode == StreamMode::BitPerfectDoP;
-        if is_dop && !hal.target.dop_capable {
+        if is_dop && (!hal.target.dop_capable || !matches!(hal.last_rate_lock, RateLockOutcome::LockedNative(r) if r == expected_hw_rate)) {
             return None;
         }
         let dev_id = hal.target.id.parse::<u32>().ok()?;
@@ -216,13 +229,18 @@ pub fn pump_direct_hal(
 
 #[cfg(test)]
 mod tests {
-    use super::f32_to_i32_msb;
+    use super::{f32_to_i32_msb, target_hw_rate};
+    use orbis_types::StreamMode;
 
     #[test]
-    fn f32_to_i32_msb_scales_and_sanitizes() {
+    fn f32_to_i32_msb_and_hw_carrier_rates_are_accurate() {
         assert_eq!(f32_to_i32_msb(0.0), 0);
         assert_eq!(f32_to_i32_msb(1.0), i32::MAX);
         assert_eq!(f32_to_i32_msb(-1.0), -i32::MAX);
         assert_eq!(f32_to_i32_msb(f32::NAN), 0);
+        assert_eq!(target_hw_rate(96_000, false, StreamMode::BitPerfectPcm), 96_000);
+        assert_eq!(target_hw_rate(2_822_400, true, StreamMode::BitPerfectDoP), 176_400);
+        assert_eq!(target_hw_rate(5_644_800, true, StreamMode::BitPerfectDoP), 352_800);
+        assert_eq!(target_hw_rate(2_822_400, true, StreamMode::ActiveDspF64), 88_200);
     }
 }

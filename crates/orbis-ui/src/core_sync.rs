@@ -95,6 +95,8 @@ impl OrbisApp {
         }
         if let Some(snap) = batch.snapshot {
             self.audio.apply_snapshot(&snap);
+            self.exclusive_mode = snap.target.exclusive_hog;
+            self.resync_delay_ms = snap.target.resync_delay_ms;
             self.session.elapsed = snap.elapsed;
             self.session.volume = snap.volume;
             self.session.volume_mode = snap.volume_mode;

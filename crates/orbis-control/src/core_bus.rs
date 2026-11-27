@@ -130,27 +130,16 @@ impl OrbisCore {
                 core.preload_next_slot();
             }
             loop {
-                if core.playing {
-                    match req_rx.try_recv() {
-                        Ok((cmd, reply)) => {
-                            let resp = core.handle_command(cmd);
-                            let _ = reply.send_blocking(resp);
-                        }
-                        Err(async_channel::TryRecvError::Empty) => {
-                            core.poll_background();
-                            thread::sleep(Duration::from_millis(20));
-                        }
-                        Err(async_channel::TryRecvError::Closed) => break,
+                match req_rx.try_recv() {
+                    Ok((cmd, reply)) => {
+                        let resp = core.handle_command(cmd);
+                        let _ = reply.send_blocking(resp);
                     }
-                } else {
-                    match req_rx.recv_blocking() {
-                        Ok((cmd, reply)) => {
-                            core.poll_background();
-                            let resp = core.handle_command(cmd);
-                            let _ = reply.send_blocking(resp);
-                        }
-                        Err(_) => break,
+                    Err(async_channel::TryRecvError::Empty) => {
+                        core.poll_background();
+                        thread::sleep(Duration::from_millis(if core.playing { 20 } else { 50 }));
                     }
+                    Err(async_channel::TryRecvError::Closed) => break,
                 }
             }
         })?;

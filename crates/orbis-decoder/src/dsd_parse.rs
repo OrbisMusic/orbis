@@ -5,6 +5,8 @@ use std::io::{Read, Seek, SeekFrom};
 
 const MAX_DSD_CHANNELS: u32 = 8;
 const MAX_DSF_BLOCK_PER_CH: usize = 1_048_576;
+const MIN_DSD_RATE: u32 = 2_822_400;
+const MAX_DSD_RATE: u32 = 45_158_400;
 
 pub(crate) fn parse_dsf(f: &mut File) -> Result<DsdMeta> {
     let file_len = f.metadata()?.len();
@@ -37,9 +39,12 @@ pub(crate) fn parse_dsf(f: &mut File) -> Result<DsdMeta> {
     let data_offset = f.stream_position()?;
     let max_avail = file_len.saturating_sub(data_offset);
     let data_bytes = chunk_size.saturating_sub(12).min(max_avail);
+    if dsd_rate > MAX_DSD_RATE {
+        bail!("unsupported DSF sample rate: {dsd_rate}");
+    }
     Ok(DsdMeta {
         container: DsdContainer::Dsf,
-        dsd_rate: dsd_rate.max(2_822_400),
+        dsd_rate: dsd_rate.clamp(MIN_DSD_RATE, MAX_DSD_RATE),
         channels,
         lsb_first: bits_per_sample == 1,
         block_per_ch: block_per_ch.max(4096),
@@ -108,9 +113,12 @@ pub(crate) fn parse_dff(f: &mut File) -> Result<DsdMeta> {
     if channels == 0 || channels > MAX_DSD_CHANNELS {
         bail!("unsupported DFF channel count: {channels}");
     }
+    if dsd_rate > MAX_DSD_RATE {
+        bail!("unsupported DFF sample rate: {dsd_rate}");
+    }
     Ok(DsdMeta {
         container: DsdContainer::Dff,
-        dsd_rate: dsd_rate.max(2_822_400),
+        dsd_rate: dsd_rate.clamp(MIN_DSD_RATE, MAX_DSD_RATE),
         channels,
         lsb_first: false,
         block_per_ch: 4096,

@@ -97,7 +97,7 @@ mod mac {
             if bytes.is_empty() {
                 bail!("empty path");
             }
-            let out_rate = out_rate.max(8_000);
+            let out_rate = out_rate.clamp(8_000, 768_000);
             unsafe {
                 let url = CFURLCreateFromFileSystemRepresentation(
                     std::ptr::null(),
@@ -123,7 +123,10 @@ mod mac {
                     &mut sz,
                     (&mut src_asbd as *mut AudioStreamBasicDescription).cast(),
                 );
-                let src_rate = if s1 == 0 && src_asbd.sample_rate > 0.0 {
+                let src_rate = if s1 == 0
+                    && src_asbd.sample_rate.is_finite()
+                    && (8_000.0..=768_000.0).contains(&src_asbd.sample_rate)
+                {
                     src_asbd.sample_rate.round() as u32
                 } else {
                     out_rate
@@ -155,12 +158,16 @@ mod mac {
         }
 
         pub fn seek(&mut self, seconds: f64) -> bool {
-            let frame = (seconds.max(0.0) * f64::from(self.src_rate)).round() as i64;
+            let safe = if seconds.is_finite() { seconds.clamp(0.0, 86_400.0 * 7.0) } else { 0.0 };
+            let frame = (safe * f64::from(self.src_rate)).round() as i64;
             unsafe { ExtAudioFileSeek(self.file_ref, frame) == 0 }
         }
 
         pub fn fill_stereo(&mut self, out: &mut [f32]) -> usize {
-            let max_frames = (out.len() / 2) as u32;
+            let max_frames = (out.len() / 2).min((u32::MAX / 8) as usize) as u32;
+            let Some(byte_size) = max_frames.checked_mul(8) else {
+                return 0;
+            };
             if max_frames == 0 {
                 return 0;
             }
@@ -169,7 +176,7 @@ mod mac {
                 num_buffers: 1,
                 buffers: [AudioBuffer {
                     num_channels: 2,
-                    data_byte_size: max_frames * 8,
+                    data_byte_size: byte_size,
                     data: out.as_mut_ptr().cast(),
                 }],
             };
@@ -178,7 +185,7 @@ mod mac {
                 return 0;
             }
             let _ = self.out_rate;
-            frames as usize
+            frames.min(max_frames) as usize
         }
     }
 

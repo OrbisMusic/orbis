@@ -59,7 +59,7 @@ pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                             let mut cfg = this.session.dsp.clone();
                             cfg.bands = DspConfig::iso_ten_band_flat();
                             cfg.preamp_db = 0.0;
-                            cfg.preset_name = "Bypass (Bit-Exact)".into();
+                            cfg.preset_name = if cfg.is_identity() { "Bypass (Bit-Exact)".into() } else { "Custom Matrix".into() };
                             this.engine_ui.peq_selected_band = 0;
                             this.apply_dsp(cfg);
                             cx.notify();
@@ -74,6 +74,7 @@ pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                         .child(icon_svg("folder", 11.5, p.accent))
                         .child(t(loc, "settings.peq_autoeq"))
                         .on_click(cx.listener(|this, _, _, cx| {
+                            const MAX_AUTOEQ_BYTES: u64 = 256 * 1024;
                             let rx = cx.prompt_for_paths(PathPromptOptions {
                                 files: true,
                                 directories: false,
@@ -83,16 +84,21 @@ pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                             cx.spawn(async move |entity, cx| {
                                 if let Ok(Ok(Some(paths))) = rx.await
                                     && let Some(path) = paths.into_iter().next()
-                                    && let Ok(text) = std::fs::read_to_string(&path)
                                 {
-                                    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("AutoEQ").to_string();
-                                    let parsed = parse_autoeq_parametric(stem, &text);
+                                    let parsed = std::fs::metadata(&path)
+                                        .ok()
+                                        .filter(|m| m.len() <= MAX_AUTOEQ_BYTES)
+                                        .and_then(|_| std::fs::read_to_string(&path).ok())
+                                        .map(|text| {
+                                            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("AutoEQ").to_string();
+                                            parse_autoeq_parametric(stem, &text)
+                                        });
                                     let _ = entity.update(cx, |app, cx| {
-                                        if parsed.bands.is_empty() {
-                                            app.toast_error(t(app.session.locale, "settings.peq_autoeq_empty"));
-                                        } else {
+                                        if let Some(cfg) = parsed && !cfg.bands.is_empty() {
                                             app.engine_ui.peq_selected_band = 0;
-                                            app.apply_dsp(parsed);
+                                            app.apply_dsp(cfg);
+                                        } else {
+                                            app.toast_error(t(app.session.locale, "settings.peq_autoeq_empty"));
                                         }
                                         cx.notify();
                                     });

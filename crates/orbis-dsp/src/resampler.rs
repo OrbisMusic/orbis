@@ -17,8 +17,8 @@ pub struct SincResampler {
 
 impl SincResampler {
     pub fn new(src_rate: u32, out_rate: u32) -> Self {
-        let sr = src_rate.max(8_000);
-        let or = out_rate.max(8_000);
+        let sr = src_rate.clamp(8_000, 768_000);
+        let or = out_rate.clamp(8_000, 768_000);
         let ratio = f64::from(sr) / f64::from(or);
         let cutoff = if sr > or { 0.45 * f64::from(or) / f64::from(sr) } else { 0.48 };
         let mut table = [[0.0_f64; TAPS]; PHASES];

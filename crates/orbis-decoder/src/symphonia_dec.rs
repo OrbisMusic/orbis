@@ -50,7 +50,7 @@ impl SymphoniaInner {
             .sample_rate
             .or_else(|| probe_native_audio(path).map(|i| i.sample_rate))
             .unwrap_or(44_100)
-            .max(8_000);
+            .clamp(8_000, 768_000);
         let decoder = symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default())?;
         Ok((
             Self {

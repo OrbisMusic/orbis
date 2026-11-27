@@ -79,15 +79,19 @@ impl DsdStream {
     }
 
     pub fn seek(&mut self, seconds: f64) -> bool {
-        let safe = if seconds.is_finite() { seconds.max(0.0) } else { 0.0 };
+        let safe = if seconds.is_finite() { seconds.clamp(0.0, 86_400.0 * 7.0) } else { 0.0 };
         let ch = u64::from(self.meta.channels.max(1));
         let unit = match self.meta.container {
-            DsdContainer::Dsf => (self.meta.block_per_ch.max(1) as u64) * ch,
+            DsdContainer::Dsf => (self.meta.block_per_ch.max(1) as u64).saturating_mul(ch).max(1),
             DsdContainer::Dff => ch,
         };
-        let target_byte = ((safe * f64::from(self.meta.dsd_rate) / 8.0) as u64 * ch / unit) * unit;
+        let bytes_per_ch = (safe * f64::from(self.meta.dsd_rate) / 8.0) as u64;
+        let target_byte = (bytes_per_ch.saturating_mul(ch) / unit).saturating_mul(unit);
         let clamped = target_byte.min(self.meta.data_bytes);
-        if self.file.seek(SeekFrom::Start(self.meta.data_offset + clamped)).is_err() {
+        let Some(offset) = self.meta.data_offset.checked_add(clamped) else {
+            return false;
+        };
+        if self.file.seek(SeekFrom::Start(offset)).is_err() {
             return false;
         }
         self.bytes_read = clamped;

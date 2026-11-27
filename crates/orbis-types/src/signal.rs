@@ -97,6 +97,8 @@ pub enum LoudnessNormMode {
     Album,
 }
 
+pub const MAX_PEQ_BANDS: usize = 32;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DspConfig {
     pub preamp_db: f64,

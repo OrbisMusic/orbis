@@ -22,7 +22,9 @@ impl Complex64 {
 /// In-place power-of-two FFT: uses Apple `Accelerate` `vDSP_fft_zipD` on macOS with radix-2 fallback.
 pub fn fft_radix2(buf: &mut [Complex64], inverse: bool) {
     let n = buf.len();
-    debug_assert!(n.is_power_of_two());
+    if n <= 1 || !n.is_power_of_two() {
+        return;
+    }
     if crate::vdsp_fft::vdsp_fft_inplace(buf, inverse) {
         return;
     }

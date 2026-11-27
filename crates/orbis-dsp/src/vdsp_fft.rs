@@ -1,26 +1,32 @@
 use crate::convolution::Complex64;
 
 /// Runs an in-place power-of-two double-precision FFT using Apple `Accelerate` (`vDSP_fft_zipD`).
-/// Returns `true` if handled via Accelerate, `false` to fall back to portable Rust radix-2.
+/// Caches `FFTSetupD` once per process and reuses thread-local scratch buffers (zero RT alloc churn).
 #[cfg(target_os = "macos")]
 pub fn vdsp_fft_inplace(buf: &mut [Complex64], inverse: bool) -> bool {
+    use std::cell::RefCell;
     use std::ffi::c_void;
+    use std::sync::OnceLock;
+
+    const MAX_LOG2N: usize = 16;
+    const K_FFT_RADIX2: i32 = 0;
+    const K_FFT_DIRECTION_FORWARD: i32 = 1;
+    const K_FFT_DIRECTION_INVERSE: i32 = -1;
 
     let n = buf.len();
     if n < 8 || !n.is_power_of_two() {
         return false;
     }
     let log2n = n.trailing_zeros() as usize;
+    if log2n > MAX_LOG2N {
+        return false;
+    }
 
     #[repr(C)]
     struct DspDoubleSplitComplex {
         realp: *mut f64,
         imagp: *mut f64,
     }
-
-    const K_FFT_RADIX2: i32 = 0;
-    const K_FFT_DIRECTION_FORWARD: i32 = 1;
-    const K_FFT_DIRECTION_INVERSE: i32 = -1;
 
     #[link(name = "Accelerate", kind = "framework")]
     unsafe extern "C" {
@@ -32,32 +38,44 @@ pub fn vdsp_fft_inplace(buf: &mut [Complex64], inverse: bool) -> bool {
             log2n: usize,
             direction: i32,
         );
-        fn vDSP_destroy_fftsetupD(setup: *mut c_void);
     }
 
-    let mut real = vec![0.0_f64; n];
-    let mut imag = vec![0.0_f64; n];
-    for (i, c) in buf.iter().enumerate() {
-        real[i] = c.re;
-        imag[i] = c.im;
+    static FFT_SETUP: OnceLock<usize> = OnceLock::new();
+    let setup_addr = *FFT_SETUP.get_or_init(|| unsafe {
+        vDSP_create_fftsetupD(MAX_LOG2N, K_FFT_RADIX2) as usize
+    });
+    if setup_addr == 0 {
+        return false;
     }
 
-    unsafe {
-        let setup = vDSP_create_fftsetupD(log2n, K_FFT_RADIX2);
-        if setup.is_null() {
-            return false;
+    thread_local! {
+        static SCRATCH: RefCell<(Vec<f64>, Vec<f64>)> = const { RefCell::new((Vec::new(), Vec::new())) };
+    }
+
+    SCRATCH.with(|cell| {
+        let mut guard = cell.borrow_mut();
+        let (real, imag) = &mut *guard;
+        if real.len() < n {
+            real.resize(n, 0.0);
+            imag.resize(n, 0.0);
         }
-        let split = DspDoubleSplitComplex { realp: real.as_mut_ptr(), imagp: imag.as_mut_ptr() };
-        let dir = if inverse { K_FFT_DIRECTION_INVERSE } else { K_FFT_DIRECTION_FORWARD };
-        vDSP_fft_zipD(setup, &split, 1, log2n, dir);
-        vDSP_destroy_fftsetupD(setup);
-    }
-
-    let scale = if inverse { 1.0 / (n as f64) } else { 1.0 };
-    for (i, c) in buf.iter_mut().enumerate() {
-        c.re = real[i] * scale;
-        c.im = imag[i] * scale;
-    }
+        for (i, c) in buf.iter().enumerate() {
+            real[i] = c.re;
+            imag[i] = c.im;
+        }
+        // SAFETY: `FFT_SETUP` is initialized once for `MAX_LOG2N >= log2n` and read-only across calls;
+        // `real` and `imag` have at least `n = 1 << log2n` elements.
+        unsafe {
+            let split = DspDoubleSplitComplex { realp: real.as_mut_ptr(), imagp: imag.as_mut_ptr() };
+            let dir = if inverse { K_FFT_DIRECTION_INVERSE } else { K_FFT_DIRECTION_FORWARD };
+            vDSP_fft_zipD(setup_addr as *mut c_void, &split, 1, log2n, dir);
+        }
+        let scale = if inverse { 1.0 / (n as f64) } else { 1.0 };
+        for (i, c) in buf.iter_mut().enumerate() {
+            c.re = real[i] * scale;
+            c.im = imag[i] * scale;
+        }
+    });
     true
 }
 

@@ -176,20 +176,16 @@ impl OrbisCore {
                 Err(e) => OrbisResponse::Error { code: "tag_error".into(), message: e.to_string() },
             },
             OrbisCommand::SelectTarget { name, exclusive, resync_delay_ms } => {
-                if !name.eq_ignore_ascii_case(&self.audio.device_name) {
-                    let _ = self.audio.switch_output(&name);
-                }
+                if !name.eq_ignore_ascii_case(&self.audio.device_name) { let _ = self.audio.switch_output(&name); }
                 let info = self.audio.select_target(&name, exclusive, resync_delay_ms);
-                if let Some(tr) = self.current_track().cloned() {
-                    let pos = self.audio.elapsed();
-                    self.audio.load(tr.audio_path, pos, self.playing);
-                }
+                if let Some(tr) = self.current_track().cloned() { self.audio.load(tr.audio_path, self.audio.elapsed(), self.playing); }
                 self.sync_dsp();
                 self.emit_state_and_ledger();
                 OrbisResponse::Targets(vec![info])
             }
             OrbisCommand::SwitchOutput { name } => match self.audio.switch_output(&name) {
                 Ok(info) => {
+                    if let Some(tr) = self.current_track().cloned() { self.audio.load(tr.audio_path, self.audio.elapsed(), self.playing); }
                     self.sync_dsp();
                     self.emit_state_and_ledger();
                     OrbisResponse::Targets(vec![info])

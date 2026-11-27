@@ -16,7 +16,7 @@ pub use meter_tap::{MeterTap, MeterWriter};
 pub use resampler::SincResampler;
 
 use arc_swap::ArcSwap;
-use orbis_types::DspConfig;
+use orbis_types::{DspConfig, MAX_PEQ_BANDS};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
@@ -60,14 +60,15 @@ impl DspProcessor {
             linear_volume: initial_volume,
             loudness_gain_db: 0.0,
         }));
+        let init_bands: Vec<_> = cfg.bands.iter().take(MAX_PEQ_BANDS).copied().map(orbis_types::PeqBand::clamped).collect();
         let mut proc = Self {
             sample_rate: sr,
             slew_alpha,
             cur_gain: 1.0,
             target_gain: 1.0,
             loudness_gain_db: 0.0,
-            sections: vec![SlewedSection::default(); cfg.bands.len().max(8)],
-            last_bands: cfg.bands.clone(),
+            sections: vec![SlewedSection::default(); init_bands.len().clamp(8, MAX_PEQ_BANDS)],
+            last_bands: init_bands,
             crossfeed_enabled: false,
             bs2b_preset: Bs2bPreset::Default,
             bs2b: Bs2bCrossfeed::new(sr, Bs2bPreset::Default),
@@ -125,6 +126,8 @@ impl DspProcessor {
 
     pub fn clear_impulse_response(&mut self) { self.convolver = None; }
 
+    pub fn has_impulse_response(&self) -> bool { self.convolver.is_some() }
+
     pub fn reset_stream_state(&mut self) {
         for sec in &mut self.sections { sec.z1 = [0.0; 2]; sec.z2 = [0.0; 2]; }
         self.bs2b.reset();
@@ -135,19 +138,25 @@ impl DspProcessor {
     }
 
     pub fn update_config(&mut self, cfg: &DspConfig, linear_volume: f64) {
-        let preamp_db = if cfg.preamp_db.is_finite() { cfg.preamp_db } else { 0.0 };
+        let preamp_db = if cfg.preamp_db.is_finite() { cfg.preamp_db.clamp(-24.0, 12.0) } else { 0.0 };
         let vol = if linear_volume.is_finite() { linear_volume } else { 0.0 };
         let total_db = (preamp_db + self.loudness_gain_db).clamp(-36.0, 12.0);
         self.target_gain = (10.0_f64.powf(total_db / 20.0) * vol.clamp(0.0, 1.0)).clamp(0.0, 4.0);
+        if !self.cur_gain.is_finite() {
+            self.cur_gain = self.target_gain;
+        }
         self.crossfeed_enabled = cfg.crossfeed_enabled;
         self.dither_24bit = cfg.dither_24bit;
-        self.last_bands = cfg.bands.clone();
-        if cfg.bands.len() > self.sections.len() {
-            self.sections.resize(cfg.bands.len(), SlewedSection::default());
+        let capped: Vec<_> = cfg.bands.iter().take(MAX_PEQ_BANDS).copied().map(orbis_types::PeqBand::clamped).collect();
+        if capped.len() > self.sections.len() {
+            self.sections.resize(capped.len().min(MAX_PEQ_BANDS), SlewedSection::default());
+        } else if self.sections.len() > MAX_PEQ_BANDS {
+            self.sections.truncate(MAX_PEQ_BANDS);
         }
         for (i, sec) in self.sections.iter_mut().enumerate() {
-            sec.target = cfg.bands.get(i).copied().map(|b| BiquadCoeffs::peaking(b, self.sample_rate)).unwrap_or_default();
+            sec.target = capped.get(i).copied().map(|b| BiquadCoeffs::peaking(b, self.sample_rate)).unwrap_or_default();
         }
+        self.last_bands = capped;
     }
 
     fn poll_lockfree_params(&mut self) {
@@ -155,7 +164,11 @@ impl DspProcessor {
         if ep != self.seen_epoch {
             self.seen_epoch = ep;
             let snap = self.shared_params.load();
-            self.loudness_gain_db = snap.loudness_gain_db.clamp(-24.0, 12.0);
+            self.loudness_gain_db = if snap.loudness_gain_db.is_finite() {
+                snap.loudness_gain_db.clamp(-24.0, 12.0)
+            } else {
+                0.0
+            };
             self.update_config(&snap.cfg, snap.linear_volume);
         }
     }
@@ -171,6 +184,9 @@ impl DspProcessor {
 
     #[inline]
     fn process_frame_f64(&mut self, mut x: [f64; 2]) -> [f64; 2] {
+        if !self.cur_gain.is_finite() {
+            self.cur_gain = if self.target_gain.is_finite() { self.target_gain } else { 1.0 };
+        }
         self.cur_gain += self.slew_alpha * (self.target_gain - self.cur_gain);
         x[0] = if x[0].is_finite() { x[0] * self.cur_gain } else { 0.0 };
         x[1] = if x[1].is_finite() { x[1] * self.cur_gain } else { 0.0 };

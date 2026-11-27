@@ -208,12 +208,20 @@ impl AudioEngine {
         let (stream, actual_rate) = open_cpal_stream(dev, Arc::clone(&self.telemetry), consumer)
             .ok_or_else(|| format!("Could not open stream on {actual_name}"))?;
         let (exclusive, resync_delay_ms) = self.hal_state.read().map(|h| (h.target.exclusive_hog, h.target.resync_delay_ms)).unwrap_or((false, 50));
+        if exclusive {
+            // Pause shared cpal IOProc before acquiring Hog/Integer mode on the new DAC.
+            let _ = stream.pause();
+        }
         let mut info = self.hal_state.write().map(|mut h| h.select_target(&actual_name, exclusive, resync_delay_ms)).unwrap_or_default();
+        let paused = info.exclusive_hog;
+        if exclusive && !paused {
+            let _ = stream.play();
+        }
         info.name = actual_name.clone();
         info.nominal_rate = actual_rate;
         let _ = self.tx.send(AudioCmd::SwapOutput { producer, device_rate: actual_rate, has_output: true });
         self._stream = Some(stream);
-        self.stream_paused = false;
+        self.stream_paused = paused;
         self.device_name = actual_name;
         self.device_rate = actual_rate;
         Ok(info)

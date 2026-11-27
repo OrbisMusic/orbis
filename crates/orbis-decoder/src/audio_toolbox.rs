@@ -99,7 +99,7 @@ mod mac {
                 (&mut frames as *mut i64).cast(),
             );
             ExtAudioFileDispose(file_ref);
-            if s1 != 0 || asbd.sample_rate <= 0.0 {
+            if s1 != 0 || !asbd.sample_rate.is_finite() || !(8_000.0..=768_000.0).contains(&asbd.sample_rate) {
                 return None;
             }
             Some(AudioToolboxInfo {

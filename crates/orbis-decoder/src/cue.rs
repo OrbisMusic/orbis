@@ -80,7 +80,9 @@ pub fn parse_cue_sheet(content: &str, cue_dir: &Path) -> Vec<CueTrack> {
     }
 
     for i in 0..tracks.len().saturating_sub(1) {
-        if tracks[i].audio_path == tracks[i + 1].audio_path {
+        if tracks[i].audio_path == tracks[i + 1].audio_path
+            && tracks[i + 1].start_secs >= tracks[i].start_secs
+        {
             tracks[i].end_secs = Some(tracks[i + 1].start_secs);
         }
     }
@@ -89,10 +91,13 @@ pub fn parse_cue_sheet(content: &str, cue_dir: &Path) -> Vec<CueTrack> {
 
 fn parse_cue_timestamp(ts: &str) -> Option<f64> {
     let mut parts = ts.split(':');
-    let mins: f64 = parts.next()?.parse().ok()?;
-    let secs: f64 = parts.next()?.parse().ok()?;
-    let frames: f64 = parts.next()?.parse().ok()?;
-    Some(mins * 60.0 + secs + frames / 75.0)
+    let mins: u32 = parts.next()?.parse().ok()?;
+    let secs: u8 = parts.next()?.parse().ok()?;
+    let frames: u8 = parts.next()?.parse().ok()?;
+    if parts.next().is_some() || secs >= 60 || frames >= 75 || mins > 10_000 {
+        return None;
+    }
+    Some(f64::from(mins) * 60.0 + f64::from(secs) + f64::from(frames) / 75.0)
 }
 
 fn extract_quoted_or_second(line: &str) -> Option<String> {

@@ -1,4 +1,4 @@
-use orbis_types::{DspConfig, PeqBand};
+use orbis_types::{DspConfig, MAX_PEQ_BANDS, PeqBand};
 use std::f64::consts::PI;
 
 #[derive(Debug, Clone, Copy)]
@@ -20,11 +20,12 @@ impl BiquadCoeffs {
     /// Robert Bristow-Johnson Audio-EQ-Cookbook peaking EQ in 64-bit IEEE-754.
     pub fn peaking(band: PeqBand, sample_rate: f64) -> Self {
         let band = band.clamped();
+        let sr = if sample_rate.is_finite() { sample_rate.max(8_000.0) } else { 48_000.0 };
         if !band.enabled || band.gain_db.abs() < 1e-6 {
             return Self::default();
         }
         let a = 10.0_f64.powf(band.gain_db / 40.0);
-        let w0 = 2.0 * PI * band.freq_hz.min(sample_rate * 0.48) / sample_rate;
+        let w0 = 2.0 * PI * band.freq_hz.min(sr * 0.48) / sr;
         let alpha = w0.sin() / (2.0 * band.q);
         let cos_w0 = w0.cos();
         let a0 = 1.0 + alpha / a;
@@ -38,13 +39,16 @@ impl BiquadCoeffs {
     }
 
     pub fn low_shelf(freq_hz: f64, gain_db: f64, q: f64, sample_rate: f64) -> Self {
-        if gain_db.abs() < 1e-6 {
+        if !gain_db.is_finite() || gain_db.abs() < 1e-6 {
             return Self::default();
         }
+        let sr = if sample_rate.is_finite() { sample_rate.max(8_000.0) } else { 48_000.0 };
+        let f = if freq_hz.is_finite() { freq_hz } else { 100.0 };
+        let qv = if q.is_finite() { q } else { 0.707 };
         let a = 10.0_f64.powf(gain_db.clamp(-15.0, 15.0) / 40.0);
-        let w0 = 2.0 * PI * freq_hz.clamp(20.0, sample_rate * 0.48) / sample_rate;
+        let w0 = 2.0 * PI * f.clamp(20.0, sr * 0.48) / sr;
         let cos_w0 = w0.cos();
-        let alpha = w0.sin() / (2.0 * q.clamp(0.1, 18.0));
+        let alpha = w0.sin() / (2.0 * qv.clamp(0.1, 18.0));
         let two_sqrt_a_alpha = 2.0 * a.sqrt() * alpha;
         let a0 = (a + 1.0) + (a - 1.0) * cos_w0 + two_sqrt_a_alpha;
         Self {
@@ -57,13 +61,16 @@ impl BiquadCoeffs {
     }
 
     pub fn high_shelf(freq_hz: f64, gain_db: f64, q: f64, sample_rate: f64) -> Self {
-        if gain_db.abs() < 1e-6 {
+        if !gain_db.is_finite() || gain_db.abs() < 1e-6 {
             return Self::default();
         }
+        let sr = if sample_rate.is_finite() { sample_rate.max(8_000.0) } else { 48_000.0 };
+        let f = if freq_hz.is_finite() { freq_hz } else { 8_000.0 };
+        let qv = if q.is_finite() { q } else { 0.707 };
         let a = 10.0_f64.powf(gain_db.clamp(-15.0, 15.0) / 40.0);
-        let w0 = 2.0 * PI * freq_hz.clamp(20.0, sample_rate * 0.48) / sample_rate;
+        let w0 = 2.0 * PI * f.clamp(20.0, sr * 0.48) / sr;
         let cos_w0 = w0.cos();
-        let alpha = w0.sin() / (2.0 * q.clamp(0.1, 18.0));
+        let alpha = w0.sin() / (2.0 * qv.clamp(0.1, 18.0));
         let two_sqrt_a_alpha = 2.0 * a.sqrt() * alpha;
         let a0 = (a + 1.0) - (a - 1.0) * cos_w0 + two_sqrt_a_alpha;
         Self {
@@ -152,12 +159,13 @@ pub fn parse_autoeq_parametric(name: impl Into<String>, text: &str) -> DspConfig
         if let Some(rest) = trimmed.strip_prefix("Preamp:") {
             if let Some(tok) = rest.split_whitespace().next()
                 && let Ok(val) = tok.parse::<f64>()
+                && val.is_finite()
             {
                 preamp_db = val.clamp(-24.0, 12.0);
             }
             continue;
         }
-        if !trimmed.starts_with("Filter") {
+        if !trimmed.starts_with("Filter") || bands.len() >= MAX_PEQ_BANDS {
             continue;
         }
         let tokens: Vec<&str> = trimmed.split_whitespace().collect();

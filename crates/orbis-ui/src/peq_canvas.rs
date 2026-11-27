@@ -1,14 +1,27 @@
+use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Bounds, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Pixels, Point, Rgba, Styled, canvas, div, fill, point, px, size,
 };
+use orbis_control::enforce_safe_headroom;
 use orbis_dsp::magnitude_response_curve;
-use orbis_types::PeqBand;
+use orbis_types::{OrbisCommand, PeqBand};
 
 const GRID_FREQS: [f32; 9] = [62.0, 125.0, 250.0, 500.0, 1_000.0, 2_000.0, 4_000.0, 8_000.0, 16_000.0];
 const AXIS_LABELS: [&str; 6] = ["31 Hz", "125", "500", "2k", "8k", "16k"];
+
+#[inline]
+fn plot_metrics(bounds: Bounds<Pixels>, device_rate: u32) -> (f32, f32, f32, f32, f32, f32) {
+    let x0 = f32::from(bounds.origin.x) + 10.0;
+    let y0 = f32::from(bounds.origin.y) + 10.0;
+    let w = (f32::from(bounds.size.width) - 20.0).max(4.0);
+    let h = (f32::from(bounds.size.height) - 28.0).max(4.0);
+    let mid_y = y0 + h * 0.5;
+    let max_f = (device_rate as f32 * 0.48).min(20_000.0).max(2_000.0);
+    (x0, y0, w, h, mid_y, max_f)
+}
 
 /// Interactive 120Hz 64-bit Parametric EQ canvas (drag any of up to 10 nodes to sweep freq & gain with 10ms slewing).
 pub fn render_peq_canvas(
@@ -20,7 +33,6 @@ pub fn render_peq_canvas(
 ) -> AnyElement {
     let curve = magnitude_response_curve(bands, sample_rate, 128);
     let band_pts: Vec<(f32, f32, bool)> = bands.iter().map(|b| (b.freq_hz as f32, b.gain_db as f32, b.enabled)).collect();
-    let max_f = (sample_rate as f32 * 0.48).min(20_000.0).max(2_000.0);
     let view = cx.entity().downgrade();
 
     div()
@@ -38,11 +50,7 @@ pub fn render_peq_canvas(
                     let _ = view.update(cx, |app, _| app.engine_ui.peq_bounds = Some(bounds));
                 },
                 move |bounds, _, window, _| {
-                    let x0 = f32::from(bounds.origin.x) + 10.0;
-                    let y0 = f32::from(bounds.origin.y) + 10.0;
-                    let w = (f32::from(bounds.size.width) - 20.0).max(4.0);
-                    let h = (f32::from(bounds.size.height) - 28.0).max(4.0);
-                    let mid_y = y0 + h * 0.5;
+                    let (x0, y0, w, h, mid_y, max_f) = plot_metrics(bounds, sample_rate);
                     let log_span = (max_f / 20.0).ln().max(1e-3);
 
                     for &f in &GRID_FREQS {
@@ -114,12 +122,7 @@ pub fn render_peq_canvas(
 impl OrbisApp {
     pub fn begin_peq_drag(&mut self, pos: Point<Pixels>) {
         let Some(bounds) = self.engine_ui.peq_bounds else { return };
-        let x0 = f32::from(bounds.origin.x) + 10.0;
-        let y0 = f32::from(bounds.origin.y) + 10.0;
-        let w = (f32::from(bounds.size.width) - 20.0).max(4.0);
-        let h = (f32::from(bounds.size.height) - 28.0).max(4.0);
-        let mid_y = y0 + h * 0.5;
-        let max_f = (self.audio.device_rate as f32 * 0.48).min(20_000.0).max(2_000.0);
+        let (x0, _, w, h, mid_y, max_f) = plot_metrics(bounds, self.audio.device_rate);
         let log_span = (max_f / 20.0).ln().max(1e-3);
         let (mx, my) = (f32::from(pos.x), f32::from(pos.y));
 
@@ -143,23 +146,29 @@ impl OrbisApp {
     pub fn drag_peq_band_at(&mut self, pos: Point<Pixels>) {
         let Some(idx) = self.engine_ui.peq_dragging_band else { return };
         let Some(bounds) = self.engine_ui.peq_bounds else { return };
-        let x0 = f32::from(bounds.origin.x) + 10.0;
-        let y0 = f32::from(bounds.origin.y) + 10.0;
-        let w = (f32::from(bounds.size.width) - 20.0).max(4.0);
-        let h = (f32::from(bounds.size.height) - 28.0).max(4.0);
-        let mid_y = y0 + h * 0.5;
-        let max_f = (self.audio.device_rate as f32 * 0.48).min(20_000.0).max(2_000.0);
-
+        let (x0, _, w, h, mid_y, max_f) = plot_metrics(bounds, self.audio.device_rate);
         let tx = ((f32::from(pos.x) - x0) / w).clamp(0.0, 1.0);
         let freq = 20.0 * (max_f / 20.0).powf(tx);
         let gain = (((mid_y - f32::from(pos.y)) / (h * 0.46)) * 15.0).clamp(-15.0, 15.0);
 
-        if let Some(band) = self.session.dsp.bands.get_mut(idx) {
+        let mut cfg = self.session.dsp.clone();
+        if let Some(band) = cfg.bands.get_mut(idx) {
             band.enabled = true;
             band.freq_hz = f64::from(freq).round().clamp(20.0, 20_000.0);
             band.gain_db = (f64::from(gain) * 2.0).round() / 2.0;
-            self.session.dsp.preset_name = "Custom Matrix".into();
-            self.sync_audio_dsp();
+            cfg.preset_name = "Custom Matrix".into();
+            enforce_safe_headroom(&mut cfg);
+            if !cfg.is_identity() && self.is_dop_locked() {
+                self.engine_ui.peq_dragging_band = None;
+                self.toast_error(t(self.session.locale, "toast.dop_lock_dsp"));
+                return;
+            }
+            self.session.dsp = cfg.clone();
+            if self.remote_bridge.is_remote_client() {
+                self.remote_bridge.send_async(OrbisCommand::ApplyDsp { config: cfg });
+            } else {
+                self.sync_audio_dsp();
+            }
         }
     }
 }

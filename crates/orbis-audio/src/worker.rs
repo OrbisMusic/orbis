@@ -1,6 +1,6 @@
 use crate::decoder::DecodedStream;
 pub use crate::worker_helpers::{AudioCmd, RingFrame, SharedTelemetry, WorkerInit};
-use crate::worker_helpers::{DirectHalChannel, DirectPump, load_ir_channels, pump_direct_hal, update_telemetry};
+use crate::worker_helpers::{DirectHalChannel, DirectPump, load_ir_channels, pump_direct_hal, target_hw_rate, update_telemetry};
 use orbis_audio_mac::{MacAudioHal, RateLockOutcome};
 use orbis_dsp::{DspProcessor, MeterTap};
 use orbis_types::{DspConfig, StreamMode, VolumeMode};
@@ -53,11 +53,12 @@ impl WorkerState {
                 match DecodedStream::open(&path, self.device_rate) {
                     Ok(mut dec) => {
                         let next_mode = self.resolve_mode(dec.is_dsd);
+                        let hw_rate = target_hw_rate(dec.src_rate, dec.is_dsd, next_mode);
                         let mut locked_rate = self.device_rate;
                         if let Ok(mut hal) = self.hal.write() {
-                            let _ = hal.prepare_stream(self.prev_rate, dec.src_rate, self.prev_mode, next_mode);
+                            let _ = hal.prepare_stream(self.prev_rate, hw_rate, self.prev_mode, next_mode);
                             if let RateLockOutcome::LockedNative(r) = hal.last_rate_lock { locked_rate = r; }
-                            self.direct_hal = DirectHalChannel::try_open(&hal, Arc::clone(&tel.active_gen), Arc::clone(&tel.playing), next_mode);
+                            self.direct_hal = DirectHalChannel::try_open(&hal, Arc::clone(&tel.active_gen), Arc::clone(&tel.playing), next_mode, hw_rate);
                         }
                         if locked_rate != self.device_rate {
                             self.device_rate = locked_rate;
@@ -66,7 +67,7 @@ impl WorkerState {
                             // Re-open stream at the locked DAC rate so `src_rate == device_rate` (zero resampling).
                             if let Ok(exact) = DecodedStream::open(&path, locked_rate) { dec = exact; }
                         }
-                        (self.prev_rate, self.prev_mode) = (dec.src_rate, next_mode);
+                        (self.prev_rate, self.prev_mode) = (hw_rate, next_mode);
                         let safe_start = if start_sec.is_finite() { start_sec.max(0.0) } else { 0.0 };
                         if safe_start > 0.05 { dec.seek(safe_start); }
                         tel.elapsed_bits.store(dec.position_secs.to_bits(), Ordering::Relaxed);
@@ -121,16 +122,12 @@ impl WorkerState {
             }
             AudioCmd::ClearIr => self.dsp.clear_impulse_response(),
             AudioCmd::ConfigureHal { device_rate } => {
+                // Close any existing direct IOProc; the following `Load` opens the new one cleanly once.
                 self.direct_hal = None;
-                let exclusive_now = self.hal.read().map(|h| h.target.exclusive_hog).unwrap_or(false);
                 if self.device_rate != device_rate {
                     self.device_rate = device_rate;
                     tel.device_rate.store(device_rate, Ordering::Release);
                     self.dsp.set_sample_rate(device_rate);
-                }
-                if exclusive_now && let Some(ref dec) = self.active && let Ok(hal) = self.hal.read() {
-                    let mode = self.resolve_mode(dec.is_dsd);
-                    self.direct_hal = DirectHalChannel::try_open(&hal, Arc::clone(&tel.active_gen), Arc::clone(&tel.playing), mode);
                 }
                 self.sync_direct_flag(tel);
             }
