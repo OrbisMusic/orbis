@@ -165,28 +165,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .child(section_label(t(loc, "nav.library")))
                         .child(nav_btn("nav-albums", "disc-3", t(loc, "nav.albums"), app.nav == ActiveNav::Albums && app.modal.is_none(), ActiveNav::Albums, None, cx))
                         .child(nav_btn("nav-tracks", "music-2", t(loc, "nav.tracks"), app.nav == ActiveNav::Tracks && app.modal.is_none(), ActiveNav::Tracks, None, cx))
-                        .child(nav_btn("nav-favs", "heart", t(loc, "nav.favorites"), app.nav == ActiveNav::Favorites, ActiveNav::Favorites, Some(ModalKind::Favorites), cx))
-                        .child(
-                            div()
-                                .id("nav-import")
-                                .flex()
-                                .items_center()
-                                .gap(px(12.0))
-                                .w_full()
-                                .min_h(px(37.0))
-                                .px(px(13.0))
-                                .py(px(7.0))
-                                .rounded(px(8.0))
-                                .cursor_pointer()
-                                .text_color(p.muted)
-                                .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                                .child(icon_svg("folder", 17.0, p.muted))
-                                .child(div().text_size(px(13.2)).child(t(loc, "nav.import_music")))
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.import_default_music_folder(cx);
-                                    cx.notify();
-                                })),
-                        ),
+                        .child(nav_btn("nav-favs", "heart", t(loc, "nav.favorites"), app.nav == ActiveNav::Favorites, ActiveNav::Favorites, Some(ModalKind::Favorites), cx)),
                 )
                 .child(
                     div()
