@@ -132,7 +132,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                                 .justify_center()
                                 .cursor_pointer()
                                 .hover(|s| s.bg(p.accent))
-                                .child(play_pause_icon("player-play-morph", is_live, 16.0, p.play_btn_ink))
+                                .child(play_pause_icon("player-play-morph", is_live, 18.5, p.play_btn_ink))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.toggle_play();
                                     cx.notify();

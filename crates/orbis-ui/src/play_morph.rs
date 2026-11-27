@@ -11,10 +11,10 @@ type Quad = [(f32, f32); 4];
 
 // YouTube-style 2-quad split morph in a 24x24 viewBox:
 // Play triangle splits vertically down the center into two symmetric Pause bars.
-const PLAY_LEFT: Quad = [(6.4, 3.9), (13.0, 7.95), (13.0, 16.05), (6.4, 20.1)];
-const PLAY_RIGHT: Quad = [(13.0, 7.95), (19.6, 12.0), (19.6, 12.0), (13.0, 16.05)];
-const PAUSE_LEFT: Quad = [(5.4, 4.1), (9.8, 4.1), (9.8, 19.9), (5.4, 19.9)];
-const PAUSE_RIGHT: Quad = [(14.2, 4.1), (18.6, 4.1), (18.6, 19.9), (14.2, 19.9)];
+const PLAY_LEFT: Quad = [(5.0, 2.2), (13.1, 7.1), (13.1, 16.9), (5.0, 21.8)];
+const PLAY_RIGHT: Quad = [(13.1, 7.1), (21.2, 12.0), (21.2, 12.0), (13.1, 16.9)];
+const PAUSE_LEFT: Quad = [(4.2, 2.6), (9.6, 2.6), (9.6, 21.4), (4.2, 21.4)];
+const PAUSE_RIGHT: Quad = [(14.4, 2.6), (19.8, 2.6), (19.8, 21.4), (14.4, 21.4)];
 
 pub fn play_pause_icon(
     id: impl Into<ElementId>,

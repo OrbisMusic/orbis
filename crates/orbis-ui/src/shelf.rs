@@ -58,7 +58,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                                 .items_center()
                                 .justify_center()
                                 .hover(|s| s.opacity(0.9))
-                                .child(play_pause_icon(SharedString::from(format!("shelf-play-morph-{tid}")), playing, 14.5, p.primary_ink))
+                                .child(play_pause_icon(SharedString::from(format!("shelf-play-morph-{tid}")), playing, 16.5, p.primary_ink))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     cx.stop_propagation();
                                     let is_cur = this

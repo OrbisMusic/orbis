@@ -128,7 +128,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                                 .gap(px(8.0))
                                 .cursor_pointer()
                                 .hover(|s| s.opacity(0.92))
-                                .child(play_pause_icon(SharedString::from(format!("hero-play-morph-{idx}")), is_mix_live, 15.0, p.primary_ink))
+                                .child(play_pause_icon(SharedString::from(format!("hero-play-morph-{idx}")), is_mix_live, 16.5, p.primary_ink))
                                 .child(div().text_size(px(13.6)).font_weight(FontWeight::SEMIBOLD).child(t(loc, if is_mix_live { "hero.pause" } else { "hero.play" })))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if this.session.mix_index == Some(idx) {
