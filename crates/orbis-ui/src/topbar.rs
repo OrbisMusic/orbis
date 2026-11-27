@@ -5,8 +5,8 @@ use crate::theme::Palette;
 use crate::wave_canvas::render_volume_bar;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, StatefulInteractiveElement, Styled, WindowControlArea, div, prelude::*, px,
-    rgb, rgba,
+    ParentElement, Rgba, StatefulInteractiveElement, Styled, WindowControlArea, div,
+    linear_color_stop, linear_gradient, prelude::*, px, rgb, rgba,
 };
 use orbis_types::LocaleId;
 
@@ -22,7 +22,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
         .absolute().top_0().left(px(76.0)).right_0().h(px(42.0))
         .flex().items_center()
         .window_control_area(WindowControlArea::Drag)
-        .bg(rgba(0x00000000)).border_b_1().border_color(p.hairline)
+        .bg(rgba(0x00000000))
         .on_mouse_down(MouseButton::Left, |ev: &MouseDownEvent, window, cx| {
             if ev.click_count >= 2 {
                 window.zoom_window();
@@ -43,7 +43,6 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                             div()
                                 .id("topbar-mode")
                                 .size(px(28.0)).rounded(px(999.0))
-                                .bg(p.card_glass)
                                 .flex().items_center().justify_center().cursor_pointer()
                                 .hover(|s| s.bg(p.active_glass))
                                 .child(icon_svg(if is_light { "moon" } else { "sun" }, 13.5, p.accent))
@@ -56,7 +55,6 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                             div()
                                 .id("topbar-lang")
                                 .h(px(28.0)).px(px(9.0)).rounded(px(999.0))
-                                .bg(p.card_glass)
                                 .flex().items_center().gap(px(5.0)).cursor_pointer()
                                 .hover(|s| s.bg(p.active_glass))
                                 .child(icon_svg("globe", 13.0, p.accent))
@@ -74,6 +72,11 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
         .child(
             div()
                 .flex_1().min_w(px(0.0)).h_full()
+                .bg(linear_gradient(
+                    180.0,
+                    linear_color_stop(p.canvas, 0.0),
+                    linear_color_stop(Rgba { a: 0.0, ..p.canvas }, 1.0),
+                ))
                 .when(show_sidebar, |el| el.pl(px(36.0)))
                 .pr(px(16.0))
                 .flex().items_center().justify_between().gap(px(16.0))
@@ -108,7 +111,8 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                             div()
                                 .id("topbar-avatar")
                                 .size(px(28.0)).rounded(px(999.0))
-                                .bg(if menu_open { p.active_glass } else { p.card_glass }).border_1()
+                                .when(menu_open, |el| el.bg(p.active_glass))
+                                .border_1()
                                 .border_color(if menu_open { p.accent } else { p.badge_border })
                                 .flex().items_center().justify_center().cursor_pointer()
                                 .hover(|s| s.bg(p.active_glass).border_color(p.accent))
