@@ -33,7 +33,6 @@ pub enum ModalKind {
     AddToPlaylist(String),
     FidelityLedger,
     DeckStudio,
-    Profile,
     Shortcuts,
 }
 
@@ -46,6 +45,7 @@ pub struct OrbisApp {
     pub session: PersistedSession,
     pub nav: ActiveNav,
     pub modal: Option<ModalKind>,
+    pub avatar_menu_open: bool,
     pub input_text: String,
     pub shelf_offset: usize,
     pub toast: Option<(String, Instant)>,
@@ -65,6 +65,7 @@ impl OrbisApp {
         let (tracks, mixes) = store.load_catalog();
         let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
         let session = store.load_session(&ids);
+        crate::theme::sync_native_appearance(session.color_mode);
         let eff_vol = if session.muted { 0.0 } else { f64::from(session.volume) / 100.0 };
         let audio = AudioEngine::start(&session.dsp, eff_vol);
 
@@ -93,6 +94,7 @@ impl OrbisApp {
             session,
             nav: ActiveNav::Home,
             modal: None,
+            avatar_menu_open: false,
             input_text: String::new(),
             shelf_offset: 0,
             toast: None,

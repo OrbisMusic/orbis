@@ -27,7 +27,7 @@ use shelf::render_shelf;
 use sidebar::render_sidebar;
 use state::{ModalKind, OrbisApp, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH};
 use theme::Palette;
-use topbar::{render_titlebar, render_topbar, render_vu_strip};
+use topbar::{render_avatar_menu, render_titlebar, render_topbar};
 use track_list::render_up_next;
 
 actions!(orbis, [Quit]);
@@ -44,6 +44,7 @@ impl OrbisApp {
         let mods = &ev.keystroke.modifiers;
 
         if mods.platform && key.eq_ignore_ascii_case("k") {
+            self.avatar_menu_open = false;
             self.input_text.clear();
             self.modal = Some(ModalKind::Search);
             cx.notify();
@@ -54,8 +55,9 @@ impl OrbisApp {
             cx.notify();
             return;
         }
-        if key == "escape" && self.modal.is_some() {
+        if key == "escape" && (self.modal.is_some() || self.avatar_menu_open) {
             self.modal = None;
+            self.avatar_menu_open = false;
             cx.notify();
             return;
         }
@@ -118,10 +120,7 @@ impl OrbisApp {
                     self.notify_toast(self.session.theme.name());
                     self.modal = None;
                 } else if cmd == "/mode" {
-                    self.session.color_mode = self.session.color_mode.toggle();
-                    self.persist();
-                    let k = if self.session.color_mode.is_light() { "modal.mode_light" } else { "modal.mode_dark" };
-                    self.notify_toast(i18n::t(self.session.locale, k));
+                    self.toggle_color_mode();
                     self.modal = None;
                 } else if cmd == "/lang" {
                     self.session.locale = self.session.locale.next();
@@ -201,7 +200,6 @@ impl Render for OrbisApp {
                             .overflow_y_scroll()
                             .px(px(36.0))
                             .child(render_topbar(p, loc))
-                            .when(slots.show_vu_strip, |el| el.child(render_vu_strip(self, p)))
                             .when(slots.show_hero, |el| el.child(render_hero(self, p, cx)))
                             .when(slots.show_shelf, |el| el.child(render_shelf(self, p, cx)))
                             .when(slots.show_up_next, |el| el.child(render_up_next(self, p, cx))),
@@ -209,6 +207,7 @@ impl Render for OrbisApp {
             )
             .child(render_player_bar(self, p, cx))
             .child(render_titlebar(self, p, cx))
+            .when(self.avatar_menu_open, |el| el.child(render_avatar_menu(self, p, cx)))
             .when_some(active_modal, |el, m| el.child(render_modal(self, &m, p, cx)))
             .when_some(toast_msg, |el, msg| {
                 el.child(

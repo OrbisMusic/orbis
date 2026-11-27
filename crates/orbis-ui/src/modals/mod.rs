@@ -57,7 +57,6 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         ModalKind::AddToPlaylist(track_id) => system::render_add_to_playlist_body(app, track_id, p, cx),
         ModalKind::FidelityLedger => system::render_fidelity_body(app, p, cx),
         ModalKind::DeckStudio => system::render_deck_studio_body(app, p, cx),
-        ModalKind::Profile => system::render_profile_body(app, p, cx),
         ModalKind::Shortcuts => system::render_shortcuts_body(app.session.locale, p),
     };
 

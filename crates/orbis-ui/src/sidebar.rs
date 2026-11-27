@@ -99,19 +99,30 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
         .child(
             div()
                 .id("brand-home")
-                .mt(px(42.0))
-                .pt(px(10.0))
-                .pb(px(14.0))
-                .px(px(24.0))
-                .flex()
-                .items_center()
-                .gap(px(10.0))
-                .cursor_pointer()
+                .mt(px(42.0)).pt(px(10.0)).pb(px(12.0)).px(px(24.0))
+                .flex().items_center().gap(px(10.0)).cursor_pointer()
                 .child(icon_svg("orbit", 34.0, p.accent))
                 .child(div().text_size(px(19.5)).font_weight(FontWeight::BOLD).text_color(p.ink).child("O R B I S"))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.nav = ActiveNav::Home;
                     this.modal = None;
+                    cx.notify();
+                })),
+        )
+        .child(
+            div()
+                .id("sidebar-search")
+                .mx(px(14.0)).mb(px(8.0)).h(px(32.0)).px(px(10.0)).rounded(px(9.0))
+                .bg(p.card_glass).border_1().border_color(p.edge)
+                .flex().items_center().gap(px(8.0)).cursor_pointer()
+                .hover(|s| s.border_color(p.accent))
+                .child(icon_svg("search", 13.5, p.muted))
+                .child(div().flex_1().min_w(px(0.0)).text_size(px(12.2)).text_color(p.muted).truncate().child(t(loc, "topbar.search_placeholder")))
+                .child(div().px(px(5.0)).py(px(1.0)).rounded(px(4.0)).border_1().border_color(p.edge).flex_shrink_0().text_size(px(10.0)).text_color(p.subtle).child("⌘ K"))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.avatar_menu_open = false;
+                    this.input_text.clear();
+                    this.modal = Some(ModalKind::Search);
                     cx.notify();
                 })),
         )

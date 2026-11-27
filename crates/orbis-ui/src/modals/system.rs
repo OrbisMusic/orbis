@@ -1,7 +1,7 @@
 use super::choice_btn;
 use crate::assets::icon_svg;
 use crate::i18n::{locale_name, t, tf};
-use crate::state::{ModalKind, OrbisApp};
+use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
 use gpui::{
@@ -136,8 +136,8 @@ pub fn render_deck_studio_body(app: &OrbisApp, p: Palette, cx: &mut Context<Orbi
     let body = div()
         .flex().flex_col().gap(px(4.0))
         .child(div().mb(px(4.0)).text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "modal.appearance_mode")))
-        .child(choice_btn("mode-dark", if mode == ColorMode::Dark { "check" } else { "moon" }, t(loc, "modal.mode_dark"), p, |this, cx| { this.session.color_mode = ColorMode::Dark; this.persist(); cx.notify(); }, cx))
-        .child(choice_btn("mode-light", if mode == ColorMode::Light { "check" } else { "sun" }, t(loc, "modal.mode_light"), p, |this, cx| { this.session.color_mode = ColorMode::Light; this.persist(); cx.notify(); }, cx))
+        .child(choice_btn("mode-dark", if mode == ColorMode::Dark { "check" } else { "moon" }, t(loc, "modal.mode_dark"), p, |this, cx| { this.set_color_mode(ColorMode::Dark); cx.notify(); }, cx))
+        .child(choice_btn("mode-light", if mode == ColorMode::Light { "check" } else { "sun" }, t(loc, "modal.mode_light"), p, |this, cx| { this.set_color_mode(ColorMode::Light); cx.notify(); }, cx))
         .child(div().mt(px(10.0)).mb(px(4.0)).text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "modal.language_section")))
         .children(langs)
         .child(div().mt(px(10.0)).mb(px(4.0)).text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "modal.themes_section")))
@@ -151,20 +151,6 @@ pub fn render_deck_studio_body(app: &OrbisApp, p: Palette, cx: &mut Context<Orbi
         .child(choice_btn("sl-reset", "repeat", t(loc, "modal.slot_reset"), p, |this, cx| { this.reset_deck_safe(); cx.notify(); }, cx))
         .into_any_element();
     (t(loc, "modal.deck_title").into(), body)
-}
-
-pub fn render_profile_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
-    let loc = app.session.locale;
-    let n = app.tracks.len().to_string();
-    let body = div()
-        .flex().flex_col().gap(px(6.0))
-        .child(div().mb(px(8.0)).text_size(px(13.5)).text_color(p.subtle).child(tf(loc, "modal.profile_subtitle", &[("n", &n)])))
-        .child(choice_btn("pr-deck", "sliders", t(loc, "modal.profile_deck"), p, |this, cx| { this.modal = Some(ModalKind::DeckStudio); cx.notify(); }, cx))
-        .child(choice_btn("pr-sig", "audio-lines", t(loc, "modal.profile_fidelity"), p, |this, cx| { this.modal = Some(ModalKind::FidelityLedger); cx.notify(); }, cx))
-        .child(choice_btn("pr-imp", "folder", t(loc, "modal.profile_import"), p, |this, cx| { this.import_default_music_folder(); this.modal = None; cx.notify(); }, cx))
-        .child(choice_btn("pr-keys", "search", t(loc, "modal.profile_shortcuts"), p, |this, cx| { this.modal = Some(ModalKind::Shortcuts); cx.notify(); }, cx))
-        .into_any_element();
-    (t(loc, "modal.profile_title").into(), body)
 }
 
 pub fn render_shortcuts_body(loc: LocaleId, p: Palette) -> (String, AnyElement) {

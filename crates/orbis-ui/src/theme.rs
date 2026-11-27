@@ -128,12 +128,18 @@ impl Palette {
                 0xc4c4cc, 0xffffff, 0xd1d1d6,
             ),
         };
+        let rail_rgb = rgb(rail);
         Self {
             canvas: rgb(canvas),
-            rail: rgb(rail),
-            rail_glass: Rgba { a: 0.78, ..rgb(rail) },
+            rail: rail_rgb,
+            rail_glass: Rgba {
+                r: 0.65 + rail_rgb.r * 0.35,
+                g: 0.65 + rail_rgb.g * 0.35,
+                b: 0.65 + rail_rgb.b * 0.35,
+                a: 0.88,
+            },
             active_glass: Rgba { a: 0.92, ..rgb(active_bg) },
-            card_glass: Rgba { a: 0.88, ..rgb(card) },
+            card_glass: Rgba { a: 0.90, ..rgb(card) },
             nav_ink: rgb(subtle),
             player: rgb(player),
             card: rgb(card),
@@ -142,7 +148,7 @@ impl Palette {
             subtle: rgb(subtle),
             muted: rgb(muted),
             edge: rgb(edge),
-            hairline: rgba(0x00000014),
+            hairline: rgba(0x00000016),
             row_border: rgba(0x00000010),
             accent: rgb(accent),
             active_bg: rgb(active_bg),
@@ -160,3 +166,28 @@ impl Palette {
         }
     }
 }
+
+#[cfg(target_os = "macos")]
+#[allow(deprecated, unexpected_cfgs)]
+pub fn sync_native_appearance(mode: ColorMode) {
+    use cocoa::appkit::NSApp;
+    use cocoa::base::{id, nil};
+    use cocoa::foundation::{NSAutoreleasePool, NSString};
+    use objc::{class, msg_send, sel, sel_impl};
+
+    unsafe {
+        let pool = NSAutoreleasePool::new(nil);
+        let name = if mode.is_light() { "NSAppearanceNameAqua" } else { "NSAppearanceNameDarkAqua" };
+        let ns_name: id = NSString::alloc(nil).init_str(name);
+        let appearance: id = msg_send![class!(NSAppearance), appearanceNamed: ns_name];
+        let app = NSApp();
+        if app != nil && appearance != nil {
+            let _: () = msg_send![app, setAppearance: appearance];
+        }
+        let _: () = msg_send![ns_name, release];
+        let _: () = msg_send![pool, drain];
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn sync_native_appearance(_mode: ColorMode) {}

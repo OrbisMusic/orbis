@@ -195,9 +195,23 @@ impl OrbisApp {
         self.notify_toast(format!("DSP: {label}"));
     }
 
+    pub fn set_color_mode(&mut self, mode: ColorMode) {
+        self.session.color_mode = mode;
+        crate::theme::sync_native_appearance(mode);
+        self.persist();
+    }
+
+    pub fn toggle_color_mode(&mut self) {
+        let next = self.session.color_mode.toggle();
+        self.set_color_mode(next);
+        let key = if next.is_light() { "modal.mode_light" } else { "modal.mode_dark" };
+        self.notify_toast(t(self.session.locale, key));
+    }
+
     pub fn reset_deck_safe(&mut self) {
         self.session.theme = DeckThemeId::ObsidianLavender;
         self.session.color_mode = ColorMode::Dark;
+        crate::theme::sync_native_appearance(ColorMode::Dark);
         self.session.slots = LayoutSlots::default();
         self.persist();
         self.notify_toast(t(self.session.locale, "toast.deck_reset"));

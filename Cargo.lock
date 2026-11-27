@@ -3472,8 +3472,10 @@ name = "orbis-ui"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "cocoa",
  "dirs 6.0.0",
  "gpui",
+ "objc",
  "orbis-audio",
  "orbis-db",
  "orbis-types",
