@@ -10,10 +10,19 @@ use orbis_remote::build_qr_matrix;
 /// Native GPUI QR + 6-Digit PIN Remote Pairing Modal (Touch PWA & Mac-to-Mac `orbis --connect`).
 pub fn render_remote_pair_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
     let pin = app.remote_auth.current_pin();
-    let port = app.remote_port;
-    let pair_url = format!("https://orbis.local:{port}/?pin={pin}");
-    let qr = build_qr_matrix(&pair_url);
+    let host = &app.remote_bridge.listen_host;
+    let live_port = app.remote_bridge.listen_port;
+    let port = live_port.unwrap_or(app.remote_port);
+    let pair_url = format!("https://{host}:{port}/?pin={pin}");
+    let qr = live_port.and_then(|_| build_qr_matrix(&pair_url));
     let devices = app.remote_auth.list_devices();
+    let status_line = if let Some(err) = app.remote_bridge.server_error.as_deref() {
+        err.to_string()
+    } else if let Some(p_num) = live_port {
+        format!("Listening · https://{host}:{p_num} · mDNS _orbis-remote._tcp.local.")
+    } else {
+        "Starting HTTPS/WSS Remote Server...".into()
+    };
 
     let qr_box = div()
         .size(px(156.0)).p(px(10.0)).rounded(px(12.0)).bg(rgb(0xffffff)).flex_shrink_0()
@@ -95,8 +104,8 @@ pub fn render_remote_pair_body(app: &OrbisApp, p: Palette, cx: &mut Context<Orbi
                     div().flex_1().flex().flex_col().gap(px(8.0))
                         .child(div().text_size(px(11.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child("6-DIGIT PAIRING PIN (30s TTL)"))
                         .child(div().text_size(px(30.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(pin))
-                        .child(div().text_size(px(11.8)).text_color(p.subtle).child(format!("mDNS: _orbis-remote._tcp.local. · Port {port}")))
-                        .child(div().text_size(px(11.5)).text_color(p.muted).child("CLI: orbis --connect <host>"))
+                        .child(div().text_size(px(11.8)).text_color(p.subtle).child(status_line))
+                        .child(div().text_size(px(11.5)).text_color(p.muted).child(format!("CLI: orbis --connect {host}:{port} --token <TOKEN>")))
                         .child(rotate_btn),
                 ),
         )

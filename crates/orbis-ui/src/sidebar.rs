@@ -100,7 +100,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
 
     div()
         .relative()
-        .w(px(app.sidebar_width))
+        .w(px(app.layout.sidebar_w))
         .h_full()
         .flex()
         .flex_col()

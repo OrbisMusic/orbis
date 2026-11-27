@@ -4,7 +4,7 @@ use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::toast::ToastKind;
 use gpui::Context;
 use orbis_db::scanner::scan_music_folder;
-use orbis_types::{ColorMode, DeckThemeId, DspConfig, LayoutSlots, Playlist, RepeatMode};
+use orbis_types::{ColorMode, DeckThemeId, DspConfig, LayoutSlots, OrbisCommand, PlaybackPolicy, Playlist, RepeatMode};
 use std::collections::HashSet;
 
 impl OrbisApp {
@@ -12,14 +12,23 @@ impl OrbisApp {
         let Some(cur) = self.current_track().cloned() else { return };
         let safe = if start_sec.is_finite() { start_sec } else { 0.0 };
         self.session.elapsed = safe.clamp(0.0, (cur.duration - 0.05).max(0.0));
-        self.audio.load(cur.audio_path, self.session.elapsed, autoplay);
+        if self.remote_bridge.is_remote_client() {
+            self.remote_bridge.send_async(OrbisCommand::PlayTrack {
+                track_id: cur.id,
+                policy: PlaybackPolicy::InterruptCurrent,
+            });
+        } else {
+            self.audio.load(cur.audio_path, self.session.elapsed, autoplay);
+        }
         self.persist();
     }
 
     pub fn toggle_play(&mut self) {
-        if self.current_track().is_none() {
+        if self.remote_bridge.is_remote_client() {
+            self.remote_bridge.send_async(OrbisCommand::TogglePlay);
             return;
         }
+        if self.current_track().is_none() { return; }
         let next = !self.audio.is_playing();
         self.audio.set_playing(next);
         self.persist();
@@ -51,23 +60,22 @@ impl OrbisApp {
     }
 
     pub fn move_track(&mut self, delta: isize, automatic: bool) {
+        if self.remote_bridge.is_remote_client() {
+            self.remote_bridge.send_async(if delta >= 0 { OrbisCommand::Next } else { OrbisCommand::Prev });
+            return;
+        }
         if self.session.queue.is_empty() { return; }
         if automatic && self.session.repeat == RepeatMode::One {
             self.seek_to(0.0);
             self.audio.set_playing(true);
             return;
         }
-        if delta < 0 && self.session.elapsed > 3.0 {
-            self.seek_to(0.0);
-            return;
-        }
+        if delta < 0 && self.session.elapsed > 3.0 { self.seek_to(0.0); return; }
         let len = self.session.queue.len() as isize;
         let next = self.session.slot as isize + delta;
         self.record_current_played();
         if automatic && next >= len && self.session.repeat == RepeatMode::Off {
-            if self.try_auto_orbit_radio() {
-                return;
-            }
+            if self.try_auto_orbit_radio() { return; }
             self.audio.set_playing(false);
             self.seek_to(0.0);
             return;
@@ -81,14 +89,22 @@ impl OrbisApp {
         let dur = self.current_track().map(|t| t.duration).unwrap_or(0.0);
         let clamped = sec.clamp(0.0, (dur - 0.05).max(0.0));
         self.session.elapsed = clamped;
-        self.audio.seek(clamped);
+        if self.remote_bridge.is_remote_client() {
+            self.remote_bridge.send_async(OrbisCommand::Seek { seconds: clamped });
+        } else {
+            self.audio.seek(clamped);
+        }
         self.persist();
     }
 
     pub fn set_volume(&mut self, vol: u8) {
         self.session.volume = vol.min(100);
         self.session.muted = false;
-        self.sync_audio_dsp();
+        if self.remote_bridge.is_remote_client() {
+            self.remote_bridge.send_async(OrbisCommand::SetVolume { volume: self.session.volume });
+        } else {
+            self.sync_audio_dsp();
+        }
         self.persist();
     }
 
@@ -99,7 +115,11 @@ impl OrbisApp {
         } else {
             self.session.muted = true;
         }
-        self.sync_audio_dsp();
+        if self.remote_bridge.is_remote_client() {
+            self.remote_bridge.send_async(OrbisCommand::SetMute { muted: self.session.muted });
+        } else {
+            self.sync_audio_dsp();
+        }
         self.persist();
     }
 
@@ -208,6 +228,7 @@ impl OrbisApp {
                     if existing.insert(tr.id.clone()) {
                         app.session.base_queue.push(tr.id.clone());
                         app.session.queue.push(tr.id.clone());
+                        app.track_index.insert(tr.id.clone(), app.tracks.len());
                         app.tracks.push(tr);
                         added += 1;
                     }
@@ -228,8 +249,12 @@ impl OrbisApp {
 
     pub fn apply_dsp(&mut self, cfg: DspConfig) {
         let label = cfg.preset_name.clone();
-        self.session.dsp = cfg;
-        self.sync_audio_dsp();
+        self.session.dsp = cfg.clone();
+        if self.remote_bridge.is_remote_client() {
+            self.remote_bridge.send_async(OrbisCommand::ApplyDsp { config: cfg });
+        } else {
+            self.sync_audio_dsp();
+        }
         self.persist();
         self.toast_success(format!("DSP: {label}"));
     }

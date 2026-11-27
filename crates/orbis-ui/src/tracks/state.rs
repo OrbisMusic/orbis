@@ -1,8 +1,12 @@
 use crate::genre_catalog::resolve_track_genre;
 use orbis_types::Track;
+use std::cell::RefCell;
 use std::cmp::Ordering;
+use std::collections::{BTreeMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Arc;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TrackSortColumn { Index, Title, Duration, #[default] Artist, Album, Format, Genre }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +31,15 @@ impl Default for TrackColumnVisibility {
     }
 }
 
+#[derive(Debug, Clone, Default)]
+struct TracksCache {
+    list_key: u64,
+    indices: Arc<Vec<usize>>,
+    facet_key: u64,
+    formats: Vec<(String, usize)>,
+    genres: Vec<(String, usize)>,
+}
+
 #[derive(Debug, Clone)]
 pub struct TracksViewState {
     pub sort_col: TrackSortColumn,
@@ -41,6 +54,7 @@ pub struct TracksViewState {
     pub active_search: Option<TrackFilterColumn>,
     pub popover: Option<TracksPopover>,
     pub columns: TrackColumnVisibility,
+    cache: RefCell<TracksCache>,
 }
 
 impl Default for TracksViewState {
@@ -58,6 +72,7 @@ impl Default for TracksViewState {
             active_search: None,
             popover: None,
             columns: TrackColumnVisibility::default(),
+            cache: RefCell::new(TracksCache::default()),
         }
     }
 }
@@ -108,17 +123,71 @@ impl TracksViewState {
         self.active_search = None;
     }
 
-    pub fn filter_and_sort<'a>(&self, tracks: &'a [Track], liked: &[String]) -> Vec<(usize, &'a Track)> {
+    fn tracks_fingerprint(tracks: &[Track]) -> u64 {
+        let mut h = DefaultHasher::new();
+        tracks.len().hash(&mut h);
+        if let Some(first) = tracks.first() { first.id.hash(&mut h); }
+        if let Some(last) = tracks.last() { last.id.hash(&mut h); }
+        h.finish()
+    }
+
+    pub fn focus_facets(&self, tracks: &[Track]) -> (Vec<(String, usize)>, Vec<(String, usize)>) {
+        let key = Self::tracks_fingerprint(tracks).max(1);
+        let mut cache = self.cache.borrow_mut();
+        if cache.facet_key == key {
+            return (cache.formats.clone(), cache.genres.clone());
+        }
+        let mut format_counts = BTreeMap::<String, usize>::new();
+        let mut genre_counts = BTreeMap::<String, usize>::new();
+        for tr in tracks {
+            *format_counts.entry(tr.format.to_uppercase()).or_insert(0) += 1;
+            *genre_counts.entry(resolve_track_genre(tr)).or_insert(0) += 1;
+        }
+        let mut genres: Vec<(String, usize)> = genre_counts.into_iter().collect();
+        genres.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        genres.truncate(10);
+        cache.formats = format_counts.into_iter().collect();
+        cache.genres = genres;
+        cache.facet_key = key;
+        (cache.formats.clone(), cache.genres.clone())
+    }
+
+    pub fn visible_indices(&self, tracks: &[Track], liked: &[String]) -> Arc<Vec<usize>> {
+        let mut h = DefaultHasher::new();
+        Self::tracks_fingerprint(tracks).hash(&mut h);
+        self.sort_col.hash(&mut h);
+        self.sort_asc.hash(&mut h);
+        self.favorites_only.hash(&mut h);
+        if self.favorites_only { liked.hash(&mut h); }
+        self.focus_format.hash(&mut h);
+        self.focus_genre.hash(&mut h);
+        self.title_query.hash(&mut h);
+        self.artist_query.hash(&mut h);
+        self.album_query.hash(&mut h);
+        let key = h.finish().max(1);
+
+        {
+            let cache = self.cache.borrow();
+            if cache.list_key == key {
+                return Arc::clone(&cache.indices);
+            }
+        }
+
+        let liked_set: HashSet<&str> = if self.favorites_only {
+            liked.iter().map(String::as_str).collect()
+        } else {
+            HashSet::new()
+        };
         let (tq, aq, alq) = (
             self.title_query.trim().to_lowercase(),
             self.artist_query.trim().to_lowercase(),
             self.album_query.trim().to_lowercase(),
         );
-        let mut rows: Vec<(usize, &'a Track)> = tracks
+        let mut indices: Vec<usize> = tracks
             .iter()
             .enumerate()
             .filter(|(_, tr)| {
-                if self.favorites_only && !liked.iter().any(|id| id == &tr.id) { return false; }
+                if self.favorites_only && !liked_set.contains(tr.id.as_str()) { return false; }
                 if let Some(fmt) = self.focus_format.as_deref() {
                     let ok = match fmt {
                         "lossless" => !tr.is_lossy,
@@ -137,11 +206,13 @@ impl TracksViewState {
                 if !alq.is_empty() && !tr.album.to_lowercase().contains(&alq) { return false; }
                 true
             })
+            .map(|(i, _)| i)
             .collect();
 
-        rows.sort_by(|(ia, a), (ib, b)| {
+        indices.sort_by(|&ia, &ib| {
+            let (a, b) = (&tracks[ia], &tracks[ib]);
             let ord = match self.sort_col {
-                TrackSortColumn::Index => ia.cmp(ib),
+                TrackSortColumn::Index => ia.cmp(&ib),
                 TrackSortColumn::Title => cmp_ci(&a.title, &b.title),
                 TrackSortColumn::Duration => a.duration.total_cmp(&b.duration),
                 TrackSortColumn::Artist => cmp_ci(&a.artist, &b.artist).then_with(|| cmp_ci(&a.album, &b.album)).then_with(|| cmp_ci(&a.title, &b.title)),
@@ -150,13 +221,24 @@ impl TracksViewState {
                 TrackSortColumn::Genre => cmp_ci(&resolve_track_genre(a), &resolve_track_genre(b)).then_with(|| cmp_ci(&a.title, &b.title)),
             };
             let ordered = if self.sort_asc { ord } else { ord.reverse() };
-            ordered.then_with(|| ia.cmp(ib))
+            ordered.then_with(|| ia.cmp(&ib))
         });
-        rows
+
+        let arc = Arc::new(indices);
+        let mut cache = self.cache.borrow_mut();
+        cache.list_key = key;
+        cache.indices = Arc::clone(&arc);
+        arc
+    }
+
+    pub fn filter_and_sort<'a>(&self, tracks: &'a [Track], liked: &[String]) -> Vec<(usize, &'a Track)> {
+        self.visible_indices(tracks, liked).iter().map(|&i| (i, &tracks[i])).collect()
     }
 }
 
-fn cmp_ci(a: &str, b: &str) -> Ordering { a.to_lowercase().cmp(&b.to_lowercase()) }
+fn cmp_ci(a: &str, b: &str) -> Ordering {
+    a.chars().flat_map(char::to_lowercase).cmp(b.chars().flat_map(char::to_lowercase))
+}
 
 pub fn format_spec_label(t: &Track) -> (String, String) {
     if t.is_dsd {
@@ -169,38 +251,5 @@ pub fn format_spec_label(t: &Track) -> (String, String) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::path::PathBuf;
-
-    fn mk(id: &str, title: &str, artist: &str, album: &str, dur: f64, fmt: &str, lossy: bool) -> Track {
-        Track {
-            id: id.into(), title: title.into(), album: album.into(), artist: artist.into(),
-            genre: "Electronic".into(), duration: dur, sample_rate: if lossy { 44_100 } else { 96_000 },
-            bit_depth: if lossy { 16 } else { 24 }, format: fmt.into(), is_lossy: lossy, is_dsd: false,
-            wave: vec![64; 8], cover_path: None, audio_path: PathBuf::from("demo.flac"),
-        }
-    }
-
-    #[test]
-    fn filters_and_sorts_tracks_accurately() {
-        let tracks = vec![
-            mk("1", "Victory", "Bond Quartet", "Unknown Album", 215.0, "FLAC", false),
-            mk("2", "Fire", "Elektronomia", "Fire Single", 190.0, "MP3", true),
-            mk("3", "Violin Celebration", "Elephant Parade", "Opening", 210.0, "FLAC", false),
-        ];
-        let liked = vec!["1".into(), "3".into()];
-        let mut st = TracksViewState::default();
-        assert_eq!(st.filter_and_sort(&tracks, &liked).iter().map(|(_, t)| t.id.as_str()).collect::<Vec<_>>(), vec!["1", "2", "3"]);
-
-        st.favorites_only = true;
-        st.focus_format = Some("hires".into());
-        st.toggle_sort(TrackSortColumn::Duration);
-        assert_eq!(st.filter_and_sort(&tracks, &liked).iter().map(|(_, t)| t.id.as_str()).collect::<Vec<_>>(), vec!["3", "1"]);
-
-        st.title_query = "vic".into();
-        let narrowed = st.filter_and_sort(&tracks, &liked);
-        assert_eq!(narrowed.len(), 1);
-        assert_eq!(narrowed[0].1.id, "1");
-    }
-}
+#[path = "state_tests.rs"]
+mod tests;

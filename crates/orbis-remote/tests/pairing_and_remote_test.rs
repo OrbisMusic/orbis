@@ -123,3 +123,45 @@ fn mac_to_mac_remote_core_handle_controls_host_and_enforces_dop_interlock() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn tls_1_3_wss_remote_server_and_client_handshake_and_dispatch() {
+    let dir = std::env::temp_dir().join(format!("orbis-rem-tls-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let core = OrbisCore::start(&dir, vec![mk_track("pcm-1", false), mk_track("pcm-2", false)]).unwrap();
+    let rt = TokioRuntimeHost::start().unwrap();
+    let auth = Arc::new(PairingManager::new(None));
+    let pin = auth.current_pin();
+    let (_dev, token) = auth.pair_with_pin(&pin, "MacBook TLS").unwrap();
+
+    let server = RemoteServer::start(
+        &rt,
+        core,
+        Arc::clone(&auth),
+        RemoteConfig {
+            bind_addr: "127.0.0.1:0".parse().unwrap(),
+            instance_name: "Orbis TLS Test".into(),
+            advertise_mdns: false,
+            enable_tls: true,
+        },
+    ).expect("start TLS remote server");
+
+    let wss_url = format!("wss://127.0.0.1:{}/ws", server.local_addr.port());
+    let remote = RemoteCoreClient::connect(&rt, &wss_url, &token).expect("connect wss remote");
+
+    let mut snap_ok = false;
+    for _ in 0..40 {
+        if let OrbisResponse::Snapshot(s) = remote.send_blocking(OrbisCommand::Play) {
+            assert!(s.playing);
+            assert_eq!(s.current_track.as_ref().map(|t| t.id.as_str()), Some("pcm-1"));
+            snap_ok = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(snap_ok, "RemoteCoreClient should connect over TLS 1.3 wss:// and execute Play");
+
+    let _ = fs::remove_dir_all(&dir);
+}

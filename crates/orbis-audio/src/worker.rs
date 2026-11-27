@@ -14,12 +14,18 @@ pub type RingFrame = (u32, [f32; 2]);
 
 pub enum AudioCmd {
     Load { path: PathBuf, start_sec: f64, autoplay: bool },
-    QueueNext(PathBuf),
     SetPlaying(bool),
     Seek(f64),
     UpdateDsp { cfg: DspConfig, linear_vol: f64, loudness_db: f64 },
     ConfigureHal { target: String, exclusive: bool, resync_delay_ms: u16 },
-    SwapOutput { producer: Producer<RingFrame>, target: String, device_rate: u32, has_output: bool },
+    SwapOutput {
+        producer: Producer<RingFrame>,
+        target: String,
+        device_rate: u32,
+        has_output: bool,
+        exclusive: bool,
+        resync_delay_ms: u16,
+    },
 }
 
 pub struct SharedTelemetry {
@@ -54,7 +60,6 @@ struct WorkerState {
     dsp: DspProcessor,
     hal: MacAudioHal,
     active: Option<DecodedStream>,
-    queued_next: Option<DecodedStream>,
     prev_rate: u32,
     prev_mode: StreamMode,
     stream_gen: u32,
@@ -69,7 +74,6 @@ impl WorkerState {
                 self.stream_gen = tel.active_gen.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
                 self.dsp.reset_stream_state();
                 self.eof_pending = false;
-                self.queued_next = None;
                 tel.clipped_samples.store(0, Ordering::Relaxed);
                 tel.peak_l_bits.store(0, Ordering::Relaxed);
                 tel.peak_r_bits.store(0, Ordering::Relaxed);
@@ -99,9 +103,6 @@ impl WorkerState {
                         tel.load_failed.store(true, Ordering::Relaxed);
                     }
                 }
-            }
-            AudioCmd::QueueNext(path) => {
-                self.queued_next = DecodedStream::open(&path, self.device_rate).ok();
             }
             AudioCmd::SetPlaying(play) => {
                 let effective = play && self.active.is_some();
@@ -139,11 +140,18 @@ fn handle_cmd(
     has_output: &mut bool,
 ) {
     match cmd {
-        AudioCmd::SwapOutput { producer: next_prod, target, device_rate, has_output: next_out } => {
+        AudioCmd::SwapOutput {
+            producer: next_prod,
+            target,
+            device_rate,
+            has_output: next_out,
+            exclusive,
+            resync_delay_ms,
+        } => {
             *producer = next_prod;
             *has_output = next_out;
             st.stream_gen = tel.active_gen.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
-            st.hal.select_target(&target, false, 50);
+            st.hal.select_target(&target, exclusive, resync_delay_ms);
             if st.device_rate != device_rate {
                 st.device_rate = device_rate;
                 st.dsp.set_sample_rate(device_rate);
@@ -175,7 +183,6 @@ pub fn spawn_audio_worker(
             dsp,
             hal: MacAudioHal::open_default(),
             active: None,
-            queued_next: None,
             prev_rate: device_rate,
             prev_mode: StreamMode::BitPerfectPcm,
             stream_gen: 0,
@@ -228,10 +235,7 @@ pub fn spawn_audio_worker(
                     tel.peak_r_bits.store(st.dsp.peak_lr[1].to_bits(), Ordering::Relaxed);
                     continue;
                 } else if dec.ended {
-                    if let Some(next_dec) = st.queued_next.take() && next_dec.src_rate == st.prev_rate {
-                        st.active = Some(next_dec);
-                        tel.ended.store(true, Ordering::Relaxed);
-                    } else { st.eof_pending = true; }
+                    st.eof_pending = true;
                     continue;
                 }
             }

@@ -33,7 +33,9 @@ pub struct DspProcessor {
     target_gain: f64,
     loudness_gain_db: f64,
     sections: Vec<SlewedSection>,
+    last_bands: Vec<orbis_types::PeqBand>,
     crossfeed_enabled: bool,
+    bs2b_preset: Bs2bPreset,
     bs2b: Bs2bCrossfeed,
     convolver: Option<PartitionedConvolver>,
     dither_24bit: bool,
@@ -64,7 +66,9 @@ impl DspProcessor {
             target_gain: 1.0,
             loudness_gain_db: 0.0,
             sections: vec![SlewedSection::default(); cfg.bands.len().max(8)],
+            last_bands: cfg.bands.clone(),
             crossfeed_enabled: false,
+            bs2b_preset: Bs2bPreset::Default,
             bs2b: Bs2bCrossfeed::new(sr, Bs2bPreset::Default),
             convolver: None,
             dither_24bit: false,
@@ -95,6 +99,7 @@ impl DspProcessor {
     }
 
     pub fn set_bs2b_preset(&mut self, preset: Bs2bPreset) {
+        self.bs2b_preset = preset;
         self.bs2b = Bs2bCrossfeed::new(self.sample_rate, preset);
     }
 
@@ -102,7 +107,11 @@ impl DspProcessor {
         let sr = f64::from(sample_rate.max(8_000));
         self.sample_rate = sr;
         self.slew_alpha = 1.0 - (-1.0 / (0.010 * sr)).exp();
-        self.bs2b = Bs2bCrossfeed::new(sr, Bs2bPreset::Default);
+        self.bs2b = Bs2bCrossfeed::new(sr, self.bs2b_preset);
+        for (i, sec) in self.sections.iter_mut().enumerate() {
+            sec.target = self.last_bands.get(i).copied().map(|b| BiquadCoeffs::peaking(b, sr)).unwrap_or_default();
+            sec.cur = sec.target;
+        }
     }
 
     pub fn load_impulse_response(&mut self, ir_l: &[f64], ir_r: &[f64]) {
@@ -131,6 +140,7 @@ impl DspProcessor {
         self.target_gain = (10.0_f64.powf(total_db / 20.0) * vol.clamp(0.0, 1.0)).clamp(0.0, 4.0);
         self.crossfeed_enabled = cfg.crossfeed_enabled;
         self.dither_24bit = cfg.dither_24bit;
+        self.last_bands = cfg.bands.clone();
         if cfg.bands.len() > self.sections.len() {
             self.sections.resize(cfg.bands.len(), SlewedSection::default());
         }

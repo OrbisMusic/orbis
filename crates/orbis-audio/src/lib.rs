@@ -126,10 +126,6 @@ impl AudioEngine {
         let _ = self.tx.send(AudioCmd::Load { path, start_sec, autoplay });
     }
 
-    pub fn queue_next(&self, path: PathBuf) {
-        let _ = self.tx.send(AudioCmd::QueueNext(path));
-    }
-
     pub fn set_playing(&self, playing: bool) {
         if !playing {
             self.telemetry.playing.store(false, Ordering::Relaxed);
@@ -190,11 +186,12 @@ impl AudioEngine {
         let (stream, actual_rate) = open_cpal_stream(dev, Arc::clone(&self.telemetry), consumer)
             .ok_or_else(|| format!("Could not open stream on {actual_name}"))?;
 
-        let mut info = if let Ok(mut h) = self.hal_state.write() {
-            h.select_target(&actual_name, false, 50)
-        } else {
-            AudioTargetInfo::default()
-        };
+        let (exclusive, resync_delay_ms) = self
+            .hal_state
+            .read()
+            .map(|h| (h.target.exclusive_hog, h.target.resync_delay_ms))
+            .unwrap_or((false, 50));
+        let mut info = self.hal_state.write().map(|mut h| h.select_target(&actual_name, exclusive, resync_delay_ms)).unwrap_or_default();
         info.name = actual_name.clone();
         info.nominal_rate = actual_rate;
 
@@ -203,6 +200,8 @@ impl AudioEngine {
             target: actual_name.clone(),
             device_rate: actual_rate,
             has_output: true,
+            exclusive,
+            resync_delay_ms,
         });
         self._stream = Some(stream);
         self.device_name = actual_name;

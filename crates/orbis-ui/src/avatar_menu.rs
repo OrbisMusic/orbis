@@ -100,7 +100,7 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .child(submenu_row("av-surface", "sliders", t(loc, "menu.ui_surface"), AvatarSubmenu::UiSurface, cx))
         .child(action_row("av-settings", "settings", t(loc, "nav.settings"), |a, _| a.open_settings(), cx))
         .child(action_row("av-lens", "compass", "Facet Lens & Orbit Radio", |a, _| a.modal = Some(ModalKind::FacetLens), cx))
-        .child(action_row("av-remote", "globe", "Remote Pairing (QR / PIN)", |a, _| a.modal = Some(ModalKind::RemotePair), cx))
+        .child(action_row("av-remote", "globe", "Remote Pairing (QR / PIN)", |a, _| a.open_remote_pair(), cx))
         .child(action_row("av-fidelity", "audio-lines", t(loc, "modal.profile_fidelity"), |a, _| a.modal = Some(ModalKind::FidelityLedger), cx))
         .child(action_row("av-import", "folder", t(loc, "modal.profile_import"), OrbisApp::import_default_music_folder, cx))
         .child(action_row("av-shortcuts", "search", t(loc, "modal.profile_shortcuts"), |a, _| a.modal = Some(ModalKind::Shortcuts), cx));

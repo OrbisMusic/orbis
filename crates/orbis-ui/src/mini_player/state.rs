@@ -39,7 +39,6 @@ pub struct MiniPlayerState {
     pub drawer: MiniDrawer,
     pub saved_window: Option<SavedWindowState>,
     pub output_devices: Vec<AudioTargetInfo>,
-    pub pending_toggle: bool,
 }
 
 impl MiniPlayerState {
@@ -90,5 +89,21 @@ mod tests {
         assert_eq!(st.toggle_drawer(MiniDrawer::Queue), MiniDrawer::None);
         assert_eq!(st.target_size(), (MINI_COMPACT_WIDTH, MINI_COMPACT_HEIGHT));
         assert!(!st.close_drawer());
+    }
+
+    #[test]
+    fn mini_player_icons_and_i18n_keys_resolve() {
+        use crate::assets::OrbisAssets;
+        use crate::i18n::t;
+        use gpui::AssetSource;
+        use orbis_types::LocaleId;
+
+        for icon in ["mini-player", "pin", "pin-fill", "maximize-2", "mini-compact", "mini-stage"] {
+            let loaded = OrbisAssets.load(&format!("icons/{icon}.svg")).unwrap();
+            assert!(loaded.is_some(), "missing SVG asset icons/{icon}.svg");
+        }
+        for key in ["shortcut.mini_player", "mini.pin", "mini.pinned", "mini.output", "mini.toast_pinned", "mini.toast_unpinned"] {
+            assert_ne!(t(LocaleId::En, key), key, "missing i18n key {key}");
+        }
     }
 }

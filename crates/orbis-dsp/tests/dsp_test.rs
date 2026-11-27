@@ -94,3 +94,29 @@ fn more_than_eight_peq_bands_are_applied() {
     let max_amp = buf.iter().copied().map(f32::abs).fold(0.0_f32, f32::max);
     assert!(max_amp > 0.42, "10th band +6dB boost should raise 0.25 peak, got {max_amp}");
 }
+
+#[test]
+fn set_sample_rate_recomputes_active_peq_biquad_coefficients() {
+    let cfg = DspConfig {
+        preamp_db: 0.0,
+        bands: vec![PeqBand { freq_hz: 4_000.0, gain_db: -12.0, q: 4.0, enabled: true }],
+        crossfeed_enabled: false,
+        dither_24bit: false,
+        preset_name: "Notch4k".into(),
+    };
+    let mut switched = DspProcessor::new(48_000, &cfg, 1.0);
+    switched.set_sample_rate(96_000);
+    let mut native = DspProcessor::new(96_000, &cfg, 1.0);
+
+    let mut a = vec![0.0_f32; 4_800];
+    for (i, pair) in a.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+        let s = (2.0 * PI * 4_000.0 * (i as f32) / 96_000.0).sin() * 0.5;
+        pair[0] = s;
+        pair[1] = s;
+    }
+    let mut b = a.clone();
+    switched.process_stereo_f32(&mut a);
+    native.process_stereo_f32(&mut b);
+    let diff = a.iter().zip(b.iter()).map(|(x, y)| (x - y).abs()).fold(0.0_f32, f32::max);
+    assert!(diff < 1e-4, "4kHz notch after 48k->96k rate switch must match native 96k DSP, max diff {diff}");
+}

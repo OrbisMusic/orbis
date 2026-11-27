@@ -139,13 +139,17 @@ impl OrbisApp {
 
     pub fn dedupe_queue_upcoming(&mut self) {
         self.queue_ui.close_menus();
-        self.save_queue_undo();
+        let snap = QueueSnapshot {
+            queue: self.session.queue.clone(),
+            base_queue: self.session.base_queue.clone(),
+            slot: self.session.slot,
+        };
         let removed = dedupe_upcoming(&mut self.session.queue, self.session.slot);
         if removed == 0 {
-            self.queue_ui.undo = None;
             self.notify_toast(t(self.session.locale, "queue.toast_no_dupes"));
             return;
         }
+        self.queue_ui.undo = Some(snap);
         self.sync_base_queue();
         self.persist();
         let n = removed.to_string();
@@ -168,10 +172,21 @@ impl OrbisApp {
 
     pub fn undo_queue_change(&mut self) {
         let Some(snap) = self.queue_ui.undo.take() else { return };
+        let prev_id = self.current_track().map(|t| t.id.clone());
+        let was_playing = self.is_playing();
         self.session.queue = snap.queue;
         self.session.base_queue = snap.base_queue;
         self.session.slot = snap.slot.min(self.session.queue.len().saturating_sub(1));
-        self.persist();
+        let cur_id = self.current_track().map(|t| t.id.clone());
+        if self.session.queue.is_empty() {
+            self.audio.set_playing(false);
+            self.session.elapsed = 0.0;
+            self.persist();
+        } else if cur_id != prev_id {
+            self.load_current(was_playing, 0.0);
+        } else {
+            self.persist();
+        }
         self.notify_toast(t(self.session.locale, "queue.toast_undone"));
     }
 

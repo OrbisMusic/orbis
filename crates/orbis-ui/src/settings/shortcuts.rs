@@ -15,6 +15,7 @@ pub fn render_about_tab(app: &OrbisApp, p: Palette) -> AnyElement {
         ("shortcut.play", "Space"),
         ("shortcut.seek", "← / →"),
         ("shortcut.mute", "M"),
+        ("shortcut.mini_player", "⌘ ⇧ M"),
         ("shortcut.reset", "⌘ ⇧ R"),
         ("shortcut.close", "Esc"),
     ];
@@ -49,7 +50,7 @@ pub fn render_about_tab(app: &OrbisApp, p: Palette) -> AnyElement {
         })
         .collect();
 
-    let cmds = ["/peq warm", "/peq bypass", "/theme", "/mode", "/lang", "/vu", "/import", "/settings"];
+    let cmds = ["/peq warm", "/peq bypass", "/theme", "/mode", "/lang", "/vu", "/mini", "/import", "/settings"];
     let cmd_chips = cmds.into_iter().map(|c| {
         div()
             .px(px(9.0))

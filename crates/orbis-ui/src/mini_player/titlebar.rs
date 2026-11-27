@@ -40,13 +40,7 @@ pub fn render_mini_titlebar(
         .child(
             div()
                 .flex_1().min_w(px(0.0)).flex().items_center().gap(px(6.0))
-                .child(
-                    div()
-                        .size(px(10.0)).rounded(px(999.0))
-                        .bg(if is_live { Rgba { a: 0.22, ..p.accent } } else { rgba(0x00000000) })
-                        .flex().items_center().justify_center()
-                        .child(div().size(px(5.0)).rounded(px(999.0)).bg(if is_live { p.accent } else { p.muted })),
-                )
+                .child(icon_svg("orbit", 14.0, if is_live { p.accent } else { p.muted }))
                 .when(is_compact, |el| {
                     el.when_some(tier_badge, |el, badge| {
                         el.child(

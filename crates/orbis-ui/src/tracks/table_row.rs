@@ -1,5 +1,8 @@
 use super::state::format_spec_label;
-use super::table_header::{COL_FMT_W, COL_GENRE_W, COL_HEART_W, COL_IDX_W, COL_LEN_W, COL_OPT_W};
+use super::table_header::{
+    COL_ALBUM_GROW, COL_ALBUM_MIN, COL_ARTIST_GROW, COL_ARTIST_MIN, COL_FMT_W, COL_GENRE_W,
+    COL_HEART_W, COL_IDX_W, COL_LEN_W, COL_OPT_W, COL_TRACK_GROW, COL_TRACK_MIN,
+};
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
 use crate::genre_catalog::resolve_track_genre;
@@ -12,6 +15,7 @@ use gpui::{
 };
 use orbis_types::{Track, format_clock};
 
+#[allow(clippy::too_many_arguments)]
 pub fn render_track_table_row(
     tr: &Track,
     row_num: usize,
@@ -30,7 +34,7 @@ pub fn render_track_table_row(
     let hover_bg = Rgba { a: 0.08, ..p.accent };
 
     let mut track_cell = div()
-        .flex_1().min_w(px(180.0)).px(px(10.0))
+        .flex_1().min_w(px(COL_TRACK_MIN)).px(px(10.0))
         .flex().items_center().gap(px(14.0)).overflow_hidden()
         .child(
             div()
@@ -39,21 +43,21 @@ pub fn render_track_table_row(
         )
         .child(
             div()
-                .flex_1().min_w(px(0.0)).max_h(px(38.0)).overflow_hidden()
-                .text_size(px(13.6))
+                .flex_1().min_w(px(0.0)).max_h(px(42.0)).overflow_hidden()
+                .text_size(px(13.6)).line_height(px(19.0))
                 .font_weight(if is_current { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
                 .text_color(if is_current { p.accent } else { p.ink })
                 .child(tr.title.clone()),
         );
-    track_cell.style().flex_grow = Some(2.1);
+    track_cell.style().flex_grow = Some(COL_TRACK_GROW);
 
     let mut artist_cell = div()
-        .flex_1().min_w(px(110.0)).px(px(10.0)).overflow_hidden()
+        .flex_1().min_w(px(COL_ARTIST_MIN)).px(px(10.0)).overflow_hidden()
         .child(
             div()
                 .id(SharedString::from(format!("tr-art-{}", tr.id)))
-                .max_h(px(36.0)).overflow_hidden()
-                .text_size(px(13.0)).text_color(p.accent).cursor_pointer()
+                .max_h(px(40.0)).overflow_hidden()
+                .text_size(px(13.0)).line_height(px(18.0)).text_color(p.accent).cursor_pointer()
                 .hover(|s| s.opacity(0.75))
                 .child(tr.artist.clone())
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -63,15 +67,15 @@ pub fn render_track_table_row(
                     cx.notify();
                 })),
         );
-    artist_cell.style().flex_grow = Some(1.1);
+    artist_cell.style().flex_grow = Some(COL_ARTIST_GROW);
 
     let mut album_cell = div()
-        .flex_1().min_w(px(120.0)).px(px(10.0)).overflow_hidden()
+        .flex_1().min_w(px(COL_ALBUM_MIN)).px(px(10.0)).overflow_hidden()
         .child(
             div()
                 .id(SharedString::from(format!("tr-alb-{}", tr.id)))
-                .max_h(px(36.0)).overflow_hidden()
-                .text_size(px(13.0)).text_color(p.accent).cursor_pointer()
+                .max_h(px(40.0)).overflow_hidden()
+                .text_size(px(13.0)).line_height(px(18.0)).text_color(p.accent).cursor_pointer()
                 .hover(|s| s.opacity(0.75))
                 .child(tr.album.clone())
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -81,21 +85,24 @@ pub fn render_track_table_row(
                     cx.notify();
                 })),
         );
-    album_cell.style().flex_grow = Some(1.3);
+    album_cell.style().flex_grow = Some(COL_ALBUM_GROW);
 
     div()
         .id(SharedString::from(format!("tracks-row-{}", tr.id)))
-        .relative().w_full().min_h(px(62.0)).py(px(8.0))
+        .relative().w_full().h(px(62.0)).py(px(8.0))
         .bg(row_bg).border_b_1().border_color(p.row_border)
         .flex().items_center().cursor_pointer()
         .hover(move |s| s.bg(hover_bg))
-        .when(is_current, |el| {
-            el.child(div().absolute().left(px(4.0)).w(px(9.0)).h(px(3.0)).rounded(px(2.0)).bg(p.accent))
+        .when(is_current && !cols.index, |el| {
+            el.child(div().absolute().left_0().w(px(3.0)).h(px(28.0)).rounded_r(px(3.0)).bg(p.accent))
         })
         .when(cols.index, |el| {
             el.child(
                 div()
-                    .w(px(COL_IDX_W)).flex_shrink_0().flex().items_center().justify_center()
+                    .relative().w(px(COL_IDX_W)).flex_shrink_0().flex().items_center().justify_center()
+                    .when(is_current, |cell| {
+                        cell.child(div().absolute().left(px(4.0)).w(px(8.0)).h(px(3.0)).rounded(px(2.0)).bg(p.accent))
+                    })
                     .child(if is_playing {
                         icon_svg("audio-lines", 13.5, p.accent).into_any_element()
                     } else {
@@ -113,7 +120,7 @@ pub fn render_track_table_row(
                         .size(px(30.0)).rounded(px(999.0))
                         .flex().items_center().justify_center().cursor_pointer()
                         .hover(|s| s.bg(p.active_glass))
-                        .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.5, if liked { p.accent } else { Rgba { a: 0.72, ..p.accent } }))
+                        .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.5, if liked { p.accent } else { Rgba { a: 0.48, ..p.accent } }))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.toggle_like(&tid_like);
@@ -122,7 +129,7 @@ pub fn render_track_table_row(
                 ),
         )
         .when(cols.length, |el| {
-            el.child(div().w(px(COL_LEN_W)).px(px(10.0)).flex_shrink_0().text_size(px(12.4)).text_color(p.subtle).child(format_clock(tr.duration)))
+            el.child(div().w(px(COL_LEN_W)).px(px(10.0)).flex_shrink_0().overflow_hidden().text_size(px(12.4)).text_color(p.subtle).truncate().child(format_clock(tr.duration)))
         })
         .when(cols.artist, |el| el.child(artist_cell))
         .when(cols.album, |el| el.child(album_cell))
@@ -131,12 +138,12 @@ pub fn render_track_table_row(
                 div()
                     .w(px(COL_FMT_W)).px(px(10.0)).flex_shrink_0()
                     .flex().items_baseline().gap(px(5.0)).overflow_hidden()
-                    .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.subtle).child(fmt_tag))
-                    .child(div().text_size(px(11.2)).text_color(p.muted).truncate().child(fmt_detail)),
+                    .child(div().flex_shrink_0().text_size(px(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.subtle).child(fmt_tag))
+                    .child(div().min_w(px(0.0)).text_size(px(11.2)).text_color(p.muted).truncate().child(fmt_detail)),
             )
         })
         .when(cols.genre, |el| {
-            el.child(div().w(px(COL_GENRE_W)).px(px(10.0)).flex_shrink_0().text_size(px(12.2)).text_color(p.subtle).truncate().child(resolve_track_genre(tr)))
+            el.child(div().w(px(COL_GENRE_W)).px(px(10.0)).flex_shrink_0().overflow_hidden().text_size(px(12.2)).text_color(p.subtle).truncate().child(resolve_track_genre(tr)))
         })
         .child(
             div()

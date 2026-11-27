@@ -5,9 +5,10 @@ pub mod albums;
 pub mod assets;
 pub mod avatar_menu;
 pub mod cover;
-pub mod deck_materializer;
 pub mod genre_art;
 pub mod genre_catalog;
+pub mod genre_data;
+pub mod genre_detail;
 pub mod genres;
 pub mod hero;
 pub mod i18n;
@@ -15,13 +16,16 @@ pub mod keymap;
 pub mod lens_drawer;
 pub mod library_logic;
 pub mod menubar;
+pub mod mini_player;
 pub mod modals;
 pub mod output_picker;
 pub mod peq_canvas;
 pub mod play_morph;
 pub mod player_bar;
 pub mod queue;
+pub mod remote_bridge;
 pub mod remote_pair_modal;
+pub mod responsive;
 pub mod settings;
 pub mod shelf;
 pub mod sidebar;
@@ -34,6 +38,8 @@ pub mod tracks;
 pub mod vu_spectrum_canvas;
 pub mod wave_canvas;
 
+pub use remote_bridge::RemoteConnectSession;
+
 use albums::render_albums_page;
 use assets::OrbisAssets;
 use avatar_menu::render_avatar_menu;
@@ -45,6 +51,7 @@ use gpui::{
     point, prelude::*, px, size,
 };
 use hero::render_hero;
+use mini_player::render_mini_player;
 use modals::render_modal;
 use output_picker::render_output_picker;
 use player_bar::render_player_bar;
@@ -76,7 +83,13 @@ impl Render for OrbisApp {
         }
         let p = Palette::from_theme(self.session.theme, self.session.color_mode);
         let slots = self.session.slots;
-        let blur_on = slots.show_sidebar && slots.sidebar_blur;
+        let vp = window.viewport_size();
+        let (vw, vh) = (f32::from(vp.width), f32::from(vp.height));
+        if vw >= SIDEBAR_COLLAPSE_W && self.compact_sidebar_open {
+            self.compact_sidebar_open = false;
+        }
+        self.layout = LayoutMetrics::compute(vw, vh, slots.show_sidebar, self.sidebar_width, self.compact_sidebar_open);
+        let blur_on = self.mini_player.active || (self.layout.sidebar_shown() && slots.sidebar_blur);
         if self.applied_blur != blur_on {
             self.applied_blur = blur_on;
             window.set_background_appearance(if blur_on {
@@ -95,49 +108,97 @@ impl Render for OrbisApp {
         let loc = self.session.locale;
         let active_modal = self.modal.clone();
         let meter_snap = if slots.show_vu_strip { Some(self.audio.meter_snapshot()) } else { None };
+        let mini_active = self.mini_player.active;
 
-        div()
+        let root = div()
             .id("orbis-root")
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::handle_key_down))
             .when(self.resizing_sidebar, |el| el.cursor(CursorStyle::ResizeLeftRight))
             .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| {
                 if this.resizing_sidebar {
-                    this.sidebar_width = f32::from(ev.position.x).clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
+                    let max_w = (this.layout.win_w * 0.34).clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
+                    this.sidebar_width = f32::from(ev.position.x).clamp(SIDEBAR_MIN_WIDTH, max_w);
+                    cx.notify();
+                } else if this.wave_dragging {
+                    this.scrub_waveform_at(ev.position.x);
+                    cx.notify();
+                } else if this.vol_dragging {
+                    this.scrub_volume_at(ev.position.x);
                     cx.notify();
                 }
             }))
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                if this.resizing_sidebar { this.resizing_sidebar = false; cx.notify(); }
+                if this.resizing_sidebar || this.wave_dragging || this.vol_dragging {
+                    this.resizing_sidebar = false;
+                    this.wave_dragging = false;
+                    this.vol_dragging = false;
+                    cx.notify();
+                }
             }))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                if this.resizing_sidebar { this.resizing_sidebar = false; cx.notify(); }
+                if this.resizing_sidebar || this.wave_dragging || this.vol_dragging {
+                    this.resizing_sidebar = false;
+                    this.wave_dragging = false;
+                    this.vol_dragging = false;
+                    cx.notify();
+                }
             }))
-            .relative().size_full().text_color(p.ink).flex().flex_col().overflow_hidden()
+            .relative().size_full().text_color(p.ink).flex().flex_col().overflow_hidden();
+
+        if mini_active {
+            return root.child(render_mini_player(self, p, now, cx));
+        }
+
+        let layout = self.layout;
+        let drawer_sidebar = layout.sidebar_overlay().then(|| {
+            div()
+                .id("compact-sidebar-backdrop")
+                .absolute().top_0().left_0().right_0().bottom(px(layout.player_h))
+                .bg(p.backdrop)
+                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
+                    this.compact_sidebar_open = false;
+                    this.close_output_picker();
+                    cx.notify();
+                }))
+                .child(
+                    div()
+                        .h_full().w(px(layout.sidebar_w)).shadow_lg()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .child(render_sidebar(self, p, cx)),
+                )
+        });
+
+        root
             .child(
                 div()
                     .flex_1().min_h(px(0.0)).w_full().flex()
-                    .when(slots.show_sidebar, |el| el.child(render_sidebar(self, p, cx)))
+                    .when(layout.sidebar_pinned(), |el| el.child(render_sidebar(self, p, cx)))
                     .child(
                         div()
-                            .id("main-scroll").flex_1().min_w(px(0.0)).h_full().bg(p.canvas).overflow_y_scroll().px(px(36.0))
-                            .when(self.nav == ActiveNav::Settings, |el| el.child(render_settings_page(self, p, cx)))
-                            .when(self.nav == ActiveNav::Genres, |el| el.child(render_genres_page(self, p, cx)))
-                            .when(self.nav == ActiveNav::Queue, |el| el.child(render_queue_page(self, p, cx)))
-                            .when(self.nav == ActiveNav::Albums, |el| el.child(render_albums_page(self, p, cx)))
-                            .when(self.nav == ActiveNav::Tracks, |el| el.child(render_tracks_page(self, p, cx)))
-                            .when(!matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Queue | ActiveNav::Albums | ActiveNav::Tracks), |el| {
-                                el.child(render_topbar(p, loc))
-                                    .when_some(meter_snap, |el, snap| el.child(div().mb(px(14.0)).child(render_spectrum_canvas(snap, 48, p))))
-                                    .when(slots.show_hero, |el| el.child(render_hero(self, p, cx)))
-                                    .when(slots.show_shelf, |el| el.child(render_shelf(self, p, cx)))
-                                    .when(slots.show_up_next, |el| el.child(render_up_next(self, p, cx)))
+                            .id("main-scroll")
+                            .flex_1().min_w(px(0.0)).h_full().bg(p.canvas).px(px(layout.main_pad_x))
+                            .when(self.nav == ActiveNav::Tracks, |el| el.overflow_hidden().flex().flex_col().child(render_tracks_page(self, p, cx)))
+                            .when(self.nav != ActiveNav::Tracks, |el| {
+                                el.overflow_y_scroll()
+                                    .when(self.nav == ActiveNav::Settings, |el| el.child(render_settings_page(self, p, cx)))
+                                    .when(self.nav == ActiveNav::Genres, |el| el.child(render_genres_page(self, p, cx)))
+                                    .when(self.nav == ActiveNav::Queue, |el| el.child(render_queue_page(self, p, cx)))
+                                    .when(self.nav == ActiveNav::Albums, |el| el.child(render_albums_page(self, p, cx)))
+                                    .when(!matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Queue | ActiveNav::Albums), |el| {
+                                        el.child(render_topbar(p, loc))
+                                            .when_some(meter_snap, |el, snap| el.child(div().mb(px(14.0)).child(render_spectrum_canvas(snap, 48, p))))
+                                            .when(slots.show_hero, |el| el.child(render_hero(self, p, cx)))
+                                            .when(slots.show_shelf, |el| el.child(render_shelf(self, p, cx)))
+                                            .when(slots.show_up_next, |el| el.child(render_up_next(self, p, cx)))
+                                    })
                             }),
                     ),
             )
             .child(render_player_bar(self, p, cx))
+            .when_some(drawer_sidebar, |el, d| el.child(d))
             .child(render_titlebar(self, p, cx))
-            .when(slots.show_sidebar, |el| el.child(render_output_picker(self, p, cx)))
+            .when(layout.sidebar_shown(), |el| el.child(render_output_picker(self, p, cx)))
             .when(self.avatar_menu_open, |el| el.child(render_avatar_menu(self, p, cx)))
             .when_some(active_modal, |el, m| el.child(render_modal(self, &m, p, cx)))
             .when(!self.toasts.is_empty(), |el| el.child(render_toaster(self, p, now, cx)))
@@ -148,17 +209,19 @@ pub fn run_orbis_gui() {
     launch_gui(None);
 }
 
-pub fn run_orbis_gui_remote(remote_host: String) {
-    launch_gui(Some(remote_host));
+pub fn run_orbis_gui_remote(session: RemoteConnectSession) {
+    launch_gui(Some(session));
 }
 
-fn launch_gui(remote_host: Option<String>) {
+fn launch_gui(remote_session: Option<RemoteConnectSession>) {
+    let mut pending = remote_session;
     Application::new().with_assets(OrbisAssets).run(move |cx: &mut App| {
         let bounds = Bounds::centered(None, size(px(1360.0), px(860.0)), cx);
-        let host_copy = remote_host.clone();
+        let session = pending.take();
         let _ = cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_min_size: Some(size(px(FULL_WIN_MIN_W), px(FULL_WIN_MIN_H))),
                 titlebar: Some(TitlebarOptions {
                     title: Some("Orbis Music".into()),
                     appears_transparent: true,
@@ -168,7 +231,7 @@ fn launch_gui(remote_host: Option<String>) {
                 focus: true,
                 ..Default::default()
             },
-            |_, cx| cx.new(|cx| OrbisApp::new_with_remote(cx, host_copy)),
+            |_, cx| cx.new(|cx| OrbisApp::new_with_remote(cx, session)),
         );
         cx.on_window_closed(|cx| cx.quit()).detach();
         cx.on_action(|_: &Quit, cx| cx.quit());

@@ -1,3 +1,4 @@
+mod compact;
 mod drawer;
 mod stage;
 mod state;
@@ -13,13 +14,14 @@ use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::toast::render_toaster;
+use compact::render_compact_body;
 use drawer::render_mini_drawer;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    Pixels, Rgba, StatefulInteractiveElement, Styled, WindowControlArea, div, linear_color_stop,
-    linear_gradient, prelude::*, px, rgb,
+    Pixels, Rgba, StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient,
+    prelude::*, px, rgb,
 };
-use stage::{render_compact_body, render_stage_body};
+use stage::render_stage_body;
 use std::time::Instant;
 use titlebar::render_mini_titlebar;
 
@@ -158,11 +160,17 @@ pub fn render_mini_player(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Con
         None => render_empty_mini(app, p, cx),
     };
 
+    let compact_no_drawer = app.mini_player.layout == MiniLayout::Compact && app.mini_player.drawer == MiniDrawer::None;
+    let compact_toast = if compact_no_drawer {
+        app.toasts.items.last().map(|t| t.message.clone())
+    } else {
+        None
+    };
+
     div()
         .id("orbis-mini-shell")
         .relative().size_full().bg(p.rail_glass).text_color(p.ink)
         .flex().flex_col().overflow_hidden()
-        .window_control_area(WindowControlArea::Drag)
         .when_some(aura_top, |el, glow| {
             el.child(
                 div()
@@ -177,7 +185,17 @@ pub fn render_mini_player(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Con
         .child(render_mini_titlebar(app, tier_badge, p, cx))
         .child(body)
         .when(app.mini_player.drawer != MiniDrawer::None, |el| el.child(render_mini_drawer(app, p, cx)))
-        .when(!app.toasts.is_empty(), |el| el.child(render_toaster(app, p, now, cx)))
+        .when(!compact_no_drawer && !app.toasts.is_empty(), |el| el.child(render_toaster(app, p, now, cx)))
+        .when_some(compact_toast, |el, msg| {
+            el.child(
+                div()
+                    .absolute().bottom(px(6.0)).right(px(12.0))
+                    .px(px(9.0)).py(px(3.5)).rounded(px(999.0))
+                    .bg(p.toast_bg).border_1().border_color(p.toast_border)
+                    .text_size(px(10.5)).font_weight(FontWeight::MEDIUM).text_color(p.ink)
+                    .child(msg),
+            )
+        })
         .into_any_element()
 }
 

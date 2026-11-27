@@ -1,4 +1,4 @@
-use crate::genre_catalog::resolve_track_genre;
+use crate::genre_catalog::{GENRE_ENCYCLOPEDIA, resolve_track_genre};
 use orbis_types::Track;
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -24,12 +24,12 @@ impl GenreSort {
 pub struct GenreGroup<'a> {
     pub name: String,
     pub album_count: usize,
-    pub lead: &'a Track,
+    pub lead: Option<&'a Track>,
     pub tracks: Vec<&'a Track>,
 }
 
-/// Groups real library tracks by resolved music genre, excluding demo seeds when local tracks exist.
-pub fn group_genres(tracks: &[Track], sort: GenreSort) -> Vec<GenreGroup<'_>> {
+/// Groups real library tracks by resolved music genre, optionally including all 27 canonical genres.
+pub fn group_genres(tracks: &[Track], sort: GenreSort, include_all: bool) -> Vec<GenreGroup<'_>> {
     let has_local = tracks.iter().any(|t| t.id.starts_with("local-"));
     let mut idx_by_key: HashMap<String, usize> = HashMap::new();
     let mut groups: Vec<(String, HashSet<String>, Vec<&Track>)> = Vec::new();
@@ -53,10 +53,17 @@ pub fn group_genres(tracks: &[Track], sort: GenreSort) -> Vec<GenreGroup<'_>> {
     let mut out: Vec<GenreGroup<'_>> = groups
         .into_iter()
         .map(|(name, albs, list)| {
-            let lead = list.iter().copied().find(|t| t.cover_path.is_some()).unwrap_or(list[0]);
+            let lead = list.iter().copied().find(|t| t.cover_path.is_some()).or_else(|| list.first().copied());
             GenreGroup { name, album_count: albs.len(), lead, tracks: list }
         })
         .collect();
+    if include_all {
+        for meta in GENRE_ENCYCLOPEDIA {
+            if !idx_by_key.contains_key(&meta.name.to_lowercase()) {
+                out.push(GenreGroup { name: meta.name.into(), album_count: 0, lead: None, tracks: Vec::new() });
+            }
+        }
+    }
     match sort {
         GenreSort::ByAlbums => out.sort_by(|a, b| {
             b.album_count
@@ -194,13 +201,22 @@ mod tests {
         assert!(track_matches_query(&tracks[0], "jazz"));
         assert!(!track_matches_query(&tracks[2], "jazz"));
 
-        let by_alb = group_genres(&tracks, GenreSort::ByAlbums);
+        let by_alb = group_genres(&tracks, GenreSort::ByAlbums, false);
         assert_eq!(by_alb.len(), 2);
         assert_eq!(by_alb[0].name, "Jazz");
         assert_eq!(by_alb[0].album_count, 1);
         assert_eq!(by_alb[0].tracks.len(), 2);
-        let alpha = group_genres(&tracks, GenreSort::Alphabetical);
+        let alpha = group_genres(&tracks, GenreSort::Alphabetical, false);
         assert_eq!(alpha[0].name, "Ambient");
+
+        let all_by_alb = group_genres(&tracks, GenreSort::ByAlbums, true);
+        assert_eq!(all_by_alb.len(), 27);
+        assert_eq!(all_by_alb[0].name, "Jazz");
+        assert_eq!(all_by_alb[1].name, "Ambient");
+        assert_eq!(all_by_alb[2].tracks.len(), 0);
+        let all_alpha = group_genres(&tracks, GenreSort::Alphabetical, true);
+        assert_eq!(all_alpha[0].name, "Ambient");
+        assert_eq!(all_alpha[1].name, "Avant-Garde");
     }
 
     #[test]

@@ -59,9 +59,43 @@ mod macos {
     use cocoa::base::{BOOL, NO, YES, id, nil};
     use cocoa::foundation::{NSAutoreleasePool, NSInteger, NSPoint, NSRect, NSSize};
     use objc::{msg_send, sel, sel_impl};
+    use std::ffi::c_void;
+    use std::ptr::addr_of;
 
     const NS_NORMAL_WINDOW_LEVEL: NSInteger = 0;
     const NS_FLOATING_WINDOW_LEVEL: NSInteger = 3;
+
+    #[repr(C)]
+    struct DispatchQueue {
+        _private: [u8; 0],
+    }
+
+    unsafe extern "C" {
+        static _dispatch_main_q: DispatchQueue;
+        fn dispatch_async_f(
+            queue: *const DispatchQueue,
+            context: *mut c_void,
+            work: extern "C" fn(*mut c_void),
+        );
+    }
+
+    extern "C" fn run_deferred(ctx: *mut c_void) {
+        let work = unsafe { Box::from_raw(ctx as *mut Box<dyn FnOnce()>) };
+        unsafe {
+            let pool = NSAutoreleasePool::new(nil);
+            work();
+            let _: () = msg_send![pool, drain];
+        }
+    }
+
+    /// Defers NSWindow mutations to the next main RunLoop turn so GPUI has released
+    /// its mutable borrows before AppKit synchronously fires `setFrameSize:` / `on_resize`.
+    fn defer_on_main_queue(f: impl FnOnce() + 'static) {
+        let boxed: Box<Box<dyn FnOnce()>> = Box::new(Box::new(f));
+        unsafe {
+            dispatch_async_f(addr_of!(_dispatch_main_q), Box::into_raw(boxed) as *mut c_void, run_deferred);
+        }
+    }
 
     fn from_ns_rect(r: NSRect) -> WindowFrame {
         WindowFrame { x: r.origin.x, y: r.origin.y, w: r.size.width, h: r.size.height }
@@ -134,69 +168,64 @@ mod macos {
     }
 
     pub fn enter_mini_window(target_w: f32, target_h: f32, sticky: bool) -> Option<SavedWindowState> {
-        unsafe {
+        let saved = unsafe {
             let pool = NSAutoreleasePool::new(nil);
-            let saved = active_window().map(|win| {
-                let style_mask: NSWindowStyleMask = msg_send![win, styleMask];
-                if style_mask.contains(NSWindowStyleMask::NSFullScreenWindowMask) {
-                    let _: () = msg_send![win, toggleFullScreen: nil];
-                }
-                let cur_frame = from_ns_rect(win.frame());
-                let orig_behavior = win.collectionBehavior().bits();
-                let screen = visible_screen_frame(win);
-                let next = anchor_top_left_frame(cur_frame, f64::from(target_w), f64::from(target_h), screen);
-
-                win.setMinSize_(NSSize::new(MINI_MIN_W, MINI_MIN_H));
-                win.setMaxSize_(NSSize::new(MINI_MAX_W, MINI_MAX_H));
-                set_zoom_enabled(win, false);
-                win.setFrame_display_animate_(to_ns_rect(next), YES, YES);
-                apply_sticky_level(win, sticky, orig_behavior);
-
-                SavedWindowState { frame: cur_frame, collection_behavior: orig_behavior }
+            let st = active_window().map(|win| SavedWindowState {
+                frame: from_ns_rect(NSWindow::frame(win)),
+                collection_behavior: win.collectionBehavior().bits(),
             });
             let _: () = msg_send![pool, drain];
-            saved
-        }
+            st
+        };
+        let orig_behavior = saved.map(|s| s.collection_behavior).unwrap_or(0);
+        defer_on_main_queue(move || unsafe {
+            let Some(win) = active_window() else { return };
+            let style_mask: NSWindowStyleMask = msg_send![win, styleMask];
+            if style_mask.contains(NSWindowStyleMask::NSFullScreenWindowMask) {
+                let _: () = msg_send![win, toggleFullScreen: nil];
+            }
+            let cur_frame = from_ns_rect(NSWindow::frame(win));
+            let screen = visible_screen_frame(win);
+            let next = anchor_top_left_frame(cur_frame, f64::from(target_w), f64::from(target_h), screen);
+            win.setMinSize_(NSSize::new(MINI_MIN_W, MINI_MIN_H));
+            win.setMaxSize_(NSSize::new(MINI_MAX_W, MINI_MAX_H));
+            set_zoom_enabled(win, false);
+            win.setFrame_display_animate_(to_ns_rect(next), YES, YES);
+            apply_sticky_level(win, sticky, orig_behavior);
+        });
+        saved
     }
 
     pub fn resize_mini_window(target_w: f32, target_h: f32) {
-        unsafe {
-            let pool = NSAutoreleasePool::new(nil);
-            if let Some(win) = active_window() {
-                let cur_frame = from_ns_rect(win.frame());
-                let screen = visible_screen_frame(win);
-                let next = anchor_top_left_frame(cur_frame, f64::from(target_w), f64::from(target_h), screen);
-                win.setFrame_display_animate_(to_ns_rect(next), YES, YES);
-            }
-            let _: () = msg_send![pool, drain];
-        }
+        defer_on_main_queue(move || unsafe {
+            let Some(win) = active_window() else { return };
+            let cur_frame = from_ns_rect(NSWindow::frame(win));
+            let screen = visible_screen_frame(win);
+            let next = anchor_top_left_frame(cur_frame, f64::from(target_w), f64::from(target_h), screen);
+            win.setFrame_display_animate_(to_ns_rect(next), YES, YES);
+        });
     }
 
     pub fn set_window_sticky(sticky: bool, saved_behavior: Option<u64>) {
-        unsafe {
-            let pool = NSAutoreleasePool::new(nil);
+        defer_on_main_queue(move || unsafe {
             if let Some(win) = active_window() {
                 apply_sticky_level(win, sticky, saved_behavior.unwrap_or(0));
             }
-            let _: () = msg_send![pool, drain];
-        }
+        });
     }
 
     pub fn exit_mini_window(saved: Option<SavedWindowState>) {
-        unsafe {
-            let pool = NSAutoreleasePool::new(nil);
-            if let Some(win) = active_window() {
-                let restored_behavior = saved.map(|s| s.collection_behavior).unwrap_or(0);
-                apply_sticky_level(win, false, restored_behavior);
-                set_zoom_enabled(win, true);
-                win.setMinSize_(NSSize::new(FULL_MIN_W, FULL_MIN_H));
-                win.setMaxSize_(NSSize::new(FULL_MAX_DIM, FULL_MAX_DIM));
-                if let Some(prev) = saved {
-                    win.setFrame_display_animate_(to_ns_rect(prev.frame), YES, YES);
-                }
+        defer_on_main_queue(move || unsafe {
+            let Some(win) = active_window() else { return };
+            let restored_behavior = saved.map(|s| s.collection_behavior).unwrap_or(0);
+            apply_sticky_level(win, false, restored_behavior);
+            set_zoom_enabled(win, true);
+            win.setMinSize_(NSSize::new(FULL_MIN_W, FULL_MIN_H));
+            win.setMaxSize_(NSSize::new(FULL_MAX_DIM, FULL_MAX_DIM));
+            if let Some(prev) = saved {
+                win.setFrame_display_animate_(to_ns_rect(prev.frame), YES, YES);
             }
-            let _: () = msg_send![pool, drain];
-        }
+        });
     }
 }
 

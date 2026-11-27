@@ -64,7 +64,8 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
     assert_eq!(mode, 0o600, "orbis.sock MUST be owner-only 0600");
 
     let client = UdsClient::new(&sock);
-    let _ = client.send(&OrbisCommand::Play).expect("play");
+    let play_resp = client.send(&OrbisCommand::Play).expect("play");
+    assert!(matches!(play_resp, OrbisResponse::Snapshot(ref s) if s.playing && s.current_track.as_ref().map(|t| t.id.as_str()) == Some("t1")));
 
     // Calling PlayTrack with default EnqueueNext while Playing must NOT interrupt t1.
     let resp = client.send(&OrbisCommand::PlayTrack {

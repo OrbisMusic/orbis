@@ -117,7 +117,7 @@ pub fn render_output_picker(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
     let open = app.output_picker.open;
     let expanded = t_anim > 0.002;
     let rest_bg = if app.session.slots.sidebar_blur { p.card_glass } else { p.card };
-    let card_w = (app.sidebar_width - 28.0).max(160.0);
+    let card_w = (app.layout.sidebar_w - 28.0).max(160.0);
     let devices = &app.output_picker.devices;
     let visible = devices.len().clamp(1, MAX_VISIBLE_ROWS);
     let tray_h = HEADER_H + visible as f32 * ROW_H + visible.saturating_sub(1) as f32 * ROW_GAP + TRAY_PAD_Y + 1.0;
@@ -149,7 +149,7 @@ pub fn render_output_picker(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
 
     let mut card = div()
         .id("output-morph-card")
-        .absolute().left(px(14.0)).bottom(px(92.0)).w(px(card_w))
+        .absolute().left(px(14.0)).bottom(px(app.layout.player_h + 14.0)).w(px(card_w))
         .rounded(px(12.0 + 2.0 * t_anim)).overflow_hidden()
         .bg(lerp_rgba(rest_bg, p.modal, t_anim))
         .border_1().border_color(lerp_rgba(p.edge, p.badge_border, t_anim))

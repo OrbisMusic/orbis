@@ -11,14 +11,17 @@ pub async fn handle_ws_session(socket: WebSocket, core: CoreHandle) {
     let (mut ws_tx, mut ws_rx) = socket.split();
     let events_rx = core.subscribe_events();
 
+    let mut playing = false;
+
     // Push initial state as a CoreEvent so request/response RPC framing stays strictly 1-to-1.
-    if let OrbisResponse::Snapshot(snap) = core.send(OrbisCommand::GetSnapshot).await
-        && let Ok(txt) = serde_json::to_string(&CoreEvent::StateChanged(snap))
-    {
-        let _ = ws_tx.send(Message::Text(txt.into())).await;
+    if let OrbisResponse::Snapshot(snap) = core.send(OrbisCommand::GetSnapshot).await {
+        playing = snap.playing;
+        if let Ok(txt) = serde_json::to_string(&CoreEvent::StateChanged(snap)) {
+            let _ = ws_tx.send(Message::Text(txt.into())).await;
+        }
     }
 
-    let mut meter_tick = tokio::time::interval(Duration::from_millis(16));
+    let mut meter_tick = tokio::time::interval(Duration::from_millis(33));
     meter_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
     loop {
@@ -33,6 +36,9 @@ pub async fn handle_ws_session(socket: WebSocket, core: CoreHandle) {
                                 message: err.to_string(),
                             },
                         };
+                        if let OrbisResponse::Snapshot(ref snap) = resp {
+                            playing = snap.playing;
+                        }
                         if let Ok(out) = serde_json::to_string(&resp)
                             && ws_tx.send(Message::Text(out.into())).await.is_err()
                         {
@@ -51,6 +57,9 @@ pub async fn handle_ws_session(socket: WebSocket, core: CoreHandle) {
             ev = events_rx.recv() => {
                 match ev {
                     Ok(event) => {
+                        if let CoreEvent::StateChanged(ref snap) = event {
+                            playing = snap.playing;
+                        }
                         if let Ok(out) = serde_json::to_string(&event)
                             && ws_tx.send(Message::Text(out.into())).await.is_err()
                         {
@@ -60,7 +69,7 @@ pub async fn handle_ws_session(socket: WebSocket, core: CoreHandle) {
                     Err(_) => break,
                 }
             }
-            _ = meter_tick.tick() => {
+            _ = meter_tick.tick(), if playing => {
                 if let OrbisResponse::Meter(m) = core.send(OrbisCommand::GetMeter).await {
                     let ev = CoreEvent::MeterUpdated(m);
                     if let Ok(out) = serde_json::to_string(&ev)

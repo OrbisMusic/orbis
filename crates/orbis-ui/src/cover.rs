@@ -8,22 +8,22 @@ use std::path::Path as FsPath;
 use std::sync::Arc;
 
 const COVER_GRADIENTS: &[(u32, u32)] = &[
-    (0x2e236c, 0x5b3fd6),
-    (0x0f3d4c, 0x1f8a70),
-    (0x6b1d3a, 0xd95d39),
-    (0x12264f, 0x2a6fd6),
-    (0x4a1942, 0xa63a79),
-    (0x173b2c, 0x3a8b5c),
-    (0x5c2e14, 0xc87d28),
-    (0x1b2d45, 0x3b7ea1),
-    (0x591c2b, 0xb83b5e),
-    (0x38205c, 0x8758c9),
-    (0x0c3452, 0x1b8fb3),
-    (0x6e2c1b, 0xd96b43),
-    (0x2d3b24, 0x7a8f3a),
-    (0x26174a, 0x6c42d9),
-    (0x4f1320, 0xba2f4d),
-    (0x153547, 0x2b918f),
+    (0xddd6ee, 0xeae5f6),
+    (0xd2e5de, 0xe2efe9),
+    (0xedd9d1, 0xf5e7e1),
+    (0xd3e1f0, 0xe3ecf6),
+    (0xebd7e2, 0xf4e6ee),
+    (0xd8e6d7, 0xe6f0e5),
+    (0xebe0d0, 0xf4ece0),
+    (0xd6dfe8, 0xe5ebf1),
+    (0xe4d7e8, 0xefe6f2),
+    (0xd0e6e9, 0xe1f0f2),
+    (0xeee0d1, 0xf6ece1),
+    (0xd8dcf0, 0xe7eaf7),
+    (0xe0e8d5, 0xecf1e4),
+    (0xebd9d9, 0xf4e7e7),
+    (0xe1d8ee, 0xede7f5),
+    (0xd3e6e4, 0xe3f0ef),
 ];
 
 const ANGLES: &[f32] = &[125.0, 135.0, 145.0, 160.0];
@@ -113,18 +113,20 @@ pub fn render_cover_fill(cover_path: Option<&FsPath>, seed: &str, logo_px: f32, 
             .into_any_element();
     }
     let (c1, c2, angle) = cover_palette(seed);
+    let base = rgb(c1);
+    let logo_tint = Rgba { r: base.r * 0.44, g: base.g * 0.42, b: base.b * 0.48, a: 0.52 };
     div()
         .size_full()
         .rounded(px(radius_px))
         .bg(linear_gradient(
             angle,
-            linear_color_stop(rgb(c1), 0.0),
+            linear_color_stop(base, 0.0),
             linear_color_stop(rgb(c2), 1.0),
         ))
         .flex()
         .items_center()
         .justify_center()
-        .child(icon_svg("orbit", logo_px, rgba(0xffffffe2)))
+        .child(icon_svg("orbit", logo_px, logo_tint))
         .into_any_element()
 }
 

@@ -166,20 +166,37 @@ fn cmd_mcp(args: &[String]) -> ExitCode {
 
 fn cmd_connect(args: &[String]) -> ExitCode {
     let Some(host) = args.first().cloned() else {
-        eprintln!("Usage: orbis --connect <host[:port]> [--token <bearer>]");
+        eprintln!("Usage: orbis --connect <host[:port]> --token <bearer> [--no-tls]");
         return ExitCode::FAILURE;
     };
-    if let Some(tok) = flag_value(args, "--token")
-        && let Ok(rt) = TokioRuntimeHost::start()
-    {
-        let ws_url = if host.starts_with("ws://") || host.starts_with("wss://") {
-            host.clone()
-        } else {
-            format!("ws://{host}/ws")
-        };
-        let _remote_handle = RemoteCoreClient::connect(&rt, &ws_url, &tok);
-    }
-    orbis_ui::run_orbis_gui_remote(host);
+    let Some(tok) = flag_value(args, "--token") else {
+        eprintln!("orbis --connect: missing required --token <bearer>");
+        return ExitCode::FAILURE;
+    };
+    let no_tls = args.iter().any(|a| a == "--no-tls");
+    let ws_url = if host.starts_with("ws://") || host.starts_with("wss://") {
+        host.clone()
+    } else if no_tls {
+        format!("ws://{host}/ws")
+    } else {
+        format!("wss://{host}/ws")
+    };
+    let Ok(rt) = TokioRuntimeHost::start() else {
+        eprintln!("orbis --connect: failed to start async runtime");
+        return ExitCode::FAILURE;
+    };
+    let handle = match RemoteCoreClient::connect(&rt, &ws_url, &tok) {
+        Ok(h) => h,
+        Err(e) => {
+            eprintln!("orbis --connect: connection setup failed: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    orbis_ui::run_orbis_gui_remote(orbis_ui::RemoteConnectSession {
+        endpoint: ws_url,
+        rt,
+        handle,
+    });
     ExitCode::SUCCESS
 }
 

@@ -1,4 +1,3 @@
-use crate::genre_catalog::resolve_track_genre;
 use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -6,19 +5,12 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, px,
 };
-use std::collections::BTreeMap;
 
 pub fn render_focus_panel(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let active_fmt = app.tracks_view.focus_format.as_deref();
     let active_gen = app.tracks_view.focus_genre.as_deref();
-
-    let mut format_counts = BTreeMap::<String, usize>::new();
-    let mut genre_counts = BTreeMap::<String, usize>::new();
-    for tr in &app.tracks {
-        *format_counts.entry(tr.format.to_uppercase()).or_insert(0) += 1;
-        *genre_counts.entry(resolve_track_genre(tr)).or_insert(0) += 1;
-    }
+    let (format_counts, sorted_genres) = app.tracks_view.focus_facets(&app.tracks);
 
     let mut fmt_chips = Vec::new();
     for (key, label) in [
@@ -39,11 +31,8 @@ pub fn render_focus_panel(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         }, cx));
     }
 
-    let mut sorted_genres: Vec<(String, usize)> = genre_counts.into_iter().collect();
-    sorted_genres.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     let gen_chips: Vec<AnyElement> = sorted_genres
         .into_iter()
-        .take(10)
         .map(|(g, cnt)| {
             let on = active_gen.is_some_and(|v| v.eq_ignore_ascii_case(&g));
             let g_val = g.clone();

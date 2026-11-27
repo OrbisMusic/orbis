@@ -15,7 +15,7 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px,
 };
-use logic::{format_remaining_duration, pick_orbit_radio_tracks, remaining_summary};
+use logic::{count_orbit_radio_candidates, format_remaining_duration, remaining_summary_with};
 use menu::{render_header_popover, toolbar_icon_btn};
 use orbis_types::RepeatMode;
 use row::{QueueRowRole, render_queue_row};
@@ -24,7 +24,7 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     let loc = app.session.locale;
     let queue_len = app.session.queue.len();
     let slot = app.session.slot.min(queue_len.saturating_sub(1));
-    let (rem_count, rem_secs) = remaining_summary(&app.tracks, &app.session.queue, slot, app.session.elapsed);
+    let (rem_count, rem_secs) = remaining_summary_with(&app.session.queue, slot, app.session.elapsed, |id| app.track_by_id(id));
     let history_count = if queue_len == 0 { 0 } else { slot };
     let upcoming_count = queue_len.saturating_sub(slot + 1);
 
@@ -58,7 +58,7 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     }
 
     let seed = app.current_track();
-    let radio_ready = pick_orbit_radio_tracks(&app.tracks, &app.session.queue, seed.map(|t| t.id.as_str()), 8).len();
+    let radio_ready = count_orbit_radio_candidates(&app.tracks, seed.map(|t| t.id.as_str()), 8);
     let radio_hint = (app.session.orbit_radio && radio_ready > 0).then(|| {
         let n = radio_ready.to_string();
         let genre = seed.map(|t| t.genre.as_str()).filter(|g| !g.is_empty()).unwrap_or("Library");
@@ -117,13 +117,13 @@ fn render_header(
         .pb(px(14.0)).border_b_1().border_color(p.row_border)
         .flex().items_center().justify_between().gap(px(16.0))
         .child(
-            div().flex().items_baseline().gap(px(14.0))
+            div().flex().items_end().gap(px(12.0))
                 .child(
                     div().flex().items_baseline()
                         .child(div().text_size(px(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "nav.queue")))
-                        .child(div().text_size(px(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
+                        .child(div().px(px(1.0)).text_size(px(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
                 )
-                .child(div().text_size(px(13.6)).text_color(p.subtle).child(summary_text.to_string())),
+                .child(div().pb(px(8.5)).text_size(px(13.6)).text_color(p.subtle).child(summary_text.to_string())),
         )
         .child(
             div().flex().items_center().gap(px(6.0))

@@ -1,0 +1,53 @@
+use super::*;
+use crate::i18n::t;
+use orbis_types::LocaleId;
+use std::path::PathBuf;
+
+fn mk(id: &str, title: &str, artist: &str, album: &str, dur: f64, fmt: &str, lossy: bool) -> Track {
+    Track {
+        id: id.into(), title: title.into(), album: album.into(), artist: artist.into(),
+        genre: "Electronic".into(), duration: dur, sample_rate: if lossy { 44_100 } else { 96_000 },
+        bit_depth: if lossy { 16 } else { 24 }, format: fmt.into(), is_lossy: lossy, is_dsd: false,
+        wave: vec![64; 8], cover_path: None, audio_path: PathBuf::from("demo.flac"),
+    }
+}
+
+#[test]
+fn filters_and_sorts_tracks_accurately() {
+    let tracks = vec![
+        mk("1", "Victory", "Bond Quartet", "Unknown Album", 215.0, "FLAC", false),
+        mk("2", "Fire", "Elektronomia", "Fire Single", 190.0, "MP3", true),
+        mk("3", "Violin Celebration", "Elephant Parade", "Opening", 210.0, "FLAC", false),
+    ];
+    let liked = vec!["1".into(), "3".into()];
+    let mut st = TracksViewState::default();
+    assert_eq!(st.filter_and_sort(&tracks, &liked).iter().map(|(_, t)| t.id.as_str()).collect::<Vec<_>>(), vec!["1", "2", "3"]);
+
+    st.favorites_only = true;
+    st.focus_format = Some("hires".into());
+    st.toggle_sort(TrackSortColumn::Duration);
+    assert_eq!(st.filter_and_sort(&tracks, &liked).iter().map(|(_, t)| t.id.as_str()).collect::<Vec<_>>(), vec!["3", "1"]);
+
+    st.title_query = "vic".into();
+    let narrowed = st.filter_and_sort(&tracks, &liked);
+    assert_eq!(narrowed.len(), 1);
+    assert_eq!(narrowed[0].1.id, "1");
+}
+
+#[test]
+fn all_tracks_locale_keys_resolve_across_locales() {
+    let keys = [
+        "tracks.title", "tracks.filtered_count", "tracks.focus",
+        "tracks.focus_lossless", "tracks.focus_hires", "tracks.clear_filters",
+        "tracks.col_track", "tracks.col_length", "tracks.col_artist",
+        "tracks.col_album", "tracks.col_format", "tracks.col_genre",
+        "tracks.filter_placeholder", "tracks.shuffle_all", "tracks.add_all_queue",
+        "tracks.orbit_radio", "tracks.reset_columns", "tracks.queued_all",
+        "tracks.empty_library", "tracks.empty_filtered",
+    ];
+    for loc in [LocaleId::En, LocaleId::Vi, LocaleId::Ja] {
+        for key in keys {
+            assert_ne!(t(loc, key), key, "missing locale key {key} for {loc:?}");
+        }
+    }
+}

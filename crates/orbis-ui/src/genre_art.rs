@@ -21,6 +21,15 @@ pub fn genre_asset_path(genre_name: &str) -> Option<&'static str> {
         "new age" => Some("genres/new-age.jpg"),
         "minimal" => Some("genres/minimal.jpg"),
         "metal" => Some("genres/metal.jpg"),
+        "indie / alternative" | "indie" | "alternative" => Some("genres/indie-alternative.jpg"),
+        "dance / house" | "dance" | "house" => Some("genres/dance-house.jpg"),
+        "funk / disco" | "funk" | "disco" => Some("genres/funk-disco.jpg"),
+        "vocal" => Some("genres/vocal.jpg"),
+        "lo-fi / chill" | "lo-fi" | "lofi" | "chill" => Some("genres/lofi-chill.jpg"),
+        "punk" => Some("genres/punk.jpg"),
+        "holiday" => Some("genres/holiday.jpg"),
+        "comedy / spoken" | "comedy" | "spoken" => Some("genres/comedy-spoken.jpg"),
+        "children's" | "children" => Some("genres/childrens.jpg"),
         _ => None,
     }
 }
@@ -46,6 +55,15 @@ pub fn genre_bytes(path: &str) -> Option<&'static [u8]> {
         "genres/new-age.jpg" => Some(include_bytes!("../assets/genres/new-age.jpg")),
         "genres/minimal.jpg" => Some(include_bytes!("../assets/genres/minimal.jpg")),
         "genres/metal.jpg" => Some(include_bytes!("../assets/genres/metal.jpg")),
+        "genres/indie-alternative.jpg" => Some(include_bytes!("../assets/genres/indie-alternative.jpg")),
+        "genres/dance-house.jpg" => Some(include_bytes!("../assets/genres/dance-house.jpg")),
+        "genres/funk-disco.jpg" => Some(include_bytes!("../assets/genres/funk-disco.jpg")),
+        "genres/vocal.jpg" => Some(include_bytes!("../assets/genres/vocal.jpg")),
+        "genres/lofi-chill.jpg" => Some(include_bytes!("../assets/genres/lofi-chill.jpg")),
+        "genres/punk.jpg" => Some(include_bytes!("../assets/genres/punk.jpg")),
+        "genres/holiday.jpg" => Some(include_bytes!("../assets/genres/holiday.jpg")),
+        "genres/comedy-spoken.jpg" => Some(include_bytes!("../assets/genres/comedy-spoken.jpg")),
+        "genres/childrens.jpg" => Some(include_bytes!("../assets/genres/childrens.jpg")),
         _ => None,
     }
 }
@@ -53,34 +71,13 @@ pub fn genre_bytes(path: &str) -> Option<&'static [u8]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::genre_catalog::lookup_genre_meta;
-
-    const CANONICAL_GENRES: &[&str] = &[
-        "Electronic",
-        "Classical",
-        "Blues",
-        "Jazz",
-        "Pop / Rock",
-        "Hip-Hop / Rap",
-        "Latin",
-        "International",
-        "Soundtrack",
-        "Ambient",
-        "Avant-Garde",
-        "Folk",
-        "Country",
-        "R&B / Soul",
-        "Reggae",
-        "New Age",
-        "Minimal",
-        "Metal",
-    ];
+    use crate::genre_catalog::GENRE_ENCYCLOPEDIA;
 
     #[test]
     fn every_canonical_genre_has_valid_embedded_jpeg() {
-        for &name in CANONICAL_GENRES {
-            assert!(lookup_genre_meta(name).is_some(), "missing metadata for {name}");
-            let path = genre_asset_path(name).expect("missing asset path");
+        assert_eq!(GENRE_ENCYCLOPEDIA.len(), 27);
+        for meta in GENRE_ENCYCLOPEDIA {
+            let path = genre_asset_path(meta.name).expect("missing asset path");
             let bytes = genre_bytes(path).expect("missing embedded bytes");
             assert!(bytes.starts_with(&[0xFF, 0xD8, 0xFF]), "invalid JPEG header for {path}");
             assert!(bytes.len() > 4_096, "unexpectedly tiny JPEG for {path}");

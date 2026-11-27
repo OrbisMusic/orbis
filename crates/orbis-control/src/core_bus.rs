@@ -70,6 +70,7 @@ pub struct OrbisCore {
     pub volume_mode: VolumeMode,
     pub muted: bool,
     pub playing: bool,
+    pub loaded_track_id: Option<String>,
     pub active_deck: String,
     pub dsp: DspConfig,
     event_subs: Arc<Mutex<Vec<Sender<CoreEvent>>>>,
@@ -91,6 +92,10 @@ impl OrbisCore {
             // Construct AudioEngine inside the core thread so non-Send CoreAudio stream stays pinned here.
             let audio = AudioEngine::start(&dsp, 0.72);
             let queue: Vec<String> = initial_tracks.iter().map(|t| t.id.clone()).collect();
+            let loaded_track_id = initial_tracks.first().map(|first| {
+                audio.load(first.audio_path.clone(), 0.0, false);
+                first.id.clone()
+            });
             let mut core = Self {
                 db,
                 search,
@@ -104,6 +109,7 @@ impl OrbisCore {
                 volume_mode: VolumeMode::Dsp64Bit,
                 muted: false,
                 playing: false,
+                loaded_track_id,
                 active_deck: "studio-reference".into(),
                 dsp,
                 event_subs,

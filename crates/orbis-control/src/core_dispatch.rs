@@ -10,7 +10,7 @@ impl OrbisCore {
         match cmd {
             OrbisCommand::Play => {
                 self.playing = !self.queue.is_empty();
-                self.audio.set_playing(self.playing);
+                self.sync_loaded_play_state();
                 self.emit_state_and_ledger();
                 OrbisResponse::Snapshot(self.snapshot())
             }
@@ -22,7 +22,7 @@ impl OrbisCore {
             }
             OrbisCommand::TogglePlay => {
                 self.playing = !self.playing && !self.queue.is_empty();
-                self.audio.set_playing(self.playing);
+                self.sync_loaded_play_state();
                 self.emit_state_and_ledger();
                 OrbisResponse::Snapshot(self.snapshot())
             }
@@ -177,14 +177,25 @@ impl OrbisCore {
         }
     }
 
-    fn step_queue(&mut self, delta: isize) -> OrbisResponse {
-        if self.queue.is_empty() {
-            return OrbisResponse::Snapshot(self.snapshot());
+    fn sync_loaded_play_state(&mut self) {
+        if self.playing
+            && let Some(tr) = self.current_track().cloned()
+            && self.loaded_track_id.as_deref() != Some(tr.id.as_str())
+        {
+            self.audio.load(tr.audio_path, 0.0, true);
+            self.loaded_track_id = Some(tr.id);
+            return;
         }
+        self.audio.set_playing(self.playing);
+    }
+
+    fn step_queue(&mut self, delta: isize) -> OrbisResponse {
+        if self.queue.is_empty() { return OrbisResponse::Snapshot(self.snapshot()); }
         let len = self.queue.len() as isize;
         self.slot = (self.slot as isize + delta).rem_euclid(len) as usize;
         if let Some(tr) = self.current_track().cloned() {
             self.audio.load(tr.audio_path, 0.0, self.playing);
+            self.loaded_track_id = Some(tr.id);
         }
         self.emit_state_and_ledger();
         OrbisResponse::Snapshot(self.snapshot())
@@ -206,17 +217,14 @@ impl OrbisCore {
         self.playing = true;
         if let Some(tr) = self.current_track().cloned() {
             self.audio.load(tr.audio_path, 0.0, true);
+            self.loaded_track_id = Some(tr.id);
         }
         self.emit_state_and_ledger();
         OrbisResponse::Snapshot(self.snapshot())
     }
 
     fn handle_orbit(&mut self, seed: String, limit: usize, policy: PlaybackPolicy) -> OrbisResponse {
-        let seed_id = if seed.is_empty() {
-            self.queue.get(self.slot).cloned().unwrap_or_default()
-        } else {
-            seed
-        };
+        let seed_id = if seed.is_empty() { self.queue.get(self.slot).cloned().unwrap_or_default() } else { seed };
         let rows = self.db.list_tracks_with_embeddings().unwrap_or_default();
         let idx = OrbitIndex::build(rows);
         let cap = if limit == 0 { 15 } else { limit.min(100) };
@@ -231,6 +239,10 @@ impl OrbisCore {
             self.queue = picks;
             self.slot = 0;
             self.playing = true;
+            if let Some(tr) = self.current_track().cloned() {
+                self.audio.load(tr.audio_path, 0.0, true);
+                self.loaded_track_id = Some(tr.id);
+            }
         }
         self.emit_state_and_ledger();
         OrbisResponse::Snapshot(self.snapshot())

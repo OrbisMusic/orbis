@@ -1,11 +1,12 @@
+use super::popover::render_play_menu_popover;
 use super::state::TracksPopover;
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    Rgba, StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
 };
 
 pub fn render_tracks_header(
@@ -25,50 +26,53 @@ pub fn render_tracks_header(
     let menu_open = app.tracks_view.popover == Some(TracksPopover::PlayMenu);
 
     let split_play = div()
-        .h(px(38.0)).rounded(px(999.0)).overflow_hidden().bg(p.primary_btn)
-        .opacity(if visible_count > 0 { 1.0 } else { 0.45 })
-        .flex().items_center()
+        .relative()
         .child(
             div()
-                .id("tracks-play-now")
-                .h_full().pl(px(18.0)).pr(px(14.0)).flex().items_center().gap(px(8.0)).cursor_pointer()
-                .hover(|s| s.opacity(0.9))
-                .child(icon_svg("play-fill", 13.0, p.primary_ink))
-                .child(div().text_size(px(13.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.primary_ink).child(t(loc, "hero.play")))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.tracks_view.close_popovers();
-                    this.tracks_view.active_search = None;
-                    this.play_tracks_view(false);
-                    cx.notify();
-                })),
+                .h(px(38.0)).rounded(px(999.0)).overflow_hidden().bg(p.primary_btn)
+                .opacity(if visible_count > 0 { 1.0 } else { 0.45 })
+                .flex().items_center()
+                .child(
+                    div()
+                        .id("tracks-play-now")
+                        .h_full().pl(px(18.0)).pr(px(14.0)).flex().items_center().gap(px(8.0)).cursor_pointer()
+                        .hover(|s| s.opacity(0.9))
+                        .child(icon_svg("play-fill", 13.0, p.primary_ink))
+                        .child(div().text_size(px(13.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.primary_ink).child(t(loc, "hero.play")))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.tracks_view.close_popovers();
+                            this.tracks_view.active_search = None;
+                            this.play_tracks_view(false);
+                            cx.notify();
+                        })),
+                )
+                .child(div().w(px(1.0)).h(px(20.0)).bg(Rgba { a: 0.25, ..p.primary_ink }))
+                .child(
+                    div()
+                        .id("tracks-play-menu-btn")
+                        .w(px(34.0)).h_full().flex().items_center().justify_center().cursor_pointer()
+                        .when(menu_open, |el| el.bg(Rgba { a: 0.14, ..p.primary_ink }))
+                        .hover(|s| s.bg(Rgba { a: 0.12, ..p.primary_ink }))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .child(icon_svg("chevron-down", 14.0, p.primary_ink))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.tracks_view.active_search = None;
+                            this.tracks_view.toggle_popover(TracksPopover::PlayMenu);
+                            cx.notify();
+                        })),
+                ),
         )
-        .child(div().w(px(1.0)).h(px(20.0)).bg(Rgba { a: 0.25, ..p.primary_ink }))
-        .child(
-            div()
-                .id("tracks-play-menu-btn")
-                .w(px(34.0)).h_full().flex().items_center().justify_center().cursor_pointer()
-                .when(menu_open, |el| el.bg(Rgba { a: 0.14, ..p.primary_ink }))
-                .hover(|s| s.bg(Rgba { a: 0.12, ..p.primary_ink }))
-                .child(icon_svg("chevron-down", 14.0, p.primary_ink))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.tracks_view.active_search = None;
-                    this.tracks_view.toggle_popover(TracksPopover::PlayMenu);
-                    cx.notify();
-                })),
-        );
+        .when(menu_open, |el| el.child(render_play_menu_popover(app, p, cx)));
 
     div()
         .mt(px(42.0)).pt(px(8.0)).mb(px(12.0))
         .flex().items_center().justify_between().gap(px(16.0))
         .child(
-            div().flex().items_baseline().gap(px(12.0))
-                .child(
-                    div().flex().items_baseline()
-                        .child(div().text_size(px(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "tracks.title")))
-                        .child(div().text_size(px(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
-                )
-                .child(div().text_size(px(13.5)).text_color(p.muted).child(count_label)),
+            div().flex().items_end()
+                .child(div().text_size(px(32.0)).line_height(px(36.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "tracks.title")))
+                .child(div().text_size(px(32.0)).line_height(px(36.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child("."))
+                .child(div().ml(px(12.0)).pb(px(4.5)).text_size(px(13.5)).line_height(px(16.0)).text_color(p.muted).child(count_label)),
         )
         .child(split_play)
         .into_any_element()

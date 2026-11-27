@@ -1,5 +1,6 @@
 use crate::i18n;
 use crate::library_logic::{DEFAULT_NEW_PLAYLIST_NAME, track_matches_query};
+use crate::mini_player::MiniDrawer;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use gpui::{Context, KeyDownEvent, Window};
 use orbis_control::{GearProfileStore, parse_slash_command};
@@ -10,6 +11,32 @@ impl OrbisApp {
         let key = ev.keystroke.key.as_str();
         let mods = &ev.keystroke.modifiers;
 
+        if mods.platform && mods.shift && key.eq_ignore_ascii_case("m") {
+            self.toggle_mini_player();
+            cx.notify();
+            return;
+        }
+        if self.mini_player.active {
+            if key == "escape" {
+                self.close_mini_drawer();
+                cx.notify();
+                return;
+            }
+            if !mods.platform && !mods.control && !mods.alt {
+                match key {
+                    "space" => { self.toggle_play(); cx.notify(); }
+                    "right" => { self.seek_to(self.session.elapsed + 5.0); cx.notify(); }
+                    "left" => { self.seek_to(self.session.elapsed - 5.0); cx.notify(); }
+                    "up" => { self.set_volume(self.session.volume.saturating_add(5)); cx.notify(); }
+                    "down" => { self.set_volume(self.session.volume.saturating_sub(5)); cx.notify(); }
+                    "m" | "M" => { self.toggle_mute(); cx.notify(); }
+                    "p" | "P" => { self.toggle_mini_sticky(); cx.notify(); }
+                    "q" | "Q" => { self.toggle_mini_drawer(MiniDrawer::Queue); cx.notify(); }
+                    _ => {}
+                }
+            }
+            return;
+        }
         if mods.platform && key.eq_ignore_ascii_case("k") {
             self.close_avatar_menu();
             self.close_output_picker();
@@ -28,11 +55,12 @@ impl OrbisApp {
             cx.notify();
             return;
         }
-        if key == "escape" && (self.modal.is_some() || self.avatar_menu_open || self.output_picker.open || self.queue_ui.has_open_menu() || matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Albums | ActiveNav::Queue | ActiveNav::Tracks)) {
-            if self.modal.is_some() || self.avatar_menu_open || self.output_picker.open || self.queue_ui.has_open_menu() {
+        if key == "escape" && (self.modal.is_some() || self.avatar_menu_open || self.output_picker.open || self.compact_sidebar_open || self.queue_ui.has_open_menu() || matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Albums | ActiveNav::Queue | ActiveNav::Tracks)) {
+            if self.modal.is_some() || self.avatar_menu_open || self.output_picker.open || self.compact_sidebar_open || self.queue_ui.has_open_menu() {
                 self.close_modal();
                 self.close_avatar_menu();
                 self.close_output_picker();
+                self.compact_sidebar_open = false;
                 self.queue_ui.close_menus();
             } else if self.nav == ActiveNav::Tracks && (self.tracks_view.popover.is_some() || self.tracks_view.active_search.is_some()) {
                 self.tracks_view.close_popovers();
@@ -56,49 +84,21 @@ impl OrbisApp {
             && self.nav == ActiveNav::Tracks
             && let Some(col) = self.tracks_view.active_search
         {
-            if key == "backspace" {
-                self.tracks_view.query_mut(col).pop();
-                cx.notify();
-            } else if key == "enter" {
+            if key == "enter" {
                 self.tracks_view.active_search = None;
                 cx.notify();
-            } else if !mods.platform && !mods.control && !mods.alt {
-                if key == "space" {
-                    self.tracks_view.query_mut(col).push(' ');
-                    cx.notify();
-                } else if let Some(ch) = ev.keystroke.key_char.as_deref()
-                    && !ch.is_empty()
-                {
-                    self.tracks_view.query_mut(col).push_str(ch);
-                    cx.notify();
-                } else if key.len() == 1 {
-                    self.tracks_view.query_mut(col).push_str(key);
-                    cx.notify();
-                }
+            } else if apply_text_key(self.tracks_view.query_mut(col), ev) {
+                cx.notify();
             }
             return;
         }
 
         if self.modal.is_none() && self.nav == ActiveNav::Albums && self.album_filter_active {
-            if key == "backspace" {
-                self.album_filter.pop();
-                cx.notify();
-            } else if key == "enter" {
+            if key == "enter" {
                 self.album_filter_active = false;
                 cx.notify();
-            } else if !mods.platform && !mods.control && !mods.alt {
-                if key == "space" {
-                    self.album_filter.push(' ');
-                    cx.notify();
-                } else if let Some(ch) = ev.keystroke.key_char.as_deref()
-                    && !ch.is_empty()
-                {
-                    self.album_filter.push_str(ch);
-                    cx.notify();
-                } else if key.len() == 1 {
-                    self.album_filter.push_str(key);
-                    cx.notify();
-                }
+            } else if apply_text_key(&mut self.album_filter, ev) {
+                cx.notify();
             }
             return;
         }
@@ -106,25 +106,11 @@ impl OrbisApp {
         if let Some(modal) = self.modal.clone()
             && matches!(modal, ModalKind::Search | ModalKind::NewPlaylist(_))
         {
-            if key == "backspace" {
-                self.input_text.pop();
-                cx.notify();
-            } else if key == "enter" {
+            if key == "enter" {
                 self.submit_modal_input(modal, cx);
                 cx.notify();
-            } else if !mods.platform && !mods.control && !mods.alt {
-                if key == "space" {
-                    self.input_text.push(' ');
-                    cx.notify();
-                } else if let Some(ch) = ev.keystroke.key_char.as_deref()
-                    && !ch.is_empty()
-                {
-                    self.input_text.push_str(ch);
-                    cx.notify();
-                } else if key.len() == 1 {
-                    self.input_text.push_str(key);
-                    cx.notify();
-                }
+            } else if apply_text_key(&mut self.input_text, ev) {
+                cx.notify();
             }
             return;
         }
@@ -165,13 +151,14 @@ impl OrbisApp {
                 return;
             }
             "/vu" => { self.session.slots.show_vu_strip = !self.session.slots.show_vu_strip; self.persist(); self.close_modal(); return; }
+            "/mini" => { self.close_modal(); self.toggle_mini_player(); return; }
             "/import" => { self.import_default_music_folder(cx); self.close_modal(); return; }
             "/genres" => { self.open_genres(); return; }
             "/albums" => { self.open_albums(); return; }
             "/tracks" => { self.open_tracks(); return; }
             "/queue" => { self.open_queue(); return; }
             "/settings" => { self.open_settings(); return; }
-            "/remote" => { self.modal = Some(ModalKind::RemotePair); return; }
+            "/remote" => { self.open_remote_pair(); return; }
             "/lens" => { self.modal = Some(ModalKind::FacetLens); return; }
             _ => {}
         }
@@ -234,11 +221,7 @@ impl OrbisApp {
     fn submit_modal_input(&mut self, modal: ModalKind, cx: &mut Context<Self>) {
         match modal {
             ModalKind::NewPlaylist(tid) => {
-                let name = if self.input_text.trim().is_empty() {
-                    DEFAULT_NEW_PLAYLIST_NAME.into()
-                } else {
-                    self.input_text.clone()
-                };
+                let name = if self.input_text.trim().is_empty() { DEFAULT_NEW_PLAYLIST_NAME.into() } else { self.input_text.clone() };
                 self.create_playlist(&name, tid);
             }
             ModalKind::Search => {
@@ -248,4 +231,15 @@ impl OrbisApp {
             _ => {}
         }
     }
+}
+
+fn apply_text_key(buf: &mut String, ev: &KeyDownEvent) -> bool {
+    let key = ev.keystroke.key.as_str();
+    let mods = &ev.keystroke.modifiers;
+    if key == "backspace" { buf.pop(); return true; }
+    if mods.platform || mods.control || mods.alt { return false; }
+    if key == "space" { buf.push(' '); true }
+    else if let Some(ch) = ev.keystroke.key_char.as_deref() && !ch.is_empty() { buf.push_str(ch); true }
+    else if key.len() == 1 { buf.push_str(key); true }
+    else { false }
 }

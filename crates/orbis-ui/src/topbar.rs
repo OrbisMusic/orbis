@@ -15,8 +15,11 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
     let loc = app.session.locale;
     let is_light = app.session.color_mode.is_light();
     let menu_open = app.avatar_menu_open;
-    let show_sidebar = app.session.slots.show_sidebar;
-    let show_vu = app.session.slots.show_vu_strip;
+    let layout = app.layout;
+    let show_sidebar = layout.sidebar_pinned();
+    let compact_toggle = layout.is_compact_window() && app.session.slots.show_sidebar;
+    let drawer_open = layout.sidebar_overlay();
+    let show_vu = app.session.slots.show_vu_strip && layout.show_vu_in_titlebar();
     div()
         .id("orbis-titlebar")
         .absolute().top_0().left(px(76.0)).right_0().h(px(42.0))
@@ -29,16 +32,32 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                 cx.stop_propagation();
             }
         })
-        // Top-left cluster (above sidebar, next to traffic lights): Mode + Language
+        // Top-left cluster (above sidebar, next to traffic lights): Drawer + Mode + Language + Mini
         .child(
             div()
                 .h_full().pl(px(6.0)).flex_shrink_0().flex().items_center()
-                .when(show_sidebar, |el| el.w(px((app.sidebar_width - 76.0).max(0.0))))
-                .when(!show_sidebar, |el| el.pr(px(16.0)))
+                .when(show_sidebar, |el| el.w(px((layout.sidebar_w - 76.0).max(0.0))))
+                .when(!show_sidebar, |el| el.pr(px(12.0)))
                 .child(
                     div()
                         .flex().items_center().gap(px(6.0))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .when(compact_toggle, |el| {
+                            el.child(
+                                div()
+                                    .id("topbar-drawer-toggle")
+                                    .size(px(28.0)).rounded(px(999.0))
+                                    .when(drawer_open, |s| s.bg(p.active_glass))
+                                    .flex().items_center().justify_center().cursor_pointer()
+                                    .hover(|s| s.bg(p.active_glass))
+                                    .child(icon_svg("panel-left", 14.0, if drawer_open { p.accent } else { p.subtle }))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.compact_sidebar_open = !this.compact_sidebar_open;
+                                        if !this.compact_sidebar_open { this.close_output_picker(); }
+                                        cx.notify();
+                                    })),
+                            )
+                        })
                         .child(
                             div()
                                 .id("topbar-mode")
@@ -65,6 +84,18 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                                     this.notify_toast(locale_name(this.session.locale));
                                     cx.notify();
                                 })),
+                        )
+                        .child(
+                            div()
+                                .id("topbar-mini")
+                                .size(px(28.0)).rounded(px(999.0))
+                                .flex().items_center().justify_center().cursor_pointer()
+                                .hover(|s| s.bg(p.active_glass))
+                                .child(icon_svg("mini-player", 14.0, p.accent))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.enter_mini_player();
+                                    cx.notify();
+                                })),
                         ),
                 ),
         )
@@ -77,7 +108,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                     linear_color_stop(p.canvas, 0.0),
                     linear_color_stop(Rgba { a: 0.0, ..p.canvas }, 1.0),
                 ))
-                .when(show_sidebar, |el| el.pl(px(36.0)))
+                .when(show_sidebar, |el| el.pl(px(layout.main_pad_x)))
                 .pr(px(16.0))
                 .flex().items_center().justify_between().gap(px(16.0))
                 .child(
