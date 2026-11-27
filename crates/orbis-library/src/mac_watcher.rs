@@ -1,15 +1,16 @@
 use anyhow::Result;
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
-use orbis_audio_mac::is_volume_online;
+use orbis_audio_mac::{DiskVolumeWatcher, is_volume_online};
 use orbis_db::OrbisDb;
 use orbis_types::Track;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
-/// Debounced macOS `FSEvents` (`notify`) folder watcher for live library & Deck updates.
+/// Debounced macOS `FSEvents` + `DiskArbitration` watcher for live library & external volume changes.
 pub struct MacLibraryWatcher {
     _watcher: RecommendedWatcher,
+    disk_arb: DiskVolumeWatcher,
     rx: Receiver<PathBuf>,
     pending: Vec<PathBuf>,
     last_emit: Instant,
@@ -29,11 +30,17 @@ impl MacLibraryWatcher {
         watcher.watch(root, RecursiveMode::Recursive)?;
         Ok(Self {
             _watcher: watcher,
+            disk_arb: DiskVolumeWatcher::start(),
             rx,
             pending: Vec::new(),
             last_emit: Instant::now() - Duration::from_secs(10),
             debounce: Duration::from_millis(debounce_ms.max(50)),
         })
+    }
+
+    /// Returns `true` if macOS `DiskArbitration` signaled a volume mount or unmount event.
+    pub fn take_volume_event(&self) -> bool {
+        self.disk_arb.take_changed()
     }
 
     /// Drains debounced filesystem change paths without blocking the caller.

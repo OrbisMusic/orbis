@@ -56,6 +56,7 @@ impl OrbisCore {
                 if let Some(tr) = self.current_track().cloned() {
                     self.audio.load(tr.audio_path, start_sec, self.playing);
                     self.loaded_track_id = Some(tr.id);
+                    self.sync_dsp();
                     self.preload_next_slot();
                 } else {
                     self.audio.set_playing(false);
@@ -128,6 +129,10 @@ impl OrbisCore {
                     }
                     OrbisResponse::Editions(eds)
                 }
+                Err(e) => OrbisResponse::Error { code: "db_error".into(), message: e.to_string() },
+            },
+            OrbisCommand::GetAlbumGraph { track_ids } => match self.db.album_graph(&track_ids) {
+                Ok(details) => OrbisResponse::AlbumGraph(details),
                 Err(e) => OrbisResponse::Error { code: "db_error".into(), message: e.to_string() },
             },
             OrbisCommand::SetCuration { track_id, state } => {
@@ -204,6 +209,7 @@ impl OrbisCore {
         {
             self.audio.load(tr.audio_path, 0.0, true);
             self.loaded_track_id = Some(tr.id);
+            self.sync_dsp();
             self.preload_next_slot();
             return;
         }
@@ -228,6 +234,7 @@ impl OrbisCore {
         if let Some(tr) = self.current_track().cloned() {
             self.audio.load(tr.audio_path, 0.0, true);
             self.loaded_track_id = Some(tr.id);
+            self.sync_dsp();
             self.preload_next_slot();
         }
         self.emit_state_and_ledger();

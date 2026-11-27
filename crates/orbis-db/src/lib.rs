@@ -1,4 +1,5 @@
 pub mod editions;
+mod graph_queries;
 pub mod lens;
 pub mod scanner;
 pub mod writer;

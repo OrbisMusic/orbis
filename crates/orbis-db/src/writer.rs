@@ -1,10 +1,11 @@
 use crate::editions::{list_album_editions, set_preferred_edition};
+use crate::graph_queries::{query_album_graph, query_track_loudness_db};
 use crate::lens::query_lens;
 use crate::writer_ops::{exec_ingest_batch, exec_save_analysis, exec_save_work, open_rw_connection};
 use anyhow::Result;
 use orbis_types::{
-    AlbumEdition, Credit, CurationState, GearProfile, LensCriteria, LensResult, Movement,
-    PairedDevice, Track, TrackAnalysis, Work,
+    AlbumEdition, AlbumGraphDetails, Credit, CurationState, GearProfile, LensCriteria, LensResult,
+    LoudnessNormMode, Movement, PairedDevice, Track, TrackAnalysis, Work,
 };
 use rusqlite::{Connection, OpenFlags, params};
 use std::path::{Path, PathBuf};
@@ -121,6 +122,12 @@ impl OrbisDb {
 
     pub fn query_lens(&self, criteria: &LensCriteria) -> Result<LensResult> { self.with_reader(|c| query_lens(c, criteria)) }
     pub fn list_album_editions(&self) -> Result<Vec<AlbumEdition>> { self.with_reader(list_album_editions) }
+    pub fn track_loudness_db(&self, track_id: &str, mode: LoudnessNormMode) -> Option<f64> {
+        self.with_reader(|c| Ok(query_track_loudness_db(c, track_id, mode))).ok().flatten()
+    }
+    pub fn album_graph(&self, track_ids: &[String]) -> Result<AlbumGraphDetails> {
+        self.with_reader(|c| query_album_graph(c, track_ids))
+    }
 
     pub fn max_search_seq(&self) -> Result<u64> {
         self.with_reader(|conn| {

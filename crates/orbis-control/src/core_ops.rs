@@ -37,6 +37,7 @@ impl OrbisCore {
         if let Some(tr) = self.current_track().cloned() {
             self.audio.load(tr.audio_path, 0.0, self.playing);
             self.loaded_track_id = Some(tr.id);
+            self.sync_dsp();
             self.preload_next_slot();
         }
         self.emit_state_and_ledger();
@@ -189,10 +190,10 @@ impl OrbisCore {
         }
     }
 
-    pub(crate) fn poll_watcher(&mut self) {
+    pub(crate) fn poll_watcher(&mut self, force_volume_reconcile: bool) {
         let Some(ref mut w) = self.watcher else { return };
         let changed = w.poll_changed_paths();
-        if changed.is_empty() {
+        if changed.is_empty() && !force_volume_reconcile {
             return;
         }
         for path in changed {

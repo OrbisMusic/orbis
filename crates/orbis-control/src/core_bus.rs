@@ -195,7 +195,8 @@ impl OrbisCore {
 
     pub(crate) fn sync_dsp(&self) {
         let lin = if self.muted { 0.0 } else if matches!(self.volume_mode, VolumeMode::Fixed | VolumeMode::DeviceHardware) { 1.0 } else { f64::from(self.volume) / 100.0 };
-        self.audio.update_dsp_full(self.dsp.clone(), lin, 0.0, self.volume_mode, self.volume);
+        let lufs_db = self.current_track().and_then(|t| self.db.track_loudness_db(&t.id, self.dsp.loudness_norm)).unwrap_or(0.0);
+        self.audio.update_dsp_full(self.dsp.clone(), lin, lufs_db, self.volume_mode, self.volume);
     }
 
     pub(crate) fn sync_now_playing(&self) {
@@ -230,6 +231,7 @@ impl OrbisCore {
         if self.audio.take_gapless_advanced() && self.slot + 1 < self.queue.len() {
             self.slot += 1;
             self.loaded_track_id = self.queue.get(self.slot).cloned();
+            self.sync_dsp();
             self.preload_next_slot();
             self.emit_state_and_ledger();
         } else if self.audio.take_ended() {
@@ -237,9 +239,10 @@ impl OrbisCore {
             self.emit(CoreEvent::TrackEnded);
             self.emit_state_and_ledger();
         }
-        if self.last_reconcile.elapsed() >= Duration::from_secs(15) {
+        let disk_ev = self.watcher.as_ref().is_some_and(|w| w.take_volume_event());
+        if disk_ev || self.last_reconcile.elapsed() >= Duration::from_secs(15) {
             self.last_reconcile = Instant::now();
-            self.poll_watcher();
+            self.poll_watcher(disk_ev);
         }
     }
 }

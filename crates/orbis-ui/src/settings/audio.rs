@@ -7,9 +7,9 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, px,
+    PathPromptOptions, StatefulInteractiveElement, Styled, div, px,
 };
-use orbis_types::{DspConfig, RepeatMode};
+use orbis_types::{DspConfig, LoudnessNormMode, RepeatMode};
 
 pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
@@ -84,6 +84,16 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
         .child(div().flex().flex_wrap().gap(px(8.0)).children(band_chips))
         .into_any_element();
 
+    let r128 = dsp.loudness_norm;
+    let r128_ctrl = segment_group(
+        vec![
+            segment_btn("set-r128-off", t(loc, "settings.r128_off"), r128 == LoudnessNormMode::Off, p, |a, _| set_loudness_norm(a, LoudnessNormMode::Off), cx),
+            segment_btn("set-r128-trk", t(loc, "settings.r128_track"), r128 == LoudnessNormMode::Track, p, |a, _| set_loudness_norm(a, LoudnessNormMode::Track), cx),
+            segment_btn("set-r128-alb", t(loc, "settings.r128_album"), r128 == LoudnessNormMode::Album, p, |a, _| set_loudness_norm(a, LoudnessNormMode::Album), cx),
+        ],
+        p,
+    );
+
     let ir_active = app.audio.active_ir.clone();
     let ir_ctrl = div()
         .flex().items_center().gap(px(8.0))
@@ -97,13 +107,31 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
                     if this.audio.active_ir.is_some() {
                         this.audio.load_ir(None);
                         this.notify_toast(t(loc, "settings.toast_ir_cleared"));
-                    } else if let Some(path) = dirs::audio_dir().or_else(|| dirs::home_dir().map(|h| h.join("Music"))).map(|d| d.join("ir.wav")) && path.exists() {
-                        this.audio.load_ir(Some(path));
-                        this.toast_success(t(loc, "settings.toast_ir_loaded"));
+                        cx.notify();
                     } else {
-                        this.notify_toast(t(loc, "settings.toast_ir_missing"));
+                        let rx = cx.prompt_for_paths(PathPromptOptions {
+                            files: true,
+                            directories: false,
+                            multiple: false,
+                            prompt: Some(t(loc, "settings.ir_pick_prompt").into()),
+                        });
+                        cx.spawn(async move |entity, cx| {
+                            if let Ok(Ok(Some(paths))) = rx.await
+                                && let Some(path) = paths.into_iter().next()
+                            {
+                                let _ = entity.update(cx, |app, cx| {
+                                    let loc = app.session.locale;
+                                    if app.audio.load_ir(Some(path)) {
+                                        app.toast_success(t(loc, "settings.toast_ir_loaded"));
+                                    } else {
+                                        app.toast_error(t(loc, "settings.toast_ir_missing"));
+                                    }
+                                    cx.notify();
+                                });
+                            }
+                        })
+                        .detach();
                     }
-                    cx.notify();
                 })),
         )
         .into_any_element();
@@ -137,6 +165,7 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
             setting_row(t(loc, "settings.dsp_preset"), tf(loc, "settings.dsp_active_preset", &[("name", localize_dsp_preset(loc, &dsp.preset_name))]), preset_ctrl, false, p),
             setting_row("AI Acoustic Calibrator", format!("Generate safe 64-bit PEQ via {}", app.active_ai_label()), ai_eq_ctrl, false, p),
             setting_row(t(loc, "settings.preamp"), t(loc, "settings.preamp_desc"), preamp_ctrl, false, p),
+            setting_row(t(loc, "settings.r128"), t(loc, "settings.r128_desc"), r128_ctrl, false, p),
             setting_row(t(loc, "settings.crossfeed"), t(loc, "settings.crossfeed_desc"), xfeed_sw, false, p),
             setting_row(t(loc, "settings.dither"), t(loc, "settings.dither_desc"), dither_sw, false, p),
             setting_row(t(loc, "settings.conv_ir"), t(loc, "settings.conv_ir_desc"), ir_ctrl, false, p),
@@ -199,6 +228,12 @@ fn nudge_preamp(app: &mut OrbisApp, delta: f64) {
     let next = ((cfg.preamp_db + delta) * 2.0).round() / 2.0;
     cfg.preamp_db = next.clamp(-24.0, 0.0);
     cfg.preset_name = "Custom Matrix".into();
+    app.apply_dsp_silent(cfg);
+}
+
+fn set_loudness_norm(app: &mut OrbisApp, mode: LoudnessNormMode) {
+    let mut cfg = app.session.dsp.clone();
+    cfg.loudness_norm = mode;
     app.apply_dsp_silent(cfg);
 }
 
