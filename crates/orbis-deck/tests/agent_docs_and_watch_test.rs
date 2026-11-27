@@ -31,6 +31,14 @@ fn agents_md_and_dts_cover_every_command_slot_and_spec_rule() {
         "ORBIS_API_DTS drifted"
     );
     assert_eq!(render_orbis_ui_dts(), ORBIS_UI_DTS, "ORBIS_UI_DTS drifted");
+    for dts in [ORBIS_API_DTS, ORBIS_UI_DTS] {
+        for line in dts.lines() {
+            assert!(
+                !line.starts_with("export ") && !line.starts_with("import "),
+                "top-level export/import breaks ambient module declaration: {line}"
+            );
+        }
+    }
 
     for cmd in COMMAND_CATALOG {
         assert!(agents.contains(cmd.name), "AGENTS.md missing {}", cmd.name);
