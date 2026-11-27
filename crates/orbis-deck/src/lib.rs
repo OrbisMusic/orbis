@@ -1,15 +1,24 @@
 mod commands_catalog;
 pub mod commands_registry;
+pub mod compose;
+mod compose_load;
 pub mod config_home;
 pub mod hot_watch;
 mod keymap_chord;
 pub mod keymap_file;
+mod layout_state;
 pub mod layout_tree;
+pub mod layout_v2;
+mod layout_v2_ops;
+mod layout_v2_types;
 pub mod mod_manifest;
 pub mod presets;
 pub mod settings_file;
 pub mod shared_state;
 pub mod shipped_sync;
+pub mod theme_pack;
+mod theme_pack_de;
+mod theme_palette;
 pub mod theme_tokens;
 pub mod typings_gen;
 pub mod virtual_node;
@@ -18,6 +27,7 @@ pub mod vm_sandbox;
 pub use commands_registry::{
     COMMAND_CATALOG, CommandDescriptor, find_command, validate_command_call,
 };
+pub use compose::{ComposedWorkspace, ResolvedTheme, resolve_workspace};
 pub use config_home::{
     HomePaths, OrbisHome, resolve_home_dir, resolve_home_dir_with, valid_slug, write_atomic,
 };
@@ -27,6 +37,12 @@ pub use keymap_file::{
     normalize_chord, resolve_key_action,
 };
 pub use layout_tree::{DeckLayout, DockSide, LayoutNode, SlotKind, SplitDir, sanitize_slug};
+pub use layout_v2::{
+    BackgroundSpec, BlockContent, BorderSpec, DividerSpec, FloatingAlign, FloatingEdge,
+    FloatingNode, FloatingSnap, LayoutClickBaseline, LayoutClickState, LayoutNodeV2, LayoutTree,
+    NativeSlot, NodePadding, NodeProps, NodeSize, ShadowSpec, StackActive, TitlebarMode,
+    load_layout_click_state, save_layout_click_state, studio_reference_layout_v2,
+};
 pub use mod_manifest::{
     CapabilitySpec, FsAccess, ModManifest, ModPlace, OverlayKind, OverlaySpec, PaletteEntry,
     load_mod_manifest,
@@ -38,6 +54,10 @@ pub use settings_file::{
 };
 pub use shared_state::SharedStore;
 pub use shipped_sync::{ShippedAsset, SyncReport, sync_shipped_workspace};
+pub use theme_pack::{
+    MiniPlayerOverride, SemanticColors, ThemeChrome, ThemeLayoutRef, ThemeMode, ThemeModsSpec,
+    ThemePack, ThemePalette, ThemeTypography,
+};
 pub use theme_tokens::{DeckTheme, ShaderMode, register_custom_font};
 pub use typings_gen::{ORBIS_DECK_DTS, export_orbis_deck_dts};
 pub use virtual_node::VirtualNode;
