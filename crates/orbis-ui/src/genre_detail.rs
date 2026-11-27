@@ -19,8 +19,6 @@ pub fn render_genre_detail(
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
-    let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
-    let is_live = app.is_playing();
     let has_tracks = !group.tracks.is_empty();
     let albums = group_albums_refs(&group.tracks);
     let ids: Vec<String> = group.tracks.iter().map(|t| t.id.clone()).collect();

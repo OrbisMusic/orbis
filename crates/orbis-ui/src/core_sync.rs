@@ -184,8 +184,10 @@ impl OrbisApp {
         self.active_deck_id = deck_id.to_string();
         if let Some(ref store) = self.engine_ui.deck_store {
             let bundle = store.load(deck_id);
-            if let Some(ref font_path) = bundle.theme.custom_font_path {
-                let _ = register_deck_font(&store.deck_dir(deck_id), font_path);
+            if let Some(ref font_path) = bundle.theme.custom_font_path
+                && let Some(deck_dir) = store.deck_dir(deck_id)
+            {
+                let _ = register_deck_font(&deck_dir, font_path);
             }
             self.engine_ui.deck_bundle = bundle;
         }

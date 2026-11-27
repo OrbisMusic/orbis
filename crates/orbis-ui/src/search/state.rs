@@ -135,8 +135,8 @@ impl SearchViewState {
         SearchFilter { source: self.source.as_online_source(), lossless_only: self.lossless_only }
     }
 
-    pub fn is_stale_gen(&self, gen: u64) -> bool {
-        gen != self.request_gen
+    pub fn is_stale_gen(&self, req_gen: u64) -> bool {
+        req_gen != self.request_gen
     }
 
     pub fn filtered_online_items(&self) -> Vec<&OnlineItem> {

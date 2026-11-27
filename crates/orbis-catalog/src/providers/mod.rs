@@ -97,10 +97,17 @@ fn score_item(item: &OnlineItem, tokens: &[String]) -> i32 {
     let artist_low = item.artist.to_ascii_lowercase();
     let mut score = 0_i32;
     for tok in tokens {
-        if title_low.contains(tok.as_str()) { score += 30; }
-        if artist_low.contains(tok.as_str()) { score += 22; }
+        let in_title = title_low.contains(tok.as_str());
+        let in_artist = artist_low.contains(tok.as_str());
+        if in_title && in_artist {
+            score += 36;
+        } else if in_title {
+            score += 30;
+        } else if in_artist {
+            score += 24;
+        }
     }
-    if item.format.is_lossless() { score += 18; }
+    if item.format.is_lossless() { score += 26; }
     if item.cover_url.is_some() { score += 6; }
     if !item.is_release { score += 4; }
     score

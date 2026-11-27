@@ -90,9 +90,18 @@ pub fn artist_monogram(name: &str) -> String {
     }
 }
 
+struct ArtistAcc<'a> {
+    key: String,
+    name: String,
+    albums: HashSet<String>,
+    genres: Vec<String>,
+    genres_seen: HashSet<String>,
+    tracks: Vec<&'a Track>,
+}
+
 pub fn group_artists(tracks: &[Track]) -> Vec<ArtistGroup<'_>> {
     let mut idx_by_key: HashMap<String, usize> = HashMap::new();
-    let mut raw: Vec<(String, String, HashSet<String>, Vec<String>, HashSet<String>, Vec<&Track>)> = Vec::new();
+    let mut raw: Vec<ArtistAcc<'_>> = Vec::new();
     for tr in tracks {
         let display = tr.artist.trim();
         let name = if display.is_empty() { "Unknown Artist".to_string() } else { display.to_string() };
@@ -102,26 +111,34 @@ pub fn group_artists(tracks: &[Track]) -> Vec<ArtistGroup<'_>> {
         let g_key = genre.to_lowercase();
         if let Some(&idx) = idx_by_key.get(&key) {
             let entry = &mut raw[idx];
-            entry.2.insert(alb);
-            if entry.4.insert(g_key) && entry.3.len() < 4 {
-                entry.3.push(genre);
+            entry.albums.insert(alb);
+            if entry.genres_seen.insert(g_key) && entry.genres.len() < 4 {
+                entry.genres.push(genre);
             }
-            entry.5.push(tr);
+            entry.tracks.push(tr);
         } else {
             idx_by_key.insert(key.clone(), raw.len());
-            let mut albs = HashSet::new();
-            albs.insert(alb);
-            let mut g_seen = HashSet::new();
-            g_seen.insert(g_key);
-            raw.push((key, name, albs, vec![genre], g_seen, vec![tr]));
+            let mut albums = HashSet::new();
+            albums.insert(alb);
+            let mut genres_seen = HashSet::new();
+            genres_seen.insert(g_key);
+            raw.push(ArtistAcc { key, name, albums, genres: vec![genre], genres_seen, tracks: vec![tr] });
         }
     }
 
     raw.into_iter()
-        .map(|(key, name, albs, genres, _, list)| {
-            let lead = list.iter().copied().find(|t| t.cover_path.is_some()).unwrap_or(list[0]);
-            let monogram = artist_monogram(&name);
-            ArtistGroup { key, name, monogram, album_count: albs.len(), lead, tracks: list, genres }
+        .map(|acc| {
+            let lead = acc.tracks.iter().copied().find(|t| t.cover_path.is_some()).unwrap_or(acc.tracks[0]);
+            let monogram = artist_monogram(&acc.name);
+            ArtistGroup {
+                key: acc.key,
+                name: acc.name,
+                monogram,
+                album_count: acc.albums.len(),
+                lead,
+                tracks: acc.tracks,
+                genres: acc.genres,
+            }
         })
         .collect()
 }
@@ -141,7 +158,7 @@ pub fn filter_and_sort_artists<'a>(
         .filter(|g| {
             q.is_empty()
                 || g.key.contains(&q)
-                || g.genres.iter().any(|gen| gen.to_lowercase().contains(&q))
+                || g.genres.iter().any(|genre| genre.to_lowercase().contains(&q))
                 || g.tracks.iter().any(|t| t.album.to_lowercase().contains(&q))
         })
         .collect();

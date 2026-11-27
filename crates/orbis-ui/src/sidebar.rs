@@ -58,25 +58,16 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 this.tracks_view.close_popovers();
                 this.tracks_view.active_search = None;
                 this.hovered_track_row = None;
+                this.search_view.input_focused = target_nav == ActiveNav::Search;
                 if target_nav == ActiveNav::Tracks {
                     this.tracks_view.selected_track = None;
                     this.tracks_view.detail_return_nav = None;
                 }
-                if target_nav == ActiveNav::Genres {
-                    this.selected_genre = None;
-                }
-                if target_nav == ActiveNav::Albums {
-                    this.selected_album = None;
-                }
-                if target_nav == ActiveNav::Composers {
-                    this.composers_view.selected = None;
-                }
-                if target_nav == ActiveNav::Tags {
-                    this.user_tags_view.selected_tag_id = None;
-                }
-                if target_nav == ActiveNav::Artists {
-                    this.artists_view.selected_artist = None;
-                }
+                if target_nav == ActiveNav::Genres { this.selected_genre = None; }
+                if target_nav == ActiveNav::Albums { this.selected_album = None; }
+                if target_nav == ActiveNav::Composers { this.composers_view.selected = None; }
+                if target_nav == ActiveNav::Tags { this.user_tags_view.selected_tag_id = None; }
+                if target_nav == ActiveNav::Artists { this.artists_view.selected_artist = None; }
                 cx.notify();
             }))
     };

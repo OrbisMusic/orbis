@@ -79,7 +79,11 @@ pub fn sanitize_component(raw: &str, fallback: &str) -> String {
             c => c,
         })
         .collect();
-    let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    while collapsed.contains("..") {
+        collapsed = collapsed.replace("..", " ");
+    }
+    let collapsed = collapsed.split_whitespace().collect::<Vec<_>>().join(" ");
     let trimmed = collapsed.trim_matches(|c: char| c == '.' || c.is_whitespace());
     let capped: String = trimmed.chars().take(MAX_COMPONENT_CHARS).collect();
     let final_str = capped.trim_end_matches(|c: char| c == '.' || c.is_whitespace());

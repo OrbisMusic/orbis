@@ -44,7 +44,7 @@ impl OrbisApp {
             return;
         }
         self.search_view.preview_gen = self.search_view.preview_gen.wrapping_add(1);
-        let gen = self.search_view.preview_gen;
+        let pv_gen = self.search_view.preview_gen;
         self.search_view.preview = PreviewStatus::Buffering { id: id.clone(), title: title.clone(), artist: artist.clone() };
         let cache_dir = OrbisStore::app_support_dir().join("preview-cache");
         let (tx, rx) = async_channel::bounded(1);
@@ -54,7 +54,7 @@ impl OrbisApp {
         cx.spawn(async move |this, cx| {
             let outcome = rx.recv().await;
             let _ = this.update(cx, |app, cx| {
-                if app.search_view.preview_gen != gen { return; }
+                if app.search_view.preview_gen != pv_gen { return; }
                 match outcome {
                     Ok(Ok(path)) => match app.audio.preview_file(&path) {
                         Ok(()) => app.search_view.preview = PreviewStatus::Playing { id, title, artist },

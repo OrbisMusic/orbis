@@ -14,8 +14,6 @@ use std::collections::HashSet;
 
 pub fn render_tag_detail(app: &OrbisApp, tag: &UserTag, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
-    let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
-    let is_live = app.is_playing();
     let tagged: Vec<_> = tag.track_ids.iter().filter_map(|id| app.track_by_id(id)).collect();
     let tagged_set: HashSet<&str> = tag.track_ids.iter().map(String::as_str).collect();
     let can_play = !tagged.is_empty();

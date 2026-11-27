@@ -7,7 +7,7 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, rgb,
 };
-use orbis_deck::{DeckSandbox, DeckTheme, SandboxRenderOutput, ShaderMode, SlotKind, VirtualNode};
+use orbis_deck::{DeckSandbox, DeckTheme, SandboxOutput, ShaderMode, SlotKind, VirtualNode};
 use orbis_types::MeterTapSnapshot;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -20,7 +20,7 @@ struct CachedWidget {
     script_hash: [u8; 32],
     state_key: String,
     evaluated_at: Instant,
-    output: SandboxRenderOutput,
+    output: SandboxOutput,
 }
 
 fn widget_cache() -> &'static Mutex<Option<CachedWidget>> {
@@ -28,7 +28,7 @@ fn widget_cache() -> &'static Mutex<Option<CachedWidget>> {
     CACHE.get_or_init(|| Mutex::new(None))
 }
 
-fn eval_widget_cached(script: &str, state_json: &str, state_key: String) -> SandboxRenderOutput {
+fn eval_widget_cached(script: &str, state_json: &str, state_key: String) -> SandboxOutput {
     let hash = *blake3::hash(script.as_bytes()).as_bytes();
     let now = Instant::now();
     if let Ok(g) = widget_cache().lock()

@@ -14,8 +14,6 @@ use orbis_types::{ListenLaterKind, OrbisCommand, OrbisResponse, format_clock};
 pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let lead = grp.lead;
-    let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
-    let is_live = app.is_playing();
     let album_ids: Vec<String> = grp.tracks.iter().map(|t| t.id.clone()).collect();
     let album_ids_shuf = album_ids.clone();
     let graph_section = crate::graph_credits_panel::render_album_graph_section(app, &lead.artist, &lead.album, &album_ids, p, cx);

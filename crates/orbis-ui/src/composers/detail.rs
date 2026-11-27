@@ -19,8 +19,6 @@ pub fn render_composer_detail(
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
-    let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
-    let is_live = app.is_playing();
     let owned: Vec<_> = g.tracks.iter().map(|t| (*t).clone()).collect();
     let albums = group_albums(&owned);
     let ids: Vec<String> = g.tracks.iter().map(|t| t.id.clone()).collect();

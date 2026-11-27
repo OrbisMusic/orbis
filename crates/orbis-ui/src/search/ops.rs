@@ -31,7 +31,7 @@ impl OrbisApp {
     pub fn on_search_query_changed(&mut self, immediate_online: bool, cx: &mut Context<Self>) {
         let q = self.search_view.query.trim().to_string();
         self.search_view.request_gen = self.search_view.request_gen.wrapping_add(1);
-        let gen = self.search_view.request_gen;
+        let req_gen = self.search_view.request_gen;
         self.search_view.confirm_album_id = None;
 
         if q.is_empty() {
@@ -69,7 +69,7 @@ impl OrbisApp {
             let (tx, rx) = async_channel::bounded(1);
             let proceed = this
                 .update(cx, |app, _| {
-                    if app.search_view.is_stale_gen(gen) { return false; }
+                    if app.search_view.is_stale_gen(req_gen) { return false; }
                     let q_bg = q.clone();
                     app.remote_bridge.spawn_bg(async move {
                         let _ = tx.send(search_all(&q_bg, filter, 14).await).await;
@@ -80,7 +80,7 @@ impl OrbisApp {
             if !proceed { return; }
             if let Ok(res) = rx.recv().await {
                 let _ = this.update(cx, |app, cx| {
-                    if app.search_view.is_stale_gen(gen) { return; }
+                    if app.search_view.is_stale_gen(req_gen) { return; }
                     app.search_view.online_loading = false;
                     let thumb_urls: Vec<String> = res.items.iter().filter_map(|i| i.cover_url.clone()).collect();
                     app.search_view.online_items = res.items;
