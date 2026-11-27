@@ -31,6 +31,7 @@ impl OrbisApp {
         if mods.platform && key.eq_ignore_ascii_case("k") {
             self.close_avatar_menu();
             self.close_output_picker();
+            self.search_view.marked_range = None;
             self.input_text.clear();
             self.engine_ui.search_hits.clear();
             self.engine_ui.ai_reply = None;
@@ -54,6 +55,7 @@ impl OrbisApp {
             return;
         }
         if key == "escape" && self.handle_escape_key() {
+            cx.stop_propagation();
             cx.notify();
             return;
         }

@@ -62,9 +62,12 @@ impl OrbisApp {
         if self.nav == ActiveNav::Search && self.search_view.input_focused {
             if mods.platform && key.eq_ignore_ascii_case("v") {
                 if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    let clean = text.replace(['\r', '\n'], " ");
-                    self.search_view.marked_range = None;
-                    self.search_view.query.push_str(clean.trim());
+                    crate::search::ime::apply_ime_replace(
+                        &mut self.search_view.query,
+                        &mut self.search_view.marked_range,
+                        None,
+                        text.trim(),
+                    );
                     self.on_search_query_changed(true, cx);
                     cx.notify();
                 }
@@ -90,6 +93,12 @@ impl OrbisApp {
                 self.search_view.marked_range = None;
                 self.on_search_query_changed(true, cx);
                 cx.notify();
+                cx.stop_propagation();
+                return true;
+            }
+            if matches!(key, "left" | "right" | "up" | "down" | "tab" | "delete")
+                && self.search_view.marked_range.is_none()
+            {
                 cx.stop_propagation();
                 return true;
             }

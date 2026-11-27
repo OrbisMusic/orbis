@@ -1,7 +1,7 @@
 mod action_btn;
 mod cache;
 mod header;
-mod ime;
+pub(crate) mod ime;
 mod offline_section;
 mod online_section;
 mod ops;

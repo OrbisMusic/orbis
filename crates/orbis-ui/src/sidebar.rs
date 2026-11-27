@@ -58,6 +58,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 this.tracks_view.close_popovers();
                 this.tracks_view.active_search = None;
                 this.hovered_track_row = None;
+                this.search_view.reset_transient();
                 this.search_view.input_focused = target_nav == ActiveNav::Search;
                 if target_nav == ActiveNav::Tracks {
                     this.tracks_view.selected_track = None;

@@ -53,7 +53,7 @@ impl OrbisApp {
                 let latest = app.search_view.query.trim().to_string();
                 if latest.is_empty() {
                     app.search_view.clear_query();
-                } else {
+                } else if latest != app.search_view.committed_query {
                     app.execute_committed_search(latest, req_gen, cx);
                 }
                 cx.notify();
