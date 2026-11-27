@@ -33,13 +33,14 @@ pub fn analyze_track_file(track_id: &str, path: &Path) -> Result<TrackAnalysis> 
         mel.push_interleaved(slice);
         processed += slice.len();
     }
-    let (lufs, tp, lra, waveform_256) = r128.finish();
+    let (lufs, tp, lra, dr_score, waveform_256) = r128.finish_with_dr();
     let mel_64 = mel.finish();
     Ok(TrackAnalysis {
         track_id: track_id.to_string(),
         integrated_lufs: lufs,
         true_peak_dbtp: tp,
         loudness_range_lu: lra,
+        dr_score,
         waveform_256,
         mel_64,
     })

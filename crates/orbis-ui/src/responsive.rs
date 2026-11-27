@@ -93,6 +93,18 @@ impl LayoutMetrics {
         ((self.content_w - gap * (c - 1.0)) / c).clamp(124.0, 204.0)
     }
 
+    pub fn artist_cols(&self) -> usize {
+        if self.content_w >= 960.0 { 5 }
+        else if self.content_w >= 720.0 { 4 }
+        else if self.content_w >= 480.0 { 3 }
+        else { 2 }
+    }
+
+    pub fn artist_avatar_sz(&self, cols: usize, gap: f32) -> f32 {
+        let c = cols.max(1) as f32;
+        ((self.content_w - gap * (c - 1.0)) / c).clamp(108.0, 168.0)
+    }
+
     pub fn genre_cols(&self) -> usize {
         if self.content_w >= 760.0 { 3 }
         else if self.content_w >= 460.0 { 2 }
@@ -112,7 +124,15 @@ impl LayoutMetrics {
     pub fn show_track_row_album(&self) -> bool { self.content_w >= 580.0 }
 
     pub fn modal_size(&self) -> (f32, f32) {
-        ((self.win_w - 32.0).clamp(300.0, 508.0), (self.win_h - 48.0).clamp(280.0, 640.0))
+        self.modal_size_for(false)
+    }
+
+    pub fn modal_size_for(&self, wide: bool) -> (f32, f32) {
+        if wide {
+            ((self.win_w - 48.0).clamp(300.0, 760.0), (self.win_h - 56.0).clamp(280.0, 780.0))
+        } else {
+            ((self.win_w - 32.0).clamp(300.0, 560.0), (self.win_h - 48.0).clamp(280.0, 680.0))
+        }
     }
 
     pub fn tracks_visible_cols(&self, user: TrackColumnVisibility) -> TrackColumnVisibility {
@@ -148,6 +168,7 @@ mod tests {
         assert!(wide.sidebar_pinned());
         assert_eq!(wide.shelf_cols(), 5);
         assert_eq!(wide.album_cols(), 5);
+        assert_eq!(wide.artist_cols(), 5);
         assert_eq!(wide.genre_cols(), 3);
         assert!(!wide.player_compact());
         assert!(!wide.settings_stacked());

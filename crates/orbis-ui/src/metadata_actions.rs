@@ -3,7 +3,7 @@ use crate::toast::ToastKind;
 use gpui::Context;
 use orbis_db::OrbisStore;
 use orbis_library::read_local_lyrics;
-use orbis_mcp::metadata_gen::{generate_album_metadata, generate_track_metadata};
+use orbis_mcp::metadata_gen::{generate_album_bundle, generate_track_metadata};
 use orbis_types::{
     AlbumMetadata, OrbisCommand, OrbisResponse, ParsedLyrics, TagPatch, Track, TrackMetadata,
     parse_lrc,
@@ -105,12 +105,19 @@ impl OrbisApp {
         let (cfg, clis, ck_bg) = (self.session.ai.clone(), self.ai_ui.clis.clone(), cluster_key.clone());
         let (tx, rx) = async_channel::unbounded::<AlbumGenEvent>();
         self.remote_bridge.spawn_bg(async move {
-            let alb_res = generate_album_metadata(&cfg, &clis, &ck_bg, &album_tracks).await;
-            let _ = tx.send(AlbumGenEvent::Album(alb_res)).await;
-            for tr in &tracks_needing_meta {
-                let local = read_local_lyrics(&tr.audio_path);
-                if let Ok(tm) = generate_track_metadata(&cfg, &clis, tr, local).await {
-                    let _ = tx.send(AlbumGenEvent::Track(tm)).await;
+            let local_map: HashMap<String, (String, String)> = tracks_needing_meta
+                .iter()
+                .filter_map(|t| read_local_lyrics(&t.audio_path).map(|l| (t.id.clone(), l)))
+                .collect();
+            match generate_album_bundle(&cfg, &clis, &ck_bg, &album_tracks, &tracks_needing_meta, &local_map).await {
+                Ok(bundle) => {
+                    let _ = tx.send(AlbumGenEvent::Album(Ok(bundle.album))).await;
+                    for tm in bundle.tracks {
+                        let _ = tx.send(AlbumGenEvent::Track(tm)).await;
+                    }
+                }
+                Err(err) => {
+                    let _ = tx.send(AlbumGenEvent::Album(Err(err))).await;
                 }
             }
         });

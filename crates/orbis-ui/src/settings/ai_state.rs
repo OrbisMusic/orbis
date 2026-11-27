@@ -222,6 +222,9 @@ impl OrbisApp {
     }
 
     pub fn paste_into_ai_field(&mut self, field: AiInputField, cx: &mut Context<Self>) {
+        if field == AiInputField::Endpoint && self.session.ai.api_provider != AiApiProvider::Custom {
+            return;
+        }
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
             let clean: String = text.chars().filter(|c| *c != '\n' && *c != '\r').collect();
             let clean = clean.trim();

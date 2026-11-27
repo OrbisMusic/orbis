@@ -19,11 +19,12 @@ pub struct CoreEventBatch {
     pub deck_changed: Option<String>,
     pub load_failed: Option<String>,
     pub track_ended: bool,
+    pub preview_ended: bool,
     pub toasts: Vec<String>,
 }
 
 enum ServerBootMsg {
-    Ready { rt: TokioRuntimeHost, server: RemoteServer, host: String, port: u16 },
+    Ready { rt: TokioRuntimeHost, server: RemoteServer, host: String, port: u16, cert_fp: Option<String> },
     Failed(String),
 }
 
@@ -41,6 +42,7 @@ pub struct RemoteBridge {
     pub remote_playing: bool,
     pub listen_host: String,
     pub listen_port: Option<u16>,
+    pub cert_fingerprint_sha256: Option<String>,
     pub server_error: Option<String>,
 }
 
@@ -50,7 +52,8 @@ impl RemoteBridge {
         Self {
             rt: None, uds_rt: None, _uds: None, uds_rx: None, server: None, boot_rx: None,
             core, is_remote: false, events_rx, endpoint: None, remote_playing: false,
-            listen_host: "orbis.local".into(), listen_port: None, server_error: None,
+            listen_host: "orbis.local".into(), listen_port: None, cert_fingerprint_sha256: None,
+            server_error: None,
         }
     }
 
@@ -61,8 +64,16 @@ impl RemoteBridge {
         Self {
             rt: Some(session.rt), uds_rt: None, _uds: None, uds_rx: None, server: None, boot_rx: None,
             core: session.handle, is_remote: true, events_rx, endpoint: Some(session.endpoint),
-            remote_playing: false, listen_host: "orbis.local".into(), listen_port: None, server_error: None,
+            remote_playing: false, listen_host: "orbis.local".into(), listen_port: None,
+            cert_fingerprint_sha256: None, server_error: None,
         }
+    }
+
+    pub fn stop_server(&mut self) {
+        self.server = None;
+        self.boot_rx = None;
+        self.listen_port = None;
+        self.cert_fingerprint_sha256 = None;
     }
 
     /// Starts the owner-only `0600` Unix Domain Socket listener on a background thread
@@ -86,17 +97,9 @@ impl RemoteBridge {
         }).ok();
     }
 
-    pub fn uds_active(&self) -> bool {
-        self._uds.is_some()
-    }
-
-    pub fn core_handle(&self) -> CoreHandle {
-        self.core.clone()
-    }
-
-    pub fn tokio_host(&self) -> Option<&TokioRuntimeHost> {
-        self.rt.as_ref().or(self.uds_rt.as_ref())
-    }
+    pub fn uds_active(&self) -> bool { self._uds.is_some() }
+    pub fn core_handle(&self) -> CoreHandle { self.core.clone() }
+    pub fn tokio_host(&self) -> Option<&TokioRuntimeHost> { self.rt.as_ref().or(self.uds_rt.as_ref()) }
 
     /// Runs an async background future on the shared Tokio runtime, falling back to a detached thread if not yet booted.
     pub fn spawn_bg<F>(&self, fut: F)
@@ -144,6 +147,7 @@ impl RemoteBridge {
                 CoreEvent::DeckChanged { deck_id } => batch.deck_changed = Some(deck_id),
                 CoreEvent::LoadFailed { message } => batch.load_failed = Some(message),
                 CoreEvent::TrackEnded => batch.track_ended = true,
+                CoreEvent::PreviewEnded => batch.preview_ended = true,
                 CoreEvent::Toast { message } => batch.toasts.push(message),
                 CoreEvent::LibraryUpdated { .. } => {}
             }
@@ -194,7 +198,8 @@ impl RemoteBridge {
                 match start_on(primary).or_else(|_| start_on(fallback)) {
                     Ok(srv) => {
                         let port = srv.local_addr.port();
-                        let _ = boot_tx.send_blocking(ServerBootMsg::Ready { rt, server: srv, host, port });
+                        let cert_fp = srv.cert_fingerprint_sha256.clone();
+                        let _ = boot_tx.send_blocking(ServerBootMsg::Ready { rt, server: srv, host, port, cert_fp });
                     }
                     Err(e) => {
                         let _ = boot_tx.send_blocking(ServerBootMsg::Failed(format!("Remote server failed: {e}")));
@@ -215,10 +220,11 @@ impl RemoteBridge {
         }
         let rx = self.boot_rx.as_ref()?;
         match rx.try_recv() {
-            Ok(ServerBootMsg::Ready { rt, server, host, port }) => {
+            Ok(ServerBootMsg::Ready { rt, server, host, port, cert_fp }) => {
                 self.rt = Some(rt);
                 self.listen_host = host;
                 self.listen_port = Some(port);
+                self.cert_fingerprint_sha256 = cert_fp;
                 self.server = Some(server);
                 self.server_error = None;
                 self.boot_rx = None;

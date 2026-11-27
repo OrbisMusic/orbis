@@ -98,7 +98,7 @@ fn parses_streaming_deltas_markdown_actions_and_guards_peq() {
 
     let mut unsafe_dsp = DspConfig::default();
     unsafe_dsp.preamp_db = 4.0;
-    unsafe_dsp.bands = vec![PeqBand { freq_hz: 60.0, gain_db: 22.0, q: 0.9, enabled: true }];
+    unsafe_dsp.bands = vec![PeqBand::peaking(60.0, 22.0, 0.9, true)];
     let OrbisCommand::ApplyDsp { config } = guard_ai_command(OrbisCommand::ApplyDsp { config: unsafe_dsp }) else { panic!() };
     assert_eq!(config.bands[0].gain_db, 15.0);
     assert!(config.preamp_db <= -15.5);

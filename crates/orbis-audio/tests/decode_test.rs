@@ -90,7 +90,7 @@ fn downsampling_attenuates_ultrasonic_aliasing() {
 fn failed_load_clears_active_stream_and_reports_error() {
     let engine = AudioEngine::start(&DspConfig::default(), 0.0);
     let missing = std::env::temp_dir().join("orbis-does-not-exist-99999.flac");
-    engine.load(missing, 0.0, true);
+    engine.load(missing, 0.0, 0.0, true);
 
     let mut saw_error = false;
     for _ in 0..40 {

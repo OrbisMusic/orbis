@@ -12,6 +12,7 @@ pub(crate) fn open_rw_connection(db_path: &Path) -> Result<Connection> {
     )?;
     conn.execute_batch(include_str!("../sql/0001_init.sql"))?;
     conn.execute_batch(include_str!("../sql/0002_graph_and_outbox.sql"))?;
+    crate::bookmarks_and_profiles::ensure_v3_schema(&conn)?;
     Ok(conn)
 }
 
@@ -89,8 +90,8 @@ pub(crate) fn exec_save_analysis(conn: &Connection, an: &TrackAnalysis) -> Resul
     let wave = serde_json::to_string(&an.waveform_256)?;
     let mel = serde_json::to_string(&an.mel_64)?;
     conn.execute(
-        "UPDATE tracks SET lufs = ?1, true_peak_dbtp = ?2, lra = ?3, waveform_json = ?4, mel_json = ?5 WHERE id = ?6",
-        params![an.integrated_lufs, an.true_peak_dbtp, an.loudness_range_lu, wave, mel, an.track_id],
+        "UPDATE tracks SET lufs = ?1, true_peak_dbtp = ?2, lra = ?3, dr_score = ?4, waveform_json = ?5, mel_json = ?6 WHERE id = ?7",
+        params![an.integrated_lufs, an.true_peak_dbtp, an.loudness_range_lu, an.dr_score, wave, mel, an.track_id],
     )?;
     Ok(())
 }

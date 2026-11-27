@@ -1,5 +1,5 @@
 use orbis_db::OrbisDb;
-use orbis_types::{DspConfig, GearProfile, PeqBand};
+use orbis_types::{DspConfig, GearProfile, MAX_PEQ_BANDS, PeqBand};
 
 /// Manages per-headphone/speaker/DAC Gear Profiles with automatic anti-clip preamp headroom.
 pub struct GearProfileStore {
@@ -45,21 +45,22 @@ impl GearProfileStore {
     }
 }
 
-/// Ensures every band is clamped to `-15..=+15 dB` and preamp guarantees positive boosts cannot clip.
+/// Clamps bands (`<= MAX_PEQ_BANDS`, `-15..=+15 dB`) and applies additive positive-boost headroom.
 pub fn enforce_safe_headroom(dsp: &mut DspConfig) {
     if !dsp.preamp_db.is_finite() {
         dsp.preamp_db = 0.0;
     }
     dsp.preamp_db = dsp.preamp_db.clamp(-24.0, 0.0);
-    let mut max_boost = 0.0_f64;
+    dsp.bands.truncate(MAX_PEQ_BANDS);
+    let mut sum_boost = 0.0_f64;
     for band in &mut dsp.bands {
         *band = band.clamped();
-        if band.enabled && band.gain_db > max_boost {
-            max_boost = band.gain_db;
+        if band.enabled && band.gain_db > 0.0 {
+            sum_boost += band.gain_db;
         }
     }
-    if max_boost > 0.0 {
-        let required_preamp = -(max_boost + 0.5);
+    if sum_boost > 0.0 {
+        let required_preamp = -(sum_boost + 0.5).min(24.0);
         if dsp.preamp_db > required_preamp {
             dsp.preamp_db = required_preamp.clamp(-24.0, 0.0);
         }
@@ -75,15 +76,15 @@ fn builtin_gear_profiles() -> Vec<GearProfile> {
         dsp: DspConfig {
             preamp_db: 0.0,
             bands: vec![
-                PeqBand { freq_hz: 45.0, gain_db: 4.5, q: 0.7, enabled: true },
-                PeqBand { freq_hz: 210.0, gain_db: -1.8, q: 1.1, enabled: true },
-                PeqBand { freq_hz: 3_500.0, gain_db: 1.2, q: 1.8, enabled: true },
-                PeqBand { freq_hz: 8_200.0, gain_db: 2.0, q: 1.4, enabled: true },
+                PeqBand { freq_hz: 45.0, gain_db: 4.5, q: 0.7, enabled: true, kind: orbis_types::PeqFilterKind::LowShelf },
+                PeqBand::peaking(210.0, -1.8, 1.1, true),
+                PeqBand::peaking(3_500.0, 1.2, 1.8, true),
+                PeqBand { freq_hz: 8_200.0, gain_db: 2.0, q: 1.4, enabled: true, kind: orbis_types::PeqFilterKind::HighShelf },
             ],
             crossfeed_enabled: true,
             dither_24bit: true,
-            loudness_norm: Default::default(),
             preset_name: "HD 650 Harman".into(),
+            ..Default::default()
         },
         loudness_target_lufs: Some(-16.0),
     };

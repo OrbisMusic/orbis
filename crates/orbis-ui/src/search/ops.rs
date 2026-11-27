@@ -1,0 +1,193 @@
+use super::state::{ReleaseExpandState, SearchScope};
+use crate::i18n::t;
+use crate::state::{ActiveNav, OrbisApp};
+use gpui::{Context, Timer};
+use orbis_catalog::{OnlineItem, fetch_online_thumb, fetch_release_tracks, search_all};
+use orbis_db::OrbisStore;
+use orbis_types::{OrbisCommand, OrbisResponse};
+use std::time::Duration;
+
+const ONLINE_DEBOUNCE_MS: u64 = 350;
+const MAX_RECENT_SEARCHES: usize = 8;
+
+pub(super) enum ReleaseFollowUp {
+    PreviewFirst,
+    DownloadIfSingle(OnlineItem),
+}
+
+impl OrbisApp {
+    pub fn open_search(&mut self, initial_query: Option<String>, cx: &mut Context<Self>) {
+        self.reset_overlays();
+        self.nav = ActiveNav::Search;
+        self.search_view.input_focused = true;
+        if let Some(q) = initial_query {
+            self.search_view.query = q;
+            self.on_search_query_changed(true, cx);
+        } else if !self.search_view.query.trim().is_empty() && self.search_view.online_items.is_empty() {
+            self.on_search_query_changed(true, cx);
+        }
+    }
+
+    pub fn on_search_query_changed(&mut self, immediate_online: bool, cx: &mut Context<Self>) {
+        let q = self.search_view.query.trim().to_string();
+        self.search_view.request_gen = self.search_view.request_gen.wrapping_add(1);
+        let gen = self.search_view.request_gen;
+        self.search_view.confirm_album_id = None;
+
+        if q.is_empty() {
+            self.search_view.offline_hits.clear();
+            self.search_view.online_items.clear();
+            self.search_view.provider_statuses.clear();
+            self.search_view.online_loading = false;
+            return;
+        }
+
+        if !self.remote_bridge.is_remote_client() {
+            if let OrbisResponse::Search(hits) = self.audio.send(OrbisCommand::Search { query: q.clone(), limit: 30 }) {
+                self.search_view.offline_hits = hits;
+            }
+        } else {
+            self.search_view.offline_hits.clear();
+        }
+
+        if self.search_view.scope == SearchScope::Offline {
+            self.search_view.online_loading = false;
+            return;
+        }
+
+        if immediate_online {
+            self.record_recent_search(&q);
+        }
+        self.search_view.online_loading = true;
+        let filter = self.search_view.filter();
+        let delay = if immediate_online { Duration::ZERO } else { Duration::from_millis(ONLINE_DEBOUNCE_MS) };
+
+        cx.spawn(async move |this, cx| {
+            if !delay.is_zero() {
+                Timer::after(delay).await;
+            }
+            let (tx, rx) = async_channel::bounded(1);
+            let proceed = this
+                .update(cx, |app, _| {
+                    if app.search_view.is_stale_gen(gen) { return false; }
+                    let q_bg = q.clone();
+                    app.remote_bridge.spawn_bg(async move {
+                        let _ = tx.send(search_all(&q_bg, filter, 14).await).await;
+                    });
+                    true
+                })
+                .unwrap_or(false);
+            if !proceed { return; }
+            if let Ok(res) = rx.recv().await {
+                let _ = this.update(cx, |app, cx| {
+                    if app.search_view.is_stale_gen(gen) { return; }
+                    app.search_view.online_loading = false;
+                    let thumb_urls: Vec<String> = res.items.iter().filter_map(|i| i.cover_url.clone()).collect();
+                    app.search_view.online_items = res.items;
+                    app.search_view.provider_statuses = res.statuses;
+                    app.record_recent_search(&q);
+                    app.fetch_online_thumbs(thumb_urls, cx);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub fn record_recent_search(&mut self, raw: &str) {
+        let q = raw.trim();
+        if q.len() < 2 { return; }
+        self.session.recent_searches.retain(|s| !s.eq_ignore_ascii_case(q));
+        self.session.recent_searches.insert(0, q.to_string());
+        self.session.recent_searches.truncate(MAX_RECENT_SEARCHES);
+        self.mark_persist_dirty();
+    }
+
+    pub fn remove_recent_search(&mut self, target: &str) {
+        self.session.recent_searches.retain(|s| s != target);
+        self.mark_persist_dirty();
+    }
+
+    fn fetch_online_thumbs(&mut self, urls: Vec<String>, cx: &mut Context<Self>) {
+        let cache_dir = OrbisStore::app_support_dir().join("online-thumbs");
+        for url in urls.into_iter().take(18) {
+            if self.search_view.thumbs.contains_key(&url) || !self.search_view.thumbs_pending.insert(url.clone()) {
+                continue;
+            }
+            let (tx, rx) = async_channel::bounded(1);
+            let dir = cache_dir.clone();
+            let u_bg = url.clone();
+            self.remote_bridge.spawn_bg(async move {
+                let _ = tx.send(fetch_online_thumb(&u_bg, &dir).await.ok()).await;
+            });
+            cx.spawn(async move |this, cx| {
+                let outcome = rx.recv().await.ok().flatten();
+                let _ = this.update(cx, |app, cx| {
+                    app.search_view.thumbs_pending.remove(&url);
+                    if let Some(path) = outcome {
+                        app.search_view.thumbs.insert(url, path);
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+    }
+
+    pub fn toggle_release_expand(&mut self, identifier: String, cx: &mut Context<Self>) {
+        if self.search_view.expanded_releases.contains_key(&identifier) {
+            self.search_view.expanded_releases.remove(&identifier);
+            return;
+        }
+        self.load_release_tracks(identifier, None, cx);
+    }
+
+    pub(super) fn load_release_tracks(&mut self, identifier: String, follow_up: Option<ReleaseFollowUp>, cx: &mut Context<Self>) {
+        self.search_view.expanded_releases.insert(identifier.clone(), ReleaseExpandState::Loading);
+        let (tx, rx) = async_channel::bounded(1);
+        let id_bg = identifier.clone();
+        self.remote_bridge.spawn_bg(async move {
+            let _ = tx.send(fetch_release_tracks(&id_bg).await.map_err(|e| e.to_string())).await;
+        });
+        cx.spawn(async move |this, cx| {
+            let outcome = rx.recv().await;
+            let _ = this.update(cx, |app, cx| {
+                match outcome {
+                    Ok(Ok(tracks)) => {
+                        let tracks_clone = tracks.clone();
+                        app.search_view.expanded_releases.insert(identifier.clone(), ReleaseExpandState::Loaded(tracks));
+                        if let Some(action) = follow_up {
+                            match action {
+                                ReleaseFollowUp::PreviewFirst => {
+                                    if let Some(first) = tracks_clone.first() {
+                                        app.start_online_preview(
+                                            format!("ia:{identifier}"),
+                                            first.title.clone(),
+                                            first.artist.clone(),
+                                            first.preview_url.clone(),
+                                            first.format.extension().to_string(),
+                                            cx,
+                                        );
+                                    } else {
+                                        app.toast_error(t(app.session.locale, "search.no_playable_tracks"));
+                                    }
+                                }
+                                ReleaseFollowUp::DownloadIfSingle(item) => {
+                                    if tracks_clone.len() == 1 {
+                                        app.download_release_track(&item, &tracks_clone[0], cx);
+                                    } else if tracks_clone.is_empty() {
+                                        app.toast_error(t(app.session.locale, "search.no_playable_tracks"));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Ok(Err(msg)) => { app.search_view.expanded_releases.insert(identifier, ReleaseExpandState::Error(msg)); }
+                    Err(_) => { app.search_view.expanded_releases.insert(identifier, ReleaseExpandState::Error("Worker interrupted".into())); }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+}

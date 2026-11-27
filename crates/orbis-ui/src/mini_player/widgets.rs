@@ -169,23 +169,24 @@ pub fn render_progress_filament(
                 },
                 move |bounds, _, window, _| {
                     let w = f32::from(bounds.size.width);
-                    if w <= 2.0 { return; }
+                    if !w.is_finite() || w <= 14.0 { return; }
                     let x0 = f32::from(bounds.origin.x);
                     let bottom = f32::from(bounds.origin.y) + f32::from(bounds.size.height);
                     let bar_h = if dragging { 5.0 } else { 3.0 };
                     let y = bottom - bar_h;
-                    let fill_w = (w * progress.clamp(0.0, 1.0)).clamp(0.0, w);
+                    let norm = if progress.is_finite() { progress.clamp(0.0, 1.0) } else { 0.0 };
+                    let fill_w = (w * norm).clamp(0.0, w);
 
                     window.paint_quad(fill(Bounds { origin: point(px(x0), px(y)), size: size(px(w), px(bar_h)) }, track_bg));
                     if fill_w > 0.5 {
                         window.paint_quad(fill(Bounds { origin: point(px(x0), px(y)), size: size(px(fill_w), px(bar_h)) }, p.accent));
                         let tip_w = if dragging { 14.0 } else { 10.0 };
-                        let tip_x = (x0 + fill_w - tip_w * 0.5).clamp(x0, x0 + w - tip_w);
+                        let tip_x = (x0 + fill_w - tip_w * 0.5).clamp(x0, (x0 + w - tip_w).max(x0));
                         window.paint_quad(
                             fill(Bounds { origin: point(px(tip_x), px(y - 1.5)), size: size(px(tip_w), px(bar_h + 1.5)) }, glow_col)
                                 .corner_radii(px(3.0)),
                         );
-                        let dot_x = (x0 + fill_w - 2.0).clamp(x0, x0 + w - 4.0);
+                        let dot_x = (x0 + fill_w - 2.0).clamp(x0, (x0 + w - 4.0).max(x0));
                         window.paint_quad(
                             fill(Bounds { origin: point(px(dot_x), px(y - 0.5)), size: size(px(4.0), px(bar_h + 0.5)) }, p.ink)
                                 .corner_radii(px(2.0)),

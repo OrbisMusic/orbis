@@ -118,11 +118,11 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
     let dsp_resp = client.send(&OrbisCommand::ApplyDsp {
         config: DspConfig {
             preamp_db: 0.0,
-            bands: vec![PeqBand { freq_hz: 100.0, gain_db: 99.0, q: 1.0, enabled: true }],
+            bands: vec![PeqBand::peaking(100.0, 99.0, 1.0, true)],
             crossfeed_enabled: false,
             dither_24bit: true,
-            loudness_norm: Default::default(),
             preset_name: "Unsafe".into(),
+            ..Default::default()
         },
     }).expect("apply dsp");
     if let OrbisResponse::Snapshot(s) = dsp_resp {
@@ -132,17 +132,38 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
         panic!("expected snapshot");
     }
 
-    // DoP interlock blocks non-identity DSP and software mute on DSD + Fixed mode.
+    // DoP interlock blocks non-identity DSP, software mute, and PCM preview on DSD + Fixed mode.
     let mut dsd_tr = mk_track("dsd-lock");
     dsd_tr.is_dsd = true;
     dsd_tr.format = "DSF".into();
-    let _ = client.send(&OrbisCommand::IngestTracks { tracks: vec![dsd_tr] }).unwrap();
+    let _ = client.send(&OrbisCommand::IngestTracks { tracks: vec![dsd_tr], append_to_queue: true }).unwrap();
     let _ = client.send(&OrbisCommand::PlayTrack { track_id: "dsd-lock".into(), policy: PlaybackPolicy::InterruptCurrent }).unwrap();
     let _ = client.send(&OrbisCommand::SetVolumeMode { mode: VolumeMode::Fixed }).unwrap();
     let mute_blocked = client.send(&OrbisCommand::SetMute { muted: true }).unwrap();
     assert!(matches!(mute_blocked, OrbisResponse::Error { ref code, .. } if code == "dop_volume_locked"));
     let dsp_blocked = client.send(&OrbisCommand::ApplyDsp { config: DspConfig::warm_late_night() }).unwrap();
     assert!(matches!(dsp_blocked, OrbisResponse::Error { ref code, .. } if code == "dop_dsp_locked"));
+    let preview_wav = dir.join("preview.wav");
+    write_silent_wav(&preview_wav);
+    let prev_blocked = client.send(&OrbisCommand::PreviewFile { path: preview_wav.display().to_string() }).unwrap();
+    assert!(matches!(prev_blocked, OrbisResponse::Error { ref code, .. } if code == "dop_preview_locked"));
+
+    // Switch back to Dsp64Bit: PreviewFile isolates queue/elapsed and IngestTracks(append_to_queue=false) keeps queue untouched.
+    let _ = client.send(&OrbisCommand::SetVolumeMode { mode: VolumeMode::Dsp64Bit }).unwrap();
+    let before = match client.send(&OrbisCommand::GetSnapshot).unwrap() {
+        OrbisResponse::Snapshot(s) => s,
+        other => panic!("unexpected: {other:?}"),
+    };
+    let prev_ok = client.send(&OrbisCommand::PreviewFile { path: preview_wav.display().to_string() }).unwrap();
+    assert!(matches!(prev_ok, OrbisResponse::Snapshot(ref s) if s.preview_active && !s.playing && s.queue_ids == before.queue_ids));
+    let stop_ok = client.send(&OrbisCommand::StopPreview).unwrap();
+    assert!(matches!(stop_ok, OrbisResponse::Snapshot(ref s) if !s.preview_active && !s.playing && s.queue_ids == before.queue_ids));
+    let _ = client.send(&OrbisCommand::IngestTracks { tracks: vec![mk_track("dl-only")], append_to_queue: false }).unwrap();
+    let after = match client.send(&OrbisCommand::GetSnapshot).unwrap() {
+        OrbisResponse::Snapshot(s) => s,
+        other => panic!("unexpected: {other:?}"),
+    };
+    assert_eq!(after.queue_ids, before.queue_ids, "append_to_queue=false must not mutate active queue");
 
     let _ = fs::remove_dir_all(&dir);
 }

@@ -1,26 +1,32 @@
 use crate::mcp_server::OrbisMcpServer;
 use anyhow::Result;
-use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode, header};
-use axum::response::sse::{Event, KeepAlive, Sse};
-use axum::response::{IntoResponse, Json};
-use axum::routing::{get, post};
 use axum::Router;
+use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{IntoResponse, Json, Response};
+use axum::routing::{get, post};
 use serde_json::{Value, json};
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
+
+const MAX_HTTP_MCP_BODY_BYTES: usize = 256 * 1024;
+const MAX_SSE_CONNECTIONS: usize = 16;
 
 #[derive(Clone)]
 struct HttpMcpState {
     server: OrbisMcpServer,
     token: Arc<String>,
     loopback_only: bool,
+    sse_slots: Arc<Semaphore>,
 }
 
 /// Runs optional localhost Streamable HTTP MCP transport (`127.0.0.1:47674/mcp`).
-/// Returns the bound address and the active Bearer token (from `ORBIS_MCP_TOKEN` or freshly generated).
+/// Returns the bound address and the active Bearer token (from `ORBIS_MCP_TOKEN` >= 16 bytes or freshly generated).
 pub async fn serve_http_mcp(
     server: OrbisMcpServer,
     bind_addr: SocketAddr,
@@ -28,7 +34,7 @@ pub async fn serve_http_mcp(
     let token = std::env::var("ORBIS_MCP_TOKEN")
         .ok()
         .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
+        .filter(|s| s.len() >= 16)
         .unwrap_or_else(generate_mcp_token);
     let local = serve_http_mcp_with_token(server, bind_addr, token.clone()).await?;
     Ok((local, token))
@@ -44,10 +50,13 @@ pub async fn serve_http_mcp_with_token(
         server,
         token: Arc::new(bearer_token),
         loopback_only: bind_addr.ip().is_loopback(),
+        sse_slots: Arc::new(Semaphore::new(MAX_SSE_CONNECTIONS)),
     };
     let app = Router::new()
         .route("/mcp", post(handle_http_mcp))
         .route("/mcp/events", get(handle_http_sse))
+        .layer(middleware::from_fn_with_state(state.clone(), http_guard_middleware))
+        .layer(DefaultBodyLimit::max(MAX_HTTP_MCP_BODY_BYTES))
         .with_state(state);
     let listener = TcpListener::bind(bind_addr).await?;
     let local = listener.local_addr()?;
@@ -57,17 +66,41 @@ pub async fn serve_http_mcp_with_token(
     Ok(local)
 }
 
+async fn http_guard_middleware(
+    State(st): State<HttpMcpState>,
+    req: Request,
+    next: Next,
+) -> Response {
+    if let Err(err) = verify_http_guards(&st, req.headers()) {
+        return err.into_response();
+    }
+    next.run(req).await
+}
+
 fn verify_http_guards(st: &HttpMcpState, headers: &HeaderMap) -> Result<(), (StatusCode, Json<Value>)> {
     if st.loopback_only {
+        if headers.get_all(header::HOST).iter().count() != 1 {
+            return Err((StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden host header" }))));
+        }
         let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
         if !is_loopback_host(host) {
             return Err((StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden host header" }))));
         }
-        if let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok())
-            && !is_loopback_origin(origin)
-        {
+        let origin_count = headers.get_all(header::ORIGIN).iter().count();
+        if origin_count > 1 {
             return Err((StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden origin header" }))));
         }
+        if let Some(raw_origin) = headers.get(header::ORIGIN) {
+            let Ok(origin) = raw_origin.to_str() else {
+                return Err((StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden origin header" }))));
+            };
+            if !is_loopback_origin(origin) {
+                return Err((StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden origin header" }))));
+            }
+        }
+    }
+    if headers.get_all(header::AUTHORIZATION).iter().count() != 1 {
+        return Err((StatusCode::UNAUTHORIZED, Json(json!({ "error": "missing or invalid bearer token" }))));
     }
     let provided = headers
         .get(header::AUTHORIZATION)
@@ -83,12 +116,8 @@ fn verify_http_guards(st: &HttpMcpState, headers: &HeaderMap) -> Result<(), (Sta
 
 async fn handle_http_mcp(
     State(st): State<HttpMcpState>,
-    headers: HeaderMap,
     Json(req): Json<Value>,
 ) -> (StatusCode, Json<Value>) {
-    if let Err(err) = verify_http_guards(&st, &headers) {
-        return err;
-    }
     match st.server.handle_rpc(req).await {
         Some(resp) => (StatusCode::OK, Json(resp)),
         None => (StatusCode::ACCEPTED, Json(json!({ "ok": true }))),
@@ -96,51 +125,59 @@ async fn handle_http_mcp(
 }
 
 /// Streamable HTTP Server-Sent Events endpoint pushing live `notifications/resources/updated`.
-async fn handle_http_sse(
-    State(st): State<HttpMcpState>,
-    headers: HeaderMap,
-) -> impl IntoResponse {
-    if let Err(err) = verify_http_guards(&st, &headers) {
-        return err.into_response();
-    }
+async fn handle_http_sse(State(st): State<HttpMcpState>) -> impl IntoResponse {
+    let Ok(permit) = Arc::clone(&st.sse_slots).try_acquire_owned() else {
+        return (StatusCode::TOO_MANY_REQUESTS, Json(json!({ "error": "too many SSE connections" }))).into_response();
+    };
     let events_rx = st.server.core().subscribe_events();
     let server = st.server.clone();
-    let stream = futures_util::stream::unfold((events_rx, server, Vec::new()), |(rx, srv, mut pending)| async move {
-        loop {
-            if let Some(val) = pending.pop() {
-                let data = serde_json::to_string(&val).unwrap_or_default();
-                return Some((Ok::<Event, Infallible>(Event::default().event("message").data(data)), (rx, srv, pending)));
+    let stream = futures_util::stream::unfold(
+        (events_rx, server, Vec::new(), permit),
+        |(rx, srv, mut pending, permit)| async move {
+            loop {
+                if let Some(val) = pending.pop() {
+                    let data = serde_json::to_string(&val).unwrap_or_default();
+                    return Some((Ok::<Event, Infallible>(Event::default().event("message").data(data)), (rx, srv, pending, permit)));
+                }
+                let Ok(ev) = rx.recv().await else { return None };
+                let mut notes = srv.notifications_for_event(&ev).await;
+                notes.reverse();
+                pending = notes;
             }
-            let Ok(ev) = rx.recv().await else { return None };
-            let mut notes = srv.notifications_for_event(&ev).await;
-            notes.reverse();
-            pending = notes;
-        }
-    });
+        },
+    );
     Sse::new(stream).keep_alive(KeepAlive::default()).into_response()
 }
 
-fn is_loopback_host(raw: &str) -> bool {
+pub fn is_loopback_host(raw: &str) -> bool {
     let h = raw.trim().to_ascii_lowercase();
-    if h.is_empty() {
+    if h.is_empty() || h.bytes().any(|b| b.is_ascii_control() || matches!(b, b'@' | b'/' | b'?' | b'#' | b'\\' | b' ')) {
         return false;
     }
-    let host_only = if let Some(rest) = h.strip_prefix('[') {
-        rest.split(']').next().unwrap_or("")
-    } else {
-        h.split(':').next().unwrap_or("")
+    if let Some(rest) = h.strip_prefix('[') {
+        let Some((inner, after)) = rest.split_once(']') else { return false };
+        if inner != "::1" { return false; }
+        return after.is_empty() || after.strip_prefix(':').is_some_and(|p| p.parse::<u16>().is_ok());
+    }
+    let (host_only, port) = match h.split_once(':') {
+        Some((host, p)) => (host, Some(p)),
+        None => (h.as_str(), None),
     };
-    matches!(host_only, "localhost" | "127.0.0.1" | "::1")
+    if let Some(p) = port && p.parse::<u16>().is_err() {
+        return false;
+    }
+    matches!(host_only, "localhost" | "127.0.0.1")
 }
 
-fn is_loopback_origin(origin: &str) -> bool {
-    let rest = origin
-        .trim()
-        .strip_prefix("http://")
-        .or_else(|| origin.trim().strip_prefix("https://"))
-        .unwrap_or("");
-    let authority = rest.split('/').next().unwrap_or("");
-    is_loopback_host(authority)
+pub fn is_loopback_origin(origin: &str) -> bool {
+    let trimmed = origin.trim();
+    let Some(rest) = trimmed.strip_prefix("http://").or_else(|| trimmed.strip_prefix("https://")) else {
+        return false;
+    };
+    if rest.contains('/') || rest.contains('?') || rest.contains('#') || rest.contains('@') {
+        return false;
+    }
+    is_loopback_host(rest)
 }
 
 fn generate_mcp_token() -> String {
@@ -157,12 +194,12 @@ fn generate_mcp_token() -> String {
 }
 
 fn ct_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
+    let max_len = a.len().max(b.len());
+    let mut diff = (a.len() ^ b.len()) as u64;
+    for i in 0..max_len {
+        let x = a.get(i).copied().unwrap_or(0);
+        let y = b.get(i).copied().unwrap_or(0);
+        diff |= u64::from(std::hint::black_box(x ^ y));
     }
-    let mut diff = 0u8;
-    for (&x, &y) in a.iter().zip(b.iter()) {
-        diff |= x ^ y;
-    }
-    diff == 0
+    std::hint::black_box(diff) == 0
 }

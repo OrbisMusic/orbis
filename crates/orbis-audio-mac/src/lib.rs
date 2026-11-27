@@ -1,4 +1,5 @@
 mod coreaudio_ffi;
+pub mod device_watcher;
 pub mod devices;
 pub mod disk_arb;
 pub mod drain_barrier;
@@ -6,6 +7,7 @@ pub mod hal_stream;
 pub mod hog_and_rate;
 pub mod system_hooks;
 
+pub use device_watcher::AudioDeviceWatcher;
 pub use devices::{default_output_target, list_output_devices};
 pub use disk_arb::DiskVolumeWatcher;
 pub use drain_barrier::DrainBarrier;

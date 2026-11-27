@@ -1,10 +1,11 @@
 use crate::core_bus::OrbisCore;
 use orbis_analysis::OrbitIndex;
+use orbis_db::tag_credits::extract_file_tag_graph;
 use orbis_db::IngestTrack;
 use orbis_deck::{DeckLayout, DeckSandbox, DeckTheme};
 use orbis_library::{fingerprint_file, reconcile_online_volumes};
-use orbis_types::{CoreEvent, CurationState, OrbisResponse, PlaybackPolicy, Track, VolumeMode};
-use std::collections::HashSet;
+use orbis_types::{CoreEvent, CurationState, Movement, OrbisResponse, PlaybackPolicy, Track, VolumeMode, Work};
+use std::collections::{BTreeMap, HashSet};
 
 impl OrbisCore {
     pub(crate) fn is_dop_locked(&self) -> bool {
@@ -35,7 +36,7 @@ impl OrbisCore {
         let len = self.queue.len() as isize;
         self.slot = (self.slot as isize + delta).rem_euclid(len) as usize;
         if let Some(tr) = self.current_track().cloned() {
-            self.audio.load(tr.audio_path, 0.0, self.playing);
+            self.audio.load(tr.audio_path, 0.0, tr.duration, self.playing);
             self.loaded_track_id = Some(tr.id);
             self.sync_dsp();
             self.preload_next_slot();
@@ -46,8 +47,9 @@ impl OrbisCore {
     pub(crate) fn bootstrap_graph_and_analysis(&mut self) {
         let existing_embs = self.db.list_tracks_with_embeddings().unwrap_or_default();
         if existing_embs.is_empty() && !self.tracks.is_empty() {
-            let items = build_ingest_batch(&self.tracks);
+            let (items, works) = build_ingest_batch(&self.tracks);
             let _ = self.db.ingest_batch(items);
+            for (w, mvs) in works { let _ = self.db.save_work(w, mvs); }
         }
         let _ = self.search.sync_from_db(&self.db);
         let analyzed: HashSet<String> = self
@@ -65,21 +67,25 @@ impl OrbisCore {
         }
     }
 
-    pub(crate) fn handle_ingest_tracks(&mut self, incoming: Vec<Track>) -> OrbisResponse {
+    pub(crate) fn handle_ingest_tracks(&mut self, incoming: Vec<Track>, append_to_queue: bool) -> OrbisResponse {
         let mut seen: HashSet<String> = self.tracks.iter().map(|t| t.id.clone()).collect();
         let mut fresh = Vec::new();
         for tr in incoming {
             if seen.insert(tr.id.clone()) {
-                self.queue.push(tr.id.clone());
+                if append_to_queue {
+                    self.queue.push(tr.id.clone());
+                }
                 fresh.push(tr.clone());
                 self.tracks.push(tr);
             }
         }
         if !fresh.is_empty() {
-            let _ = self.db.ingest_batch(build_ingest_batch(&fresh));
+            let (items, works) = build_ingest_batch(&fresh);
+            let _ = self.db.ingest_batch(items);
+            for (w, mvs) in works { let _ = self.db.save_work(w, mvs); }
             let _ = self.search.sync_from_db(&self.db);
             for tr in &fresh {
-                if tr.audio_path.exists() {
+                if std::fs::symlink_metadata(&tr.audio_path).is_ok_and(|m| m.file_type().is_file()) {
                     self.analyzer.enqueue(tr.id.clone(), tr.audio_path.clone());
                 }
             }
@@ -95,6 +101,15 @@ impl OrbisCore {
         theme_json: Option<String>,
         widget_js: Option<String>,
     ) -> OrbisResponse {
+        if slug.len() > 64 || layout_json.len() > 64 * 1024
+            || theme_json.as_ref().is_some_and(|s| s.len() > 32 * 1024)
+            || widget_js.as_ref().is_some_and(|s| s.len() > 64 * 1024)
+        {
+            return OrbisResponse::Error {
+                code: "deck_too_large".into(),
+                message: "generated deck payload exceeds size limits".into(),
+            };
+        }
         if let Some(ref js) = widget_js {
             let check = DeckSandbox::default().render_widget(js, r#"{"playing":false,"trackTitle":"Preview","peakL":0.1,"peakR":0.1}"#);
             if check.tripped {
@@ -113,7 +128,7 @@ impl OrbisCore {
                 };
             }
         };
-        let theme = match theme_json.as_deref() {
+        let mut theme = match theme_json.as_deref() {
             Some(raw) => match serde_json::from_str::<DeckTheme>(raw) {
                 Ok(t) => t,
                 Err(e) => {
@@ -125,6 +140,16 @@ impl OrbisCore {
             },
             None => DeckTheme::default(),
         };
+        // Generated decks may never reference arbitrary filesystem font paths.
+        if let Some(ref fp) = theme.custom_font_path {
+            let rel = std::path::Path::new(fp.trim());
+            let simple_rel = !rel.is_absolute()
+                && rel.components().all(|c| matches!(c, std::path::Component::Normal(_)));
+            if !simple_rel {
+                theme.custom_font_path = None;
+            }
+        }
+        theme.normalize();
         match self.decks.save_personal(&slug, layout, theme, widget_js.as_deref()) {
             Ok(id) => {
                 self.active_deck = id.clone();
@@ -164,7 +189,7 @@ impl OrbisCore {
             self.slot = 0;
             self.playing = true;
             if let Some(tr) = self.current_track().cloned() {
-                self.audio.load(tr.audio_path, 0.0, true);
+                self.audio.load(tr.audio_path, 0.0, tr.duration, true);
                 self.loaded_track_id = Some(tr.id);
                 self.sync_dsp();
                 self.preload_next_slot();
@@ -186,7 +211,9 @@ impl OrbisCore {
             }
         }
         if !updated.is_empty() {
-            let _ = self.db.ingest_batch(build_ingest_batch(&updated));
+            let (items, works) = build_ingest_batch(&updated);
+            let _ = self.db.ingest_batch(items);
+            for (w, mvs) in works { let _ = self.db.save_work(w, mvs); }
             let _ = self.search.sync_from_db(&self.db);
         }
     }
@@ -194,34 +221,28 @@ impl OrbisCore {
     pub(crate) fn poll_watcher(&mut self, force_volume_reconcile: bool) {
         let Some(ref mut w) = self.watcher else { return };
         let changed = w.poll_changed_paths();
-        if changed.is_empty() && !force_volume_reconcile {
-            return;
-        }
+        if changed.is_empty() && !force_volume_reconcile { return; }
         for path in changed {
-            if path.is_file() && let Ok(fp) = fingerprint_file(&path) {
-                let _ = self.db.relink_by_fingerprint(&fp, &path);
-            }
+            if path.is_file() && let Ok(fp) = fingerprint_file(&path) { let _ = self.db.relink_by_fingerprint(&fp, &path); }
         }
         let _ = reconcile_online_volumes(&self.db, &self.tracks);
     }
 }
 
-fn build_ingest_batch(tracks: &[Track]) -> Vec<IngestTrack> {
-    tracks
-        .iter()
-        .map(|t| {
-            let fp = if t.audio_path.exists() {
-                fingerprint_file(&t.audio_path).unwrap_or_default()
-            } else {
-                String::new()
-            };
-            IngestTrack {
-                track: t.clone(),
-                label: String::new(),
-                fingerprint_blake3: fp,
-                curation: CurationState::Standard,
-                credits: Vec::new(),
-            }
-        })
-        .collect()
+fn build_ingest_batch(tracks: &[Track]) -> (Vec<IngestTrack>, Vec<(Work, Vec<Movement>)>) {
+    let mut items = Vec::with_capacity(tracks.len());
+    let mut works_map: BTreeMap<String, (Work, Vec<Movement>)> = BTreeMap::new();
+    for t in tracks {
+        let exists = std::fs::symlink_metadata(&t.audio_path).is_ok_and(|m| m.file_type().is_file());
+        let fp = if exists { fingerprint_file(&t.audio_path).unwrap_or_default() } else { String::new() };
+        let extracted = if exists { extract_file_tag_graph(&t.id, &t.artist, &t.title, &t.audio_path) } else { Default::default() };
+        if let Some((w, mv)) = extracted.work {
+            works_map.entry(w.id.clone()).or_insert_with(|| (w, Vec::new())).1.push(mv);
+        }
+        items.push(IngestTrack {
+            track: t.clone(), label: extracted.label, fingerprint_blake3: fp,
+            curation: CurationState::Standard, credits: extracted.credits,
+        });
+    }
+    (items, works_map.into_values().collect())
 }

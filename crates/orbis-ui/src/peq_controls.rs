@@ -42,6 +42,19 @@ pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                             cx.notify();
                         })),
                 )
+                .child(
+                    div()
+                        .id("peq-sel-kind")
+                        .h(px(26.0)).px(px(9.0)).rounded(px(7.0))
+                        .bg(p.card).border_1().border_color(p.edge)
+                        .flex().items_center().cursor_pointer().hover(|s| s.border_color(p.accent))
+                        .text_size(px(11.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink)
+                        .child(band.kind.short_label())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            edit_band(this, idx, |b| b.kind = b.kind.next());
+                            cx.notify();
+                        })),
+                )
                 .child(nudge_group("peq-f", &freq_lbl, p, move |a| edit_band(a, idx, |b| b.freq_hz = (b.freq_hz * 0.92).round().clamp(20.0, 20_000.0)), move |a| edit_band(a, idx, |b| b.freq_hz = (b.freq_hz * 1.08).round().clamp(20.0, 20_000.0)), cx))
                 .child(nudge_group("peq-g", &format!("{:+.1} dB", band.gain_db), p, move |a| edit_band(a, idx, |b| { b.enabled = true; b.gain_db = ((b.gain_db - 0.5) * 2.0).round() / 2.0; }), move |a| edit_band(a, idx, |b| { b.enabled = true; b.gain_db = ((b.gain_db + 0.5) * 2.0).round() / 2.0; }), cx))
                 .child(nudge_group("peq-q", &format!("Q {:.2}", band.q), p, move |a| edit_band(a, idx, |b| b.q = ((b.q - 0.15) * 100.0).round() / 100.0), move |a| edit_band(a, idx, |b| b.q = ((b.q + 0.15) * 100.0).round() / 100.0), cx)),

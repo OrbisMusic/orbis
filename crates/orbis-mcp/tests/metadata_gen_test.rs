@@ -1,5 +1,9 @@
 use orbis_mcp::lyrics_fetch::select_lrclib_search_lyrics;
-use orbis_mcp::metadata_gen::{parse_album_metadata_json, parse_track_metadata_json};
+use orbis_mcp::metadata_gen::{
+    fast_metadata_cli_pref, parse_album_bundle_json, parse_album_metadata_json,
+    parse_track_metadata_json,
+};
+use orbis_types::{AiCliKind, AiCliModelPref};
 
 #[test]
 fn parses_fenced_metadata_json_with_null_collections_and_strings() {
@@ -39,4 +43,24 @@ fn lrclib_search_filter_rejects_mismatched_duration_artist_and_instrumental() {
     // Wrong artist rejected even with matching duration.
     let wrong_artist = r#"[{"artistName":"Totally Different","duration":40.0,"instrumental":false,"syncedLyrics":"[00:01.00]Nope"}]"#;
     assert!(select_lrclib_search_lyrics(wrong_artist, "Aster Vale", 40.0).is_none());
+}
+
+#[test]
+fn parses_album_bundle_and_downgrades_cli_effort_for_fast_metadata() {
+    let raw = r#"{"album":{"release_date":"2025","highlights":["Lush pads"]},"tracks":[{"track_id":"t1","bpm":92.0}]}"#;
+    let (album, tracks) = parse_album_bundle_json(raw).expect("bundle parses");
+    assert_eq!(album.release_date.as_deref(), Some("2025"));
+    assert_eq!(tracks.len(), 1);
+    assert_eq!(tracks[0].track_id, "t1");
+
+    // Plain album JSON without wrapper still succeeds.
+    let (plain, empty) = parse_album_bundle_json(r#"{"release_date":"2024"}"#).expect("fallback parses");
+    assert_eq!(plain.release_date.as_deref(), Some("2024"));
+    assert!(empty.is_empty());
+
+    let pref = AiCliModelPref { model_id: "gemini-4-neon-medium".into(), display_name: "Gemini".into(), effort: Some("medium".into()) };
+    let fast = fast_metadata_cli_pref(AiCliKind::Agy, Some(&pref)).expect("fast pref");
+    assert_eq!(fast.model_id, "gemini-4-neon-low");
+    assert_eq!(fast.effort.as_deref(), Some("low"));
+    assert_eq!(AiCliKind::Agy.label(), "Google Gemini");
 }

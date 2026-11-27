@@ -7,7 +7,23 @@ use marquee::{MarqueeState, format_now_playing};
 use std::time::Instant;
 
 #[cfg(target_os = "macos")]
-use cocoa::base::{id, nil};
+use cocoa::base::{BOOL, NO, id, nil};
+#[cfg(target_os = "macos")]
+use objc::{class, msg_send, sel, sel_impl};
+
+#[cfg(target_os = "macos")]
+enum StripSlot {
+    Empty,
+    Ready(macos::StripCache),
+    Failed,
+}
+
+#[cfg(target_os = "macos")]
+#[allow(unexpected_cfgs)]
+fn is_main_thread() -> bool {
+    let ok: BOOL = unsafe { msg_send![class!(NSThread), isMainThread] };
+    ok != NO
+}
 
 pub struct MenuBarMarquee {
     state: MarqueeState,
@@ -19,7 +35,7 @@ pub struct MenuBarMarquee {
     #[cfg(target_os = "macos")]
     target: id,
     #[cfg(target_os = "macos")]
-    strip_cache: Option<macos::StripCache>,
+    strip_cache: StripSlot,
 }
 
 impl Default for MenuBarMarquee {
@@ -40,7 +56,7 @@ impl MenuBarMarquee {
             #[cfg(target_os = "macos")]
             target: nil,
             #[cfg(target_os = "macos")]
-            strip_cache: None,
+            strip_cache: StripSlot::Empty,
         }
     }
 
@@ -68,13 +84,17 @@ impl MenuBarMarquee {
         if !self.active {
             return;
         }
+        #[cfg(target_os = "macos")]
+        if !is_main_thread() {
+            return;
+        }
         self.active = false;
         self.last_x = -1.0;
         self.needs_paint = false;
         self.state.clear();
         #[cfg(target_os = "macos")]
         {
-            self.strip_cache = None;
+            self.strip_cache = StripSlot::Empty;
             unsafe {
                 macos::remove_item(&mut self.status_item, &mut self.target);
             }
@@ -83,6 +103,9 @@ impl MenuBarMarquee {
 
     #[cfg(target_os = "macos")]
     fn sync_macos(&mut self, label: String, now: Instant) {
+        if !is_main_thread() {
+            return;
+        }
         if !self.active || self.status_item == nil {
             unsafe {
                 let (item, target) = macos::create_item();
@@ -95,9 +118,12 @@ impl MenuBarMarquee {
                 return;
             }
         }
-        if self.state.text != label || self.strip_cache.is_none() {
+        if self.state.text != label || matches!(self.strip_cache, StripSlot::Empty) {
             let (text_w, strip) = unsafe { macos::measure_and_cache_strip(&label) };
-            self.strip_cache = strip;
+            self.strip_cache = match strip {
+                Some(cache) => StripSlot::Ready(cache),
+                None => StripSlot::Failed,
+            };
             self.state.set_text(label, text_w, now);
             unsafe {
                 macos::set_length(self.status_item, self.state.item_width() + 8.0);
@@ -105,10 +131,11 @@ impl MenuBarMarquee {
             self.needs_paint = true;
             self.last_x = -1.0;
         }
+        let StripSlot::Ready(ref cache) = self.strip_cache else { return };
         let scroll_x = self.state.advance(now);
         if self.needs_paint || (scroll_x - self.last_x).abs() >= 0.45 {
             unsafe {
-                macos::paint_item(self.status_item, &self.state, self.strip_cache.as_ref(), scroll_x);
+                macos::paint_item(self.status_item, &self.state, Some(cache), scroll_x);
             }
             self.last_x = scroll_x;
             self.needs_paint = false;

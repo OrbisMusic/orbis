@@ -1,8 +1,22 @@
 use anyhow::Result;
 use orbis_types::{FacetBucket, LensCriteria, LensResult};
 use rusqlite::Connection;
-use sea_query::{Alias, Cond, Expr, ExprTrait, Order, Query, SqliteQueryBuilder, Value};
+use sea_query::{Alias, Cond, Expr, ExprTrait, LikeExpr, Order, Query, SqliteQueryBuilder, Value};
 use std::collections::BTreeMap;
+
+const MAX_FACET_FILTERS: usize = 64;
+const MAX_QUERY_CHARS: usize = 256;
+
+fn escape_like_literal(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 8);
+    for ch in s.chars().take(MAX_QUERY_CHARS) {
+        if matches!(ch, '\\' | '%' | '_') {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out
+}
 
 /// `< 5ms` dynamic Facet Lens query and multi-dimensional histogram builder powered by `SeaQuery`.
 pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResult> {
@@ -17,37 +31,66 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResu
         cond = cond.add(Expr::col(Alias::new("curation_state")).eq(cur.as_str()));
     }
     if !criteria.include_genres.is_empty() {
-        let vals: Vec<Value> = criteria.include_genres.iter().map(|g| Value::from(g.clone())).collect();
+        let vals: Vec<Value> = criteria.include_genres.iter().take(MAX_FACET_FILTERS).map(|g| Value::from(g.clone())).collect();
         cond = cond.add(Expr::col(Alias::new("genre")).is_in(vals));
     }
     if !criteria.exclude_genres.is_empty() {
-        let vals: Vec<Value> = criteria.exclude_genres.iter().map(|g| Value::from(g.clone())).collect();
+        let vals: Vec<Value> = criteria.exclude_genres.iter().take(MAX_FACET_FILTERS).map(|g| Value::from(g.clone())).collect();
         cond = cond.add(Expr::col(Alias::new("genre")).is_not_in(vals));
     }
     if !criteria.include_formats.is_empty() {
-        let vals: Vec<Value> = criteria.include_formats.iter().map(|f| Value::from(f.to_uppercase())).collect();
+        let vals: Vec<Value> = criteria.include_formats.iter().take(MAX_FACET_FILTERS).map(|f| Value::from(f.to_uppercase())).collect();
         cond = cond.add(Expr::col(Alias::new("format")).is_in(vals));
     }
     if !criteria.exclude_formats.is_empty() {
-        let vals: Vec<Value> = criteria.exclude_formats.iter().map(|f| Value::from(f.to_uppercase())).collect();
+        let vals: Vec<Value> = criteria.exclude_formats.iter().take(MAX_FACET_FILTERS).map(|f| Value::from(f.to_uppercase())).collect();
         cond = cond.add(Expr::col(Alias::new("format")).is_not_in(vals));
     }
-    if let Some(min_lra) = criteria.min_lra {
+    if let Some(min_lra) = criteria.min_lra && min_lra.is_finite() {
         cond = cond.add(Expr::col(Alias::new("lra")).gte(f64::from(min_lra)));
+    }
+    if let Some(min_dr) = criteria.min_dr && min_dr.is_finite() {
+        cond = cond.add(Expr::cust_with_values("COALESCE(dr_score, lra) >= ?", [Value::from(f64::from(min_dr))]));
+    }
+    for tag in criteria.include_tags.iter().take(16) {
+        let clean = tag.trim();
+        if !clean.is_empty() {
+            cond = cond.add(Expr::cust_with_values(
+                "EXISTS (SELECT 1 FROM track_tags tt WHERE tt.track_id = tracks.id AND LOWER(tt.tag) = LOWER(?))",
+                [Value::from(clean.to_string())],
+            ));
+        }
+    }
+    for tag in criteria.exclude_tags.iter().take(16) {
+        let clean = tag.trim();
+        if !clean.is_empty() {
+            cond = cond.add(Expr::cust_with_values(
+                "NOT EXISTS (SELECT 1 FROM track_tags tt WHERE tt.track_id = tracks.id AND LOWER(tt.tag) = LOWER(?))",
+                [Value::from(clean.to_string())],
+            ));
+        }
+    }
+    if let Some(ref person) = criteria.credit_person && !person.trim().is_empty() {
+        let trimmed: String = person.trim().chars().take(MAX_QUERY_CHARS).collect();
+        cond = cond.add(Expr::cust_with_values(
+            "EXISTS (SELECT 1 FROM credits cr WHERE cr.track_id = tracks.id AND LOWER(cr.person) = LOWER(?))",
+            [Value::from(trimmed)],
+        ));
     }
     if let Some(min_sr) = criteria.min_sample_rate {
         cond = cond.add(Expr::col(Alias::new("sample_rate")).gte(i64::from(min_sr)));
     }
     if let Some(ref lbl) = criteria.label && !lbl.trim().is_empty() {
-        cond = cond.add(Expr::col(Alias::new("label")).eq(lbl.trim()));
+        let trimmed: String = lbl.trim().chars().take(MAX_QUERY_CHARS).collect();
+        cond = cond.add(Expr::col(Alias::new("label")).eq(trimmed));
     }
     if let Some(ref q) = criteria.query && !q.trim().is_empty() {
-        let pat = format!("%{}%", q.trim());
+        let pat = format!("%{}%", escape_like_literal(q.trim()));
         cond = cond.add(
             Cond::any()
-                .add(Expr::col(Alias::new("title")).like(&pat))
-                .add(Expr::col(Alias::new("artist")).like(&pat))
-                .add(Expr::col(Alias::new("album")).like(&pat)),
+                .add(Expr::col(Alias::new("title")).like(LikeExpr::new(pat.clone()).escape('\\')))
+                .add(Expr::col(Alias::new("artist")).like(LikeExpr::new(pat.clone()).escape('\\')))
+                .add(Expr::col(Alias::new("album")).like(LikeExpr::new(pat).escape('\\'))),
         );
     }
 
@@ -58,6 +101,7 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResu
             Alias::new("format"),
             Alias::new("sample_rate"),
             Alias::new("lra"),
+            Alias::new("dr_score"),
         ])
         .from(Alias::new("tracks"))
         .cond_where(cond)
@@ -77,6 +121,7 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResu
             r.get::<_, String>(2)?,
             r.get::<_, u32>(3)?,
             r.get::<_, Option<f32>>(4)?,
+            r.get::<_, Option<f32>>(5)?,
         ))
     })?;
 
@@ -89,7 +134,7 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResu
     let limit = criteria.bounded_limit();
 
     for row in rows.flatten() {
-        let (id, genre, format, sr, lra) = row;
+        let (id, genre, format, sr, lra, dr) = row;
         total += 1;
         if track_ids.len() < limit {
             track_ids.push(id);
@@ -98,7 +143,7 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResu
         *formats.entry(format).or_insert(0) += 1;
         let sr_lbl = format!("{:.1} kHz", f64::from(sr) / 1000.0);
         *sample_rates.entry(sr_lbl).or_insert(0) += 1;
-        let dr_lbl = match lra {
+        let dr_lbl = match dr.or(lra) {
             Some(v) if v >= 12.0 => "DR 12+ (Audiophile)",
             Some(v) if v >= 8.0 => "DR 8–12 (Dynamic)",
             Some(_) => "DR <8 (Loud)",

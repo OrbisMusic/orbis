@@ -5,18 +5,42 @@ use orbis_control::CoreHandle;
 use orbis_types::{CoreEvent, OrbisCommand, OrbisResponse};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::OwnedSemaphorePermit;
 use tokio::sync::broadcast::error::RecvError;
 
 pub const WS_CLOSE_REVOKED: u16 = 4001;
+const WS_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Handles one authenticated remote WebSocket session (Touch PWA or Mac-to-Mac `orbis --connect`):
-/// pushes live `CoreEvent` deltas + VU/spectrum snapshots, routes incoming commands through
-/// `CoreHandle`, and closes immediately if the device token is revoked.
+/// Strict remote trust-boundary allowlist: blocks host filesystem/hardware mutation commands over LAN.
+pub fn is_remote_command_allowed(cmd: &OrbisCommand) -> bool {
+    !matches!(
+        cmd,
+        OrbisCommand::IngestTracks { .. }
+            | OrbisCommand::StageTagEdits { .. }
+            | OrbisCommand::ApplyGeneratedDeck { .. }
+            | OrbisCommand::LoadIr { .. }
+            | OrbisCommand::SelectTarget { .. }
+            | OrbisCommand::SwitchOutput { .. }
+    )
+}
+
+async fn send_timed(
+    ws_tx: &mut futures_util::stream::SplitSink<WebSocket, Message>,
+    msg: Message,
+) -> bool {
+    tokio::time::timeout(WS_WRITE_TIMEOUT, ws_tx.send(msg))
+        .await
+        .is_ok_and(|r| r.is_ok())
+}
+
+/// Handles one authenticated remote WebSocket session with allowlisted commands, lock-free metering,
+/// write timeouts, and immediate revocation termination.
 pub async fn handle_ws_session(
     socket: WebSocket,
     core: CoreHandle,
     auth: Arc<PairingManager>,
     device_id: String,
+    _permit: OwnedSemaphorePermit,
 ) {
     let (mut ws_tx, mut ws_rx) = socket.split();
     let mut revoked_rx = auth.subscribe_revocations();
@@ -28,15 +52,16 @@ pub async fn handle_ws_session(
     let events_rx = core.subscribe_events();
     let mut playing = false;
 
-    // Push initial state as a CoreEvent so request/response RPC framing stays strictly 1-to-1.
     if let OrbisResponse::Snapshot(snap) = core.send(OrbisCommand::GetSnapshot).await {
         playing = snap.playing;
-        if let Ok(txt) = serde_json::to_string(&CoreEvent::StateChanged(snap)) {
-            let _ = ws_tx.send(Message::Text(txt.into())).await;
+        if let Ok(txt) = serde_json::to_string(&CoreEvent::StateChanged(snap))
+            && !send_timed(&mut ws_tx, Message::Text(txt.into())).await
+        {
+            return;
         }
     }
 
-    let mut meter_tick = tokio::time::interval(Duration::from_millis(16));
+    let mut meter_tick = tokio::time::interval(Duration::from_millis(33));
     meter_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
     loop {
@@ -63,7 +88,11 @@ pub async fn handle_ws_session(
                             break;
                         }
                         let resp = match serde_json::from_str::<OrbisCommand>(&text) {
-                            Ok(cmd) => core.send(cmd).await,
+                            Ok(cmd) if is_remote_command_allowed(&cmd) => core.send(cmd).await,
+                            Ok(_) => OrbisResponse::Error {
+                                code: "forbidden_remote_command".into(),
+                                message: "command is restricted to local desktop control".into(),
+                            },
                             Err(err) => OrbisResponse::Error {
                                 code: "invalid_command".into(),
                                 message: err.to_string(),
@@ -73,13 +102,13 @@ pub async fn handle_ws_session(
                             playing = snap.playing;
                         }
                         if let Ok(out) = serde_json::to_string(&resp)
-                            && ws_tx.send(Message::Text(out.into())).await.is_err()
+                            && !send_timed(&mut ws_tx, Message::Text(out.into())).await
                         {
                             break;
                         }
                     }
                     Some(Ok(Message::Ping(p))) => {
-                        if ws_tx.send(Message::Pong(p)).await.is_err() {
+                        if !send_timed(&mut ws_tx, Message::Pong(p)).await {
                             break;
                         }
                     }
@@ -94,7 +123,7 @@ pub async fn handle_ws_session(
                             playing = snap.playing;
                         }
                         if let Ok(out) = serde_json::to_string(&event)
-                            && ws_tx.send(Message::Text(out.into())).await.is_err()
+                            && !send_timed(&mut ws_tx, Message::Text(out.into())).await
                         {
                             break;
                         }
@@ -103,13 +132,11 @@ pub async fn handle_ws_session(
                 }
             }
             _ = meter_tick.tick(), if playing => {
-                if let OrbisResponse::Meter(m) = core.send(OrbisCommand::GetMeter).await {
-                    let ev = CoreEvent::MeterUpdated(m);
-                    if let Ok(out) = serde_json::to_string(&ev)
-                        && ws_tx.send(Message::Text(out.into())).await.is_err()
-                    {
-                        break;
-                    }
+                if let Some(m) = core.meter_snapshot_fast()
+                    && let Ok(out) = serde_json::to_string(&CoreEvent::MeterUpdated(m))
+                    && !send_timed(&mut ws_tx, Message::Text(out.into())).await
+                {
+                    break;
                 }
             }
         }
@@ -118,11 +145,13 @@ pub async fn handle_ws_session(
 
 async fn send_revoked_close(
     ws_tx: &mut futures_util::stream::SplitSink<WebSocket, Message>,
-) -> Result<(), axum::Error> {
-    ws_tx
-        .send(Message::Close(Some(CloseFrame {
+) {
+    let _ = send_timed(
+        ws_tx,
+        Message::Close(Some(CloseFrame {
             code: WS_CLOSE_REVOKED,
             reason: "device revoked".into(),
-        })))
-        .await
+        })),
+    )
+    .await;
 }

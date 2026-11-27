@@ -1,11 +1,15 @@
 use crate::core_bus::{CoreHandle, RpcRequest};
 use crate::tokio_bridge::TokioRuntimeHost;
-use anyhow::Result;
+use anyhow::{Result, bail};
 use orbis_types::{CoreEvent, OrbisCommand, OrbisResponse};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+const UDS_CLIENT_TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_UDS_REPLY_BYTES: u64 = 4 * 1024 * 1024;
 
 /// Synchronous lightweight client for `orbis ctl --json` communicating over AppSupport `orbis.sock`.
 pub struct UdsClient {
@@ -19,14 +23,19 @@ impl UdsClient {
 
     pub fn send(&self, cmd: &OrbisCommand) -> Result<OrbisResponse> {
         let mut stream = UnixStream::connect(&self.sock_path)?;
+        let _ = stream.set_read_timeout(Some(UDS_CLIENT_TIMEOUT));
+        let _ = stream.set_write_timeout(Some(UDS_CLIENT_TIMEOUT));
         let mut line = serde_json::to_string(cmd)?;
         line.push('\n');
         stream.write_all(line.as_bytes())?;
         stream.flush()?;
 
-        let mut reader = BufReader::new(stream);
+        let mut reader = BufReader::new(stream).take(MAX_UDS_REPLY_BYTES + 1);
         let mut reply = String::new();
         reader.read_line(&mut reply)?;
+        if reply.len() as u64 > MAX_UDS_REPLY_BYTES {
+            bail!("UDS reply exceeded maximum allowed size");
+        }
         Ok(serde_json::from_str(&reply)?)
     }
 }
@@ -34,11 +43,10 @@ impl UdsClient {
 /// Connects a `CoreHandle` directly to a live running GUI/daemon over `0600` `orbis.sock`
 /// so `orbis mcp` controls the active desktop/headless player instead of spawning a second engine.
 pub fn connect_uds_handle(rt: &TokioRuntimeHost, sock_path: &Path) -> Result<CoreHandle> {
-    // Verify the daemon socket is reachable before returning a handle.
     let probe = UdsClient::new(sock_path);
     let _ = probe.send(&OrbisCommand::GetSnapshot)?;
 
-    let (req_tx, req_rx) = async_channel::unbounded::<RpcRequest>();
+    let (req_tx, req_rx) = async_channel::bounded::<RpcRequest>(256);
     let event_subs: Arc<Mutex<Vec<async_channel::Sender<CoreEvent>>>> = Arc::new(Mutex::new(Vec::new()));
     let path = sock_path.to_path_buf();
     rt.spawn(async move {

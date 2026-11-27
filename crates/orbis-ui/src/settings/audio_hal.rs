@@ -8,7 +8,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, px,
 };
 use orbis_control::GearProfileStore;
-use orbis_types::VolumeMode;
+use orbis_types::{UpsampleMode, VolumeMode};
 
 pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (AnyElement, AnyElement) {
     let loc = app.session.locale;
@@ -99,12 +99,22 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
         p,
     );
 
+    let upsample = dsp.upsample_mode;
+    let upsample_ctrl = segment_group(
+        vec![
+            segment_btn("set-up-off", t(loc, "settings.upsample_off"), upsample == UpsampleMode::Off, p, |a, _| set_upsample(a, UpsampleMode::Off), cx),
+            segment_btn("set-up-pow2", t(loc, "settings.upsample_pow2"), upsample == UpsampleMode::MaxPcmPow2, p, |a, _| set_upsample(a, UpsampleMode::MaxPcmPow2), cx),
+        ],
+        p,
+    );
+
     let output_card = section_card(
         t(loc, "settings.sec.output"),
         vec![
             device_row,
             setting_row(t(loc, "settings.vol_mode"), t(loc, "settings.vol_mode_desc"), vol_ctrl, false, p),
             setting_row(t(loc, "settings.hog_mode"), t(loc, "settings.hog_mode_desc"), hog_sw, false, p),
+            setting_row(t(loc, "settings.upsample"), t(loc, "settings.upsample_desc"), upsample_ctrl, false, p),
             setting_row(t(loc, "settings.resync_delay"), t(loc, "settings.resync_delay_desc"), resync_ctrl, true, p),
         ],
         p,
@@ -158,6 +168,12 @@ fn set_vol_mode(app: &mut OrbisApp, mode: VolumeMode) {
         app.sync_audio_dsp();
     }
     app.persist();
+}
+
+fn set_upsample(app: &mut OrbisApp, mode: UpsampleMode) {
+    let mut cfg = app.session.dsp.clone();
+    cfg.upsample_mode = mode;
+    app.apply_dsp_silent(cfg);
 }
 
 fn set_resync(app: &mut OrbisApp, ms: u16) {

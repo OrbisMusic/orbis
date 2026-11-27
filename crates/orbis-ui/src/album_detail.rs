@@ -18,7 +18,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
     let is_live = app.is_playing();
     let album_ids: Vec<String> = grp.tracks.iter().map(|t| t.id.clone()).collect();
     let album_ids_shuf = album_ids.clone();
-    let graph_section = crate::graph_credits_panel::render_album_graph_section(app, &album_ids, p, cx);
+    let graph_section = crate::graph_credits_panel::render_album_graph_section(app, &lead.artist, &lead.album, &album_ids, p, cx);
     let (alb_play, alb_shuf) = (lead.album.clone(), lead.album.clone());
     let lead_id_like = lead.id.clone();
     let lead_id_pl = lead.id.clone();
@@ -31,9 +31,9 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
     let (later_key, later_alb, later_art) = (grp.key.clone(), lead.album.clone(), lead.artist.clone());
     let total_secs: f64 = grp.tracks.iter().map(|t| t.duration).sum();
     let tr_n = grp.tracks.len().to_string();
-    let meta_line = format!(
-        "{} · {} · {} · {}",
-        lead.artist,
+    let artist_link_name = lead.artist.clone();
+    let meta_rest = format!(
+        "· {} · {} · {}",
         lead.genre,
         tf(loc, "modal.tracks_count", &[("n", &tr_n)]),
         format_clock(total_secs)
@@ -58,7 +58,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
         .map(|(i, ed)| {
             let ck = ed.cluster_key.clone();
             let lbl = ed.edition_label.clone();
-            let dr = ed.avg_lra.map(|v| format!(" · DR {:.0}", v)).unwrap_or_default();
+            let dr = ed.avg_dr.or(ed.avg_lra).map(|v| format!(" · DR{:.0}", v)).unwrap_or_default();
             div()
                 .id(("alb-ed", i))
                 .px(px(9.0)).py(px(3.0)).rounded(px(999.0))
@@ -82,7 +82,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
     let cover_sz = if stacked { 132.0 } else { 176.0 };
     let mut rows = Vec::with_capacity(grp.tracks.len());
     for (idx, tr) in grp.tracks.iter().enumerate() {
-        rows.push(render_track_row(tr, &format!("alb-pg-tr-{idx}-{}", tr.id), None, is_live && tr.id == cur_id, show_album_col, p, cx));
+        rows.push(render_track_row(app, tr, &format!("alb-pg-tr-{idx}-{}", tr.id), None, show_album_col, p, cx));
     }
 
     let header_card = div()
@@ -113,7 +113,21 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                         .children(edition_pills),
                 )
                 .child(div().text_size(px(if stacked { 22.0 } else { 28.0 })).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone()))
-                .child(div().text_size(px(13.2)).text_color(p.subtle).truncate().child(meta_line))
+                .child(
+                    div().flex().flex_wrap().items_center().gap(px(6.0)).text_size(px(13.2)).text_color(p.subtle)
+                        .child(
+                            div()
+                                .id("alb-detail-artist-link")
+                                .font_weight(FontWeight::MEDIUM).text_color(p.ink).cursor_pointer()
+                                .hover(|s| s.text_color(p.accent).underline())
+                                .child(lead.artist.clone())
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.open_artist_detail(&artist_link_name);
+                                    cx.notify();
+                                })),
+                        )
+                        .child(div().truncate().child(meta_rest)),
+                )
                 .child(
                     div().mt(px(4.0)).flex().flex_wrap().items_center().gap(px(10.0))
                         .child(

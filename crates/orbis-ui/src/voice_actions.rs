@@ -18,6 +18,9 @@ impl OrbisApp {
             self.engine_ui.voice_listening = false;
             return;
         }
+        if self.engine_ui.voice_busy {
+            return;
+        }
         let loc = self.session.locale;
         let target = self.audio.current_target();
         let report = VoicePttController::default().check_isolation(&target);
@@ -27,8 +30,11 @@ impl OrbisApp {
             return;
         }
         let stop = Arc::new(AtomicBool::new(false));
+        self.engine_ui.voice_session_id = self.engine_ui.voice_session_id.wrapping_add(1);
+        let session_id = self.engine_ui.voice_session_id;
         self.engine_ui.voice_stop = Some(stop.clone());
         self.engine_ui.voice_listening = true;
+        self.engine_ui.voice_busy = true;
         self.engine_ui.ai_reply = Some(tf(loc, "cmdk.voice_recording", &[("dac", &target.name)]));
         let (tx, rx) = async_channel::bounded(1);
         let dac_name = target.name.clone();
@@ -41,11 +47,16 @@ impl OrbisApp {
             let _ = tx.send_blocking(outcome);
         });
         cx.spawn(async move |this, cx| {
-            if let Ok(res) = rx.recv().await {
-                let _ = this.update(cx, |app, cx| {
-                    let loc = app.session.locale;
-                    app.engine_ui.voice_listening = false;
-                    app.engine_ui.voice_stop = None;
+            let recv_res = rx.recv().await;
+            let _ = this.update(cx, |app, cx| {
+                if app.engine_ui.voice_session_id != session_id {
+                    return;
+                }
+                let loc = app.session.locale;
+                app.engine_ui.voice_listening = false;
+                app.engine_ui.voice_busy = false;
+                app.engine_ui.voice_stop = None;
+                if let Ok(res) = recv_res {
                     match res {
                         Ok((mic, Ok(text))) if !text.is_empty() => {
                             app.input_text = text.clone();
@@ -62,9 +73,9 @@ impl OrbisApp {
                             app.toast_error(msg);
                         }
                     }
-                    cx.notify();
-                });
-            }
+                }
+                cx.notify();
+            });
         })
         .detach();
     }

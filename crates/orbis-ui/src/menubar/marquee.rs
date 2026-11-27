@@ -10,15 +10,27 @@ pub const FADE_PT: f64 = 10.0;
 
 const START_PAUSE_SECS: f64 = 1.4;
 const SCROLL_PT_PER_SEC: f64 = 26.0;
+const MAX_LABEL_CHARS: usize = 200;
+
+fn clean_segment(raw: &str) -> String {
+    raw.trim().chars().filter(|c| !c.is_control()).take(MAX_LABEL_CHARS).collect()
+}
 
 pub fn format_now_playing(title: &str, artist: &str) -> String {
-    let t = title.trim();
-    let a = artist.trim();
-    match (t.is_empty(), a.is_empty()) {
+    let t = clean_segment(title);
+    let a = clean_segment(artist);
+    let joined = match (t.is_empty(), a.is_empty()) {
         (false, false) => format!("{t} — {a}"),
-        (false, true) => t.to_string(),
-        (true, false) => a.to_string(),
+        (false, true) => t,
+        (true, false) => a,
         (true, true) => String::new(),
+    };
+    if joined.chars().count() > MAX_LABEL_CHARS {
+        let mut s: String = joined.chars().take(MAX_LABEL_CHARS - 1).collect();
+        s.push('…');
+        s
+    } else {
+        joined
     }
 }
 
@@ -53,7 +65,7 @@ impl MarqueeState {
 
     pub fn set_text(&mut self, text: String, text_width: f64, now: Instant) {
         self.text = text;
-        self.text_width = text_width.max(0.0);
+        self.text_width = if text_width.is_finite() { text_width.clamp(0.0, 2048.0) } else { 0.0 };
         self.elapsed_secs = 0.0;
         self.last_tick = now;
     }

@@ -7,17 +7,26 @@ use std::time::{Duration, Instant};
 
 impl OrbisApp {
     pub fn close_modal(&mut self) {
+        if self.modal == Some(ModalKind::RemotePair) {
+            self.remote_auth.expire_pin_now();
+        }
         self.modal = None;
         if !matches!(
             self.nav,
             ActiveNav::Settings
+                | ActiveNav::Search
                 | ActiveNav::Genres
                 | ActiveNav::ListenLater
+                | ActiveNav::Tags
                 | ActiveNav::Queue
                 | ActiveNav::History
                 | ActiveNav::Albums
+                | ActiveNav::Artists
                 | ActiveNav::Tracks
                 | ActiveNav::Favorites
+                | ActiveNav::Composers
+                | ActiveNav::Compositions
+                | ActiveNav::LiveRadio
                 | ActiveNav::Playlist(_)
         ) {
             self.nav = ActiveNav::Home;
@@ -25,18 +34,28 @@ impl OrbisApp {
     }
 
     pub(crate) fn reset_overlays(&mut self) {
+        if self.modal == Some(ModalKind::RemotePair) {
+            self.remote_auth.expire_pin_now();
+        }
         self.modal = None;
         self.karaoke_open = false;
         self.album_filter_active = false;
+        self.artists_view.reset_transient();
         self.favorites_view.filter_active = false;
         self.history_view.close_menus();
         self.history_view.filter_active = false;
         self.listen_later_view.reset_transient();
+        self.composers_view.reset_transient();
+        self.compositions_view.reset_transient();
+        self.radio_view.reset_transient();
+        self.user_tags_view.reset_transient();
+        self.search_view.reset_transient();
         self.playlist_view.reset_transient();
         self.compact_sidebar_open = false;
         self.queue_ui.close_menus();
         self.tracks_view.close_popovers();
         self.tracks_view.active_search = None;
+        self.hovered_track_row = None;
         self.flush_ai_config();
         self.ai_ui.active_field = None;
         self.ai_ui.model_menu.close();
@@ -44,13 +63,40 @@ impl OrbisApp {
         self.close_output_picker();
     }
 
-    pub fn go_home(&mut self) { self.reset_overlays(); self.selected_genre = None; self.selected_album = None; self.genre_bio_expanded = false; self.nav = ActiveNav::Home; }
+    pub fn go_home(&mut self) { self.reset_overlays(); self.selected_genre = None; self.selected_album = None; self.artists_view.selected_artist = None; self.genre_bio_expanded = false; self.nav = ActiveNav::Home; }
     pub fn open_genres(&mut self) { self.reset_overlays(); self.selected_genre = None; self.genre_bio_expanded = false; self.nav = ActiveNav::Genres; }
     pub fn open_listen_later(&mut self) { self.reset_overlays(); self.nav = ActiveNav::ListenLater; }
     pub fn open_queue(&mut self) { self.reset_overlays(); self.nav = ActiveNav::Queue; }
     pub fn open_history(&mut self) { self.reset_overlays(); self.nav = ActiveNav::History; }
     pub fn open_albums(&mut self) { self.reset_overlays(); self.selected_album = None; self.nav = ActiveNav::Albums; }
-    pub fn open_tracks(&mut self) { self.reset_overlays(); self.nav = ActiveNav::Tracks; }
+    pub fn open_artists(&mut self) { self.reset_overlays(); self.artists_view.selected_artist = None; self.nav = ActiveNav::Artists; }
+    pub fn open_artist_detail(&mut self, artist_name: &str) {
+        self.reset_overlays();
+        self.artists_view.selected_artist = Some(crate::artists::state::artist_key(artist_name));
+        self.nav = ActiveNav::Artists;
+    }
+    pub fn open_tracks(&mut self) {
+        self.reset_overlays();
+        self.tracks_view.selected_track = None;
+        self.tracks_view.detail_return_nav = None;
+        self.nav = ActiveNav::Tracks;
+    }
+
+    pub fn open_track_detail(&mut self, track_id: &str, cx: &mut gpui::Context<Self>) {
+        if self.track_by_id(track_id).is_none() { return; }
+        let nav = self.nav.clone();
+        self.reset_overlays();
+        self.tracks_view.open_detail(&nav, track_id);
+        self.nav = ActiveNav::Tracks;
+        self.probe_local_lyrics_async(track_id.to_string(), cx);
+    }
+
+    pub fn close_track_detail(&mut self) {
+        self.hovered_track_row = None;
+        if let Some(prev) = self.tracks_view.close_detail() {
+            self.nav = prev;
+        }
+    }
     pub fn open_favorites(&mut self) { self.reset_overlays(); self.nav = ActiveNav::Favorites; }
     pub fn open_settings(&mut self) { self.reset_overlays(); self.nav = ActiveNav::Settings; }
 

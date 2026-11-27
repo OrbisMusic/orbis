@@ -49,7 +49,16 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         ModalKind::Shortcuts => system::render_shortcuts_body(app.session.locale, p),
     };
 
-    let (modal_w, modal_h) = app.layout.modal_size();
+    let is_wide = matches!(
+        kind,
+        ModalKind::AlbumDetail(_)
+            | ModalKind::TrackMetadata(_)
+            | ModalKind::Search
+            | ModalKind::FacetLens
+            | ModalKind::FidelityLedger
+            | ModalKind::TagEditor(_)
+    );
+    let (modal_w, modal_h) = app.layout.modal_size_for(is_wide);
     div()
         .id("modal-backdrop")
         .absolute()
@@ -106,7 +115,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
                                 })),
                         ),
                 )
-                .child(div().id("modal-scroll").w_full().min_w(px(0.0)).p(px(20.0)).overflow_y_scroll().child(body)),
+                .child(div().id("modal-scroll").flex_1().min_h(px(0.0)).w_full().min_w(px(0.0)).p(px(22.0)).overflow_y_scroll().overflow_x_hidden().child(body)),
         )
         .into_any_element()
 }

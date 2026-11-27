@@ -1,15 +1,20 @@
+use crate::bookmarks_and_profiles::{
+    exec_delete_bookmark, exec_save_bookmark, exec_save_credits_batch, exec_save_device_profile,
+    exec_set_track_tag, query_bookmarks, query_device_profile, query_track_tags, query_user_tags,
+};
 use crate::editions::{list_album_editions, set_preferred_edition};
 use crate::graph_queries::{query_album_graph, query_track_loudness_db};
 use crate::lens::query_lens;
 use crate::writer_ops::{exec_ingest_batch, exec_save_analysis, exec_save_work, open_rw_connection};
 use anyhow::Result;
 use orbis_types::{
-    AlbumEdition, AlbumGraphDetails, Credit, CurationState, GearProfile, LensCriteria, LensResult,
-    LoudnessNormMode, Movement, PairedDevice, Track, TrackAnalysis, Work,
+    AlbumEdition, AlbumGraphDetails, Credit, CurationState, DeviceAudioProfile, FacetBucket,
+    GearProfile, LensBookmark, LensCriteria, LensResult, LoudnessNormMode, Movement, PairedDevice,
+    Track, TrackAnalysis, Work,
 };
 use rusqlite::{Connection, OpenFlags, params};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
@@ -41,29 +46,35 @@ enum WriteOp {
     RelinkPath(String, PathBuf, Sender<Result<bool>>),
     SetPreferredEdition(String, String, Sender<Result<()>>),
     SaveGearProfile(GearProfile, Sender<Result<()>>),
+    SaveDeviceProfile(DeviceAudioProfile, Sender<Result<()>>),
+    SaveBookmark(String, LensCriteria, Sender<Result<LensBookmark>>),
+    DeleteBookmark(String, Sender<Result<()>>),
+    SetTrackTag(String, String, bool, Sender<Result<()>>),
+    SaveCreditsBatch(Vec<Credit>, Sender<Result<u64>>),
     SaveRemoteDevice(PairedDevice, String, Sender<Result<()>>),
     RevokeRemoteDevice(String, Sender<Result<()>>),
+    PruneOutbox(u64, Sender<Result<()>>),
 }
 
 /// Zero-`SQLITE_BUSY` Single-Writer Actor paired with a persistent `64MB mmap` read-only handle.
 #[derive(Clone)]
 pub struct OrbisDb {
     reader: Arc<Mutex<Connection>>,
-    writer_tx: Sender<WriteOp>,
+    writer_tx: SyncSender<WriteOp>,
 }
 
 impl OrbisDb {
     pub fn open(db_path: &Path) -> Result<Self> {
-        if let Some(parent) = db_path.parent() {
+        if let Some(parent) = db_path.parent() && !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)?;
+            crate::restrict_private_dir(parent);
         }
-        drop(open_rw_connection(db_path)?);
+        let mut conn = open_rw_connection(db_path)?;
+        crate::restrict_private_file(db_path);
         let ro_conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         ro_conn.execute_batch("PRAGMA busy_timeout = 5000; PRAGMA mmap_size = 67108864;")?;
-        let path_owned = db_path.to_path_buf();
-        let (tx, rx) = mpsc::channel::<WriteOp>();
+        let (tx, rx) = mpsc::sync_channel::<WriteOp>(256);
         thread::spawn(move || {
-            let Ok(mut conn) = open_rw_connection(&path_owned) else { return };
             while let Ok(op) = rx.recv() {
                 match op {
                     WriteOp::IngestBatch(items, r) => { let _ = r.send(exec_ingest_batch(&mut conn, &items)); }
@@ -76,7 +87,11 @@ impl OrbisDb {
                         let _ = r.send(conn.execute("UPDATE tracks SET is_online = ?1 WHERE id = ?2", params![i64::from(on), id]).map(|_| ()).map_err(Into::into));
                     }
                     WriteOp::RelinkPath(fp, path, r) => {
-                        let _ = r.send(conn.execute("UPDATE tracks SET audio_path = ?1, is_online = 1 WHERE fingerprint_blake3 = ?2", params![path.to_string_lossy(), fp]).map(|n| n > 0).map_err(Into::into));
+                        if fp.trim().is_empty() {
+                            let _ = r.send(Ok(false));
+                        } else {
+                            let _ = r.send(conn.execute("UPDATE tracks SET audio_path = ?1, is_online = 1 WHERE fingerprint_blake3 = ?2", params![path.to_string_lossy(), fp]).map(|n| n > 0).map_err(Into::into));
+                        }
                     }
                     WriteOp::SetPreferredEdition(ck, ed, r) => { let _ = r.send(set_preferred_edition(&conn, &ck, &ed)); }
                     WriteOp::SaveGearProfile(gp, r) => {
@@ -86,11 +101,20 @@ impl OrbisDb {
                         });
                         let _ = r.send(res);
                     }
+                    WriteOp::SaveDeviceProfile(p, r) => { let _ = r.send(exec_save_device_profile(&conn, &p)); }
+                    WriteOp::SaveBookmark(n, c, r) => { let _ = r.send(exec_save_bookmark(&conn, &n, &c)); }
+                    WriteOp::DeleteBookmark(id, r) => { let _ = r.send(exec_delete_bookmark(&conn, &id)); }
+                    WriteOp::SetTrackTag(tid, tag, on, r) => { let _ = r.send(exec_set_track_tag(&conn, &tid, &tag, on)); }
+                    WriteOp::SaveCreditsBatch(cs, r) => { let _ = r.send(exec_save_credits_batch(&mut conn, &cs)); }
                     WriteOp::SaveRemoteDevice(dev, hash, r) => {
                         let _ = r.send(conn.execute("INSERT OR REPLACE INTO remote_devices (id, name, token_hash, created_at, revoked) VALUES (?1, ?2, ?3, ?4, ?5)", params![dev.id, dev.name, hash, dev.created_at as i64, i64::from(dev.revoked)]).map(|_| ()).map_err(Into::into));
                     }
                     WriteOp::RevokeRemoteDevice(id, r) => {
                         let _ = r.send(conn.execute("UPDATE remote_devices SET revoked = 1 WHERE id = ?1", params![id]).map(|_| ()).map_err(Into::into));
+                    }
+                    WriteOp::PruneOutbox(max_seq, r) => {
+                        let capped = max_seq.min(i64::MAX as u64) as i64;
+                        let _ = r.send(conn.execute("DELETE FROM search_outbox WHERE seq <= ?1", params![capped]).map(|_| ()).map_err(Into::into));
                     }
                 }
             }
@@ -117,8 +141,18 @@ impl OrbisDb {
     pub fn relink_by_fingerprint(&self, fp: &str, new_path: &Path) -> Result<bool> { self.send_op(|tx| WriteOp::RelinkPath(fp.into(), new_path.to_path_buf(), tx)) }
     pub fn set_preferred_edition(&self, ck: &str, ed: &str) -> Result<()> { self.send_op(|tx| WriteOp::SetPreferredEdition(ck.into(), ed.into(), tx)) }
     pub fn save_gear_profile(&self, p: GearProfile) -> Result<()> { self.send_op(|tx| WriteOp::SaveGearProfile(p, tx)) }
+    pub fn save_device_profile(&self, p: DeviceAudioProfile) -> Result<()> { self.send_op(|tx| WriteOp::SaveDeviceProfile(p, tx)) }
+    pub fn get_device_profile(&self, name: &str) -> Result<Option<DeviceAudioProfile>> { self.with_reader(|c| query_device_profile(c, name)) }
+    pub fn save_lens_bookmark(&self, name: &str, criteria: LensCriteria) -> Result<LensBookmark> { self.send_op(|tx| WriteOp::SaveBookmark(name.into(), criteria, tx)) }
+    pub fn delete_lens_bookmark(&self, id: &str) -> Result<()> { self.send_op(|tx| WriteOp::DeleteBookmark(id.into(), tx)) }
+    pub fn list_lens_bookmarks(&self) -> Result<Vec<LensBookmark>> { self.with_reader(query_bookmarks) }
+    pub fn set_track_tag(&self, track_id: &str, tag: &str, attached: bool) -> Result<()> { self.send_op(|tx| WriteOp::SetTrackTag(track_id.into(), tag.into(), attached, tx)) }
+    pub fn list_track_tags(&self, track_id: &str) -> Result<Vec<String>> { self.with_reader(|c| query_track_tags(c, track_id)) }
+    pub fn list_user_tags(&self) -> Result<Vec<FacetBucket>> { self.with_reader(query_user_tags) }
+    pub fn save_credits_batch(&self, credits: Vec<Credit>) -> Result<u64> { self.send_op(|tx| WriteOp::SaveCreditsBatch(credits, tx)) }
     pub fn save_remote_device(&self, d: PairedDevice, hash: String) -> Result<()> { self.send_op(|tx| WriteOp::SaveRemoteDevice(d, hash, tx)) }
     pub fn revoke_remote_device(&self, id: &str) -> Result<()> { self.send_op(|tx| WriteOp::RevokeRemoteDevice(id.into(), tx)) }
+    pub fn prune_outbox_up_to(&self, seq: u64) -> Result<()> { self.send_op(|tx| WriteOp::PruneOutbox(seq, tx)) }
 
     pub fn query_lens(&self, criteria: &LensCriteria) -> Result<LensResult> { self.with_reader(|c| query_lens(c, criteria)) }
     pub fn list_album_editions(&self) -> Result<Vec<AlbumEdition>> { self.with_reader(list_album_editions) }
@@ -138,8 +172,9 @@ impl OrbisDb {
 
     pub fn fetch_outbox_since(&self, since_seq: u64) -> Result<Vec<SearchOutboxDoc>> {
         self.with_reader(|conn| {
-            let mut stmt = conn.prepare("SELECT seq, entity_kind, entity_id, title, subtitle, body FROM search_outbox WHERE seq > ?1 ORDER BY seq ASC")?;
-            let rows = stmt.query_map(params![since_seq as i64], |r| {
+            let mut stmt = conn.prepare("SELECT seq, entity_kind, entity_id, title, subtitle, body FROM search_outbox WHERE seq > ?1 ORDER BY seq ASC LIMIT 2000")?;
+            let capped = since_seq.min(i64::MAX as u64) as i64;
+            let rows = stmt.query_map(params![capped], |r| {
                 Ok(SearchOutboxDoc {
                     seq: r.get::<_, i64>(0)?.max(0) as u64,
                     entity_kind: r.get(1)?,

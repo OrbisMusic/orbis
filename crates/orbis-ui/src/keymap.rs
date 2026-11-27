@@ -38,6 +38,11 @@ impl OrbisApp {
             cx.notify();
             return;
         }
+        if mods.platform && key.eq_ignore_ascii_case("f") {
+            self.open_search(None, cx);
+            cx.notify();
+            return;
+        }
         if mods.platform && key == "," {
             if self.nav == ActiveNav::Settings { self.go_home(); } else { self.open_settings(); }
             cx.notify();
@@ -98,8 +103,10 @@ impl OrbisApp {
             || self.playlist_view.has_open_menu();
         let on_subpage = matches!(
             self.nav,
-            ActiveNav::Settings | ActiveNav::Genres | ActiveNav::ListenLater | ActiveNav::Albums | ActiveNav::Queue
-                | ActiveNav::History | ActiveNav::Tracks | ActiveNav::Favorites | ActiveNav::Playlist(_)
+            ActiveNav::Settings | ActiveNav::Search | ActiveNav::Genres | ActiveNav::ListenLater | ActiveNav::Tags
+                | ActiveNav::Albums | ActiveNav::Artists | ActiveNav::Queue | ActiveNav::History
+                | ActiveNav::Tracks | ActiveNav::Favorites | ActiveNav::Composers
+                | ActiveNav::Compositions | ActiveNav::LiveRadio | ActiveNav::Playlist(_)
         );
         if !has_overlay && !on_subpage {
             return false;
@@ -129,6 +136,8 @@ impl OrbisApp {
         } else if self.nav == ActiveNav::Tracks && (self.tracks_view.popover.is_some() || self.tracks_view.active_search.is_some()) {
             self.tracks_view.close_popovers();
             self.tracks_view.active_search = None;
+        } else if self.nav == ActiveNav::Tracks && self.tracks_view.selected_track.is_some() {
+            self.close_track_detail();
         } else if self.nav == ActiveNav::History && self.history_view.filter_active {
             self.history_view.clear_filter();
         } else if self.nav == ActiveNav::ListenLater && self.listen_later_view.filter_active {
@@ -136,16 +145,21 @@ impl OrbisApp {
         } else if self.nav == ActiveNav::Albums && self.album_filter_active {
             self.album_filter.clear();
             self.album_filter_active = false;
+        } else if self.nav == ActiveNav::Artists && self.artists_view.filter_active {
+            self.artists_view.clear_filter();
         } else if self.nav == ActiveNav::Favorites && self.favorites_view.filter_active {
             self.favorites_view.clear_filter();
         } else if self.nav == ActiveNav::Albums && self.selected_album.is_some() {
             self.selected_album = None;
+        } else if self.nav == ActiveNav::Artists && self.artists_view.selected_artist.is_some() {
+            self.artists_view.selected_artist = None;
         } else if self.nav == ActiveNav::Settings && self.ai_ui.active_field.is_some() {
             self.flush_ai_config();
             self.ai_ui.active_field = None;
         } else if self.nav == ActiveNav::Genres && self.selected_genre.is_some() {
             self.selected_genre = None;
             self.genre_bio_expanded = false;
+        } else if self.handle_extra_view_escape() {
         } else {
             self.go_home();
         }
@@ -164,6 +178,11 @@ impl OrbisApp {
         if self.nav == ActiveNav::Albums && self.album_filter_active {
             if key == "enter" { self.album_filter_active = false; cx.notify(); }
             else if apply_text_key(&mut self.album_filter, ev) { cx.notify(); }
+            return true;
+        }
+        if self.nav == ActiveNav::Artists && self.artists_view.filter_active {
+            if key == "enter" { self.artists_view.filter_active = false; cx.notify(); }
+            else if apply_text_key(&mut self.artists_view.filter, ev) { cx.notify(); }
             return true;
         }
         if self.nav == ActiveNav::Favorites && self.favorites_view.filter_active {
@@ -217,6 +236,9 @@ impl OrbisApp {
             }
             return true;
         }
+        if self.handle_extra_view_text_field(ev, cx) {
+            return true;
+        }
         false
     }
 
@@ -235,7 +257,7 @@ impl OrbisApp {
     }
 }
 
-fn apply_text_key(buf: &mut String, ev: &KeyDownEvent) -> bool {
+pub(crate) fn apply_text_key(buf: &mut String, ev: &KeyDownEvent) -> bool {
     let key = ev.keystroke.key.as_str();
     let mods = &ev.keystroke.modifiers;
     if key == "backspace" { buf.pop(); return true; }

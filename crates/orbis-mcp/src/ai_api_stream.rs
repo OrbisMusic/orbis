@@ -1,4 +1,4 @@
-use crate::ai_engine::validate_api_endpoint;
+use crate::ai_engine::{no_redirect_client, read_response_bounded, validate_api_endpoint_for_provider};
 use crate::sonic_assistant::extract_json_object;
 use orbis_types::{AiApiProvider, OrbisCommand};
 use serde::Deserialize;
@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 use std::time::Duration;
 
 const ACTION_FENCE: &str = "```orbis-actions";
+const MAX_STREAM_BYTES: usize = 512 * 1024;
+const MAX_ERROR_BODY_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParsedAiResponse {
@@ -97,9 +99,9 @@ pub async fn call_api_stream(
     timeout: Duration,
     mut on_delta: impl FnMut(&str),
 ) -> Result<String, String> {
-    let url = validate_api_endpoint(endpoint)?;
+    let url = validate_api_endpoint_for_provider(provider, endpoint)?;
     let is_anthropic = provider == AiApiProvider::Anthropic || url.path().trim_end_matches('/').ends_with("/messages");
-    let client = reqwest::Client::builder().timeout(timeout).build().map_err(|e| e.to_string())?;
+    let client = no_redirect_client(timeout)?;
     let mut req = client.post(url);
     if is_anthropic {
         let key = api_key.ok_or_else(|| "Missing Anthropic API key".to_string())?;
@@ -112,14 +114,20 @@ pub async fn call_api_stream(
     let mut resp = req.send().await.map_err(|e| format!("Network error: {e}"))?;
     let status = resp.status();
     if !status.is_success() {
-        let raw = resp.text().await.unwrap_or_default();
+        let raw = read_response_bounded(resp, MAX_ERROR_BODY_BYTES).await.unwrap_or_default();
         let detail = serde_json::from_str::<Value>(&raw).ok().and_then(|v| v.pointer("/error/message").and_then(Value::as_str).map(str::to_string)).unwrap_or_else(|| "request rejected".into());
         return Err(format!("{} HTTP {}: {detail}", provider.label(), status.as_u16()));
     }
-    let (mut buf, mut acc, mut raw_all) = (String::new(), String::new(), String::new());
+    let (mut buf, mut acc, mut raw_all, mut total_bytes) = (String::new(), String::new(), String::new(), 0_usize);
     while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Stream error: {e}"))? {
+        total_bytes = total_bytes.saturating_add(chunk.len());
+        if total_bytes > MAX_STREAM_BYTES {
+            break;
+        }
         let s = String::from_utf8_lossy(&chunk);
-        raw_all.push_str(&s);
+        if acc.is_empty() && raw_all.len() + s.len() <= MAX_STREAM_BYTES {
+            raw_all.push_str(&s);
+        }
         buf.push_str(&s);
         while let Some(pos) = buf.find('\n') {
             let line = buf[..pos].trim().to_string();

@@ -1,4 +1,7 @@
 use crate::album_logic::AlbumSort;
+use crate::artists::ArtistsViewState;
+use crate::composers::ComposersViewState;
+use crate::compositions::CompositionsViewState;
 use crate::core_facade::CoreAudioFacade;
 use crate::core_sync::EngineUiState;
 use crate::favorites::FavoritesViewState;
@@ -11,11 +14,14 @@ use crate::mini_player::MiniPlayerState;
 use crate::output_picker::OutputPickerState;
 use crate::playlist::PlaylistViewState;
 use crate::queue::QueueUiState;
+use crate::radio::{LiveRadioPlayer, RadioViewState};
 use crate::remote_bridge::{RemoteBridge, RemoteConnectSession};
 use crate::responsive::LayoutMetrics;
+use crate::search::SearchViewState;
 use crate::settings::ai_state::AiEngineUiState;
 use crate::toast::{ToastKind, ToastQueue};
 use crate::tracks::TracksViewState;
+use crate::user_tags::UserTagsViewState;
 use gpui::{Bounds, Context, FocusHandle, Pixels, Timer};
 use orbis_control::OrbisCore;
 use orbis_db::{OrbisDb, OrbisStore, PersistedSession};
@@ -31,13 +37,19 @@ pub const SIDEBAR_MAX_WIDTH: f32 = 360.0;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActiveNav {
     Home,
+    Search,
     Genres,
     ListenLater,
+    Tags,
     Queue,
     History,
     Albums,
+    Artists,
     Tracks,
     Favorites,
+    Composers,
+    Compositions,
+    LiveRadio,
     Playlist(String),
     Settings,
 }
@@ -93,6 +105,7 @@ pub struct OrbisApp {
     pub album_filter: String,
     pub album_filter_active: bool,
     pub selected_album: Option<String>,
+    pub artists_view: ArtistsViewState,
     pub modal: Option<ModalKind>,
     pub karaoke_open: bool,
     pub avatar_menu_open: bool,
@@ -101,9 +114,16 @@ pub struct OrbisApp {
     pub mini_player: MiniPlayerState,
     pub queue_ui: QueueUiState,
     pub tracks_view: TracksViewState,
+    pub hovered_track_row: Option<String>,
     pub favorites_view: FavoritesViewState,
     pub history_view: HistoryViewState,
     pub listen_later_view: ListenLaterViewState,
+    pub composers_view: ComposersViewState,
+    pub compositions_view: CompositionsViewState,
+    pub radio_view: RadioViewState,
+    pub radio_player: LiveRadioPlayer,
+    pub user_tags_view: UserTagsViewState,
+    pub search_view: SearchViewState,
     pub playlist_view: PlaylistViewState,
     pub ai_ui: AiEngineUiState,
     pub engine_ui: EngineUiState,
@@ -199,11 +219,18 @@ impl OrbisApp {
             nav: ActiveNav::Home, settings_tab: SettingsTab::General,
             genre_sort: GenreSort::ByAlbums, genre_only_library: false, selected_genre: None, genre_bio_expanded: false,
             album_sort: AlbumSort::ByArtist, album_fav_only: false, album_filter: String::new(), album_filter_active: false, selected_album: None,
+            artists_view: ArtistsViewState::default(),
             modal: None, karaoke_open: false, avatar_menu_open: false, avatar_submenu: None,
             output_picker: OutputPickerState::default(), mini_player: MiniPlayerState::default(),
             queue_ui: QueueUiState::default(), tracks_view: TracksViewState::default(),
+            hovered_track_row: None,
             favorites_view: FavoritesViewState::default(), history_view,
             listen_later_view: ListenLaterViewState::default(),
+            composers_view: ComposersViewState::default(),
+            compositions_view: CompositionsViewState::default(),
+            radio_view: RadioViewState::default(),
+            radio_player: LiveRadioPlayer::default(),
+            user_tags_view: UserTagsViewState::default(), search_view: SearchViewState::default(),
             playlist_view: PlaylistViewState::default(), ai_ui: AiEngineUiState::default(),
             engine_ui,
             input_text: String::new(), lens_filter: String::new(),

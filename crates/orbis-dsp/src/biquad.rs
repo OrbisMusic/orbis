@@ -1,4 +1,4 @@
-use orbis_types::{DspConfig, MAX_PEQ_BANDS, PeqBand};
+use orbis_types::{DspConfig, MAX_PEQ_BANDS, PeqBand, PeqFilterKind};
 use std::f64::consts::PI;
 
 #[derive(Debug, Clone, Copy)]
@@ -17,6 +17,19 @@ impl Default for BiquadCoeffs {
 }
 
 impl BiquadCoeffs {
+    /// Dispatches Peaking, Low-Shelf, or High-Shelf 64-bit RBJ filter coefficients for `band`.
+    pub fn from_band(band: PeqBand, sample_rate: f64) -> Self {
+        let band = band.clamped();
+        if !band.enabled || band.gain_db.abs() < 1e-6 {
+            return Self::default();
+        }
+        match band.kind {
+            PeqFilterKind::Peak => Self::peaking(band, sample_rate),
+            PeqFilterKind::LowShelf => Self::low_shelf(band.freq_hz, band.gain_db, band.q, sample_rate),
+            PeqFilterKind::HighShelf => Self::high_shelf(band.freq_hz, band.gain_db, band.q, sample_rate),
+        }
+    }
+
     /// Robert Bristow-Johnson Audio-EQ-Cookbook peaking EQ in 64-bit IEEE-754.
     pub fn peaking(band: PeqBand, sample_rate: f64) -> Self {
         let band = band.clamped();
@@ -133,7 +146,7 @@ impl SlewedSection {
 pub fn magnitude_response_curve(bands: &[PeqBand], sample_rate: u32, points: usize) -> Vec<(f32, f32)> {
     let n = points.max(2);
     let sr = f64::from(sample_rate.max(8_000));
-    let coeffs: Vec<BiquadCoeffs> = bands.iter().copied().map(|b| BiquadCoeffs::peaking(b, sr)).collect();
+    let coeffs: Vec<BiquadCoeffs> = bands.iter().copied().map(|b| BiquadCoeffs::from_band(b, sr)).collect();
     let f_min = 20.0_f64;
     let f_max = (sr * 0.48).min(20_000.0);
     let log_ratio = (f_max / f_min).ln();
@@ -170,6 +183,13 @@ pub fn parse_autoeq_parametric(name: impl Into<String>, text: &str) -> DspConfig
         }
         let tokens: Vec<&str> = trimmed.split_whitespace().collect();
         let enabled = tokens.iter().any(|t| t.eq_ignore_ascii_case("ON"));
+        let kind = if tokens.iter().any(|t| matches!(t.to_ascii_uppercase().as_str(), "LS" | "LSC" | "LSQ")) {
+            PeqFilterKind::LowShelf
+        } else if tokens.iter().any(|t| matches!(t.to_ascii_uppercase().as_str(), "HS" | "HSC" | "HSQ")) {
+            PeqFilterKind::HighShelf
+        } else {
+            PeqFilterKind::Peak
+        };
         let mut freq_hz = None;
         let mut gain_db = None;
         let mut q = None;
@@ -182,7 +202,7 @@ pub fn parse_autoeq_parametric(name: impl Into<String>, text: &str) -> DspConfig
             }
         }
         if let (Some(f), Some(g), Some(qv)) = (freq_hz, gain_db, q) {
-            bands.push(PeqBand { freq_hz: f, gain_db: g, q: qv, enabled }.clamped());
+            bands.push(PeqBand { freq_hz: f, gain_db: g, q: qv, enabled, kind }.clamped());
         }
     }
     DspConfig {
@@ -191,6 +211,8 @@ pub fn parse_autoeq_parametric(name: impl Into<String>, text: &str) -> DspConfig
         crossfeed_enabled: false,
         dither_24bit: true,
         loudness_norm: Default::default(),
+        upsample_mode: Default::default(),
+        crossfade_secs: 0,
         preset_name: name.into(),
     }
 }

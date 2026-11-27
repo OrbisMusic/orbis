@@ -21,6 +21,10 @@ const FULL_MIN_W: f64 = 760.0;
 const FULL_MIN_H: f64 = 520.0;
 const FULL_MAX_DIM: f64 = 10_000.0;
 
+fn finite_or(v: f64, fallback: f64) -> f64 {
+    if v.is_finite() { v } else { fallback }
+}
+
 /// Computes a top-left-anchored frame in AppKit bottom-left screen coordinates,
 /// clamped so the window never slides off the visible desktop.
 pub fn anchor_top_left_frame(
@@ -29,16 +33,25 @@ pub fn anchor_top_left_frame(
     target_h: f64,
     screen: WindowFrame,
 ) -> WindowFrame {
-    let top_y = current.y + current.h;
-    let min_x = screen.x + SCREEN_EDGE_PAD;
-    let max_x = (screen.x + screen.w - target_w - SCREEN_EDGE_PAD).max(min_x);
-    let min_y = screen.y + SCREEN_EDGE_PAD;
-    let max_y = (screen.y + screen.h - target_h - SCREEN_EDGE_PAD).max(min_y);
+    let tw = finite_or(target_w, MINI_MIN_W).clamp(MINI_MIN_W, FULL_MAX_DIM);
+    let th = finite_or(target_h, MINI_MIN_H).clamp(MINI_MIN_H, FULL_MAX_DIM);
+    let sx = finite_or(screen.x, 0.0);
+    let sy = finite_or(screen.y, 0.0);
+    let sw = finite_or(screen.w, 1440.0).max(tw + SCREEN_EDGE_PAD * 2.0);
+    let sh = finite_or(screen.h, 900.0).max(th + SCREEN_EDGE_PAD * 2.0);
+    let cx = finite_or(current.x, sx + SCREEN_EDGE_PAD);
+    let cy = finite_or(current.y, sy + SCREEN_EDGE_PAD);
+    let ch = finite_or(current.h, th);
+    let top_y = cy + ch;
+    let min_x = sx + SCREEN_EDGE_PAD;
+    let max_x = (sx + sw - tw - SCREEN_EDGE_PAD).max(min_x);
+    let min_y = sy + SCREEN_EDGE_PAD;
+    let max_y = (sy + sh - th - SCREEN_EDGE_PAD).max(min_y);
     WindowFrame {
-        x: current.x.clamp(min_x, max_x),
-        y: (top_y - target_h).clamp(min_y, max_y),
-        w: target_w,
-        h: target_h,
+        x: cx.clamp(min_x, max_x),
+        y: (top_y - th).clamp(min_y, max_y),
+        w: tw,
+        h: th,
     }
 }
 
@@ -54,9 +67,27 @@ mod macos {
     };
     use cocoa::base::{BOOL, NO, YES, id, nil};
     use cocoa::foundation::{NSAutoreleasePool, NSInteger, NSPoint, NSRect, NSSize};
-    use objc::{msg_send, sel, sel_impl};
+    use objc::{class, msg_send, sel, sel_impl};
     use std::ffi::c_void;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::ptr::addr_of;
+
+    struct PoolGuard(id);
+    impl PoolGuard {
+        unsafe fn new() -> Self { Self(unsafe { NSAutoreleasePool::new(nil) }) }
+    }
+    impl Drop for PoolGuard {
+        fn drop(&mut self) {
+            if self.0 != nil {
+                unsafe { let _: () = msg_send![self.0, drain]; }
+            }
+        }
+    }
+
+    unsafe fn is_main_thread() -> bool {
+        let is_main: BOOL = unsafe { msg_send![class!(NSThread), isMainThread] };
+        is_main != NO
+    }
 
     const NS_NORMAL_WINDOW_LEVEL: NSInteger = 0;
     const NS_FLOATING_WINDOW_LEVEL: NSInteger = 3;
@@ -70,18 +101,17 @@ mod macos {
     }
 
     extern "C" fn run_deferred(ctx: *mut c_void) {
-        let work = unsafe { Box::from_raw(ctx as *mut Box<dyn FnOnce()>) };
-        unsafe {
-            let pool = NSAutoreleasePool::new(nil);
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            let work = unsafe { Box::from_raw(ctx as *mut Box<dyn FnOnce() + Send>) };
+            let _pool = unsafe { PoolGuard::new() };
             work();
-            let _: () = msg_send![pool, drain];
-        }
+        }));
     }
 
     /// Defers NSWindow mutations to the next main RunLoop turn so GPUI releases
     /// its mutable borrows before AppKit synchronously fires `setFrameSize:` / `on_resize`.
-    fn defer_on_main_queue(f: impl FnOnce() + 'static) {
-        let boxed: Box<Box<dyn FnOnce()>> = Box::new(Box::new(f));
+    fn defer_on_main_queue(f: impl FnOnce() + Send + 'static) {
+        let boxed: Box<Box<dyn FnOnce() + Send>> = Box::new(Box::new(f));
         unsafe {
             dispatch_async_f(addr_of!(_dispatch_main_q), Box::into_raw(boxed) as *mut c_void, run_deferred);
         }
@@ -156,21 +186,21 @@ mod macos {
 
     pub fn enter_mini_window(target_w: f32, target_h: f32, sticky: bool) -> Option<SavedWindowState> {
         let saved = unsafe {
-            let pool = NSAutoreleasePool::new(nil);
-            let st = active_window().map(|win| {
+            if !is_main_thread() { return None; }
+            let _pool = PoolGuard::new();
+            active_window().map(|win| {
                 let raw_behavior: u64 = msg_send![win, collectionBehavior];
                 SavedWindowState {
                     frame: from_ns_rect(NSWindow::frame(win)),
                     collection_behavior: raw_behavior,
                 }
-            });
-            let _: () = msg_send![pool, drain];
-            st
+            })
         };
         let orig_behavior = saved.map(|s| s.collection_behavior).unwrap_or(0);
         defer_on_main_queue(move || unsafe {
             let Some(win) = active_window() else { return };
-            let style_mask: NSWindowStyleMask = msg_send![win, styleMask];
+            let raw_mask: u64 = msg_send![win, styleMask];
+            let style_mask = NSWindowStyleMask::from_bits_truncate(raw_mask);
             if style_mask.contains(NSWindowStyleMask::NSFullScreenWindowMask) {
                 let _: () = msg_send![win, toggleFullScreen: nil];
             }

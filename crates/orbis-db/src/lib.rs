@@ -1,8 +1,10 @@
+pub mod bookmarks_and_profiles;
 pub mod editions;
 mod graph_queries;
 pub mod lens;
 pub mod metadata_store;
 pub mod scanner;
+pub mod tag_credits;
 pub mod writer;
 mod writer_ops;
 
@@ -11,7 +13,7 @@ pub use writer::{IngestTrack, OrbisDb, SearchOutboxDoc};
 use anyhow::Result;
 use orbis_types::{
     AiEngineConfig, ColorMode, DeckThemeId, DspConfig, LayoutSlots, ListenLaterItem, LocaleId, Mix,
-    PlayHistoryEntry, Playlist, RepeatMode, Track, VolumeMode,
+    PlayHistoryEntry, Playlist, RadioStation, RepeatMode, Track, UserTag, VolumeMode,
 };
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -39,19 +41,19 @@ pub struct PersistedSession {
     pub playlists: Vec<Playlist>,
     pub play_history: Vec<PlayHistoryEntry>,
     pub listen_later: Vec<ListenLaterItem>,
+    pub radio_stations: Vec<RadioStation>,
+    pub user_tags: Vec<UserTag>,
     pub theme: DeckThemeId,
     pub color_mode: ColorMode,
     pub locale: LocaleId,
     pub slots: LayoutSlots,
     pub dsp: DspConfig,
     pub ai: AiEngineConfig,
+    #[serde(default)]
+    pub recent_searches: Vec<String>,
 }
 
-impl Default for PersistedSession {
-    fn default() -> Self {
-        Self::default_for(&[])
-    }
-}
+impl Default for PersistedSession { fn default() -> Self { Self::default_for(&[]) } }
 
 impl PersistedSession {
     pub fn default_for(track_ids: &[String]) -> Self {
@@ -59,33 +61,18 @@ impl PersistedSession {
         let after_dark: Vec<String> = [0, 3, 5].into_iter().filter_map(pick).collect();
         let deep_focus: Vec<String> = [2, 4].into_iter().filter_map(pick).collect();
         Self {
-            queue: track_ids.to_vec(),
-            base_queue: track_ids.to_vec(),
-            slot: 0,
-            elapsed: 0.0,
-            source: "Your Shelf".into(),
-            mix_index: None,
-            feature_index: 0,
-            volume: 72,
-            volume_mode: VolumeMode::Dsp64Bit,
-            muted: false,
-            shuffle: false,
-            repeat: RepeatMode::Off,
-            orbit_radio: true,
-            liked: Vec::new(),
-            saved_mixes: Vec::new(),
+            queue: track_ids.to_vec(), base_queue: track_ids.to_vec(), slot: 0, elapsed: 0.0,
+            source: "Your Shelf".into(), mix_index: None, feature_index: 0, volume: 72,
+            volume_mode: VolumeMode::Dsp64Bit, muted: false, shuffle: false, repeat: RepeatMode::Off,
+            orbit_radio: true, liked: Vec::new(), saved_mixes: Vec::new(),
             playlists: vec![
                 Playlist { key: "afterdark".into(), name: "After Midnight".into(), songs: after_dark },
                 Playlist { key: "focus".into(), name: "Deep Focus".into(), songs: deep_focus },
             ],
-            play_history: Vec::new(),
-            listen_later: Vec::new(),
-            theme: DeckThemeId::ObsidianLavender,
-            color_mode: ColorMode::Dark,
-            locale: LocaleId::En,
-            slots: LayoutSlots::default(),
-            dsp: DspConfig::default(),
-            ai: AiEngineConfig::default(),
+            play_history: Vec::new(), listen_later: Vec::new(), radio_stations: Vec::new(),
+            user_tags: Vec::new(), theme: DeckThemeId::ObsidianLavender, color_mode: ColorMode::Dark,
+            locale: LocaleId::En, slots: LayoutSlots::default(), dsp: DspConfig::default(),
+            ai: AiEngineConfig::default(), recent_searches: Vec::new(),
         }
     }
 }
@@ -124,21 +111,36 @@ pub struct OrbisStore {
     app_dir: PathBuf,
 }
 
+pub fn restrict_private_dir(path: &Path) { restrict_mode(path, 0o700); }
+pub fn restrict_private_file(path: &Path) { restrict_mode(path, 0o600); }
+
+fn restrict_mode(path: &Path, mode: u32) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
+    }
+    #[cfg(not(unix))]
+    let _ = (path, mode);
+}
+
 impl OrbisStore {
     pub fn app_support_dir() -> PathBuf {
         dirs::data_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
+            .unwrap_or_else(|| std::env::temp_dir().join(format!("orbis-data-{}", std::process::id())))
             .join("app.orbis.music")
     }
 
     pub fn open_default() -> Result<Self> {
         let dir = Self::app_support_dir();
         std::fs::create_dir_all(&dir)?;
+        restrict_private_dir(&dir);
         Self::open(&dir.join("orbis.sqlite"), dir)
     }
 
     pub fn open(db_path: &Path, app_dir: PathBuf) -> Result<Self> {
         let conn = Connection::open(db_path)?;
+        restrict_private_file(db_path);
         conn.execute_batch(
             "PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA mmap_size = 67108864;",
         )?;
@@ -227,6 +229,7 @@ impl OrbisStore {
         }
         s.slot = s.slot.min(s.queue.len().saturating_sub(1));
         s.volume = s.volume.min(100);
+        s.dsp = s.dsp.sanitized();
         if !s.elapsed.is_finite() || s.elapsed < 0.0 {
             s.elapsed = 0.0;
         }

@@ -1,5 +1,5 @@
 use orbis_audio_mac::MacAudioHal;
-use orbis_types::{ChainStage, DspConfig, FidelityLedger, IntegrityTier, StreamMode, Track, VolumeMode};
+use orbis_types::{ChainStage, DspConfig, FidelityLedger, IntegrityTier, StreamMode, Track, UpsampleMode, VolumeMode};
 
 pub(crate) fn build_fidelity_ledger(
     hal: Option<&MacAudioHal>,
@@ -46,10 +46,15 @@ pub(crate) fn build_fidelity_ledger(
         track.sample_rate
     };
     if expected_hw_rate != device_rate {
+        let tag = if dsp.upsample_mode == UpsampleMode::MaxPcmPow2 && device_rate > expected_hw_rate {
+            "Max Pow2 Upsample · Kaiser FIR"
+        } else {
+            "Kaiser FIR"
+        };
         stages.push(ChainStage {
             icon: "audio-lines".into(),
             title: "64-Bit Polyphase Sinc Resampler".into(),
-            detail: format!("{:.1} kHz -> {:.1} kHz Kaiser FIR", f64::from(expected_hw_rate) / 1000.0, f64::from(device_rate) / 1000.0),
+            detail: format!("{:.1} kHz -> {:.1} kHz {tag}", f64::from(expected_hw_rate) / 1000.0, f64::from(device_rate) / 1000.0),
             tier: IntegrityTier::StudioDsp64,
         });
     }

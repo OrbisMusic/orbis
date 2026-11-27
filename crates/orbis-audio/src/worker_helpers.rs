@@ -1,7 +1,8 @@
+use crate::crossfade::{CrossfadeState, maybe_mix_smart_crossfade};
 use crate::decoder::DecodedStream;
 use orbis_audio_mac::{HalOutputStream, HalWordFrame, MacAudioHal, RateLockOutcome};
 use orbis_dsp::{DoPPacker, DspProcessor};
-use orbis_types::{DspConfig, StreamMode, VolumeMode};
+use orbis_types::{DspConfig, StreamMode, UpsampleMode, VolumeMode};
 use rtrb::{Producer, RingBuffer};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -13,8 +14,8 @@ const MAX_IR_FRAMES: usize = 131_072;
 pub type RingFrame = (u32, [f32; 2]);
 
 pub enum AudioCmd {
-    Load { path: PathBuf, start_sec: f64, autoplay: bool },
-    PreloadNext { path: PathBuf },
+    Load { path: PathBuf, start_sec: f64, duration_secs: f64, autoplay: bool },
+    PreloadNext { path: PathBuf, same_album: bool },
     SetPlaying(bool),
     Seek(f64),
     UpdateDsp { cfg: DspConfig, linear_vol: f64, loudness_db: f64, vol_mode: VolumeMode, vol_pct: u8 },
@@ -43,19 +44,12 @@ pub struct SharedTelemetry {
 impl Default for SharedTelemetry {
     fn default() -> Self {
         Self {
-            playing: Arc::new(AtomicBool::new(false)),
-            ended: AtomicBool::new(false),
-            gapless_advanced: AtomicBool::new(false),
-            load_failed: AtomicBool::new(false),
-            hal_direct_active: AtomicBool::new(false),
-            hal_changed: AtomicBool::new(false),
-            device_rate: AtomicU32::new(48_000),
-            active_gen: Arc::new(AtomicU32::new(0)),
-            elapsed_bits: AtomicU64::new(0.0_f64.to_bits()),
-            headroom_bits: Arc::new(AtomicU32::new(120.0_f32.to_bits())),
-            clipped_samples: AtomicU64::new(0),
-            peak_l_bits: AtomicU32::new(0),
-            peak_r_bits: AtomicU32::new(0),
+            playing: Arc::new(AtomicBool::new(false)), ended: AtomicBool::new(false),
+            gapless_advanced: AtomicBool::new(false), load_failed: AtomicBool::new(false),
+            hal_direct_active: AtomicBool::new(false), hal_changed: AtomicBool::new(false),
+            device_rate: AtomicU32::new(48_000), active_gen: Arc::new(AtomicU32::new(0)),
+            elapsed_bits: AtomicU64::new(0.0_f64.to_bits()), headroom_bits: Arc::new(AtomicU32::new(120.0_f32.to_bits())),
+            clipped_samples: AtomicU64::new(0), peak_l_bits: AtomicU32::new(0), peak_r_bits: AtomicU32::new(0),
         }
     }
 }
@@ -72,31 +66,30 @@ pub struct WorkerInit {
 /// Decodes a WAV/FLAC/AIFF impulse response file into stereo `f64` channels for `PartitionedConvolver`.
 pub fn load_ir_channels(path: &Path, sample_rate: u32) -> Option<(Vec<f64>, Vec<f64>)> {
     let mut dec = DecodedStream::open(path, sample_rate).ok()?;
-    let (mut ir_l, mut ir_r) = (Vec::new(), Vec::new());
-    let mut chunk = vec![0.0_f32; 4_096];
+    let (mut ir_l, mut ir_r, mut chunk) = (Vec::new(), Vec::new(), vec![0.0_f32; 4_096]);
     while !dec.ended && ir_l.len() < MAX_IR_FRAMES {
         let frames = dec.fill_stereo(&mut chunk);
-        if frames == 0 {
-            break;
-        }
-        for pair in chunk[..frames * 2].as_chunks::<2>().0 {
-            ir_l.push(f64::from(pair[0]));
-            ir_r.push(f64::from(pair[1]));
-        }
+        if frames == 0 { break; }
+        for pair in chunk[..frames * 2].as_chunks::<2>().0 { ir_l.push(f64::from(pair[0])); ir_r.push(f64::from(pair[1])); }
     }
-    if ir_l.is_empty() { None } else { Some((ir_l, ir_r)) }
+    (!ir_l.is_empty()).then_some((ir_l, ir_r))
 }
 
-/// Maps track source rate into the CoreAudio hardware PCM carrier rate (DoP uses DSD/16, DSD->PCM uses DSD/32).
+/// Maps track source rate into hardware PCM carrier rate, supporting Max Power-of-2 PCM upsampling bounded by DAC rates.
 pub fn target_hw_rate(src_rate: u32, is_dsd: bool, mode: StreamMode) -> u32 {
-    if !is_dsd {
-        return src_rate.max(8_000);
-    }
-    if mode == StreamMode::BitPerfectDoP {
-        (src_rate / 16).max(88_200)
-    } else {
-        (src_rate / 32).max(44_100)
-    }
+    if !is_dsd { return src_rate.clamp(8_000, 768_000); }
+    if mode == StreamMode::BitPerfectDoP { (src_rate / 16).clamp(88_200, 768_000) } else { (src_rate / 32).clamp(44_100, 768_000) }
+}
+
+pub fn target_hw_rate_with_upsample(src_rate: u32, is_dsd: bool, mode: StreamMode, upsample: UpsampleMode, supported: &[u32]) -> u32 {
+    let base = target_hw_rate(src_rate, is_dsd, mode);
+    if is_dsd || upsample != UpsampleMode::MaxPcmPow2 || base == 0 { return base; }
+    supported
+        .iter()
+        .copied()
+        .filter(|&r| r >= base && r % base == 0 && (r / base).is_power_of_two())
+        .max()
+        .unwrap_or(base)
 }
 
 /// Manages direct CoreAudio HAL IOProc stream for Exclusive Integer PCM and DoP v1.1 output.
@@ -108,16 +101,8 @@ pub struct DirectHalChannel {
 }
 
 impl DirectHalChannel {
-    pub fn try_open(
-        hal: &MacAudioHal,
-        active_gen: Arc<AtomicU32>,
-        playing: Arc<AtomicBool>,
-        mode: StreamMode,
-        expected_hw_rate: u32,
-    ) -> Option<Self> {
-        if !hal.target.exclusive_hog {
-            return None;
-        }
+    pub fn try_open(hal: &MacAudioHal, active_gen: Arc<AtomicU32>, playing: Arc<AtomicBool>, mode: StreamMode, expected_hw_rate: u32) -> Option<Self> {
+        if !hal.target.exclusive_hog { return None; }
         let is_dop = mode == StreamMode::BitPerfectDoP;
         if is_dop && (!hal.target.dop_capable || !matches!(hal.last_rate_lock, RateLockOutcome::LockedNative(r) if r == expected_hw_rate)) {
             return None;
@@ -131,9 +116,7 @@ impl DirectHalChannel {
     pub fn push_dop_words(&mut self, stream_gen: u32, words: &[[u32; 2]]) -> usize {
         let mut pushed = 0_usize;
         for &[l, r] in words {
-            if self.producer.push((stream_gen, [(l << 8) as i32, (r << 8) as i32])).is_err() {
-                break;
-            }
+            if self.producer.push((stream_gen, [(l << 8) as i32, (r << 8) as i32])).is_err() { break; }
             pushed += 1;
         }
         pushed
@@ -142,9 +125,7 @@ impl DirectHalChannel {
     pub fn push_pcm_f32(&mut self, stream_gen: u32, stereo: &[[f32; 2]]) -> usize {
         let mut pushed = 0_usize;
         for &[l, r] in stereo {
-            if self.producer.push((stream_gen, [f32_to_i32_msb(l), f32_to_i32_msb(r)])).is_err() {
-                break;
-            }
+            if self.producer.push((stream_gen, [f32_to_i32_msb(l), f32_to_i32_msb(r)])).is_err() { break; }
             pushed += 1;
         }
         pushed
@@ -167,19 +148,21 @@ pub fn update_telemetry(tel: &SharedTelemetry, elapsed: f64, dsp: &DspProcessor)
 
 pub enum DirectPump { Busy, Ended, Idle }
 
+pub struct DirectPumpCtx<'a> {
+    pub preloaded: &'a mut Option<DecodedStream>,
+    pub same_album: bool,
+    pub crossfade_secs: u8,
+    pub active_duration: f64,
+    pub cf: &'a mut CrossfadeState,
+    pub xfade_scratch: &'a mut Vec<f32>,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn pump_direct_hal(
-    direct: &mut DirectHalChannel,
-    hal_lock: &RwLock<MacAudioHal>,
-    dsp: &mut DspProcessor,
-    active: &mut Option<DecodedStream>,
-    eof_pending: &mut bool,
-    stream_gen: u32,
-    device_rate: u32,
-    tel: &SharedTelemetry,
-    scratch: &mut [f32],
-    silence: &mut [[f32; 2]],
-    dop_buf: &mut Vec<[u32; 2]>,
+    direct: &mut DirectHalChannel, hal_lock: &RwLock<MacAudioHal>, dsp: &mut DspProcessor,
+    active: &mut Option<DecodedStream>, eof_pending: &mut bool, stream_gen: u32, device_rate: u32,
+    tel: &SharedTelemetry, scratch: &mut [f32], silence: &mut [[f32; 2]], dop_buf: &mut Vec<[u32; 2]>,
+    xf: DirectPumpCtx<'_>,
 ) -> DirectPump {
     if hal_lock.read().map(|h| h.barrier.remaining_frames()).unwrap_or(0) > 0 && direct.producer.slots() >= 256 {
         if let Ok(mut hal) = hal_lock.write() {
@@ -215,10 +198,16 @@ pub fn pump_direct_hal(
     } else if direct.producer.slots() >= scratch.len() / 2 && let Some(dec) = active.as_mut() {
         let frames = dec.fill_stereo(scratch);
         if frames > 0 {
+            let promoted = maybe_mix_smart_crossfade(
+                active, xf.preloaded, xf.same_album, xf.crossfade_secs, xf.active_duration,
+                device_rate, xf.cf, xf.xfade_scratch, &mut scratch[..frames * 2], frames,
+            );
             dsp.process_stereo_f32(&mut scratch[..frames * 2]);
             direct.push_pcm_f32(stream_gen, scratch[..frames * 2].as_chunks::<2>().0);
+            let pos = active.as_ref().map(|d| d.position_secs).unwrap_or(0.0);
             let q_s = (HAL_RING_FRAMES.saturating_sub(direct.producer.slots()) as f64) / f64::from(device_rate.max(8_000));
-            update_telemetry(tel, dec.position_secs - q_s, dsp);
+            update_telemetry(tel, pos - q_s, dsp);
+            if promoted { tel.gapless_advanced.store(true, Ordering::Release); }
             return DirectPump::Busy;
         } else if dec.ended {
             return DirectPump::Ended;
@@ -229,11 +218,11 @@ pub fn pump_direct_hal(
 
 #[cfg(test)]
 mod tests {
-    use super::{f32_to_i32_msb, target_hw_rate};
-    use orbis_types::StreamMode;
+    use super::{f32_to_i32_msb, target_hw_rate, target_hw_rate_with_upsample};
+    use orbis_types::{StreamMode, UpsampleMode};
 
     #[test]
-    fn f32_to_i32_msb_and_hw_carrier_rates_are_accurate() {
+    fn f32_to_i32_msb_and_hw_carrier_rates_and_pow2_upsample_are_accurate() {
         assert_eq!(f32_to_i32_msb(0.0), 0);
         assert_eq!(f32_to_i32_msb(1.0), i32::MAX);
         assert_eq!(f32_to_i32_msb(-1.0), -i32::MAX);
@@ -242,5 +231,9 @@ mod tests {
         assert_eq!(target_hw_rate(2_822_400, true, StreamMode::BitPerfectDoP), 176_400);
         assert_eq!(target_hw_rate(5_644_800, true, StreamMode::BitPerfectDoP), 352_800);
         assert_eq!(target_hw_rate(2_822_400, true, StreamMode::ActiveDspF64), 88_200);
+        let dac_rates = [44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000];
+        assert_eq!(target_hw_rate_with_upsample(44_100, false, StreamMode::ActiveDspF64, UpsampleMode::MaxPcmPow2, &dac_rates), 352_800);
+        assert_eq!(target_hw_rate_with_upsample(48_000, false, StreamMode::ActiveDspF64, UpsampleMode::MaxPcmPow2, &dac_rates), 384_000);
+        assert_eq!(target_hw_rate_with_upsample(44_100, false, StreamMode::BitPerfectPcm, UpsampleMode::Off, &dac_rates), 44_100);
     }
 }

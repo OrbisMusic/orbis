@@ -7,6 +7,9 @@ use std::time::{Duration, Instant};
 /// Strict `8 MiB` heap ceiling and `16ms` per-tick CPU budget for sandboxed user/AI widgets.
 pub const SANDBOX_MEMORY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
 pub const SANDBOX_TIMEOUT_MS: u64 = 16;
+const MAX_SCRIPT_BYTES: usize = 64 * 1024;
+const MAX_STATE_JSON_BYTES: usize = 64 * 1024;
+const MAX_OUTPUT_JSON_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone)]
 pub struct SandboxOutput {
@@ -16,7 +19,7 @@ pub struct SandboxOutput {
 }
 
 /// Capability-free QuickJS (`rquickjs`) widget sandbox.
-/// Zero FS, zero network, zero timers; infinite loops & OOM trip cleanly into a safe `ErrorCard`.
+/// Zero FS, zero network, zero timers; strips BigInt/eval/Function/Proxy and bounds tree size/commands.
 pub struct DeckSandbox {
     memory_limit: usize,
     timeout: Duration,
@@ -33,14 +36,16 @@ impl DeckSandbox {
         Self { memory_limit, timeout }
     }
 
-    /// Evaluates a widget script exposing `render(state)` -> JSON `VirtualNode`.
+    /// Evaluates a widget script exposing `render(state)` -> sanitized JSON `VirtualNode`.
     pub fn render_widget(&self, script: &str, state_json: &str) -> SandboxOutput {
+        if script.len() > MAX_SCRIPT_BYTES {
+            return err_out("Widget Rejected", format!("script exceeds {MAX_SCRIPT_BYTES} bytes"));
+        }
+        if state_json.len() > MAX_STATE_JSON_BYTES {
+            return err_out("Widget Rejected", format!("state exceeds {MAX_STATE_JSON_BYTES} bytes"));
+        }
         let Ok(rt) = Runtime::new() else {
-            return SandboxOutput {
-                node: VirtualNode::error_card("Deck VM Error", "Failed to initialize QuickJS runtime"),
-                tripped: true,
-                error: Some("runtime init failed".into()),
-            };
+            return err_out("Deck VM Error", "Failed to initialize QuickJS runtime");
         };
         rt.set_memory_limit(self.memory_limit);
         rt.set_max_stack_size(256 * 1024);
@@ -59,18 +64,24 @@ impl DeckSandbox {
         })));
 
         let Ok(ctx) = Context::full(&rt) else {
-            return SandboxOutput {
-                node: VirtualNode::error_card("Deck VM Error", "Failed to create sandbox context"),
-                tripped: true,
-                error: Some("context init failed".into()),
-            };
+            return err_out("Deck VM Error", "Failed to create sandbox context");
         };
 
-        let wrapped = format!(
-            "(() => {{\n{script}\nif (typeof render !== 'function') {{ throw new Error('widget must define render(state)'); }}\nconst __state = {state_json};\nreturn JSON.stringify(render(__state));\n}})()"
-        );
-
         let result: Result<String, String> = ctx.with(|ctx| {
+            let globals = ctx.globals();
+            for blocked in ["BigInt", "eval", "Function", "Proxy", "Reflect", "Promise", "performance", "WeakRef"] {
+                let _ = globals.remove(blocked);
+            }
+            let parsed_state = ctx
+                .json_parse(state_json)
+                .map_err(|e| format!("invalid widget state JSON: {e}"))?;
+            globals
+                .set("__orbis_state", parsed_state)
+                .map_err(|e| format!("sandbox state bind failed: {e}"))?;
+
+            let wrapped = format!(
+                "(() => {{\n\"use strict\";\n{script}\nif (typeof render !== 'function') {{ throw new Error('widget must define render(state)'); }}\nconst __out = JSON.stringify(render(globalThis.__orbis_state));\nif (typeof __out !== 'string' || __out.length > {MAX_OUTPUT_JSON_BYTES}) {{ throw new Error('widget output exceeds byte limit'); }}\nreturn __out;\n}})()"
+            );
             ctx.eval::<String, _>(wrapped).map_err(|err| {
                 if timed_out.load(Ordering::Relaxed) {
                     format!("widget exceeded {}ms execution budget", budget.as_millis())
@@ -81,19 +92,24 @@ impl DeckSandbox {
         });
 
         match result {
-            Ok(json) => match serde_json::from_str::<VirtualNode>(&json) {
-                Ok(node) => SandboxOutput { node, tripped: false, error: None },
-                Err(err) => SandboxOutput {
-                    node: VirtualNode::error_card("Invalid Widget Tree", err.to_string()),
-                    tripped: true,
-                    error: Some(err.to_string()),
+            Ok(json) if json.len() <= MAX_OUTPUT_JSON_BYTES => match serde_json::from_str::<VirtualNode>(&json) {
+                Ok(node) => match node.sanitize() {
+                    Ok(clean) => SandboxOutput { node: clean, tripped: false, error: None },
+                    Err(msg) => err_out("Widget Isolated", msg),
                 },
+                Err(err) => err_out("Invalid Widget Tree", err.to_string()),
             },
-            Err(msg) => SandboxOutput {
-                node: VirtualNode::error_card("Widget Isolated", msg.clone()),
-                tripped: true,
-                error: Some(msg),
-            },
+            Ok(_) => err_out("Widget Isolated", "widget output exceeds byte limit"),
+            Err(msg) => err_out("Widget Isolated", msg),
         }
+    }
+}
+
+fn err_out(title: &str, detail: impl Into<String>) -> SandboxOutput {
+    let msg = detail.into();
+    SandboxOutput {
+        node: VirtualNode::error_card(title, msg.clone()),
+        tripped: true,
+        error: Some(msg),
     }
 }

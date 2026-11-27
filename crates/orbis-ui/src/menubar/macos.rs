@@ -12,6 +12,7 @@ use objc::runtime::{NO, YES};
 use objc::{class, msg_send, sel, sel_impl};
 
 const SCALE: f64 = 2.0;
+const MAX_STRIP_PX: isize = 4096;
 
 #[link(name = "AppKit", kind = "framework")]
 unsafe extern "C" {
@@ -46,9 +47,10 @@ unsafe fn make_attrs() -> id {
 
 unsafe fn alloc_bitmap(px_w: isize, px_h: isize, pt_w: f64) -> Option<(id, *mut u8, usize)> {
     unsafe {
-        if px_w <= 0 || px_h <= 0 {
+        if !pt_w.is_finite() || pt_w <= 0.0 || px_w <= 0 || px_h <= 0 || px_w > MAX_STRIP_PX || px_h > MAX_STRIP_PX {
             return None;
         }
+        let min_bpr = px_w.checked_mul(4)?;
         let rep_alloc: id = msg_send![class!(NSBitmapImageRep), alloc];
         let rep: id = msg_send![
             rep_alloc,
@@ -60,7 +62,7 @@ unsafe fn alloc_bitmap(px_w: isize, px_h: isize, pt_w: f64) -> Option<(id, *mut 
             hasAlpha: YES
             isPlanar: NO
             colorSpaceName: NSCalibratedRGBColorSpace
-            bytesPerRow: px_w * 4
+            bytesPerRow: min_bpr
             bitsPerPixel: 32_isize
         ];
         if rep == nil {
@@ -69,20 +71,24 @@ unsafe fn alloc_bitmap(px_w: isize, px_h: isize, pt_w: f64) -> Option<(id, *mut 
         let _: () = msg_send![rep, setSize: NSSize::new(pt_w, ITEM_HEIGHT)];
         let data: *mut u8 = msg_send![rep, bitmapData];
         let bpr: isize = msg_send![rep, bytesPerRow];
-        if data.is_null() || bpr < px_w * 4 {
+        if data.is_null() || bpr < min_bpr {
             let _: () = msg_send![rep, release];
             return None;
         }
-        let stride = bpr as usize;
-        std::ptr::write_bytes(data, 0, stride * px_h as usize);
+        let stride = usize::try_from(bpr).ok()?;
+        let total = stride.checked_mul(usize::try_from(px_h).ok()?)?;
+        std::ptr::write_bytes(data, 0, total);
         Some((rep, data, stride))
     }
 }
 
 unsafe fn rasterize_text(text: &str, pt_w: f64, draw_x: f64) -> Option<(Vec<u8>, usize, usize)> {
     unsafe {
-        let px_w = (pt_w * SCALE).ceil().max(1.0) as isize;
-        let px_h = (ITEM_HEIGHT * SCALE).ceil().max(1.0) as isize;
+        if !pt_w.is_finite() || pt_w <= 0.0 || !draw_x.is_finite() {
+            return None;
+        }
+        let px_w = ((pt_w * SCALE).ceil().clamp(1.0, MAX_STRIP_PX as f64)) as isize;
+        let px_h = ((ITEM_HEIGHT * SCALE).ceil().clamp(1.0, MAX_STRIP_PX as f64)) as isize;
         let (rep, data, stride) = alloc_bitmap(px_w, px_h, pt_w)?;
         let ctx: id = msg_send![class!(NSGraphicsContext), graphicsContextWithBitmapImageRep: rep];
         if ctx != nil {
@@ -94,7 +100,7 @@ unsafe fn rasterize_text(text: &str, pt_w: f64, draw_x: f64) -> Option<(Vec<u8>,
             let attrs = make_attrs();
             let ns = NSString::alloc(nil).init_str(text);
             let sz: NSSize = msg_send![ns, sizeWithAttributes: attrs];
-            let y = ((ITEM_HEIGHT - sz.height) * 0.5).max(0.0);
+            let y = if sz.height.is_finite() { ((ITEM_HEIGHT - sz.height) * 0.5).max(0.0) } else { 0.0 };
             let _: () = msg_send![ns, drawAtPoint: NSPoint::new(draw_x, y) withAttributes: attrs];
             let _: () = msg_send![ns, release];
             let _: () = msg_send![ctx, flushGraphics];
@@ -102,12 +108,15 @@ unsafe fn rasterize_text(text: &str, pt_w: f64, draw_x: f64) -> Option<(Vec<u8>,
         }
         let w = px_w as usize;
         let h = px_h as usize;
-        let mut tight = vec![0_u8; w * h * 4];
-        let src = std::slice::from_raw_parts(data, stride * h);
+        let row_bytes = w.checked_mul(4)?;
+        let total_tight = row_bytes.checked_mul(h)?;
+        let total_src = stride.checked_mul(h)?;
+        let mut tight = vec![0_u8; total_tight];
+        let src = std::slice::from_raw_parts(data, total_src);
         for row in 0..h {
             let s0 = row * stride;
-            let d0 = row * w * 4;
-            tight[d0..d0 + w * 4].copy_from_slice(&src[s0..s0 + w * 4]);
+            let d0 = row * row_bytes;
+            tight[d0..d0 + row_bytes].copy_from_slice(&src[s0..s0 + row_bytes]);
         }
         let _: () = msg_send![rep, release];
         Some((tight, w, h))
@@ -121,7 +130,8 @@ pub unsafe fn measure_and_cache_strip(text: &str) -> (f64, Option<StripCache>) {
         let attrs = make_attrs();
         let sz: NSSize = msg_send![ns, sizeWithAttributes: attrs];
         let _: () = msg_send![ns, release];
-        let text_w_pt = sz.width.max(0.0);
+        let max_pt = (MAX_STRIP_PX as f64 / SCALE) - 2.0;
+        let text_w_pt = if sz.width.is_finite() { sz.width.clamp(0.0, max_pt) } else { 0.0 };
         let strip = rasterize_text("♪", ICON_ZONE_W, 2.0).and_then(|(icon_rgba, icon_w, px_h)| {
             let (text_rgba, text_w, _) = rasterize_text(text, (text_w_pt + 2.0).max(1.0), 0.0)?;
             Some(StripCache { icon_w, text_w, px_h, icon_rgba, text_rgba })
@@ -136,7 +146,11 @@ pub unsafe fn paint_item(item: id, state: &MarqueeState, strip: Option<&StripCac
     unsafe {
         let pool = NSAutoreleasePool::new(nil);
         let pt_w = state.item_width();
-        let px_w = (pt_w * SCALE).ceil() as isize;
+        if !pt_w.is_finite() || pt_w <= 0.0 || !scroll_x.is_finite() {
+            let _: () = msg_send![pool, drain];
+            return;
+        }
+        let px_w = ((pt_w * SCALE).ceil().clamp(1.0, MAX_STRIP_PX as f64)) as isize;
         let px_h = cache.px_h as isize;
         let Some((rep, data, stride)) = alloc_bitmap(px_w, px_h, pt_w) else {
             let _: () = msg_send![pool, drain];
@@ -144,7 +158,12 @@ pub unsafe fn paint_item(item: id, state: &MarqueeState, strip: Option<&StripCac
         };
         let dst_w = px_w as usize;
         let dst_h = px_h as usize;
-        let dst = std::slice::from_raw_parts_mut(data, stride * dst_h);
+        let Some(total_dst) = stride.checked_mul(dst_h) else {
+            let _: () = msg_send![rep, release];
+            let _: () = msg_send![pool, drain];
+            return;
+        };
+        let dst = std::slice::from_raw_parts_mut(data, total_dst);
         blit_clipped(dst, stride, dst_w, dst_h, &cache.icon_rgba, cache.icon_w, 0, 0, cache.icon_w.min(dst_w));
 
         let clip_l = (ICON_ZONE_W * SCALE).round() as usize;

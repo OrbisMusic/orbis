@@ -53,7 +53,7 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     } else {
         let matches: Vec<_> = app.tracks.iter().filter(|t| q.is_empty() || track_matches_query(t, &q)).collect();
         for t in matches.into_iter().take(8) {
-            rows.push(render_track_row(t, &format!("srch-{}", t.id), None, false, false, p, cx));
+            rows.push(render_track_row(app, t, &format!("srch-{}", t.id), None, false, p, cx));
         }
     }
 
@@ -136,13 +136,26 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
             .into_any_element()
     });
 
+    let full_search_btn = div()
+        .id("cmdk-full-search").h(px(30.0)).px(px(10.0)).rounded(px(999.0))
+        .bg(p.canvas).border_1().border_color(p.edge)
+        .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
+        .child(icon_svg("cloud", 12.5, p.accent))
+        .child(div().text_size(px(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(i18n::t(loc, "cmdk.open_full_search")))
+        .on_click(cx.listener(|this, _, _, cx| {
+            let q = this.input_text.trim().to_string();
+            let init = (!q.is_empty() && !q.starts_with('/')).then_some(q);
+            this.open_search(init, cx);
+            cx.notify();
+        }));
+
     let body = div()
         .w_full().min_w(px(0.0)).flex().flex_col().gap(px(10.0))
         .child(
             div().w_full().px(px(12.0)).py(px(9.0)).rounded(px(10.0)).bg(p.canvas).border_1().border_color(p.accent).overflow_hidden()
                 .flex().items_center().justify_between().gap(px(8.0))
                 .child(div().flex_1().min_w(px(0.0)).text_size(px(13.8)).text_color(if app.input_text.is_empty() { p.muted } else { p.ink }).truncate().child(if app.input_text.is_empty() { i18n::t(loc, "modal.search_input").into() } else { app.input_text.clone() }))
-                .child(div().flex_shrink_0().flex().items_center().gap(px(6.0)).child(voice_btn).child(ask_ai_btn)),
+                .child(div().flex_shrink_0().flex().items_center().gap(px(6.0)).child(full_search_btn).child(voice_btn).child(ask_ai_btn)),
         )
         .child(
             div().w_full().flex().flex_wrap().items_center().justify_between().gap(px(8.0))
@@ -163,6 +176,33 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
 }
 
 impl OrbisApp {
+    /// Strict sandboxed command dispatcher for QuickJS Deck widgets — never invokes AI, `/remote`, or `/import`.
+    pub fn run_widget_command(&mut self, raw: &str, _cx: &mut Context<Self>) {
+        if !orbis_deck::is_safe_widget_command(raw) {
+            return;
+        }
+        let cmd = raw.trim().to_ascii_lowercase();
+        match cmd.as_str() {
+            "/peq warm" => { self.apply_dsp(DspConfig::warm_late_night()); return; }
+            "/peq bypass" => { self.apply_dsp(DspConfig::default()); return; }
+            "/lens" => { self.refresh_lens(); self.modal = Some(ModalKind::FacetLens); return; }
+            _ => {}
+        }
+        if let Some(parsed) = parse_slash_command(raw) {
+            match parsed {
+                OrbisCommand::Play => if !self.is_playing() { self.toggle_play(); },
+                OrbisCommand::Pause => if self.is_playing() { self.toggle_play(); },
+                OrbisCommand::TogglePlay => self.toggle_play(),
+                OrbisCommand::Next => self.move_track(1, false),
+                OrbisCommand::Prev => self.move_track(-1, false),
+                OrbisCommand::Seek { seconds } => self.seek_to(seconds),
+                OrbisCommand::SetVolume { volume } => self.set_volume(volume),
+                OrbisCommand::ApplyDsp { config } => self.apply_dsp(config),
+                _ => {}
+            }
+        }
+    }
+
     pub fn run_slash_or_action(&mut self, raw: &str, cx: &mut Context<Self>) {
         let cmd = raw.trim().to_lowercase();
         if cmd.is_empty() { return; }
@@ -176,7 +216,9 @@ impl OrbisApp {
             "/mini" => { self.close_modal(); self.toggle_mini_player(); return; }
             "/import" => { self.import_default_music_folder(cx); self.close_modal(); return; }
             "/genres" => { self.open_genres(); return; }
+            "/search" => { self.open_search(None, cx); return; }
             "/albums" => { self.open_albums(); return; }
+            "/artists" => { self.open_artists(); return; }
             "/tracks" => { self.open_tracks(); return; }
             "/favorites" | "/favs" => { self.open_favorites(); return; }
             "/history" => { self.open_history(); return; }
@@ -197,7 +239,7 @@ impl OrbisApp {
                 OrbisCommand::Prev => self.move_track(-1, false),
                 OrbisCommand::Seek { seconds } => self.seek_to(seconds),
                 OrbisCommand::SetVolume { volume } => self.set_volume(volume),
-                OrbisCommand::SetMute { muted } => { self.session.muted = muted; self.sync_audio_dsp(); self.persist(); }
+                OrbisCommand::SetMute { muted } => self.set_muted(muted),
                 OrbisCommand::ApplyDsp { config } => self.apply_dsp(config),
                 OrbisCommand::ApplyGearProfile { profile_id } => {
                     let loc = self.session.locale;

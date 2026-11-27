@@ -4075,9 +4075,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "orbis-catalog"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-channel 2.5.0",
+ "axum",
+ "blake3",
+ "dirs 6.0.0",
+ "futures-util",
+ "lofty",
+ "orbis-db",
+ "orbis-types",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "orbis-cli"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "orbis-control",
  "orbis-db",
  "orbis-mcp",
@@ -4163,6 +4183,10 @@ dependencies = [
  "orbis-audio-mac",
  "orbis-db",
  "orbis-types",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -4233,11 +4257,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-channel 2.5.0",
+ "blake3",
  "cocoa",
  "dirs 6.0.0",
  "gpui",
  "image",
  "objc",
+ "orbis-catalog",
  "orbis-control",
  "orbis-db",
  "orbis-deck",

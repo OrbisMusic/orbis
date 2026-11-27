@@ -43,20 +43,39 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 this.nav = target_nav.clone();
                 this.modal = target_modal.clone();
                 this.album_filter_active = false;
+                this.artists_view.filter_active = false;
                 this.favorites_view.filter_active = false;
                 this.history_view.close_menus();
                 this.history_view.filter_active = false;
                 this.listen_later_view.reset_transient();
+                this.composers_view.reset_transient();
+                this.compositions_view.reset_transient();
+                this.radio_view.reset_transient();
+                this.user_tags_view.reset_transient();
                 this.playlist_view.reset_transient();
                 this.compact_sidebar_open = false;
                 this.queue_ui.close_menus();
                 this.tracks_view.close_popovers();
                 this.tracks_view.active_search = None;
+                this.hovered_track_row = None;
+                if target_nav == ActiveNav::Tracks {
+                    this.tracks_view.selected_track = None;
+                    this.tracks_view.detail_return_nav = None;
+                }
                 if target_nav == ActiveNav::Genres {
                     this.selected_genre = None;
                 }
                 if target_nav == ActiveNav::Albums {
                     this.selected_album = None;
+                }
+                if target_nav == ActiveNav::Composers {
+                    this.composers_view.selected = None;
+                }
+                if target_nav == ActiveNav::Tags {
+                    this.user_tags_view.selected_tag_id = None;
+                }
+                if target_nav == ActiveNav::Artists {
+                    this.artists_view.selected_artist = None;
                 }
                 cx.notify();
             }))
@@ -163,8 +182,10 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .gap(px(2.0))
                         .child(section_label(t(loc, "nav.discover")))
                         .child(nav_btn("nav-home", "house", t(loc, "nav.home"), app.nav == ActiveNav::Home && app.modal.is_none(), ActiveNav::Home, None, cx))
+                        .child(nav_btn("nav-search", "search", t(loc, "nav.search"), app.nav == ActiveNav::Search && app.modal.is_none(), ActiveNav::Search, None, cx))
                         .child(nav_btn("nav-genres", "tag", t(loc, "nav.genres"), app.nav == ActiveNav::Genres && app.modal.is_none(), ActiveNav::Genres, None, cx))
                         .child(nav_btn("nav-listen-later", "clock-check", t(loc, "nav.listen_later"), app.nav == ActiveNav::ListenLater && app.modal.is_none(), ActiveNav::ListenLater, None, cx))
+                        .child(nav_btn("nav-tags", "tag-fill", t(loc, "nav.tags"), app.nav == ActiveNav::Tags && app.modal.is_none(), ActiveNav::Tags, None, cx))
                         .child(nav_btn("nav-queue", "list-music", t(loc, "nav.queue"), app.nav == ActiveNav::Queue && app.modal.is_none(), ActiveNav::Queue, None, cx))
                         .child(nav_btn("nav-history", "history", t(loc, "nav.history"), app.nav == ActiveNav::History && app.modal.is_none(), ActiveNav::History, None, cx)),
                 )
@@ -175,8 +196,12 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .gap(px(2.0))
                         .child(section_label(t(loc, "nav.library")))
                         .child(nav_btn("nav-albums", "disc-3", t(loc, "nav.albums"), app.nav == ActiveNav::Albums && app.modal.is_none(), ActiveNav::Albums, None, cx))
+                        .child(nav_btn("nav-artists", "users", t(loc, "nav.artists"), app.nav == ActiveNav::Artists && app.modal.is_none(), ActiveNav::Artists, None, cx))
                         .child(nav_btn("nav-tracks", "music-2", t(loc, "nav.tracks"), app.nav == ActiveNav::Tracks && app.modal.is_none(), ActiveNav::Tracks, None, cx))
-                        .child(nav_btn("nav-favs", "heart", t(loc, "nav.favorites"), app.nav == ActiveNav::Favorites && app.modal.is_none(), ActiveNav::Favorites, None, cx)),
+                        .child(nav_btn("nav-favs", "heart", t(loc, "nav.favorites"), app.nav == ActiveNav::Favorites && app.modal.is_none(), ActiveNav::Favorites, None, cx))
+                        .child(nav_btn("nav-composers", "composer", t(loc, "nav.composers"), app.nav == ActiveNav::Composers && app.modal.is_none(), ActiveNav::Composers, None, cx))
+                        .child(nav_btn("nav-compositions", "composition", t(loc, "nav.compositions"), app.nav == ActiveNav::Compositions && app.modal.is_none(), ActiveNav::Compositions, None, cx))
+                        .child(nav_btn("nav-live-radio", "radio", t(loc, "nav.live_radio"), app.nav == ActiveNav::LiveRadio && app.modal.is_none(), ActiveNav::LiveRadio, None, cx)),
                 )
                 .child(
                     div()

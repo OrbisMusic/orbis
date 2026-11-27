@@ -111,21 +111,16 @@ impl DspProcessor {
         self.slew_alpha = 1.0 - (-1.0 / (0.010 * sr)).exp();
         self.bs2b = Bs2bCrossfeed::new(sr, self.bs2b_preset);
         for (i, sec) in self.sections.iter_mut().enumerate() {
-            sec.target = self.last_bands.get(i).copied().map(|b| BiquadCoeffs::peaking(b, sr)).unwrap_or_default();
+            sec.target = self.last_bands.get(i).copied().map(|b| BiquadCoeffs::from_band(b, sr)).unwrap_or_default();
             sec.cur = sec.target;
         }
     }
 
     pub fn load_impulse_response(&mut self, ir_l: &[f64], ir_r: &[f64]) {
-        if let Some(ref mut conv) = self.convolver {
-            conv.swap_ir(ir_l, ir_r);
-        } else {
-            self.convolver = Some(PartitionedConvolver::new(ir_l, ir_r, 256, self.sample_rate));
-        }
+        if let Some(ref mut conv) = self.convolver { conv.swap_ir(ir_l, ir_r); }
+        else { self.convolver = Some(PartitionedConvolver::new(ir_l, ir_r, 256, self.sample_rate)); }
     }
-
     pub fn clear_impulse_response(&mut self) { self.convolver = None; }
-
     pub fn has_impulse_response(&self) -> bool { self.convolver.is_some() }
 
     pub fn reset_stream_state(&mut self) {
@@ -142,19 +137,14 @@ impl DspProcessor {
         let vol = if linear_volume.is_finite() { linear_volume } else { 0.0 };
         let total_db = (preamp_db + self.loudness_gain_db).clamp(-36.0, 12.0);
         self.target_gain = (10.0_f64.powf(total_db / 20.0) * vol.clamp(0.0, 1.0)).clamp(0.0, 4.0);
-        if !self.cur_gain.is_finite() {
-            self.cur_gain = self.target_gain;
-        }
+        if !self.cur_gain.is_finite() { self.cur_gain = self.target_gain; }
         self.crossfeed_enabled = cfg.crossfeed_enabled;
         self.dither_24bit = cfg.dither_24bit;
         let capped: Vec<_> = cfg.bands.iter().take(MAX_PEQ_BANDS).copied().map(orbis_types::PeqBand::clamped).collect();
-        if capped.len() > self.sections.len() {
-            self.sections.resize(capped.len().min(MAX_PEQ_BANDS), SlewedSection::default());
-        } else if self.sections.len() > MAX_PEQ_BANDS {
-            self.sections.truncate(MAX_PEQ_BANDS);
-        }
+        if capped.len() > self.sections.len() { self.sections.resize(capped.len().min(MAX_PEQ_BANDS), SlewedSection::default()); }
+        else if self.sections.len() > MAX_PEQ_BANDS { self.sections.truncate(MAX_PEQ_BANDS); }
         for (i, sec) in self.sections.iter_mut().enumerate() {
-            sec.target = capped.get(i).copied().map(|b| BiquadCoeffs::peaking(b, self.sample_rate)).unwrap_or_default();
+            sec.target = capped.get(i).copied().map(|b| BiquadCoeffs::from_band(b, self.sample_rate)).unwrap_or_default();
         }
         self.last_bands = capped;
     }
@@ -164,11 +154,7 @@ impl DspProcessor {
         if ep != self.seen_epoch {
             self.seen_epoch = ep;
             let snap = self.shared_params.load();
-            self.loudness_gain_db = if snap.loudness_gain_db.is_finite() {
-                snap.loudness_gain_db.clamp(-24.0, 12.0)
-            } else {
-                0.0
-            };
+            self.loudness_gain_db = if snap.loudness_gain_db.is_finite() { snap.loudness_gain_db.clamp(-24.0, 12.0) } else { 0.0 };
             self.update_config(&snap.cfg, snap.linear_volume);
         }
     }

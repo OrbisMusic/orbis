@@ -1,3 +1,4 @@
+mod crossfade;
 pub mod decoder;
 mod ledger;
 mod worker;
@@ -5,6 +6,7 @@ mod worker_helpers;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use ledger::build_fidelity_ledger;
+pub use orbis_audio_mac::AudioDeviceWatcher;
 use orbis_audio_mac::{MacAudioHal, NowPlayingMetadata, list_output_devices, update_now_playing};
 use orbis_dsp::MeterTap;
 use orbis_types::{AudioTargetInfo, DspConfig, FidelityLedger, MeterTapSnapshot, Track, VolumeMode};
@@ -18,14 +20,26 @@ use worker::{AudioCmd, RingFrame, SharedTelemetry, WorkerInit, spawn_audio_worke
 const RING_CAPACITY_FRAMES: usize = 16_384;
 
 pub struct AudioEngine {
-    tx: Sender<AudioCmd>,
+    _stream: Option<cpal::Stream>,
+    tx: Option<Sender<AudioCmd>>,
+    worker_handle: Option<std::thread::JoinHandle<()>>,
     telemetry: Arc<SharedTelemetry>,
     meter_tap: Arc<MeterTap>,
     hal_state: Arc<RwLock<MacAudioHal>>,
-    _stream: Option<cpal::Stream>,
     stream_paused: bool,
     pub device_name: String,
     pub device_rate: u32,
+}
+
+impl Drop for AudioEngine {
+    fn drop(&mut self) {
+        self.telemetry.playing.store(false, Ordering::Relaxed);
+        self._stream = None;
+        self.tx = None;
+        if let Some(h) = self.worker_handle.take() {
+            let _ = h.join();
+        }
+    }
 }
 
 fn open_cpal_stream(dev: &cpal::Device, tel_cb: Arc<SharedTelemetry>, mut consumer: rtrb::Consumer<RingFrame>) -> Option<(cpal::Stream, u32)> {
@@ -85,7 +99,7 @@ impl AudioEngine {
 
         let has_output = cpal_stream.is_some();
         let hal_state = Arc::new(RwLock::new(hal));
-        let meter_tap = spawn_audio_worker(rx, producer, Arc::clone(&telemetry), WorkerInit {
+        let (meter_tap, worker_handle) = spawn_audio_worker(rx, producer, Arc::clone(&telemetry), WorkerInit {
             device_rate,
             init_cfg: initial_dsp.clone(),
             initial_vol,
@@ -93,7 +107,7 @@ impl AudioEngine {
             has_output,
             hal: Arc::clone(&hal_state),
         });
-        Self { tx, telemetry, meter_tap, hal_state, _stream: cpal_stream, stream_paused: false, device_name, device_rate }
+        Self { _stream: cpal_stream, tx: Some(tx), worker_handle: Some(worker_handle), telemetry, meter_tap, hal_state, stream_paused: false, device_name, device_rate }
     }
 
     /// Starts a headless engine without opening a local CoreAudio output stream (for `orbis --connect` Remote GPUI Client mode).
@@ -103,7 +117,7 @@ impl AudioEngine {
         let (producer, _consumer) = RingBuffer::<RingFrame>::new(RING_CAPACITY_FRAMES);
         let hal_state = Arc::new(RwLock::new(MacAudioHal::open_default()));
         let device_rate = 48_000;
-        let meter_tap = spawn_audio_worker(rx, producer, Arc::clone(&telemetry), WorkerInit {
+        let (meter_tap, worker_handle) = spawn_audio_worker(rx, producer, Arc::clone(&telemetry), WorkerInit {
             device_rate,
             init_cfg: initial_dsp.clone(),
             initial_vol,
@@ -111,70 +125,55 @@ impl AudioEngine {
             has_output: false,
             hal: Arc::clone(&hal_state),
         });
-        Self { tx, telemetry, meter_tap, hal_state, _stream: None, stream_paused: false, device_name: "Remote Host".into(), device_rate }
+        Self { _stream: None, tx: Some(tx), worker_handle: Some(worker_handle), telemetry, meter_tap, hal_state, stream_paused: false, device_name: "Remote Host".into(), device_rate }
     }
 
-    pub fn load(&self, path: PathBuf, start_sec: f64, autoplay: bool) {
+    fn send_cmd(&self, cmd: AudioCmd) { if let Some(ref tx) = self.tx { let _ = tx.send(cmd); } }
+
+    pub fn load(&self, path: PathBuf, start_sec: f64, duration_secs: f64, autoplay: bool) {
         self.telemetry.load_failed.store(false, Ordering::Relaxed);
         self.telemetry.ended.store(false, Ordering::Relaxed);
-        let _ = self.tx.send(AudioCmd::Load { path, start_sec, autoplay });
+        self.send_cmd(AudioCmd::Load { path, start_sec, duration_secs, autoplay });
     }
-    pub fn preload_next(&self, path: PathBuf) { let _ = self.tx.send(AudioCmd::PreloadNext { path }); }
-    pub fn load_ir(&self, path: PathBuf) { let _ = self.tx.send(AudioCmd::LoadIr { path }); }
-    pub fn clear_ir(&self) { let _ = self.tx.send(AudioCmd::ClearIr); }
-
+    pub fn preload_next(&self, path: PathBuf, same_album: bool) { self.send_cmd(AudioCmd::PreloadNext { path, same_album }); }
+    pub fn load_ir(&self, path: PathBuf) { self.send_cmd(AudioCmd::LoadIr { path }); }
+    pub fn clear_ir(&self) { self.send_cmd(AudioCmd::ClearIr); }
     pub fn set_playing(&self, playing: bool) {
         if !playing { self.telemetry.playing.store(false, Ordering::Relaxed); }
-        let _ = self.tx.send(AudioCmd::SetPlaying(playing));
+        self.send_cmd(AudioCmd::SetPlaying(playing));
     }
-
     pub fn seek(&self, seconds: f64) {
         let safe = if seconds.is_finite() { seconds.max(0.0) } else { 0.0 };
         self.telemetry.elapsed_bits.store(safe.to_bits(), Ordering::Relaxed);
-        let _ = self.tx.send(AudioCmd::Seek(safe));
+        self.send_cmd(AudioCmd::Seek(safe));
     }
-
     pub fn update_dsp(&self, cfg: DspConfig, linear_vol: f64) {
         let vol_pct = (linear_vol.clamp(0.0, 1.0) * 100.0).round() as u8;
-        let _ = self.tx.send(AudioCmd::UpdateDsp { cfg, linear_vol, loudness_db: 0.0, vol_mode: VolumeMode::Dsp64Bit, vol_pct });
+        self.send_cmd(AudioCmd::UpdateDsp { cfg, linear_vol, loudness_db: 0.0, vol_mode: VolumeMode::Dsp64Bit, vol_pct });
     }
-
     pub fn update_dsp_full(&self, cfg: DspConfig, linear_vol: f64, loudness_db: f64, vol_mode: VolumeMode, vol_pct: u8) {
-        let _ = self.tx.send(AudioCmd::UpdateDsp { cfg, linear_vol, loudness_db, vol_mode, vol_pct });
+        self.send_cmd(AudioCmd::UpdateDsp { cfg, linear_vol, loudness_db, vol_mode, vol_pct });
     }
-
     pub fn update_now_playing(&self, track: &Track, elapsed: f64, playing: bool) {
         update_now_playing(&NowPlayingMetadata {
-            title: track.title.clone(),
-            artist: track.artist.clone(),
-            album: track.album.clone(),
-            duration_secs: track.duration,
-            elapsed_secs: elapsed,
-            playing,
+            title: track.title.clone(), artist: track.artist.clone(), album: track.album.clone(),
+            duration_secs: track.duration, elapsed_secs: elapsed, playing,
         });
     }
-
     pub fn list_targets(&self) -> Vec<AudioTargetInfo> { list_output_devices() }
     pub fn live_device_rate(&self) -> u32 { self.telemetry.device_rate.load(Ordering::Acquire).max(8_000) }
-
     pub fn current_target(&self) -> AudioTargetInfo {
         let mut info = self.hal_state.read().map(|h| h.target.clone()).unwrap_or_default();
         info.nominal_rate = self.live_device_rate();
         info
     }
-
     /// Synchronizes shared `cpal` stream pause/play with Exclusive Direct HAL IOProc state.
     pub fn sync_hal_output(&mut self) -> bool {
         let direct = self.telemetry.hal_direct_active.load(Ordering::Acquire);
         self.device_rate = self.live_device_rate();
         if let Some(ref stream) = self._stream {
-            if direct && !self.stream_paused {
-                let _ = stream.pause();
-                self.stream_paused = true;
-            } else if !direct && self.stream_paused {
-                let _ = stream.play();
-                self.stream_paused = false;
-            }
+            if direct && !self.stream_paused { let _ = stream.pause(); self.stream_paused = true; }
+            else if !direct && self.stream_paused { let _ = stream.play(); self.stream_paused = false; }
         }
         self.telemetry.hal_changed.swap(false, Ordering::AcqRel)
     }
@@ -191,7 +190,7 @@ impl AudioEngine {
             self.stream_paused = false;
         }
         self.device_rate = info.nominal_rate;
-        let _ = self.tx.send(AudioCmd::ConfigureHal { device_rate: info.nominal_rate });
+        self.send_cmd(AudioCmd::ConfigureHal { device_rate: info.nominal_rate });
         info
     }
 
@@ -219,7 +218,7 @@ impl AudioEngine {
         }
         info.name = actual_name.clone();
         info.nominal_rate = actual_rate;
-        let _ = self.tx.send(AudioCmd::SwapOutput { producer, device_rate: actual_rate, has_output: true });
+        self.send_cmd(AudioCmd::SwapOutput { producer, device_rate: actual_rate, has_output: true });
         self._stream = Some(stream);
         self.stream_paused = paused;
         self.device_name = actual_name;

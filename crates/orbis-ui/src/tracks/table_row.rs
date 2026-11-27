@@ -1,3 +1,4 @@
+use super::hover_actions::{bind_row_hover, render_row_hover_actions};
 use super::state::format_spec_label;
 use super::table_header::{
     COL_ALBUM_GROW, COL_ARTIST_GROW, COL_FMT_W, COL_GENRE_W,
@@ -28,7 +29,11 @@ pub fn render_track_table_row(
 ) -> AnyElement {
     let cols = app.layout.tracks_visible_cols(app.tracks_view.columns);
     let (track_min, artist_min, album_min) = app.layout.tracks_flex_mins();
-    let (tid_play, tid_like, tid_later, tid_opt) = (tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone());
+    let (tid_play, tid_detail, tid_like, tid_later, tid_opt) = (
+        tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(),
+    );
+    let row_key = format!("tracks-row-{}", tr.id);
+    let is_hovered = app.hovered_track_row.as_deref() == Some(row_key.as_str());
     let in_later = app.is_in_listen_later(ListenLaterKind::Track, &tr.id);
     let (artist_filter, album_key) = (tr.artist.clone(), tr.cluster_key());
     let (fmt_tag, fmt_detail) = format_spec_label(tr);
@@ -90,11 +95,12 @@ pub fn render_track_table_row(
     album_cell.style().flex_grow = Some(COL_ALBUM_GROW);
 
     div()
-        .id(SharedString::from(format!("tracks-row-{}", tr.id)))
+        .id(SharedString::from(row_key.clone()))
         .relative().w_full().h(px(62.0)).py(px(8.0))
         .bg(row_bg).border_b_1().border_color(p.row_border)
         .flex().items_center().cursor_pointer()
         .hover(move |s| s.bg(hover_bg))
+        .on_hover(bind_row_hover(row_key.clone(), cx))
         .when(is_current && !cols.index, |el| {
             el.child(div().absolute().left_0().w(px(3.0)).h(px(28.0)).rounded_r(px(3.0)).bg(p.accent))
         })
@@ -179,10 +185,19 @@ pub fn render_track_table_row(
                         })),
                 ),
         )
+        .when(is_hovered, |el| {
+            el.child(render_row_hover_actions(
+                &row_key, &tr.id, is_playing, COL_OPT_W + 6.0,
+                move |a| {
+                    a.tracks_view.close_popovers();
+                    a.tracks_view.active_search = None;
+                    a.play_from_tracks_view(&tid_play);
+                },
+                app, p, cx,
+            ))
+        })
         .on_click(cx.listener(move |this, _, _, cx| {
-            this.tracks_view.close_popovers();
-            this.tracks_view.active_search = None;
-            this.play_from_tracks_view(&tid_play);
+            this.open_track_detail(&tid_detail, cx);
             cx.notify();
         }))
         .into_any_element()

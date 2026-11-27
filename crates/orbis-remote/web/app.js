@@ -2,6 +2,8 @@ const $ = (id) => document.getElementById(id);
 let token = localStorage.getItem('orbis_token') || '';
 let ws = null;
 let curDuration = 1;
+let lastTrackId = '';
+let coverBlobUrl = '';
 
 function consumeUrlPin() {
   const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
@@ -39,17 +41,29 @@ function send(cmd) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(cmd));
 }
 
-let lastTrackId = '';
+async function loadCover(trackId) {
+  const cov = $('cover');
+  try {
+    const res = await fetch('/api/cover', { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) { cov.classList.add('hidden'); return; }
+    const blob = await res.blob();
+    if (trackId !== lastTrackId) return;
+    if (coverBlobUrl) URL.revokeObjectURL(coverBlobUrl);
+    coverBlobUrl = URL.createObjectURL(blob);
+    cov.onload = () => cov.classList.remove('hidden');
+    cov.onerror = () => cov.classList.add('hidden');
+    cov.src = coverBlobUrl;
+  } catch {
+    cov.classList.add('hidden');
+  }
+}
 
 function renderSnap(s) {
   $('title').textContent = s.current_track ? s.current_track.title : 'Orbis Ready';
   $('artist').textContent = s.current_track ? `${s.current_track.artist} · ${s.current_track.format}` : 'Select a track';
-  const cov = $('cover');
   if (s.current_track && s.current_track.id !== lastTrackId) {
     lastTrackId = s.current_track.id;
-    cov.onload = () => cov.classList.remove('hidden');
-    cov.onerror = () => cov.classList.add('hidden');
-    cov.src = `/api/cover?token=${encodeURIComponent(token)}&id=${encodeURIComponent(lastTrackId)}`;
+    loadCover(lastTrackId);
   }
   $('toggle').textContent = s.playing ? 'Pause' : 'Play';
   $('vol').value = s.volume;
@@ -59,11 +73,21 @@ function renderSnap(s) {
   $('tier').textContent = s.ledger ? s.dsp.preset_name.toUpperCase() : 'CONNECTED';
 }
 
-function connect() {
+async function connect() {
   if (!token) return;
+  let ticket = '';
+  try {
+    const res = await fetch('/api/ws-ticket', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+    if (res.status === 401) { resetToPair('Session revoked or unauthorized. Please pair again.'); return; }
+    if (!res.ok) { setTimeout(connect, 1500); return; }
+    ticket = (await res.json()).ticket || '';
+  } catch {
+    setTimeout(connect, 1500);
+    return;
+  }
   let opened = false;
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  ws = new WebSocket(`${proto}//${location.host}/ws?token=${encodeURIComponent(token)}`);
+  ws = new WebSocket(`${proto}//${location.host}/ws?ticket=${encodeURIComponent(ticket)}`);
   ws.onopen = () => {
     opened = true;
     $('pair-view').classList.add('hidden');
@@ -80,10 +104,7 @@ function connect() {
     }
   };
   ws.onclose = (ev) => {
-    if (ev.code === 4001 || !opened) {
-      resetToPair('Session revoked or unauthorized. Please pair again.');
-      return;
-    }
+    if (ev.code === 4001 || !opened) { resetToPair('Session revoked or unauthorized. Please pair again.'); return; }
     setTimeout(connect, 1500);
   };
 }

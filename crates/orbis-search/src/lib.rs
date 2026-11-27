@@ -4,12 +4,18 @@ use anyhow::Result;
 use orbis_db::OrbisDb;
 use orbis_types::{SearchHit, SearchHitKind};
 use schema::{SearchFields, build_schema};
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use tantivy::collector::TopDocs;
 use tantivy::query::{BooleanQuery, FuzzyTermQuery, Occur, Query};
-use tantivy::schema::{TantivyDocument, Value};
-use tantivy::{Index, IndexReader, IndexWriter, ReloadPolicy, Term, doc};
+use tantivy::schema::{Schema, TantivyDocument, Value};
+use tantivy::{Index, IndexReader, IndexWriter, ReloadPolicy, TantivyError, Term, doc};
+
+const MAX_QUERY_BYTES: usize = 256;
+const MAX_SEARCH_TOKENS: usize = 8;
+const MAX_TOKEN_CHARS: usize = 32;
+const MAX_FUZZY_CHARS: usize = 24;
 
 /// Ephemeral-writer `15MB` Tantivy search index synced via SQLite `search_seq` outbox.
 /// `IndexWriter` is created ONLY during mutations/sync and dropped immediately on idle.
@@ -20,22 +26,50 @@ pub struct SearchIndex {
     fields: SearchFields,
 }
 
+fn resolve_existing_fields(schema: &Schema) -> Option<SearchFields> {
+    Some(SearchFields {
+        doc_key: schema.get_field("doc_key").ok()?,
+        entity_kind: schema.get_field("entity_kind").ok()?,
+        entity_id: schema.get_field("entity_id").ok()?,
+        title: schema.get_field("title").ok()?,
+        subtitle: schema.get_field("subtitle").ok()?,
+        body: schema.get_field("body").ok()?,
+    })
+}
+
+fn is_rebuildable_error(err: &TantivyError) -> bool {
+    matches!(
+        err,
+        TantivyError::SchemaError(_)
+            | TantivyError::DataCorruption(_)
+            | TantivyError::IncompatibleIndex(_)
+    )
+}
+
 impl SearchIndex {
     pub fn open(dir: &Path) -> Result<Self> {
         fs::create_dir_all(dir)?;
-        let (schema, fields) = build_schema();
-        let index = if dir.join("meta.json").exists() {
+        let (schema, default_fields) = build_schema();
+        let (index, fields) = if dir.join("meta.json").exists() {
             match Index::open_in_dir(dir) {
-                Ok(existing) if existing.schema().get_field("doc_key").is_ok() => existing,
-                _ => {
-                    // Legacy schema missing composite `doc_key`: rebuild cleanly on next sync.
-                    let _ = fs::remove_dir_all(dir);
-                    fs::create_dir_all(dir)?;
-                    Index::create_in_dir(dir, schema)?
+                Ok(existing) => {
+                    if let Some(f) = resolve_existing_fields(&existing.schema()) {
+                        (existing, f)
+                    } else {
+                        fs::remove_dir_all(dir)?;
+                        fs::create_dir_all(dir)?;
+                        (Index::create_in_dir(dir, schema)?, default_fields)
+                    }
                 }
+                Err(err) if is_rebuildable_error(&err) => {
+                    fs::remove_dir_all(dir)?;
+                    fs::create_dir_all(dir)?;
+                    (Index::create_in_dir(dir, schema)?, default_fields)
+                }
+                Err(err) => return Err(err.into()),
             }
         } else {
-            Index::create_in_dir(dir, schema)?
+            (Index::create_in_dir(dir, schema)?, default_fields)
         };
         let reader = index
             .reader_builder()
@@ -56,64 +90,100 @@ impl SearchIndex {
         Ok(())
     }
 
-    /// Replays all SQLite outbox rows newer than `synced_seq()` using an ephemeral `15MB` writer.
+    /// Replays SQLite outbox rows newer than `synced_seq()` in bounded batches and prunes committed rows.
     pub fn sync_from_db(&self, db: &OrbisDb) -> Result<u64> {
-        let cur_seq = self.synced_seq();
+        let mut last_seq = self.synced_seq();
         let db_max = db.max_search_seq()?;
-        if db_max <= cur_seq {
-            return Ok(cur_seq);
+        if db_max <= last_seq {
+            return Ok(last_seq);
         }
-        let docs = db.fetch_outbox_since(cur_seq)?;
-        if docs.is_empty() {
-            return Ok(cur_seq);
-        }
-        // Ephemeral 15MB writer — dropped immediately after commit to maintain ~35MB idle RAM.
         let mut writer: IndexWriter = self.index.writer(15_000_000)?;
-        let mut last_seq = cur_seq;
-        for d in docs {
-            let doc_key = if d.entity_kind == "credit" {
-                format!("credit:{}:{}:{}", d.entity_id, d.title, d.subtitle)
-            } else {
-                format!("{}:{}", d.entity_kind, d.entity_id)
-            };
-            writer.delete_term(Term::from_field_text(self.fields.doc_key, &doc_key));
-            writer.add_document(doc!(
-                self.fields.doc_key => doc_key,
-                self.fields.entity_kind => d.entity_kind,
-                self.fields.entity_id => d.entity_id,
-                self.fields.title => d.title,
-                self.fields.subtitle => d.subtitle,
-                self.fields.body => d.body,
-            ))?;
-            last_seq = last_seq.max(d.seq);
+        let mut any_indexed = false;
+        loop {
+            let docs = db.fetch_outbox_since(last_seq)?;
+            if docs.is_empty() {
+                break;
+            }
+            any_indexed = true;
+            for d in docs {
+                let doc_key = if d.entity_kind == "credit" {
+                    format!("credit:{}:{}:{}", d.entity_id, d.title, d.subtitle)
+                } else {
+                    format!("{}:{}", d.entity_kind, d.entity_id)
+                };
+                writer.delete_term(Term::from_field_text(self.fields.doc_key, &doc_key));
+                writer.add_document(doc!(
+                    self.fields.doc_key => doc_key,
+                    self.fields.entity_kind => d.entity_kind,
+                    self.fields.entity_id => d.entity_id,
+                    self.fields.title => d.title,
+                    self.fields.subtitle => d.subtitle,
+                    self.fields.body => d.body,
+                ))?;
+                last_seq = last_seq.max(d.seq);
+            }
+            if last_seq >= db_max {
+                break;
+            }
+        }
+        if !any_indexed {
+            drop(writer);
+            return Ok(last_seq);
         }
         writer.commit()?;
         drop(writer);
         self.write_synced_seq(last_seq)?;
+        let _ = db.prune_outbox_up_to(last_seq);
         self.reader.reload()?;
         Ok(last_seq)
     }
 
-    /// Typo-tolerant multi-entity fuzzy search (`limit <= 100`, default 25).
+    /// Typo-tolerant multi-entity fuzzy search (`limit <= 100`, bounded tokens/length to prevent DFA OOM).
     pub fn unified_search(&self, query: &str, limit: usize) -> Result<Vec<SearchHit>> {
-        let trimmed = query.trim();
-        if trimmed.is_empty() {
+        let raw = query.trim();
+        if raw.is_empty() {
             return Ok(Vec::new());
         }
+        let mut end = raw.len().min(MAX_QUERY_BYTES);
+        while end > 0 && !raw.is_char_boundary(end) {
+            end -= 1;
+        }
+        let trimmed = &raw[..end];
         let cap = if limit == 0 { 25 } else { limit.min(100) };
         let searcher = self.reader.searcher();
-        let tokens: Vec<String> = trimmed
-            .split_whitespace()
-            .map(|t| t.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>())
-            .filter(|t| !t.is_empty())
-            .collect();
+
+        let mut seen = HashSet::new();
+        let mut tokens: Vec<String> = Vec::new();
+        for part in trimmed.split_whitespace() {
+            let tok: String = part
+                .chars()
+                .filter(|c| c.is_alphanumeric())
+                .flat_map(char::to_lowercase)
+                .take(MAX_TOKEN_CHARS)
+                .collect();
+            if !tok.is_empty() && seen.insert(tok.clone()) {
+                tokens.push(tok);
+                if tokens.len() >= MAX_SEARCH_TOKENS {
+                    break;
+                }
+            }
+        }
         if tokens.is_empty() {
             return Ok(Vec::new());
         }
 
         let mut must_clauses: Vec<(Occur, Box<dyn Query>)> = Vec::with_capacity(tokens.len());
         for tok in tokens {
-            let dist: u8 = if tok.len() >= 6 { 2 } else if tok.len() >= 3 { 1 } else { 0 };
+            let char_len = tok.chars().count();
+            let dist: u8 = if char_len > MAX_FUZZY_CHARS {
+                0
+            } else if char_len >= 6 {
+                2
+            } else if char_len >= 3 {
+                1
+            } else {
+                0
+            };
             let q_title = FuzzyTermQuery::new(Term::from_field_text(self.fields.title, &tok), dist, true);
             let q_sub = FuzzyTermQuery::new(Term::from_field_text(self.fields.subtitle, &tok), dist, true);
             let q_body = FuzzyTermQuery::new(Term::from_field_text(self.fields.body, &tok), dist, true);

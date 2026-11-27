@@ -174,7 +174,7 @@ pub fn render_topbar(p: Palette, loc: LocaleId) -> AnyElement {
 }
 
 pub fn render_vu_strip(app: &OrbisApp, p: Palette) -> AnyElement {
-    let [pl, pr] = if app.is_playing() { app.audio.peaks() } else { [0.02, 0.02] };
+    let [pl, pr] = if app.is_playing() || app.audio.preview_active { app.audio.peaks() } else { [0.02, 0.02] };
     let meter_row = |ch: &'static str, peak: f32| {
         let lit = ((peak.sqrt() * 28.0).round() as usize).clamp(1, 28);
         div()

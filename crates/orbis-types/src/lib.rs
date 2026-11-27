@@ -14,17 +14,17 @@ pub use lyrics::{LyricLine, LyricWord, ParsedLyrics, parse_lrc};
 pub use metadata::{AlbumMetadata, MetadataCredit, TrackMetadata};
 
 pub use control::{
-    AudioTargetInfo, CoreEvent, CoreSnapshot, GearProfile, MeterTapSnapshot, OrbisCommand,
-    OrbisResponse, PairedDevice, PlaybackPolicy, TagDiff, TagPatch,
+    AudioTargetInfo, CoreEvent, CoreSnapshot, DeviceAudioProfile, GearProfile, MeterTapSnapshot,
+    OrbisCommand, OrbisResponse, PairedDevice, PlaybackPolicy, TagDiff, TagPatch,
 };
 pub use deck::{ColorMode, DeckThemeId, LayoutSlots, LocaleId};
 pub use graph::{
-    AlbumEdition, AlbumGraphDetails, Credit, CreditRole, CurationState, FacetBucket, LensCriteria,
-    LensResult, Movement, SearchHit, SearchHitKind, TrackAnalysis, Work,
+    AlbumEdition, AlbumGraphDetails, Credit, CreditRole, CurationState, FacetBucket, LensBookmark,
+    LensCriteria, LensResult, Movement, SearchHit, SearchHitKind, TrackAnalysis, Work,
 };
 pub use signal::{
     ChainStage, DspConfig, FidelityLedger, IntegrityTier, LoudnessNormMode, MAX_PEQ_BANDS,
-    PeqBand, StreamMode, VolumeMode,
+    PeqBand, PeqFilterKind, StreamMode, UpsampleMode, VolumeMode,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -98,6 +98,24 @@ pub struct ListenLaterItem {
     pub title: String,
     pub subtitle: String,
     pub added_at_unix: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct RadioStation {
+    pub id: String,
+    pub name: String,
+    pub stream_url: String,
+    pub genre: String,
+    pub location: String,
+    pub codec: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct UserTag {
+    pub id: String,
+    pub name: String,
+    pub color_hex: u32,
+    pub track_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]

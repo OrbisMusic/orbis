@@ -1,0 +1,187 @@
+use super::hover_actions::{bind_row_hover, render_row_hover_actions};
+use super::state::{TrackDetailTab, TracksViewState};
+use crate::assets::icon_svg;
+use crate::graph_credits_panel::render_album_graph_details;
+use crate::i18n::tf;
+use crate::metadata_modal::{
+    MetaActionHost, render_empty_prompt, render_lyrics_preview, render_rich_details,
+    render_track_meta_actions,
+};
+use crate::state::{ActiveNav, ModalKind, OrbisApp};
+use crate::theme::Palette;
+use gpui::{
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
+};
+use orbis_types::{AlbumGraphDetails, OrbisCommand, OrbisResponse, Track, format_clock};
+use std::sync::Arc;
+
+impl TracksViewState {
+    pub fn open_detail(&mut self, current_nav: &ActiveNav, track_id: &str) {
+        let already_in_detail = *current_nav == ActiveNav::Tracks && self.selected_track.is_some();
+        if !already_in_detail {
+            self.detail_return_nav = (*current_nav != ActiveNav::Tracks).then(|| current_nav.clone());
+        }
+        self.selected_track = Some(track_id.to_string());
+        self.detail_tab = TrackDetailTab::Tracks;
+    }
+
+    pub fn close_detail(&mut self) -> Option<ActiveNav> {
+        self.selected_track = None;
+        self.detail_return_nav.take()
+    }
+
+    /// Cached indices of all tracks sharing `selected_id`'s album cluster (`O(1)` on frame redraws).
+    pub fn sibling_indices(&self, tracks: &[Track], selected_id: &str) -> Arc<Vec<usize>> {
+        let fp = Self::tracks_fingerprint(tracks).max(1);
+        {
+            let c = self.cache.borrow();
+            if c.sib_key.0 == fp && c.sib_key.1 == selected_id {
+                return Arc::clone(&c.siblings);
+            }
+        }
+        let indices: Vec<usize> = tracks
+            .iter()
+            .find(|t| t.id == selected_id)
+            .map(|seed| {
+                let target = seed.cluster_key();
+                tracks.iter().enumerate().filter(|(_, t)| t.cluster_key() == target).map(|(i, _)| i).collect()
+            })
+            .unwrap_or_default();
+        let arc = Arc::new(indices);
+        let mut c = self.cache.borrow_mut();
+        c.sib_key = (fp, selected_id.to_string());
+        c.siblings = Arc::clone(&arc);
+        arc
+    }
+
+    /// Cached graph credits for `track_id` so UI ticks never issue blocking SQLite queries per frame.
+    pub fn cached_track_graph(&self, track_id: &str, fetch: impl FnOnce() -> AlbumGraphDetails) -> Arc<AlbumGraphDetails> {
+        {
+            let c = self.cache.borrow();
+            if c.graph_id == track_id && let Some(ref g) = c.graph {
+                return Arc::clone(g);
+            }
+        }
+        let arc = Arc::new(fetch());
+        let mut c = self.cache.borrow_mut();
+        c.graph_id = track_id.to_string();
+        c.graph = Some(Arc::clone(&arc));
+        arc
+    }
+}
+
+pub fn render_tracks_tab(
+    app: &OrbisApp,
+    selected: &Track,
+    cur_id: &str,
+    is_live: bool,
+    p: Palette,
+    cx: &mut Context<OrbisApp>,
+) -> AnyElement {
+    let sib_indices = app.tracks_view.sibling_indices(&app.tracks, &selected.id);
+    let count_s = sib_indices.len().to_string();
+    let heading = format!("{} · {}", selected.album, tf(app.session.locale, "modal.tracks_count", &[("n", &count_s)]));
+
+    let rows: Vec<AnyElement> = sib_indices
+        .iter()
+        .filter_map(|&idx| app.tracks.get(idx))
+        .enumerate()
+        .map(|(i, tr)| {
+            let row_key = format!("trd-sib-{i}-{}", tr.id);
+            let is_sel = tr.id == selected.id;
+            let is_playing = is_live && tr.id == cur_id;
+            let is_hovered = app.hovered_track_row.as_deref() == Some(row_key.as_str());
+            let liked = app.session.liked.contains(&tr.id);
+            let (tid_open, tid_play, tid_play2, tid_like, tid_opt) = (
+                tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(),
+            );
+            let row_bg = if is_sel { Rgba { a: 0.13, ..p.accent } } else { rgba(0x00000000) };
+
+            div()
+                .id(SharedString::from(row_key.clone()))
+                .relative().w_full().min_h(px(54.0)).px(px(12.0)).py(px(8.0)).rounded(px(8.0))
+                .bg(row_bg).border_b_1().border_color(p.row_border)
+                .flex().items_center().gap(px(12.0)).cursor_pointer()
+                .hover(|s| s.bg(Rgba { a: 0.09, ..p.accent }))
+                .on_hover(bind_row_hover(row_key.clone(), cx))
+                .child(
+                    div().id(SharedString::from(format!("trd-sib-play-{i}"))).size(px(28.0)).rounded(px(999.0))
+                        .bg(if is_sel || is_playing { p.primary_btn } else { rgba(0x00000000) })
+                        .flex().items_center().justify_center().flex_shrink_0().cursor_pointer()
+                        .child(if is_sel || is_playing {
+                            icon_svg(if is_playing { "pause-fill" } else { "play-fill" }, 11.5, p.primary_ink).into_any_element()
+                        } else {
+                            div().text_size(px(12.0)).text_color(p.muted).child((i + 1).to_string()).into_any_element()
+                        })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.play_track_in_album(&tid_play);
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    div().flex_1().min_w(px(0.0)).text_size(px(13.8))
+                        .font_weight(if is_sel || is_playing { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
+                        .text_color(if is_sel || is_playing { p.accent } else { p.ink })
+                        .truncate().child(tr.title.clone()),
+                )
+                .child(div().w(px(44.0)).flex_shrink_0().text_size(px(12.2)).text_color(p.muted).child(format_clock(tr.duration)))
+                .child(
+                    div().id(SharedString::from(format!("trd-sib-lk-{i}"))).size(px(30.0)).rounded(px(999.0)).flex_shrink_0()
+                        .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
+                        .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 14.5, if liked { p.accent } else { p.subtle }))
+                        .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.toggle_like(&tid_like); cx.notify(); })),
+                )
+                .child(
+                    div().id(SharedString::from(format!("trd-sib-opt-{i}"))).size(px(30.0)).rounded(px(999.0)).flex_shrink_0()
+                        .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
+                        .child(icon_svg("ellipsis", 15.5, p.subtle))
+                        .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })),
+                )
+                .when(is_hovered, |el| {
+                    el.child(render_row_hover_actions(&row_key, &tr.id, is_playing, 88.0, move |a| a.play_track_in_album(&tid_play2), app, p, cx))
+                })
+                .on_click(cx.listener(move |this, _, _, cx| { this.open_track_detail(&tid_open, cx); cx.notify(); }))
+                .into_any_element()
+        })
+        .collect();
+
+    div()
+        .w_full().flex().flex_col().gap(px(10.0))
+        .child(div().text_size(px(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.subtle).child(heading))
+        .child(div().flex().flex_col().children(rows))
+        .into_any_element()
+}
+
+pub fn render_credits_tab(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let busy = app.engine_ui.meta.busy_tracks.contains(&tr.id);
+    let anim_secs = app.engine_ui.anim_epoch.elapsed().as_secs_f32();
+    let meta = app.engine_ui.meta.track_meta.get(&tr.id);
+    let parsed_lyrics = app.track_parsed_lyrics(&tr.id);
+    let graph = app.tracks_view.cached_track_graph(&tr.id, || {
+        match app.audio.send(OrbisCommand::GetAlbumGraph { track_ids: vec![tr.id.clone()] }) {
+            OrbisResponse::AlbumGraph(g) => g,
+            _ => AlbumGraphDetails::default(),
+        }
+    });
+    let graph_section = render_album_graph_details(app, &tr.artist, &tr.album, std::slice::from_ref(&tr.id), &graph, p, cx);
+
+    let controls = div()
+        .flex().flex_wrap().items_center().justify_between().gap(px(10.0))
+        .child(div().text_size(px(14.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(format!("Credited on \"{}\"", tr.title)))
+        .child(render_track_meta_actions(app, tr, MetaActionHost::Detail, p, cx));
+
+    let details = match meta {
+        Some(m) => render_rich_details(m, p),
+        None => render_empty_prompt(tr, busy, anim_secs, p),
+    };
+
+    div()
+        .w_full().flex().flex_col().gap(px(14.0))
+        .child(controls)
+        .when_some(graph_section, |el, sec| el.child(sec))
+        .child(details)
+        .when_some(parsed_lyrics, |el, (src, parsed)| el.child(render_lyrics_preview(parsed, src, p)))
+        .into_any_element()
+}

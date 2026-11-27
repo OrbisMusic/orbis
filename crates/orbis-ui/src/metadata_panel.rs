@@ -7,24 +7,38 @@ use gpui::{
 };
 use orbis_types::AlbumMetadata;
 
+pub(crate) fn display_generator_label(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.eq_ignore_ascii_case("AGY") {
+        "Google Gemini".into()
+    } else if let Some(rest) = trimmed.strip_prefix("AGY ") {
+        format!("Google Gemini {rest}")
+    } else {
+        trimmed.to_string()
+    }
+}
+
 pub(crate) fn meta_chip(label: impl Into<SharedString>, accent: bool, p: Palette) -> AnyElement {
     div()
+        .max_w_full().min_w(px(0.0)).overflow_hidden()
         .px(px(9.0)).py(px(3.5)).rounded(px(999.0))
         .bg(if accent { p.badge_bg } else { p.canvas })
         .border_1().border_color(if accent { p.badge_border } else { p.edge })
         .text_size(px(11.0)).font_weight(FontWeight::MEDIUM)
         .text_color(if accent { p.accent } else { p.subtle })
+        .truncate()
         .child(label.into())
         .into_any_element()
 }
 
 pub(crate) fn meta_stat_cell(label: &'static str, value: impl Into<SharedString>, min_w: f32, p: Palette) -> AnyElement {
     div()
-        .min_w(px(min_w)).flex_1().px(px(11.0)).py(px(8.5)).rounded(px(9.0))
+        .min_w(px(min_w)).max_w_full().flex_1().overflow_hidden()
+        .px(px(11.0)).py(px(8.5)).rounded(px(9.0))
         .bg(p.canvas).border_1().border_color(p.edge)
         .flex().flex_col().gap(px(2.0))
         .child(div().text_size(px(9.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(label))
-        .child(div().text_size(px(12.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(value.into()))
+        .child(div().w_full().min_w(px(0.0)).text_size(px(12.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(value.into()))
         .into_any_element()
 }
 
@@ -34,10 +48,11 @@ pub(crate) fn meta_credit_pill(role: &str, name: &str, instrument: Option<&str>,
         None => name.to_string(),
     };
     div()
-        .px(px(9.5)).py(px(4.5)).rounded(px(999.0)).bg(p.canvas).border_1().border_color(p.edge)
-        .flex().items_center().gap(px(5.5))
-        .child(div().text_size(px(9.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(role.to_string()))
-        .child(div().text_size(px(11.5)).text_color(p.ink).child(right))
+        .max_w_full().min_w(px(0.0)).overflow_hidden()
+        .px(px(9.5)).py(px(4.5)).rounded(px(12.0)).bg(p.canvas).border_1().border_color(p.edge)
+        .flex().flex_wrap().items_center().gap(px(5.5))
+        .child(div().flex_shrink_0().text_size(px(9.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(role.to_string()))
+        .child(div().min_w(px(0.0)).text_size(px(11.5)).text_color(p.ink).child(right))
         .into_any_element()
 }
 
@@ -62,10 +77,10 @@ pub fn render_album_metadata_section(
 
     Some(
         div()
-            .w_full().p(px(16.0)).rounded(px(12.0)).bg(p.card).border_1().border_color(p.accent)
+            .w_full().min_w(px(0.0)).p(px(16.0)).rounded(px(12.0)).bg(p.card).border_1().border_color(p.accent)
             .flex().items_center().gap(px(10.0))
-            .child(render_spinner(15.0, anim_secs, Rgba { a: 0.25, ..p.accent }, p.accent))
-            .child(div().text_size(px(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child("Generating detailed album dossier, credits & track lyrics..."))
+            .child(div().flex_shrink_0().child(render_spinner(15.0, anim_secs, Rgba { a: 0.25, ..p.accent }, p.accent)))
+            .child(div().flex_1().min_w(px(0.0)).text_size(px(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child("Generating detailed album dossier, credits & track lyrics..."))
             .into_any_element(),
     )
 }
@@ -97,9 +112,9 @@ fn render_dossier_card(
     for per in &m.personnel { credits.push(meta_credit_pill(&per.role.to_uppercase(), &per.name, per.instrument.as_deref(), p)); }
 
     let highlights: Vec<AnyElement> = m.highlights.iter().map(|h| {
-        div().flex().items_start().gap(px(8.0))
+        div().w_full().min_w(px(0.0)).flex().items_start().gap(px(8.0))
             .child(div().mt(px(6.0)).size(px(5.0)).rounded(px(999.0)).bg(p.accent).flex_shrink_0())
-            .child(div().flex_1().text_size(px(12.6)).text_color(p.subtle).child(h.clone()))
+            .child(div().flex_1().min_w(px(0.0)).text_size(px(12.6)).line_height(px(18.5)).text_color(p.subtle).child(h.clone()))
             .into_any_element()
     }).collect();
 
@@ -120,21 +135,21 @@ fn render_dossier_card(
     }).collect();
 
     div()
-        .w_full().p(px(18.0)).rounded(px(14.0)).bg(p.card).border_1().border_color(p.edge)
+        .w_full().min_w(px(0.0)).overflow_hidden().p(px(18.0)).rounded(px(14.0)).bg(p.card).border_1().border_color(p.edge)
         .flex().flex_col().gap(px(14.0))
         .child(
-            div().flex().items_center().justify_between().gap(px(10.0))
+            div().w_full().min_w(px(0.0)).flex().flex_wrap().items_center().justify_between().gap(px(10.0))
                 .child(
-                    div().flex().items_center().gap(px(8.0))
+                    div().min_w(px(0.0)).flex().items_center().gap(px(8.0))
                         .child(icon_svg("sparkles", 14.0, p.accent))
                         .child(div().text_size(px(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("ALBUM DOSSIER"))
-                        .child(div().text_size(px(11.2)).text_color(p.muted).child(format!("· {}", m.generated_by))),
+                        .child(div().min_w(px(0.0)).truncate().text_size(px(11.2)).text_color(p.muted).child(format!("· {}", display_generator_label(&m.generated_by)))),
                 )
                 .child(
                     div()
                         .id("alb-meta-regen")
                         .h(px(28.0)).px(px(11.0)).rounded(px(999.0)).bg(p.canvas).border_1().border_color(p.edge)
-                        .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                        .flex().items_center().gap(px(5.0)).flex_shrink_0().cursor_pointer().hover(|s| s.border_color(p.accent))
                         .child(if busy { render_spinner(12.0, anim_secs, Rgba { a: 0.25, ..p.accent }, p.accent) } else { icon_svg("sparkles", 11.5, p.accent).into_any_element() })
                         .child(div().text_size(px(11.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(if busy { "Generating..." } else { "Regenerate" }))
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -144,41 +159,41 @@ fn render_dossier_card(
                 ),
         )
         .when(!m.review_summary.trim().is_empty(), |el| {
-            el.child(div().text_size(px(13.2)).line_height(px(20.5)).text_color(p.ink).child(m.review_summary.clone()))
+            el.child(div().w_full().min_w(px(0.0)).text_size(px(13.2)).line_height(px(20.5)).text_color(p.ink).child(m.review_summary.clone()))
         })
         .when(!specs.is_empty(), |el| {
-            el.child(div().w_full().flex().flex_wrap().gap(px(8.0)).children(specs))
+            el.child(div().w_full().min_w(px(0.0)).flex().flex_wrap().gap(px(8.0)).children(specs))
         })
         .when(!tag_chips.is_empty(), |el| {
-            el.child(div().flex().flex_wrap().gap(px(6.0)).children(tag_chips))
+            el.child(div().w_full().min_w(px(0.0)).flex().flex_wrap().gap(px(6.0)).children(tag_chips))
         })
         .when_some(m.production_notes.as_deref().filter(|s| !s.trim().is_empty()).map(str::to_string), |el, notes| {
             el.child(
-                div().p(px(12.0)).rounded(px(10.0)).bg(p.canvas).border_1().border_color(p.edge)
+                div().w_full().min_w(px(0.0)).p(px(12.0)).rounded(px(10.0)).bg(p.canvas).border_1().border_color(p.edge)
                     .flex().flex_col().gap(px(4.0))
                     .child(div().text_size(px(10.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("PRODUCTION & MASTERING"))
-                    .child(div().text_size(px(12.4)).line_height(px(18.5)).text_color(p.subtle).child(notes)),
+                    .child(div().w_full().min_w(px(0.0)).text_size(px(12.4)).line_height(px(18.5)).text_color(p.subtle).child(notes)),
             )
         })
         .when(!highlights.is_empty(), |el| {
             el.child(
-                div().flex().flex_col().gap(px(6.0))
+                div().w_full().min_w(px(0.0)).flex().flex_col().gap(px(6.0))
                     .child(div().text_size(px(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child("LISTENING HIGHLIGHTS"))
                     .children(highlights),
             )
         })
         .when(!credits.is_empty(), |el| {
             el.child(
-                div().flex().flex_col().gap(px(7.0))
+                div().w_full().min_w(px(0.0)).flex().flex_col().gap(px(7.0))
                     .child(div().text_size(px(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child("PERSONNEL & CREDITS"))
-                    .child(div().flex().flex_wrap().gap(px(6.0)).children(credits)),
+                    .child(div().w_full().min_w(px(0.0)).flex().flex_wrap().gap(px(6.0)).children(credits)),
             )
         })
         .when(!similar.is_empty(), |el| {
             el.child(
-                div().flex().flex_col().gap(px(7.0))
+                div().w_full().min_w(px(0.0)).flex().flex_col().gap(px(7.0))
                     .child(div().text_size(px(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child("SIMILAR ARTISTS"))
-                    .child(div().flex().flex_wrap().gap(px(6.0)).children(similar)),
+                    .child(div().w_full().min_w(px(0.0)).flex().flex_wrap().gap(px(6.0)).children(similar)),
             )
         })
         .into_any_element()

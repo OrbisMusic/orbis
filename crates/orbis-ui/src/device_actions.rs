@@ -150,7 +150,7 @@ impl OrbisApp {
                     cx.notify();
                     return;
                 }
-                let _ = app.audio.send(OrbisCommand::IngestTracks { tracks: found.clone() });
+                let _ = app.audio.send(OrbisCommand::IngestTracks { tracks: found.clone(), append_to_queue: true });
                 let had_current = app.current_track().is_some();
                 let mut existing: HashSet<String> = app.tracks.iter().map(|t| t.id.clone()).collect();
                 let mut added = 0_usize;

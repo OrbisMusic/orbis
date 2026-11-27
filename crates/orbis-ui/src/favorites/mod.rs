@@ -142,7 +142,7 @@ pub fn render_favorites_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
         let rows: Vec<AnyElement> = fav_tracks[..shown]
             .iter()
             .enumerate()
-            .map(|(i, tr)| render_fav_track_row(i, tr, tr.id == cur_id, is_live && tr.id == cur_id, show_album, show_format, p, cx))
+            .map(|(i, tr)| render_fav_track_row(app, i, tr, tr.id == cur_id, is_live && tr.id == cur_id, show_album, show_format, p, cx))
             .collect();
         div()
             .border_t_1().border_color(p.edge).flex().flex_col()

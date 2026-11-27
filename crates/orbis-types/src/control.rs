@@ -1,4 +1,7 @@
-use crate::graph::{AlbumEdition, AlbumGraphDetails, CurationState, LensCriteria, LensResult, SearchHit};
+use crate::graph::{
+    AlbumEdition, AlbumGraphDetails, Credit, CurationState, FacetBucket, LensBookmark,
+    LensCriteria, LensResult, SearchHit,
+};
 use crate::signal::{DspConfig, FidelityLedger, VolumeMode};
 use crate::Track;
 use serde::{Deserialize, Serialize};
@@ -92,6 +95,16 @@ pub struct PairedDevice {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DeviceAudioProfile {
+    pub device_name: String,
+    pub exclusive_hog: bool,
+    pub resync_delay_ms: u16,
+    pub volume_mode: VolumeMode,
+    #[serde(default)]
+    pub dsp: Option<DspConfig>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum OrbisCommand {
     Play,
@@ -106,7 +119,9 @@ pub enum OrbisCommand {
     PlayTrack { track_id: String, #[serde(default)] policy: PlaybackPolicy },
     SetQueue { queue_ids: Vec<String>, slot: usize, autoplay: bool, #[serde(default)] start_sec: f64 },
     EnqueueTrack { track_id: String },
-    IngestTracks { tracks: Vec<Track> },
+    IngestTracks { tracks: Vec<Track>, #[serde(default = "default_true")] append_to_queue: bool },
+    PreviewFile { path: String },
+    StopPreview,
     StartOrbitRadio { seed_track_id: String, #[serde(default)] limit: usize, #[serde(default)] policy: PlaybackPolicy },
     ApplyDsp { config: DspConfig },
     LoadIr { path: Option<String> },
@@ -114,8 +129,15 @@ pub enum OrbisCommand {
     SwitchEdition { cluster_key: String, edition_label: String },
     ListEditions { cluster_key: Option<String> },
     GetAlbumGraph { track_ids: Vec<String> },
+    SaveTrackCredits { credits: Vec<Credit> },
     SetCuration { track_id: String, state: CurationState },
     QueryLens { criteria: LensCriteria },
+    SaveLensBookmark { name: String, criteria: LensCriteria },
+    DeleteLensBookmark { id: String },
+    ListLensBookmarks,
+    SetTrackTag { track_id: String, tag: String, attached: bool },
+    ListTrackTags { track_id: String },
+    ListUserTags,
     Search { query: String, #[serde(default)] limit: usize },
     SwitchDeck { deck_id: String },
     ListDecks,
@@ -139,9 +161,15 @@ fn default_dry_run() -> bool {
     true
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CoreSnapshot {
     pub playing: bool,
+    #[serde(default)]
+    pub preview_active: bool,
     pub elapsed: f64,
     pub volume: u8,
     pub volume_mode: VolumeMode,
@@ -168,6 +196,9 @@ pub enum OrbisResponse {
     AlbumGraph(AlbumGraphDetails),
     Decks(Vec<String>),
     Targets(Vec<AudioTargetInfo>),
+    Bookmarks(Vec<LensBookmark>),
+    Tags(Vec<FacetBucket>),
+    TrackTags(Vec<String>),
     TagPreview { applied: bool, diffs: Vec<TagDiff> },
     Error { code: String, message: String },
 }
@@ -181,6 +212,7 @@ pub enum CoreEvent {
     DeckChanged { deck_id: String },
     LibraryUpdated { track_count: usize },
     TrackEnded,
+    PreviewEnded,
     LoadFailed { message: String },
     Toast { message: String },
 }

@@ -65,6 +65,9 @@ pub enum LayoutNode {
     },
 }
 
+pub const MAX_LAYOUT_NODES: usize = 64;
+pub const MAX_JS_WIDGET_SLOTS: usize = 2;
+
 impl LayoutNode {
     pub fn id(&self) -> &str {
         match self {
@@ -77,20 +80,39 @@ impl LayoutNode {
     }
 
     pub fn normalize(&mut self) {
+        let mut nodes = 0_usize;
+        let mut js_slots = 0_usize;
+        self.normalize_bounded(&mut nodes, &mut js_slots);
+    }
+
+    fn normalize_bounded(&mut self, nodes: &mut usize, js_slots: &mut usize) {
+        *nodes = nodes.saturating_add(1);
         match self {
             Self::Split { ratio, children, .. } => {
                 *ratio = if ratio.is_finite() { ratio.clamp(0.1, 0.9) } else { 0.5 };
-                for c in children { c.normalize(); }
+                let avail = MAX_LAYOUT_NODES.saturating_sub(*nodes);
+                children.truncate(avail);
+                for c in children { c.normalize_bounded(nodes, js_slots); }
             }
             Self::Stack { children, .. } => {
-                for c in children { c.normalize(); }
+                let avail = MAX_LAYOUT_NODES.saturating_sub(*nodes);
+                children.truncate(avail);
+                for c in children { c.normalize_bounded(nodes, js_slots); }
             }
             Self::Dock { size_px, child, .. } => {
                 *size_px = if size_px.is_finite() { size_px.clamp(48.0, 640.0) } else { 240.0 };
-                child.normalize();
+                child.normalize_bounded(nodes, js_slots);
             }
-            Self::Overlay { child, .. } => child.normalize(),
-            Self::Slot { .. } => {}
+            Self::Overlay { child, .. } => child.normalize_bounded(nodes, js_slots),
+            Self::Slot { slot, visible, .. } => {
+                if matches!(slot, SlotKind::JsWidget(_)) {
+                    if *js_slots >= MAX_JS_WIDGET_SLOTS {
+                        *visible = false;
+                    } else {
+                        *js_slots += 1;
+                    }
+                }
+            }
         }
     }
 
@@ -115,6 +137,9 @@ impl LayoutNode {
     }
 
     pub fn resize_node(&mut self, target_id: &str, value: f32) -> bool {
+        if !value.is_finite() {
+            return false;
+        }
         if self.id() == target_id {
             match self {
                 Self::Split { ratio, .. } => { *ratio = value.clamp(0.1, 0.9); return true; }

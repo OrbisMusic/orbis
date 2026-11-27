@@ -15,7 +15,15 @@ pub fn render_remote_pair_body(app: &OrbisApp, p: Palette, cx: &mut Context<Orbi
     let host = &app.remote_bridge.listen_host;
     let live_port = app.remote_bridge.listen_port;
     let port = live_port.unwrap_or(app.remote_port);
-    let pair_url = format!("https://{host}:{port}/#pin={pin}");
+    let cert_fp = app.remote_bridge.cert_fingerprint_sha256.as_deref();
+    let pair_url = match cert_fp {
+        Some(fp) => format!("https://{host}:{port}/#pin={pin}&fp={fp}"),
+        None => format!("https://{host}:{port}/#pin={pin}"),
+    };
+    let cli_hint = match cert_fp {
+        Some(fp) => format!("CLI: ORBIS_TOKEN=<TOKEN> orbis --connect {host}:{port} --cert-fp {fp}"),
+        None => format!("CLI: ORBIS_TOKEN=<TOKEN> orbis --connect {host}:{port}"),
+    };
     let qr = live_port.and_then(|_| build_qr_matrix(&pair_url));
     let devices = app.remote_auth.list_devices();
     let status_line = if let Some(err) = app.remote_bridge.server_error.as_deref() {
@@ -108,7 +116,7 @@ pub fn render_remote_pair_body(app: &OrbisApp, p: Palette, cx: &mut Context<Orbi
                         .child(div().text_size(px(11.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "remote.pin_label")))
                         .child(div().text_size(px(30.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(pin))
                         .child(div().text_size(px(11.8)).text_color(p.subtle).child(status_line))
-                        .child(div().text_size(px(11.5)).text_color(p.muted).child(format!("CLI: orbis --connect {host}:{port} --token <TOKEN>")))
+                        .child(div().text_size(px(11.5)).text_color(p.muted).child(cli_hint))
                         .child(rotate_btn),
                 ),
         )

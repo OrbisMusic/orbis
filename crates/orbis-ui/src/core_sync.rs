@@ -4,9 +4,8 @@ use crate::state::OrbisApp;
 use crate::tag_editor_modal::TagEditorState;
 use gpui::{Bounds, Context, Pixels};
 use orbis_db::OrbisStore;
-use orbis_deck::{DeckBundle, DeckHotWatcher, DeckStore, export_orbis_deck_dts, register_custom_font};
+use orbis_deck::{DeckBundle, DeckHotWatcher, DeckStore, export_orbis_deck_dts, register_deck_font};
 use orbis_types::{AlbumEdition, LensCriteria, LensResult, OrbisCommand, OrbisResponse, SearchHit};
-use std::path::Path;
 use std::sync::{Arc, atomic::AtomicBool};
 use std::time::{Duration, Instant};
 
@@ -24,6 +23,8 @@ pub struct EngineUiState {
     pub ai_started_at: Option<Instant>,
     pub anim_epoch: Instant,
     pub voice_listening: bool,
+    pub voice_busy: bool,
+    pub voice_session_id: u64,
     pub voice_stop: Option<Arc<AtomicBool>>,
     pub tag_editor: Option<TagEditorState>,
     pub meta: MetadataUiState,
@@ -33,6 +34,7 @@ pub struct EngineUiState {
     pub deck_store: Option<DeckStore>,
     pub deck_bundle: DeckBundle,
     pub deck_watcher: Option<DeckHotWatcher>,
+    pub mb_busy_albums: std::collections::HashSet<String>,
 }
 
 impl EngineUiState {
@@ -63,6 +65,8 @@ impl EngineUiState {
             ai_started_at: None,
             anim_epoch: Instant::now(),
             voice_listening: false,
+            voice_busy: false,
+            voice_session_id: 0,
             voice_stop: None,
             tag_editor: None,
             meta: MetadataUiState::load_from_store(store),
@@ -72,6 +76,7 @@ impl EngineUiState {
             deck_store,
             deck_bundle,
             deck_watcher,
+            mb_busy_albums: std::collections::HashSet::new(),
         }
     }
 }
@@ -127,6 +132,11 @@ impl OrbisApp {
             self.move_track(1, true);
             dirty = true;
         }
+        if batch.preview_ended {
+            self.search_view.preview = crate::search::PreviewStatus::Idle;
+            self.audio.preview_active = false;
+            dirty = true;
+        }
         for msg in batch.toasts {
             self.notify_toast(msg);
             dirty = true;
@@ -136,6 +146,8 @@ impl OrbisApp {
             if self.karaoke_open || self.session.slots.show_vu_strip || self.mini_player.active || self.tick_counter.is_multiple_of(5) {
                 dirty = true;
             }
+        } else if self.audio.preview_active && self.session.slots.show_vu_strip {
+            dirty = true;
         }
         if let Some(cur_id) = self.current_track().map(|t| t.id.clone())
             && !self.engine_ui.meta.local_lyrics.contains_key(&cur_id)
@@ -158,6 +170,7 @@ impl OrbisApp {
         self.sync_menubar();
         if dirty { cx.notify(); }
         let fast = self.is_playing()
+            || self.audio.preview_active
             || self.mini_player.active
             || !self.toasts.is_empty()
             || self.output_picker.open
@@ -172,7 +185,7 @@ impl OrbisApp {
         if let Some(ref store) = self.engine_ui.deck_store {
             let bundle = store.load(deck_id);
             if let Some(ref font_path) = bundle.theme.custom_font_path {
-                let _ = register_custom_font(Path::new(font_path));
+                let _ = register_deck_font(&store.deck_dir(deck_id), font_path);
             }
             self.engine_ui.deck_bundle = bundle;
         }

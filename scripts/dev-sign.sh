@@ -7,5 +7,5 @@ if [[ ! -f "$BIN" ]]; then
   exit 1
 fi
 
-codesign --force --sign - --identifier "app.orbis.music" "$BIN"
+codesign --force --options runtime --sign - --identifier "app.orbis.music" -- "$BIN"
 echo "Signed $BIN with identifier app.orbis.music"

@@ -1,0 +1,162 @@
+use anyhow::Result;
+use orbis_types::{Credit, DeviceAudioProfile, FacetBucket, LensBookmark, LensCriteria};
+use rusqlite::{Connection, params};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn now_unix() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+/// Applies v3 tables (`lens_bookmarks`, `track_tags`, `device_profiles`) and idempotently adds `tracks.dr_score`.
+pub fn ensure_v3_schema(conn: &Connection) -> Result<()> {
+    conn.execute_batch(include_str!("../sql/0003_audiophile_and_bookmarks.sql"))?;
+    let mut stmt = conn.prepare("PRAGMA table_info(tracks)")?;
+    let has_dr = stmt
+        .query_map([], |r| r.get::<_, String>(1))?
+        .flatten()
+        .any(|col| col == "dr_score");
+    if !has_dr {
+        conn.execute("ALTER TABLE tracks ADD COLUMN dr_score REAL", [])?;
+    }
+    Ok(())
+}
+
+pub(crate) fn exec_save_device_profile(conn: &Connection, profile: &DeviceAudioProfile) -> Result<()> {
+    let key = profile.device_name.trim();
+    if key.is_empty() {
+        return Ok(());
+    }
+    let json = serde_json::to_string(profile)?;
+    conn.execute(
+        "INSERT OR REPLACE INTO device_profiles (device_name, payload, updated_at) VALUES (?1, ?2, ?3)",
+        params![key, json, now_unix()],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn query_device_profile(conn: &Connection, device_name: &str) -> Result<Option<DeviceAudioProfile>> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT payload FROM device_profiles WHERE LOWER(device_name) = LOWER(?1)",
+            params![device_name.trim()],
+            |r| r.get(0),
+        )
+        .ok();
+    Ok(raw.and_then(|j| serde_json::from_str::<DeviceAudioProfile>(&j).ok()).map(|mut p| {
+        if let Some(d) = p.dsp.as_mut() {
+            *d = d.sanitized();
+        }
+        p.resync_delay_ms = p.resync_delay_ms.min(2_000);
+        p
+    }))
+}
+
+pub(crate) fn exec_save_bookmark(conn: &Connection, name: &str, criteria: &LensCriteria) -> Result<LensBookmark> {
+    let clean: String = name.trim().chars().take(80).collect();
+    let final_name = if clean.is_empty() { "Saved Lens".to_string() } else { clean };
+    let slug: String = final_name
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .take(32)
+        .collect();
+    let ts = now_unix().max(0) as u64;
+    let id = format!("bm-{}-{ts}", if slug.is_empty() { "lens" } else { &slug });
+    let json = serde_json::to_string(criteria)?;
+    conn.execute(
+        "INSERT OR REPLACE INTO lens_bookmarks (id, name, criteria_json, created_at) VALUES (?1, ?2, ?3, ?4)",
+        params![id, final_name, json, ts as i64],
+    )?;
+    Ok(LensBookmark { id, name: final_name, criteria: criteria.clone(), created_at: ts })
+}
+
+pub(crate) fn exec_delete_bookmark(conn: &Connection, id: &str) -> Result<()> {
+    conn.execute("DELETE FROM lens_bookmarks WHERE id = ?1", params![id])?;
+    Ok(())
+}
+
+pub(crate) fn query_bookmarks(conn: &Connection) -> Result<Vec<LensBookmark>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, name, criteria_json, created_at FROM lens_bookmarks ORDER BY created_at DESC LIMIT 64",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        let json: String = r.get(2)?;
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            json,
+            r.get::<_, i64>(3)?.max(0) as u64,
+        ))
+    })?;
+    Ok(rows
+        .flatten()
+        .filter_map(|(id, name, json, created_at)| {
+            serde_json::from_str::<LensCriteria>(&json).ok().map(|criteria| LensBookmark {
+                id,
+                name,
+                criteria,
+                created_at,
+            })
+        })
+        .collect())
+}
+
+pub(crate) fn exec_set_track_tag(conn: &Connection, track_id: &str, tag: &str, attached: bool) -> Result<()> {
+    let clean: String = tag.trim().chars().take(48).collect();
+    if track_id.trim().is_empty() || clean.is_empty() {
+        return Ok(());
+    }
+    if attached {
+        conn.execute(
+            "INSERT OR IGNORE INTO track_tags (track_id, tag) VALUES (?1, ?2)",
+            params![track_id, clean],
+        )?;
+    } else {
+        conn.execute(
+            "DELETE FROM track_tags WHERE track_id = ?1 AND LOWER(tag) = LOWER(?2)",
+            params![track_id, clean],
+        )?;
+    }
+    Ok(())
+}
+
+pub(crate) fn query_track_tags(conn: &Connection, track_id: &str) -> Result<Vec<String>> {
+    let mut stmt = conn.prepare("SELECT tag FROM track_tags WHERE track_id = ?1 ORDER BY tag ASC")?;
+    let rows = stmt.query_map(params![track_id], |r| r.get::<_, String>(0))?;
+    Ok(rows.flatten().collect())
+}
+
+pub(crate) fn query_user_tags(conn: &Connection) -> Result<Vec<FacetBucket>> {
+    let mut stmt = conn.prepare(
+        "SELECT tag, COUNT(*) AS cnt FROM track_tags GROUP BY LOWER(tag) ORDER BY cnt DESC, tag ASC LIMIT 128",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(FacetBucket { label: r.get(0)?, count: r.get::<_, i64>(1)?.max(0) as u64 })
+    })?;
+    Ok(rows.flatten().collect())
+}
+
+pub(crate) fn exec_save_credits_batch(conn: &mut Connection, credits: &[Credit]) -> Result<u64> {
+    if credits.is_empty() {
+        return Ok(0);
+    }
+    let tx = conn.transaction()?;
+    let mut last_seq = 0_u64;
+    for c in credits.iter().take(512) {
+        let person = c.person.trim();
+        if c.track_id.trim().is_empty() || person.is_empty() {
+            continue;
+        }
+        tx.execute(
+            "INSERT OR REPLACE INTO credits (track_id, person, role) VALUES (?1, ?2, ?3)",
+            params![c.track_id, person, c.role.as_str()],
+        )?;
+        tx.execute(
+            "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('credit', ?1, ?2, ?3, ?4)",
+            params![c.track_id, person, c.role.as_str(), format!("{person} {}", c.role.as_str())],
+        )?;
+        last_seq = tx.last_insert_rowid().max(0) as u64;
+    }
+    tx.commit()?;
+    Ok(last_seq)
+}

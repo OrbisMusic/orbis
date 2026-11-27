@@ -1,4 +1,4 @@
-use crate::ai_engine::command_with_parent_path;
+use crate::ai_engine::{command_with_parent_path, scrub_all_secret_envs};
 use orbis_types::{AiCliKind, AiCliModelPref};
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -7,19 +7,47 @@ use std::process::Stdio;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+const MAX_CLI_STREAM_BYTES: usize = 512 * 1024;
+const MAX_CLI_STDERR_BYTES: u64 = 128 * 1024;
+const MAX_CLI_PROMPT_ARG_BYTES: usize = 32 * 1024;
+
+pub(crate) fn is_safe_model_id(raw: &str) -> bool {
+    let s = raw.trim();
+    !s.is_empty()
+        && s.len() <= 128
+        && !s.starts_with('-')
+        && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'/' | b'@' | b'-'))
+}
+
+pub(crate) fn is_safe_effort(raw: &str) -> bool {
+    matches!(raw.trim().to_ascii_lowercase().as_str(), "low" | "medium" | "high" | "xhigh" | "max" | "ultra")
+}
+
+fn safe_argv_prompt(prompt: &str) -> String {
+    let mut end = prompt.len().min(MAX_CLI_PROMPT_ARG_BYTES);
+    while end > 0 && !prompt.is_char_boundary(end) { end -= 1; }
+    let slice = &prompt[..end];
+    if slice.starts_with('-') { format!(" {slice}") } else { slice.to_string() }
+}
+
 pub fn build_cli_invocation(
     kind: AiCliKind,
     bin: &Path,
     prompt: &str,
     pref: Option<&AiCliModelPref>,
 ) -> (PathBuf, Vec<String>, Option<String>) {
-    let model = pref.map(|p| p.model_id.trim()).filter(|s| !s.is_empty());
-    let effort = pref.and_then(|p| p.effort.as_deref()).map(str::trim).filter(|s| !s.is_empty());
+    let model = pref.map(|p| p.model_id.trim()).filter(|s| is_safe_model_id(s));
+    let effort = pref
+        .and_then(|p| p.effort.as_deref())
+        .map(str::trim)
+        .filter(|s| is_safe_effort(s));
     match kind {
         AiCliKind::ClaudeCode => {
             let mut args = vec![
                 "-p".into(), "--output-format".into(), "stream-json".into(), "--verbose".into(),
-                "--include-partial-messages".into(), "--no-session-persistence".into(), "--tools".into(), String::new(),
+                "--include-partial-messages".into(), "--no-session-persistence".into(),
+                "--tools".into(), String::new(), "--strict-mcp-config".into(),
+                "--permission-mode".into(), "dontAsk".into(),
             ];
             if let Some(m) = model { args.push("--model".into()); args.push(m.into()); }
             args.push("--effort".into());
@@ -40,15 +68,19 @@ pub fn build_cli_invocation(
                 args.push(eff.into());
             }
             args.push("-p".into());
-            args.push(prompt.to_string());
+            args.push(safe_argv_prompt(prompt));
             (bin.to_path_buf(), args, None)
         }
         AiCliKind::Codex => {
-            let mut args = vec!["exec".into(), "--skip-git-repo-check".into()];
+            let mut args = vec![
+                "exec".into(), "--skip-git-repo-check".into(),
+                "--sandbox".into(), "read-only".into(),
+                "-c".into(), "mcp_servers={}".into(),
+            ];
             if let Some(m) = model { args.push("-m".into()); args.push(m.into()); }
             if let Some(eff) = effort {
                 args.push("-c".into());
-                args.push(format!("model_reasoning_effort=\"{eff}\""));
+                args.push(format!("model_reasoning_effort=\"{}\"", eff.to_ascii_lowercase()));
             }
             args.push("-".into());
             (bin.to_path_buf(), args, Some(prompt.to_string()))
@@ -57,7 +89,7 @@ pub fn build_cli_invocation(
             let mut args = Vec::new();
             if let Some(m) = model { args.push("--model".into()); args.push(m.into()); }
             args.push("-p".into());
-            args.push(prompt.to_string());
+            args.push(safe_argv_prompt(prompt));
             (bin.to_path_buf(), args, None)
         }
     }
@@ -88,10 +120,7 @@ pub fn register_mcp_in_cli(kind: AiCliKind, cli_bin: &Path, orbis_bin: &Path) ->
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CliStreamChunk {
-    Delta(String),
-    Final(String),
-}
+pub enum CliStreamChunk { Delta(String), Final(String) }
 
 pub fn parse_cli_stream_line(kind: AiCliKind, line: &str) -> Option<CliStreamChunk> {
     let trimmed = line.trim();
@@ -117,12 +146,24 @@ pub fn parse_cli_stream_line(kind: AiCliKind, line: &str) -> Option<CliStreamChu
                 _ => None,
             }
         }
-        AiCliKind::Codex | AiCliKind::DeepSeek => Some(CliStreamChunk::Delta(format!("{line}"))),
+        AiCliKind::Codex | AiCliKind::DeepSeek => Some(CliStreamChunk::Delta(line.to_string())),
     }
 }
 
 pub fn call_cli_text(kind: AiCliKind, bin: &Path, prompt: &str, pref: Option<&AiCliModelPref>) -> Result<String, String> {
     call_cli_stream(kind, bin, prompt, pref, |_| {})
+}
+
+fn scrub_unrelated_cli_keys(kind: AiCliKind, cmd: &mut std::process::Command) {
+    let keep = match kind {
+        AiCliKind::ClaudeCode => Some("ANTHROPIC_API_KEY"),
+        AiCliKind::Codex => Some("OPENAI_API_KEY"),
+        AiCliKind::DeepSeek => Some("DEEPSEEK_API_KEY"),
+        AiCliKind::Agy => Some("GEMINI_API_KEY"),
+    };
+    for var in ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "DEEPSEEK_API_KEY", "GEMINI_API_KEY"] {
+        if keep != Some(var) { cmd.env_remove(var); }
+    }
 }
 
 pub fn call_cli_stream(
@@ -134,50 +175,48 @@ pub fn call_cli_stream(
 ) -> Result<String, String> {
     let (exe, args, stdin_data) = build_cli_invocation(kind, bin, prompt, pref);
     let mut cmd = command_with_parent_path(&exe);
+    scrub_unrelated_cli_keys(kind, &mut cmd);
     cmd.args(&args)
         .current_dir(std::env::temp_dir())
         .stdin(if stdin_data.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| format!("Failed to start {}: {e}", exe.display()))?;
-    if let Some(payload) = stdin_data
-        && let Some(mut sin) = child.stdin.take()
-    {
-        let _ = sin.write_all(payload.as_bytes());
-    }
+
+    // Spawn bounded stdout/stderr readers AND stdin writer concurrently to avoid pipe deadlocks.
     let (line_tx, line_rx) = mpsc::channel::<String>();
     let out_h = child.stdout.take().map(|s| {
         std::thread::spawn(move || {
-            let mut reader = BufReader::new(s);
+            let mut reader = BufReader::new(s.take(MAX_CLI_STREAM_BYTES as u64));
             let mut buf = String::new();
             while reader.read_line(&mut buf).ok().filter(|&n| n > 0).is_some() {
                 if line_tx.send(std::mem::take(&mut buf)).is_err() { break; }
             }
         })
     });
-    let err_h = child.stderr.take().map(|mut s| std::thread::spawn(move || { let mut b = Vec::new(); let _ = s.read_to_end(&mut b); b }));
+    let err_h = child.stderr.take().map(|s| {
+        std::thread::spawn(move || { let mut b = Vec::new(); let _ = s.take(MAX_CLI_STDERR_BYTES).read_to_end(&mut b); b })
+    });
+    if let Some(payload) = stdin_data && let Some(mut sin) = child.stdin.take() {
+        std::thread::spawn(move || { let _ = sin.write_all(payload.as_bytes()); });
+    }
 
     let deadline = Instant::now() + Duration::from_secs(45);
     let (mut acc, mut fallback_final, mut raw_lines) = (String::new(), None::<String>, String::new());
-    loop {
-        while let Ok(line) = line_rx.try_recv() {
-            raw_lines.push_str(&line);
-            match parse_cli_stream_line(kind, &line) {
-                Some(CliStreamChunk::Delta(d)) => { acc.push_str(&d); on_delta(&d); }
-                Some(CliStreamChunk::Final(f)) => { fallback_final = Some(f); }
-                None => {}
-            }
+    let mut consume = |line: String, acc: &mut String, fb: &mut Option<String>, raw: &mut String| {
+        if raw.len() + line.len() <= MAX_CLI_STREAM_BYTES { raw.push_str(&line); }
+        match parse_cli_stream_line(kind, &line) {
+            Some(CliStreamChunk::Delta(d)) if acc.len() + d.len() <= MAX_CLI_STREAM_BYTES => { acc.push_str(&d); on_delta(&d); }
+            Some(CliStreamChunk::Final(f)) if f.len() <= MAX_CLI_STREAM_BYTES => { *fb = Some(f); }
+            _ => {}
         }
+    };
+
+    loop {
+        while let Ok(line) = line_rx.try_recv() { consume(line, &mut acc, &mut fallback_final, &mut raw_lines); }
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             if let Some(h) = out_h { let _ = h.join(); }
-            while let Ok(line) = line_rx.try_recv() {
-                raw_lines.push_str(&line);
-                match parse_cli_stream_line(kind, &line) {
-                    Some(CliStreamChunk::Delta(d)) => { acc.push_str(&d); on_delta(&d); }
-                    Some(CliStreamChunk::Final(f)) => { fallback_final = Some(f); }
-                    None => {}
-                }
-            }
+            while let Ok(line) = line_rx.try_recv() { consume(line, &mut acc, &mut fallback_final, &mut raw_lines); }
             let stderr = err_h.and_then(|h| h.join().ok()).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
             if !status.success() {
                 let src = if stderr.trim().is_empty() { &raw_lines } else { &stderr };
@@ -189,9 +228,7 @@ pub fn call_cli_stream(
             } else if let Some(f) = fallback_final {
                 on_delta(&f);
                 f.trim().to_string()
-            } else {
-                String::new()
-            };
+            } else { String::new() };
             return if final_text.is_empty() { Err(format!("{} returned empty response", kind.label())) } else { Ok(final_text) };
         }
         if Instant::now() >= deadline {
@@ -199,23 +236,19 @@ pub fn call_cli_stream(
             let _ = child.wait();
             return Err(format!("{} timed out after 45s", kind.label()));
         }
-        let _ = line_rx.recv_timeout(Duration::from_millis(30)).map(|line| {
-            raw_lines.push_str(&line);
-            match parse_cli_stream_line(kind, &line) {
-                Some(CliStreamChunk::Delta(d)) => { acc.push_str(&d); on_delta(&d); }
-                Some(CliStreamChunk::Final(f)) => { fallback_final = Some(f); }
-                None => {}
-            }
-        });
+        if let Ok(line) = line_rx.recv_timeout(Duration::from_millis(30)) {
+            consume(line, &mut acc, &mut fallback_final, &mut raw_lines);
+        }
     }
 }
 
 fn run_simple_subprocess(bin: &Path, args: &[String], timeout: Duration) -> Result<(bool, String, String), String> {
     let mut cmd = command_with_parent_path(bin);
+    scrub_all_secret_envs(&mut cmd);
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| format!("Failed to start {}: {e}", bin.display()))?;
-    let out_h = child.stdout.take().map(|mut s| std::thread::spawn(move || { let mut b = Vec::new(); let _ = s.read_to_end(&mut b); b }));
-    let err_h = child.stderr.take().map(|mut s| std::thread::spawn(move || { let mut b = Vec::new(); let _ = s.read_to_end(&mut b); b }));
+    let out_h = child.stdout.take().map(|s| std::thread::spawn(move || { let mut b = Vec::new(); let _ = s.take(MAX_CLI_STDERR_BYTES).read_to_end(&mut b); b }));
+    let err_h = child.stderr.take().map(|s| std::thread::spawn(move || { let mut b = Vec::new(); let _ = s.take(MAX_CLI_STDERR_BYTES).read_to_end(&mut b); b }));
     let deadline = Instant::now() + timeout;
     let status = loop {
         if let Some(st) = child.try_wait().map_err(|e| e.to_string())? { break st; }

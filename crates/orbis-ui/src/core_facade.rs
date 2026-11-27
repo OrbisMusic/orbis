@@ -15,6 +15,7 @@ pub struct CoreAudioFacade {
     pub device_rate: u32,
     pub target: AudioTargetInfo,
     pub playing: bool,
+    pub preview_active: bool,
     pub elapsed: f64,
     elapsed_anchor: Instant,
     pub last_ledger: Option<FidelityLedger>,
@@ -31,6 +32,7 @@ impl CoreAudioFacade {
             device_rate: AudioTargetInfo::default().nominal_rate,
             target: AudioTargetInfo::default(),
             playing: false,
+            preview_active: false,
             elapsed: 0.0,
             elapsed_anchor: Instant::now(),
             last_ledger: None,
@@ -57,6 +59,7 @@ impl CoreAudioFacade {
 
     pub fn apply_snapshot(&mut self, snap: &CoreSnapshot) {
         self.playing = snap.playing;
+        self.preview_active = snap.preview_active;
         self.elapsed = snap.elapsed;
         self.elapsed_anchor = Instant::now();
         self.target = snap.target.clone();
@@ -80,6 +83,22 @@ impl CoreAudioFacade {
         let cmd = if playing { OrbisCommand::Play } else { OrbisCommand::Pause };
         if let OrbisResponse::Snapshot(s) = self.send(cmd) {
             self.apply_snapshot(&s);
+        }
+    }
+
+    pub fn preview_file(&mut self, path: &std::path::Path) -> Result<(), String> {
+        match self.send(OrbisCommand::PreviewFile { path: path.display().to_string() }) {
+            OrbisResponse::Snapshot(s) => { self.apply_snapshot(&s); Ok(()) }
+            OrbisResponse::Error { message, .. } => Err(message),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn stop_preview(&mut self) {
+        if let OrbisResponse::Snapshot(s) = self.send(OrbisCommand::StopPreview) {
+            self.apply_snapshot(&s);
+        } else {
+            self.preview_active = false;
         }
     }
 

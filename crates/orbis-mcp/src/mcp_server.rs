@@ -1,13 +1,50 @@
 use crate::prompts::{builtin_prompts, render_prompt_messages};
-use crate::resources::{list_resources, read_resource, updated_uris_for_event};
+use crate::resources::{
+    URI_ACTIVE_DECK, URI_FIDELITY_LEDGER, URI_NOW_PLAYING, URI_QUEUE, list_resources,
+    read_resource, updated_uris_for_event,
+};
 use crate::tools::{dispatch_tool, tool_schemas};
 use anyhow::Result;
 use orbis_control::CoreHandle;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::sync::Arc;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::Mutex;
+
+const MAX_STDIO_LINE_BYTES: usize = 1_048_576;
+
+fn is_valid_resource_uri(uri: &str) -> bool {
+    matches!(uri, URI_NOW_PLAYING | URI_FIDELITY_LEDGER | URI_QUEUE | URI_ACTIVE_DECK)
+}
+
+async fn read_bounded_line<R: AsyncBufRead + Unpin>(reader: &mut R, max_bytes: usize) -> std::io::Result<Option<String>> {
+    let mut buf = Vec::new();
+    let mut exceeded = false;
+    loop {
+        let available = reader.fill_buf().await?;
+        if available.is_empty() {
+            return Ok(if buf.is_empty() && !exceeded { None } else if exceeded { Some(String::new()) } else { Some(String::from_utf8_lossy(&buf).into_owned()) });
+        }
+        if let Some(pos) = available.iter().position(|&b| b == b'\n') {
+            if !exceeded && buf.len().saturating_add(pos) <= max_bytes {
+                buf.extend_from_slice(&available[..pos]);
+            } else {
+                exceeded = true;
+            }
+            reader.consume(pos + 1);
+            return Ok(Some(if exceeded { String::new() } else { String::from_utf8_lossy(&buf).into_owned() }));
+        }
+        let len = available.len();
+        if !exceeded && buf.len().saturating_add(len) <= max_bytes {
+            buf.extend_from_slice(available);
+        } else {
+            exceeded = true;
+            buf.clear();
+        }
+        reader.consume(len);
+    }
+}
 
 /// Model Context Protocol (MCP) server state handling tools, resources, prompts, and live push subscriptions.
 #[derive(Clone)]
@@ -73,10 +110,13 @@ impl OrbisMcpServer {
                 }
             }
             "resources/subscribe" => {
-                if let Some(uri) = params.get("uri").and_then(Value::as_str) {
+                let uri = params.get("uri").and_then(Value::as_str).unwrap_or("");
+                if !is_valid_resource_uri(uri) {
+                    Err((-32602, format!("unknown resource uri: {uri}")))
+                } else {
                     self.subscriptions.lock().await.insert(uri.to_string());
+                    Ok(json!({}))
                 }
-                Ok(json!({}))
             }
             "resources/unsubscribe" => {
                 if let Some(uri) = params.get("uri").and_then(Value::as_str) {
@@ -111,15 +151,14 @@ impl OrbisMcpServer {
 
     /// Runs the MCP server over `Stdio` with live `notifications/resources/updated` push.
     pub async fn serve_stdio(&self) -> Result<()> {
-        let stdin = BufReader::new(tokio::io::stdin());
+        let mut stdin = BufReader::new(tokio::io::stdin());
         let stdout = Arc::new(Mutex::new(tokio::io::stdout()));
-        let mut lines = stdin.lines();
         let events_rx = self.core.subscribe_events();
         let subs = Arc::clone(&self.subscriptions);
 
         loop {
             tokio::select! {
-                line = lines.next_line() => {
+                line = read_bounded_line(&mut stdin, MAX_STDIO_LINE_BYTES) => {
                     let Some(raw) = line? else { break };
                     if raw.trim().is_empty() { continue; }
                     if let Ok(req) = serde_json::from_str::<Value>(&raw)

@@ -74,7 +74,7 @@ fn parse_peq_args(args: &[&str]) -> Option<OrbisCommand> {
             let freq = first.parse::<f64>().ok()?;
             let gain = args.get(1)?.parse::<f64>().ok()?;
             let q = args.get(2).and_then(|s| s.parse::<f64>().ok()).unwrap_or(1.0);
-            let band = PeqBand { freq_hz: freq, gain_db: gain, q, enabled: true }.clamped();
+            let band = PeqBand::peaking(freq, gain, q, true).clamped();
             let preamp = if band.gain_db > 0.0 { -(band.gain_db + 0.5) } else { 0.0 };
             Some(OrbisCommand::ApplyDsp {
                 config: DspConfig {
@@ -82,8 +82,8 @@ fn parse_peq_args(args: &[&str]) -> Option<OrbisCommand> {
                     bands: vec![band],
                     crossfeed_enabled: false,
                     dither_24bit: true,
-                    loudness_norm: Default::default(),
                     preset_name: format!("Custom {:.0}Hz {:+.1}dB", band.freq_hz, band.gain_db),
+                    ..Default::default()
                 },
             })
         }

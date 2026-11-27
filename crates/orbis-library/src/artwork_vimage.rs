@@ -61,7 +61,7 @@ fn mac_vimage_scale(src: &RgbaImage, dst_w: u32, dst_h: u32, dst_bytes: usize) -
             flags: u32,
         ) -> isize;
     }
-    const KV_IMAGE_HIGH_QUALITY_RESAMPLING: u32 = 8;
+    const KV_IMAGE_HIGH_QUALITY_RESAMPLING: u32 = 32;
     let src_row_bytes = (src.width as usize).checked_mul(4)?;
     let dst_row_bytes = (dst_w as usize).checked_mul(4)?;
     let mut dst_pixels = vec![0_u8; dst_bytes];
@@ -149,6 +149,9 @@ impl ArtworkStore {
     }
 
     pub fn insert_lru(&mut self, key: String, bytes: Vec<u8>) {
+        if bytes.len() > self.cap_bytes {
+            return;
+        }
         if let Some(pos) = self.lru.iter().position(|(k, _)| k == &key)
             && let Some((_, old)) = self.lru.remove(pos)
         {

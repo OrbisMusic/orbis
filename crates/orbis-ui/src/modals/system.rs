@@ -120,13 +120,35 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
     });
     let headroom = format!("{:.1}", ledger.compute_headroom_x);
     let clips = ledger.clipped_samples.to_string();
+    let has_clips = ledger.clipped_samples > 0;
     let telemetry_bar = div()
-        .mb(px(14.0)).px(px(12.0)).py(px(8.0)).rounded(px(10.0)).bg(p.canvas).border_1().border_color(p.edge)
+        .mb(px(14.0)).px(px(12.0)).py(px(8.0)).rounded(px(10.0)).bg(p.canvas).border_1()
+        .border_color(if has_clips { gpui::rgba(0xef4444cc) } else { p.edge })
         .flex().flex_wrap().items_center().justify_between().gap(px(10.0))
         .child(div().text_size(px(11.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(format!("{} · {}", tier_badge(loc, tier), tier_subtitle(loc, tier))))
         .child(
             div().flex().flex_wrap().items_center().gap(px(10.0))
-                .child(div().text_size(px(11.4)).text_color(p.subtle).child(tf(loc, "signal.telemetry", &[("headroom", &headroom), ("clips", &clips)])))
+                .child(div().text_size(px(11.4)).text_color(if has_clips { gpui::rgba(0xf87171ff) } else { p.subtle }).child(tf(loc, "signal.telemetry", &[("headroom", &headroom), ("clips", &clips)])))
+                .when(has_clips, |el| {
+                    el.child(
+                        div()
+                            .id("fidelity-fix-clip")
+                            .h(px(26.0)).px(px(10.0)).rounded(px(999.0))
+                            .bg(gpui::rgba(0xef444424)).border_1().border_color(gpui::rgba(0xef4444cc))
+                            .flex().items_center().flex_shrink_0().cursor_pointer()
+                            .text_size(px(11.2)).font_weight(FontWeight::SEMIBOLD).text_color(gpui::rgba(0xf87171ff))
+                            .child(t(loc, "signal.fix_clip_btn"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let mut cfg = this.session.dsp.clone();
+                                cfg.preamp_db = (cfg.preamp_db - 3.0).clamp(-24.0, 0.0);
+                                cfg.preset_name = "Custom Matrix".into();
+                                if this.apply_dsp_silent(cfg) {
+                                    this.toast_success(t(this.session.locale, "signal.toast_clip_fixed"));
+                                }
+                                cx.notify();
+                            })),
+                    )
+                })
                 .child(
                     div()
                         .id("fidelity-ai-explain")

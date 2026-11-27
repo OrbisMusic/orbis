@@ -17,7 +17,7 @@ pub use layout_tree::{DeckLayout, DockSide, LayoutNode, SlotKind, SplitDir, sani
 pub use presets::{DeckBundle, DeckStore, builtin_decks, studio_reference_layout};
 pub use shared_state::SharedStore;
 pub use shipped_sync::{ShippedAsset, SyncReport, sync_shipped_workspace};
-pub use theme_tokens::{DeckTheme, ShaderMode, register_custom_font};
+pub use theme_tokens::{DeckTheme, ShaderMode, register_custom_font, register_deck_font, resolve_confined_font};
 pub use typings_gen::{ORBIS_DECK_DTS, export_orbis_deck_dts};
-pub use virtual_node::VirtualNode;
+pub use virtual_node::{VirtualNode, is_safe_widget_command};
 pub use vm_sandbox::{DeckSandbox, SANDBOX_MEMORY_LIMIT_BYTES, SANDBOX_TIMEOUT_MS, SandboxOutput};

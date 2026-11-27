@@ -3,44 +3,50 @@ use crate::cover::render_cover_fill;
 use crate::i18n::t;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::tracks::hover_actions::{bind_row_hover, render_row_hover_actions};
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::*, px,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px,
 };
 use orbis_types::{Track, format_clock};
 
+#[allow(clippy::too_many_arguments)]
 pub fn render_track_row(
+    app: &OrbisApp,
     t: &Track,
     row_key: &str,
     slot: Option<usize>,
-    is_playing: bool,
     show_album: bool,
     p: Palette,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
-    let tid = t.id.clone();
-    let tid_ai = t.id.clone();
-    let tid_opt = t.id.clone();
+    let is_playing = app.is_playing() && app.current_track().is_some_and(|c| c.id == t.id);
+    let (tid_play, tid_detail, tid_ai, tid_opt) = (t.id.clone(), t.id.clone(), t.id.clone(), t.id.clone());
+    let full_key = format!("tr-row-{row_key}");
+    let is_hovered = app.hovered_track_row.as_deref() == Some(full_key.as_str());
 
     div()
+        .id(SharedString::from(full_key.clone()))
+        .relative()
         .min_h(px(56.0))
         .py(px(7.0))
         .px(px(6.0))
+        .rounded(px(7.0))
         .border_b_1()
         .border_color(p.row_border)
         .flex()
         .items_center()
         .gap(px(12.0))
+        .cursor_pointer()
+        .hover(move |s| s.bg(Rgba { a: 0.08, ..p.accent }))
+        .on_hover(bind_row_hover(full_key.clone(), cx))
         .child(
             div()
-                .id(SharedString::from(format!("row-main-{row_key}")))
                 .flex_1()
                 .min_w(px(0.0))
                 .flex()
                 .items_center()
                 .gap(px(12.0))
-                .cursor_pointer()
-                .hover(|s| s.opacity(0.9))
                 .child(
                     div()
                         .size(px(39.0))
@@ -65,16 +71,7 @@ pub fn render_track_row(
                                 .child(if is_playing { format!("{}  ♪", t.title) } else { t.title.clone() }),
                         )
                         .child(div().mt(px(2.0)).text_size(px(11.8)).text_color(p.muted).truncate().child(t.artist.clone())),
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(s) = slot {
-                        this.jump_to_queue_slot(s);
-                    } else {
-                        this.close_modal();
-                        this.start_track_from_shelf(&tid);
-                    }
-                    cx.notify();
-                })),
+                ),
         )
         .when(show_album, |el| {
             el.child(div().w(px(164.0)).min_w(px(0.0)).text_size(px(12.6)).text_color(p.subtle).truncate().child(t.album.clone()))
@@ -92,6 +89,7 @@ pub fn render_track_row(
                 .hover(|s| s.bg(p.active_glass))
                 .child(icon_svg("sparkles", 14.0, p.accent))
                 .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
                     if this.engine_ui.meta.track_meta.contains_key(&tid_ai) {
                         this.open_track_metadata(&tid_ai, cx);
                     } else {
@@ -112,10 +110,31 @@ pub fn render_track_row(
                 .hover(|s| s.bg(p.active_bg))
                 .child(icon_svg("ellipsis", 16.0, p.subtle))
                 .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
                     this.modal = Some(ModalKind::TrackOptions(tid_opt.clone()));
                     cx.notify();
                 })),
         )
+        .when(is_hovered, |el| {
+            el.child(render_row_hover_actions(
+                &full_key, &t.id, is_playing, 78.0,
+                move |this| {
+                    if let Some(s) = slot {
+                        this.jump_to_queue_slot(s);
+                    } else if this.current_track().is_some_and(|c| c.id == tid_play) {
+                        this.toggle_play();
+                    } else {
+                        this.close_modal();
+                        this.start_track_from_shelf(&tid_play);
+                    }
+                },
+                app, p, cx,
+            ))
+        })
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.open_track_detail(&tid_detail, cx);
+            cx.notify();
+        }))
         .into_any_element()
 }
 
@@ -132,7 +151,7 @@ pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
     let show_album = app.layout.show_track_row_album();
     let mut rows = Vec::with_capacity(next_slots.len());
     for (slot, t) in &next_slots {
-        rows.push(render_track_row(t, &format!("up-{slot}"), Some(*slot), false, show_album, p, cx));
+        rows.push(render_track_row(app, t, &format!("up-{slot}"), Some(*slot), show_album, p, cx));
     }
 
     let loc = app.session.locale;

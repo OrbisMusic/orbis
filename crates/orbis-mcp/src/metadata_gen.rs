@@ -4,13 +4,32 @@ use crate::ai_engine::{
 };
 use crate::ai_runtime::extract_provider_text;
 use crate::lyrics_fetch::fetch_lrclib_lyrics;
-use crate::sonic_assistant::extract_json_object;
+use crate::metadata_parse::{fallback_album_metadata, fallback_track_metadata, finalize_track_meta};
+pub use crate::metadata_parse::{
+    fast_metadata_cli_pref, parse_album_bundle_json, parse_album_metadata_json,
+    parse_track_metadata_json,
+};
+use futures_util::future::join_all;
 use orbis_types::{
     AiApiProvider, AiEngineConfig, AiEngineMode, AlbumMetadata, Track, TrackMetadata, format_clock,
-    parse_lrc,
 };
 use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+static META_API_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new())
+});
+
+#[derive(Debug, Clone)]
+pub struct AlbumMetadataBundle {
+    pub album: AlbumMetadata,
+    pub tracks: Vec<TrackMetadata>,
+}
 
 fn now_unix() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
@@ -22,8 +41,7 @@ async fn call_metadata_api(
 ) -> Result<String, String> {
     let url = validate_api_endpoint(endpoint)?;
     let is_anthropic = provider == AiApiProvider::Anthropic || url.path().trim_end_matches('/').ends_with("/messages");
-    let client = reqwest::Client::builder().timeout(timeout).build().map_err(|e| e.to_string())?;
-    let mut req = client.post(url);
+    let mut req = META_API_CLIENT.post(url).timeout(timeout);
     if is_anthropic {
         let key = api_key.ok_or_else(|| "Missing Anthropic API key".to_string())?;
         req = req.header("x-api-key", key).header("anthropic-version", "2023-06-01").json(&json!({
@@ -54,15 +72,12 @@ async fn run_json_llm(cfg: &AiEngineConfig, clis: &[DetectedCli], system: &str, 
     let key_pair = resolve_provider_key(cfg.api_provider);
     let active = resolve_active_backend(cfg, clis, key_pair.is_some());
     let mut primary_err = None;
-
     if let ActiveBackend::Cli(kind) = active
         && let Some(bin) = clis.iter().find(|c| c.kind == kind).and_then(|c| c.binary_path.clone())
     {
-        let full = format!("{system}\n\n{prompt}");
-        let pref = cfg.cli_model(kind).cloned();
+        let (full, pref) = (format!("{system}\n\n{prompt}"), fast_metadata_cli_pref(kind, cfg.cli_model(kind)));
         let res = tokio::task::spawn_blocking(move || call_cli_text(kind, &bin, &full, pref.as_ref()))
-            .await
-            .unwrap_or_else(|e| Err(e.to_string()));
+            .await.unwrap_or_else(|e| Err(e.to_string()));
         match res {
             Ok(out) => return Some((kind.label().into(), Ok(out))),
             Err(err) if cfg.mode == AiEngineMode::Cli => return Some((kind.label().into(), Err(err))),
@@ -81,71 +96,65 @@ async fn run_json_llm(cfg: &AiEngineConfig, clis: &[DetectedCli], system: &str, 
     primary_err.map(|(l, e)| (l, Err(e)))
 }
 
-fn clean_json_slice(raw: &str) -> &str {
-    let s = raw.trim();
-    let unfenced = if let Some(rest) = s.strip_prefix("```json") {
-        rest.trim().strip_suffix("```").unwrap_or(rest).trim()
-    } else if let Some(rest) = s.strip_prefix("```") {
-        rest.trim().strip_suffix("```").unwrap_or(rest).trim()
+/// Generates album dossier AND track metadata in ONE LLM call overlapped with parallel LRCLIB lookups.
+pub async fn generate_album_bundle(
+    cfg: &AiEngineConfig, clis: &[DetectedCli], cluster_key: &str,
+    tracks: &[Track], tracks_needing_meta: &[Track], local_lyrics: &HashMap<String, (String, String)>,
+) -> Result<AlbumMetadataBundle, String> {
+    let Some(lead) = tracks.first() else { return Err("Album has no tracks".into()); };
+    let tracklist = tracks.iter().enumerate()
+        .map(|(i, t)| format!("{}. [id={}] {} ({}, {} {}-bit/{:.1}kHz)", i + 1, t.id, t.title, format_clock(t.duration), t.format, t.bit_depth, f64::from(t.sample_rate) / 1000.0))
+        .collect::<Vec<_>>().join("\n");
+    let system = "You are a concise audiophile musicologist. Return ONLY one valid JSON object in English with no prose outside JSON. Do not invent false facts for obscure releases; describe sonic qualities thoughtfully.";
+    let album_schema = "{\"release_date\":\"YYYY\",\"record_label\":\"...\",\"catalog_number\":null,\"country\":\"...\",\"recording_studio\":null,\"edition_notes\":\"...\",\"genres\":[\"...\"],\"styles\":[\"...\"],\"moods\":[\"...\"],\"producers\":[\"...\"],\"engineers\":[\"...\"],\"personnel\":[{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}],\"review_summary\":\"Concise 1-paragraph review.\",\"production_notes\":\"Concise 2-sentence mastering & sonic notes.\",\"highlights\":[\"Concise highlight 1\",\"Concise highlight 2\",\"Concise highlight 3\"],\"similar_artists\":[\"Artist 1\",\"Artist 2\",\"Artist 3\"]}";
+    let header = format!("Album: {}\nArtist: {}\nGenre: {}\nFormat: {} {}-bit/{:.1}kHz\nTracks:\n{tracklist}", lead.album, lead.artist, lead.genre, lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0);
+    let prompt = if tracks_needing_meta.is_empty() {
+        format!("{header}\n\nReturn STRICT JSON:\n{album_schema}")
     } else {
-        s
+        let ids: Vec<&str> = tracks_needing_meta.iter().map(|t| t.id.as_str()).collect();
+        format!("{header}\n\nReturn STRICT JSON with \"album\" and \"tracks\" (one entry per track id in {ids:?}, set lyrics_lrc to null):\n{{\"album\":{album_schema},\"tracks\":[{{\"track_id\":\"...\",\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":110.0,\"musical_key\":\"A minor\",\"energy\":60,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[],\"producers\":[],\"instrumentation\":[\"...\"],\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}}]}}")
     };
-    extract_json_object(unfenced)
+    let lyrics_fut = join_all(tracks_needing_meta.iter().map(|tr| async move {
+        match local_lyrics.get(&tr.id) {
+            Some(found) => (tr.id.clone(), Some(found.clone())),
+            None => (tr.id.clone(), fetch_lrclib_lyrics(&tr.artist, &tr.title, &tr.album, tr.duration).await),
+        }
+    }));
+    let (llm_res, lyrics_vec) = tokio::join!(run_json_llm(cfg, clis, system, &prompt), lyrics_fut);
+    let mut lyrics_map: HashMap<String, (String, String)> = lyrics_vec.into_iter().filter_map(|(id, v)| v.map(|x| (id, x))).collect();
+    let ts = now_unix();
+    let (mut album, raw_tracks, backend) = match llm_res {
+        Some((backend, Ok(raw))) => {
+            let (mut a, tms) = parse_album_bundle_json(&raw).map_err(|e| format!("Failed to parse album metadata JSON from {backend}: {e}"))?;
+            a.generated_by = backend.clone();
+            (a, tms, backend)
+        }
+        Some((backend, Err(err))) => return Err(format!("{backend}: {err}")),
+        None => (fallback_album_metadata(tracks), Vec::new(), "Local Audio Inspector".into()),
+    };
+    (album.cluster_key, album.album_title, album.artist, album.updated_at_unix) = (cluster_key.to_string(), lead.album.clone(), lead.artist.clone(), ts);
+    if album.genres.is_empty() && !lead.genre.trim().is_empty() { album.genres.push(lead.genre.clone()); }
+    let mut by_id: HashMap<String, TrackMetadata> = raw_tracks.into_iter().map(|m| (m.track_id.clone(), m)).collect();
+    let mut out_tracks = Vec::with_capacity(tracks_needing_meta.len());
+    for tr in tracks_needing_meta {
+        let lyr = lyrics_map.remove(&tr.id);
+        if let Some(mut tm) = by_id.remove(&tr.id) {
+            tm.generated_by = backend.clone();
+            out_tracks.push(finalize_track_meta(tm, tr, lyr, ts));
+        } else if lyr.is_some() {
+            out_tracks.push(finalize_track_meta(fallback_track_metadata(tr, "Local + LRCLIB"), tr, lyr, ts));
+        }
+    }
+    Ok(AlbumMetadataBundle { album, tracks: out_tracks })
 }
 
-pub fn parse_album_metadata_json(raw: &str) -> Result<AlbumMetadata, String> {
-    serde_json::from_str::<AlbumMetadata>(clean_json_slice(raw)).map_err(|e| e.to_string())
-}
-
-pub fn parse_track_metadata_json(raw: &str) -> Result<TrackMetadata, String> {
-    serde_json::from_str::<TrackMetadata>(clean_json_slice(raw)).map_err(|e| e.to_string())
-}
-
-/// Generates a comprehensive, audiophile-grade album metadata dossier via the active AI engine.
 pub async fn generate_album_metadata(
     cfg: &AiEngineConfig, clis: &[DetectedCli], cluster_key: &str, tracks: &[Track],
 ) -> Result<AlbumMetadata, String> {
-    let Some(lead) = tracks.first() else { return Err("Album has no tracks".into()); };
-    let tracklist = tracks.iter().enumerate()
-        .map(|(i, t)| format!("{}. {} ({}, {} {}-bit/{:.1}kHz)", i + 1, t.title, format_clock(t.duration), t.format, t.bit_depth, f64::from(t.sample_rate) / 1000.0))
-        .collect::<Vec<_>>().join("\n");
-    let system = "You are an encyclopedic audiophile musicologist and mastering archivist. \
-        Return ONLY one valid JSON object with no markdown prose outside JSON. All fields must be in English, accurate, richly detailed, and never invent false historical facts if the release is obscure or private (describe sonic/stylistic qualities thoughtfully instead).";
-    let prompt = format!(
-        "Generate comprehensive audiophile metadata for this album:\n\
-         Album: {}\nArtist: {}\nGenre Tag: {}\nFormat: {} {}-bit / {:.1} kHz\nTracks:\n{tracklist}\n\n\
-         Return STRICT JSON matching this exact schema:\n\
-         {{\"release_date\":\"YYYY-MM-DD or YYYY\",\"record_label\":\"...\",\"catalog_number\":\"...\",\"country\":\"...\",\
-         \"recording_studio\":\"...\",\"edition_notes\":\"...\",\"genres\":[\"...\"],\"styles\":[\"...\"],\"moods\":[\"...\"],\
-         \"producers\":[\"...\"],\"engineers\":[\"...\"],\"personnel\":[{{\"name\":\"...\",\"role\":\"...\",\"instrument\":\"...\"}}],\
-         \"review_summary\":\"Detailed 2-paragraph editorial album review and liner notes.\",\
-         \"production_notes\":\"Detailed mastering, mixing, dynamic range, and acoustic presentation notes.\",\
-         \"highlights\":[\"Key listening highlight 1\",\"Key listening highlight 2\",\"Key listening highlight 3\"],\
-         \"similar_artists\":[\"Artist 1\",\"Artist 2\",\"Artist 3\",\"Artist 4\"]}}",
-        lead.album, lead.artist, lead.genre, lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0
-    );
-
-    let mut meta = match run_json_llm(cfg, clis, system, &prompt).await {
-        Some((backend, Ok(raw))) => {
-            let mut parsed = parse_album_metadata_json(&raw)
-                .map_err(|e| format!("Failed to parse album metadata JSON from {backend}: {e}"))?;
-            parsed.generated_by = backend;
-            parsed
-        }
-        Some((backend, Err(err))) => return Err(format!("{backend}: {err}")),
-        None => fallback_album_metadata(tracks),
-    };
-    meta.cluster_key = cluster_key.to_string();
-    meta.album_title = lead.album.clone();
-    meta.artist = lead.artist.clone();
-    if meta.genres.is_empty() && !lead.genre.trim().is_empty() {
-        meta.genres.push(lead.genre.clone());
-    }
-    meta.updated_at_unix = now_unix();
-    Ok(meta)
+    generate_album_bundle(cfg, clis, cluster_key, tracks, &[], &HashMap::new()).await.map(|b| b.album)
 }
 
-/// Generates comprehensive track metadata AND resolves synced karaoke lyrics (Local -> LRCLIB -> AI).
+/// Generates track metadata AND resolves synced karaoke lyrics (Local -> LRCLIB -> AI).
 pub async fn generate_track_metadata(
     cfg: &AiEngineConfig, clis: &[DetectedCli], track: &Track, local_lyrics: Option<(String, String)>,
 ) -> Result<TrackMetadata, String> {
@@ -153,94 +162,22 @@ pub async fn generate_track_metadata(
         Some(found) => Some(found),
         None => fetch_lrclib_lyrics(&track.artist, &track.title, &track.album, track.duration).await,
     };
-    let need_ai_lyrics = real_lyrics.is_none();
-    let lyrics_instruction = if need_ai_lyrics {
-        "If this is a known vocal song and you know its lyrics accurately, include \"lyrics_lrc\" in standard synced LRC format ([mm:ss.xx] line) spanning its duration; if instrumental or lyrics are unknown, set \"lyrics_lrc\": null."
-    } else {
-        "Set \"lyrics_lrc\": null (verified lyrics are already attached from local/LRCLIB source)."
-    };
-    let system = "You are an audiophile musicologist, sound engineer, and lyric archivist. \
-        Return ONLY one valid JSON object with no prose outside JSON. All editorial fields must be detailed and in English (keep original song language for lyrics_lrc if provided).";
+    let lyrics_hint = if real_lyrics.is_none() {
+        "If vocal and you know accurate lyrics, set \"lyrics_lrc\" in synced LRC ([mm:ss.xx] line); else null."
+    } else { "Set \"lyrics_lrc\": null (verified lyrics already attached)." };
+    let system = "You are a concise audiophile musicologist and lyric archivist. Return ONLY one valid JSON object in English (keep original language for lyrics_lrc) with no prose outside JSON.";
     let prompt = format!(
-        "Generate comprehensive metadata for this track:\n\
-         Title: {}\nArtist: {}\nAlbum: {}\nGenre Tag: {}\nDuration: {} ({:.0}s)\nFormat: {} {}-bit / {:.1} kHz\n\n\
-         {lyrics_instruction}\n\n\
-         Return STRICT JSON matching this exact schema:\n\
-         {{\"release_year\":2024,\"genre\":\"Primary Genre\",\"subgenres\":[\"Subgenre 1\",\"Subgenre 2\"],\
-         \"moods\":[\"Mood 1\",\"Mood 2\",\"Mood 3\"],\"bpm\":118.0,\"musical_key\":\"A minor\",\"energy\":65,\
-         \"language\":\"English\",\"is_instrumental\":false,\
-         \"composers\":[\"...\"],\"lyricists\":[\"...\"],\"producers\":[\"...\"],\
-         \"performers\":[{{\"name\":\"...\",\"role\":\"...\",\"instrument\":\"...\"}}],\
-         \"instrumentation\":[\"Instrument 1\",\"Instrument 2\",\"Instrument 3\"],\
-         \"sonic_profile\":\"Detailed soundstage, timbre, dynamic range, and frequency balance profile.\",\
-         \"liner_notes\":\"Detailed editorial liner notes covering arrangement, context, and musical highlights.\",\
-         \"lyrics_lrc\":null}}",
-        track.title, track.artist, track.album, track.genre, format_clock(track.duration),
-        track.duration, track.format, track.bit_depth, f64::from(track.sample_rate) / 1000.0
+        "Title: {}\nArtist: {}\nAlbum: {}\nGenre: {}\nDuration: {} ({:.0}s)\nFormat: {} {}-bit/{:.1}kHz\n{lyrics_hint}\n\nReturn STRICT JSON:\n{{\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":118.0,\"musical_key\":\"A minor\",\"energy\":65,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[\"...\"],\"lyricists\":[\"...\"],\"producers\":[\"...\"],\"performers\":[{{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}}],\"instrumentation\":[\"...\"],\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}}",
+        track.title, track.artist, track.album, track.genre, format_clock(track.duration), track.duration, track.format, track.bit_depth, f64::from(track.sample_rate) / 1000.0
     );
-
-    let mut meta = match run_json_llm(cfg, clis, system, &prompt).await {
+    let meta = match run_json_llm(cfg, clis, system, &prompt).await {
         Some((backend, Ok(raw))) => {
-            let mut parsed = parse_track_metadata_json(&raw)
-                .map_err(|e| format!("Failed to parse track metadata JSON from {backend}: {e}"))?;
+            let mut parsed = parse_track_metadata_json(&raw).map_err(|e| format!("Failed to parse track metadata JSON from {backend}: {e}"))?;
             parsed.generated_by = backend;
             parsed
         }
-        Some((backend, Err(err))) => {
-            if real_lyrics.is_some() {
-                fallback_track_metadata(track, &format!("LRCLIB ({backend} unavailable)"))
-            } else {
-                return Err(format!("{backend}: {err}"));
-            }
-        }
+        Some((backend, Err(err))) => if real_lyrics.is_some() { fallback_track_metadata(track, &format!("LRCLIB ({backend} unavailable)")) } else { return Err(format!("{backend}: {err}")); },
         None => fallback_track_metadata(track, if real_lyrics.is_some() { "Local + LRCLIB" } else { "Local Audio Inspector" }),
     };
-
-    meta.track_id = track.id.clone();
-    meta.title = track.title.clone();
-    meta.artist = track.artist.clone();
-    meta.album = track.album.clone();
-    if let Some(bpm) = meta.bpm { meta.bpm = Some(bpm.clamp(20.0, 300.0)); }
-    if let Some(e) = meta.energy { meta.energy = Some(e.min(100)); }
-
-    if let Some((text, src)) = real_lyrics {
-        meta.lyrics_lrc = Some(text);
-        meta.lyrics_source = Some(src);
-        meta.is_instrumental = false;
-    } else if let Some(ref lrc) = meta.lyrics_lrc && !lrc.trim().is_empty() {
-        let parsed = parse_lrc(lrc);
-        meta.lyrics_source = Some(if parsed.synced { "AI Synced LRC".into() } else { "AI Lyrics".into() });
-    } else {
-        meta.lyrics_lrc = None;
-        meta.lyrics_source = None;
-    }
-    meta.updated_at_unix = now_unix();
-    Ok(meta)
-}
-
-fn fallback_album_metadata(tracks: &[Track]) -> AlbumMetadata {
-    let lead = &tracks[0];
-    let total_sec: f64 = tracks.iter().map(|t| t.duration).sum();
-    let spec = format!("{} {}-bit / {:.1} kHz", lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0);
-    AlbumMetadata {
-        album_title: lead.album.clone(),
-        artist: lead.artist.clone(),
-        edition_notes: Some(format!("{spec} · {} tracks ({})", tracks.len(), format_clock(total_sec))),
-        genres: if lead.genre.trim().is_empty() { Vec::new() } else { vec![lead.genre.clone()] },
-        review_summary: format!("{} by {} — {spec} across {} tracks. Configure an AI Engine in Settings to enrich full liner notes and credits.", lead.album, lead.artist, tracks.len()),
-        generated_by: "Local Audio Inspector".into(),
-        ..Default::default()
-    }
-}
-
-fn fallback_track_metadata(track: &Track, source: &str) -> TrackMetadata {
-    let spec = format!("{} {}-bit / {:.1} kHz", track.format, track.bit_depth, f64::from(track.sample_rate) / 1000.0);
-    TrackMetadata {
-        track_id: track.id.clone(), title: track.title.clone(), artist: track.artist.clone(), album: track.album.clone(),
-        genre: (!track.genre.trim().is_empty()).then(|| track.genre.clone()),
-        sonic_profile: format!("{spec} · {} ({})", if track.is_lossy { "Lossy" } else { "Bit-exact lossless" }, format_clock(track.duration)),
-        liner_notes: "Configure an AI Engine in Settings -> AI Engine to generate detailed musicological notes, BPM, key, and credits.".into(),
-        generated_by: source.into(),
-        ..Default::default()
-    }
+    Ok(finalize_track_meta(meta, track, real_lyrics, now_unix()))
 }

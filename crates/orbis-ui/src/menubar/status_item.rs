@@ -7,27 +7,30 @@ use objc::{class, msg_send, sel, sel_impl};
 use std::sync::Once;
 
 extern "C" fn on_click_activate(_this: &Object, _cmd: Sel, _sender: id) {
-    unsafe {
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
         let pool = NSAutoreleasePool::new(nil);
         let app = NSApp();
         if app != nil {
             let _: () = msg_send![app, activateIgnoringOtherApps: YES];
             let windows: id = msg_send![app, windows];
-            let count: usize = msg_send![windows, count];
-            for i in 0..count {
-                let win: id = msg_send![windows, objectAtIndex: i];
-                let can_main: BOOL = msg_send![win, canBecomeMainWindow];
-                if can_main != NO {
-                    let mini: BOOL = msg_send![win, isMiniaturized];
-                    if mini != NO {
-                        let _: () = msg_send![win, deminiaturize: nil];
+            if windows != nil {
+                let count: usize = msg_send![windows, count];
+                for i in 0..count {
+                    let win: id = msg_send![windows, objectAtIndex: i];
+                    if win == nil { continue; }
+                    let can_main: BOOL = msg_send![win, canBecomeMainWindow];
+                    if can_main != NO {
+                        let mini: BOOL = msg_send![win, isMiniaturized];
+                        if mini != NO {
+                            let _: () = msg_send![win, deminiaturize: nil];
+                        }
+                        let _: () = msg_send![win, makeKeyAndOrderFront: nil];
                     }
-                    let _: () = msg_send![win, makeKeyAndOrderFront: nil];
                 }
             }
         }
         let _: () = msg_send![pool, drain];
-    }
+    }));
 }
 
 fn target_class() -> &'static Class {

@@ -63,7 +63,7 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
             .flex().flex_col().items_center().cursor_pointer()
             .opacity(if b.enabled { 1.0 } else { 0.45 })
             .hover(|s| s.border_color(p.accent))
-            .child(div().text_size(px(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(if selected || active { p.accent } else { p.subtle }).child(format!("{freq} Hz")))
+            .child(div().text_size(px(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(if selected || active { p.accent } else { p.subtle }).child(format!("{} {freq}", b.kind.short_label())))
             .child(div().mt(px(2.0)).text_size(px(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(format!("{:+.1} dB", b.gain_db)))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.engine_ui.peq_selected_band = i;
@@ -184,50 +184,41 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
         p,
     );
 
-    let playback_card = section_card(
-        t(loc, "settings.sec.playback"),
+    let xfade = dsp.crossfade_secs;
+    let xfade_ctrl = segment_group(
         vec![
-            setting_row(t(loc, "settings.shuffle"), t(loc, "settings.shuffle_desc"), shuf_sw, false, p),
-            setting_row(t(loc, "settings.repeat"), t(loc, "settings.repeat_desc"), rep_ctrl, true, p),
+            segment_btn("set-xf-0", t(loc, "settings.r128_off"), xfade == 0, p, |a, _| set_crossfade(a, 0), cx),
+            segment_btn("set-xf-3", "3s", xfade == 3, p, |a, _| set_crossfade(a, 3), cx),
+            segment_btn("set-xf-6", "6s", xfade == 6, p, |a, _| set_crossfade(a, 6), cx),
         ],
         p,
     );
 
-    div()
-        .w_full()
-        .min_w(px(0.0))
-        .flex().flex_col().gap(px(20.0))
-        .child(output_card)
-        .child(gear_card)
-        .child(dsp_card)
-        .child(playback_card)
-        .into_any_element()
+    let playback_card = section_card(
+        t(loc, "settings.sec.playback"),
+        vec![
+            setting_row(t(loc, "settings.shuffle"), t(loc, "settings.shuffle_desc"), shuf_sw, false, p),
+            setting_row(t(loc, "settings.repeat"), t(loc, "settings.repeat_desc"), rep_ctrl, false, p),
+            setting_row(t(loc, "settings.crossfade"), t(loc, "settings.crossfade_desc"), xfade_ctrl, true, p),
+        ],
+        p,
+    );
+
+    div().w_full().min_w(px(0.0)).flex().flex_col().gap(px(20.0)).child(output_card).child(gear_card).child(dsp_card).child(playback_card).into_any_element()
 }
 
-fn stepper_btn(
-    id: &'static str,
-    ico: &'static str,
-    p: Palette,
-    on_press: fn(&mut OrbisApp),
-    cx: &mut Context<OrbisApp>,
-) -> AnyElement {
+fn stepper_btn(id: &'static str, ico: &'static str, p: Palette, on_press: fn(&mut OrbisApp), cx: &mut Context<OrbisApp>) -> AnyElement {
     div()
-        .id(id)
-        .size(px(28.0)).rounded(px(8.0)).bg(p.canvas).border_1().border_color(p.edge)
-        .flex().items_center().justify_center().cursor_pointer()
-        .hover(|s| s.bg(p.active_glass).border_color(p.accent))
+        .id(id).size(px(28.0)).rounded(px(8.0)).bg(p.canvas).border_1().border_color(p.edge)
+        .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
         .child(icon_svg(ico, 13.0, p.ink))
-        .on_click(cx.listener(move |this, _, _, cx| {
-            on_press(this);
-            cx.notify();
-        }))
+        .on_click(cx.listener(move |this, _, _, cx| { on_press(this); cx.notify(); }))
         .into_any_element()
 }
 
 fn nudge_preamp(app: &mut OrbisApp, delta: f64) {
     let mut cfg = app.session.dsp.clone();
-    let next = ((cfg.preamp_db + delta) * 2.0).round() / 2.0;
-    cfg.preamp_db = next.clamp(-24.0, 0.0);
+    cfg.preamp_db = (((cfg.preamp_db + delta) * 2.0).round() / 2.0).clamp(-24.0, 0.0);
     cfg.preset_name = "Custom Matrix".into();
     app.apply_dsp_silent(cfg);
 }
@@ -235,6 +226,12 @@ fn nudge_preamp(app: &mut OrbisApp, delta: f64) {
 fn set_loudness_norm(app: &mut OrbisApp, mode: LoudnessNormMode) {
     let mut cfg = app.session.dsp.clone();
     cfg.loudness_norm = mode;
+    app.apply_dsp_silent(cfg);
+}
+
+fn set_crossfade(app: &mut OrbisApp, secs: u8) {
+    let mut cfg = app.session.dsp.clone();
+    cfg.crossfade_secs = secs.min(10);
     app.apply_dsp_silent(cfg);
 }
 

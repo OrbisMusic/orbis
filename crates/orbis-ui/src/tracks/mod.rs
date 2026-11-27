@@ -1,11 +1,14 @@
+mod detail;
+mod detail_tabs;
 mod focus;
 mod header;
+pub(crate) mod hover_actions;
 mod popover;
 pub mod state;
 mod table_header;
 mod table_row;
 
-pub use state::{TrackFilterColumn, TracksPopover, TracksViewState};
+pub use state::{TrackDetailTab, TrackFilterColumn, TracksPopover, TracksViewState};
 
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
@@ -51,6 +54,19 @@ impl OrbisApp {
         self.start_queue(ids, pos, source, None);
     }
 
+    pub fn play_track_in_album(&mut self, track_id: &str) {
+        if self.current_track().is_some_and(|cur| cur.id == track_id) {
+            self.toggle_play();
+            return;
+        }
+        let album_tracks = crate::library_logic::tracks_in_album(&self.tracks, track_id);
+        let Some(&lead) = album_tracks.first() else { return };
+        let source = lead.album.clone();
+        let ids: Vec<String> = album_tracks.into_iter().map(|tr| tr.id.clone()).collect();
+        let pos = ids.iter().position(|id| id == track_id).unwrap_or(0);
+        self.start_queue(ids, pos, source, None);
+    }
+
     pub fn enqueue_tracks_view(&mut self) {
         let ids = self.visible_track_ids();
         if ids.is_empty() { return; }
@@ -63,6 +79,11 @@ impl OrbisApp {
 }
 
 pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    if let Some(tid) = app.tracks_view.selected_track.as_deref()
+        && let Some(tr) = app.track_by_id(tid)
+    {
+        return detail::render_track_detail(app, tr, p, cx);
+    }
     let visible = app.tracks_view.visible_indices(&app.tracks, &app.session.liked);
     let visible_len = visible.len();
     let has_popover = app.tracks_view.popover.is_some();

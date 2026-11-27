@@ -173,11 +173,13 @@ impl Palette {
 #[allow(deprecated, unexpected_cfgs)]
 pub fn sync_native_appearance(mode: ColorMode) {
     use cocoa::appkit::NSApp;
-    use cocoa::base::{id, nil};
+    use cocoa::base::{BOOL, NO, id, nil};
     use cocoa::foundation::{NSAutoreleasePool, NSString};
     use objc::{class, msg_send, sel, sel_impl};
 
     unsafe {
+        let is_main: BOOL = msg_send![class!(NSThread), isMainThread];
+        if is_main == NO { return; }
         let pool = NSAutoreleasePool::new(nil);
         let name = if mode.is_light() { "NSAppearanceNameAqua" } else { "NSAppearanceNameDarkAqua" };
         let ns_name: id = NSString::alloc(nil).init_str(name);

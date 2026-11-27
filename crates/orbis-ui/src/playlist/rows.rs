@@ -4,6 +4,7 @@ use crate::cover::render_cover_fill;
 use crate::i18n::t;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::tracks::hover_actions::{bind_row_hover, render_row_hover_actions};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
     Rgba, SharedString, StatefulInteractiveElement, Styled, deferred, div, prelude::*, px, rgb,
@@ -57,7 +58,9 @@ pub fn render_playlist_row(
     let show_album = app.layout.content_w >= 660.0;
     let show_artist = app.layout.content_w >= 500.0;
     let menu_open = app.playlist_view.row_menu_idx == Some(song_idx);
-    let (pl_key, tid_play, tid_like) = (pl.key.clone(), tr.id.clone(), tr.id.clone());
+    let (pl_key, tid_play, tid_detail, tid_like) = (pl.key.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone());
+    let row_key = format!("pl-row-{song_idx}-{}", tr.id);
+    let is_hovered = app.hovered_track_row.as_deref() == Some(row_key.as_str());
     let (artist_q, album_key) = (tr.artist.clone(), tr.cluster_key());
     let row_bg = if is_current { Rgba { a: 0.12, ..p.accent } } else { rgba(0x00000000) };
     let hover_bg = Rgba { a: 0.07, ..p.accent };
@@ -88,10 +91,11 @@ pub fn render_playlist_row(
     album_cell.style().flex_grow = Some(1.25);
 
     div()
-        .id(SharedString::from(format!("pl-row-{song_idx}-{}", tr.id)))
+        .id(SharedString::from(row_key.clone()))
         .relative().w_full().h(px(62.0))
         .bg(row_bg).border_b_1().border_color(p.row_border)
         .flex().items_center().cursor_pointer().hover(move |s| s.bg(hover_bg))
+        .on_hover(bind_row_hover(row_key.clone(), cx))
         .child(
             div().relative().w(px(COL_IDX_W)).flex_shrink_0().flex().items_center().justify_center()
                 .when(is_current, |c| c.child(div().absolute().left(px(3.0)).w(px(8.0)).h(px(3.0)).rounded(px(2.0)).bg(p.accent)))
@@ -126,8 +130,15 @@ pub fn render_playlist_row(
                 )
                 .when(menu_open, |el| el.child(render_row_popover(app, pl, song_idx, tr, p, cx))),
         )
+        .when(is_hovered && !menu_open, |el| {
+            el.child(render_row_hover_actions(
+                &row_key, &tr.id, is_playing, COL_OPT_W + 6.0,
+                move |a| a.play_playlist(&pl_key, Some(&tid_play), false),
+                app, p, cx,
+            ))
+        })
         .on_click(cx.listener(move |this, _, _, cx| {
-            this.play_playlist(&pl_key, Some(&tid_play), false);
+            this.open_track_detail(&tid_detail, cx);
             cx.notify();
         }))
         .into_any_element()

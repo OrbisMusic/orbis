@@ -1,6 +1,9 @@
 pub mod core_bus;
 mod core_dispatch;
 mod core_ops;
+mod device_profiles;
+mod graph_dispatch;
+mod preview;
 pub mod gear_profiles;
 pub mod slash_parser;
 pub mod tokio_bridge;

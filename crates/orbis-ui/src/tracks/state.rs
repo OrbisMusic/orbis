@@ -1,6 +1,7 @@
 use crate::genre_catalog::resolve_track_genre;
 use crate::library_logic::cmp_ci;
-use orbis_types::Track;
+use crate::state::ActiveNav;
+use orbis_types::{AlbumGraphDetails, Track};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -15,29 +16,27 @@ pub enum TrackFilterColumn { Title, Artist, Album }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TracksPopover { PlayMenu, Columns }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TrackDetailTab { #[default] Tracks, Credits }
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TrackColumnVisibility {
-    pub index: bool,
-    pub length: bool,
-    pub artist: bool,
-    pub album: bool,
-    pub format: bool,
-    pub genre: bool,
-}
+pub struct TrackColumnVisibility { pub index: bool, pub length: bool, pub artist: bool, pub album: bool, pub format: bool, pub genre: bool }
 
 impl Default for TrackColumnVisibility {
-    fn default() -> Self {
-        Self { index: true, length: true, artist: true, album: true, format: true, genre: false }
-    }
+    fn default() -> Self { Self { index: true, length: true, artist: true, album: true, format: true, genre: false } }
 }
 
 #[derive(Debug, Clone, Default)]
-struct TracksCache {
-    list_key: u64,
-    indices: Arc<Vec<usize>>,
-    facet_key: u64,
-    formats: Vec<(String, usize)>,
-    genres: Vec<(String, usize)>,
+pub(super) struct TracksCache {
+    pub(super) list_key: u64,
+    pub(super) indices: Arc<Vec<usize>>,
+    pub(super) facet_key: u64,
+    pub(super) formats: Vec<(String, usize)>,
+    pub(super) genres: Vec<(String, usize)>,
+    pub(super) sib_key: (u64, String),
+    pub(super) siblings: Arc<Vec<usize>>,
+    pub(super) graph_id: String,
+    pub(super) graph: Option<Arc<AlbumGraphDetails>>,
 }
 
 #[derive(Debug, Clone)]
@@ -54,7 +53,10 @@ pub struct TracksViewState {
     pub active_search: Option<TrackFilterColumn>,
     pub popover: Option<TracksPopover>,
     pub columns: TrackColumnVisibility,
-    cache: RefCell<TracksCache>,
+    pub selected_track: Option<String>,
+    pub detail_tab: TrackDetailTab,
+    pub detail_return_nav: Option<ActiveNav>,
+    pub(super) cache: RefCell<TracksCache>,
 }
 
 impl Default for TracksViewState {
@@ -64,6 +66,7 @@ impl Default for TracksViewState {
             focus_format: None, focus_genre: None,
             title_query: String::new(), artist_query: String::new(), album_query: String::new(),
             active_search: None, popover: None, columns: TrackColumnVisibility::default(),
+            selected_track: None, detail_tab: TrackDetailTab::Tracks, detail_return_nav: None,
             cache: RefCell::new(TracksCache::default()),
         }
     }
@@ -111,7 +114,7 @@ impl TracksViewState {
         self.active_search = None;
     }
 
-    fn tracks_fingerprint(tracks: &[Track]) -> u64 {
+    pub(super) fn tracks_fingerprint(tracks: &[Track]) -> u64 {
         let mut h = DefaultHasher::new();
         tracks.len().hash(&mut h);
         if let Some(first) = tracks.first() { first.id.hash(&mut h); }

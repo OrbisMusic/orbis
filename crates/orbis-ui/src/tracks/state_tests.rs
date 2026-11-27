@@ -35,6 +35,37 @@ fn filters_and_sorts_tracks_accurately() {
 }
 
 #[test]
+fn detail_navigation_preserves_return_nav_and_caches_album_siblings() {
+    let tracks = vec![
+        mk("1", "Track A", "Artist X", "Album One", 210.0, "FLAC", false),
+        mk("2", "Track B", "Artist X", "Album One", 195.0, "FLAC", false),
+        mk("3", "Track C", "Artist Y", "Album Two", 180.0, "MP3", true),
+    ];
+    let mut st = TracksViewState::default();
+    st.open_detail(&ActiveNav::Albums, "1");
+    assert_eq!(st.selected_track.as_deref(), Some("1"));
+    assert_eq!(st.detail_return_nav, Some(ActiveNav::Albums));
+    assert_eq!(st.detail_tab, TrackDetailTab::Tracks);
+
+    st.detail_tab = TrackDetailTab::Credits;
+    st.open_detail(&ActiveNav::Tracks, "2");
+    assert_eq!(st.selected_track.as_deref(), Some("2"));
+    assert_eq!(st.detail_return_nav, Some(ActiveNav::Albums));
+    assert_eq!(st.detail_tab, TrackDetailTab::Tracks);
+
+    let sibs = st.sibling_indices(&tracks, "2");
+    assert_eq!(*sibs, vec![0, 1]);
+    assert_eq!(*st.sibling_indices(&tracks, "3"), vec![2]);
+
+    assert_eq!(st.close_detail(), Some(ActiveNav::Albums));
+    assert!(st.selected_track.is_none());
+    assert!(st.detail_return_nav.is_none());
+
+    st.open_detail(&ActiveNav::Tracks, "1");
+    assert_eq!(st.close_detail(), None);
+}
+
+#[test]
 fn all_tracks_locale_keys_resolve_across_locales() {
     let keys = [
         "tracks.title", "tracks.filtered_count", "tracks.focus",

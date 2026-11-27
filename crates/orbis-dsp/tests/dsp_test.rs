@@ -25,11 +25,11 @@ fn identity_dsp_preserves_unity_sine_and_reports_headroom() {
 fn positive_boost_without_preamp_counts_clips_cleanly() {
     let cfg = DspConfig {
         preamp_db: 0.0,
-        bands: vec![PeqBand { freq_hz: 1_000.0, gain_db: 12.0, q: 1.0, enabled: true }],
+        bands: vec![PeqBand::peaking(1_000.0, 12.0, 1.0, true)],
         crossfeed_enabled: false,
         dither_24bit: false,
-        loudness_norm: Default::default(),
         preset_name: "Boost".into(),
+        ..Default::default()
     };
     let mut dsp = DspProcessor::new(48_000, &cfg, 1.0);
     let mut buf = vec![0.0_f32; 4_800];
@@ -75,15 +75,15 @@ fn nan_input_never_latches_or_poisons_biquad_state() {
 
 #[test]
 fn more_than_eight_peq_bands_are_applied() {
-    let mut bands = vec![PeqBand { freq_hz: 200.0, gain_db: 0.0, q: 1.0, enabled: false }; 9];
-    bands.push(PeqBand { freq_hz: 1_000.0, gain_db: 6.0, q: 1.0, enabled: true });
+    let mut bands = vec![PeqBand::peaking(200.0, 0.0, 1.0, false); 9];
+    bands.push(PeqBand::peaking(1_000.0, 6.0, 1.0, true));
     let cfg = DspConfig {
         preamp_db: 0.0,
         bands,
         crossfeed_enabled: false,
         dither_24bit: false,
-        loudness_norm: Default::default(),
         preset_name: "10-Band".into(),
+        ..Default::default()
     };
     let mut dsp = DspProcessor::new(48_000, &cfg, 1.0);
     let mut buf = vec![0.0_f32; 2_400];
@@ -101,11 +101,11 @@ fn more_than_eight_peq_bands_are_applied() {
 fn set_sample_rate_recomputes_active_peq_biquad_coefficients() {
     let cfg = DspConfig {
         preamp_db: 0.0,
-        bands: vec![PeqBand { freq_hz: 4_000.0, gain_db: -12.0, q: 4.0, enabled: true }],
+        bands: vec![PeqBand::peaking(4_000.0, -12.0, 4.0, true)],
         crossfeed_enabled: false,
         dither_24bit: false,
-        loudness_norm: Default::default(),
         preset_name: "Notch4k".into(),
+        ..Default::default()
     };
     let mut switched = DspProcessor::new(48_000, &cfg, 1.0);
     switched.set_sample_rate(96_000);

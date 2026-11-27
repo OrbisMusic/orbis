@@ -36,7 +36,7 @@ impl AiCliKind {
     pub fn label(self) -> &'static str {
         match self {
             Self::ClaudeCode => "Claude Code",
-            Self::Agy => "AGY",
+            Self::Agy => "Google Gemini",
             Self::Codex => "OpenAI Codex",
             Self::DeepSeek => "DeepSeek CLI",
         }

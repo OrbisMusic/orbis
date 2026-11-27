@@ -225,7 +225,17 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
         .into_any_element();
 
     let key_row = setting_row(format!("{} · {key_badge_txt}", t(loc, "settings.ai_api_key")), t(loc, "settings.ai_api_key_desc"), key_controls, false, p);
-    let ep_row = setting_row(t(loc, "settings.ai_endpoint"), t(loc, "settings.ai_endpoint_desc"), editable_input("set-ai-ep-input", AiInputField::Endpoint, cfg.api_endpoint.clone(), cfg.api_provider.default_endpoint().into(), app.ai_ui.active_field == Some(AiInputField::Endpoint), false, p, cx), false, p);
+    let ep_ctrl = if cfg.api_provider == AiApiProvider::Custom {
+        editable_input("set-ai-ep-input", AiInputField::Endpoint, cfg.api_endpoint.clone(), cfg.api_provider.default_endpoint().into(), app.ai_ui.active_field == Some(AiInputField::Endpoint), false, p, cx)
+    } else {
+        div()
+            .w(px(236.0)).h(px(32.0)).px(px(10.0)).rounded(px(8.0))
+            .bg(p.canvas).border_1().border_color(p.edge).opacity(0.75)
+            .flex().items_center().overflow_hidden()
+            .child(div().text_size(px(12.0)).text_color(p.muted).truncate().child(cfg.api_provider.default_endpoint()))
+            .into_any_element()
+    };
+    let ep_row = setting_row(t(loc, "settings.ai_endpoint"), t(loc, "settings.ai_endpoint_desc"), ep_ctrl, false, p);
     let cur_prov = cfg.api_provider;
     let model_ctrl = div().flex().flex_wrap().items_center().gap(px(6.0))
         .child(editable_input("set-ai-model-input", AiInputField::Model, cfg.api_model.clone(), cur_prov.default_model().into(), app.ai_ui.active_field == Some(AiInputField::Model), false, p, cx))

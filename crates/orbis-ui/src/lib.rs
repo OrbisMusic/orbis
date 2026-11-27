@@ -4,9 +4,12 @@ pub mod album_card;
 pub mod album_detail;
 pub mod album_logic;
 pub mod albums;
+pub mod artists;
 pub mod assets;
 pub mod avatar_menu;
 pub mod cmd_k_palette;
+pub mod composers;
+pub mod compositions;
 pub mod core_facade;
 pub mod core_sync;
 pub mod cover;
@@ -25,6 +28,8 @@ pub mod history;
 pub mod i18n;
 pub mod karaoke_view;
 pub mod keymap;
+pub mod keymap_views;
+pub mod lens_bookmarks;
 pub mod lens_drawer;
 pub mod library_logic;
 pub mod listen_later;
@@ -43,9 +48,11 @@ pub mod play_morph;
 pub mod player_bar;
 pub mod playlist;
 pub mod queue;
+pub mod radio;
 pub mod remote_bridge;
 pub mod remote_pair_modal;
 pub mod responsive;
+pub mod search;
 pub mod settings;
 pub mod shelf;
 pub mod sidebar;
@@ -57,6 +64,7 @@ pub mod toast;
 pub mod topbar;
 pub mod track_list;
 pub mod tracks;
+pub mod user_tags;
 pub mod voice_actions;
 pub mod vu_spectrum_canvas;
 pub mod wave_canvas;
@@ -110,6 +118,7 @@ impl Render for OrbisApp {
         let now = Instant::now();
         if self.toasts.step(now)
             || self.engine_ui.ai_busy
+            || self.search_view.has_active_spinners()
             || !self.engine_ui.meta.busy_albums.is_empty()
             || !self.engine_ui.meta.busy_tracks.is_empty()
         {

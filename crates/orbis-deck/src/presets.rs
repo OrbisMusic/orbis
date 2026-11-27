@@ -1,8 +1,32 @@
 use crate::layout_tree::{DeckLayout, DockSide, LayoutNode, SlotKind, SplitDir, sanitize_slug};
 use crate::theme_tokens::{DeckTheme, ShaderMode};
-use anyhow::Result;
-use std::fs;
+use anyhow::{Result, bail};
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Path, PathBuf};
+
+const MAX_DECK_FILE_BYTES: u64 = 64 * 1024;
+
+fn read_regular_deck_file(path: &Path) -> Option<String> {
+    let meta = fs::symlink_metadata(path).ok()?;
+    if !meta.file_type().is_file() || meta.len() > MAX_DECK_FILE_BYTES {
+        return None;
+    }
+    let mut out = String::new();
+    File::open(path).ok()?.take(MAX_DECK_FILE_BYTES + 1).read_to_string(&mut out).ok()?;
+    (out.len() as u64 <= MAX_DECK_FILE_BYTES).then_some(out)
+}
+
+fn write_regular_deck_file(path: &Path, content: &str) -> Result<()> {
+    if content.len() as u64 > MAX_DECK_FILE_BYTES {
+        bail!("deck file exceeds {MAX_DECK_FILE_BYTES} bytes limit");
+    }
+    if let Ok(meta) = fs::symlink_metadata(path) && !meta.file_type().is_file() {
+        bail!("refusing to overwrite non-regular file {}", path.display());
+    }
+    fs::write(path, content)?;
+    Ok(())
+}
 
 #[derive(Debug, Clone)]
 pub struct DeckBundle {
@@ -142,19 +166,27 @@ impl DeckStore {
         ids
     }
 
+    pub fn deck_dir(&self, deck_id: &str) -> Option<PathBuf> {
+        if builtin_decks().iter().any(|d| d.layout.id == deck_id) {
+            return None;
+        }
+        let slug = deck_id.strip_prefix("personal/").unwrap_or(deck_id);
+        Some(self.root_dir.join("personal").join(sanitize_slug(slug)))
+    }
+
     pub fn load(&self, deck_id: &str) -> DeckBundle {
         if let Some(found) = builtin_decks().into_iter().find(|d| d.layout.id == deck_id) {
             return found;
         }
         let slug = deck_id.strip_prefix("personal/").unwrap_or(deck_id);
         let dir = self.root_dir.join("personal").join(sanitize_slug(slug));
-        let layout = fs::read_to_string(dir.join("layout.json"))
+        let layout = read_regular_deck_file(&dir.join("layout.json"))
             .map(|s| DeckLayout::from_json_or_safe(&s))
-            .unwrap_or_else(|_| studio_reference_layout());
-        let theme = fs::read_to_string(dir.join("theme.json"))
+            .unwrap_or_else(studio_reference_layout);
+        let theme = read_regular_deck_file(&dir.join("theme.json"))
             .map(|s| DeckTheme::from_json_or_default(&s))
             .unwrap_or_default();
-        let widget_js = fs::read_to_string(dir.join("main.js")).ok();
+        let widget_js = read_regular_deck_file(&dir.join("main.js"));
         DeckBundle { layout, theme, widget_js }
     }
 
@@ -173,13 +205,17 @@ impl DeckStore {
         layout.root.normalize();
         theme.id = full_id.clone();
         theme.builtin = false;
+        theme.normalize();
 
         let dir = self.root_dir.join("personal").join(&clean);
         fs::create_dir_all(&dir)?;
-        fs::write(dir.join("layout.json"), serde_json::to_string_pretty(&layout)?)?;
-        fs::write(dir.join("theme.json"), serde_json::to_string_pretty(&theme)?)?;
+        write_regular_deck_file(&dir.join("layout.json"), &serde_json::to_string_pretty(&layout)?)?;
+        write_regular_deck_file(&dir.join("theme.json"), &serde_json::to_string_pretty(&theme)?)?;
+        let js_path = dir.join("main.js");
         if let Some(js) = widget_js {
-            fs::write(dir.join("main.js"), js)?;
+            write_regular_deck_file(&js_path, js)?;
+        } else if fs::symlink_metadata(&js_path).is_ok_and(|m| m.file_type().is_file()) {
+            let _ = fs::remove_file(&js_path);
         }
         Ok(full_id)
     }

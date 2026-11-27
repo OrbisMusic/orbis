@@ -1,11 +1,18 @@
+use crate::ai_engine::{
+    is_local_endpoint, is_trusted_executable, no_redirect_client, read_response_bounded,
+    scrub_all_secret_envs,
+};
 use anyhow::{Result, bail};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use orbis_types::AudioTargetInfo;
-use std::process::Command;
+use std::io::{Read, Write};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
 use std::time::{Duration, Instant};
 
 const TARGET_SAMPLE_RATE: u32 = 16_000;
+const MAX_WHISPER_RESPONSE_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PttBackend {
@@ -166,10 +173,13 @@ impl VoicePttController {
         if !iso.safe { bail!("Voice PTT blocked: {}", iso.reason); }
         match &self.backend {
             PttBackend::LocalWhisperHttp(url) => {
-                let client = reqwest::Client::builder().timeout(Duration::from_secs(5)).build()?;
+                if !is_local_endpoint(url) {
+                    bail!("LocalWhisperHttp only allows localhost endpoints (127.0.0.1 / localhost / [::1])");
+                }
+                let client = no_redirect_client(Duration::from_secs(5)).map_err(|e| anyhow::anyhow!(e))?;
                 if let Ok(resp) = client.post(url).header("content-type", "audio/wav").body(wav_bytes.clone()).send().await
                     && resp.status().is_success()
-                    && let Ok(text) = resp.text().await
+                    && let Ok(text) = read_response_bounded(resp, MAX_WHISPER_RESPONSE_BYTES).await
                 {
                     let parsed = serde_json::from_str::<serde_json::Value>(&text)
                         .ok()
@@ -177,7 +187,12 @@ impl VoicePttController {
                         .unwrap_or(text);
                     if !parsed.trim().is_empty() { return Ok(parsed.trim().to_string()); }
                 }
-                if let Some(cli_text) = transcribe_via_local_whisper_cli(&wav_bytes) { return Ok(cli_text); }
+                let cli_res = tokio::time::timeout(
+                    Duration::from_secs(16),
+                    tokio::task::spawn_blocking(move || transcribe_via_local_whisper_cli(&wav_bytes)),
+                )
+                .await;
+                if let Ok(Ok(Some(cli_text))) = cli_res { return Ok(cli_text); }
                 bail!("No local Whisper server ({url}) or whisper-cli available")
             }
             PttBackend::MacOsSpeech => bail!("macOS Speech requires bundled app Info.plist; use LocalWhisperHttp"),
@@ -185,19 +200,80 @@ impl VoicePttController {
     }
 }
 
-fn transcribe_via_local_whisper_cli(wav_bytes: &[u8]) -> Option<String> {
-    let model = std::env::var("ORBIS_WHISPER_MODEL").ok()?;
-    let tmp = std::env::temp_dir().join(format!("orbis-ptt-{}.wav", std::process::id()));
-    std::fs::write(&tmp, wav_bytes).ok()?;
-    let mut found = None;
-    for bin in ["whisper-cli", "/opt/homebrew/bin/whisper-cli", "/usr/local/bin/whisper-cli"] {
-        if let Ok(out) = Command::new(bin).args(["-m", &model, "-f"]).arg(&tmp).arg("--no-timestamps").output()
-            && out.status.success()
-        {
-            let txt = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !txt.is_empty() { found = Some(txt); break; }
+struct TempWavGuard(PathBuf);
+impl Drop for TempWavGuard {
+    fn drop(&mut self) { let _ = std::fs::remove_file(&self.0); }
+}
+
+fn create_private_temp_wav(wav_bytes: &[u8]) -> Option<TempWavGuard> {
+    let mut nonce = [0u8; 16];
+    getrandom::fill(&mut nonce).ok()?;
+    let hex: String = nonce.iter().map(|b| format!("{b:02x}")).collect();
+    let path = std::env::temp_dir().join(format!("orbis-ptt-{}-{hex}.wav", std::process::id()));
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut file = opts.open(&path).ok()?;
+    let guard = TempWavGuard(path);
+    file.write_all(wav_bytes).ok()?;
+    file.flush().ok()?;
+    Some(guard)
+}
+
+fn resolve_whisper_cli() -> Option<PathBuf> {
+    let mut candidates = vec![
+        PathBuf::from("/opt/homebrew/bin/whisper-cli"),
+        PathBuf::from("/usr/local/bin/whisper-cli"),
+    ];
+    if let Some(paths) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&paths) {
+            if dir.is_absolute() {
+                candidates.push(dir.join("whisper-cli"));
+            }
         }
     }
-    let _ = std::fs::remove_file(&tmp);
-    found
+    candidates.into_iter().find(|p| is_trusted_executable(p))
+}
+
+fn transcribe_via_local_whisper_cli(wav_bytes: &[u8]) -> Option<String> {
+    let model = std::env::var("ORBIS_WHISPER_MODEL").ok()?;
+    if !std::fs::symlink_metadata(&model).ok().is_some_and(|m| m.file_type().is_file()) {
+        return None;
+    }
+    let bin = resolve_whisper_cli()?;
+    let tmp = create_private_temp_wav(wav_bytes)?;
+    let mut cmd = Command::new(&bin);
+    scrub_all_secret_envs(&mut cmd);
+    cmd.args(["-m", &model, "-f"])
+        .arg(&tmp.0)
+        .arg("--no-timestamps")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut child = cmd.spawn().ok()?;
+    let out_h = child.stdout.take().map(|s| {
+        std::thread::spawn(move || {
+            let mut b = Vec::new();
+            let _ = s.take(MAX_WHISPER_RESPONSE_BYTES as u64).read_to_end(&mut b);
+            b
+        })
+    });
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let status = loop {
+        if let Ok(Some(st)) = child.try_wait() { break st; }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    };
+    if !status.success() { return None; }
+    let bytes = out_h.and_then(|h| h.join().ok()).unwrap_or_default();
+    let txt = String::from_utf8_lossy(&bytes).trim().to_string();
+    (!txt.is_empty()).then_some(txt)
 }

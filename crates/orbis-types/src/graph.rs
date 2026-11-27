@@ -104,6 +104,8 @@ pub struct AlbumEdition {
     pub is_dsd: bool,
     pub track_ids: Vec<String>,
     pub avg_lra: Option<f32>,
+    #[serde(default)]
+    pub avg_dr: Option<f32>,
     pub preferred: bool,
 }
 
@@ -113,6 +115,8 @@ pub struct TrackAnalysis {
     pub integrated_lufs: f32,
     pub true_peak_dbtp: f32,
     pub loudness_range_lu: f32,
+    #[serde(default)]
+    pub dr_score: Option<f32>,
     pub waveform_256: Vec<u8>,
     pub mel_64: Vec<f32>,
 }
@@ -124,7 +128,11 @@ pub struct LensCriteria {
     pub exclude_genres: Vec<String>,
     pub include_formats: Vec<String>,
     pub exclude_formats: Vec<String>,
+    pub include_tags: Vec<String>,
+    pub exclude_tags: Vec<String>,
+    pub credit_person: Option<String>,
     pub min_lra: Option<f32>,
+    pub min_dr: Option<f32>,
     pub min_sample_rate: Option<u32>,
     pub label: Option<String>,
     pub curation: Option<CurationState>,
@@ -132,6 +140,14 @@ pub struct LensCriteria {
     pub online_only: bool,
     pub query: Option<String>,
     pub limit: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LensBookmark {
+    pub id: String,
+    pub name: String,
+    pub criteria: LensCriteria,
+    pub created_at: u64,
 }
 
 impl LensCriteria {

@@ -26,8 +26,9 @@ pub(crate) fn query_track_loudness_db(conn: &Connection, track_id: &str, mode: L
     Some((TARGET_LUFS - val).clamp(-12.0, 6.0))
 }
 
-/// Fetches Classical Works, Movements, and Credits attached to any track in `track_ids`.
+/// Fetches Classical Works, Movements, and Credits attached to any track in `track_ids` (capped at 500).
 pub(crate) fn query_album_graph(conn: &Connection, track_ids: &[String]) -> Result<AlbumGraphDetails> {
+    let track_ids = &track_ids[..track_ids.len().min(500)];
     if track_ids.is_empty() {
         return Ok(AlbumGraphDetails::default());
     }

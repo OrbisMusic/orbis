@@ -10,7 +10,7 @@ use std::f64::consts::PI;
 fn biquad_slewing_has_no_step_discontinuity_and_curve_matches_peak() {
     let mut dsp = DspProcessor::new(48_000, &DspConfig::default(), 1.0);
     let mut boost = DspConfig::default();
-    boost.bands[2] = PeqBand { freq_hz: 1_000.0, gain_db: 9.0, q: 1.0, enabled: true };
+    boost.bands[2] = PeqBand::peaking(1_000.0, 9.0, 1.0, true);
     dsp.update_params_lockfree(boost.clone(), 1.0, 0.0);
 
     let mut buf = vec![0.0_f32; 4_800];
@@ -32,17 +32,26 @@ fn biquad_slewing_has_no_step_discontinuity_and_curve_matches_peak() {
 fn autoeq_parser_extracts_preamp_and_clamped_bands() {
     let text = "\
 Preamp: -6.4 dB
-Filter 1: ON PK Fc 105 Hz Gain 4.8 dB Q 0.70
+Filter 1: ON LSC Fc 105 Hz Gain 4.8 dB Q 0.70
 Filter 2: OFF PK Fc 3200 Hz Gain -3.1 dB Q 2.40
-Filter 3: ON PK Fc 6500 Hz Gain 22.0 dB Q 0.01
+Filter 3: ON HSC Fc 6500 Hz Gain 22.0 dB Q 0.01
 ";
     let cfg = parse_autoeq_parametric("HD650 Harman", text);
     assert!((cfg.preamp_db - (-6.4)).abs() < 1e-6);
     assert_eq!(cfg.bands.len(), 3);
     assert!(cfg.bands[0].enabled);
+    assert_eq!(cfg.bands[0].kind, orbis_types::PeqFilterKind::LowShelf);
     assert!(!cfg.bands[1].enabled);
+    assert_eq!(cfg.bands[2].kind, orbis_types::PeqFilterKind::HighShelf);
     assert_eq!(cfg.bands[2].gain_db, 15.0);
     assert_eq!(cfg.bands[2].q, 0.1);
+
+    // Low-shelf +6 dB @ 200 Hz must lift 40 Hz far more than 8 kHz.
+    let shelf = vec![orbis_types::PeqBand { freq_hz: 200.0, gain_db: 6.0, q: 0.707, enabled: true, kind: orbis_types::PeqFilterKind::LowShelf }];
+    let curve = magnitude_response_curve(&shelf, 48_000, 64);
+    let low_db = curve.first().unwrap().1;
+    let hi_db = curve.last().unwrap().1;
+    assert!(low_db > 5.0 && hi_db.abs() < 0.4, "low shelf should boost bass ({low_db}) and leave treble flat ({hi_db})");
 }
 
 #[test]

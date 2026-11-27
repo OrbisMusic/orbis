@@ -13,7 +13,7 @@ pub struct MacLibraryWatcher {
     disk_arb: DiskVolumeWatcher,
     rx: Receiver<PathBuf>,
     pending: Vec<PathBuf>,
-    last_emit: Instant,
+    last_emit: Option<Instant>,
     debounce: Duration,
 }
 
@@ -33,7 +33,7 @@ impl MacLibraryWatcher {
             disk_arb: DiskVolumeWatcher::start(),
             rx,
             pending: Vec::new(),
-            last_emit: Instant::now() - Duration::from_secs(10),
+            last_emit: None,
             debounce: Duration::from_millis(debounce_ms.max(50)),
         })
     }
@@ -50,10 +50,10 @@ impl MacLibraryWatcher {
                 self.pending.push(p);
             }
         }
-        if self.pending.is_empty() || self.last_emit.elapsed() < self.debounce {
+        if self.pending.is_empty() || self.last_emit.is_some_and(|t| t.elapsed() < self.debounce) {
             return Vec::new();
         }
-        self.last_emit = Instant::now();
+        self.last_emit = Some(Instant::now());
         std::mem::take(&mut self.pending)
     }
 }

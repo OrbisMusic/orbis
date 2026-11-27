@@ -1,7 +1,19 @@
+use crate::ai_engine::read_response_bounded;
 use serde::Deserialize;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 const MAX_SEARCH_DURATION_DIFF_SEC: f64 = 15.0;
+
+static LRCLIB_CLIENT: LazyLock<Option<reqwest::Client>> = LazyLock::new(|| {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(3))
+        .redirect(reqwest::redirect::Policy::none())
+        .user_agent("Orbis-Music/0.1 (https://orbis.music)")
+        .build()
+        .ok()
+});
+const MAX_LRCLIB_RESPONSE_BYTES: usize = 256 * 1024;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,11 +43,7 @@ pub async fn fetch_lrclib_lyrics(
     if clean_title.is_empty() {
         return None;
     }
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(5))
-        .user_agent("Orbis-Music/0.1 (https://orbis.music)")
-        .build()
-        .ok()?;
+    let client = LRCLIB_CLIENT.as_ref()?;
 
     // 1. Exact lookup via /api/get
     let mut get_params = vec![
@@ -50,7 +58,8 @@ pub async fn fetch_lrclib_lyrics(
     }
     if let Ok(resp) = client.get("https://lrclib.net/api/get").query(&get_params).send().await
         && resp.status().is_success()
-        && let Ok(rec) = resp.json::<LrclibRecord>().await
+        && let Ok(body) = read_response_bounded(resp, MAX_LRCLIB_RESPONSE_BYTES).await
+        && let Ok(rec) = serde_json::from_str::<LrclibRecord>(&body)
         && let Some(found) = extract_record_lyrics(&rec)
     {
         return Some(found);
@@ -63,7 +72,7 @@ pub async fn fetch_lrclib_lyrics(
     }
     if let Ok(resp) = client.get("https://lrclib.net/api/search").query(&search_params).send().await
         && resp.status().is_success()
-        && let Ok(body) = resp.text().await
+        && let Ok(body) = read_response_bounded(resp, MAX_LRCLIB_RESPONSE_BYTES).await
     {
         return select_lrclib_search_lyrics(&body, clean_artist, duration_sec);
     }

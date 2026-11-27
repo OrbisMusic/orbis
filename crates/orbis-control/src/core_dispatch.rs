@@ -8,53 +8,58 @@ impl OrbisCore {
     pub fn handle_command(&mut self, cmd: OrbisCommand) -> OrbisResponse {
         match cmd {
             OrbisCommand::Play => {
+                self.clear_preview_state();
                 self.playing = !self.queue.is_empty();
                 self.sync_loaded_play_state();
                 self.emit_state_and_ledger();
                 OrbisResponse::Snapshot(self.snapshot())
             }
             OrbisCommand::Pause => {
+                if self.preview_path.is_some() { return self.handle_stop_preview(); }
                 self.playing = false;
                 self.audio.set_playing(false);
                 self.emit_state_and_ledger();
                 OrbisResponse::Snapshot(self.snapshot())
             }
             OrbisCommand::TogglePlay => {
+                self.clear_preview_state();
                 self.playing = !self.playing && !self.queue.is_empty();
                 self.sync_loaded_play_state();
                 self.emit_state_and_ledger();
                 OrbisResponse::Snapshot(self.snapshot())
             }
-            OrbisCommand::Next => self.step_queue(1),
-            OrbisCommand::Prev => self.step_queue(-1),
-            OrbisCommand::Seek { seconds } => {
-                self.audio.seek(seconds);
-                self.emit_state_and_ledger();
-                OrbisResponse::Snapshot(self.snapshot())
-            }
+            OrbisCommand::Next => { self.clear_preview_state(); self.resume_elapsed = None; self.step_queue(1) }
+            OrbisCommand::Prev => { self.clear_preview_state(); self.resume_elapsed = None; self.step_queue(-1) }
+            OrbisCommand::Seek { seconds } => self.handle_seek(seconds),
             OrbisCommand::SetVolume { volume } => self.handle_set_volume(volume),
             OrbisCommand::SetVolumeMode { mode } => {
+                if self.muted && self.current_track().is_some_and(|t| t.is_dsd)
+                    && matches!(mode, orbis_types::VolumeMode::Fixed | orbis_types::VolumeMode::DeviceHardware)
+                {
+                    return Self::dop_locked_error("dop_volume_locked", "Fixed/Hardware mode while muted");
+                }
                 self.volume_mode = mode;
                 self.sync_dsp();
+                self.save_active_device_profile();
                 self.emit_state_and_ledger();
                 OrbisResponse::Snapshot(self.snapshot())
             }
             OrbisCommand::SetMute { muted } => {
-                if muted && self.is_dop_locked() {
-                    return Self::dop_locked_error("dop_volume_locked", "software mute");
-                }
+                if muted && self.is_dop_locked() { return Self::dop_locked_error("dop_volume_locked", "software mute"); }
                 self.muted = muted;
                 self.sync_dsp();
                 self.emit_state_and_ledger();
                 OrbisResponse::Snapshot(self.snapshot())
             }
-            OrbisCommand::PlayTrack { track_id, policy } => self.handle_play_track(track_id, policy),
+            OrbisCommand::PlayTrack { track_id, policy } => { self.clear_preview_state(); self.resume_elapsed = None; self.handle_play_track(track_id, policy) }
             OrbisCommand::SetQueue { queue_ids, slot, autoplay, start_sec } => {
+                self.clear_preview_state();
+                self.resume_elapsed = None;
                 self.queue = queue_ids;
                 self.slot = slot.min(self.queue.len().saturating_sub(1));
                 self.playing = autoplay && !self.queue.is_empty();
                 if let Some(tr) = self.current_track().cloned() {
-                    self.audio.load(tr.audio_path, start_sec, self.playing);
+                    self.audio.load(tr.audio_path, start_sec, tr.duration, self.playing);
                     self.loaded_track_id = Some(tr.id);
                     self.sync_dsp();
                     self.preload_next_slot();
@@ -71,33 +76,24 @@ impl OrbisCore {
                 self.emit_state_and_ledger();
                 OrbisResponse::Snapshot(self.snapshot())
             }
-            OrbisCommand::IngestTracks { tracks } => self.handle_ingest_tracks(tracks),
+            OrbisCommand::IngestTracks { tracks, append_to_queue } => self.handle_ingest_tracks(tracks, append_to_queue),
+            OrbisCommand::PreviewFile { path } => self.handle_preview_file(path),
+            OrbisCommand::StopPreview => self.handle_stop_preview(),
             OrbisCommand::StartOrbitRadio { seed_track_id, limit, policy } => self.handle_orbit(seed_track_id, limit, policy),
             OrbisCommand::ApplyDsp { mut config } => {
                 enforce_safe_headroom(&mut config);
                 if !config.is_identity() && self.is_dop_locked() {
                     return Self::dop_locked_error("dop_dsp_locked", "DSP processing");
                 }
+                let rate_changed = self.dsp.upsample_mode != config.upsample_mode;
                 self.dsp = config;
                 self.sync_dsp();
+                if rate_changed { self.reload_active_audio(); }
+                self.save_active_device_profile();
                 self.emit_state_and_ledger();
                 OrbisResponse::Snapshot(self.snapshot())
             }
-            OrbisCommand::LoadIr { path } => {
-                match path {
-                    Some(p) if !p.trim().is_empty() => {
-                        if self.is_dop_locked() {
-                            return Self::dop_locked_error("dop_dsp_locked", "convolution IR");
-                        }
-                        self.audio.load_ir(PathBuf::from(p.trim()));
-                        OrbisResponse::Ok { message: "loaded impulse response".into() }
-                    }
-                    _ => {
-                        self.audio.clear_ir();
-                        OrbisResponse::Ok { message: "cleared impulse response".into() }
-                    }
-                }
-            }
+            OrbisCommand::LoadIr { path } => self.handle_load_ir(path),
             OrbisCommand::ApplyGearProfile { profile_id } => {
                 let Some(mut gp) = self.gear.get(&profile_id).cloned() else {
                     return OrbisResponse::Error { code: "not_found".into(), message: format!("unknown gear profile: {profile_id}") };
@@ -112,21 +108,17 @@ impl OrbisCore {
                     let _ = self.audio.select_target(dev, false, gp.resync_delay_ms);
                 }
                 self.sync_dsp();
+                self.save_active_device_profile();
                 self.emit_state_and_ledger();
                 OrbisResponse::Snapshot(self.snapshot())
             }
-            OrbisCommand::SwitchEdition { cluster_key, edition_label } => {
-                if let Err(e) = self.db.set_preferred_edition(&cluster_key, &edition_label) {
-                    return OrbisResponse::Error { code: "db_error".into(), message: e.to_string() };
-                }
-                self.emit_state_and_ledger();
-                OrbisResponse::Ok { message: format!("switched {cluster_key} to {edition_label}") }
-            }
+            OrbisCommand::SwitchEdition { cluster_key, edition_label } => match self.db.set_preferred_edition(&cluster_key, &edition_label) {
+                Ok(()) => { self.emit_state_and_ledger(); OrbisResponse::Ok { message: format!("switched {cluster_key} to {edition_label}") } }
+                Err(e) => OrbisResponse::Error { code: "db_error".into(), message: e.to_string() },
+            },
             OrbisCommand::ListEditions { cluster_key } => match self.db.list_album_editions() {
                 Ok(mut eds) => {
-                    if let Some(ref ck) = cluster_key {
-                        eds.retain(|e| &e.cluster_key == ck);
-                    }
+                    if let Some(ref ck) = cluster_key { eds.retain(|e| &e.cluster_key == ck); }
                     OrbisResponse::Editions(eds)
                 }
                 Err(e) => OrbisResponse::Error { code: "db_error".into(), message: e.to_string() },
@@ -135,6 +127,7 @@ impl OrbisCore {
                 Ok(details) => OrbisResponse::AlbumGraph(details),
                 Err(e) => OrbisResponse::Error { code: "db_error".into(), message: e.to_string() },
             },
+            OrbisCommand::SaveTrackCredits { credits } => self.handle_save_track_credits(credits),
             OrbisCommand::SetCuration { track_id, state } => {
                 let _ = self.db.set_curation(&track_id, state);
                 OrbisResponse::Ok { message: format!("{track_id} marked {}", state.as_str()) }
@@ -143,6 +136,12 @@ impl OrbisCore {
                 Ok(res) => OrbisResponse::Lens(res),
                 Err(e) => OrbisResponse::Error { code: "lens_error".into(), message: e.to_string() },
             },
+            OrbisCommand::SaveLensBookmark { name, criteria } => self.handle_save_lens_bookmark(name, criteria),
+            OrbisCommand::DeleteLensBookmark { id } => self.handle_delete_lens_bookmark(id),
+            OrbisCommand::ListLensBookmarks => self.handle_list_lens_bookmarks(),
+            OrbisCommand::SetTrackTag { track_id, tag, attached } => self.handle_set_track_tag(track_id, tag, attached),
+            OrbisCommand::ListTrackTags { track_id } => self.handle_list_track_tags(track_id),
+            OrbisCommand::ListUserTags => self.handle_list_user_tags(),
             OrbisCommand::Search { query, limit } => {
                 let _ = self.search.sync_from_db(&self.db);
                 let cap = if limit == 0 { 25 } else { limit.min(100) };
@@ -167,31 +166,39 @@ impl OrbisCore {
             }
             OrbisCommand::StageTagEdits { patches, dry_run } => match apply_tag_patches(&self.tracks, &patches, dry_run) {
                 Ok(diffs) => {
-                    if !dry_run && !diffs.is_empty() {
-                        self.apply_tag_patches_in_memory(&patches);
-                        self.emit_state_and_ledger();
-                    }
+                    if !dry_run && !diffs.is_empty() { self.apply_tag_patches_in_memory(&patches); self.emit_state_and_ledger(); }
                     OrbisResponse::TagPreview { applied: !dry_run, diffs }
                 }
                 Err(e) => OrbisResponse::Error { code: "tag_error".into(), message: e.to_string() },
             },
             OrbisCommand::SelectTarget { name, exclusive, resync_delay_ms } => {
-                if !name.eq_ignore_ascii_case(&self.audio.device_name) { let _ = self.audio.switch_output(&name); }
+                if !name.eq_ignore_ascii_case(&self.audio.device_name) {
+                    self.save_active_device_profile();
+                    let _ = self.audio.switch_output(&name);
+                }
                 let info = self.audio.select_target(&name, exclusive, resync_delay_ms);
-                if let Some(tr) = self.current_track().cloned() { self.audio.load(tr.audio_path, self.audio.elapsed(), self.playing); }
+                self.save_active_device_profile();
+                self.reload_active_audio();
                 self.sync_dsp();
                 self.emit_state_and_ledger();
                 OrbisResponse::Targets(vec![info])
             }
-            OrbisCommand::SwitchOutput { name } => match self.audio.switch_output(&name) {
-                Ok(info) => {
-                    if let Some(tr) = self.current_track().cloned() { self.audio.load(tr.audio_path, self.audio.elapsed(), self.playing); }
-                    self.sync_dsp();
-                    self.emit_state_and_ledger();
-                    OrbisResponse::Targets(vec![info])
+            OrbisCommand::SwitchOutput { name } => {
+                self.save_active_device_profile();
+                match self.audio.switch_output(&name) {
+                    Ok(mut info) => {
+                        if self.restore_device_profile(&info.name) {
+                            info = self.audio.current_target();
+                            self.emit(CoreEvent::Toast { message: format!("Restored audio profile for {}", info.name) });
+                        }
+                        self.reload_active_audio();
+                        self.sync_dsp();
+                        self.emit_state_and_ledger();
+                        OrbisResponse::Targets(vec![info])
+                    }
+                    Err(message) => OrbisResponse::Error { code: "output_switch_failed".into(), message },
                 }
-                Err(message) => OrbisResponse::Error { code: "output_switch_failed".into(), message },
-            },
+            }
             OrbisCommand::ListTargets => OrbisResponse::Targets(self.audio.list_targets()),
             OrbisCommand::GetSnapshot => OrbisResponse::Snapshot(self.snapshot()),
             OrbisCommand::GetLedger => match self.current_track() {
@@ -202,18 +209,21 @@ impl OrbisCore {
         }
     }
 
-    fn sync_loaded_play_state(&mut self) {
-        if self.playing
-            && let Some(tr) = self.current_track().cloned()
-            && self.loaded_track_id.as_deref() != Some(tr.id.as_str())
-        {
-            self.audio.load(tr.audio_path, 0.0, true);
-            self.loaded_track_id = Some(tr.id);
-            self.sync_dsp();
-            self.preload_next_slot();
-            return;
+    fn handle_load_ir(&mut self, path: Option<String>) -> OrbisResponse {
+        match path {
+            Some(p) if !p.trim().is_empty() => {
+                if self.is_dop_locked() { return Self::dop_locked_error("dop_dsp_locked", "convolution IR"); }
+                let candidate = PathBuf::from(p.trim());
+                let valid_ext = candidate.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "wav" | "flac" | "aif" | "aiff"));
+                let valid_file = std::fs::symlink_metadata(&candidate).is_ok_and(|m| m.file_type().is_file() && m.len() <= 32 * 1024 * 1024);
+                if !valid_ext || !valid_file {
+                    return OrbisResponse::Error { code: "invalid_ir_path".into(), message: "IR path must be an existing regular WAV/FLAC/AIFF file <= 32 MiB".into() };
+                }
+                self.audio.load_ir(candidate);
+                OrbisResponse::Ok { message: "loaded impulse response".into() }
+            }
+            _ => { self.audio.clear_ir(); OrbisResponse::Ok { message: "cleared impulse response".into() } }
         }
-        self.audio.set_playing(self.playing);
     }
 
     fn handle_play_track(&mut self, track_id: String, policy: PlaybackPolicy) -> OrbisResponse {
@@ -224,15 +234,11 @@ impl OrbisCore {
             self.emit_state_and_ledger();
             return OrbisResponse::Snapshot(self.snapshot());
         }
-        if let Some(pos) = self.queue.iter().position(|id| id == &track_id) {
-            self.slot = pos;
-        } else {
-            self.queue.push(track_id);
-            self.slot = self.queue.len() - 1;
-        }
+        if let Some(pos) = self.queue.iter().position(|id| id == &track_id) { self.slot = pos; }
+        else { self.queue.push(track_id); self.slot = self.queue.len() - 1; }
         self.playing = true;
         if let Some(tr) = self.current_track().cloned() {
-            self.audio.load(tr.audio_path, 0.0, true);
+            self.audio.load(tr.audio_path, 0.0, tr.duration, true);
             self.loaded_track_id = Some(tr.id);
             self.sync_dsp();
             self.preload_next_slot();

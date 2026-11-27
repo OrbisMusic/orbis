@@ -82,6 +82,7 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
         integrated_lufs: -16.0,
         true_peak_dbtp: -1.2,
         loudness_range_lu: 14.5,
+        dr_score: Some(13.8),
         waveform_256: vec![100; 256],
         mel_64: vec![0.1; 64],
     }).unwrap();
@@ -90,6 +91,7 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
         integrated_lufs: -7.0,
         true_peak_dbtp: 0.0,
         loudness_range_lu: 4.0,
+        dr_score: Some(5.2),
         waveform_256: vec![200; 256],
         mel_64: vec![0.2; 64],
     }).unwrap();
@@ -142,6 +144,46 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
     assert_eq!(graph.works.len(), 1);
     assert_eq!(graph.works[0].1.len(), 1);
     assert!(graph.credits.iter().any(|c| c.person == "Teo Macero"));
+
+    // Verify Dynamic Range average, Dynamic Bookmarks, Custom User Tags (+Tag/-Tag), Credit Lens, and Per-Device Profiles.
+    let cd_ed = editions.iter().find(|e| e.track_ids.contains(&"ed-cd".to_string())).unwrap();
+    assert!(cd_ed.avg_dr.is_some_and(|v| (v - 13.8).abs() < 0.1));
+
+    db.set_track_tag("ed-cd", "Late Night", true).unwrap();
+    db.set_track_tag("mp3-loud", "Workout", true).unwrap();
+    let tags = db.list_user_tags().unwrap();
+    assert_eq!(tags.len(), 2);
+    let tagged = db.query_lens(&LensCriteria {
+        include_tags: vec!["late night".into()],
+        exclude_tags: vec!["workout".into()],
+        exclude_hidden: true,
+        online_only: true,
+        ..Default::default()
+    }).unwrap();
+    assert_eq!(tagged.track_ids, vec!["ed-cd".to_string()]);
+
+    let by_credit = db.query_lens(&LensCriteria {
+        credit_person: Some("teo macero".into()),
+        exclude_hidden: true,
+        online_only: true,
+        ..Default::default()
+    }).unwrap();
+    assert_eq!(by_credit.total_tracks, 4);
+
+    let bm = db.save_lens_bookmark("Audiophile Jazz", criteria.clone()).unwrap();
+    assert_eq!(db.list_lens_bookmarks().unwrap().len(), 1);
+    db.delete_lens_bookmark(&bm.id).unwrap();
+    assert!(db.list_lens_bookmarks().unwrap().is_empty());
+
+    let dev_prof = orbis_types::DeviceAudioProfile {
+        device_name: "Chord Mojo 2".into(),
+        exclusive_hog: true,
+        resync_delay_ms: 150,
+        volume_mode: orbis_types::VolumeMode::Fixed,
+        dsp: Some(orbis_types::DspConfig::default()),
+    };
+    db.save_device_profile(dev_prof.clone()).unwrap();
+    assert_eq!(db.get_device_profile("chord mojo 2").unwrap(), Some(dev_prof));
 
     let _ = fs::remove_dir_all(&dir);
 }

@@ -26,6 +26,7 @@ impl OrbisApp {
             self.audio.set_queue(self.session.queue.clone(), self.session.slot, autoplay, self.session.elapsed);
         }
         if autoplay {
+            self.stop_live_radio(true);
             self.record_history_start();
         }
         self.persist();
@@ -40,6 +41,7 @@ impl OrbisApp {
         let next = !self.audio.is_playing();
         self.audio.set_playing(next);
         if next {
+            self.stop_live_radio(true);
             self.record_history_start();
         } else {
             self.sync_active_history_progress(false);
@@ -139,6 +141,7 @@ impl OrbisApp {
         }
         self.session.volume = vol.min(100);
         self.session.muted = false;
+        self.sync_radio_volume();
         if self.remote_bridge.is_remote_client() {
             self.remote_bridge.send_async(OrbisCommand::SetVolume { volume: self.session.volume });
         } else {
@@ -156,6 +159,7 @@ impl OrbisApp {
         if !muted && self.session.volume == 0 {
             self.session.volume = 70;
         }
+        self.sync_radio_volume();
         if self.remote_bridge.is_remote_client() {
             self.remote_bridge.send_async(OrbisCommand::SetMute { muted: self.session.muted });
         } else {

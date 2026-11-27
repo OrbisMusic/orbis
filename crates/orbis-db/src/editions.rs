@@ -26,53 +26,43 @@ pub fn list_album_editions(conn: &Connection) -> anyhow::Result<Vec<AlbumEdition
 
     let mut groups: BTreeMap<(String, String), AlbumEdition> = BTreeMap::new();
     let mut lra_acc: BTreeMap<(String, String), (f32, u32)> = BTreeMap::new();
+    let mut dr_acc: BTreeMap<(String, String), (f32, u32)> = BTreeMap::new();
     let mut stmt = conn.prepare(
-        "SELECT id, album, artist, cluster_key, edition_label, format, sample_rate, bit_depth, is_dsd, lra \
+        "SELECT id, album, artist, cluster_key, edition_label, format, sample_rate, bit_depth, is_dsd, lra, dr_score \
          FROM tracks WHERE curation_state != 'hidden' ORDER BY cluster_key, sample_rate DESC, id",
     )?;
     let rows = stmt.query_map([], |r| {
         Ok((
-            r.get::<_, String>(0)?,
-            r.get::<_, String>(1)?,
-            r.get::<_, String>(2)?,
-            r.get::<_, String>(3)?,
-            r.get::<_, String>(4)?,
-            r.get::<_, String>(5)?,
-            r.get::<_, u32>(6)?,
-            r.get::<_, u8>(7)?,
-            r.get::<_, i64>(8)? != 0,
-            r.get::<_, Option<f32>>(9)?,
+            r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?,
+            r.get::<_, String>(3)?, r.get::<_, String>(4)?, r.get::<_, String>(5)?,
+            r.get::<_, u32>(6)?, r.get::<_, u8>(7)?, r.get::<_, i64>(8)? != 0,
+            r.get::<_, Option<f32>>(9)?, r.get::<_, Option<f32>>(10)?,
         ))
     })?;
     for row in rows.flatten() {
-        let (id, album, artist, ck, ed, fmt, sr, bd, is_dsd, lra) = row;
+        let (id, album, artist, ck, ed, fmt, sr, bd, is_dsd, lra, dr) = row;
         let key = (ck.clone(), ed.clone());
         let entry = groups.entry(key.clone()).or_insert_with(|| AlbumEdition {
             preferred: preferred_map.get(&ck).is_some_and(|p| p == &ed),
-            cluster_key: ck,
-            album_title: album,
-            artist,
-            edition_label: ed,
-            format: fmt,
-            sample_rate: sr,
-            bit_depth: bd,
-            is_dsd,
-            track_ids: Vec::new(),
-            avg_lra: None,
+            cluster_key: ck, album_title: album, artist, edition_label: ed,
+            format: fmt, sample_rate: sr, bit_depth: bd, is_dsd,
+            track_ids: Vec::new(), avg_lra: None, avg_dr: None,
         });
         entry.track_ids.push(id);
         if let Some(val) = lra {
-            let acc = lra_acc.entry(key).or_insert((0.0, 0));
-            acc.0 += val;
-            acc.1 += 1;
+            let acc = lra_acc.entry(key.clone()).or_insert((0.0, 0));
+            acc.0 += val; acc.1 += 1;
+        }
+        if let Some(val) = dr {
+            let acc = dr_acc.entry(key).or_insert((0.0, 0));
+            acc.0 += val; acc.1 += 1;
         }
     }
     let mut out: Vec<AlbumEdition> = groups
         .into_iter()
         .map(|(k, mut ed)| {
-            if let Some((sum, cnt)) = lra_acc.get(&k) && *cnt > 0 {
-                ed.avg_lra = Some(sum / *cnt as f32);
-            }
+            if let Some((sum, cnt)) = lra_acc.get(&k) && *cnt > 0 { ed.avg_lra = Some(sum / *cnt as f32); }
+            if let Some((sum, cnt)) = dr_acc.get(&k) && *cnt > 0 { ed.avg_dr = Some(sum / *cnt as f32); }
             ed
         })
         .collect();

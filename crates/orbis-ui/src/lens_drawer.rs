@@ -54,8 +54,14 @@ pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
 
     let no_lossy = criteria.exclude_formats.iter().any(|f| f == "MP3");
     let hi_res = criteria.min_sample_rate.is_some_and(|r| r >= 88_200);
-    let dr_12 = criteria.min_lra.is_some_and(|v| v >= 12.0);
-    let is_all = criteria.include_genres.is_empty() && !no_lossy && !hi_res && !dr_12;
+    let dr_12 = criteria.min_dr.or(criteria.min_lra).is_some_and(|v| v >= 12.0);
+    let is_all = criteria.include_genres.is_empty()
+        && criteria.include_tags.is_empty()
+        && criteria.exclude_tags.is_empty()
+        && criteria.credit_person.is_none()
+        && !no_lossy
+        && !hi_res
+        && !dr_12;
 
     let mut chips: Vec<AnyElement> = vec![
         lens_chip("lens-all".into(), t(loc, "lens.all_online").into(), is_all, p, |a| {
@@ -76,9 +82,10 @@ pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
             c.min_sample_rate = if c.min_sample_rate.is_some() { None } else { Some(88_200) };
             a.refresh_lens();
         }, cx),
-        lens_chip("lens-dr12".into(), "+LRA>=12 LU".into(), dr_12, p, |a| {
+        lens_chip("lens-dr12".into(), "+DR>=12".into(), dr_12, p, |a| {
             let c = &mut a.engine_ui.lens_criteria;
-            c.min_lra = if c.min_lra.is_some() { None } else { Some(12.0) };
+            c.min_dr = if c.min_dr.is_some() || c.min_lra.is_some() { None } else { Some(12.0) };
+            c.min_lra = None;
             a.refresh_lens();
         }, cx),
     ];
@@ -118,7 +125,7 @@ pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
     let mut track_rows = Vec::new();
     for id in lens.track_ids.iter().take(10) {
         if let Some(tr) = app.track_by_id(id) {
-            track_rows.push(render_track_row(tr, &format!("lens-tr-{}", tr.id), None, false, false, p, cx));
+            track_rows.push(render_track_row(app, tr, &format!("lens-tr-{}", tr.id), None, false, p, cx));
         }
     }
 
@@ -136,9 +143,11 @@ pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
         }));
 
     let matching_n = lens.total_tracks.to_string();
+    let bm_tags_section = crate::lens_bookmarks::render_bookmarks_and_tags_section(app, p, cx);
     let body = div()
         .flex().flex_col().gap(px(14.0))
         .child(div().flex().items_center().justify_between().child(div().text_size(px(12.5)).text_color(p.subtle).child(tf(loc, "lens.matching_tracks", &[("n", &matching_n)]))).child(orbit_btn))
+        .child(bm_tags_section)
         .child(div().flex().flex_wrap().gap(px(6.0)).children(chips))
         .child(div().flex().flex_wrap().gap(px(10.0)).child(hist_section(t(loc, "lens.hist_format"), &lens.formats)).child(hist_section(t(loc, "lens.hist_lra"), &lens.lra_buckets)))
         .child(div().flex().flex_col().children(track_rows))

@@ -78,6 +78,14 @@ pub struct AudioBufferList {
 }
 
 #[cfg(target_os = "macos")]
+pub type AudioObjectPropertyListenerProc = unsafe extern "C" fn(
+    in_object_id: AudioObjectID,
+    in_number_addresses: u32,
+    in_addresses: *const AudioObjectPropertyAddress,
+    in_client_data: *mut c_void,
+) -> OSStatus;
+
+#[cfg(target_os = "macos")]
 pub type AudioDeviceIOProc = unsafe extern "C" fn(
     in_device: AudioObjectID,
     in_now: *const c_void,
@@ -163,6 +171,18 @@ unsafe extern "C" {
     pub fn AudioDeviceStart(in_device: AudioObjectID, in_proc_id: AudioDeviceIOProcID) -> OSStatus;
     pub fn AudioDeviceStop(in_device: AudioObjectID, in_proc_id: AudioDeviceIOProcID) -> OSStatus;
     pub fn AudioDeviceDestroyIOProcID(in_device: AudioObjectID, in_proc_id: AudioDeviceIOProcID) -> OSStatus;
+    pub fn AudioObjectAddPropertyListener(
+        in_object: AudioObjectID,
+        in_addr: *const AudioObjectPropertyAddress,
+        in_listener: AudioObjectPropertyListenerProc,
+        in_client_data: *mut c_void,
+    ) -> OSStatus;
+    pub fn AudioObjectRemovePropertyListener(
+        in_object: AudioObjectID,
+        in_addr: *const AudioObjectPropertyAddress,
+        in_listener: AudioObjectPropertyListenerProc,
+        in_client_data: *mut c_void,
+    ) -> OSStatus;
 }
 
 #[cfg(target_os = "macos")]

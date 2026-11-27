@@ -149,7 +149,7 @@ pub fn render_genre_detail(
         let show_album_col = app.layout.show_track_row_album();
         let mut track_rows = Vec::with_capacity(group.tracks.len());
         for tr in &group.tracks {
-            track_rows.push(render_track_row(tr, &format!("g-tr-{}", tr.id), None, is_live && tr.id == cur_id, show_album_col, p, cx));
+            track_rows.push(render_track_row(app, tr, &format!("g-tr-{}", tr.id), None, show_album_col, p, cx));
         }
 
         page = page

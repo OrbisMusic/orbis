@@ -1,0 +1,77 @@
+use super::logic::ComposerGroup;
+use crate::assets::icon_svg;
+use crate::cover::{corner_mask, render_cover_fill};
+use crate::i18n::{t, tf};
+use crate::library_logic::group_albums;
+use crate::state::{ModalKind, OrbisApp};
+use crate::theme::Palette;
+use crate::track_list::render_track_row;
+use gpui::{
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
+};
+use orbis_types::ListenLaterKind;
+
+pub fn render_composer_detail(
+    app: &OrbisApp,
+    g: &ComposerGroup<'_>,
+    p: Palette,
+    cx: &mut Context<OrbisApp>,
+) -> AnyElement {
+    let loc = app.session.locale;
+    let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
+    let is_live = app.is_playing();
+    let owned: Vec<_> = g.tracks.iter().map(|t| (*t).clone()).collect();
+    let albums = group_albums(&owned);
+    let ids: Vec<String> = g.tracks.iter().map(|t| t.id.clone()).collect();
+    let (ids_s, name_p, name_s, name_l) = (ids.clone(), g.name.clone(), g.name.clone(), g.name.clone());
+    let in_later = app.is_in_listen_later(ListenLaterKind::Artist, &g.name);
+    let (alb_n, tr_n) = (g.album_count.to_string(), g.tracks.len().to_string());
+    let meta = format!("{} · {}", tf(loc, "shelf.albums_count", &[("n", &alb_n)]), tf(loc, "modal.tracks_count", &[("n", &tr_n)]));
+
+    let album_cards: Vec<AnyElement> = albums
+        .iter()
+        .take(6)
+        .map(|a| {
+            let tid = a.lead.id.clone();
+            div().id(SharedString::from(format!("comp-alb-{tid}"))).w(px(148.0)).flex_shrink_0().flex().flex_col().cursor_pointer()
+                .child(div().relative().size(px(148.0)).rounded(px(10.0)).overflow_hidden().bg(p.card).child(render_cover_fill(a.lead.cover_path.as_deref(), &a.lead.id, 48.0, 10.0)).child(corner_mask(10.0, p.canvas)))
+                .child(div().mt(px(7.0)).text_size(px(13.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(a.lead.album.clone()))
+                .on_click(cx.listener(move |this, _, _, cx| { this.modal = Some(ModalKind::AlbumDetail(tid.clone())); cx.notify(); }))
+                .into_any_element()
+        })
+        .collect();
+
+    let rows: Vec<AnyElement> = g.tracks.iter().map(|tr| render_track_row(app, tr, &format!("comp-tr-{}", tr.id), None, true, p, cx)).collect();
+
+    div().w_full().pb(px(36.0)).flex().flex_col().gap(px(20.0))
+        .child(
+            div().mt(px(42.0)).pt(px(8.0)).flex().flex_col().gap(px(14.0))
+                .child(
+                    div().id("comp-back-btn").w(px(136.0)).h(px(32.0)).px(px(12.0)).rounded(px(999.0))
+                        .border_1().border_color(p.edge).flex().items_center().gap(px(6.0)).cursor_pointer()
+                        .hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                        .child(icon_svg("chevron-left", 14.0, p.subtle))
+                        .child(div().text_size(px(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "nav.composers")))
+                        .on_click(cx.listener(|this, _, _, cx| { this.composers_view.selected = None; cx.notify(); })),
+                )
+                .child(
+                    div().w_full().p(px(20.0)).rounded(px(14.0)).bg(p.card).border_1().border_color(p.edge).flex().items_center().gap(px(20.0))
+                        .child(div().relative().size(px(112.0)).rounded(px(999.0)).overflow_hidden().bg(p.canvas).flex_shrink_0().child(render_cover_fill(g.lead.cover_path.as_deref(), &g.name, 44.0, 56.0)).child(corner_mask(56.0, p.card)))
+                        .child(
+                            div().flex_1().min_w(px(0.0)).flex().flex_col().gap(px(8.0))
+                                .child(div().text_size(px(28.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(g.name.clone()))
+                                .child(div().text_size(px(12.8)).text_color(p.muted).child(meta))
+                                .child(
+                                    div().mt(px(4.0)).flex().items_center().gap(px(10.0))
+                                        .child(div().id("comp-d-play").h(px(36.0)).px(px(16.0)).rounded(px(999.0)).bg(p.primary_btn).text_color(p.primary_ink).flex().items_center().gap(px(7.0)).cursor_pointer().child(icon_svg("play-fill", 13.0, p.primary_ink)).child(div().text_size(px(12.8)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "hero.play"))).on_click(cx.listener(move |this, _, _, cx| { this.start_queue(ids.clone(), 0, name_p.clone(), None); cx.notify(); })))
+                                        .child(div().id("comp-d-shuf").h(px(36.0)).px(px(14.0)).rounded(px(999.0)).border_1().border_color(p.edge).flex().items_center().gap(px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent)).child(icon_svg("shuffle", 13.0, p.ink)).child(div().text_size(px(12.4)).text_color(p.ink).child(t(loc, "genres.shuffle"))).on_click(cx.listener(move |this, _, _, cx| { this.start_shuffled_queue(ids_s.clone(), name_s.clone(), None); cx.notify(); })))
+                                        .child(div().id("comp-d-later").size(px(36.0)).rounded(px(999.0)).border_1().bg(if in_later { p.active_glass } else { rgba(0x00000000) }).border_color(if in_later { p.accent } else { p.edge }).flex().items_center().justify_center().cursor_pointer().hover(|s| s.border_color(p.accent)).child(icon_svg("clock-check", 15.0, if in_later { p.accent } else { p.subtle })).on_click(cx.listener(move |this, _, _, cx| { this.toggle_listen_later_artist(&name_l); cx.notify(); }))),
+                                ),
+                        ),
+                ),
+        )
+        .when(!album_cards.is_empty(), |el| el.child(div().flex().flex_col().gap(px(10.0)).child(div().text_size(px(17.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "nav.albums"))).child(div().flex().gap(px(14.0)).children(album_cards))))
+        .child(div().flex().flex_col().gap(px(8.0)).child(div().text_size(px(17.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "nav.tracks"))).child(div().border_t_1().border_color(p.edge).children(rows)))
+        .into_any_element()
+}

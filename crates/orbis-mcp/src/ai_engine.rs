@@ -1,9 +1,19 @@
 use crate::keychain;
 use orbis_types::{AiApiProvider, AiCliKind, AiEngineConfig, AiEngineMode};
 use std::collections::HashSet;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+
+const SENSITIVE_CHILD_ENVS: &[&str] = &[
+    "ORBIS_MCP_TOKEN",
+    "ORBIS_AI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "GEMINI_API_KEY",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DetectedCli {
@@ -25,11 +35,7 @@ impl ApiKeySource {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ActiveBackend {
-    Cli(AiCliKind),
-    Api(AiApiProvider),
-    Offline,
-}
+pub enum ActiveBackend { Cli(AiCliKind), Api(AiApiProvider), Offline }
 
 #[derive(Debug, Clone)]
 pub struct AiProbeSnapshot {
@@ -39,9 +45,7 @@ pub struct AiProbeSnapshot {
 
 pub fn mask_secret(raw: &str) -> String {
     let chars: Vec<char> = raw.trim().chars().collect();
-    if chars.len() <= 8 {
-        return "••••••••".into();
-    }
+    if chars.len() <= 8 { return "••••••••".into(); }
     let head: String = chars[..3].iter().collect();
     let tail: String = chars[chars.len() - 4..].iter().collect();
     format!("{head}••••{tail}")
@@ -49,7 +53,9 @@ pub fn mask_secret(raw: &str) -> String {
 
 fn search_dirs() -> Vec<PathBuf> {
     let (mut out, mut seen) = (Vec::new(), HashSet::new());
-    let mut push = |p: PathBuf| { if seen.insert(p.clone()) { out.push(p); } };
+    let mut push = |p: PathBuf| {
+        if p.is_absolute() && seen.insert(p.clone()) { out.push(p); }
+    };
     if let Some(paths) = std::env::var_os("PATH") {
         for p in std::env::split_paths(&paths) { push(p); }
     }
@@ -68,13 +74,25 @@ fn search_dirs() -> Vec<PathBuf> {
     out
 }
 
-fn is_executable(path: &Path) -> bool {
+pub(crate) fn is_trusted_executable(path: &Path) -> bool {
+    if !path.is_absolute() { return false; }
     let Ok(meta) = std::fs::metadata(path) else { return false };
     if !meta.is_file() { return false; }
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        (meta.permissions().mode() & 0o111) != 0
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let mode = meta.permissions().mode();
+        if (mode & 0o111) == 0 || (mode & 0o002) != 0 { return false; }
+        unsafe extern "C" { fn geteuid() -> u32; }
+        let uid = unsafe { geteuid() };
+        if meta.uid() != 0 && meta.uid() != uid { return false; }
+        if let Some(parent) = path.parent()
+            && let Ok(pm) = std::fs::metadata(parent)
+            && (pm.permissions().mode() & 0o002) != 0
+        {
+            return false;
+        }
+        true
     }
     #[cfg(not(unix))]
     { true }
@@ -82,10 +100,12 @@ fn is_executable(path: &Path) -> bool {
 
 pub fn command_with_parent_path(path: &Path) -> Command {
     let mut cmd = Command::new(path);
+    cmd.env_remove("ORBIS_MCP_TOKEN");
+    cmd.env_remove("ORBIS_AI_API_KEY");
     if let Some(parent) = path.parent() {
         let mut dirs = vec![parent.to_path_buf()];
         if let Some(existing) = std::env::var_os("PATH") {
-            dirs.extend(std::env::split_paths(&existing));
+            dirs.extend(std::env::split_paths(&existing).filter(|p| p.is_absolute()));
         }
         if let Ok(joined) = std::env::join_paths(dirs) {
             cmd.env("PATH", joined);
@@ -94,26 +114,36 @@ pub fn command_with_parent_path(path: &Path) -> Command {
     cmd
 }
 
+pub(crate) fn scrub_all_secret_envs(cmd: &mut Command) {
+    for var in SENSITIVE_CHILD_ENVS {
+        cmd.env_remove(var);
+    }
+}
+
 pub fn probe_cli_version(path: &Path) -> Option<String> {
     let mut cmd = command_with_parent_path(path);
+    scrub_all_secret_envs(&mut cmd);
     cmd.arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().ok()?;
+    let out_h = child.stdout.take().map(|s| std::thread::spawn(move || { let mut b = Vec::new(); let _ = s.take(64 * 1024).read_to_end(&mut b); b }));
+    let err_h = child.stderr.take().map(|s| std::thread::spawn(move || { let mut b = Vec::new(); let _ = s.take(64 * 1024).read_to_end(&mut b); b }));
     let deadline = Instant::now() + Duration::from_millis(2_000);
-    loop {
-        if let Ok(Some(_)) = child.try_wait() { break; }
+    let status = loop {
+        if let Ok(Some(st)) = child.try_wait() { break st; }
         if Instant::now() >= deadline { let _ = child.kill(); let _ = child.wait(); return None; }
         std::thread::sleep(Duration::from_millis(25));
-    }
-    let out = child.wait_with_output().ok()?;
-    if !out.status.success() { return None; }
-    let text = String::from_utf8_lossy(if out.stdout.is_empty() { &out.stderr } else { &out.stdout });
+    };
+    if !status.success() { return None; }
+    let stdout = out_h.and_then(|h| h.join().ok()).unwrap_or_default();
+    let stderr = err_h.and_then(|h| h.join().ok()).unwrap_or_default();
+    let text = String::from_utf8_lossy(if stdout.is_empty() { &stderr } else { &stdout });
     text.lines().map(str::trim).find(|l| !l.is_empty()).map(|s| s.chars().take(48).collect())
 }
 
 pub fn detect_local_clis() -> Vec<DetectedCli> {
     let dirs = search_dirs();
     AiCliKind::ALL.into_iter().map(|kind| {
-        let bin = dirs.iter().map(|d| d.join(kind.binary())).find(|p| is_executable(p));
+        let bin = dirs.iter().map(|d| d.join(kind.binary())).find(|p| is_trusted_executable(p));
         let version = bin.as_deref().and_then(probe_cli_version);
         DetectedCli { kind, installed: bin.is_some(), binary_path: bin, version }
     }).collect()
@@ -168,6 +198,43 @@ pub fn validate_api_endpoint(endpoint: &str) -> Result<reqwest::Url, String> {
     Ok(url)
 }
 
+/// Validates endpoint AND locks built-in cloud providers to their canonical HTTPS hosts (prevents Keychain key exfiltration).
+pub fn validate_api_endpoint_for_provider(provider: AiApiProvider, endpoint: &str) -> Result<reqwest::Url, String> {
+    let url = validate_api_endpoint(endpoint)?;
+    let expected_host = match provider {
+        AiApiProvider::Anthropic => Some("api.anthropic.com"),
+        AiApiProvider::OpenAi => Some("api.openai.com"),
+        AiApiProvider::DeepSeek => Some("api.deepseek.com"),
+        AiApiProvider::Gemini => Some("generativelanguage.googleapis.com"),
+        AiApiProvider::Custom => None,
+    };
+    if let Some(canon) = expected_host {
+        if url.scheme() != "https" || url.host_str().is_none_or(|h| !h.eq_ignore_ascii_case(canon)) {
+            return Err(format!("{} requires https://{canon} (use Custom provider for other endpoints)", provider.label()));
+        }
+    }
+    Ok(url)
+}
+
+pub(crate) fn no_redirect_client(timeout: Duration) -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .timeout(timeout)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|e| e.to_string())
+}
+
+pub(crate) async fn read_response_bounded(mut resp: reqwest::Response, max_bytes: usize) -> Result<String, String> {
+    let mut out = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Network read error: {e}"))? {
+        if out.len().saturating_add(chunk.len()) > max_bytes {
+            return Err(format!("Response exceeded {max_bytes} byte safety limit"));
+        }
+        out.extend_from_slice(&chunk);
+    }
+    Ok(String::from_utf8_lossy(&out).into_owned())
+}
+
 pub fn build_probe_url(endpoint: &str) -> Result<String, String> {
     let mut url = validate_api_endpoint(endpoint)?;
     let trimmed = url.path().trim_end_matches('/');
@@ -199,6 +266,18 @@ pub fn resolve_active_backend(cfg: &AiEngineConfig, clis: &[DetectedCli], has_ap
     }
 }
 
+pub(crate) fn run_sync_future<T: Send + 'static>(fut: impl std::future::Future<Output = Result<T, String>> + Send + 'static) -> Result<T, String> {
+    let runner = move || {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
+        rt.block_on(fut)
+    };
+    if tokio::runtime::Handle::try_current().is_ok() {
+        std::thread::spawn(runner).join().map_err(|_| "async worker panicked".to_string())?
+    } else {
+        runner()
+    }
+}
+
 pub fn test_connection_sync(cfg: &AiEngineConfig, clis: &[DetectedCli]) -> Result<String, String> {
     let key_pair = resolve_provider_key(cfg.api_provider);
     let active = resolve_active_backend(cfg, clis, key_pair.is_some());
@@ -212,11 +291,11 @@ pub fn test_connection_sync(cfg: &AiEngineConfig, clis: &[DetectedCli]) -> Resul
             Ok(format!("{} · {} ({}ms)", kind.label(), ver, started.elapsed().as_millis()))
         }
         ActiveBackend::Api(provider) => {
+            let _ = validate_api_endpoint_for_provider(provider, cfg.effective_endpoint())?;
             let probe_url = build_probe_url(cfg.effective_endpoint())?;
             let key = key_pair.map(|(k, _)| k);
-            let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
-            rt.block_on(async move {
-                let client = reqwest::Client::builder().timeout(Duration::from_secs(6)).build().map_err(|e| e.to_string())?;
+            run_sync_future(async move {
+                let client = no_redirect_client(Duration::from_secs(6))?;
                 let mut req = client.get(&probe_url);
                 if let Some(ref k) = key {
                     req = if provider == AiApiProvider::Anthropic {

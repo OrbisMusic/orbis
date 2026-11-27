@@ -73,6 +73,9 @@ pub fn discover_remote_hosts(timeout_ms: u64) -> Vec<DiscoveredHost> {
                 };
                 if !found.contains(&entry) {
                     found.push(entry);
+                    if found.len() >= 64 {
+                        break;
+                    }
                 }
             }
             Ok(_) => {}
