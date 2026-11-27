@@ -103,7 +103,6 @@ pub struct OrbisApp {
     pub wave_bounds: Option<Bounds<Pixels>>,
     pub vol_bounds: Option<Bounds<Pixels>>,
     pub wave_dragging: bool,
-    pub vol_dragging: bool,
     pub sidebar_width: f32,
     pub resizing_sidebar: bool,
     pub compact_sidebar_open: bool,
@@ -200,7 +199,6 @@ impl OrbisApp {
             wave_bounds: None,
             vol_bounds: None,
             wave_dragging: false,
-            vol_dragging: false,
             sidebar_width: SIDEBAR_MIN_WIDTH,
             resizing_sidebar: false,
             compact_sidebar_open: false,
@@ -240,7 +238,8 @@ impl OrbisApp {
             }
             dirty = true;
         }
-        if self.toasts.tick(Instant::now()) {
+        let now = Instant::now();
+        if self.toasts.tick(now) || self.mini_player.tick_hud(now) {
             dirty = true;
         }
         self.sync_menubar();

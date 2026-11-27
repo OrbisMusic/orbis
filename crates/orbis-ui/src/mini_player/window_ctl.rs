@@ -13,10 +13,10 @@ pub struct SavedWindowState {
 }
 
 const SCREEN_EDGE_PAD: f64 = 12.0;
-const MINI_MIN_W: f64 = 324.0;
-const MINI_MIN_H: f64 = 128.0;
-const MINI_MAX_W: f64 = 440.0;
-const MINI_MAX_H: f64 = 760.0;
+const MINI_MIN_W: f64 = 320.0;
+const MINI_MIN_H: f64 = 88.0;
+const MINI_MAX_W: f64 = 500.0;
+const MINI_MAX_H: f64 = 112.0;
 const FULL_MIN_W: f64 = 760.0;
 const FULL_MIN_H: f64 = 520.0;
 const FULL_MAX_DIM: f64 = 10_000.0;
@@ -78,7 +78,7 @@ mod macos {
         }
     }
 
-    /// Defers NSWindow mutations to the next main RunLoop turn so GPUI has released
+    /// Defers NSWindow mutations to the next main RunLoop turn so GPUI releases
     /// its mutable borrows before AppKit synchronously fires `setFrameSize:` / `on_resize`.
     fn defer_on_main_queue(f: impl FnOnce() + 'static) {
         let boxed: Box<Box<dyn FnOnce()>> = Box::new(Box::new(f));
@@ -174,16 +174,6 @@ mod macos {
         saved
     }
 
-    pub fn resize_mini_window(target_w: f32, target_h: f32) {
-        defer_on_main_queue(move || unsafe {
-            let Some(win) = active_window() else { return };
-            let cur_frame = from_ns_rect(NSWindow::frame(win));
-            let screen = visible_screen_frame(win);
-            let next = anchor_top_left_frame(cur_frame, f64::from(target_w), f64::from(target_h), screen);
-            win.setFrame_display_animate_(to_ns_rect(next), YES, YES);
-        });
-    }
-
     pub fn set_window_sticky(sticky: bool, saved_behavior: Option<u64>) {
         defer_on_main_queue(move || unsafe {
             if let Some(win) = active_window() {
@@ -211,12 +201,11 @@ mod macos {
 mod macos {
     use super::SavedWindowState;
     pub fn enter_mini_window(_w: f32, _h: f32, _sticky: bool) -> Option<SavedWindowState> { None }
-    pub fn resize_mini_window(_w: f32, _h: f32) {}
     pub fn set_window_sticky(_sticky: bool, _saved_behavior: Option<u64>) {}
     pub fn exit_mini_window(_saved: Option<SavedWindowState>) {}
 }
 
-pub use macos::{enter_mini_window, exit_mini_window, resize_mini_window, set_window_sticky};
+pub use macos::{enter_mini_window, exit_mini_window, set_window_sticky};
 
 #[cfg(test)]
 mod tests {
@@ -226,14 +215,14 @@ mod tests {
     fn anchors_top_left_and_clamps_to_screen_bounds() {
         let screen = WindowFrame { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 };
         let full = WindowFrame { x: 40.0, y: 20.0, w: 1360.0, h: 860.0 };
-        let mini = anchor_top_left_frame(full, 336.0, 500.0, screen);
+        let mini = anchor_top_left_frame(full, 368.0, 92.0, screen);
         assert_eq!(mini.x, 40.0);
-        assert_eq!(mini.y, 380.0);
+        assert_eq!(mini.y, 788.0);
         assert_eq!(mini.y + mini.h, full.y + full.h);
 
-        let off_bottom = WindowFrame { x: 1300.0, y: 100.0, w: 336.0, h: 136.0 };
-        let clamped = anchor_top_left_frame(off_bottom, 336.0, 500.0, screen);
-        assert_eq!(clamped.x, 1440.0 - 336.0 - SCREEN_EDGE_PAD);
-        assert_eq!(clamped.y, SCREEN_EDGE_PAD);
+        let off_edge = WindowFrame { x: 1300.0, y: 40.0, w: 368.0, h: 92.0 };
+        let clamped = anchor_top_left_frame(off_edge, 368.0, 92.0, screen);
+        assert_eq!(clamped.x, 1440.0 - 368.0 - SCREEN_EDGE_PAD);
+        assert_eq!(clamped.y, 40.0);
     }
 }

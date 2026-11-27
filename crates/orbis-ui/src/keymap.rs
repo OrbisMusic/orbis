@@ -1,6 +1,5 @@
 use crate::i18n;
 use crate::library_logic::{DEFAULT_NEW_PLAYLIST_NAME, track_matches_query};
-use crate::mini_player::MiniDrawer;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use gpui::{Context, KeyDownEvent, Window};
 use orbis_control::{GearProfileStore, parse_slash_command};
@@ -17,21 +16,15 @@ impl OrbisApp {
             return;
         }
         if self.mini_player.active {
-            if key == "escape" {
-                self.close_mini_drawer();
-                cx.notify();
-                return;
-            }
             if !mods.platform && !mods.control && !mods.alt {
                 match key {
                     "space" => { self.toggle_play(); cx.notify(); }
                     "right" => { self.seek_to(self.session.elapsed + 5.0); cx.notify(); }
                     "left" => { self.seek_to(self.session.elapsed - 5.0); cx.notify(); }
-                    "up" => { self.set_volume(self.session.volume.saturating_add(5)); cx.notify(); }
-                    "down" => { self.set_volume(self.session.volume.saturating_sub(5)); cx.notify(); }
-                    "m" | "M" => { self.toggle_mute(); cx.notify(); }
+                    "up" => { self.adjust_mini_volume(5); cx.notify(); }
+                    "down" => { self.adjust_mini_volume(-5); cx.notify(); }
+                    "m" | "M" => { self.toggle_mini_mute(); cx.notify(); }
                     "p" | "P" => { self.toggle_mini_sticky(); cx.notify(); }
-                    "q" | "Q" => { self.toggle_mini_drawer(MiniDrawer::Queue); cx.notify(); }
                     _ => {}
                 }
             }

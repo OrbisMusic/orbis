@@ -124,24 +124,19 @@ impl Render for OrbisApp {
                 } else if this.wave_dragging {
                     this.scrub_waveform_at(ev.position.x);
                     cx.notify();
-                } else if this.vol_dragging {
-                    this.scrub_volume_at(ev.position.x);
-                    cx.notify();
                 }
             }))
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                if this.resizing_sidebar || this.wave_dragging || this.vol_dragging {
+                if this.resizing_sidebar || this.wave_dragging {
                     this.resizing_sidebar = false;
                     this.wave_dragging = false;
-                    this.vol_dragging = false;
                     cx.notify();
                 }
             }))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                if this.resizing_sidebar || this.wave_dragging || this.vol_dragging {
+                if this.resizing_sidebar || this.wave_dragging {
                     this.resizing_sidebar = false;
                     this.wave_dragging = false;
-                    this.vol_dragging = false;
                     cx.notify();
                 }
             }))

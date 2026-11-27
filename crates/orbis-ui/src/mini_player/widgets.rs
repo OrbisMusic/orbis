@@ -1,26 +1,158 @@
 use crate::assets::icon_svg;
+use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Bounds, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Rgba, StatefulInteractiveElement, Styled, canvas, div, fill, point, px, rgb,
-    rgba, size,
+    AnyElement, Bounds, Context, FontWeight, InteractiveElement, IntoElement, MouseButton,
+    MouseDownEvent, ParentElement, Rgba, StatefulInteractiveElement, Styled, WindowControlArea,
+    canvas, div, fill, point, prelude::*, px, rgba, size,
 };
 use orbis_types::MeterTapSnapshot;
 
-pub fn render_mini_waveform(
-    wave_bars: Vec<u8>,
-    progress: f32,
-    cols: usize,
-    height_px: f32,
+pub fn render_mini_titlebar(
+    app: &OrbisApp,
+    hud_label: Option<String>,
     p: Palette,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
-    let entity_wave = cx.entity().downgrade();
-    let idle_col = Rgba { a: 0.45, ..p.wave_idle };
+    let loc = app.session.locale;
+    let sticky = app.mini_player.sticky;
+    let is_muted = app.session.muted || app.session.volume == 0;
+    let sticky_border = if sticky { Rgba { a: 0.65, ..p.accent } } else { p.hairline };
+
     div()
-        .id("mini-wave-hitbox")
-        .flex_1().h(px(height_px)).cursor_pointer()
+        .id("mini-titlebar")
+        .w_full().h(px(28.0)).pt(px(6.0)).pb(px(2.0)).pl(px(74.0)).pr(px(10.0)).flex_shrink_0()
+        .flex().items_center().justify_between().gap(px(6.0))
+        .window_control_area(WindowControlArea::Drag)
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, ev: &MouseDownEvent, _, cx| {
+                if ev.click_count >= 2 {
+                    this.exit_mini_player();
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }),
+        )
+        // Center-left: calm drag zone that morphs into a crisp micro HUD when scrubbing/scrolling/pinning
+        .child(
+            div()
+                .flex_1().min_w(px(0.0)).h(px(20.0)).flex().items_center().gap(px(5.0))
+                .when_some(hud_label, |el, text| {
+                    el.child(
+                        div()
+                            .h(px(18.0)).px(px(7.0)).rounded(px(999.0))
+                            .bg(p.active_glass).border_1().border_color(p.badge_border)
+                            .flex().items_center()
+                            .child(div().text_size(px(9.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).truncate().child(text)),
+                    )
+                })
+                .when(is_muted, |el| {
+                    el.child(
+                        div()
+                            .id("mini-muted-badge")
+                            .h(px(18.0)).px(px(5.5)).rounded(px(999.0))
+                            .bg(p.card_glass).border_1().border_color(p.hairline)
+                            .flex().items_center().cursor_pointer()
+                            .hover(|s| s.bg(p.active_glass))
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .child(icon_svg("volume-x", 10.5, p.subtle))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_mini_mute();
+                                cx.notify();
+                            })),
+                    )
+                }),
+        )
+        // Right: Sticky Pin + Expand Full (exact vertical centerline with macOS traffic lights)
+        .child(
+            div()
+                .flex_shrink_0().flex().items_center().gap(px(4.0))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(
+                    div()
+                        .id("mini-sticky-btn")
+                        .h(px(20.0)).px(px(7.5)).rounded(px(999.0))
+                        .bg(if sticky { p.active_glass } else { rgba(0x00000000) })
+                        .border_1().border_color(sticky_border)
+                        .flex().items_center().gap(px(4.0)).cursor_pointer()
+                        .hover(|s| s.bg(p.active_glass).border_color(p.badge_border))
+                        .child(icon_svg(if sticky { "pin-fill" } else { "pin" }, 10.5, if sticky { p.accent } else { p.subtle }))
+                        .child(
+                            div()
+                                .text_size(px(9.8))
+                                .font_weight(if sticky { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
+                                .text_color(if sticky { p.accent } else { p.subtle })
+                                .child(t(loc, if sticky { "mini.pinned" } else { "mini.pin" })),
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.toggle_mini_sticky();
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    div()
+                        .id("mini-expand-btn")
+                        .size(px(20.0)).rounded(px(999.0))
+                        .flex().items_center().justify_center().cursor_pointer()
+                        .hover(|s| s.bg(p.active_glass))
+                        .child(icon_svg("maximize-2", 11.0, p.subtle))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.exit_mini_player();
+                            cx.notify();
+                        })),
+                ),
+        )
+        .into_any_element()
+}
+
+/// Subtle 4-bar live audio pulse tucked cleanly onto the bottom-right corner of the mini cover.
+pub fn render_cover_pulse(snap: MeterTapSnapshot, p: Palette) -> AnyElement {
+    let bins = [2_usize, 8, 18, 32];
+    div()
+        .h(px(14.0)).w(px(22.0)).px(px(3.5)).py(px(3.0)).rounded(px(5.0))
+        .bg(rgba(0x0a0a10c4)).border_1().border_color(rgba(0xffffff22))
+        .child(
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| {
+                    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+                    let (x0, y0) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+                    let step = w / bins.len() as f32;
+                    let bar_w = (step * 0.56).max(1.8);
+                    for (i, &idx) in bins.iter().enumerate() {
+                        let val = f32::from(*snap.spectrum_64.get(idx).unwrap_or(&0)) / 255.0;
+                        let bh = (val.sqrt() * h).clamp(2.0, h);
+                        let bx = x0 + i as f32 * step + (step - bar_w) * 0.5;
+                        let by = y0 + (h - bh);
+                        window.paint_quad(
+                            fill(Bounds { origin: point(px(bx), px(by)), size: size(px(bar_w), px(bh)) }, p.accent)
+                                .corner_radii(px(1.0)),
+                        );
+                    }
+                },
+            )
+            .size_full(),
+        )
+        .into_any_element()
+}
+
+/// Razor-thin edge-to-edge bottom progress filament with a 12px click+drag scrub hitbox.
+pub fn render_progress_filament(
+    progress: f32,
+    dragging: bool,
+    is_light: bool,
+    p: Palette,
+    cx: &mut Context<OrbisApp>,
+) -> AnyElement {
+    let entity = cx.entity().downgrade();
+    let track_bg = if is_light { rgba(0x00000012) } else { rgba(0xffffff14) };
+    let glow_col = Rgba { a: if dragging { 0.55 } else { 0.34 }, ..p.accent };
+    div()
+        .id("mini-edge-scrub")
+        .absolute().left_0().right_0().bottom_0().h(px(12.0))
+        .cursor_pointer()
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|this, ev: &MouseDownEvent, _, cx| {
@@ -33,149 +165,30 @@ pub fn render_mini_waveform(
         .child(
             canvas(
                 move |bounds, _, cx| {
-                    let _ = entity_wave.update(cx, |app, _| app.wave_bounds = Some(bounds));
+                    let _ = entity.update(cx, |app, _| app.wave_bounds = Some(bounds));
                 },
                 move |bounds, _, window, _| {
-                    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-                    if w <= 2.0 || wave_bars.is_empty() {
-                        return;
-                    }
-                    let count = cols.max(16);
-                    let max_v = f32::from(*wave_bars.iter().max().unwrap_or(&1).max(&1));
-                    let step = w / count as f32;
-                    let bar_w = (step * 0.54).clamp(1.6, 3.0);
-                    let (x0, y0) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+                    let w = f32::from(bounds.size.width);
+                    if w <= 2.0 { return; }
+                    let x0 = f32::from(bounds.origin.x);
+                    let bottom = f32::from(bounds.origin.y) + f32::from(bounds.size.height);
+                    let bar_h = if dragging { 5.0 } else { 3.0 };
+                    let y = bottom - bar_h;
+                    let fill_w = (w * progress.clamp(0.0, 1.0)).clamp(0.0, w);
 
-                    for i in 0..count {
-                        let sample_idx = (i * wave_bars.len()) / count;
-                        let norm = f32::from(wave_bars[sample_idx]) / max_v;
-                        let bar_h = (norm.powf(1.2) * (h - 4.0)).max(2.5);
-                        let x = x0 + (i as f32 + 0.5) * step - bar_w * 0.5;
-                        let y = y0 + (h - bar_h) * 0.5;
-                        let played = (i as f32 + 0.5) / (count as f32) <= progress;
+                    window.paint_quad(fill(Bounds { origin: point(px(x0), px(y)), size: size(px(w), px(bar_h)) }, track_bg));
+                    if fill_w > 0.5 {
+                        window.paint_quad(fill(Bounds { origin: point(px(x0), px(y)), size: size(px(fill_w), px(bar_h)) }, p.accent));
+                        let tip_w = if dragging { 14.0 } else { 10.0 };
+                        let tip_x = (x0 + fill_w - tip_w * 0.5).clamp(x0, x0 + w - tip_w);
                         window.paint_quad(
-                            fill(
-                                Bounds { origin: point(px(x), px(y)), size: size(px(bar_w), px(bar_h)) },
-                                if played { p.accent } else { idle_col },
-                            )
-                            .corner_radii(px(1.5)),
+                            fill(Bounds { origin: point(px(tip_x), px(y - 1.5)), size: size(px(tip_w), px(bar_h + 1.5)) }, glow_col)
+                                .corner_radii(px(3.0)),
                         );
-                    }
-
-                    let head_x = (x0 + w * progress.clamp(0.0, 1.0) - 1.0).clamp(x0, x0 + w - 2.0);
-                    window.paint_quad(
-                        fill(
-                            Bounds { origin: point(px(head_x), px(y0 + 1.0)), size: size(px(2.0), px(h - 2.0)) },
-                            p.ink,
-                        )
-                        .corner_radii(px(1.0)),
-                    );
-                },
-            )
-            .size_full(),
-        )
-        .into_any_element()
-}
-
-pub fn render_mini_volume(eff_vol: u8, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let entity_vol = cx.entity().downgrade();
-    div()
-        .flex_1().min_w(px(0.0)).flex().items_center().gap(px(6.0))
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .child(
-            div()
-                .id("mini-mute-btn")
-                .size(px(24.0)).rounded(px(999.0)).flex_shrink_0()
-                .flex().items_center().justify_center().cursor_pointer()
-                .hover(|s| s.bg(p.active_glass))
-                .child(icon_svg(if eff_vol == 0 { "volume-x" } else { "volume-2" }, 14.0, p.subtle))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.toggle_mute();
-                    cx.notify();
-                })),
-        )
-        .child(
-            div()
-                .id("mini-vol-hitbox")
-                .flex_1().min_w(px(56.0)).h(px(22.0)).cursor_pointer()
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, ev: &MouseDownEvent, _, cx| {
-                        cx.stop_propagation();
-                        this.vol_dragging = true;
-                        this.scrub_volume_at(ev.position.x);
-                        cx.notify();
-                    }),
-                )
-                .child(
-                    canvas(
-                        move |bounds, _, cx| {
-                            let _ = entity_vol.update(cx, |app, _| app.vol_bounds = Some(bounds));
-                        },
-                        move |bounds, _, window, _| {
-                            let w = f32::from(bounds.size.width);
-                            if w <= 4.0 {
-                                return;
-                            }
-                            let x = f32::from(bounds.origin.x);
-                            let mid_y = f32::from(bounds.origin.y) + f32::from(bounds.size.height) * 0.5;
-                            let ratio = (f32::from(eff_vol) / 100.0).clamp(0.0, 1.0);
-                            let fill_w = w * ratio;
-
-                            window.paint_quad(
-                                fill(Bounds { origin: point(px(x), px(mid_y - 1.75)), size: size(px(w), px(3.5)) }, p.vol_track)
-                                    .corner_radii(px(2.0)),
-                            );
-                            window.paint_quad(
-                                fill(Bounds { origin: point(px(x), px(mid_y - 1.75)), size: size(px(fill_w), px(3.5)) }, p.accent)
-                                    .corner_radii(px(2.0)),
-                            );
-                            let thumb_x = (x + fill_w - 4.5).clamp(x, x + w - 9.0);
-                            window.paint_quad(
-                                fill(Bounds { origin: point(px(thumb_x), px(mid_y - 4.5)), size: size(px(9.0), px(9.0)) }, p.ink)
-                                    .corner_radii(px(999.0)),
-                            );
-                        },
-                    )
-                    .size_full(),
-                ),
-        )
-        .into_any_element()
-}
-
-pub fn render_micro_spectrum(snap: MeterTapSnapshot, is_playing: bool, p: Palette) -> AnyElement {
-    let bins = 10_usize;
-    div()
-        .h(px(22.0)).w(px(58.0)).px(px(6.0)).py(px(4.0)).rounded(px(999.0))
-        .bg(rgba(0x0b0b11aa)).border_1().border_color(rgba(0xffffff22))
-        .child(
-            canvas(
-                |_, _, _| {},
-                move |bounds, _, window, _| {
-                    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-                    let (x0, y0) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
-                    let step = w / bins as f32;
-                    let bar_w = (step * 0.56).max(2.0);
-                    let src_len = snap.spectrum_64.len().max(1);
-                    for i in 0..bins {
-                        let val = if is_playing {
-                            f32::from(*snap.spectrum_64.get((i * src_len) / bins).unwrap_or(&0)) / 255.0
-                        } else {
-                            0.12
-                        };
-                        let bh = (val * h).clamp(2.2, h);
-                        let bx = x0 + i as f32 * step + (step - bar_w) * 0.5;
-                        let by = y0 + (h - bh);
-                        let col = if !is_playing {
-                            rgba(0xffffff66)
-                        } else if val > 0.85 {
-                            rgb(0xf87171).into()
-                        } else {
-                            p.accent
-                        };
+                        let dot_x = (x0 + fill_w - 2.0).clamp(x0, x0 + w - 4.0);
                         window.paint_quad(
-                            fill(Bounds { origin: point(px(bx), px(by)), size: size(px(bar_w), px(bh)) }, col)
-                                .corner_radii(px(1.5)),
+                            fill(Bounds { origin: point(px(dot_x), px(y - 0.5)), size: size(px(4.0), px(bar_h + 0.5)) }, p.ink)
+                                .corner_radii(px(2.0)),
                         );
                     }
                 },
