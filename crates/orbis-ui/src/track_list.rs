@@ -150,7 +150,7 @@ pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .hover(|s| s.bg(p.active_bg).text_color(p.ink))
                         .child(t(loc, "upnext.open_queue"))
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.modal = Some(ModalKind::Queue);
+                            this.open_queue();
                             cx.notify();
                         })),
                 ),

@@ -7,7 +7,7 @@ use crate::theme::Palette;
 use crate::track_list::render_track_row;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
+    StatefulInteractiveElement, Styled, div, px, rgba,
 };
 use orbis_types::format_clock;
 

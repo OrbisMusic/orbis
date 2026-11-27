@@ -2,10 +2,8 @@ mod library;
 mod system;
 
 use crate::assets::icon_svg;
-use crate::i18n::t;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
-use crate::track_list::render_track_row;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, px,
@@ -40,13 +38,6 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
     let (title, body): (String, AnyElement) = match kind {
         ModalKind::Search => library::render_search_body(app, p, cx),
         ModalKind::Albums => library::render_albums_body(app, p, cx),
-        ModalKind::Tracks => {
-            let mut rows = Vec::with_capacity(app.tracks.len());
-            for t in &app.tracks {
-                rows.push(render_track_row(t, &format!("m-tr-{}", t.id), None, false, false, p, cx));
-            }
-            (t(app.session.locale, "modal.tracks_title").into(), div().flex().flex_col().children(rows).into_any_element())
-        }
         ModalKind::Queue => library::render_queue_body(app, p, cx),
         ModalKind::Favorites => library::render_favorites_body(app, p, cx),
         ModalKind::AlbumDetail(id) => library::render_album_detail_body(app, id, p, cx),

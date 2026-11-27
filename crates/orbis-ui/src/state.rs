@@ -1,7 +1,8 @@
-use crate::albums::AlbumSort;
+use crate::album_logic::AlbumSort;
 use crate::i18n::{t, tf};
 use crate::library_logic::GenreSort;
 use crate::output_picker::OutputPickerState;
+use crate::queue::QueueUiState;
 use crate::toast::{ToastKind, ToastQueue};
 use gpui::{Bounds, Context, FocusHandle, Pixels, Timer};
 use orbis_audio::AudioEngine;
@@ -45,7 +46,6 @@ pub enum AvatarSubmenu {
 pub enum ModalKind {
     Search,
     Albums,
-    Tracks,
     Queue,
     Favorites,
     AlbumDetail(String),
@@ -80,6 +80,7 @@ pub struct OrbisApp {
     pub avatar_menu_open: bool,
     pub avatar_submenu: Option<AvatarSubmenu>,
     pub output_picker: OutputPickerState,
+    pub queue_ui: QueueUiState,
     pub input_text: String,
     pub lens_filter: String,
     pub active_deck_id: String,
@@ -163,6 +164,7 @@ impl OrbisApp {
             avatar_menu_open: false,
             avatar_submenu: None,
             output_picker: OutputPickerState::default(),
+            queue_ui: QueueUiState::default(),
             input_text: String::new(),
             lens_filter: String::new(),
             active_deck_id: "studio-reference".into(),
@@ -208,14 +210,15 @@ impl OrbisApp {
 
     pub fn close_modal(&mut self) {
         self.modal = None;
-        if !matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres) {
+        if !matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Albums) {
             self.nav = ActiveNav::Home;
         }
     }
 
-    pub fn go_home(&mut self) { self.modal = None; self.selected_genre = None; self.genre_bio_expanded = false; self.close_avatar_menu(); self.close_output_picker(); self.nav = ActiveNav::Home; }
-    pub fn open_genres(&mut self) { self.modal = None; self.selected_genre = None; self.genre_bio_expanded = false; self.close_avatar_menu(); self.close_output_picker(); self.nav = ActiveNav::Genres; }
-    pub fn open_settings(&mut self) { self.modal = None; self.close_avatar_menu(); self.close_output_picker(); self.nav = ActiveNav::Settings; }
+    pub fn go_home(&mut self) { self.modal = None; self.selected_genre = None; self.selected_album = None; self.genre_bio_expanded = false; self.album_filter_active = false; self.close_avatar_menu(); self.close_output_picker(); self.nav = ActiveNav::Home; }
+    pub fn open_genres(&mut self) { self.modal = None; self.selected_genre = None; self.genre_bio_expanded = false; self.album_filter_active = false; self.close_avatar_menu(); self.close_output_picker(); self.nav = ActiveNav::Genres; }
+    pub fn open_albums(&mut self) { self.modal = None; self.selected_album = None; self.album_filter_active = false; self.close_avatar_menu(); self.close_output_picker(); self.nav = ActiveNav::Albums; }
+    pub fn open_settings(&mut self) { self.modal = None; self.album_filter_active = false; self.close_avatar_menu(); self.close_output_picker(); self.nav = ActiveNav::Settings; }
     pub fn close_avatar_menu(&mut self) { self.avatar_menu_open = false; self.avatar_submenu = None; }
     pub fn close_output_picker(&mut self) { self.output_picker.set_open(false, None); }
 

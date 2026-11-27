@@ -63,7 +63,11 @@ impl OrbisApp {
         }
         let len = self.session.queue.len() as isize;
         let next = self.session.slot as isize + delta;
+        self.record_current_played();
         if automatic && next >= len && self.session.repeat == RepeatMode::Off {
+            if self.try_auto_orbit_radio() {
+                return;
+            }
             self.audio.set_playing(false);
             self.seek_to(0.0);
             return;

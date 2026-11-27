@@ -152,7 +152,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .child(section_label(t(loc, "nav.discover")))
                         .child(nav_btn("nav-home", "house", t(loc, "nav.home"), app.nav == ActiveNav::Home && app.modal.is_none(), ActiveNav::Home, None, cx))
                         .child(nav_btn("nav-genres", "tag", t(loc, "nav.genres"), app.nav == ActiveNav::Genres && app.modal.is_none(), ActiveNav::Genres, None, cx))
-                        .child(nav_btn("nav-queue", "list-music", t(loc, "nav.queue"), app.nav == ActiveNav::Queue, ActiveNav::Queue, Some(ModalKind::Queue), cx)),
+                        .child(nav_btn("nav-queue", "list-music", t(loc, "nav.queue"), app.nav == ActiveNav::Queue && app.modal.is_none(), ActiveNav::Queue, None, cx)),
                 )
                 .child(
                     div()

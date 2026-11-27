@@ -1,5 +1,6 @@
 pub mod actions;
 pub mod album_detail;
+pub mod album_logic;
 pub mod albums;
 pub mod assets;
 pub mod avatar_menu;
@@ -17,6 +18,7 @@ pub mod output_picker;
 pub mod peq_canvas;
 pub mod play_morph;
 pub mod player_bar;
+pub mod queue;
 pub mod remote_pair_modal;
 pub mod settings;
 pub mod shelf;
@@ -26,6 +28,7 @@ pub mod theme;
 pub mod toast;
 pub mod topbar;
 pub mod track_list;
+pub mod tracks;
 pub mod vu_spectrum_canvas;
 pub mod wave_canvas;
 
@@ -43,6 +46,7 @@ use hero::render_hero;
 use modals::render_modal;
 use output_picker::render_output_picker;
 use player_bar::render_player_bar;
+use queue::render_queue_page;
 use settings::render_settings_page;
 use shelf::render_shelf;
 use sidebar::render_sidebar;
@@ -51,6 +55,7 @@ use theme::Palette;
 use toast::render_toaster;
 use topbar::{render_titlebar, render_topbar};
 use track_list::render_up_next;
+use tracks::render_tracks_page;
 use vu_spectrum_canvas::render_spectrum_canvas;
 use std::time::Instant;
 

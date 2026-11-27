@@ -1,7 +1,7 @@
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
 use crate::play_morph::play_pause_icon;
-use crate::state::{ModalKind, OrbisApp};
+use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::wave_canvas::render_waveform_seekbar;
 use gpui::{
@@ -165,13 +165,31 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                         .child(div().flex_shrink_0().text_size(px(10.8)).text_color(p.muted).child(format_clock(cur.duration))),
                 ),
         )
-        // Right: Fidelity Pill
+        // Right: Queue Shortcut + Fidelity Pill
         .child(
             div()
                 .flex_shrink_0()
                 .flex()
                 .items_center()
                 .justify_end()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .id("btn-player-queue")
+                        .size(px(31.0))
+                        .rounded(px(999.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .cursor_pointer()
+                        .bg(if app.nav == ActiveNav::Queue { p.active_glass } else { gpui::rgba(0x00000000) })
+                        .hover(|s| s.bg(p.active_glass))
+                        .child(icon_svg("list-music", 15.5, if app.nav == ActiveNav::Queue { p.accent } else { p.subtle }))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if this.nav == ActiveNav::Queue { this.go_home(); } else { this.open_queue(); }
+                            cx.notify();
+                        })),
+                )
                 .child(
                     div()
                         .id("btn-fidelity-pill")
