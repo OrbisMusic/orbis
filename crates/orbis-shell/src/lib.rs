@@ -2,11 +2,15 @@
 
 pub mod anim;
 pub mod capabilities;
+pub mod checker;
+mod checker_json;
 pub mod host_bridge;
 pub mod io_backend;
 mod io_ops;
 pub mod module_loader;
 mod path_guard;
+pub mod runtime;
+mod runtime_ops;
 pub mod spec;
 mod storage;
 pub mod style;
@@ -21,6 +25,7 @@ pub use anim::{
     tree_has_live_motion,
 };
 pub use capabilities::{CapError, CapabilityEnforcer, is_shipped_mod_verified};
+pub use checker::{CheckReport, check_path};
 pub use host_bridge::{
     AsyncOpKind, ModActionRequest, ModTimer, ModVmServices, OrbisHostSnapshot, PendingAsyncCall,
 };
@@ -29,6 +34,7 @@ pub use io_backend::{
     MAX_EXEC_OUTPUT_BYTES, MAX_FETCH_BODY_BYTES, MAX_IO_TIMEOUT_MS, MAX_TEXT_FILE_BYTES,
 };
 pub use module_loader::{JS_PRELUDE_ORBIS, JS_PRELUDE_UI, ModModuleLoader, ModModuleResolver};
+pub use runtime::{ModMountSpec, ShellRuntime};
 pub use spec::{EventSpec, UiNodeKind, UiNodeSpec};
 pub use style::{GradientSpec, StyleSpec, resolve_color};
 pub use vm_instance::{
