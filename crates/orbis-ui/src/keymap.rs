@@ -1,0 +1,182 @@
+use crate::i18n;
+use crate::library_logic::{DEFAULT_NEW_PLAYLIST_NAME, track_matches_query};
+use crate::state::{ActiveNav, ModalKind, OrbisApp};
+use gpui::{Context, KeyDownEvent, Window};
+use orbis_control::{GearProfileStore, parse_slash_command};
+use orbis_types::{DspConfig, OrbisCommand};
+
+impl OrbisApp {
+    pub(crate) fn handle_key_down(&mut self, ev: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
+        let key = ev.keystroke.key.as_str();
+        let mods = &ev.keystroke.modifiers;
+
+        if mods.platform && key.eq_ignore_ascii_case("k") {
+            self.close_avatar_menu();
+            self.input_text.clear();
+            self.modal = Some(ModalKind::Search);
+            cx.notify();
+            return;
+        }
+        if mods.platform && key == "," {
+            if self.nav == ActiveNav::Settings { self.go_home(); } else { self.open_settings(); }
+            cx.notify();
+            return;
+        }
+        if mods.platform && mods.shift && key.eq_ignore_ascii_case("r") {
+            self.reset_deck_safe();
+            cx.notify();
+            return;
+        }
+        if key == "escape" && (self.modal.is_some() || self.avatar_menu_open || self.nav == ActiveNav::Settings) {
+            if self.modal.is_some() || self.avatar_menu_open {
+                self.close_modal();
+                self.close_avatar_menu();
+            } else {
+                self.go_home();
+            }
+            cx.notify();
+            return;
+        }
+
+        if let Some(modal) = self.modal.clone()
+            && matches!(modal, ModalKind::Search | ModalKind::NewPlaylist(_))
+        {
+            if key == "backspace" {
+                self.input_text.pop();
+                cx.notify();
+            } else if key == "enter" {
+                self.submit_modal_input(modal, cx);
+                cx.notify();
+            } else if !mods.platform && !mods.control && !mods.alt {
+                if key == "space" {
+                    self.input_text.push(' ');
+                    cx.notify();
+                } else if let Some(ch) = ev.keystroke.key_char.as_deref()
+                    && !ch.is_empty()
+                {
+                    self.input_text.push_str(ch);
+                    cx.notify();
+                } else if key.len() == 1 {
+                    self.input_text.push_str(key);
+                    cx.notify();
+                }
+            }
+            return;
+        }
+
+        if mods.platform || mods.control || mods.alt {
+            return;
+        }
+        match key {
+            "space" => { self.toggle_play(); cx.notify(); }
+            "right" => { self.seek_to(self.session.elapsed + 5.0); cx.notify(); }
+            "left" => { self.seek_to(self.session.elapsed - 5.0); cx.notify(); }
+            "m" | "M" => { self.toggle_mute(); cx.notify(); }
+            _ => {}
+        }
+    }
+
+    pub fn run_slash_or_action(&mut self, raw: &str, cx: &mut Context<Self>) {
+        let cmd = raw.trim().to_lowercase();
+        if cmd.is_empty() {
+            return;
+        }
+        match cmd.as_str() {
+            "/peq warm" => { self.apply_dsp(DspConfig::warm_late_night()); self.close_modal(); return; }
+            "/peq bypass" => { self.apply_dsp(DspConfig::default()); self.close_modal(); return; }
+            "/theme" => {
+                self.session.theme = self.session.theme.next();
+                self.persist();
+                self.notify_toast(self.session.theme.name());
+                self.close_modal();
+                return;
+            }
+            "/mode" => { self.toggle_color_mode(); self.close_modal(); return; }
+            "/lang" => {
+                self.session.locale = self.session.locale.next();
+                self.persist();
+                self.notify_toast(i18n::locale_name(self.session.locale));
+                self.close_modal();
+                return;
+            }
+            "/vu" => { self.session.slots.show_vu_strip = !self.session.slots.show_vu_strip; self.persist(); self.close_modal(); return; }
+            "/import" => { self.import_default_music_folder(cx); self.close_modal(); return; }
+            "/settings" => { self.open_settings(); return; }
+            "/remote" => { self.modal = Some(ModalKind::RemotePair); return; }
+            "/lens" => { self.modal = Some(ModalKind::FacetLens); return; }
+            _ => {}
+        }
+
+        if let Some(parsed) = parse_slash_command(raw) {
+            match parsed {
+                OrbisCommand::Play => { if !self.audio.is_playing() { self.toggle_play(); } }
+                OrbisCommand::Pause => { if self.audio.is_playing() { self.toggle_play(); } }
+                OrbisCommand::TogglePlay => self.toggle_play(),
+                OrbisCommand::Next => self.move_track(1, false),
+                OrbisCommand::Prev => self.move_track(-1, false),
+                OrbisCommand::Seek { seconds } => self.seek_to(seconds),
+                OrbisCommand::SetVolume { volume } => self.set_volume(volume),
+                OrbisCommand::SetMute { muted } => {
+                    self.session.muted = muted;
+                    self.sync_audio_dsp();
+                    self.persist();
+                }
+                OrbisCommand::ApplyDsp { config } => self.apply_dsp(config),
+                OrbisCommand::ApplyGearProfile { profile_id } => {
+                    if let Some(gp) = GearProfileStore::new().get(&profile_id) {
+                        self.apply_dsp(gp.dsp.clone());
+                        self.notify_toast(format!("Gear: {}", gp.name));
+                    } else {
+                        self.notify_toast(format!("Unknown gear profile: {profile_id}"));
+                    }
+                }
+                OrbisCommand::QueryLens { criteria } => {
+                    self.lens_filter = criteria.include_genres.first().cloned().unwrap_or_else(|| "lossless".into());
+                    self.modal = Some(ModalKind::FacetLens);
+                    return;
+                }
+                OrbisCommand::StartOrbitRadio { seed_track_id, .. } => {
+                    let seed = if seed_track_id.is_empty() {
+                        self.current_track().map(|t| t.id.clone()).unwrap_or_default()
+                    } else {
+                        seed_track_id
+                    };
+                    self.start_orbit_radio_from(&seed);
+                }
+                OrbisCommand::SwitchDeck { deck_id } => {
+                    self.active_deck_id = deck_id.clone();
+                    self.notify_toast(format!("Deck: {deck_id}"));
+                }
+                OrbisCommand::ResetDeckSafe => self.reset_deck_safe(),
+                _ => {}
+            }
+            self.close_modal();
+            return;
+        }
+
+        if cmd.starts_with('/') {
+            self.notify_toast(format!("Unknown command: {cmd}"));
+        } else if let Some(first) = self.tracks.iter().find(|t| track_matches_query(t, &cmd)).map(|t| t.id.clone()) {
+            self.close_modal();
+            self.start_track_from_shelf(&first);
+        }
+    }
+
+    fn submit_modal_input(&mut self, modal: ModalKind, cx: &mut Context<Self>) {
+        match modal {
+            ModalKind::NewPlaylist(tid) => {
+                let name = if self.input_text.trim().is_empty() {
+                    DEFAULT_NEW_PLAYLIST_NAME.into()
+                } else {
+                    self.input_text.clone()
+                };
+                self.create_playlist(&name, tid);
+            }
+            ModalKind::Search => {
+                let input = self.input_text.clone();
+                self.run_slash_or_action(&input, cx);
+            }
+            _ => {}
+        }
+    }
+}

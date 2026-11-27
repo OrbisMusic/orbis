@@ -9,7 +9,11 @@ anyhow.workspace = true
 dirs.workspace = true
 gpui.workspace = true
 orbis-audio = { path = "../orbis-audio" }
+orbis-control = { path = "../orbis-control" }
 orbis-db = { path = "../orbis-db" }
+orbis-deck = { path = "../orbis-deck" }
+orbis-dsp = { path = "../orbis-dsp" }
+orbis-remote = { path = "../orbis-remote" }
 orbis-types = { path = "../orbis-types" }
 serde_json.workspace = true
 

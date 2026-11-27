@@ -1,7 +1,7 @@
 use anyhow::Result;
 use futures_util::{SinkExt, StreamExt};
 use orbis_control::{CoreHandle, RpcRequest, TokioRuntimeHost};
-use orbis_types::{CoreEvent, OrbisCommand, OrbisResponse};
+use orbis_types::{CoreEvent, OrbisResponse};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
@@ -26,10 +26,6 @@ impl RemoteCoreClient {
                     Ok((ws_stream, _)) => {
                         backoff_ms = 100;
                         let (mut ws_tx, mut ws_rx) = ws_stream.split();
-                        // Request fresh state snapshot on every connect/reconnect.
-                        if let Ok(raw) = serde_json::to_string(&OrbisCommand::GetSnapshot) {
-                            let _ = ws_tx.send(Message::Text(raw.into())).await;
-                        }
                         let mut pending: Vec<async_channel::Sender<OrbisResponse>> = Vec::new();
                         loop {
                             tokio::select! {

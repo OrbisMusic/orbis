@@ -11,9 +11,9 @@ pub async fn handle_ws_session(socket: WebSocket, core: CoreHandle) {
     let (mut ws_tx, mut ws_rx) = socket.split();
     let events_rx = core.subscribe_events();
 
-    // Push initial state snapshot immediately on connect / reconnect.
+    // Push initial state as a CoreEvent so request/response RPC framing stays strictly 1-to-1.
     if let OrbisResponse::Snapshot(snap) = core.send(OrbisCommand::GetSnapshot).await
-        && let Ok(txt) = serde_json::to_string(&OrbisResponse::Snapshot(snap))
+        && let Ok(txt) = serde_json::to_string(&CoreEvent::StateChanged(snap))
     {
         let _ = ws_tx.send(Message::Text(txt.into())).await;
     }

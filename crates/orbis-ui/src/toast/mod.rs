@@ -1,0 +1,138 @@
+mod queue;
+
+pub use queue::{ToastItem, ToastKind, ToastQueue};
+
+use crate::assets::icon_svg;
+use crate::state::OrbisApp;
+use crate::theme::Palette;
+use gpui::{
+    AnyElement, BoxShadow, Context, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    Rgba, StatefulInteractiveElement, Styled, Transformation, div, point, prelude::*, px, radians,
+    rgb, rgba,
+};
+use queue::{ENTER_SECS, EXIT_SECS, ICON_DELAY_SECS, ICON_POP_SECS};
+use std::f32::consts::TAU;
+use std::time::Instant;
+
+fn cubic_bezier(x1: f32, y1: f32, x2: f32, y2: f32, t: f32) -> f32 {
+    if t <= 0.0 { return 0.0; }
+    if t >= 1.0 { return 1.0; }
+    let (ax, bx, cx) = (3.0 * x1 - 3.0 * x2 + 1.0, 3.0 * x2 - 6.0 * x1, 3.0 * x1);
+    let (ay, by, cy) = (3.0 * y1 - 3.0 * y2 + 1.0, 3.0 * y2 - 6.0 * y1, 3.0 * y1);
+    let mut u = t;
+    for _ in 0..6 {
+        let x = ((ax * u + bx) * u + cx) * u - t;
+        let dx = (3.0 * ax * u + 2.0 * bx) * u + cx;
+        if dx.abs() < 1e-6 { break; }
+        u = (u - x / dx).clamp(0.0, 1.0);
+    }
+    ((ay * u + by) * u + cy) * u
+}
+
+fn render_toast_icon(kind: ToastKind, icon_secs: f32, is_light: bool, p: Palette) -> Option<AnyElement> {
+    match kind {
+        ToastKind::Blank => None,
+        ToastKind::Loading => {
+            let track = if is_light { rgb(0xe0e0e0) } else { rgba(0xffffff38) };
+            let head = if is_light { rgb(0x616161) } else { p.ink };
+            let angle = (icon_secs * TAU) % TAU;
+            Some(
+                div()
+                    .relative().size(px(20.0)).flex_shrink_0().flex().items_center().justify_center()
+                    .child(icon_svg("loader-track", 14.0, track))
+                    .child(
+                        div()
+                            .absolute().inset_0().flex().items_center().justify_center()
+                            .child(icon_svg("loader-arc", 14.0, head).with_transformation(Transformation::rotate(radians(angle)))),
+                    )
+                    .into_any_element(),
+            )
+        }
+        ToastKind::Success | ToastKind::Error => {
+            let raw = ((icon_secs - ICON_DELAY_SECS) / ICON_POP_SECS).clamp(0.0, 1.0);
+            let scale = cubic_bezier(0.175, 0.885, 0.32, 1.275, raw);
+            let glyph_alpha = ((icon_secs - ICON_DELAY_SECS - 0.08) / 0.16).clamp(0.0, 1.0);
+            let (bg, ico, ico_sz) = if kind == ToastKind::Success {
+                (rgb(0x61d345), "check", 12.0)
+            } else {
+                (rgb(0xff4b4b), "x", 11.5)
+            };
+            Some(
+                div()
+                    .size(px(20.0)).flex_shrink_0().flex().items_center().justify_center()
+                    .when(raw > 0.001, |el| {
+                        el.child(
+                            div()
+                                .size(px(20.0 * scale)).rounded(px(999.0)).bg(bg).opacity(raw.sqrt())
+                                .flex().items_center().justify_center()
+                                .child(div().opacity(glyph_alpha).child(icon_svg(ico, ico_sz * scale.clamp(0.0, 1.1), rgb(0xffffff)))),
+                        )
+                    })
+                    .into_any_element(),
+            )
+        }
+    }
+}
+
+pub fn render_toaster(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let is_light = app.session.color_mode.is_light();
+    let ink = if is_light { rgb(0x363636) } else { p.ink };
+    let border = if is_light { rgba(0x0000000f) } else { rgba(0xffffff1a) };
+    let (sh_a, sh_b) = if is_light { (0.10_f32, 0.05_f32) } else { (0.34_f32, 0.18_f32) };
+
+    let cards = app.toasts.items.iter().map(|t| {
+        let id = t.id;
+        let (mt, mb, opacity) = if let Some(dis) = t.dismissed_at {
+            let rx = (now.saturating_duration_since(dis).as_secs_f32() / EXIT_SECS).clamp(0.0, 1.0);
+            let x = cubic_bezier(0.06, 0.71, 0.55, 1.0, rx);
+            (-16.0 * x, 8.0 - 30.0 * x, (1.0 - x).clamp(0.0, 1.0))
+        } else {
+            let re = (now.saturating_duration_since(t.created_at).as_secs_f32() / ENTER_SECS).clamp(0.0, 1.0);
+            let e = cubic_bezier(0.21, 1.02, 0.73, 1.0, re);
+            (-20.0 * (1.0 - e), -18.0 + 26.0 * e.clamp(0.0, 1.0), (0.35 + 0.65 * re).clamp(0.0, 1.0))
+        };
+        let icon = render_toast_icon(t.kind, now.saturating_duration_since(t.icon_at).as_secs_f32(), is_light, p);
+        let pad_x = if icon.is_some() { 12.0 } else { 14.0 };
+        div()
+            .id(("hot-toast", id))
+            .mt(px(mt)).mb(px(mb)).max_w(px(350.0)).px(px(pad_x)).py(px(9.0)).rounded(px(8.0))
+            .bg(p.toast_bg).border_1().border_color(border).opacity(opacity)
+            .shadow(vec![
+                BoxShadow { color: Rgba { r: 0.0, g: 0.0, b: 0.0, a: sh_a * opacity }.into(), offset: point(px(0.0), px(3.0)), blur_radius: px(10.0), spread_radius: px(0.0) },
+                BoxShadow { color: Rgba { r: 0.0, g: 0.0, b: 0.0, a: sh_b * opacity }.into(), offset: point(px(0.0), px(3.0)), blur_radius: px(3.0), spread_radius: px(0.0) },
+            ])
+            .flex().items_center().gap(px(10.0)).cursor_pointer()
+            .when_some(icon, |el, ic| el.child(ic))
+            .child(div().text_size(px(13.2)).line_height(px(18.0)).text_color(ink).child(t.message.clone()))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                this.toasts.set_hovered(id, *hovered);
+                cx.notify();
+            }))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.toasts.dismiss(id);
+                cx.notify();
+            }))
+    });
+
+    div()
+        .id("orbis-toaster")
+        .absolute().top(px(52.0)).right(px(16.0))
+        .flex().flex_col().items_end()
+        .children(cards)
+        .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bezier_curves_match_react_hot_toast_overshoot_and_bounds() {
+        assert_eq!(cubic_bezier(0.21, 1.02, 0.73, 1.0, 0.0), 0.0);
+        assert_eq!(cubic_bezier(0.21, 1.02, 0.73, 1.0, 1.0), 1.0);
+        assert!(cubic_bezier(0.175, 0.885, 0.32, 1.275, 0.65) > 1.0);
+        let exit_mid = cubic_bezier(0.06, 0.71, 0.55, 1.0, 0.5);
+        assert!(exit_mid > 0.6 && exit_mid < 0.99);
+    }
+}

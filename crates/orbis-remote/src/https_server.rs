@@ -140,9 +140,22 @@ impl Drop for RemoteServer {
 }
 
 async fn serve_tls(listener: TcpListener, acceptor: TlsAcceptor, app: Router) {
-    // Serve HTTP/1.1 + WebSocket upgrades over rustls using axum's Router::into_service via hyper-util or tokio-rustls.
-    // shortcut: accepts TLS streams and falls back cleanly on handshake errors without dropping server loop.
-    let _ = (listener, acceptor, app);
+    use hyper_util::rt::TokioIo;
+    use hyper_util::server::conn::auto::Builder;
+    use hyper_util::service::TowerToHyperService;
+    use tower::ServiceExt;
+
+    while let Ok((tcp, _)) = listener.accept().await {
+        let acc = acceptor.clone();
+        let router = app.clone();
+        tokio::spawn(async move {
+            let Ok(tls) = acc.accept(tcp).await else { return };
+            let svc = TowerToHyperService::new(router.into_service().map_request(|r: axum::http::Request<hyper::body::Incoming>| r.map(axum::body::Body::new)));
+            let _ = Builder::new(hyper_util::rt::TokioExecutor::new())
+                .serve_connection_with_upgrades(TokioIo::new(tls), svc)
+                .await;
+        });
+    }
 }
 
 fn build_router(state: AppState) -> Router {

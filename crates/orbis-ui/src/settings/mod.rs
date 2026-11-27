@@ -1,4 +1,5 @@
 mod audio;
+mod audio_hal;
 mod general;
 mod library;
 mod shortcuts;

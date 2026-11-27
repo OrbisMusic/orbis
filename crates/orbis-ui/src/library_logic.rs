@@ -1,3 +1,4 @@
+use crate::genre_catalog::resolve_track_genre;
 use orbis_types::Track;
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -27,13 +28,16 @@ pub struct GenreGroup<'a> {
     pub tracks: Vec<&'a Track>,
 }
 
-/// Groups tracks by normalized genre, preferring artwork-bearing leads, then sorts.
+/// Groups real library tracks by resolved music genre, excluding demo seeds when local tracks exist.
 pub fn group_genres(tracks: &[Track], sort: GenreSort) -> Vec<GenreGroup<'_>> {
+    let has_local = tracks.iter().any(|t| t.id.starts_with("local-"));
     let mut idx_by_key: HashMap<String, usize> = HashMap::new();
     let mut groups: Vec<(String, HashSet<String>, Vec<&Track>)> = Vec::new();
     for track in tracks {
-        let raw = track.genre.trim();
-        let display = if raw.is_empty() { "Uncategorized" } else { raw };
+        if has_local && !track.id.starts_with("local-") {
+            continue;
+        }
+        let display = resolve_track_genre(track);
         let key = display.to_lowercase();
         let alb = track.cluster_key();
         if let Some(&idx) = idx_by_key.get(&key) {
@@ -43,7 +47,7 @@ pub fn group_genres(tracks: &[Track], sort: GenreSort) -> Vec<GenreGroup<'_>> {
             idx_by_key.insert(key, groups.len());
             let mut albs = HashSet::new();
             albs.insert(alb);
-            groups.push((display.to_string(), albs, vec![track]));
+            groups.push((display, albs, vec![track]));
         }
     }
     let mut out: Vec<GenreGroup<'_>> = groups

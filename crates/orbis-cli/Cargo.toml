@@ -9,6 +9,11 @@ name = "orbis"
 path = "src/main.rs"
 
 [dependencies]
+orbis-control = { path = "../orbis-control" }
 orbis-db = { path = "../orbis-db" }
+orbis-mcp = { path = "../orbis-mcp" }
+orbis-remote = { path = "../orbis-remote" }
+orbis-types = { path = "../orbis-types" }
 orbis-ui = { path = "../orbis-ui" }
 serde_json.workspace = true
+tokio.workspace = true

@@ -77,7 +77,7 @@ impl PairingManager {
     }
 
     pub fn current_pin(&self) -> String {
-        let mut g = self.pin.lock().unwrap();
+        let g = self.pin.lock().unwrap();
         if Instant::now() >= g.expires_at {
             drop(g);
             return self.rotate_pin();

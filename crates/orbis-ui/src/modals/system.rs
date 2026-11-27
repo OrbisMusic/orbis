@@ -78,7 +78,7 @@ pub fn render_add_to_playlist_body(app: &OrbisApp, track_id: &str, p: Palette, c
             if let Some(target) = this.session.playlists.iter_mut().find(|x| x.key == key) && !target.songs.contains(&t_copy) {
                 target.songs.push(t_copy.clone());
                 this.persist();
-                this.notify_toast(tf(this.session.locale, "toast.added_to_playlist", &[("name", &name)]));
+                this.toast_success(tf(this.session.locale, "toast.added_to_playlist", &[("name", &name)]));
             }
             this.close_modal();
             cx.notify();

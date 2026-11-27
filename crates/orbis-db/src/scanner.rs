@@ -71,7 +71,7 @@ fn read_track_metadata(path: &Path, ext: &str) -> Option<Track> {
     let mut title = file_stem;
     let mut artist = String::from("Unknown Artist");
     let mut album = String::from("Local Library");
-    let mut genre = String::from(if is_lossy { "Audio" } else { "Lossless" });
+    let mut genre = String::new();
     let mut duration = 180.0_f64;
     let mut sample_rate = 44_100_u32;
     let mut bit_depth = 16_u8;

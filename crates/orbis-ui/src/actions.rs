@@ -1,6 +1,7 @@
 use crate::i18n::{t, tf};
 use crate::library_logic::{build_shuffled_queue, fresh_shuffle_seed};
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
+use crate::toast::ToastKind;
 use gpui::Context;
 use orbis_db::scanner::scan_music_folder;
 use orbis_types::{ColorMode, DeckThemeId, DspConfig, LayoutSlots, Playlist, RepeatMode};
@@ -112,8 +113,11 @@ impl OrbisApp {
             }
         }
         self.persist();
-        let key = if self.session.shuffle { "toast.shuffle_on" } else { "toast.shuffle_off" };
-        self.notify_toast(t(self.session.locale, key));
+        if self.session.shuffle {
+            self.toast_success(t(self.session.locale, "toast.shuffle_on"));
+        } else {
+            self.notify_toast(t(self.session.locale, "toast.shuffle_off"));
+        }
     }
 
     pub fn toggle_like(&mut self, id: &str) {
@@ -123,7 +127,7 @@ impl OrbisApp {
             self.notify_toast(t(loc, "toast.fav_removed"));
         } else {
             self.session.liked.push(id.to_string());
-            self.notify_toast(t(loc, "toast.fav_added"));
+            self.toast_success(t(loc, "toast.fav_added"));
         }
         self.persist();
     }
@@ -135,7 +139,7 @@ impl OrbisApp {
             self.notify_toast(t(loc, "toast.mix_removed"));
         } else {
             self.session.saved_mixes.push(idx);
-            self.notify_toast(t(loc, "toast.mix_saved"));
+            self.toast_success(t(loc, "toast.mix_saved"));
         }
         self.persist();
     }
@@ -146,7 +150,7 @@ impl OrbisApp {
             self.session.queue.push(id.to_string());
             self.session.base_queue.push(id.to_string());
             self.persist();
-            self.notify_toast(tf(loc, "toast.queued", &[("title", &title)]));
+            self.toast_success(tf(loc, "toast.queued", &[("title", &title)]));
         }
     }
 
@@ -161,7 +165,7 @@ impl OrbisApp {
         self.persist();
         self.nav = ActiveNav::Playlist(key.clone());
         self.modal = Some(ModalKind::PlaylistDetail(key));
-        self.notify_toast(t(self.session.locale, "toast.playlist_created"));
+        self.toast_success(t(self.session.locale, "toast.playlist_created"));
     }
 
     pub fn import_default_music_folder(&mut self, cx: &mut Context<Self>) {
@@ -170,11 +174,11 @@ impl OrbisApp {
         }
         let loc = self.session.locale;
         let Some(music_dir) = dirs::audio_dir().or_else(|| dirs::home_dir().map(|h| h.join("Music"))) else {
-            self.notify_toast(t(loc, "toast.music_dir_missing"));
+            self.toast_error(t(loc, "toast.music_dir_missing"));
             return;
         };
         self.importing = true;
-        self.notify_toast("Scanning ~/Music...");
+        let toast_id = self.toast_loading("Scanning ~/Music...");
         cx.spawn(async move |this, cx| {
             let found = cx
                 .background_executor()
@@ -184,12 +188,12 @@ impl OrbisApp {
                 app.importing = false;
                 let loc = app.session.locale;
                 if found.is_empty() {
-                    app.notify_toast(t(loc, "toast.music_empty"));
+                    app.resolve_toast(toast_id, ToastKind::Blank, t(loc, "toast.music_empty"));
                     cx.notify();
                     return;
                 }
                 if app.store.save_user_tracks(&found).is_err() {
-                    app.notify_toast("Could not save imported tracks to disk");
+                    app.resolve_toast(toast_id, ToastKind::Error, "Could not save imported tracks to disk");
                     cx.notify();
                     return;
                 }
@@ -211,7 +215,7 @@ impl OrbisApp {
                     app.persist();
                 }
                 let n = added.to_string();
-                app.notify_toast(tf(loc, "toast.music_imported", &[("n", &n)]));
+                app.resolve_toast(toast_id, ToastKind::Success, tf(loc, "toast.music_imported", &[("n", &n)]));
                 cx.notify();
             });
         })
@@ -223,7 +227,7 @@ impl OrbisApp {
         self.session.dsp = cfg;
         self.sync_audio_dsp();
         self.persist();
-        self.notify_toast(format!("DSP: {label}"));
+        self.toast_success(format!("DSP: {label}"));
     }
 
     pub fn set_color_mode(&mut self, mode: ColorMode) {
@@ -245,6 +249,6 @@ impl OrbisApp {
         crate::theme::sync_native_appearance(ColorMode::Dark);
         self.session.slots = LayoutSlots::default();
         self.persist();
-        self.notify_toast(t(self.session.locale, "toast.deck_reset"));
+        self.toast_success(t(self.session.locale, "toast.deck_reset"));
     }
 }

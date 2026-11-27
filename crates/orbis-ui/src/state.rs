@@ -1,10 +1,9 @@
-use crate::i18n::{t, tf};
-use crate::output_picker::OutputPickerState;
-use crate::library_logic::GenreSort;
 use gpui::{Bounds, Context, FocusHandle, Pixels, Timer};
 use orbis_audio::AudioEngine;
 use orbis_db::{OrbisStore, PersistedSession};
+use orbis_remote::PairingManager;
 use orbis_types::{Mix, Track, VolumeMode};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub const SIDEBAR_MIN_WIDTH: f32 = 232.0;
@@ -13,7 +12,7 @@ pub const SIDEBAR_MAX_WIDTH: f32 = 360.0;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActiveNav {
     Home,
-    Genres,
+    Mixes,
     Queue,
     Albums,
     Tracks,
@@ -40,6 +39,7 @@ pub enum AvatarSubmenu {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModalKind {
     Search,
+    Mixes,
     Albums,
     Tracks,
     Queue,
@@ -50,6 +50,8 @@ pub enum ModalKind {
     NewPlaylist(Option<String>),
     AddToPlaylist(String),
     FidelityLedger,
+    FacetLens,
+    RemotePair,
     Shortcuts,
 }
 
@@ -62,13 +64,17 @@ pub struct OrbisApp {
     pub session: PersistedSession,
     pub nav: ActiveNav,
     pub settings_tab: SettingsTab,
-    pub genre_sort: GenreSort,
-    pub selected_genre: Option<String>,
     pub modal: Option<ModalKind>,
     pub avatar_menu_open: bool,
     pub avatar_submenu: Option<AvatarSubmenu>,
-    pub output_picker: OutputPickerState,
     pub input_text: String,
+    pub lens_filter: String,
+    pub active_deck_id: String,
+    pub exclusive_mode: bool,
+    pub resync_delay_ms: u16,
+    pub remote_auth: Arc<PairingManager>,
+    pub remote_port: u16,
+    pub remote_endpoint: Option<String>,
     pub shelf_offset: usize,
     pub toast: Option<(String, Instant)>,
     pub wave_bounds: Option<Bounds<Pixels>>,
@@ -82,7 +88,13 @@ pub struct OrbisApp {
 
 impl OrbisApp {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let mut startup_toast: Option<(String, Instant)> = None;
+        Self::new_with_remote(cx, None)
+    }
+
+    pub fn new_with_remote(cx: &mut Context<Self>, remote_endpoint: Option<String>) -> Self {
+        let mut startup_toast: Option<(String, Instant)> = remote_endpoint
+            .as_ref()
+            .map(|host| (format!("Remote GPUI Mode -> {host}"), Instant::now()));
         let store = match OrbisStore::open_default() {
             Ok(s) => s,
             Err(_) => {
@@ -128,13 +140,17 @@ impl OrbisApp {
             session,
             nav: ActiveNav::Home,
             settings_tab: SettingsTab::General,
-            genre_sort: GenreSort::ByAlbums,
-            selected_genre: None,
             modal: None,
             avatar_menu_open: false,
             avatar_submenu: None,
-            output_picker: OutputPickerState::new(),
             input_text: String::new(),
+            lens_filter: String::new(),
+            active_deck_id: "studio-reference".into(),
+            exclusive_mode: false,
+            resync_delay_ms: 50,
+            remote_auth: Arc::new(PairingManager::new(None)),
+            remote_port: 47_675,
+            remote_endpoint,
             shelf_offset: 0,
             toast: startup_toast,
             wave_bounds: None,
@@ -175,81 +191,44 @@ impl OrbisApp {
         }
     }
 
-    pub fn close_modal(&mut self) {
-        self.modal = None;
-        if !matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres) {
-            self.nav = ActiveNav::Home;
+    pub fn start_orbit_radio_from(&mut self, seed_id: &str) {
+        let seed_genre = self.track_by_id(seed_id).map(|t| t.genre.clone()).unwrap_or_default();
+        let mut picks: Vec<String> = self
+            .tracks
+            .iter()
+            .filter(|t| t.id != seed_id && (seed_genre.is_empty() || t.genre.eq_ignore_ascii_case(&seed_genre)))
+            .map(|t| t.id.clone())
+            .collect();
+        if picks.is_empty() {
+            picks = self.tracks.iter().filter(|t| t.id != seed_id).map(|t| t.id.clone()).collect();
         }
-    }
-
-    pub fn go_home(&mut self) {
-        self.modal = None;
-        self.selected_genre = None;
-        self.close_avatar_menu();
-        self.close_output_picker();
-        self.nav = ActiveNav::Home;
-    }
-
-    pub fn open_genres(&mut self) {
-        self.modal = None;
-        self.selected_genre = None;
-        self.close_avatar_menu();
-        self.close_output_picker();
-        self.nav = ActiveNav::Genres;
-    }
-
-    pub fn open_settings(&mut self) {
-        self.modal = None;
-        self.close_avatar_menu();
-        self.close_output_picker();
-        self.nav = ActiveNav::Settings;
-    }
-
-    pub fn close_avatar_menu(&mut self) {
-        self.avatar_menu_open = false;
-        self.avatar_submenu = None;
-    }
-
-    pub fn close_output_picker(&mut self) {
-        self.output_picker.set_open(false, None);
-    }
-
-    pub fn toggle_output_picker(&mut self) {
-        let next = !self.output_picker.open;
-        if next {
-            self.close_avatar_menu();
-            let list = self.audio.list_targets();
-            self.output_picker.set_open(true, Some(list));
-        } else {
-            self.output_picker.set_open(false, None);
-        }
-    }
-
-    pub fn select_output_device(&mut self, name: &str) {
-        if self.audio.device_name.eq_ignore_ascii_case(name) {
-            self.close_output_picker();
+        if picks.is_empty() {
+            self.notify_toast("Orbit Radio needs more tracks in library");
             return;
         }
-        let was_playing = self.audio.is_playing();
-        let prev_rate = self.audio.device_rate;
-        let loc = self.session.locale;
-        match self.audio.switch_output(name) {
-            Ok(info) => {
-                self.sync_audio_dsp();
-                if info.nominal_rate != prev_rate && self.current_track().is_some() {
-                    self.load_current(was_playing, self.session.elapsed);
-                }
-                let dev = self.audio.device_name.clone();
-                self.notify_toast(tf(loc, "toast.output_switched", &[("device", &dev)]));
+        if self.audio.is_playing() {
+            let mut at = (self.session.slot + 1).min(self.session.queue.len());
+            for id in picks.into_iter().take(12) {
+                self.session.queue.insert(at, id);
+                at += 1;
             }
-            Err(_) => self.notify_toast(t(loc, "toast.output_failed")),
+            self.persist();
+            self.notify_toast("Orbit Radio queued next (active playback protected)");
+        } else {
+            self.start_queue(picks, 0, "Orbit Radio", None);
+            self.notify_toast("Started Orbit Radio");
         }
-        self.close_output_picker();
     }
 
-    pub fn notify_toast(&mut self, msg: impl Into<String>) {
-        self.toast = Some((msg.into(), Instant::now()));
+    pub fn close_modal(&mut self) {
+        self.modal = None;
+        if self.nav != ActiveNav::Settings { self.nav = ActiveNav::Home; }
     }
+
+    pub fn go_home(&mut self) { self.modal = None; self.close_avatar_menu(); self.nav = ActiveNav::Home; }
+    pub fn open_settings(&mut self) { self.modal = None; self.close_avatar_menu(); self.nav = ActiveNav::Settings; }
+    pub fn close_avatar_menu(&mut self) { self.avatar_menu_open = false; self.avatar_submenu = None; }
+    pub fn notify_toast(&mut self, msg: impl Into<String>) { self.toast = Some((msg.into(), Instant::now())); }
 
     pub fn persist(&mut self) {
         if self.store.save_session(&self.session).is_err() {
@@ -257,9 +236,7 @@ impl OrbisApp {
         }
     }
 
-    pub fn track_by_id(&self, id: &str) -> Option<&Track> {
-        self.tracks.iter().find(|t| t.id == id)
-    }
+    pub fn track_by_id(&self, id: &str) -> Option<&Track> { self.tracks.iter().find(|t| t.id == id) }
 
     pub fn current_track(&self) -> Option<&Track> {
         let id = self.session.queue.get(self.session.slot)?;
