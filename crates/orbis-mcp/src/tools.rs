@@ -170,6 +170,7 @@ pub async fn dispatch_tool(core: &CoreHandle, name: &str, args: Value) -> OrbisR
                 bands,
                 crossfeed_enabled: args.get("crossfeed_enabled").and_then(Value::as_bool).unwrap_or(false),
                 dither_24bit: true,
+                loudness_norm: Default::default(),
                 preset_name: args.get("preset_name").and_then(Value::as_str).unwrap_or("AI Calibrated PEQ").to_string(),
             };
             core.send(OrbisCommand::ApplyDsp { config: cfg }).await

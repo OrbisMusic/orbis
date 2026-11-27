@@ -1,5 +1,5 @@
 use orbis_db::OrbisStore;
-use orbis_types::{LocaleId, RepeatMode};
+use orbis_types::{IntegrityTier, LocaleId, RepeatMode};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -59,6 +59,34 @@ pub fn repeat_toast(locale: LocaleId, mode: RepeatMode) -> &'static str {
     }
 }
 
+pub fn tier_badge(locale: LocaleId, tier: IntegrityTier) -> &'static str {
+    match tier {
+        IntegrityTier::BitPerfect => t(locale, "signal.tier.bit_perfect"),
+        IntegrityTier::StudioDsp64 => t(locale, "signal.tier.studio_dsp64"),
+        IntegrityTier::SystemResampled => t(locale, "signal.tier.system_resampled"),
+        IntegrityTier::LossyDecoded => t(locale, "signal.tier.lossy"),
+    }
+}
+
+pub fn tier_subtitle(locale: LocaleId, tier: IntegrityTier) -> &'static str {
+    match tier {
+        IntegrityTier::BitPerfect => t(locale, "signal.sub.bit_perfect"),
+        IntegrityTier::StudioDsp64 => t(locale, "signal.sub.studio_dsp64"),
+        IntegrityTier::SystemResampled => t(locale, "signal.sub.system_resampled"),
+        IntegrityTier::LossyDecoded => t(locale, "signal.sub.lossy"),
+    }
+}
+
+pub fn localize_dsp_preset<'a>(locale: LocaleId, name: &'a str) -> &'a str {
+    match name {
+        "Bypass (Bit-Exact)" => t(locale, "signal.preset_bypass"),
+        "Late Night Warmth + Crossfeed" => t(locale, "signal.preset_warm"),
+        "Reference Headphone Target" => t(locale, "signal.preset_ref"),
+        "Custom Matrix" => t(locale, "signal.preset_custom"),
+        other => other,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -71,6 +99,15 @@ mod tests {
         assert_ne!(t(LocaleId::Ja, "topbar.title"), "Listening Room");
         assert_eq!(t(LocaleId::Vi, "missing.fallback.key"), "missing.fallback.key");
         assert_eq!(tf(LocaleId::En, "shelf.albums_count", &[("n", "72")]), "72 albums");
+        assert_eq!(tier_badge(LocaleId::En, IntegrityTier::LossyDecoded), "STANDARD");
+        assert_ne!(tier_badge(LocaleId::Vi, IntegrityTier::LossyDecoded), "STANDARD");
+        assert_ne!(tier_badge(LocaleId::Ja, IntegrityTier::LossyDecoded), "STANDARD");
+        assert_ne!(tier_subtitle(LocaleId::Ja, IntegrityTier::LossyDecoded), "Perceptual Lossy Source");
+        assert_ne!(localize_dsp_preset(LocaleId::Ja, "Bypass (Bit-Exact)"), "Bypass (Bit-Exact)");
+    }
+
+    fn count_json_key_lines(raw: &str) -> usize {
+        raw.lines().filter(|l| l.trim_start().starts_with('"') && l.contains("\":")).count()
     }
 
     fn extract_placeholders(s: &str) -> BTreeSet<String> {
@@ -95,9 +132,15 @@ mod tests {
 
     #[test]
     fn all_embedded_locales_have_exact_key_parity_with_english() {
-        let en: Dict = serde_json::from_str(include_str!("../locales/en.json")).expect("en.json");
-        let vi: Dict = serde_json::from_str(include_str!("../locales/vi.json")).expect("vi.json");
-        let ja: Dict = serde_json::from_str(include_str!("../locales/ja.json")).expect("ja.json");
+        let en_raw = include_str!("../locales/en.json");
+        let vi_raw = include_str!("../locales/vi.json");
+        let ja_raw = include_str!("../locales/ja.json");
+        let en: Dict = serde_json::from_str(en_raw).expect("en.json");
+        let vi: Dict = serde_json::from_str(vi_raw).expect("vi.json");
+        let ja: Dict = serde_json::from_str(ja_raw).expect("ja.json");
+        assert_eq!(count_json_key_lines(en_raw), en.len(), "en.json has duplicate keys");
+        assert_eq!(count_json_key_lines(vi_raw), vi.len(), "vi.json has duplicate keys");
+        assert_eq!(count_json_key_lines(ja_raw), ja.len(), "ja.json has duplicate keys");
         let en_keys: BTreeSet<&str> = en.keys().map(String::as_str).collect();
         let vi_keys: BTreeSet<&str> = vi.keys().map(String::as_str).collect();
         let ja_keys: BTreeSet<&str> = ja.keys().map(String::as_str).collect();

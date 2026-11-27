@@ -1,3 +1,4 @@
+use crate::i18n::{t, tf};
 use crate::state::{ModalKind, OrbisApp};
 use gpui::Context;
 use orbis_control::GearProfileStore;
@@ -11,7 +12,7 @@ impl OrbisApp {
         match self.ai_ui.active_backend(&self.session.ai) {
             ActiveBackend::Cli(k) => k.label().into(),
             ActiveBackend::Api(p) => p.label().into(),
-            ActiveBackend::Offline => "Offline".into(),
+            ActiveBackend::Offline => t(self.session.locale, "ai.offline").into(),
         }
     }
 
@@ -79,7 +80,7 @@ impl OrbisApp {
         }
         let label = self.active_ai_label();
         self.engine_ui.ai_busy = true;
-        self.engine_ui.ai_reply = Some(format!("Thinking via {label}..."));
+        self.engine_ui.ai_reply = Some(tf(self.session.locale, "ai.thinking_via", &[("name", &label)]));
         let core = self.remote_bridge.core_handle();
         let cfg = self.session.ai.clone();
         let clis = self.ai_ui.clis.clone();
@@ -104,11 +105,12 @@ impl OrbisApp {
         cx.spawn(async move |this, cx| {
             if let Ok(out) = rx.recv().await {
                 let _ = this.update(cx, |app, cx| {
+                    let loc = app.session.locale;
                     app.engine_ui.ai_busy = false;
                     let actions_suffix = if out.executed_actions.is_empty() {
                         String::new()
                     } else {
-                        format!(" · Actions: {}", out.executed_actions.join(", "))
+                        format!(" · {}: {}", t(loc, "ai.actions_label"), out.executed_actions.join(", "))
                     };
                     let formatted = format!("[{}]{} — {}", out.backend_label, actions_suffix, out.reply);
                     app.engine_ui.ai_reply = Some(formatted.clone());
@@ -128,7 +130,7 @@ impl OrbisApp {
                     } else if !out.executed_actions.is_empty() {
                         app.toast_success(format!("{}: {}", out.backend_label, out.executed_actions.join(" · ")));
                     } else {
-                        app.notify_toast(format!("{} replied", out.backend_label));
+                        app.notify_toast(tf(loc, "ai.replied", &[("name", &out.backend_label)]));
                     }
                     cx.notify();
                 });
@@ -141,12 +143,13 @@ impl OrbisApp {
         if self.ai_ui.testing {
             return;
         }
+        let loc = self.session.locale;
         let Some(cli_bin) = self.ai_ui.clis.iter().find(|c| c.kind == kind).and_then(|c| c.binary_path.clone()) else {
-            self.toast_error(format!("{} is not installed", kind.label()));
+            self.toast_error(tf(loc, "ai.cli_not_installed", &[("name", kind.label())]));
             return;
         };
         let Ok(orbis_bin) = std::env::current_exe() else {
-            self.toast_error("Could not locate Orbis executable");
+            self.toast_error(t(loc, "ai.exe_not_found"));
             return;
         };
         self.ai_ui.testing = true;

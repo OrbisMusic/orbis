@@ -28,6 +28,7 @@ fn positive_boost_without_preamp_counts_clips_cleanly() {
         bands: vec![PeqBand { freq_hz: 1_000.0, gain_db: 12.0, q: 1.0, enabled: true }],
         crossfeed_enabled: false,
         dither_24bit: false,
+        loudness_norm: Default::default(),
         preset_name: "Boost".into(),
     };
     let mut dsp = DspProcessor::new(48_000, &cfg, 1.0);
@@ -81,6 +82,7 @@ fn more_than_eight_peq_bands_are_applied() {
         bands,
         crossfeed_enabled: false,
         dither_24bit: false,
+        loudness_norm: Default::default(),
         preset_name: "10-Band".into(),
     };
     let mut dsp = DspProcessor::new(48_000, &cfg, 1.0);
@@ -102,6 +104,7 @@ fn set_sample_rate_recomputes_active_peq_biquad_coefficients() {
         bands: vec![PeqBand { freq_hz: 4_000.0, gain_db: -12.0, q: 4.0, enabled: true }],
         crossfeed_enabled: false,
         dither_24bit: false,
+        loudness_norm: Default::default(),
         preset_name: "Notch4k".into(),
     };
     let mut switched = DspProcessor::new(48_000, &cfg, 1.0);

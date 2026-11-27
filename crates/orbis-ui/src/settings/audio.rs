@@ -1,7 +1,7 @@
 use super::audio_hal::render_output_and_gear_cards;
 use super::{section_card, segment_btn, segment_group, setting_row, toggle_switch};
 use crate::assets::icon_svg;
-use crate::i18n::{repeat_toast, t, tf};
+use crate::i18n::{localize_dsp_preset, repeat_toast, t, tf};
 use crate::peq_canvas::render_peq_canvas;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -134,7 +134,7 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
     let dsp_card = section_card(
         t(loc, "settings.sec.dsp"),
         vec![
-            setting_row(t(loc, "settings.dsp_preset"), tf(loc, "settings.dsp_active_preset", &[("name", &dsp.preset_name)]), preset_ctrl, false, p),
+            setting_row(t(loc, "settings.dsp_preset"), tf(loc, "settings.dsp_active_preset", &[("name", localize_dsp_preset(loc, &dsp.preset_name))]), preset_ctrl, false, p),
             setting_row("AI Acoustic Calibrator", format!("Generate safe 64-bit PEQ via {}", app.active_ai_label()), ai_eq_ctrl, false, p),
             setting_row(t(loc, "settings.preamp"), t(loc, "settings.preamp_desc"), preamp_ctrl, false, p),
             setting_row(t(loc, "settings.crossfeed"), t(loc, "settings.crossfeed_desc"), xfeed_sw, false, p),

@@ -75,6 +75,10 @@ fn builds_cli_invocations_and_mcp_register_commands() {
     assert_eq!(codex_args[0], "exec");
     assert_eq!(codex_in.as_deref(), Some("eq"));
 
+    let (_, agy_args, agy_in) = build_cli_invocation(AiCliKind::Agy, Path::new("/bin/agy"), "explain");
+    assert_eq!(agy_in, None);
+    assert_eq!(&agy_args[agy_args.len() - 2..], &["-p", "explain"]);
+
     let (_, mcp_args) = build_mcp_register_command(AiCliKind::ClaudeCode, claude, orbis).unwrap();
     assert_eq!(mcp_args, vec!["mcp", "add", "--scope", "user", "orbis-music", "--", "/Applications/Orbis/orbis", "mcp"]);
     assert!(build_mcp_register_command(AiCliKind::Agy, Path::new("/bin/agy"), orbis).is_some());

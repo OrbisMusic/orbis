@@ -88,12 +88,23 @@ impl PeqBand {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LoudnessNormMode {
+    #[default]
+    Off,
+    Track,
+    Album,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DspConfig {
     pub preamp_db: f64,
     pub bands: Vec<PeqBand>,
     pub crossfeed_enabled: bool,
     pub dither_24bit: bool,
+    #[serde(default)]
+    pub loudness_norm: LoudnessNormMode,
     pub preset_name: String,
 }
 
@@ -110,6 +121,7 @@ impl Default for DspConfig {
             ],
             crossfeed_enabled: false,
             dither_24bit: false,
+            loudness_norm: LoudnessNormMode::Off,
             preset_name: "Bypass (Bit-Exact)".into(),
         }
     }
@@ -121,6 +133,7 @@ impl DspConfig {
             && self.preamp_db.abs() < 1e-6
             && !self.crossfeed_enabled
             && !self.dither_24bit
+            && self.loudness_norm == LoudnessNormMode::Off
             && self.bands.iter().all(|b| !b.enabled || (b.gain_db.is_finite() && b.gain_db.abs() < 1e-6))
     }
 
@@ -152,6 +165,7 @@ impl DspConfig {
             ],
             crossfeed_enabled: true,
             dither_24bit: true,
+            loudness_norm: LoudnessNormMode::Off,
             preset_name: "Late Night Warmth + Crossfeed".into(),
         }
     }
@@ -166,6 +180,7 @@ impl DspConfig {
             ],
             crossfeed_enabled: false,
             dither_24bit: true,
+            loudness_norm: LoudnessNormMode::Off,
             preset_name: "Reference Headphone Target".into(),
         }
     }

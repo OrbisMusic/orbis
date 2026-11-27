@@ -1,4 +1,4 @@
-use crate::i18n::{t, tf};
+use crate::i18n::{localize_dsp_preset, t, tf};
 use crate::state::OrbisApp;
 use crate::toast::ToastKind;
 use gpui::Context;
@@ -29,7 +29,8 @@ impl OrbisApp {
     pub fn apply_dsp(&mut self, cfg: DspConfig) {
         let label = cfg.preset_name.clone();
         if self.apply_dsp_silent(cfg) {
-            self.toast_success(format!("DSP: {label}"));
+            let shown = localize_dsp_preset(self.session.locale, &label);
+            self.toast_success(format!("DSP: {shown}"));
         }
     }
 

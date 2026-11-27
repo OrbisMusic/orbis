@@ -24,7 +24,7 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
     let cluster_key = lead.cluster_key();
     let in_later = app.is_in_listen_later(ListenLaterKind::Album, &cluster_key);
     let (later_alb, later_art) = (lead.album.clone(), lead.artist.clone());
-    let spec_line = format!("{} {}-bit / {:.1} kHz · Stereo", lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0);
+    let spec_line = format!("{} {}-bit / {:.1} kHz · {}", lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0, t(loc, "signal.stereo"));
     let mut rows = Vec::with_capacity(album_tracks.len());
     for (idx, tr) in album_tracks.iter().enumerate() {
         rows.push(render_track_row(tr, &format!("alb-tr-{idx}-{}", tr.id), None, false, false, p, cx));

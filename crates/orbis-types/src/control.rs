@@ -1,4 +1,4 @@
-use crate::graph::{AlbumEdition, CurationState, LensCriteria, LensResult, SearchHit};
+use crate::graph::{AlbumEdition, AlbumGraphDetails, CurationState, LensCriteria, LensResult, SearchHit};
 use crate::signal::{DspConfig, FidelityLedger, VolumeMode};
 use crate::Track;
 use serde::{Deserialize, Serialize};
@@ -113,6 +113,7 @@ pub enum OrbisCommand {
     ApplyGearProfile { profile_id: String },
     SwitchEdition { cluster_key: String, edition_label: String },
     ListEditions { cluster_key: Option<String> },
+    GetAlbumGraph { track_ids: Vec<String> },
     SetCuration { track_id: String, state: CurationState },
     QueryLens { criteria: LensCriteria },
     Search { query: String, #[serde(default)] limit: usize },
@@ -164,6 +165,7 @@ pub enum OrbisResponse {
     Lens(LensResult),
     Search(Vec<SearchHit>),
     Editions(Vec<AlbumEdition>),
+    AlbumGraph(AlbumGraphDetails),
     Decks(Vec<String>),
     Targets(Vec<AudioTargetInfo>),
     TagPreview { applied: bool, diffs: Vec<TagDiff> },

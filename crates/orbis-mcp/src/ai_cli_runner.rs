@@ -14,7 +14,7 @@ pub fn build_cli_invocation(kind: AiCliKind, bin: &Path, prompt: &str) -> (PathB
         ),
         AiCliKind::Agy => (
             bin.to_path_buf(),
-            vec!["-p".into(), "--output-format".into(), "text".into(), "--disable-slash-commands".into(), prompt.to_string()],
+            vec!["--output-format".into(), "text".into(), "--disable-slash-commands".into(), "-p".into(), prompt.to_string()],
             None,
         ),
         AiCliKind::Codex => (
@@ -54,7 +54,8 @@ pub fn call_cli_text(kind: AiCliKind, bin: &Path, prompt: &str) -> Result<String
     let (exe, args, stdin_data) = build_cli_invocation(kind, bin, prompt);
     let (ok, stdout, stderr) = run_subprocess_with_timeout(&exe, &args, stdin_data.as_deref(), Duration::from_secs(45))?;
     if !ok {
-        let msg: String = stderr.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("non-zero exit").chars().take(100).collect();
+        let src = if stderr.trim().is_empty() { &stdout } else { &stderr };
+        let msg: String = src.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("non-zero exit").chars().take(120).collect();
         return Err(format!("{} error: {msg}", kind.label()));
     }
     let clean = stdout.trim().to_string();

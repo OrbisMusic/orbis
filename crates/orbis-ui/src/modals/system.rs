@@ -1,7 +1,7 @@
 use super::choice_btn;
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
-use crate::i18n::{t, tf};
+use crate::i18n::{localize_dsp_preset, t, tf, tier_badge, tier_subtitle};
 use crate::library_logic::DEFAULT_NEW_PLAYLIST_NAME;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -9,7 +9,7 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     StatefulInteractiveElement, Styled, div, prelude::*, px,
 };
-use orbis_types::LocaleId;
+use orbis_types::{ChainStage, LocaleId};
 
 pub fn render_new_playlist_body(app: &OrbisApp, track_id: Option<String>, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
@@ -53,6 +53,33 @@ pub fn render_add_to_playlist_body(app: &OrbisApp, track_id: &str, p: Palette, c
     (t(loc, "modal.add_to_playlist").into(), div().flex().flex_col().gap(px(4.0)).children(rows).into_any_element())
 }
 
+fn localize_stage(loc: LocaleId, st: &ChainStage) -> (String, String) {
+    let title = if let Some(fmt) = st.title.strip_suffix(" Source") {
+        tf(loc, "modal.signal_source_format", &[("fmt", fmt)])
+    } else if st.title == "DsdToPcm64 Interlock" {
+        t(loc, "signal.dsd_interlock").into()
+    } else if let Some(preset) = st.title.strip_prefix("64-Bit Matrix DSP (").and_then(|s| s.strip_suffix(')')) {
+        tf(loc, "signal.dsp_stage", &[("preset", localize_dsp_preset(loc, preset))])
+    } else if st.title == "64-Bit Polyphase Sinc Resampler" {
+        t(loc, "signal.resampler").into()
+    } else {
+        st.title.clone()
+    };
+    let detail = if st.detail == "Hardware-Safe DSD -> 64-Bit f64 PCM Decimation" {
+        t(loc, "signal.dsd_interlock_desc").into()
+    } else {
+        st.detail
+            .replace("CoreAudio Exclusive DoP v1.1", t(loc, "signal.out_excl_dop"))
+            .replace("CoreAudio Exclusive Integer", t(loc, "signal.out_excl_int"))
+            .replace("CoreAudio Exclusive", t(loc, "signal.out_excl"))
+            .replace("CoreAudio Shared Bus", t(loc, "settings.toast_shared_bus"))
+            .replace("Preamp ", &format!("{} ", t(loc, "signal.preamp_short")))
+            .replace("Resync ", &format!("{} ", t(loc, "signal.resync")))
+            .replace("· Stereo", &format!("· {}", t(loc, "signal.stereo")))
+    };
+    (title, detail)
+}
+
 pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let Some(cur) = app.current_track() else {
@@ -73,6 +100,8 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
             "speaker" => "speaker",
             _ => "audio-lines",
         };
+        let (st_title, st_detail) = localize_stage(loc, &st);
+        let st_badge = tier_badge(loc, st.tier);
         div()
             .ml(px(8.0)).flex().gap(px(12.0))
             .child(
@@ -84,26 +113,28 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
             .child(
                 div()
                     .flex_1().min_w(px(0.0)).pb(px(if is_last { 4.0 } else { 16.0 })).flex().flex_col()
-                    .child(div().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(st.title))
-                    .child(div().mt(px(4.0)).text_size(px(12.0)).text_color(p.muted).child(format!("{} · {}", st.detail, st.tier.badge()))),
+                    .child(div().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(st_title))
+                    .child(div().mt(px(4.0)).text_size(px(12.0)).text_color(p.muted).child(format!("{st_detail} · {st_badge}"))),
             )
             .into_any_element()
     });
+    let headroom = format!("{:.1}", ledger.compute_headroom_x);
+    let clips = ledger.clipped_samples.to_string();
     let telemetry_bar = div()
         .mb(px(14.0)).px(px(12.0)).py(px(8.0)).rounded(px(10.0)).bg(p.canvas).border_1().border_color(p.edge)
-        .flex().items_center().justify_between().gap(px(8.0))
-        .child(div().text_size(px(11.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(format!("{} · {}", tier.badge(), tier.subtitle())))
+        .flex().flex_wrap().items_center().justify_between().gap(px(10.0))
+        .child(div().text_size(px(11.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(format!("{} · {}", tier_badge(loc, tier), tier_subtitle(loc, tier))))
         .child(
             div().flex().items_center().gap(px(10.0))
-                .child(div().text_size(px(11.4)).text_color(p.subtle).child(format!("Headroom {:.1}x · Clips {}", ledger.compute_headroom_x, ledger.clipped_samples)))
+                .child(div().text_size(px(11.4)).text_color(p.subtle).child(tf(loc, "signal.telemetry", &[("headroom", &headroom), ("clips", &clips)])))
                 .child(
                     div()
                         .id("fidelity-ai-explain")
                         .h(px(26.0)).px(px(10.0)).rounded(px(999.0)).bg(p.badge_bg).border_1().border_color(p.badge_border)
-                        .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                        .flex().items_center().gap(px(5.0)).flex_shrink_0().cursor_pointer().hover(|s| s.border_color(p.accent))
                         .text_size(px(11.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent)
                         .child(icon_svg("sparkles", 11.0, p.accent))
-                        .child("AI Explain")
+                        .child(t(loc, "signal.ai_explain"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.ask_ai_with_prompt(explain_prompt.clone(), true, cx);
                             cx.notify();
@@ -116,7 +147,7 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
         .child(
             div()
                 .flex_1().min_w(px(0.0)).flex().flex_col()
-                .child(div().text_size(px(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(tier.badge()))
+                .child(div().text_size(px(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(tier_badge(loc, tier)))
                 .child(div().mt(px(4.0)).text_size(px(19.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(cur.title.clone()))
                 .child(div().mt(px(3.0)).text_size(px(13.2)).text_color(p.subtle).truncate().child(cur.artist.clone())),
         );

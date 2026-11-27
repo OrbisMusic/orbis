@@ -82,6 +82,7 @@ fn builtin_gear_profiles() -> Vec<GearProfile> {
             ],
             crossfeed_enabled: true,
             dither_24bit: true,
+            loudness_norm: Default::default(),
             preset_name: "HD 650 Harman".into(),
         },
         loudness_target_lufs: Some(-16.0),

@@ -121,6 +121,7 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
             bands: vec![PeqBand { freq_hz: 100.0, gain_db: 99.0, q: 1.0, enabled: true }],
             crossfeed_enabled: false,
             dither_24bit: true,
+            loudness_norm: Default::default(),
             preset_name: "Unsafe".into(),
         },
     }).expect("apply dsp");

@@ -15,11 +15,12 @@ pub use control::{
 };
 pub use deck::{ColorMode, DeckThemeId, LayoutSlots, LocaleId};
 pub use graph::{
-    AlbumEdition, Credit, CreditRole, CurationState, FacetBucket, LensCriteria, LensResult,
-    Movement, SearchHit, SearchHitKind, TrackAnalysis, Work,
+    AlbumEdition, AlbumGraphDetails, Credit, CreditRole, CurationState, FacetBucket, LensCriteria,
+    LensResult, Movement, SearchHit, SearchHitKind, TrackAnalysis, Work,
 };
 pub use signal::{
-    ChainStage, DspConfig, FidelityLedger, IntegrityTier, PeqBand, StreamMode, VolumeMode,
+    ChainStage, DspConfig, FidelityLedger, IntegrityTier, LoudnessNormMode, PeqBand, StreamMode,
+    VolumeMode,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

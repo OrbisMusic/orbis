@@ -83,7 +83,7 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         }));
 
     let engine_badge = div()
-        .id("cmdk-ai-engine-pill").h(px(24.0)).px(px(9.0)).rounded(px(999.0))
+        .id("cmdk-ai-engine-pill").flex_shrink_0().h(px(24.0)).px(px(9.0)).rounded(px(999.0))
         .bg(p.badge_bg).border_1().border_color(p.badge_border)
         .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
         .child(icon_svg("sparkles", 11.0, p.accent))
@@ -96,14 +96,14 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         }));
 
     let quick_chips: Vec<AnyElement> = [
-        ("cmdk-q-curate", "Curate Mood", "Curate a relaxed late-night listening flow from my library without interrupting playback"),
-        ("cmdk-q-eq", "Auto-EQ", "Calibrate a warm, low-fatigue 5-band PEQ with safe negative preamp headroom for late-night listening"),
-        ("cmdk-q-sig", "Audit Signal Path", "Explain my current audio signal path, sample rate, DSP settings, and suggest any audiophile improvement"),
-        ("cmdk-q-radio", "Similar Radio", "Start Orbit Radio with 10 tracks matching the acoustic mood of the current track"),
-    ].into_iter().map(|(id, label, prompt)| {
+        ("cmdk-q-curate", "cmdk.chip_curate", "Curate a relaxed late-night listening flow from my library without interrupting playback"),
+        ("cmdk-q-eq", "cmdk.chip_eq", "Calibrate a warm, low-fatigue 5-band PEQ with safe negative preamp headroom for late-night listening"),
+        ("cmdk-q-sig", "cmdk.chip_signal", "Explain my current audio signal path, sample rate, DSP settings, and suggest any audiophile improvement"),
+        ("cmdk-q-radio", "cmdk.chip_radio", "Start Orbit Radio with 10 tracks matching the acoustic mood of the current track"),
+    ].into_iter().map(|(id, label_key, prompt)| {
         div().id(id).h(px(26.0)).px(px(10.0)).rounded(px(999.0)).bg(p.canvas).border_1().border_color(p.edge)
             .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
-            .text_size(px(11.2)).text_color(p.subtle).child(icon_svg("sparkles", 10.5, p.accent)).child(label)
+            .text_size(px(11.2)).text_color(p.subtle).child(icon_svg("sparkles", 10.5, p.accent)).child(i18n::t(loc, label_key))
             .on_click(cx.listener(move |this, _, _, cx| { this.input_text = prompt.to_string(); this.dispatch_ai_prompt(prompt.to_string(), cx); cx.notify(); }))
             .into_any_element()
     }).collect();
@@ -119,15 +119,15 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     let body = div()
         .flex().flex_col().gap(px(10.0))
         .child(
-            div().flex().items_center().justify_between().gap(px(8.0))
-                .child(div().text_size(px(12.0)).text_color(p.subtle).child(i18n::t(loc, "cmdk.hint")))
+            div().w_full().flex().items_center().justify_between().gap(px(8.0))
+                .child(div().flex_1().min_w(px(0.0)).text_size(px(12.0)).text_color(p.subtle).truncate().child(i18n::t(loc, "cmdk.hint")))
                 .child(engine_badge),
         )
         .child(
-            div().w_full().px(px(12.0)).py(px(10.0)).rounded(px(8.0)).bg(p.canvas).border_1().border_color(p.accent)
+            div().w_full().px(px(12.0)).py(px(10.0)).rounded(px(8.0)).bg(p.canvas).border_1().border_color(p.accent).overflow_hidden()
                 .flex().items_center().justify_between().gap(px(8.0))
-                .child(div().flex_1().text_size(px(14.0)).text_color(if app.input_text.is_empty() { p.muted } else { p.ink }).child(if app.input_text.is_empty() { i18n::t(loc, "modal.search_input").into() } else { app.input_text.clone() }))
-                .child(div().flex().items_center().gap(px(6.0)).child(voice_btn).child(ask_ai_btn)),
+                .child(div().flex_1().min_w(px(0.0)).text_size(px(14.0)).text_color(if app.input_text.is_empty() { p.muted } else { p.ink }).truncate().child(if app.input_text.is_empty() { i18n::t(loc, "modal.search_input").into() } else { app.input_text.clone() }))
+                .child(div().flex_shrink_0().flex().items_center().gap(px(6.0)).child(voice_btn).child(ask_ai_btn)),
         )
         .child(div().flex().flex_wrap().gap(px(6.0)).children(quick_chips))
         .when_some(app.engine_ui.ai_reply.clone(), |el, reply| {

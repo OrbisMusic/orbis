@@ -1,6 +1,6 @@
 use super::{section_card, segment_btn, segment_group, setting_row, toggle_switch};
 use crate::assets::icon_svg;
-use crate::i18n::{t, tf};
+use crate::i18n::{t, tf, tier_badge};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
@@ -17,8 +17,8 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
     let dev_rate = format!("{:.1}", f64::from(app.audio.device_rate) / 1000.0);
     let badge = app
         .current_track()
-        .map(|tr| app.audio.build_ledger(tr, dsp, app.session.volume_mode, app.session.volume).derive_tier().badge())
-        .unwrap_or("LOSSLESS");
+        .map(|tr| tier_badge(loc, app.audio.build_ledger(tr, dsp, app.session.volume_mode, app.session.volume).derive_tier()))
+        .unwrap_or_else(|| t(loc, "signal.tier.bit_perfect"));
 
     let signal_btn = div()
         .id("set-open-signal")
@@ -43,9 +43,10 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
                     div().flex_1().min_w(px(0.0)).flex().flex_col()
                         .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(app.audio.device_name.clone()))
                         .child(div().mt(px(2.0)).text_size(px(12.0)).text_color(p.muted).child(format!(
-                            "CoreAudio HAL · {dev_rate} kHz · {badge} · Resync {}ms{}",
+                            "CoreAudio HAL · {dev_rate} kHz · {badge} · {} {}ms{}",
+                            t(loc, "signal.resync"),
                             target.resync_delay_ms,
-                            if target.integer_mode { " · Integer" } else { "" }
+                            if target.integer_mode { format!(" · {}", t(loc, "signal.integer")) } else { String::new() }
                         ))),
                 ),
         )

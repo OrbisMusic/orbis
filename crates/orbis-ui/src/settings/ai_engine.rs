@@ -87,7 +87,7 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
                                 .child(div().size(px(8.0)).rounded(px(999.0)).bg(dot_col).flex_shrink_0())
                                 .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(status_title))
                                 .when(app.remote_bridge.uds_active(), |el| {
-                                    el.child(div().px(px(6.5)).py(px(1.5)).rounded(px(999.0)).bg(Rgba { a: 0.14, ..emerald }).text_size(px(10.0)).font_weight(FontWeight::SEMIBOLD).text_color(emerald).child("MCP Live"))
+                                    el.child(div().px(px(6.5)).py(px(1.5)).rounded(px(999.0)).bg(Rgba { a: 0.14, ..emerald }).text_size(px(10.0)).font_weight(FontWeight::SEMIBOLD).text_color(emerald).child(t(loc, "settings.ai_mcp_live")))
                                 }),
                         )
                         .child(div().text_size(px(12.0)).text_color(p.muted).truncate().child(status_sub))
@@ -137,7 +137,7 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
                 div().id(SharedString::from(format!("set-ai-mcp-{}", kind.id())))
                     .h(px(28.0)).px(px(10.0)).rounded(px(999.0)).border_1().border_color(p.badge_border).bg(p.badge_bg)
                     .flex().items_center().cursor_pointer().hover(|s| s.border_color(p.accent))
-                    .text_size(px(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("Connect MCP")
+                    .text_size(px(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "settings.ai_connect_mcp"))
                     .on_click(cx.listener(move |this, _, _, cx| { this.connect_cli_mcp(kind, cx); cx.notify(); })),
             ))
             .when(is_active, |el| el.child(icon_svg("check", 16.0, p.accent)))

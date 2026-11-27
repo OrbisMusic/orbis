@@ -82,6 +82,7 @@ fn parse_peq_args(args: &[&str]) -> Option<OrbisCommand> {
                     bands: vec![band],
                     crossfeed_enabled: false,
                     dither_24bit: true,
+                    loudness_norm: Default::default(),
                     preset_name: format!("Custom {:.0}Hz {:+.1}dB", band.freq_hz, band.gain_db),
                 },
             })

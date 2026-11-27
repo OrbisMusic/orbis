@@ -1,6 +1,6 @@
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
-use crate::i18n::repeat_toast;
+use crate::i18n::{repeat_toast, tier_badge};
 use crate::play_morph::play_pause_icon;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::theme::Palette;
@@ -22,7 +22,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     let liked = app.session.liked.contains(&cur.id);
     let progress = (app.session.elapsed / cur.duration.max(0.1)).clamp(0.0, 1.0) as f32;
     let ledger = app.audio.build_ledger(&cur, &app.session.dsp, app.session.volume_mode, app.session.volume);
-    let tier_badge = ledger.derive_tier().badge();
+    let tier_label = tier_badge(app.session.locale, ledger.derive_tier());
     let cur_id_album = cur.id.clone();
     let cur_id_like = cur.id.clone();
 
@@ -216,7 +216,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                         .hover(|s| s.border_color(p.accent))
                         .child(icon_svg("audio-lines", 12.5, p.accent))
                         .when(!hide_badge_text, |el| {
-                            el.child(div().text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(tier_badge))
+                            el.child(div().text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(tier_label))
                         })
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.modal = Some(ModalKind::FidelityLedger);

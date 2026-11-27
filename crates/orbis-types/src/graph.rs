@@ -86,6 +86,12 @@ pub struct Movement {
     pub track_id: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct AlbumGraphDetails {
+    pub works: Vec<(Work, Vec<Movement>)>,
+    pub credits: Vec<Credit>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AlbumEdition {
     pub cluster_key: String,

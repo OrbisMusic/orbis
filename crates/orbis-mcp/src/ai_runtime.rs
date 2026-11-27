@@ -163,14 +163,17 @@ pub async fn run_ai_turn(
     let key_pair = resolve_provider_key(cfg.api_provider);
     let active = resolve_active_backend(cfg, clis, key_pair.is_some());
     let mut llm_res: Option<(String, Result<String, String>)> = None;
+    let mut primary_err: Option<(String, String)> = None;
 
     if let ActiveBackend::Cli(kind) = active
         && let Some(bin) = clis.iter().find(|c| c.kind == kind).and_then(|c| c.binary_path.clone())
     {
         let full = format!("{sys}\n\nUSER REQUEST:\n{trimmed}");
         let res = tokio::task::spawn_blocking(move || call_cli_text(kind, &bin, &full)).await.unwrap_or_else(|e| Err(e.to_string()));
-        if res.is_ok() || cfg.mode == AiEngineMode::Cli {
-            llm_res = Some((kind.label().into(), res));
+        match res {
+            Ok(out) => llm_res = Some((kind.label().into(), Ok(out))),
+            Err(err) if cfg.mode == AiEngineMode::Cli => llm_res = Some((kind.label().into(), Err(err))),
+            Err(err) => primary_err = Some((kind.label().into(), err)),
         }
     }
     if llm_res.is_none() && (matches!(active, ActiveBackend::Api(_)) || (cfg.mode == AiEngineMode::Auto && key_pair.is_some())) {
@@ -181,6 +184,9 @@ pub async fn run_ai_turn(
     if llm_res.is_none() && cfg.mode == AiEngineMode::Auto {
         let res = call_api_text(AiApiProvider::Custom, AiApiProvider::Custom.default_endpoint(), AiApiProvider::Custom.default_model(), None, &sys, trimmed, Duration::from_secs(4)).await;
         if res.is_ok() { llm_res = Some(("Local LLM".into(), res)); }
+    }
+    if llm_res.is_none() && let Some((label, err)) = primary_err {
+        llm_res = Some((label, Err(err)));
     }
 
     match llm_res {
