@@ -1,8 +1,8 @@
+use super::cache::OfflineCache;
 use crate::album_card::{AlbumCardData, render_album_card};
 use crate::assets::icon_svg;
 use crate::cover::{corner_mask, render_cover_fill};
 use crate::i18n::{t, tf};
-use crate::library_logic::{group_albums, track_matches_query};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tracks::hover_actions::{bind_row_hover, render_row_hover_actions};
@@ -10,74 +10,17 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::*, px,
 };
-use orbis_types::{SearchHitKind, Track, format_clock};
+use orbis_types::{Track, format_clock};
 use std::collections::HashSet;
-
-pub struct OfflineMatches<'a> {
-    pub tracks: Vec<&'a Track>,
-    pub albums: Vec<AlbumCardData>,
-    pub artists: Vec<String>,
-}
-
-pub fn collect_offline_matches<'a>(app: &'a OrbisApp, query: &str) -> OfflineMatches<'a> {
-    let q = query.trim().to_lowercase();
-    if q.is_empty() {
-        return OfflineMatches { tracks: Vec::new(), albums: Vec::new(), artists: Vec::new() };
-    }
-    let mut seen_ids = HashSet::new();
-    let mut tracks: Vec<&Track> = Vec::new();
-    for hit in &app.search_view.offline_hits {
-        if hit.kind == SearchHitKind::Track
-            && let Some(tr) = app.track_by_id(&hit.id)
-            && seen_ids.insert(tr.id.as_str())
-        {
-            tracks.push(tr);
-        }
-    }
-    for tr in &app.tracks {
-        if track_matches_query(tr, &q) && seen_ids.insert(tr.id.as_str()) {
-            tracks.push(tr);
-        }
-    }
-
-    let albums: Vec<AlbumCardData> = group_albums(&app.tracks)
-        .into_iter()
-        .filter(|g| {
-            g.lead.album.to_lowercase().contains(&q)
-                || g.lead.artist.to_lowercase().contains(&q)
-                || g.tracks.iter().any(|t| t.title.to_lowercase().contains(&q))
-        })
-        .take(6)
-        .map(|g| AlbumCardData {
-            key: g.key,
-            lead_id: g.lead.id.clone(),
-            album: g.lead.album.clone(),
-            artist: g.lead.artist.clone(),
-            cover_path: g.lead.cover_path.clone(),
-            track_ids: g.tracks.iter().map(|t| t.id.clone()).collect(),
-        })
-        .collect();
-
-    let mut artist_seen = HashSet::new();
-    let mut artists = Vec::new();
-    for tr in &tracks {
-        let low = tr.artist.to_lowercase();
-        if low.contains(&q) && artist_seen.insert(low) {
-            artists.push(tr.artist.clone());
-            if artists.len() >= 8 { break; }
-        }
-    }
-    OfflineMatches { tracks, albums, artists }
-}
 
 pub fn render_offline_section(
     app: &OrbisApp,
-    matches: &OfflineMatches<'_>,
+    matches: &OfflineCache,
     p: Palette,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
-    let total = matches.tracks.len() + matches.albums.len();
+    let total = matches.track_ids.len() + matches.albums.len();
     let total_s = total.to_string();
 
     let section_hdr = div()
@@ -135,10 +78,11 @@ pub fn render_offline_section(
         block = block.child(div().w_full().mb(px(16.0)).flex().gap(px(gap)).children(cards));
     }
 
-    if !matches.tracks.is_empty() {
+    if !matches.track_ids.is_empty() {
         let liked: HashSet<&str> = app.session.liked.iter().map(String::as_str).collect();
-        let all_ids: Vec<String> = matches.tracks.iter().map(|t| t.id.clone()).collect();
-        let track_rows: Vec<AnyElement> = matches.tracks.iter().take(10).enumerate().map(|(i, tr)| {
+        let all_ids = &matches.track_ids;
+        let visible_tracks: Vec<&Track> = all_ids.iter().take(10).filter_map(|id| app.track_by_id(id)).collect();
+        let track_rows: Vec<AnyElement> = visible_tracks.iter().enumerate().map(|(i, tr)| {
             let row_key = format!("srch-off-{}", tr.id);
             let hovered = app.hovered_track_row.as_deref() == Some(row_key.as_str());
             let is_cur = tr.id == cur_id;
@@ -147,7 +91,6 @@ pub fn render_offline_section(
             let (tid_play, tid_click, tid_like) = (tr.id.clone(), tr.id.clone(), tr.id.clone());
             let queue_ids = all_ids.clone();
             let q_copy = all_ids.clone();
-            let fmt_meta = format!("{} · {}:{:02}", tr.format, (tr.duration as u64) / 60, (tr.duration as u64) % 60);
 
             div()
                 .id(SharedString::from(row_key.clone()))
@@ -177,7 +120,7 @@ pub fn render_offline_section(
                 .child(
                     div().flex_shrink_0().flex().items_center().gap(px(10.0))
                         .child(div().px(px(7.0)).py(px(2.0)).rounded(px(6.0)).bg(p.badge_bg).text_size(px(10.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(tr.format.clone()))
-                        .child(div().w(px(42.0)).text_size(px(11.8)).text_color(p.muted).child(if fmt_meta.is_empty() { String::new() } else { format_clock(tr.duration) }))
+                        .child(div().w(px(42.0)).text_size(px(11.8)).text_color(p.muted).child(format_clock(tr.duration)))
                         .child(
                             div().id(SharedString::from(format!("srch-like-{i}"))).size(px(26.0)).rounded(px(999.0))
                                 .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
@@ -199,8 +142,8 @@ pub fn render_offline_section(
         }).collect();
 
         block = block.child(div().w_full().flex().flex_col().children(track_rows));
-        if matches.tracks.len() > 10 {
-            let more_n = (matches.tracks.len() - 10).to_string();
+        if matches.track_ids.len() > 10 {
+            let more_n = (matches.track_ids.len() - 10).to_string();
             block = block.child(
                 div().mt(px(8.0)).text_size(px(11.8)).text_color(p.muted)
                     .child(tf(loc, "search.offline_more_tracks", &[("n", &more_n)])),

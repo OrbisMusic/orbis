@@ -1,17 +1,22 @@
 //! Size-bounded LRU caches for instant online audio previews (`<= 3 MiB`) and cover thumbnails (`<= 4 MiB`).
 
-use crate::security::{build_client, validate_allowed_url};
+use crate::security::{shared_client, validate_allowed_url};
 use anyhow::{Result, bail};
 use reqwest::Client;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 pub const PREVIEW_CLIP_MAX_BYTES: usize = 3 * 1024 * 1024;
 pub const PREVIEW_CACHE_CAP_BYTES: u64 = 40 * 1024 * 1024;
 pub const THUMB_MAX_BYTES: usize = 4 * 1024 * 1024;
 pub const THUMB_CACHE_CAP_BYTES: u64 = 32 * 1024 * 1024;
+const PREVIEW_TIMEOUT: Duration = Duration::from_secs(12);
+const THUMB_TIMEOUT: Duration = Duration::from_secs(8);
+
+static CACHE_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Fetches (or returns cached) a bounded `<= 3 MiB` audio preview clip under `cache_dir`.
 ///
@@ -19,8 +24,7 @@ pub const THUMB_CACHE_CAP_BYTES: u64 = 32 * 1024 * 1024;
 /// Returns an error if the URL fails allowlist validation, network fails, or the response is empty.
 pub async fn fetch_preview_clip(url_raw: &str, ext: &str, cache_dir: &Path) -> Result<PathBuf> {
     let url = validate_allowed_url(url_raw)?;
-    let client = build_client(Duration::from_secs(12))?;
-    fetch_preview_with_client(&client, url, ext, cache_dir, PREVIEW_CLIP_MAX_BYTES, PREVIEW_CACHE_CAP_BYTES).await
+    fetch_preview_with_client(shared_client()?, url, ext, cache_dir, PREVIEW_CLIP_MAX_BYTES, PREVIEW_CACHE_CAP_BYTES).await
 }
 
 /// Internal preview fetcher allowing custom client/caps for deterministic offline tests.
@@ -48,12 +52,14 @@ pub async fn fetch_preview_with_client(
     let range_hdr = format!("bytes=0-{}", max_bytes.saturating_sub(1));
     let mut resp = client
         .get(url)
+        .timeout(PREVIEW_TIMEOUT)
         .header(reqwest::header::RANGE, range_hdr)
         .send()
         .await?
         .error_for_status()?;
 
-    let tmp = cache_dir.join(format!(".{key}.preview-part"));
+    let seq = CACHE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = cache_dir.join(format!(".{key}.{}.{seq}.preview-part", std::process::id()));
     let mut file = File::create(&tmp)?;
     let mut written: usize = 0;
     while let Some(chunk) = resp.chunk().await? {
@@ -82,8 +88,7 @@ pub async fn fetch_preview_with_client(
 /// Returns an error if the URL fails allowlist validation or exceeds the 4 MiB thumbnail cap.
 pub async fn fetch_online_thumb(url_raw: &str, cache_dir: &Path) -> Result<PathBuf> {
     let url = validate_allowed_url(url_raw)?;
-    let client = build_client(Duration::from_secs(8))?;
-    fetch_thumb_with_client(&client, url, cache_dir, THUMB_MAX_BYTES, THUMB_CACHE_CAP_BYTES).await
+    fetch_thumb_with_client(shared_client()?, url, cache_dir, THUMB_MAX_BYTES, THUMB_CACHE_CAP_BYTES).await
 }
 
 /// Internal thumbnail fetcher allowing custom client/caps for deterministic offline tests.
@@ -101,7 +106,7 @@ pub async fn fetch_thumb_with_client(
         return Ok(dest);
     }
 
-    let mut resp = client.get(url).send().await?.error_for_status()?;
+    let mut resp = client.get(url).timeout(THUMB_TIMEOUT).send().await?.error_for_status()?;
     if resp.content_length().is_some_and(|n| n > max_bytes as u64) {
         bail!("thumbnail exceeds size limit");
     }
@@ -115,7 +120,8 @@ pub async fn fetch_thumb_with_client(
     if buf.is_empty() {
         bail!("empty thumbnail response");
     }
-    let tmp = cache_dir.join(format!(".{key}.thumb-part"));
+    let seq = CACHE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = cache_dir.join(format!(".{key}.{}.{seq}.thumb-part", std::process::id()));
     fs::write(&tmp, &buf)?;
     fs::rename(&tmp, &dest)?;
     let _ = prune_cache_dir(cache_dir, cap_bytes);

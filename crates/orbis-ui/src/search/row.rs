@@ -1,5 +1,4 @@
 use super::action_btn::render_download_action_btn;
-use super::state::SearchViewState;
 use crate::assets::{icon_svg, render_spinner};
 use crate::cover::{corner_mask, render_cover_fill};
 use crate::i18n::t;
@@ -28,8 +27,9 @@ pub fn render_online_row(
     let is_expanded = item.ia_identifier.as_deref().is_some_and(|id| st.expanded_releases.contains_key(id));
 
     let existing_local = if !item.is_release {
-        SearchViewState::find_existing_local(&app.tracks, &item.artist, &item.album, &item.title, None, &item.format)
-            .map(|t| t.id.clone())
+        st.local_index
+            .find_existing(&item.artist, &item.album, &item.title, None, &item.format)
+            .map(str::to_string)
     } else {
         None
     };

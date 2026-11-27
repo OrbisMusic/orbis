@@ -1,4 +1,5 @@
 mod action_btn;
+mod cache;
 mod header;
 mod offline_section;
 mod online_section;
@@ -21,7 +22,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, prelude::*, px,
 };
 use header::render_search_header;
-use offline_section::{collect_offline_matches, render_offline_section};
+use offline_section::render_offline_section;
 use online_section::render_online_section;
 use orbis_catalog::default_downloads_dir;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -41,10 +42,10 @@ pub fn render_search_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .map(|d| (d.as_millis() % 60_000) as f32 / 1000.0)
         .unwrap_or(0.0);
 
-    let q = app.search_view.query.trim().to_string();
-    let offline = collect_offline_matches(app, &q);
+    let q = app.search_view.query.trim();
+    let offline = &app.search_view.offline_cache;
     let online = app.search_view.filtered_online_items();
-    let offline_n = offline.tracks.len() + offline.albums.len();
+    let offline_n = offline.track_ids.len() + offline.albums.len();
     let online_n = online.len();
 
     let body: AnyElement = if q.is_empty() {
@@ -52,7 +53,7 @@ pub fn render_search_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     } else {
         let mut sections = div().w_full().pt(px(16.0)).pb(px(40.0)).flex().flex_col();
         if app.search_view.scope != SearchScope::Online {
-            sections = sections.child(render_offline_section(app, &offline, p, cx));
+            sections = sections.child(render_offline_section(app, offline, p, cx));
         }
         if app.search_view.scope != SearchScope::Offline {
             sections = sections.child(render_online_section(app, &online, secs, p, cx));

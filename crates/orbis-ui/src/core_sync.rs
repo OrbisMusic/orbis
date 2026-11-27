@@ -106,6 +106,9 @@ impl OrbisApp {
         }
         if let Some(snap) = batch.snapshot {
             self.audio.apply_snapshot(&snap);
+            if !snap.preview_active && matches!(self.search_view.preview, crate::search::PreviewStatus::Playing { .. }) {
+                self.search_view.preview = crate::search::PreviewStatus::Idle;
+            }
             self.exclusive_mode = snap.target.exclusive_hog;
             self.resync_delay_ms = snap.target.resync_delay_ms;
             self.session.elapsed = snap.elapsed;

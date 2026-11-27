@@ -1,6 +1,6 @@
 //! Bounded concurrent 1-click track downloader with atomic `.part` writes, cover fetch, and `lofty` tagging.
 
-use crate::security::{build_client, build_download_path, validate_allowed_url};
+use crate::security::{build_download_path, shared_client, validate_allowed_url};
 use crate::tagger::fill_missing_tags;
 use crate::types::{AudioFormat, OnlineLicense, TransferEvent};
 use anyhow::{Result, bail};
@@ -11,9 +11,11 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
+
+static PART_SEQ: AtomicU64 = AtomicU64::new(1);
 
 pub const MAX_AUDIO_DOWNLOAD_BYTES: u64 = 500 * 1024 * 1024;
 const MAX_COVER_BYTES: u64 = 4 * 1024 * 1024;
@@ -67,7 +69,7 @@ impl CatalogDownloader {
             let _ = events.send(TransferEvent::Failed("Disallowed download URL".into())).await;
             return;
         };
-        let Ok(client) = build_client(DOWNLOAD_TIMEOUT) else {
+        let Ok(client) = shared_client().cloned() else {
             let _ = events.send(TransferEvent::Failed("Failed to initialize HTTP client".into())).await;
             return;
         };
@@ -172,7 +174,7 @@ async fn stream_to_part(
     cancel: &AtomicBool,
     events: &Sender<TransferEvent>,
 ) -> Result<bool> {
-    let mut resp = client.get(url).send().await?.error_for_status()?;
+    let mut resp = client.get(url).timeout(DOWNLOAD_TIMEOUT).send().await?.error_for_status()?;
     let total = resp.content_length();
     if let Some(len) = total && len > MAX_AUDIO_DOWNLOAD_BYTES {
         bail!("file exceeds 500 MB safety limit");
@@ -223,5 +225,6 @@ async fn fetch_cover_best_effort(client: &Client, url: reqwest::Url, dest: &Path
 
 fn part_path_for(dest: &Path) -> PathBuf {
     let name = dest.file_name().and_then(|n| n.to_str()).unwrap_or("file");
-    dest.with_file_name(format!(".{name}.orbis-dl-part"))
+    let seq = PART_SEQ.fetch_add(1, Ordering::Relaxed);
+    dest.with_file_name(format!(".{name}.{}.{seq}.orbis-dl-part", std::process::id()))
 }

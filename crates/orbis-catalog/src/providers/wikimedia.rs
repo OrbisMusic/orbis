@@ -6,8 +6,10 @@ use anyhow::Result;
 use reqwest::Client;
 use serde::Deserialize;
 use std::collections::HashMap;
+use std::time::Duration;
 
 const ENDPOINT: &str = "https://commons.wikimedia.org/w/api.php";
+const SEARCH_TIMEOUT: Duration = Duration::from_secs(7);
 
 #[derive(Debug, Deserialize)]
 struct WikiEnvelope {
@@ -36,8 +38,6 @@ struct WikiImageInfo {
     #[serde(default)]
     url: Option<String>,
     #[serde(default)]
-    descriptionurl: Option<String>,
-    #[serde(default)]
     size: Option<u64>,
     #[serde(default)]
     duration: Option<f64>,
@@ -63,6 +63,7 @@ pub async fn search(client: &Client, query: &str, lossless_only: bool, limit: us
     let gsrlimit = limit.clamp(1, 20).to_string();
     let resp = client
         .get(ENDPOINT)
+        .timeout(SEARCH_TIMEOUT)
         .query(&[
             ("action", "query"),
             ("generator", "search"),
@@ -119,7 +120,6 @@ pub fn parse_search_json(raw: &str, lossless_only: bool) -> Result<Vec<OnlineIte
             cover_url: None,
             download_url: Some(url.clone()),
             preview_url: Some(url),
-            source_url: info.descriptionurl,
             ia_identifier: None,
         });
     }

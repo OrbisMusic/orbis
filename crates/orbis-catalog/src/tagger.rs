@@ -49,3 +49,67 @@ pub fn fill_missing_tags(path: &Path, req: &DownloadRequest) {
         let _ = tag.save_to_path(path, WriteOptions::default());
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::fill_missing_tags;
+    use crate::downloader::DownloadRequest;
+    use crate::types::{AudioFormat, OnlineLicense};
+    use lofty::config::WriteOptions;
+    use lofty::file::TaggedFileExt;
+    use lofty::probe::Probe;
+    use lofty::tag::{Accessor, Tag, TagExt};
+
+    fn silent_wav() -> Vec<u8> {
+        let data_bytes: u32 = 4_000;
+        let mut b = Vec::with_capacity(44 + data_bytes as usize);
+        b.extend_from_slice(b"RIFF");
+        b.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+        b.extend_from_slice(b"WAVEfmt ");
+        b.extend_from_slice(&16_u32.to_le_bytes());
+        b.extend_from_slice(&1_u16.to_le_bytes());
+        b.extend_from_slice(&2_u16.to_le_bytes());
+        b.extend_from_slice(&44_100_u32.to_le_bytes());
+        b.extend_from_slice(&(44_100_u32 * 4).to_le_bytes());
+        b.extend_from_slice(&4_u16.to_le_bytes());
+        b.extend_from_slice(&16_u16.to_le_bytes());
+        b.extend_from_slice(b"data");
+        b.extend_from_slice(&data_bytes.to_le_bytes());
+        b.resize(44 + data_bytes as usize, 0);
+        b
+    }
+
+    #[test]
+    fn fill_missing_tags_writes_empty_fields_without_overwriting_existing() {
+        let path = std::env::temp_dir().join(format!("orbis-tag-test-{}.wav", std::process::id()));
+        std::fs::write(&path, silent_wav()).unwrap();
+
+        let tagged = Probe::open(&path).unwrap().read().unwrap();
+        let mut init_tag = Tag::new(tagged.primary_tag_type());
+        init_tag.set_title("Studio Master Title".into());
+        init_tag.save_to_path(&path, WriteOptions::default()).unwrap();
+        drop(tagged);
+
+        let req = DownloadRequest {
+            title: "Fallback Title".into(),
+            artist: "Bach".into(),
+            album: "Goldberg".into(),
+            genre: "Classical".into(),
+            track_num: Some(1),
+            format: AudioFormat::Wav,
+            download_url: "https://archive.org/download/x/a.wav".into(),
+            cover_url: None,
+            license: OnlineLicense { label: "CC0".into(), url: None, attribution: Some("Musopen".into()) },
+            source_label: "Internet Archive".into(),
+        };
+        fill_missing_tags(&path, &req);
+
+        let reread = Probe::open(&path).unwrap().read().unwrap();
+        let tag = reread.primary_tag().expect("tag persisted");
+        assert_eq!(tag.title().as_deref(), Some("Studio Master Title"));
+        assert_eq!(tag.artist().as_deref(), Some("Bach"));
+        assert_eq!(tag.album().as_deref(), Some("Goldberg"));
+        assert_eq!(tag.comment().as_deref(), Some("Internet Archive · CC0 (Musopen)"));
+        let _ = std::fs::remove_file(&path);
+    }
+}

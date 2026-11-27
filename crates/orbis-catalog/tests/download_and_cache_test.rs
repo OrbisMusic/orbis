@@ -134,6 +134,13 @@ async fn downloader_streams_tags_imports_and_cleans_cancelled_parts() {
     let track = completed_track.expect("track completed");
     assert!(track.audio_path.is_file());
     assert_eq!(track.format, "WAV");
+    assert_eq!(track.title, "Nocturne Test");
+    assert_eq!(track.artist, "Chopin Mock");
+    assert_eq!(track.album, "Open Masters");
+    let tagged = lofty::probe::Probe::open(&track.audio_path).unwrap().read().unwrap();
+    let comment = lofty::file::TaggedFileExt::primary_tag(&tagged)
+        .and_then(|t| lofty::tag::Accessor::comment(t).map(|c| c.into_owned()));
+    assert_eq!(comment.as_deref(), Some("Internet Archive · Public Domain"));
 
     // 2. Mid-stream cancel deletes the .orbis-dl-part file cleanly.
     let cancel_req = DownloadRequest { title: "Cancelled Track".into(), ..req };

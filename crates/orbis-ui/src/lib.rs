@@ -127,6 +127,9 @@ impl Render for OrbisApp {
             window.request_animation_frame();
         }
 
+        if self.nav == state::ActiveNav::Search {
+            self.search_view.sync_caches(&self.tracks, &self.track_index, self.tracks_rev);
+        }
         let active_modal = self.modal.clone();
         let live_meter = self.audio.meter_snapshot();
         let meter_snap = slots.show_vu_strip.then(|| live_meter.clone());

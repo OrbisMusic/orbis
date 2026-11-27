@@ -1,6 +1,7 @@
 use super::state::{SearchViewState, SourceFilter};
 use orbis_catalog::{AudioFormat, OnlineItem, OnlineLicense, OnlineSource, build_download_path};
 use orbis_types::Track;
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 fn mk_track(id: &str, artist: &str, title: &str, path: PathBuf) -> Track {
@@ -50,7 +51,7 @@ fn filtered_online_items_respects_source_and_lossless_filters() {
             id: "ia:1".into(), source: OnlineSource::InternetArchive, is_release: true,
             title: "A".into(), artist: "B".into(), album: "A".into(), genre: "G".into(),
             duration_sec: None, format: AudioFormat::Flac, file_size_bytes: None, license: lic.clone(),
-            cover_url: None, download_url: None, preview_url: None, source_url: None, ia_identifier: Some("1".into()),
+            cover_url: None, download_url: None, preview_url: None, ia_identifier: Some("1".into()),
         },
         OnlineItem {
             id: "ov:2".into(), source: OnlineSource::Jamendo, is_release: false,
@@ -58,7 +59,7 @@ fn filtered_online_items_respects_source_and_lossless_filters() {
             duration_sec: Some(120.0), format: AudioFormat::Mp3, file_size_bytes: None, license: lic,
             cover_url: None, download_url: Some("https://prod-1.storage.jamendo.com/?trackid=1".into()),
             preview_url: Some("https://prod-1.storage.jamendo.com/?trackid=1".into()),
-            source_url: None, ia_identifier: None,
+            ia_identifier: None,
         },
     ];
     st.lossless_only = true;
@@ -66,4 +67,26 @@ fn filtered_online_items_respects_source_and_lossless_filters() {
     st.lossless_only = false;
     st.source = SourceFilter::Jamendo;
     assert_eq!(st.filtered_online_items().len(), 1);
+}
+
+#[test]
+fn sync_caches_and_clear_query_stay_consistent() {
+    let tracks = vec![
+        mk_track("t1", "Johann Sebastian Bach", "Goldberg Aria", PathBuf::from("/music/a.flac")),
+        mk_track("t2", "Miles Davis", "So What", PathBuf::from("/music/b.flac")),
+    ];
+    let index: HashMap<String, usize> = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
+    let mut st = SearchViewState::default();
+    st.query = "bach".into();
+    st.confirm_album_id = Some("ia:1".into());
+    st.sync_caches(&tracks, &index, 1);
+
+    assert_eq!(st.offline_cache.track_ids, vec!["t1"]);
+    assert_eq!(st.offline_cache.albums.len(), 1);
+    assert_eq!(st.local_index.find_existing("Miles Davis", "Alb", "So What", None, &AudioFormat::Flac), Some("t2"));
+
+    st.clear_query();
+    assert!(st.query.is_empty());
+    assert!(st.offline_cache.track_ids.is_empty());
+    assert!(st.confirm_album_id.is_none());
 }

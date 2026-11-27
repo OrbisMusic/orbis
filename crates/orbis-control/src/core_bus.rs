@@ -202,7 +202,7 @@ impl OrbisCore {
     pub(crate) fn preload_next_slot(&self) {
         if let Some(next_id) = self.queue.get(self.slot + 1) && let Some(tr) = self.tracks.iter().find(|t| &t.id == next_id) {
             let same_album = self.current_track().is_some_and(|cur| cur.cluster_key() == tr.cluster_key());
-            self.audio.preload_next(tr.audio_path.clone(), same_album);
+            self.audio.preload_next(tr.audio_path.clone(), tr.duration, same_album);
         }
     }
 

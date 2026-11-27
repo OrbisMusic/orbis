@@ -15,6 +15,7 @@ pub fn next_playlist_key(playlists: &[Playlist]) -> String {
 impl OrbisApp {
     pub fn load_current(&mut self, autoplay: bool, start_sec: f64) {
         let Some(cur) = self.current_track().cloned() else { return };
+        self.clear_online_preview_ui();
         let safe = if start_sec.is_finite() { start_sec } else { 0.0 };
         self.session.elapsed = safe.clamp(0.0, (cur.duration - 0.05).max(0.0));
         if self.remote_bridge.is_remote_client() {
@@ -33,10 +34,8 @@ impl OrbisApp {
     }
 
     pub fn toggle_play(&mut self) {
-        if self.radio_player.is_playing() {
-            self.stop_live_radio(false);
-            return;
-        }
+        if self.search_view.preview.active_id().is_some() { self.stop_online_preview(); return; }
+        if self.radio_player.is_playing() { self.stop_live_radio(false); return; }
         if self.remote_bridge.is_remote_client() {
             self.remote_bridge.send_async(OrbisCommand::TogglePlay);
             return;
@@ -126,6 +125,7 @@ impl OrbisApp {
 
     pub fn seek_to(&mut self, sec: f64) {
         if !sec.is_finite() { return; }
+        self.clear_online_preview_ui();
         let dur = self.current_track().map(|t| t.duration).unwrap_or(0.0);
         let clamped = sec.clamp(0.0, (dur - 0.05).max(0.0));
         self.session.elapsed = clamped;

@@ -75,6 +75,7 @@ fn archive_search_and_metadata_pair_lossless_master_with_light_preview() {
     let tracks = archive::parse_release_metadata(meta_json, "MusopenCollectionAsFlac").expect("parse meta");
     assert_eq!(tracks.len(), 1);
     assert_eq!(tracks[0].format, AudioFormat::Flac24);
+    assert_eq!(tracks[0].preview_format, AudioFormat::Mp3);
     assert_eq!(tracks[0].track_num, Some(1));
     assert_eq!(tracks[0].duration_sec, Some(292.0));
     assert!(tracks[0].download_url.ends_with("/01%20Aria.flac"));

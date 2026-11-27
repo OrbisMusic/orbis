@@ -30,17 +30,13 @@ impl OrbisApp {
 
     pub fn on_search_query_changed(&mut self, immediate_online: bool, cx: &mut Context<Self>) {
         let q = self.search_view.query.trim().to_string();
+        if q.is_empty() {
+            self.search_view.clear_query();
+            return;
+        }
         self.search_view.request_gen = self.search_view.request_gen.wrapping_add(1);
         let req_gen = self.search_view.request_gen;
         self.search_view.confirm_album_id = None;
-
-        if q.is_empty() {
-            self.search_view.offline_hits.clear();
-            self.search_view.online_items.clear();
-            self.search_view.provider_statuses.clear();
-            self.search_view.online_loading = false;
-            return;
-        }
 
         if !self.remote_bridge.is_remote_client() {
             if let OrbisResponse::Search(hits) = self.audio.send(OrbisCommand::Search { query: q.clone(), limit: 30 }) {
@@ -49,6 +45,7 @@ impl OrbisApp {
         } else {
             self.search_view.offline_hits.clear();
         }
+        self.search_view.offline_hits_rev = self.search_view.offline_hits_rev.wrapping_add(1);
 
         if self.search_view.scope == SearchScope::Offline {
             self.search_view.online_loading = false;
@@ -143,6 +140,9 @@ impl OrbisApp {
     }
 
     pub(super) fn load_release_tracks(&mut self, identifier: String, follow_up: Option<ReleaseFollowUp>, cx: &mut Context<Self>) {
+        if matches!(self.search_view.expanded_releases.get(&identifier), Some(ReleaseExpandState::Loading)) {
+            return;
+        }
         self.search_view.expanded_releases.insert(identifier.clone(), ReleaseExpandState::Loading);
         let (tx, rx) = async_channel::bounded(1);
         let id_bg = identifier.clone();
@@ -152,6 +152,9 @@ impl OrbisApp {
         cx.spawn(async move |this, cx| {
             let outcome = rx.recv().await;
             let _ = this.update(cx, |app, cx| {
+                if !app.search_view.expanded_releases.contains_key(&identifier) {
+                    return;
+                }
                 match outcome {
                     Ok(Ok(tracks)) => {
                         let tracks_clone = tracks.clone();
@@ -165,7 +168,7 @@ impl OrbisApp {
                                             first.title.clone(),
                                             first.artist.clone(),
                                             first.preview_url.clone(),
-                                            first.format.extension().to_string(),
+                                            first.preview_format.extension().to_string(),
                                             cx,
                                         );
                                     } else {

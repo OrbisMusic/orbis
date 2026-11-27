@@ -11,12 +11,7 @@ impl OrbisApp {
                 true
             }
             ActiveNav::Search if !self.search_view.query.is_empty() => {
-                self.search_view.query.clear();
-                self.search_view.request_gen = self.search_view.request_gen.wrapping_add(1);
-                self.search_view.offline_hits.clear();
-                self.search_view.online_items.clear();
-                self.search_view.provider_statuses.clear();
-                self.search_view.online_loading = false;
+                self.search_view.clear_query();
                 true
             }
             ActiveNav::LiveRadio if self.radio_view.adding => {

@@ -27,13 +27,21 @@ pub fn render_download_action_btn(
 ) -> AnyElement {
     if let Some(state) = dl_state {
         match state {
-            DownloadState::Queued => {
+            DownloadState::Queued { .. } => {
+                let cancel_id = item_id.clone();
                 return div()
                     .id(SharedString::from(format!("dl-q-{id_key}")))
                     .h(px(30.0)).px(px(11.0)).rounded(px(999.0)).bg(p.badge_bg).border_1().border_color(p.badge_border)
-                    .flex().items_center().gap(px(6.0))
+                    .flex().items_center().gap(px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.cancel_download(&cancel_id);
+                        cx.notify();
+                    }))
                     .child(render_spinner(12.0, secs, p.edge, p.accent))
                     .child(div().text_size(px(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(t(loc, "search.dl_queued")))
+                    .child(icon_svg("x", 11.0, p.subtle))
                     .into_any_element();
             }
             DownloadState::Downloading { done, total, .. } => {

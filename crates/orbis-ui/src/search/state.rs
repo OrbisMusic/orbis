@@ -1,6 +1,7 @@
+use super::cache::{LocalLibraryIndex, OfflineCache, match_library_track};
 use orbis_catalog::{
     AudioFormat, CatalogDownloader, OnlineItem, OnlineSource, ProviderStatus, ReleaseTrack,
-    SearchFilter, build_download_path, default_downloads_dir,
+    SearchFilter,
 };
 use orbis_types::{SearchHit, Track};
 use std::collections::{HashMap, HashSet};
@@ -40,7 +41,7 @@ impl SourceFilter {
 
 #[derive(Debug, Clone)]
 pub enum DownloadState {
-    Queued,
+    Queued { cancel: Arc<AtomicBool> },
     Downloading { done: u64, total: Option<u64>, cancel: Arc<AtomicBool> },
     Tagging,
     Completed { track_id: String, remote_only: bool },
@@ -88,6 +89,9 @@ pub struct SearchViewState {
     pub request_gen: u64,
     pub online_loading: bool,
     pub offline_hits: Vec<SearchHit>,
+    pub offline_hits_rev: u64,
+    pub(crate) offline_cache: OfflineCache,
+    pub(crate) local_index: LocalLibraryIndex,
     pub online_items: Vec<OnlineItem>,
     pub provider_statuses: Vec<(OnlineSource, ProviderStatus)>,
     pub expanded_releases: HashMap<String, ReleaseExpandState>,
@@ -111,6 +115,9 @@ impl Default for SearchViewState {
             request_gen: 0,
             online_loading: false,
             offline_hits: Vec::new(),
+            offline_hits_rev: 0,
+            offline_cache: OfflineCache::default(),
+            local_index: LocalLibraryIndex::default(),
             online_items: Vec::new(),
             provider_statuses: Vec::new(),
             expanded_releases: HashMap::new(),
@@ -129,6 +136,23 @@ impl SearchViewState {
     pub fn reset_transient(&mut self) {
         self.input_focused = false;
         self.confirm_album_id = None;
+    }
+
+    pub fn clear_query(&mut self) {
+        self.query.clear();
+        self.request_gen = self.request_gen.wrapping_add(1);
+        self.offline_hits.clear();
+        self.offline_hits_rev = self.offline_hits_rev.wrapping_add(1);
+        self.offline_cache.clear();
+        self.online_items.clear();
+        self.provider_statuses.clear();
+        self.online_loading = false;
+        self.confirm_album_id = None;
+    }
+
+    pub fn sync_caches(&mut self, tracks: &[Track], track_index: &HashMap<String, usize>, tracks_rev: u64) {
+        self.local_index.sync(tracks, tracks_rev);
+        self.offline_cache.sync(tracks, track_index, &self.offline_hits, &self.query, tracks_rev, self.offline_hits_rev);
     }
 
     pub fn filter(&self) -> SearchFilter {
@@ -152,7 +176,7 @@ impl SearchViewState {
     pub fn active_download_count(&self) -> usize {
         self.downloads
             .values()
-            .filter(|s| matches!(s, DownloadState::Queued | DownloadState::Downloading { .. } | DownloadState::Tagging))
+            .filter(|s| matches!(s, DownloadState::Queued { .. } | DownloadState::Downloading { .. } | DownloadState::Tagging))
             .count()
     }
 
@@ -176,38 +200,6 @@ impl SearchViewState {
         track_num: Option<u16>,
         format: &AudioFormat,
     ) -> Option<&'a Track> {
-        if let Ok(expected) = build_download_path(base_dir, artist, album, title, track_num, format.extension())
-            && let Some(found) = tracks.iter().find(|t| t.audio_path == expected)
-        {
-            return Some(found);
-        }
-        let n_title = norm_key(title);
-        let n_artist = norm_key(artist);
-        if n_title.len() < 3 {
-            return None;
-        }
-        tracks.iter().find(|t| {
-            norm_key(&t.title) == n_title
-                && (n_artist.is_empty() || norm_key(&t.artist) == n_artist)
-        })
+        match_library_track(tracks, base_dir, artist, album, title, track_num, format)
     }
-
-    pub fn find_existing_local<'a>(
-        tracks: &'a [Track],
-        artist: &str,
-        album: &str,
-        title: &str,
-        track_num: Option<u16>,
-        format: &AudioFormat,
-    ) -> Option<&'a Track> {
-        let base = default_downloads_dir();
-        Self::match_library_track(tracks, &base, artist, album, title, track_num, format)
-    }
-}
-
-pub fn norm_key(s: &str) -> String {
-    s.chars()
-        .filter(|c| c.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect()
 }
