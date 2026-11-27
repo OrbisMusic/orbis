@@ -79,6 +79,22 @@ pub struct PlayHistoryEntry {
     pub duration: f64,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
+pub enum ListenLaterKind {
+    Track,
+    Album,
+    Artist,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ListenLaterItem {
+    pub kind: ListenLaterKind,
+    pub key: String,
+    pub title: String,
+    pub subtitle: String,
+    pub added_at_unix: u64,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub enum RepeatMode {
     #[default]

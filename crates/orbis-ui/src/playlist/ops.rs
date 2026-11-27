@@ -1,6 +1,6 @@
 use super::state::resolve_playlist_rows;
+use crate::actions::next_playlist_key;
 use crate::i18n::{t, tf};
-use crate::library_logic::{build_shuffled_queue, fresh_shuffle_seed};
 use crate::state::{ActiveNav, OrbisApp};
 use orbis_types::Playlist;
 use std::collections::HashSet;
@@ -42,10 +42,7 @@ impl OrbisApp {
         }
 
         if shuffle {
-            let seed = fresh_shuffle_seed();
-            let anchor = (seed as usize) % ids.len();
-            let shuffled = build_shuffled_queue(&ids, anchor, seed);
-            self.start_queue(shuffled, 0, pl.name, None);
+            self.start_shuffled_queue(ids, pl.name, None);
         } else {
             let pos = start_track_id
                 .and_then(|tid| ids.iter().position(|id| id == tid))
@@ -135,8 +132,7 @@ impl OrbisApp {
     pub fn duplicate_playlist(&mut self, key: &str) {
         self.playlist_view.close_menus();
         let Some(src) = self.session.playlists.iter().find(|p| p.key == key).cloned() else { return };
-        let next_n = self.session.playlists.len() + 1;
-        let new_key = format!("pl-copy-{next_n}-{}", fresh_shuffle_seed() & 0xffff);
+        let new_key = next_playlist_key(&self.session.playlists);
         let new_name = format!("{} (Copy)", src.name);
         self.session.playlists.push(Playlist { key: new_key.clone(), name: new_name.clone(), songs: src.songs });
         self.persist();

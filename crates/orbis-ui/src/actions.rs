@@ -1,11 +1,17 @@
 use crate::i18n::{t, tf};
 use crate::library_logic::{build_shuffled_queue, fresh_shuffle_seed};
 use crate::state::OrbisApp;
-use crate::toast::ToastKind;
-use gpui::Context;
-use orbis_db::scanner::scan_music_folder;
+use orbis_control::enforce_safe_headroom;
 use orbis_types::{ColorMode, DeckThemeId, DspConfig, LayoutSlots, OrbisCommand, PlaybackPolicy, Playlist, RepeatMode};
-use std::collections::HashSet;
+
+pub fn next_playlist_key(playlists: &[Playlist]) -> String {
+    let max_n = playlists
+        .iter()
+        .filter_map(|p| p.key.strip_prefix("pl-").and_then(|s| s.parse::<usize>().ok()))
+        .max()
+        .unwrap_or(0);
+    format!("pl-{}", max_n + 1)
+}
 
 impl OrbisApp {
     pub fn load_current(&mut self, autoplay: bool, start_sec: f64) {
@@ -18,7 +24,7 @@ impl OrbisApp {
                 policy: PlaybackPolicy::InterruptCurrent,
             });
         } else {
-            self.audio.load(cur.audio_path, self.session.elapsed, autoplay);
+            self.audio.set_queue(self.session.queue.clone(), self.session.slot, autoplay, self.session.elapsed);
         }
         if autoplay {
             self.record_history_start();
@@ -44,9 +50,7 @@ impl OrbisApp {
 
     pub fn start_queue(&mut self, ids: Vec<String>, pos: usize, source: impl Into<String>, mix: Option<usize>) {
         let valid_ids: Vec<String> = ids.into_iter().filter(|id| self.track_by_id(id).is_some()).collect();
-        if valid_ids.is_empty() {
-            return;
-        }
+        if valid_ids.is_empty() { return; }
         self.sync_active_history_progress(false);
         self.reset_active_history_session();
         let clamped_pos = pos.min(valid_ids.len() - 1);
@@ -58,6 +62,22 @@ impl OrbisApp {
             self.session.queue = valid_ids;
             self.session.slot = clamped_pos;
         }
+        self.session.source = source.into();
+        self.session.mix_index = mix;
+        self.load_current(true, 0.0);
+    }
+
+    pub fn start_shuffled_queue(&mut self, ids: Vec<String>, source: impl Into<String>, mix: Option<usize>) {
+        let valid_ids: Vec<String> = ids.into_iter().filter(|id| self.track_by_id(id).is_some()).collect();
+        if valid_ids.is_empty() { return; }
+        self.sync_active_history_progress(false);
+        self.reset_active_history_session();
+        let seed = fresh_shuffle_seed();
+        let anchor = (seed as usize) % valid_ids.len();
+        self.session.shuffle = true;
+        self.session.base_queue = valid_ids.clone();
+        self.session.queue = build_shuffled_queue(&valid_ids, anchor, seed);
+        self.session.slot = 0;
         self.session.source = source.into();
         self.session.mix_index = mix;
         self.load_current(true, 0.0);
@@ -110,10 +130,14 @@ impl OrbisApp {
             self.audio.seek(clamped);
         }
         self.sync_active_history_progress(false);
-        self.persist();
+        self.mark_persist_dirty();
     }
 
     pub fn set_volume(&mut self, vol: u8) {
+        if self.is_dop_locked() {
+            self.toast_error("DoP Fixed mode locks software volume — switch to DSP 64-bit");
+            return;
+        }
         self.session.volume = vol.min(100);
         self.session.muted = false;
         if self.remote_bridge.is_remote_client() {
@@ -121,15 +145,17 @@ impl OrbisApp {
         } else {
             self.sync_audio_dsp();
         }
-        self.persist();
+        self.mark_persist_dirty();
     }
 
-    pub fn toggle_mute(&mut self) {
-        if self.session.muted || self.session.volume == 0 {
-            self.session.muted = false;
-            if self.session.volume == 0 { self.session.volume = 70; }
-        } else {
-            self.session.muted = true;
+    pub fn set_muted(&mut self, muted: bool) {
+        if muted && self.is_dop_locked() {
+            self.toast_error("DoP Fixed mode locks software mute — switch to DSP 64-bit");
+            return;
+        }
+        self.session.muted = muted;
+        if !muted && self.session.volume == 0 {
+            self.session.volume = 70;
         }
         if self.remote_bridge.is_remote_client() {
             self.remote_bridge.send_async(OrbisCommand::SetMute { muted: self.session.muted });
@@ -137,6 +163,11 @@ impl OrbisApp {
             self.sync_audio_dsp();
         }
         self.persist();
+    }
+
+    pub fn toggle_mute(&mut self) {
+        let next_muted = !(self.session.muted || self.session.volume == 0);
+        self.set_muted(next_muted);
     }
 
     pub fn toggle_shuffle(&mut self) {
@@ -164,9 +195,11 @@ impl OrbisApp {
         let loc = self.session.locale;
         if let Some(pos) = self.session.liked.iter().position(|x| x == id) {
             self.session.liked.remove(pos);
+            let _ = self.audio.send(OrbisCommand::SetCuration { track_id: id.into(), state: orbis_types::CurationState::Standard });
             self.notify_toast(t(loc, "toast.fav_removed"));
         } else {
             self.session.liked.push(id.to_string());
+            let _ = self.audio.send(OrbisCommand::SetCuration { track_id: id.into(), state: orbis_types::CurationState::Favorite });
             self.toast_success(t(loc, "toast.fav_added"));
         }
         self.persist();
@@ -189,6 +222,7 @@ impl OrbisApp {
         if let Some(title) = self.track_by_id(id).map(|t| t.title.clone()) {
             self.session.queue.push(id.to_string());
             self.session.base_queue.push(id.to_string());
+            let _ = self.audio.send(OrbisCommand::EnqueueTrack { track_id: id.into() });
             self.persist();
             self.toast_success(tf(loc, "toast.queued", &[("title", &title)]));
         }
@@ -196,10 +230,8 @@ impl OrbisApp {
 
     pub fn create_playlist(&mut self, name: &str, initial_track: Option<String>) {
         let clean = name.trim();
-        if clean.is_empty() {
-            return;
-        }
-        let key = format!("pl-{}", self.session.playlists.len() + 1);
+        if clean.is_empty() { return; }
+        let key = next_playlist_key(&self.session.playlists);
         let songs = initial_track.into_iter().collect();
         self.session.playlists.push(Playlist { key: key.clone(), name: clean.into(), songs });
         self.persist();
@@ -207,63 +239,12 @@ impl OrbisApp {
         self.toast_success(t(self.session.locale, "toast.playlist_created"));
     }
 
-    pub fn import_default_music_folder(&mut self, cx: &mut Context<Self>) {
-        if self.importing {
-            return;
+    pub fn apply_dsp_silent(&mut self, mut cfg: DspConfig) -> bool {
+        enforce_safe_headroom(&mut cfg);
+        if !cfg.is_identity() && self.is_dop_locked() {
+            self.toast_error("DoP Fixed mode locks DSP processing — switch to DSP 64-bit");
+            return false;
         }
-        let loc = self.session.locale;
-        let Some(music_dir) = dirs::audio_dir().or_else(|| dirs::home_dir().map(|h| h.join("Music"))) else {
-            self.toast_error(t(loc, "toast.music_dir_missing"));
-            return;
-        };
-        self.importing = true;
-        let toast_id = self.toast_loading("Scanning ~/Music...");
-        cx.spawn(async move |this, cx| {
-            let found = cx
-                .background_executor()
-                .spawn(async move { scan_music_folder(&music_dir, 200) })
-                .await;
-            let _ = this.update(cx, |app, cx| {
-                app.importing = false;
-                let loc = app.session.locale;
-                if found.is_empty() {
-                    app.resolve_toast(toast_id, ToastKind::Blank, t(loc, "toast.music_empty"));
-                    cx.notify();
-                    return;
-                }
-                if app.store.save_user_tracks(&found).is_err() {
-                    app.resolve_toast(toast_id, ToastKind::Error, "Could not save imported tracks to disk");
-                    cx.notify();
-                    return;
-                }
-                let had_current = app.current_track().is_some();
-                let mut existing: HashSet<String> = app.tracks.iter().map(|t| t.id.clone()).collect();
-                let mut added = 0_usize;
-                for tr in found {
-                    if existing.insert(tr.id.clone()) {
-                        app.session.base_queue.push(tr.id.clone());
-                        app.session.queue.push(tr.id.clone());
-                        app.track_index.insert(tr.id.clone(), app.tracks.len());
-                        app.tracks.push(tr);
-                        added += 1;
-                    }
-                }
-                if !had_current && !app.session.queue.is_empty() {
-                    app.session.slot = 0;
-                    app.load_current(false, 0.0);
-                } else {
-                    app.persist();
-                }
-                let n = added.to_string();
-                app.resolve_toast(toast_id, ToastKind::Success, tf(loc, "toast.music_imported", &[("n", &n)]));
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    pub fn apply_dsp(&mut self, cfg: DspConfig) {
-        let label = cfg.preset_name.clone();
         self.session.dsp = cfg.clone();
         if self.remote_bridge.is_remote_client() {
             self.remote_bridge.send_async(OrbisCommand::ApplyDsp { config: cfg });
@@ -271,7 +252,14 @@ impl OrbisApp {
             self.sync_audio_dsp();
         }
         self.persist();
-        self.toast_success(format!("DSP: {label}"));
+        true
+    }
+
+    pub fn apply_dsp(&mut self, cfg: DspConfig) {
+        let label = cfg.preset_name.clone();
+        if self.apply_dsp_silent(cfg) {
+            self.toast_success(format!("DSP: {label}"));
+        }
     }
 
     pub fn set_color_mode(&mut self, mode: ColorMode) {
@@ -292,6 +280,12 @@ impl OrbisApp {
         self.session.color_mode = ColorMode::Dark;
         crate::theme::sync_native_appearance(ColorMode::Dark);
         self.session.slots = LayoutSlots::default();
+        self.load_deck_bundle("studio-reference");
+        if self.remote_bridge.is_remote_client() {
+            self.remote_bridge.send_async(OrbisCommand::ResetDeckSafe);
+        } else {
+            let _ = self.audio.send(OrbisCommand::ResetDeckSafe);
+        }
         self.persist();
         self.toast_success(t(self.session.locale, "toast.deck_reset"));
     }

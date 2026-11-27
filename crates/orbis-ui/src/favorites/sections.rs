@@ -173,10 +173,10 @@ pub fn render_albums_section(app: &OrbisApp, albums: &[FavoriteAlbum<'_>], p: Pa
 }
 
 pub fn render_fav_track_row(
-    idx: usize, tr: &Track, queue_ids: &[String], is_current: bool, is_playing: bool,
+    idx: usize, tr: &Track, is_current: bool, is_playing: bool,
     show_album: bool, show_format: bool, p: Palette, cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
-    let ids = queue_ids.to_vec();
+    let tid_play = tr.id.clone();
     let tid_like = tr.id.clone();
     let tid_opt = tr.id.clone();
     let spec = format!("{} {}/{:.0}k", tr.format, tr.bit_depth, f64::from(tr.sample_rate) / 1000.0);
@@ -209,11 +209,7 @@ pub fn render_fav_track_row(
                         .child(div().mt(px(2.0)).text_size(px(11.8)).text_color(p.muted).truncate().child(tr.artist.clone())),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if is_current {
-                        this.toggle_play();
-                    } else {
-                        this.start_queue(ids.clone(), idx, t(this.session.locale, "nav.favorites"), None);
-                    }
+                    this.play_from_favorites(&tid_play);
                     cx.notify();
                 })),
         )

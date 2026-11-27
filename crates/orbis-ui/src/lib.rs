@@ -4,7 +4,11 @@ pub mod album_logic;
 pub mod albums;
 pub mod assets;
 pub mod avatar_menu;
+pub mod cmd_k_palette;
+pub mod core_facade;
+pub mod core_sync;
 pub mod cover;
+pub mod deck_materializer;
 pub mod favorites;
 pub mod genre_art;
 pub mod genre_catalog;
@@ -34,6 +38,7 @@ pub mod shelf;
 pub mod sidebar;
 pub mod state;
 pub mod theme;
+pub mod thumb_cache;
 pub mod toast;
 pub mod topbar;
 pub mod track_list;
@@ -46,6 +51,7 @@ pub use remote_bridge::RemoteConnectSession;
 use albums::render_albums_page;
 use assets::OrbisAssets;
 use avatar_menu::render_avatar_menu;
+use deck_materializer::{apply_deck_theme, render_deck_stage_widgets};
 use favorites::render_favorites_page;
 use genres::render_genres_page;
 use gpui::{
@@ -67,54 +73,45 @@ use settings::render_settings_page;
 use shelf::render_shelf;
 use sidebar::render_sidebar;
 use state::{ActiveNav, OrbisApp, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH};
+use std::time::Instant;
 use theme::Palette;
 use toast::render_toaster;
 use topbar::{render_titlebar, render_topbar};
 use track_list::render_up_next;
 use tracks::render_tracks_page;
 use vu_spectrum_canvas::render_spectrum_canvas;
-use std::time::Instant;
 
 actions!(orbis, [Quit]);
 
 impl Focusable for OrbisApp {
-    fn focus_handle(&self, _cx: &App) -> gpui::FocusHandle {
-        self.focus_handle.clone()
-    }
+    fn focus_handle(&self, _cx: &App) -> gpui::FocusHandle { self.focus_handle.clone() }
 }
 
 impl Render for OrbisApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if !self.focus_handle.is_focused(window) {
-            window.focus(&self.focus_handle);
-        }
-        let p = Palette::from_theme(self.session.theme, self.session.color_mode);
+        if !self.focus_handle.is_focused(window) { window.focus(&self.focus_handle); }
+        let base_p = Palette::from_theme(self.session.theme, self.session.color_mode);
+        let p = apply_deck_theme(base_p, &self.active_deck_id, &self.engine_ui.deck_bundle.theme, self.session.color_mode.is_light());
         let slots = self.session.slots;
         let vp = window.viewport_size();
         let (vw, vh) = (f32::from(vp.width), f32::from(vp.height));
-        if vw >= SIDEBAR_COLLAPSE_W && self.compact_sidebar_open {
-            self.compact_sidebar_open = false;
-        }
-        self.layout = LayoutMetrics::compute(vw, vh, slots.show_sidebar, self.sidebar_width, self.compact_sidebar_open);
+        if vw >= SIDEBAR_COLLAPSE_W && self.compact_sidebar_open { self.compact_sidebar_open = false; }
+        let compact_deck = self.active_deck_id == "compact-bar";
+        self.layout = LayoutMetrics::compute(vw, vh, slots.show_sidebar && !compact_deck, self.sidebar_width, self.compact_sidebar_open);
         let blur_on = self.mini_player.active || (self.layout.sidebar_shown() && slots.sidebar_blur);
         if self.applied_blur != blur_on {
             self.applied_blur = blur_on;
-            window.set_background_appearance(if blur_on {
-                WindowBackgroundAppearance::Blurred
-            } else {
-                WindowBackgroundAppearance::Opaque
-            });
+            window.set_background_appearance(if blur_on { WindowBackgroundAppearance::Blurred } else { WindowBackgroundAppearance::Opaque });
         }
-        if self.output_picker.step().1 {
-            window.request_animation_frame();
-        }
+        if self.output_picker.step().1 { window.request_animation_frame(); }
         let now = Instant::now();
-        if self.toasts.step(now) {
-            window.request_animation_frame();
-        }
+        if self.toasts.step(now) { window.request_animation_frame(); }
+
         let loc = self.session.locale;
         let active_modal = self.modal.clone();
-        let meter_snap = if slots.show_vu_strip { Some(self.audio.meter_snapshot()) } else { None };
+        let live_meter = self.audio.meter_snapshot();
+        let meter_snap = slots.show_vu_strip.then(|| live_meter.clone());
+        let deck_widgets = render_deck_stage_widgets(self, &live_meter, p, cx);
         let mini_active = self.mini_player.active;
 
         let root = div()
@@ -130,19 +127,24 @@ impl Render for OrbisApp {
                 } else if this.wave_dragging {
                     this.scrub_waveform_at(ev.position.x);
                     cx.notify();
+                } else if this.engine_ui.peq_dragging_band.is_some() {
+                    this.drag_peq_band_at(ev.position);
+                    cx.notify();
                 }
             }))
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                if this.resizing_sidebar || this.wave_dragging {
+                if this.resizing_sidebar || this.wave_dragging || this.engine_ui.peq_dragging_band.is_some() {
                     this.resizing_sidebar = false;
                     this.wave_dragging = false;
+                    if this.engine_ui.peq_dragging_band.take().is_some() { this.persist(); }
                     cx.notify();
                 }
             }))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                if this.resizing_sidebar || this.wave_dragging {
+                if this.resizing_sidebar || this.wave_dragging || this.engine_ui.peq_dragging_band.is_some() {
                     this.resizing_sidebar = false;
                     this.wave_dragging = false;
+                    if this.engine_ui.peq_dragging_band.take().is_some() { this.persist(); }
                     cx.notify();
                 }
             }))
@@ -156,19 +158,13 @@ impl Render for OrbisApp {
         let drawer_sidebar = layout.sidebar_overlay().then(|| {
             div()
                 .id("compact-sidebar-backdrop")
-                .absolute().top_0().left_0().right_0().bottom(px(layout.player_h))
-                .bg(p.backdrop)
+                .absolute().top_0().left_0().right_0().bottom(px(layout.player_h)).bg(p.backdrop)
                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
                     this.compact_sidebar_open = false;
                     this.close_output_picker();
                     cx.notify();
                 }))
-                .child(
-                    div()
-                        .h_full().w(px(layout.sidebar_w)).shadow_lg()
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(render_sidebar(self, p, cx)),
-                )
+                .child(div().h_full().w(px(layout.sidebar_w)).shadow_lg().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(render_sidebar(self, p, cx)))
         });
 
         root
@@ -182,23 +178,22 @@ impl Render for OrbisApp {
                             .flex_1().min_w(px(0.0)).h_full().bg(p.canvas).px(px(layout.main_pad_x))
                             .when(self.nav == ActiveNav::Tracks, |el| el.overflow_hidden().flex().flex_col().child(render_tracks_page(self, p, cx)))
                             .when(self.nav == ActiveNav::History, |el| el.overflow_hidden().flex().flex_col().child(render_history_page(self, p, cx)))
-                            .when(!matches!(self.nav, ActiveNav::Tracks | ActiveNav::History), |el| {
+                            .when(self.nav == ActiveNav::Albums && self.selected_album.is_none(), |el| el.overflow_hidden().flex().flex_col().child(render_albums_page(self, p, cx)))
+                            .when(!(matches!(self.nav, ActiveNav::Tracks | ActiveNav::History) || (self.nav == ActiveNav::Albums && self.selected_album.is_none())), |el| {
                                 el.overflow_y_scroll()
                                     .when(self.nav == ActiveNav::Settings, |el| el.child(render_settings_page(self, p, cx)))
                                     .when(self.nav == ActiveNav::Genres, |el| el.child(render_genres_page(self, p, cx)))
                                     .when(self.nav == ActiveNav::Queue, |el| el.child(render_queue_page(self, p, cx)))
-                                    .when(self.nav == ActiveNav::Albums, |el| el.child(render_albums_page(self, p, cx)))
+                                    .when(self.nav == ActiveNav::Albums && self.selected_album.is_some(), |el| el.child(render_albums_page(self, p, cx)))
                                     .when(self.nav == ActiveNav::Favorites, |el| el.child(render_favorites_page(self, p, cx)))
-                                    .when_some(
-                                        match &self.nav { ActiveNav::Playlist(key) => Some(key.clone()), _ => None },
-                                        |el, key| el.child(render_playlist_page(self, &key, p, cx)),
-                                    )
+                                    .when_some(match &self.nav { ActiveNav::Playlist(key) => Some(key.clone()), _ => None }, |el, key| el.child(render_playlist_page(self, &key, p, cx)))
                                     .when(!matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Queue | ActiveNav::Albums | ActiveNav::Favorites | ActiveNav::History | ActiveNav::Playlist(_)), |el| {
                                         el.child(render_topbar(p, loc))
+                                            .children(deck_widgets)
                                             .when_some(meter_snap, |el, snap| el.child(div().mb(px(14.0)).child(render_spectrum_canvas(snap, 48, p))))
-                                            .when(slots.show_hero, |el| el.child(render_hero(self, p, cx)))
-                                            .when(slots.show_shelf, |el| el.child(render_shelf(self, p, cx)))
-                                            .when(slots.show_up_next, |el| el.child(render_up_next(self, p, cx)))
+                                            .when(slots.show_hero && !compact_deck, |el| el.child(render_hero(self, p, cx)))
+                                            .when(slots.show_shelf && !compact_deck, |el| el.child(render_shelf(self, p, cx)))
+                                            .when(slots.show_up_next && !compact_deck, |el| el.child(render_up_next(self, p, cx)))
                                     })
                             }),
                     ),
@@ -213,13 +208,8 @@ impl Render for OrbisApp {
     }
 }
 
-pub fn run_orbis_gui() {
-    launch_gui(None);
-}
-
-pub fn run_orbis_gui_remote(session: RemoteConnectSession) {
-    launch_gui(Some(session));
-}
+pub fn run_orbis_gui() { launch_gui(None); }
+pub fn run_orbis_gui_remote(session: RemoteConnectSession) { launch_gui(Some(session)); }
 
 fn launch_gui(remote_session: Option<RemoteConnectSession>) {
     let mut pending = remote_session;

@@ -97,9 +97,10 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 ),
         )
         .child(submenu_row("av-theme", "palette", t(loc, "menu.theme"), AvatarSubmenu::Theme, cx))
+        .child(submenu_row("av-deck", "sliders", "Orbis Decks", AvatarSubmenu::DeckPreset, cx))
         .child(submenu_row("av-surface", "sliders", t(loc, "menu.ui_surface"), AvatarSubmenu::UiSurface, cx))
         .child(action_row("av-settings", "settings", t(loc, "nav.settings"), |a, _| a.open_settings(), cx))
-        .child(action_row("av-lens", "compass", "Facet Lens & Orbit Radio", |a, _| a.modal = Some(ModalKind::FacetLens), cx))
+        .child(action_row("av-lens", "compass", "Facet Lens & Orbit Radio", |a, _| { a.refresh_lens(); a.modal = Some(ModalKind::FacetLens); }, cx))
         .child(action_row("av-remote", "globe", "Remote Pairing (QR / PIN)", |a, _| a.open_remote_pair(), cx))
         .child(action_row("av-fidelity", "audio-lines", t(loc, "modal.profile_fidelity"), |a, _| a.modal = Some(ModalKind::FidelityLedger), cx))
         .child(action_row("av-import", "folder", t(loc, "modal.profile_import"), OrbisApp::import_default_music_folder, cx))
@@ -132,10 +133,12 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 fn render_submenu(app: &OrbisApp, sub: AvatarSubmenu, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let offset_y = match sub {
         AvatarSubmenu::Theme => 54.0,
-        AvatarSubmenu::UiSurface => 90.0,
+        AvatarSubmenu::DeckPreset => 90.0,
+        AvatarSubmenu::UiSurface => 126.0,
     };
     let card = match sub {
         AvatarSubmenu::Theme => render_theme_submenu(app, p, cx),
+        AvatarSubmenu::DeckPreset => crate::deck_materializer::render_deck_submenu(app, p, cx),
         AvatarSubmenu::UiSurface => render_surface_submenu(app, p, cx),
     };
     div()

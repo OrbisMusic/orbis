@@ -1,5 +1,6 @@
 use orbis_control::{
-    OrbisCore, TokioRuntimeHost, UdsClient, UdsDaemon, default_socket_path, parse_slash_command,
+    OrbisCore, TokioRuntimeHost, UdsClient, UdsDaemon, connect_uds_handle, default_socket_path,
+    parse_slash_command,
 };
 use orbis_db::{OrbisDb, OrbisStore};
 use orbis_mcp::{OrbisMcpServer, serve_http_mcp};
@@ -140,10 +141,20 @@ fn cmd_ctl(args: &[String]) -> ExitCode {
 }
 
 fn cmd_mcp(args: &[String]) -> ExitCode {
-    let app_dir = OrbisStore::app_support_dir();
-    let tracks = OrbisStore::open_default().map(|s| s.load_catalog().0).unwrap_or_default();
-    let Ok(core) = OrbisCore::start(&app_dir, tracks) else { return ExitCode::FAILURE };
     let Ok(rt) = TokioRuntimeHost::start() else { return ExitCode::FAILURE };
+    let sock = default_socket_path();
+    let core = match connect_uds_handle(&rt, &sock) {
+        Ok(live) => {
+            eprintln!("orbis mcp: attached to live daemon at {}", sock.display());
+            live
+        }
+        Err(_) => {
+            let app_dir = OrbisStore::app_support_dir();
+            let tracks = OrbisStore::open_default().map(|s| s.load_catalog().0).unwrap_or_default();
+            let Ok(local) = OrbisCore::start(&app_dir, tracks) else { return ExitCode::FAILURE };
+            local
+        }
+    };
     let server = OrbisMcpServer::new(core);
     if let Some(addr_str) = flag_value(args, "--http") {
         let addr: SocketAddr = addr_str.parse().unwrap_or_else(|_| "127.0.0.1:47674".parse().unwrap());

@@ -115,13 +115,8 @@ pub fn store_api_key(provider: &str, api_key: &str) -> anyhow::Result<()> {
     }
 }
 
-/// Retrieves a Cloud BYOK API key from macOS Keychain (or `ORBIS_AI_API_KEY` env override for headless tests).
-pub fn load_api_key(provider: &str) -> Option<String> {
-    if let Ok(env_key) = std::env::var("ORBIS_AI_API_KEY")
-        && !env_key.trim().is_empty()
-    {
-        return Some(env_key.trim().to_string());
-    }
+/// Retrieves a Cloud BYOK API key directly from macOS Keychain (no env override).
+pub fn load_api_key_from_keychain(provider: &str) -> Option<String> {
     #[cfg(target_os = "macos")]
     {
         use std::ffi::{c_char, c_void};
@@ -158,6 +153,16 @@ pub fn load_api_key(provider: &str) -> Option<String> {
         let _ = provider;
         None
     }
+}
+
+/// Retrieves a Cloud BYOK API key from macOS Keychain (or `ORBIS_AI_API_KEY` env override for headless tests).
+pub fn load_api_key(provider: &str) -> Option<String> {
+    if let Ok(env_key) = std::env::var("ORBIS_AI_API_KEY")
+        && !env_key.trim().is_empty()
+    {
+        return Some(env_key.trim().to_string());
+    }
+    load_api_key_from_keychain(provider)
 }
 
 pub fn delete_api_key(provider: &str) -> bool {

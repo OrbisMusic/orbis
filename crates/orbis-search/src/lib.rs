@@ -25,7 +25,15 @@ impl SearchIndex {
         fs::create_dir_all(dir)?;
         let (schema, fields) = build_schema();
         let index = if dir.join("meta.json").exists() {
-            Index::open_in_dir(dir)?
+            match Index::open_in_dir(dir) {
+                Ok(existing) if existing.schema().get_field("doc_key").is_ok() => existing,
+                _ => {
+                    // Legacy schema missing composite `doc_key`: rebuild cleanly on next sync.
+                    let _ = fs::remove_dir_all(dir);
+                    fs::create_dir_all(dir)?;
+                    Index::create_in_dir(dir, schema)?
+                }
+            }
         } else {
             Index::create_in_dir(dir, schema)?
         };
@@ -63,9 +71,14 @@ impl SearchIndex {
         let mut writer: IndexWriter = self.index.writer(15_000_000)?;
         let mut last_seq = cur_seq;
         for d in docs {
-            let term = Term::from_field_text(self.fields.entity_id, &d.entity_id);
-            writer.delete_term(term);
+            let doc_key = if d.entity_kind == "credit" {
+                format!("credit:{}:{}:{}", d.entity_id, d.title, d.subtitle)
+            } else {
+                format!("{}:{}", d.entity_kind, d.entity_id)
+            };
+            writer.delete_term(Term::from_field_text(self.fields.doc_key, &doc_key));
             writer.add_document(doc!(
+                self.fields.doc_key => doc_key,
                 self.fields.entity_kind => d.entity_kind,
                 self.fields.entity_id => d.entity_id,
                 self.fields.title => d.title,

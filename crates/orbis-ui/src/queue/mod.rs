@@ -19,6 +19,7 @@ use logic::{count_orbit_radio_candidates, format_remaining_duration, remaining_s
 use menu::{render_header_popover, toolbar_icon_btn};
 use orbis_types::RepeatMode;
 use row::{QueueRowRole, render_queue_row};
+use std::collections::HashSet;
 
 pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
@@ -36,24 +37,46 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         tf(loc, key, &[("n", &n), ("dur", &dur)])
     };
 
+    let liked_set: HashSet<&str> = app.session.liked.iter().map(String::as_str).collect();
     let mut history_rows: Vec<AnyElement> = Vec::new();
     if app.queue_ui.show_history && history_count > 0 {
-        for idx in 0..history_count {
+        let hist_start = history_count.saturating_sub(100);
+        for idx in hist_start..history_count {
             if let Some(tr) = app.track_by_id(&app.session.queue[idx]) {
-                history_rows.push(render_queue_row(app, tr, idx, QueueRowRole::History, p, cx));
+                history_rows.push(render_queue_row(app, tr, idx, QueueRowRole::History, liked_set.contains(tr.id.as_str()), p, cx));
             }
         }
     }
 
+    let upcoming_cap = app.queue_ui.upcoming_cap();
+    let shown_upcoming_end = (slot + 1 + upcoming_cap).min(queue_len);
+    let hidden_upcoming = queue_len.saturating_sub(shown_upcoming_end);
     let mut active_and_upcoming: Vec<AnyElement> = Vec::new();
     if queue_len > 0 {
         if let Some(cur) = app.track_by_id(&app.session.queue[slot]) {
-            active_and_upcoming.push(render_queue_row(app, cur, slot, QueueRowRole::Current, p, cx));
+            active_and_upcoming.push(render_queue_row(app, cur, slot, QueueRowRole::Current, liked_set.contains(cur.id.as_str()), p, cx));
         }
-        for idx in (slot + 1)..queue_len {
+        for idx in (slot + 1)..shown_upcoming_end {
             if let Some(tr) = app.track_by_id(&app.session.queue[idx]) {
-                active_and_upcoming.push(render_queue_row(app, tr, idx, QueueRowRole::Upcoming, p, cx));
+                active_and_upcoming.push(render_queue_row(app, tr, idx, QueueRowRole::Upcoming, liked_set.contains(tr.id.as_str()), p, cx));
             }
+        }
+        if hidden_upcoming > 0 {
+            active_and_upcoming.push(
+                div()
+                    .id("q-show-more")
+                    .mt(px(8.0)).h(px(34.0)).px(px(16.0)).rounded(px(999.0))
+                    .bg(p.card).border_1().border_color(p.edge)
+                    .flex().items_center().justify_center().cursor_pointer()
+                    .hover(|s| s.border_color(p.accent).bg(p.active_glass))
+                    .text_size(px(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink)
+                    .child(format!("Show more (+{hidden_upcoming})"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.queue_ui.upcoming_limit = this.queue_ui.upcoming_cap() + 100;
+                        cx.notify();
+                    }))
+                    .into_any_element(),
+            );
         }
     }
 

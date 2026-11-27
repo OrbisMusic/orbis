@@ -47,15 +47,15 @@ pub fn render_queue_row(
     tr: &Track,
     slot: usize,
     role: QueueRowRole,
+    liked: bool,
     p: Palette,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
-    let liked = app.session.liked.contains(&tr.id);
     let is_current = role == QueueRowRole::Current;
     let is_upcoming = role == QueueRowRole::Upcoming;
     let is_history = role == QueueRowRole::History;
-    let is_live = is_current && app.audio.is_playing();
+    let is_live = is_current && app.is_playing();
     let menu_open = app.queue_ui.row_menu_slot == Some(slot);
     let tid_like = tr.id.clone();
 

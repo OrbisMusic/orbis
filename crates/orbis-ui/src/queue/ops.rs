@@ -1,6 +1,7 @@
 use super::logic::{
     PlayedMeta, QueueSnapshot, dedupe_upcoming, pick_orbit_radio_tracks, remove_slot, reorder_slot,
 };
+use crate::actions::next_playlist_key;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use orbis_types::Playlist;
@@ -81,7 +82,7 @@ impl OrbisApp {
             return;
         }
         let was_cur = idx == self.session.slot;
-        let was_playing = self.audio.is_playing();
+        let was_playing = self.is_playing();
         self.save_queue_undo();
         if !remove_slot(&mut self.session.queue, &mut self.session.slot, idx) {
             return;
@@ -166,7 +167,7 @@ impl OrbisApp {
         }
         let idx = self.session.playlists.len() + 1;
         let name = format!("Queue Session {idx}");
-        let key = format!("pl-{idx}");
+        let key = next_playlist_key(&self.session.playlists);
         self.session.playlists.push(Playlist { key, name: name.clone(), songs });
         self.persist();
         self.toast_success(tf(self.session.locale, "queue.toast_saved_playlist", &[("name", &name)]));

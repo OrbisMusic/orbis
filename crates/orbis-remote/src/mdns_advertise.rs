@@ -76,6 +76,7 @@ pub fn discover_remote_hosts(timeout_ms: u64) -> Vec<DiscoveredHost> {
                 }
             }
             Ok(_) => {}
+            Err(e) if e.to_string().to_ascii_lowercase().contains("time") => continue,
             Err(_) => break,
         }
     }

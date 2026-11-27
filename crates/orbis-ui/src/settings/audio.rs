@@ -36,20 +36,20 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
         .into_any_element();
 
     let xfeed_sw = toggle_switch("set-xfeed", dsp.crossfeed_enabled, p, |a, _| {
-        a.session.dsp.crossfeed_enabled = !a.session.dsp.crossfeed_enabled;
-        a.session.dsp.preset_name = "Custom Matrix".into();
-        a.sync_audio_dsp();
-        a.persist();
+        let mut cfg = a.session.dsp.clone();
+        cfg.crossfeed_enabled = !cfg.crossfeed_enabled;
+        cfg.preset_name = "Custom Matrix".into();
+        a.apply_dsp_silent(cfg);
     }, cx);
 
     let dither_sw = toggle_switch("set-dither", dsp.dither_24bit, p, |a, _| {
-        a.session.dsp.dither_24bit = !a.session.dsp.dither_24bit;
-        a.session.dsp.preset_name = "Custom Matrix".into();
-        a.sync_audio_dsp();
-        a.persist();
+        let mut cfg = a.session.dsp.clone();
+        cfg.dither_24bit = !cfg.dither_24bit;
+        cfg.preset_name = "Custom Matrix".into();
+        a.apply_dsp_silent(cfg);
     }, cx);
 
-    let band_chips = dsp.bands.iter().enumerate().map(|(i, b)| {
+    let band_chips: Vec<_> = dsp.bands.iter().enumerate().map(|(i, b)| {
         let freq = if b.freq_hz >= 1000.0 { format!("{:.1}k", b.freq_hz / 1000.0) } else { format!("{:.0}", b.freq_hz) };
         let active = b.enabled && b.gain_db.abs() > 1e-6;
         div()
@@ -63,15 +63,15 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
             .child(div().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(if active { p.accent } else { p.subtle }).child(format!("{freq} Hz")))
             .child(div().mt(px(2.0)).text_size(px(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(format!("{:+.1} dB", b.gain_db)))
             .on_click(cx.listener(move |this, _, _, cx| {
-                if let Some(band) = this.session.dsp.bands.get_mut(i) {
+                let mut cfg = this.session.dsp.clone();
+                if let Some(band) = cfg.bands.get_mut(i) {
                     band.enabled = !band.enabled;
-                    this.session.dsp.preset_name = "Custom Matrix".into();
-                    this.sync_audio_dsp();
-                    this.persist();
+                    cfg.preset_name = "Custom Matrix".into();
+                    this.apply_dsp_silent(cfg);
                     cx.notify();
                 }
             }))
-    });
+    }).collect();
 
     let peq_row = div()
         .w_full().px(px(16.0)).py(px(13.0)).flex().flex_col().gap(px(10.0))
@@ -80,8 +80,31 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
                 .child(div().text_size(px(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.peq_bands")))
                 .child(div().text_size(px(11.6)).text_color(p.muted).child(t(loc, "settings.peq_hint"))),
         )
-        .child(render_peq_canvas(&dsp.bands, app.audio.device_rate, p))
+        .child(render_peq_canvas(&dsp.bands, app.audio.device_rate, p, cx))
         .child(div().flex().flex_wrap().gap(px(8.0)).children(band_chips))
+        .into_any_element();
+
+    let ir_active = app.audio.active_ir.clone();
+    let ir_ctrl = div()
+        .flex().items_center().gap(px(8.0))
+        .child(div().max_w(px(220.0)).text_size(px(11.6)).text_color(p.subtle).truncate().child(ir_active.clone().unwrap_or_else(|| "None (Bypass)".into())))
+        .child(
+            div().id("set-ir-clear").h(px(28.0)).px(px(10.0)).rounded(px(8.0)).border_1().border_color(p.edge)
+                .flex().items_center().cursor_pointer().hover(|s| s.border_color(p.accent))
+                .text_size(px(11.5)).text_color(p.ink).child(if ir_active.is_some() { "Clear IR" } else { "Load ~/Music/ir.wav" })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if this.audio.active_ir.is_some() {
+                        this.audio.load_ir(None);
+                        this.notify_toast("Convolution IR cleared");
+                    } else if let Some(path) = dirs::audio_dir().or_else(|| dirs::home_dir().map(|h| h.join("Music"))).map(|d| d.join("ir.wav")) && path.exists() {
+                        this.audio.load_ir(Some(path));
+                        this.toast_success("Loaded True-Stereo Convolution IR");
+                    } else {
+                        this.notify_toast("Place a stereo WAV impulse at ~/Music/ir.wav (or use /ir)");
+                    }
+                    cx.notify();
+                })),
+        )
         .into_any_element();
 
     let dsp_card = section_card(
@@ -91,6 +114,7 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
             setting_row(t(loc, "settings.preamp"), t(loc, "settings.preamp_desc"), preamp_ctrl, false, p),
             setting_row(t(loc, "settings.crossfeed"), t(loc, "settings.crossfeed_desc"), xfeed_sw, false, p),
             setting_row(t(loc, "settings.dither"), t(loc, "settings.dither_desc"), dither_sw, false, p),
+            setting_row("Partitioned Convolution IR", "64-bit vDSP overlap-save convolution with 20ms crossfade", ir_ctrl, false, p),
             peq_row,
         ],
         p,
@@ -146,11 +170,11 @@ fn stepper_btn(
 }
 
 fn nudge_preamp(app: &mut OrbisApp, delta: f64) {
-    let next = ((app.session.dsp.preamp_db + delta) * 2.0).round() / 2.0;
-    app.session.dsp.preamp_db = next.clamp(-12.0, 6.0);
-    app.session.dsp.preset_name = "Custom Matrix".into();
-    app.sync_audio_dsp();
-    app.persist();
+    let mut cfg = app.session.dsp.clone();
+    let next = ((cfg.preamp_db + delta) * 2.0).round() / 2.0;
+    cfg.preamp_db = next.clamp(-24.0, 0.0);
+    cfg.preset_name = "Custom Matrix".into();
+    app.apply_dsp_silent(cfg);
 }
 
 fn set_repeat(app: &mut OrbisApp, mode: RepeatMode) {

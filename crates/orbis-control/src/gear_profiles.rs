@@ -47,6 +47,10 @@ impl GearProfileStore {
 
 /// Ensures every band is clamped to `-15..=+15 dB` and preamp guarantees positive boosts cannot clip.
 pub fn enforce_safe_headroom(dsp: &mut DspConfig) {
+    if !dsp.preamp_db.is_finite() {
+        dsp.preamp_db = 0.0;
+    }
+    dsp.preamp_db = dsp.preamp_db.clamp(-24.0, 0.0);
     let mut max_boost = 0.0_f64;
     for band in &mut dsp.bands {
         *band = band.clamped();

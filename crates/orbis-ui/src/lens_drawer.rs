@@ -6,89 +6,117 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, px,
 };
-use std::collections::BTreeMap;
+use orbis_types::{LensCriteria, OrbisCommand, OrbisResponse, PlaybackPolicy};
 
 impl OrbisApp {
+    /// Starts acoustic 64-D Mel `Orbit Radio` through `OrbisCore` (`Accelerate` `cblas_sgemv`)
+    /// with active playback protection (`EnqueueNext`).
     pub fn start_orbit_radio_from(&mut self, seed_id: &str) {
-        let seed_genre = self.track_by_id(seed_id).map(|t| t.genre.clone()).unwrap_or_default();
-        let mut picks: Vec<String> = self
-            .tracks
-            .iter()
-            .filter(|t| t.id != seed_id && (seed_genre.is_empty() || t.genre.eq_ignore_ascii_case(&seed_genre)))
-            .map(|t| t.id.clone())
-            .collect();
-        if picks.is_empty() {
-            picks = self.tracks.iter().filter(|t| t.id != seed_id).map(|t| t.id.clone()).collect();
-        }
-        if picks.is_empty() {
-            self.notify_toast("Orbit Radio needs more tracks in library");
+        let policy = if self.is_playing() { PlaybackPolicy::EnqueueNext } else { PlaybackPolicy::InterruptCurrent };
+        let cmd = OrbisCommand::StartOrbitRadio {
+            seed_track_id: seed_id.to_string(),
+            limit: 15,
+            policy,
+        };
+        if self.remote_bridge.is_remote_client() {
+            self.remote_bridge.send_async(cmd);
+            self.notify_toast("Orbit Radio dispatched to remote host");
             return;
         }
-        if self.audio.is_playing() {
-            let mut at = (self.session.slot + 1).min(self.session.queue.len());
-            for id in picks.into_iter().take(12) {
-                self.session.queue.insert(at, id);
-                at += 1;
+        if let OrbisResponse::Snapshot(snap) = self.audio.send(cmd) {
+            self.audio.apply_snapshot(&snap);
+            if !snap.queue_ids.is_empty() {
+                self.session.queue = snap.queue_ids;
+                self.session.slot = snap.slot.min(self.session.queue.len().saturating_sub(1));
+                self.persist();
             }
-            self.persist();
-            self.notify_toast("Orbit Radio queued next (active playback protected)");
-        } else {
-            self.start_queue(picks, 0, "Orbit Radio", None);
-            self.notify_toast("Started Orbit Radio");
+            if policy == PlaybackPolicy::EnqueueNext {
+                self.notify_toast("Orbit Radio (64-D Mel) queued next — active playback protected");
+            } else {
+                self.toast_success("Started Orbit Radio (64-D Mel)");
+            }
         }
     }
 }
 
-/// Native Facet Lens + Edition Switcher + Orbit Radio modal body.
+/// Real SQLite `SeaQuery` Facet Lens + DR/LRA Histograms + 64-D Mel Orbit Radio modal body.
 pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
-    let active_filter = app.lens_filter.clone();
-    let mut format_counts = BTreeMap::<String, usize>::new();
-    let mut genre_counts = BTreeMap::<String, usize>::new();
-    for tr in &app.tracks {
-        *format_counts.entry(tr.format.to_uppercase()).or_insert(0) += 1;
-        *genre_counts.entry(tr.genre.clone()).or_insert(0) += 1;
-    }
-
-    let filtered: Vec<_> = app
-        .tracks
-        .iter()
-        .filter(|tr| match active_filter.as_str() {
-            "lossless" => !tr.is_lossy,
-            "hires" => tr.sample_rate >= 88_200 || tr.bit_depth >= 24 || tr.is_dsd,
-            "" => true,
-            other => tr.genre.eq_ignore_ascii_case(other) || tr.format.eq_ignore_ascii_case(other),
-        })
-        .collect();
-
-    let mut chips: Vec<AnyElement> = Vec::new();
-    let presets = [
-        ("", "All Tracks"),
-        ("lossless", "+Lossless -MP3"),
-        ("hires", "+Hi-Res >=24/96"),
-    ];
-    for (val, label) in presets {
-        let on = active_filter == val;
-        let v = val.to_string();
-        chips.push(lens_chip(format!("lens-p-{val}"), label.to_string(), on, p, move |this| this.lens_filter = v.clone(), cx));
-    }
-    for (genre, cnt) in genre_counts.into_iter().take(5) {
-        let on = active_filter.eq_ignore_ascii_case(&genre);
-        let g = genre.clone();
-        chips.push(lens_chip(format!("lens-g-{genre}"), format!("+{genre} ({cnt})"), on, p, move |this| this.lens_filter = g.clone(), cx));
-    }
-
-    let hist_rows = format_counts.into_iter().map(|(fmt, cnt)| {
-        let frac = (cnt as f32 / app.tracks.len().max(1) as f32).clamp(0.05, 1.0);
-        div()
-            .flex().items_center().gap(px(10.0))
-            .child(div().w(px(56.0)).text_size(px(11.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(fmt))
-            .child(div().flex_1().h(px(8.0)).rounded(px(999.0)).bg(p.canvas).child(div().h_full().w(gpui::relative(frac)).rounded(px(999.0)).bg(p.accent)))
-            .child(div().w(px(30.0)).text_size(px(11.4)).text_color(p.muted).child(cnt.to_string()))
+    let criteria = &app.engine_ui.lens_criteria;
+    let lens = app.engine_ui.lens_result.clone().unwrap_or_else(|| {
+        match app.audio.send(OrbisCommand::QueryLens { criteria: criteria.clone() }) {
+            OrbisResponse::Lens(r) => r,
+            _ => Default::default(),
+        }
     });
 
+    let no_lossy = criteria.exclude_formats.iter().any(|f| f == "MP3");
+    let hi_res = criteria.min_sample_rate.is_some_and(|r| r >= 88_200);
+    let dr_12 = criteria.min_lra.is_some_and(|v| v >= 12.0);
+    let is_all = criteria.include_genres.is_empty() && !no_lossy && !hi_res && !dr_12;
+
+    let mut chips: Vec<AnyElement> = vec![
+        lens_chip("lens-all".into(), "All Online".into(), is_all, p, |a| {
+            a.engine_ui.lens_criteria = LensCriteria { exclude_hidden: true, online_only: true, limit: 50, ..Default::default() };
+            a.refresh_lens();
+        }, cx),
+        lens_chip("lens-lossless".into(), "-MP3 -AAC".into(), no_lossy, p, |a| {
+            let c = &mut a.engine_ui.lens_criteria;
+            if c.exclude_formats.is_empty() {
+                c.exclude_formats = vec!["MP3".into(), "AAC".into(), "OGG".into()];
+            } else {
+                c.exclude_formats.clear();
+            }
+            a.refresh_lens();
+        }, cx),
+        lens_chip("lens-hires".into(), "+SR>=88.2kHz".into(), hi_res, p, |a| {
+            let c = &mut a.engine_ui.lens_criteria;
+            c.min_sample_rate = if c.min_sample_rate.is_some() { None } else { Some(88_200) };
+            a.refresh_lens();
+        }, cx),
+        lens_chip("lens-dr12".into(), "+LRA>=12 LU".into(), dr_12, p, |a| {
+            let c = &mut a.engine_ui.lens_criteria;
+            c.min_lra = if c.min_lra.is_some() { None } else { Some(12.0) };
+            a.refresh_lens();
+        }, cx),
+    ];
+
+    for b in lens.genres.iter().take(6) {
+        let genre = b.label.clone();
+        let active = criteria.include_genres.iter().any(|g| g.eq_ignore_ascii_case(&genre));
+        let g2 = genre.clone();
+        chips.push(lens_chip(format!("lens-g-{genre}"), format!("+{genre} ({})", b.count), active, p, move |a| {
+            let inc = &mut a.engine_ui.lens_criteria.include_genres;
+            if let Some(pos) = inc.iter().position(|x| x.eq_ignore_ascii_case(&g2)) {
+                inc.remove(pos);
+            } else {
+                inc.push(g2.clone());
+            }
+            a.refresh_lens();
+        }, cx));
+    }
+
+    let total = lens.total_tracks.max(1) as f32;
+    let hist_section = |title: &'static str, buckets: &[orbis_types::FacetBucket]| {
+        let rows = buckets.iter().take(5).map(|b| {
+            let frac = (b.count as f32 / total).clamp(0.05, 1.0);
+            div()
+                .flex().items_center().gap(px(10.0))
+                .child(div().w(px(130.0)).text_size(px(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(b.label.clone()))
+                .child(div().flex_1().h(px(7.0)).rounded(px(999.0)).bg(p.canvas).child(div().h_full().w(gpui::relative(frac)).rounded(px(999.0)).bg(p.accent)))
+                .child(div().w(px(28.0)).text_size(px(11.2)).text_color(p.muted).child(b.count.to_string()))
+        });
+        div()
+            .flex_1().min_w(px(220.0)).p(px(12.0)).rounded(px(10.0)).bg(p.card).border_1().border_color(p.edge)
+            .flex().flex_col().gap(px(6.0))
+            .child(div().text_size(px(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(title))
+            .children(rows)
+    };
+
     let mut track_rows = Vec::new();
-    for tr in filtered.iter().take(10) {
-        track_rows.push(render_track_row(tr, &format!("lens-tr-{}", tr.id), None, false, false, p, cx));
+    for id in lens.track_ids.iter().take(10) {
+        if let Some(tr) = app.track_by_id(id) {
+            track_rows.push(render_track_row(tr, &format!("lens-tr-{}", tr.id), None, false, false, p, cx));
+        }
     }
 
     let seed_id = app.current_track().map(|t| t.id.clone()).unwrap_or_default();
@@ -97,7 +125,7 @@ pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
         .h(px(34.0)).px(px(16.0)).rounded(px(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
         .flex().items_center().gap(px(8.0)).cursor_pointer()
         .child(icon_svg("orbit", 14.5, p.primary_ink))
-        .child(div().text_size(px(12.6)).font_weight(FontWeight::SEMIBOLD).child("Start Orbit Radio"))
+        .child(div().text_size(px(12.6)).font_weight(FontWeight::SEMIBOLD).child("Start 64-D Orbit Radio"))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.start_orbit_radio_from(&seed_id);
             this.close_modal();
@@ -106,9 +134,9 @@ pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
 
     let body = div()
         .flex().flex_col().gap(px(14.0))
-        .child(div().flex().items_center().justify_between().child(div().text_size(px(12.5)).text_color(p.subtle).child(format!("{} matching tracks", filtered.len()))).child(orbit_btn))
+        .child(div().flex().items_center().justify_between().child(div().text_size(px(12.5)).text_color(p.subtle).child(format!("{} matching tracks (SeaQuery SQLite)", lens.total_tracks))).child(orbit_btn))
         .child(div().flex().flex_wrap().gap(px(6.0)).children(chips))
-        .child(div().p(px(12.0)).rounded(px(10.0)).bg(p.card).border_1().border_color(p.edge).flex().flex_col().gap(px(6.0)).child(div().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child("FORMAT HISTOGRAM")).children(hist_rows))
+        .child(div().flex().flex_wrap().gap(px(10.0)).child(hist_section("FORMAT HISTOGRAM", &lens.formats)).child(hist_section("DYNAMIC RANGE (EBU R128 LRA)", &lens.lra_buckets)))
         .child(div().flex().flex_col().children(track_rows))
         .into_any_element();
     ("Facet Lens & Orbit Radio".into(), body)

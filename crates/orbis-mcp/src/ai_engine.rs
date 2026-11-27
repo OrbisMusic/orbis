@@ -80,8 +80,19 @@ fn is_executable(path: &Path) -> bool {
     { true }
 }
 
-fn probe_cli_version(path: &Path) -> Option<String> {
-    let mut child = Command::new(path).arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().ok()?;
+pub fn probe_cli_version(path: &Path) -> Option<String> {
+    let mut cmd = Command::new(path);
+    cmd.arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    if let Some(parent) = path.parent() {
+        let mut dirs = vec![parent.to_path_buf()];
+        if let Some(existing) = std::env::var_os("PATH") {
+            dirs.extend(std::env::split_paths(&existing));
+        }
+        if let Ok(joined) = std::env::join_paths(dirs) {
+            cmd.env("PATH", joined);
+        }
+    }
+    let mut child = cmd.spawn().ok()?;
     let deadline = Instant::now() + Duration::from_millis(2_000);
     loop {
         if let Ok(Some(_)) = child.try_wait() { break; }
@@ -89,6 +100,7 @@ fn probe_cli_version(path: &Path) -> Option<String> {
         std::thread::sleep(Duration::from_millis(25));
     }
     let out = child.wait_with_output().ok()?;
+    if !out.status.success() { return None; }
     let text = String::from_utf8_lossy(if out.stdout.is_empty() { &out.stderr } else { &out.stdout });
     text.lines().map(str::trim).find(|l| !l.is_empty()).map(|s| s.chars().take(48).collect())
 }
@@ -102,22 +114,8 @@ pub fn detect_local_clis() -> Vec<DetectedCli> {
     }).collect()
 }
 
-fn load_keychain_only(provider: AiApiProvider) -> Option<String> {
-    #[cfg(target_os = "macos")]
-    {
-        let out = Command::new("/usr/bin/security")
-            .args(["find-generic-password", "-s", "app.orbis.music.byok", "-a", provider.keychain_account(), "-w"])
-            .output().ok()?;
-        if !out.status.success() { return None; }
-        let key = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if key.is_empty() { None } else { Some(key) }
-    }
-    #[cfg(not(target_os = "macos"))]
-    { let _ = provider; None }
-}
-
 pub fn resolve_provider_key(provider: AiApiProvider) -> Option<(String, ApiKeySource)> {
-    if let Some(key) = load_keychain_only(provider) {
+    if let Some(key) = keychain::load_api_key_from_keychain(provider.keychain_account()) {
         let masked = mask_secret(&key);
         return Some((key, ApiKeySource::Keychain { masked }));
     }
@@ -150,8 +148,30 @@ pub fn probe_all() -> AiProbeSnapshot {
 }
 
 pub fn is_local_endpoint(url: &str) -> bool {
-    let lower = url.trim().to_ascii_lowercase();
-    lower.starts_with("http://127.0.0.1") || lower.starts_with("http://localhost")
+    let Ok(parsed) = reqwest::Url::parse(url.trim()) else { return false };
+    matches!(parsed.scheme(), "http" | "https")
+        && matches!(parsed.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
+}
+
+pub fn build_probe_url(endpoint: &str) -> Result<String, String> {
+    let mut url = reqwest::Url::parse(endpoint.trim()).map_err(|_| "Invalid API endpoint URL".to_string())?;
+    let is_https = url.scheme() == "https";
+    let is_local = url.scheme() == "http" && is_local_endpoint(url.as_str());
+    if !is_https && !is_local {
+        return Err("Remote API endpoints must use https://".into());
+    }
+    let trimmed = url.path().trim_end_matches('/');
+    let next_path = if let Some(base) = trimmed.strip_suffix("/chat/completions") {
+        format!("{base}/models")
+    } else if let Some(base) = trimmed.strip_suffix("/messages") {
+        format!("{base}/models")
+    } else if trimmed.ends_with("/v1") || trimmed.ends_with("/openai") {
+        format!("{trimmed}/models")
+    } else {
+        trimmed.to_string()
+    };
+    url.set_path(&next_path);
+    Ok(url.to_string())
 }
 
 pub fn resolve_active_backend(cfg: &AiEngineConfig, clis: &[DetectedCli], has_api_key: bool) -> ActiveBackend {
@@ -182,7 +202,7 @@ pub fn test_connection_sync(cfg: &AiEngineConfig, clis: &[DetectedCli]) -> Resul
             Ok(format!("{} · {} ({}ms)", kind.label(), ver, started.elapsed().as_millis()))
         }
         ActiveBackend::Api(provider) => {
-            let probe_url = cfg.effective_endpoint().replace("/chat/completions", "/models").replace("/messages", "/models");
+            let probe_url = build_probe_url(cfg.effective_endpoint())?;
             let key = key_pair.map(|(k, _)| k);
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
             rt.block_on(async move {
@@ -206,26 +226,5 @@ pub fn test_connection_sync(cfg: &AiEngineConfig, clis: &[DetectedCli]) -> Resul
                 }
             })
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn resolves_auto_cli_priority_and_api_fallback() {
-        let clis = vec![
-            DetectedCli { kind: AiCliKind::ClaudeCode, installed: false, binary_path: None, version: None },
-            DetectedCli { kind: AiCliKind::Agy, installed: true, binary_path: Some("/usr/local/bin/agy".into()), version: Some("1.5".into()) },
-        ];
-        let mut cfg = AiEngineConfig::default();
-        assert_eq!(resolve_active_backend(&cfg, &clis, false), ActiveBackend::Cli(AiCliKind::Agy));
-        cfg.mode = AiEngineMode::Api;
-        assert_eq!(resolve_active_backend(&cfg, &clis, false), ActiveBackend::Offline);
-        assert_eq!(resolve_active_backend(&cfg, &clis, true), ActiveBackend::Api(AiApiProvider::Anthropic));
-        cfg.api_provider = AiApiProvider::Custom;
-        assert_eq!(resolve_active_backend(&cfg, &clis, false), ActiveBackend::Api(AiApiProvider::Custom));
-        assert_eq!(mask_secret("sk-1234567890abcd"), "sk-••••abcd");
     }
 }

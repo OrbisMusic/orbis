@@ -68,8 +68,27 @@ impl OrbisCore {
                 };
             }
         }
-        let layout = DeckLayout::from_json_or_safe(&layout_json);
-        let theme = theme_json.as_deref().map(DeckTheme::from_json_or_default).unwrap_or_default();
+        let layout = match serde_json::from_str::<DeckLayout>(&layout_json) {
+            Ok(l) => l,
+            Err(e) => {
+                return OrbisResponse::Error {
+                    code: "invalid_layout".into(),
+                    message: format!("invalid deck layout JSON: {e}"),
+                };
+            }
+        };
+        let theme = match theme_json.as_deref() {
+            Some(raw) => match serde_json::from_str::<DeckTheme>(raw) {
+                Ok(t) => t,
+                Err(e) => {
+                    return OrbisResponse::Error {
+                        code: "invalid_theme".into(),
+                        message: format!("invalid deck theme JSON: {e}"),
+                    };
+                }
+            },
+            None => DeckTheme::default(),
+        };
         match self.decks.save_personal(&slug, layout, theme, widget_js.as_deref()) {
             Ok(id) => {
                 self.active_deck = id.clone();
@@ -116,6 +135,23 @@ impl OrbisCore {
         }
         self.emit_state_and_ledger();
         OrbisResponse::Snapshot(self.snapshot())
+    }
+
+    pub(crate) fn apply_tag_patches_in_memory(&mut self, patches: &[orbis_types::TagPatch]) {
+        let mut updated = Vec::new();
+        for patch in patches {
+            if let Some(tr) = self.tracks.iter_mut().find(|t| t.id == patch.track_id) {
+                if let Some(ref v) = patch.title { tr.title = v.clone(); }
+                if let Some(ref v) = patch.artist { tr.artist = v.clone(); }
+                if let Some(ref v) = patch.album { tr.album = v.clone(); }
+                if let Some(ref v) = patch.genre { tr.genre = v.clone(); }
+                updated.push(tr.clone());
+            }
+        }
+        if !updated.is_empty() {
+            let _ = self.db.ingest_batch(build_ingest_batch(&updated));
+            let _ = self.search.sync_from_db(&self.db);
+        }
     }
 
     pub(crate) fn poll_watcher(&mut self) {

@@ -1,5 +1,5 @@
-use crate::mel_vector::compute_mel_64;
-use crate::r128_waveform::analyze_r128_and_waveform;
+use crate::mel_vector::StreamingMel64;
+use crate::r128_waveform::StreamingR128Waveform;
 use anyhow::Result;
 use orbis_db::OrbisDb;
 use orbis_decoder::AudioSource;
@@ -14,21 +14,27 @@ use std::time::Duration;
 const ANALYSIS_RATE: u32 = 44_100;
 const MAX_ANALYSIS_SECONDS: usize = 300;
 
-/// Decodes a file and computes real EBU R128 loudness, 256-band waveform, and 64-D Mel vector.
+/// Streams a file chunk-by-chunk and computes real EBU R128 loudness, 256-band waveform, and 64-D Mel vector
+/// without buffering the entire decoded PCM track in RAM.
 pub fn analyze_track_file(track_id: &str, path: &Path) -> Result<TrackAnalysis> {
     let mut src = AudioSource::open(path, ANALYSIS_RATE)?;
     let max_samples = ANALYSIS_RATE as usize * 2 * MAX_ANALYSIS_SECONDS;
-    let mut pcm = Vec::new();
+    let mut r128 = StreamingR128Waveform::new(ANALYSIS_RATE)?;
+    let mut mel = StreamingMel64::new(ANALYSIS_RATE);
     let mut chunk = vec![0.0_f32; 8_192];
-    while !src.ended && pcm.len() < max_samples {
+    let mut processed = 0_usize;
+    while !src.ended && processed < max_samples {
         let frames = src.fill_stereo(&mut chunk);
         if frames == 0 {
             break;
         }
-        pcm.extend_from_slice(&chunk[..frames * 2]);
+        let slice = &chunk[..(frames * 2).min(max_samples - processed)];
+        r128.push_interleaved(slice)?;
+        mel.push_interleaved(slice);
+        processed += slice.len();
     }
-    let (lufs, tp, lra, waveform_256) = analyze_r128_and_waveform(&pcm, ANALYSIS_RATE)?;
-    let mel_64 = compute_mel_64(&pcm, ANALYSIS_RATE);
+    let (lufs, tp, lra, waveform_256) = r128.finish();
+    let mel_64 = mel.finish();
     Ok(TrackAnalysis {
         track_id: track_id.to_string(),
         integrated_lufs: lufs,

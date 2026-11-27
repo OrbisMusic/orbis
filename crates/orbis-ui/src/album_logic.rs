@@ -1,5 +1,6 @@
-use crate::library_logic::{AlbumGroup, group_albums};
+use crate::library_logic::{AlbumGroup, cmp_ci, group_albums};
 use orbis_types::Track;
+use std::collections::HashSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AlbumSort {
@@ -37,8 +38,23 @@ pub fn filter_and_sort_albums<'a>(
     query: &str,
     sort: AlbumSort,
 ) -> Vec<AlbumGroup<'a>> {
+    filter_and_sort_grouped(group_albums(tracks), liked, fav_only, query, sort)
+}
+
+pub fn filter_and_sort_grouped<'a>(
+    grouped: Vec<AlbumGroup<'a>>,
+    liked: &[String],
+    fav_only: bool,
+    query: &str,
+    sort: AlbumSort,
+) -> Vec<AlbumGroup<'a>> {
     let q = query.trim().to_lowercase();
-    let mut albums: Vec<AlbumGroup<'a>> = group_albums(tracks)
+    let liked_set: HashSet<&str> = if fav_only {
+        liked.iter().map(String::as_str).collect()
+    } else {
+        HashSet::new()
+    };
+    let mut albums: Vec<AlbumGroup<'a>> = grouped
         .into_iter()
         .map(|mut grp| {
             if grp.lead.cover_path.is_none()
@@ -48,7 +64,7 @@ pub fn filter_and_sort_albums<'a>(
             }
             grp
         })
-        .filter(|grp| !fav_only || grp.tracks.iter().any(|t| liked.contains(&t.id)))
+        .filter(|grp| !fav_only || grp.tracks.iter().any(|t| liked_set.contains(t.id.as_str())))
         .filter(|grp| {
             q.is_empty()
                 || grp.lead.album.to_lowercase().contains(&q)
@@ -60,22 +76,22 @@ pub fn filter_and_sort_albums<'a>(
 
     match sort {
         AlbumSort::ByArtist => albums.sort_by(|a, b| {
-            a.lead.artist.to_lowercase().cmp(&b.lead.artist.to_lowercase())
-                .then_with(|| a.lead.album.to_lowercase().cmp(&b.lead.album.to_lowercase()))
+            cmp_ci(&a.lead.artist, &b.lead.artist)
+                .then_with(|| cmp_ci(&a.lead.album, &b.lead.album))
         }),
         AlbumSort::ByTitle => albums.sort_by(|a, b| {
-            a.lead.album.to_lowercase().cmp(&b.lead.album.to_lowercase())
-                .then_with(|| a.lead.artist.to_lowercase().cmp(&b.lead.artist.to_lowercase()))
+            cmp_ci(&a.lead.album, &b.lead.album)
+                .then_with(|| cmp_ci(&a.lead.artist, &b.lead.artist))
         }),
         AlbumSort::ByTracks => albums.sort_by(|a, b| {
             b.tracks.len().cmp(&a.tracks.len())
-                .then_with(|| a.lead.album.to_lowercase().cmp(&b.lead.album.to_lowercase()))
+                .then_with(|| cmp_ci(&a.lead.album, &b.lead.album))
         }),
         AlbumSort::ByFormat => albums.sort_by(|a, b| {
             a.lead.is_lossy.cmp(&b.lead.is_lossy)
                 .then_with(|| b.lead.sample_rate.cmp(&a.lead.sample_rate))
                 .then_with(|| b.lead.bit_depth.cmp(&a.lead.bit_depth))
-                .then_with(|| a.lead.album.to_lowercase().cmp(&b.lead.album.to_lowercase()))
+                .then_with(|| cmp_ci(&a.lead.album, &b.lead.album))
         }),
     }
     albums

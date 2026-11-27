@@ -222,10 +222,19 @@ impl OrbisCore {
     }
 
     pub(crate) fn poll_background(&mut self) {
+        if self.audio.take_load_failed() {
+            self.playing = false;
+            self.emit(CoreEvent::LoadFailed { message: "Could not decode or open audio file".into() });
+            self.emit_state_and_ledger();
+        }
         if self.audio.take_gapless_advanced() && self.slot + 1 < self.queue.len() {
             self.slot += 1;
             self.loaded_track_id = self.queue.get(self.slot).cloned();
             self.preload_next_slot();
+            self.emit_state_and_ledger();
+        } else if self.audio.take_ended() {
+            self.playing = false;
+            self.emit(CoreEvent::TrackEnded);
             self.emit_state_and_ledger();
         }
         if self.last_reconcile.elapsed() >= Duration::from_secs(15) {

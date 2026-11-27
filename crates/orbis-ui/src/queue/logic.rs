@@ -23,6 +23,7 @@ pub struct QueueUiState {
     pub row_menu_slot: Option<usize>,
     pub undo: Option<QueueSnapshot>,
     pub played_meta: HashMap<String, PlayedMeta>,
+    pub upcoming_limit: usize,
 }
 
 impl QueueUiState {
@@ -34,6 +35,10 @@ impl QueueUiState {
         self.header_menu_open = false;
         self.radio_menu_open = false;
         self.row_menu_slot = None;
+    }
+
+    pub fn upcoming_cap(&self) -> usize {
+        if self.upcoming_limit == 0 { 100 } else { self.upcoming_limit }
     }
 }
 
@@ -120,18 +125,21 @@ pub fn dedupe_upcoming(queue: &mut Vec<String>, slot: usize) -> usize {
     if slot >= queue.len() {
         return 0;
     }
-    let mut seen: HashSet<String> = HashSet::new();
+    let mut seen: HashSet<String> = HashSet::with_capacity(queue.len() - slot);
     seen.insert(queue[slot].clone());
+    let mut write = slot + 1;
     let mut removed = 0_usize;
-    let mut i = slot + 1;
-    while i < queue.len() {
-        if seen.insert(queue[i].clone()) {
-            i += 1;
+    for read in (slot + 1)..queue.len() {
+        if seen.insert(queue[read].clone()) {
+            if write != read {
+                queue.swap(write, read);
+            }
+            write += 1;
         } else {
-            queue.remove(i);
             removed += 1;
         }
     }
+    queue.truncate(write);
     removed
 }
 

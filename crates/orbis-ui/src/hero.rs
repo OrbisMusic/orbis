@@ -16,7 +16,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
         return div().into_any_element();
     };
     let is_saved = app.session.saved_mixes.contains(&idx);
-    let is_mix_live = app.session.mix_index == Some(idx) && app.audio.is_playing();
+    let is_mix_live = app.session.mix_index == Some(idx) && app.is_playing();
     let loc = app.session.locale;
     let count_str = mix.ids.len().to_string();
     let mix_seed = format!("mix-{} {}", mix.first, mix.last);

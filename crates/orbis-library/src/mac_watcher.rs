@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 pub struct MacLibraryWatcher {
     _watcher: RecommendedWatcher,
     rx: Receiver<PathBuf>,
+    pending: Vec<PathBuf>,
     last_emit: Instant,
     debounce: Duration,
 }
@@ -29,6 +30,7 @@ impl MacLibraryWatcher {
         Ok(Self {
             _watcher: watcher,
             rx,
+            pending: Vec::new(),
             last_emit: Instant::now() - Duration::from_secs(10),
             debounce: Duration::from_millis(debounce_ms.max(50)),
         })
@@ -36,17 +38,16 @@ impl MacLibraryWatcher {
 
     /// Drains debounced filesystem change paths without blocking the caller.
     pub fn poll_changed_paths(&mut self) -> Vec<PathBuf> {
-        let mut collected = Vec::new();
         while let Ok(p) = self.rx.try_recv() {
-            if !collected.contains(&p) {
-                collected.push(p);
+            if !self.pending.contains(&p) {
+                self.pending.push(p);
             }
         }
-        if collected.is_empty() || self.last_emit.elapsed() < self.debounce {
+        if self.pending.is_empty() || self.last_emit.elapsed() < self.debounce {
             return Vec::new();
         }
         self.last_emit = Instant::now();
-        collected
+        std::mem::take(&mut self.pending)
     }
 }
 

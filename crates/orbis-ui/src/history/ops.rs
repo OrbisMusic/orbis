@@ -1,6 +1,6 @@
 use super::state::{MAX_HISTORY_ENTRIES, calc_played_pct, now_unix_secs};
+use crate::actions::next_playlist_key;
 use crate::i18n::{t, tf};
-use crate::library_logic::{build_shuffled_queue, fresh_shuffle_seed};
 use crate::state::OrbisApp;
 use orbis_types::{PlayHistoryEntry, Playlist};
 use std::collections::HashSet;
@@ -94,10 +94,7 @@ impl OrbisApp {
         if ids.is_empty() { return; }
         let source = t(self.session.locale, "history.title").to_string();
         if shuffle {
-            let seed = fresh_shuffle_seed();
-            let anchor = (seed as usize) % ids.len();
-            let shuffled = build_shuffled_queue(&ids, anchor, seed);
-            self.start_queue(shuffled, 0, source, None);
+            self.start_shuffled_queue(ids, source, None);
         } else {
             self.start_queue(ids, 0, source, None);
         }
@@ -109,7 +106,7 @@ impl OrbisApp {
         if songs.is_empty() { return; }
         let idx = self.session.playlists.len() + 1;
         let name = format!("History Mix {idx}");
-        let key = format!("pl-{idx}");
+        let key = next_playlist_key(&self.session.playlists);
         self.session.playlists.push(Playlist { key, name: name.clone(), songs });
         self.persist();
         self.toast_success(tf(self.session.locale, "history.toast_saved_playlist", &[("name", &name)]));

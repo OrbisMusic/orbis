@@ -1,21 +1,41 @@
 use crate::album_detail::render_album_detail;
-use crate::album_logic::filter_and_sort_albums;
+use crate::album_logic::filter_and_sort_grouped;
 use crate::assets::icon_svg;
 use crate::cover::{corner_mask, render_cover_fill};
 use crate::i18n::{t, tf};
-use crate::library_logic::{AlbumGroup, build_shuffled_queue, fresh_shuffle_seed, group_albums};
+use crate::library_logic::group_albums;
 use crate::play_morph::play_pause_icon;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, rgba, uniform_list,
 };
+use std::path::PathBuf;
+use std::sync::Arc;
 
-fn render_album_card((row_idx, col_idx): (usize, usize), card_h: f32, grp: &AlbumGroup<'_>, cur_id: &str, is_live: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let (lead, key, album_name) = (grp.lead, grp.key.clone(), grp.lead.album.clone());
-    let album_ids: Vec<String> = grp.tracks.iter().map(|t| t.id.clone()).collect();
-    let playing = is_live && grp.tracks.iter().any(|t| t.id == cur_id);
+struct AlbumCardData {
+    key: String,
+    lead_id: String,
+    album: String,
+    artist: String,
+    cover_path: Option<PathBuf>,
+    track_ids: Vec<String>,
+}
+
+fn render_album_card(
+    (row_idx, col_idx): (usize, usize),
+    card_h: f32,
+    card: &AlbumCardData,
+    cur_id: &str,
+    is_live: bool,
+    p: Palette,
+    cx: &mut Context<OrbisApp>,
+) -> AnyElement {
+    let key = card.key.clone();
+    let album_name = card.album.clone();
+    let album_ids = card.track_ids.clone();
+    let playing = is_live && card.track_ids.iter().any(|id| id == cur_id);
 
     div()
         .id(SharedString::from(format!("alb-card-{row_idx}-{col_idx}")))
@@ -23,7 +43,7 @@ fn render_album_card((row_idx, col_idx): (usize, usize), card_h: f32, grp: &Albu
         .child(
             div()
                 .relative().w_full().h(px(card_h)).rounded(px(10.0)).overflow_hidden().bg(p.card)
-                .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 60.0, 10.0))
+                .child(render_cover_fill(card.cover_path.as_deref(), &card.lead_id, 60.0, 10.0))
                 .child(corner_mask(10.0, p.canvas))
                 .child(div().absolute().inset_0().rounded(px(10.0)).border_1().border_color(rgba(0xffffff18)).hover(|s| s.border_color(p.accent)))
                 .child(
@@ -40,8 +60,8 @@ fn render_album_card((row_idx, col_idx): (usize, usize), card_h: f32, grp: &Albu
                         })),
                 ),
         )
-        .child(div().mt(px(9.0)).text_size(px(13.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone()))
-        .child(div().mt(px(2.0)).text_size(px(12.2)).text_color(p.muted).truncate().child(lead.artist.clone()))
+        .child(div().mt(px(9.0)).text_size(px(13.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(card.album.clone()))
+        .child(div().mt(px(2.0)).text_size(px(12.2)).text_color(p.muted).truncate().child(card.artist.clone()))
         .on_click(cx.listener(move |this, _, _, cx| { this.album_filter_active = false; this.selected_album = Some(key.clone()); cx.notify(); }))
         .into_any_element()
 }
@@ -103,11 +123,9 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 
     let loc = app.session.locale;
     let total_n = all_albums.len();
-    let albums = filter_and_sort_albums(&app.tracks, &app.session.liked, app.album_fav_only, &app.album_filter, app.album_sort);
+    let albums = filter_and_sort_grouped(all_albums, &app.session.liked, app.album_fav_only, &app.album_filter, app.album_sort);
     let visible_ids: Vec<String> = albums.iter().flat_map(|g| g.tracks.iter().map(|t| t.id.clone())).collect();
     let visible_ids_shuf = visible_ids.clone();
-    let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
-    let is_live = app.audio.is_playing();
     let count_arg = if albums.len() == total_n { total_n.to_string() } else { format!("{} / {}", albums.len(), total_n) };
     let count_text = tf(loc, "shelf.albums_count", &[("n", &count_arg)]);
 
@@ -137,15 +155,14 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 .child(icon_svg("shuffle", 13.5, p.primary_ink))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if !visible_ids_shuf.is_empty() {
-                        let shuf = build_shuffled_queue(&visible_ids_shuf, 0, fresh_shuffle_seed());
-                        this.start_queue(shuf, 0, t(this.session.locale, "albums.title"), None);
+                        this.start_shuffled_queue(visible_ids_shuf.clone(), t(this.session.locale, "albums.title"), None);
                         cx.notify();
                     }
                 })),
         );
 
     let toolbar = div()
-        .w_full().mb(px(20.0)).pb(px(12.0)).border_b_1().border_color(p.row_border)
+        .w_full().mb(px(16.0)).pb(px(12.0)).border_b_1().border_color(p.row_border)
         .flex().flex_wrap().items_center().justify_between().gap(px(10.0))
         .child(
             div().flex().items_center().gap(px(10.0))
@@ -159,6 +176,7 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                         .child(t(loc, "albums.focus"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.album_filter_active = false;
+                            this.refresh_lens();
                             this.modal = Some(ModalKind::FacetLens);
                             cx.notify();
                         })),
@@ -215,21 +233,57 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
             })
             .into_any_element()
     } else {
-        let cols = app.layout.album_cols();
+        let cols = app.layout.album_cols().max(1);
         let gap = if app.layout.content_w < 640.0 { 12.0 } else { 18.0 };
         let card_h = app.layout.album_card_h(cols, gap);
-        let rows: Vec<AnyElement> = albums.chunks(cols).enumerate().map(|(row_idx, chunk)| {
-            let mut cards: Vec<AnyElement> = chunk.iter().enumerate().map(|(col_idx, grp)| render_album_card((row_idx, col_idx), card_h, grp, cur_id, is_live, p, cx)).collect();
-            cards.resize_with(cols, || div().flex_1().min_w(px(0.0)).into_any_element());
-            div().w_full().flex().gap(px(gap)).children(cards).into_any_element()
-        }).collect();
-        div().w_full().flex().flex_col().gap(px(20.0)).children(rows).into_any_element()
+        let cards: Arc<Vec<AlbumCardData>> = Arc::new(
+            albums
+                .into_iter()
+                .map(|g| AlbumCardData {
+                    key: g.key,
+                    lead_id: g.lead.id.clone(),
+                    album: g.lead.album.clone(),
+                    artist: g.lead.artist.clone(),
+                    cover_path: g.lead.cover_path.clone(),
+                    track_ids: g.tracks.iter().map(|t| t.id.clone()).collect(),
+                })
+                .collect(),
+        );
+        let row_count = cards.len().div_ceil(cols);
+        uniform_list(
+            "albums-grid-scroll",
+            row_count,
+            cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
+                let cur_id = this.current_track().map(|t| t.id.as_str()).unwrap_or("");
+                let is_live = this.is_playing();
+                let mut rows = Vec::with_capacity(range.len());
+                for row_idx in range {
+                    let start = row_idx * cols;
+                    let end = (start + cols).min(cards.len());
+                    let mut row_cards: Vec<AnyElement> = (start..end)
+                        .enumerate()
+                        .map(|(col_idx, i)| render_album_card((row_idx, col_idx), card_h, &cards[i], cur_id, is_live, p, cx))
+                        .collect();
+                    row_cards.resize_with(cols, || div().flex_1().min_w(px(0.0)).into_any_element());
+                    rows.push(
+                        div()
+                            .w_full().pb(px(20.0)).flex().gap(px(gap))
+                            .children(row_cards)
+                            .into_any_element(),
+                    );
+                }
+                rows
+            }),
+        )
+        .flex_1().min_h(px(0.0)).w_full().pb(px(36.0))
+        .into_any_element()
     };
 
     div()
-        .w_full().pb(px(36.0)).flex().flex_col()
+        .id("albums-page")
+        .flex_1().min_h(px(0.0)).w_full().overflow_hidden().flex().flex_col()
         .child(
-            div().mt(px(42.0)).pt(px(8.0)).mb(px(20.0)).flex().flex_col().items_start()
+            div().flex_shrink_0().mt(px(42.0)).pt(px(8.0)).mb(px(18.0)).flex().flex_col().items_start()
                 .child(
                     div().flex().items_baseline()
                         .child(div().text_size(px(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "albums.title")))
@@ -238,7 +292,7 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 .child(div().mt(px(4.0)).text_size(px(12.8)).text_color(p.muted).child(count_text))
                 .child(play_pill),
         )
-        .child(toolbar)
+        .child(div().flex_shrink_0().child(toolbar))
         .child(grid_body)
         .into_any_element()
 }

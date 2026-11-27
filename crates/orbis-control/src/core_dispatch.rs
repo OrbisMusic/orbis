@@ -40,18 +40,21 @@ impl OrbisCore {
                 OrbisResponse::Snapshot(self.snapshot())
             }
             OrbisCommand::SetMute { muted } => {
+                if muted && self.is_dop_locked() {
+                    return Self::dop_locked_error("dop_volume_locked", "software mute");
+                }
                 self.muted = muted;
                 self.sync_dsp();
                 self.emit_state_and_ledger();
                 OrbisResponse::Snapshot(self.snapshot())
             }
             OrbisCommand::PlayTrack { track_id, policy } => self.handle_play_track(track_id, policy),
-            OrbisCommand::SetQueue { queue_ids, slot, autoplay } => {
+            OrbisCommand::SetQueue { queue_ids, slot, autoplay, start_sec } => {
                 self.queue = queue_ids;
                 self.slot = slot.min(self.queue.len().saturating_sub(1));
                 self.playing = autoplay && !self.queue.is_empty();
                 if let Some(tr) = self.current_track().cloned() {
-                    self.audio.load(tr.audio_path, 0.0, self.playing);
+                    self.audio.load(tr.audio_path, start_sec, self.playing);
                     self.loaded_track_id = Some(tr.id);
                     self.preload_next_slot();
                 } else {
@@ -71,6 +74,9 @@ impl OrbisCore {
             OrbisCommand::StartOrbitRadio { seed_track_id, limit, policy } => self.handle_orbit(seed_track_id, limit, policy),
             OrbisCommand::ApplyDsp { mut config } => {
                 enforce_safe_headroom(&mut config);
+                if !config.is_identity() && self.is_dop_locked() {
+                    return Self::dop_locked_error("dop_dsp_locked", "DSP processing");
+                }
                 self.dsp = config;
                 self.sync_dsp();
                 self.emit_state_and_ledger();
@@ -79,6 +85,9 @@ impl OrbisCore {
             OrbisCommand::LoadIr { path } => {
                 match path {
                     Some(p) if !p.trim().is_empty() => {
+                        if self.is_dop_locked() {
+                            return Self::dop_locked_error("dop_dsp_locked", "convolution IR");
+                        }
                         self.audio.load_ir(PathBuf::from(p.trim()));
                         OrbisResponse::Ok { message: "loaded impulse response".into() }
                     }
@@ -89,11 +98,16 @@ impl OrbisCore {
                 }
             }
             OrbisCommand::ApplyGearProfile { profile_id } => {
-                let Some(gp) = self.gear.get(&profile_id).cloned() else {
+                let Some(mut gp) = self.gear.get(&profile_id).cloned() else {
                     return OrbisResponse::Error { code: "not_found".into(), message: format!("unknown gear profile: {profile_id}") };
                 };
+                enforce_safe_headroom(&mut gp.dsp);
+                if !gp.dsp.is_identity() && self.is_dop_locked() {
+                    return Self::dop_locked_error("dop_dsp_locked", "gear profile DSP");
+                }
                 self.dsp = gp.dsp;
                 if let Some(ref dev) = gp.output_device {
+                    let _ = self.audio.switch_output(dev);
                     let _ = self.audio.select_target(dev, false, gp.resync_delay_ms);
                 }
                 self.sync_dsp();
@@ -147,11 +161,21 @@ impl OrbisCore {
                 self.handle_generated_deck(slug, layout_json, theme_json, widget_js)
             }
             OrbisCommand::StageTagEdits { patches, dry_run } => match apply_tag_patches(&self.tracks, &patches, dry_run) {
-                Ok(diffs) => OrbisResponse::TagPreview { applied: !dry_run, diffs },
+                Ok(diffs) => {
+                    if !dry_run && !diffs.is_empty() {
+                        self.apply_tag_patches_in_memory(&patches);
+                        self.emit_state_and_ledger();
+                    }
+                    OrbisResponse::TagPreview { applied: !dry_run, diffs }
+                }
                 Err(e) => OrbisResponse::Error { code: "tag_error".into(), message: e.to_string() },
             },
             OrbisCommand::SelectTarget { name, exclusive, resync_delay_ms } => {
+                if !name.eq_ignore_ascii_case(&self.audio.device_name) {
+                    let _ = self.audio.switch_output(&name);
+                }
                 let info = self.audio.select_target(&name, exclusive, resync_delay_ms);
+                self.sync_dsp();
                 self.emit_state_and_ledger();
                 OrbisResponse::Targets(vec![info])
             }
@@ -173,15 +197,21 @@ impl OrbisCore {
         }
     }
 
-    fn handle_set_volume(&mut self, volume: u8) -> OrbisResponse {
-        if let Some(cur) = self.current_track()
-            && cur.is_dsd
+    fn is_dop_locked(&self) -> bool {
+        self.current_track().is_some_and(|t| t.is_dsd)
             && matches!(self.volume_mode, VolumeMode::Fixed | VolumeMode::DeviceHardware)
-        {
-            return OrbisResponse::Error {
-                code: "dop_volume_locked".into(),
-                message: "DoP v1.1 interlock: software volume is blocked on BitPerfectDoP; switch to Dsp64Bit".into(),
-            };
+    }
+
+    fn dop_locked_error(code: &str, action: &str) -> OrbisResponse {
+        OrbisResponse::Error {
+            code: code.into(),
+            message: format!("DoP v1.1 interlock: {action} is blocked on BitPerfectDoP; switch to Dsp64Bit"),
+        }
+    }
+
+    fn handle_set_volume(&mut self, volume: u8) -> OrbisResponse {
+        if self.is_dop_locked() {
+            return Self::dop_locked_error("dop_volume_locked", "software volume");
         }
         self.volume = volume.min(100);
         self.muted = false;

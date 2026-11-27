@@ -63,11 +63,28 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
     );
 
     let hog_sw = toggle_switch("set-hog-mode", app.exclusive_mode, p, |a, _| {
-        a.exclusive_mode = !a.exclusive_mode;
+        let want = !a.exclusive_mode;
         let name = a.audio.device_name.clone();
         let delay = a.resync_delay_ms;
-        let _ = a.audio.select_target(&name, a.exclusive_mode, delay);
-        a.notify_toast(if a.exclusive_mode { "CoreAudio Exclusive requested" } else { "CoreAudio Shared Bus" });
+        if a.remote_bridge.is_remote_client() {
+            a.exclusive_mode = want;
+            a.remote_bridge.send_async(orbis_types::OrbisCommand::SelectTarget {
+                name,
+                exclusive: want,
+                resync_delay_ms: delay,
+            });
+            a.notify_toast(if want { "Requested remote Exclusive mode" } else { "Requested remote Shared Bus" });
+        } else {
+            let info = a.audio.select_target(&name, want, delay);
+            a.exclusive_mode = info.exclusive_hog;
+            if want && !info.exclusive_hog {
+                a.notify_toast("Exclusive Hog denied by CoreAudio (debug-safe unless ORBIS_FORCE_HOG=1)");
+            } else if info.exclusive_hog {
+                a.toast_success("CoreAudio Exclusive Hog active");
+            } else {
+                a.notify_toast("CoreAudio Shared Bus");
+            }
+        }
     }, cx);
 
     let delay_ms = app.resync_delay_ms;
@@ -101,9 +118,18 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
             let cfg = gp.dsp.clone();
             let delay = gp.resync_delay_ms;
             let active = dsp.preset_name == cfg.preset_name;
+            let pid_click = pid.clone();
             segment_btn(format!("set-gear-{pid}"), gp.dsp.preset_name.clone(), active, p, move |a, _| {
                 a.resync_delay_ms = delay;
-                a.apply_dsp(cfg.clone());
+                if a.remote_bridge.is_remote_client() {
+                    a.remote_bridge.send_async(orbis_types::OrbisCommand::ApplyGearProfile {
+                        profile_id: pid_click.clone(),
+                    });
+                } else {
+                    let dev = a.audio.device_name.clone();
+                    let _ = a.audio.select_target(&dev, a.exclusive_mode, delay);
+                    a.apply_dsp(cfg.clone());
+                }
                 a.notify_toast(format!("Gear Profile: {name}"));
             }, cx)
         })
@@ -124,12 +150,24 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
 
 fn set_vol_mode(app: &mut OrbisApp, mode: VolumeMode) {
     app.session.volume_mode = mode;
-    app.sync_audio_dsp();
+    if app.remote_bridge.is_remote_client() {
+        app.remote_bridge.send_async(orbis_types::OrbisCommand::SetVolumeMode { mode });
+    } else {
+        app.sync_audio_dsp();
+    }
     app.persist();
 }
 
 fn set_resync(app: &mut OrbisApp, ms: u16) {
     app.resync_delay_ms = ms;
     let name = app.audio.device_name.clone();
-    let _ = app.audio.select_target(&name, app.exclusive_mode, ms);
+    if app.remote_bridge.is_remote_client() {
+        app.remote_bridge.send_async(orbis_types::OrbisCommand::SelectTarget {
+            name,
+            exclusive: app.exclusive_mode,
+            resync_delay_ms: ms,
+        });
+    } else {
+        let _ = app.audio.select_target(&name, app.exclusive_mode, ms);
+    }
 }

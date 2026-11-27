@@ -103,10 +103,11 @@ pub fn render_genre_cover(
     render_cover_fill(fallback_cover, seed, logo_px, radius_px)
 }
 
-/// Renders either the real cover image or a deterministic gradient cover with the Orbis logo.
+/// Renders either the `vImage`-cached 320px thumbnail or a deterministic gradient cover with the Orbis logo.
 pub fn render_cover_fill(cover_path: Option<&FsPath>, seed: &str, logo_px: f32, radius_px: f32) -> AnyElement {
     if let Some(path) = cover_path {
-        return img(Arc::<FsPath>::from(path))
+        let thumb = crate::thumb_cache::resolve_thumbnail(path, false);
+        return img(Arc::<FsPath>::from(thumb.as_path()))
             .size_full()
             .rounded(px(radius_px))
             .object_fit(gpui::ObjectFit::Cover)
@@ -130,10 +131,11 @@ pub fn render_cover_fill(cover_path: Option<&FsPath>, seed: &str, logo_px: f32, 
         .into_any_element()
 }
 
-/// Renders a full-bleed hero backdrop with either the mix artwork or a gradient + watermark Orbis logo.
+/// Renders a full-bleed hero backdrop using a `vImage`-cached 1024px thumbnail or gradient fallback.
 pub fn render_hero_backdrop(cover_path: Option<&FsPath>, seed: &str, radius_px: f32) -> AnyElement {
     if let Some(path) = cover_path {
-        return img(Arc::<FsPath>::from(path))
+        let thumb = crate::thumb_cache::resolve_thumbnail(path, true);
+        return img(Arc::<FsPath>::from(thumb.as_path()))
             .absolute()
             .inset_0()
             .size_full()

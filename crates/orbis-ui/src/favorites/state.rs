@@ -1,4 +1,4 @@
-use crate::library_logic::track_matches_query;
+use crate::library_logic::{cmp_ci, track_matches_query};
 use orbis_types::Track;
 use std::collections::HashMap;
 
@@ -46,12 +46,17 @@ pub struct FavoritesViewState {
     pub sort: FavoritesSort,
     pub filter: String,
     pub filter_active: bool,
+    pub visible_limit: usize,
 }
 
 impl FavoritesViewState {
     pub fn clear_filter(&mut self) {
         self.filter.clear();
         self.filter_active = false;
+    }
+
+    pub fn visible_cap(&self) -> usize {
+        if self.visible_limit == 0 { 100 } else { self.visible_limit }
     }
 }
 
@@ -80,9 +85,9 @@ pub fn collect_favorite_tracks<'a>(
 
     match sort {
         FavoritesSort::Recent => {}
-        FavoritesSort::Title => list.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase())),
+        FavoritesSort::Title => list.sort_by(|a, b| cmp_ci(&a.title, &b.title)),
         FavoritesSort::Artist => list.sort_by(|a, b| {
-            a.artist.to_lowercase().cmp(&b.artist.to_lowercase()).then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+            cmp_ci(&a.artist, &b.artist).then_with(|| cmp_ci(&a.title, &b.title))
         }),
         FavoritesSort::Duration => list.sort_by(|a, b| b.duration.total_cmp(&a.duration)),
     }

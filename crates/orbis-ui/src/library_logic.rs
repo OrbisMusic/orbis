@@ -1,9 +1,14 @@
 use crate::genre_catalog::{GENRE_ENCYCLOPEDIA, resolve_track_genre};
 use orbis_types::Track;
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const DEFAULT_NEW_PLAYLIST_NAME: &str = "New Session";
+
+pub fn cmp_ci(a: &str, b: &str) -> Ordering {
+    a.chars().flat_map(char::to_lowercase).cmp(b.chars().flat_map(char::to_lowercase))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum GenreSort {
@@ -89,6 +94,22 @@ pub fn group_albums(tracks: &[Track]) -> Vec<AlbumGroup<'_>> {
     let mut index_by_key: HashMap<String, usize> = HashMap::new();
     let mut groups: Vec<AlbumGroup<'_>> = Vec::new();
     for track in tracks {
+        let key = track.cluster_key();
+        if let Some(&idx) = index_by_key.get(&key) {
+            groups[idx].tracks.push(track);
+        } else {
+            index_by_key.insert(key.clone(), groups.len());
+            groups.push(AlbumGroup { key, lead: track, tracks: vec![track] });
+        }
+    }
+    groups
+}
+
+/// Zero-clone album grouping over borrowed track references.
+pub fn group_albums_refs<'a>(tracks: &[&'a Track]) -> Vec<AlbumGroup<'a>> {
+    let mut index_by_key: HashMap<String, usize> = HashMap::new();
+    let mut groups: Vec<AlbumGroup<'a>> = Vec::new();
+    for &track in tracks {
         let key = track.cluster_key();
         if let Some(&idx) = index_by_key.get(&key) {
             groups[idx].tracks.push(track);

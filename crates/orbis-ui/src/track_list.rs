@@ -67,12 +67,7 @@ pub fn render_track_row(
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(s) = slot {
-                        if s == this.session.slot {
-                            this.toggle_play();
-                        } else {
-                            this.session.slot = s;
-                            this.load_current(true, 0.0);
-                        }
+                        this.jump_to_queue_slot(s);
                     } else {
                         this.close_modal();
                         this.start_track_from_shelf(&tid);

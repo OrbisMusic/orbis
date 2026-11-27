@@ -1,7 +1,7 @@
 use crate::assets::icon_svg;
 use crate::cover::{corner_mask, render_cover_fill};
 use crate::i18n::{t, tf};
-use crate::library_logic::{AlbumGroup, build_shuffled_queue, fresh_shuffle_seed};
+use crate::library_logic::AlbumGroup;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
@@ -9,13 +9,13 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
 };
-use orbis_types::format_clock;
+use orbis_types::{OrbisCommand, OrbisResponse, format_clock};
 
 pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let lead = grp.lead;
     let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
-    let is_live = app.audio.is_playing();
+    let is_live = app.is_playing();
     let album_ids: Vec<String> = grp.tracks.iter().map(|t| t.id.clone()).collect();
     let album_ids_shuf = album_ids.clone();
     let (alb_play, alb_shuf) = (lead.album.clone(), lead.album.clone());
@@ -37,6 +37,35 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
         lead.bit_depth,
         f64::from(lead.sample_rate) / 1000.0
     );
+    let cluster_key = lead.cluster_key();
+    let editions = match app.audio.send(OrbisCommand::ListEditions { cluster_key: Some(cluster_key.clone()) }) {
+        OrbisResponse::Editions(eds) => eds,
+        _ => Vec::new(),
+    };
+    let edition_pills: Vec<AnyElement> = editions
+        .into_iter()
+        .enumerate()
+        .map(|(i, ed)| {
+            let ck = ed.cluster_key.clone();
+            let lbl = ed.edition_label.clone();
+            let dr = ed.avg_lra.map(|v| format!(" · DR {:.0}", v)).unwrap_or_default();
+            div()
+                .id(("alb-ed", i))
+                .px(px(9.0)).py(px(3.0)).rounded(px(999.0))
+                .bg(if ed.preferred { p.active_bg } else { p.canvas })
+                .border_1().border_color(if ed.preferred { p.accent } else { p.edge })
+                .text_size(px(10.6)).font_weight(FontWeight::MEDIUM)
+                .text_color(if ed.preferred { p.accent } else { p.subtle })
+                .cursor_pointer().hover(|s| s.border_color(p.accent))
+                .child(format!("{}{dr}", ed.edition_label))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let _ = this.audio.send(OrbisCommand::SwitchEdition { cluster_key: ck.clone(), edition_label: lbl.clone() });
+                    this.toast_success(format!("Edition: {lbl}"));
+                    cx.notify();
+                }))
+                .into_any_element()
+        })
+        .collect();
 
     let show_album_col = app.layout.show_track_row_album();
     let stacked = app.layout.album_detail_stacked();
@@ -69,7 +98,8 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                                 .px(px(8.0)).py(px(2.5)).rounded(px(999.0)).bg(p.badge_bg).border_1().border_color(p.badge_border)
                                 .text_size(px(10.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
                                 .child(spec_pill),
-                        ),
+                        )
+                        .children(edition_pills),
                 )
                 .child(div().text_size(px(if stacked { 22.0 } else { 28.0 })).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone()))
                 .child(div().text_size(px(13.2)).text_color(p.subtle).truncate().child(meta_line))
@@ -95,8 +125,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                                 .child(icon_svg("shuffle", 13.5, p.ink))
                                 .child(div().text_size(px(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "genres.shuffle")))
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    let shuf = build_shuffled_queue(&album_ids_shuf, 0, fresh_shuffle_seed());
-                                    this.start_queue(shuf, 0, alb_shuf.clone(), None);
+                                    this.start_shuffled_queue(album_ids_shuf.clone(), alb_shuf.clone(), None);
                                     cx.notify();
                                 })),
                         )

@@ -35,8 +35,29 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack]) ->
         let seq = tx.last_insert_rowid().max(0) as u64;
         last_seq = seq;
         tx.execute(
-            "INSERT OR REPLACE INTO tracks (id, title, album, artist, genre, label, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, cluster_key, edition_label, curation_state, is_online, fingerprint_blake3, audio_path, cover_path, waveform_json, search_seq) \
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,1,?16,?17,?18,?19,?20)",
+            "INSERT INTO tracks (id, title, album, artist, genre, label, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, cluster_key, edition_label, curation_state, is_online, fingerprint_blake3, audio_path, cover_path, waveform_json, search_seq) \
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,1,?16,?17,?18,?19,?20) \
+             ON CONFLICT(id) DO UPDATE SET \
+               title = excluded.title, \
+               album = excluded.album, \
+               artist = excluded.artist, \
+               genre = excluded.genre, \
+               label = CASE WHEN excluded.label != '' THEN excluded.label ELSE tracks.label END, \
+               duration = excluded.duration, \
+               sample_rate = excluded.sample_rate, \
+               bit_depth = excluded.bit_depth, \
+               format = excluded.format, \
+               is_lossy = excluded.is_lossy, \
+               is_dsd = excluded.is_dsd, \
+               cluster_key = excluded.cluster_key, \
+               edition_label = excluded.edition_label, \
+               curation_state = CASE WHEN excluded.curation_state != 'standard' THEN excluded.curation_state ELSE tracks.curation_state END, \
+               is_online = 1, \
+               fingerprint_blake3 = CASE WHEN excluded.fingerprint_blake3 != '' THEN excluded.fingerprint_blake3 ELSE tracks.fingerprint_blake3 END, \
+               audio_path = excluded.audio_path, \
+               cover_path = COALESCE(excluded.cover_path, tracks.cover_path), \
+               waveform_json = CASE WHEN tracks.lufs IS NOT NULL THEN tracks.waveform_json ELSE excluded.waveform_json END, \
+               search_seq = excluded.search_seq",
             params![
                 t.id, t.title, t.album, t.artist, t.genre, item.label, t.duration, t.sample_rate, t.bit_depth,
                 t.format.to_uppercase(), i64::from(t.is_lossy), i64::from(t.is_dsd), ck, ed, item.curation.as_str(),

@@ -104,7 +104,7 @@ pub enum OrbisCommand {
     SetVolumeMode { mode: VolumeMode },
     SetMute { muted: bool },
     PlayTrack { track_id: String, #[serde(default)] policy: PlaybackPolicy },
-    SetQueue { queue_ids: Vec<String>, slot: usize, autoplay: bool },
+    SetQueue { queue_ids: Vec<String>, slot: usize, autoplay: bool, #[serde(default)] start_sec: f64 },
     EnqueueTrack { track_id: String },
     IngestTracks { tracks: Vec<Track> },
     StartOrbitRadio { seed_track_id: String, #[serde(default)] limit: usize, #[serde(default)] policy: PlaybackPolicy },
@@ -178,5 +178,7 @@ pub enum CoreEvent {
     MeterUpdated(MeterTapSnapshot),
     DeckChanged { deck_id: String },
     LibraryUpdated { track_count: usize },
+    TrackEnded,
+    LoadFailed { message: String },
     Toast { message: String },
 }

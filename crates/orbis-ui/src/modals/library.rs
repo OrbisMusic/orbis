@@ -13,14 +13,8 @@ use gpui::{
 
 pub fn render_search_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
     let q = app.input_text.trim().to_lowercase();
-    let matches: Vec<_> = app
-        .tracks
-        .iter()
-        .filter(|t| q.is_empty() || track_matches_query(t, &q))
-        .collect();
-
-    let mut match_rows = Vec::new();
-    for t in matches.into_iter().take(8) {
+    let mut match_rows = Vec::with_capacity(8);
+    for t in app.tracks.iter().filter(|t| q.is_empty() || track_matches_query(t, &q)).take(8) {
         match_rows.push(render_track_row(t, &format!("srch-{}", t.id), None, false, false, p, cx));
     }
 

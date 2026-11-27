@@ -1,7 +1,7 @@
 use crate::genre_catalog::resolve_track_genre;
+use crate::library_logic::cmp_ci;
 use orbis_types::Track;
 use std::cell::RefCell;
-use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
@@ -88,6 +88,10 @@ impl TracksViewState {
         self.popover = if self.popover == Some(kind) { None } else { Some(kind) };
     }
 
+    pub fn invalidate_cache(&self) {
+        *self.cache.borrow_mut() = TracksCache::default();
+    }
+
     pub fn query_for(&self, col: TrackFilterColumn) -> &str {
         match col {
             TrackFilterColumn::Title => &self.title_query,
@@ -121,6 +125,12 @@ impl TracksViewState {
         self.artist_query.clear();
         self.album_query.clear();
         self.active_search = None;
+    }
+
+    pub fn invalidate_cache(&self) {
+        let mut cache = self.cache.borrow_mut();
+        cache.list_key = 0;
+        cache.facet_key = 0;
     }
 
     fn tracks_fingerprint(tracks: &[Track]) -> u64 {
@@ -209,6 +219,12 @@ impl TracksViewState {
             .map(|(i, _)| i)
             .collect();
 
+        let pre_genres: Vec<String> = if self.sort_col == TrackSortColumn::Genre {
+            tracks.iter().map(resolve_track_genre).collect()
+        } else {
+            Vec::new()
+        };
+
         indices.sort_by(|&ia, &ib| {
             let (a, b) = (&tracks[ia], &tracks[ib]);
             let ord = match self.sort_col {
@@ -218,7 +234,7 @@ impl TracksViewState {
                 TrackSortColumn::Artist => cmp_ci(&a.artist, &b.artist).then_with(|| cmp_ci(&a.album, &b.album)).then_with(|| cmp_ci(&a.title, &b.title)),
                 TrackSortColumn::Album => cmp_ci(&a.album, &b.album).then_with(|| cmp_ci(&a.title, &b.title)),
                 TrackSortColumn::Format => cmp_ci(&a.format, &b.format).then_with(|| b.sample_rate.cmp(&a.sample_rate)).then_with(|| b.bit_depth.cmp(&a.bit_depth)),
-                TrackSortColumn::Genre => cmp_ci(&resolve_track_genre(a), &resolve_track_genre(b)).then_with(|| cmp_ci(&a.title, &b.title)),
+                TrackSortColumn::Genre => cmp_ci(&pre_genres[ia], &pre_genres[ib]).then_with(|| cmp_ci(&a.title, &b.title)),
             };
             let ordered = if self.sort_asc { ord } else { ord.reverse() };
             ordered.then_with(|| ia.cmp(&ib))
@@ -234,10 +250,6 @@ impl TracksViewState {
     pub fn filter_and_sort<'a>(&self, tracks: &'a [Track], liked: &[String]) -> Vec<(usize, &'a Track)> {
         self.visible_indices(tracks, liked).iter().map(|&i| (i, &tracks[i])).collect()
     }
-}
-
-fn cmp_ci(a: &str, b: &str) -> Ordering {
-    a.chars().flat_map(char::to_lowercase).cmp(b.chars().flat_map(char::to_lowercase))
 }
 
 pub fn format_spec_label(t: &Track) -> (String, String) {

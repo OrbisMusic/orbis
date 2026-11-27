@@ -9,11 +9,12 @@ anyhow.workspace = true
 async-channel.workspace = true
 dirs.workspace = true
 gpui.workspace = true
-orbis-audio = { path = "../orbis-audio" }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 orbis-control = { path = "../orbis-control" }
 orbis-db = { path = "../orbis-db" }
 orbis-deck = { path = "../orbis-deck" }
 orbis-dsp = { path = "../orbis-dsp" }
+orbis-library = { path = "../orbis-library" }
 orbis-mcp = { path = "../orbis-mcp" }
 orbis-remote = { path = "../orbis-remote" }
 orbis-types = { path = "../orbis-types" }

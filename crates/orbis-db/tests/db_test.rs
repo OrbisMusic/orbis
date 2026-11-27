@@ -1,5 +1,5 @@
 use orbis_db::{OrbisStore, PersistedSession, scanner::scan_music_folder};
-use orbis_types::{DeckThemeId, Track};
+use orbis_types::{AiApiProvider, AiEngineConfig, AiEngineMode, DeckThemeId, Track};
 use std::fs;
 use std::path::PathBuf;
 
@@ -20,6 +20,8 @@ fn sqlite_session_roundtrips_and_sanitizes_partial_json() {
     session.volume = 88;
     session.theme = DeckThemeId::WarmAnalogAmber;
     session.slots.sidebar_blur = false;
+    session.ai.mode = AiEngineMode::Api;
+    session.ai.api_provider = AiApiProvider::DeepSeek;
     session.liked.push("solaris".into());
     store.save_session(&session).expect("save session");
 
@@ -27,9 +29,11 @@ fn sqlite_session_roundtrips_and_sanitizes_partial_json() {
     assert_eq!(loaded.volume, 88);
     assert_eq!(loaded.theme, DeckThemeId::WarmAnalogAmber);
     assert!(!loaded.slots.sidebar_blur);
+    assert_eq!(loaded.ai.mode, AiEngineMode::Api);
+    assert_eq!(loaded.ai.api_provider, AiApiProvider::DeepSeek);
     assert_eq!(loaded.liked, vec!["solaris".to_string()]);
 
-    // Legacy JSON missing sidebar_blur still deserializes with sidebar_blur defaulting to true.
+    // Legacy JSON missing sidebar_blur and ai still deserializes with safe defaults.
     let legacy: PersistedSession = serde_json::from_str(
         r#"{"volume":61,"slots":{"show_sidebar":true,"show_hero":false,"show_shelf":true,"show_up_next":true,"show_vu_strip":true}}"#,
     )
@@ -39,6 +43,7 @@ fn sqlite_session_roundtrips_and_sanitizes_partial_json() {
     assert!(legacy.slots.show_menubar_marquee);
     assert!(!legacy.slots.show_hero);
     assert!(legacy.slots.show_vu_strip);
+    assert_eq!(legacy.ai, AiEngineConfig::default());
 
     // Stale queue IDs are filtered cleanly and valid ones preserved.
     let subset = vec!["solaris".to_string()];

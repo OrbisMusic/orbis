@@ -8,7 +8,7 @@ pub use writer::{IngestTrack, OrbisDb, SearchOutboxDoc};
 
 use anyhow::Result;
 use orbis_types::{
-    AiEngineConfig, ColorMode, DeckThemeId, DspConfig, LayoutSlots, LocaleId, Mix,
+    AiEngineConfig, ColorMode, DeckThemeId, DspConfig, LayoutSlots, ListenLaterItem, LocaleId, Mix,
     PlayHistoryEntry, Playlist, RepeatMode, Track, VolumeMode,
 };
 use rusqlite::{Connection, params};
@@ -36,6 +36,7 @@ pub struct PersistedSession {
     pub saved_mixes: Vec<usize>,
     pub playlists: Vec<Playlist>,
     pub play_history: Vec<PlayHistoryEntry>,
+    pub listen_later: Vec<ListenLaterItem>,
     pub theme: DeckThemeId,
     pub color_mode: ColorMode,
     pub locale: LocaleId,
@@ -76,6 +77,7 @@ impl PersistedSession {
                 Playlist { key: "focus".into(), name: "Deep Focus".into(), songs: deep_focus },
             ],
             play_history: Vec::new(),
+            listen_later: Vec::new(),
             theme: DeckThemeId::ObsidianLavender,
             color_mode: ColorMode::Dark,
             locale: LocaleId::En,

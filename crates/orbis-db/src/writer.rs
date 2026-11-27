@@ -9,6 +9,7 @@ use orbis_types::{
 use rusqlite::{Connection, OpenFlags, params};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, Mutex};
 use std::thread;
 
 #[derive(Debug, Clone)]
@@ -43,10 +44,10 @@ enum WriteOp {
     RevokeRemoteDevice(String, Sender<Result<()>>),
 }
 
-/// Zero-`SQLITE_BUSY` Single-Writer Actor paired with `64MB mmap` concurrent read-only handles.
+/// Zero-`SQLITE_BUSY` Single-Writer Actor paired with a persistent `64MB mmap` read-only handle.
 #[derive(Clone)]
 pub struct OrbisDb {
-    db_path: PathBuf,
+    reader: Arc<Mutex<Connection>>,
     writer_tx: Sender<WriteOp>,
 }
 
@@ -56,11 +57,12 @@ impl OrbisDb {
             std::fs::create_dir_all(parent)?;
         }
         drop(open_rw_connection(db_path)?);
+        let ro_conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        ro_conn.execute_batch("PRAGMA busy_timeout = 5000; PRAGMA mmap_size = 67108864;")?;
         let path_owned = db_path.to_path_buf();
         let (tx, rx) = mpsc::channel::<WriteOp>();
-        let thread_path = path_owned.clone();
         thread::spawn(move || {
-            let Ok(mut conn) = open_rw_connection(&thread_path) else { return };
+            let Ok(mut conn) = open_rw_connection(&path_owned) else { return };
             while let Ok(op) = rx.recv() {
                 match op {
                     WriteOp::IngestBatch(items, r) => { let _ = r.send(exec_ingest_batch(&mut conn, &items)); }
@@ -92,13 +94,12 @@ impl OrbisDb {
                 }
             }
         });
-        Ok(Self { db_path: path_owned, writer_tx: tx })
+        Ok(Self { reader: Arc::new(Mutex::new(ro_conn)), writer_tx: tx })
     }
 
-    fn read_conn(&self) -> Result<Connection> {
-        let conn = Connection::open_with_flags(&self.db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        conn.execute_batch("PRAGMA busy_timeout = 5000; PRAGMA mmap_size = 67108864;")?;
-        Ok(conn)
+    fn with_reader<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        let guard = self.reader.lock().unwrap_or_else(|e| e.into_inner());
+        f(&guard)
     }
 
     fn send_op<T>(&self, build: impl FnOnce(Sender<Result<T>>) -> WriteOp) -> Result<T> {
@@ -118,66 +119,72 @@ impl OrbisDb {
     pub fn save_remote_device(&self, d: PairedDevice, hash: String) -> Result<()> { self.send_op(|tx| WriteOp::SaveRemoteDevice(d, hash, tx)) }
     pub fn revoke_remote_device(&self, id: &str) -> Result<()> { self.send_op(|tx| WriteOp::RevokeRemoteDevice(id.into(), tx)) }
 
-    pub fn query_lens(&self, criteria: &LensCriteria) -> Result<LensResult> { query_lens(&self.read_conn()?, criteria) }
-    pub fn list_album_editions(&self) -> Result<Vec<AlbumEdition>> { list_album_editions(&self.read_conn()?) }
+    pub fn query_lens(&self, criteria: &LensCriteria) -> Result<LensResult> { self.with_reader(|c| query_lens(c, criteria)) }
+    pub fn list_album_editions(&self) -> Result<Vec<AlbumEdition>> { self.with_reader(list_album_editions) }
 
     pub fn max_search_seq(&self) -> Result<u64> {
-        let seq: i64 = self.read_conn()?.query_row("SELECT COALESCE(MAX(seq), 0) FROM search_outbox", [], |r| r.get(0))?;
-        Ok(seq.max(0) as u64)
+        self.with_reader(|conn| {
+            let seq: i64 = conn.query_row("SELECT COALESCE(MAX(seq), 0) FROM search_outbox", [], |r| r.get(0))?;
+            Ok(seq.max(0) as u64)
+        })
     }
 
     pub fn fetch_outbox_since(&self, since_seq: u64) -> Result<Vec<SearchOutboxDoc>> {
-        let conn = self.read_conn()?;
-        let mut stmt = conn.prepare("SELECT seq, entity_kind, entity_id, title, subtitle, body FROM search_outbox WHERE seq > ?1 ORDER BY seq ASC")?;
-        let rows = stmt.query_map(params![since_seq as i64], |r| {
-            Ok(SearchOutboxDoc {
-                seq: r.get::<_, i64>(0)?.max(0) as u64,
-                entity_kind: r.get(1)?,
-                entity_id: r.get(2)?,
-                title: r.get(3)?,
-                subtitle: r.get(4)?,
-                body: r.get(5)?,
-            })
-        })?;
-        Ok(rows.flatten().collect())
+        self.with_reader(|conn| {
+            let mut stmt = conn.prepare("SELECT seq, entity_kind, entity_id, title, subtitle, body FROM search_outbox WHERE seq > ?1 ORDER BY seq ASC")?;
+            let rows = stmt.query_map(params![since_seq as i64], |r| {
+                Ok(SearchOutboxDoc {
+                    seq: r.get::<_, i64>(0)?.max(0) as u64,
+                    entity_kind: r.get(1)?,
+                    entity_id: r.get(2)?,
+                    title: r.get(3)?,
+                    subtitle: r.get(4)?,
+                    body: r.get(5)?,
+                })
+            })?;
+            Ok(rows.flatten().collect())
+        })
     }
 
     pub fn list_tracks_with_embeddings(&self) -> Result<Vec<(String, CurationState, bool, Vec<f32>)>> {
-        let conn = self.read_conn()?;
-        let mut stmt = conn.prepare("SELECT id, curation_state, is_online, mel_json FROM tracks")?;
-        let rows = stmt.query_map([], |r| {
-            let mel_str: String = r.get(3)?;
-            Ok((
-                r.get(0)?,
-                CurationState::parse(&r.get::<_, String>(1)?),
-                r.get::<_, i64>(2)? != 0,
-                serde_json::from_str(&mel_str).unwrap_or_default(),
-            ))
-        })?;
-        Ok(rows.flatten().collect())
+        self.with_reader(|conn| {
+            let mut stmt = conn.prepare("SELECT id, curation_state, is_online, mel_json FROM tracks")?;
+            let rows = stmt.query_map([], |r| {
+                let mel_str: String = r.get(3)?;
+                Ok((
+                    r.get(0)?,
+                    CurationState::parse(&r.get::<_, String>(1)?),
+                    r.get::<_, i64>(2)? != 0,
+                    serde_json::from_str(&mel_str).unwrap_or_default(),
+                ))
+            })?;
+            Ok(rows.flatten().collect())
+        })
     }
 
     pub fn list_remote_devices(&self) -> Result<Vec<(PairedDevice, String)>> {
-        let conn = self.read_conn()?;
-        let mut stmt = conn.prepare("SELECT id, name, created_at, revoked, token_hash FROM remote_devices ORDER BY created_at DESC")?;
-        let rows = stmt.query_map([], |r| {
-            Ok((
-                PairedDevice {
-                    id: r.get(0)?,
-                    name: r.get(1)?,
-                    created_at: r.get::<_, i64>(2)?.max(0) as u64,
-                    revoked: r.get::<_, i64>(3)? != 0,
-                },
-                r.get(4)?,
-            ))
-        })?;
-        Ok(rows.flatten().collect())
+        self.with_reader(|conn| {
+            let mut stmt = conn.prepare("SELECT id, name, created_at, revoked, token_hash FROM remote_devices ORDER BY created_at DESC")?;
+            let rows = stmt.query_map([], |r| {
+                Ok((
+                    PairedDevice {
+                        id: r.get(0)?,
+                        name: r.get(1)?,
+                        created_at: r.get::<_, i64>(2)?.max(0) as u64,
+                        revoked: r.get::<_, i64>(3)? != 0,
+                    },
+                    r.get(4)?,
+                ))
+            })?;
+            Ok(rows.flatten().collect())
+        })
     }
 
     pub fn list_gear_profiles(&self) -> Result<Vec<GearProfile>> {
-        let conn = self.read_conn()?;
-        let mut stmt = conn.prepare("SELECT payload FROM gear_profiles ORDER BY name ASC")?;
-        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
-        Ok(rows.flatten().filter_map(|j| serde_json::from_str(&j).ok()).collect())
+        self.with_reader(|conn| {
+            let mut stmt = conn.prepare("SELECT payload FROM gear_profiles ORDER BY name ASC")?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+            Ok(rows.flatten().filter_map(|j| serde_json::from_str(&j).ok()).collect())
+        })
     }
 }

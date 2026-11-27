@@ -2,7 +2,7 @@ use crate::assets::icon_svg;
 use crate::cover::{corner_mask, render_cover_fill, render_genre_cover};
 use crate::genre_catalog::lookup_genre_meta;
 use crate::i18n::{t, tf};
-use crate::library_logic::{GenreGroup, build_shuffled_queue, fresh_shuffle_seed, group_albums};
+use crate::library_logic::{GenreGroup, group_albums_refs};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
@@ -20,10 +20,9 @@ pub fn render_genre_detail(
 ) -> AnyElement {
     let loc = app.session.locale;
     let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
-    let is_live = app.audio.is_playing();
+    let is_live = app.is_playing();
     let has_tracks = !group.tracks.is_empty();
-    let owned: Vec<_> = group.tracks.iter().map(|t| (*t).clone()).collect();
-    let albums = group_albums(&owned);
+    let albums = group_albums_refs(&group.tracks);
     let ids: Vec<String> = group.tracks.iter().map(|t| t.id.clone()).collect();
     let ids_shuf = ids.clone();
     let (genre_play, genre_shuf) = (group.name.clone(), group.name.clone());
@@ -61,8 +60,7 @@ pub fn render_genre_detail(
                     .child(icon_svg("shuffle", 14.0, rgb(0xf5f2fa)))
                     .child(div().text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(rgb(0xf5f2fa)).child(t(loc, "genres.shuffle")))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        let shuffled = build_shuffled_queue(&ids_shuf, 0, fresh_shuffle_seed());
-                        this.start_queue(shuffled, 0, genre_shuf.clone(), None);
+                        this.start_shuffled_queue(ids_shuf.clone(), genre_shuf.clone(), None);
                         cx.notify();
                     })),
             )

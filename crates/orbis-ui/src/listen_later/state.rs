@@ -1,0 +1,132 @@
+use orbis_types::{ListenLaterItem, ListenLaterKind};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ListenLaterFilterKind {
+    #[default]
+    All,
+    Track,
+    Album,
+    Artist,
+}
+
+impl ListenLaterFilterKind {
+    pub fn matches(self, kind: ListenLaterKind) -> bool {
+        match self {
+            Self::All => true,
+            Self::Track => kind == ListenLaterKind::Track,
+            Self::Album => kind == ListenLaterKind::Album,
+            Self::Artist => kind == ListenLaterKind::Artist,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ListenLaterViewState {
+    pub kind_filter: ListenLaterFilterKind,
+    pub filter: String,
+    pub filter_active: bool,
+    pub header_menu_open: bool,
+}
+
+impl ListenLaterViewState {
+    pub fn has_open_menu(&self) -> bool {
+        self.header_menu_open
+    }
+
+    pub fn close_menus(&mut self) {
+        self.header_menu_open = false;
+    }
+
+    pub fn clear_filter(&mut self) {
+        self.filter.clear();
+        self.filter_active = false;
+    }
+
+    pub fn reset_transient(&mut self) {
+        self.header_menu_open = false;
+        self.filter_active = false;
+    }
+}
+
+pub fn item_uid(kind: ListenLaterKind, key: &str) -> String {
+    let prefix = match kind {
+        ListenLaterKind::Track => "tr",
+        ListenLaterKind::Album => "alb",
+        ListenLaterKind::Artist => "art",
+    };
+    format!("{prefix}:{key}")
+}
+
+pub fn now_unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+pub fn filter_listen_later<'a>(
+    items: &'a [ListenLaterItem],
+    kind_filter: ListenLaterFilterKind,
+    query: &str,
+) -> Vec<&'a ListenLaterItem> {
+    let q = query.trim().to_lowercase();
+    items
+        .iter()
+        .filter(|it| kind_filter.matches(it.kind))
+        .filter(|it| {
+            q.is_empty()
+                || it.title.to_lowercase().contains(&q)
+                || it.subtitle.to_lowercase().contains(&q)
+        })
+        .collect()
+}
+
+pub fn format_added_ago(added_at_unix: u64, now_unix: u64) -> String {
+    let diff = now_unix.saturating_sub(added_at_unix);
+    if diff < 60 {
+        "Just now".into()
+    } else if diff < 3_600 {
+        format!("{}m ago", diff / 60)
+    } else if diff < 86_400 {
+        format!("{}h ago", diff / 3_600)
+    } else {
+        format!("{}d ago", diff / 86_400)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mk(kind: ListenLaterKind, key: &str, title: &str, sub: &str, ts: u64) -> ListenLaterItem {
+        ListenLaterItem {
+            kind,
+            key: key.into(),
+            title: title.into(),
+            subtitle: sub.into(),
+            added_at_unix: ts,
+        }
+    }
+
+    #[test]
+    fn filters_by_kind_and_query_case_insensitively() {
+        let items = vec![
+            mk(ListenLaterKind::Track, "t1", "Kind of Blue", "Miles Davis", 100),
+            mk(ListenLaterKind::Album, "a1", "Nocturne", "Nils Frahm", 200),
+            mk(ListenLaterKind::Artist, "miles davis", "Miles Davis", "Jazz", 300),
+        ];
+        assert_eq!(filter_listen_later(&items, ListenLaterFilterKind::All, "").len(), 3);
+        assert_eq!(filter_listen_later(&items, ListenLaterFilterKind::Album, "").len(), 1);
+        assert_eq!(filter_listen_later(&items, ListenLaterFilterKind::All, "miles").len(), 2);
+        assert_eq!(filter_listen_later(&items, ListenLaterFilterKind::Track, "miles").len(), 1);
+    }
+
+    #[test]
+    fn formats_relative_added_timestamps() {
+        assert_eq!(format_added_ago(1000, 1020), "Just now");
+        assert_eq!(format_added_ago(1000, 1300), "5m ago");
+        assert_eq!(format_added_ago(1000, 11_800), "3h ago");
+        assert_eq!(format_added_ago(1000, 173_800), "2d ago");
+    }
+}

@@ -36,7 +36,11 @@ fn editable_input(id: &'static str, field: AiInputField, value: String, placehol
         .hover(|s| s.border_color(p.accent))
         .child(div().text_size(px(12.2)).text_color(if value.is_empty() { p.muted } else { p.ink }).truncate().child(shown))
         .when(active, |el| el.child(div().ml(px(1.5)).w(px(1.5)).h(px(13.0)).bg(p.accent).flex_shrink_0()))
-        .on_click(cx.listener(move |this, _, _, cx| { this.ai_ui.active_field = Some(field); cx.notify(); }))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.flush_ai_config();
+            this.ai_ui.active_field = Some(field);
+            cx.notify();
+        }))
         .into_any_element()
 }
 
@@ -166,10 +170,15 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
             .when(has_key, |el| el.child(div().size(px(6.5)).rounded(px(999.0)).bg(emerald)))
             .child(div().text_size(px(12.2)).font_weight(if sel { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM }).text_color(if sel { p.ink } else { p.subtle }).child(prov.label()))
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.session.ai.api_provider = prov;
-                this.ai_ui.key_draft.clear();
-                this.ai_ui.last_test = None;
-                this.persist();
+                if this.session.ai.api_provider != prov {
+                    this.session.ai.api_provider = prov;
+                    this.session.ai.api_endpoint.clear();
+                    this.session.ai.api_model.clear();
+                    this.ai_ui.key_draft.clear();
+                    this.ai_ui.config_dirty = false;
+                    this.ai_ui.last_test = None;
+                    this.persist();
+                }
                 cx.notify();
             }))
             .into_any_element()

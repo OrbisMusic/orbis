@@ -93,6 +93,31 @@ impl AudioEngine {
         Self { tx, telemetry, meter_tap, hal_state: RwLock::new(hal), _stream: cpal_stream, device_name, device_rate }
     }
 
+    /// Starts a headless engine without opening a local CoreAudio output stream (for `orbis --connect` Remote GPUI Client mode).
+    pub fn start_headless(initial_dsp: &DspConfig, initial_vol: f64) -> Self {
+        let telemetry = Arc::new(SharedTelemetry::default());
+        let (tx, rx) = mpsc::channel::<AudioCmd>();
+        let (producer, _consumer) = RingBuffer::<RingFrame>::new(RING_CAPACITY_FRAMES);
+        let hal = MacAudioHal::open_default();
+        let device_rate = 48_000;
+        let meter_tap = spawn_audio_worker(rx, producer, Arc::clone(&telemetry), WorkerInit {
+            device_rate,
+            init_cfg: initial_dsp.clone(),
+            initial_vol,
+            ring_cap: RING_CAPACITY_FRAMES,
+            has_output: false,
+        });
+        Self {
+            tx,
+            telemetry,
+            meter_tap,
+            hal_state: RwLock::new(hal),
+            _stream: None,
+            device_name: "Remote Host".into(),
+            device_rate,
+        }
+    }
+
     pub fn load(&self, path: PathBuf, start_sec: f64, autoplay: bool) {
         let _ = self.tx.send(AudioCmd::Load { path, start_sec, autoplay });
     }

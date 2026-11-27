@@ -22,6 +22,8 @@ pub struct AiEngineUiState {
     pub last_test: Option<Result<String, String>>,
     pub active_field: Option<AiInputField>,
     pub key_draft: String,
+    pub key_epoch: u64,
+    pub config_dirty: bool,
 }
 
 impl Default for AiEngineUiState {
@@ -41,6 +43,8 @@ impl Default for AiEngineUiState {
             last_test: None,
             active_field: None,
             key_draft: String::new(),
+            key_epoch: 0,
+            config_dirty: false,
         }
     }
 }
@@ -69,17 +73,27 @@ impl AiEngineUiState {
 }
 
 impl OrbisApp {
+    pub fn flush_ai_config(&mut self) {
+        if self.ai_ui.config_dirty {
+            self.ai_ui.config_dirty = false;
+            self.persist();
+        }
+    }
+
     pub fn scan_ai_engines(&mut self, show_toast: bool, cx: &mut Context<Self>) {
         if self.ai_ui.scanning {
             return;
         }
         self.ai_ui.scanning = true;
+        let start_epoch = self.ai_ui.key_epoch;
         cx.spawn(async move |this, cx| {
             let snap = cx.background_executor().spawn(async move { probe_all() }).await;
             let _ = this.update(cx, |app, cx| {
                 let found = snap.clis.iter().filter(|c| c.installed).count();
                 app.ai_ui.clis = snap.clis;
-                app.ai_ui.api_keys = snap.api_keys;
+                if app.ai_ui.key_epoch == start_epoch {
+                    app.ai_ui.api_keys = snap.api_keys;
+                }
                 app.ai_ui.scanning = false;
                 app.ai_ui.scanned_once = true;
                 if show_toast {
@@ -95,6 +109,7 @@ impl OrbisApp {
         if self.ai_ui.testing {
             return;
         }
+        self.flush_ai_config();
         self.ai_ui.testing = true;
         let cfg = self.session.ai.clone();
         let clis = self.ai_ui.clis.clone();
@@ -123,8 +138,7 @@ impl OrbisApp {
             return;
         }
         let provider = self.session.ai.api_provider;
-        self.ai_ui.key_draft.clear();
-        self.ai_ui.active_field = None;
+        let expected = raw.clone();
         cx.spawn(async move |this, cx| {
             let res = cx
                 .background_executor()
@@ -133,6 +147,13 @@ impl OrbisApp {
             let _ = this.update(cx, |app, cx| {
                 match res {
                     Ok(src) => {
+                        app.ai_ui.key_epoch += 1;
+                        if app.ai_ui.key_draft.trim() == expected {
+                            app.ai_ui.key_draft.clear();
+                            if app.ai_ui.active_field == Some(AiInputField::ApiKey) {
+                                app.ai_ui.active_field = None;
+                            }
+                        }
                         app.ai_ui.set_key_source(provider, src);
                         app.ai_ui.last_test = None;
                         app.toast_success(format!("Saved {} key to Keychain", provider.label()));
@@ -148,17 +169,23 @@ impl OrbisApp {
     pub fn clear_ai_api_key(&mut self, cx: &mut Context<Self>) {
         let provider = self.session.ai.api_provider;
         cx.spawn(async move |this, cx| {
-            let next_src = cx
+            let (deleted, next_src) = cx
                 .background_executor()
                 .spawn(async move {
-                    let _ = clear_provider_key(provider);
-                    resolve_provider_key(provider).map(|(_, s)| s).unwrap_or(ApiKeySource::Missing)
+                    let deleted = clear_provider_key(provider);
+                    let src = resolve_provider_key(provider).map(|(_, s)| s).unwrap_or(ApiKeySource::Missing);
+                    (deleted, src)
                 })
                 .await;
             let _ = this.update(cx, |app, cx| {
+                app.ai_ui.key_epoch += 1;
                 app.ai_ui.set_key_source(provider, next_src);
                 app.ai_ui.last_test = None;
-                app.toast_success(format!("Removed {} key from Keychain", provider.label()));
+                if deleted {
+                    app.toast_success(format!("Removed {} key from Keychain", provider.label()));
+                } else {
+                    app.toast_error(format!("Could not remove {} key from Keychain", provider.label()));
+                }
                 cx.notify();
             });
         })
@@ -166,6 +193,7 @@ impl OrbisApp {
     }
 
     pub fn select_ai_cli(&mut self, kind: AiCliKind) {
+        self.flush_ai_config();
         self.session.ai.preferred_cli = Some(kind);
         if self.session.ai.mode == AiEngineMode::Api {
             self.session.ai.mode = AiEngineMode::Cli;
@@ -188,8 +216,9 @@ impl OrbisApp {
             let clean: String = text.chars().filter(|c| *c != '\n' && *c != '\r').collect();
             let clean = clean.trim();
             if !clean.is_empty() {
-                self.ai_field_mut(field).push_str(clean);
+                *self.ai_field_mut(field) = clean.to_string();
                 if field != AiInputField::ApiKey {
+                    self.ai_ui.config_dirty = false;
                     self.persist();
                 }
             }

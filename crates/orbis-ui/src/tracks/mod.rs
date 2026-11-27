@@ -8,7 +8,6 @@ mod table_row;
 pub use state::{TrackFilterColumn, TracksPopover, TracksViewState};
 
 use crate::i18n::{t, tf};
-use crate::library_logic::{build_shuffled_queue, fresh_shuffle_seed};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use focus::render_focus_panel;
@@ -35,10 +34,7 @@ impl OrbisApp {
         if ids.is_empty() { return; }
         let source = t(self.session.locale, "tracks.title").to_string();
         if shuffle {
-            let seed = fresh_shuffle_seed();
-            let anchor = (seed as usize) % ids.len();
-            let shuffled = build_shuffled_queue(&ids, anchor, seed);
-            self.start_queue(shuffled, 0, source, None);
+            self.start_shuffled_queue(ids, source, None);
         } else {
             self.start_queue(ids, 0, source, None);
         }

@@ -2,7 +2,6 @@ use super::state::{FavoritesTab, format_total_duration};
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
-use crate::library_logic::{build_shuffled_queue, fresh_shuffle_seed};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -61,8 +60,7 @@ pub fn render_favorites_header(
                 .child(icon_svg("shuffle", 13.5, p.primary_ink))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if !ids_shuf.is_empty() {
-                        let shuf = build_shuffled_queue(&ids_shuf, 0, fresh_shuffle_seed());
-                        this.start_queue(shuf, 0, t(this.session.locale, "nav.favorites"), None);
+                        this.start_shuffled_queue(ids_shuf.clone(), t(this.session.locale, "nav.favorites"), None);
                         cx.notify();
                     }
                 })),

@@ -52,6 +52,7 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
                 .child(icon_svg(ico, 15.5, if active { p.accent } else { p.subtle }))
                 .child(div().text_size(px(13.2)).font_weight(FontWeight::MEDIUM).truncate().child(t(loc, key)))
                 .on_click(cx.listener(move |this, _, _, cx| {
+                    this.flush_ai_config();
                     this.settings_tab = tab;
                     this.ai_ui.active_field = None;
                     if tab == SettingsTab::AiEngine && !this.ai_ui.scanned_once {
