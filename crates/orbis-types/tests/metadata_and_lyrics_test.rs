@@ -21,14 +21,20 @@ fn parses_standard_synced_lrc_and_sweeps_karaoke_words() {
 
 #[test]
 fn parses_enhanced_word_timed_lrc_and_plain_fallback() {
-    let enhanced = "[00:10.00] <00:10.00>Shine <00:10.50>on <00:11.00>tonight\n";
+    let enhanced = "[offset:1000]\n[00:10.00] <00:10.00>Shine <00:10.50>on <00:11.00>tonight\n[00:14.00] Next line\n";
     let parsed = parse_lrc(enhanced);
     assert!(parsed.synced);
+    assert!((parsed.offset_sec - 1.0).abs() < 1e-6);
     assert_eq!(parsed.lines[0].words.len(), 3);
-    let words = parsed.karaoke_words(0, 10.75, 30.0);
+    // Final word "tonight" must stretch to next line start (14.0s), not stop at 11.45s.
+    assert!((parsed.lines[0].words[2].end_sec - 14.0).abs() < 1e-6);
+    let words = parsed.karaoke_words(0, 9.75, 30.0); // elapsed 9.75 + offset 1.0 = 10.75
     assert!(words[0].1 >= 0.99);
     assert!(words[1].1 > 0.4 && words[1].1 < 0.7);
     assert_eq!(words[2].1, 0.0);
+    // At t = 12.5s (elapsed 11.5 + offset 1.0), final word is halfway through its 3s sustain.
+    let mid_final = parsed.karaoke_words(0, 11.5, 30.0);
+    assert!(mid_final[2].1 > 0.4 && mid_final[2].1 < 0.6);
 
     let plain = parse_lrc("Line one without timestamps\nLine two\n");
     assert!(!plain.synced);

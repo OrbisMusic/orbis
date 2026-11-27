@@ -93,7 +93,7 @@ pub fn render_track_row(
                 .child(icon_svg("sparkles", 14.0, p.accent))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if this.engine_ui.meta.track_meta.contains_key(&tid_ai) {
-                        this.open_track_metadata(&tid_ai);
+                        this.open_track_metadata(&tid_ai, cx);
                     } else {
                         this.generate_track_metadata_ai(tid_ai.clone(), true, cx);
                     }

@@ -197,7 +197,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                             .when(!hide_badge_text, |el| {
                                 el.child(div().text_size(px(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("KARAOKE"))
                             })
-                            .on_click(cx.listener(|this, _, _, cx| { this.toggle_karaoke(); cx.notify(); })),
+                            .on_click(cx.listener(|this, _, _, cx| { this.toggle_karaoke(cx); cx.notify(); })),
                     )
                 })
                 .child(

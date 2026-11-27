@@ -134,9 +134,7 @@ pub fn parse_lrc(raw: &str) -> ParsedLyrics {
         for i in 0..timed.len().saturating_sub(1) {
             let next_start = timed[i + 1].start_sec;
             timed[i].end_sec = Some(next_start);
-            if let Some(last_w) = timed[i].words.last_mut()
-                && last_w.end_sec <= last_w.start_sec
-            {
+            if let Some(last_w) = timed[i].words.last_mut() {
                 last_w.end_sec = next_start.max(last_w.start_sec + 0.15);
             }
         }

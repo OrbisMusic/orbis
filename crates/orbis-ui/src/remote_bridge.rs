@@ -98,6 +98,22 @@ impl RemoteBridge {
         self.rt.as_ref().or(self.uds_rt.as_ref())
     }
 
+    /// Runs an async background future on the shared Tokio runtime, falling back to a detached thread if not yet booted.
+    pub fn spawn_bg<F>(&self, fut: F)
+    where
+        F: std::future::Future<Output = ()> + Send + 'static,
+    {
+        if let Some(rt) = self.tokio_host() {
+            rt.spawn(fut);
+        } else {
+            std::thread::spawn(move || {
+                if let Ok(rt) = TokioRuntimeHost::start() {
+                    rt.block_on(fut);
+                }
+            });
+        }
+    }
+
     pub fn is_remote_client(&self) -> bool {
         self.is_remote
     }

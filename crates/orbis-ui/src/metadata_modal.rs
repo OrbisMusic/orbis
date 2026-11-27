@@ -1,33 +1,13 @@
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
+use crate::metadata_panel::{meta_chip, meta_credit_pill, meta_stat_cell};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::*, px,
 };
-use orbis_types::{Track, TrackMetadata, format_clock, parse_lrc};
-
-fn pill(text: impl Into<SharedString>, accent: bool, p: Palette) -> AnyElement {
-    div()
-        .px(px(9.0)).py(px(3.5)).rounded(px(999.0))
-        .bg(if accent { p.badge_bg } else { p.canvas })
-        .border_1().border_color(if accent { p.badge_border } else { p.edge })
-        .text_size(px(11.0)).font_weight(FontWeight::MEDIUM)
-        .text_color(if accent { p.accent } else { p.subtle })
-        .child(text.into())
-        .into_any_element()
-}
-
-fn stat_box(label: &'static str, value: String, p: Palette) -> AnyElement {
-    div()
-        .min_w(px(108.0)).flex_1().px(px(11.0)).py(px(8.0)).rounded(px(9.0))
-        .bg(p.canvas).border_1().border_color(p.edge)
-        .flex().flex_col().gap(px(2.0))
-        .child(div().text_size(px(9.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(label))
-        .child(div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(value))
-        .into_any_element()
-}
+use orbis_types::{ParsedLyrics, Track, TrackMetadata, format_clock};
 
 /// Renders `ModalKind::TrackMetadata(track_id)`: full track credits, musical specs, liner notes, and lyrics.
 pub fn render_track_metadata_body(
@@ -41,8 +21,8 @@ pub fn render_track_metadata_body(
     };
     let busy = app.engine_ui.meta.busy_tracks.contains(track_id);
     let meta = app.engine_ui.meta.track_meta.get(track_id).cloned();
-    let lyrics = app.track_lyrics(track_id);
-    let has_lyrics = lyrics.is_some();
+    let parsed_lyrics = app.track_parsed_lyrics(track_id);
+    let has_lyrics = parsed_lyrics.is_some();
 
     let (tid_gen, tid_apply, tid_kar) = (tr.id.clone(), tr.id.clone(), tr.id.clone());
     let spec = format!("{} · {}-bit / {:.1} kHz · {}", tr.format, tr.bit_depth, f64::from(tr.sample_rate) / 1000.0, format_clock(tr.duration));
@@ -82,11 +62,7 @@ pub fn render_track_metadata_body(
                     .child(div().text_size(px(12.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("Play Karaoke"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let is_cur = this.current_track().is_some_and(|c| c.id == tid_kar);
-                        if !is_cur {
-                            this.start_track_from_shelf(&tid_kar);
-                        } else if !this.is_playing() {
-                            this.toggle_play();
-                        }
+                        if !is_cur { this.start_track_from_shelf(&tid_kar); } else if !this.is_playing() { this.toggle_play(); }
                         this.close_modal();
                         this.karaoke_open = true;
                         cx.notify();
@@ -112,8 +88,7 @@ pub fn render_track_metadata_body(
         Some(ref m) => render_rich_details(m, p),
         None => render_empty_prompt(&tr, busy, p),
     };
-
-    let lyrics_card = lyrics.map(|(raw, src)| render_lyrics_preview(&raw, &src, p));
+    let lyrics_card = parsed_lyrics.map(|(src, parsed)| render_lyrics_preview(parsed, src, p));
 
     let body = div()
         .flex().flex_col().gap(px(14.0))
@@ -139,23 +114,23 @@ fn render_empty_prompt(tr: &Track, busy: bool, p: Palette) -> AnyElement {
 
 fn render_rich_details(m: &TrackMetadata, p: Palette) -> AnyElement {
     let mut stats: Vec<AnyElement> = Vec::new();
-    if let Some(bpm) = m.bpm { stats.push(stat_box("TEMPO", format!("{bpm:.0} BPM"), p)); }
-    if let Some(ref key) = m.musical_key && !key.trim().is_empty() { stats.push(stat_box("MUSICAL KEY", key.clone(), p)); }
-    if let Some(en) = m.energy { stats.push(stat_box("ENERGY", format!("{en}%"), p)); }
-    if let Some(yr) = m.release_year { stats.push(stat_box("YEAR", yr.to_string(), p)); }
-    if let Some(ref lang) = m.language && !lang.trim().is_empty() { stats.push(stat_box("LANGUAGE", lang.clone(), p)); }
-    if m.is_instrumental { stats.push(stat_box("VOCALS", "Instrumental".into(), p)); }
+    if let Some(bpm) = m.bpm { stats.push(meta_stat_cell("TEMPO", format!("{bpm:.0} BPM"), 108.0, p)); }
+    if let Some(ref key) = m.musical_key && !key.trim().is_empty() { stats.push(meta_stat_cell("MUSICAL KEY", key.clone(), 108.0, p)); }
+    if let Some(en) = m.energy { stats.push(meta_stat_cell("ENERGY", format!("{en}%"), 108.0, p)); }
+    if let Some(yr) = m.release_year { stats.push(meta_stat_cell("YEAR", yr.to_string(), 108.0, p)); }
+    if let Some(ref lang) = m.language && !lang.trim().is_empty() { stats.push(meta_stat_cell("LANGUAGE", lang.clone(), 108.0, p)); }
+    if m.is_instrumental { stats.push(meta_stat_cell("VOCALS", "Instrumental", 108.0, p)); }
 
     let mut chips: Vec<AnyElement> = Vec::new();
-    if let Some(ref g) = m.genre && !g.trim().is_empty() { chips.push(pill(g.clone(), true, p)); }
-    for sg in &m.subgenres { chips.push(pill(sg.clone(), true, p)); }
-    for mood in &m.moods { chips.push(pill(mood.clone(), false, p)); }
+    if let Some(ref g) = m.genre && !g.trim().is_empty() { chips.push(meta_chip(g.clone(), true, p)); }
+    for sg in &m.subgenres { chips.push(meta_chip(sg.clone(), true, p)); }
+    for mood in &m.moods { chips.push(meta_chip(mood.clone(), false, p)); }
 
     let mut credits: Vec<AnyElement> = Vec::new();
-    for c in &m.composers { credits.push(credit_badge("COMPOSER", c, None, p)); }
-    for l in &m.lyricists { credits.push(credit_badge("LYRICIST", l, None, p)); }
-    for pr in &m.producers { credits.push(credit_badge("PRODUCER", pr, None, p)); }
-    for pf in &m.performers { credits.push(credit_badge(&pf.role.to_uppercase(), &pf.name, pf.instrument.as_deref(), p)); }
+    for c in &m.composers { credits.push(meta_credit_pill("COMPOSER", c, None, p)); }
+    for l in &m.lyricists { credits.push(meta_credit_pill("LYRICIST", l, None, p)); }
+    for pr in &m.producers { credits.push(meta_credit_pill("PRODUCER", pr, None, p)); }
+    for pf in &m.performers { credits.push(meta_credit_pill(&pf.role.to_uppercase(), &pf.name, pf.instrument.as_deref(), p)); }
 
     div()
         .flex().flex_col().gap(px(12.0))
@@ -181,7 +156,7 @@ fn render_rich_details(m: &TrackMetadata, p: Palette) -> AnyElement {
             el.child(
                 div().flex().flex_col().gap(px(6.0))
                     .child(div().text_size(px(10.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child("INSTRUMENTATION"))
-                    .child(div().flex().flex_wrap().gap(px(6.0)).children(m.instrumentation.iter().map(|i| pill(i.clone(), false, p)))),
+                    .child(div().flex().flex_wrap().gap(px(6.0)).children(m.instrumentation.iter().map(|i| meta_chip(i.clone(), false, p)))),
             )
         })
         .when(!credits.is_empty(), |el| {
@@ -195,21 +170,7 @@ fn render_rich_details(m: &TrackMetadata, p: Palette) -> AnyElement {
         .into_any_element()
 }
 
-fn credit_badge(role: &str, name: &str, inst: Option<&str>, p: Palette) -> AnyElement {
-    let label = match inst.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(i) => format!("{name} ({i})"),
-        None => name.to_string(),
-    };
-    div()
-        .px(px(9.0)).py(px(4.0)).rounded(px(999.0)).bg(p.canvas).border_1().border_color(p.edge)
-        .flex().items_center().gap(px(5.0))
-        .child(div().text_size(px(9.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(role.to_string()))
-        .child(div().text_size(px(11.4)).text_color(p.ink).child(label))
-        .into_any_element()
-}
-
-fn render_lyrics_preview(raw: &str, source: &str, p: Palette) -> AnyElement {
-    let parsed = parse_lrc(raw);
+fn render_lyrics_preview(parsed: &ParsedLyrics, source: &str, p: Palette) -> AnyElement {
     let preview: Vec<AnyElement> = parsed.lines.iter().take(10).map(|l| {
         div().text_size(px(12.2)).text_color(p.subtle).child(l.text.clone()).into_any_element()
     }).collect();

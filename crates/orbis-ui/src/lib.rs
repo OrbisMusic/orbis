@@ -172,7 +172,7 @@ impl Render for OrbisApp {
             .when(self.karaoke_open, |el| el.child(karaoke_view::render_karaoke_overlay(self, p, cx)))
             .when_some(drawer_sidebar, |el, d| el.child(d))
             .child(render_titlebar(self, p, cx))
-            .when(layout.sidebar_shown(), |el| el.child(render_output_picker(self, p, cx)))
+            .when(layout.sidebar_shown() && !self.karaoke_open, |el| el.child(render_output_picker(self, p, cx)))
             .when(self.avatar_menu_open, |el| el.child(render_avatar_menu(self, p, cx)))
             .when(self.ai_ui.model_menu.open.is_some(), |el| el.child(settings::render_ai_model_menu(self, p, cx)))
             .when_some(active_modal, |el, m| el.child(render_modal(self, &m, p, cx)))

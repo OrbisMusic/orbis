@@ -1,9 +1,13 @@
 use serde::Deserialize;
 use std::time::Duration;
 
+const MAX_SEARCH_DURATION_DIFF_SEC: f64 = 15.0;
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LrclibRecord {
+    #[serde(default)]
+    artist_name: Option<String>,
     #[serde(default)]
     synced_lyrics: Option<String>,
     #[serde(default)]
@@ -15,7 +19,7 @@ struct LrclibRecord {
 }
 
 /// Queries the public zero-key LRCLIB database for synced LRC (or plain) lyrics.
-/// Prefers exact `/api/get` lookup and falls back to `/api/search` matched by closest duration.
+/// Prefers exact `/api/get` lookup and falls back to `/api/search` guarded by artist & duration tolerance.
 pub async fn fetch_lrclib_lyrics(
     artist: &str,
     title: &str,
@@ -52,32 +56,57 @@ pub async fn fetch_lrclib_lyrics(
         return Some(found);
     }
 
-    // 2. Fuzzy search fallback via /api/search
+    // 2. Fuzzy search fallback via /api/search with artist + duration sanity checks
     let mut search_params = vec![("track_name", clean_title.to_string())];
     if !clean_artist.is_empty() {
         search_params.push(("artist_name", clean_artist.to_string()));
     }
     if let Ok(resp) = client.get("https://lrclib.net/api/search").query(&search_params).send().await
         && resp.status().is_success()
-        && let Ok(mut records) = resp.json::<Vec<LrclibRecord>>().await
+        && let Ok(body) = resp.text().await
     {
-        records.sort_by(|a, b| {
-            let a_sync = a.synced_lyrics.as_deref().is_some_and(|s| !s.trim().is_empty());
-            let b_sync = b.synced_lyrics.as_deref().is_some_and(|s| !s.trim().is_empty());
-            b_sync.cmp(&a_sync).then_with(|| {
-                let da = a.duration.map(|d| (d - duration_sec).abs()).unwrap_or(9999.0);
-                let db = b.duration.map(|d| (d - duration_sec).abs()).unwrap_or(9999.0);
-                da.total_cmp(&db)
-            })
-        });
-        for rec in &records {
-            if let Some(found) = extract_record_lyrics(rec) {
-                return Some(found);
-            }
-        }
+        return select_lrclib_search_lyrics(&body, clean_artist, duration_sec);
     }
 
     None
+}
+
+/// Parses and filters LRCLIB `/api/search` JSON results, preferring synced LRC within `15s` of track duration.
+pub fn select_lrclib_search_lyrics(raw_json: &str, artist: &str, duration_sec: f64) -> Option<(String, String)> {
+    let mut records: Vec<LrclibRecord> = serde_json::from_str(raw_json).ok()?;
+    let norm_artist = norm_token(artist);
+    records.retain(|rec| {
+        if rec.instrumental {
+            return false;
+        }
+        if duration_sec.is_finite() && duration_sec > 5.0 {
+            match rec.duration {
+                Some(d) if (d - duration_sec).abs() <= MAX_SEARCH_DURATION_DIFF_SEC => {}
+                _ => return false,
+            }
+        }
+        if !norm_artist.is_empty() {
+            let rec_art = rec.artist_name.as_deref().map(norm_token).unwrap_or_default();
+            if rec_art.is_empty() || (!rec_art.contains(&norm_artist) && !norm_artist.contains(&rec_art)) {
+                return false;
+            }
+        }
+        true
+    });
+    records.sort_by(|a, b| {
+        let a_sync = a.synced_lyrics.as_deref().is_some_and(|s| !s.trim().is_empty());
+        let b_sync = b.synced_lyrics.as_deref().is_some_and(|s| !s.trim().is_empty());
+        b_sync.cmp(&a_sync).then_with(|| {
+            let da = a.duration.map(|d| (d - duration_sec).abs()).unwrap_or(9999.0);
+            let db = b.duration.map(|d| (d - duration_sec).abs()).unwrap_or(9999.0);
+            da.total_cmp(&db)
+        })
+    });
+    records.iter().find_map(extract_record_lyrics)
+}
+
+fn norm_token(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
 fn extract_record_lyrics(rec: &LrclibRecord) -> Option<(String, String)> {

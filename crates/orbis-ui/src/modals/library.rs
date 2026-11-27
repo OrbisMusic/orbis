@@ -110,7 +110,7 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
         .child(div().mb(px(8.0)).text_size(px(13.0)).text_color(p.subtle).child(format!("{} · {}", tr.artist, tr.album)))
         .child(choice_btn("opt-ai-meta", "sparkles", "AI Metadata & Lyrics", p, move |this, cx| {
             if this.engine_ui.meta.track_meta.contains_key(&id7) {
-                this.open_track_metadata(&id7);
+                this.open_track_metadata(&id7, cx);
             } else {
                 this.generate_track_metadata_ai(id7.clone(), true, cx);
             }

@@ -93,16 +93,19 @@ fn clean_json_slice(raw: &str) -> &str {
     extract_json_object(unfenced)
 }
 
+pub fn parse_album_metadata_json(raw: &str) -> Result<AlbumMetadata, String> {
+    serde_json::from_str::<AlbumMetadata>(clean_json_slice(raw)).map_err(|e| e.to_string())
+}
+
+pub fn parse_track_metadata_json(raw: &str) -> Result<TrackMetadata, String> {
+    serde_json::from_str::<TrackMetadata>(clean_json_slice(raw)).map_err(|e| e.to_string())
+}
+
 /// Generates a comprehensive, audiophile-grade album metadata dossier via the active AI engine.
 pub async fn generate_album_metadata(
-    cfg: &AiEngineConfig,
-    clis: &[DetectedCli],
-    cluster_key: &str,
-    tracks: &[Track],
+    cfg: &AiEngineConfig, clis: &[DetectedCli], cluster_key: &str, tracks: &[Track],
 ) -> Result<AlbumMetadata, String> {
-    let Some(lead) = tracks.first() else {
-        return Err("Album has no tracks".into());
-    };
+    let Some(lead) = tracks.first() else { return Err("Album has no tracks".into()); };
     let tracklist = tracks.iter().enumerate()
         .map(|(i, t)| format!("{}. {} ({}, {} {}-bit/{:.1}kHz)", i + 1, t.title, format_clock(t.duration), t.format, t.bit_depth, f64::from(t.sample_rate) / 1000.0))
         .collect::<Vec<_>>().join("\n");
@@ -124,7 +127,7 @@ pub async fn generate_album_metadata(
 
     let mut meta = match run_json_llm(cfg, clis, system, &prompt).await {
         Some((backend, Ok(raw))) => {
-            let mut parsed = serde_json::from_str::<AlbumMetadata>(clean_json_slice(&raw))
+            let mut parsed = parse_album_metadata_json(&raw)
                 .map_err(|e| format!("Failed to parse album metadata JSON from {backend}: {e}"))?;
             parsed.generated_by = backend;
             parsed
@@ -144,10 +147,7 @@ pub async fn generate_album_metadata(
 
 /// Generates comprehensive track metadata AND resolves synced karaoke lyrics (Local -> LRCLIB -> AI).
 pub async fn generate_track_metadata(
-    cfg: &AiEngineConfig,
-    clis: &[DetectedCli],
-    track: &Track,
-    local_lyrics: Option<(String, String)>,
+    cfg: &AiEngineConfig, clis: &[DetectedCli], track: &Track, local_lyrics: Option<(String, String)>,
 ) -> Result<TrackMetadata, String> {
     let real_lyrics = match local_lyrics {
         Some(found) => Some(found),
@@ -181,7 +181,7 @@ pub async fn generate_track_metadata(
 
     let mut meta = match run_json_llm(cfg, clis, system, &prompt).await {
         Some((backend, Ok(raw))) => {
-            let mut parsed = serde_json::from_str::<TrackMetadata>(clean_json_slice(&raw))
+            let mut parsed = parse_track_metadata_json(&raw)
                 .map_err(|e| format!("Failed to parse track metadata JSON from {backend}: {e}"))?;
             parsed.generated_by = backend;
             parsed

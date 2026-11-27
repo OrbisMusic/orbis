@@ -6,27 +6,25 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, relative, rgba,
 };
-use orbis_types::{ParsedLyrics, Track, format_clock, parse_lrc};
+use orbis_types::{ParsedLyrics, Track, format_clock};
 
-/// Full-stage live Karaoke overlay above the Player Bar with word-by-word synced progress sweep.
+/// Full-stage live Karaoke overlay above the Player Bar using pre-parsed lyrics (zero per-frame LRC parsing).
 pub fn render_karaoke_overlay(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let Some(cur) = app.current_track().cloned() else {
         return div().into_any_element();
     };
     let wide = app.layout.win_w >= 860.0;
-    let lyrics_opt = app.track_lyrics(&cur.id);
     let meta = app.engine_ui.meta.track_meta.get(&cur.id);
     let busy = app.engine_ui.meta.busy_tracks.contains(&cur.id);
     let elapsed = app.audio.elapsed();
 
-    let (source_badge, stage_body) = match lyrics_opt {
-        Some((raw, src)) => {
-            let parsed = parse_lrc(&raw);
+    let (source_badge, stage_body) = match app.track_parsed_lyrics(&cur.id) {
+        Some((src, parsed)) => {
             let badge = if parsed.synced { format!("{src} · Synced") } else { format!("{src} · Plain") };
             let body = if parsed.synced {
-                render_synced_karaoke(&parsed, elapsed, cur.duration, p, cx)
+                render_synced_karaoke(parsed, elapsed, cur.duration, p, cx)
             } else {
-                render_plain_lyrics(&parsed, &cur.id, busy, p, cx)
+                render_plain_lyrics(parsed, &cur.id, busy, p, cx)
             };
             (badge, body)
         }
@@ -50,7 +48,7 @@ pub fn render_karaoke_overlay(app: &OrbisApp, p: Palette, cx: &mut Context<Orbis
                         .child(icon_svg("sparkles", 12.0, p.accent))
                         .child(div().text_size(px(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child("Track Metadata"))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.open_track_metadata(&tid_info);
+                            this.open_track_metadata(&tid_info, cx);
                             cx.notify();
                         })),
                 )
@@ -132,7 +130,7 @@ fn render_synced_karaoke(
     if active.is_none()
         && let Some(first) = parsed.lines.first()
     {
-        let wait = (first.start_sec - elapsed).max(0.0);
+        let wait = ((first.start_sec - parsed.offset_sec) - elapsed).max(0.0);
         rows.push(
             div().mb(px(10.0)).px(px(14.0)).py(px(8.0)).rounded(px(10.0)).bg(p.badge_bg).border_1().border_color(p.badge_border)
                 .flex().items_center().gap(px(8.0))
@@ -144,7 +142,7 @@ fn render_synced_karaoke(
 
     for i in start..end {
         let line = &parsed.lines[i];
-        let seek_ts = line.start_sec;
+        let seek_ts = (line.start_sec - parsed.offset_sec).max(0.0);
         if active == Some(i) {
             let words = parsed.karaoke_words(i, elapsed, duration);
             let prog = parsed.line_progress(i, elapsed, duration);
@@ -169,13 +167,13 @@ fn render_synced_karaoke(
             rows.push(
                 div()
                     .id(("kar-line", i))
-                    .w_full().px(px(16.0)).py(px(14.0)).rounded(px(14.0))
-                    .bg(p.card).border_1().border_color(p.badge_border).border_l_4().border_color(p.accent)
-                    .flex().flex_col().gap(px(10.0)).cursor_pointer()
-                    .child(div().flex().flex_wrap().items_baseline().gap_x(px(4.0)).gap_y(px(2.0)).children(word_els))
+                    .w_full().p(px(14.0)).rounded(px(14.0)).bg(p.card).border_1().border_color(p.badge_border)
+                    .flex().gap(px(12.0)).cursor_pointer()
+                    .child(div().w(px(3.5)).rounded(px(999.0)).bg(p.accent).flex_shrink_0())
                     .child(
-                        div().w_full().h(px(3.0)).rounded(px(999.0)).bg(p.edge).overflow_hidden()
-                            .child(div().h_full().w(relative(prog.clamp(0.02, 1.0))).bg(p.accent)),
+                        div().flex_1().min_w(px(0.0)).flex().flex_col().gap(px(10.0))
+                            .child(div().flex().flex_wrap().items_baseline().gap_x(px(4.0)).gap_y(px(2.0)).children(word_els))
+                            .child(div().w_full().h(px(3.0)).rounded(px(999.0)).bg(p.edge).overflow_hidden().child(div().h_full().w(relative(prog.clamp(0.02, 1.0))).bg(p.accent))),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| { this.seek_to(seek_ts); cx.notify(); }))
                     .into_any_element(),

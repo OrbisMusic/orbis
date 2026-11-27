@@ -98,15 +98,9 @@ impl OrbisApp {
         let (tx, rx) = async_channel::unbounded::<AiStreamEvent>();
         let emit: Arc<dyn Fn(AiStreamEvent) + Send + Sync> = Arc::new(move |ev| { let _ = tx.try_send(ev); });
 
-        if let Some(rt) = self.remote_bridge.tokio_host() {
-            rt.spawn(async move { run_ai_turn_stream(&core, &cfg, &clis, &ctx, &prompt, emit).await; });
-        } else {
-            std::thread::spawn(move || {
-                if let Ok(rt) = orbis_control::TokioRuntimeHost::start() {
-                    rt.block_on(async move { run_ai_turn_stream(&core, &cfg, &clis, &ctx, &prompt, emit).await; });
-                }
-            });
-        }
+        self.remote_bridge.spawn_bg(async move {
+            run_ai_turn_stream(&core, &cfg, &clis, &ctx, &prompt, emit).await;
+        });
 
         cx.spawn(async move |this, cx| {
             let mut finished = false;

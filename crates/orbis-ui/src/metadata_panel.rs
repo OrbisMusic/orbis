@@ -7,7 +7,7 @@ use gpui::{
 };
 use orbis_types::AlbumMetadata;
 
-fn chip(label: impl Into<SharedString>, accent: bool, p: Palette) -> AnyElement {
+pub(crate) fn meta_chip(label: impl Into<SharedString>, accent: bool, p: Palette) -> AnyElement {
     div()
         .px(px(9.0)).py(px(3.5)).rounded(px(999.0))
         .bg(if accent { p.badge_bg } else { p.canvas })
@@ -18,13 +18,26 @@ fn chip(label: impl Into<SharedString>, accent: bool, p: Palette) -> AnyElement 
         .into_any_element()
 }
 
-fn spec_cell(label: &'static str, value: &str, p: Palette) -> AnyElement {
+pub(crate) fn meta_stat_cell(label: &'static str, value: impl Into<SharedString>, min_w: f32, p: Palette) -> AnyElement {
     div()
-        .min_w(px(148.0)).flex_1().px(px(12.0)).py(px(9.0)).rounded(px(9.0))
+        .min_w(px(min_w)).flex_1().px(px(11.0)).py(px(8.5)).rounded(px(9.0))
         .bg(p.canvas).border_1().border_color(p.edge)
         .flex().flex_col().gap(px(2.0))
-        .child(div().text_size(px(10.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(label))
-        .child(div().text_size(px(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(value.to_string()))
+        .child(div().text_size(px(9.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(label))
+        .child(div().text_size(px(12.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(value.into()))
+        .into_any_element()
+}
+
+pub(crate) fn meta_credit_pill(role: &str, name: &str, instrument: Option<&str>, p: Palette) -> AnyElement {
+    let right = match instrument.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(inst) => format!("{name} ({inst})"),
+        None => name.to_string(),
+    };
+    div()
+        .px(px(9.5)).py(px(4.5)).rounded(px(999.0)).bg(p.canvas).border_1().border_color(p.edge)
+        .flex().items_center().gap(px(5.5))
+        .child(div().text_size(px(9.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(role.to_string()))
+        .child(div().text_size(px(11.5)).text_color(p.ink).child(right))
         .into_any_element()
 }
 
@@ -64,28 +77,22 @@ fn render_dossier_card(
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     let mut specs: Vec<AnyElement> = Vec::new();
-    if let Some(v) = m.release_date.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(spec_cell("RELEASED", v, p)); }
-    if let Some(v) = m.record_label.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(spec_cell("RECORD LABEL", v, p)); }
-    if let Some(v) = m.catalog_number.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(spec_cell("CATALOG NO.", v, p)); }
-    if let Some(v) = m.country.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(spec_cell("COUNTRY", v, p)); }
-    if let Some(v) = m.recording_studio.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(spec_cell("STUDIO", v, p)); }
-    if let Some(v) = m.edition_notes.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(spec_cell("EDITION", v, p)); }
+    if let Some(v) = m.release_date.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(meta_stat_cell("RELEASED", v.to_string(), 148.0, p)); }
+    if let Some(v) = m.record_label.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(meta_stat_cell("RECORD LABEL", v.to_string(), 148.0, p)); }
+    if let Some(v) = m.catalog_number.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(meta_stat_cell("CATALOG NO.", v.to_string(), 148.0, p)); }
+    if let Some(v) = m.country.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(meta_stat_cell("COUNTRY", v.to_string(), 148.0, p)); }
+    if let Some(v) = m.recording_studio.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(meta_stat_cell("STUDIO", v.to_string(), 148.0, p)); }
+    if let Some(v) = m.edition_notes.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(meta_stat_cell("EDITION", v.to_string(), 148.0, p)); }
 
     let mut tag_chips: Vec<AnyElement> = Vec::new();
-    for g in &m.genres { tag_chips.push(chip(g.clone(), true, p)); }
-    for s in &m.styles { tag_chips.push(chip(s.clone(), false, p)); }
-    for mood in &m.moods { tag_chips.push(chip(mood.clone(), false, p)); }
+    for g in &m.genres { tag_chips.push(meta_chip(g.clone(), true, p)); }
+    for s in &m.styles { tag_chips.push(meta_chip(s.clone(), false, p)); }
+    for mood in &m.moods { tag_chips.push(meta_chip(mood.clone(), false, p)); }
 
     let mut credits: Vec<AnyElement> = Vec::new();
-    for prod in &m.producers {
-        credits.push(credit_pill("PRODUCER", prod, None, p));
-    }
-    for eng in &m.engineers {
-        credits.push(credit_pill("ENGINEER", eng, None, p));
-    }
-    for per in &m.personnel {
-        credits.push(credit_pill(&per.role.to_uppercase(), &per.name, per.instrument.as_deref(), p));
-    }
+    for prod in &m.producers { credits.push(meta_credit_pill("PRODUCER", prod, None, p)); }
+    for eng in &m.engineers { credits.push(meta_credit_pill("ENGINEER", eng, None, p)); }
+    for per in &m.personnel { credits.push(meta_credit_pill(&per.role.to_uppercase(), &per.name, per.instrument.as_deref(), p)); }
 
     let highlights: Vec<AnyElement> = m.highlights.iter().map(|h| {
         div().flex().items_start().gap(px(8.0))
@@ -172,18 +179,5 @@ fn render_dossier_card(
                     .child(div().flex().flex_wrap().gap(px(6.0)).children(similar)),
             )
         })
-        .into_any_element()
-}
-
-fn credit_pill(role: &str, name: &str, instrument: Option<&str>, p: Palette) -> AnyElement {
-    let right = match instrument.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(inst) => format!("{name} ({inst})"),
-        None => name.to_string(),
-    };
-    div()
-        .px(px(9.5)).py(px(4.5)).rounded(px(999.0)).bg(p.canvas).border_1().border_color(p.edge)
-        .flex().items_center().gap(px(6.0))
-        .child(div().text_size(px(9.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(role.to_string()))
-        .child(div().text_size(px(11.6)).text_color(p.ink).child(right))
         .into_any_element()
 }

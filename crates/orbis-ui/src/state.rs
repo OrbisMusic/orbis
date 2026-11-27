@@ -193,7 +193,7 @@ impl OrbisApp {
         .detach();
 
         let engine_ui = EngineUiState::init(&store);
-        let mut app = Self {
+        let app = Self {
             focus_handle: cx.focus_handle(),
             store, audio, tracks, track_index, mixes, session,
             nav: ActiveNav::Home, settings_tab: SettingsTab::General,
@@ -215,9 +215,6 @@ impl OrbisApp {
             layout: LayoutMetrics::default(), applied_blur: true, importing: false, tick_counter: 0,
             persist_dirty: false, last_persist: Instant::now(),
         };
-        if let Some(id) = app.current_track().map(|t| t.id.clone()) {
-            app.probe_local_lyrics(&id);
-        }
         app
     }
 }

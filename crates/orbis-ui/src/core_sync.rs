@@ -132,8 +132,7 @@ impl OrbisApp {
         if let Some(cur_id) = self.current_track().map(|t| t.id.clone())
             && !self.engine_ui.meta.local_lyrics.contains_key(&cur_id)
         {
-            self.probe_local_lyrics(&cur_id);
-            dirty = true;
+            self.probe_local_lyrics_async(cur_id, cx);
         }
         if let Some(ref watcher) = self.engine_ui.deck_watcher
             && !watcher.drain_changes().is_empty()
