@@ -87,6 +87,7 @@ impl OrbisApp {
 
     fn handle_escape_key(&mut self) -> bool {
         let has_overlay = self.modal.is_some()
+            || self.karaoke_open
             || self.avatar_menu_open
             || self.ai_ui.model_menu.open.is_some()
             || self.output_picker.open
@@ -104,7 +105,11 @@ impl OrbisApp {
             return false;
         }
         if has_overlay {
-            self.close_modal();
+            if self.modal.is_some() {
+                self.close_modal();
+            } else if self.karaoke_open {
+                self.karaoke_open = false;
+            }
             self.close_avatar_menu();
             self.ai_ui.model_menu.close();
             self.close_output_picker();

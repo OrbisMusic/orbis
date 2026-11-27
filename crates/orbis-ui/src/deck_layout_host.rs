@@ -82,7 +82,9 @@ fn render_stack_shell(
     let center = if app.nav == ActiveNav::Home {
         div().id("deck-stack-stage").flex_1().min_h(px(0.0)).w_full().bg(p.canvas)
             .px(px(app.layout.main_pad_x)).pt(px(52.0)).pb(px(16.0))
-            .overflow_y_scroll().flex().flex_col().gap(px(14.0)).children(stage).into_any_element()
+            .overflow_y_scroll()
+            .child(div().w_full().min_w(px(0.0)).flex().flex_col().gap(px(14.0)).children(stage))
+            .into_any_element()
     } else {
         render_subpage_stage(app, p, cx)
     };
@@ -142,37 +144,43 @@ fn render_node(
         LayoutNode::Dock { side, size_px, visible: true, child, .. } => {
             let inner = render_node(app, child, p, live_meter, cx)?;
             if matches!(child.as_ref(), LayoutNode::Slot { slot: SlotKind::Sidebar, .. }) { return Some(inner); }
+            let clamped_w = size_px.min((app.layout.win_w * 0.38).max(180.0));
             let box_el = match side {
-                DockSide::Left | DockSide::Right => div().w(px(*size_px)).h_full().flex_shrink_0().child(inner),
+                DockSide::Left | DockSide::Right => div().w(px(clamped_w)).h_full().flex_shrink_0().child(inner),
                 DockSide::Top | DockSide::Bottom => div().h(px(*size_px)).w_full().flex_shrink_0().child(inner),
             };
             Some(box_el.into_any_element())
         }
         LayoutNode::Overlay { id, visible: true, child } => {
             let inner = render_node(app, child, p, live_meter, cx)?;
+            let max_w = (app.layout.win_w - 48.0).clamp(240.0, 360.0);
             Some(
                 div().id(SharedString::from(format!("deck-ov-{id}"))).absolute().bottom(px(96.0)).right(px(24.0))
-                    .max_w(px(360.0)).rounded(px(12.0)).bg(p.modal).border_1().border_color(p.edge).shadow_lg().p(px(10.0))
+                    .max_w(px(max_w)).rounded(px(12.0)).bg(p.modal).border_1().border_color(p.edge).shadow_lg().p(px(10.0))
                     .child(inner).into_any_element(),
             )
         }
         LayoutNode::Stack { visible: true, children, .. } => {
             let items: Vec<AnyElement> = children.iter().filter_map(|c| render_node(app, c, p, live_meter, cx)).collect();
-            (!items.is_empty()).then(|| div().flex().flex_col().gap(px(14.0)).children(items).into_any_element())
+            (!items.is_empty()).then(|| div().w_full().min_w(px(0.0)).flex().flex_col().gap(px(14.0)).children(items).into_any_element())
         }
         LayoutNode::Split { direction, ratio, visible: true, children, .. } => {
             let items: Vec<AnyElement> = children.iter().filter_map(|c| render_node(app, c, p, live_meter, cx)).collect();
             if items.is_empty() { return None; }
             match direction {
-                SplitDir::Horizontal if items.len() == 2 => {
+                SplitDir::Horizontal if items.len() == 2 && app.layout.content_w >= 680.0 => {
                     let mut it = items.into_iter();
                     let (a, b) = (it.next().unwrap(), it.next().unwrap());
-                    Some(div().w_full().flex().flex_row().gap(px(14.0))
+                    Some(div().w_full().min_w(px(0.0)).flex().flex_row().gap(px(14.0))
                         .child(div().w(relative(ratio.clamp(0.15, 0.85))).min_w(px(0.0)).child(a))
                         .child(div().flex_1().min_w(px(0.0)).child(b)).into_any_element())
                 }
-                SplitDir::Horizontal => Some(div().w_full().flex().flex_row().gap(px(14.0)).children(items).into_any_element()),
-                SplitDir::Vertical => Some(div().w_full().flex().flex_col().gap(px(14.0)).children(items).into_any_element()),
+                SplitDir::Horizontal if app.layout.content_w >= 680.0 => {
+                    Some(div().w_full().min_w(px(0.0)).flex().flex_row().gap(px(14.0)).children(items).into_any_element())
+                }
+                SplitDir::Horizontal | SplitDir::Vertical => {
+                    Some(div().w_full().min_w(px(0.0)).flex().flex_col().gap(px(14.0)).children(items).into_any_element())
+                }
             }
         }
         _ => None,
@@ -199,12 +207,12 @@ fn render_slot(
                 ShaderMode::RetroLcd => render_retro_lcd_strip(app, live_meter, p),
                 _ => render_analog_vu_card(&bundle.theme.name, live_meter, p),
             };
-            Some(div().id(SharedString::from(format!("slot-vu-{id}"))).mb(px(14.0)).child(card).into_any_element())
+            Some(div().id(SharedString::from(format!("slot-vu-{id}"))).w_full().min_w(px(0.0)).mb(px(14.0)).child(card).into_any_element())
         }
-        SlotKind::Spectrum => Some(div().id(SharedString::from(format!("slot-sp-{id}"))).mb(px(14.0)).child(render_spectrum_canvas(live_meter.clone(), 48, p)).into_any_element()),
+        SlotKind::Spectrum => Some(div().id(SharedString::from(format!("slot-sp-{id}"))).w_full().min_w(px(0.0)).mb(px(14.0)).child(render_spectrum_canvas(live_meter.clone(), 48, p)).into_any_element()),
         SlotKind::JsWidget(_) => bundle.widget_js.as_deref().map(|js| render_sandboxed_widget(app, js, live_meter, p, cx)),
         SlotKind::LensDrawer => Some(
-            div().id(SharedString::from(format!("slot-lens-{id}"))).mb(px(12.0)).px(px(14.0)).py(px(10.0)).rounded(px(10.0))
+            div().id(SharedString::from(format!("slot-lens-{id}"))).w_full().min_w(px(0.0)).mb(px(12.0)).px(px(14.0)).py(px(10.0)).rounded(px(10.0))
                 .bg(p.card).border_1().border_color(p.edge).flex().items_center().justify_between().cursor_pointer()
                 .hover(|s| s.border_color(p.accent))
                 .child(div().text_size(px(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(app.session.locale, "lens.title")))

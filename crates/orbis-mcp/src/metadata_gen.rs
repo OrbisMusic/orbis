@@ -17,13 +17,8 @@ fn now_unix() -> u64 {
 }
 
 async fn call_metadata_api(
-    provider: AiApiProvider,
-    endpoint: &str,
-    model: &str,
-    api_key: Option<&str>,
-    system: &str,
-    user_prompt: &str,
-    timeout: Duration,
+    provider: AiApiProvider, endpoint: &str, model: &str, api_key: Option<&str>,
+    system: &str, user_prompt: &str, timeout: Duration,
 ) -> Result<String, String> {
     let url = validate_api_endpoint(endpoint)?;
     let is_anthropic = provider == AiApiProvider::Anthropic || url.path().trim_end_matches('/').ends_with("/messages");
@@ -55,12 +50,7 @@ async fn call_metadata_api(
     extract_provider_text(&val, is_anthropic).ok_or_else(|| format!("{} returned empty text", provider.label()))
 }
 
-async fn run_json_llm(
-    cfg: &AiEngineConfig,
-    clis: &[DetectedCli],
-    system: &str,
-    prompt: &str,
-) -> Option<(String, Result<String, String>)> {
+async fn run_json_llm(cfg: &AiEngineConfig, clis: &[DetectedCli], system: &str, prompt: &str) -> Option<(String, Result<String, String>)> {
     let key_pair = resolve_provider_key(cfg.api_provider);
     let active = resolve_active_backend(cfg, clis, key_pair.is_some());
     let mut primary_err = None;
@@ -231,26 +221,25 @@ pub async fn generate_track_metadata(
 fn fallback_album_metadata(tracks: &[Track]) -> AlbumMetadata {
     let lead = &tracks[0];
     let total_sec: f64 = tracks.iter().map(|t| t.duration).sum();
+    let spec = format!("{} {}-bit / {:.1} kHz", lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0);
     AlbumMetadata {
         album_title: lead.album.clone(),
         artist: lead.artist.clone(),
-        edition_notes: Some(format!("{} {}-bit / {:.1} kHz · {} tracks ({})", lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0, tracks.len(), format_clock(total_sec))),
+        edition_notes: Some(format!("{spec} · {} tracks ({})", tracks.len(), format_clock(total_sec))),
         genres: if lead.genre.trim().is_empty() { Vec::new() } else { vec![lead.genre.clone()] },
-        review_summary: format!("{} by {} — captured in {} {}-bit/{:.1} kHz across {} tracks. Configure an AI Engine in Settings to enrich full editorial liner notes, studio credits, and discography context.", lead.album, lead.artist, lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0, tracks.len()),
+        review_summary: format!("{} by {} — {spec} across {} tracks. Configure an AI Engine in Settings to enrich full liner notes and credits.", lead.album, lead.artist, tracks.len()),
         generated_by: "Local Audio Inspector".into(),
         ..Default::default()
     }
 }
 
 fn fallback_track_metadata(track: &Track, source: &str) -> TrackMetadata {
+    let spec = format!("{} {}-bit / {:.1} kHz", track.format, track.bit_depth, f64::from(track.sample_rate) / 1000.0);
     TrackMetadata {
-        track_id: track.id.clone(),
-        title: track.title.clone(),
-        artist: track.artist.clone(),
-        album: track.album.clone(),
+        track_id: track.id.clone(), title: track.title.clone(), artist: track.artist.clone(), album: track.album.clone(),
         genre: (!track.genre.trim().is_empty()).then(|| track.genre.clone()),
-        sonic_profile: format!("{} {}-bit / {:.1} kHz · {} ({})", track.format, track.bit_depth, f64::from(track.sample_rate) / 1000.0, if track.is_lossy { "Lossy encoded" } else { "Bit-exact lossless" }, format_clock(track.duration)),
-        liner_notes: "Configure an AI Engine (Claude Code, Codex, AGY, or Cloud/Local API) in Settings -> AI Engine to generate full musicological liner notes, BPM, key, and credits.".into(),
+        sonic_profile: format!("{spec} · {} ({})", if track.is_lossy { "Lossy" } else { "Bit-exact lossless" }, format_clock(track.duration)),
+        liner_notes: "Configure an AI Engine in Settings -> AI Engine to generate detailed musicological notes, BPM, key, and credits.".into(),
         generated_by: source.into(),
         ..Default::default()
     }

@@ -85,9 +85,11 @@ pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
             .into_any_element()
     }).collect();
 
+    let left_w = (app.layout.win_w - 48.0).clamp(240.0, 340.0);
+    let scroll_max_h = (app.layout.win_h - 120.0).clamp(180.0, 360.0);
     let left_panel = div()
         .id("ai-mm-left")
-        .w(px(340.0)).rounded(px(14.0)).bg(p.modal).border_1().border_color(p.edge).shadow_lg()
+        .w(px(left_w)).rounded(px(14.0)).bg(p.modal).border_1().border_color(p.edge).shadow_lg()
         .p(px(8.0)).flex().flex_col().gap(px(4.0))
         .on_click(cx.listener(|_, _, _, cx| cx.stop_propagation()))
         .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
@@ -108,7 +110,7 @@ pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
                 ),
         )
         .child(
-            div().id("ai-mm-scroll").max_h(px(360.0)).overflow_y_scroll().flex().flex_col().gap(px(2.0))
+            div().id("ai-mm-scroll").max_h(px(scroll_max_h)).overflow_y_scroll().flex().flex_col().gap(px(2.0))
                 .when(app.ai_ui.model_menu.loading && rows.is_empty(), |el| el.child(div().px(px(10.0)).py(px(14.0)).text_size(px(12.2)).text_color(p.muted).child("Fetching real models...")))
                 .when_some(app.ai_ui.model_menu.error.clone(), |el, err| el.child(div().px(px(10.0)).py(px(10.0)).text_size(px(12.0)).text_color(p.muted).child(err)))
                 .children(rows),

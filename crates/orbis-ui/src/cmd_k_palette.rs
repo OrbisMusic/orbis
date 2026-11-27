@@ -56,38 +56,43 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         }
     }
 
+    let busy = app.engine_ui.ai_busy;
     let ask_ai_btn = div()
         .id("cmdk-ask-ai")
-        .h(px(30.0)).px(px(12.0)).rounded(px(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
-        .flex().items_center().gap(px(6.0)).cursor_pointer()
+        .h(px(30.0)).px(px(if busy { 10.0 } else { 12.0 })).rounded(px(999.0))
+        .bg(p.primary_btn).text_color(p.primary_ink).opacity(if busy { 0.68 } else { 1.0 })
+        .flex().items_center().gap(px(5.0)).cursor_pointer()
         .text_size(px(11.8)).font_weight(FontWeight::SEMIBOLD)
         .child(icon_svg("sparkles", 12.5, p.primary_ink))
-        .child(i18n::t(loc, if app.engine_ui.ai_busy { "cmdk.thinking" } else { "cmdk.ask_ai" }))
+        .when(!busy, |el| el.child(i18n::t(loc, "cmdk.ask_ai")))
         .on_click(cx.listener(|this, _, _, cx| {
             let prompt = this.input_text.clone();
             this.dispatch_ai_prompt(prompt, cx);
             cx.notify();
         }));
 
+    let listening = app.engine_ui.voice_listening;
     let voice_btn = div()
         .id("cmdk-voice-ptt")
-        .h(px(30.0)).px(px(12.0)).rounded(px(999.0)).border_1().border_color(if app.engine_ui.voice_listening { p.accent } else { p.edge })
-        .bg(if app.engine_ui.voice_listening { p.active_bg } else { p.canvas })
-        .flex().items_center().gap(px(6.0)).cursor_pointer()
-        .text_size(px(11.8)).text_color(p.ink)
-        .child(icon_svg("audio-lines", 12.5, p.accent))
-        .child(i18n::t(loc, if app.engine_ui.voice_listening { "cmdk.voice_stop" } else { "cmdk.voice_ptt" }))
+        .h(px(30.0)).when(!listening, |el| el.w(px(30.0))).when(listening, |el| el.px(px(10.0)))
+        .rounded(px(999.0)).border_1().border_color(if listening { p.accent } else { p.edge })
+        .bg(if listening { p.active_bg } else { p.canvas })
+        .flex().items_center().justify_center().gap(px(5.0)).cursor_pointer()
+        .hover(|s| s.border_color(p.accent).bg(p.active_glass))
+        .text_size(px(11.4)).text_color(p.ink)
+        .child(icon_svg("audio-lines", 13.0, p.accent))
+        .when(listening, |el| el.child(i18n::t(loc, "cmdk.voice_stop")))
         .on_click(cx.listener(|this, _, _, cx| {
             this.toggle_voice_ptt(cx);
             cx.notify();
         }));
 
     let engine_badge = div()
-        .id("cmdk-ai-engine-pill").flex_shrink_0().h(px(24.0)).px(px(9.0)).rounded(px(999.0))
+        .id("cmdk-ai-engine-pill").flex_shrink_0().h(px(26.0)).px(px(9.0)).rounded(px(999.0))
         .bg(p.badge_bg).border_1().border_color(p.badge_border)
         .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
         .child(icon_svg("sparkles", 11.0, p.accent))
-        .child(div().text_size(px(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(app.active_ai_label()))
+        .child(div().max_w(px(170.0)).text_size(px(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).truncate().child(app.active_ai_label()))
         .on_click(cx.listener(|this, _, _, cx| {
             this.open_settings();
             this.settings_tab = SettingsTab::AiEngine;
@@ -116,40 +121,46 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
             .into_any_element()
     }).collect();
 
+    let ai_card = (busy || app.engine_ui.ai_reply.is_some()).then(|| {
+        let lbl = app.engine_ui.ai_stream_backend.clone().unwrap_or_else(|| app.active_ai_label());
+        let pending_actions = app.engine_ui.ai_actions_pending;
+        div()
+            .w_full().px(px(14.0)).py(px(11.0)).rounded(px(12.0))
+            .bg(p.active_bg).border_1().border_color(p.badge_border)
+            .flex().flex_col().gap(px(8.0))
+            .when(busy, |box_el| {
+                let status = if pending_actions { format!("{lbl} · Applying actions") } else { lbl.clone() };
+                box_el.child(
+                    div().flex().items_center().gap(px(6.0))
+                        .child(div().size(px(6.0)).rounded(px(999.0)).bg(p.accent))
+                        .child(div().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(status)),
+                )
+            })
+            .when_some(app.engine_ui.ai_reply.as_deref(), |box_el, reply| box_el.child(render_markdown(reply, p)))
+            .when(busy && app.engine_ui.ai_reply.is_none(), |box_el| {
+                box_el.child(
+                    div().flex().flex_col().gap(px(6.0))
+                        .child(div().w(px(280.0)).h(px(8.0)).rounded(px(999.0)).bg(p.edge).opacity(0.65))
+                        .child(div().w(px(190.0)).h(px(8.0)).rounded(px(999.0)).bg(p.edge).opacity(0.42)),
+                )
+            })
+            .into_any_element()
+    });
+
     let body = div()
         .flex().flex_col().gap(px(10.0))
         .child(
-            div().w_full().flex().items_center().justify_between().gap(px(8.0))
-                .child(div().flex_1().min_w(px(0.0)).text_size(px(12.0)).text_color(p.subtle).truncate().child(i18n::t(loc, "cmdk.hint")))
-                .child(engine_badge),
-        )
-        .child(
-            div().w_full().px(px(12.0)).py(px(10.0)).rounded(px(8.0)).bg(p.canvas).border_1().border_color(p.accent).overflow_hidden()
+            div().w_full().px(px(12.0)).py(px(9.0)).rounded(px(10.0)).bg(p.canvas).border_1().border_color(p.accent).overflow_hidden()
                 .flex().items_center().justify_between().gap(px(8.0))
-                .child(div().flex_1().min_w(px(0.0)).text_size(px(14.0)).text_color(if app.input_text.is_empty() { p.muted } else { p.ink }).truncate().child(if app.input_text.is_empty() { i18n::t(loc, "modal.search_input").into() } else { app.input_text.clone() }))
+                .child(div().flex_1().min_w(px(0.0)).text_size(px(13.8)).text_color(if app.input_text.is_empty() { p.muted } else { p.ink }).truncate().child(if app.input_text.is_empty() { i18n::t(loc, "modal.search_input").into() } else { app.input_text.clone() }))
                 .child(div().flex_shrink_0().flex().items_center().gap(px(6.0)).child(voice_btn).child(ask_ai_btn)),
         )
-        .child(div().flex().flex_wrap().gap(px(6.0)).children(quick_chips))
-        .when_some(app.engine_ui.ai_reply.clone(), |el, reply| {
-            let streaming = app.engine_ui.ai_busy;
-            let pending_actions = app.engine_ui.ai_actions_pending;
-            let stream_tag = app.engine_ui.ai_stream_backend.clone();
-            el.child(
-                div().w_full().px(px(13.0)).py(px(10.0)).rounded(px(10.0))
-                    .bg(p.active_bg).border_1().border_color(p.badge_border)
-                    .flex().flex_col().gap(px(6.0))
-                    .when(streaming, |box_el| {
-                        let lbl = stream_tag.unwrap_or_else(|| "AI".into());
-                        let status = if pending_actions { format!("{lbl} · Applying actions...") } else { format!("{lbl} · Streaming...") };
-                        box_el.child(
-                            div().flex().items_center().gap(px(6.0))
-                                .child(div().size(px(6.0)).rounded(px(999.0)).bg(p.accent))
-                                .child(div().text_size(px(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(status)),
-                        )
-                    })
-                    .child(render_markdown(&reply, p)),
-            )
-        })
+        .child(
+            div().w_full().flex().items_center().justify_between().gap(px(8.0))
+                .child(div().flex_1().min_w(px(0.0)).flex().flex_wrap().gap(px(6.0)).children(quick_chips))
+                .child(engine_badge),
+        )
+        .when_some(ai_card, |el, card| el.child(card))
         .when(!prev_turns.is_empty(), |el| el.child(div().flex().flex_col().gap(px(4.0)).children(prev_turns)))
         .children(rows)
         .into_any_element();

@@ -57,6 +57,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
     div()
         .relative()
         .w_full()
+        .min_w(px(0.0))
         .min_h(px(hero_h))
         .rounded(px(16.0))
         .overflow_hidden()
@@ -72,6 +73,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
         .child(
             div()
                 .relative()
+                .w_full()
                 .min_h(px(hero_h))
                 .px(px(pad_x))
                 .pt(px(24.0))

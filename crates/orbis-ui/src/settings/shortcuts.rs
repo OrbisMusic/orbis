@@ -113,6 +113,8 @@ pub fn render_about_tab(app: &OrbisApp, p: Palette) -> AnyElement {
         .into_any_element();
 
     div()
+        .w_full()
+        .min_w(px(0.0))
         .flex()
         .flex_col()
         .gap(px(20.0))

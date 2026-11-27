@@ -131,6 +131,8 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
 
 pub(crate) fn section_card(title: &str, rows: Vec<AnyElement>, p: Palette) -> AnyElement {
     div()
+        .w_full()
+        .min_w(px(0.0))
         .flex()
         .flex_col()
         .gap(px(8.0))

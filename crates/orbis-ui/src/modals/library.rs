@@ -8,7 +8,7 @@ use crate::theme::Palette;
 use crate::track_list::render_track_row;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, px, rgba,
+    StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
 };
 use orbis_types::ListenLaterKind;
 
@@ -22,6 +22,9 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
     let album_name = lead.album.clone();
     let tid_pl = lead.id.clone();
     let cluster_key = lead.cluster_key();
+    let cluster_key_ai = cluster_key.clone();
+    let ai_meta_busy = app.engine_ui.meta.busy_albums.contains(&cluster_key);
+    let ai_meta_section = crate::metadata_panel::render_album_metadata_section(app, &cluster_key, p, cx);
     let in_later = app.is_in_listen_later(ListenLaterKind::Album, &cluster_key);
     let (later_alb, later_art) = (lead.album.clone(), lead.artist.clone());
     let spec_line = format!("{} {}-bit / {:.1} kHz · {}", lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0, t(loc, "signal.stereo"));
@@ -70,8 +73,21 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
                             this.toggle_listen_later_album(&cluster_key, &later_alb, &later_art);
                             cx.notify();
                         })),
+                )
+                .child(
+                    div()
+                        .id("alb-modal-ai-meta").h(px(38.0)).px(px(14.0)).rounded(px(999.0))
+                        .bg(p.badge_bg).border_1().border_color(p.badge_border)
+                        .flex().items_center().gap(px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                        .child(icon_svg("sparkles", 13.5, p.accent))
+                        .child(div().text_size(px(12.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(if ai_meta_busy { "Generating..." } else { "AI Metadata" }))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.generate_album_metadata_ai(cluster_key_ai.clone(), cx);
+                            cx.notify();
+                        })),
                 ),
         )
+        .when_some(ai_meta_section, |el, sec| el.child(sec))
         .child(div().flex().flex_col().children(rows))
         .child(div().text_size(px(12.2)).text_color(p.muted).child(spec_line))
         .into_any_element();

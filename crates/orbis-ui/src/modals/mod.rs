@@ -86,11 +86,13 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
                         .flex()
                         .items_center()
                         .justify_between()
-                        .child(div().text_size(px(19.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(title))
+                        .gap(px(10.0))
+                        .child(div().flex_1().min_w(px(0.0)).text_size(px(19.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(title))
                         .child(
                             div()
                                 .id("modal-close")
                                 .size(px(30.0))
+                                .flex_shrink_0()
                                 .rounded(px(999.0))
                                 .flex()
                                 .items_center()
@@ -104,7 +106,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
                                 })),
                         ),
                 )
-                .child(div().id("modal-scroll").p(px(20.0)).overflow_y_scroll().child(body)),
+                .child(div().id("modal-scroll").w_full().min_w(px(0.0)).p(px(20.0)).overflow_y_scroll().child(body)),
         )
         .into_any_element()
 }

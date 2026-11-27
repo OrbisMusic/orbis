@@ -195,6 +195,8 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
     );
 
     div()
+        .w_full()
+        .min_w(px(0.0))
         .flex().flex_col().gap(px(20.0))
         .child(output_card)
         .child(gear_card)

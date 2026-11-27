@@ -147,6 +147,8 @@ pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     surface_rows.push(setting_row(t(loc, "settings.reset_layout"), t(loc, "settings.reset_layout_desc"), reset_btn, true, p));
 
     div()
+        .w_full()
+        .min_w(px(0.0))
         .flex()
         .flex_col()
         .gap(px(20.0))

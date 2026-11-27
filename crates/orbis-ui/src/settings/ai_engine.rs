@@ -133,7 +133,7 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
             Some(e) if !e.is_empty() => format!("{} · {}", m.display_name, format_effort_label(e)),
             _ => m.display_name.clone(),
         }).unwrap_or_else(|| "Model".into());
-        let right_actions = div().flex_shrink_0().flex().items_center().gap(px(6.0))
+        let right_actions = div().flex_shrink_0().flex().flex_wrap().items_center().gap(px(6.0))
             .when(cli.installed, |el| el.child(
                 div().id(SharedString::from(format!("set-ai-mod-{}", kind.id())))
                     .h(px(28.0)).max_w(px(190.0)).px(px(10.0)).rounded(px(999.0)).border_1().border_color(p.edge).bg(p.canvas)
@@ -160,10 +160,10 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
         div()
             .id(SharedString::from(format!("set-ai-cli-{}", kind.id())))
             .w_full().px(px(16.0)).py(px(12.0)).when(i + 1 < cli_count, |el| el.border_b_1().border_color(p.row_border))
-            .flex().items_center().justify_between().gap(px(12.0))
+            .flex().flex_wrap().items_center().justify_between().gap(px(10.0))
             .opacity(if cli.installed { 1.0 } else { 0.58 })
             .child(
-                div().flex_1().min_w(px(0.0)).flex().items_center().gap(px(11.0))
+                div().flex_1().min_w(px(180.0)).flex().items_center().gap(px(11.0))
                     .child(div().size(px(32.0)).rounded(px(8.0)).bg(if is_active { p.active_glass } else { p.canvas }).border_1().border_color(if is_active { p.accent } else { p.edge }).flex().items_center().justify_center().flex_shrink_0().child(icon_svg("terminal", 15.5, if is_active { p.accent } else { p.subtle })))
                     .child(
                         div().flex_1().min_w(px(0.0)).flex().flex_col().gap(px(2.0))
@@ -227,13 +227,15 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
     let key_row = setting_row(format!("{} · {key_badge_txt}", t(loc, "settings.ai_api_key")), t(loc, "settings.ai_api_key_desc"), key_controls, false, p);
     let ep_row = setting_row(t(loc, "settings.ai_endpoint"), t(loc, "settings.ai_endpoint_desc"), editable_input("set-ai-ep-input", AiInputField::Endpoint, cfg.api_endpoint.clone(), cfg.api_provider.default_endpoint().into(), app.ai_ui.active_field == Some(AiInputField::Endpoint), false, p, cx), false, p);
     let cur_prov = cfg.api_provider;
-    let model_ctrl = div().flex().items_center().gap(px(6.0))
+    let model_ctrl = div().flex().flex_wrap().items_center().gap(px(6.0))
         .child(editable_input("set-ai-model-input", AiInputField::Model, cfg.api_model.clone(), cur_prov.default_model().into(), app.ai_ui.active_field == Some(AiInputField::Model), false, p, cx))
         .child(pill_btn("set-ai-api-models", "Models".into(), false, p, move |a, cx| a.open_api_model_menu(cur_prov, false, cx), cx))
         .into_any_element();
     let model_row = setting_row(t(loc, "settings.ai_model"), t(loc, "settings.ai_model_desc"), model_ctrl, true, p);
 
     div()
+        .w_full()
+        .min_w(px(0.0))
         .flex().flex_col().gap(px(20.0))
         .child(status_card)
         .child(section_card(t(loc, "settings.sec.ai_clis"), cli_rows, p))

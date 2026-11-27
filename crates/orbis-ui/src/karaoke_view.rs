@@ -104,7 +104,7 @@ fn render_artwork_column(cur: &Track, meta: Option<&orbis_types::TrackMetadata>,
                 .child(div().absolute().inset_0().rounded(px(14.0)).border_1().border_color(rgba(0xffffff22))),
         )
         .child(
-            div().min_w(px(0.0)).flex().flex_col().gap(px(5.0))
+            div().flex_1().min_w(px(0.0)).flex().flex_col().gap(px(5.0))
                 .child(div().text_size(px(if wide { 22.0 } else { 17.0 })).font_weight(FontWeight::BOLD).text_color(p.ink).truncate().child(cur.title.clone()))
                 .child(div().text_size(px(13.8)).text_color(p.subtle).truncate().child(format!("{} · {}", cur.artist, cur.album)))
                 .child(

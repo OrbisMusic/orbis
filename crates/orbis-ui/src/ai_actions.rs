@@ -86,10 +86,10 @@ impl OrbisApp {
         }
         let label = self.active_ai_label();
         self.engine_ui.ai_busy = true;
-        self.engine_ui.ai_stream_backend = Some(label.clone());
+        self.engine_ui.ai_stream_backend = Some(label);
         self.engine_ui.ai_stream_raw.clear();
         self.engine_ui.ai_actions_pending = false;
-        self.engine_ui.ai_reply = Some(format!("*{}*", tf(self.session.locale, "ai.thinking_via", &[("name", &label)])));
+        self.engine_ui.ai_reply = None;
         let core = self.remote_bridge.core_handle();
         let cfg = self.session.ai.clone();
         let clis = self.ai_ui.clis.clone();

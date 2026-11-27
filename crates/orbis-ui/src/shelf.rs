@@ -88,6 +88,8 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
     let loc = app.session.locale;
     let count_str = albums.len().to_string();
     div()
+        .w_full()
+        .min_w(px(0.0))
         .mt(px(28.0))
         .flex()
         .flex_col()

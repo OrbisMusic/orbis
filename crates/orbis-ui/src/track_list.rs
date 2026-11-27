@@ -137,6 +137,8 @@ pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
 
     let loc = app.session.locale;
     div()
+        .w_full()
+        .min_w(px(0.0))
         .mt(px(28.0))
         .pb(px(32.0))
         .flex()
