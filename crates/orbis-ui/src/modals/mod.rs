@@ -41,7 +41,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         ModalKind::TrackOptions(id) => library::render_track_options_body(app, id, p, cx),
         ModalKind::NewPlaylist(track_id) => system::render_new_playlist_body(app, track_id.clone(), p, cx),
         ModalKind::AddToPlaylist(track_id) => system::render_add_to_playlist_body(app, track_id, p, cx),
-        ModalKind::FidelityLedger => system::render_fidelity_body(app, p),
+        ModalKind::FidelityLedger => system::render_fidelity_body(app, p, cx),
         ModalKind::FacetLens => crate::lens_drawer::render_lens_body(app, p, cx),
         ModalKind::RemotePair => crate::remote_pair_modal::render_remote_pair_body(app, p, cx),
         ModalKind::Shortcuts => system::render_shortcuts_body(app.session.locale, p),

@@ -1,7 +1,7 @@
 use crate::core_bus::OrbisCore;
 use crate::gear_profiles::enforce_safe_headroom;
 use orbis_library::apply_tag_patches;
-use orbis_types::{CoreEvent, OrbisCommand, OrbisResponse, PlaybackPolicy, VolumeMode};
+use orbis_types::{CoreEvent, OrbisCommand, OrbisResponse, PlaybackPolicy};
 use std::path::PathBuf;
 
 impl OrbisCore {
@@ -197,29 +197,6 @@ impl OrbisCore {
         }
     }
 
-    fn is_dop_locked(&self) -> bool {
-        self.current_track().is_some_and(|t| t.is_dsd)
-            && matches!(self.volume_mode, VolumeMode::Fixed | VolumeMode::DeviceHardware)
-    }
-
-    fn dop_locked_error(code: &str, action: &str) -> OrbisResponse {
-        OrbisResponse::Error {
-            code: code.into(),
-            message: format!("DoP v1.1 interlock: {action} is blocked on BitPerfectDoP; switch to Dsp64Bit"),
-        }
-    }
-
-    fn handle_set_volume(&mut self, volume: u8) -> OrbisResponse {
-        if self.is_dop_locked() {
-            return Self::dop_locked_error("dop_volume_locked", "software volume");
-        }
-        self.volume = volume.min(100);
-        self.muted = false;
-        self.sync_dsp();
-        self.emit_state_and_ledger();
-        OrbisResponse::Snapshot(self.snapshot())
-    }
-
     fn sync_loaded_play_state(&mut self) {
         if self.playing
             && let Some(tr) = self.current_track().cloned()
@@ -231,19 +208,6 @@ impl OrbisCore {
             return;
         }
         self.audio.set_playing(self.playing);
-    }
-
-    fn step_queue(&mut self, delta: isize) -> OrbisResponse {
-        if self.queue.is_empty() { return OrbisResponse::Snapshot(self.snapshot()); }
-        let len = self.queue.len() as isize;
-        self.slot = (self.slot as isize + delta).rem_euclid(len) as usize;
-        if let Some(tr) = self.current_track().cloned() {
-            self.audio.load(tr.audio_path, 0.0, self.playing);
-            self.loaded_track_id = Some(tr.id);
-            self.preload_next_slot();
-        }
-        self.emit_state_and_ledger();
-        OrbisResponse::Snapshot(self.snapshot())
     }
 
     fn handle_play_track(&mut self, track_id: String, policy: PlaybackPolicy) -> OrbisResponse {

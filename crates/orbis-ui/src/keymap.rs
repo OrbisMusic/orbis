@@ -88,10 +88,11 @@ impl OrbisApp {
             || self.compact_sidebar_open
             || self.queue_ui.has_open_menu()
             || self.history_view.has_open_menu()
+            || self.listen_later_view.has_open_menu()
             || self.playlist_view.has_open_menu();
         let on_subpage = matches!(
             self.nav,
-            ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Albums | ActiveNav::Queue
+            ActiveNav::Settings | ActiveNav::Genres | ActiveNav::ListenLater | ActiveNav::Albums | ActiveNav::Queue
                 | ActiveNav::History | ActiveNav::Tracks | ActiveNav::Favorites | ActiveNav::Playlist(_)
         );
         if !has_overlay && !on_subpage {
@@ -104,6 +105,7 @@ impl OrbisApp {
             self.compact_sidebar_open = false;
             self.queue_ui.close_menus();
             self.history_view.close_menus();
+            self.listen_later_view.close_menus();
             self.playlist_view.close_menus();
         } else if matches!(self.nav, ActiveNav::Playlist(_)) && self.playlist_view.renaming {
             self.playlist_view.renaming = false;
@@ -118,6 +120,8 @@ impl OrbisApp {
             self.tracks_view.active_search = None;
         } else if self.nav == ActiveNav::History && self.history_view.filter_active {
             self.history_view.clear_filter();
+        } else if self.nav == ActiveNav::ListenLater && self.listen_later_view.filter_active {
+            self.listen_later_view.clear_filter();
         } else if self.nav == ActiveNav::Albums && self.album_filter_active {
             self.album_filter.clear();
             self.album_filter_active = false;
@@ -159,6 +163,11 @@ impl OrbisApp {
         if self.nav == ActiveNav::History && self.history_view.filter_active {
             if key == "enter" { self.history_view.filter_active = false; cx.notify(); }
             else if apply_text_key(&mut self.history_view.filter, ev) { cx.notify(); }
+            return true;
+        }
+        if self.nav == ActiveNav::ListenLater && self.listen_later_view.filter_active {
+            if key == "enter" { self.listen_later_view.filter_active = false; cx.notify(); }
+            else if apply_text_key(&mut self.listen_later_view.filter, ev) { cx.notify(); }
             return true;
         }
         if let ActiveNav::Playlist(pl_key) = self.nav.clone() {

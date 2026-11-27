@@ -80,9 +80,8 @@ fn is_executable(path: &Path) -> bool {
     { true }
 }
 
-pub fn probe_cli_version(path: &Path) -> Option<String> {
+pub fn command_with_parent_path(path: &Path) -> Command {
     let mut cmd = Command::new(path);
-    cmd.arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     if let Some(parent) = path.parent() {
         let mut dirs = vec![parent.to_path_buf()];
         if let Some(existing) = std::env::var_os("PATH") {
@@ -92,6 +91,12 @@ pub fn probe_cli_version(path: &Path) -> Option<String> {
             cmd.env("PATH", joined);
         }
     }
+    cmd
+}
+
+pub fn probe_cli_version(path: &Path) -> Option<String> {
+    let mut cmd = command_with_parent_path(path);
+    cmd.arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().ok()?;
     let deadline = Instant::now() + Duration::from_millis(2_000);
     loop {
@@ -153,13 +158,18 @@ pub fn is_local_endpoint(url: &str) -> bool {
         && matches!(parsed.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
 }
 
-pub fn build_probe_url(endpoint: &str) -> Result<String, String> {
-    let mut url = reqwest::Url::parse(endpoint.trim()).map_err(|_| "Invalid API endpoint URL".to_string())?;
+pub fn validate_api_endpoint(endpoint: &str) -> Result<reqwest::Url, String> {
+    let url = reqwest::Url::parse(endpoint.trim()).map_err(|_| "Invalid API endpoint URL".to_string())?;
     let is_https = url.scheme() == "https";
     let is_local = url.scheme() == "http" && is_local_endpoint(url.as_str());
     if !is_https && !is_local {
         return Err("Remote API endpoints must use https://".into());
     }
+    Ok(url)
+}
+
+pub fn build_probe_url(endpoint: &str) -> Result<String, String> {
+    let mut url = validate_api_endpoint(endpoint)?;
     let trimmed = url.path().trim_end_matches('/');
     let next_path = if let Some(base) = trimmed.strip_suffix("/chat/completions") {
         format!("{base}/models")

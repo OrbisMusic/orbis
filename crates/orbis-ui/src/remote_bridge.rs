@@ -1,5 +1,5 @@
 use async_channel::Receiver;
-use orbis_control::{CoreHandle, TokioRuntimeHost};
+use orbis_control::{CoreHandle, TokioRuntimeHost, UdsDaemon, default_socket_path};
 use orbis_remote::{PairingManager, RemoteConfig, RemoteServer};
 use orbis_types::{CoreEvent, CoreSnapshot, FidelityLedger, MeterTapSnapshot, OrbisCommand};
 use std::net::{SocketAddr, UdpSocket};
@@ -29,6 +29,9 @@ enum ServerBootMsg {
 
 pub struct RemoteBridge {
     rt: Option<TokioRuntimeHost>,
+    uds_rt: Option<TokioRuntimeHost>,
+    _uds: Option<UdsDaemon>,
+    uds_rx: Option<Receiver<(TokioRuntimeHost, UdsDaemon)>>,
     server: Option<RemoteServer>,
     boot_rx: Option<Receiver<ServerBootMsg>>,
     core: CoreHandle,
@@ -45,39 +48,46 @@ impl RemoteBridge {
     pub fn local(core: CoreHandle) -> Self {
         let events_rx = core.subscribe_events();
         Self {
-            rt: None,
-            server: None,
-            boot_rx: None,
-            core,
-            is_remote: false,
-            events_rx,
-            endpoint: None,
-            remote_playing: false,
-            listen_host: "orbis.local".into(),
-            listen_port: None,
-            server_error: None,
+            rt: None, uds_rt: None, _uds: None, uds_rx: None, server: None, boot_rx: None,
+            core, is_remote: false, events_rx, endpoint: None, remote_playing: false,
+            listen_host: "orbis.local".into(), listen_port: None, server_error: None,
         }
     }
 
     pub fn from_remote(session: RemoteConnectSession) -> Self {
         let events_rx = session.handle.subscribe_events();
         let h = session.handle.clone();
-        session.rt.spawn(async move {
-            let _ = h.send(OrbisCommand::GetSnapshot).await;
-        });
+        session.rt.spawn(async move { let _ = h.send(OrbisCommand::GetSnapshot).await; });
         Self {
-            rt: Some(session.rt),
-            server: None,
-            boot_rx: None,
-            core: session.handle,
-            is_remote: true,
-            events_rx,
-            endpoint: Some(session.endpoint),
-            remote_playing: false,
-            listen_host: "orbis.local".into(),
-            listen_port: None,
-            server_error: None,
+            rt: Some(session.rt), uds_rt: None, _uds: None, uds_rx: None, server: None, boot_rx: None,
+            core: session.handle, is_remote: true, events_rx, endpoint: Some(session.endpoint),
+            remote_playing: false, listen_host: "orbis.local".into(), listen_port: None, server_error: None,
         }
+    }
+
+    /// Starts the owner-only `0600` Unix Domain Socket listener on a background thread
+    /// so `orbis ctl` and `orbis mcp` can attach to the live GUI without blocking startup.
+    pub fn start_local_uds(&mut self) {
+        if self.is_remote || self._uds.is_some() || self.uds_rx.is_some() { return; }
+        let core = self.core.clone();
+        let (tx, rx) = async_channel::bounded(1);
+        self.uds_rx = Some(rx);
+        std::thread::Builder::new().name("orbis-uds-boot".into()).spawn(move || {
+            let sock = default_socket_path();
+            #[cfg(unix)]
+            if std::os::unix::net::UnixStream::connect(&sock).is_ok() {
+                return;
+            }
+            if let Ok(rt) = TokioRuntimeHost::start()
+                && let Ok(uds) = UdsDaemon::start(&rt, core, &sock)
+            {
+                let _ = tx.send_blocking((rt, uds));
+            }
+        }).ok();
+    }
+
+    pub fn uds_active(&self) -> bool {
+        self._uds.is_some()
     }
 
     pub fn core_handle(&self) -> CoreHandle {
@@ -85,7 +95,7 @@ impl RemoteBridge {
     }
 
     pub fn tokio_host(&self) -> Option<&TokioRuntimeHost> {
-        self.rt.as_ref()
+        self.rt.as_ref().or(self.uds_rt.as_ref())
     }
 
     pub fn is_remote_client(&self) -> bool {
@@ -180,6 +190,13 @@ impl RemoteBridge {
     }
 
     pub fn poll_server_ready(&mut self) -> Option<Option<u16>> {
+        if let Some(rx) = &self.uds_rx {
+            match rx.try_recv() {
+                Ok((rt, uds)) => { self.uds_rt = Some(rt); self._uds = Some(uds); self.uds_rx = None; }
+                Err(async_channel::TryRecvError::Closed) => self.uds_rx = None,
+                Err(async_channel::TryRecvError::Empty) => {}
+            }
+        }
         let rx = self.boot_rx.as_ref()?;
         match rx.try_recv() {
             Ok(ServerBootMsg::Ready { rt, server, host, port }) => {

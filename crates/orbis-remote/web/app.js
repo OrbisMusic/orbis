@@ -39,9 +39,18 @@ function send(cmd) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(cmd));
 }
 
+let lastTrackId = '';
+
 function renderSnap(s) {
   $('title').textContent = s.current_track ? s.current_track.title : 'Orbis Ready';
   $('artist').textContent = s.current_track ? `${s.current_track.artist} · ${s.current_track.format}` : 'Select a track';
+  const cov = $('cover');
+  if (s.current_track && s.current_track.id !== lastTrackId) {
+    lastTrackId = s.current_track.id;
+    cov.onload = () => cov.classList.remove('hidden');
+    cov.onerror = () => cov.classList.add('hidden');
+    cov.src = `/api/cover?token=${encodeURIComponent(token)}&id=${encodeURIComponent(lastTrackId)}`;
+  }
   $('toggle').textContent = s.playing ? 'Pause' : 'Play';
   $('vol').value = s.volume;
   $('vol-v').textContent = `${s.volume}%`;

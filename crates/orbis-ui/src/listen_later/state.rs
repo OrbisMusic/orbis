@@ -1,4 +1,5 @@
-use orbis_types::{ListenLaterItem, ListenLaterKind};
+use crate::i18n::{t, tf};
+use orbis_types::{ListenLaterItem, ListenLaterKind, LocaleId};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -82,16 +83,34 @@ pub fn filter_listen_later<'a>(
         .collect()
 }
 
-pub fn format_added_ago(added_at_unix: u64, now_unix: u64) -> String {
+pub fn format_added_ago(added_at_unix: u64, now_unix: u64, locale: LocaleId) -> String {
     let diff = now_unix.saturating_sub(added_at_unix);
     if diff < 60 {
-        "Just now".into()
+        t(locale, "history.just_now").into()
     } else if diff < 3_600 {
-        format!("{}m ago", diff / 60)
+        let mins = diff / 60;
+        if mins == 1 {
+            t(locale, "history.one_min_ago").into()
+        } else {
+            let n = mins.to_string();
+            tf(locale, "history.mins_ago", &[("n", &n)])
+        }
     } else if diff < 86_400 {
-        format!("{}h ago", diff / 3_600)
+        let hrs = diff / 3_600;
+        if hrs == 1 {
+            t(locale, "history.one_hour_ago").into()
+        } else {
+            let n = hrs.to_string();
+            tf(locale, "history.hours_ago", &[("n", &n)])
+        }
     } else {
-        format!("{}d ago", diff / 86_400)
+        let days = diff / 86_400;
+        if days == 1 {
+            t(locale, "history.yesterday").into()
+        } else {
+            let n = days.to_string();
+            tf(locale, "history.days_ago", &[("n", &n)])
+        }
     }
 }
 
@@ -124,9 +143,11 @@ mod tests {
 
     #[test]
     fn formats_relative_added_timestamps() {
-        assert_eq!(format_added_ago(1000, 1020), "Just now");
-        assert_eq!(format_added_ago(1000, 1300), "5m ago");
-        assert_eq!(format_added_ago(1000, 11_800), "3h ago");
-        assert_eq!(format_added_ago(1000, 173_800), "2d ago");
+        assert_eq!(format_added_ago(1000, 1020, LocaleId::En), "Just now");
+        assert_eq!(format_added_ago(1000, 1300, LocaleId::En), "5 minutes ago");
+        assert_eq!(format_added_ago(1000, 11_800, LocaleId::En), "3 hours ago");
+        assert_eq!(format_added_ago(1000, 173_800, LocaleId::En), "2 days ago");
+        assert_ne!(format_added_ago(1000, 1020, LocaleId::Vi), "Just now");
+        assert_ne!(format_added_ago(1000, 1020, LocaleId::Ja), "Just now");
     }
 }

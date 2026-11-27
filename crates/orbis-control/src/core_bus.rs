@@ -145,9 +145,9 @@ impl OrbisCore {
                 } else {
                     match req_rx.recv_blocking() {
                         Ok((cmd, reply)) => {
+                            core.poll_background();
                             let resp = core.handle_command(cmd);
                             let _ = reply.send_blocking(resp);
-                            core.poll_background();
                         }
                         Err(_) => break,
                     }

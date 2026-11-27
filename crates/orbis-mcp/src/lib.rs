@@ -1,4 +1,6 @@
+pub mod ai_cli_runner;
 pub mod ai_engine;
+pub mod ai_runtime;
 pub mod deck_tool;
 pub mod http_transport;
 pub mod keychain;

@@ -9,7 +9,24 @@ use gpui::{
 };
 use orbis_types::{ColorMode, DeckThemeId, LayoutSlots, LocaleId};
 
-type SlotDef = (&'static str, &'static str, &'static str, bool, fn(&mut LayoutSlots));
+#[derive(Clone, Copy)]
+pub struct LayoutSlotDef {
+    pub id_suffix: &'static str,
+    pub label_key: &'static str,
+    pub desc_key: &'static str,
+    pub get: fn(LayoutSlots) -> bool,
+    pub toggle: fn(&mut LayoutSlots),
+}
+
+pub const LAYOUT_SLOT_DEFS: [LayoutSlotDef; 7] = [
+    LayoutSlotDef { id_suffix: "side", label_key: "modal.slot_sidebar", desc_key: "settings.slot_sidebar_desc", get: |s| s.show_sidebar, toggle: |s| s.show_sidebar = !s.show_sidebar },
+    LayoutSlotDef { id_suffix: "blur", label_key: "modal.slot_sidebar_blur", desc_key: "settings.slot_sidebar_blur_desc", get: |s| s.sidebar_blur, toggle: |s| s.sidebar_blur = !s.sidebar_blur },
+    LayoutSlotDef { id_suffix: "menubar", label_key: "modal.slot_menubar", desc_key: "settings.slot_menubar_desc", get: |s| s.show_menubar_marquee, toggle: |s| s.show_menubar_marquee = !s.show_menubar_marquee },
+    LayoutSlotDef { id_suffix: "vu", label_key: "modal.slot_vu", desc_key: "settings.slot_vu_desc", get: |s| s.show_vu_strip, toggle: |s| s.show_vu_strip = !s.show_vu_strip },
+    LayoutSlotDef { id_suffix: "hero", label_key: "modal.slot_hero", desc_key: "settings.slot_hero_desc", get: |s| s.show_hero, toggle: |s| s.show_hero = !s.show_hero },
+    LayoutSlotDef { id_suffix: "shelf", label_key: "modal.slot_shelf", desc_key: "settings.slot_shelf_desc", get: |s| s.show_shelf, toggle: |s| s.show_shelf = !s.show_shelf },
+    LayoutSlotDef { id_suffix: "next", label_key: "modal.slot_up_next", desc_key: "settings.slot_next_desc", get: |s| s.show_up_next, toggle: |s| s.show_up_next = !s.show_up_next },
+];
 
 pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
@@ -94,25 +111,16 @@ pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         p,
     );
 
-    let slot_defs: [SlotDef; 7] = [
-        ("set-sl-side", "modal.slot_sidebar", "settings.slot_sidebar_desc", slots.show_sidebar, |s| s.show_sidebar = !s.show_sidebar),
-        ("set-sl-blur", "modal.slot_sidebar_blur", "settings.slot_sidebar_blur_desc", slots.sidebar_blur, |s| s.sidebar_blur = !s.sidebar_blur),
-        ("set-sl-menubar", "modal.slot_menubar", "settings.slot_menubar_desc", slots.show_menubar_marquee, |s| s.show_menubar_marquee = !s.show_menubar_marquee),
-        ("set-sl-vu", "modal.slot_vu", "settings.slot_vu_desc", slots.show_vu_strip, |s| s.show_vu_strip = !s.show_vu_strip),
-        ("set-sl-hero", "modal.slot_hero", "settings.slot_hero_desc", slots.show_hero, |s| s.show_hero = !s.show_hero),
-        ("set-sl-shelf", "modal.slot_shelf", "settings.slot_shelf_desc", slots.show_shelf, |s| s.show_shelf = !s.show_shelf),
-        ("set-sl-next", "modal.slot_up_next", "settings.slot_next_desc", slots.show_up_next, |s| s.show_up_next = !s.show_up_next),
-    ];
-
-    let mut surface_rows: Vec<AnyElement> = slot_defs
+    let mut surface_rows: Vec<AnyElement> = LAYOUT_SLOT_DEFS
         .into_iter()
-        .map(|(id, lbl, desc, on, toggle)| {
-            let sw = toggle_switch(id, on, p, move |a, _| {
+        .map(|def| {
+            let toggle = def.toggle;
+            let sw = toggle_switch(format!("set-sl-{}", def.id_suffix), (def.get)(slots), p, move |a, _| {
                 toggle(&mut a.session.slots);
                 a.sync_menubar();
                 a.persist();
             }, cx);
-            setting_row(t(loc, lbl), t(loc, desc), sw, false, p)
+            setting_row(t(loc, def.label_key), t(loc, def.desc_key), sw, false, p)
         })
         .collect();
 

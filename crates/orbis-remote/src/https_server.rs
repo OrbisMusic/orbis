@@ -1,6 +1,8 @@
 use crate::mdns_advertise::MdnsAdvertiser;
 use crate::pairing_auth::{PairError, PairingManager};
 use crate::pwa_assets::{APP_JS, INDEX_HTML, MANIFEST_JSON, STYLES_CSS};
+pub use crate::tls_cert::generate_self_signed_tls;
+use crate::tls_cert::build_tls_sans;
 use crate::ws_hub::handle_ws_session;
 use anyhow::Result;
 use axum::extract::{Query, State, WebSocketUpgrade};
@@ -10,9 +12,8 @@ use axum::routing::{get, post};
 use axum::Router;
 use orbis_control::{CoreHandle, TokioRuntimeHost};
 use orbis_types::{OrbisCommand, OrbisResponse};
-use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use serde::{Deserialize, Serialize};
-use std::net::{SocketAddr, UdpSocket};
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
@@ -57,20 +58,8 @@ struct PairResponse {
 }
 
 #[derive(Deserialize)]
-struct WsQuery {
+struct TokenQuery {
     token: Option<String>,
-}
-
-/// Self-signed TLS 1.3 (`rcgen` + `rustls`) certificate generator for LAN / Tailscale HTTPS+WSS.
-pub fn generate_self_signed_tls(san_hosts: Vec<String>) -> Result<Arc<rustls::ServerConfig>> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let certified = rcgen::generate_simple_self_signed(san_hosts)?;
-    let cert_der = CertificateDer::from(certified.cert.der().to_vec());
-    let key_der = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(certified.signing_key.serialize_der()));
-    let cfg = rustls::ServerConfig::builder()
-        .with_no_client_auth()
-        .with_single_cert(vec![cert_der], key_der)?;
-    Ok(Arc::new(cfg))
 }
 
 pub struct RemoteServer {
@@ -82,30 +71,18 @@ pub struct RemoteServer {
 }
 
 impl RemoteServer {
-    pub fn start(
-        rt: &TokioRuntimeHost,
-        core: CoreHandle,
-        auth: Arc<PairingManager>,
-        cfg: RemoteConfig,
-    ) -> Result<Self> {
+    pub fn start(rt: &TokioRuntimeHost, core: CoreHandle, auth: Arc<PairingManager>, cfg: RemoteConfig) -> Result<Self> {
         let state = AppState { core, auth: Arc::clone(&auth) };
         let app = build_router(state);
         let listener = rt.block_on(async { TcpListener::bind(cfg.bind_addr).await })?;
         let local_addr = listener.local_addr()?;
-
-        let mdns = if cfg.advertise_mdns {
-            MdnsAdvertiser::start(&cfg.instance_name, local_addr.port()).ok()
-        } else {
-            None
-        };
-
+        let mdns = if cfg.advertise_mdns { MdnsAdvertiser::start(&cfg.instance_name, local_addr.port()).ok() } else { None };
         let tls_acceptor = if cfg.enable_tls {
             let tls_cfg = generate_self_signed_tls(build_tls_sans(local_addr, &cfg.instance_name))?;
             Some(TlsAcceptor::from(tls_cfg))
         } else {
             None
         };
-
         let task = rt.spawn(async move {
             if let Some(acceptor) = tls_acceptor {
                 serve_tls(listener, acceptor, app).await;
@@ -113,14 +90,7 @@ impl RemoteServer {
                 let _ = axum::serve(listener, app).await;
             }
         });
-
-        Ok(Self {
-            local_addr,
-            auth,
-            tls_enabled: cfg.enable_tls,
-            _mdns: mdns,
-            task,
-        })
+        Ok(Self { local_addr, auth, tls_enabled: cfg.enable_tls, _mdns: mdns, task })
     }
 
     pub fn pairing_url(&self, host: &str) -> String {
@@ -131,45 +101,7 @@ impl RemoteServer {
 }
 
 impl Drop for RemoteServer {
-    fn drop(&mut self) {
-        self.task.abort();
-    }
-}
-
-fn build_tls_sans(local_addr: SocketAddr, instance_name: &str) -> Vec<String> {
-    let mut sans = vec![
-        "localhost".into(),
-        "127.0.0.1".into(),
-        "::1".into(),
-        "orbis.local".into(),
-    ];
-    let mdns_host: String = instance_name
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c.to_ascii_lowercase() } else { '-' })
-        .collect();
-    let trimmed = mdns_host.trim_matches('-');
-    if !trimmed.is_empty() {
-        let candidate = format!("{trimmed}.local");
-        if !sans.contains(&candidate) {
-            sans.push(candidate);
-        }
-    }
-    if !local_addr.ip().is_unspecified() {
-        let ip = local_addr.ip().to_string();
-        if !sans.contains(&ip) {
-            sans.push(ip);
-        }
-    }
-    if let Ok(sock) = UdpSocket::bind("0.0.0.0:0")
-        && sock.connect("8.8.8.8:80").is_ok()
-        && let Ok(addr) = sock.local_addr()
-    {
-        let ip = addr.ip().to_string();
-        if !sans.contains(&ip) {
-            sans.push(ip);
-        }
-    }
-    sans
+    fn drop(&mut self) { self.task.abort(); }
 }
 
 async fn serve_tls(listener: TcpListener, acceptor: TlsAcceptor, app: Router) {
@@ -179,18 +111,13 @@ async fn serve_tls(listener: TcpListener, acceptor: TlsAcceptor, app: Router) {
     use tower::ServiceExt;
 
     const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
-
     while let Ok((tcp, _)) = listener.accept().await {
         let acc = acceptor.clone();
         let router = app.clone();
         tokio::spawn(async move {
-            let Ok(Ok(tls)) = tokio::time::timeout(TLS_HANDSHAKE_TIMEOUT, acc.accept(tcp)).await else {
-                return;
-            };
+            let Ok(Ok(tls)) = tokio::time::timeout(TLS_HANDSHAKE_TIMEOUT, acc.accept(tcp)).await else { return };
             let svc = TowerToHyperService::new(
-                router
-                    .into_service()
-                    .map_request(|r: axum::http::Request<hyper::body::Incoming>| r.map(axum::body::Body::new)),
+                router.into_service().map_request(|r: axum::http::Request<hyper::body::Incoming>| r.map(axum::body::Body::new)),
             );
             let _ = Builder::new(hyper_util::rt::TokioExecutor::new())
                 .serve_connection_with_upgrades(TokioIo::new(tls), svc)
@@ -207,6 +134,7 @@ fn build_router(state: AppState) -> Router {
         .route("/manifest.json", get(|| async { ([(header::CONTENT_TYPE, "application/manifest+json")], MANIFEST_JSON) }))
         .route("/api/pair", post(api_pair))
         .route("/api/ctl", post(api_ctl))
+        .route("/api/cover", get(api_cover))
         .route("/ws", get(ws_upgrade))
         .with_state(state)
 }
@@ -229,27 +157,41 @@ fn extract_bearer(headers: &HeaderMap, query_tok: Option<&str>) -> Option<String
     query_tok.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
-async fn api_ctl(
-    State(st): State<AppState>,
-    headers: HeaderMap,
-    Json(cmd): Json<OrbisCommand>,
-) -> impl IntoResponse {
+async fn api_ctl(State(st): State<AppState>, headers: HeaderMap, Json(cmd): Json<OrbisCommand>) -> impl IntoResponse {
     let Some(tok) = extract_bearer(&headers, None) else {
         return (StatusCode::UNAUTHORIZED, Json(OrbisResponse::Error { code: "unauthorized".into(), message: "missing bearer token".into() }));
     };
     if st.auth.verify_bearer(&tok).is_none() {
         return (StatusCode::UNAUTHORIZED, Json(OrbisResponse::Error { code: "unauthorized".into(), message: "invalid or revoked token".into() }));
     }
-    let resp = st.core.send(cmd).await;
-    (StatusCode::OK, Json(resp))
+    (StatusCode::OK, Json(st.core.send(cmd).await))
 }
 
-async fn ws_upgrade(
-    State(st): State<AppState>,
-    headers: HeaderMap,
-    Query(q): Query<WsQuery>,
-    ws: WebSocketUpgrade,
-) -> impl IntoResponse {
+async fn api_cover(State(st): State<AppState>, headers: HeaderMap, Query(q): Query<TokenQuery>) -> impl IntoResponse {
+    let Some(tok) = extract_bearer(&headers, q.token.as_deref()) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    if st.auth.verify_bearer(&tok).is_none() {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let OrbisResponse::Snapshot(snap) = st.core.send(OrbisCommand::GetSnapshot).await else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Some(path) = snap.current_track.and_then(|t| t.cover_path) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Ok(bytes) = tokio::fs::read(&path).await else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let mime = match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        _ => "image/png",
+    };
+    ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "no-store")], bytes).into_response()
+}
+
+async fn ws_upgrade(State(st): State<AppState>, headers: HeaderMap, Query(q): Query<TokenQuery>, ws: WebSocketUpgrade) -> impl IntoResponse {
     let Some(tok) = extract_bearer(&headers, q.token.as_deref()) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };

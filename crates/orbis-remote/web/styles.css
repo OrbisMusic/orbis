@@ -11,6 +11,8 @@ input[type=text]{background:#0b0b0f;border:1px solid var(--edge);color:var(--ink
 button{background:#23232f;border:1px solid var(--edge);color:var(--ink);border-radius:999px;padding:11px 16px;font-weight:600;cursor:pointer}
 button.primary{background:var(--accent);color:#0e0e12;border-color:var(--accent)}
 .title{font-size:20px;font-weight:600}.sub{font-size:13px;color:var(--muted)}
+.now-head{display:flex;align-items:center;gap:14px}.meta{min-width:0;flex:1}
+.cover{width:64px;height:64px;border-radius:10px;object-fit:cover;border:1px solid var(--edge);flex-shrink:0}
 .vu{display:flex;flex-direction:column;gap:5px}
 .vu-track{height:6px;background:#0b0b0f;border-radius:4px;overflow:hidden}
 .vu-fill{height:100%;width:4%;background:var(--accent);transition:width 30ms linear}

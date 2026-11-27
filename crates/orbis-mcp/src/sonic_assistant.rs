@@ -172,6 +172,20 @@ pub fn guard_ai_command(cmd: OrbisCommand) -> OrbisCommand {
         OrbisCommand::StageTagEdits { patches, .. } => {
             OrbisCommand::StageTagEdits { patches, dry_run: true }
         }
+        OrbisCommand::ApplyDsp { mut config } => {
+            let mut max_boost = 0.0_f64;
+            for b in &mut config.bands {
+                b.gain_db = b.gain_db.clamp(-15.0, 15.0);
+                b.freq_hz = b.freq_hz.clamp(20.0, 20_000.0);
+                b.q = b.q.clamp(0.1, 18.0);
+                if b.enabled && b.gain_db > max_boost {
+                    max_boost = b.gain_db;
+                }
+            }
+            let min_headroom = if max_boost > 0.0 { -(max_boost + 0.5) } else { 0.0 };
+            config.preamp_db = config.preamp_db.clamp(-24.0, 0.0).min(min_headroom);
+            OrbisCommand::ApplyDsp { config }
+        }
         other => other,
     }
 }

@@ -1,7 +1,7 @@
 use super::audio_hal::render_output_and_gear_cards;
 use super::{section_card, segment_btn, segment_group, setting_row, toggle_switch};
 use crate::assets::icon_svg;
-use crate::i18n::{t, tf};
+use crate::i18n::{repeat_toast, t, tf};
 use crate::peq_canvas::render_peq_canvas;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -87,34 +87,59 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
     let ir_active = app.audio.active_ir.clone();
     let ir_ctrl = div()
         .flex().items_center().gap(px(8.0))
-        .child(div().max_w(px(220.0)).text_size(px(11.6)).text_color(p.subtle).truncate().child(ir_active.clone().unwrap_or_else(|| "None (Bypass)".into())))
+        .child(div().max_w(px(220.0)).text_size(px(11.6)).text_color(p.subtle).truncate().child(ir_active.clone().unwrap_or_else(|| t(loc, "settings.ir_bypass").into())))
         .child(
             div().id("set-ir-clear").h(px(28.0)).px(px(10.0)).rounded(px(8.0)).border_1().border_color(p.edge)
                 .flex().items_center().cursor_pointer().hover(|s| s.border_color(p.accent))
-                .text_size(px(11.5)).text_color(p.ink).child(if ir_active.is_some() { "Clear IR" } else { "Load ~/Music/ir.wav" })
+                .text_size(px(11.5)).text_color(p.ink).child(t(loc, if ir_active.is_some() { "settings.ir_clear" } else { "settings.ir_load" }))
                 .on_click(cx.listener(move |this, _, _, cx| {
+                    let loc = this.session.locale;
                     if this.audio.active_ir.is_some() {
                         this.audio.load_ir(None);
-                        this.notify_toast("Convolution IR cleared");
+                        this.notify_toast(t(loc, "settings.toast_ir_cleared"));
                     } else if let Some(path) = dirs::audio_dir().or_else(|| dirs::home_dir().map(|h| h.join("Music"))).map(|d| d.join("ir.wav")) && path.exists() {
                         this.audio.load_ir(Some(path));
-                        this.toast_success("Loaded True-Stereo Convolution IR");
+                        this.toast_success(t(loc, "settings.toast_ir_loaded"));
                     } else {
-                        this.notify_toast("Place a stereo WAV impulse at ~/Music/ir.wav (or use /ir)");
+                        this.notify_toast(t(loc, "settings.toast_ir_missing"));
                     }
                     cx.notify();
                 })),
         )
         .into_any_element();
 
+    let ai_eq_chips: Vec<AnyElement> = [
+        ("set-ai-eq-hd650", "HD 650 Harman", "Calibrate 5-band 64-bit PEQ for Sennheiser HD 650 to Harman target with safe anti-clip preamp and apply_dsp"),
+        ("set-ai-eq-warm", "Warm Late-Night", "Calibrate a warm, intimate late-night 5-band PEQ with gentle bass warmth, smooth 3.6kHz presence, crossfeed on, and safe negative preamp via apply_dsp"),
+        ("set-ai-eq-vocal", "Vocal Clarity", "Calibrate a 5-band PEQ emphasizing midrange vocal clarity and acoustic air with safe negative preamp via apply_dsp"),
+    ]
+    .into_iter()
+    .map(|(id, label, prompt)| {
+        div()
+            .id(id)
+            .h(px(28.0)).px(px(10.0)).rounded(px(999.0)).bg(p.canvas).border_1().border_color(p.edge)
+            .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
+            .text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(p.ink)
+            .child(icon_svg("sparkles", 11.5, p.accent))
+            .child(label)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.ask_ai_with_prompt(prompt.to_string(), false, cx);
+                cx.notify();
+            }))
+            .into_any_element()
+    })
+    .collect();
+    let ai_eq_ctrl = div().flex().flex_wrap().items_center().gap(px(6.0)).children(ai_eq_chips).into_any_element();
+
     let dsp_card = section_card(
         t(loc, "settings.sec.dsp"),
         vec![
             setting_row(t(loc, "settings.dsp_preset"), tf(loc, "settings.dsp_active_preset", &[("name", &dsp.preset_name)]), preset_ctrl, false, p),
+            setting_row("AI Acoustic Calibrator", format!("Generate safe 64-bit PEQ via {}", app.active_ai_label()), ai_eq_ctrl, false, p),
             setting_row(t(loc, "settings.preamp"), t(loc, "settings.preamp_desc"), preamp_ctrl, false, p),
             setting_row(t(loc, "settings.crossfeed"), t(loc, "settings.crossfeed_desc"), xfeed_sw, false, p),
             setting_row(t(loc, "settings.dither"), t(loc, "settings.dither_desc"), dither_sw, false, p),
-            setting_row("Partitioned Convolution IR", "64-bit vDSP overlap-save convolution with 20ms crossfade", ir_ctrl, false, p),
+            setting_row(t(loc, "settings.conv_ir"), t(loc, "settings.conv_ir_desc"), ir_ctrl, false, p),
             peq_row,
         ],
         p,
@@ -180,5 +205,5 @@ fn nudge_preamp(app: &mut OrbisApp, delta: f64) {
 fn set_repeat(app: &mut OrbisApp, mode: RepeatMode) {
     app.session.repeat = mode;
     app.persist();
-    app.notify_toast(mode.label());
+    app.notify_toast(repeat_toast(app.session.locale, mode));
 }

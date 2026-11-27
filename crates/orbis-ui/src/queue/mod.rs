@@ -7,7 +7,7 @@ mod row;
 pub use logic::QueueUiState;
 
 use crate::assets::icon_svg;
-use crate::i18n::{t, tf};
+use crate::i18n::{repeat_toast, t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use footer::{render_empty_state, render_orbit_radio_footer};
@@ -62,6 +62,7 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
             }
         }
         if hidden_upcoming > 0 {
+            let n = hidden_upcoming.to_string();
             active_and_upcoming.push(
                 div()
                     .id("q-show-more")
@@ -70,7 +71,7 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                     .flex().items_center().justify_center().cursor_pointer()
                     .hover(|s| s.border_color(p.accent).bg(p.active_glass))
                     .text_size(px(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink)
-                    .child(format!("Show more (+{hidden_upcoming})"))
+                    .child(tf(loc, "common.show_more", &[("n", &n)]))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.queue_ui.upcoming_limit = this.queue_ui.upcoming_cap() + 100;
                         cx.notify();
@@ -184,7 +185,7 @@ fn render_header(
                     p,
                     |this| {
                         this.session.repeat = this.session.repeat.next();
-                        let lbl = this.session.repeat.label();
+                        let lbl = repeat_toast(this.session.locale, this.session.repeat);
                         this.persist();
                         this.notify_toast(lbl);
                     },

@@ -2,10 +2,12 @@ use crate::mcp_server::OrbisMcpServer;
 use anyhow::Result;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
-use axum::response::Json;
-use axum::routing::post;
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{IntoResponse, Json};
+use axum::routing::{get, post};
 use axum::Router;
 use serde_json::{Value, json};
+use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::TcpListener;
@@ -45,6 +47,7 @@ pub async fn serve_http_mcp_with_token(
     };
     let app = Router::new()
         .route("/mcp", post(handle_http_mcp))
+        .route("/mcp/events", get(handle_http_sse))
         .with_state(state);
     let listener = TcpListener::bind(bind_addr).await?;
     let local = listener.local_addr()?;
@@ -54,32 +57,18 @@ pub async fn serve_http_mcp_with_token(
     Ok(local)
 }
 
-async fn handle_http_mcp(
-    State(st): State<HttpMcpState>,
-    headers: HeaderMap,
-    Json(req): Json<Value>,
-) -> (StatusCode, Json<Value>) {
+fn verify_http_guards(st: &HttpMcpState, headers: &HeaderMap) -> Result<(), (StatusCode, Json<Value>)> {
     if st.loopback_only {
-        let host = headers
-            .get(header::HOST)
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("");
+        let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
         if !is_loopback_host(host) {
-            return (
-                StatusCode::FORBIDDEN,
-                Json(json!({ "error": "forbidden host header" })),
-            );
+            return Err((StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden host header" }))));
         }
         if let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok())
             && !is_loopback_origin(origin)
         {
-            return (
-                StatusCode::FORBIDDEN,
-                Json(json!({ "error": "forbidden origin header" })),
-            );
+            return Err((StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden origin header" }))));
         }
     }
-
     let provided = headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -87,16 +76,48 @@ async fn handle_http_mcp(
         .map(str::trim)
         .unwrap_or("");
     if provided.is_empty() || !ct_eq(provided.as_bytes(), st.token.as_bytes()) {
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(json!({ "error": "missing or invalid bearer token" })),
-        );
+        return Err((StatusCode::UNAUTHORIZED, Json(json!({ "error": "missing or invalid bearer token" }))));
     }
+    Ok(())
+}
 
+async fn handle_http_mcp(
+    State(st): State<HttpMcpState>,
+    headers: HeaderMap,
+    Json(req): Json<Value>,
+) -> (StatusCode, Json<Value>) {
+    if let Err(err) = verify_http_guards(&st, &headers) {
+        return err;
+    }
     match st.server.handle_rpc(req).await {
         Some(resp) => (StatusCode::OK, Json(resp)),
         None => (StatusCode::ACCEPTED, Json(json!({ "ok": true }))),
     }
+}
+
+/// Streamable HTTP Server-Sent Events endpoint pushing live `notifications/resources/updated`.
+async fn handle_http_sse(
+    State(st): State<HttpMcpState>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    if let Err(err) = verify_http_guards(&st, &headers) {
+        return err.into_response();
+    }
+    let events_rx = st.server.core().subscribe_events();
+    let server = st.server.clone();
+    let stream = futures_util::stream::unfold((events_rx, server, Vec::new()), |(rx, srv, mut pending)| async move {
+        loop {
+            if let Some(val) = pending.pop() {
+                let data = serde_json::to_string(&val).unwrap_or_default();
+                return Some((Ok::<Event, Infallible>(Event::default().event("message").data(data)), (rx, srv, pending)));
+            }
+            let Ok(ev) = rx.recv().await else { return None };
+            let mut notes = srv.notifications_for_event(&ev).await;
+            notes.reverse();
+            pending = notes;
+        }
+    });
+    Sse::new(stream).keep_alive(KeepAlive::default()).into_response()
 }
 
 fn is_loopback_host(raw: &str) -> bool {

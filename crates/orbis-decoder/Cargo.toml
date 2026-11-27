@@ -7,5 +7,4 @@ license.workspace = true
 [dependencies]
 anyhow.workspace = true
 orbis-dsp = { path = "../orbis-dsp" }
-orbis-types = { path = "../orbis-types" }
 symphonia.workspace = true

@@ -1,7 +1,8 @@
 use orbis_control::{
-    GearProfileStore, OrbisCore, TokioRuntimeHost, UdsClient, UdsDaemon, parse_slash_command,
+    GearProfileStore, OrbisCore, TokioRuntimeHost, UdsClient, UdsDaemon, enforce_safe_headroom,
+    parse_slash_command,
 };
-use orbis_types::{DspConfig, OrbisCommand, OrbisResponse, PeqBand, PlaybackPolicy, Track};
+use orbis_types::{DspConfig, OrbisCommand, OrbisResponse, PeqBand, PlaybackPolicy, Track, VolumeMode};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -47,6 +48,35 @@ fn slash_parser_and_gear_anti_clip_work_deterministically() {
     let store = GearProfileStore::new();
     let hd650 = store.get("hd650-harman").expect("hd650 preset");
     assert!(hd650.dsp.preamp_db <= -5.0);
+
+    // Positive / NaN preamp_db must be clamped to <= 0.0 dB even with zero EQ bands.
+    let mut zero_bands_pos = DspConfig { preamp_db: 12.0, ..Default::default() };
+    enforce_safe_headroom(&mut zero_bands_pos);
+    assert!(zero_bands_pos.preamp_db <= 0.0);
+    let mut zero_bands_nan = DspConfig { preamp_db: f64::NAN, ..Default::default() };
+    enforce_safe_headroom(&mut zero_bands_nan);
+    assert!(zero_bands_nan.preamp_db.is_finite() && zero_bands_nan.preamp_db <= 0.0);
+}
+
+fn write_silent_wav(path: &std::path::Path) {
+    let sample_rate: u32 = 48_000;
+    let frames: usize = 48_000;
+    let data_bytes = (frames * 4) as u32;
+    let mut b = Vec::with_capacity(44 + data_bytes as usize);
+    b.extend_from_slice(b"RIFF");
+    b.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+    b.extend_from_slice(b"WAVEfmt ");
+    b.extend_from_slice(&16_u32.to_le_bytes());
+    b.extend_from_slice(&1_u16.to_le_bytes());
+    b.extend_from_slice(&2_u16.to_le_bytes());
+    b.extend_from_slice(&sample_rate.to_le_bytes());
+    b.extend_from_slice(&(sample_rate * 4).to_le_bytes());
+    b.extend_from_slice(&4_u16.to_le_bytes());
+    b.extend_from_slice(&16_u16.to_le_bytes());
+    b.extend_from_slice(b"data");
+    b.extend_from_slice(&data_bytes.to_le_bytes());
+    b.resize(44 + data_bytes as usize, 0);
+    fs::write(path, b).expect("write wav");
 }
 
 #[test]
@@ -55,7 +85,11 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
 
-    let core = OrbisCore::start(&dir, vec![mk_track("t1"), mk_track("t2")]).expect("start core");
+    let wav1 = dir.join("t1.wav");
+    write_silent_wav(&wav1);
+    let mut t1 = mk_track("t1");
+    t1.audio_path = wav1;
+    let core = OrbisCore::start(&dir, vec![t1, mk_track("t2")]).expect("start core");
     let rt = TokioRuntimeHost::start().expect("start tokio");
     let sock = dir.join("orbis.sock");
     let _daemon = UdsDaemon::start(&rt, core.clone(), &sock).expect("start uds");
@@ -96,6 +130,18 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
     } else {
         panic!("expected snapshot");
     }
+
+    // DoP interlock blocks non-identity DSP and software mute on DSD + Fixed mode.
+    let mut dsd_tr = mk_track("dsd-lock");
+    dsd_tr.is_dsd = true;
+    dsd_tr.format = "DSF".into();
+    let _ = client.send(&OrbisCommand::IngestTracks { tracks: vec![dsd_tr] }).unwrap();
+    let _ = client.send(&OrbisCommand::PlayTrack { track_id: "dsd-lock".into(), policy: PlaybackPolicy::InterruptCurrent }).unwrap();
+    let _ = client.send(&OrbisCommand::SetVolumeMode { mode: VolumeMode::Fixed }).unwrap();
+    let mute_blocked = client.send(&OrbisCommand::SetMute { muted: true }).unwrap();
+    assert!(matches!(mute_blocked, OrbisResponse::Error { ref code, .. } if code == "dop_volume_locked"));
+    let dsp_blocked = client.send(&OrbisCommand::ApplyDsp { config: DspConfig::warm_late_night() }).unwrap();
+    assert!(matches!(dsp_blocked, OrbisResponse::Error { ref code, .. } if code == "dop_dsp_locked"));
 
     let _ = fs::remove_dir_all(&dir);
 }

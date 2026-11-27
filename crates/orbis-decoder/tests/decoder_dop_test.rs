@@ -142,3 +142,51 @@ fn audio_toolbox_probes_wav_on_macos() {
     }
     let _ = fs::remove_file(&wav);
 }
+
+#[test]
+fn malformed_dsf_dff_and_cue_path_traversal_are_rejected_safely() {
+    let dir = std::env::temp_dir().join(format!("orbis-dec-sec-{}", std::process::id()));
+    let _ = fs::create_dir_all(&dir);
+
+    // Malformed DSF with huge block_per_ch (u32::MAX) must fail cleanly without OOM.
+    let bad_dsf = dir.join("bad.dsf");
+    let mut dsf = Vec::new();
+    dsf.extend_from_slice(b"DSD ");
+    dsf.extend_from_slice(&28_u64.to_le_bytes());
+    dsf.extend_from_slice(&92_u64.to_le_bytes());
+    dsf.extend_from_slice(&0_u64.to_le_bytes());
+    dsf.extend_from_slice(b"fmt ");
+    dsf.extend_from_slice(&52_u64.to_le_bytes());
+    dsf.extend_from_slice(&1_u32.to_le_bytes());
+    dsf.extend_from_slice(&0_u32.to_le_bytes());
+    dsf.extend_from_slice(&2_u32.to_le_bytes());
+    dsf.extend_from_slice(&2_u32.to_le_bytes());
+    dsf.extend_from_slice(&2_822_400_u32.to_le_bytes());
+    dsf.extend_from_slice(&8_u32.to_le_bytes());
+    dsf.extend_from_slice(&0_u64.to_le_bytes());
+    dsf.extend_from_slice(&u32::MAX.to_le_bytes());
+    dsf.extend_from_slice(&0_u32.to_le_bytes());
+    dsf.extend_from_slice(b"data");
+    dsf.extend_from_slice(&12_u64.to_le_bytes());
+    fs::write(&bad_dsf, dsf).unwrap();
+    assert!(DsdStream::open(&bad_dsf).is_err());
+
+    // Malformed DFF with u64::MAX chunk size must fail cleanly without wrapping/hanging.
+    let bad_dff = dir.join("bad.dff");
+    let mut dff = Vec::new();
+    dff.extend_from_slice(b"FRM8");
+    dff.extend_from_slice(&32_u64.to_be_bytes());
+    dff.extend_from_slice(b"DSD ");
+    dff.extend_from_slice(b"PROP");
+    dff.extend_from_slice(&u64::MAX.to_be_bytes());
+    fs::write(&bad_dff, dff).unwrap();
+    assert!(DsdStream::open(&bad_dff).is_err());
+
+    // CUE FILE traversal and absolute paths must stay confined to cue_dir.
+    let evil_cue = "FILE \"../../etc/passwd\" WAVE\nTRACK 01 AUDIO\nINDEX 01 00:00:00\nFILE \"C:\\\\Windows\\\\secret.flac\" WAVE\nTRACK 02 AUDIO\nINDEX 01 00:00:00\n";
+    let tracks = parse_cue_sheet(evil_cue, Path::new("/music/album"));
+    assert_eq!(tracks[0].audio_path, PathBuf::from("/music/album/passwd"));
+    assert_eq!(tracks[1].audio_path, PathBuf::from("/music/album/secret.flac"));
+
+    let _ = fs::remove_dir_all(&dir);
+}

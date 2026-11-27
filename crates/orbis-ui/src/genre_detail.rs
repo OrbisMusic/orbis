@@ -81,12 +81,12 @@ pub fn render_genre_detail(
         .child(
             div()
                 .id("genre-back-btn")
-                .absolute().top(px(16.0)).left(px(20.0)).h(px(32.0)).px(px(12.0)).rounded(px(999.0))
+                .absolute().top(px(16.0)).right(px(18.0)).h(px(30.0)).pl(px(9.0)).pr(px(12.0)).rounded(px(999.0))
                 .bg(rgba(0x0e0d14b8)).border_1().border_color(rgba(0xffffff34))
-                .flex().items_center().gap(px(6.0)).cursor_pointer()
+                .flex().items_center().gap(px(5.0)).cursor_pointer()
                 .hover(|s| s.bg(rgba(0x181622dc)).border_color(p.accent))
                 .child(icon_svg("chevron-left", 14.0, rgb(0xf5f2fa)))
-                .child(div().text_size(px(12.4)).font_weight(FontWeight::MEDIUM).text_color(rgb(0xf5f2fa)).child(t(loc, "genres.title")))
+                .child(div().text_size(px(12.2)).font_weight(FontWeight::MEDIUM).text_color(rgb(0xf5f2fa)).child(t(loc, "genres.title")))
                 .on_click(cx.listener(|this, _, _, cx| { this.selected_genre = None; this.genre_bio_expanded = false; cx.notify(); })),
         )
         .child(

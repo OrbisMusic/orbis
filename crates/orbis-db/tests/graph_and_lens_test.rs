@@ -108,5 +108,19 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
     assert_eq!(lens.track_ids, vec!["ed-cd".to_string()]);
     assert_eq!(lens.formats[0].label, "FLAC");
 
+    // Re-ingesting an already-analyzed track must preserve LUFS/LRA/mel_json (ON CONFLICT DO UPDATE).
+    db.ingest_batch(vec![IngestTrack {
+        track: mk_track("ed-cd", "Kind of Blue (1997 CD)", "Miles Davis", "Jazz", "FLAC", 44_100, 16, false),
+        label: "Columbia".into(),
+        fingerprint_blake3: "fp-cd".into(),
+        curation: CurationState::Standard,
+        credits: vec![],
+    }]).expect("re-ingest analyzed track");
+    let lens_after = db.query_lens(&criteria).expect("query lens after re-ingest");
+    assert_eq!(lens_after.track_ids, vec!["ed-cd".to_string()], "re-ingest must preserve LRA");
+    let embs = db.list_tracks_with_embeddings().unwrap();
+    let cd_emb = embs.iter().find(|(id, _, _, _)| id == "ed-cd").expect("ed-cd row");
+    assert_eq!(cd_emb.3.len(), 64, "re-ingest must preserve 64-D Mel embedding");
+
     let _ = fs::remove_dir_all(&dir);
 }

@@ -1,8 +1,7 @@
 use crate::i18n::{t, tf};
 use crate::library_logic::{build_shuffled_queue, fresh_shuffle_seed};
 use crate::state::OrbisApp;
-use orbis_control::enforce_safe_headroom;
-use orbis_types::{ColorMode, DeckThemeId, DspConfig, LayoutSlots, OrbisCommand, PlaybackPolicy, Playlist, RepeatMode};
+use orbis_types::{OrbisCommand, PlaybackPolicy, Playlist, RepeatMode};
 
 pub fn next_playlist_key(playlists: &[Playlist]) -> String {
     let max_n = playlists
@@ -135,7 +134,7 @@ impl OrbisApp {
 
     pub fn set_volume(&mut self, vol: u8) {
         if self.is_dop_locked() {
-            self.toast_error("DoP Fixed mode locks software volume — switch to DSP 64-bit");
+            self.toast_error(t(self.session.locale, "toast.dop_lock_volume"));
             return;
         }
         self.session.volume = vol.min(100);
@@ -150,7 +149,7 @@ impl OrbisApp {
 
     pub fn set_muted(&mut self, muted: bool) {
         if muted && self.is_dop_locked() {
-            self.toast_error("DoP Fixed mode locks software mute — switch to DSP 64-bit");
+            self.toast_error(t(self.session.locale, "toast.dop_lock_mute"));
             return;
         }
         self.session.muted = muted;
@@ -237,56 +236,5 @@ impl OrbisApp {
         self.persist();
         self.open_playlist(key);
         self.toast_success(t(self.session.locale, "toast.playlist_created"));
-    }
-
-    pub fn apply_dsp_silent(&mut self, mut cfg: DspConfig) -> bool {
-        enforce_safe_headroom(&mut cfg);
-        if !cfg.is_identity() && self.is_dop_locked() {
-            self.toast_error("DoP Fixed mode locks DSP processing — switch to DSP 64-bit");
-            return false;
-        }
-        self.session.dsp = cfg.clone();
-        if self.remote_bridge.is_remote_client() {
-            self.remote_bridge.send_async(OrbisCommand::ApplyDsp { config: cfg });
-        } else {
-            self.sync_audio_dsp();
-        }
-        self.persist();
-        true
-    }
-
-    pub fn apply_dsp(&mut self, cfg: DspConfig) {
-        let label = cfg.preset_name.clone();
-        if self.apply_dsp_silent(cfg) {
-            self.toast_success(format!("DSP: {label}"));
-        }
-    }
-
-    pub fn set_color_mode(&mut self, mode: ColorMode) {
-        self.session.color_mode = mode;
-        crate::theme::sync_native_appearance(mode);
-        self.persist();
-    }
-
-    pub fn toggle_color_mode(&mut self) {
-        let next = self.session.color_mode.toggle();
-        self.set_color_mode(next);
-        let key = if next.is_light() { "modal.mode_light" } else { "modal.mode_dark" };
-        self.notify_toast(t(self.session.locale, key));
-    }
-
-    pub fn reset_deck_safe(&mut self) {
-        self.session.theme = DeckThemeId::ObsidianLavender;
-        self.session.color_mode = ColorMode::Dark;
-        crate::theme::sync_native_appearance(ColorMode::Dark);
-        self.session.slots = LayoutSlots::default();
-        self.load_deck_bundle("studio-reference");
-        if self.remote_bridge.is_remote_client() {
-            self.remote_bridge.send_async(OrbisCommand::ResetDeckSafe);
-        } else {
-            let _ = self.audio.send(OrbisCommand::ResetDeckSafe);
-        }
-        self.persist();
-        self.toast_success(t(self.session.locale, "toast.deck_reset"));
     }
 }

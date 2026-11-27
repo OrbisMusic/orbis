@@ -9,6 +9,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, rgb, rgba,
 };
 use orbis_mcp::ai_engine::{ActiveBackend, ApiKeySource};
+use orbis_mcp::ai_runtime::build_mcp_register_command;
 use orbis_types::{AiApiProvider, AiEngineMode};
 
 fn pill_btn(id: &'static str, label: String, primary: bool, p: Palette, on_press: impl Fn(&mut OrbisApp, &mut Context<OrbisApp>) + 'static, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -54,12 +55,12 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
     let (dot_col, status_title, status_sub) = match active {
         ActiveBackend::Cli(kind) => {
             let ver = app.ai_ui.clis.iter().find(|c| c.kind == kind).and_then(|c| c.version.clone()).unwrap_or_else(|| kind.binary().into());
-            (emerald, tf(loc, "settings.ai_connected_cli", &[("name", kind.label())]), format!("Local CLI · {ver}"))
+            (emerald, tf(loc, "settings.ai_connected_cli", &[("name", kind.label())]), format!("{} · {ver}", t(loc, "settings.ai_mode_cli")))
         }
         ActiveBackend::Api(prov) => (
             emerald,
             tf(loc, "settings.ai_connected_api", &[("name", prov.label())]),
-            format!("Direct API · {}", cfg.effective_model()),
+            format!("{} · {}", t(loc, "settings.ai_mode_api"), cfg.effective_model()),
         ),
         ActiveBackend::Offline => (
             if app.ai_ui.scanning { amber } else { p.muted },
@@ -84,7 +85,10 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
                         .child(
                             div().flex().items_center().gap(px(7.0))
                                 .child(div().size(px(8.0)).rounded(px(999.0)).bg(dot_col).flex_shrink_0())
-                                .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(status_title)),
+                                .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(status_title))
+                                .when(app.remote_bridge.uds_active(), |el| {
+                                    el.child(div().px(px(6.5)).py(px(1.5)).rounded(px(999.0)).bg(Rgba { a: 0.14, ..emerald }).text_size(px(10.0)).font_weight(FontWeight::SEMIBOLD).text_color(emerald).child("MCP Live"))
+                                }),
                         )
                         .child(div().text_size(px(12.0)).text_color(p.muted).truncate().child(status_sub))
                         .when_some(test_note, |el, (col, msg)| el.child(div().mt(px(2.0)).text_size(px(11.4)).text_color(col).truncate().child(msg))),
@@ -127,6 +131,23 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
         };
         let badge_txt = if is_active { t(loc, "settings.ai_cli_connected") } else if cli.installed { t(loc, "settings.ai_cli_detected") } else { t(loc, "settings.ai_cli_missing") };
         let badge_col = if is_active { emerald } else if cli.installed { p.accent } else { p.muted };
+        let can_mcp = cli.installed && cli.binary_path.as_deref().and_then(|b| build_mcp_register_command(kind, b, b)).is_some();
+        let right_actions = div().flex().items_center().gap(px(6.0))
+            .when(can_mcp, |el| el.child(
+                div().id(SharedString::from(format!("set-ai-mcp-{}", kind.id())))
+                    .h(px(28.0)).px(px(10.0)).rounded(px(999.0)).border_1().border_color(p.badge_border).bg(p.badge_bg)
+                    .flex().items_center().cursor_pointer().hover(|s| s.border_color(p.accent))
+                    .text_size(px(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("Connect MCP")
+                    .on_click(cx.listener(move |this, _, _, cx| { this.connect_cli_mcp(kind, cx); cx.notify(); })),
+            ))
+            .when(is_active, |el| el.child(icon_svg("check", 16.0, p.accent)))
+            .when(cli.installed && !is_active, |el| el.child(
+                div().id(SharedString::from(format!("set-ai-use-{}", kind.id())))
+                    .h(px(28.0)).px(px(12.0)).rounded(px(999.0)).border_1().border_color(p.edge)
+                    .flex().items_center().cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                    .text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.ai_cli_use"))
+                    .on_click(cx.listener(move |this, _, _, cx| { this.select_ai_cli(kind); cx.notify(); })),
+            ));
         div()
             .id(SharedString::from(format!("set-ai-cli-{}", kind.id())))
             .w_full().px(px(16.0)).py(px(12.0)).when(i + 1 < cli_count, |el| el.border_b_1().border_color(p.row_border))
@@ -145,17 +166,7 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
                             .child(div().text_size(px(11.6)).text_color(p.muted).truncate().child(detail)),
                     ),
             )
-            .when(is_active, |el| el.child(icon_svg("check", 16.0, p.accent)))
-            .when(cli.installed && !is_active, |el| {
-                el.child(
-                    div()
-                        .id(SharedString::from(format!("set-ai-use-{}", kind.id())))
-                        .h(px(28.0)).px(px(12.0)).rounded(px(999.0)).border_1().border_color(p.edge)
-                        .flex().items_center().cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                        .text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.ai_cli_use"))
-                        .on_click(cx.listener(move |this, _, _, cx| { this.select_ai_cli(kind); cx.notify(); })),
-                )
-            })
+            .child(right_actions)
             .into_any_element()
     }).collect();
 

@@ -3,7 +3,9 @@ use crate::core_facade::CoreAudioFacade;
 use crate::core_sync::EngineUiState;
 use crate::favorites::FavoritesViewState;
 use crate::history::HistoryViewState;
+use crate::i18n::{t, tf};
 use crate::library_logic::GenreSort;
+use crate::listen_later::ListenLaterViewState;
 use crate::menubar::MenuBarMarquee;
 use crate::mini_player::MiniPlayerState;
 use crate::output_picker::OutputPickerState;
@@ -18,10 +20,10 @@ use gpui::{Bounds, Context, FocusHandle, Pixels, Timer};
 use orbis_control::OrbisCore;
 use orbis_db::{OrbisDb, OrbisStore, PersistedSession};
 use orbis_remote::PairingManager;
-use orbis_types::{Mix, Track, VolumeMode};
+use orbis_types::{Mix, Track};
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 pub const SIDEBAR_MIN_WIDTH: f32 = 232.0;
 pub const SIDEBAR_MAX_WIDTH: f32 = 360.0;
@@ -30,6 +32,7 @@ pub const SIDEBAR_MAX_WIDTH: f32 = 360.0;
 pub enum ActiveNav {
     Home,
     Genres,
+    ListenLater,
     Queue,
     History,
     Albums,
@@ -97,6 +100,7 @@ pub struct OrbisApp {
     pub tracks_view: TracksViewState,
     pub favorites_view: FavoritesViewState,
     pub history_view: HistoryViewState,
+    pub listen_later_view: ListenLaterViewState,
     pub playlist_view: PlaylistViewState,
     pub ai_ui: AiEngineUiState,
     pub engine_ui: EngineUiState,
@@ -130,10 +134,11 @@ impl OrbisApp {
 
     pub fn new_with_remote(cx: &mut Context<Self>, remote_session: Option<RemoteConnectSession>) -> Self {
         let mut toasts = ToastQueue::new();
+        let mut db_fallback = false;
         let store = match OrbisStore::open_default() {
             Ok(s) => s,
             Err(_) => {
-                toasts.push(ToastKind::Error, "Database unavailable — running temporary session");
+                db_fallback = true;
                 let fallback = std::env::temp_dir().join(format!("orbis-fallback-{}.sqlite", std::process::id()));
                 OrbisStore::open(&fallback, OrbisStore::app_support_dir()).expect("sqlite fallback must open")
             }
@@ -142,6 +147,9 @@ impl OrbisApp {
         let track_index: HashMap<String, usize> = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
         let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
         let session = store.load_session(&ids);
+        if db_fallback {
+            toasts.push(ToastKind::Error, t(session.locale, "toast.db_fallback"));
+        }
         let history_view = HistoryViewState::from_existing(&session.play_history);
         crate::theme::sync_native_appearance(session.color_mode);
 
@@ -149,7 +157,7 @@ impl OrbisApp {
         let is_remote = remote_session.is_some();
         let remote_bridge = match remote_session {
             Some(sess) => {
-                toasts.push(ToastKind::Blank, format!("Remote GPUI Mode -> {}", sess.endpoint));
+                toasts.push(ToastKind::Blank, tf(session.locale, "toast.remote_connected", &[("endpoint", &sess.endpoint)]));
                 RemoteBridge::from_remote(sess)
             }
             None => {
@@ -191,6 +199,7 @@ impl OrbisApp {
             output_picker: OutputPickerState::default(), mini_player: MiniPlayerState::default(),
             queue_ui: QueueUiState::default(), tracks_view: TracksViewState::default(),
             favorites_view: FavoritesViewState::default(), history_view,
+            listen_later_view: ListenLaterViewState::default(),
             playlist_view: PlaylistViewState::default(), ai_ui: AiEngineUiState::default(),
             engine_ui: EngineUiState::init(),
             input_text: String::new(), lens_filter: String::new(),
@@ -202,88 +211,5 @@ impl OrbisApp {
             layout: LayoutMetrics::default(), applied_blur: true, importing: false, tick_counter: 0,
             persist_dirty: false, last_persist: Instant::now(),
         }
-    }
-
-    pub fn close_modal(&mut self) {
-        self.modal = None;
-        if !matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Queue | ActiveNav::History | ActiveNav::Albums | ActiveNav::Tracks | ActiveNav::Favorites | ActiveNav::Playlist(_)) {
-            self.nav = ActiveNav::Home;
-        }
-    }
-
-    pub(crate) fn reset_overlays(&mut self) {
-        self.modal = None;
-        self.album_filter_active = false;
-        self.favorites_view.filter_active = false;
-        self.history_view.close_menus();
-        self.history_view.filter_active = false;
-        self.playlist_view.reset_transient();
-        self.compact_sidebar_open = false;
-        self.queue_ui.close_menus();
-        self.tracks_view.close_popovers();
-        self.tracks_view.active_search = None;
-        self.flush_ai_config();
-        self.ai_ui.active_field = None;
-        self.close_avatar_menu();
-        self.close_output_picker();
-    }
-
-    pub fn go_home(&mut self) { self.reset_overlays(); self.selected_genre = None; self.selected_album = None; self.genre_bio_expanded = false; self.nav = ActiveNav::Home; }
-    pub fn open_genres(&mut self) { self.reset_overlays(); self.selected_genre = None; self.genre_bio_expanded = false; self.nav = ActiveNav::Genres; }
-    pub fn open_queue(&mut self) { self.reset_overlays(); self.nav = ActiveNav::Queue; }
-    pub fn open_history(&mut self) { self.reset_overlays(); self.nav = ActiveNav::History; }
-    pub fn open_albums(&mut self) { self.reset_overlays(); self.selected_album = None; self.nav = ActiveNav::Albums; }
-    pub fn open_tracks(&mut self) { self.reset_overlays(); self.nav = ActiveNav::Tracks; }
-    pub fn open_favorites(&mut self) { self.reset_overlays(); self.nav = ActiveNav::Favorites; }
-    pub fn open_settings(&mut self) { self.reset_overlays(); self.nav = ActiveNav::Settings; }
-    pub fn open_remote_pair(&mut self) {
-        self.close_avatar_menu();
-        self.close_output_picker();
-        if let Some(port) = self.remote_bridge.ensure_server(Arc::clone(&self.remote_auth)) {
-            self.remote_port = port;
-        }
-        self.modal = Some(ModalKind::RemotePair);
-    }
-    pub fn close_avatar_menu(&mut self) { self.avatar_menu_open = false; self.avatar_submenu = None; }
-    pub fn close_output_picker(&mut self) { self.output_picker.set_open(false, None); }
-
-    pub fn notify_toast(&mut self, msg: impl Into<String>) { self.toasts.push(ToastKind::Blank, msg); }
-    pub fn toast_success(&mut self, msg: impl Into<String>) { self.toasts.push(ToastKind::Success, msg); }
-    pub fn toast_error(&mut self, msg: impl Into<String>) { self.toasts.push(ToastKind::Error, msg); }
-    pub fn toast_loading(&mut self, msg: impl Into<String>) -> u64 { self.toasts.push(ToastKind::Loading, msg) }
-    pub fn resolve_toast(&mut self, id: u64, kind: ToastKind, msg: impl Into<String>) { self.toasts.resolve(id, kind, msg); }
-
-    pub fn persist(&mut self) {
-        self.persist_dirty = false;
-        self.last_persist = Instant::now();
-        if self.store.save_session(&self.session).is_err() {
-            self.toast_error("Could not save session to disk");
-        }
-    }
-
-    pub fn mark_persist_dirty(&mut self) {
-        self.persist_dirty = true;
-    }
-
-    pub fn flush_persist_if_due(&mut self, now: Instant, force: bool) {
-        if self.persist_dirty && (force || now.duration_since(self.last_persist) >= Duration::from_millis(500)) {
-            self.persist();
-        }
-    }
-
-    pub fn is_dop_locked(&self) -> bool {
-        self.current_track().is_some_and(|t| t.is_dsd)
-            && matches!(self.session.volume_mode, VolumeMode::Fixed | VolumeMode::DeviceHardware)
-    }
-
-    pub fn is_playing(&self) -> bool {
-        if self.remote_bridge.is_remote_client() { self.remote_bridge.remote_playing } else { self.audio.is_playing() }
-    }
-
-    pub fn track_by_id(&self, id: &str) -> Option<&Track> { self.track_index.get(id).and_then(|&idx| self.tracks.get(idx)) }
-    pub fn current_track(&self) -> Option<&Track> { self.session.queue.get(self.session.slot).and_then(|id| self.track_by_id(id)) }
-
-    pub fn sync_audio_dsp(&mut self) {
-        self.audio.sync_dsp(self.session.dsp.clone(), self.session.volume_mode, self.session.volume, self.session.muted);
     }
 }

@@ -4056,7 +4056,6 @@ dependencies = [
 name = "orbis-audio"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "cpal",
  "orbis-audio-mac",
  "orbis-decoder",
@@ -4085,6 +4084,7 @@ dependencies = [
  "orbis-remote",
  "orbis-types",
  "orbis-ui",
+ "reqwest",
  "serde_json",
  "tokio",
 ]
@@ -4139,7 +4139,6 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "orbis-dsp",
- "orbis-types",
  "symphonia",
 ]
 
@@ -4170,6 +4169,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "futures-util",
  "getrandom 0.3.4",
  "orbis-control",
  "orbis-deck",

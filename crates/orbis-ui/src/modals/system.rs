@@ -53,13 +53,17 @@ pub fn render_add_to_playlist_body(app: &OrbisApp, track_id: &str, p: Palette, c
     (t(loc, "modal.add_to_playlist").into(), div().flex().flex_col().gap(px(4.0)).children(rows).into_any_element())
 }
 
-pub fn render_fidelity_body(app: &OrbisApp, p: Palette) -> (String, AnyElement) {
+pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let Some(cur) = app.current_track() else {
         return (t(loc, "modal.fidelity_title").into(), div().into_any_element());
     };
     let ledger = app.audio.build_ledger(cur, &app.session.dsp, app.session.volume_mode, app.session.volume);
     let tier = ledger.derive_tier();
+    let explain_prompt = format!(
+        "Explain the current Orbis Signal Path for '{}' ({}, {}-bit/{:.1}kHz, tier={}, headroom={:.1}x, clips={}) and recommend if any DSP or bit-perfect setting should change.",
+        cur.title, cur.format, cur.bit_depth, f64::from(cur.sample_rate) / 1000.0, tier.badge(), ledger.compute_headroom_x, ledger.clipped_samples
+    );
     let step_bg = Rgba { a: 0.12, ..p.accent };
     let last_idx = ledger.stages.len().saturating_sub(1);
     let stages_ui = ledger.stages.into_iter().enumerate().map(|(idx, st)| {
@@ -87,9 +91,25 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette) -> (String, AnyElement) 
     });
     let telemetry_bar = div()
         .mb(px(14.0)).px(px(12.0)).py(px(8.0)).rounded(px(10.0)).bg(p.canvas).border_1().border_color(p.edge)
-        .flex().items_center().justify_between()
+        .flex().items_center().justify_between().gap(px(8.0))
         .child(div().text_size(px(11.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(format!("{} · {}", tier.badge(), tier.subtitle())))
-        .child(div().text_size(px(11.4)).text_color(p.subtle).child(format!("Headroom {:.1}x · Clips {}", ledger.compute_headroom_x, ledger.clipped_samples)));
+        .child(
+            div().flex().items_center().gap(px(10.0))
+                .child(div().text_size(px(11.4)).text_color(p.subtle).child(format!("Headroom {:.1}x · Clips {}", ledger.compute_headroom_x, ledger.clipped_samples)))
+                .child(
+                    div()
+                        .id("fidelity-ai-explain")
+                        .h(px(26.0)).px(px(10.0)).rounded(px(999.0)).bg(p.badge_bg).border_1().border_color(p.badge_border)
+                        .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                        .text_size(px(11.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent)
+                        .child(icon_svg("sparkles", 11.0, p.accent))
+                        .child("AI Explain")
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.ask_ai_with_prompt(explain_prompt.clone(), true, cx);
+                            cx.notify();
+                        })),
+                ),
+        );
     let header = div()
         .mb(px(14.0)).flex().items_center().gap(px(16.0))
         .child(div().size(px(82.0)).rounded(px(10.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(cur.cover_path.as_deref(), &cur.id, 40.0, 10.0)))
@@ -110,6 +130,7 @@ pub fn render_shortcuts_body(loc: LocaleId, p: Palette) -> (String, AnyElement) 
         ("shortcut.play", "Space"),
         ("shortcut.seek", "← / →"),
         ("shortcut.mute", "M"),
+        ("shortcut.mini_player", "⌘ ⇧ M"),
         ("shortcut.reset", "⌘ ⇧ R"),
         ("shortcut.close", "Esc"),
     ];

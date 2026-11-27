@@ -25,8 +25,13 @@
     </section>
     <section id="ctrl-view" class="hidden">
       <div class="now card">
-        <div id="title" class="title">Not Playing</div>
-        <div id="artist" class="sub">—</div>
+        <div class="now-head">
+          <img id="cover" class="cover hidden" alt="Album cover" />
+          <div class="meta">
+            <div id="title" class="title">Not Playing</div>
+            <div id="artist" class="sub">—</div>
+          </div>
+        </div>
         <div class="vu"><div class="vu-track"><div id="vu-l" class="vu-fill"></div></div><div class="vu-track"><div id="vu-r" class="vu-fill"></div></div></div>
         <input id="seek" type="range" min="0" max="100" value="0" />
         <div class="transport">

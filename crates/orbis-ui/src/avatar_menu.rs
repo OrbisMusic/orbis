@@ -1,13 +1,14 @@
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::library_logic::group_albums;
+use crate::settings::general::LAYOUT_SLOT_DEFS;
 use crate::state::{AvatarSubmenu, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::*, px,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px,
 };
-use orbis_types::{DeckThemeId, LayoutSlots};
+use orbis_types::DeckThemeId;
 
 pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
@@ -97,11 +98,11 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 ),
         )
         .child(submenu_row("av-theme", "palette", t(loc, "menu.theme"), AvatarSubmenu::Theme, cx))
-        .child(submenu_row("av-deck", "sliders", "Orbis Decks", AvatarSubmenu::DeckPreset, cx))
+        .child(submenu_row("av-deck", "sliders", t(loc, "menu.decks"), AvatarSubmenu::DeckPreset, cx))
         .child(submenu_row("av-surface", "sliders", t(loc, "menu.ui_surface"), AvatarSubmenu::UiSurface, cx))
         .child(action_row("av-settings", "settings", t(loc, "nav.settings"), |a, _| a.open_settings(), cx))
-        .child(action_row("av-lens", "compass", "Facet Lens & Orbit Radio", |a, _| { a.refresh_lens(); a.modal = Some(ModalKind::FacetLens); }, cx))
-        .child(action_row("av-remote", "globe", "Remote Pairing (QR / PIN)", |a, _| a.open_remote_pair(), cx))
+        .child(action_row("av-lens", "compass", t(loc, "menu.lens_radio"), |a, _| { a.refresh_lens(); a.modal = Some(ModalKind::FacetLens); }, cx))
+        .child(action_row("av-remote", "globe", t(loc, "menu.remote_pairing"), |a, _| a.open_remote_pair(), cx))
         .child(action_row("av-fidelity", "audio-lines", t(loc, "modal.profile_fidelity"), |a, _| a.modal = Some(ModalKind::FidelityLedger), cx))
         .child(action_row("av-import", "folder", t(loc, "modal.profile_import"), OrbisApp::import_default_music_folder, cx))
         .child(action_row("av-shortcuts", "search", t(loc, "modal.profile_shortcuts"), |a, _| a.modal = Some(ModalKind::Shortcuts), cx));
@@ -184,25 +185,15 @@ fn render_theme_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
         .collect()
 }
 
-type SlotEntry = (&'static str, &'static str, bool, fn(&mut LayoutSlots));
-
 fn render_surface_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
     let (loc, slots) = (app.session.locale, app.session.slots);
-    let entries: [SlotEntry; 7] = [
-        ("sub-sl-side", "modal.slot_sidebar", slots.show_sidebar, |s| s.show_sidebar = !s.show_sidebar),
-        ("sub-sl-blur", "modal.slot_sidebar_blur", slots.sidebar_blur, |s| s.sidebar_blur = !s.sidebar_blur),
-        ("sub-sl-menubar", "modal.slot_menubar", slots.show_menubar_marquee, |s| s.show_menubar_marquee = !s.show_menubar_marquee),
-        ("sub-sl-vu", "modal.slot_vu", slots.show_vu_strip, |s| s.show_vu_strip = !s.show_vu_strip),
-        ("sub-sl-hero", "modal.slot_hero", slots.show_hero, |s| s.show_hero = !s.show_hero),
-        ("sub-sl-shelf", "modal.slot_shelf", slots.show_shelf, |s| s.show_shelf = !s.show_shelf),
-        ("sub-sl-next", "modal.slot_up_next", slots.show_up_next, |s| s.show_up_next = !s.show_up_next),
-    ];
-
-    let mut rows: Vec<AnyElement> = entries
+    let mut rows: Vec<AnyElement> = LAYOUT_SLOT_DEFS
         .into_iter()
-        .map(|(id, key, on, toggle)| {
+        .map(|def| {
+            let on = (def.get)(slots);
+            let toggle = def.toggle;
             div()
-                .id(id)
+                .id(SharedString::from(format!("sub-sl-{}", def.id_suffix)))
                 .w_full().px(px(10.0)).py(px(8.5)).rounded(px(8.0))
                 .flex().items_center().gap(px(10.0)).cursor_pointer()
                 .hover(|s| s.bg(p.active_glass))
@@ -211,7 +202,7 @@ fn render_surface_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                         .size(px(15.5)).flex_shrink_0().flex().items_center().justify_center()
                         .when(on, |el| el.child(icon_svg("check", 14.5, p.accent))),
                 )
-                .child(div().flex_1().min_w(px(0.0)).text_size(px(13.0)).text_color(if on { p.ink } else { p.subtle }).truncate().child(t(loc, key)))
+                .child(div().flex_1().min_w(px(0.0)).text_size(px(13.0)).text_color(if on { p.ink } else { p.subtle }).truncate().child(t(loc, def.label_key)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     toggle(&mut this.session.slots);
                     this.sync_menubar();

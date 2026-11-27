@@ -13,7 +13,7 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
 };
-use orbis_types::{Track, format_clock};
+use orbis_types::{ListenLaterKind, Track, format_clock};
 
 #[allow(clippy::too_many_arguments)]
 pub fn render_track_table_row(
@@ -28,7 +28,8 @@ pub fn render_track_table_row(
 ) -> AnyElement {
     let cols = app.layout.tracks_visible_cols(app.tracks_view.columns);
     let (track_min, artist_min, album_min) = app.layout.tracks_flex_mins();
-    let (tid_play, tid_like, tid_opt) = (tr.id.clone(), tr.id.clone(), tr.id.clone());
+    let (tid_play, tid_like, tid_later, tid_opt) = (tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone());
+    let in_later = app.is_in_listen_later(ListenLaterKind::Track, &tr.id);
     let (artist_filter, album_key) = (tr.artist.clone(), tr.cluster_key());
     let (fmt_tag, fmt_detail) = format_spec_label(tr);
     let row_bg = if is_current { Rgba { a: 0.13, ..p.accent } } else { rgba(0x00000000) };
@@ -148,7 +149,21 @@ pub fn render_track_table_row(
         })
         .child(
             div()
-                .w(px(COL_OPT_W)).flex_shrink_0().flex().items_center().justify_center()
+                .w(px(COL_OPT_W)).flex_shrink_0().flex().items_center().justify_center().gap(px(4.0))
+                .child(
+                    div()
+                        .id(SharedString::from(format!("tr-later-{}", tr.id)))
+                        .size(px(30.0)).rounded(px(999.0))
+                        .bg(if in_later { p.active_glass } else { rgba(0x00000000) })
+                        .flex().items_center().justify_center().cursor_pointer()
+                        .hover(|s| s.bg(p.active_glass))
+                        .child(icon_svg("clock-check", 15.0, if in_later { p.accent } else { p.subtle }))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.toggle_listen_later_track(&tid_later);
+                            cx.notify();
+                        })),
+                )
                 .child(
                     div()
                         .id(SharedString::from(format!("tr-opt-{}", tr.id)))

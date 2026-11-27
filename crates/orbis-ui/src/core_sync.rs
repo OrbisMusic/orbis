@@ -1,12 +1,9 @@
-use crate::i18n::{t, tf};
+use crate::i18n::tf;
 use crate::state::OrbisApp;
-use crate::toast::ToastKind;
 use gpui::{Bounds, Context, Pixels};
 use orbis_db::OrbisStore;
-use orbis_db::scanner::scan_music_folder;
 use orbis_deck::{DeckBundle, DeckHotWatcher, DeckStore, export_orbis_deck_dts, register_custom_font};
 use orbis_types::{AlbumEdition, LensCriteria, LensResult, OrbisCommand, OrbisResponse, SearchHit};
-use std::collections::HashSet;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -16,6 +13,7 @@ pub struct EngineUiState {
     pub search_hits: Vec<SearchHit>,
     pub editions_cache: Vec<AlbumEdition>,
     pub ai_reply: Option<String>,
+    pub ai_history: Vec<(String, String)>,
     pub ai_busy: bool,
     pub voice_listening: bool,
     pub peq_dragging_band: Option<usize>,
@@ -45,6 +43,7 @@ impl EngineUiState {
             search_hits: Vec::new(),
             editions_cache: Vec::new(),
             ai_reply: None,
+            ai_history: Vec::new(),
             ai_busy: false,
             voice_listening: false,
             peq_dragging_band: None,
@@ -120,7 +119,7 @@ impl OrbisApp {
         {
             let cur = self.active_deck_id.clone();
             self.load_deck_bundle(&cur);
-            self.notify_toast(format!("Hot-reloaded deck: {cur}"));
+            self.notify_toast(tf(self.session.locale, "toast.deck_reloaded", &[("name", &cur)]));
             dirty = true;
         }
         let now = Instant::now();
@@ -159,7 +158,7 @@ impl OrbisApp {
         } else {
             let _ = self.audio.send(cmd);
         }
-        self.toast_success(format!("Deck: {deck_id}"));
+        self.toast_success(tf(self.session.locale, "toast.deck_switched", &[("name", deck_id)]));
     }
 
     pub fn refresh_lens(&mut self) {
@@ -184,123 +183,5 @@ impl OrbisApp {
         if let OrbisResponse::Editions(eds) = self.audio.send(OrbisCommand::ListEditions { cluster_key }) {
             self.engine_ui.editions_cache = eds;
         }
-    }
-
-    pub fn sync_menubar(&mut self) {
-        let playing = self.is_playing();
-        let track = self
-            .session
-            .queue
-            .get(self.session.slot)
-            .and_then(|id| self.track_index.get(id))
-            .and_then(|&i| self.tracks.get(i))
-            .map(|t| (t.title.as_str(), t.artist.as_str()));
-        self.menubar.sync(self.session.slots.show_menubar_marquee, playing, track, Instant::now());
-    }
-
-    pub fn toggle_output_picker(&mut self) {
-        let next = !self.output_picker.open;
-        if next {
-            self.close_avatar_menu();
-            let list = self.audio.list_targets();
-            self.output_picker.set_open(true, Some(list));
-        } else {
-            self.output_picker.set_open(false, None);
-        }
-    }
-
-    pub fn select_output_device(&mut self, name: &str) {
-        if self.audio.device_name.eq_ignore_ascii_case(name) {
-            self.close_output_picker();
-            return;
-        }
-        let loc = self.session.locale;
-        if self.remote_bridge.is_remote_client() {
-            self.remote_bridge.send_async(OrbisCommand::SwitchOutput { name: name.to_string() });
-            self.toast_success(tf(loc, "toast.output_switched", &[("device", name)]));
-            self.close_output_picker();
-            return;
-        }
-        let was_playing = self.is_playing();
-        let prev_rate = self.audio.device_rate;
-        match self.audio.switch_output(name) {
-            Ok(info) => {
-                self.sync_audio_dsp();
-                if info.nominal_rate != prev_rate && self.current_track().is_some() {
-                    self.load_current(was_playing, self.session.elapsed);
-                }
-                let dev = self.audio.device_name.clone();
-                self.toast_success(tf(loc, "toast.output_switched", &[("device", &dev)]));
-            }
-            Err(_) => self.toast_error(t(loc, "toast.output_failed")),
-        }
-        self.close_output_picker();
-    }
-
-    pub fn import_default_music_folder(&mut self, cx: &mut Context<Self>) {
-        if self.importing { return; }
-        let loc = self.session.locale;
-        let Some(music_dir) = dirs::audio_dir().or_else(|| dirs::home_dir().map(|h| h.join("Music"))) else {
-            self.toast_error(t(loc, "toast.music_dir_missing"));
-            return;
-        };
-        self.importing = true;
-        let toast_id = self.toast_loading("Scanning ~/Music...");
-        cx.spawn(async move |this, cx| {
-            let (found, saved_ok) = cx
-                .background_executor()
-                .spawn(async move {
-                    let list = scan_music_folder(&music_dir, 50_000);
-                    let ok = if list.is_empty() {
-                        true
-                    } else {
-                        OrbisStore::open_default()
-                            .and_then(|st| st.save_user_tracks(&list))
-                            .is_ok()
-                    };
-                    (list, ok)
-                })
-                .await;
-            let _ = this.update(cx, |app, cx| {
-                app.importing = false;
-                let loc = app.session.locale;
-                if found.is_empty() {
-                    app.resolve_toast(toast_id, ToastKind::Blank, t(loc, "toast.music_empty"));
-                    cx.notify();
-                    return;
-                }
-                if !saved_ok {
-                    app.resolve_toast(toast_id, ToastKind::Error, "Could not save imported tracks to disk");
-                    cx.notify();
-                    return;
-                }
-                let _ = app.audio.send(OrbisCommand::IngestTracks { tracks: found.clone() });
-                let had_current = app.current_track().is_some();
-                let mut existing: HashSet<String> = app.tracks.iter().map(|t| t.id.clone()).collect();
-                let mut added = 0_usize;
-                for tr in found {
-                    if existing.insert(tr.id.clone()) {
-                        app.session.base_queue.push(tr.id.clone());
-                        app.session.queue.push(tr.id.clone());
-                        app.track_index.insert(tr.id.clone(), app.tracks.len());
-                        app.tracks.push(tr);
-                        added += 1;
-                    }
-                }
-                if added > 0 {
-                    app.tracks_view.invalidate_cache();
-                }
-                if !had_current && !app.session.queue.is_empty() {
-                    app.session.slot = 0;
-                    app.load_current(false, 0.0);
-                } else {
-                    app.persist();
-                }
-                let n = added.to_string();
-                app.resolve_toast(toast_id, ToastKind::Success, tf(loc, "toast.music_imported", &[("n", &n)]));
-                cx.notify();
-            });
-        })
-        .detach();
     }
 }

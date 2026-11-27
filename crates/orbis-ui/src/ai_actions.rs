@@ -1,0 +1,169 @@
+use crate::state::{ModalKind, OrbisApp};
+use gpui::Context;
+use orbis_control::GearProfileStore;
+use orbis_mcp::ai_engine::ActiveBackend;
+use orbis_mcp::ai_runtime::{AiLiveContext, register_mcp_in_cli, run_ai_turn};
+use orbis_types::AiCliKind;
+use std::collections::BTreeMap;
+
+impl OrbisApp {
+    pub fn active_ai_label(&self) -> String {
+        match self.ai_ui.active_backend(&self.session.ai) {
+            ActiveBackend::Cli(k) => k.label().into(),
+            ActiveBackend::Api(p) => p.label().into(),
+            ActiveBackend::Offline => "Offline".into(),
+        }
+    }
+
+    pub fn build_ai_live_context(&self) -> AiLiveContext {
+        let now_playing = self.current_track().map(|t| {
+            format!(
+                "{} — {} (id={}, album={}, genre={}, {} {}-bit/{:.1}kHz)",
+                t.title, t.artist, t.id, t.album, t.genre, t.format, t.bit_depth,
+                f64::from(t.sample_rate) / 1000.0
+            )
+        });
+        let audio_output = format!(
+            "{} @ {:.1} kHz (vol {}%, mode {:?}, exclusive={})",
+            self.audio.device_name,
+            f64::from(self.audio.device_rate) / 1000.0,
+            self.session.volume,
+            self.session.volume_mode,
+            self.exclusive_mode
+        );
+        let dsp = &self.session.dsp;
+        let bands: Vec<String> = dsp.bands.iter()
+            .map(|b| format!("{:.0}Hz:{:+.1}dB", b.freq_hz, b.gain_db))
+            .collect();
+        let dsp_summary = format!(
+            "preset='{}', preamp={:+.1}dB, crossfeed={}, dither24={}, bands=[{}]",
+            dsp.preset_name, dsp.preamp_db, dsp.crossfeed_enabled, dsp.dither_24bit, bands.join(", ")
+        );
+        let mut genres: BTreeMap<&str, usize> = BTreeMap::new();
+        for t in &self.tracks {
+            if !t.genre.trim().is_empty() {
+                *genres.entry(t.genre.as_str()).or_default() += 1;
+            }
+        }
+        let mut top_genres: Vec<(&str, usize)> = genres.into_iter().collect();
+        top_genres.sort_by(|a, b| b.1.cmp(&a.1));
+        let genre_str = top_genres.into_iter().take(6).map(|(g, n)| format!("{g}({n})")).collect::<Vec<_>>().join(", ");
+        let sample_tracks = self.tracks.iter().take(12)
+            .map(|t| format!("{}={} - {}", t.id, t.title, t.artist))
+            .collect::<Vec<_>>()
+            .join("; ");
+        let library_summary = format!(
+            "{} tracks; top genres: [{}]; sample tracks: [{}]",
+            self.tracks.len(), genre_str, sample_tracks
+        );
+        let gear_profiles = GearProfileStore::new().list().into_iter().map(|g| g.id.clone()).collect();
+        AiLiveContext { now_playing, audio_output, dsp_summary, library_summary, gear_profiles }
+    }
+
+    pub fn ask_ai_with_prompt(&mut self, prompt: String, open_palette: bool, cx: &mut Context<Self>) {
+        if open_palette {
+            self.input_text = prompt.clone();
+            self.modal = Some(ModalKind::Search);
+        }
+        self.dispatch_ai_prompt(prompt, cx);
+    }
+
+    pub fn dispatch_ai_prompt(&mut self, raw: String, cx: &mut Context<Self>) {
+        let prompt = raw.trim().to_string();
+        if prompt.is_empty() || self.engine_ui.ai_busy {
+            return;
+        }
+        if prompt.starts_with('/') {
+            self.run_slash_or_action(&prompt, cx);
+            return;
+        }
+        let label = self.active_ai_label();
+        self.engine_ui.ai_busy = true;
+        self.engine_ui.ai_reply = Some(format!("Thinking via {label}..."));
+        let core = self.remote_bridge.core_handle();
+        let cfg = self.session.ai.clone();
+        let clis = self.ai_ui.clis.clone();
+        let ctx = self.build_ai_live_context();
+        let prompt_for_hist = prompt.clone();
+        let (tx, rx) = async_channel::bounded(1);
+
+        if let Some(rt) = self.remote_bridge.tokio_host() {
+            rt.spawn(async move {
+                let out = run_ai_turn(&core, &cfg, &clis, &ctx, &prompt).await;
+                let _ = tx.send(out).await;
+            });
+        } else {
+            std::thread::spawn(move || {
+                if let Ok(rt) = orbis_control::TokioRuntimeHost::start() {
+                    let out = rt.block_on(async move { run_ai_turn(&core, &cfg, &clis, &ctx, &prompt).await });
+                    let _ = tx.send_blocking(out);
+                }
+            });
+        }
+
+        cx.spawn(async move |this, cx| {
+            if let Ok(out) = rx.recv().await {
+                let _ = this.update(cx, |app, cx| {
+                    app.engine_ui.ai_busy = false;
+                    let actions_suffix = if out.executed_actions.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · Actions: {}", out.executed_actions.join(", "))
+                    };
+                    let formatted = format!("[{}]{} — {}", out.backend_label, actions_suffix, out.reply);
+                    app.engine_ui.ai_reply = Some(formatted.clone());
+                    app.engine_ui.ai_history.push((prompt_for_hist, formatted));
+                    if app.engine_ui.ai_history.len() > 3 {
+                        app.engine_ui.ai_history.remove(0);
+                    }
+                    if let Some(hits) = out.search_hits {
+                        app.engine_ui.search_hits = hits;
+                    }
+                    if let Some(lens) = out.lens_result {
+                        app.engine_ui.lens_result = Some(lens);
+                        app.modal = Some(ModalKind::FacetLens);
+                    }
+                    if out.reply.starts_with("AI error:") {
+                        app.toast_error(out.reply);
+                    } else if !out.executed_actions.is_empty() {
+                        app.toast_success(format!("{}: {}", out.backend_label, out.executed_actions.join(" · ")));
+                    } else {
+                        app.notify_toast(format!("{} replied", out.backend_label));
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub fn connect_cli_mcp(&mut self, kind: AiCliKind, cx: &mut Context<Self>) {
+        if self.ai_ui.testing {
+            return;
+        }
+        let Some(cli_bin) = self.ai_ui.clis.iter().find(|c| c.kind == kind).and_then(|c| c.binary_path.clone()) else {
+            self.toast_error(format!("{} is not installed", kind.label()));
+            return;
+        };
+        let Ok(orbis_bin) = std::env::current_exe() else {
+            self.toast_error("Could not locate Orbis executable");
+            return;
+        };
+        self.ai_ui.testing = true;
+        cx.spawn(async move |this, cx| {
+            let res = cx.background_executor().spawn(async move {
+                register_mcp_in_cli(kind, &cli_bin, &orbis_bin)
+            }).await;
+            let _ = this.update(cx, |app, cx| {
+                app.ai_ui.testing = false;
+                match &res {
+                    Ok(msg) => app.toast_success(msg.clone()),
+                    Err(err) => app.toast_error(err.clone()),
+                }
+                app.ai_ui.last_test = Some(res);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+}

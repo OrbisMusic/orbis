@@ -119,6 +119,8 @@ impl AudioEngine {
     }
 
     pub fn load(&self, path: PathBuf, start_sec: f64, autoplay: bool) {
+        self.telemetry.load_failed.store(false, Ordering::Relaxed);
+        self.telemetry.ended.store(false, Ordering::Relaxed);
         let _ = self.tx.send(AudioCmd::Load { path, start_sec, autoplay });
     }
     pub fn preload_next(&self, path: PathBuf) { let _ = self.tx.send(AudioCmd::PreloadNext { path }); }

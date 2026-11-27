@@ -93,18 +93,8 @@ impl MarqueeState {
 }
 
 /// Applies smooth alpha fade on left and right edges of the scrolling text viewport
-/// inside a premultiplied 32-bit RGBA bitmap, leaving the fixed music note icon untouched.
-pub fn apply_edge_fade(
-    rgba: &mut [u8],
-    px_w: usize,
-    px_h: usize,
-    clip_left_px: usize,
-    clip_right_px: usize,
-    fade_px: usize,
-) {
-    apply_edge_fade_strided(rgba, px_w, px_h, px_w * 4, clip_left_px, clip_right_px, fade_px);
-}
-
+/// inside a premultiplied 32-bit RGBA bitmap with explicit `row_stride` bytes per row,
+/// leaving the fixed music note icon untouched.
 pub fn apply_edge_fade_strided(
     rgba: &mut [u8],
     px_w: usize,
@@ -182,15 +172,18 @@ mod tests {
 
     #[test]
     fn edge_fade_tapers_viewport_edges_and_preserves_icon_zone() {
-        let (w, h) = (40, 2);
-        let mut buf = vec![255_u8; w * h * 4];
-        apply_edge_fade(&mut buf, w, h, 10, 38, 6);
-        // Left icon zone (<10) stays untouched.
+        let (w, h, stride) = (40, 2, 40 * 4 + 16);
+        let mut buf = vec![255_u8; stride * h];
+        apply_edge_fade_strided(&mut buf, w, h, stride, 10, 38, 6);
+        // Left icon zone (<10) stays untouched on both rows despite 16-byte stride padding.
         assert_eq!(buf[5 * 4 + 3], 255);
+        assert_eq!(buf[stride + 5 * 4 + 3], 255);
         // Viewport left edge (10) fades to 0, center (24) stays 255, right edge (37) fades to 0.
         assert_eq!(buf[10 * 4 + 3], 0);
         assert!(buf[13 * 4 + 3] > 80 && buf[13 * 4 + 3] < 200);
         assert_eq!(buf[24 * 4 + 3], 255);
         assert_eq!(buf[37 * 4 + 3], 0);
+        assert_eq!(buf[stride + 10 * 4 + 3], 0);
+        assert_eq!(buf[stride + 37 * 4 + 3], 0);
     }
 }

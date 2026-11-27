@@ -1,4 +1,5 @@
-use orbis_types::{Track, format_clock};
+use crate::i18n::{t, tf};
+use orbis_types::{LocaleId, Track, format_clock};
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
@@ -51,17 +52,23 @@ pub fn format_remaining_duration(seconds: f64) -> String {
     }
 }
 
-pub fn format_relative_ago(elapsed: Duration) -> String {
+pub fn format_relative_ago(elapsed: Duration, locale: LocaleId) -> String {
     let secs = elapsed.as_secs();
     if secs < 45 {
-        "just now".into()
+        t(locale, "history.just_now").into()
     } else if secs < 90 {
-        "1 min ago".into()
+        t(locale, "history.one_min_ago").into()
     } else if secs < 3600 {
-        format!("{} min ago", secs / 60)
+        let mins = (secs / 60).to_string();
+        tf(locale, "history.mins_ago", &[("n", &mins)])
     } else {
         let hrs = secs / 3600;
-        if hrs == 1 { "1 hr ago".into() } else { format!("{hrs} hrs ago") }
+        if hrs == 1 {
+            t(locale, "history.one_hour_ago").into()
+        } else {
+            let h = hrs.to_string();
+            tf(locale, "history.hours_ago", &[("n", &h)])
+        }
     }
 }
 

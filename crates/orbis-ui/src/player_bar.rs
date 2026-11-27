@@ -1,5 +1,6 @@
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
+use crate::i18n::repeat_toast;
 use crate::play_morph::play_pause_icon;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::theme::Palette;
@@ -77,7 +78,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
             app.session.repeat != RepeatMode::Off,
             |a| {
                 a.session.repeat = a.session.repeat.next();
-                let lbl = a.session.repeat.label();
+                let lbl = repeat_toast(a.session.locale, a.session.repeat);
                 a.persist();
                 a.notify_toast(lbl);
             },

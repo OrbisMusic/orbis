@@ -95,5 +95,54 @@ fn mcp_exposes_8_tools_4_resources_3_prompts_and_pushes_live_subscriptions() {
     let good_ptt = validate_ptt_input_isolation("MacBook Pro Microphone", &bt_out);
     assert!(good_ptt.safe, "dedicated built-in mic should pass isolation check");
 
+    // SonicAssistant JSON extractor must never panic on reversed braces.
+    assert_eq!(orbis_mcp::sonic_assistant::extract_json_object("} {"), "} {");
+
+    // Streamable HTTP MCP must enforce Bearer token + DNS-rebinding Host & Origin guards.
+    rt.block_on(async {
+        let bound = orbis_mcp::serve_http_mcp_with_token(
+            OrbisMcpServer::new(core.clone()),
+            "127.0.0.1:0".parse().unwrap(),
+            "test-secret-token".into(),
+        )
+        .await
+        .expect("start http mcp");
+        let url = format!("http://{bound}/mcp");
+        let body = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
+        let client = reqwest::Client::new();
+
+        let no_auth = client.post(&url).json(&body).send().await.unwrap();
+        assert_eq!(no_auth.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+        let bad_origin = client
+            .post(&url)
+            .header("Authorization", "Bearer test-secret-token")
+            .header("Origin", "https://evil.example")
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(bad_origin.status(), reqwest::StatusCode::FORBIDDEN);
+
+        let bad_host = client
+            .post(&url)
+            .header("Host", "evil.example:47674")
+            .header("Authorization", "Bearer test-secret-token")
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(bad_host.status(), reqwest::StatusCode::FORBIDDEN);
+
+        let ok = client
+            .post(&url)
+            .header("Authorization", "Bearer test-secret-token")
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(ok.status(), reqwest::StatusCode::OK);
+    });
+
     let _ = fs::remove_dir_all(&dir);
 }

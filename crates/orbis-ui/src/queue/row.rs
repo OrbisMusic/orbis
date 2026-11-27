@@ -66,7 +66,7 @@ pub fn render_queue_row(
     } else if is_history {
         Some(match app.queue_ui.played_meta.get(&tr.id).copied() {
             Some(PlayedMeta { pct, at }) => {
-                let (pct_s, ago) = (pct.to_string(), format_relative_ago(at.elapsed()));
+                let (pct_s, ago) = (pct.to_string(), format_relative_ago(at.elapsed(), loc));
                 tf(loc, "queue.played_pct_ago", &[("pct", &pct_s), ("ago", &ago)])
             }
             None => t(loc, "queue.previously_played").into(),

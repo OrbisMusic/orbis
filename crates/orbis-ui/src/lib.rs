@@ -1,4 +1,6 @@
 pub mod actions;
+pub mod ai_actions;
+pub mod album_card;
 pub mod album_detail;
 pub mod album_logic;
 pub mod albums;
@@ -9,6 +11,7 @@ pub mod core_facade;
 pub mod core_sync;
 pub mod cover;
 pub mod deck_materializer;
+pub mod device_actions;
 pub mod favorites;
 pub mod genre_art;
 pub mod genre_catalog;
@@ -21,9 +24,11 @@ pub mod i18n;
 pub mod keymap;
 pub mod lens_drawer;
 pub mod library_logic;
+pub mod listen_later;
 pub mod menubar;
 pub mod mini_player;
 pub mod modals;
+pub mod nav_state;
 pub mod output_picker;
 pub mod peq_canvas;
 pub mod play_morph;
@@ -62,6 +67,7 @@ use gpui::{
 };
 use hero::render_hero;
 use history::render_history_page;
+use listen_later::render_listen_later_page;
 use mini_player::render_mini_player;
 use modals::render_modal;
 use output_picker::render_output_picker;
@@ -186,8 +192,9 @@ impl Render for OrbisApp {
                                     .when(self.nav == ActiveNav::Queue, |el| el.child(render_queue_page(self, p, cx)))
                                     .when(self.nav == ActiveNav::Albums && self.selected_album.is_some(), |el| el.child(render_albums_page(self, p, cx)))
                                     .when(self.nav == ActiveNav::Favorites, |el| el.child(render_favorites_page(self, p, cx)))
+                                    .when(self.nav == ActiveNav::ListenLater, |el| el.child(render_listen_later_page(self, p, cx)))
                                     .when_some(match &self.nav { ActiveNav::Playlist(key) => Some(key.clone()), _ => None }, |el, key| el.child(render_playlist_page(self, &key, p, cx)))
-                                    .when(!matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Queue | ActiveNav::Albums | ActiveNav::Favorites | ActiveNav::History | ActiveNav::Playlist(_)), |el| {
+                                    .when(!matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Queue | ActiveNav::Albums | ActiveNav::Favorites | ActiveNav::ListenLater | ActiveNav::History | ActiveNav::Playlist(_)), |el| {
                                         el.child(render_topbar(p, loc))
                                             .children(deck_widgets)
                                             .when_some(meter_snap, |el, snap| el.child(div().mb(px(14.0)).child(render_spectrum_canvas(snap, 48, p))))
@@ -216,21 +223,22 @@ fn launch_gui(remote_session: Option<RemoteConnectSession>) {
     Application::new().with_assets(OrbisAssets).run(move |cx: &mut App| {
         let bounds = Bounds::centered(None, size(px(1360.0), px(860.0)), cx);
         let session = pending.take();
-        let _ = cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(FULL_WIN_MIN_W), px(FULL_WIN_MIN_H))),
-                titlebar: Some(TitlebarOptions {
-                    title: Some("Orbis Music".into()),
-                    appears_transparent: true,
-                    traffic_light_position: Some(point(px(16.0), px(12.0))),
-                }),
-                window_background: WindowBackgroundAppearance::Blurred,
-                focus: true,
-                ..Default::default()
-            },
-            |_, cx| cx.new(|cx| OrbisApp::new_with_remote(cx, session)),
-        );
+        let titlebar = TitlebarOptions {
+            title: Some("Orbis Music".into()),
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(16.0), px(12.0))),
+        };
+        let opts = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            window_min_size: Some(size(px(FULL_WIN_MIN_W), px(FULL_WIN_MIN_H))),
+            titlebar: Some(titlebar),
+            window_background: WindowBackgroundAppearance::Blurred,
+            focus: true,
+            ..Default::default()
+        };
+        let _ = cx.open_window(opts, |_, cx| {
+            cx.new(|cx| { let mut app = OrbisApp::new_with_remote(cx, session); app.remote_bridge.start_local_uds(); app })
+        });
         cx.on_window_closed(|cx| cx.quit()).detach();
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.bind_keys([gpui::KeyBinding::new("cmd-q", Quit, None)]);

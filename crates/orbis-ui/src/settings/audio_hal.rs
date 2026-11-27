@@ -1,6 +1,6 @@
 use super::{section_card, segment_btn, segment_group, setting_row, toggle_switch};
 use crate::assets::icon_svg;
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
@@ -66,6 +66,7 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
         let want = !a.exclusive_mode;
         let name = a.audio.device_name.clone();
         let delay = a.resync_delay_ms;
+        let loc = a.session.locale;
         if a.remote_bridge.is_remote_client() {
             a.exclusive_mode = want;
             a.remote_bridge.send_async(orbis_types::OrbisCommand::SelectTarget {
@@ -73,16 +74,16 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
                 exclusive: want,
                 resync_delay_ms: delay,
             });
-            a.notify_toast(if want { "Requested remote Exclusive mode" } else { "Requested remote Shared Bus" });
+            a.notify_toast(t(loc, if want { "settings.toast_remote_exclusive" } else { "settings.toast_remote_shared" }));
         } else {
             let info = a.audio.select_target(&name, want, delay);
             a.exclusive_mode = info.exclusive_hog;
             if want && !info.exclusive_hog {
-                a.notify_toast("Exclusive Hog denied by CoreAudio (debug-safe unless ORBIS_FORCE_HOG=1)");
+                a.notify_toast(t(loc, "settings.toast_hog_denied"));
             } else if info.exclusive_hog {
-                a.toast_success("CoreAudio Exclusive Hog active");
+                a.toast_success(t(loc, "settings.toast_hog_active"));
             } else {
-                a.notify_toast("CoreAudio Shared Bus");
+                a.notify_toast(t(loc, "settings.toast_shared_bus"));
             }
         }
     }, cx);
@@ -102,8 +103,8 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
         vec![
             device_row,
             setting_row(t(loc, "settings.vol_mode"), t(loc, "settings.vol_mode_desc"), vol_ctrl, false, p),
-            setting_row("Exclusive Hog Mode", "Lock DAC sample rate natively (debug-safe unless ORBIS_FORCE_HOG=1)", hog_sw, false, p),
-            setting_row("DAC PLL Resync Delay", "Silence barrier emitted on sample-rate or DSD transitions", resync_ctrl, true, p),
+            setting_row(t(loc, "settings.hog_mode"), t(loc, "settings.hog_mode_desc"), hog_sw, false, p),
+            setting_row(t(loc, "settings.resync_delay"), t(loc, "settings.resync_delay_desc"), resync_ctrl, true, p),
         ],
         p,
     );
@@ -130,15 +131,15 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
                     let _ = a.audio.select_target(&dev, a.exclusive_mode, delay);
                     a.apply_dsp(cfg.clone());
                 }
-                a.notify_toast(format!("Gear Profile: {name}"));
+                a.notify_toast(tf(a.session.locale, "settings.toast_gear_profile", &[("name", &name)]));
             }, cx)
         })
         .collect();
     let gear_card = section_card(
-        "GEAR CALIBRATION PROFILES",
+        t(loc, "settings.sec.gear"),
         vec![setting_row(
-            "Headphone & DAC Presets",
-            "Auto-calibrates PEQ, BS2B crossfeed, anti-clip preamp, and DAC resync delay",
+            t(loc, "settings.gear_presets"),
+            t(loc, "settings.gear_presets_desc"),
             segment_group(gear_btns, p),
             true,
             p,

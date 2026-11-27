@@ -162,30 +162,17 @@ impl OrbisStore {
                 };
                 seen_ids.insert(st.id.clone());
                 tracks.push(Track {
-                    id: st.id,
-                    title: st.title,
-                    album: st.album,
-                    artist: st.artist,
-                    genre: st.genre,
-                    duration: st.duration,
-                    sample_rate: 44_100,
-                    bit_depth: 16,
-                    format: "FLAC".into(),
-                    is_lossy: false,
-                    is_dsd: false,
-                    wave,
+                    id: st.id, title: st.title, album: st.album, artist: st.artist, genre: st.genre,
+                    duration: st.duration, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(),
+                    is_lossy: false, is_dsd: false, wave,
                     cover_path: Some(st.cover_path).filter(|p| p.exists()),
                     audio_path: st.audio_path,
                 });
             }
             for sm in seed.mixes {
                 mixes.push(Mix {
-                    first: sm.first,
-                    last: sm.last,
-                    genre: sm.genre,
-                    description: sm.description,
-                    ids: sm.ids,
-                    cover_path: Some(sm.cover_path).filter(|p| p.exists()),
+                    first: sm.first, last: sm.last, genre: sm.genre, description: sm.description,
+                    ids: sm.ids, cover_path: Some(sm.cover_path).filter(|p| p.exists()),
                 });
             }
         }

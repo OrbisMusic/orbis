@@ -2,7 +2,7 @@ mod ai_engine;
 pub mod ai_state;
 mod audio;
 mod audio_hal;
-mod general;
+pub(crate) mod general;
 mod library;
 mod shortcuts;
 
@@ -96,18 +96,12 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
                 .child(
                     div()
                         .id("settings-back-home")
-                        .h(px(32.0))
-                        .px(px(12.0))
-                        .rounded(px(999.0))
-                        .border_1()
-                        .border_color(p.edge)
-                        .flex()
-                        .items_center()
-                        .gap(px(6.0))
-                        .cursor_pointer()
+                        .h(px(32.0)).pl(px(9.0)).pr(px(12.0)).rounded(px(999.0))
+                        .border_1().border_color(p.edge)
+                        .flex().items_center().gap(px(5.0)).cursor_pointer()
                         .hover(|s| s.bg(p.active_glass).border_color(p.accent))
                         .child(icon_svg("chevron-left", 14.0, p.subtle))
-                        .child(div().text_size(px(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "topbar.title")))
+                        .child(div().text_size(px(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "topbar.title")))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.go_home();
                             cx.notify();

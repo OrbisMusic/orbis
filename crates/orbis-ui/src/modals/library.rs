@@ -2,45 +2,15 @@ use super::choice_btn;
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
 use crate::i18n::t;
-use crate::library_logic::{track_matches_query, tracks_in_album};
+use crate::library_logic::tracks_in_album;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, px,
+    StatefulInteractiveElement, Styled, div, px, rgba,
 };
-
-pub fn render_search_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
-    let q = app.input_text.trim().to_lowercase();
-    let mut match_rows = Vec::with_capacity(8);
-    for t in app.tracks.iter().filter(|t| q.is_empty() || track_matches_query(t, &q)).take(8) {
-        match_rows.push(render_track_row(t, &format!("srch-{}", t.id), None, false, false, p, cx));
-    }
-
-    let loc = app.session.locale;
-    let body = div()
-        .flex()
-        .flex_col()
-        .gap(px(10.0))
-        .child(div().text_size(px(12.2)).text_color(p.subtle).child(t(loc, "modal.search_hint")))
-        .child(
-            div()
-                .w_full()
-                .px(px(12.0))
-                .py(px(10.0))
-                .rounded(px(8.0))
-                .bg(p.canvas)
-                .border_1()
-                .border_color(p.accent)
-                .text_size(px(14.0))
-                .text_color(if app.input_text.is_empty() { p.muted } else { p.ink })
-                .child(if app.input_text.is_empty() { t(loc, "modal.search_input").into() } else { app.input_text.clone() }),
-        )
-        .children(match_rows)
-        .into_any_element();
-    (t(loc, "modal.search_title").into(), body)
-}
+use orbis_types::ListenLaterKind;
 
 pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
@@ -51,6 +21,9 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
     let album_ids: Vec<String> = album_tracks.iter().map(|t| t.id.clone()).collect();
     let album_name = lead.album.clone();
     let tid_pl = lead.id.clone();
+    let cluster_key = lead.cluster_key();
+    let in_later = app.is_in_listen_later(ListenLaterKind::Album, &cluster_key);
+    let (later_alb, later_art) = (lead.album.clone(), lead.artist.clone());
     let spec_line = format!("{} {}-bit / {:.1} kHz · Stereo", lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0);
     let mut rows = Vec::with_capacity(album_tracks.len());
     for (idx, tr) in album_tracks.iter().enumerate() {
@@ -84,6 +57,19 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
                             this.modal = Some(ModalKind::AddToPlaylist(tid_pl.clone()));
                             cx.notify();
                         })),
+                )
+                .child(
+                    div()
+                        .id("alb-modal-later").size(px(38.0)).rounded(px(999.0)).border_1()
+                        .bg(if in_later { p.active_glass } else { rgba(0x00000000) })
+                        .border_color(if in_later { p.accent } else { p.edge })
+                        .flex().items_center().justify_center().cursor_pointer()
+                        .hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                        .child(icon_svg("clock-check", 15.5, if in_later { p.accent } else { p.subtle }))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.toggle_listen_later_album(&cluster_key, &later_alb, &later_art);
+                            cx.notify();
+                        })),
                 ),
         )
         .child(div().flex().flex_col().children(rows))
@@ -95,14 +81,20 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
 pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let Some(tr) = app.track_by_id(id).cloned() else {
-        return ("Options".into(), div().into_any_element());
+        return (t(loc, "modal.track_options").into(), div().into_any_element());
     };
     let liked = app.session.liked.contains(&tr.id);
-    let (id1, id2, id3, id4) = (tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone());
+    let in_later = app.is_in_listen_later(ListenLaterKind::Track, &tr.id);
+    let artist_later = app.is_in_listen_later(ListenLaterKind::Artist, &tr.artist);
+    let (id1, id2, id3, id4, id5, artist_name) = (
+        tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.artist.clone(),
+    );
     let body = div()
         .flex().flex_col().gap(px(4.0))
         .child(div().mb(px(8.0)).text_size(px(13.0)).text_color(p.subtle).child(format!("{} · {}", tr.artist, tr.album)))
         .child(choice_btn("opt-q", "list-music", t(loc, "modal.add_to_queue"), p, move |this, cx| { this.enqueue(&id1); this.close_modal(); cx.notify(); }, cx))
+        .child(choice_btn("opt-later", "clock-check", t(loc, if in_later { "later.remove_track" } else { "later.add_track" }), p, move |this, cx| { this.toggle_listen_later_track(&id5); this.close_modal(); cx.notify(); }, cx))
+        .child(choice_btn("opt-later-art", "clock-check", t(loc, if artist_later { "later.remove_artist" } else { "later.add_artist" }), p, move |this, cx| { this.toggle_listen_later_artist(&artist_name); this.close_modal(); cx.notify(); }, cx))
         .child(choice_btn("opt-like", if liked { "heart-fill" } else { "heart" }, t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }), p, move |this, cx| { this.toggle_like(&id2); cx.notify(); }, cx))
         .child(choice_btn("opt-pl", "plus", t(loc, "modal.add_to_playlist"), p, move |this, cx| { this.modal = Some(ModalKind::AddToPlaylist(id3.clone())); cx.notify(); }, cx))
         .child(choice_btn("opt-alb", "disc-3", t(loc, "modal.view_album"), p, move |this, cx| { this.modal = Some(ModalKind::AlbumDetail(id4.clone())); cx.notify(); }, cx))

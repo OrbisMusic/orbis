@@ -6,7 +6,7 @@ pub use state::MiniPlayerState;
 
 use crate::assets::icon_svg;
 use crate::cover::{corner_mask, cover_palette, render_cover_fill};
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::play_morph::play_pause_icon;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -60,7 +60,9 @@ impl OrbisApp {
         let base = if self.session.muted { 0 } else { i16::from(self.session.volume) };
         let next = (base + delta).clamp(0, 100) as u8;
         self.set_volume(next);
-        self.mini_player.show_hud(format!("Vol {next}%"), Instant::now());
+        let n = next.to_string();
+        let msg = tf(self.session.locale, "mini.vol_pct", &[("n", &n)]);
+        self.mini_player.show_hud(msg, Instant::now());
     }
 
     pub fn toggle_mini_mute(&mut self) {
@@ -69,7 +71,8 @@ impl OrbisApp {
         let msg = if self.session.muted || self.session.volume == 0 {
             t(loc, "mini.muted").to_string()
         } else {
-            format!("Vol {}%", self.session.volume)
+            let n = self.session.volume.to_string();
+            tf(loc, "mini.vol_pct", &[("n", &n)])
         };
         self.mini_player.show_hud(msg, Instant::now());
     }

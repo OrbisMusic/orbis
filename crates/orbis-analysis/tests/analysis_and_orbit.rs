@@ -66,4 +66,13 @@ fn orbit_radio_excludes_hidden_offline_and_runs_under_2ms_for_20k_tracks() {
     assert_eq!(results[0].0, "best-match");
     assert!(results.iter().all(|(id, _)| id != "hidden-twin" && id != "offline-twin"));
     assert!(elapsed_ms < 25.0, "20k Orbit Radio query should be blazing fast, got {elapsed_ms:.2}ms");
+
+    // NaN / Infinity embeddings must be skipped without panicking in build or nearest().
+    let nan_index = OrbitIndex::build(vec![
+        ("valid".into(), CurationState::Standard, true, vec![1.0; 64]),
+        ("nan".into(), CurationState::Standard, true, vec![f32::NAN; 64]),
+        ("inf".into(), CurationState::Standard, true, vec![f32::INFINITY; 64]),
+    ]);
+    assert_eq!(nan_index.len(), 1);
+    assert!(nan_index.nearest("valid", 5).is_empty());
 }

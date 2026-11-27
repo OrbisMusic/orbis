@@ -55,9 +55,14 @@ fn pairing_enforces_ttl_5_attempt_lockout_qr_and_tls_cert() {
     auth.expire_pin_now();
     assert_eq!(auth.pair_with_pin(&pin1, "Late"), Err(PairError::Expired));
 
-    // Valid PIN issues revocable token.
+    // Valid PIN issues revocable 256-bit CSPRNG token.
     let valid_pin = auth.rotate_pin();
     let (dev, tok) = auth.pair_with_pin(&valid_pin, "iPhone 16").expect("pair");
+    assert_eq!(tok.len(), 68, "expected orb_ + 64 hex chars (256 bits)");
+    assert!(tok.starts_with("orb_"));
+    let pin2 = auth.rotate_pin();
+    let (_dev2, tok2) = auth.pair_with_pin(&pin2, "iPad").expect("pair 2");
+    assert_ne!(tok, tok2);
     assert!(auth.verify_bearer(&tok).is_some());
     assert!(auth.revoke_device(&dev.id));
     assert!(auth.verify_bearer(&tok).is_none());
@@ -120,6 +125,25 @@ fn mac_to_mac_remote_core_handle_controls_host_and_enforces_dop_interlock() {
         policy: PlaybackPolicy::InterruptCurrent,
     });
     assert!(matches!(played, OrbisResponse::Snapshot(s) if s.current_track.as_ref().is_some_and(|t| t.id == "pcm-2")));
+
+    // Pairing URL uses URL fragment (#pin=...) instead of query string (?pin=...).
+    assert!(server.pairing_url("127.0.0.1").contains("/#pin="));
+
+    // Revoking the active device immediately terminates its open WebSocket session.
+    let dev_id = auth.list_devices()[0].id.clone();
+    assert!(auth.revoke_device(&dev_id));
+    let mut disconnected = false;
+    for _ in 0..40 {
+        if matches!(
+            remote.send_blocking(OrbisCommand::GetSnapshot),
+            OrbisResponse::Error { .. }
+        ) {
+            disconnected = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(disconnected, "revoking device must terminate live WebSocket session");
 
     let _ = fs::remove_dir_all(&dir);
 }

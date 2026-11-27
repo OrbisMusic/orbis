@@ -111,10 +111,6 @@ impl LayoutMetrics {
     pub fn album_detail_stacked(&self) -> bool { self.content_w < 640.0 }
     pub fn show_track_row_album(&self) -> bool { self.content_w >= 580.0 }
 
-    pub fn track_row_album_w(&self) -> f32 {
-        if self.content_w >= 760.0 { 190.0 } else { 136.0 }
-    }
-
     pub fn modal_size(&self) -> (f32, f32) {
         ((self.win_w - 32.0).clamp(300.0, 508.0), (self.win_h - 48.0).clamp(280.0, 640.0))
     }

@@ -1,3 +1,4 @@
+use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use gpui::Context;
 use orbis_mcp::ai_engine::{
@@ -97,7 +98,8 @@ impl OrbisApp {
                 app.ai_ui.scanning = false;
                 app.ai_ui.scanned_once = true;
                 if show_toast {
-                    app.toast_success(format!("Detected {found} local AI CLI(s)"));
+                    let n = found.to_string();
+                    app.toast_success(tf(app.session.locale, "settings.ai_toast_detected", &[("n", &n)]));
                 }
                 cx.notify();
             });
@@ -134,7 +136,7 @@ impl OrbisApp {
     pub fn save_ai_api_key(&mut self, cx: &mut Context<Self>) {
         let raw = self.ai_ui.key_draft.trim().to_string();
         if raw.is_empty() {
-            self.toast_error("Paste or type an API key first");
+            self.toast_error(t(self.session.locale, "settings.ai_toast_key_empty"));
             return;
         }
         let provider = self.session.ai.api_provider;
@@ -145,6 +147,7 @@ impl OrbisApp {
                 .spawn(async move { save_provider_key(provider, &raw) })
                 .await;
             let _ = this.update(cx, |app, cx| {
+                let loc = app.session.locale;
                 match res {
                     Ok(src) => {
                         app.ai_ui.key_epoch += 1;
@@ -156,9 +159,12 @@ impl OrbisApp {
                         }
                         app.ai_ui.set_key_source(provider, src);
                         app.ai_ui.last_test = None;
-                        app.toast_success(format!("Saved {} key to Keychain", provider.label()));
+                        app.toast_success(tf(loc, "settings.ai_toast_key_saved", &[("provider", provider.label())]));
                     }
-                    Err(e) => app.toast_error(format!("Keychain error: {e}")),
+                    Err(e) => {
+                        let err = e.to_string();
+                        app.toast_error(tf(loc, "settings.ai_toast_keychain_err", &[("err", &err)]));
+                    }
                 }
                 cx.notify();
             });
@@ -181,10 +187,11 @@ impl OrbisApp {
                 app.ai_ui.key_epoch += 1;
                 app.ai_ui.set_key_source(provider, next_src);
                 app.ai_ui.last_test = None;
+                let loc = app.session.locale;
                 if deleted {
-                    app.toast_success(format!("Removed {} key from Keychain", provider.label()));
+                    app.toast_success(tf(loc, "settings.ai_toast_key_removed", &[("provider", provider.label())]));
                 } else {
-                    app.toast_error(format!("Could not remove {} key from Keychain", provider.label()));
+                    app.toast_error(tf(loc, "settings.ai_toast_key_remove_err", &[("provider", provider.label())]));
                 }
                 cx.notify();
             });
@@ -200,7 +207,7 @@ impl OrbisApp {
         }
         self.ai_ui.last_test = None;
         self.persist();
-        self.toast_success(format!("AI Engine: {}", kind.label()));
+        self.toast_success(tf(self.session.locale, "settings.ai_toast_selected", &[("name", kind.label())]));
     }
 
     pub fn ai_field_mut(&mut self, field: AiInputField) -> &mut String {

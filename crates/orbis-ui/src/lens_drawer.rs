@@ -1,4 +1,5 @@
 use crate::assets::icon_svg;
+use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
@@ -18,9 +19,10 @@ impl OrbisApp {
             limit: 15,
             policy,
         };
+        let loc = self.session.locale;
         if self.remote_bridge.is_remote_client() {
             self.remote_bridge.send_async(cmd);
-            self.notify_toast("Orbit Radio dispatched to remote host");
+            self.notify_toast(t(loc, "lens.toast_remote"));
             return;
         }
         if let OrbisResponse::Snapshot(snap) = self.audio.send(cmd) {
@@ -31,9 +33,9 @@ impl OrbisApp {
                 self.persist();
             }
             if policy == PlaybackPolicy::EnqueueNext {
-                self.notify_toast("Orbit Radio (64-D Mel) queued next — active playback protected");
+                self.notify_toast(t(loc, "lens.toast_queued"));
             } else {
-                self.toast_success("Started Orbit Radio (64-D Mel)");
+                self.toast_success(t(loc, "lens.toast_started"));
             }
         }
     }
@@ -41,6 +43,7 @@ impl OrbisApp {
 
 /// Real SQLite `SeaQuery` Facet Lens + DR/LRA Histograms + 64-D Mel Orbit Radio modal body.
 pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+    let loc = app.session.locale;
     let criteria = &app.engine_ui.lens_criteria;
     let lens = app.engine_ui.lens_result.clone().unwrap_or_else(|| {
         match app.audio.send(OrbisCommand::QueryLens { criteria: criteria.clone() }) {
@@ -55,7 +58,7 @@ pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
     let is_all = criteria.include_genres.is_empty() && !no_lossy && !hi_res && !dr_12;
 
     let mut chips: Vec<AnyElement> = vec![
-        lens_chip("lens-all".into(), "All Online".into(), is_all, p, |a| {
+        lens_chip("lens-all".into(), t(loc, "lens.all_online").into(), is_all, p, |a| {
             a.engine_ui.lens_criteria = LensCriteria { exclude_hidden: true, online_only: true, limit: 50, ..Default::default() };
             a.refresh_lens();
         }, cx),
@@ -125,21 +128,22 @@ pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
         .h(px(34.0)).px(px(16.0)).rounded(px(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
         .flex().items_center().gap(px(8.0)).cursor_pointer()
         .child(icon_svg("orbit", 14.5, p.primary_ink))
-        .child(div().text_size(px(12.6)).font_weight(FontWeight::SEMIBOLD).child("Start 64-D Orbit Radio"))
+        .child(div().text_size(px(12.6)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "lens.start_orbit")))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.start_orbit_radio_from(&seed_id);
             this.close_modal();
             cx.notify();
         }));
 
+    let matching_n = lens.total_tracks.to_string();
     let body = div()
         .flex().flex_col().gap(px(14.0))
-        .child(div().flex().items_center().justify_between().child(div().text_size(px(12.5)).text_color(p.subtle).child(format!("{} matching tracks (SeaQuery SQLite)", lens.total_tracks))).child(orbit_btn))
+        .child(div().flex().items_center().justify_between().child(div().text_size(px(12.5)).text_color(p.subtle).child(tf(loc, "lens.matching_tracks", &[("n", &matching_n)]))).child(orbit_btn))
         .child(div().flex().flex_wrap().gap(px(6.0)).children(chips))
-        .child(div().flex().flex_wrap().gap(px(10.0)).child(hist_section("FORMAT HISTOGRAM", &lens.formats)).child(hist_section("DYNAMIC RANGE (EBU R128 LRA)", &lens.lra_buckets)))
+        .child(div().flex().flex_wrap().gap(px(10.0)).child(hist_section(t(loc, "lens.hist_format"), &lens.formats)).child(hist_section(t(loc, "lens.hist_lra"), &lens.lra_buckets)))
         .child(div().flex().flex_col().children(track_rows))
         .into_any_element();
-    ("Facet Lens & Orbit Radio".into(), body)
+    (t(loc, "lens.title").into(), body)
 }
 
 fn lens_chip(

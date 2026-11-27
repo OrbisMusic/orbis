@@ -9,7 +9,7 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
 };
-use orbis_types::{OrbisCommand, OrbisResponse, format_clock};
+use orbis_types::{ListenLaterKind, OrbisCommand, OrbisResponse, format_clock};
 
 pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
@@ -21,7 +21,13 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
     let (alb_play, alb_shuf) = (lead.album.clone(), lead.album.clone());
     let lead_id_like = lead.id.clone();
     let lead_id_pl = lead.id.clone();
+    let ai_curate_prompt = format!(
+        "Curate a seamless acoustic continuation from album '{}' by {} (seed track_id='{}', genre='{}'). Use start_orbit_radio with enqueue_next so playback is not interrupted.",
+        lead.album, lead.artist, lead.id, lead.genre
+    );
     let liked = grp.tracks.iter().any(|t| app.session.liked.contains(&t.id));
+    let in_later = app.is_in_listen_later(ListenLaterKind::Album, &grp.key);
+    let (later_key, later_alb, later_art) = (grp.key.clone(), lead.album.clone(), lead.artist.clone());
     let total_secs: f64 = grp.tracks.iter().map(|t| t.duration).sum();
     let tr_n = grp.tracks.len().to_string();
     let meta_line = format!(
@@ -60,7 +66,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                 .child(format!("{}{dr}", ed.edition_label))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let _ = this.audio.send(OrbisCommand::SwitchEdition { cluster_key: ck.clone(), edition_label: lbl.clone() });
-                    this.toast_success(format!("Edition: {lbl}"));
+                    this.toast_success(tf(this.session.locale, "toast.edition_switched", &[("name", &lbl)]));
                     cx.notify();
                 }))
                 .into_any_element()
@@ -76,6 +82,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
     }
 
     let header_card = div()
+        .relative()
         .w_full().p(px(if stacked { 16.0 } else { 22.0 })).rounded(px(14.0)).bg(p.card).border_1().border_color(p.edge)
         .flex()
         .when(stacked, |el| el.flex_col().items_start().gap(px(16.0)))
@@ -91,7 +98,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
             div()
                 .flex_1().min_w(px(0.0)).w_full().flex().flex_col().gap(px(10.0))
                 .child(
-                    div().flex().flex_wrap().items_center().gap(px(8.0))
+                    div().flex().flex_wrap().items_center().gap(px(8.0)).when(!stacked, |el| el.pr(px(128.0)))
                         .child(div().text_size(px(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "modal.album_edition")))
                         .child(
                             div()
@@ -145,6 +152,20 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                         )
                         .child(
                             div()
+                                .id("alb-detail-later")
+                                .size(px(38.0)).rounded(px(999.0)).border_1()
+                                .bg(if in_later { p.active_glass } else { rgba(0x00000000) })
+                                .border_color(if in_later { p.accent } else { p.edge })
+                                .flex().items_center().justify_center().cursor_pointer()
+                                .hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                                .child(icon_svg("clock-check", 15.5, if in_later { p.accent } else { p.subtle }))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.toggle_listen_later_album(&later_key, &later_alb, &later_art);
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            div()
                                 .id("alb-detail-pl")
                                 .h(px(38.0)).px(px(15.0)).rounded(px(999.0)).border_1().border_color(p.edge)
                                 .flex().items_center().gap(px(7.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
@@ -154,29 +175,40 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                                     this.modal = Some(ModalKind::AddToPlaylist(lead_id_pl.clone()));
                                     cx.notify();
                                 })),
+                        )
+                        .child(
+                            div()
+                                .id("alb-detail-ai-curate")
+                                .h(px(38.0)).px(px(15.0)).rounded(px(999.0)).bg(p.badge_bg).border_1().border_color(p.badge_border)
+                                .flex().items_center().gap(px(7.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                                .child(icon_svg("sparkles", 13.5, p.accent))
+                                .child(div().text_size(px(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("AI Curate"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.ask_ai_with_prompt(ai_curate_prompt.clone(), true, cx);
+                                    cx.notify();
+                                })),
                         ),
                 ),
+        )
+        .child(
+            div()
+                .id("alb-back-btn")
+                .absolute().top(px(if stacked { 16.0 } else { 18.0 })).right(px(if stacked { 16.0 } else { 20.0 }))
+                .h(px(30.0)).pl(px(9.0)).pr(px(12.0)).rounded(px(999.0))
+                .bg(p.canvas).border_1().border_color(p.edge)
+                .flex().items_center().gap(px(5.0)).cursor_pointer()
+                .hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                .child(icon_svg("chevron-left", 14.0, p.subtle))
+                .child(div().text_size(px(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "albums.title")))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.selected_album = None;
+                    cx.notify();
+                })),
         );
 
     div()
         .w_full().pb(px(36.0)).flex().flex_col().gap(px(22.0))
-        .child(
-            div().mt(px(42.0)).pt(px(8.0)).flex().flex_col().gap(px(14.0))
-                .child(
-                    div()
-                        .id("alb-back-btn")
-                        .w(px(136.0)).h(px(32.0)).px(px(12.0)).rounded(px(999.0))
-                        .border_1().border_color(p.edge).flex().items_center().gap(px(6.0)).cursor_pointer()
-                        .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                        .child(icon_svg("chevron-left", 14.0, p.subtle))
-                        .child(div().text_size(px(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(t(loc, "albums.title")))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.selected_album = None;
-                            cx.notify();
-                        })),
-                )
-                .child(header_card),
-        )
+        .child(div().mt(px(48.0)).pt(px(6.0)).child(header_card))
         .child(
             div().flex().flex_col().gap(px(10.0))
                 .child(div().text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "nav.tracks")))

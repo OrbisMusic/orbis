@@ -70,13 +70,25 @@ fn fingerprint_relinks_moved_track_preserves_offline_and_stages_dry_run_tags() {
     assert_eq!(reconcile_online_volumes(&db, &[offline_track]).unwrap(), 1);
 
     let diffs = apply_tag_patches(
-        &[tr],
+        &[tr.clone()],
         &[TagPatch { track_id: "t-move".into(), title: Some("New Title".into()), artist: None, album: None, genre: None }],
         true,
     ).expect("dry-run tag patch");
     assert_eq!(diffs.len(), 1);
     assert_eq!(diffs[0].before, "Old Title");
     assert_eq!(diffs[0].after, "New Title");
+
+    // Non-dry-run patch on a missing file must propagate an error instead of silently succeeding.
+    let missing_err = apply_tag_patches(
+        &[tr],
+        &[TagPatch { track_id: "t-move".into(), title: Some("New Title".into()), artist: None, album: None, genre: None }],
+        false,
+    );
+    assert!(missing_err.is_err(), "non-dry-run tag write on missing file must return Err");
+
+    // vImage scaler rejects overflow / oversized image dimensions cleanly.
+    let huge = RgbaImage { width: 0x8000_0000, height: 0x8000_0000, pixels: vec![0; 16] };
+    assert!(scale_rgba_vimage(&huge, 320, 320).is_err());
 
     let _ = fs::remove_dir_all(&dir);
 }

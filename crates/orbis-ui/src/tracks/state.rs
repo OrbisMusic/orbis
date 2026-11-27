@@ -60,18 +60,10 @@ pub struct TracksViewState {
 impl Default for TracksViewState {
     fn default() -> Self {
         Self {
-            sort_col: TrackSortColumn::Artist,
-            sort_asc: true,
-            focus_open: false,
-            favorites_only: false,
-            focus_format: None,
-            focus_genre: None,
-            title_query: String::new(),
-            artist_query: String::new(),
-            album_query: String::new(),
-            active_search: None,
-            popover: None,
-            columns: TrackColumnVisibility::default(),
+            sort_col: TrackSortColumn::Artist, sort_asc: true, focus_open: false, favorites_only: false,
+            focus_format: None, focus_genre: None,
+            title_query: String::new(), artist_query: String::new(), album_query: String::new(),
+            active_search: None, popover: None, columns: TrackColumnVisibility::default(),
             cache: RefCell::new(TracksCache::default()),
         }
     }
@@ -83,14 +75,8 @@ impl TracksViewState {
     }
 
     pub fn close_popovers(&mut self) { self.popover = None; }
-
-    pub fn toggle_popover(&mut self, kind: TracksPopover) {
-        self.popover = if self.popover == Some(kind) { None } else { Some(kind) };
-    }
-
-    pub fn invalidate_cache(&self) {
-        *self.cache.borrow_mut() = TracksCache::default();
-    }
+    pub fn toggle_popover(&mut self, kind: TracksPopover) { self.popover = if self.popover == Some(kind) { None } else { Some(kind) }; }
+    pub fn invalidate_cache(&self) { *self.cache.borrow_mut() = TracksCache::default(); }
 
     pub fn query_for(&self, col: TrackFilterColumn) -> &str {
         match col {
@@ -109,9 +95,7 @@ impl TracksViewState {
     }
 
     pub fn has_active_filters(&self) -> bool {
-        self.favorites_only
-            || self.focus_format.is_some()
-            || self.focus_genre.is_some()
+        self.favorites_only || self.focus_format.is_some() || self.focus_genre.is_some()
             || !self.title_query.trim().is_empty()
             || !self.artist_query.trim().is_empty()
             || !self.album_query.trim().is_empty()
@@ -125,12 +109,6 @@ impl TracksViewState {
         self.artist_query.clear();
         self.album_query.clear();
         self.active_search = None;
-    }
-
-    pub fn invalidate_cache(&self) {
-        let mut cache = self.cache.borrow_mut();
-        cache.list_key = 0;
-        cache.facet_key = 0;
     }
 
     fn tracks_fingerprint(tracks: &[Track]) -> u64 {

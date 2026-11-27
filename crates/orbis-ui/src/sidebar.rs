@@ -46,6 +46,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 this.favorites_view.filter_active = false;
                 this.history_view.close_menus();
                 this.history_view.filter_active = false;
+                this.listen_later_view.reset_transient();
                 this.playlist_view.reset_transient();
                 this.compact_sidebar_open = false;
                 this.queue_ui.close_menus();
@@ -163,6 +164,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .child(section_label(t(loc, "nav.discover")))
                         .child(nav_btn("nav-home", "house", t(loc, "nav.home"), app.nav == ActiveNav::Home && app.modal.is_none(), ActiveNav::Home, None, cx))
                         .child(nav_btn("nav-genres", "tag", t(loc, "nav.genres"), app.nav == ActiveNav::Genres && app.modal.is_none(), ActiveNav::Genres, None, cx))
+                        .child(nav_btn("nav-listen-later", "clock-check", t(loc, "nav.listen_later"), app.nav == ActiveNav::ListenLater && app.modal.is_none(), ActiveNav::ListenLater, None, cx))
                         .child(nav_btn("nav-queue", "list-music", t(loc, "nav.queue"), app.nav == ActiveNav::Queue && app.modal.is_none(), ActiveNav::Queue, None, cx))
                         .child(nav_btn("nav-history", "history", t(loc, "nav.history"), app.nav == ActiveNav::History && app.modal.is_none(), ActiveNav::History, None, cx)),
                 )

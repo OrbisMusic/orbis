@@ -1,117 +1,16 @@
+use crate::album_card::{AlbumCardData, render_album_card, render_filter_control};
 use crate::album_detail::render_album_detail;
 use crate::album_logic::filter_and_sort_grouped;
 use crate::assets::icon_svg;
-use crate::cover::{corner_mask, render_cover_fill};
 use crate::i18n::{t, tf};
 use crate::library_logic::group_albums;
-use crate::play_morph::play_pause_icon;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, rgba, uniform_list,
+    StatefulInteractiveElement, Styled, div, prelude::*, px, rgba, uniform_list,
 };
-use std::path::PathBuf;
 use std::sync::Arc;
-
-struct AlbumCardData {
-    key: String,
-    lead_id: String,
-    album: String,
-    artist: String,
-    cover_path: Option<PathBuf>,
-    track_ids: Vec<String>,
-}
-
-fn render_album_card(
-    (row_idx, col_idx): (usize, usize),
-    card_h: f32,
-    card: &AlbumCardData,
-    cur_id: &str,
-    is_live: bool,
-    p: Palette,
-    cx: &mut Context<OrbisApp>,
-) -> AnyElement {
-    let key = card.key.clone();
-    let album_name = card.album.clone();
-    let album_ids = card.track_ids.clone();
-    let playing = is_live && card.track_ids.iter().any(|id| id == cur_id);
-
-    div()
-        .id(SharedString::from(format!("alb-card-{row_idx}-{col_idx}")))
-        .flex_1().min_w(px(0.0)).flex().flex_col().cursor_pointer()
-        .child(
-            div()
-                .relative().w_full().h(px(card_h)).rounded(px(10.0)).overflow_hidden().bg(p.card)
-                .child(render_cover_fill(card.cover_path.as_deref(), &card.lead_id, 60.0, 10.0))
-                .child(corner_mask(10.0, p.canvas))
-                .child(div().absolute().inset_0().rounded(px(10.0)).border_1().border_color(rgba(0xffffff18)).hover(|s| s.border_color(p.accent)))
-                .child(
-                    div()
-                        .id(SharedString::from(format!("alb-play-{row_idx}-{col_idx}")))
-                        .absolute().right(px(10.0)).bottom(px(10.0)).size(px(34.0)).rounded(px(999.0))
-                        .bg(p.accent).flex().items_center().justify_center().hover(|s| s.opacity(0.9))
-                        .child(play_pause_icon(SharedString::from(format!("alb-morph-{row_idx}-{col_idx}")), playing, 15.5, p.primary_ink))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            let is_cur = this.current_track().is_some_and(|c| album_ids.iter().any(|id| id == &c.id));
-                            if is_cur { this.toggle_play(); } else { this.start_queue(album_ids.clone(), 0, album_name.clone(), None); }
-                            cx.notify();
-                        })),
-                ),
-        )
-        .child(div().mt(px(9.0)).text_size(px(13.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(card.album.clone()))
-        .child(div().mt(px(2.0)).text_size(px(12.2)).text_color(p.muted).truncate().child(card.artist.clone()))
-        .on_click(cx.listener(move |this, _, _, cx| { this.album_filter_active = false; this.selected_album = Some(key.clone()); cx.notify(); }))
-        .into_any_element()
-}
-
-fn render_filter_control(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let loc = app.session.locale;
-    let filter_w = (app.layout.content_w - 40.0).clamp(140.0, 216.0);
-    if app.album_filter_active || !app.album_filter.is_empty() {
-        return div()
-            .id("albums-filter-box")
-            .w(px(filter_w)).h(px(30.0)).px(px(10.0)).rounded(px(999.0))
-            .bg(p.card).border_1().border_color(if app.album_filter_active { p.accent } else { p.edge })
-            .flex().items_center().gap(px(7.0)).cursor_pointer()
-            .child(icon_svg("search", 13.0, if app.album_filter_active { p.accent } else { p.muted }))
-            .child(
-                div()
-                    .flex_1().min_w(px(0.0)).flex().items_center().overflow_hidden()
-                    .child(
-                        div()
-                            .text_size(px(12.2)).text_color(if app.album_filter.is_empty() { p.muted } else { p.ink }).truncate()
-                            .child(if app.album_filter.is_empty() { t(loc, "albums.filter_placeholder").into() } else { app.album_filter.clone() }),
-                    )
-                    .when(app.album_filter_active, |el| el.child(div().ml(px(1.0)).w(px(1.5)).h(px(13.0)).bg(p.accent).flex_shrink_0())),
-            )
-            .child(
-                div()
-                    .id("albums-filter-clear")
-                    .size(px(18.0)).rounded(px(999.0)).flex().items_center().justify_center().cursor_pointer()
-                    .hover(|s| s.bg(p.active_glass))
-                    .child(icon_svg("x", 11.5, p.muted))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        cx.stop_propagation();
-                        this.album_filter.clear();
-                        this.album_filter_active = false;
-                        cx.notify();
-                    })),
-            )
-            .on_click(cx.listener(|this, _, _, cx| { this.album_filter_active = true; cx.notify(); }))
-            .into_any_element();
-    }
-    div()
-        .id("albums-filter-btn")
-        .h(px(30.0)).px(px(10.0)).rounded(px(8.0)).flex().items_center().gap(px(6.0))
-        .cursor_pointer().text_size(px(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
-        .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-        .child(icon_svg("search", 13.5, p.muted))
-        .child(t(loc, "albums.filter"))
-        .on_click(cx.listener(|this, _, _, cx| { this.album_filter_active = true; cx.notify(); }))
-        .into_any_element()
-}
 
 pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let all_albums = group_albums(&app.tracks);

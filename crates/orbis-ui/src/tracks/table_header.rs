@@ -17,7 +17,7 @@ pub const COL_ARTIST_GROW: f32 = 1.1;
 pub const COL_ALBUM_GROW: f32 = 1.25;
 pub const COL_FMT_W: f32 = 136.0;
 pub const COL_GENRE_W: f32 = 124.0;
-pub const COL_OPT_W: f32 = 44.0;
+pub const COL_OPT_W: f32 = 74.0;
 
 pub fn render_table_header(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;

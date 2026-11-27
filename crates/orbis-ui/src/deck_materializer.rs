@@ -1,4 +1,5 @@
 use crate::assets::icon_svg;
+use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::vu_spectrum_canvas::{render_analog_vu_card, render_retro_lcd_strip, render_spectrum_canvas};
@@ -200,12 +201,16 @@ impl OrbisApp {
         let js = self.engine_ui.deck_bundle.widget_js.as_deref();
         match store.save_personal(&base_slug, layout, theme, js) {
             Ok(id) => self.switch_deck(&id),
-            Err(e) => self.toast_error(format!("Deck clone failed: {e}")),
+            Err(e) => {
+                let err = e.to_string();
+                self.toast_error(tf(self.session.locale, "toast.deck_clone_failed", &[("err", &err)]));
+            }
         }
     }
 }
 
 pub fn render_deck_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
+    let loc = app.session.locale;
     let ids = app
         .engine_ui
         .deck_store
@@ -237,7 +242,7 @@ pub fn render_deck_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
             .w_full().px(px(10.0)).py(px(8.0)).rounded(px(8.0))
             .flex().items_center().gap(px(10.0)).cursor_pointer().hover(|s| s.bg(p.active_glass))
             .child(icon_svg("plus", 14.0, p.accent))
-            .child(div().text_size(px(12.6)).text_color(p.ink).child("Clone to Personal Deck"))
+            .child(div().text_size(px(12.6)).text_color(p.ink).child(t(loc, "deck.clone_personal")))
             .on_click(cx.listener(|this, _, _, cx| { this.clone_active_deck_personal(); cx.notify(); }))
             .into_any_element(),
     );

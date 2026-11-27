@@ -3,6 +3,7 @@ pub mod mdns_advertise;
 pub mod pairing_auth;
 pub mod pwa_assets;
 pub mod remote_core_client;
+pub mod tls_cert;
 pub mod ws_hub;
 
 pub use https_server::{RemoteConfig, RemoteServer, generate_self_signed_tls};
