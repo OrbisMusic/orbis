@@ -4224,9 +4224,14 @@ dependencies = [
 name = "orbis-shell"
 version = "0.1.0"
 dependencies = [
+ "blake3",
+ "libc",
+ "orbis-control",
  "orbis-deck",
+ "reqwest",
  "serde",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]
