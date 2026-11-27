@@ -7,7 +7,7 @@ use orbis_db::OrbisStore;
 use orbis_types::{OrbisCommand, OrbisResponse};
 use std::time::Duration;
 
-const ONLINE_DEBOUNCE_MS: u64 = 350;
+const SEARCH_DEBOUNCE_MS: u64 = 500;
 const MAX_RECENT_SEARCHES: usize = 8;
 
 pub(super) enum ReleaseFollowUp {
@@ -28,7 +28,7 @@ impl OrbisApp {
         }
     }
 
-    pub fn on_search_query_changed(&mut self, immediate_online: bool, cx: &mut Context<Self>) {
+    pub fn on_search_query_changed(&mut self, immediate: bool, cx: &mut Context<Self>) {
         let q = self.search_view.query.trim().to_string();
         if q.is_empty() {
             self.search_view.clear_query();
@@ -37,7 +37,33 @@ impl OrbisApp {
         self.search_view.request_gen = self.search_view.request_gen.wrapping_add(1);
         let req_gen = self.search_view.request_gen;
         self.search_view.confirm_album_id = None;
+        if immediate {
+            self.search_view.marked_range = None;
+            self.execute_committed_search(q, req_gen, cx);
+            return;
+        }
 
+        let delay = Duration::from_millis(SEARCH_DEBOUNCE_MS);
+        cx.spawn(async move |this, cx| {
+            Timer::after(delay).await;
+            let _ = this.update(cx, |app, cx| {
+                if app.search_view.is_stale_gen(req_gen) {
+                    return;
+                }
+                let latest = app.search_view.query.trim().to_string();
+                if latest.is_empty() {
+                    app.search_view.clear_query();
+                } else {
+                    app.execute_committed_search(latest, req_gen, cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn execute_committed_search(&mut self, q: String, req_gen: u64, cx: &mut Context<Self>) {
+        self.search_view.committed_query = q.clone();
         if !self.remote_bridge.is_remote_client() {
             if let OrbisResponse::Search(hits) = self.audio.send(OrbisCommand::Search { query: q.clone(), limit: 30 }) {
                 self.search_view.offline_hits = hits;
@@ -49,35 +75,24 @@ impl OrbisApp {
 
         if self.search_view.scope == SearchScope::Offline {
             self.search_view.online_loading = false;
+            self.record_recent_search(&q);
             return;
         }
 
-        if immediate_online {
-            self.record_recent_search(&q);
-        }
         self.search_view.online_loading = true;
         let filter = self.search_view.filter();
-        let delay = if immediate_online { Duration::ZERO } else { Duration::from_millis(ONLINE_DEBOUNCE_MS) };
+        let (tx, rx) = async_channel::bounded(1);
+        let q_bg = q.clone();
+        self.remote_bridge.spawn_bg(async move {
+            let _ = tx.send(search_all(&q_bg, filter, 14).await).await;
+        });
 
         cx.spawn(async move |this, cx| {
-            if !delay.is_zero() {
-                Timer::after(delay).await;
-            }
-            let (tx, rx) = async_channel::bounded(1);
-            let proceed = this
-                .update(cx, |app, _| {
-                    if app.search_view.is_stale_gen(req_gen) { return false; }
-                    let q_bg = q.clone();
-                    app.remote_bridge.spawn_bg(async move {
-                        let _ = tx.send(search_all(&q_bg, filter, 14).await).await;
-                    });
-                    true
-                })
-                .unwrap_or(false);
-            if !proceed { return; }
             if let Ok(res) = rx.recv().await {
                 let _ = this.update(cx, |app, cx| {
-                    if app.search_view.is_stale_gen(req_gen) { return; }
+                    if app.search_view.is_stale_gen(req_gen) {
+                        return;
+                    }
                     app.search_view.online_loading = false;
                     let thumb_urls: Vec<String> = res.items.iter().filter_map(|i| i.cover_url.clone()).collect();
                     app.search_view.online_items = res.items;

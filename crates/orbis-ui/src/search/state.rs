@@ -5,6 +5,7 @@ use orbis_catalog::{
 };
 use orbis_types::{SearchHit, Track};
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -82,6 +83,8 @@ pub enum ReleaseExpandState {
 
 pub struct SearchViewState {
     pub query: String,
+    pub committed_query: String,
+    pub marked_range: Option<Range<usize>>,
     pub input_focused: bool,
     pub scope: SearchScope,
     pub source: SourceFilter,
@@ -108,6 +111,8 @@ impl Default for SearchViewState {
     fn default() -> Self {
         Self {
             query: String::new(),
+            committed_query: String::new(),
+            marked_range: None,
             input_focused: true,
             scope: SearchScope::All,
             source: SourceFilter::All,
@@ -135,11 +140,14 @@ impl Default for SearchViewState {
 impl SearchViewState {
     pub fn reset_transient(&mut self) {
         self.input_focused = false;
+        self.marked_range = None;
         self.confirm_album_id = None;
     }
 
     pub fn clear_query(&mut self) {
         self.query.clear();
+        self.committed_query.clear();
+        self.marked_range = None;
         self.request_gen = self.request_gen.wrapping_add(1);
         self.offline_hits.clear();
         self.offline_hits_rev = self.offline_hits_rev.wrapping_add(1);
@@ -152,7 +160,7 @@ impl SearchViewState {
 
     pub fn sync_caches(&mut self, tracks: &[Track], track_index: &HashMap<String, usize>, tracks_rev: u64) {
         self.local_index.sync(tracks, tracks_rev);
-        self.offline_cache.sync(tracks, track_index, &self.offline_hits, &self.query, tracks_rev, self.offline_hits_rev);
+        self.offline_cache.sync(tracks, track_index, &self.offline_hits, &self.committed_query, tracks_rev, self.offline_hits_rev);
     }
 
     pub fn filter(&self) -> SearchFilter {

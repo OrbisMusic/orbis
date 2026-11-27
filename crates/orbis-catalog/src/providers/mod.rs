@@ -89,8 +89,8 @@ pub fn rank_items(items: &mut [OnlineItem], query: &str) {
 }
 
 fn score_item(item: &OnlineItem, tokens: &[String]) -> i32 {
-    let title_low = item.title.to_ascii_lowercase();
-    let artist_low = item.artist.to_ascii_lowercase();
+    let title_low = item.title.to_lowercase();
+    let artist_low = item.artist.to_lowercase();
     let mut score = 0_i32;
     for tok in tokens {
         let in_title = title_low.contains(tok.as_str());

@@ -62,26 +62,40 @@ impl OrbisApp {
         if self.nav == ActiveNav::Search && self.search_view.input_focused {
             if mods.platform && key.eq_ignore_ascii_case("v") {
                 if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    self.search_view.query.push_str(text.trim());
+                    let clean = text.replace(['\r', '\n'], " ");
+                    self.search_view.marked_range = None;
+                    self.search_view.query.push_str(clean.trim());
                     self.on_search_query_changed(true, cx);
                     cx.notify();
                 }
+                cx.stop_propagation();
                 return true;
             }
             if mods.platform && key == "backspace" {
-                self.search_view.query.clear();
-                self.on_search_query_changed(false, cx);
+                self.search_view.clear_query();
                 cx.notify();
+                cx.stop_propagation();
+                return true;
+            }
+            if key == "backspace" {
+                if self.search_view.marked_range.is_none() {
+                    self.search_view.query.pop();
+                    self.on_search_query_changed(false, cx);
+                    cx.notify();
+                }
+                cx.stop_propagation();
                 return true;
             }
             if key == "enter" {
+                self.search_view.marked_range = None;
                 self.on_search_query_changed(true, cx);
                 cx.notify();
+                cx.stop_propagation();
                 return true;
             }
-            if apply_text_key(&mut self.search_view.query, ev) {
-                self.on_search_query_changed(false, cx);
-                cx.notify();
+            if !mods.platform && !mods.control {
+                // Propagate to macOS NSTextInputContext -> EntityInputHandler for native Vietnamese/IME typing,
+                // while returning true to prevent global Space/M/Arrow playback shortcuts from firing.
                 return true;
             }
             return false;

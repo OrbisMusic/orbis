@@ -1,5 +1,5 @@
 use crate::assets::{icon_svg, render_spinner};
-use crate::state::{ModalKind, OrbisApp};
+use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
@@ -20,7 +20,7 @@ pub(crate) fn display_generator_label(raw: &str) -> String {
 
 pub(crate) fn meta_chip(label: impl Into<SharedString>, accent: bool, p: Palette) -> AnyElement {
     div()
-        .max_w_full().min_w(px(0.0)).overflow_hidden()
+        .flex_shrink_0().max_w_full().overflow_hidden()
         .px(px(9.0)).py(px(3.5)).rounded(px(999.0))
         .bg(if accent { p.badge_bg } else { p.canvas })
         .border_1().border_color(if accent { p.badge_border } else { p.edge })
@@ -48,11 +48,11 @@ pub(crate) fn meta_credit_pill(role: &str, name: &str, instrument: Option<&str>,
         None => name.to_string(),
     };
     div()
-        .max_w_full().min_w(px(0.0)).overflow_hidden()
-        .px(px(9.5)).py(px(4.5)).rounded(px(12.0)).bg(p.canvas).border_1().border_color(p.edge)
-        .flex().flex_wrap().items_center().gap(px(5.5))
-        .child(div().flex_shrink_0().text_size(px(9.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(role.to_string()))
-        .child(div().min_w(px(0.0)).text_size(px(11.5)).text_color(p.ink).child(right))
+        .flex_shrink_0().max_w_full().overflow_hidden()
+        .px(px(9.5)).py(px(4.5)).rounded(px(999.0)).bg(p.canvas).border_1().border_color(p.edge)
+        .flex().items_center().gap(px(5.5))
+        .child(div().flex_shrink_0().whitespace_nowrap().text_size(px(9.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(role.to_string()))
+        .child(div().min_w(px(0.0)).truncate().text_size(px(11.5)).text_color(p.ink).child(right))
         .into_any_element()
 }
 
@@ -122,13 +122,12 @@ fn render_dossier_card(
         let q = artist.clone();
         div()
             .id(("alb-sim-art", i))
+            .flex_shrink_0().max_w_full().truncate()
             .px(px(10.0)).py(px(4.5)).rounded(px(999.0)).bg(p.canvas).border_1().border_color(p.edge)
             .text_size(px(11.6)).text_color(p.ink).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
             .child(artist.clone())
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.input_text = q.clone();
-                this.refresh_search();
-                this.modal = Some(ModalKind::Search);
+                this.open_search(Some(q.clone()), cx);
                 cx.notify();
             }))
             .into_any_element()

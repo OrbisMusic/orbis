@@ -139,23 +139,23 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                     cx.notify();
                 })),
         )
-        .child(
+        .child({
+            let search_active = app.nav == ActiveNav::Search && app.modal.is_none();
             div()
                 .id("sidebar-search")
                 .mx(px(14.0)).mb(px(8.0)).h(px(32.0)).px(px(10.0)).rounded(px(9.0))
-                .bg(card_bg).border_1().border_color(p.edge)
+                .bg(if search_active { p.active_glass } else { card_bg })
+                .border_1().border_color(if search_active { p.accent } else { p.edge })
                 .flex().items_center().gap(px(8.0)).cursor_pointer()
                 .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                .child(icon_svg("search", 13.5, p.muted))
-                .child(div().flex_1().min_w(px(0.0)).text_size(px(12.2)).text_color(p.muted).truncate().child(t(loc, "topbar.search_placeholder")))
-                .child(div().px(px(5.0)).py(px(1.0)).rounded(px(4.0)).border_1().border_color(p.edge).flex_shrink_0().text_size(px(10.0)).text_color(p.subtle).child("⌘ K"))
+                .child(icon_svg("search", 13.5, if search_active { p.accent } else { p.muted }))
+                .child(div().flex_1().min_w(px(0.0)).text_size(px(12.2)).text_color(if search_active { p.ink } else { p.muted }).truncate().child(t(loc, "topbar.search_placeholder")))
+                .child(div().px(px(5.0)).py(px(1.0)).rounded(px(4.0)).border_1().border_color(p.edge).flex_shrink_0().text_size(px(10.0)).text_color(p.subtle).child("⌘ F"))
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.close_avatar_menu();
-                    this.input_text.clear();
-                    this.modal = Some(ModalKind::Search);
+                    this.open_search(None, cx);
                     cx.notify();
-                })),
-        )
+                }))
+        })
         .child(
             div()
                 .id("sidebar-nav")

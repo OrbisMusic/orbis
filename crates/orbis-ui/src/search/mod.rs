@@ -1,6 +1,7 @@
 mod action_btn;
 mod cache;
 mod header;
+mod ime;
 mod offline_section;
 mod online_section;
 mod ops;
@@ -42,13 +43,13 @@ pub fn render_search_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .map(|d| (d.as_millis() % 60_000) as f32 / 1000.0)
         .unwrap_or(0.0);
 
-    let q = app.search_view.query.trim();
+    let committed = app.search_view.committed_query.trim();
     let offline = &app.search_view.offline_cache;
     let online = app.search_view.filtered_online_items();
     let offline_n = offline.track_ids.len() + offline.albums.len();
     let online_n = online.len();
 
-    let body: AnyElement = if q.is_empty() {
+    let body: AnyElement = if committed.is_empty() && !app.search_view.online_loading {
         render_discovery_empty(app, p, cx)
     } else {
         let mut sections = div().w_full().pt(px(16.0)).pb(px(40.0)).flex().flex_col();

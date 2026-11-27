@@ -1,11 +1,12 @@
+use super::ime::render_input_text;
 use super::state::{PreviewStatus, SearchScope, SourceFilter};
 use crate::assets::{icon_svg, render_spinner};
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
+    AnyElement, Context, ElementInputHandler, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Rgba, StatefulInteractiveElement, Styled, canvas, div, prelude::*, px, rgba,
 };
 
 pub fn render_search_header(
@@ -18,9 +19,13 @@ pub fn render_search_header(
 ) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.search_view;
-    let has_query = !st.query.trim().is_empty();
+    let has_input = !st.query.trim().is_empty();
+    let has_committed = !st.committed_query.trim().is_empty();
     let active_dls = st.active_download_count();
     let (off_s, on_s) = (offline_count.to_string(), online_count.to_string());
+    let ime_active = st.input_focused && app.modal.is_none();
+    let focus_handle = app.focus_handle.clone();
+    let entity = cx.entity();
 
     let title_row = div()
         .mt(px(42.0)).pt(px(8.0)).mb(px(14.0))
@@ -29,7 +34,7 @@ pub fn render_search_header(
             div().flex().items_end()
                 .child(div().text_size(px(32.0)).line_height(px(36.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "search.title")))
                 .child(div().text_size(px(32.0)).line_height(px(36.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child("."))
-                .when(has_query, |el| {
+                .when(has_committed, |el| {
                     el.child(
                         div().ml(px(12.0)).pb(px(4.5)).text_size(px(13.0)).text_color(p.muted)
                             .child(tf(loc, "search.summary_counts", &[("offline", &off_s), ("online", &on_s)])),
@@ -47,30 +52,37 @@ pub fn render_search_header(
             )
         });
 
+    let input_text_el = render_input_text(&st.query, st.marked_range.as_ref(), has_input, t(loc, "search.placeholder"), p);
+
     let search_bar = div()
         .id("search-page-input")
-        .w_full().h(px(48.0)).px(px(16.0)).rounded(px(14.0))
+        .relative().w_full().h(px(48.0)).px(px(16.0)).rounded(px(14.0))
         .bg(p.card).border_1().border_color(if st.input_focused { p.accent } else { p.edge })
         .flex().items_center().gap(px(12.0)).cursor_text()
         .on_click(cx.listener(|this, _, _, cx| {
             this.search_view.input_focused = true;
             cx.notify();
         }))
+        .when(ime_active, |el| {
+            el.child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, cx| {
+                        window.handle_input(&focus_handle, ElementInputHandler::new(bounds, entity.clone()), cx);
+                    },
+                )
+                .absolute()
+                .inset_0(),
+            )
+        })
         .child(if st.online_loading {
             render_spinner(17.0, secs, p.edge, p.accent)
         } else {
             icon_svg("search", 17.5, if st.input_focused { p.accent } else { p.muted }).into_any_element()
         })
         .child(
-            div().flex_1().min_w(px(0.0)).flex().items_center()
-                .child(
-                    div()
-                        .text_size(px(15.2))
-                        .font_weight(if has_query { FontWeight::MEDIUM } else { FontWeight::NORMAL })
-                        .text_color(if has_query { p.ink } else { p.muted })
-                        .truncate()
-                        .child(if st.query.is_empty() { t(loc, "search.placeholder").to_string() } else { st.query.clone() }),
-                )
+            div().flex_1().min_w(px(0.0)).overflow_hidden().flex().items_center()
+                .child(input_text_el)
                 .when(st.input_focused, |el| {
                     el.child(div().ml(px(1.5)).w(px(2.0)).h(px(18.0)).rounded(px(1.0)).bg(p.accent))
                 }),
@@ -85,9 +97,8 @@ pub fn render_search_header(
                     .child(icon_svg("x", 14.0, p.subtle))
                     .on_click(cx.listener(|this, _, _, cx| {
                         cx.stop_propagation();
-                        this.search_view.query.clear();
+                        this.search_view.clear_query();
                         this.search_view.input_focused = true;
-                        this.on_search_query_changed(false, cx);
                         cx.notify();
                     })),
             )
@@ -152,8 +163,8 @@ pub fn render_search_header(
         }));
 
     let all_lbl = t(loc, "search.scope_all").to_string();
-    let off_lbl = if has_query { format!("{} ({offline_count})", t(loc, "search.scope_offline")) } else { t(loc, "search.scope_offline").to_string() };
-    let on_lbl = if has_query { format!("{} ({online_count})", t(loc, "search.scope_online")) } else { t(loc, "search.scope_online").to_string() };
+    let off_lbl = if has_committed { format!("{} ({offline_count})", t(loc, "search.scope_offline")) } else { t(loc, "search.scope_offline").to_string() };
+    let on_lbl = if has_committed { format!("{} ({online_count})", t(loc, "search.scope_online")) } else { t(loc, "search.scope_online").to_string() };
 
     let filter_bar = div()
         .mt(px(12.0)).pb(px(12.0)).border_b_1().border_color(p.row_border)

@@ -78,6 +78,7 @@ fn sync_caches_and_clear_query_stay_consistent() {
     let index: HashMap<String, usize> = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
     let mut st = SearchViewState::default();
     st.query = "bach".into();
+    st.committed_query = "bach".into();
     st.confirm_album_id = Some("ia:1".into());
     st.sync_caches(&tracks, &index, 1);
 
@@ -87,6 +88,7 @@ fn sync_caches_and_clear_query_stay_consistent() {
 
     st.clear_query();
     assert!(st.query.is_empty());
+    assert!(st.committed_query.is_empty());
     assert!(st.offline_cache.track_ids.is_empty());
     assert!(st.confirm_album_id.is_none());
 }
