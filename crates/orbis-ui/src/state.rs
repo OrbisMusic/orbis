@@ -1,7 +1,7 @@
 use gpui::{Bounds, Context, FocusHandle, Pixels, Timer};
 use orbis_audio::AudioEngine;
 use orbis_db::{OrbisStore, PersistedSession};
-use orbis_types::{Mix, Track};
+use orbis_types::{Mix, Track, VolumeMode};
 use std::time::{Duration, Instant};
 
 pub const SIDEBAR_MIN_WIDTH: f32 = 232.0;
@@ -18,6 +18,12 @@ pub enum ActiveNav {
     Playlist(String),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AvatarSubmenu {
+    Theme,
+    UiSurface,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModalKind {
     Search,
@@ -32,7 +38,6 @@ pub enum ModalKind {
     NewPlaylist(Option<String>),
     AddToPlaylist(String),
     FidelityLedger,
-    DeckStudio,
     Shortcuts,
 }
 
@@ -46,6 +51,7 @@ pub struct OrbisApp {
     pub nav: ActiveNav,
     pub modal: Option<ModalKind>,
     pub avatar_menu_open: bool,
+    pub avatar_submenu: Option<AvatarSubmenu>,
     pub input_text: String,
     pub shelf_offset: usize,
     pub toast: Option<(String, Instant)>,
@@ -53,20 +59,31 @@ pub struct OrbisApp {
     pub vol_bounds: Option<Bounds<Pixels>>,
     pub sidebar_width: f32,
     pub resizing_sidebar: bool,
+    pub importing: bool,
+    tick_counter: u8,
 }
 
 impl OrbisApp {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let store = OrbisStore::open_default().unwrap_or_else(|_| {
-            let fallback = std::env::temp_dir().join("orbis-fallback.sqlite");
-            OrbisStore::open(&fallback, OrbisStore::app_support_dir())
-                .expect("sqlite fallback must open")
-        });
+        let mut startup_toast: Option<(String, Instant)> = None;
+        let store = match OrbisStore::open_default() {
+            Ok(s) => s,
+            Err(_) => {
+                startup_toast = Some((
+                    "Database unavailable — running temporary session".into(),
+                    Instant::now(),
+                ));
+                let fallback = std::env::temp_dir()
+                    .join(format!("orbis-fallback-{}.sqlite", std::process::id()));
+                OrbisStore::open(&fallback, OrbisStore::app_support_dir())
+                    .expect("sqlite fallback must open")
+            }
+        };
         let (tracks, mixes) = store.load_catalog();
         let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
         let session = store.load_session(&ids);
         crate::theme::sync_native_appearance(session.color_mode);
-        let eff_vol = if session.muted { 0.0 } else { f64::from(session.volume) / 100.0 };
+        let eff_vol = linear_volume_for(session.muted, session.volume_mode, session.volume);
         let audio = AudioEngine::start(&session.dsp, eff_vol);
 
         if let Some(cur_id) = session.queue.get(session.slot)
@@ -95,20 +112,30 @@ impl OrbisApp {
             nav: ActiveNav::Home,
             modal: None,
             avatar_menu_open: false,
+            avatar_submenu: None,
             input_text: String::new(),
             shelf_offset: 0,
-            toast: None,
+            toast: startup_toast,
             wave_bounds: None,
             vol_bounds: None,
             sidebar_width: SIDEBAR_MIN_WIDTH,
             resizing_sidebar: false,
+            importing: false,
+            tick_counter: 0,
         }
     }
 
     fn on_tick(&mut self, cx: &mut Context<Self>) {
         let mut dirty = false;
+        self.tick_counter = self.tick_counter.wrapping_add(1);
         if self.audio.is_playing() {
             self.session.elapsed = self.audio.elapsed();
+            if self.session.slots.show_vu_strip || self.tick_counter.is_multiple_of(5) {
+                dirty = true;
+            }
+        }
+        if self.audio.take_load_failed() {
+            self.notify_toast("Could not decode or open audio file");
             dirty = true;
         }
         if self.audio.take_ended() {
@@ -126,12 +153,24 @@ impl OrbisApp {
         }
     }
 
+    pub fn close_modal(&mut self) {
+        self.modal = None;
+        self.nav = ActiveNav::Home;
+    }
+
+    pub fn close_avatar_menu(&mut self) {
+        self.avatar_menu_open = false;
+        self.avatar_submenu = None;
+    }
+
     pub fn notify_toast(&mut self, msg: impl Into<String>) {
         self.toast = Some((msg.into(), Instant::now()));
     }
 
-    pub fn persist(&self) {
-        let _ = self.store.save_session(&self.session);
+    pub fn persist(&mut self) {
+        if self.store.save_session(&self.session).is_err() {
+            self.notify_toast("Could not save session to disk");
+        }
     }
 
     pub fn track_by_id(&self, id: &str) -> Option<&Track> {
@@ -144,7 +183,17 @@ impl OrbisApp {
     }
 
     pub fn sync_audio_dsp(&self) {
-        let vol = if self.session.muted { 0.0 } else { f64::from(self.session.volume) / 100.0 };
+        let vol = linear_volume_for(self.session.muted, self.session.volume_mode, self.session.volume);
         self.audio.update_dsp(self.session.dsp.clone(), vol);
+    }
+}
+
+fn linear_volume_for(muted: bool, mode: VolumeMode, volume: u8) -> f64 {
+    if muted {
+        0.0
+    } else if matches!(mode, VolumeMode::Fixed | VolumeMode::DeviceHardware) {
+        1.0
+    } else {
+        f64::from(volume.min(100)) / 100.0
     }
 }

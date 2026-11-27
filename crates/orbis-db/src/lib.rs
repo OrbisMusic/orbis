@@ -7,9 +7,11 @@ use orbis_types::{
 };
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct PersistedSession {
     pub queue: Vec<String>,
     pub base_queue: Vec<String>,
@@ -27,12 +29,16 @@ pub struct PersistedSession {
     pub saved_mixes: Vec<usize>,
     pub playlists: Vec<Playlist>,
     pub theme: DeckThemeId,
-    #[serde(default)]
     pub color_mode: ColorMode,
-    #[serde(default)]
     pub locale: LocaleId,
     pub slots: LayoutSlots,
     pub dsp: DspConfig,
+}
+
+impl Default for PersistedSession {
+    fn default() -> Self {
+        Self::default_for(&[])
+    }
 }
 
 impl PersistedSession {
@@ -117,7 +123,9 @@ impl OrbisStore {
 
     pub fn open(db_path: &Path, app_dir: PathBuf) -> Result<Self> {
         let conn = Connection::open(db_path)?;
-        conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;")?;
+        conn.execute_batch(
+            "PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;",
+        )?;
         conn.execute_batch(include_str!("../sql/0001_init.sql"))?;
         Ok(Self { conn, app_dir })
     }
@@ -125,6 +133,7 @@ impl OrbisStore {
     pub fn load_catalog(&self) -> (Vec<Track>, Vec<Mix>) {
         let mut tracks = Vec::new();
         let mut mixes = Vec::new();
+        let mut seen_ids = HashSet::new();
         let seed_path = self.app_dir.join("seed/seed.json");
         if let Ok(raw) = std::fs::read_to_string(&seed_path)
             && let Ok(seed) = serde_json::from_str::<SeedFile>(&raw)
@@ -136,6 +145,7 @@ impl OrbisStore {
                 } else {
                     st.wave.into_iter().map(|v| ((u32::from(v) * 255) / u32::from(peak)) as u8).collect()
                 };
+                seen_ids.insert(st.id.clone());
                 tracks.push(Track {
                     id: st.id,
                     title: st.title,
@@ -170,7 +180,7 @@ impl OrbisStore {
             for payload in rows.flatten() {
                 if let Ok(t) = serde_json::from_str::<Track>(&payload)
                     && t.audio_path.exists()
-                    && !tracks.iter().any(|existing| existing.id == t.id)
+                    && seen_ids.insert(t.id.clone())
                 {
                     tracks.push(t);
                 }
@@ -180,15 +190,19 @@ impl OrbisStore {
     }
 
     pub fn save_user_tracks(&self, tracks: &[Track]) -> Result<usize> {
+        let tx = self.conn.unchecked_transaction()?;
         let mut count = 0;
-        for t in tracks {
-            let json = serde_json::to_string(t)?;
-            self.conn.execute(
+        {
+            let mut stmt = tx.prepare_cached(
                 "INSERT OR REPLACE INTO user_tracks (id, payload) VALUES (?1, ?2)",
-                params![t.id, json],
             )?;
-            count += 1;
+            for t in tracks {
+                let json = serde_json::to_string(t)?;
+                stmt.execute(params![t.id, json])?;
+                count += 1;
+            }
         }
+        tx.commit()?;
         Ok(count)
     }
 
@@ -203,13 +217,18 @@ impl OrbisStore {
         let Ok(mut s) = serde_json::from_str::<PersistedSession>(&json) else {
             return PersistedSession::default_for(track_ids);
         };
-        s.queue.retain(|id| track_ids.contains(id));
-        s.base_queue.retain(|id| track_ids.contains(id));
+        let valid: HashSet<&str> = track_ids.iter().map(String::as_str).collect();
+        s.queue.retain(|id| valid.contains(id.as_str()));
+        s.base_queue.retain(|id| valid.contains(id.as_str()));
         if s.queue.is_empty() {
             s.queue = track_ids.to_vec();
             s.base_queue = track_ids.to_vec();
         }
         s.slot = s.slot.min(s.queue.len().saturating_sub(1));
+        s.volume = s.volume.min(100);
+        if !s.elapsed.is_finite() || s.elapsed < 0.0 {
+            s.elapsed = 0.0;
+        }
         s
     }
 

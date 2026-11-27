@@ -88,4 +88,9 @@ fn peq_clamps_out_of_range_ai_parameters_and_clusters_editions() {
     let mut dsd = cd.clone();
     dsd.album = "Waltz for Debby [DSD64]".into();
     assert_eq!(cd.cluster_key(), dsd.cluster_key());
+
+    let nan_band = PeqBand { freq_hz: f64::NAN, gain_db: f64::INFINITY, q: f64::NEG_INFINITY, enabled: true }.clamped();
+    assert!(nan_band.freq_hz.is_finite() && nan_band.gain_db.is_finite() && nan_band.q.is_finite());
+    assert_eq!(orbis_types::format_clock(f64::NAN), "0:00");
+    assert_eq!(orbis_types::format_clock(f64::INFINITY), "0:00");
 }

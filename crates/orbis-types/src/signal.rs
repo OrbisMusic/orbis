@@ -78,10 +78,11 @@ pub struct PeqBand {
 
 impl PeqBand {
     pub fn clamped(self) -> Self {
+        let finite = |v: f64, fallback: f64| if v.is_finite() { v } else { fallback };
         Self {
-            freq_hz: self.freq_hz.clamp(20.0, 20_000.0),
-            gain_db: self.gain_db.clamp(-15.0, 15.0),
-            q: self.q.clamp(0.1, 18.0),
+            freq_hz: finite(self.freq_hz, 1_000.0).clamp(20.0, 20_000.0),
+            gain_db: finite(self.gain_db, 0.0).clamp(-15.0, 15.0),
+            q: finite(self.q, 1.0).clamp(0.1, 18.0),
             enabled: self.enabled,
         }
     }
@@ -116,10 +117,11 @@ impl Default for DspConfig {
 
 impl DspConfig {
     pub fn is_identity(&self) -> bool {
-        self.preamp_db.abs() < 1e-6
+        self.preamp_db.is_finite()
+            && self.preamp_db.abs() < 1e-6
             && !self.crossfeed_enabled
             && !self.dither_24bit
-            && self.bands.iter().all(|b| !b.enabled || b.gain_db.abs() < 1e-6)
+            && self.bands.iter().all(|b| !b.enabled || (b.gain_db.is_finite() && b.gain_db.abs() < 1e-6))
     }
 
     /// Hardware tweeter safety interlock: DoP (`0x05`/`0xFA`) forbids digital attenuation or DSP.

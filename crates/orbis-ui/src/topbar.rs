@@ -1,6 +1,6 @@
 use crate::assets::icon_svg;
-use crate::i18n::{locale_name, t, tf};
-use crate::state::{ModalKind, OrbisApp};
+use crate::i18n::{locale_name, t};
+use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::wave_canvas::render_volume_bar;
 use gpui::{
@@ -120,74 +120,11 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                                 .child("H")
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.avatar_menu_open = !this.avatar_menu_open;
+                                    this.avatar_submenu = None;
                                     cx.notify();
                                 })),
                         ),
                 ),
-        )
-        .into_any_element()
-}
-
-pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let loc = app.session.locale;
-    let n = app.tracks.len().to_string();
-    let menu_item = |id: &'static str,
-                     ico: &'static str,
-                     label: &'static str,
-                     has_sub: bool,
-                     on_press: fn(&mut OrbisApp),
-                     cx: &mut Context<OrbisApp>| {
-        div()
-            .id(id)
-            .w_full().px(px(10.0)).py(px(8.5)).rounded(px(8.0))
-            .flex().items_center().gap(px(10.0)).cursor_pointer()
-            .hover(|s| s.bg(p.active_glass))
-            .child(icon_svg(ico, 15.5, p.accent))
-            .child(div().flex_1().min_w(px(0.0)).text_size(px(13.0)).text_color(p.ink).truncate().child(label))
-            .when(has_sub, |el| el.child(icon_svg("chevron-right", 13.5, p.muted)))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.avatar_menu_open = false;
-                on_press(this);
-                cx.notify();
-            }))
-    };
-
-    div()
-        .id("avatar-menu-backdrop")
-        .absolute().inset_0()
-        .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
-            this.avatar_menu_open = false;
-            cx.notify();
-        }))
-        .child(
-            div()
-                .id("avatar-menu-card")
-                .absolute().top(px(46.0)).right(px(16.0))
-                .w(px(276.0)).p(px(8.0)).rounded(px(14.0))
-                .bg(p.modal).border_1().border_color(p.edge).shadow_lg()
-                .flex().flex_col().gap(px(2.0))
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(
-                    div()
-                        .px(px(10.0)).py(px(8.0)).mb(px(4.0))
-                        .border_b_1().border_color(p.edge)
-                        .flex().items_center().gap(px(10.0))
-                        .child(
-                            div()
-                                .size(px(30.0)).rounded(px(999.0)).bg(p.active_glass).border_1().border_color(p.badge_border)
-                                .flex().items_center().justify_center().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("H"),
-                        )
-                        .child(
-                            div()
-                                .flex_1().min_w(px(0.0)).flex().flex_col()
-                                .child(div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(t(loc, "modal.profile_title")))
-                                .child(div().text_size(px(11.0)).text_color(p.muted).truncate().child(tf(loc, "modal.profile_subtitle", &[("n", &n)]))),
-                        ),
-                )
-                .child(menu_item("av-decks", "sliders", t(loc, "topbar.decks"), true, |a| a.modal = Some(ModalKind::DeckStudio), cx))
-                .child(menu_item("av-fidelity", "audio-lines", t(loc, "modal.profile_fidelity"), false, |a| a.modal = Some(ModalKind::FidelityLedger), cx))
-                .child(menu_item("av-import", "folder", t(loc, "modal.profile_import"), false, OrbisApp::import_default_music_folder, cx))
-                .child(menu_item("av-shortcuts", "search", t(loc, "modal.profile_shortcuts"), false, |a| a.modal = Some(ModalKind::Shortcuts), cx)),
         )
         .into_any_element()
 }

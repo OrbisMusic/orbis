@@ -1,13 +1,13 @@
-use orbis_dsp::{DspProcessor, dop::DopPacker};
+use orbis_dsp::DspProcessor;
 use orbis_types::{DspConfig, PeqBand};
 use std::f32::consts::PI;
 
 #[test]
 fn identity_dsp_preserves_unity_sine_and_reports_headroom() {
     let cfg = DspConfig::default();
-    let mut dsp = DspProcessor::new(48_000, &cfg);
+    let mut dsp = DspProcessor::new(48_000, &cfg, 1.0);
     let mut buf = vec![0.0_f32; 960];
-    for (i, pair) in buf.chunks_exact_mut(2).enumerate() {
+    for (i, pair) in buf.as_chunks_mut::<2>().0.iter_mut().enumerate() {
         let s = (2.0 * PI * 1_000.0 * (i as f32) / 48_000.0).sin() * 0.5;
         pair[0] = s;
         pair[1] = s;
@@ -30,25 +30,67 @@ fn positive_boost_without_preamp_counts_clips_cleanly() {
         dither_24bit: false,
         preset_name: "Boost".into(),
     };
-    let mut dsp = DspProcessor::new(48_000, &cfg);
+    let mut dsp = DspProcessor::new(48_000, &cfg, 1.0);
     let mut buf = vec![0.0_f32; 4_800];
-    for (i, pair) in buf.chunks_exact_mut(2).enumerate() {
+    for (i, pair) in buf.as_chunks_mut::<2>().0.iter_mut().enumerate() {
         let s = (2.0 * PI * 1_000.0 * (i as f32) / 48_000.0).sin() * 0.8;
         pair[0] = s;
         pair[1] = s;
     }
     dsp.process_stereo_f32(&mut buf);
     assert!(dsp.clipped_samples > 0);
-    assert!(buf.iter().all(|s| s.abs() <= 1.0));
+    assert!(buf.iter().all(|s| s.is_finite() && s.abs() <= 1.0));
 }
 
 #[test]
-fn dop_silence_maintains_alternating_markers_and_0x69_payload() {
-    let mut packer = DopPacker::default();
-    let mut frames = [[0_u32; 2]; 4];
-    packer.fill_dsd_silence_stereo(&mut frames);
-    assert_eq!(frames[0][0], 0x0005_6969);
-    assert_eq!(frames[1][0], 0x00FA_6969);
-    assert_eq!(frames[2][0], 0x0005_6969);
-    assert_eq!(frames[3][0], 0x00FA_6969);
+fn startup_muted_volume_produces_zero_burst() {
+    let cfg = DspConfig::default();
+    let mut dsp = DspProcessor::new(48_000, &cfg, 0.0);
+    let mut buf = vec![0.9_f32; 512];
+    dsp.process_stereo_f32(&mut buf);
+    assert!(buf.iter().all(|&s| s.abs() < 1e-6));
+}
+
+#[test]
+fn nan_input_never_latches_or_poisons_biquad_state() {
+    let cfg = DspConfig::warm_late_night();
+    let mut dsp = DspProcessor::new(48_000, &cfg, 0.8);
+    let mut dirty = vec![0.2_f32; 128];
+    dirty[10] = f32::NAN;
+    dirty[11] = f32::INFINITY;
+    dsp.process_stereo_f32(&mut dirty);
+    assert!(dirty.iter().all(|s| s.is_finite()));
+
+    let mut clean = vec![0.0_f32; 480];
+    for (i, pair) in clean.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+        let s = (2.0 * PI * 500.0 * (i as f32) / 48_000.0).sin() * 0.4;
+        pair[0] = s;
+        pair[1] = s;
+    }
+    dsp.process_stereo_f32(&mut clean);
+    assert!(clean.iter().all(|s| s.is_finite()));
+    assert!(clean.iter().any(|s| s.abs() > 0.05));
+}
+
+#[test]
+fn more_than_eight_peq_bands_are_applied() {
+    let mut bands = vec![PeqBand { freq_hz: 200.0, gain_db: 0.0, q: 1.0, enabled: false }; 9];
+    bands.push(PeqBand { freq_hz: 1_000.0, gain_db: 6.0, q: 1.0, enabled: true });
+    let cfg = DspConfig {
+        preamp_db: 0.0,
+        bands,
+        crossfeed_enabled: false,
+        dither_24bit: false,
+        preset_name: "10-Band".into(),
+    };
+    let mut dsp = DspProcessor::new(48_000, &cfg, 1.0);
+    let mut buf = vec![0.0_f32; 2_400];
+    for (i, pair) in buf.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+        let s = (2.0 * PI * 1_000.0 * (i as f32) / 48_000.0).sin() * 0.25;
+        pair[0] = s;
+        pair[1] = s;
+    }
+    dsp.process_stereo_f32(&mut buf);
+    let max_amp = buf.iter().copied().map(f32::abs).fold(0.0_f32, f32::max);
+    assert!(max_amp > 0.42, "10th band +6dB boost should raise 0.25 peak, got {max_amp}");
 }

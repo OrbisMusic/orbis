@@ -55,8 +55,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         ModalKind::PlaylistDetail(key) => system::render_playlist_body(app, key, p, cx),
         ModalKind::NewPlaylist(track_id) => system::render_new_playlist_body(app, track_id.clone(), p, cx),
         ModalKind::AddToPlaylist(track_id) => system::render_add_to_playlist_body(app, track_id, p, cx),
-        ModalKind::FidelityLedger => system::render_fidelity_body(app, p, cx),
-        ModalKind::DeckStudio => system::render_deck_studio_body(app, p, cx),
+        ModalKind::FidelityLedger => system::render_fidelity_body(app, p),
         ModalKind::Shortcuts => system::render_shortcuts_body(app.session.locale, p),
     };
 
@@ -69,7 +68,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         .items_center()
         .justify_center()
         .on_click(cx.listener(|this, _, _, cx| {
-            this.modal = None;
+            this.close_modal();
             cx.notify();
         }))
         .child(
@@ -81,6 +80,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
                 .bg(p.modal)
                 .border_1()
                 .border_color(p.edge)
+                .shadow_lg()
                 .flex()
                 .flex_col()
                 .overflow_hidden()
@@ -107,7 +107,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
                                 .hover(|s| s.bg(p.active_bg))
                                 .child(icon_svg("x", 16.0, p.subtle))
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.modal = None;
+                                    this.close_modal();
                                     cx.notify();
                                 })),
                         ),

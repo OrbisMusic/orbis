@@ -84,6 +84,7 @@ impl RepeatMode {
 }
 
 pub fn format_clock(seconds: f64) -> String {
-    let total = seconds.max(0.0).floor() as u64;
+    let safe = if seconds.is_finite() { seconds.max(0.0) } else { 0.0 };
+    let total = safe.floor() as u64;
     format!("{}:{:02}", total / 60, total % 60)
 }

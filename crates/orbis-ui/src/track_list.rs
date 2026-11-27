@@ -76,7 +76,7 @@ pub fn render_track_row(
                             this.load_current(true, 0.0);
                         }
                     } else {
-                        this.modal = None;
+                        this.close_modal();
                         this.start_track_from_shelf(&tid);
                     }
                     cx.notify();

@@ -20,11 +20,16 @@ pub fn render_waveform_seekbar(
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|this, ev: &MouseDownEvent, _, cx| {
-                if let Some(b) = this.wave_bounds {
-                    let rel_x = ((ev.position.x - b.origin.x) / b.size.width).clamp(0.0, 1.0);
-                    let dur = this.current_track().map(|t| t.duration).unwrap_or(0.0);
-                    this.seek_to(f64::from(rel_x) * dur);
-                    cx.notify();
+                if let Some(b) = this.wave_bounds
+                    && b.size.width > px(0.0)
+                {
+                    let ratio = (ev.position.x - b.origin.x) / b.size.width;
+                    if ratio.is_finite() {
+                        let rel_x = ratio.clamp(0.0, 1.0);
+                        let dur = this.current_track().map(|t| t.duration).unwrap_or(0.0);
+                        this.seek_to(f64::from(rel_x) * dur);
+                        cx.notify();
+                    }
                 }
             }),
         )
@@ -77,10 +82,15 @@ pub fn render_volume_bar(eff_vol: u8, p: Palette, cx: &mut Context<OrbisApp>) ->
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|this, ev: &MouseDownEvent, _, cx| {
-                if let Some(b) = this.vol_bounds {
-                    let pct = (((ev.position.x - b.origin.x) / b.size.width).clamp(0.0, 1.0) * 100.0).round() as u8;
-                    this.set_volume(pct);
-                    cx.notify();
+                if let Some(b) = this.vol_bounds
+                    && b.size.width > px(0.0)
+                {
+                    let ratio = (ev.position.x - b.origin.x) / b.size.width;
+                    if ratio.is_finite() {
+                        let pct = (ratio.clamp(0.0, 1.0) * 100.0).round() as u8;
+                        this.set_volume(pct);
+                        cx.notify();
+                    }
                 }
             }),
         )

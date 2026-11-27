@@ -1,14 +1,17 @@
 use super::choice_btn;
 use crate::assets::icon_svg;
-use crate::i18n::{locale_name, t, tf};
+use crate::i18n::{t, tf};
+use crate::library_logic::DEFAULT_NEW_PLAYLIST_NAME;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::*, px,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
+    StatefulInteractiveElement, Styled, div, img, prelude::*, px,
 };
-use orbis_types::{ColorMode, DeckThemeId, DspConfig, LocaleId};
+use orbis_types::LocaleId;
+use std::path::Path;
+use std::sync::Arc;
 
 pub fn render_playlist_body(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
@@ -18,10 +21,10 @@ pub fn render_playlist_body(app: &OrbisApp, key: &str, p: Palette, cx: &mut Cont
     let songs: Vec<_> = pl.songs.iter().filter_map(|id| app.track_by_id(id)).collect();
     let n = songs.len().to_string();
     let mut song_rows = Vec::with_capacity(songs.len());
+    let ids: Vec<String> = songs.iter().map(|tr| tr.id.clone()).collect();
     for tr in songs {
         song_rows.push(render_track_row(tr, &format!("pl-tr-{}", tr.id), None, false, false, p, cx));
     }
-    let ids = pl.songs.clone();
     let pl_name = pl.name.clone();
     let body = div()
         .flex().flex_col().gap(px(10.0))
@@ -32,7 +35,7 @@ pub fn render_playlist_body(app: &OrbisApp, key: &str, p: Palette, cx: &mut Cont
                     .child(icon_svg("play-fill", 14.0, p.primary_ink))
                     .child(div().text_size(px(13.2)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "modal.play_playlist")))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.modal = None;
+                        this.close_modal();
                         this.start_queue(ids.clone(), 0, pl_name.clone(), None);
                         cx.notify();
                     })),
@@ -53,7 +56,11 @@ pub fn render_new_playlist_body(app: &OrbisApp, track_id: Option<String>, p: Pal
             div().id("confirm-create-pl").w(px(156.0)).h(px(38.0)).rounded(px(999.0)).bg(p.primary_btn).text_color(p.primary_ink).flex().items_center().justify_center().cursor_pointer().font_weight(FontWeight::SEMIBOLD).text_size(px(13.2))
                 .child(t(loc, "modal.create_playlist_btn"))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    let name = if this.input_text.trim().is_empty() { "New Session".into() } else { this.input_text.clone() };
+                    let name = if this.input_text.trim().is_empty() {
+                        DEFAULT_NEW_PLAYLIST_NAME.into()
+                    } else {
+                        this.input_text.clone()
+                    };
                     this.create_playlist(&name, track_id.clone());
                     cx.notify();
                 })),
@@ -74,83 +81,63 @@ pub fn render_add_to_playlist_body(app: &OrbisApp, track_id: &str, p: Palette, c
                 this.persist();
                 this.notify_toast(tf(this.session.locale, "toast.added_to_playlist", &[("name", &name)]));
             }
-            this.modal = None;
+            this.close_modal();
             cx.notify();
         }, cx));
     }
     (t(loc, "modal.add_to_playlist").into(), div().flex().flex_col().gap(px(4.0)).children(rows).into_any_element())
 }
 
-pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+pub fn render_fidelity_body(app: &OrbisApp, p: Palette) -> (String, AnyElement) {
     let loc = app.session.locale;
     let Some(cur) = app.current_track() else {
         return (t(loc, "modal.fidelity_title").into(), div().into_any_element());
     };
-    let ledger = app.audio.build_ledger(cur, &app.session.dsp, app.session.volume_mode, app.session.volume);
-    let tier = ledger.derive_tier();
-    let mut stages_ui = Vec::with_capacity(ledger.stages.len());
-    for st in &ledger.stages {
-        let ico = if st.icon == "disc-3" { "disc-3" } else if st.icon == "speaker" { "speaker" } else { "audio-lines" };
-        stages_ui.push(
-            div().py(px(8.0)).flex().items_start().gap(px(12.0))
-                .child(div().size(px(28.0)).rounded(px(999.0)).bg(p.active_bg).flex().items_center().justify_center().child(icon_svg(ico, 14.0, p.accent)))
-                .child(div().flex_1().flex().flex_col().child(div().text_size(px(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(st.title.clone())).child(div().mt(px(2.0)).text_size(px(12.0)).text_color(p.muted).child(st.detail.clone())))
-                .into_any_element(),
-        );
-    }
-    let (x_str, c_str) = (format!("{:.0}", ledger.compute_headroom_x), ledger.clipped_samples.to_string());
-    let body = div()
-        .flex().flex_col().gap(px(10.0))
+    let cover = cur.cover_path.as_deref().map(Arc::<Path>::from);
+    let source_badge = t(loc, if cur.is_lossy { "modal.signal_source_standard" } else { "modal.signal_source_lossless" });
+    let track_rate = format!("{:.1}", f64::from(cur.sample_rate) / 1000.0);
+    let dev_rate = format!("{:.1}", f64::from(app.audio.device_rate) / 1000.0);
+    let player_detail = if app.session.dsp.is_identity() {
+        t(loc, "modal.signal_player_detail").to_string()
+    } else {
+        tf(loc, "modal.signal_player_dsp", &[("preset", &app.session.dsp.preset_name)])
+    };
+    let steps = [
+        ("disc-3", tf(loc, "modal.signal_source_format", &[("fmt", &cur.format)]), format!("{}-bit · {track_rate} kHz · Stereo", cur.bit_depth)),
+        ("audio-lines", t(loc, "modal.signal_player_title").to_string(), player_detail),
+        ("speaker", t(loc, "modal.signal_output_title").to_string(), tf(loc, "modal.signal_output_detail", &[("device", &app.audio.device_name), ("rate", &dev_rate)])),
+    ];
+    let step_bg = Rgba { a: 0.12, ..p.accent };
+    let last_idx = steps.len() - 1;
+    let stages_ui = steps.into_iter().enumerate().map(|(idx, (ico, title, detail))| {
+        let is_last = idx == last_idx;
+        div()
+            .ml(px(8.0)).flex().gap(px(12.0))
+            .child(
+                div()
+                    .w(px(28.0)).flex_shrink_0().flex().flex_col().items_center()
+                    .child(div().size(px(28.0)).rounded(px(999.0)).bg(step_bg).flex().items_center().justify_center().flex_shrink_0().child(icon_svg(ico, 14.0, p.accent)))
+                    .when(!is_last, |el| el.child(div().w(px(1.0)).flex_1().min_h(px(16.0)).bg(p.badge_border))),
+            )
+            .child(
+                div()
+                    .flex_1().min_w(px(0.0)).pb(px(if is_last { 4.0 } else { 16.0 })).flex().flex_col()
+                    .child(div().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(title))
+                    .child(div().mt(px(4.0)).text_size(px(12.0)).text_color(p.muted).child(detail)),
+            )
+            .into_any_element()
+    });
+    let header = div()
+        .mb(px(20.0)).flex().items_center().gap(px(16.0))
+        .child(div().size(px(88.0)).rounded(px(8.0)).overflow_hidden().bg(p.card).flex_shrink_0().when_some(cover, |el, path| el.child(img(path).size_full().object_fit(gpui::ObjectFit::Cover))))
         .child(
-            div().p(px(12.0)).rounded(px(10.0)).bg(p.card).border_1().border_color(p.edge).flex().items_center().justify_between()
-                .child(div().flex().flex_col().child(div().text_size(px(11.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(tier.subtitle())).child(div().text_size(px(14.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(cur.title.clone())))
-                .child(div().text_size(px(12.0)).text_color(p.subtle).child(tf(loc, "modal.headroom_clips", &[("x", &x_str), ("c", &c_str)]))),
-        )
-        .children(stages_ui)
-        .child(div().mt(px(6.0)).text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "modal.dsp_presets")))
-        .child(choice_btn("dsp-bypass", "check", t(loc, "modal.dsp_bypass"), p, |this, cx| { this.apply_dsp(DspConfig::default()); cx.notify(); }, cx))
-        .child(choice_btn("dsp-warm", "sliders", t(loc, "modal.dsp_warm"), p, |this, cx| { this.apply_dsp(DspConfig::warm_late_night()); cx.notify(); }, cx))
-        .child(choice_btn("dsp-ref", "sliders", t(loc, "modal.dsp_ref"), p, |this, cx| { this.apply_dsp(DspConfig::studio_reference_eq()); cx.notify(); }, cx))
-        .into_any_element();
-    (t(loc, "modal.fidelity_title").into(), body)
-}
-
-pub fn render_deck_studio_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
-    let (s, loc, mode) = (app.session.slots, app.session.locale, app.session.color_mode);
-    let mut langs = Vec::with_capacity(LocaleId::ALL.len());
-    for l in LocaleId::ALL {
-        langs.push(choice_btn(format!("lang-{}", l.code()), if loc == l { "check" } else { "globe" }, locale_name(l), p, move |this, cx| {
-            this.session.locale = l;
-            this.persist();
-            cx.notify();
-        }, cx));
-    }
-    let mut themes = Vec::with_capacity(DeckThemeId::ALL.len());
-    for th in DeckThemeId::ALL {
-        themes.push(choice_btn(format!("th-{:?}", th), if app.session.theme == th { "check" } else { "disc-3" }, th.name(), p, move |this, cx| {
-            this.session.theme = th;
-            this.persist();
-            cx.notify();
-        }, cx));
-    }
-    let body = div()
-        .flex().flex_col().gap(px(4.0))
-        .child(div().mb(px(4.0)).text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "modal.appearance_mode")))
-        .child(choice_btn("mode-dark", if mode == ColorMode::Dark { "check" } else { "moon" }, t(loc, "modal.mode_dark"), p, |this, cx| { this.set_color_mode(ColorMode::Dark); cx.notify(); }, cx))
-        .child(choice_btn("mode-light", if mode == ColorMode::Light { "check" } else { "sun" }, t(loc, "modal.mode_light"), p, |this, cx| { this.set_color_mode(ColorMode::Light); cx.notify(); }, cx))
-        .child(div().mt(px(10.0)).mb(px(4.0)).text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "modal.language_section")))
-        .children(langs)
-        .child(div().mt(px(10.0)).mb(px(4.0)).text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "modal.themes_section")))
-        .children(themes)
-        .child(div().mt(px(10.0)).mb(px(4.0)).text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "modal.slots_section")))
-        .child(choice_btn("sl-side", if s.show_sidebar { "check" } else { "plus" }, t(loc, "modal.slot_sidebar"), p, |this, cx| { this.session.slots.show_sidebar = !this.session.slots.show_sidebar; this.persist(); cx.notify(); }, cx))
-        .child(choice_btn("sl-vu", if s.show_vu_strip { "check" } else { "plus" }, t(loc, "modal.slot_vu"), p, |this, cx| { this.session.slots.show_vu_strip = !this.session.slots.show_vu_strip; this.persist(); cx.notify(); }, cx))
-        .child(choice_btn("sl-hero", if s.show_hero { "check" } else { "plus" }, t(loc, "modal.slot_hero"), p, |this, cx| { this.session.slots.show_hero = !this.session.slots.show_hero; this.persist(); cx.notify(); }, cx))
-        .child(choice_btn("sl-shelf", if s.show_shelf { "check" } else { "plus" }, t(loc, "modal.slot_shelf"), p, |this, cx| { this.session.slots.show_shelf = !this.session.slots.show_shelf; this.persist(); cx.notify(); }, cx))
-        .child(choice_btn("sl-next", if s.show_up_next { "check" } else { "plus" }, t(loc, "modal.slot_up_next"), p, |this, cx| { this.session.slots.show_up_next = !this.session.slots.show_up_next; this.persist(); cx.notify(); }, cx))
-        .child(choice_btn("sl-reset", "repeat", t(loc, "modal.slot_reset"), p, |this, cx| { this.reset_deck_safe(); cx.notify(); }, cx))
-        .into_any_element();
-    (t(loc, "modal.deck_title").into(), body)
+            div()
+                .flex_1().min_w(px(0.0)).flex().flex_col()
+                .child(div().text_size(px(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(source_badge))
+                .child(div().mt(px(4.0)).text_size(px(20.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(cur.title.clone()))
+                .child(div().mt(px(3.0)).text_size(px(13.6)).text_color(p.subtle).truncate().child(cur.artist.clone())),
+        );
+    (t(loc, "modal.fidelity_title").into(), div().flex().flex_col().child(header).children(stages_ui).into_any_element())
 }
 
 pub fn render_shortcuts_body(loc: LocaleId, p: Palette) -> (String, AnyElement) {

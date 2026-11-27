@@ -1,41 +1,42 @@
 use crate::i18n::{t, tf};
-use crate::state::{ModalKind, OrbisApp};
+use crate::library_logic::{build_shuffled_queue, fresh_shuffle_seed};
+use crate::state::{ActiveNav, ModalKind, OrbisApp};
+use gpui::Context;
 use orbis_db::scanner::scan_music_folder;
 use orbis_types::{ColorMode, DeckThemeId, DspConfig, LayoutSlots, Playlist, RepeatMode};
+use std::collections::HashSet;
 
 impl OrbisApp {
     pub fn load_current(&mut self, autoplay: bool, start_sec: f64) {
         let Some(cur) = self.current_track().cloned() else { return };
-        self.session.elapsed = start_sec.clamp(0.0, (cur.duration - 0.05).max(0.0));
+        let safe = if start_sec.is_finite() { start_sec } else { 0.0 };
+        self.session.elapsed = safe.clamp(0.0, (cur.duration - 0.05).max(0.0));
         self.audio.load(cur.audio_path, self.session.elapsed, autoplay);
         self.persist();
     }
 
     pub fn toggle_play(&mut self) {
+        if self.current_track().is_none() {
+            return;
+        }
         let next = !self.audio.is_playing();
         self.audio.set_playing(next);
         self.persist();
     }
 
     pub fn start_queue(&mut self, ids: Vec<String>, pos: usize, source: impl Into<String>, mix: Option<usize>) {
-        if ids.is_empty() {
+        let valid_ids: Vec<String> = ids.into_iter().filter(|id| self.track_by_id(id).is_some()).collect();
+        if valid_ids.is_empty() {
             return;
         }
-        let chosen = ids.get(pos).cloned().unwrap_or_else(|| ids[0].clone());
-        self.session.base_queue = ids.clone();
+        let clamped_pos = pos.min(valid_ids.len() - 1);
+        self.session.base_queue = valid_ids.clone();
         if self.session.shuffle {
-            let mut rest = ids;
-            if pos < rest.len() {
-                rest.remove(pos);
-            }
-            rest.reverse();
-            let mut q = vec![chosen];
-            q.extend(rest);
-            self.session.queue = q;
+            self.session.queue = build_shuffled_queue(&valid_ids, clamped_pos, fresh_shuffle_seed());
             self.session.slot = 0;
         } else {
-            self.session.queue = ids;
-            self.session.slot = pos.min(self.session.queue.len().saturating_sub(1));
+            self.session.queue = valid_ids;
+            self.session.slot = clamped_pos;
         }
         self.session.source = source.into();
         self.session.mix_index = mix;
@@ -49,9 +50,7 @@ impl OrbisApp {
     }
 
     pub fn move_track(&mut self, delta: isize, automatic: bool) {
-        if self.session.queue.is_empty() {
-            return;
-        }
+        if self.session.queue.is_empty() { return; }
         if automatic && self.session.repeat == RepeatMode::One {
             self.seek_to(0.0);
             self.audio.set_playing(true);
@@ -73,6 +72,7 @@ impl OrbisApp {
     }
 
     pub fn seek_to(&mut self, sec: f64) {
+        if !sec.is_finite() { return; }
         let dur = self.current_track().map(|t| t.duration).unwrap_or(0.0);
         let clamped = sec.clamp(0.0, (dur - 0.05).max(0.0));
         self.session.elapsed = clamped;
@@ -90,9 +90,7 @@ impl OrbisApp {
     pub fn toggle_mute(&mut self) {
         if self.session.muted || self.session.volume == 0 {
             self.session.muted = false;
-            if self.session.volume == 0 {
-                self.session.volume = 70;
-            }
+            if self.session.volume == 0 { self.session.volume = 70; }
         } else {
             self.session.muted = true;
         }
@@ -102,8 +100,12 @@ impl OrbisApp {
 
     pub fn toggle_shuffle(&mut self) {
         self.session.shuffle = !self.session.shuffle;
-        if !self.session.shuffle {
-            let cur_id = self.current_track().map(|t| t.id.clone());
+        let cur_id = self.current_track().map(|t| t.id.clone());
+        if self.session.shuffle {
+            let anchor = cur_id.as_deref().and_then(|id| self.session.base_queue.iter().position(|x| x == id)).unwrap_or(0);
+            self.session.queue = build_shuffled_queue(&self.session.base_queue, anchor, fresh_shuffle_seed());
+            self.session.slot = 0;
+        } else {
             self.session.queue = self.session.base_queue.clone();
             if let Some(id) = cur_id {
                 self.session.slot = self.session.queue.iter().position(|x| x == &id).unwrap_or(0);
@@ -157,34 +159,63 @@ impl OrbisApp {
         let songs = initial_track.into_iter().collect();
         self.session.playlists.push(Playlist { key: key.clone(), name: clean.into(), songs });
         self.persist();
+        self.nav = ActiveNav::Playlist(key.clone());
         self.modal = Some(ModalKind::PlaylistDetail(key));
         self.notify_toast(t(self.session.locale, "toast.playlist_created"));
     }
 
-    pub fn import_default_music_folder(&mut self) {
+    pub fn import_default_music_folder(&mut self, cx: &mut Context<Self>) {
+        if self.importing {
+            return;
+        }
         let loc = self.session.locale;
         let Some(music_dir) = dirs::audio_dir().or_else(|| dirs::home_dir().map(|h| h.join("Music"))) else {
             self.notify_toast(t(loc, "toast.music_dir_missing"));
             return;
         };
-        let found = scan_music_folder(&music_dir, 200);
-        if found.is_empty() {
-            self.notify_toast(t(loc, "toast.music_empty"));
-            return;
-        }
-        let _ = self.store.save_user_tracks(&found);
-        let mut added = 0;
-        for t in found {
-            if !self.tracks.iter().any(|e| e.id == t.id) {
-                self.session.base_queue.push(t.id.clone());
-                self.session.queue.push(t.id.clone());
-                self.tracks.push(t);
-                added += 1;
-            }
-        }
-        self.persist();
-        let n = added.to_string();
-        self.notify_toast(tf(loc, "toast.music_imported", &[("n", &n)]));
+        self.importing = true;
+        self.notify_toast("Scanning ~/Music...");
+        cx.spawn(async move |this, cx| {
+            let found = cx
+                .background_executor()
+                .spawn(async move { scan_music_folder(&music_dir, 200) })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.importing = false;
+                let loc = app.session.locale;
+                if found.is_empty() {
+                    app.notify_toast(t(loc, "toast.music_empty"));
+                    cx.notify();
+                    return;
+                }
+                if app.store.save_user_tracks(&found).is_err() {
+                    app.notify_toast("Could not save imported tracks to disk");
+                    cx.notify();
+                    return;
+                }
+                let had_current = app.current_track().is_some();
+                let mut existing: HashSet<String> = app.tracks.iter().map(|t| t.id.clone()).collect();
+                let mut added = 0_usize;
+                for tr in found {
+                    if existing.insert(tr.id.clone()) {
+                        app.session.base_queue.push(tr.id.clone());
+                        app.session.queue.push(tr.id.clone());
+                        app.tracks.push(tr);
+                        added += 1;
+                    }
+                }
+                if !had_current && !app.session.queue.is_empty() {
+                    app.session.slot = 0;
+                    app.load_current(false, 0.0);
+                } else {
+                    app.persist();
+                }
+                let n = added.to_string();
+                app.notify_toast(tf(loc, "toast.music_imported", &[("n", &n)]));
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub fn apply_dsp(&mut self, cfg: DspConfig) {

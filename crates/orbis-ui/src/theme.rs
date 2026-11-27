@@ -42,29 +42,29 @@ impl Palette {
     }
 
     fn dark(theme: DeckThemeId) -> Self {
-        let (canvas, rail, player, card, modal, ink, subtle, muted, edge, accent, active_bg, primary_btn, primary_ink, _badge_bg, badge_border, wave_idle, toast_bg, toast_border) = match theme {
+        let (canvas, rail, player, card, modal, ink, subtle, muted, edge, accent, active_bg, primary_btn, primary_ink, badge_border, wave_idle, toast_bg, toast_border) = match theme {
             DeckThemeId::ObsidianLavender => (
                 0x101014, 0x141419, 0x18181e, 0x1b1b22, 0x1a191f,
                 0xf4f3f7, 0xaaa8b5, 0x92909f, 0x2b2a32, 0xcbb5ff,
-                0x292431, 0xd1bbfa, 0x22182d, 0x2a2433, 0x473b56,
+                0x292431, 0xd1bbfa, 0x22182d, 0x473b56,
                 0x625e6a, 0x2b2534, 0x584965,
             ),
             DeckThemeId::WarmAnalogAmber => (
                 0x120f0c, 0x17130f, 0x1c1712, 0x221b15, 0x1f1914,
                 0xf9f3eb, 0xc2b29f, 0x9c8b78, 0x362b22, 0xf5b971,
-                0x302418, 0xf5b971, 0x241709, 0x2e2216, 0x573f26,
+                0x302418, 0xf5b971, 0x241709, 0x573f26,
                 0x665748, 0x332517, 0x694c2f,
             ),
             DeckThemeId::MidnightCyan => (
                 0x0b1015, 0x0f161d, 0x121b24, 0x16212c, 0x131d27,
                 0xeef6fb, 0x9db4c7, 0x7c95aa, 0x233342, 0x7dd3fc,
-                0x162b3a, 0x7dd3fc, 0x082030, 0x142836, 0x294e66,
+                0x162b3a, 0x7dd3fc, 0x082030, 0x294e66,
                 0x4b6275, 0x152c3d, 0x2e5c7a,
             ),
             DeckThemeId::GraphiteStudio => (
                 0x141416, 0x19191c, 0x1e1e22, 0x232328, 0x202025,
                 0xf4f4f6, 0xb4b4bc, 0x8c8c96, 0x303036, 0xe4e4e7,
-                0x2c2c32, 0xf4f4f5, 0x141416, 0x29292f, 0x45454f,
+                0x2c2c32, 0xf4f4f5, 0x141416, 0x45454f,
                 0x5c5c66, 0x2a2a30, 0x4b4b56,
             ),
         };
@@ -103,29 +103,29 @@ impl Palette {
     }
 
     fn light(theme: DeckThemeId) -> Self {
-        let (canvas, rail, player, card, modal, ink, subtle, muted, edge, accent, active_bg, primary_btn, primary_ink, _badge_bg, badge_border, wave_idle, toast_bg, toast_border) = match theme {
+        let (canvas, rail, player, card, modal, ink, subtle, muted, edge, accent, active_bg, primary_btn, primary_ink, badge_border, wave_idle, toast_bg, toast_border) = match theme {
             DeckThemeId::ObsidianLavender => (
                 0xf6f5fa, 0xeeecf5, 0xfbfafe, 0xffffff, 0xffffff,
                 0x171522, 0x524e66, 0x6f6b82, 0xdedbe9, 0x6d4aff,
-                0xe6e0fa, 0x6d4aff, 0xffffff, 0xeee9ff, 0xd0c3fc,
+                0xe6e0fa, 0x6d4aff, 0xffffff, 0xd0c3fc,
                 0xc8c4d6, 0xffffff, 0xd0c3fc,
             ),
             DeckThemeId::WarmAnalogAmber => (
                 0xfaf6f0, 0xf3ece2, 0xfefcf8, 0xffffff, 0xffffff,
                 0x221a12, 0x635241, 0x826f5b, 0xe6dac9, 0xb86214,
-                0xf5e5d0, 0xb86214, 0xffffff, 0xf7ead8, 0xe3c39b,
+                0xf5e5d0, 0xb86214, 0xffffff, 0xe3c39b,
                 0xd4c7b8, 0xffffff, 0xe3c39b,
             ),
             DeckThemeId::MidnightCyan => (
                 0xf3f7fa, 0xe9f0f6, 0xf9fcfe, 0xffffff, 0xffffff,
                 0x0f1d28, 0x455c6e, 0x647b8c, 0xd4e1ec, 0x0284c7,
-                0xdcf0fb, 0x0284c7, 0xffffff, 0xe3f3fc, 0xb4dcf5,
+                0xdcf0fb, 0x0284c7, 0xffffff, 0xb4dcf5,
                 0xbecfd9, 0xffffff, 0xb4dcf5,
             ),
             DeckThemeId::GraphiteStudio => (
                 0xf5f5f7, 0xededf0, 0xfafafb, 0xffffff, 0xffffff,
                 0x18181b, 0x52525b, 0x71717a, 0xdcdce2, 0x27272a,
-                0xe4e4e7, 0x18181b, 0xffffff, 0xededf0, 0xd1d1d6,
+                0xe4e4e7, 0x18181b, 0xffffff, 0xd1d1d6,
                 0xc4c4cc, 0xffffff, 0xd1d1d6,
             ),
         };

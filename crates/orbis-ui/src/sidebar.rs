@@ -104,8 +104,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 .child(icon_svg("orbit", 34.0, p.accent))
                 .child(div().text_size(px(19.5)).font_weight(FontWeight::BOLD).text_color(p.ink).child("O R B I S"))
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.nav = ActiveNav::Home;
-                    this.modal = None;
+                    this.close_modal();
                     cx.notify();
                 })),
         )
@@ -120,7 +119,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 .child(div().flex_1().min_w(px(0.0)).text_size(px(12.2)).text_color(p.muted).truncate().child(t(loc, "topbar.search_placeholder")))
                 .child(div().px(px(5.0)).py(px(1.0)).rounded(px(4.0)).border_1().border_color(p.edge).flex_shrink_0().text_size(px(10.0)).text_color(p.subtle).child("⌘ K"))
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.avatar_menu_open = false;
+                    this.close_avatar_menu();
                     this.input_text.clear();
                     this.modal = Some(ModalKind::Search);
                     cx.notify();
@@ -172,7 +171,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                                 .child(icon_svg("folder", 17.0, p.muted))
                                 .child(div().text_size(px(13.2)).child(t(loc, "nav.import_music")))
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.import_default_music_folder();
+                                    this.import_default_music_folder(cx);
                                     cx.notify();
                                 })),
                         ),

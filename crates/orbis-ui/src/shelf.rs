@@ -1,5 +1,6 @@
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
+use crate::library_logic::group_albums;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
@@ -10,18 +11,21 @@ use std::path::Path;
 use std::sync::Arc;
 
 pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let albums = group_albums(&app.tracks);
     let page_size = 5_usize;
-    let max_offset = app.tracks.len().saturating_sub(page_size);
+    let max_offset = albums.len().saturating_sub(page_size);
     let offset = app.shelf_offset.min(max_offset);
     let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
     let is_live = app.audio.is_playing();
 
     let mut cards = Vec::with_capacity(page_size);
-    for t in app.tracks.iter().skip(offset).take(page_size) {
-        let tid = t.id.clone();
-        let tid_play = t.id.clone();
-        let playing = t.id == cur_id && is_live;
-        let cover = t.cover_path.as_deref().map(Arc::<Path>::from);
+    for grp in albums.iter().skip(offset).take(page_size) {
+        let lead = grp.lead;
+        let tid = lead.id.clone();
+        let album_ids: Vec<String> = grp.tracks.iter().map(|t| t.id.clone()).collect();
+        let album_name = lead.album.clone();
+        let playing = is_live && grp.tracks.iter().any(|t| t.id == cur_id);
+        let cover = lead.cover_path.as_deref().map(Arc::<Path>::from);
 
         cards.push(
             div()
@@ -44,7 +48,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                         .when_some(cover, |el, path| el.child(img(path).size_full().object_fit(gpui::ObjectFit::Cover)))
                         .child(
                             div()
-                                .id(SharedString::from(format!("card-play-{tid_play}")))
+                                .id(SharedString::from(format!("card-play-{tid}")))
                                 .absolute()
                                 .right(px(10.0))
                                 .bottom(px(10.0))
@@ -58,10 +62,13 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                                 .child(icon_svg(if playing { "pause-fill" } else { "play-fill" }, 14.5, p.primary_ink))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     cx.stop_propagation();
-                                    if this.current_track().map(|c| c.id.as_str()) == Some(tid_play.as_str()) {
+                                    let is_cur = this
+                                        .current_track()
+                                        .is_some_and(|c| album_ids.iter().any(|id| id == &c.id));
+                                    if is_cur {
                                         this.toggle_play();
                                     } else {
-                                        this.start_track_from_shelf(&tid_play);
+                                        this.start_queue(album_ids.clone(), 0, album_name.clone(), None);
                                     }
                                     cx.notify();
                                 })),
@@ -71,14 +78,14 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                             cx.notify();
                         })),
                 )
-                .child(div().mt(px(10.0)).text_size(px(14.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(t.album.clone()))
-                .child(div().mt(px(2.0)).text_size(px(12.6)).text_color(p.muted).truncate().child(t.artist.clone()))
+                .child(div().mt(px(10.0)).text_size(px(14.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone()))
+                .child(div().mt(px(2.0)).text_size(px(12.6)).text_color(p.muted).truncate().child(lead.artist.clone()))
                 .into_any_element(),
         );
     }
 
     let loc = app.session.locale;
-    let count_str = app.tracks.len().to_string();
+    let count_str = albums.len().to_string();
     div()
         .mt(px(28.0))
         .flex()
@@ -107,7 +114,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                                 .id("shelf-prev")
                                 .size(px(29.0))
                                 .rounded(px(999.0))
-                                .bg(p.card_glass)
+                                .bg(rgba(0x00000000))
                                 .border_1()
                                 .border_color(p.edge)
                                 .flex()
@@ -127,7 +134,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                                 .id("shelf-next")
                                 .size(px(29.0))
                                 .rounded(px(999.0))
-                                .bg(p.card_glass)
+                                .bg(rgba(0x00000000))
                                 .border_1()
                                 .border_color(p.edge)
                                 .flex()

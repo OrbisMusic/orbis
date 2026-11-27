@@ -10,7 +10,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Sender};
-use worker::{AudioCmd, SharedTelemetry, spawn_audio_worker};
+use worker::{AudioCmd, RingFrame, SharedTelemetry, WorkerInit, spawn_audio_worker};
+
+const RING_CAPACITY_FRAMES: usize = 16_384;
 
 pub struct AudioEngine {
     tx: Sender<AudioCmd>,
@@ -24,7 +26,7 @@ impl AudioEngine {
     pub fn start(initial_dsp: &DspConfig, initial_vol: f64) -> Self {
         let telemetry = Arc::new(SharedTelemetry::default());
         let (tx, rx) = mpsc::channel::<AudioCmd>();
-        let (producer, mut consumer) = RingBuffer::<f32>::new(32_768);
+        let (producer, mut consumer) = RingBuffer::<RingFrame>::new(RING_CAPACITY_FRAMES);
 
         let host = cpal::default_host();
         let device = host.default_output_device();
@@ -49,13 +51,27 @@ impl AudioEngine {
                 .build_output_stream(
                     &cfg,
                     move |data: &mut [f32], _| {
+                        let want_gen = tel_cb.active_gen.load(Ordering::Acquire);
+                        while let Ok((g, _)) = consumer.peek() {
+                            if *g != want_gen {
+                                let _ = consumer.pop();
+                            } else {
+                                break;
+                            }
+                        }
                         if !tel_cb.playing.load(Ordering::Relaxed) {
                             data.fill(0.0);
                             return;
                         }
-                        for frame in data.chunks_mut(out_channels.max(1)) {
-                            let l = consumer.pop().unwrap_or(0.0);
-                            let r = consumer.pop().unwrap_or(l);
+                        let ch_count = out_channels.max(1);
+                        for frame in data.chunks_mut(ch_count) {
+                            let [l, r] = loop {
+                                match consumer.pop() {
+                                    Ok((g, pair)) if g == want_gen => break pair,
+                                    Ok(_) => continue,
+                                    Err(_) => break [0.0, 0.0],
+                                }
+                            };
                             if let Some(s0) = frame.get_mut(0) {
                                 *s0 = l;
                             }
@@ -75,7 +91,19 @@ impl AudioEngine {
             Some(s)
         });
 
-        spawn_audio_worker(rx, producer, Arc::clone(&telemetry), device_rate, initial_dsp.clone(), initial_vol);
+        let has_output = cpal_stream.is_some();
+        spawn_audio_worker(
+            rx,
+            producer,
+            Arc::clone(&telemetry),
+            WorkerInit {
+                device_rate,
+                init_cfg: initial_dsp.clone(),
+                initial_vol,
+                ring_cap: RING_CAPACITY_FRAMES,
+                has_output,
+            },
+        );
         Self { tx, telemetry, _stream: cpal_stream, device_name, device_rate }
     }
 
@@ -84,13 +112,16 @@ impl AudioEngine {
     }
 
     pub fn set_playing(&self, playing: bool) {
-        self.telemetry.playing.store(playing, Ordering::Relaxed);
+        if !playing {
+            self.telemetry.playing.store(false, Ordering::Relaxed);
+        }
         let _ = self.tx.send(AudioCmd::SetPlaying(playing));
     }
 
     pub fn seek(&self, seconds: f64) {
-        self.telemetry.elapsed_bits.store(seconds.to_bits(), Ordering::Relaxed);
-        let _ = self.tx.send(AudioCmd::Seek(seconds));
+        let safe = if seconds.is_finite() { seconds.max(0.0) } else { 0.0 };
+        self.telemetry.elapsed_bits.store(safe.to_bits(), Ordering::Relaxed);
+        let _ = self.tx.send(AudioCmd::Seek(safe));
     }
 
     pub fn update_dsp(&self, cfg: DspConfig, linear_vol: f64) {
@@ -103,6 +134,10 @@ impl AudioEngine {
 
     pub fn take_ended(&self) -> bool {
         self.telemetry.ended.swap(false, Ordering::Relaxed)
+    }
+
+    pub fn take_load_failed(&self) -> bool {
+        self.telemetry.load_failed.swap(false, Ordering::Relaxed)
     }
 
     pub fn elapsed(&self) -> f64 {
@@ -136,15 +171,15 @@ impl AudioEngine {
             stages.push(ChainStage {
                 icon: "audio-lines".into(),
                 title: "Rate Synchronization".into(),
-                detail: format!("{:.1} kHz → {:.1} kHz CoreAudio Bus", f64::from(track.sample_rate) / 1000.0, f64::from(self.device_rate) / 1000.0),
+                detail: format!("{:.1} kHz → {:.1} kHz Anti-Aliased", f64::from(track.sample_rate) / 1000.0, f64::from(self.device_rate) / 1000.0),
                 tier: IntegrityTier::StudioDsp64,
             });
         }
         stages.push(ChainStage {
             icon: "speaker".into(),
             title: self.device_name.clone(),
-            detail: format!("CoreAudio HAL · {:.1} kHz", f64::from(self.device_rate) / 1000.0),
-            tier: IntegrityTier::BitPerfect,
+            detail: format!("CoreAudio Shared Bus · {:.1} kHz", f64::from(self.device_rate) / 1000.0),
+            tier: IntegrityTier::SystemResampled,
         });
         FidelityLedger {
             stages,

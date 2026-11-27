@@ -9,7 +9,6 @@ name = "orbis"
 path = "src/main.rs"
 
 [dependencies]
-anyhow.workspace = true
 orbis-db = { path = "../orbis-db" }
 orbis-ui = { path = "../orbis-ui" }
 serde_json.workspace = true

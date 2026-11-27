@@ -1,7 +1,9 @@
 pub mod actions;
 pub mod assets;
+pub mod avatar_menu;
 pub mod hero;
 pub mod i18n;
+pub mod library_logic;
 pub mod modals;
 pub mod player_bar;
 pub mod shelf;
@@ -20,14 +22,16 @@ use gpui::{
     actions, div, point, prelude::*, px, size,
 };
 use hero::render_hero;
+use library_logic::{DEFAULT_NEW_PLAYLIST_NAME, track_matches_query};
 use modals::render_modal;
 use orbis_types::DspConfig;
 use player_bar::render_player_bar;
 use shelf::render_shelf;
 use sidebar::render_sidebar;
+use avatar_menu::render_avatar_menu;
 use state::{ModalKind, OrbisApp, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH};
 use theme::Palette;
-use topbar::{render_avatar_menu, render_titlebar, render_topbar};
+use topbar::{render_titlebar, render_topbar};
 use track_list::render_up_next;
 
 actions!(orbis, [Quit]);
@@ -44,7 +48,7 @@ impl OrbisApp {
         let mods = &ev.keystroke.modifiers;
 
         if mods.platform && key.eq_ignore_ascii_case("k") {
-            self.avatar_menu_open = false;
+            self.close_avatar_menu();
             self.input_text.clear();
             self.modal = Some(ModalKind::Search);
             cx.notify();
@@ -56,8 +60,8 @@ impl OrbisApp {
             return;
         }
         if key == "escape" && (self.modal.is_some() || self.avatar_menu_open) {
-            self.modal = None;
-            self.avatar_menu_open = false;
+            self.close_modal();
+            self.close_avatar_menu();
             cx.notify();
             return;
         }
@@ -69,7 +73,7 @@ impl OrbisApp {
                 self.input_text.pop();
                 cx.notify();
             } else if key == "enter" {
-                self.submit_modal_input(modal);
+                self.submit_modal_input(modal, cx);
                 cx.notify();
             } else if !mods.platform && !mods.control && !mods.alt {
                 if key == "space" {
@@ -100,48 +104,46 @@ impl OrbisApp {
         }
     }
 
-    fn submit_modal_input(&mut self, modal: ModalKind) {
+    fn submit_modal_input(&mut self, modal: ModalKind, cx: &mut Context<Self>) {
         match modal {
             ModalKind::NewPlaylist(tid) => {
-                let name = if self.input_text.trim().is_empty() { "Late Night Set".into() } else { self.input_text.clone() };
+                let name = if self.input_text.trim().is_empty() {
+                    DEFAULT_NEW_PLAYLIST_NAME.into()
+                } else {
+                    self.input_text.clone()
+                };
                 self.create_playlist(&name, tid);
             }
             ModalKind::Search => {
                 let cmd = self.input_text.trim().to_lowercase();
-                if cmd == "/peq warm" {
-                    self.apply_dsp(DspConfig::warm_late_night());
-                    self.modal = None;
-                } else if cmd == "/peq bypass" {
-                    self.apply_dsp(DspConfig::default());
-                    self.modal = None;
-                } else if cmd == "/theme" {
-                    self.session.theme = self.session.theme.next();
-                    self.persist();
-                    self.notify_toast(self.session.theme.name());
-                    self.modal = None;
-                } else if cmd == "/mode" {
-                    self.toggle_color_mode();
-                    self.modal = None;
-                } else if cmd == "/lang" {
-                    self.session.locale = self.session.locale.next();
-                    self.persist();
-                    self.notify_toast(i18n::locale_name(self.session.locale));
-                    self.modal = None;
-                } else if cmd == "/vu" {
-                    self.session.slots.show_vu_strip = !self.session.slots.show_vu_strip;
-                    self.persist();
-                    self.modal = None;
-                } else if cmd == "/import" {
-                    self.import_default_music_folder();
-                    self.modal = None;
-                } else if let Some(first) = self
-                    .tracks
-                    .iter()
-                    .find(|t| t.title.to_lowercase().contains(&cmd) || t.artist.to_lowercase().contains(&cmd) || t.album.to_lowercase().contains(&cmd))
-                    .map(|t| t.id.clone())
-                {
-                    self.modal = None;
-                    self.start_track_from_shelf(&first);
+                if cmd.is_empty() {
+                    return;
+                }
+                match cmd.as_str() {
+                    "/peq warm" => { self.apply_dsp(DspConfig::warm_late_night()); self.close_modal(); }
+                    "/peq bypass" => { self.apply_dsp(DspConfig::default()); self.close_modal(); }
+                    "/theme" => {
+                        self.session.theme = self.session.theme.next();
+                        self.persist();
+                        self.notify_toast(self.session.theme.name());
+                        self.close_modal();
+                    }
+                    "/mode" => { self.toggle_color_mode(); self.close_modal(); }
+                    "/lang" => {
+                        self.session.locale = self.session.locale.next();
+                        self.persist();
+                        self.notify_toast(i18n::locale_name(self.session.locale));
+                        self.close_modal();
+                    }
+                    "/vu" => { self.session.slots.show_vu_strip = !self.session.slots.show_vu_strip; self.persist(); self.close_modal(); }
+                    "/import" => { self.import_default_music_folder(cx); self.close_modal(); }
+                    s if s.starts_with('/') => self.notify_toast(format!("Unknown command: {s}")),
+                    _ => {
+                        if let Some(first) = self.tracks.iter().find(|t| track_matches_query(t, &cmd)).map(|t| t.id.clone()) {
+                            self.close_modal();
+                            self.start_track_from_shelf(&first);
+                        }
+                    }
                 }
             }
             _ => {}
@@ -212,10 +214,14 @@ impl Render for OrbisApp {
             .when_some(toast_msg, |el, msg| {
                 el.child(
                     div()
-                        .absolute().bottom(px(106.0)).left(px(520.0))
-                        .px(px(18.0)).py(px(9.0)).rounded(px(999.0))
-                        .bg(p.toast_bg).border_1().border_color(p.toast_border)
-                        .text_size(px(13.2)).text_color(p.ink).child(msg),
+                        .absolute().bottom(px(106.0)).left_0().right_0()
+                        .flex().justify_center()
+                        .child(
+                            div()
+                                .px(px(18.0)).py(px(9.0)).rounded(px(999.0))
+                                .bg(p.toast_bg).border_1().border_color(p.toast_border)
+                                .text_size(px(13.2)).text_color(p.ink).child(msg),
+                        ),
                 )
             })
     }

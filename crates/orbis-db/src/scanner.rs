@@ -1,14 +1,16 @@
+use lofty::config::ParseOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
+use lofty::mp4::{Mp4Codec, Mp4File};
 use lofty::probe::Probe;
 use lofty::tag::Accessor;
 use orbis_types::Track;
-use std::fs;
+use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
 
-const SUPPORTED_EXTS: &[&str] = &["flac", "wav", "aiff", "aif", "m4a", "mp3", "ogg", "dsf", "dff"];
+const SUPPORTED_EXTS: &[&str] = &["flac", "wav", "aiff", "aif", "m4a", "mp3", "ogg"];
 
-/// Scans up to `max_files` audio tracks recursively from a local directory.
+/// Scans up to `max_files` audio tracks recursively without following symlinks.
 pub fn scan_music_folder(root: &Path, max_files: usize) -> Vec<Track> {
     let mut found = Vec::new();
     let mut stack = vec![root.to_path_buf()];
@@ -18,9 +20,13 @@ pub fn scan_music_folder(root: &Path, max_files: usize) -> Vec<Track> {
             if found.len() >= max_files {
                 return found;
             }
+            let Ok(ft) = entry.file_type() else { continue };
             let path = entry.path();
-            if path.is_dir() {
+            if ft.is_dir() {
                 stack.push(path);
+                continue;
+            }
+            if !ft.is_file() {
                 continue;
             }
             let Some(ext) = path.extension().and_then(|e| e.to_str()).map(str::to_lowercase) else {
@@ -37,23 +43,43 @@ pub fn scan_music_folder(root: &Path, max_files: usize) -> Vec<Track> {
     found
 }
 
+fn classify_m4a(path: &Path) -> (String, bool) {
+    let Ok(mut file) = File::open(path) else {
+        return ("M4A".into(), true);
+    };
+    let opts = ParseOptions::new().read_tags(false);
+    match Mp4File::read_from(&mut file, opts) {
+        Ok(mp4) => match mp4.properties().codec() {
+            Mp4Codec::ALAC => ("ALAC".into(), false),
+            Mp4Codec::FLAC => ("FLAC".into(), false),
+            Mp4Codec::AAC => ("AAC".into(), true),
+            Mp4Codec::MP3 => ("MP3".into(), true),
+            _ => ("M4A".into(), true),
+        },
+        Err(_) => ("M4A".into(), true),
+    }
+}
+
 fn read_track_metadata(path: &Path, ext: &str) -> Option<Track> {
     let file_stem = path.file_stem()?.to_string_lossy().to_string();
-    let is_dsd = matches!(ext, "dsf" | "dff");
-    let is_lossy = matches!(ext, "mp3" | "ogg");
+    let (format, is_lossy) = if ext == "m4a" {
+        classify_m4a(path)
+    } else {
+        (ext.to_uppercase(), matches!(ext, "mp3" | "ogg"))
+    };
 
-    let mut title = file_stem.clone();
+    let mut title = file_stem;
     let mut artist = String::from("Unknown Artist");
     let mut album = String::from("Local Library");
-    let mut genre = String::from("Lossless");
+    let mut genre = String::from(if is_lossy { "Audio" } else { "Lossless" });
     let mut duration = 180.0_f64;
-    let mut sample_rate = if is_dsd { 2_822_400 } else { 44_100 };
-    let mut bit_depth = if is_dsd { 1 } else { 16 };
+    let mut sample_rate = 44_100_u32;
+    let mut bit_depth = 16_u8;
 
     if let Ok(tagged) = Probe::open(path).and_then(Probe::read) {
         let props = tagged.properties();
         let secs = props.duration().as_secs_f64();
-        if secs > 0.5 {
+        if secs.is_finite() && secs > 0.5 {
             duration = secs;
         }
         if let Some(sr) = props.sample_rate() {
@@ -88,9 +114,9 @@ fn read_track_metadata(path: &Path, ext: &str) -> Option<Track> {
         duration,
         sample_rate,
         bit_depth,
-        format: ext.to_uppercase(),
+        format,
         is_lossy,
-        is_dsd,
+        is_dsd: false,
         wave: pseudo_waveform_from_file(path),
         cover_path: find_folder_cover(path.parent()),
         audio_path: path.to_path_buf(),
