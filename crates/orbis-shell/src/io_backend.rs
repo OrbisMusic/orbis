@@ -92,6 +92,12 @@ impl AsyncIoBackend {
         &self.enforcer
     }
 
+    /// Returns the underlying [`TokioRuntimeHost`] used for async mod tasks.
+    #[must_use]
+    pub fn runtime(&self) -> &TokioRuntimeHost {
+        &self.rt
+    }
+
     /// Performs a capability-checked, timeout-bounded HTTP request on `TokioRuntimeHost`.
     ///
     /// # Errors
