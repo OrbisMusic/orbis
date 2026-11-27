@@ -78,7 +78,10 @@ pub fn parse_agy_models_output(raw: &str) -> Vec<AiModelEntry> {
             entries.push(AiModelEntry { family, default_model_id: id.to_string(), badge: None, efforts });
         }
     }
-    for e in &mut entries { e.efforts.sort_by_key(|o| effort_rank(&o.effort_id)); }
+    for e in &mut entries {
+        e.efforts.sort_by_key(|o| effort_rank(&o.effort_id));
+        if let Some(fast) = e.efforts.first() { e.default_model_id = fast.model_id.clone(); }
+    }
     entries
 }
 

@@ -73,6 +73,11 @@ fn builds_cli_invocations_with_model_and_effort_and_mcp_register() {
     assert_eq!(&agy_args[agy_args.len() - 2..], &["-p", "explain"]);
     assert!(agy_args.windows(2).any(|w| w == ["--model", "gemini-4-carbon-medium"]));
 
+    let legacy_agy = AiCliModelPref { model_id: "gemini-4-neon-high".into(), display_name: "Gemini 4 Neon".into(), effort: None };
+    let (_, fast_args, _) = build_cli_invocation(AiCliKind::Agy, Path::new("/bin/agy"), "bio", Some(&legacy_agy));
+    assert!(fast_args.windows(2).any(|w| w == ["--model", "gemini-4-neon-low"]));
+    assert!(fast_args.windows(2).any(|w| w == ["--effort", "low"]));
+
     let (_, mcp_args) = build_mcp_register_command(AiCliKind::ClaudeCode, claude, orbis).unwrap();
     assert_eq!(mcp_args, vec!["mcp", "add", "--scope", "user", "orbis-music", "--", "/Applications/Orbis/orbis", "mcp"]);
     assert!(build_mcp_register_command(AiCliKind::DeepSeek, Path::new("/bin/deepseek"), orbis).is_none());
@@ -110,6 +115,7 @@ fn parses_real_cli_and_api_model_catalogs() {
     let list = parse_agy_models_output(agy);
     assert_eq!(list.len(), 2);
     assert_eq!(list[0].family, "Gemini 4 Neon");
+    assert_eq!(list[0].default_model_id, "gemini-4-neon-low");
     assert_eq!(list[0].efforts[0].effort_id, "low");
     assert_eq!(list[0].efforts[1].label, "Extra High");
 

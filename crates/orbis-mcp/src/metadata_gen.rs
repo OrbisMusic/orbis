@@ -105,7 +105,7 @@ pub async fn generate_album_bundle(
     let tracklist = tracks.iter().enumerate()
         .map(|(i, t)| format!("{}. [id={}] {} ({}, {} {}-bit/{:.1}kHz)", i + 1, t.id, t.title, format_clock(t.duration), t.format, t.bit_depth, f64::from(t.sample_rate) / 1000.0))
         .collect::<Vec<_>>().join("\n");
-    let system = "You are a concise audiophile musicologist. Return ONLY one valid JSON object in English with no prose outside JSON. Do not invent false facts for obscure releases; describe sonic qualities thoughtfully.";
+    let system = "You are a concise audiophile musicologist. Return ONLY one valid JSON object in English with no prose outside JSON. Answer directly from your knowledge without calling any external tools, web search, file reads, or MCP servers. Do not invent false facts for obscure releases; describe sonic qualities thoughtfully.";
     let album_schema = "{\"release_date\":\"YYYY\",\"record_label\":\"...\",\"catalog_number\":null,\"country\":\"...\",\"recording_studio\":null,\"edition_notes\":\"...\",\"genres\":[\"...\"],\"styles\":[\"...\"],\"moods\":[\"...\"],\"producers\":[\"...\"],\"engineers\":[\"...\"],\"personnel\":[{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}],\"review_summary\":\"Concise 1-paragraph review.\",\"production_notes\":\"Concise 2-sentence mastering & sonic notes.\",\"highlights\":[\"Concise highlight 1\",\"Concise highlight 2\",\"Concise highlight 3\"],\"similar_artists\":[\"Artist 1\",\"Artist 2\",\"Artist 3\"]}";
     let header = format!("Album: {}\nArtist: {}\nGenre: {}\nFormat: {} {}-bit/{:.1}kHz\nTracks:\n{tracklist}", lead.album, lead.artist, lead.genre, lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0);
     let prompt = if tracks_needing_meta.is_empty() {
@@ -165,7 +165,7 @@ pub async fn generate_track_metadata(
     let lyrics_hint = if real_lyrics.is_none() {
         "If vocal and you know accurate lyrics, set \"lyrics_lrc\" in synced LRC ([mm:ss.xx] line); else null."
     } else { "Set \"lyrics_lrc\": null (verified lyrics already attached)." };
-    let system = "You are a concise audiophile musicologist and lyric archivist. Return ONLY one valid JSON object in English (keep original language for lyrics_lrc) with no prose outside JSON.";
+    let system = "You are a concise audiophile musicologist and lyric archivist. Return ONLY one valid JSON object in English (keep original language for lyrics_lrc) with no prose outside JSON. Answer directly without calling any external tools, web search, file reads, or MCP servers.";
     let prompt = format!(
         "Title: {}\nArtist: {}\nAlbum: {}\nGenre: {}\nDuration: {} ({:.0}s)\nFormat: {} {}-bit/{:.1}kHz\n{lyrics_hint}\n\nReturn STRICT JSON:\n{{\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":118.0,\"musical_key\":\"A minor\",\"energy\":65,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[\"...\"],\"lyricists\":[\"...\"],\"producers\":[\"...\"],\"performers\":[{{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}}],\"instrumentation\":[\"...\"],\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}}",
         track.title, track.artist, track.album, track.genre, format_clock(track.duration), track.duration, track.format, track.bit_depth, f64::from(track.sample_rate) / 1000.0

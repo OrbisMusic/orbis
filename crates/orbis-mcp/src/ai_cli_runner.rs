@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 const MAX_CLI_STREAM_BYTES: usize = 512 * 1024;
 const MAX_CLI_STDERR_BYTES: u64 = 128 * 1024;
 const MAX_CLI_PROMPT_ARG_BYTES: usize = 32 * 1024;
+const CLI_STREAM_TIMEOUT_SECS: u64 = 90;
 
 pub(crate) fn is_safe_model_id(raw: &str) -> bool {
     let s = raw.trim();
@@ -48,8 +49,13 @@ pub fn build_cli_invocation(kind: AiCliKind, bin: &Path, prompt: &str, pref: Opt
         AiCliKind::Agy => {
             let mut args = vec!["--output-format".into(), "stream-json".into(), "--disable-slash-commands".into()];
             if let Some(m) = model {
-                args.extend(["--model".into(), m.into()]);
-                if let Some(eff) = effort { args.extend(["--effort".into(), eff.into()]); }
+                let effective = match effort {
+                    Some(_) => m.to_string(),
+                    None => m.strip_suffix("-xhigh").or_else(|| m.strip_suffix("-high"))
+                        .map(|stem| format!("{stem}-low"))
+                        .unwrap_or_else(|| m.to_string()),
+                };
+                args.extend(["--model".into(), effective, "--effort".into(), effort.unwrap_or("low").into()]);
             } else {
                 args.extend(["--effort".into(), effort.unwrap_or("low").into()]);
             }
@@ -178,7 +184,7 @@ pub fn call_cli_stream(
         std::thread::spawn(move || { let _ = sin.write_all(payload.as_bytes()); });
     }
 
-    let deadline = Instant::now() + Duration::from_secs(45);
+    let deadline = Instant::now() + Duration::from_secs(CLI_STREAM_TIMEOUT_SECS);
     let (mut acc, mut fallback_final, mut raw_lines) = (String::new(), None::<String>, String::new());
     let mut consume = |line: String, acc: &mut String, fb: &mut Option<String>, raw: &mut String| {
         if raw.len() + line.len() <= MAX_CLI_STREAM_BYTES { raw.push_str(&line); }
@@ -211,7 +217,7 @@ pub fn call_cli_stream(
         if Instant::now() >= deadline {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(format!("{} timed out after 45s", kind.label()));
+            return Err(format!("{} timed out after {CLI_STREAM_TIMEOUT_SECS}s", kind.label()));
         }
         if let Ok(line) = line_rx.recv_timeout(Duration::from_millis(30)) {
             consume(line, &mut acc, &mut fallback_final, &mut raw_lines);
