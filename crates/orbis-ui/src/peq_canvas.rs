@@ -7,21 +7,26 @@ use gpui::{
 use orbis_dsp::magnitude_response_curve;
 use orbis_types::PeqBand;
 
-/// Interactive 120Hz 64-bit Parametric EQ canvas (drag any band node to sweep freq & gain with `10ms` slewing).
+const GRID_FREQS: [f32; 9] = [62.0, 125.0, 250.0, 500.0, 1_000.0, 2_000.0, 4_000.0, 8_000.0, 16_000.0];
+const AXIS_LABELS: [&str; 6] = ["31 Hz", "125", "500", "2k", "8k", "16k"];
+
+/// Interactive 120Hz 64-bit Parametric EQ canvas (drag any of up to 10 nodes to sweep freq & gain with 10ms slewing).
 pub fn render_peq_canvas(
     bands: &[PeqBand],
+    selected_idx: usize,
     sample_rate: u32,
     p: Palette,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
-    let curve = magnitude_response_curve(bands, sample_rate, 96);
+    let curve = magnitude_response_curve(bands, sample_rate, 128);
     let band_pts: Vec<(f32, f32, bool)> = bands.iter().map(|b| (b.freq_hz as f32, b.gain_db as f32, b.enabled)).collect();
     let max_f = (sample_rate as f32 * 0.48).min(20_000.0).max(2_000.0);
     let view = cx.entity().downgrade();
 
     div()
         .id("peq-interactive-canvas")
-        .w_full().h(px(124.0)).rounded(px(10.0)).bg(p.canvas).border_1().border_color(p.edge)
+        .relative()
+        .w_full().h(px(164.0)).rounded(px(10.0)).bg(p.canvas).border_1().border_color(p.edge)
         .overflow_hidden().cursor_pointer()
         .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, _, cx| {
             this.begin_peq_drag(ev.position);
@@ -33,15 +38,22 @@ pub fn render_peq_canvas(
                     let _ = view.update(cx, |app, _| app.engine_ui.peq_bounds = Some(bounds));
                 },
                 move |bounds, _, window, _| {
-                    let x0 = f32::from(bounds.origin.x) + 8.0;
-                    let y0 = f32::from(bounds.origin.y) + 8.0;
-                    let w = (f32::from(bounds.size.width) - 16.0).max(4.0);
-                    let h = (f32::from(bounds.size.height) - 16.0).max(4.0);
+                    let x0 = f32::from(bounds.origin.x) + 10.0;
+                    let y0 = f32::from(bounds.origin.y) + 10.0;
+                    let w = (f32::from(bounds.size.width) - 20.0).max(4.0);
+                    let h = (f32::from(bounds.size.height) - 28.0).max(4.0);
                     let mid_y = y0 + h * 0.5;
+                    let log_span = (max_f / 20.0).ln().max(1e-3);
 
-                    for &db in &[-6.0_f32, 0.0, 6.0] {
+                    for &f in &GRID_FREQS {
+                        if f <= max_f {
+                            let gx = x0 + ((f / 20.0).ln() / log_span).clamp(0.0, 1.0) * w;
+                            window.paint_quad(fill(Bounds { origin: point(px(gx), px(y0)), size: size(px(1.0), px(h)) }, p.row_border));
+                        }
+                    }
+                    for &db in &[-12.0_f32, -6.0, 0.0, 6.0, 12.0] {
                         let gy = mid_y - (db / 15.0) * (h * 0.46);
-                        let col = if db == 0.0 { p.badge_border } else { p.edge };
+                        let col = if db == 0.0 { p.badge_border } else { p.row_border };
                         window.paint_quad(fill(Bounds { origin: point(px(x0), px(gy)), size: size(px(w), px(1.0)) }, col));
                     }
 
@@ -61,12 +73,18 @@ pub fn render_peq_canvas(
                         );
                     }
 
-                    let log_span = (max_f / 20.0).ln().max(1e-3);
-                    for &(freq, gain, enabled) in &band_pts {
+                    for (i, &(freq, gain, enabled)) in band_pts.iter().enumerate() {
                         let t = ((freq.clamp(20.0, max_f) / 20.0).ln() / log_span).clamp(0.0, 1.0);
                         let px_x = x0 + t * w;
                         let px_y = mid_y - (gain.clamp(-15.0, 15.0) / 15.0) * (h * 0.46);
-                        let col = if enabled { p.ink } else { p.muted };
+                        if i == selected_idx {
+                            let halo = Rgba { a: 0.35, ..p.accent };
+                            window.paint_quad(
+                                fill(Bounds { origin: point(px(px_x - 8.5), px(px_y - 8.5)), size: size(px(17.0), px(17.0)) }, halo)
+                                    .corner_radii(px(999.0)),
+                            );
+                        }
+                        let col = if i == selected_idx { p.accent } else if enabled { p.ink } else { p.muted };
                         window.paint_quad(
                             fill(Bounds { origin: point(px(px_x - 4.5), px(px_y - 4.5)), size: size(px(9.0), px(9.0)) }, col)
                                 .corner_radii(px(999.0)),
@@ -76,16 +94,30 @@ pub fn render_peq_canvas(
             )
             .size_full(),
         )
+        .child(
+            div()
+                .absolute().top(px(6.0)).left(px(8.0)).bottom(px(18.0))
+                .flex().flex_col().justify_between()
+                .text_size(px(9.5)).text_color(p.muted)
+                .child("+12").child("0 dB").child("-12"),
+        )
+        .child(
+            div()
+                .absolute().left(px(14.0)).right(px(12.0)).bottom(px(3.0))
+                .flex().items_center().justify_between()
+                .text_size(px(9.5)).text_color(p.muted)
+                .children(AXIS_LABELS.into_iter().map(|lbl| div().child(lbl))),
+        )
         .into_any_element()
 }
 
 impl OrbisApp {
     pub fn begin_peq_drag(&mut self, pos: Point<Pixels>) {
         let Some(bounds) = self.engine_ui.peq_bounds else { return };
-        let x0 = f32::from(bounds.origin.x) + 8.0;
-        let y0 = f32::from(bounds.origin.y) + 8.0;
-        let w = (f32::from(bounds.size.width) - 16.0).max(4.0);
-        let h = (f32::from(bounds.size.height) - 16.0).max(4.0);
+        let x0 = f32::from(bounds.origin.x) + 10.0;
+        let y0 = f32::from(bounds.origin.y) + 10.0;
+        let w = (f32::from(bounds.size.width) - 20.0).max(4.0);
+        let h = (f32::from(bounds.size.height) - 28.0).max(4.0);
         let mid_y = y0 + h * 0.5;
         let max_f = (self.audio.device_rate as f32 * 0.48).min(20_000.0).max(2_000.0);
         let log_span = (max_f / 20.0).ln().max(1e-3);
@@ -102,6 +134,7 @@ impl OrbisApp {
             }
         }
         if let Some((idx, _)) = best {
+            self.engine_ui.peq_selected_band = idx;
             self.engine_ui.peq_dragging_band = Some(idx);
             self.drag_peq_band_at(pos);
         }
@@ -110,10 +143,10 @@ impl OrbisApp {
     pub fn drag_peq_band_at(&mut self, pos: Point<Pixels>) {
         let Some(idx) = self.engine_ui.peq_dragging_band else { return };
         let Some(bounds) = self.engine_ui.peq_bounds else { return };
-        let x0 = f32::from(bounds.origin.x) + 8.0;
-        let y0 = f32::from(bounds.origin.y) + 8.0;
-        let w = (f32::from(bounds.size.width) - 16.0).max(4.0);
-        let h = (f32::from(bounds.size.height) - 16.0).max(4.0);
+        let x0 = f32::from(bounds.origin.x) + 10.0;
+        let y0 = f32::from(bounds.origin.y) + 10.0;
+        let w = (f32::from(bounds.size.width) - 20.0).max(4.0);
+        let h = (f32::from(bounds.size.height) - 28.0).max(4.0);
         let mid_y = y0 + h * 0.5;
         let max_f = (self.audio.device_rate as f32 * 0.48).min(20_000.0).max(2_000.0);
 

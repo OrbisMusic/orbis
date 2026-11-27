@@ -93,4 +93,8 @@ fn peq_clamps_out_of_range_ai_parameters_and_clusters_editions() {
     assert!(nan_band.freq_hz.is_finite() && nan_band.gain_db.is_finite() && nan_band.q.is_finite());
     assert_eq!(orbis_types::format_clock(f64::NAN), "0:00");
     assert_eq!(orbis_types::format_clock(f64::INFINITY), "0:00");
+
+    let ten = DspConfig::default();
+    assert_eq!(ten.bands.len(), 10);
+    assert!(ten.is_identity());
 }

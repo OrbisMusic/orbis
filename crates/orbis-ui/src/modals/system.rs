@@ -125,7 +125,7 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
         .flex().flex_wrap().items_center().justify_between().gap(px(10.0))
         .child(div().text_size(px(11.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(format!("{} · {}", tier_badge(loc, tier), tier_subtitle(loc, tier))))
         .child(
-            div().flex().items_center().gap(px(10.0))
+            div().flex().flex_wrap().items_center().gap(px(10.0))
                 .child(div().text_size(px(11.4)).text_color(p.subtle).child(tf(loc, "signal.telemetry", &[("headroom", &headroom), ("clips", &clips)])))
                 .child(
                     div()

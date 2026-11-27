@@ -112,13 +112,7 @@ impl Default for DspConfig {
     fn default() -> Self {
         Self {
             preamp_db: 0.0,
-            bands: vec![
-                PeqBand { freq_hz: 80.0, gain_db: 0.0, q: 0.71, enabled: true },
-                PeqBand { freq_hz: 250.0, gain_db: 0.0, q: 1.0, enabled: true },
-                PeqBand { freq_hz: 1_000.0, gain_db: 0.0, q: 1.0, enabled: true },
-                PeqBand { freq_hz: 3_500.0, gain_db: 0.0, q: 1.4, enabled: true },
-                PeqBand { freq_hz: 8_000.0, gain_db: 0.0, q: 0.9, enabled: true },
-            ],
+            bands: Self::iso_ten_band_flat(),
             crossfeed_enabled: false,
             dither_24bit: false,
             loudness_norm: LoudnessNormMode::Off,
@@ -128,6 +122,13 @@ impl Default for DspConfig {
 }
 
 impl DspConfig {
+    pub fn iso_ten_band_flat() -> Vec<PeqBand> {
+        [31.0, 62.0, 125.0, 250.0, 500.0, 1_000.0, 2_000.0, 4_000.0, 8_000.0, 16_000.0]
+            .into_iter()
+            .map(|freq_hz| PeqBand { freq_hz, gain_db: 0.0, q: 1.41, enabled: true })
+            .collect()
+    }
+
     pub fn is_identity(&self) -> bool {
         self.preamp_db.is_finite()
             && self.preamp_db.abs() < 1e-6

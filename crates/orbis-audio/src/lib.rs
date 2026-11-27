@@ -21,8 +21,9 @@ pub struct AudioEngine {
     tx: Sender<AudioCmd>,
     telemetry: Arc<SharedTelemetry>,
     meter_tap: Arc<MeterTap>,
-    hal_state: RwLock<MacAudioHal>,
+    hal_state: Arc<RwLock<MacAudioHal>>,
     _stream: Option<cpal::Stream>,
+    stream_paused: bool,
     pub device_name: String,
     pub device_rate: u32,
 }
@@ -40,7 +41,7 @@ fn open_cpal_stream(dev: &cpal::Device, tel_cb: Arc<SharedTelemetry>, mut consum
                 while let Ok((g, _)) = consumer.peek() {
                     if *g != want_gen { let _ = consumer.pop(); } else { break; }
                 }
-                if !tel_cb.playing.load(Ordering::Relaxed) {
+                if !tel_cb.playing.load(Ordering::Relaxed) || tel_cb.hal_direct_active.load(Ordering::Acquire) {
                     data.fill(0.0);
                     return;
                 }
@@ -83,14 +84,16 @@ impl AudioEngine {
             .map(|(s, rate)| { device_rate = rate; s });
 
         let has_output = cpal_stream.is_some();
+        let hal_state = Arc::new(RwLock::new(hal));
         let meter_tap = spawn_audio_worker(rx, producer, Arc::clone(&telemetry), WorkerInit {
             device_rate,
             init_cfg: initial_dsp.clone(),
             initial_vol,
             ring_cap: RING_CAPACITY_FRAMES,
             has_output,
+            hal: Arc::clone(&hal_state),
         });
-        Self { tx, telemetry, meter_tap, hal_state: RwLock::new(hal), _stream: cpal_stream, device_name, device_rate }
+        Self { tx, telemetry, meter_tap, hal_state, _stream: cpal_stream, stream_paused: false, device_name, device_rate }
     }
 
     /// Starts a headless engine without opening a local CoreAudio output stream (for `orbis --connect` Remote GPUI Client mode).
@@ -98,7 +101,7 @@ impl AudioEngine {
         let telemetry = Arc::new(SharedTelemetry::default());
         let (tx, rx) = mpsc::channel::<AudioCmd>();
         let (producer, _consumer) = RingBuffer::<RingFrame>::new(RING_CAPACITY_FRAMES);
-        let hal = MacAudioHal::open_default();
+        let hal_state = Arc::new(RwLock::new(MacAudioHal::open_default()));
         let device_rate = 48_000;
         let meter_tap = spawn_audio_worker(rx, producer, Arc::clone(&telemetry), WorkerInit {
             device_rate,
@@ -106,16 +109,9 @@ impl AudioEngine {
             initial_vol,
             ring_cap: RING_CAPACITY_FRAMES,
             has_output: false,
+            hal: Arc::clone(&hal_state),
         });
-        Self {
-            tx,
-            telemetry,
-            meter_tap,
-            hal_state: RwLock::new(hal),
-            _stream: None,
-            device_name: "Remote Host".into(),
-            device_rate,
-        }
+        Self { tx, telemetry, meter_tap, hal_state, _stream: None, stream_paused: false, device_name: "Remote Host".into(), device_rate }
     }
 
     pub fn load(&self, path: PathBuf, start_sec: f64, autoplay: bool) {
@@ -159,11 +155,43 @@ impl AudioEngine {
     }
 
     pub fn list_targets(&self) -> Vec<AudioTargetInfo> { list_output_devices() }
-    pub fn current_target(&self) -> AudioTargetInfo { self.hal_state.read().map(|h| h.target.clone()).unwrap_or_default() }
+    pub fn live_device_rate(&self) -> u32 { self.telemetry.device_rate.load(Ordering::Acquire).max(8_000) }
 
-    pub fn select_target(&self, name: &str, exclusive: bool, resync_delay_ms: u16) -> AudioTargetInfo {
+    pub fn current_target(&self) -> AudioTargetInfo {
+        let mut info = self.hal_state.read().map(|h| h.target.clone()).unwrap_or_default();
+        info.nominal_rate = self.live_device_rate();
+        info
+    }
+
+    /// Synchronizes shared `cpal` stream pause/play with Exclusive Direct HAL IOProc state.
+    pub fn sync_hal_output(&mut self) -> bool {
+        let direct = self.telemetry.hal_direct_active.load(Ordering::Acquire);
+        self.device_rate = self.live_device_rate();
+        if let Some(ref stream) = self._stream {
+            if direct && !self.stream_paused {
+                let _ = stream.pause();
+                self.stream_paused = true;
+            } else if !direct && self.stream_paused {
+                let _ = stream.play();
+                self.stream_paused = false;
+            }
+        }
+        self.telemetry.hal_changed.swap(false, Ordering::AcqRel)
+    }
+
+    pub fn select_target(&mut self, name: &str, exclusive: bool, resync_delay_ms: u16) -> AudioTargetInfo {
+        if exclusive && let Some(ref stream) = self._stream && !self.stream_paused {
+            // Pause shared cpal IOProc first so CoreAudio allows non-mixable Integer Mode & Hog acquisition.
+            let _ = stream.pause();
+            self.stream_paused = true;
+        }
         let info = self.hal_state.write().map(|mut h| h.select_target(name, exclusive, resync_delay_ms)).unwrap_or_default();
-        let _ = self.tx.send(AudioCmd::ConfigureHal { target: name.to_string(), exclusive, resync_delay_ms });
+        if !info.exclusive_hog && let Some(ref stream) = self._stream && self.stream_paused {
+            let _ = stream.play();
+            self.stream_paused = false;
+        }
+        self.device_rate = info.nominal_rate;
+        let _ = self.tx.send(AudioCmd::ConfigureHal { device_rate: info.nominal_rate });
         info
     }
 
@@ -183,8 +211,9 @@ impl AudioEngine {
         let mut info = self.hal_state.write().map(|mut h| h.select_target(&actual_name, exclusive, resync_delay_ms)).unwrap_or_default();
         info.name = actual_name.clone();
         info.nominal_rate = actual_rate;
-        let _ = self.tx.send(AudioCmd::SwapOutput { producer, target: actual_name.clone(), device_rate: actual_rate, has_output: true, exclusive, resync_delay_ms });
+        let _ = self.tx.send(AudioCmd::SwapOutput { producer, device_rate: actual_rate, has_output: true });
         self._stream = Some(stream);
+        self.stream_paused = false;
         self.device_name = actual_name;
         self.device_rate = actual_rate;
         Ok(info)
@@ -205,6 +234,6 @@ impl AudioEngine {
 
     pub fn build_ledger(&self, track: &Track, dsp: &DspConfig, vol_mode: VolumeMode, vol: u8) -> FidelityLedger {
         let guard = self.hal_state.read().ok();
-        build_fidelity_ledger(guard.as_deref(), &self.device_name, self.device_rate, self.headroom_x(), self.telemetry.clipped_samples.load(Ordering::Relaxed), track, dsp, vol_mode, vol)
+        build_fidelity_ledger(guard.as_deref(), &self.device_name, self.live_device_rate(), self.headroom_x(), self.telemetry.clipped_samples.load(Ordering::Relaxed), track, dsp, vol_mode, vol)
     }
 }

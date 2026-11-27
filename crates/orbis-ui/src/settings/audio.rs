@@ -3,6 +3,7 @@ use super::{section_card, segment_btn, segment_group, setting_row, toggle_switch
 use crate::assets::icon_svg;
 use crate::i18n::{localize_dsp_preset, repeat_toast, t, tf};
 use crate::peq_canvas::render_peq_canvas;
+use crate::peq_controls::render_peq_controls;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -49,27 +50,24 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
         a.apply_dsp_silent(cfg);
     }, cx);
 
+    let sel_band = app.engine_ui.peq_selected_band.min(dsp.bands.len().saturating_sub(1));
     let band_chips: Vec<_> = dsp.bands.iter().enumerate().map(|(i, b)| {
         let freq = if b.freq_hz >= 1000.0 { format!("{:.1}k", b.freq_hz / 1000.0) } else { format!("{:.0}", b.freq_hz) };
         let active = b.enabled && b.gain_db.abs() > 1e-6;
+        let selected = i == sel_band;
         div()
             .id(("set-peq-b", i))
-            .flex_1().min_w(px(64.0)).py(px(8.0)).px(px(8.0)).rounded(px(9.0))
-            .bg(if active { p.active_bg } else { p.canvas })
-            .border_1().border_color(if active { p.accent } else { p.edge })
+            .flex_1().min_w(px(58.0)).py(px(7.0)).px(px(6.0)).rounded(px(8.0))
+            .bg(if selected || active { p.active_bg } else { p.canvas })
+            .border_1().border_color(if selected { p.accent } else if active { p.badge_border } else { p.edge })
             .flex().flex_col().items_center().cursor_pointer()
             .opacity(if b.enabled { 1.0 } else { 0.45 })
             .hover(|s| s.border_color(p.accent))
-            .child(div().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(if active { p.accent } else { p.subtle }).child(format!("{freq} Hz")))
-            .child(div().mt(px(2.0)).text_size(px(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(format!("{:+.1} dB", b.gain_db)))
+            .child(div().text_size(px(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(if selected || active { p.accent } else { p.subtle }).child(format!("{freq} Hz")))
+            .child(div().mt(px(2.0)).text_size(px(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(format!("{:+.1} dB", b.gain_db)))
             .on_click(cx.listener(move |this, _, _, cx| {
-                let mut cfg = this.session.dsp.clone();
-                if let Some(band) = cfg.bands.get_mut(i) {
-                    band.enabled = !band.enabled;
-                    cfg.preset_name = "Custom Matrix".into();
-                    this.apply_dsp_silent(cfg);
-                    cx.notify();
-                }
+                this.engine_ui.peq_selected_band = i;
+                cx.notify();
             }))
     }).collect();
 
@@ -80,8 +78,9 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
                 .child(div().text_size(px(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.peq_bands")))
                 .child(div().text_size(px(11.6)).text_color(p.muted).child(t(loc, "settings.peq_hint"))),
         )
-        .child(render_peq_canvas(&dsp.bands, app.audio.device_rate, p, cx))
-        .child(div().flex().flex_wrap().gap(px(8.0)).children(band_chips))
+        .child(render_peq_canvas(&dsp.bands, sel_band, app.audio.device_rate, p, cx))
+        .child(div().flex().flex_wrap().gap(px(6.0)).children(band_chips))
+        .child(render_peq_controls(app, p, cx))
         .into_any_element();
 
     let r128 = dsp.loudness_norm;

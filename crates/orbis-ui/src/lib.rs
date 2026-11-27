@@ -38,6 +38,7 @@ pub mod modals;
 pub mod nav_state;
 pub mod output_picker;
 pub mod peq_canvas;
+pub mod peq_controls;
 pub mod play_morph;
 pub mod player_bar;
 pub mod playlist;

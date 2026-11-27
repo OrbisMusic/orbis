@@ -6,14 +6,14 @@ use orbis_dsp::{DOP_MARKER_EVEN, DOP_MARKER_ODD, DSD_SILENCE_BYTE, DoPPacker};
 use orbis_types::{IntegrityTier, StreamMode};
 
 #[test]
-fn enumerates_output_devices_and_respects_debug_hog_safety() {
+fn enumerates_output_devices_and_respects_hog_safety() {
     let devs = list_output_devices();
     assert!(!devs.is_empty(), "should report at least one output device");
-    let guard = HogGuard::acquire(0, true);
-    if cfg!(debug_assertions) && std::env::var("ORBIS_FORCE_HOG").ok().as_deref() != Some("1") {
-        assert_eq!(guard.status, HogStatus::DebugBypassed);
-        assert!(!guard.is_exclusive());
-    }
+    let invalid = HogGuard::acquire(0, true);
+    assert!(!invalid.is_exclusive());
+    let bypassed = HogGuard::acquire(0, false);
+    assert_eq!(bypassed.status, HogStatus::DebugBypassed);
+    assert!(!bypassed.is_exclusive());
 }
 
 #[test]

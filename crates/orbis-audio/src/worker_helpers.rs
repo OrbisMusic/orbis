@@ -1,11 +1,11 @@
 use crate::decoder::DecodedStream;
 use orbis_audio_mac::{HalOutputStream, HalWordFrame, MacAudioHal};
-use orbis_dsp::DoPPacker;
+use orbis_dsp::{DoPPacker, DspProcessor};
 use orbis_types::{DspConfig, StreamMode, VolumeMode};
 use rtrb::{Producer, RingBuffer};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, RwLock};
 
 pub const HAL_RING_FRAMES: usize = 16_384;
 const MAX_IR_FRAMES: usize = 131_072;
@@ -20,15 +20,8 @@ pub enum AudioCmd {
     UpdateDsp { cfg: DspConfig, linear_vol: f64, loudness_db: f64, vol_mode: VolumeMode, vol_pct: u8 },
     LoadIr { path: PathBuf },
     ClearIr,
-    ConfigureHal { target: String, exclusive: bool, resync_delay_ms: u16 },
-    SwapOutput {
-        producer: Producer<RingFrame>,
-        target: String,
-        device_rate: u32,
-        has_output: bool,
-        exclusive: bool,
-        resync_delay_ms: u16,
-    },
+    ConfigureHal { device_rate: u32 },
+    SwapOutput { producer: Producer<RingFrame>, device_rate: u32, has_output: bool },
 }
 
 pub struct SharedTelemetry {
@@ -36,6 +29,9 @@ pub struct SharedTelemetry {
     pub ended: AtomicBool,
     pub gapless_advanced: AtomicBool,
     pub load_failed: AtomicBool,
+    pub hal_direct_active: AtomicBool,
+    pub hal_changed: AtomicBool,
+    pub device_rate: AtomicU32,
     pub active_gen: Arc<AtomicU32>,
     pub elapsed_bits: AtomicU64,
     pub headroom_bits: Arc<AtomicU32>,
@@ -51,6 +47,9 @@ impl Default for SharedTelemetry {
             ended: AtomicBool::new(false),
             gapless_advanced: AtomicBool::new(false),
             load_failed: AtomicBool::new(false),
+            hal_direct_active: AtomicBool::new(false),
+            hal_changed: AtomicBool::new(false),
+            device_rate: AtomicU32::new(48_000),
             active_gen: Arc::new(AtomicU32::new(0)),
             elapsed_bits: AtomicU64::new(0.0_f64.to_bits()),
             headroom_bits: Arc::new(AtomicU32::new(120.0_f32.to_bits())),
@@ -67,6 +66,7 @@ pub struct WorkerInit {
     pub initial_vol: f64,
     pub ring_cap: usize,
     pub has_output: bool,
+    pub hal: Arc<RwLock<MacAudioHal>>,
 }
 
 /// Decodes a WAV/FLAC/AIFF impulse response file into stereo `f64` channels for `PartitionedConvolver`.
@@ -87,27 +87,32 @@ pub fn load_ir_channels(path: &Path, sample_rate: u32) -> Option<(Vec<f64>, Vec<
     if ir_l.is_empty() { None } else { Some((ir_l, ir_r)) }
 }
 
-/// Manages optional direct CoreAudio HAL stream for true Exclusive Integer / DoP v1.1 output.
-pub struct DopHalChannel {
+/// Manages direct CoreAudio HAL IOProc stream for Exclusive Integer PCM and DoP v1.1 output.
+pub struct DirectHalChannel {
     pub _stream: HalOutputStream,
     pub producer: Producer<HalWordFrame>,
     pub packer: DoPPacker,
+    pub is_dop: bool,
 }
 
-impl DopHalChannel {
+impl DirectHalChannel {
     pub fn try_open(
         hal: &MacAudioHal,
         active_gen: Arc<AtomicU32>,
         playing: Arc<AtomicBool>,
         mode: StreamMode,
     ) -> Option<Self> {
-        if mode != StreamMode::BitPerfectDoP || !hal.target.exclusive_hog || !hal.target.dop_capable {
+        if !hal.target.exclusive_hog {
+            return None;
+        }
+        let is_dop = mode == StreamMode::BitPerfectDoP;
+        if is_dop && !hal.target.dop_capable {
             return None;
         }
         let dev_id = hal.target.id.parse::<u32>().ok()?;
         let (producer, consumer) = RingBuffer::<HalWordFrame>::new(HAL_RING_FRAMES);
-        let stream = HalOutputStream::open(dev_id, consumer, active_gen, playing, true).ok()?;
-        Some(Self { _stream: stream, producer, packer: DoPPacker::new() })
+        let stream = HalOutputStream::open(dev_id, consumer, active_gen, playing, is_dop).ok()?;
+        Some(Self { _stream: stream, producer, packer: DoPPacker::new(), is_dop })
     }
 
     pub fn push_dop_words(&mut self, stream_gen: u32, words: &[[u32; 2]]) -> usize {
@@ -119,5 +124,105 @@ impl DopHalChannel {
             pushed += 1;
         }
         pushed
+    }
+
+    pub fn push_pcm_f32(&mut self, stream_gen: u32, stereo: &[[f32; 2]]) -> usize {
+        let mut pushed = 0_usize;
+        for &[l, r] in stereo {
+            if self.producer.push((stream_gen, [f32_to_i32_msb(l), f32_to_i32_msb(r)])).is_err() {
+                break;
+            }
+            pushed += 1;
+        }
+        pushed
+    }
+}
+
+#[inline]
+pub fn f32_to_i32_msb(sample: f32) -> i32 {
+    if !sample.is_finite() { return 0; }
+    (f64::from(sample.clamp(-1.0, 1.0)) * 2_147_483_647.0).round() as i32
+}
+
+pub fn update_telemetry(tel: &SharedTelemetry, elapsed: f64, dsp: &DspProcessor) {
+    tel.elapsed_bits.store(elapsed.max(0.0).to_bits(), Ordering::Relaxed);
+    tel.headroom_bits.store(dsp.last_headroom_x.to_bits(), Ordering::Relaxed);
+    tel.clipped_samples.store(dsp.clipped_samples, Ordering::Relaxed);
+    tel.peak_l_bits.store(dsp.peak_lr[0].to_bits(), Ordering::Relaxed);
+    tel.peak_r_bits.store(dsp.peak_lr[1].to_bits(), Ordering::Relaxed);
+}
+
+pub enum DirectPump { Busy, Ended, Idle }
+
+#[allow(clippy::too_many_arguments)]
+pub fn pump_direct_hal(
+    direct: &mut DirectHalChannel,
+    hal_lock: &RwLock<MacAudioHal>,
+    dsp: &mut DspProcessor,
+    active: &mut Option<DecodedStream>,
+    eof_pending: &mut bool,
+    stream_gen: u32,
+    device_rate: u32,
+    tel: &SharedTelemetry,
+    scratch: &mut [f32],
+    silence: &mut [[f32; 2]],
+    dop_buf: &mut Vec<[u32; 2]>,
+) -> DirectPump {
+    if hal_lock.read().map(|h| h.barrier.remaining_frames()).unwrap_or(0) > 0 && direct.producer.slots() >= 256 {
+        if let Ok(mut hal) = hal_lock.write() {
+            if direct.is_dop {
+                dop_buf.clear();
+                hal.barrier.emit_dop_silence(&mut direct.packer, 256, dop_buf);
+                direct.push_dop_words(stream_gen, dop_buf);
+            } else {
+                let n = hal.barrier.emit_pcm_silence(silence);
+                direct.push_pcm_f32(stream_gen, &silence[..n]);
+            }
+        }
+        return DirectPump::Busy;
+    }
+    if *eof_pending {
+        if direct.producer.slots() >= HAL_RING_FRAMES {
+            *eof_pending = false;
+            tel.playing.store(false, Ordering::Relaxed);
+            if let Ok(mut hal) = hal_lock.write() { hal.set_playback_active(false); }
+            tel.ended.store(true, Ordering::Relaxed);
+        }
+        return DirectPump::Idle;
+    }
+    if direct.is_dop {
+        if direct.producer.slots() >= 256 && let Some(dec) = active.as_mut() {
+            dop_buf.clear();
+            if dec.fill_dop(dop_buf, 512) > 0 {
+                direct.push_dop_words(stream_gen, dop_buf);
+                tel.elapsed_bits.store(dec.position_secs.to_bits(), Ordering::Relaxed);
+                return DirectPump::Busy;
+            } else if dec.ended { *eof_pending = true; return DirectPump::Busy; }
+        }
+    } else if direct.producer.slots() >= scratch.len() / 2 && let Some(dec) = active.as_mut() {
+        let frames = dec.fill_stereo(scratch);
+        if frames > 0 {
+            dsp.process_stereo_f32(&mut scratch[..frames * 2]);
+            direct.push_pcm_f32(stream_gen, scratch[..frames * 2].as_chunks::<2>().0);
+            let q_s = (HAL_RING_FRAMES.saturating_sub(direct.producer.slots()) as f64) / f64::from(device_rate.max(8_000));
+            update_telemetry(tel, dec.position_secs - q_s, dsp);
+            return DirectPump::Busy;
+        } else if dec.ended {
+            return DirectPump::Ended;
+        }
+    }
+    DirectPump::Idle
+}
+
+#[cfg(test)]
+mod tests {
+    use super::f32_to_i32_msb;
+
+    #[test]
+    fn f32_to_i32_msb_scales_and_sanitizes() {
+        assert_eq!(f32_to_i32_msb(0.0), 0);
+        assert_eq!(f32_to_i32_msb(1.0), i32::MAX);
+        assert_eq!(f32_to_i32_msb(-1.0), -i32::MAX);
+        assert_eq!(f32_to_i32_msb(f32::NAN), 0);
     }
 }

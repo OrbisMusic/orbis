@@ -13,7 +13,7 @@ pub enum RateLockOutcome {
     FallbackShared { requested: u32, actual: u32, reason: String },
 }
 
-/// RAII CoreAudio HogMode guard. Under debug builds, bypasses HogMode unless `ORBIS_FORCE_HOG=1`.
+/// RAII CoreAudio HogMode guard. Refuses invalid `device_id == 0` or when `ORBIS_NO_HOG=1`.
 pub struct HogGuard {
     device_id: u32,
     acquired: bool,
@@ -22,12 +22,11 @@ pub struct HogGuard {
 
 impl HogGuard {
     pub fn acquire(device_id: u32, request_exclusive: bool) -> Self {
-        if !request_exclusive {
+        if !request_exclusive || std::env::var("ORBIS_NO_HOG").ok().as_deref() == Some("1") {
             return Self { device_id, acquired: false, status: HogStatus::DebugBypassed };
         }
-        let force_hog = std::env::var("ORBIS_FORCE_HOG").ok().as_deref() == Some("1");
-        if cfg!(debug_assertions) && !force_hog {
-            return Self { device_id, acquired: false, status: HogStatus::DebugBypassed };
+        if device_id == 0 {
+            return Self { device_id, acquired: false, status: HogStatus::Failed(-1) };
         }
         #[cfg(target_os = "macos")]
         {
@@ -105,6 +104,7 @@ pub fn lock_nominal_sample_rate(
     {
         use crate::devices::ffi::*;
         if read_nominal_rate(device_id) == target_rate {
+            try_enable_integer_format(device_id, target_rate);
             return RateLockOutcome::LockedNative(target_rate);
         }
         let a = addr(K_AUDIO_DEVICE_PROP_NOMINAL_RATE, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
@@ -129,6 +129,7 @@ pub fn lock_nominal_sample_rate(
         let deadline = Instant::now() + Duration::from_millis(timeout_ms.clamp(10, 1_500));
         while Instant::now() < deadline {
             if read_nominal_rate(device_id) == target_rate {
+                try_enable_integer_format(device_id, target_rate);
                 return RateLockOutcome::LockedNative(target_rate);
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -146,6 +147,44 @@ pub fn lock_nominal_sample_rate(
             requested: target_rate,
             actual: 48_000,
             reason: "non-macOS platform".into(),
+        }
+    }
+}
+
+/// Switches CoreAudio physical stream format to highest-bit-depth non-mixable Integer PCM at `target_rate` if supported.
+#[cfg(target_os = "macos")]
+fn try_enable_integer_format(device_id: u32, target_rate: u32) {
+    use crate::devices::ffi::*;
+    let avail_addr = addr(K_AUDIO_STREAM_PROP_AVAIL_PHYS_FORMATS, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
+    let phys_addr = addr(K_AUDIO_STREAM_PROP_PHYS_FORMAT, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
+    let target_f = f64::from(target_rate);
+    for sid in output_streams(device_id) {
+        let Some(descs) = read_prop_vec::<AudioStreamRangedDescription>(sid, &avail_addr) else {
+            continue;
+        };
+        let best = descs
+            .into_iter()
+            .filter(|d| {
+                let fl = d.format.format_flags;
+                (fl & K_AUDIO_FORMAT_FLAG_IS_SIGNED_INTEGER) != 0
+                    && (fl & K_AUDIO_FORMAT_FLAG_IS_NON_MIXABLE) != 0
+                    && target_f >= d.rate_range.min - 1.0
+                    && target_f <= d.rate_range.max + 1.0
+            })
+            .max_by_key(|d| d.format.bits_per_channel);
+        if let Some(mut chosen) = best {
+            chosen.format.sample_rate = target_f;
+            let _ = unsafe {
+                AudioObjectSetPropertyData(
+                    sid,
+                    &phys_addr,
+                    0,
+                    std::ptr::null(),
+                    std::mem::size_of::<AudioStreamBasicDescription>() as u32,
+                    (&chosen.format as *const AudioStreamBasicDescription).cast(),
+                )
+            };
+            break;
         }
     }
 }

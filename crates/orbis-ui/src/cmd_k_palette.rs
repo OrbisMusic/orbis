@@ -139,16 +139,16 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
             .when_some(app.engine_ui.ai_reply.as_deref(), |box_el, reply| box_el.child(render_markdown(reply, p)))
             .when(busy && app.engine_ui.ai_reply.is_none(), |box_el| {
                 box_el.child(
-                    div().flex().flex_col().gap(px(6.0))
-                        .child(div().w(px(280.0)).h(px(8.0)).rounded(px(999.0)).bg(p.edge).opacity(0.65))
-                        .child(div().w(px(190.0)).h(px(8.0)).rounded(px(999.0)).bg(p.edge).opacity(0.42)),
+                    div().w_full().flex().flex_col().gap(px(6.0))
+                        .child(div().w_full().max_w(px(280.0)).h(px(8.0)).rounded(px(999.0)).bg(p.edge).opacity(0.65))
+                        .child(div().w_full().max_w(px(190.0)).h(px(8.0)).rounded(px(999.0)).bg(p.edge).opacity(0.42)),
                 )
             })
             .into_any_element()
     });
 
     let body = div()
-        .flex().flex_col().gap(px(10.0))
+        .w_full().min_w(px(0.0)).flex().flex_col().gap(px(10.0))
         .child(
             div().w_full().px(px(12.0)).py(px(9.0)).rounded(px(10.0)).bg(p.canvas).border_1().border_color(p.accent).overflow_hidden()
                 .flex().items_center().justify_between().gap(px(8.0))
@@ -156,8 +156,8 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                 .child(div().flex_shrink_0().flex().items_center().gap(px(6.0)).child(voice_btn).child(ask_ai_btn)),
         )
         .child(
-            div().w_full().flex().items_center().justify_between().gap(px(8.0))
-                .child(div().flex_1().min_w(px(0.0)).flex().flex_wrap().gap(px(6.0)).children(quick_chips))
+            div().w_full().flex().flex_wrap().items_center().justify_between().gap(px(8.0))
+                .child(div().flex_1().min_w(px(180.0)).flex().flex_wrap().gap(px(6.0)).children(quick_chips))
                 .child(engine_badge),
         )
         .when_some(ai_card, |el, card| el.child(card))

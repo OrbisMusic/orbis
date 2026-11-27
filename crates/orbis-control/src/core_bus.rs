@@ -208,21 +208,20 @@ impl OrbisCore {
     pub(crate) fn emit_state_and_ledger(&self) {
         self.sync_now_playing();
         let snap = self.snapshot();
-        if let Some(ref l) = snap.ledger {
-            self.emit(CoreEvent::LedgerUpdated(l.clone()));
-        }
+        if let Some(ref l) = snap.ledger { self.emit(CoreEvent::LedgerUpdated(l.clone())); }
         self.emit(CoreEvent::StateChanged(snap));
     }
 
     pub(crate) fn preload_next_slot(&self) {
-        if let Some(next_id) = self.queue.get(self.slot + 1)
-            && let Some(tr) = self.tracks.iter().find(|t| &t.id == next_id)
-        {
+        if let Some(next_id) = self.queue.get(self.slot + 1) && let Some(tr) = self.tracks.iter().find(|t| &t.id == next_id) {
             self.audio.preload_next(tr.audio_path.clone());
         }
     }
 
     pub(crate) fn poll_background(&mut self) {
+        if self.audio.sync_hal_output() {
+            self.emit_state_and_ledger();
+        }
         if self.audio.take_load_failed() {
             self.playing = false;
             self.emit(CoreEvent::LoadFailed { message: "Could not decode or open audio file".into() });
