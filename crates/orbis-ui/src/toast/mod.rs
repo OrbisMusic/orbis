@@ -2,16 +2,14 @@ mod queue;
 
 pub use queue::{ToastItem, ToastKind, ToastQueue};
 
-use crate::assets::icon_svg;
+use crate::assets::{icon_svg, render_spinner};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, BoxShadow, Context, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    Rgba, StatefulInteractiveElement, Styled, Transformation, div, point, prelude::*, px, radians,
-    rgb, rgba,
+    Rgba, StatefulInteractiveElement, Styled, div, point, prelude::*, px, rgb, rgba,
 };
 use queue::{ENTER_SECS, EXIT_SECS, ICON_DELAY_SECS, ICON_POP_SECS};
-use std::f32::consts::TAU;
 use std::time::Instant;
 
 fn cubic_bezier(x1: f32, y1: f32, x2: f32, y2: f32, t: f32) -> f32 {
@@ -35,16 +33,10 @@ fn render_toast_icon(kind: ToastKind, icon_secs: f32, is_light: bool, p: Palette
         ToastKind::Loading => {
             let track = if is_light { rgb(0xe0e0e0) } else { rgba(0xffffff38) };
             let head = if is_light { rgb(0x616161) } else { p.ink };
-            let angle = (icon_secs * TAU) % TAU;
             Some(
                 div()
-                    .relative().size(px(20.0)).flex_shrink_0().flex().items_center().justify_center()
-                    .child(icon_svg("loader-track", 14.0, track))
-                    .child(
-                        div()
-                            .absolute().inset_0().flex().items_center().justify_center()
-                            .child(icon_svg("loader-arc", 14.0, head).with_transformation(Transformation::rotate(radians(angle)))),
-                    )
+                    .size(px(20.0)).flex_shrink_0().flex().items_center().justify_center()
+                    .child(render_spinner(14.0, icon_secs, track, head))
                     .into_any_element(),
             )
         }

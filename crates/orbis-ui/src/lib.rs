@@ -108,7 +108,13 @@ impl Render for OrbisApp {
         }
         if self.output_picker.step().1 { window.request_animation_frame(); }
         let now = Instant::now();
-        if self.toasts.step(now) { window.request_animation_frame(); }
+        if self.toasts.step(now)
+            || self.engine_ui.ai_busy
+            || !self.engine_ui.meta.busy_albums.is_empty()
+            || !self.engine_ui.meta.busy_tracks.is_empty()
+        {
+            window.request_animation_frame();
+        }
 
         let active_modal = self.modal.clone();
         let live_meter = self.audio.meter_snapshot();

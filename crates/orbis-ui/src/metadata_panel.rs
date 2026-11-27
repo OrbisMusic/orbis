@@ -1,9 +1,9 @@
-use crate::assets::icon_svg;
+use crate::assets::{icon_svg, render_spinner};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::*, px,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px,
 };
 use orbis_types::AlbumMetadata;
 
@@ -53,17 +53,18 @@ pub fn render_album_metadata_section(
     if !busy && meta.is_none() {
         return None;
     }
+    let anim_secs = app.engine_ui.anim_epoch.elapsed().as_secs_f32();
     let ck_regen = cluster_key.to_string();
 
     if let Some(m) = meta {
-        return Some(render_dossier_card(m, busy, ck_regen, p, cx));
+        return Some(render_dossier_card(m, busy, anim_secs, ck_regen, p, cx));
     }
 
     Some(
         div()
-            .w_full().p(px(16.0)).rounded(px(12.0)).bg(p.card).border_1().border_color(p.badge_border)
+            .w_full().p(px(16.0)).rounded(px(12.0)).bg(p.card).border_1().border_color(p.accent)
             .flex().items_center().gap(px(10.0))
-            .child(icon_svg("sparkles", 15.0, p.accent))
+            .child(render_spinner(15.0, anim_secs, Rgba { a: 0.25, ..p.accent }, p.accent))
             .child(div().text_size(px(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child("Generating detailed album dossier, credits & track lyrics..."))
             .into_any_element(),
     )
@@ -72,6 +73,7 @@ pub fn render_album_metadata_section(
 fn render_dossier_card(
     m: &AlbumMetadata,
     busy: bool,
+    anim_secs: f32,
     ck_regen: String,
     p: Palette,
     cx: &mut Context<OrbisApp>,
@@ -133,7 +135,7 @@ fn render_dossier_card(
                         .id("alb-meta-regen")
                         .h(px(28.0)).px(px(11.0)).rounded(px(999.0)).bg(p.canvas).border_1().border_color(p.edge)
                         .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-                        .child(icon_svg("sparkles", 11.5, p.accent))
+                        .child(if busy { render_spinner(12.0, anim_secs, Rgba { a: 0.25, ..p.accent }, p.accent) } else { icon_svg("sparkles", 11.5, p.accent).into_any_element() })
                         .child(div().text_size(px(11.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(if busy { "Generating..." } else { "Regenerate" }))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.generate_album_metadata_ai(ck_regen.clone(), cx);

@@ -1,10 +1,10 @@
-use crate::assets::icon_svg;
+use crate::assets::{icon_svg, render_spinner};
 use crate::cover::render_cover_fill;
 use crate::metadata_panel::{meta_chip, meta_credit_pill, meta_stat_cell};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     StatefulInteractiveElement, Styled, div, prelude::*, px,
 };
 use orbis_types::{ParsedLyrics, Track, TrackMetadata, format_clock};
@@ -20,6 +20,7 @@ pub fn render_track_metadata_body(
         return ("Track Metadata".into(), div().into_any_element());
     };
     let busy = app.engine_ui.meta.busy_tracks.contains(track_id);
+    let anim_secs = app.engine_ui.anim_epoch.elapsed().as_secs_f32();
     let meta = app.engine_ui.meta.track_meta.get(track_id).cloned();
     let parsed_lyrics = app.track_parsed_lyrics(track_id);
     let has_lyrics = parsed_lyrics.is_some();
@@ -45,7 +46,7 @@ pub fn render_track_metadata_body(
                 .id("tr-meta-ai-gen")
                 .h(px(34.0)).px(px(14.0)).rounded(px(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
                 .flex().items_center().gap(px(6.0)).cursor_pointer().hover(|s| s.opacity(0.9))
-                .child(icon_svg("sparkles", 13.0, p.primary_ink))
+                .child(if busy { render_spinner(13.0, anim_secs, Rgba { a: 0.30, ..p.primary_ink }, p.primary_ink) } else { icon_svg("sparkles", 13.0, p.primary_ink).into_any_element() })
                 .child(div().text_size(px(12.4)).font_weight(FontWeight::SEMIBOLD).child(if busy { "Generating..." } else if meta.is_some() { "Regenerate with AI" } else { "Generate Metadata & Lyrics" }))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.generate_track_metadata_ai(tid_gen.clone(), false, cx);
@@ -86,7 +87,7 @@ pub fn render_track_metadata_body(
 
     let details = match meta {
         Some(ref m) => render_rich_details(m, p),
-        None => render_empty_prompt(&tr, busy, p),
+        None => render_empty_prompt(&tr, busy, anim_secs, p),
     };
     let lyrics_card = parsed_lyrics.map(|(src, parsed)| render_lyrics_preview(parsed, src, p));
 
@@ -100,11 +101,15 @@ pub fn render_track_metadata_body(
     ("Track Metadata & Lyrics".into(), body)
 }
 
-fn render_empty_prompt(tr: &Track, busy: bool, p: Palette) -> AnyElement {
+fn render_empty_prompt(tr: &Track, busy: bool, anim_secs: f32, p: Palette) -> AnyElement {
     div()
-        .p(px(14.0)).rounded(px(11.0)).bg(p.canvas).border_1().border_color(p.edge)
+        .p(px(14.0)).rounded(px(11.0)).bg(p.canvas).border_1().border_color(if busy { p.accent } else { p.edge })
         .flex().flex_col().gap(px(6.0))
-        .child(div().text_size(px(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(if busy { "Analyzing track metadata and fetching synced lyrics..." } else { "No AI metadata generated yet" }))
+        .child(
+            div().flex().items_center().gap(px(8.0))
+                .when(busy, |el| el.child(render_spinner(14.0, anim_secs, Rgba { a: 0.25, ..p.accent }, p.accent)))
+                .child(div().text_size(px(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(if busy { "Analyzing track metadata and fetching synced lyrics..." } else { "No AI metadata generated yet" })),
+        )
         .child(div().text_size(px(12.0)).text_color(p.subtle).child(format!(
             "Click \"Generate Metadata & Lyrics\" to enrich \"{}\" with BPM, musical key, instrumentation, composers, producers, sonic profile, liner notes, and synced karaoke lyrics.",
             tr.title

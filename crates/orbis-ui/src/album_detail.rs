@@ -1,4 +1,4 @@
-use crate::assets::icon_svg;
+use crate::assets::{icon_svg, render_spinner};
 use crate::cover::{corner_mask, render_cover_fill};
 use crate::i18n::{t, tf};
 use crate::library_logic::AlbumGroup;
@@ -6,7 +6,7 @@ use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
 };
 use orbis_types::{ListenLaterKind, OrbisCommand, OrbisResponse, format_clock};
@@ -197,7 +197,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                                 .id("alb-detail-ai-meta")
                                 .h(px(38.0)).px(px(15.0)).rounded(px(999.0)).bg(p.badge_bg).border_1().border_color(p.badge_border)
                                 .flex().items_center().gap(px(7.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-                                .child(icon_svg("sparkles", 13.5, p.accent))
+                                .child(if ai_meta_busy { render_spinner(13.5, app.engine_ui.anim_epoch.elapsed().as_secs_f32(), Rgba { a: 0.25, ..p.accent }, p.accent) } else { icon_svg("sparkles", 13.5, p.accent).into_any_element() })
                                 .child(div().text_size(px(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(if ai_meta_busy { "Generating..." } else { "AI Metadata" }))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.generate_album_metadata_ai(cluster_key_ai.clone(), cx);
