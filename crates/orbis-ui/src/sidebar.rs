@@ -42,8 +42,12 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.nav = target_nav.clone();
                 this.modal = target_modal.clone();
+                this.album_filter_active = false;
                 if target_nav == ActiveNav::Genres {
                     this.selected_genre = None;
+                }
+                if target_nav == ActiveNav::Albums {
+                    this.selected_album = None;
                 }
                 cx.notify();
             }))
@@ -156,7 +160,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .flex_col()
                         .gap(px(2.0))
                         .child(section_label(t(loc, "nav.library")))
-                        .child(nav_btn("nav-albums", "disc-3", t(loc, "nav.albums"), app.nav == ActiveNav::Albums, ActiveNav::Albums, Some(ModalKind::Albums), cx))
+                        .child(nav_btn("nav-albums", "disc-3", t(loc, "nav.albums"), app.nav == ActiveNav::Albums && app.modal.is_none(), ActiveNav::Albums, None, cx))
                         .child(nav_btn("nav-tracks", "music-2", t(loc, "nav.tracks"), app.nav == ActiveNav::Tracks, ActiveNav::Tracks, Some(ModalKind::Tracks), cx))
                         .child(nav_btn("nav-favs", "heart", t(loc, "nav.favorites"), app.nav == ActiveNav::Favorites, ActiveNav::Favorites, Some(ModalKind::Favorites), cx))
                         .child(

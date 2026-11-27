@@ -12,6 +12,7 @@ impl OrbisApp {
 
         if mods.platform && key.eq_ignore_ascii_case("k") {
             self.close_avatar_menu();
+            self.close_output_picker();
             self.input_text.clear();
             self.modal = Some(ModalKind::Search);
             cx.notify();
@@ -27,14 +28,47 @@ impl OrbisApp {
             cx.notify();
             return;
         }
-        if key == "escape" && (self.modal.is_some() || self.avatar_menu_open || self.nav == ActiveNav::Settings) {
-            if self.modal.is_some() || self.avatar_menu_open {
+        if key == "escape" && (self.modal.is_some() || self.avatar_menu_open || self.output_picker.open || matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Albums)) {
+            if self.modal.is_some() || self.avatar_menu_open || self.output_picker.open {
                 self.close_modal();
                 self.close_avatar_menu();
+                self.close_output_picker();
+            } else if self.nav == ActiveNav::Albums && self.album_filter_active {
+                self.album_filter.clear();
+                self.album_filter_active = false;
+            } else if self.nav == ActiveNav::Albums && self.selected_album.is_some() {
+                self.selected_album = None;
+            } else if self.nav == ActiveNav::Genres && self.selected_genre.is_some() {
+                self.selected_genre = None;
+                self.genre_bio_expanded = false;
             } else {
                 self.go_home();
             }
             cx.notify();
+            return;
+        }
+
+        if self.modal.is_none() && self.nav == ActiveNav::Albums && self.album_filter_active {
+            if key == "backspace" {
+                self.album_filter.pop();
+                cx.notify();
+            } else if key == "enter" {
+                self.album_filter_active = false;
+                cx.notify();
+            } else if !mods.platform && !mods.control && !mods.alt {
+                if key == "space" {
+                    self.album_filter.push(' ');
+                    cx.notify();
+                } else if let Some(ch) = ev.keystroke.key_char.as_deref()
+                    && !ch.is_empty()
+                {
+                    self.album_filter.push_str(ch);
+                    cx.notify();
+                } else if key.len() == 1 {
+                    self.album_filter.push_str(key);
+                    cx.notify();
+                }
+            }
             return;
         }
 
@@ -101,6 +135,8 @@ impl OrbisApp {
             }
             "/vu" => { self.session.slots.show_vu_strip = !self.session.slots.show_vu_strip; self.persist(); self.close_modal(); return; }
             "/import" => { self.import_default_music_folder(cx); self.close_modal(); return; }
+            "/genres" => { self.open_genres(); return; }
+            "/albums" => { self.open_albums(); return; }
             "/settings" => { self.open_settings(); return; }
             "/remote" => { self.modal = Some(ModalKind::RemotePair); return; }
             "/lens" => { self.modal = Some(ModalKind::FacetLens); return; }
@@ -125,9 +161,9 @@ impl OrbisApp {
                 OrbisCommand::ApplyGearProfile { profile_id } => {
                     if let Some(gp) = GearProfileStore::new().get(&profile_id) {
                         self.apply_dsp(gp.dsp.clone());
-                        self.notify_toast(format!("Gear: {}", gp.name));
+                        self.toast_success(format!("Gear: {}", gp.name));
                     } else {
-                        self.notify_toast(format!("Unknown gear profile: {profile_id}"));
+                        self.toast_error(format!("Unknown gear profile: {profile_id}"));
                     }
                 }
                 OrbisCommand::QueryLens { criteria } => {
@@ -145,7 +181,7 @@ impl OrbisApp {
                 }
                 OrbisCommand::SwitchDeck { deck_id } => {
                     self.active_deck_id = deck_id.clone();
-                    self.notify_toast(format!("Deck: {deck_id}"));
+                    self.toast_success(format!("Deck: {deck_id}"));
                 }
                 OrbisCommand::ResetDeckSafe => self.reset_deck_safe(),
                 _ => {}
@@ -155,7 +191,7 @@ impl OrbisApp {
         }
 
         if cmd.starts_with('/') {
-            self.notify_toast(format!("Unknown command: {cmd}"));
+            self.toast_error(format!("Unknown command: {cmd}"));
         } else if let Some(first) = self.tracks.iter().find(|t| track_matches_query(t, &cmd)).map(|t| t.id.clone()) {
             self.close_modal();
             self.start_track_from_shelf(&first);

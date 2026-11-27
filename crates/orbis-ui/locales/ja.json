@@ -172,5 +172,17 @@
   "genres.badge": "ジャンル",
   "genres.sort_albums": "アルバム数順",
   "genres.sort_alpha": "アルファベット順 (A–Z)",
-  "genres.count": "{n} ジャンル"
+  "genres.count": "{n} ジャンル",
+  "genres.shuffle": "シャッフル",
+  "genres.fallback_bio": "マイライブラリに収録されている {name} ジャンルの楽曲コレクション。",
+  "albums.title": "マイアルバム",
+  "albums.focus": "フォーカス",
+  "albums.filter": "フィルター",
+  "albums.filter_placeholder": "アルバム・アーティストで絞り込み...",
+  "albums.sort_artist": "アーティスト順",
+  "albums.sort_title": "タイトル順",
+  "albums.sort_tracks": "曲数順",
+  "albums.sort_format": "音質順",
+  "albums.empty": "一致するアルバムが見つかりません。",
+  "albums.clear_filters": "フィルターをクリア"
 }

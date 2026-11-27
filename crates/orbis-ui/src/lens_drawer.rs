@@ -8,6 +8,37 @@ use gpui::{
 };
 use std::collections::BTreeMap;
 
+impl OrbisApp {
+    pub fn start_orbit_radio_from(&mut self, seed_id: &str) {
+        let seed_genre = self.track_by_id(seed_id).map(|t| t.genre.clone()).unwrap_or_default();
+        let mut picks: Vec<String> = self
+            .tracks
+            .iter()
+            .filter(|t| t.id != seed_id && (seed_genre.is_empty() || t.genre.eq_ignore_ascii_case(&seed_genre)))
+            .map(|t| t.id.clone())
+            .collect();
+        if picks.is_empty() {
+            picks = self.tracks.iter().filter(|t| t.id != seed_id).map(|t| t.id.clone()).collect();
+        }
+        if picks.is_empty() {
+            self.notify_toast("Orbit Radio needs more tracks in library");
+            return;
+        }
+        if self.audio.is_playing() {
+            let mut at = (self.session.slot + 1).min(self.session.queue.len());
+            for id in picks.into_iter().take(12) {
+                self.session.queue.insert(at, id);
+                at += 1;
+            }
+            self.persist();
+            self.notify_toast("Orbit Radio queued next (active playback protected)");
+        } else {
+            self.start_queue(picks, 0, "Orbit Radio", None);
+            self.notify_toast("Started Orbit Radio");
+        }
+    }
+}
+
 /// Native Facet Lens + Edition Switcher + Orbit Radio modal body.
 pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
     let active_filter = app.lens_filter.clone();

@@ -31,6 +31,7 @@ pub struct PersistedSession {
     pub muted: bool,
     pub shuffle: bool,
     pub repeat: RepeatMode,
+    pub orbit_radio: bool,
     pub liked: Vec<String>,
     pub saved_mixes: Vec<usize>,
     pub playlists: Vec<Playlist>,
@@ -65,6 +66,7 @@ impl PersistedSession {
             muted: false,
             shuffle: false,
             repeat: RepeatMode::Off,
+            orbit_radio: true,
             liked: Vec::new(),
             saved_mixes: Vec::new(),
             playlists: vec![
@@ -218,12 +220,8 @@ impl OrbisStore {
             .conn
             .query_row("SELECT val FROM kv_state WHERE key = 'session_v1'", [], |r| r.get(0))
             .ok();
-        let Some(json) = raw else {
-            return PersistedSession::default_for(track_ids);
-        };
-        let Ok(mut s) = serde_json::from_str::<PersistedSession>(&json) else {
-            return PersistedSession::default_for(track_ids);
-        };
+        let Some(json) = raw else { return PersistedSession::default_for(track_ids); };
+        let Ok(mut s) = serde_json::from_str::<PersistedSession>(&json) else { return PersistedSession::default_for(track_ids); };
         let valid: HashSet<&str> = track_ids.iter().map(String::as_str).collect();
         s.queue.retain(|id| valid.contains(id.as_str()));
         s.base_queue.retain(|id| valid.contains(id.as_str()));

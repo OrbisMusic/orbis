@@ -172,5 +172,17 @@
   "genres.badge": "GENRE",
   "genres.sort_albums": "By number of albums",
   "genres.sort_alpha": "Alphabetical (A–Z)",
-  "genres.count": "{n} genres"
+  "genres.count": "{n} genres",
+  "genres.shuffle": "Shuffle",
+  "genres.fallback_bio": "{name} tracks collected from your personal music library.",
+  "albums.title": "My Albums",
+  "albums.focus": "Focus",
+  "albums.filter": "Filter",
+  "albums.filter_placeholder": "Filter albums, artists...",
+  "albums.sort_artist": "By artist",
+  "albums.sort_title": "By title",
+  "albums.sort_tracks": "By track count",
+  "albums.sort_format": "By quality",
+  "albums.empty": "No matching albums found.",
+  "albums.clear_filters": "Clear filters"
 }

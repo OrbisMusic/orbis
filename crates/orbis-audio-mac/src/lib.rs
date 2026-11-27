@@ -1,3 +1,4 @@
+mod coreaudio_ffi;
 pub mod devices;
 pub mod drain_barrier;
 pub mod hog_and_rate;

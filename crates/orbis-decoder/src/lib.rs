@@ -1,5 +1,6 @@
 pub mod audio_toolbox;
 pub mod cue;
+mod dsd_parse;
 pub mod dsf_dff;
 mod symphonia_dec;
 

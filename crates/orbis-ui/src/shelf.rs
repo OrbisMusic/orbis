@@ -1,5 +1,5 @@
 use crate::assets::icon_svg;
-use crate::cover::render_cover_fill;
+use crate::cover::{corner_mask, render_cover_fill};
 use crate::i18n::{t, tf};
 use crate::library_logic::group_albums;
 use crate::play_morph::play_pause_icon;
@@ -41,10 +41,10 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                         .rounded(px(10.0))
                         .overflow_hidden()
                         .bg(rgb(0x292932))
-                        .border_1()
-                        .border_color(rgba(0xffffff18))
                         .cursor_pointer()
                         .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 62.0, 10.0))
+                        .child(corner_mask(10.0, p.canvas))
+                        .child(div().absolute().inset_0().rounded(px(10.0)).border_1().border_color(rgba(0xffffff18)))
                         .child(
                             div()
                                 .id(SharedString::from(format!("card-play-{tid}")))

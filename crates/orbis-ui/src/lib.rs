@@ -1,14 +1,21 @@
 pub mod actions;
+pub mod album_detail;
+pub mod albums;
 pub mod assets;
 pub mod avatar_menu;
+pub mod cover;
 pub mod deck_materializer;
+pub mod genre_catalog;
+pub mod genres;
 pub mod hero;
 pub mod i18n;
 pub mod keymap;
 pub mod lens_drawer;
 pub mod library_logic;
 pub mod modals;
+pub mod output_picker;
 pub mod peq_canvas;
+pub mod play_morph;
 pub mod player_bar;
 pub mod remote_pair_modal;
 pub mod settings;
@@ -16,13 +23,16 @@ pub mod shelf;
 pub mod sidebar;
 pub mod state;
 pub mod theme;
+pub mod toast;
 pub mod topbar;
 pub mod track_list;
 pub mod vu_spectrum_canvas;
 pub mod wave_canvas;
 
+use albums::render_albums_page;
 use assets::OrbisAssets;
 use avatar_menu::render_avatar_menu;
+use genres::render_genres_page;
 use gpui::{
     App, Application, Bounds, Context, CursorStyle, Focusable, InteractiveElement, IntoElement,
     MouseButton, MouseMoveEvent, ParentElement, Render, StatefulInteractiveElement, Styled,
@@ -31,15 +41,18 @@ use gpui::{
 };
 use hero::render_hero;
 use modals::render_modal;
+use output_picker::render_output_picker;
 use player_bar::render_player_bar;
 use settings::render_settings_page;
 use shelf::render_shelf;
 use sidebar::render_sidebar;
 use state::{ActiveNav, OrbisApp, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH};
 use theme::Palette;
+use toast::render_toaster;
 use topbar::{render_titlebar, render_topbar};
 use track_list::render_up_next;
 use vu_spectrum_canvas::render_spectrum_canvas;
+use std::time::Instant;
 
 actions!(orbis, [Quit]);
 
@@ -65,9 +78,15 @@ impl Render for OrbisApp {
                 WindowBackgroundAppearance::Opaque
             });
         }
+        if self.output_picker.step().1 {
+            window.request_animation_frame();
+        }
+        let now = Instant::now();
+        if self.toasts.step(now) {
+            window.request_animation_frame();
+        }
         let loc = self.session.locale;
         let active_modal = self.modal.clone();
-        let toast_msg = self.toast.as_ref().map(|(m, _)| m.clone());
         let meter_snap = if slots.show_vu_strip { Some(self.audio.meter_snapshot()) } else { None };
 
         div()
@@ -87,24 +106,18 @@ impl Render for OrbisApp {
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| {
                 if this.resizing_sidebar { this.resizing_sidebar = false; cx.notify(); }
             }))
-            .relative()
-            .size_full()
-            .text_color(p.ink)
-            .flex()
-            .flex_col()
-            .overflow_hidden()
+            .relative().size_full().text_color(p.ink).flex().flex_col().overflow_hidden()
             .child(
                 div()
-                    .flex_1()
-                    .min_h(px(0.0))
-                    .w_full()
-                    .flex()
+                    .flex_1().min_h(px(0.0)).w_full().flex()
                     .when(slots.show_sidebar, |el| el.child(render_sidebar(self, p, cx)))
                     .child(
                         div()
                             .id("main-scroll").flex_1().min_w(px(0.0)).h_full().bg(p.canvas).overflow_y_scroll().px(px(36.0))
                             .when(self.nav == ActiveNav::Settings, |el| el.child(render_settings_page(self, p, cx)))
-                            .when(self.nav != ActiveNav::Settings, |el| {
+                            .when(self.nav == ActiveNav::Genres, |el| el.child(render_genres_page(self, p, cx)))
+                            .when(self.nav == ActiveNav::Albums, |el| el.child(render_albums_page(self, p, cx)))
+                            .when(!matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Albums), |el| {
                                 el.child(render_topbar(p, loc))
                                     .when_some(meter_snap, |el, snap| el.child(div().mb(px(14.0)).child(render_spectrum_canvas(snap, 48, p))))
                                     .when(slots.show_hero, |el| el.child(render_hero(self, p, cx)))
@@ -115,21 +128,10 @@ impl Render for OrbisApp {
             )
             .child(render_player_bar(self, p, cx))
             .child(render_titlebar(self, p, cx))
+            .when(slots.show_sidebar, |el| el.child(render_output_picker(self, p, cx)))
             .when(self.avatar_menu_open, |el| el.child(render_avatar_menu(self, p, cx)))
             .when_some(active_modal, |el, m| el.child(render_modal(self, &m, p, cx)))
-            .when_some(toast_msg, |el, msg| {
-                el.child(
-                    div()
-                        .absolute().bottom(px(106.0)).left_0().right_0()
-                        .flex().justify_center()
-                        .child(
-                            div()
-                                .px(px(18.0)).py(px(9.0)).rounded(px(999.0))
-                                .bg(p.toast_bg).border_1().border_color(p.toast_border)
-                                .text_size(px(13.2)).text_color(p.ink).child(msg),
-                        ),
-                )
-            })
+            .when(!self.toasts.is_empty(), |el| el.child(render_toaster(self, p, now, cx)))
     }
 }
 

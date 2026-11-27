@@ -92,23 +92,17 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette) -> (String, AnyElement) 
     let Some(cur) = app.current_track() else {
         return (t(loc, "modal.fidelity_title").into(), div().into_any_element());
     };
-    let source_badge = t(loc, if cur.is_lossy { "modal.signal_source_standard" } else { "modal.signal_source_lossless" });
-    let track_rate = format!("{:.1}", f64::from(cur.sample_rate) / 1000.0);
-    let dev_rate = format!("{:.1}", f64::from(app.audio.device_rate) / 1000.0);
-    let player_detail = if app.session.dsp.is_identity() {
-        t(loc, "modal.signal_player_detail").to_string()
-    } else {
-        tf(loc, "modal.signal_player_dsp", &[("preset", &app.session.dsp.preset_name)])
-    };
-    let steps = [
-        ("disc-3", tf(loc, "modal.signal_source_format", &[("fmt", &cur.format)]), format!("{}-bit · {track_rate} kHz · Stereo", cur.bit_depth)),
-        ("audio-lines", t(loc, "modal.signal_player_title").to_string(), player_detail),
-        ("speaker", t(loc, "modal.signal_output_title").to_string(), tf(loc, "modal.signal_output_detail", &[("device", &app.audio.device_name), ("rate", &dev_rate)])),
-    ];
+    let ledger = app.audio.build_ledger(cur, &app.session.dsp, app.session.volume_mode, app.session.volume);
+    let tier = ledger.derive_tier();
     let step_bg = Rgba { a: 0.12, ..p.accent };
-    let last_idx = steps.len() - 1;
-    let stages_ui = steps.into_iter().enumerate().map(|(idx, (ico, title, detail))| {
+    let last_idx = ledger.stages.len().saturating_sub(1);
+    let stages_ui = ledger.stages.into_iter().enumerate().map(|(idx, st)| {
         let is_last = idx == last_idx;
+        let ico: &'static str = match st.icon.as_str() {
+            "disc-3" => "disc-3",
+            "speaker" => "speaker",
+            _ => "audio-lines",
+        };
         div()
             .ml(px(8.0)).flex().gap(px(12.0))
             .child(
@@ -120,22 +114,27 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette) -> (String, AnyElement) 
             .child(
                 div()
                     .flex_1().min_w(px(0.0)).pb(px(if is_last { 4.0 } else { 16.0 })).flex().flex_col()
-                    .child(div().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(title))
-                    .child(div().mt(px(4.0)).text_size(px(12.0)).text_color(p.muted).child(detail)),
+                    .child(div().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(st.title))
+                    .child(div().mt(px(4.0)).text_size(px(12.0)).text_color(p.muted).child(format!("{} · {}", st.detail, st.tier.badge()))),
             )
             .into_any_element()
     });
+    let telemetry_bar = div()
+        .mb(px(14.0)).px(px(12.0)).py(px(8.0)).rounded(px(10.0)).bg(p.canvas).border_1().border_color(p.edge)
+        .flex().items_center().justify_between()
+        .child(div().text_size(px(11.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(format!("{} · {}", tier.badge(), tier.subtitle())))
+        .child(div().text_size(px(11.4)).text_color(p.subtle).child(format!("Headroom {:.1}x · Clips {}", ledger.compute_headroom_x, ledger.clipped_samples)));
     let header = div()
-        .mb(px(20.0)).flex().items_center().gap(px(16.0))
-        .child(div().size(px(88.0)).rounded(px(10.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(cur.cover_path.as_deref(), &cur.id, 42.0, 10.0)))
+        .mb(px(14.0)).flex().items_center().gap(px(16.0))
+        .child(div().size(px(82.0)).rounded(px(10.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(cur.cover_path.as_deref(), &cur.id, 40.0, 10.0)))
         .child(
             div()
                 .flex_1().min_w(px(0.0)).flex().flex_col()
-                .child(div().text_size(px(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(source_badge))
-                .child(div().mt(px(4.0)).text_size(px(20.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(cur.title.clone()))
-                .child(div().mt(px(3.0)).text_size(px(13.6)).text_color(p.subtle).truncate().child(cur.artist.clone())),
+                .child(div().text_size(px(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(tier.badge()))
+                .child(div().mt(px(4.0)).text_size(px(19.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(cur.title.clone()))
+                .child(div().mt(px(3.0)).text_size(px(13.2)).text_color(p.subtle).truncate().child(cur.artist.clone())),
         );
-    (t(loc, "modal.fidelity_title").into(), div().flex().flex_col().child(header).children(stages_ui).into_any_element())
+    (t(loc, "modal.fidelity_title").into(), div().flex().flex_col().child(header).child(telemetry_bar).children(stages_ui).into_any_element())
 }
 
 pub fn render_shortcuts_body(loc: LocaleId, p: Palette) -> (String, AnyElement) {

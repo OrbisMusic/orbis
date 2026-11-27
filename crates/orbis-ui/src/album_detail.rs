@@ -1,0 +1,152 @@
+use crate::assets::icon_svg;
+use crate::cover::{corner_mask, render_cover_fill};
+use crate::i18n::{t, tf};
+use crate::library_logic::{AlbumGroup, build_shuffled_queue, fresh_shuffle_seed};
+use crate::state::{ModalKind, OrbisApp};
+use crate::theme::Palette;
+use crate::track_list::render_track_row;
+use gpui::{
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
+};
+use orbis_types::format_clock;
+
+pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let loc = app.session.locale;
+    let lead = grp.lead;
+    let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
+    let is_live = app.audio.is_playing();
+    let album_ids: Vec<String> = grp.tracks.iter().map(|t| t.id.clone()).collect();
+    let album_ids_shuf = album_ids.clone();
+    let (alb_play, alb_shuf) = (lead.album.clone(), lead.album.clone());
+    let lead_id_like = lead.id.clone();
+    let lead_id_pl = lead.id.clone();
+    let liked = grp.tracks.iter().any(|t| app.session.liked.contains(&t.id));
+    let total_secs: f64 = grp.tracks.iter().map(|t| t.duration).sum();
+    let tr_n = grp.tracks.len().to_string();
+    let meta_line = format!(
+        "{} · {} · {} · {}",
+        lead.artist,
+        lead.genre,
+        tf(loc, "modal.tracks_count", &[("n", &tr_n)]),
+        format_clock(total_secs)
+    );
+    let spec_pill = format!(
+        "{} · {}-bit / {:.1} kHz",
+        lead.format,
+        lead.bit_depth,
+        f64::from(lead.sample_rate) / 1000.0
+    );
+
+    let mut rows = Vec::with_capacity(grp.tracks.len());
+    for (idx, tr) in grp.tracks.iter().enumerate() {
+        rows.push(render_track_row(tr, &format!("alb-pg-tr-{idx}-{}", tr.id), None, is_live && tr.id == cur_id, true, p, cx));
+    }
+
+    let header_card = div()
+        .w_full().p(px(22.0)).rounded(px(14.0)).bg(p.card).border_1().border_color(p.edge)
+        .flex().items_center().gap(px(24.0))
+        .child(
+            div()
+                .relative().size(px(176.0)).rounded(px(10.0)).overflow_hidden().bg(p.canvas).flex_shrink_0()
+                .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 66.0, 10.0))
+                .child(corner_mask(10.0, p.card))
+                .child(div().absolute().inset_0().rounded(px(10.0)).border_1().border_color(rgba(0xffffff18))),
+        )
+        .child(
+            div()
+                .flex_1().min_w(px(0.0)).flex().flex_col().gap(px(10.0))
+                .child(
+                    div().flex().items_center().gap(px(8.0))
+                        .child(div().text_size(px(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "modal.album_edition")))
+                        .child(
+                            div()
+                                .px(px(8.0)).py(px(2.5)).rounded(px(999.0)).bg(p.badge_bg).border_1().border_color(p.badge_border)
+                                .text_size(px(10.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
+                                .child(spec_pill),
+                        ),
+                )
+                .child(div().text_size(px(28.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone()))
+                .child(div().text_size(px(13.2)).text_color(p.subtle).truncate().child(meta_line))
+                .child(
+                    div().mt(px(4.0)).flex().items_center().gap(px(10.0))
+                        .child(
+                            div()
+                                .id("alb-detail-play")
+                                .h(px(38.0)).px(px(18.0)).rounded(px(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
+                                .flex().items_center().gap(px(8.0)).cursor_pointer().hover(|s| s.opacity(0.9))
+                                .child(icon_svg("play-fill", 13.5, p.primary_ink))
+                                .child(div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "modal.play_album")))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.start_queue(album_ids.clone(), 0, alb_play.clone(), None);
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            div()
+                                .id("alb-detail-shuffle")
+                                .h(px(38.0)).px(px(15.0)).rounded(px(999.0)).border_1().border_color(p.edge)
+                                .flex().items_center().gap(px(7.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                                .child(icon_svg("shuffle", 13.5, p.ink))
+                                .child(div().text_size(px(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "genres.shuffle")))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    let shuf = build_shuffled_queue(&album_ids_shuf, 0, fresh_shuffle_seed());
+                                    this.start_queue(shuf, 0, alb_shuf.clone(), None);
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            div()
+                                .id("alb-detail-like")
+                                .size(px(38.0)).rounded(px(999.0)).border_1()
+                                .bg(if liked { p.active_glass } else { rgba(0x00000000) })
+                                .border_color(if liked { p.accent } else { p.edge })
+                                .flex().items_center().justify_center().cursor_pointer()
+                                .hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                                .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.0, if liked { p.accent } else { p.subtle }))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.toggle_like(&lead_id_like);
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            div()
+                                .id("alb-detail-pl")
+                                .h(px(38.0)).px(px(15.0)).rounded(px(999.0)).border_1().border_color(p.edge)
+                                .flex().items_center().gap(px(7.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                                .child(icon_svg("plus", 13.5, p.ink))
+                                .child(div().text_size(px(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "modal.add_to_playlist")))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.modal = Some(ModalKind::AddToPlaylist(lead_id_pl.clone()));
+                                    cx.notify();
+                                })),
+                        ),
+                ),
+        );
+
+    div()
+        .w_full().pb(px(36.0)).flex().flex_col().gap(px(22.0))
+        .child(
+            div().mt(px(42.0)).pt(px(8.0)).flex().flex_col().gap(px(14.0))
+                .child(
+                    div()
+                        .id("alb-back-btn")
+                        .w(px(136.0)).h(px(32.0)).px(px(12.0)).rounded(px(999.0))
+                        .border_1().border_color(p.edge).flex().items_center().gap(px(6.0)).cursor_pointer()
+                        .hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                        .child(icon_svg("chevron-left", 14.0, p.subtle))
+                        .child(div().text_size(px(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(t(loc, "albums.title")))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.selected_album = None;
+                            cx.notify();
+                        })),
+                )
+                .child(header_card),
+        )
+        .child(
+            div().flex().flex_col().gap(px(10.0))
+                .child(div().text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "nav.tracks")))
+                .child(div().border_t_1().border_color(p.edge).children(rows)),
+        )
+        .into_any_element()
+}

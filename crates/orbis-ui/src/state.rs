@@ -1,3 +1,8 @@
+use crate::albums::AlbumSort;
+use crate::i18n::{t, tf};
+use crate::library_logic::GenreSort;
+use crate::output_picker::OutputPickerState;
+use crate::toast::{ToastKind, ToastQueue};
 use gpui::{Bounds, Context, FocusHandle, Pixels, Timer};
 use orbis_audio::AudioEngine;
 use orbis_db::{OrbisStore, PersistedSession};
@@ -12,7 +17,7 @@ pub const SIDEBAR_MAX_WIDTH: f32 = 360.0;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActiveNav {
     Home,
-    Mixes,
+    Genres,
     Queue,
     Albums,
     Tracks,
@@ -39,7 +44,6 @@ pub enum AvatarSubmenu {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModalKind {
     Search,
-    Mixes,
     Albums,
     Tracks,
     Queue,
@@ -64,9 +68,18 @@ pub struct OrbisApp {
     pub session: PersistedSession,
     pub nav: ActiveNav,
     pub settings_tab: SettingsTab,
+    pub genre_sort: GenreSort,
+    pub selected_genre: Option<String>,
+    pub genre_bio_expanded: bool,
+    pub album_sort: AlbumSort,
+    pub album_fav_only: bool,
+    pub album_filter: String,
+    pub album_filter_active: bool,
+    pub selected_album: Option<String>,
     pub modal: Option<ModalKind>,
     pub avatar_menu_open: bool,
     pub avatar_submenu: Option<AvatarSubmenu>,
+    pub output_picker: OutputPickerState,
     pub input_text: String,
     pub lens_filter: String,
     pub active_deck_id: String,
@@ -76,7 +89,7 @@ pub struct OrbisApp {
     pub remote_port: u16,
     pub remote_endpoint: Option<String>,
     pub shelf_offset: usize,
-    pub toast: Option<(String, Instant)>,
+    pub toasts: ToastQueue,
     pub wave_bounds: Option<Bounds<Pixels>>,
     pub vol_bounds: Option<Bounds<Pixels>>,
     pub sidebar_width: f32,
@@ -92,16 +105,14 @@ impl OrbisApp {
     }
 
     pub fn new_with_remote(cx: &mut Context<Self>, remote_endpoint: Option<String>) -> Self {
-        let mut startup_toast: Option<(String, Instant)> = remote_endpoint
-            .as_ref()
-            .map(|host| (format!("Remote GPUI Mode -> {host}"), Instant::now()));
+        let mut toasts = ToastQueue::new();
+        if let Some(host) = remote_endpoint.as_ref() {
+            toasts.push(ToastKind::Blank, format!("Remote GPUI Mode -> {host}"));
+        }
         let store = match OrbisStore::open_default() {
             Ok(s) => s,
             Err(_) => {
-                startup_toast = Some((
-                    "Database unavailable — running temporary session".into(),
-                    Instant::now(),
-                ));
+                toasts.push(ToastKind::Error, "Database unavailable — running temporary session");
                 let fallback = std::env::temp_dir()
                     .join(format!("orbis-fallback-{}.sqlite", std::process::id()));
                 OrbisStore::open(&fallback, OrbisStore::app_support_dir())
@@ -140,9 +151,18 @@ impl OrbisApp {
             session,
             nav: ActiveNav::Home,
             settings_tab: SettingsTab::General,
+            genre_sort: GenreSort::ByAlbums,
+            selected_genre: None,
+            genre_bio_expanded: false,
+            album_sort: AlbumSort::ByArtist,
+            album_fav_only: false,
+            album_filter: String::new(),
+            album_filter_active: false,
+            selected_album: None,
             modal: None,
             avatar_menu_open: false,
             avatar_submenu: None,
+            output_picker: OutputPickerState::default(),
             input_text: String::new(),
             lens_filter: String::new(),
             active_deck_id: "studio-reference".into(),
@@ -152,7 +172,7 @@ impl OrbisApp {
             remote_port: 47_675,
             remote_endpoint,
             shelf_offset: 0,
-            toast: startup_toast,
+            toasts,
             wave_bounds: None,
             vol_bounds: None,
             sidebar_width: SIDEBAR_MIN_WIDTH,
@@ -173,66 +193,74 @@ impl OrbisApp {
             }
         }
         if self.audio.take_load_failed() {
-            self.notify_toast("Could not decode or open audio file");
+            self.toast_error("Could not decode or open audio file");
             dirty = true;
         }
         if self.audio.take_ended() {
             self.move_track(1, true);
             dirty = true;
         }
-        if let Some((_, ts)) = &self.toast
-            && ts.elapsed() > Duration::from_millis(2400)
-        {
-            self.toast = None;
+        if self.toasts.tick(Instant::now()) {
             dirty = true;
         }
-        if dirty {
-            cx.notify();
-        }
-    }
-
-    pub fn start_orbit_radio_from(&mut self, seed_id: &str) {
-        let seed_genre = self.track_by_id(seed_id).map(|t| t.genre.clone()).unwrap_or_default();
-        let mut picks: Vec<String> = self
-            .tracks
-            .iter()
-            .filter(|t| t.id != seed_id && (seed_genre.is_empty() || t.genre.eq_ignore_ascii_case(&seed_genre)))
-            .map(|t| t.id.clone())
-            .collect();
-        if picks.is_empty() {
-            picks = self.tracks.iter().filter(|t| t.id != seed_id).map(|t| t.id.clone()).collect();
-        }
-        if picks.is_empty() {
-            self.notify_toast("Orbit Radio needs more tracks in library");
-            return;
-        }
-        if self.audio.is_playing() {
-            let mut at = (self.session.slot + 1).min(self.session.queue.len());
-            for id in picks.into_iter().take(12) {
-                self.session.queue.insert(at, id);
-                at += 1;
-            }
-            self.persist();
-            self.notify_toast("Orbit Radio queued next (active playback protected)");
-        } else {
-            self.start_queue(picks, 0, "Orbit Radio", None);
-            self.notify_toast("Started Orbit Radio");
-        }
+        if dirty { cx.notify(); }
     }
 
     pub fn close_modal(&mut self) {
         self.modal = None;
-        if self.nav != ActiveNav::Settings { self.nav = ActiveNav::Home; }
+        if !matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres) {
+            self.nav = ActiveNav::Home;
+        }
     }
 
-    pub fn go_home(&mut self) { self.modal = None; self.close_avatar_menu(); self.nav = ActiveNav::Home; }
-    pub fn open_settings(&mut self) { self.modal = None; self.close_avatar_menu(); self.nav = ActiveNav::Settings; }
+    pub fn go_home(&mut self) { self.modal = None; self.selected_genre = None; self.genre_bio_expanded = false; self.close_avatar_menu(); self.close_output_picker(); self.nav = ActiveNav::Home; }
+    pub fn open_genres(&mut self) { self.modal = None; self.selected_genre = None; self.genre_bio_expanded = false; self.close_avatar_menu(); self.close_output_picker(); self.nav = ActiveNav::Genres; }
+    pub fn open_settings(&mut self) { self.modal = None; self.close_avatar_menu(); self.close_output_picker(); self.nav = ActiveNav::Settings; }
     pub fn close_avatar_menu(&mut self) { self.avatar_menu_open = false; self.avatar_submenu = None; }
-    pub fn notify_toast(&mut self, msg: impl Into<String>) { self.toast = Some((msg.into(), Instant::now())); }
+    pub fn close_output_picker(&mut self) { self.output_picker.set_open(false, None); }
+
+    pub fn toggle_output_picker(&mut self) {
+        let next = !self.output_picker.open;
+        if next {
+            self.close_avatar_menu();
+            let list = self.audio.list_targets();
+            self.output_picker.set_open(true, Some(list));
+        } else {
+            self.output_picker.set_open(false, None);
+        }
+    }
+
+    pub fn select_output_device(&mut self, name: &str) {
+        if self.audio.device_name.eq_ignore_ascii_case(name) {
+            self.close_output_picker();
+            return;
+        }
+        let was_playing = self.audio.is_playing();
+        let prev_rate = self.audio.device_rate;
+        let loc = self.session.locale;
+        match self.audio.switch_output(name) {
+            Ok(info) => {
+                self.sync_audio_dsp();
+                if info.nominal_rate != prev_rate && self.current_track().is_some() {
+                    self.load_current(was_playing, self.session.elapsed);
+                }
+                let dev = self.audio.device_name.clone();
+                self.toast_success(tf(loc, "toast.output_switched", &[("device", &dev)]));
+            }
+            Err(_) => self.toast_error(t(loc, "toast.output_failed")),
+        }
+        self.close_output_picker();
+    }
+
+    pub fn notify_toast(&mut self, msg: impl Into<String>) { self.toasts.push(ToastKind::Blank, msg); }
+    pub fn toast_success(&mut self, msg: impl Into<String>) { self.toasts.push(ToastKind::Success, msg); }
+    pub fn toast_error(&mut self, msg: impl Into<String>) { self.toasts.push(ToastKind::Error, msg); }
+    pub fn toast_loading(&mut self, msg: impl Into<String>) -> u64 { self.toasts.push(ToastKind::Loading, msg) }
+    pub fn resolve_toast(&mut self, id: u64, kind: ToastKind, msg: impl Into<String>) { self.toasts.resolve(id, kind, msg); }
 
     pub fn persist(&mut self) {
         if self.store.save_session(&self.session).is_err() {
-            self.notify_toast("Could not save session to disk");
+            self.toast_error("Could not save session to disk");
         }
     }
 
@@ -250,11 +278,5 @@ impl OrbisApp {
 }
 
 fn linear_volume_for(muted: bool, mode: VolumeMode, volume: u8) -> f64 {
-    if muted {
-        0.0
-    } else if matches!(mode, VolumeMode::Fixed | VolumeMode::DeviceHardware) {
-        1.0
-    } else {
-        f64::from(volume.min(100)) / 100.0
-    }
+    if muted { 0.0 } else if matches!(mode, VolumeMode::Fixed | VolumeMode::DeviceHardware) { 1.0 } else { f64::from(volume.min(100)) / 100.0 }
 }

@@ -172,5 +172,17 @@
   "genres.badge": "THỂ LOẠI",
   "genres.sort_albums": "Theo số lượng album",
   "genres.sort_alpha": "Theo bảng chữ cái (A–Z)",
-  "genres.count": "{n} thể loại"
+  "genres.count": "{n} thể loại",
+  "genres.shuffle": "Phát ngẫu nhiên",
+  "genres.fallback_bio": "Các bản nhạc thuộc thể loại {name} trong thư viện cá nhân của bạn.",
+  "albums.title": "Album của tôi",
+  "albums.focus": "Bộ lọc",
+  "albums.filter": "Lọc",
+  "albums.filter_placeholder": "Lọc album, nghệ sĩ...",
+  "albums.sort_artist": "Theo nghệ sĩ",
+  "albums.sort_title": "Theo tên album",
+  "albums.sort_tracks": "Theo số bài",
+  "albums.sort_format": "Theo chất lượng",
+  "albums.empty": "Không tìm thấy album phù hợp.",
+  "albums.clear_filters": "Xóa bộ lọc"
 }

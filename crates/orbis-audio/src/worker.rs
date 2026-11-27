@@ -184,7 +184,6 @@ pub fn spawn_audio_worker(
         };
         let mut scratch = vec![0.0_f32; 1_024];
         let mut silence = vec![[0.0_f32; 2]; 256];
-
         loop {
             let idle = !tel.playing.load(Ordering::Relaxed) || st.active.is_none();
             if idle && !st.eof_pending {
@@ -200,14 +199,10 @@ pub fn spawn_audio_worker(
                     Err(TryRecvError::Disconnected) => return,
                 }
             }
-            if !tel.playing.load(Ordering::Relaxed) {
-                continue;
-            }
+            if !tel.playing.load(Ordering::Relaxed) { continue; }
             if st.hal.barrier.remaining_frames() > 0 && producer.slots() >= 256 {
                 let n = st.hal.barrier.emit_pcm_silence(&mut silence);
-                for &pair in &silence[..n] {
-                    let _ = producer.push((st.stream_gen, pair));
-                }
+                for &pair in &silence[..n] { let _ = producer.push((st.stream_gen, pair)); }
                 continue;
             }
             if st.eof_pending {
@@ -216,26 +211,17 @@ pub fn spawn_audio_worker(
                     tel.playing.store(false, Ordering::Relaxed);
                     st.hal.set_playback_active(false);
                     tel.ended.store(true, Ordering::Relaxed);
-                } else {
-                    thread::sleep(Duration::from_millis(5));
-                }
+                } else { thread::sleep(Duration::from_millis(5)); }
                 continue;
             }
-            let chunk_frames = scratch.len() / 2;
-            if producer.slots() >= chunk_frames
-                && let Some(ref mut dec) = st.active
-            {
+            if producer.slots() >= scratch.len() / 2 && let Some(ref mut dec) = st.active {
                 let frames = dec.fill_stereo(&mut scratch);
                 if frames > 0 {
                     let samples = frames * 2;
                     st.dsp.process_stereo_f32(&mut scratch[..samples]);
-                    for pair in scratch[..samples].as_chunks::<2>().0 {
-                        let _ = producer.push((st.stream_gen, *pair));
-                    }
-                    let queued_secs = (ring_cap.saturating_sub(producer.slots()) as f64)
-                        / f64::from(st.device_rate.max(8_000));
-                    let audible_secs = (dec.position_secs - queued_secs).max(0.0);
-                    tel.elapsed_bits.store(audible_secs.to_bits(), Ordering::Relaxed);
+                    for pair in scratch[..samples].as_chunks::<2>().0 { let _ = producer.push((st.stream_gen, *pair)); }
+                    let queued_secs = (ring_cap.saturating_sub(producer.slots()) as f64) / f64::from(st.device_rate.max(8_000));
+                    tel.elapsed_bits.store((dec.position_secs - queued_secs).max(0.0).to_bits(), Ordering::Relaxed);
                     tel.headroom_bits.store(st.dsp.last_headroom_x.to_bits(), Ordering::Relaxed);
                     tel.clipped_samples.store(st.dsp.clipped_samples, Ordering::Relaxed);
                     tel.peak_l_bits.store(st.dsp.peak_lr[0].to_bits(), Ordering::Relaxed);
@@ -243,12 +229,9 @@ pub fn spawn_audio_worker(
                     continue;
                 } else if dec.ended {
                     if let Some(next_dec) = st.queued_next.take() && next_dec.src_rate == st.prev_rate {
-                        // Sample-accurate 0ms gapless splice for matching-rate tracks.
                         st.active = Some(next_dec);
                         tel.ended.store(true, Ordering::Relaxed);
-                    } else {
-                        st.eof_pending = true;
-                    }
+                    } else { st.eof_pending = true; }
                     continue;
                 }
             }
