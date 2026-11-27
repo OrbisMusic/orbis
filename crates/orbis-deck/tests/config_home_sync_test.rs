@@ -1,6 +1,6 @@
 use orbis_deck::{
-    OrbisHome, SharedStore, ShippedAsset, resolve_home_dir_with, sync_shipped_workspace,
-    valid_slug,
+    OrbisHome, SharedStore, ShippedAsset, resolve_home_dir, resolve_home_dir_with,
+    sync_shipped_workspace, valid_slug,
 };
 use serde_json::json;
 use std::collections::HashMap;
@@ -49,6 +49,7 @@ fn resolve_home_dir_respects_env_precedence() {
         fallback,
         PathBuf::from("/Users/tester/.config/orbis-music")
     );
+    assert!(!resolve_home_dir().as_os_str().is_empty());
 }
 
 #[test]
