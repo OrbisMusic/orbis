@@ -75,7 +75,7 @@ pub fn parse_release_metadata(raw: &str, identifier: &str) -> Result<Vec<Release
 
     let mut tracks = Vec::with_capacity(groups.len());
     for (idx, (stem, mut variants)) in groups.into_iter().enumerate() {
-        variants.sort_by(|a, b| b.0.quality_rank().cmp(&a.0.quality_rank()));
+        variants.sort_by_key(|a| std::cmp::Reverse(a.0.quality_rank()));
         let (best_fmt, best) = variants[0].clone();
         let preview_entry = variants
             .iter()

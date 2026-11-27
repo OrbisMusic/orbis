@@ -153,6 +153,7 @@ impl OrbisApp {
                         }
                         TransferEvent::Tagging => { app.search_view.downloads.insert(id.clone(), DownloadState::Tagging); }
                         TransferEvent::Completed { track } => {
+                            let track = *track;
                             let remote_only = app.remote_bridge.is_remote_client();
                             let _ = app.store.save_user_tracks(std::slice::from_ref(&track));
                             if !remote_only {

@@ -160,7 +160,7 @@ pub enum TransferEvent {
     Queued,
     Progress { done: u64, total: Option<u64> },
     Tagging,
-    Completed { track: Track },
+    Completed { track: Box<Track> },
     Cancelled,
     Failed(String),
 }

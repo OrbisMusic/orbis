@@ -35,6 +35,13 @@ pub struct DownloadRequest {
     pub source_label: String,
 }
 
+/// Pre-validated HTTP client and resolved URLs passed into [`CatalogDownloader::download_with_target`].
+pub struct TransferTarget {
+    pub client: Client,
+    pub url: reqwest::Url,
+    pub cover_url: Option<reqwest::Url>,
+}
+
 /// Coordinates bounded concurrent downloads into a target music directory.
 #[derive(Clone)]
 pub struct CatalogDownloader {
@@ -65,15 +72,13 @@ impl CatalogDownloader {
             return;
         };
         let cover_url = req.cover_url.as_deref().and_then(|u| validate_allowed_url(u).ok());
-        self.download_with_client(client, url, cover_url, req, base_dir, cancel, events).await;
+        self.download_with_target(TransferTarget { client, url, cover_url }, req, base_dir, cancel, events).await;
     }
 
-    /// Internal entry point accepting a pre-validated client/URL so offline mock HTTP tests share the exact pipeline.
-    pub async fn download_with_client(
+    /// Internal entry point accepting a pre-validated [`TransferTarget`] for deterministic offline tests.
+    pub async fn download_with_target(
         &self,
-        client: Client,
-        url: reqwest::Url,
-        cover_url: Option<reqwest::Url>,
+        target: TransferTarget,
         req: DownloadRequest,
         base_dir: PathBuf,
         cancel: Arc<AtomicBool>,
@@ -88,8 +93,8 @@ impl CatalogDownloader {
             let _ = events.send(TransferEvent::Cancelled).await;
             return;
         }
-        match run_transfer(&client, url, cover_url, &req, &base_dir, &cancel, &events).await {
-            Ok(Some(track)) => { let _ = events.send(TransferEvent::Completed { track }).await; }
+        match run_transfer(&target.client, target.url, target.cover_url, &req, &base_dir, &cancel, &events).await {
+            Ok(Some(track)) => { let _ = events.send(TransferEvent::Completed { track: Box::new(track) }).await; }
             Ok(None) => { let _ = events.send(TransferEvent::Cancelled).await; }
             Err(err) => { let _ = events.send(TransferEvent::Failed(err.to_string())).await; }
         }

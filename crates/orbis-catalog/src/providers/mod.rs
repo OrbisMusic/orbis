@@ -89,7 +89,7 @@ pub fn rank_items(items: &mut [OnlineItem], query: &str) {
         .map(|t| t.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect())
         .filter(|t: &String| !t.is_empty())
         .collect();
-    items.sort_by(|a, b| score_item(b, &tokens).cmp(&score_item(a, &tokens)));
+    items.sort_by_key(|a| std::cmp::Reverse(score_item(a, &tokens)));
 }
 
 fn score_item(item: &OnlineItem, tokens: &[String]) -> i32 {

@@ -4,7 +4,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::get;
 use orbis_catalog::cache::{fetch_preview_with_client, prune_cache_dir};
-use orbis_catalog::downloader::{CatalogDownloader, DownloadRequest};
+use orbis_catalog::downloader::{CatalogDownloader, DownloadRequest, TransferTarget};
 use orbis_catalog::security::build_client;
 use orbis_catalog::{AudioFormat, OnlineLicense, TransferEvent};
 use std::fs;
@@ -117,16 +117,15 @@ async fn downloader_streams_tags_imports_and_cleans_cancelled_parts() {
     };
     let (tx, rx) = async_channel::unbounded();
     let cancel = Arc::new(AtomicBool::new(false));
-    downloader
-        .download_with_client(raw_client.clone(), reqwest::Url::parse(&req.download_url).unwrap(), None, req.clone(), tmp.clone(), cancel, tx)
-        .await;
+    let target1 = TransferTarget { client: raw_client.clone(), url: reqwest::Url::parse(&req.download_url).unwrap(), cover_url: None };
+    downloader.download_with_target(target1, req.clone(), tmp.clone(), cancel, tx).await;
 
     let mut completed_track = None;
     let mut saw_progress = false;
     while let Ok(ev) = rx.try_recv() {
         match ev {
             TransferEvent::Progress { .. } => saw_progress = true,
-            TransferEvent::Completed { track } => completed_track = Some(track),
+            TransferEvent::Completed { track } => completed_track = Some(*track),
             TransferEvent::Failed(e) => panic!("unexpected failure: {e}"),
             _ => {}
         }
@@ -146,7 +145,8 @@ async fn downloader_streams_tags_imports_and_cleans_cancelled_parts() {
         c_trig.store(true, Ordering::Relaxed);
     });
     let slow_url = reqwest::Url::parse(&format!("http://{addr}/slow.wav")).unwrap();
-    downloader.download_with_client(raw_client.clone(), slow_url, None, cancel_req, tmp.clone(), cancel2, tx2).await;
+    let target2 = TransferTarget { client: raw_client.clone(), url: slow_url, cover_url: None };
+    downloader.download_with_target(target2, cancel_req, tmp.clone(), cancel2, tx2).await;
 
     let mut saw_cancel = false;
     while let Ok(ev) = rx2.try_recv() {
