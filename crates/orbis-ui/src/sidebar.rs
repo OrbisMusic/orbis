@@ -2,11 +2,16 @@ use crate::assets::icon_svg;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::*, px, rgb,
+    AnyElement, Context, CursorStyle, FontWeight, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, rgb,
+    rgba,
 };
 
 pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let rail_glass = Rgba { r: p.rail.r * 0.5, g: p.rail.g * 0.5, b: p.rail.b * 0.5, a: 0.84 };
+    let active_glass = Rgba { a: 0.9, ..p.active_bg };
+    let card_glass = Rgba { a: 0.86, ..p.card };
+    let nav_ink = rgb(0xc8c5d4);
     let nav_btn = |id: &'static str,
                    icon: &'static str,
                    label: &'static str,
@@ -26,13 +31,13 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
             .py(px(8.0))
             .rounded(px(8.0))
             .cursor_pointer()
-            .bg(if active { p.active_bg } else { p.rail })
-            .text_color(if active { p.accent } else { p.subtle })
-            .hover(|s| s.bg(p.active_bg).text_color(p.ink))
+            .bg(if active { active_glass } else { rgba(0x00000000).into() })
+            .text_color(if active { p.accent } else { nav_ink })
+            .hover(|s| s.bg(active_glass).text_color(p.ink))
             .when(active, |el| {
                 el.child(div().absolute().left(px(1.0)).w(px(2.5)).h(px(18.0)).rounded(px(4.0)).bg(p.accent))
             })
-            .child(icon_svg(icon, 18.0, if active { p.accent } else { p.subtle }))
+            .child(icon_svg(icon, 18.0, if active { p.accent } else { nav_ink }))
             .child(div().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).child(label))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.nav = target_nav.clone();
@@ -62,9 +67,9 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 .py(px(6.0))
                 .rounded(px(8.0))
                 .cursor_pointer()
-                .bg(if active { p.active_bg } else { p.rail })
-                .text_color(if active { p.accent } else { p.subtle })
-                .hover(|s| s.bg(p.active_bg).text_color(p.ink))
+                .bg(if active { active_glass } else { rgba(0x00000000).into() })
+                .text_color(if active { p.accent } else { nav_ink })
+                .hover(|s| s.bg(active_glass).text_color(p.ink))
                 .child(
                     div()
                         .size(px(16.5))
@@ -84,14 +89,15 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
     }
 
     div()
-        .w(px(232.0))
+        .relative()
+        .w(px(app.sidebar_width))
         .h_full()
         .flex()
         .flex_col()
         .flex_shrink_0()
-        .bg(p.rail)
+        .bg(rail_glass)
         .border_r_1()
-        .border_color(p.edge)
+        .border_color(rgba(0xffffff18))
         .child(
             div()
                 .id("brand-home")
@@ -202,7 +208,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 .mb(px(14.0))
                 .p(px(11.0))
                 .rounded(px(12.0))
-                .bg(p.card)
+                .bg(card_glass)
                 .border_1()
                 .border_color(p.edge)
                 .flex()
@@ -213,19 +219,19 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 .child(div().size(px(32.0)).rounded(px(8.0)).bg(p.active_bg).flex().items_center().justify_center().child(icon_svg("speaker", 17.0, p.accent)))
                 .child(
                     div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.0))
+                        .flex_1().min_w(px(0.0)).flex().flex_col().gap(px(2.0))
                         .child(div().text_size(px(10.8)).text_color(p.muted).child("Audio Output"))
                         .child(div().text_size(px(12.5)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(app.audio.device_name.clone())),
                 )
                 .child(icon_svg("chevron-up", 14.0, p.muted))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.modal = Some(ModalKind::FidelityLedger);
-                    cx.notify();
-                })),
+                .on_click(cx.listener(|this, _, _, cx| { this.modal = Some(ModalKind::FidelityLedger); cx.notify(); })),
+        )
+        .child(
+            div()
+                .id("sidebar-resize-handle")
+                .absolute().top(px(42.0)).bottom_0().right_0().w(px(5.0))
+                .cursor(CursorStyle::ResizeLeftRight)
+                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.resizing_sidebar = true; cx.stop_propagation(); cx.notify(); })),
         )
         .into_any_element()
 }

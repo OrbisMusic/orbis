@@ -13,9 +13,10 @@ pub mod wave_canvas;
 
 use assets::OrbisAssets;
 use gpui::{
-    App, Application, Bounds, Context, Focusable, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, Render, StatefulInteractiveElement, Styled, TitlebarOptions, Window,
-    WindowBounds, WindowOptions, actions, div, point, prelude::*, px, size,
+    App, Application, Bounds, Context, CursorStyle, Focusable, InteractiveElement, IntoElement,
+    KeyDownEvent, MouseButton, MouseMoveEvent, ParentElement, Render, StatefulInteractiveElement,
+    Styled, TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions,
+    actions, div, point, prelude::*, px, size,
 };
 use hero::render_hero;
 use modals::render_modal;
@@ -23,7 +24,7 @@ use orbis_types::DspConfig;
 use player_bar::render_player_bar;
 use shelf::render_shelf;
 use sidebar::render_sidebar;
-use state::{ModalKind, OrbisApp};
+use state::{ModalKind, OrbisApp, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH};
 use theme::Palette;
 use topbar::{render_titlebar, render_topbar, render_vu_strip};
 use track_list::render_up_next;
@@ -88,22 +89,10 @@ impl OrbisApp {
             return;
         }
         match key {
-            "space" => {
-                self.toggle_play();
-                cx.notify();
-            }
-            "right" => {
-                self.seek_to(self.session.elapsed + 5.0);
-                cx.notify();
-            }
-            "left" => {
-                self.seek_to(self.session.elapsed - 5.0);
-                cx.notify();
-            }
-            "m" | "M" => {
-                self.toggle_mute();
-                cx.notify();
-            }
+            "space" => { self.toggle_play(); cx.notify(); }
+            "right" => { self.seek_to(self.session.elapsed + 5.0); cx.notify(); }
+            "left" => { self.seek_to(self.session.elapsed - 5.0); cx.notify(); }
+            "m" | "M" => { self.toggle_mute(); cx.notify(); }
             _ => {}
         }
     }
@@ -163,9 +152,21 @@ impl Render for OrbisApp {
             .id("orbis-root")
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::handle_key_down))
+            .when(self.resizing_sidebar, |el| el.cursor(CursorStyle::ResizeLeftRight))
+            .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| {
+                if this.resizing_sidebar {
+                    this.sidebar_width = f32::from(ev.position.x).clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
+                    cx.notify();
+                }
+            }))
+            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| {
+                if this.resizing_sidebar { this.resizing_sidebar = false; cx.notify(); }
+            }))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| {
+                if this.resizing_sidebar { this.resizing_sidebar = false; cx.notify(); }
+            }))
             .relative()
             .size_full()
-            .bg(p.canvas)
             .text_color(p.ink)
             .flex()
             .flex_col()
@@ -183,6 +184,7 @@ impl Render for OrbisApp {
                             .flex_1()
                             .min_w(px(0.0))
                             .h_full()
+                            .bg(p.canvas)
                             .overflow_y_scroll()
                             .px(px(36.0))
                             .child(render_topbar(p))
@@ -226,6 +228,7 @@ pub fn run_orbis_gui() {
                     appears_transparent: true,
                     traffic_light_position: Some(point(px(16.0), px(12.0))),
                 }),
+                window_background: WindowBackgroundAppearance::Blurred,
                 focus: true,
                 ..Default::default()
             },

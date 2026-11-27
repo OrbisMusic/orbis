@@ -4,6 +4,9 @@ use orbis_db::{OrbisStore, PersistedSession};
 use orbis_types::{Mix, Track};
 use std::time::{Duration, Instant};
 
+pub const SIDEBAR_MIN_WIDTH: f32 = 232.0;
+pub const SIDEBAR_MAX_WIDTH: f32 = 360.0;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActiveNav {
     Home,
@@ -48,6 +51,8 @@ pub struct OrbisApp {
     pub toast: Option<(String, Instant)>,
     pub wave_bounds: Option<Bounds<Pixels>>,
     pub vol_bounds: Option<Bounds<Pixels>>,
+    pub sidebar_width: f32,
+    pub resizing_sidebar: bool,
 }
 
 impl OrbisApp {
@@ -93,6 +98,8 @@ impl OrbisApp {
             toast: None,
             wave_bounds: None,
             vol_bounds: None,
+            sidebar_width: SIDEBAR_MIN_WIDTH,
+            resizing_sidebar: false,
         }
     }
 
