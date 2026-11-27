@@ -4,7 +4,7 @@ pub mod signal;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-pub use deck::{DeckThemeId, LayoutSlots};
+pub use deck::{ColorMode, DeckThemeId, LayoutSlots, LocaleId};
 pub use signal::{
     ChainStage, DspConfig, FidelityLedger, IntegrityTier, PeqBand, StreamMode, VolumeMode,
 };

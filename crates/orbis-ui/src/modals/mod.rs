@@ -2,12 +2,13 @@ mod library;
 mod system;
 
 use crate::assets::icon_svg;
+use crate::i18n::t;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, px, rgba,
+    StatefulInteractiveElement, Styled, div, px,
 };
 
 pub(crate) fn choice_btn(
@@ -45,7 +46,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
             for t in &app.tracks {
                 rows.push(render_track_row(t, &format!("m-tr-{}", t.id), None, false, false, p, cx));
             }
-            ("All Library Tracks".into(), div().flex().flex_col().children(rows).into_any_element())
+            (t(app.session.locale, "modal.tracks_title").into(), div().flex().flex_col().children(rows).into_any_element())
         }
         ModalKind::Queue => library::render_queue_body(app, p, cx),
         ModalKind::Favorites => library::render_favorites_body(app, p, cx),
@@ -57,14 +58,14 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         ModalKind::FidelityLedger => system::render_fidelity_body(app, p, cx),
         ModalKind::DeckStudio => system::render_deck_studio_body(app, p, cx),
         ModalKind::Profile => system::render_profile_body(app, p, cx),
-        ModalKind::Shortcuts => system::render_shortcuts_body(p),
+        ModalKind::Shortcuts => system::render_shortcuts_body(app.session.locale, p),
     };
 
     div()
         .id("modal-backdrop")
         .absolute()
         .inset_0()
-        .bg(rgba(0x07070bcc))
+        .bg(p.backdrop)
         .flex()
         .items_center()
         .justify_center()

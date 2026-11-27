@@ -1,6 +1,7 @@
 pub mod actions;
 pub mod assets;
 pub mod hero;
+pub mod i18n;
 pub mod modals;
 pub mod player_bar;
 pub mod shelf;
@@ -116,6 +117,17 @@ impl OrbisApp {
                     self.persist();
                     self.notify_toast(self.session.theme.name());
                     self.modal = None;
+                } else if cmd == "/mode" {
+                    self.session.color_mode = self.session.color_mode.toggle();
+                    self.persist();
+                    let k = if self.session.color_mode.is_light() { "modal.mode_light" } else { "modal.mode_dark" };
+                    self.notify_toast(i18n::t(self.session.locale, k));
+                    self.modal = None;
+                } else if cmd == "/lang" {
+                    self.session.locale = self.session.locale.next();
+                    self.persist();
+                    self.notify_toast(i18n::locale_name(self.session.locale));
+                    self.modal = None;
                 } else if cmd == "/vu" {
                     self.session.slots.show_vu_strip = !self.session.slots.show_vu_strip;
                     self.persist();
@@ -143,8 +155,9 @@ impl Render for OrbisApp {
         if !self.focus_handle.is_focused(window) {
             window.focus(&self.focus_handle);
         }
-        let p = Palette::from_theme(self.session.theme);
+        let p = Palette::from_theme(self.session.theme, self.session.color_mode);
         let slots = self.session.slots;
+        let loc = self.session.locale;
         let active_modal = self.modal.clone();
         let toast_msg = self.toast.as_ref().map(|(m, _)| m.clone());
 
@@ -187,7 +200,7 @@ impl Render for OrbisApp {
                             .bg(p.canvas)
                             .overflow_y_scroll()
                             .px(px(36.0))
-                            .child(render_topbar(p))
+                            .child(render_topbar(p, loc))
                             .when(slots.show_vu_strip, |el| el.child(render_vu_strip(self, p)))
                             .when(slots.show_hero, |el| el.child(render_hero(self, p, cx)))
                             .when(slots.show_shelf, |el| el.child(render_shelf(self, p, cx)))
@@ -200,18 +213,10 @@ impl Render for OrbisApp {
             .when_some(toast_msg, |el, msg| {
                 el.child(
                     div()
-                        .absolute()
-                        .bottom(px(106.0))
-                        .left(px(520.0))
-                        .px(px(18.0))
-                        .py(px(9.0))
-                        .rounded(px(999.0))
-                        .bg(p.toast_bg)
-                        .border_1()
-                        .border_color(p.toast_border)
-                        .text_size(px(13.2))
-                        .text_color(p.ink)
-                        .child(msg),
+                        .absolute().bottom(px(106.0)).left(px(520.0))
+                        .px(px(18.0)).py(px(9.0)).rounded(px(999.0))
+                        .bg(p.toast_bg).border_1().border_color(p.toast_border)
+                        .text_size(px(13.2)).text_color(p.ink).child(msg),
                 )
             })
     }

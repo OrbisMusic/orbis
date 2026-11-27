@@ -1,5 +1,6 @@
 use super::choice_btn;
 use crate::assets::icon_svg;
+use crate::i18n::{t, tf};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
@@ -29,11 +30,12 @@ pub fn render_search_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         match_rows.push(render_track_row(t, &format!("srch-{}", t.id), None, false, false, p, cx));
     }
 
+    let loc = app.session.locale;
     let body = div()
         .flex()
         .flex_col()
         .gap(px(10.0))
-        .child(div().text_size(px(12.2)).text_color(p.subtle).child("Type to search library or run /peq warm, /peq bypass, /theme, /vu, /import + Enter"))
+        .child(div().text_size(px(12.2)).text_color(p.subtle).child(t(loc, "modal.search_hint")))
         .child(
             div()
                 .w_full()
@@ -45,19 +47,21 @@ pub fn render_search_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 .border_color(p.accent)
                 .text_size(px(14.0))
                 .text_color(if app.input_text.is_empty() { p.muted } else { p.ink })
-                .child(if app.input_text.is_empty() { "Search songs, albums, artists or /command...".into() } else { app.input_text.clone() }),
+                .child(if app.input_text.is_empty() { t(loc, "modal.search_input").into() } else { app.input_text.clone() }),
         )
         .children(match_rows)
         .into_any_element();
-    ("Search & Command Bar".into(), body)
+    (t(loc, "modal.search_title").into(), body)
 }
 
 pub fn render_mixes_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+    let loc = app.session.locale;
     let mut rows = Vec::with_capacity(app.mixes.len());
     for (i, m) in app.mixes.iter().enumerate() {
         let cover = m.cover_path.as_deref().map(Arc::<Path>::from);
         let title = format!("{} {}", m.first, m.last);
-        let meta = format!("{} · {} tracks", m.genre, m.ids.len());
+        let n = m.ids.len().to_string();
+        let meta = format!("{} · {}", m.genre, tf(loc, "modal.tracks_count", &[("n", &n)]));
         rows.push(
             div()
                 .id(SharedString::from(format!("mix-opt-{i}")))
@@ -80,14 +84,14 @@ pub fn render_mixes_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                 .into_any_element(),
         );
     }
-    ("Curated Mixes".into(), div().flex().flex_col().gap(px(4.0)).children(rows).into_any_element())
+    (t(loc, "modal.mixes_title").into(), div().flex().flex_col().gap(px(4.0)).children(rows).into_any_element())
 }
 
 pub fn render_albums_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
     let mut rows = Vec::with_capacity(app.tracks.len());
-    for t in &app.tracks {
-        let tid = t.id.clone();
-        let cover = t.cover_path.as_deref().map(Arc::<Path>::from);
+    for t_item in &app.tracks {
+        let tid = t_item.id.clone();
+        let cover = t_item.cover_path.as_deref().map(Arc::<Path>::from);
         rows.push(
             div()
                 .id(SharedString::from(format!("alb-opt-{tid}")))
@@ -99,7 +103,7 @@ pub fn render_albums_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 .cursor_pointer()
                 .hover(|s| s.bg(p.active_bg))
                 .child(div().size(px(48.0)).rounded(px(8.0)).overflow_hidden().bg(p.card).when_some(cover, |el, path| el.child(img(path).size_full().object_fit(gpui::ObjectFit::Cover))))
-                .child(div().flex_1().flex().flex_col().child(div().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t.album.clone())).child(div().text_size(px(12.0)).text_color(p.muted).child(format!("{} · {}", t.artist, t.format))))
+                .child(div().flex_1().flex().flex_col().child(div().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t_item.album.clone())).child(div().text_size(px(12.0)).text_color(p.muted).child(format!("{} · {}", t_item.artist, t_item.format))))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.modal = Some(ModalKind::AlbumDetail(tid.clone()));
                     cx.notify();
@@ -107,87 +111,69 @@ pub fn render_albums_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 .into_any_element(),
         );
     }
-    ("Library Albums".into(), div().flex().flex_col().gap(px(4.0)).children(rows).into_any_element())
+    (t(app.session.locale, "modal.albums_title").into(), div().flex().flex_col().gap(px(4.0)).children(rows).into_any_element())
 }
 
 pub fn render_queue_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+    let loc = app.session.locale;
     let is_live = app.audio.is_playing();
-    let cur_row = app.current_track().map(|t| render_track_row(t, "q-cur", Some(app.session.slot), is_live, false, p, cx));
+    let cur_row = app.current_track().map(|tr| render_track_row(tr, "q-cur", Some(app.session.slot), is_live, false, p, cx));
     let mut upcoming = Vec::new();
     for (s, id) in app.session.queue.iter().enumerate().skip(app.session.slot + 1) {
-        if let Some(t) = app.track_by_id(id) {
-            upcoming.push(render_track_row(t, &format!("q-{s}"), Some(s), false, false, p, cx));
+        if let Some(tr) = app.track_by_id(id) {
+            upcoming.push(render_track_row(tr, &format!("q-{s}"), Some(s), false, false, p, cx));
         }
     }
-
+    let n = app.session.queue.len().to_string();
     let body = div()
-        .flex()
-        .flex_col()
-        .gap(px(8.0))
-        .child(div().text_size(px(13.0)).text_color(p.subtle).child(format!("{} · {} tracks", app.session.source, app.session.queue.len())))
-        .child(div().mt(px(6.0)).text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child("NOW SELECTED"))
+        .flex().flex_col().gap(px(8.0))
+        .child(div().text_size(px(13.0)).text_color(p.subtle).child(format!("{} · {}", app.session.source, tf(loc, "modal.tracks_count", &[("n", &n)]))))
+        .child(div().mt(px(6.0)).text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "modal.now_selected")))
         .when_some(cur_row, |el, r| el.child(r))
-        .child(div().mt(px(8.0)).text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child("UP NEXT"))
+        .child(div().mt(px(8.0)).text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "modal.up_next")))
         .children(upcoming)
         .into_any_element();
-    ("Playback Queue".into(), body)
+    (t(loc, "modal.queue_title").into(), body)
 }
 
 pub fn render_favorites_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+    let loc = app.session.locale;
     let liked_tracks: Vec<_> = app.session.liked.iter().filter_map(|id| app.track_by_id(id)).collect();
     if liked_tracks.is_empty() && app.session.saved_mixes.is_empty() {
         return (
-            "Favorites".into(),
-            div().py(px(16.0)).text_size(px(13.5)).text_color(p.subtle).child("Tap the heart on any track or bookmark a featured mix to save it here.").into_any_element(),
+            t(loc, "modal.favorites_title").into(),
+            div().py(px(16.0)).text_size(px(13.5)).text_color(p.subtle).child(t(loc, "modal.favorites_empty")).into_any_element(),
         );
     }
     let mut fav_rows = Vec::with_capacity(liked_tracks.len());
-    for t in liked_tracks {
-        fav_rows.push(render_track_row(t, &format!("fav-{}", t.id), None, false, false, p, cx));
+    for tr in liked_tracks {
+        fav_rows.push(render_track_row(tr, &format!("fav-{}", tr.id), None, false, false, p, cx));
     }
-    let body = div().flex().flex_col().gap(px(6.0)).children(fav_rows).into_any_element();
-    ("Favorites".into(), body)
+    (t(loc, "modal.favorites_title").into(), div().flex().flex_col().gap(px(6.0)).children(fav_rows).into_any_element())
 }
 
 pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
-    let Some(t) = app.track_by_id(id).cloned() else {
-        return ("Album".into(), div().into_any_element());
+    let loc = app.session.locale;
+    let Some(tr) = app.track_by_id(id).cloned() else {
+        return (t(loc, "modal.album_details").into(), div().into_any_element());
     };
-    let cover = t.cover_path.as_deref().map(Arc::<Path>::from);
-    let (tid_play, tid_pl) = (t.id.clone(), t.id.clone());
-    let spec_line = format!("{} {}-bit / {:.1} kHz · Stereo", t.format, t.bit_depth, f64::from(t.sample_rate) / 1000.0);
+    let cover = tr.cover_path.as_deref().map(Arc::<Path>::from);
+    let (tid_play, tid_pl) = (tr.id.clone(), tr.id.clone());
+    let spec_line = format!("{} {}-bit / {:.1} kHz · Stereo", tr.format, tr.bit_depth, f64::from(tr.sample_rate) / 1000.0);
 
     let body = div()
-        .flex()
-        .flex_col()
-        .gap(px(14.0))
+        .flex().flex_col().gap(px(14.0))
         .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(16.0))
+            div().flex().items_center().gap(px(16.0))
                 .child(div().size(px(88.0)).rounded(px(10.0)).overflow_hidden().bg(p.card).when_some(cover, |el, path| el.child(img(path).size_full().object_fit(gpui::ObjectFit::Cover))))
-                .child(div().flex_1().flex().flex_col().child(div().text_size(px(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("ALBUM EDITION")).child(div().mt(px(3.0)).text_size(px(21.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t.album.clone())).child(div().mt(px(2.0)).text_size(px(13.2)).text_color(p.subtle).child(format!("{} · {}", t.artist, t.genre)))),
+                .child(div().flex_1().flex().flex_col().child(div().text_size(px(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "modal.album_edition"))).child(div().mt(px(3.0)).text_size(px(21.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(tr.album.clone())).child(div().mt(px(2.0)).text_size(px(13.2)).text_color(p.subtle).child(format!("{} · {}", tr.artist, tr.genre)))),
         )
         .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(10.0))
+            div().flex().items_center().gap(px(10.0))
                 .child(
-                    div()
-                        .id("alb-play-btn")
-                        .h(px(38.0))
-                        .px(px(18.0))
-                        .rounded(px(999.0))
-                        .bg(p.primary_btn)
-                        .text_color(p.primary_ink)
-                        .flex()
-                        .items_center()
-                        .gap(px(8.0))
-                        .cursor_pointer()
+                    div().id("alb-play-btn").h(px(38.0)).px(px(18.0)).rounded(px(999.0)).bg(p.primary_btn).text_color(p.primary_ink).flex().items_center().gap(px(8.0)).cursor_pointer()
                         .child(icon_svg("play-fill", 14.0, p.primary_ink))
-                        .child(div().text_size(px(13.2)).font_weight(FontWeight::SEMIBOLD).child("Play Album"))
+                        .child(div().text_size(px(13.2)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "modal.play_album")))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let alb = this.track_by_id(&tid_play).map(|x| x.album.clone()).unwrap_or_default();
                             this.modal = None;
@@ -196,47 +182,35 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
                         })),
                 )
                 .child(
-                    div()
-                        .id("alb-add-pl")
-                        .h(px(38.0))
-                        .px(px(16.0))
-                        .rounded(px(999.0))
-                        .border_1()
-                        .border_color(p.edge)
-                        .flex()
-                        .items_center()
-                        .gap(px(8.0))
-                        .cursor_pointer()
-                        .hover(|s| s.border_color(p.accent))
+                    div().id("alb-add-pl").h(px(38.0)).px(px(16.0)).rounded(px(999.0)).border_1().border_color(p.edge).flex().items_center().gap(px(8.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
                         .child(icon_svg("plus", 14.0, p.ink))
-                        .child(div().text_size(px(13.2)).text_color(p.ink).child("Add to Playlist"))
+                        .child(div().text_size(px(13.2)).text_color(p.ink).child(t(loc, "modal.add_to_playlist")))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.modal = Some(ModalKind::AddToPlaylist(tid_pl.clone()));
                             cx.notify();
                         })),
                 ),
         )
-        .child(render_track_row(&t, "alb-tr", None, false, false, p, cx))
+        .child(render_track_row(&tr, "alb-tr", None, false, false, p, cx))
         .child(div().text_size(px(12.2)).text_color(p.muted).child(spec_line))
         .into_any_element();
-    ("Album Details".into(), body)
+    (t(loc, "modal.album_details").into(), body)
 }
 
 pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
-    let Some(t) = app.track_by_id(id).cloned() else {
+    let loc = app.session.locale;
+    let Some(tr) = app.track_by_id(id).cloned() else {
         return ("Options".into(), div().into_any_element());
     };
-    let liked = app.session.liked.contains(&t.id);
-    let (id1, id2, id3, id4) = (t.id.clone(), t.id.clone(), t.id.clone(), t.id.clone());
+    let liked = app.session.liked.contains(&tr.id);
+    let (id1, id2, id3, id4) = (tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone());
     let body = div()
-        .flex()
-        .flex_col()
-        .gap(px(4.0))
-        .child(div().mb(px(8.0)).text_size(px(13.0)).text_color(p.subtle).child(format!("{} · {}", t.artist, t.album)))
-        .child(choice_btn("opt-q", "list-music", "Add to End of Queue", p, move |this, cx| { this.enqueue(&id1); this.modal = None; cx.notify(); }, cx))
-        .child(choice_btn("opt-like", if liked { "heart-fill" } else { "heart" }, if liked { "Remove from Favorites" } else { "Add to Favorites" }, p, move |this, cx| { this.toggle_like(&id2); cx.notify(); }, cx))
-        .child(choice_btn("opt-pl", "plus", "Add to Playlist", p, move |this, cx| { this.modal = Some(ModalKind::AddToPlaylist(id3.clone())); cx.notify(); }, cx))
-        .child(choice_btn("opt-alb", "disc-3", "View Album", p, move |this, cx| { this.modal = Some(ModalKind::AlbumDetail(id4.clone())); cx.notify(); }, cx))
+        .flex().flex_col().gap(px(4.0))
+        .child(div().mb(px(8.0)).text_size(px(13.0)).text_color(p.subtle).child(format!("{} · {}", tr.artist, tr.album)))
+        .child(choice_btn("opt-q", "list-music", t(loc, "modal.add_to_queue"), p, move |this, cx| { this.enqueue(&id1); this.modal = None; cx.notify(); }, cx))
+        .child(choice_btn("opt-like", if liked { "heart-fill" } else { "heart" }, t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }), p, move |this, cx| { this.toggle_like(&id2); cx.notify(); }, cx))
+        .child(choice_btn("opt-pl", "plus", t(loc, "modal.add_to_playlist"), p, move |this, cx| { this.modal = Some(ModalKind::AddToPlaylist(id3.clone())); cx.notify(); }, cx))
+        .child(choice_btn("opt-alb", "disc-3", t(loc, "modal.view_album"), p, move |this, cx| { this.modal = Some(ModalKind::AlbumDetail(id4.clone())); cx.notify(); }, cx))
         .into_any_element();
-    (t.title, body)
+    (tr.title, body)
 }

@@ -1,6 +1,7 @@
+use crate::i18n::{t, tf};
 use crate::state::{ModalKind, OrbisApp};
 use orbis_db::scanner::scan_music_folder;
-use orbis_types::{DeckThemeId, DspConfig, LayoutSlots, Playlist, RepeatMode};
+use orbis_types::{ColorMode, DeckThemeId, DspConfig, LayoutSlots, Playlist, RepeatMode};
 
 impl OrbisApp {
     pub fn load_current(&mut self, autoplay: bool, start_sec: f64) {
@@ -109,37 +110,41 @@ impl OrbisApp {
             }
         }
         self.persist();
-        self.notify_toast(if self.session.shuffle { "Shuffle enabled" } else { "Shuffle off" });
+        let key = if self.session.shuffle { "toast.shuffle_on" } else { "toast.shuffle_off" };
+        self.notify_toast(t(self.session.locale, key));
     }
 
     pub fn toggle_like(&mut self, id: &str) {
+        let loc = self.session.locale;
         if let Some(pos) = self.session.liked.iter().position(|x| x == id) {
             self.session.liked.remove(pos);
-            self.notify_toast("Removed from Favorites");
+            self.notify_toast(t(loc, "toast.fav_removed"));
         } else {
             self.session.liked.push(id.to_string());
-            self.notify_toast("Added to Favorites");
+            self.notify_toast(t(loc, "toast.fav_added"));
         }
         self.persist();
     }
 
     pub fn toggle_save_mix(&mut self, idx: usize) {
+        let loc = self.session.locale;
         if let Some(pos) = self.session.saved_mixes.iter().position(|&x| x == idx) {
             self.session.saved_mixes.remove(pos);
-            self.notify_toast("Removed mix from Favorites");
+            self.notify_toast(t(loc, "toast.mix_removed"));
         } else {
             self.session.saved_mixes.push(idx);
-            self.notify_toast("Saved mix to Favorites");
+            self.notify_toast(t(loc, "toast.mix_saved"));
         }
         self.persist();
     }
 
     pub fn enqueue(&mut self, id: &str) {
+        let loc = self.session.locale;
         if let Some(title) = self.track_by_id(id).map(|t| t.title.clone()) {
             self.session.queue.push(id.to_string());
             self.session.base_queue.push(id.to_string());
             self.persist();
-            self.notify_toast(format!("Added {title} to queue"));
+            self.notify_toast(tf(loc, "toast.queued", &[("title", &title)]));
         }
     }
 
@@ -153,17 +158,18 @@ impl OrbisApp {
         self.session.playlists.push(Playlist { key: key.clone(), name: clean.into(), songs });
         self.persist();
         self.modal = Some(ModalKind::PlaylistDetail(key));
-        self.notify_toast("Created playlist");
+        self.notify_toast(t(self.session.locale, "toast.playlist_created"));
     }
 
     pub fn import_default_music_folder(&mut self) {
+        let loc = self.session.locale;
         let Some(music_dir) = dirs::audio_dir().or_else(|| dirs::home_dir().map(|h| h.join("Music"))) else {
-            self.notify_toast("Could not locate ~/Music directory");
+            self.notify_toast(t(loc, "toast.music_dir_missing"));
             return;
         };
         let found = scan_music_folder(&music_dir, 200);
         if found.is_empty() {
-            self.notify_toast("No audio files found in ~/Music");
+            self.notify_toast(t(loc, "toast.music_empty"));
             return;
         }
         let _ = self.store.save_user_tracks(&found);
@@ -177,7 +183,8 @@ impl OrbisApp {
             }
         }
         self.persist();
-        self.notify_toast(format!("Imported {added} tracks from ~/Music"));
+        let n = added.to_string();
+        self.notify_toast(tf(loc, "toast.music_imported", &[("n", &n)]));
     }
 
     pub fn apply_dsp(&mut self, cfg: DspConfig) {
@@ -190,8 +197,9 @@ impl OrbisApp {
 
     pub fn reset_deck_safe(&mut self) {
         self.session.theme = DeckThemeId::ObsidianLavender;
+        self.session.color_mode = ColorMode::Dark;
         self.session.slots = LayoutSlots::default();
         self.persist();
-        self.notify_toast("Restored default Studio Reference deck");
+        self.notify_toast(t(self.session.locale, "toast.deck_reset"));
     }
 }

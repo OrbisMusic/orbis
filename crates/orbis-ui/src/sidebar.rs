@@ -1,17 +1,15 @@
 use crate::assets::icon_svg;
+use crate::i18n::t;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, CursorStyle, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, rgb,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, rgb,
     rgba,
 };
 
 pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let rail_glass = Rgba { r: p.rail.r * 0.5, g: p.rail.g * 0.5, b: p.rail.b * 0.5, a: 0.84 };
-    let active_glass = Rgba { a: 0.9, ..p.active_bg };
-    let card_glass = Rgba { a: 0.86, ..p.card };
-    let nav_ink = rgb(0xc8c5d4);
+    let loc = app.session.locale;
     let nav_btn = |id: &'static str,
                    icon: &'static str,
                    label: &'static str,
@@ -31,13 +29,13 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
             .py(px(8.0))
             .rounded(px(8.0))
             .cursor_pointer()
-            .bg(if active { active_glass } else { rgba(0x00000000).into() })
-            .text_color(if active { p.accent } else { nav_ink })
-            .hover(|s| s.bg(active_glass).text_color(p.ink))
+            .bg(if active { p.active_glass } else { rgba(0x00000000) })
+            .text_color(if active { p.accent } else { p.nav_ink })
+            .hover(|s| s.bg(p.active_glass).text_color(p.ink))
             .when(active, |el| {
                 el.child(div().absolute().left(px(1.0)).w(px(2.5)).h(px(18.0)).rounded(px(4.0)).bg(p.accent))
             })
-            .child(icon_svg(icon, 18.0, if active { p.accent } else { nav_ink }))
+            .child(icon_svg(icon, 18.0, if active { p.accent } else { p.nav_ink }))
             .child(div().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).child(label))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.nav = target_nav.clone();
@@ -67,9 +65,9 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 .py(px(6.0))
                 .rounded(px(8.0))
                 .cursor_pointer()
-                .bg(if active { active_glass } else { rgba(0x00000000).into() })
-                .text_color(if active { p.accent } else { nav_ink })
-                .hover(|s| s.bg(active_glass).text_color(p.ink))
+                .bg(if active { p.active_glass } else { rgba(0x00000000) })
+                .text_color(if active { p.accent } else { p.nav_ink })
+                .hover(|s| s.bg(p.active_glass).text_color(p.ink))
                 .child(
                     div()
                         .size(px(16.5))
@@ -95,9 +93,9 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
         .flex()
         .flex_col()
         .flex_shrink_0()
-        .bg(rail_glass)
+        .bg(p.rail_glass)
         .border_r_1()
-        .border_color(rgba(0xffffff18))
+        .border_color(p.hairline)
         .child(
             div()
                 .id("brand-home")
@@ -132,20 +130,20 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .flex()
                         .flex_col()
                         .gap(px(2.0))
-                        .child(section_label("DISCOVER"))
-                        .child(nav_btn("nav-home", "house", "Home", app.nav == ActiveNav::Home && app.modal.is_none(), ActiveNav::Home, None, cx))
-                        .child(nav_btn("nav-mixes", "compass", "Mixes", app.nav == ActiveNav::Mixes, ActiveNav::Mixes, Some(ModalKind::Mixes), cx))
-                        .child(nav_btn("nav-queue", "list-music", "Queue", app.nav == ActiveNav::Queue, ActiveNav::Queue, Some(ModalKind::Queue), cx)),
+                        .child(section_label(t(loc, "nav.discover")))
+                        .child(nav_btn("nav-home", "house", t(loc, "nav.home"), app.nav == ActiveNav::Home && app.modal.is_none(), ActiveNav::Home, None, cx))
+                        .child(nav_btn("nav-mixes", "compass", t(loc, "nav.mixes"), app.nav == ActiveNav::Mixes, ActiveNav::Mixes, Some(ModalKind::Mixes), cx))
+                        .child(nav_btn("nav-queue", "list-music", t(loc, "nav.queue"), app.nav == ActiveNav::Queue, ActiveNav::Queue, Some(ModalKind::Queue), cx)),
                 )
                 .child(
                     div()
                         .flex()
                         .flex_col()
                         .gap(px(2.0))
-                        .child(section_label("LIBRARY"))
-                        .child(nav_btn("nav-albums", "disc-3", "Albums", app.nav == ActiveNav::Albums, ActiveNav::Albums, Some(ModalKind::Albums), cx))
-                        .child(nav_btn("nav-tracks", "music-2", "Tracks", app.nav == ActiveNav::Tracks, ActiveNav::Tracks, Some(ModalKind::Tracks), cx))
-                        .child(nav_btn("nav-favs", "heart", "Favorites", app.nav == ActiveNav::Favorites, ActiveNav::Favorites, Some(ModalKind::Favorites), cx))
+                        .child(section_label(t(loc, "nav.library")))
+                        .child(nav_btn("nav-albums", "disc-3", t(loc, "nav.albums"), app.nav == ActiveNav::Albums, ActiveNav::Albums, Some(ModalKind::Albums), cx))
+                        .child(nav_btn("nav-tracks", "music-2", t(loc, "nav.tracks"), app.nav == ActiveNav::Tracks, ActiveNav::Tracks, Some(ModalKind::Tracks), cx))
+                        .child(nav_btn("nav-favs", "heart", t(loc, "nav.favorites"), app.nav == ActiveNav::Favorites, ActiveNav::Favorites, Some(ModalKind::Favorites), cx))
                         .child(
                             div()
                                 .id("nav-import")
@@ -159,9 +157,9 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                                 .rounded(px(8.0))
                                 .cursor_pointer()
                                 .text_color(p.muted)
-                                .hover(|s| s.bg(p.active_bg).text_color(p.ink))
+                                .hover(|s| s.bg(p.active_glass).text_color(p.ink))
                                 .child(icon_svg("folder", 17.0, p.muted))
-                                .child(div().text_size(px(13.2)).child("Import ~/Music"))
+                                .child(div().text_size(px(13.2)).child(t(loc, "nav.import_music")))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.import_default_music_folder();
                                     cx.notify();
@@ -179,7 +177,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                                 .items_center()
                                 .justify_between()
                                 .pr(px(8.0))
-                                .child(section_label("PLAYLISTS"))
+                                .child(section_label(t(loc, "nav.playlists")))
                                 .child(
                                     div()
                                         .id("btn-new-playlist")
@@ -208,7 +206,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 .mb(px(14.0))
                 .p(px(11.0))
                 .rounded(px(12.0))
-                .bg(card_glass)
+                .bg(p.card_glass)
                 .border_1()
                 .border_color(p.edge)
                 .flex()
@@ -220,7 +218,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 .child(
                     div()
                         .flex_1().min_w(px(0.0)).flex().flex_col().gap(px(2.0))
-                        .child(div().text_size(px(10.8)).text_color(p.muted).child("Audio Output"))
+                        .child(div().text_size(px(10.8)).text_color(p.muted).child(t(loc, "nav.audio_output")))
                         .child(div().text_size(px(12.5)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(app.audio.device_name.clone())),
                 )
                 .child(icon_svg("chevron-up", 14.0, p.muted))

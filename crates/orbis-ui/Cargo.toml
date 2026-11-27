@@ -11,3 +11,4 @@ gpui.workspace = true
 orbis-audio = { path = "../orbis-audio" }
 orbis-db = { path = "../orbis-db" }
 orbis-types = { path = "../orbis-types" }
+serde_json.workspace = true

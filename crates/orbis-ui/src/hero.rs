@@ -1,4 +1,5 @@
 use crate::assets::icon_svg;
+use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -17,6 +18,8 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
     };
     let is_saved = app.session.saved_mixes.contains(&idx);
     let is_mix_live = app.session.mix_index == Some(idx) && app.audio.is_playing();
+    let loc = app.session.locale;
+    let count_str = mix.ids.len().to_string();
     let cover = mix.cover_path.as_deref().map(Arc::<Path>::from);
 
     let mut dots = Vec::with_capacity(mix_count);
@@ -82,7 +85,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(0xdccbf3))
                         .child(icon_svg("audio-lines", 14.0, p.accent))
-                        .child("FEATURED MIX"),
+                        .child(t(loc, "hero.badge")),
                 )
                 .child(
                     div()
@@ -107,7 +110,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                         .text_color(rgb(0xc1b8cb))
                         .child(mix.genre.clone())
                         .child("•")
-                        .child(format!("{} tracks · Lossless FLAC", mix.ids.len())),
+                        .child(tf(loc, "hero.tracks_lossless", &[("n", &count_str)])),
                 )
                 .child(
                     div()
@@ -129,7 +132,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                                 .cursor_pointer()
                                 .hover(|s| s.opacity(0.92))
                                 .child(icon_svg(if is_mix_live { "pause-fill" } else { "play-fill" }, 15.0, p.primary_ink))
-                                .child(div().text_size(px(13.6)).font_weight(FontWeight::SEMIBOLD).child(if is_mix_live { "Pause" } else { "Play Now" }))
+                                .child(div().text_size(px(13.6)).font_weight(FontWeight::SEMIBOLD).child(t(loc, if is_mix_live { "hero.pause" } else { "hero.play" })))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if this.session.mix_index == Some(idx) {
                                         this.toggle_play();

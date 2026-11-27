@@ -2,7 +2,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Bounds, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Styled, canvas, div, fill, point, px, rgb, size,
+    ParentElement, Styled, canvas, div, fill, point, px, size,
 };
 
 pub fn render_waveform_seekbar(
@@ -95,7 +95,7 @@ pub fn render_volume_bar(eff_vol: u8, p: Palette, cx: &mut Context<OrbisApp>) ->
                     let x = f32::from(bounds.origin.x);
                     let fill_w = w * (f32::from(eff_vol) / 100.0);
                     window.paint_quad(
-                        fill(Bounds { origin: point(px(x), px(y)), size: size(px(w), px(3.0)) }, rgb(0x46434d))
+                        fill(Bounds { origin: point(px(x), px(y)), size: size(px(w), px(3.0)) }, p.vol_track)
                             .corner_radii(px(2.0)),
                     );
                     window.paint_quad(

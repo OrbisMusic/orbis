@@ -1,6 +1,54 @@
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum ColorMode {
+    #[default]
+    Dark,
+    Light,
+}
+
+impl ColorMode {
+    pub fn toggle(self) -> Self {
+        match self {
+            Self::Dark => Self::Light,
+            Self::Light => Self::Dark,
+        }
+    }
+
+    pub fn is_light(self) -> bool {
+        matches!(self, Self::Light)
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum LocaleId {
+    #[default]
+    En,
+    Vi,
+    Ja,
+}
+
+impl LocaleId {
+    pub const ALL: [Self; 3] = [Self::En, Self::Vi, Self::Ja];
+
+    pub fn next(self) -> Self {
+        match self {
+            Self::En => Self::Vi,
+            Self::Vi => Self::Ja,
+            Self::Ja => Self::En,
+        }
+    }
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::En => "en",
+            Self::Vi => "vi",
+            Self::Ja => "ja",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub enum DeckThemeId {
     #[default]
     ObsidianLavender,

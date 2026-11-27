@@ -2,7 +2,8 @@ pub mod scanner;
 
 use anyhow::Result;
 use orbis_types::{
-    DeckThemeId, DspConfig, LayoutSlots, Mix, Playlist, RepeatMode, Track, VolumeMode,
+    ColorMode, DeckThemeId, DspConfig, LayoutSlots, LocaleId, Mix, Playlist, RepeatMode, Track,
+    VolumeMode,
 };
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -26,6 +27,10 @@ pub struct PersistedSession {
     pub saved_mixes: Vec<usize>,
     pub playlists: Vec<Playlist>,
     pub theme: DeckThemeId,
+    #[serde(default)]
+    pub color_mode: ColorMode,
+    #[serde(default)]
+    pub locale: LocaleId,
     pub slots: LayoutSlots,
     pub dsp: DspConfig,
 }
@@ -55,6 +60,8 @@ impl PersistedSession {
                 Playlist { key: "focus".into(), name: "Deep Focus".into(), songs: deep_focus },
             ],
             theme: DeckThemeId::ObsidianLavender,
+            color_mode: ColorMode::Dark,
+            locale: LocaleId::En,
             slots: LayoutSlots::default(),
             dsp: DspConfig::default(),
         }

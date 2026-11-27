@@ -3477,6 +3477,7 @@ dependencies = [
  "orbis-audio",
  "orbis-db",
  "orbis-types",
+ "serde_json",
 ]
 
 [[package]]

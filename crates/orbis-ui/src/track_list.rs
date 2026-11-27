@@ -1,9 +1,10 @@
 use crate::assets::icon_svg;
+use crate::i18n::t;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, img, prelude::*, px, rgba,
+    StatefulInteractiveElement, Styled, div, img, prelude::*, px,
 };
 use orbis_types::{Track, format_clock};
 use std::path::Path;
@@ -27,7 +28,7 @@ pub fn render_track_row(
         .py(px(7.0))
         .px(px(6.0))
         .border_b_1()
-        .border_color(rgba(0xffffff0f))
+        .border_color(p.row_border)
         .flex()
         .items_center()
         .gap(px(12.0))
@@ -119,6 +120,7 @@ pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
         rows.push(render_track_row(t, &format!("up-{slot}"), Some(*slot), false, true, p, cx));
     }
 
+    let loc = app.session.locale;
     div()
         .mt(px(28.0))
         .pb(px(32.0))
@@ -135,7 +137,7 @@ pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .flex()
                         .items_baseline()
                         .gap(px(12.0))
-                        .child(div().text_size(px(23.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child("Up Next"))
+                        .child(div().text_size(px(23.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "upnext.title")))
                         .child(div().text_size(px(12.5)).text_color(p.muted).child(app.session.source.clone())),
                 )
                 .child(
@@ -148,7 +150,7 @@ pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .text_size(px(12.5))
                         .text_color(p.subtle)
                         .hover(|s| s.bg(p.active_bg).text_color(p.ink))
-                        .child("Open Queue")
+                        .child(t(loc, "upnext.open_queue"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.modal = Some(ModalKind::Queue);
                             cx.notify();
@@ -160,7 +162,7 @@ pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 .border_t_1()
                 .border_color(p.edge)
                 .when(next_slots.is_empty(), |el| {
-                    el.child(div().py(px(18.0)).text_size(px(13.5)).text_color(p.subtle).child("Reached the end of the queue."))
+                    el.child(div().py(px(18.0)).text_size(px(13.5)).text_color(p.subtle).child(t(loc, "upnext.empty")))
                 })
                 .children(rows),
         )

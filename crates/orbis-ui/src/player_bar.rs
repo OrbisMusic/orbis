@@ -4,7 +4,7 @@ use crate::theme::Palette;
 use crate::wave_canvas::render_waveform_seekbar;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, img, prelude::*, px, rgb,
+    StatefulInteractiveElement, Styled, div, img, prelude::*, px,
 };
 use orbis_types::{RepeatMode, format_clock};
 use std::path::Path;
@@ -124,13 +124,13 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                                 .id("btn-play-toggle")
                                 .size(px(38.0))
                                 .rounded(px(999.0))
-                                .bg(rgb(0xede9f3))
+                                .bg(p.play_btn_bg)
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
                                 .hover(|s| s.bg(p.accent))
-                                .child(icon_svg(if is_live { "pause-fill" } else { "play-fill" }, 16.0, rgb(0x141219)))
+                                .child(icon_svg(if is_live { "pause-fill" } else { "play-fill" }, 16.0, p.play_btn_ink))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.toggle_play();
                                     cx.notify();

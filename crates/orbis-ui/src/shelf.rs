@@ -1,4 +1,5 @@
 use crate::assets::icon_svg;
+use crate::i18n::{t, tf};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
@@ -54,7 +55,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                                 .items_center()
                                 .justify_center()
                                 .hover(|s| s.opacity(0.9))
-                                .child(icon_svg(if playing { "pause-fill" } else { "play-fill" }, 14.5, rgb(0x141219)))
+                                .child(icon_svg(if playing { "pause-fill" } else { "play-fill" }, 14.5, p.primary_ink))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     cx.stop_propagation();
                                     if this.current_track().map(|c| c.id.as_str()) == Some(tid_play.as_str()) {
@@ -76,6 +77,8 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
         );
     }
 
+    let loc = app.session.locale;
+    let count_str = app.tracks.len().to_string();
     div()
         .mt(px(28.0))
         .flex()
@@ -91,8 +94,8 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                         .flex()
                         .items_baseline()
                         .gap(px(12.0))
-                        .child(div().text_size(px(23.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child("Your Shelf"))
-                        .child(div().text_size(px(12.5)).text_color(p.muted).child(format!("{} albums", app.tracks.len()))),
+                        .child(div().text_size(px(23.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "shelf.title")))
+                        .child(div().text_size(px(12.5)).text_color(p.muted).child(tf(loc, "shelf.albums_count", &[("n", &count_str)]))),
                 )
                 .child(
                     div()
