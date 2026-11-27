@@ -1,6 +1,8 @@
 use crate::config_home::valid_slug;
 use crate::layout_v2::{FloatingNode, LayoutNodeV2, LayoutTree};
-use crate::layout_v2_types::{BlockContent, NativeSlot, NodeProps, NodeSize, TitlebarMode};
+use crate::layout_v2_types::{
+    BlockContent, NativeSlot, NodeProps, NodeSize, StackActive, TitlebarMode,
+};
 use anyhow::{Result, bail};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -81,9 +83,9 @@ fn validate_props(props: &mut NodeProps) -> Result<()> {
             NodeSize::Px { px } if px.is_finite() && px > 0.0 => NodeSize::Px {
                 px: px.clamp(min, max),
             },
-            NodeSize::Weight { weight } if weight.is_finite() && weight > 0.0 => NodeSize::Weight {
-                weight: weight.clamp(min, max),
-            },
+            NodeSize::Weight { weight } if weight.is_finite() && weight > 0.0 => {
+                NodeSize::Weight { weight }
+            }
             _ => bail!("invalid non-positive or non-finite node size"),
         });
     }
@@ -141,11 +143,29 @@ pub(crate) fn node_has_stage_or_settings(node: &LayoutNodeV2) -> bool {
             children.iter().any(node_has_stage_or_settings)
         }
         LayoutNodeV2::Stack {
-            header, children, ..
+            active,
+            header,
+            children,
+            ..
         } => {
             header.as_deref().is_some_and(node_has_stage_or_settings)
-                || children.iter().any(node_has_stage_or_settings)
+                || active_stack_child(active.as_ref(), children)
+                    .is_some_and(node_has_stage_or_settings)
         }
+    }
+}
+
+fn active_stack_child<'a>(
+    active: Option<&StackActive>,
+    children: &'a [LayoutNodeV2],
+) -> Option<&'a LayoutNodeV2> {
+    match active {
+        Some(StackActive::Index(idx)) => children.get(*idx),
+        Some(StackActive::Id(id)) => children.iter().find(|c| c.id() == Some(id.as_str())),
+        None => children
+            .iter()
+            .find(|c| !c.props().hidden)
+            .or_else(|| children.first()),
     }
 }
 
@@ -174,31 +194,22 @@ pub(crate) fn collect_node_mods(node: &LayoutNodeV2, out: &mut BTreeSet<String>)
 
 /// Built-in safe `studio-reference` Layout v2 fallback.
 pub fn studio_reference_layout_v2() -> LayoutTree {
-    let block = |id: &str, native: NativeSlot, size: Option<NodeSize>| LayoutNodeV2::Block {
-        props: NodeProps {
-            id: Some(id.into()),
-            size,
-            ..NodeProps::default()
-        },
+    let np = |id: &str, size| NodeProps {
+        id: Some(id.into()),
+        size,
+        ..NodeProps::default()
+    };
+    let blk = |id, native, size| LayoutNodeV2::Block {
+        props: np(id, size),
         content: BlockContent::Native { native },
     };
-    let workspace = LayoutNodeV2::Row {
-        props: NodeProps {
-            id: Some("workspace".into()),
-            size: Some(NodeSize::Weight { weight: 1.0 }),
-            ..NodeProps::default()
-        },
+    let px = |v| Some(NodeSize::Px { px: v });
+    let wt = |v| Some(NodeSize::Weight { weight: v });
+    let ws = LayoutNodeV2::Row {
+        props: np("workspace", wt(1.0)),
         children: vec![
-            block(
-                "sidebar",
-                NativeSlot::Sidebar,
-                Some(NodeSize::Px { px: 248.0 }),
-            ),
-            block(
-                "stage",
-                NativeSlot::Stage,
-                Some(NodeSize::Weight { weight: 1.0 }),
-            ),
+            blk("sidebar", NativeSlot::Sidebar, px(248.0)),
+            blk("stage", NativeSlot::Stage, wt(1.0)),
         ],
     };
     LayoutTree {
@@ -213,22 +224,11 @@ pub fn studio_reference_layout_v2() -> LayoutTree {
         mini_player_size: None,
         preview: None,
         root: LayoutNodeV2::Column {
-            props: NodeProps {
-                id: Some("root".into()),
-                ..NodeProps::default()
-            },
+            props: np("root", None),
             children: vec![
-                block(
-                    "titlebar",
-                    NativeSlot::Titlebar,
-                    Some(NodeSize::Px { px: 38.0 }),
-                ),
-                workspace,
-                block(
-                    "player-bar",
-                    NativeSlot::PlayerBar,
-                    Some(NodeSize::Px { px: 84.0 }),
-                ),
+                blk("titlebar", NativeSlot::Titlebar, px(38.0)),
+                ws,
+                blk("player-bar", NativeSlot::PlayerBar, px(84.0)),
             ],
         },
         floating: Vec::new(),

@@ -56,7 +56,7 @@ pub fn resolve_workspace(
     let (theme, theme_bytes) = match load_active_theme(home, &settings.theme) {
         Ok(loaded) => loaded,
         Err(err) => {
-            home.write_error_file(&format!("themes/{}", settings.theme), &err.to_string());
+            home.write_error_file(&format!("themes/{}", settings.theme), &format!("{err:#}"));
             return fallback_workspace(prev, settings, effective_light);
         }
     };
@@ -66,7 +66,7 @@ pub fn resolve_workspace(
     {
         Ok(loaded) => loaded,
         Err((slug, err)) => {
-            home.write_error_file(&format!("layouts/{slug}"), &err.to_string());
+            home.write_error_file(&format!("layouts/{slug}"), &format!("{err:#}"));
             return fallback_workspace(prev, settings, effective_light);
         }
     };

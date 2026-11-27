@@ -22,7 +22,7 @@ pub struct FloatingSnap {
 pub struct LayoutClickBaseline {
     pub sizes: BTreeMap<String, f32>,
     pub hidden: BTreeMap<String, bool>,
-    pub stack_active: BTreeMap<String, StackActive>,
+    pub stack_active: BTreeMap<String, Option<StackActive>>,
     pub floating_positions: BTreeMap<String, FloatingSnap>,
 }
 
@@ -62,14 +62,15 @@ impl LayoutClickState {
         for id in self.hidden.keys() {
             if let Some(node) = tree.root.find_by_id(id) {
                 self.baseline.hidden.insert(id.clone(), node.props().hidden);
+            } else if let Some(f) = tree.floating.iter().find(|f| f.id == *id) {
+                self.baseline.hidden.insert(id.clone(), f.hidden);
             }
         }
         for id in self.stack_active.keys() {
-            if let Some(LayoutNodeV2::Stack {
-                active: Some(a), ..
-            }) = tree.root.find_by_id(id)
-            {
-                self.baseline.stack_active.insert(id.clone(), a.clone());
+            if let Some(LayoutNodeV2::Stack { active, .. }) = tree.root.find_by_id(id) {
+                self.baseline
+                    .stack_active
+                    .insert(id.clone(), active.clone());
             }
         }
         for id in self.floating_positions.keys() {
@@ -111,6 +112,11 @@ impl LayoutClickState {
                 if allow {
                     node.props_mut().hidden = hid;
                 }
+            } else if let Some(f) = tree.floating.iter_mut().find(|f| f.id == *id) {
+                let allow = hash_matches || self.baseline.hidden.get(id) == Some(&f.hidden);
+                if allow {
+                    f.hidden = hid;
+                }
             }
         }
         for (id, next_active) in &self.stack_active {
@@ -118,7 +124,12 @@ impl LayoutClickState {
                 active, children, ..
             }) = tree.root.find_by_id_mut(id)
             {
-                let allow = hash_matches || self.baseline.stack_active.get(id) == active.as_ref();
+                let allow = hash_matches
+                    || self
+                        .baseline
+                        .stack_active
+                        .get(id)
+                        .is_some_and(|b| b == active);
                 if allow && stack_target_exists(children, next_active) {
                     *active = Some(next_active.clone());
                 }
@@ -189,11 +200,9 @@ fn apply_node_size(node: &mut LayoutNodeV2, raw: f32) {
     let props = node.props_mut();
     let min = props.min.unwrap_or(0.0).max(0.0);
     let max = props.max.unwrap_or(f32::MAX).max(min);
-    let val = raw.clamp(min, max);
-    props.size = match props.size {
-        Some(NodeSize::Weight { .. }) => Some(NodeSize::Weight { weight: val }),
-        _ => Some(NodeSize::Px { px: val }),
-    };
+    props.size = Some(NodeSize::Px {
+        px: raw.clamp(min, max),
+    });
 }
 
 fn stack_target_exists(children: &[LayoutNodeV2], target: &StackActive) -> bool {
