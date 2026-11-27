@@ -35,6 +35,7 @@ pub struct EngineUiState {
     pub deck_bundle: DeckBundle,
     pub deck_watcher: Option<DeckHotWatcher>,
     pub mb_busy_albums: std::collections::HashSet<String>,
+    pub hp_form_filter: Option<orbis_dsp::HeadphoneForm>,
 }
 
 impl EngineUiState {
@@ -77,6 +78,7 @@ impl EngineUiState {
             deck_bundle,
             deck_watcher,
             mb_busy_albums: std::collections::HashSet::new(),
+            hp_form_filter: None,
         }
     }
 }
@@ -110,6 +112,7 @@ impl OrbisApp {
             self.session.volume = snap.volume;
             self.session.volume_mode = snap.volume_mode;
             self.session.muted = snap.muted;
+            self.sync_radio_volume();
             self.session.dsp = snap.dsp;
             if !snap.queue_ids.is_empty() {
                 self.session.queue = snap.queue_ids;
@@ -160,6 +163,9 @@ impl OrbisApp {
             let cur = self.active_deck_id.clone();
             self.load_deck_bundle(&cur);
             self.notify_toast(tf(self.session.locale, "toast.deck_reloaded", &[("name", &cur)]));
+            dirty = true;
+        }
+        if self.poll_live_radio_health() {
             dirty = true;
         }
         let now = Instant::now();

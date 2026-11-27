@@ -1,16 +1,15 @@
 use super::card::render_artist_avatar;
 use super::state::ArtistGroup;
+use crate::album_card::{AlbumCardData, render_album_card};
 use crate::assets::icon_svg;
-use crate::cover::{corner_mask, render_cover_fill};
 use crate::i18n::{t, tf};
-use crate::library_logic::{AlbumGroup, group_albums_refs};
-use crate::play_morph::play_pause_icon;
-use crate::state::{ActiveNav, OrbisApp};
+use crate::library_logic::group_albums_refs;
+use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, div, prelude::*, px,
 };
 use orbis_types::format_clock;
 
@@ -114,11 +113,36 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, p: Pal
                 .on_click(cx.listener(|this, _, _, cx| { this.artists_view.selected_artist = None; cx.notify(); })),
         );
 
-    let albums = group_albums_refs(&grp.tracks);
+    let albums: Vec<AlbumCardData> = group_albums_refs(&grp.tracks)
+        .into_iter()
+        .map(|g| {
+            let lead = g.tracks.iter().copied().find(|t| t.cover_path.is_some()).unwrap_or(g.lead);
+            AlbumCardData {
+                key: g.key,
+                lead_id: lead.id.clone(),
+                album: lead.album.clone(),
+                artist: format!("{} · {}-bit", lead.format, lead.bit_depth),
+                cover_path: lead.cover_path.clone(),
+                track_ids: g.tracks.iter().map(|t| t.id.clone()).collect(),
+            }
+        })
+        .collect();
     let cols = app.layout.album_cols().max(1);
     let gap = if app.layout.content_w < 640.0 { 12.0 } else { 18.0 };
     let card_h = app.layout.album_card_h(cols, gap);
-    let album_rows = render_artist_albums_grid(&albums, cols, gap, card_h, cur_id, is_live, p, cx);
+    let album_rows: Vec<AnyElement> = albums
+        .chunks(cols)
+        .enumerate()
+        .map(|(r_idx, chunk)| {
+            let mut items: Vec<AnyElement> = chunk
+                .iter()
+                .enumerate()
+                .map(|(c_idx, card)| render_album_card((r_idx, c_idx), card_h, card, cur_id, is_live, p, cx))
+                .collect();
+            items.resize_with(cols, || div().flex_1().min_w(px(0.0)).into_any_element());
+            div().w_full().flex().gap(px(gap)).children(items).into_any_element()
+        })
+        .collect();
 
     let show_album_col = app.layout.show_track_row_album();
     let track_rows: Vec<AnyElement> = grp
@@ -144,65 +168,4 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, p: Pal
                 .child(div().w_full().border_t_1().border_color(p.edge).children(track_rows)),
         )
         .into_any_element()
-}
-
-#[allow(clippy::too_many_arguments)]
-fn render_artist_albums_grid(
-    albums: &[AlbumGroup<'_>],
-    cols: usize,
-    gap: f32,
-    card_h: f32,
-    cur_id: &str,
-    is_live: bool,
-    p: Palette,
-    cx: &mut Context<OrbisApp>,
-) -> Vec<AnyElement> {
-    let mut rows = Vec::with_capacity(albums.len().div_ceil(cols));
-    for (r_idx, chunk) in albums.chunks(cols).enumerate() {
-        let mut items: Vec<AnyElement> = chunk
-            .iter()
-            .enumerate()
-            .map(|(c_idx, grp)| {
-                let lead = grp.tracks.iter().copied().find(|t| t.cover_path.is_some()).unwrap_or(grp.lead);
-                let key = grp.key.clone();
-                let album_name = lead.album.clone();
-                let ids: Vec<String> = grp.tracks.iter().map(|t| t.id.clone()).collect();
-                let playing = is_live && ids.iter().any(|id| id == cur_id);
-                div()
-                    .id(SharedString::from(format!("art-alb-{r_idx}-{c_idx}")))
-                    .flex_1().min_w(px(0.0)).flex().flex_col().cursor_pointer()
-                    .child(
-                        div()
-                            .relative().w_full().h(px(card_h)).rounded(px(10.0)).overflow_hidden().bg(p.card)
-                            .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 56.0, 10.0))
-                            .child(corner_mask(10.0, p.canvas))
-                            .child(div().absolute().inset_0().rounded(px(10.0)).border_1().border_color(rgba(0xffffff18)).hover(|s| s.border_color(p.accent)))
-                            .child(
-                                div()
-                                    .id(SharedString::from(format!("art-alb-play-{r_idx}-{c_idx}")))
-                                    .absolute().right(px(10.0)).bottom(px(10.0)).size(px(32.0)).rounded(px(999.0))
-                                    .bg(p.accent).flex().items_center().justify_center().hover(|s| s.opacity(0.9))
-                                    .child(play_pause_icon(SharedString::from(format!("art-alb-morph-{r_idx}-{c_idx}")), playing, 14.5, p.primary_ink))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        cx.stop_propagation();
-                                        let is_cur = this.current_track().is_some_and(|c| ids.iter().any(|id| id == &c.id));
-                                        if is_cur { this.toggle_play(); } else { this.start_queue(ids.clone(), 0, album_name.clone(), None); }
-                                        cx.notify();
-                                    })),
-                            ),
-                    )
-                    .child(div().mt(px(8.0)).text_size(px(13.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone()))
-                    .child(div().mt(px(2.0)).text_size(px(11.6)).text_color(p.muted).truncate().child(format!("{} · {}-bit", lead.format, lead.bit_depth)))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.nav = ActiveNav::Albums;
-                        this.selected_album = Some(key.clone());
-                        cx.notify();
-                    }))
-                    .into_any_element()
-            })
-            .collect();
-        items.resize_with(cols, || div().flex_1().min_w(px(0.0)).into_any_element());
-        rows.push(div().w_full().flex().gap(px(gap)).children(items).into_any_element());
-    }
-    rows
 }

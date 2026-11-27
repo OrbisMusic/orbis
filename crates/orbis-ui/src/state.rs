@@ -24,7 +24,7 @@ use crate::tracks::TracksViewState;
 use crate::user_tags::UserTagsViewState;
 use gpui::{Bounds, Context, FocusHandle, Pixels, Timer};
 use orbis_control::OrbisCore;
-use orbis_db::{OrbisDb, OrbisStore, PersistedSession};
+use orbis_db::{ClassicalGraphIndex, OrbisDb, OrbisStore, PersistedSession};
 use orbis_remote::PairingManager;
 use orbis_types::{Mix, Track};
 use std::collections::HashMap;
@@ -92,6 +92,9 @@ pub struct OrbisApp {
     pub audio: CoreAudioFacade,
     pub tracks: Vec<Track>,
     pub track_index: HashMap<String, usize>,
+    pub classical_graph: ClassicalGraphIndex,
+    pub tracks_rev: u64,
+    pub liked_rev: u64,
     pub mixes: Vec<Mix>,
     pub session: PersistedSession,
     pub nav: ActiveNav,
@@ -213,9 +216,11 @@ impl OrbisApp {
         .detach();
 
         let engine_ui = EngineUiState::init(&store);
-        let app = Self {
+        let classical_graph = store.load_classical_graph();
+        let user_tags_view = UserTagsViewState { tags: store.load_user_tags(), ..Default::default() };
+        Self {
             focus_handle: cx.focus_handle(),
-            store, audio, tracks, track_index, mixes, session,
+            store, audio, tracks, track_index, classical_graph, tracks_rev: 0, liked_rev: 0, mixes, session,
             nav: ActiveNav::Home, settings_tab: SettingsTab::General,
             genre_sort: GenreSort::ByAlbums, genre_only_library: false, selected_genre: None, genre_bio_expanded: false,
             album_sort: AlbumSort::ByArtist, album_fav_only: false, album_filter: String::new(), album_filter_active: false, selected_album: None,
@@ -228,9 +233,8 @@ impl OrbisApp {
             listen_later_view: ListenLaterViewState::default(),
             composers_view: ComposersViewState::default(),
             compositions_view: CompositionsViewState::default(),
-            radio_view: RadioViewState::default(),
-            radio_player: LiveRadioPlayer::default(),
-            user_tags_view: UserTagsViewState::default(), search_view: SearchViewState::default(),
+            radio_view: RadioViewState::default(), radio_player: LiveRadioPlayer::default(),
+            user_tags_view, search_view: SearchViewState::default(),
             playlist_view: PlaylistViewState::default(), ai_ui: AiEngineUiState::default(),
             engine_ui,
             input_text: String::new(), lens_filter: String::new(),
@@ -241,7 +245,6 @@ impl OrbisApp {
             sidebar_width: SIDEBAR_MIN_WIDTH, resizing_sidebar: false, compact_sidebar_open: false,
             layout: LayoutMetrics::default(), applied_blur: true, importing: false, tick_counter: 0,
             persist_dirty: false, last_persist: Instant::now(),
-        };
-        app
+        }
     }
 }

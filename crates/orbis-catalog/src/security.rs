@@ -5,6 +5,7 @@ use reqwest::redirect::{Attempt, Policy};
 use reqwest::{Client, Url};
 use std::net::IpAddr;
 use std::path::{Component, Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 pub const USER_AGENT: &str = "Orbis-Music/0.1 (https://orbis.music)";
@@ -46,12 +47,8 @@ pub fn validate_allowed_url(raw: &str) -> Result<Url> {
     Ok(url)
 }
 
-/// Builds a hardened `reqwest::Client` that enforces the catalog HTTPS allowlist on every redirect hop.
-///
-/// # Errors
-/// Returns an error if the underlying TLS/HTTP client fails to initialize.
-pub fn build_client(timeout: Duration) -> Result<Client> {
-    let policy = Policy::custom(|attempt: Attempt| {
+fn redirect_policy() -> Policy {
+    Policy::custom(|attempt: Attempt| {
         if attempt.previous().len() >= MAX_REDIRECT_HOPS {
             return attempt.error("too many redirects");
         }
@@ -59,11 +56,37 @@ pub fn build_client(timeout: Duration) -> Result<Client> {
             return attempt.error(err);
         }
         attempt.follow()
-    });
+    })
+}
+
+/// Returns a lazily initialized shared `reqwest::Client` reusing TLS roots and HTTP connection pools.
+/// Callers should apply per-request `.timeout(...)` on each request built from this client.
+///
+/// # Errors
+/// Returns an error if the underlying TLS/HTTP client fails to initialize.
+pub fn shared_client() -> Result<&'static Client> {
+    static CLIENT: OnceLock<std::result::Result<Client, String>> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            Client::builder()
+                .user_agent(USER_AGENT)
+                .redirect(redirect_policy())
+                .build()
+                .map_err(|e| e.to_string())
+        })
+        .as_ref()
+        .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+/// Builds a hardened `reqwest::Client` that enforces the catalog HTTPS allowlist on every redirect hop.
+///
+/// # Errors
+/// Returns an error if the underlying TLS/HTTP client fails to initialize.
+pub fn build_client(timeout: Duration) -> Result<Client> {
     Client::builder()
         .timeout(timeout)
         .user_agent(USER_AGENT)
-        .redirect(policy)
+        .redirect(redirect_policy())
         .build()
         .map_err(Into::into)
 }

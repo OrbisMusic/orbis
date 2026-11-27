@@ -2,6 +2,8 @@ use crate::core_bus::OrbisCore;
 use orbis_types::{CoreEvent, OrbisResponse};
 use std::path::PathBuf;
 
+const MAX_PREVIEW_FILE_BYTES: u64 = 8 * 1024 * 1024;
+
 impl OrbisCore {
     /// Plays an isolated temporary preview file on the active audio engine without mutating queue or history.
     pub(crate) fn handle_preview_file(&mut self, path: String) -> OrbisResponse {
@@ -9,10 +11,26 @@ impl OrbisCore {
             return Self::dop_locked_error("dop_preview_locked", "online preview");
         }
         let file_path = PathBuf::from(path.trim());
-        if !file_path.is_file() {
+        let Ok(meta) = std::fs::symlink_metadata(&file_path) else {
             return OrbisResponse::Error {
                 code: "preview_not_found".into(),
                 message: "Preview audio file not found".into(),
+            };
+        };
+        if !meta.file_type().is_file() || meta.len() == 0 || meta.len() > MAX_PREVIEW_FILE_BYTES {
+            return OrbisResponse::Error {
+                code: "invalid_preview_path".into(),
+                message: "Preview path must be a regular audio file <= 8 MiB".into(),
+            };
+        }
+        let in_cache = std::fs::canonicalize(&self.preview_cache_dir)
+            .ok()
+            .and_then(|root| std::fs::canonicalize(&file_path).ok().map(|p| p.starts_with(&root)))
+            .unwrap_or(false);
+        if !in_cache {
+            return OrbisResponse::Error {
+                code: "invalid_preview_path".into(),
+                message: "Preview path must reside inside preview cache".into(),
             };
         }
         if self.preview_path.is_none() {
@@ -41,6 +59,7 @@ impl OrbisCore {
     pub(crate) fn clear_preview_state(&mut self) -> bool {
         if self.preview_path.take().is_some() {
             self.loaded_track_id = None;
+            self.emit(CoreEvent::PreviewEnded);
             return true;
         }
         false

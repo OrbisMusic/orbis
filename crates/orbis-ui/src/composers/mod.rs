@@ -8,15 +8,22 @@ use crate::cover::{corner_mask, render_cover_fill};
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::view_controls::{render_focus_fav_controls, render_inline_filter_box};
 use detail::render_composer_detail;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
+    StatefulInteractiveElement, Styled, div, px, rgba,
 };
-use logic::{ComposerGroup, group_composers};
+use logic::CachedComposerGroup;
 
 pub fn render_composers_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let groups = group_composers(&app.tracks, &app.session.liked, &app.composers_view);
+    let groups = app.composers_view.grouped(
+        &app.tracks,
+        &app.session.liked,
+        &app.classical_graph,
+        app.tracks_rev,
+        app.liked_rev,
+    );
     if let Some(sel) = app.composers_view.selected.as_deref()
         && let Some(group) = groups.iter().find(|g| g.name.eq_ignore_ascii_case(sel))
     {
@@ -27,13 +34,16 @@ pub fn render_composers_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
 
 fn render_composers_grid(
     app: &OrbisApp,
-    groups: &[ComposerGroup<'_>],
+    groups: &[CachedComposerGroup],
     p: Palette,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.composers_view;
-    let all_ids: Vec<String> = groups.iter().flat_map(|g| g.tracks.iter().map(|t| t.id.clone())).collect();
+    let all_ids: Vec<String> = groups
+        .iter()
+        .flat_map(|g| g.track_indices.iter().filter_map(|&i| app.tracks.get(i).map(|t| t.id.clone())))
+        .collect();
     let all_ids_shuf = all_ids.clone();
     let can_play = !all_ids.is_empty();
     let count_n = groups.len().to_string();
@@ -46,7 +56,8 @@ fn render_composers_grid(
         let mut cards: Vec<AnyElement> = Vec::with_capacity(cols);
         for (c_idx, g) in chunk.iter().enumerate() {
             let name = g.name.clone();
-            let tr_n = g.tracks.len().to_string();
+            let tr_n = g.track_indices.len().to_string();
+            let cover = app.tracks.get(g.lead_idx).and_then(|t| t.cover_path.as_deref());
             cards.push(
                 div()
                     .id(SharedString::from(format!("comp-card-{r_idx}-{c_idx}")))
@@ -56,7 +67,7 @@ fn render_composers_grid(
                     .hover(|s| s.bg(p.active_glass).border_color(p.accent))
                     .child(
                         div().relative().size(px(104.0)).rounded(px(999.0)).overflow_hidden().bg(p.canvas)
-                            .child(render_cover_fill(g.lead.cover_path.as_deref(), &g.name, 42.0, 52.0))
+                            .child(render_cover_fill(cover, &g.name, 42.0, 52.0))
                             .child(corner_mask(52.0, p.card))
                             .child(div().absolute().inset_0().rounded(px(999.0)).border_1().border_color(rgba(0xffffff20))),
                     )
@@ -71,17 +82,6 @@ fn render_composers_grid(
         }
         rows.push(div().w_full().flex().gap(px(14.0)).children(cards).into_any_element());
     }
-
-    let focus_chip = |id: &'static str, label: &'static str, active: bool, on_toggle: fn(&mut OrbisApp), cx: &mut Context<OrbisApp>| {
-        div()
-            .id(id).h(px(26.0)).px(px(10.0)).rounded(px(999.0)).border_1()
-            .bg(if active { p.badge_bg } else { p.card })
-            .border_color(if active { p.accent } else { p.edge })
-            .flex().items_center().cursor_pointer()
-            .text_size(px(11.6)).font_weight(FontWeight::MEDIUM).text_color(if active { p.accent } else { p.subtle })
-            .child(label)
-            .on_click(cx.listener(move |this, _, _, cx| { on_toggle(this); cx.notify(); }))
-    };
 
     let body = if groups.is_empty() {
         div()
@@ -143,32 +143,14 @@ fn render_composers_grid(
                 )
                 .child(
                     div().pt(px(6.0)).flex().flex_wrap().items_center().justify_between().gap(px(10.0))
-                        .child(
-                            div().flex().flex_wrap().items_center().gap(px(8.0))
-                                .child(
-                                    div().id("comp-focus-btn").h(px(30.0)).px(px(10.0)).rounded(px(8.0))
-                                        .flex().items_center().gap(px(5.0)).cursor_pointer()
-                                        .bg(if st.focus_open { p.active_glass } else { rgba(0x00000000) })
-                                        .text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(if st.focus_open { p.ink } else { p.subtle })
-                                        .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                                        .child(icon_svg(if st.focus_open { "chevron-down" } else { "chevron-right" }, 13.0, p.muted))
-                                        .child(t(loc, "albums.focus"))
-                                        .on_click(cx.listener(|this, _, _, cx| { this.composers_view.focus_open = !this.composers_view.focus_open; cx.notify(); })),
-                                )
-                                .child(
-                                    div().id("comp-fav-btn").size(px(30.0)).rounded(px(999.0)).border_1()
-                                        .bg(if st.fav_only { p.active_glass } else { rgba(0x00000000) })
-                                        .border_color(if st.fav_only { p.accent } else { p.edge })
-                                        .flex().items_center().justify_center().cursor_pointer()
-                                        .hover(|s| s.border_color(p.accent))
-                                        .child(icon_svg(if st.fav_only { "heart-fill" } else { "heart" }, 13.5, if st.fav_only { p.accent } else { p.subtle }))
-                                        .on_click(cx.listener(|this, _, _, cx| { this.composers_view.fav_only = !this.composers_view.fav_only; cx.notify(); })),
-                                )
-                                .when(st.focus_open, |el| {
-                                    el.child(focus_chip("comp-f-ll", t(loc, "tracks.focus_lossless"), st.focus_lossless, |a| a.composers_view.focus_lossless = !a.composers_view.focus_lossless, cx))
-                                        .child(focus_chip("comp-f-hr", t(loc, "tracks.focus_hires"), st.focus_hires, |a| a.composers_view.focus_hires = !a.composers_view.focus_hires, cx))
-                                }),
-                        )
+                        .child(render_focus_fav_controls(
+                            "comp", st.focus_open, st.fav_only, st.focus_lossless, st.focus_hires, p, loc,
+                            |a| a.composers_view.focus_open = !a.composers_view.focus_open,
+                            |a| a.composers_view.fav_only = !a.composers_view.fav_only,
+                            |a| a.composers_view.focus_lossless = !a.composers_view.focus_lossless,
+                            |a| a.composers_view.focus_hires = !a.composers_view.focus_hires,
+                            cx,
+                        ))
                         .child(
                             div().flex().items_center().gap(px(8.0))
                                 .child(
@@ -178,31 +160,15 @@ fn render_composers_grid(
                                         .child(t(loc, st.sort.label_key())).child(icon_svg("chevron-down", 13.0, p.muted))
                                         .on_click(cx.listener(|this, _, _, cx| { this.composers_view.sort = this.composers_view.sort.toggle(); cx.notify(); })),
                                 )
-                                .child(render_filter_box(app, p, cx)),
+                                .child(render_inline_filter_box(
+                                    "comp", &st.filter, st.filter_active, 196.0, p, loc,
+                                    |a| a.composers_view.filter_active = true,
+                                    |a| a.composers_view.clear_filter(),
+                                    cx,
+                                )),
                         ),
                 ),
         )
         .child(body)
         .into_any_element()
-}
-
-fn render_filter_box(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let loc = app.session.locale;
-    let st = &app.composers_view;
-    if st.filter_active || !st.filter.is_empty() {
-        div().id("comp-filter-box").w(px(196.0)).h(px(30.0)).px(px(10.0)).rounded(px(999.0))
-            .bg(p.card).border_1().border_color(if st.filter_active { p.accent } else { p.edge })
-            .flex().items_center().gap(px(7.0)).cursor_pointer()
-            .child(icon_svg("search", 13.0, if st.filter_active { p.accent } else { p.muted }))
-            .child(div().flex_1().min_w(px(0.0)).flex().items_center().overflow_hidden().child(div().text_size(px(12.2)).text_color(if st.filter.is_empty() { p.muted } else { p.ink }).truncate().child(if st.filter.is_empty() { t(loc, "tracks.filter_placeholder").to_string() } else { st.filter.clone() })).when(st.filter_active, |el| el.child(div().ml(px(1.0)).w(px(1.5)).h(px(13.0)).bg(p.accent).flex_shrink_0())))
-            .child(div().id("comp-filter-clear").size(px(18.0)).rounded(px(999.0)).flex().items_center().justify_center().cursor_pointer().child(icon_svg("x", 11.5, p.muted)).on_click(cx.listener(|this, _, _, cx| { cx.stop_propagation(); this.composers_view.clear_filter(); cx.notify(); })))
-            .on_click(cx.listener(|this, _, _, cx| { this.composers_view.filter_active = true; cx.notify(); }))
-            .into_any_element()
-    } else {
-        div().id("comp-filter-btn").h(px(30.0)).px(px(10.0)).rounded(px(8.0)).flex().items_center().gap(px(6.0)).cursor_pointer()
-            .text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle).hover(|s| s.bg(p.active_glass).text_color(p.ink))
-            .child(icon_svg("search", 13.5, p.muted)).child(t(loc, "albums.filter"))
-            .on_click(cx.listener(|this, _, _, cx| { this.composers_view.filter_active = true; cx.notify(); }))
-            .into_any_element()
-    }
 }

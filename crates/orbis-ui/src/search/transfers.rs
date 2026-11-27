@@ -43,6 +43,7 @@ impl OrbisApp {
             self.toast_error(t(self.session.locale, "search.preview_dop_locked"));
             return;
         }
+        self.stop_live_radio(true);
         self.search_view.preview_gen = self.search_view.preview_gen.wrapping_add(1);
         let pv_gen = self.search_view.preview_gen;
         self.search_view.preview = PreviewStatus::Buffering { id: id.clone(), title: title.clone(), artist: artist.clone() };

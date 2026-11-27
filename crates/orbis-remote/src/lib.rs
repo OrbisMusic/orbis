@@ -1,6 +1,8 @@
+mod http_guards;
 pub mod https_server;
 pub mod mdns_advertise;
 pub mod pairing_auth;
+mod pairing_crypto;
 pub mod pwa_assets;
 pub mod remote_core_client;
 pub mod tls_cert;

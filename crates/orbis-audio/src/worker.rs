@@ -1,7 +1,7 @@
 use crate::crossfade::{CrossfadeState, maybe_mix_smart_crossfade};
 use crate::decoder::DecodedStream;
 pub use crate::worker_helpers::{AudioCmd, RingFrame, SharedTelemetry, WorkerInit};
-use crate::worker_helpers::{DirectHalChannel, DirectPump, DirectPumpCtx, load_ir_channels, pump_direct_hal, target_hw_rate_with_upsample, update_telemetry};
+use crate::worker_helpers::{DirectHalChannel, DirectPump, DirectPumpCtx, load_ir_channels, pump_direct_hal, resolve_dsp_hw_rate, update_telemetry};
 use orbis_audio_mac::{MacAudioHal, RateLockOutcome};
 use orbis_dsp::{DspProcessor, MeterTap};
 use orbis_types::{DspConfig, StreamMode, VolumeMode};
@@ -60,13 +60,14 @@ impl WorkerState {
                 match DecodedStream::open(&path, self.device_rate) {
                     Ok(mut dec) => {
                         let next_mode = self.resolve_mode(dec.is_dsd);
-                        let supported = self.hal.read().map(|h| h.target.supported_rates.clone()).unwrap_or_default();
-                        let hw_rate = target_hw_rate_with_upsample(dec.src_rate, dec.is_dsd, next_mode, self.dsp_cfg.upsample_mode, &supported);
+                        let (supported, can_dop) = self.hal.read().map(|h| (h.target.supported_rates.clone(), h.exclusive_requested && h.target.dop_capable)).unwrap_or_default();
+                        let (hw_rate, pcm_to_dop) = resolve_dsp_hw_rate(dec.src_rate, dec.is_dsd, next_mode, &self.dsp_cfg, &supported, can_dop);
+                        let hw_mode = if pcm_to_dop { StreamMode::BitPerfectDoP } else { next_mode };
                         let mut locked_rate = self.device_rate;
                         if let Ok(mut hal) = self.hal.write() {
-                            let _ = hal.prepare_stream(self.prev_rate, hw_rate, self.prev_mode, next_mode);
+                            let _ = hal.prepare_stream(self.prev_rate, hw_rate, self.prev_mode, hw_mode);
                             if let RateLockOutcome::LockedNative(r) = hal.last_rate_lock { locked_rate = r; }
-                            self.direct_hal = DirectHalChannel::try_open(&hal, Arc::clone(&tel.active_gen), Arc::clone(&tel.playing), next_mode, hw_rate);
+                            self.direct_hal = DirectHalChannel::try_open(&hal, Arc::clone(&tel.active_gen), Arc::clone(&tel.playing), next_mode, hw_rate, pcm_to_dop);
                         }
                         if locked_rate != self.device_rate {
                             self.device_rate = locked_rate;
@@ -74,7 +75,7 @@ impl WorkerState {
                             self.dsp.set_sample_rate(locked_rate);
                             if let Ok(exact) = DecodedStream::open(&path, locked_rate) { dec = exact; }
                         }
-                        (self.prev_rate, self.prev_mode) = (hw_rate, next_mode);
+                        (self.prev_rate, self.prev_mode) = (hw_rate, hw_mode);
                         let safe_start = if start_sec.is_finite() { start_sec.max(0.0) } else { 0.0 };
                         if safe_start > 0.05 { dec.seek(safe_start); }
                         tel.elapsed_bits.store(dec.position_secs.to_bits(), Ordering::Relaxed);
@@ -105,6 +106,7 @@ impl WorkerState {
                 if let Some(ref mut dec) = self.active {
                     self.stream_gen = tel.active_gen.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
                     self.dsp.reset_stream_state();
+                    if let Some(ref mut direct) = self.direct_hal && let Some(ref mut sdm) = direct.sdm { sdm.reset(); }
                     self.crossfade.reset();
                     self.eof_pending = false;
                     dec.seek(sec);
@@ -115,7 +117,7 @@ impl WorkerState {
             AudioCmd::UpdateDsp { cfg, linear_vol, loudness_db, vol_mode, vol_pct } => {
                 (self.dsp_cfg, self.vol_mode, self.vol_pct) = (cfg.clone(), vol_mode, vol_pct);
                 if let Some(ref dec) = self.active && dec.is_dsd && self.resolve_mode(true) != StreamMode::BitPerfectDoP
-                    && self.direct_hal.as_ref().is_some_and(|h| h.is_dop)
+                    && self.direct_hal.as_ref().is_some_and(|h| h.is_dop && h.sdm.is_none())
                 {
                     self.direct_hal = None;
                     self.sync_direct_flag(tel);

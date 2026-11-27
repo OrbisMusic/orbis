@@ -1,6 +1,7 @@
+pub(crate) use crate::pairing_crypto::{ct_eq, random_hex, random_six_digit_pin};
+pub use crate::pairing_crypto::{build_qr_matrix, hash_token};
 use orbis_db::OrbisDb;
 use orbis_types::PairedDevice;
-use qrcode::QrCode;
 use std::collections::{HashMap, VecDeque};
 use std::net::IpAddr;
 use std::sync::Mutex;
@@ -137,11 +138,11 @@ impl PairingManager {
         let now = Instant::now();
         {
             let mut g = self.pin.lock().unwrap_or_else(|e| e.into_inner());
-            if g.locked_until.is_some_and(|until| now < until) {
-                return Err(PairError::RateLimited);
-            }
             if now >= g.expires_at {
                 return Err(PairError::Expired);
+            }
+            if g.locked_until.is_some_and(|until| now < until) {
+                return Err(PairError::RateLimited);
             }
             if !ct_eq(pin.trim().as_bytes(), g.code.as_bytes()) {
                 g.failed_attempts = g.failed_attempts.saturating_add(1);
@@ -242,49 +243,4 @@ impl PairingManager {
         }
         found
     }
-}
-
-fn fill_random(buf: &mut [u8]) { getrandom::fill(buf).expect("OS CSPRNG unavailable"); }
-
-fn random_six_digit_pin() -> String {
-    const LIMIT: u32 = u32::MAX - (u32::MAX % 1_000_000);
-    let mut bytes = [0u8; 4];
-    loop {
-        fill_random(&mut bytes);
-        let n = u32::from_le_bytes(bytes);
-        if n < LIMIT { return format!("{:06}", n % 1_000_000); }
-    }
-}
-
-fn random_hex(n_bytes: usize) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut bytes = vec![0u8; n_bytes];
-    fill_random(&mut bytes);
-    let mut out = String::with_capacity(n_bytes * 2);
-    for b in bytes {
-        out.push(HEX[(b >> 4) as usize] as char);
-        out.push(HEX[(b & 0x0f) as usize] as char);
-    }
-    out
-}
-
-pub(crate) fn ct_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() { return false; }
-    let mut diff = 0u8;
-    for (&x, &y) in a.iter().zip(b.iter()) {
-        diff |= std::hint::black_box(x ^ y);
-    }
-    std::hint::black_box(diff) == 0
-}
-
-pub fn hash_token(token: &str) -> String { blake3::hash(token.as_bytes()).to_hex().to_string() }
-
-pub fn build_qr_matrix(pairing_url: &str) -> Option<(usize, Vec<bool>)> {
-    let code = QrCode::new(pairing_url.as_bytes()).ok()?;
-    let w = code.width();
-    let mut cells = Vec::with_capacity(w * w);
-    for y in 0..w {
-        for x in 0..w { cells.push(code[(x, y)] == qrcode::Color::Dark); }
-    }
-    Some((w, cells))
 }

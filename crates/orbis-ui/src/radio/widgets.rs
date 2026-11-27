@@ -57,7 +57,7 @@ pub fn render_station_row(
                 .size(px(30.0)).rounded(px(999.0)).flex().items_center().justify_center().cursor_pointer()
                 .hover(|s| s.bg(p.active_glass))
                 .child(icon_svg("trash-2", 14.0, p.muted))
-                .on_click(cx.listener(move |this, _, _, cx| { this.remove_radio_station(&id_del); cx.notify(); }))
+                .on_click(cx.listener(move |this, _, _, cx| { this.remove_radio_station(&id_del, None); cx.notify(); }))
                 .into_any_element()
         } else {
             div().id(SharedString::from(format!("radio-save-{idx}")))
@@ -68,7 +68,11 @@ pub fn render_station_row(
                 .child(icon_svg(if already_saved { "check" } else { "plus" }, 12.5, if already_saved { p.accent } else { p.ink }))
                 .child(div().text_size(px(11.8)).font_weight(FontWeight::MEDIUM).text_color(if already_saved { p.accent } else { p.ink }).child(t(loc, if already_saved { "playlist.added_btn" } else { "playlist.add_btn" })))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if already_saved { this.remove_radio_station(&st_save.id); } else { this.save_radio_station(st_save.clone()); }
+                    if already_saved {
+                        this.remove_radio_station(&st_save.id, Some(&st_save.stream_url));
+                    } else {
+                        this.save_radio_station(st_save.clone());
+                    }
                     cx.notify();
                 }))
                 .into_any_element()

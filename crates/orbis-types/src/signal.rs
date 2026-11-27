@@ -1,3 +1,4 @@
+use crate::speaker::{DsdModulatorMode, SpeakerSetupConfig};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -135,6 +136,10 @@ pub struct DspConfig {
     #[serde(default)]
     pub upsample_mode: UpsampleMode,
     #[serde(default)]
+    pub dsd_modulator: DsdModulatorMode,
+    #[serde(default)]
+    pub speaker: SpeakerSetupConfig,
+    #[serde(default)]
     pub crossfade_secs: u8,
     pub preset_name: String,
 }
@@ -148,6 +153,8 @@ impl Default for DspConfig {
             dither_24bit: false,
             loudness_norm: LoudnessNormMode::Off,
             upsample_mode: UpsampleMode::Off,
+            dsd_modulator: DsdModulatorMode::Off,
+            speaker: SpeakerSetupConfig::default(),
             crossfade_secs: 0,
             preset_name: "Bypass (Bit-Exact)".into(),
         }
@@ -171,6 +178,8 @@ impl DspConfig {
             dither_24bit: self.dither_24bit,
             loudness_norm: self.loudness_norm,
             upsample_mode: self.upsample_mode,
+            dsd_modulator: self.dsd_modulator,
+            speaker: self.speaker.sanitized(),
             crossfade_secs: self.crossfade_secs.min(10),
             preset_name: self.preset_name.chars().take(128).collect(),
         }
@@ -183,6 +192,8 @@ impl DspConfig {
             && !self.dither_24bit
             && self.loudness_norm == LoudnessNormMode::Off
             && self.upsample_mode == UpsampleMode::Off
+            && self.dsd_modulator == DsdModulatorMode::Off
+            && self.speaker.is_identity()
             && self.bands.iter().take(MAX_PEQ_BANDS).all(|b| !b.enabled || (b.gain_db.is_finite() && b.gain_db.abs() < 1e-6))
     }
 
@@ -209,8 +220,8 @@ impl DspConfig {
                 PeqBand::peaking(3_200.0, -1.6, 1.4, true),
                 PeqBand { freq_hz: 7_500.0, gain_db: -1.2, q: 0.9, enabled: true, kind: PeqFilterKind::HighShelf },
             ],
-            crossfeed_enabled: true, dither_24bit: true, loudness_norm: LoudnessNormMode::Off,
-            upsample_mode: UpsampleMode::Off, crossfade_secs: 0, preset_name: "Late Night Warmth + Crossfeed".into(),
+            crossfeed_enabled: true, dither_24bit: true, preset_name: "Late Night Warmth + Crossfeed".into(),
+            ..Default::default()
         }
     }
 
@@ -222,8 +233,8 @@ impl DspConfig {
                 PeqBand::peaking(1_800.0, 1.0, 1.2, true),
                 PeqBand::peaking(6_000.0, -1.5, 1.8, true),
             ],
-            crossfeed_enabled: false, dither_24bit: true, loudness_norm: LoudnessNormMode::Off,
-            upsample_mode: UpsampleMode::Off, crossfade_secs: 0, preset_name: "Reference Headphone Target".into(),
+            crossfeed_enabled: false, dither_24bit: true, preset_name: "Reference Headphone Target".into(),
+            ..Default::default()
         }
     }
 }

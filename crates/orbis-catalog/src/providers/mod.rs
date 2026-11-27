@@ -5,12 +5,9 @@ mod archive_meta;
 pub mod openverse;
 pub mod wikimedia;
 
-use crate::security::build_client;
+use crate::security::shared_client;
 use crate::types::{OnlineItem, OnlineSearchResult, OnlineSource, ProviderStatus, ReleaseTrack, SearchFilter};
 use anyhow::Result;
-use std::time::Duration;
-
-const PROVIDER_TIMEOUT: Duration = Duration::from_secs(7);
 
 /// Executes enabled zero-key open-licensed providers concurrently and ranks combined hits.
 pub async fn search_all(query: &str, filter: SearchFilter, per_source_limit: usize) -> OnlineSearchResult {
@@ -18,7 +15,7 @@ pub async fn search_all(query: &str, filter: SearchFilter, per_source_limit: usi
     if trimmed.is_empty() {
         return OnlineSearchResult::default();
     }
-    let client = match build_client(PROVIDER_TIMEOUT) {
+    let client = match shared_client() {
         Ok(c) => c,
         Err(e) => {
             return OnlineSearchResult {
@@ -34,15 +31,15 @@ pub async fn search_all(query: &str, filter: SearchFilter, per_source_limit: usi
 
     let ia_fut = async {
         if !run_ia { return None; }
-        Some(archive::search(&client, trimmed, filter.lossless_only, per_source_limit).await)
+        Some(archive::search(client, trimmed, filter.lossless_only, per_source_limit).await)
     };
     let ov_fut = async {
         if !run_ov { return None; }
-        Some(openverse::search(&client, trimmed, per_source_limit).await)
+        Some(openverse::search(client, trimmed, per_source_limit).await)
     };
     let wm_fut = async {
         if !run_wm { return None; }
-        Some(wikimedia::search(&client, trimmed, filter.lossless_only, per_source_limit).await)
+        Some(wikimedia::search(client, trimmed, filter.lossless_only, per_source_limit).await)
     };
 
     let (ia_res, ov_res, wm_res) = tokio::join!(ia_fut, ov_fut, wm_fut);
@@ -62,8 +59,7 @@ pub async fn search_all(query: &str, filter: SearchFilter, per_source_limit: usi
 /// # Errors
 /// Returns an error if the HTTP request fails or the metadata JSON is malformed.
 pub async fn fetch_release_tracks(identifier: &str) -> Result<Vec<ReleaseTrack>> {
-    let client = build_client(Duration::from_secs(10))?;
-    archive::fetch_release_tracks(&client, identifier).await
+    archive::fetch_release_tracks(shared_client()?, identifier).await
 }
 
 fn collect_outcome(

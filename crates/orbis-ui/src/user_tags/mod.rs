@@ -8,6 +8,7 @@ use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::view_controls::render_inline_filter_box;
 use detail::render_tag_detail;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -17,7 +18,7 @@ use state::{TAG_SWATCHES, filter_and_sort_tags};
 
 pub fn render_tags_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     if let Some(sel_id) = app.user_tags_view.selected_tag_id.as_deref()
-        && let Some(tag) = app.session.user_tags.iter().find(|t| t.id == sel_id)
+        && let Some(tag) = app.user_tags_view.tags.iter().find(|t| t.id == sel_id)
     {
         return render_tag_detail(app, tag, p, cx);
     }
@@ -27,7 +28,7 @@ pub fn render_tags_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
 fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.user_tags_view;
-    let visible = filter_and_sort_tags(&app.session.user_tags, st.sort, &st.filter);
+    let visible = filter_and_sort_tags(&st.tags, st.sort, &st.filter);
     let cols = app.layout.album_cols().clamp(2, 4);
 
     let creator = st.creating.then(|| {
@@ -67,7 +68,7 @@ fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
             )
     });
 
-    let body = if app.session.user_tags.is_empty() {
+    let body = if st.tags.is_empty() {
         div()
             .w_full().py(px(72.0)).flex().justify_center()
             .child(
@@ -171,32 +172,16 @@ fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                                         .child(t(loc, st.sort.label_key())).child(icon_svg("chevron-down", 13.0, p.muted))
                                         .on_click(cx.listener(|this, _, _, cx| { this.user_tags_view.sort = this.user_tags_view.sort.toggle(); cx.notify(); })),
                                 )
-                                .child(render_filter_box(app, p, cx)),
+                                .child(render_inline_filter_box(
+                                    "tag", &st.filter, st.filter_active, 196.0, p, loc,
+                                    |a| { a.user_tags_view.creating = false; a.user_tags_view.filter_active = true; },
+                                    |a| a.user_tags_view.clear_filter(),
+                                    cx,
+                                )),
                         ),
                 ),
         )
         .when_some(creator, |el, c| el.child(c))
         .child(body)
         .into_any_element()
-}
-
-fn render_filter_box(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let loc = app.session.locale;
-    let st = &app.user_tags_view;
-    if st.filter_active || !st.filter.is_empty() {
-        div().id("tag-filter-box").w(px(196.0)).h(px(30.0)).px(px(10.0)).rounded(px(999.0))
-            .bg(p.card).border_1().border_color(if st.filter_active { p.accent } else { p.edge })
-            .flex().items_center().gap(px(7.0)).cursor_pointer()
-            .child(icon_svg("search", 13.0, if st.filter_active { p.accent } else { p.muted }))
-            .child(div().flex_1().min_w(px(0.0)).flex().items_center().overflow_hidden().child(div().text_size(px(12.2)).text_color(if st.filter.is_empty() { p.muted } else { p.ink }).truncate().child(if st.filter.is_empty() { t(loc, "tracks.filter_placeholder").to_string() } else { st.filter.clone() })).when(st.filter_active, |el| el.child(div().ml(px(1.0)).w(px(1.5)).h(px(13.0)).bg(p.accent).flex_shrink_0())))
-            .child(div().id("tag-filter-clear").size(px(18.0)).rounded(px(999.0)).flex().items_center().justify_center().cursor_pointer().child(icon_svg("x", 11.5, p.muted)).on_click(cx.listener(|this, _, _, cx| { cx.stop_propagation(); this.user_tags_view.clear_filter(); cx.notify(); })))
-            .on_click(cx.listener(|this, _, _, cx| { this.user_tags_view.creating = false; this.user_tags_view.filter_active = true; cx.notify(); }))
-            .into_any_element()
-    } else {
-        div().id("tag-filter-btn").h(px(30.0)).px(px(10.0)).rounded(px(8.0)).flex().items_center().gap(px(6.0)).cursor_pointer()
-            .text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle).hover(|s| s.bg(p.active_glass).text_color(p.ink))
-            .child(icon_svg("search", 13.5, p.muted)).child(t(loc, "albums.filter"))
-            .on_click(cx.listener(|this, _, _, cx| { this.user_tags_view.creating = false; this.user_tags_view.filter_active = true; cx.notify(); }))
-            .into_any_element()
-    }
 }

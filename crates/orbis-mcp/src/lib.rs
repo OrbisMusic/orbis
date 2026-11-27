@@ -1,6 +1,7 @@
 pub mod ai_api_stream;
 pub mod ai_cli_runner;
 pub mod ai_engine;
+mod ai_http;
 pub mod ai_models;
 pub mod ai_runtime;
 pub mod deck_tool;
@@ -15,6 +16,7 @@ pub mod resources;
 pub mod sonic_assistant;
 pub mod tools;
 pub mod voice_ptt;
+mod voice_whisper;
 
 pub use deck_tool::apply_generated_deck_safe;
 pub use http_transport::{serve_http_mcp, serve_http_mcp_with_token};

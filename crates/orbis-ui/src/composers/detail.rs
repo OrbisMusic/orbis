@@ -1,8 +1,8 @@
-use super::logic::ComposerGroup;
+use super::logic::CachedComposerGroup;
 use crate::assets::icon_svg;
 use crate::cover::{corner_mask, render_cover_fill};
 use crate::i18n::{t, tf};
-use crate::library_logic::group_albums;
+use crate::library_logic::group_albums_refs;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
@@ -10,21 +10,24 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
 };
-use orbis_types::ListenLaterKind;
+use orbis_types::{ListenLaterKind, Track};
 
 pub fn render_composer_detail(
     app: &OrbisApp,
-    g: &ComposerGroup<'_>,
+    g: &CachedComposerGroup,
     p: Palette,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
-    let owned: Vec<_> = g.tracks.iter().map(|t| (*t).clone()).collect();
-    let albums = group_albums(&owned);
-    let ids: Vec<String> = g.tracks.iter().map(|t| t.id.clone()).collect();
+    let tracks: Vec<&Track> = g.track_indices.iter().filter_map(|&i| app.tracks.get(i)).collect();
+    let Some(lead) = app.tracks.get(g.lead_idx).or_else(|| tracks.first().copied()) else {
+        return div().into_any_element();
+    };
+    let albums = group_albums_refs(&tracks);
+    let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
     let (ids_s, name_p, name_s, name_l) = (ids.clone(), g.name.clone(), g.name.clone(), g.name.clone());
     let in_later = app.is_in_listen_later(ListenLaterKind::Artist, &g.name);
-    let (alb_n, tr_n) = (g.album_count.to_string(), g.tracks.len().to_string());
+    let (alb_n, tr_n) = (g.album_count.to_string(), tracks.len().to_string());
     let meta = format!("{} · {}", tf(loc, "shelf.albums_count", &[("n", &alb_n)]), tf(loc, "modal.tracks_count", &[("n", &tr_n)]));
 
     let album_cards: Vec<AnyElement> = albums
@@ -40,7 +43,7 @@ pub fn render_composer_detail(
         })
         .collect();
 
-    let rows: Vec<AnyElement> = g.tracks.iter().map(|tr| render_track_row(app, tr, &format!("comp-tr-{}", tr.id), None, true, p, cx)).collect();
+    let rows: Vec<AnyElement> = tracks.iter().map(|tr| render_track_row(app, tr, &format!("comp-tr-{}", tr.id), None, true, p, cx)).collect();
 
     div().w_full().pb(px(36.0)).flex().flex_col().gap(px(20.0))
         .child(
@@ -55,7 +58,7 @@ pub fn render_composer_detail(
                 )
                 .child(
                     div().w_full().p(px(20.0)).rounded(px(14.0)).bg(p.card).border_1().border_color(p.edge).flex().items_center().gap(px(20.0))
-                        .child(div().relative().size(px(112.0)).rounded(px(999.0)).overflow_hidden().bg(p.canvas).flex_shrink_0().child(render_cover_fill(g.lead.cover_path.as_deref(), &g.name, 44.0, 56.0)).child(corner_mask(56.0, p.card)))
+                        .child(div().relative().size(px(112.0)).rounded(px(999.0)).overflow_hidden().bg(p.canvas).flex_shrink_0().child(render_cover_fill(lead.cover_path.as_deref(), &g.name, 44.0, 56.0)).child(corner_mask(56.0, p.card)))
                         .child(
                             div().flex_1().min_w(px(0.0)).flex().flex_col().gap(px(8.0))
                                 .child(div().text_size(px(28.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(g.name.clone()))

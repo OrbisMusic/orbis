@@ -1,4 +1,4 @@
-use crate::album_card::{AlbumCardData, render_album_card, render_filter_control};
+use crate::album_card::{AlbumCardData, FilterControlSpec, render_album_card, render_filter_control};
 use crate::album_detail::render_album_detail;
 use crate::album_logic::filter_and_sort_grouped;
 use crate::assets::icon_svg;
@@ -104,7 +104,22 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                         .child(icon_svg("chevron-down", 13.5, p.muted))
                         .on_click(cx.listener(|this, _, _, cx| { this.album_sort = this.album_sort.next(); cx.notify(); })),
                 )
-                .child(render_filter_control(app, p, cx)),
+                .child(render_filter_control(
+                    app,
+                    FilterControlSpec {
+                        id_prefix: "albums",
+                        placeholder_key: "albums.filter_placeholder",
+                        active: app.album_filter_active,
+                        query: &app.album_filter,
+                        on_activate: |this| this.album_filter_active = true,
+                        on_clear: |this| {
+                            this.album_filter.clear();
+                            this.album_filter_active = false;
+                        },
+                    },
+                    p,
+                    cx,
+                )),
         );
 
     let grid_body: AnyElement = if albums.is_empty() {

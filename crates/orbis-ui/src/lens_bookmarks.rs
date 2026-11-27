@@ -40,6 +40,7 @@ impl OrbisApp {
             tag: tag.to_string(),
             attached: !currently_attached,
         });
+        self.refresh_user_tags();
         let key = if currently_attached { "lens.toast_tag_removed" } else { "lens.toast_tag_added" };
         self.notify_toast(tf(self.session.locale, key, &[("tag", tag)]));
     }

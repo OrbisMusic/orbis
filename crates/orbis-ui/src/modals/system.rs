@@ -62,6 +62,8 @@ fn localize_stage(loc: LocaleId, st: &ChainStage) -> (String, String) {
         tf(loc, "signal.dsp_stage", &[("preset", localize_dsp_preset(loc, preset))])
     } else if st.title == "64-Bit Polyphase Sinc Resampler" {
         t(loc, "signal.resampler").into()
+    } else if st.title == "64-Bit Sigma-Delta Modulator" {
+        t(loc, "signal.sdm_stage").into()
     } else {
         st.title.clone()
     };

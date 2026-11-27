@@ -128,7 +128,17 @@ pub(crate) fn query_track_tags(conn: &Connection, track_id: &str) -> Result<Vec<
 
 pub(crate) fn query_user_tags(conn: &Connection) -> Result<Vec<FacetBucket>> {
     let mut stmt = conn.prepare(
-        "SELECT tag, COUNT(*) AS cnt FROM track_tags GROUP BY LOWER(tag) ORDER BY cnt DESC, tag ASC LIMIT 128",
+        "SELECT name, cnt FROM ( \
+            SELECT COALESCE(d.name, MIN(t.tag)) AS name, COUNT(t.track_id) AS cnt \
+            FROM user_tag_defs d \
+            LEFT JOIN track_tags t ON LOWER(t.tag) = LOWER(d.name) \
+            GROUP BY LOWER(d.name) \
+            UNION ALL \
+            SELECT MIN(t.tag) AS name, COUNT(t.track_id) AS cnt \
+            FROM track_tags t \
+            WHERE NOT EXISTS (SELECT 1 FROM user_tag_defs d WHERE LOWER(d.name) = LOWER(t.tag)) \
+            GROUP BY LOWER(t.tag) \
+         ) ORDER BY cnt DESC, LOWER(name) ASC LIMIT 128",
     )?;
     let rows = stmt.query_map([], |r| {
         Ok(FacetBucket { label: r.get(0)?, count: r.get::<_, i64>(1)?.max(0) as u64 })

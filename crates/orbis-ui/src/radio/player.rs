@@ -1,4 +1,5 @@
 //! Lightweight native macOS AVFoundation live HTTP/HTTPS radio stream player.
+#![allow(unexpected_cfgs)]
 
 #[cfg(target_os = "macos")]
 use cocoa::base::{id, nil};
@@ -10,6 +11,9 @@ use objc::{class, msg_send, sel, sel_impl};
 #[cfg(target_os = "macos")]
 #[link(name = "AVFoundation", kind = "framework")]
 unsafe extern "C" {}
+
+#[cfg(target_os = "macos")]
+const AV_STATUS_FAILED: isize = 2;
 
 #[derive(Default)]
 pub struct LiveRadioPlayer {
@@ -40,7 +44,9 @@ impl LiveRadioPlayer {
     #[cfg(target_os = "macos")]
     pub fn play(&mut self, station_id: String, name: String, meta: String, url: &str, volume: f32) -> bool {
         let trimmed = url.trim();
-        if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        if !(trimmed.starts_with("https://") || trimmed.starts_with("http://"))
+            || trimmed.chars().any(char::is_whitespace)
+        {
             return false;
         }
         self.stop();
@@ -73,13 +79,35 @@ impl LiveRadioPlayer {
     #[cfg(not(target_os = "macos"))]
     pub fn play(&mut self, station_id: String, name: String, meta: String, url: &str, _volume: f32) -> bool {
         let trimmed = url.trim();
-        if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
+        if !(trimmed.starts_with("https://") || trimmed.starts_with("http://"))
+            || trimmed.chars().any(char::is_whitespace)
+        {
             return false;
         }
         self.active_station_id = Some(station_id);
         self.active_station_name = Some(name);
         self.active_station_meta = Some(meta);
         true
+    }
+
+    /// Polls AVPlayer/AVPlayerItem health; if the stream failed, stops playback and returns the station name.
+    pub fn poll_failed(&mut self) -> Option<String> {
+        #[cfg(target_os = "macos")]
+        {
+            let player = self.av_player?;
+            let failed = unsafe {
+                let p_status: isize = msg_send![player, status];
+                let item: id = msg_send![player, currentItem];
+                let i_status: isize = if item != nil { msg_send![item, status] } else { 0 };
+                p_status == AV_STATUS_FAILED || i_status == AV_STATUS_FAILED
+            };
+            if failed {
+                let name = self.active_station_name.clone().unwrap_or_default();
+                self.stop();
+                return Some(name);
+            }
+        }
+        None
     }
 
     pub fn set_volume(&self, volume: f32) {

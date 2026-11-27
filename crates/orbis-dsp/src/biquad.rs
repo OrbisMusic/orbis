@@ -210,9 +210,7 @@ pub fn parse_autoeq_parametric(name: impl Into<String>, text: &str) -> DspConfig
         bands,
         crossfeed_enabled: false,
         dither_24bit: true,
-        loudness_norm: Default::default(),
-        upsample_mode: Default::default(),
-        crossfade_secs: 0,
         preset_name: name.into(),
+        ..Default::default()
     }
 }

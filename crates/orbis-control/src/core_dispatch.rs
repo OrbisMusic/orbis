@@ -85,7 +85,7 @@ impl OrbisCore {
                 if !config.is_identity() && self.is_dop_locked() {
                     return Self::dop_locked_error("dop_dsp_locked", "DSP processing");
                 }
-                let rate_changed = self.dsp.upsample_mode != config.upsample_mode;
+                let rate_changed = self.dsp.upsample_mode != config.upsample_mode || self.dsp.dsd_modulator != config.dsd_modulator;
                 self.dsp = config;
                 self.sync_dsp();
                 if rate_changed { self.reload_active_audio(); }

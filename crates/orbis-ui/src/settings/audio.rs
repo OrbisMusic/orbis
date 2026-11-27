@@ -204,7 +204,11 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
         p,
     );
 
-    div().w_full().min_w(px(0.0)).flex().flex_col().gap(px(20.0)).child(output_card).child(gear_card).child(dsp_card).child(playback_card).into_any_element()
+    let (hp_card, speaker_card) = super::audio_studio::render_studio_dsp_cards(app, p, cx);
+    div()
+        .w_full().min_w(px(0.0)).flex().flex_col().gap(px(20.0))
+        .child(output_card).child(gear_card).child(hp_card).child(dsp_card).child(speaker_card).child(playback_card)
+        .into_any_element()
 }
 
 fn stepper_btn(id: &'static str, ico: &'static str, p: Palette, on_press: fn(&mut OrbisApp), cx: &mut Context<OrbisApp>) -> AnyElement {

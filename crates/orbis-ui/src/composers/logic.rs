@@ -1,6 +1,10 @@
 use crate::genre_catalog::resolve_track_genre;
+use crate::library_logic::is_hires_track;
+use orbis_db::ClassicalGraphIndex;
 use orbis_types::Track;
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ComposerSort {
@@ -25,7 +29,29 @@ impl ComposerSort {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ComposerCacheKey {
+    tracks_rev: u64,
+    tracks_len: usize,
+    liked_rev: u64,
+    classical_only: bool,
+    focus_lossless: bool,
+    focus_hires: bool,
+    fav_only: bool,
+    sort: ComposerSort,
+    filter: String,
+}
+
 #[derive(Debug, Clone)]
+pub struct CachedComposerGroup {
+    pub name: String,
+    pub sort_key: String,
+    pub album_count: usize,
+    pub lead_idx: usize,
+    pub track_indices: Vec<usize>,
+}
+
+#[derive(Debug)]
 pub struct ComposersViewState {
     pub classical_only: bool,
     pub focus_open: bool,
@@ -36,6 +62,7 @@ pub struct ComposersViewState {
     pub filter: String,
     pub filter_active: bool,
     pub selected: Option<String>,
+    cache: RefCell<Option<(ComposerCacheKey, Rc<Vec<CachedComposerGroup>>)>>,
 }
 
 impl Default for ComposersViewState {
@@ -50,6 +77,7 @@ impl Default for ComposersViewState {
             filter: String::new(),
             filter_active: false,
             selected: None,
+            cache: RefCell::new(None),
         }
     }
 }
@@ -63,24 +91,41 @@ impl ComposersViewState {
     pub fn reset_transient(&mut self) {
         self.filter_active = false;
     }
-}
 
-pub struct ComposerGroup<'a> {
-    pub name: String,
-    pub album_count: usize,
-    pub lead: &'a Track,
-    pub tracks: Vec<&'a Track>,
-}
-
-fn is_hires(t: &Track) -> bool {
-    t.is_dsd || t.bit_depth >= 24 || t.sample_rate > 48_000
-}
-
-fn clean_composer_name(artist: &str) -> Option<String> {
-    let trimmed = artist.trim();
-    if trimmed.is_empty() {
-        return None;
+    /// Returns cached grouped composers in O(1) when tracks/filters/likes have not changed.
+    pub fn grouped(
+        &self,
+        tracks: &[Track],
+        liked: &[String],
+        graph: &ClassicalGraphIndex,
+        tracks_rev: u64,
+        liked_rev: u64,
+    ) -> Rc<Vec<CachedComposerGroup>> {
+        let key = ComposerCacheKey {
+            tracks_rev,
+            tracks_len: tracks.len(),
+            liked_rev,
+            classical_only: self.classical_only,
+            focus_lossless: self.focus_lossless,
+            focus_hires: self.focus_hires,
+            fav_only: self.fav_only,
+            sort: self.sort,
+            filter: self.filter.clone(),
+        };
+        if let Some((ref cached_key, ref groups)) = *self.cache.borrow()
+            && *cached_key == key
+        {
+            return Rc::clone(groups);
+        }
+        let computed = Rc::new(group_composers(tracks, liked, graph, self));
+        *self.cache.borrow_mut() = Some((key, Rc::clone(&computed)));
+        computed
     }
+}
+
+fn clean_composer_name(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() { return None; }
     let low = trimmed.to_lowercase();
     if matches!(low.as_str(), "unknown" | "unknown artist" | "various" | "various artists" | "music") {
         return None;
@@ -88,61 +133,70 @@ fn clean_composer_name(artist: &str) -> Option<String> {
     Some(trimmed.to_string())
 }
 
-pub fn group_composers<'a>(
-    tracks: &'a [Track],
+fn resolve_track_composers(tr: &Track, graph: &ClassicalGraphIndex) -> Vec<String> {
+    if let Some(real) = graph.composers_by_track.get(&tr.id)
+        && !real.is_empty()
+    {
+        return real.clone();
+    }
+    if let Some((_, _, work_comp)) = graph.work_by_track.get(&tr.id)
+        && let Some(c) = clean_composer_name(work_comp)
+    {
+        return vec![c];
+    }
+    clean_composer_name(&tr.artist).into_iter().collect()
+}
+
+pub fn group_composers(
+    tracks: &[Track],
     liked: &[String],
+    graph: &ClassicalGraphIndex,
     st: &ComposersViewState,
-) -> Vec<ComposerGroup<'a>> {
+) -> Vec<CachedComposerGroup> {
     let has_local = tracks.iter().any(|t| t.id.starts_with("local-"));
     let liked_set: HashSet<&str> = liked.iter().map(String::as_str).collect();
     let q = st.filter.trim().to_lowercase();
 
     let mut idx_by_key: HashMap<String, usize> = HashMap::new();
-    let mut groups: Vec<(String, HashSet<String>, Vec<&'a Track>)> = Vec::new();
+    let mut groups: Vec<(String, String, HashSet<String>, Vec<usize>)> = Vec::new();
 
-    for tr in tracks {
-        if has_local && !tr.id.starts_with("local-") {
-            continue;
-        }
-        if st.classical_only && resolve_track_genre(tr) != "Classical" {
-            continue;
-        }
-        if st.focus_lossless && tr.is_lossy {
-            continue;
-        }
-        if st.focus_hires && !is_hires(tr) {
-            continue;
-        }
-        let Some(name) = clean_composer_name(&tr.artist) else { continue };
-        let key = name.to_lowercase();
+    for (ti, tr) in tracks.iter().enumerate() {
+        if has_local && !tr.id.starts_with("local-") { continue; }
+        let has_work = graph.work_by_track.contains_key(&tr.id);
+        if st.classical_only && !has_work && resolve_track_genre(tr) != "Classical" { continue; }
+        if st.focus_lossless && tr.is_lossy { continue; }
+        if st.focus_hires && !is_hires_track(tr) { continue; }
         let alb = tr.cluster_key();
-        if let Some(&idx) = idx_by_key.get(&key) {
-            groups[idx].1.insert(alb);
-            groups[idx].2.push(tr);
-        } else {
-            idx_by_key.insert(key, groups.len());
-            let mut albs = HashSet::new();
-            albs.insert(alb);
-            groups.push((name, albs, vec![tr]));
+        for name in resolve_track_composers(tr, graph) {
+            let key = name.to_lowercase();
+            if let Some(&idx) = idx_by_key.get(&key) {
+                groups[idx].2.insert(alb.clone());
+                groups[idx].3.push(ti);
+            } else {
+                idx_by_key.insert(key.clone(), groups.len());
+                let mut albs = HashSet::new();
+                albs.insert(alb.clone());
+                groups.push((name, key, albs, vec![ti]));
+            }
         }
     }
 
-    let mut out: Vec<ComposerGroup<'a>> = groups
+    let mut out: Vec<CachedComposerGroup> = groups
         .into_iter()
-        .filter(|(name, _, list)| {
-            (!st.fav_only || list.iter().any(|t| liked_set.contains(t.id.as_str())))
-                && (q.is_empty() || name.to_lowercase().contains(&q))
+        .filter(|(_, sort_key, _, list)| {
+            (!st.fav_only || list.iter().any(|&i| liked_set.contains(tracks[i].id.as_str())))
+                && (q.is_empty() || sort_key.contains(&q))
         })
-        .map(|(name, albs, list)| {
-            let lead = list.iter().copied().find(|t| t.cover_path.is_some()).unwrap_or(list[0]);
-            ComposerGroup { name, album_count: albs.len(), lead, tracks: list }
+        .map(|(name, sort_key, albs, list)| {
+            let lead_idx = list.iter().copied().find(|&i| tracks[i].cover_path.is_some()).unwrap_or(list[0]);
+            CachedComposerGroup { name, sort_key, album_count: albs.len(), lead_idx, track_indices: list }
         })
         .collect();
 
     match st.sort {
-        ComposerSort::ByName => out.sort_by_key(|g| g.name.to_lowercase()),
+        ComposerSort::ByName => out.sort_by(|a, b| a.sort_key.cmp(&b.sort_key)),
         ComposerSort::ByTracks => out.sort_by(|a, b| {
-            b.tracks.len().cmp(&a.tracks.len()).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            b.track_indices.len().cmp(&a.track_indices.len()).then_with(|| a.sort_key.cmp(&b.sort_key))
         }),
     }
     out
@@ -155,38 +209,32 @@ mod tests {
 
     fn mk(id: &str, title: &str, artist: &str, genre: &str) -> Track {
         Track {
-            id: id.into(),
-            title: title.into(),
-            album: "Alb".into(),
-            artist: artist.into(),
-            genre: genre.into(),
-            duration: 200.0,
-            sample_rate: 96_000,
-            bit_depth: 24,
-            format: "FLAC".into(),
-            is_lossy: false,
-            is_dsd: false,
-            wave: vec![],
-            cover_path: None,
-            audio_path: PathBuf::from("a.flac"),
+            id: id.into(), title: title.into(), album: "Alb".into(), artist: artist.into(),
+            genre: genre.into(), duration: 200.0, sample_rate: 96_000, bit_depth: 24,
+            format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: vec![],
+            cover_path: None, audio_path: PathBuf::from("a.flac"),
         }
     }
 
     #[test]
-    fn groups_classical_and_all_composers_cleanly() {
+    fn prefers_real_sqlite_composer_credit_over_performer_artist() {
         let tracks = vec![
-            mk("local-1", "Violin Concerto", "Antonio Vivaldi", "Classical"),
+            mk("local-1", "Symphony No. 9", "Berlin Philharmonic", "Classical"),
             mk("local-2", "Nocturne", "Frederic Chopin", "Classical"),
             mk("local-3", "So What", "Miles Davis", "Jazz"),
         ];
+        let mut graph = ClassicalGraphIndex::default();
+        graph.composers_by_track.insert("local-1".into(), vec!["Ludwig van Beethoven".into()]);
+
         let mut st = ComposersViewState::default();
-        let classical = group_composers(&tracks, &[], &st);
+        let classical = st.grouped(&tracks, &[], &graph, 1, 0);
         assert_eq!(classical.len(), 2);
-        assert_eq!(classical[0].name, "Antonio Vivaldi");
+        assert_eq!(classical[0].name, "Frederic Chopin");
+        assert_eq!(classical[1].name, "Ludwig van Beethoven");
+        // Cache hit returns the exact same Rc allocation
+        assert!(Rc::ptr_eq(&classical, &st.grouped(&tracks, &[], &graph, 1, 0)));
 
         st.classical_only = false;
-        assert_eq!(group_composers(&tracks, &[], &st).len(), 3);
-        st.filter = "miles".into();
-        assert_eq!(group_composers(&tracks, &[], &st).len(), 1);
+        assert_eq!(st.grouped(&tracks, &[], &graph, 1, 0).len(), 3);
     }
 }

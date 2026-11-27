@@ -1,7 +1,9 @@
-use super::state::{RadioTab, is_valid_stream_url};
+use super::state::{
+    RadioTab, is_valid_stream_url, next_custom_station_id, remove_station_matching,
+};
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
-use orbis_types::RadioStation;
+use orbis_types::{OrbisCommand, RadioStation};
 
 impl OrbisApp {
     pub fn has_saved_station(&self, id: &str, url: &str) -> bool {
@@ -27,14 +29,29 @@ impl OrbisApp {
         }
     }
 
+    pub fn poll_live_radio_health(&mut self) -> bool {
+        if let Some(name) = self.radio_player.poll_failed() {
+            self.toast_error(tf(self.session.locale, "radio.toast_stream_failed", &[("name", &name)]));
+            return true;
+        }
+        false
+    }
+
     pub fn play_or_toggle_radio(&mut self, station: &RadioStation) {
         let loc = self.session.locale;
         if self.radio_player.active_id() == Some(station.id.as_str()) {
             self.stop_live_radio(false);
             return;
         }
+        if self.search_view.preview.active_id().is_some() {
+            self.stop_online_preview();
+        }
         if self.is_playing() {
-            self.audio.set_playing(false);
+            if self.remote_bridge.is_remote_client() {
+                self.remote_bridge.send_async(OrbisCommand::Pause);
+            } else {
+                self.audio.set_playing(false);
+            }
         }
         let meta = format!("{} · {}", station.genre, station.codec);
         let vol = self.effective_radio_volume();
@@ -57,13 +74,13 @@ impl OrbisApp {
         self.toast_success(tf(loc, "radio.toast_added", &[("name", &name)]));
     }
 
-    pub fn remove_radio_station(&mut self, id: &str) {
-        if self.radio_player.active_id() == Some(id) {
-            self.radio_player.stop();
-        }
-        let before = self.session.radio_stations.len();
-        self.session.radio_stations.retain(|s| s.id != id);
-        if self.session.radio_stations.len() != before {
+    pub fn remove_radio_station(&mut self, id: &str, url: Option<&str>) {
+        if let Some(removed_id) = remove_station_matching(&mut self.session.radio_stations, id, url) {
+            if self.radio_player.active_id() == Some(removed_id.as_str())
+                || self.radio_player.active_id() == Some(id)
+            {
+                self.radio_player.stop();
+            }
             self.persist();
             self.notify_toast(t(self.session.locale, "radio.toast_removed"));
         }
@@ -78,9 +95,8 @@ impl OrbisApp {
             self.toast_error(t(loc, "radio.toast_invalid_url"));
             return;
         }
-        let next_n = self.session.radio_stations.len() + 1;
         let st = RadioStation {
-            id: format!("custom-{next_n}-{}", name.to_lowercase().replace(' ', "-")),
+            id: next_custom_station_id(&self.session.radio_stations, &name),
             name,
             stream_url: url,
             genre: if genre.is_empty() { "Live Radio".into() } else { genre },

@@ -21,6 +21,8 @@ pub fn is_remote_command_allowed(cmd: &OrbisCommand) -> bool {
             | OrbisCommand::LoadIr { .. }
             | OrbisCommand::SelectTarget { .. }
             | OrbisCommand::SwitchOutput { .. }
+            | OrbisCommand::PreviewFile { .. }
+            | OrbisCommand::StopPreview
     )
 }
 
@@ -154,4 +156,19 @@ async fn send_revoked_close(
         })),
     )
     .await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_remote_command_allowed;
+    use orbis_types::OrbisCommand;
+
+    #[test]
+    fn remote_allowlist_blocks_local_preview_and_fs_commands() {
+        assert!(!is_remote_command_allowed(&OrbisCommand::PreviewFile { path: "/etc/passwd".into() }));
+        assert!(!is_remote_command_allowed(&OrbisCommand::StopPreview));
+        assert!(!is_remote_command_allowed(&OrbisCommand::IngestTracks { tracks: vec![], append_to_queue: false }));
+        assert!(is_remote_command_allowed(&OrbisCommand::Play));
+        assert!(is_remote_command_allowed(&OrbisCommand::TogglePlay));
+    }
 }

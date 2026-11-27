@@ -5,8 +5,10 @@ use crate::types::{AudioFormat, OnlineItem, OnlineLicense, OnlineSource};
 use anyhow::Result;
 use reqwest::Client;
 use serde::Deserialize;
+use std::time::Duration;
 
 const ENDPOINT: &str = "https://api.openverse.org/v1/audio/";
+const SEARCH_TIMEOUT: Duration = Duration::from_secs(7);
 
 #[derive(Debug, Deserialize)]
 struct OpenverseEnvelope {
@@ -25,8 +27,6 @@ struct OpenverseAudio {
     url: Option<String>,
     #[serde(default)]
     thumbnail: Option<String>,
-    #[serde(default)]
-    foreign_landing_url: Option<String>,
     #[serde(default)]
     duration: Option<f64>,
     #[serde(default)]
@@ -62,6 +62,7 @@ pub async fn search(client: &Client, query: &str, limit: usize) -> Result<Vec<On
     let page_size = limit.clamp(1, 20).to_string();
     let resp = client
         .get(ENDPOINT)
+        .timeout(SEARCH_TIMEOUT)
         .query(&[
             ("q", trimmed),
             ("category", "music"),
@@ -114,7 +115,6 @@ pub fn parse_search_json(raw: &str) -> Result<Vec<OnlineItem>> {
             cover_url,
             download_url: Some(url.clone()),
             preview_url: Some(url),
-            source_url: rec.foreign_landing_url,
             ia_identifier: None,
         });
     }

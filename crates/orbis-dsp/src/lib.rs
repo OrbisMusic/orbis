@@ -3,8 +3,11 @@ pub mod convolution;
 pub mod crossfeed;
 pub mod dither;
 pub mod dsd_pcm;
+pub mod headphone_catalog;
 pub mod meter_tap;
 pub mod resampler;
+pub mod sdm;
+pub mod speaker;
 mod vdsp_fft;
 
 pub use biquad::{BiquadCoeffs, SlewedSection, magnitude_response_curve, parse_autoeq_parametric};
@@ -12,8 +15,11 @@ pub use convolution::PartitionedConvolver;
 pub use crossfeed::{Bs2bCrossfeed, Bs2bPreset};
 pub use dither::TpdfDither24;
 pub use dsd_pcm::{DOP_MARKER_EVEN, DOP_MARKER_ODD, DSD_SILENCE_BYTE, DoPPacker, DsdToPcm64};
+pub use headphone_catalog::{HeadphoneForm, HeadphonePreset, builtin_headphone_catalog, find_headphone_preset};
 pub use meter_tap::{MeterTap, MeterWriter};
 pub use resampler::SincResampler;
+pub use sdm::StereoSdm;
+pub use speaker::SpeakerSetupProcessor;
 
 use arc_swap::ArcSwap;
 use orbis_types::{DspConfig, MAX_PEQ_BANDS};
@@ -38,6 +44,7 @@ pub struct DspProcessor {
     crossfeed_enabled: bool,
     bs2b_preset: Bs2bPreset,
     bs2b: Bs2bCrossfeed,
+    speaker: SpeakerSetupProcessor,
     convolver: Option<PartitionedConvolver>,
     dither_24bit: bool,
     dither: TpdfDither24,
@@ -62,26 +69,14 @@ impl DspProcessor {
         }));
         let init_bands: Vec<_> = cfg.bands.iter().take(MAX_PEQ_BANDS).copied().map(orbis_types::PeqBand::clamped).collect();
         let mut proc = Self {
-            sample_rate: sr,
-            slew_alpha,
-            cur_gain: 1.0,
-            target_gain: 1.0,
-            loudness_gain_db: 0.0,
+            sample_rate: sr, slew_alpha, cur_gain: 1.0, target_gain: 1.0, loudness_gain_db: 0.0,
             sections: vec![SlewedSection::default(); init_bands.len().clamp(8, MAX_PEQ_BANDS)],
-            last_bands: init_bands,
-            crossfeed_enabled: false,
-            bs2b_preset: Bs2bPreset::Default,
+            last_bands: init_bands, crossfeed_enabled: false, bs2b_preset: Bs2bPreset::Default,
             bs2b: Bs2bCrossfeed::new(sr, Bs2bPreset::Default),
-            convolver: None,
-            dither_24bit: false,
-            dither: TpdfDither24::default(),
-            shared_params: shared,
-            param_epoch: Arc::new(AtomicU64::new(0)),
-            seen_epoch: 0,
-            meter: MeterWriter::new(tap),
-            clipped_samples: 0,
-            last_headroom_x: 120.0,
-            peak_lr: [0.0; 2],
+            speaker: SpeakerSetupProcessor::new(sample_rate, cfg.speaker),
+            convolver: None, dither_24bit: false, dither: TpdfDither24::default(),
+            shared_params: shared, param_epoch: Arc::new(AtomicU64::new(0)), seen_epoch: 0,
+            meter: MeterWriter::new(tap), clipped_samples: 0, last_headroom_x: 120.0, peak_lr: [0.0; 2],
         };
         proc.update_config(cfg, initial_volume);
         proc.cur_gain = proc.target_gain;
@@ -110,6 +105,7 @@ impl DspProcessor {
         self.sample_rate = sr;
         self.slew_alpha = 1.0 - (-1.0 / (0.010 * sr)).exp();
         self.bs2b = Bs2bCrossfeed::new(sr, self.bs2b_preset);
+        self.speaker.set_sample_rate(sample_rate);
         for (i, sec) in self.sections.iter_mut().enumerate() {
             sec.target = self.last_bands.get(i).copied().map(|b| BiquadCoeffs::from_band(b, sr)).unwrap_or_default();
             sec.cur = sec.target;
@@ -126,10 +122,9 @@ impl DspProcessor {
     pub fn reset_stream_state(&mut self) {
         for sec in &mut self.sections { sec.z1 = [0.0; 2]; sec.z2 = [0.0; 2]; }
         self.bs2b.reset();
+        self.speaker.reset();
         if let Some(ref mut conv) = self.convolver { conv.reset(); }
-        self.clipped_samples = 0;
-        self.peak_lr = [0.0; 2];
-        self.meter.tap().clear();
+        self.clipped_samples = 0; self.peak_lr = [0.0; 2]; self.meter.tap().clear();
     }
 
     pub fn update_config(&mut self, cfg: &DspConfig, linear_volume: f64) {
@@ -140,6 +135,7 @@ impl DspProcessor {
         if !self.cur_gain.is_finite() { self.cur_gain = self.target_gain; }
         self.crossfeed_enabled = cfg.crossfeed_enabled;
         self.dither_24bit = cfg.dither_24bit;
+        self.speaker.update(cfg.speaker);
         let capped: Vec<_> = cfg.bands.iter().take(MAX_PEQ_BANDS).copied().map(orbis_types::PeqBand::clamped).collect();
         if capped.len() > self.sections.len() { self.sections.resize(capped.len().min(MAX_PEQ_BANDS), SlewedSection::default()); }
         else if self.sections.len() > MAX_PEQ_BANDS { self.sections.truncate(MAX_PEQ_BANDS); }
@@ -160,11 +156,9 @@ impl DspProcessor {
     }
 
     fn is_unity_bypass(&self) -> bool {
-        !self.crossfeed_enabled
-            && !self.dither_24bit
-            && self.convolver.is_none()
-            && (self.cur_gain - 1.0).abs() < 1e-9
-            && (self.target_gain - 1.0).abs() < 1e-9
+        !self.crossfeed_enabled && !self.dither_24bit && self.convolver.is_none()
+            && self.speaker.is_settled_identity()
+            && (self.cur_gain - 1.0).abs() < 1e-9 && (self.target_gain - 1.0).abs() < 1e-9
             && self.sections.iter().all(SlewedSection::is_settled_identity)
     }
 
@@ -192,6 +186,7 @@ impl DspProcessor {
         }
         if let Some(ref mut conv) = self.convolver { x = conv.process_frame(x); }
         if self.crossfeed_enabled { x = self.bs2b.process_frame(x); }
+        if !self.speaker.is_settled_identity() { x = self.speaker.process_frame(x); }
         for ch in 0..2 {
             if self.dither_24bit { x[ch] += self.dither.next_sample(); }
             if !x[ch].is_finite() { x[ch] = 0.0; } else if x[ch].abs() > 1.0 {

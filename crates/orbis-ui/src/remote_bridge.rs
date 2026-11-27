@@ -117,20 +117,13 @@ impl RemoteBridge {
         }
     }
 
-    pub fn is_remote_client(&self) -> bool {
-        self.is_remote
-    }
-
-    pub fn is_booting(&self) -> bool {
-        self.boot_rx.is_some()
-    }
+    pub fn is_remote_client(&self) -> bool { self.is_remote }
+    pub fn is_booting(&self) -> bool { self.boot_rx.is_some() }
 
     pub fn send_async(&self, cmd: OrbisCommand) {
         if let Some(ref rt) = self.rt {
             let h = self.core.clone();
-            rt.spawn(async move {
-                let _ = h.send(cmd).await;
-            });
+            rt.spawn(async move { let _ = h.send(cmd).await; });
         }
     }
 
@@ -169,44 +162,25 @@ impl RemoteBridge {
         self.boot_rx = Some(boot_rx);
         self.server_error = None;
 
-        std::thread::Builder::new()
-            .name("orbis-remote-boot".into())
-            .spawn(move || {
-                let rt = match TokioRuntimeHost::start() {
-                    Ok(r) => r,
-                    Err(e) => {
-                        let _ = boot_tx.send_blocking(ServerBootMsg::Failed(format!("Runtime error: {e}")));
-                        return;
-                    }
-                };
-                let host = detect_lan_host();
-                let primary: SocketAddr = "0.0.0.0:47675".parse().unwrap();
-                let fallback: SocketAddr = "0.0.0.0:0".parse().unwrap();
-                let start_on = |bind_addr| {
-                    RemoteServer::start(
-                        &rt,
-                        core.clone(),
-                        Arc::clone(&auth),
-                        RemoteConfig {
-                            bind_addr,
-                            instance_name: "Orbis Music".into(),
-                            advertise_mdns: true,
-                            enable_tls: true,
-                        },
-                    )
-                };
-                match start_on(primary).or_else(|_| start_on(fallback)) {
-                    Ok(srv) => {
-                        let port = srv.local_addr.port();
-                        let cert_fp = srv.cert_fingerprint_sha256.clone();
-                        let _ = boot_tx.send_blocking(ServerBootMsg::Ready { rt, server: srv, host, port, cert_fp });
-                    }
-                    Err(e) => {
-                        let _ = boot_tx.send_blocking(ServerBootMsg::Failed(format!("Remote server failed: {e}")));
-                    }
+        std::thread::Builder::new().name("orbis-remote-boot".into()).spawn(move || {
+            let rt = match TokioRuntimeHost::start() {
+                Ok(r) => r,
+                Err(e) => { let _ = boot_tx.send_blocking(ServerBootMsg::Failed(format!("Runtime error: {e}"))); return; }
+            };
+            let host = detect_lan_host();
+            let primary: SocketAddr = "0.0.0.0:47675".parse().unwrap();
+            let fallback: SocketAddr = "0.0.0.0:0".parse().unwrap();
+            let start_on = |bind_addr| RemoteServer::start(&rt, core.clone(), Arc::clone(&auth), RemoteConfig {
+                bind_addr, instance_name: "Orbis Music".into(), advertise_mdns: true, enable_tls: true,
+            });
+            match start_on(primary).or_else(|_| start_on(fallback)) {
+                Ok(srv) => {
+                    let (port, cert_fp) = (srv.local_addr.port(), srv.cert_fingerprint_sha256.clone());
+                    let _ = boot_tx.send_blocking(ServerBootMsg::Ready { rt, server: srv, host, port, cert_fp });
                 }
-            })
-            .ok();
+                Err(e) => { let _ = boot_tx.send_blocking(ServerBootMsg::Failed(format!("Remote server failed: {e}"))); }
+            }
+        }).ok();
         None
     }
 

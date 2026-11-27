@@ -63,7 +63,7 @@ impl OrbisApp {
         self.close_output_picker();
     }
 
-    pub fn go_home(&mut self) { self.reset_overlays(); self.selected_genre = None; self.selected_album = None; self.artists_view.selected_artist = None; self.genre_bio_expanded = false; self.nav = ActiveNav::Home; }
+    pub fn go_home(&mut self) { self.reset_overlays(); self.selected_genre = None; self.selected_album = None; self.artists_view.selected_artist = None; self.composers_view.selected = None; self.user_tags_view.selected_tag_id = None; self.genre_bio_expanded = false; self.nav = ActiveNav::Home; }
     pub fn open_genres(&mut self) { self.reset_overlays(); self.selected_genre = None; self.genre_bio_expanded = false; self.nav = ActiveNav::Genres; }
     pub fn open_listen_later(&mut self) { self.reset_overlays(); self.nav = ActiveNav::ListenLater; }
     pub fn open_queue(&mut self) { self.reset_overlays(); self.nav = ActiveNav::Queue; }
@@ -71,8 +71,12 @@ impl OrbisApp {
     pub fn open_albums(&mut self) { self.reset_overlays(); self.selected_album = None; self.nav = ActiveNav::Albums; }
     pub fn open_artists(&mut self) { self.reset_overlays(); self.artists_view.selected_artist = None; self.nav = ActiveNav::Artists; }
     pub fn open_artist_detail(&mut self, artist_name: &str) {
+        let key = crate::artists::state::artist_key(artist_name);
+        if !self.tracks.iter().any(|t| crate::artists::state::artist_key(&t.artist) == key) {
+            return;
+        }
         self.reset_overlays();
-        self.artists_view.selected_artist = Some(crate::artists::state::artist_key(artist_name));
+        self.artists_view.selected_artist = Some(key);
         self.nav = ActiveNav::Artists;
     }
     pub fn open_tracks(&mut self) {

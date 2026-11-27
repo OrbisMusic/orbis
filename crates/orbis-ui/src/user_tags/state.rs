@@ -27,6 +27,7 @@ impl UserTagSort {
 
 #[derive(Debug, Clone, Default)]
 pub struct UserTagsViewState {
+    pub tags: Vec<UserTag>,
     pub sort: UserTagSort,
     pub filter: String,
     pub filter_active: bool,

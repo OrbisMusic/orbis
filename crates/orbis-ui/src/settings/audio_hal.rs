@@ -8,7 +8,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, px,
 };
 use orbis_control::GearProfileStore;
-use orbis_types::{UpsampleMode, VolumeMode};
+use orbis_types::{DsdModulatorMode, UpsampleMode, VolumeMode};
 
 pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (AnyElement, AnyElement) {
     let loc = app.session.locale;
@@ -108,6 +108,16 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
         p,
     );
 
+    let sdm = dsp.dsd_modulator;
+    let sdm_ctrl = segment_group(
+        vec![
+            segment_btn("set-sdm-off", t(loc, "settings.r128_off"), sdm == DsdModulatorMode::Off, p, |a, _| set_sdm(a, DsdModulatorMode::Off), cx),
+            segment_btn("set-sdm-64", "DSD64", sdm == DsdModulatorMode::Dsd64DoP, p, |a, _| set_sdm(a, DsdModulatorMode::Dsd64DoP), cx),
+            segment_btn("set-sdm-128", "DSD128", sdm == DsdModulatorMode::Dsd128DoP, p, |a, _| set_sdm(a, DsdModulatorMode::Dsd128DoP), cx),
+        ],
+        p,
+    );
+
     let output_card = section_card(
         t(loc, "settings.sec.output"),
         vec![
@@ -115,6 +125,7 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
             setting_row(t(loc, "settings.vol_mode"), t(loc, "settings.vol_mode_desc"), vol_ctrl, false, p),
             setting_row(t(loc, "settings.hog_mode"), t(loc, "settings.hog_mode_desc"), hog_sw, false, p),
             setting_row(t(loc, "settings.upsample"), t(loc, "settings.upsample_desc"), upsample_ctrl, false, p),
+            setting_row(t(loc, "settings.sdm_mode"), t(loc, "settings.sdm_mode_desc"), sdm_ctrl, false, p),
             setting_row(t(loc, "settings.resync_delay"), t(loc, "settings.resync_delay_desc"), resync_ctrl, true, p),
         ],
         p,
@@ -173,6 +184,12 @@ fn set_vol_mode(app: &mut OrbisApp, mode: VolumeMode) {
 fn set_upsample(app: &mut OrbisApp, mode: UpsampleMode) {
     let mut cfg = app.session.dsp.clone();
     cfg.upsample_mode = mode;
+    app.apply_dsp_silent(cfg);
+}
+
+fn set_sdm(app: &mut OrbisApp, mode: DsdModulatorMode) {
+    let mut cfg = app.session.dsp.clone();
+    cfg.dsd_modulator = mode;
     app.apply_dsp_silent(cfg);
 }
 

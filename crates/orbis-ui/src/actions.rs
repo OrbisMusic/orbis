@@ -33,6 +33,10 @@ impl OrbisApp {
     }
 
     pub fn toggle_play(&mut self) {
+        if self.radio_player.is_playing() {
+            self.stop_live_radio(false);
+            return;
+        }
         if self.remote_bridge.is_remote_client() {
             self.remote_bridge.send_async(OrbisCommand::TogglePlay);
             return;
@@ -205,6 +209,7 @@ impl OrbisApp {
             let _ = self.audio.send(OrbisCommand::SetCuration { track_id: id.into(), state: orbis_types::CurationState::Favorite });
             self.toast_success(t(loc, "toast.fav_added"));
         }
+        self.liked_rev = self.liked_rev.wrapping_add(1);
         self.persist();
     }
 

@@ -228,12 +228,9 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
     let ep_ctrl = if cfg.api_provider == AiApiProvider::Custom {
         editable_input("set-ai-ep-input", AiInputField::Endpoint, cfg.api_endpoint.clone(), cfg.api_provider.default_endpoint().into(), app.ai_ui.active_field == Some(AiInputField::Endpoint), false, p, cx)
     } else {
-        div()
-            .w(px(236.0)).h(px(32.0)).px(px(10.0)).rounded(px(8.0))
-            .bg(p.canvas).border_1().border_color(p.edge).opacity(0.75)
+        div().w(px(236.0)).h(px(32.0)).px(px(10.0)).rounded(px(8.0)).bg(p.canvas).border_1().border_color(p.edge).opacity(0.75)
             .flex().items_center().overflow_hidden()
-            .child(div().text_size(px(12.0)).text_color(p.muted).truncate().child(cfg.api_provider.default_endpoint()))
-            .into_any_element()
+            .child(div().text_size(px(12.0)).text_color(p.muted).truncate().child(cfg.api_provider.default_endpoint())).into_any_element()
     };
     let ep_row = setting_row(t(loc, "settings.ai_endpoint"), t(loc, "settings.ai_endpoint_desc"), ep_ctrl, false, p);
     let cur_prov = cfg.api_provider;
@@ -243,10 +240,7 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
         .into_any_element();
     let model_row = setting_row(t(loc, "settings.ai_model"), t(loc, "settings.ai_model_desc"), model_ctrl, true, p);
 
-    div()
-        .w_full()
-        .min_w(px(0.0))
-        .flex().flex_col().gap(px(20.0))
+    div().w_full().min_w(px(0.0)).flex().flex_col().gap(px(20.0))
         .child(status_card)
         .child(section_card(t(loc, "settings.sec.ai_clis"), cli_rows, p))
         .child(section_card(t(loc, "settings.sec.ai_api"), vec![prov_row, key_row, ep_row, model_row], p))

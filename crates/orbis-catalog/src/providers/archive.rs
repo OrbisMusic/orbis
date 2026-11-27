@@ -5,10 +5,12 @@ use crate::types::{AudioFormat, OnlineItem, OnlineLicense, OnlineSource};
 use anyhow::Result;
 use reqwest::Client;
 use serde::Deserialize;
+use std::time::Duration;
 
 pub use super::archive_meta::{fetch_release_tracks, parse_release_metadata};
 
 const SEARCH_ENDPOINT: &str = "https://archive.org/advancedsearch.php";
+const SEARCH_TIMEOUT: Duration = Duration::from_secs(7);
 
 #[derive(Debug, Deserialize)]
 struct IaSearchEnvelope {
@@ -58,6 +60,7 @@ pub async fn search(client: &Client, query: &str, lossless_only: bool, limit: us
     let rows = limit.clamp(1, 24).to_string();
     let resp = client
         .get(SEARCH_ENDPOINT)
+        .timeout(SEARCH_TIMEOUT)
         .query(&[
             ("q", solr.as_str()),
             ("fl[]", "identifier"),
@@ -106,7 +109,6 @@ pub fn parse_search_json(raw: &str, lossless_only: bool) -> Result<Vec<OnlineIte
             cover_url: Some(format!("https://archive.org/services/img/{id_enc}")),
             download_url: None,
             preview_url: None,
-            source_url: Some(format!("https://archive.org/details/{id_enc}")),
             ia_identifier: Some(doc.identifier),
         });
     }

@@ -1,4 +1,6 @@
 pub mod bookmarks_and_profiles;
+pub mod catalog_graph;
+mod cue_scan;
 pub mod editions;
 mod graph_queries;
 pub mod lens;
@@ -8,12 +10,13 @@ pub mod tag_credits;
 pub mod writer;
 mod writer_ops;
 
+pub use catalog_graph::ClassicalGraphIndex;
 pub use writer::{IngestTrack, OrbisDb, SearchOutboxDoc};
 
 use anyhow::Result;
 use orbis_types::{
     AiEngineConfig, ColorMode, DeckThemeId, DspConfig, LayoutSlots, ListenLaterItem, LocaleId, Mix,
-    PlayHistoryEntry, Playlist, RadioStation, RepeatMode, Track, UserTag, VolumeMode,
+    PlayHistoryEntry, Playlist, RadioStation, RepeatMode, Track, VolumeMode,
 };
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -42,7 +45,6 @@ pub struct PersistedSession {
     pub play_history: Vec<PlayHistoryEntry>,
     pub listen_later: Vec<ListenLaterItem>,
     pub radio_stations: Vec<RadioStation>,
-    pub user_tags: Vec<UserTag>,
     pub theme: DeckThemeId,
     pub color_mode: ColorMode,
     pub locale: LocaleId,
@@ -70,7 +72,7 @@ impl PersistedSession {
                 Playlist { key: "focus".into(), name: "Deep Focus".into(), songs: deep_focus },
             ],
             play_history: Vec::new(), listen_later: Vec::new(), radio_stations: Vec::new(),
-            user_tags: Vec::new(), theme: DeckThemeId::ObsidianLavender, color_mode: ColorMode::Dark,
+            theme: DeckThemeId::ObsidianLavender, color_mode: ColorMode::Dark,
             locale: LocaleId::En, slots: LayoutSlots::default(), dsp: DspConfig::default(),
             ai: AiEngineConfig::default(), recent_searches: Vec::new(),
         }
@@ -146,6 +148,7 @@ impl OrbisStore {
         )?;
         conn.execute_batch(include_str!("../sql/0001_init.sql"))?;
         conn.execute_batch(include_str!("../sql/0002_graph_and_outbox.sql"))?;
+        bookmarks_and_profiles::ensure_v3_schema(&conn)?;
         Ok(Self { conn, app_dir })
     }
 

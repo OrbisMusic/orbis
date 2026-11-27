@@ -74,6 +74,7 @@ pub struct OrbisCore {
     pub muted: bool,
     pub playing: bool,
     pub loaded_track_id: Option<String>,
+    pub preview_cache_dir: PathBuf,
     pub preview_path: Option<PathBuf>,
     pub resume_elapsed: Option<f64>,
     pub active_deck: String,
@@ -88,6 +89,7 @@ impl OrbisCore {
         let search = SearchIndex::open(&app_dir.join("search_idx"))?;
         let decks = DeckStore::open(&app_dir.join("decks"))?;
         let gear = GearProfileStore::load_with_db(&db);
+        let preview_cache_dir = app_dir.join("preview-cache");
         let (req_tx, req_rx) = async_channel::bounded::<RpcRequest>(256);
         let event_subs = Arc::new(Mutex::new(Vec::new()));
         let (tap_tx, tap_rx) = std::sync::mpsc::channel::<Arc<MeterTap>>();
@@ -111,7 +113,7 @@ impl OrbisCore {
                 db, search, decks, gear, audio, analyzer, watcher, device_watcher, known_device_names,
                 tracks: initial_tracks, queue, slot: 0, volume: 72,
                 volume_mode: VolumeMode::Dsp64Bit, muted: false, playing: false,
-                loaded_track_id: None, preview_path: None, resume_elapsed: None,
+                loaded_track_id: None, preview_cache_dir, preview_path: None, resume_elapsed: None,
                 active_deck: "studio-reference".into(),
                 dsp, event_subs: subs_bg, last_reconcile: Instant::now(),
             };

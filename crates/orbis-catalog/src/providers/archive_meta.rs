@@ -7,6 +7,9 @@ use anyhow::Result;
 use reqwest::Client;
 use serde::Deserialize;
 use std::collections::BTreeMap;
+use std::time::Duration;
+
+const META_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Deserialize)]
 struct IaMetaEnvelope {
@@ -53,7 +56,7 @@ struct IaFileEntry {
 pub async fn fetch_release_tracks(client: &Client, identifier: &str) -> Result<Vec<ReleaseTrack>> {
     let url_str = format!("https://archive.org/metadata/{}", encode_url_path(identifier));
     let url = validate_allowed_url(&url_str)?;
-    let body = client.get(url).send().await?.error_for_status()?.text().await?;
+    let body = client.get(url).timeout(META_TIMEOUT).send().await?.error_for_status()?.text().await?;
     parse_release_metadata(&body, identifier)
 }
 
@@ -77,12 +80,12 @@ pub fn parse_release_metadata(raw: &str, identifier: &str) -> Result<Vec<Release
     for (idx, (stem, mut variants)) in groups.into_iter().enumerate() {
         variants.sort_by_key(|a| std::cmp::Reverse(a.0.quality_rank()));
         let (best_fmt, best) = variants[0].clone();
-        let preview_entry = variants
+        let (preview_fmt, preview_entry) = variants
             .iter()
             .rev()
             .find(|(f, _)| matches!(f, AudioFormat::Mp3 | AudioFormat::Ogg))
-            .map(|(_, e)| *e)
-            .unwrap_or(best);
+            .map(|(f, e)| (f.clone(), *e))
+            .unwrap_or_else(|| (best_fmt.clone(), best));
 
         let dl_url = format!("https://archive.org/download/{id_enc}/{}", encode_url_path(&best.name));
         let prev_url = format!("https://archive.org/download/{id_enc}/{}", encode_url_path(&preview_entry.name));
@@ -105,6 +108,7 @@ pub fn parse_release_metadata(raw: &str, identifier: &str) -> Result<Vec<Release
             genre,
             duration_sec: best.length.as_deref().and_then(parse_duration_str),
             format: best_fmt,
+            preview_format: preview_fmt,
             file_size_bytes: best.size.as_deref().and_then(|s| s.trim().parse::<u64>().ok()),
             download_url: dl_url,
             preview_url: prev_url,

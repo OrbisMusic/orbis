@@ -1,14 +1,15 @@
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
-use crate::state::OrbisApp;
+use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::vu_spectrum_canvas::{render_analog_vu_card, render_retro_lcd_strip, render_spectrum_canvas};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, rgb,
 };
+use orbis_control::parse_slash_command;
 use orbis_deck::{DeckSandbox, DeckTheme, SandboxOutput, ShaderMode, SlotKind, VirtualNode};
-use orbis_types::MeterTapSnapshot;
+use orbis_types::{DspConfig, MeterTapSnapshot, OrbisCommand};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -16,12 +17,7 @@ const MAX_RENDER_DEPTH: usize = 16;
 const MAX_RENDER_NODES: usize = 128;
 const WIDGET_EVAL_MIN_INTERVAL: Duration = Duration::from_millis(150);
 
-struct CachedWidget {
-    script_hash: [u8; 32],
-    state_key: String,
-    evaluated_at: Instant,
-    output: SandboxOutput,
-}
+struct CachedWidget { script_hash: [u8; 32], state_key: String, evaluated_at: Instant, output: SandboxOutput }
 
 fn widget_cache() -> &'static Mutex<Option<CachedWidget>> {
     static CACHE: OnceLock<Mutex<Option<CachedWidget>>> = OnceLock::new();
@@ -183,6 +179,30 @@ fn materialize_inner(node: &VirtualNode, path: &str, depth: usize, budget: &mut 
 }
 
 impl OrbisApp {
+    /// Strict sandboxed command dispatcher for QuickJS Deck widgets — never invokes AI, `/remote`, or `/import`.
+    pub fn run_widget_command(&mut self, raw: &str, _cx: &mut Context<Self>) {
+        if !orbis_deck::is_safe_widget_command(raw) { return; }
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "/peq warm" => { self.apply_dsp(DspConfig::warm_late_night()); return; }
+            "/peq bypass" => { self.apply_dsp(DspConfig::default()); return; }
+            "/lens" => { self.refresh_lens(); self.modal = Some(ModalKind::FacetLens); return; }
+            _ => {}
+        }
+        if let Some(parsed) = parse_slash_command(raw) {
+            match parsed {
+                OrbisCommand::Play => if !self.is_playing() { self.toggle_play(); },
+                OrbisCommand::Pause => if self.is_playing() { self.toggle_play(); },
+                OrbisCommand::TogglePlay => self.toggle_play(),
+                OrbisCommand::Next => self.move_track(1, false),
+                OrbisCommand::Prev => self.move_track(-1, false),
+                OrbisCommand::Seek { seconds } => self.seek_to(seconds),
+                OrbisCommand::SetVolume { volume } => self.set_volume(volume),
+                OrbisCommand::ApplyDsp { config } => self.apply_dsp(config),
+                _ => {}
+            }
+        }
+    }
+
     pub fn clone_active_deck_personal(&mut self) {
         let Some(ref store) = self.engine_ui.deck_store else { return };
         let base_slug = format!("{}-custom", self.active_deck_id.trim_start_matches("personal/"));

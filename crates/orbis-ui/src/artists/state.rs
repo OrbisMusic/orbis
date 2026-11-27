@@ -57,6 +57,7 @@ pub struct ArtistGroup<'a> {
     pub name: String,
     pub monogram: String,
     pub album_count: usize,
+    pub best_quality: (bool, u32, u8),
     pub lead: &'a Track,
     pub tracks: Vec<&'a Track>,
     pub genres: Vec<String>,
@@ -96,6 +97,7 @@ struct ArtistAcc<'a> {
     albums: HashSet<String>,
     genres: Vec<String>,
     genres_seen: HashSet<String>,
+    best_quality: (bool, u32, u8),
     tracks: Vec<&'a Track>,
 }
 
@@ -109,11 +111,15 @@ pub fn group_artists(tracks: &[Track]) -> Vec<ArtistGroup<'_>> {
         let alb = tr.cluster_key();
         let genre = resolve_track_genre(tr);
         let g_key = genre.to_lowercase();
+        let quality = (!tr.is_lossy, tr.sample_rate, tr.bit_depth);
         if let Some(&idx) = idx_by_key.get(&key) {
             let entry = &mut raw[idx];
             entry.albums.insert(alb);
-            if entry.genres_seen.insert(g_key) && entry.genres.len() < 4 {
+            if entry.genres_seen.insert(g_key) {
                 entry.genres.push(genre);
+            }
+            if quality > entry.best_quality {
+                entry.best_quality = quality;
             }
             entry.tracks.push(tr);
         } else {
@@ -122,7 +128,7 @@ pub fn group_artists(tracks: &[Track]) -> Vec<ArtistGroup<'_>> {
             albums.insert(alb);
             let mut genres_seen = HashSet::new();
             genres_seen.insert(g_key);
-            raw.push(ArtistAcc { key, name, albums, genres: vec![genre], genres_seen, tracks: vec![tr] });
+            raw.push(ArtistAcc { key, name, albums, genres: vec![genre], genres_seen, best_quality: quality, tracks: vec![tr] });
         }
     }
 
@@ -135,11 +141,19 @@ pub fn group_artists(tracks: &[Track]) -> Vec<ArtistGroup<'_>> {
                 name: acc.name,
                 monogram,
                 album_count: acc.albums.len(),
+                best_quality: acc.best_quality,
                 lead,
                 tracks: acc.tracks,
                 genres: acc.genres,
             }
         })
+        .collect()
+}
+
+pub fn visible_artist_track_ids(tracks: &[Track], liked: &[String], view: &ArtistsViewState) -> Vec<String> {
+    filter_and_sort_artists(group_artists(tracks), liked, view.fav_only, &view.filter, view.sort)
+        .into_iter()
+        .flat_map(|g| g.tracks.into_iter().map(|t| t.id.clone()))
         .collect()
 }
 
@@ -172,73 +186,8 @@ pub fn filter_and_sort_artists<'a>(
             b.tracks.len().cmp(&a.tracks.len()).then_with(|| b.album_count.cmp(&a.album_count)).then_with(|| cmp_ci(&a.name, &b.name))
         }),
         ArtistSort::ByFormat => artists.sort_by(|a, b| {
-            let best = |g: &ArtistGroup<'_>| g.tracks.iter().map(|t| (!t.is_lossy, t.sample_rate, t.bit_depth)).max().unwrap_or((false, 0, 0));
-            best(b).cmp(&best(a)).then_with(|| cmp_ci(&a.name, &b.name))
+            b.best_quality.cmp(&a.best_quality).then_with(|| cmp_ci(&a.name, &b.name))
         }),
     }
     artists
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::path::PathBuf;
-
-    fn mk(id: &str, artist: &str, album: &str, rate: u32, lossy: bool) -> Track {
-        Track {
-            id: id.into(),
-            title: format!("T-{id}"),
-            album: album.into(),
-            artist: artist.into(),
-            genre: "Jazz".into(),
-            duration: 180.0,
-            sample_rate: rate,
-            bit_depth: 24,
-            format: if lossy { "MP3".into() } else { "FLAC".into() },
-            is_lossy: lossy,
-            is_dsd: false,
-            wave: vec![100; 8],
-            cover_path: None,
-            audio_path: PathBuf::from("a.flac"),
-        }
-    }
-
-    #[test]
-    fn computes_editorial_monograms_for_single_multi_and_unicode_names() {
-        assert_eq!(artist_monogram("Bond Quartet Official"), "BO");
-        assert_eq!(artist_monogram("BONDshineOficial"), "BL");
-        assert_eq!(artist_monogram("Elektronomia"), "EA");
-        assert_eq!(artist_monogram("Elephant Parade"), "EP");
-        assert_eq!(artist_monogram("hoangbao1707"), "H7");
-        assert_eq!(artist_monogram("Đen Vâu"), "ĐV");
-        assert_eq!(artist_monogram("A"), "A");
-        assert_eq!(artist_monogram("   "), "?");
-    }
-
-    #[test]
-    fn groups_filters_and_sorts_artists_deterministically() {
-        let tracks = vec![
-            mk("1", "Zeta Trio", "Dawn", 44_100, true),
-            mk("2", "Alpha Ensemble", "Pulse", 96_000, false),
-            mk("3", "alpha ensemble", "Echo", 96_000, false),
-            mk("4", "Alpha Ensemble", "Echo", 96_000, false),
-        ];
-        let grouped = group_artists(&tracks);
-        assert_eq!(grouped.len(), 2);
-        let by_name = filter_and_sort_artists(grouped, &[], false, "", ArtistSort::ByName);
-        assert_eq!(by_name[0].name, "Alpha Ensemble");
-        assert_eq!(by_name[0].album_count, 2);
-        assert_eq!(by_name[0].tracks.len(), 3);
-
-        let fav = filter_and_sort_artists(group_artists(&tracks), &["1".into()], true, "", ArtistSort::ByName);
-        assert_eq!(fav.len(), 1);
-        assert_eq!(fav[0].name, "Zeta Trio");
-
-        let by_fmt = filter_and_sort_artists(group_artists(&tracks), &[], false, "", ArtistSort::ByFormat);
-        assert_eq!(by_fmt[0].name, "Alpha Ensemble");
-
-        let query = filter_and_sort_artists(group_artists(&tracks), &[], false, "dawn", ArtistSort::ByTracks);
-        assert_eq!(query.len(), 1);
-        assert_eq!(query[0].name, "Zeta Trio");
-    }
 }

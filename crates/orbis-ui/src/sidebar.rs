@@ -66,7 +66,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 if target_nav == ActiveNav::Genres { this.selected_genre = None; }
                 if target_nav == ActiveNav::Albums { this.selected_album = None; }
                 if target_nav == ActiveNav::Composers { this.composers_view.selected = None; }
-                if target_nav == ActiveNav::Tags { this.user_tags_view.selected_tag_id = None; }
+                if target_nav == ActiveNav::Tags { this.user_tags_view.selected_tag_id = None; this.refresh_user_tags(); }
                 if target_nav == ActiveNav::Artists { this.artists_view.selected_artist = None; }
                 cx.notify();
             }))

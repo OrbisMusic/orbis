@@ -30,17 +30,9 @@ fn safe_argv_prompt(prompt: &str) -> String {
     if slice.starts_with('-') { format!(" {slice}") } else { slice.to_string() }
 }
 
-pub fn build_cli_invocation(
-    kind: AiCliKind,
-    bin: &Path,
-    prompt: &str,
-    pref: Option<&AiCliModelPref>,
-) -> (PathBuf, Vec<String>, Option<String>) {
+pub fn build_cli_invocation(kind: AiCliKind, bin: &Path, prompt: &str, pref: Option<&AiCliModelPref>) -> (PathBuf, Vec<String>, Option<String>) {
     let model = pref.map(|p| p.model_id.trim()).filter(|s| is_safe_model_id(s));
-    let effort = pref
-        .and_then(|p| p.effort.as_deref())
-        .map(str::trim)
-        .filter(|s| is_safe_effort(s));
+    let effort = pref.and_then(|p| p.effort.as_deref()).map(str::trim).filter(|s| is_safe_effort(s));
     match kind {
         AiCliKind::ClaudeCode => {
             let mut args = vec![
@@ -49,47 +41,32 @@ pub fn build_cli_invocation(
                 "--tools".into(), String::new(), "--strict-mcp-config".into(),
                 "--permission-mode".into(), "dontAsk".into(),
             ];
-            if let Some(m) = model { args.push("--model".into()); args.push(m.into()); }
-            args.push("--effort".into());
-            args.push(effort.unwrap_or("low").into());
+            if let Some(m) = model { args.extend(["--model".into(), m.into()]); }
+            args.extend(["--effort".into(), effort.unwrap_or("low").into()]);
             (bin.to_path_buf(), args, Some(prompt.to_string()))
         }
         AiCliKind::Agy => {
             let mut args = vec!["--output-format".into(), "stream-json".into(), "--disable-slash-commands".into()];
             if let Some(m) = model {
-                args.push("--model".into());
-                args.push(m.into());
+                args.extend(["--model".into(), m.into()]);
+                if let Some(eff) = effort { args.extend(["--effort".into(), eff.into()]); }
             } else {
-                args.push("--effort".into());
-                args.push(effort.unwrap_or("low").into());
+                args.extend(["--effort".into(), effort.unwrap_or("low").into()]);
             }
-            if let Some(eff) = effort && model.is_some() {
-                args.push("--effort".into());
-                args.push(eff.into());
-            }
-            args.push("-p".into());
-            args.push(safe_argv_prompt(prompt));
+            args.extend(["-p".into(), safe_argv_prompt(prompt)]);
             (bin.to_path_buf(), args, None)
         }
         AiCliKind::Codex => {
-            let mut args = vec![
-                "exec".into(), "--skip-git-repo-check".into(),
-                "--sandbox".into(), "read-only".into(),
-                "-c".into(), "mcp_servers={}".into(),
-            ];
-            if let Some(m) = model { args.push("-m".into()); args.push(m.into()); }
-            if let Some(eff) = effort {
-                args.push("-c".into());
-                args.push(format!("model_reasoning_effort=\"{}\"", eff.to_ascii_lowercase()));
-            }
+            let mut args = vec!["exec".into(), "--skip-git-repo-check".into(), "--sandbox".into(), "read-only".into(), "-c".into(), "mcp_servers={}".into()];
+            if let Some(m) = model { args.extend(["-m".into(), m.into()]); }
+            if let Some(eff) = effort { args.extend(["-c".into(), format!("model_reasoning_effort=\"{}\"", eff.to_ascii_lowercase())]); }
             args.push("-".into());
             (bin.to_path_buf(), args, Some(prompt.to_string()))
         }
         AiCliKind::DeepSeek => {
             let mut args = Vec::new();
-            if let Some(m) = model { args.push("--model".into()); args.push(m.into()); }
-            args.push("-p".into());
-            args.push(safe_argv_prompt(prompt));
+            if let Some(m) = model { args.extend(["--model".into(), m.into()]); }
+            args.extend(["-p".into(), safe_argv_prompt(prompt)]);
             (bin.to_path_buf(), args, None)
         }
     }

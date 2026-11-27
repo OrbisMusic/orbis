@@ -1,5 +1,5 @@
 use orbis_audio_mac::MacAudioHal;
-use orbis_types::{ChainStage, DspConfig, FidelityLedger, IntegrityTier, StreamMode, Track, UpsampleMode, VolumeMode};
+use orbis_types::{ChainStage, DsdModulatorMode, DspConfig, FidelityLedger, IntegrityTier, StreamMode, Track, UpsampleMode, VolumeMode};
 
 pub(crate) fn build_fidelity_ledger(
     hal: Option<&MacAudioHal>,
@@ -29,24 +29,28 @@ pub(crate) fn build_fidelity_ledger(
         });
     }
     if stream_mode == StreamMode::ActiveDspF64 {
+        let mut extras = String::new();
+        if dsp.crossfeed_enabled { extras.push_str(" · BS2B"); }
+        if !dsp.speaker.is_identity() { extras.push_str(" · Speaker Align"); }
         stages.push(ChainStage {
             icon: "audio-lines".into(),
             title: format!("64-Bit Matrix DSP ({})", dsp.preset_name),
-            detail: format!("IEEE-754 f64 · Preamp {:+.1} dB{}", dsp.preamp_db, if dsp.crossfeed_enabled { " · BS2B" } else { "" }),
+            detail: format!("IEEE-754 f64 · Preamp {:+.1} dB{extras}", dsp.preamp_db),
             tier: IntegrityTier::StudioDsp64,
         });
     }
+    let sdm_live = !track.is_dsd
+        && dsp.dsd_modulator != DsdModulatorMode::Off
+        && hal.is_some_and(|h| h.target.exclusive_hog && h.target.dop_capable && Some(device_rate) == dsp.dsd_modulator.dop_carrier_rate());
     let expected_hw_rate = if track.is_dsd {
-        if stream_mode == StreamMode::BitPerfectDoP {
-            (track.sample_rate / 16).max(88_200)
-        } else {
-            (track.sample_rate / 32).max(44_100)
-        }
+        if stream_mode == StreamMode::BitPerfectDoP { (track.sample_rate / 16).max(88_200) } else { (track.sample_rate / 32).max(44_100) }
     } else {
         track.sample_rate
     };
     if expected_hw_rate != device_rate {
-        let tag = if dsp.upsample_mode == UpsampleMode::MaxPcmPow2 && device_rate > expected_hw_rate {
+        let tag = if sdm_live {
+            "Carrier Rate · Kaiser FIR"
+        } else if dsp.upsample_mode == UpsampleMode::MaxPcmPow2 && device_rate > expected_hw_rate {
             "Max Pow2 Upsample · Kaiser FIR"
         } else {
             "Kaiser FIR"
@@ -58,7 +62,16 @@ pub(crate) fn build_fidelity_ledger(
             tier: IntegrityTier::StudioDsp64,
         });
     }
-    let out_stage = hal.map(|h| h.build_output_stage(stream_mode)).unwrap_or(ChainStage {
+    if sdm_live {
+        stages.push(ChainStage {
+            icon: "audio-lines".into(),
+            title: "64-Bit Sigma-Delta Modulator".into(),
+            detail: format!("3rd-Order CIFB 1-Bit -> {} (50% SACD Headroom)", dsp.dsd_modulator.label()),
+            tier: IntegrityTier::StudioDsp64,
+        });
+    }
+    let out_mode = if sdm_live { StreamMode::BitPerfectDoP } else { stream_mode };
+    let out_stage = hal.map(|h| h.build_output_stage(out_mode)).unwrap_or(ChainStage {
         icon: "speaker".into(),
         title: device_name.to_string(),
         detail: format!("CoreAudio Shared Bus · {:.1} kHz", f64::from(device_rate) / 1000.0),
@@ -100,5 +113,11 @@ mod tests {
         let dop = build_fidelity_ledger(Some(&hal), "USB DAC", 176_400, 120.0, 0, &sample_track(2_822_400, true), &DspConfig::default(), VolumeMode::Fixed, 100);
         assert_eq!(dop.derive_tier(), IntegrityTier::BitPerfect);
         assert_eq!(dop.stages.len(), 2);
+
+        hal.target.dop_capable = true;
+        let sdm_cfg = DspConfig { dsd_modulator: orbis_types::DsdModulatorMode::Dsd64DoP, ..Default::default() };
+        let sdm = build_fidelity_ledger(Some(&hal), "USB DAC", 176_400, 90.0, 0, &sample_track(44_100, false), &sdm_cfg, VolumeMode::Dsp64Bit, 80);
+        assert_eq!(sdm.derive_tier(), IntegrityTier::StudioDsp64);
+        assert!(sdm.stages.iter().any(|s| s.title == "64-Bit Sigma-Delta Modulator"));
     }
 }

@@ -112,7 +112,6 @@ pub struct OnlineItem {
     pub cover_url: Option<String>,
     pub download_url: Option<String>,
     pub preview_url: Option<String>,
-    pub source_url: Option<String>,
     pub ia_identifier: Option<String>,
 }
 
@@ -127,6 +126,7 @@ pub struct ReleaseTrack {
     pub genre: String,
     pub duration_sec: Option<f64>,
     pub format: AudioFormat,
+    pub preview_format: AudioFormat,
     pub file_size_bytes: Option<u64>,
     pub download_url: String,
     pub preview_url: String,

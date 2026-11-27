@@ -1,12 +1,15 @@
 pub mod card;
 pub mod detail;
 pub mod state;
+#[cfg(test)]
+mod tests;
 
 pub use state::ArtistsViewState;
 
-use self::card::{ArtistCardData, render_artist_card, render_artist_filter_control};
+use self::card::{ArtistCardData, render_artist_card};
 use self::detail::render_artist_detail;
-use self::state::{filter_and_sort_artists, group_artists};
+use self::state::{artist_key, filter_and_sort_artists, group_artists, visible_artist_track_ids};
+use crate::album_card::{FilterControlSpec, render_filter_control};
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::state::{ModalKind, OrbisApp};
@@ -15,17 +18,19 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     StatefulInteractiveElement, Styled, div, prelude::*, px, rgba, uniform_list,
 };
+use orbis_types::LocaleId;
 use std::sync::Arc;
 
 pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let all_artists = group_artists(&app.tracks);
-    if let Some(selected_key) = app.artists_view.selected_artist.as_deref()
-        && let Some(grp) = all_artists.iter().find(|g| g.key == selected_key)
-    {
-        return render_artist_detail(app, grp, p, cx);
+    let loc = app.session.locale;
+    if let Some(selected_key) = app.artists_view.selected_artist.as_deref() {
+        if let Some(grp) = all_artists.iter().find(|g| g.key == selected_key) {
+            return render_artist_detail(app, grp, p, cx);
+        }
+        return render_missing_artist_fallback(loc, p, cx);
     }
 
-    let loc = app.session.locale;
     let total_n = all_artists.len();
     let artists = filter_and_sort_artists(
         all_artists,
@@ -34,23 +39,23 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
         &app.artists_view.filter,
         app.artists_view.sort,
     );
-    let visible_ids: Vec<String> = artists.iter().flat_map(|g| g.tracks.iter().map(|t| t.id.clone())).collect();
-    let visible_ids_shuf = visible_ids.clone();
+    let can_play = !artists.is_empty();
     let count_arg = if artists.len() == total_n { total_n.to_string() } else { format!("{} / {}", artists.len(), total_n) };
     let count_text = tf(loc, "artists.count", &[("n", &count_arg)]);
 
     let play_pill = div()
         .mt(px(14.0)).h(px(38.0)).rounded(px(999.0)).bg(p.primary_btn).overflow_hidden()
-        .flex().items_center().opacity(if visible_ids.is_empty() { 0.45 } else { 1.0 })
+        .flex().items_center().opacity(if can_play { 1.0 } else { 0.45 })
         .child(
             div()
                 .id("artists-play-all")
                 .h_full().pl(px(18.0)).pr(px(14.0)).flex().items_center().gap(px(8.0)).cursor_pointer().hover(|s| s.opacity(0.88))
                 .child(icon_svg("play-fill", 13.5, p.primary_ink))
                 .child(div().text_size(px(13.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.primary_ink).child(t(loc, "hero.play")))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if !visible_ids.is_empty() {
-                        this.start_queue(visible_ids.clone(), 0, t(this.session.locale, "artists.title"), None);
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let ids = visible_artist_track_ids(&this.tracks, &this.session.liked, &this.artists_view);
+                    if !ids.is_empty() {
+                        this.start_queue(ids, 0, t(this.session.locale, "artists.title"), None);
                         cx.notify();
                     }
                 })),
@@ -61,9 +66,10 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                 .id("artists-shuffle-all")
                 .h_full().pl(px(11.0)).pr(px(14.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.opacity(0.85))
                 .child(icon_svg("shuffle", 13.5, p.primary_ink))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if !visible_ids_shuf.is_empty() {
-                        this.start_shuffled_queue(visible_ids_shuf.clone(), t(this.session.locale, "artists.title"), None);
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let ids = visible_artist_track_ids(&this.tracks, &this.session.liked, &this.artists_view);
+                    if !ids.is_empty() {
+                        this.start_shuffled_queue(ids, t(this.session.locale, "artists.title"), None);
                         cx.notify();
                     }
                 })),
@@ -114,7 +120,19 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                         .child(icon_svg("chevron-down", 13.5, p.muted))
                         .on_click(cx.listener(|this, _, _, cx| { this.artists_view.sort = this.artists_view.sort.next(); cx.notify(); })),
                 )
-                .child(render_artist_filter_control(app, p, cx)),
+                .child(render_filter_control(
+                    app,
+                    FilterControlSpec {
+                        id_prefix: "artists",
+                        placeholder_key: "artists.filter_placeholder",
+                        active: app.artists_view.filter_active,
+                        query: &app.artists_view.filter,
+                        on_activate: |this| this.artists_view.filter_active = true,
+                        on_clear: |this| this.artists_view.clear_filter(),
+                    },
+                    p,
+                    cx,
+                )),
         );
 
     let grid_body: AnyElement = if artists.is_empty() {
@@ -155,7 +173,6 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                     track_count: g.tracks.len(),
                     lead_id: g.lead.id.clone(),
                     cover_path: g.lead.cover_path.clone(),
-                    track_ids: g.tracks.iter().map(|t| t.id.clone()).collect(),
                 })
                 .collect(),
         );
@@ -164,15 +181,16 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
             "artists-grid-scroll",
             row_count,
             cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
-                let cur_id = this.current_track().map(|t| t.id.as_str()).unwrap_or("");
+                let cur_artist = this.current_track().map(|t| artist_key(&t.artist)).unwrap_or_default();
                 let is_live = this.is_playing();
+                let loc = this.session.locale;
                 let mut rows = Vec::with_capacity(range.len());
                 for row_idx in range {
                     let start = row_idx * cols;
                     let end = (start + cols).min(cards.len());
                     let mut row_cards: Vec<AnyElement> = (start..end)
                         .enumerate()
-                        .map(|(col_idx, i)| render_artist_card((row_idx, col_idx), avatar_sz, &cards[i], cur_id, is_live, p, cx))
+                        .map(|(col_idx, i)| render_artist_card((row_idx, col_idx), avatar_sz, &cards[i], &cur_artist, is_live, loc, p, cx))
                         .collect();
                     row_cards.resize_with(cols, || div().flex_1().min_w(px(0.0)).into_any_element());
                     rows.push(div().w_full().pb(px(26.0)).flex().gap(px(gap)).children(row_cards).into_any_element());
@@ -199,5 +217,27 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
         )
         .child(div().flex_shrink_0().child(toolbar))
         .child(grid_body)
+        .into_any_element()
+}
+
+fn render_missing_artist_fallback(loc: LocaleId, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    div()
+        .w_full().mt(px(54.0)).py(px(54.0)).rounded(px(14.0)).bg(p.card).border_1().border_color(p.edge)
+        .flex().flex_col().items_center().gap(px(12.0))
+        .child(icon_svg("users", 30.0, p.muted))
+        .child(div().text_size(px(14.2)).font_weight(FontWeight::MEDIUM).text_color(p.subtle).child(t(loc, "artists.empty")))
+        .child(
+            div()
+                .id("art-missing-back")
+                .h(px(32.0)).pl(px(10.0)).pr(px(14.0)).rounded(px(999.0))
+                .bg(p.active_glass).border_1().border_color(p.badge_border)
+                .flex().items_center().gap(px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                .child(icon_svg("chevron-left", 14.0, p.accent))
+                .child(div().text_size(px(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(t(loc, "artists.title")))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.artists_view.selected_artist = None;
+                    cx.notify();
+                })),
+        )
         .into_any_element()
 }

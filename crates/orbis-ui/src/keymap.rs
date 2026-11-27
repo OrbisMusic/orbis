@@ -138,27 +138,15 @@ impl OrbisApp {
             self.tracks_view.active_search = None;
         } else if self.nav == ActiveNav::Tracks && self.tracks_view.selected_track.is_some() {
             self.close_track_detail();
-        } else if self.nav == ActiveNav::History && self.history_view.filter_active {
-            self.history_view.clear_filter();
-        } else if self.nav == ActiveNav::ListenLater && self.listen_later_view.filter_active {
-            self.listen_later_view.clear_filter();
-        } else if self.nav == ActiveNav::Albums && self.album_filter_active {
-            self.album_filter.clear();
-            self.album_filter_active = false;
-        } else if self.nav == ActiveNav::Artists && self.artists_view.filter_active {
-            self.artists_view.clear_filter();
-        } else if self.nav == ActiveNav::Favorites && self.favorites_view.filter_active {
-            self.favorites_view.clear_filter();
-        } else if self.nav == ActiveNav::Albums && self.selected_album.is_some() {
-            self.selected_album = None;
-        } else if self.nav == ActiveNav::Artists && self.artists_view.selected_artist.is_some() {
-            self.artists_view.selected_artist = None;
-        } else if self.nav == ActiveNav::Settings && self.ai_ui.active_field.is_some() {
-            self.flush_ai_config();
-            self.ai_ui.active_field = None;
-        } else if self.nav == ActiveNav::Genres && self.selected_genre.is_some() {
-            self.selected_genre = None;
-            self.genre_bio_expanded = false;
+        } else if self.nav == ActiveNav::History && self.history_view.filter_active { self.history_view.clear_filter();
+        } else if self.nav == ActiveNav::ListenLater && self.listen_later_view.filter_active { self.listen_later_view.clear_filter();
+        } else if self.nav == ActiveNav::Albums && self.album_filter_active { self.album_filter.clear(); self.album_filter_active = false;
+        } else if self.nav == ActiveNav::Artists && self.artists_view.filter_active { self.artists_view.clear_filter();
+        } else if self.nav == ActiveNav::Favorites && self.favorites_view.filter_active { self.favorites_view.clear_filter();
+        } else if self.nav == ActiveNav::Albums && self.selected_album.is_some() { self.selected_album = None;
+        } else if self.nav == ActiveNav::Artists && self.artists_view.selected_artist.is_some() { self.artists_view.selected_artist = None;
+        } else if self.nav == ActiveNav::Settings && self.ai_ui.active_field.is_some() { self.flush_ai_config(); self.ai_ui.active_field = None;
+        } else if self.nav == ActiveNav::Genres && self.selected_genre.is_some() { self.selected_genre = None; self.genre_bio_expanded = false;
         } else if self.handle_extra_view_escape() {
         } else {
             self.go_home();
@@ -175,29 +163,17 @@ impl OrbisApp {
             else if apply_text_key(self.tracks_view.query_mut(col), ev) { cx.notify(); }
             return true;
         }
-        if self.nav == ActiveNav::Albums && self.album_filter_active {
-            if key == "enter" { self.album_filter_active = false; cx.notify(); }
-            else if apply_text_key(&mut self.album_filter, ev) { cx.notify(); }
-            return true;
-        }
-        if self.nav == ActiveNav::Artists && self.artists_view.filter_active {
-            if key == "enter" { self.artists_view.filter_active = false; cx.notify(); }
-            else if apply_text_key(&mut self.artists_view.filter, ev) { cx.notify(); }
-            return true;
-        }
-        if self.nav == ActiveNav::Favorites && self.favorites_view.filter_active {
-            if key == "enter" { self.favorites_view.filter_active = false; cx.notify(); }
-            else if apply_text_key(&mut self.favorites_view.filter, ev) { cx.notify(); }
-            return true;
-        }
-        if self.nav == ActiveNav::History && self.history_view.filter_active {
-            if key == "enter" { self.history_view.filter_active = false; cx.notify(); }
-            else if apply_text_key(&mut self.history_view.filter, ev) { cx.notify(); }
-            return true;
-        }
-        if self.nav == ActiveNav::ListenLater && self.listen_later_view.filter_active {
-            if key == "enter" { self.listen_later_view.filter_active = false; cx.notify(); }
-            else if apply_text_key(&mut self.listen_later_view.filter, ev) { cx.notify(); }
+        let simple_filter = match self.nav {
+            ActiveNav::Albums if self.album_filter_active => Some((&mut self.album_filter, &mut self.album_filter_active)),
+            ActiveNav::Artists if self.artists_view.filter_active => Some((&mut self.artists_view.filter, &mut self.artists_view.filter_active)),
+            ActiveNav::Favorites if self.favorites_view.filter_active => Some((&mut self.favorites_view.filter, &mut self.favorites_view.filter_active)),
+            ActiveNav::History if self.history_view.filter_active => Some((&mut self.history_view.filter, &mut self.history_view.filter_active)),
+            ActiveNav::ListenLater if self.listen_later_view.filter_active => Some((&mut self.listen_later_view.filter, &mut self.listen_later_view.filter_active)),
+            _ => None,
+        };
+        if let Some((buf, active)) = simple_filter {
+            if key == "enter" { *active = false; cx.notify(); }
+            else if apply_text_key(buf, ev) { cx.notify(); }
             return true;
         }
         if let ActiveNav::Playlist(pl_key) = self.nav.clone() {

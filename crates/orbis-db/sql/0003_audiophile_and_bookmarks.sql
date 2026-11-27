@@ -11,6 +11,11 @@ CREATE TABLE IF NOT EXISTS track_tags (
     PRIMARY KEY (track_id, tag)
 );
 
+CREATE TABLE IF NOT EXISTS user_tag_defs (
+    name TEXT PRIMARY KEY COLLATE NOCASE,
+    color_hex INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS device_profiles (
     device_name TEXT PRIMARY KEY,
     payload TEXT NOT NULL,

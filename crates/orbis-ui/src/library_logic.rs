@@ -6,6 +6,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const DEFAULT_NEW_PLAYLIST_NAME: &str = "New Session";
 
+pub fn is_hires_track(t: &Track) -> bool {
+    t.is_dsd || t.bit_depth >= 24 || t.sample_rate > 48_000
+}
+
 pub fn cmp_ci(a: &str, b: &str) -> Ordering {
     a.chars().flat_map(char::to_lowercase).cmp(b.chars().flat_map(char::to_lowercase))
 }

@@ -2,7 +2,7 @@ use crate::assets::icon_svg;
 use crate::cover::{corner_mask, render_cover_fill};
 use crate::i18n::t;
 use crate::play_morph::play_pause_icon;
-use crate::state::OrbisApp;
+use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -58,53 +58,73 @@ pub(crate) fn render_album_card(
         )
         .child(div().mt(px(9.0)).text_size(px(13.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(card.album.clone()))
         .child(div().mt(px(2.0)).text_size(px(12.2)).text_color(p.muted).truncate().child(card.artist.clone()))
-        .on_click(cx.listener(move |this, _, _, cx| { this.album_filter_active = false; this.selected_album = Some(key.clone()); cx.notify(); }))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.album_filter_active = false;
+            this.nav = ActiveNav::Albums;
+            this.selected_album = Some(key.clone());
+            cx.notify();
+        }))
         .into_any_element()
 }
 
-pub(crate) fn render_filter_control(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(crate) struct FilterControlSpec<'a> {
+    pub id_prefix: &'static str,
+    pub placeholder_key: &'static str,
+    pub active: bool,
+    pub query: &'a str,
+    pub on_activate: fn(&mut OrbisApp),
+    pub on_clear: fn(&mut OrbisApp),
+}
+
+pub(crate) fn render_filter_control(
+    app: &OrbisApp,
+    spec: FilterControlSpec<'_>,
+    p: Palette,
+    cx: &mut Context<OrbisApp>,
+) -> AnyElement {
     let loc = app.session.locale;
     let filter_w = (app.layout.content_w - 40.0).clamp(140.0, 216.0);
-    if app.album_filter_active || !app.album_filter.is_empty() {
+    let on_activate = spec.on_activate;
+    let on_clear = spec.on_clear;
+    if spec.active || !spec.query.is_empty() {
         return div()
-            .id("albums-filter-box")
+            .id(SharedString::from(format!("{}-filter-box", spec.id_prefix)))
             .w(px(filter_w)).h(px(30.0)).px(px(10.0)).rounded(px(999.0))
-            .bg(p.card).border_1().border_color(if app.album_filter_active { p.accent } else { p.edge })
+            .bg(p.card).border_1().border_color(if spec.active { p.accent } else { p.edge })
             .flex().items_center().gap(px(7.0)).cursor_pointer()
-            .child(icon_svg("search", 13.0, if app.album_filter_active { p.accent } else { p.muted }))
+            .child(icon_svg("search", 13.0, if spec.active { p.accent } else { p.muted }))
             .child(
                 div()
                     .flex_1().min_w(px(0.0)).flex().items_center().overflow_hidden()
                     .child(
                         div()
-                            .text_size(px(12.2)).text_color(if app.album_filter.is_empty() { p.muted } else { p.ink }).truncate()
-                            .child(if app.album_filter.is_empty() { t(loc, "albums.filter_placeholder").into() } else { app.album_filter.clone() }),
+                            .text_size(px(12.2)).text_color(if spec.query.is_empty() { p.muted } else { p.ink }).truncate()
+                            .child(if spec.query.is_empty() { t(loc, spec.placeholder_key).into() } else { spec.query.to_string() }),
                     )
-                    .when(app.album_filter_active, |el| el.child(div().ml(px(1.0)).w(px(1.5)).h(px(13.0)).bg(p.accent).flex_shrink_0())),
+                    .when(spec.active, |el| el.child(div().ml(px(1.0)).w(px(1.5)).h(px(13.0)).bg(p.accent).flex_shrink_0())),
             )
             .child(
                 div()
-                    .id("albums-filter-clear")
+                    .id(SharedString::from(format!("{}-filter-clear", spec.id_prefix)))
                     .size(px(18.0)).rounded(px(999.0)).flex().items_center().justify_center().cursor_pointer()
                     .hover(|s| s.bg(p.active_glass))
                     .child(icon_svg("x", 11.5, p.muted))
-                    .on_click(cx.listener(|this, _, _, cx| {
+                    .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
-                        this.album_filter.clear();
-                        this.album_filter_active = false;
+                        on_clear(this);
                         cx.notify();
                     })),
             )
-            .on_click(cx.listener(|this, _, _, cx| { this.album_filter_active = true; cx.notify(); }))
+            .on_click(cx.listener(move |this, _, _, cx| { on_activate(this); cx.notify(); }))
             .into_any_element();
     }
     div()
-        .id("albums-filter-btn")
+        .id(SharedString::from(format!("{}-filter-btn", spec.id_prefix)))
         .h(px(30.0)).px(px(10.0)).rounded(px(8.0)).flex().items_center().gap(px(6.0))
         .cursor_pointer().text_size(px(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
         .hover(|s| s.bg(p.active_glass).text_color(p.ink))
         .child(icon_svg("search", 13.5, p.muted))
         .child(t(loc, "albums.filter"))
-        .on_click(cx.listener(|this, _, _, cx| { this.album_filter_active = true; cx.notify(); }))
+        .on_click(cx.listener(move |this, _, _, cx| { on_activate(this); cx.notify(); }))
         .into_any_element()
 }

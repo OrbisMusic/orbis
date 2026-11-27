@@ -143,13 +143,17 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
     assert!(matches!(mute_blocked, OrbisResponse::Error { ref code, .. } if code == "dop_volume_locked"));
     let dsp_blocked = client.send(&OrbisCommand::ApplyDsp { config: DspConfig::warm_late_night() }).unwrap();
     assert!(matches!(dsp_blocked, OrbisResponse::Error { ref code, .. } if code == "dop_dsp_locked"));
-    let preview_wav = dir.join("preview.wav");
+    let preview_dir = dir.join("preview-cache");
+    fs::create_dir_all(&preview_dir).unwrap();
+    let preview_wav = preview_dir.join("preview.wav");
     write_silent_wav(&preview_wav);
     let prev_blocked = client.send(&OrbisCommand::PreviewFile { path: preview_wav.display().to_string() }).unwrap();
     assert!(matches!(prev_blocked, OrbisResponse::Error { ref code, .. } if code == "dop_preview_locked"));
 
-    // Switch back to Dsp64Bit: PreviewFile isolates queue/elapsed and IngestTracks(append_to_queue=false) keeps queue untouched.
+    // Switch back to Dsp64Bit: PreviewFile rejects paths outside preview-cache, isolates queue/elapsed, and IngestTracks keeps queue untouched.
     let _ = client.send(&OrbisCommand::SetVolumeMode { mode: VolumeMode::Dsp64Bit }).unwrap();
+    let outside_err = client.send(&OrbisCommand::PreviewFile { path: dir.join("t1.wav").display().to_string() }).unwrap();
+    assert!(matches!(outside_err, OrbisResponse::Error { ref code, .. } if code == "invalid_preview_path"));
     let before = match client.send(&OrbisCommand::GetSnapshot).unwrap() {
         OrbisResponse::Snapshot(s) => s,
         other => panic!("unexpected: {other:?}"),

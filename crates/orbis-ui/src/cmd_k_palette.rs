@@ -176,33 +176,6 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
 }
 
 impl OrbisApp {
-    /// Strict sandboxed command dispatcher for QuickJS Deck widgets — never invokes AI, `/remote`, or `/import`.
-    pub fn run_widget_command(&mut self, raw: &str, _cx: &mut Context<Self>) {
-        if !orbis_deck::is_safe_widget_command(raw) {
-            return;
-        }
-        let cmd = raw.trim().to_ascii_lowercase();
-        match cmd.as_str() {
-            "/peq warm" => { self.apply_dsp(DspConfig::warm_late_night()); return; }
-            "/peq bypass" => { self.apply_dsp(DspConfig::default()); return; }
-            "/lens" => { self.refresh_lens(); self.modal = Some(ModalKind::FacetLens); return; }
-            _ => {}
-        }
-        if let Some(parsed) = parse_slash_command(raw) {
-            match parsed {
-                OrbisCommand::Play => if !self.is_playing() { self.toggle_play(); },
-                OrbisCommand::Pause => if self.is_playing() { self.toggle_play(); },
-                OrbisCommand::TogglePlay => self.toggle_play(),
-                OrbisCommand::Next => self.move_track(1, false),
-                OrbisCommand::Prev => self.move_track(-1, false),
-                OrbisCommand::Seek { seconds } => self.seek_to(seconds),
-                OrbisCommand::SetVolume { volume } => self.set_volume(volume),
-                OrbisCommand::ApplyDsp { config } => self.apply_dsp(config),
-                _ => {}
-            }
-        }
-    }
-
     pub fn run_slash_or_action(&mut self, raw: &str, cx: &mut Context<Self>) {
         let cmd = raw.trim().to_lowercase();
         if cmd.is_empty() { return; }

@@ -98,7 +98,8 @@ impl OrbisApp {
                     if let Some(item) = cx.read_from_clipboard()
                         && let Some(text) = item.text()
                     {
-                        self.radio_view.field_mut(field).push_str(text.trim());
+                        let cleaned = text.replace(['\r', '\n'], "");
+                        self.radio_view.field_mut(field).push_str(cleaned.trim());
                         cx.notify();
                     }
                     return true;

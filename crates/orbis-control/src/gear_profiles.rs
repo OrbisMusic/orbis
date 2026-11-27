@@ -51,8 +51,9 @@ pub fn enforce_safe_headroom(dsp: &mut DspConfig) {
         dsp.preamp_db = 0.0;
     }
     dsp.preamp_db = dsp.preamp_db.clamp(-24.0, 0.0);
+    dsp.speaker = dsp.speaker.sanitized();
     dsp.bands.truncate(MAX_PEQ_BANDS);
-    let mut sum_boost = 0.0_f64;
+    let mut sum_boost = dsp.speaker.max_positive_trim_db();
     for band in &mut dsp.bands {
         *band = band.clamped();
         if band.enabled && band.gain_db > 0.0 {

@@ -1,6 +1,10 @@
 use crate::genre_catalog::resolve_track_genre;
+use crate::library_logic::is_hires_track;
+use orbis_db::ClassicalGraphIndex;
 use orbis_types::Track;
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CompositionSort {
@@ -25,7 +29,31 @@ impl CompositionSort {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CompositionCacheKey {
+    tracks_rev: u64,
+    tracks_len: usize,
+    liked_rev: u64,
+    classical_only: bool,
+    focus_lossless: bool,
+    focus_hires: bool,
+    fav_only: bool,
+    sort: CompositionSort,
+    filter: String,
+}
+
 #[derive(Debug, Clone)]
+pub struct CachedCompositionGroup {
+    pub key: String,
+    pub title: String,
+    pub sort_key: String,
+    pub composer: String,
+    pub duration: f64,
+    pub lead_idx: usize,
+    pub recording_indices: Vec<usize>,
+}
+
+#[derive(Debug)]
 pub struct CompositionsViewState {
     pub classical_only: bool,
     pub focus_open: bool,
@@ -36,6 +64,7 @@ pub struct CompositionsViewState {
     pub filter: String,
     pub filter_active: bool,
     pub expanded_key: Option<String>,
+    cache: RefCell<Option<(CompositionCacheKey, Rc<Vec<CachedCompositionGroup>>)>>,
 }
 
 impl Default for CompositionsViewState {
@@ -50,6 +79,7 @@ impl Default for CompositionsViewState {
             filter: String::new(),
             filter_active: false,
             expanded_key: None,
+            cache: RefCell::new(None),
         }
     }
 }
@@ -63,15 +93,36 @@ impl CompositionsViewState {
     pub fn reset_transient(&mut self) {
         self.filter_active = false;
     }
-}
 
-pub struct CompositionGroup<'a> {
-    pub key: String,
-    pub title: String,
-    pub composer: String,
-    pub duration: f64,
-    pub lead: &'a Track,
-    pub recordings: Vec<&'a Track>,
+    /// Returns cached grouped compositions in O(1) when inputs have not changed.
+    pub fn grouped(
+        &self,
+        tracks: &[Track],
+        liked: &[String],
+        graph: &ClassicalGraphIndex,
+        tracks_rev: u64,
+        liked_rev: u64,
+    ) -> Rc<Vec<CachedCompositionGroup>> {
+        let key = CompositionCacheKey {
+            tracks_rev,
+            tracks_len: tracks.len(),
+            liked_rev,
+            classical_only: self.classical_only,
+            focus_lossless: self.focus_lossless,
+            focus_hires: self.focus_hires,
+            fav_only: self.fav_only,
+            sort: self.sort,
+            filter: self.filter.clone(),
+        };
+        if let Some((ref cached_key, ref groups)) = *self.cache.borrow()
+            && *cached_key == key
+        {
+            return Rc::clone(groups);
+        }
+        let computed = Rc::new(group_compositions(tracks, liked, graph, self));
+        *self.cache.borrow_mut() = Some((key, Rc::clone(&computed)));
+        computed
+    }
 }
 
 /// Strips parenthetical edition/audio markers so multiple recordings cluster under one composition.
@@ -81,68 +132,74 @@ pub fn normalize_composition_title(raw: &str) -> String {
     if cleaned.is_empty() { raw.trim().to_string() } else { cleaned.to_string() }
 }
 
-fn is_hires(t: &Track) -> bool {
-    t.is_dsd || t.bit_depth >= 24 || t.sample_rate > 48_000
-}
-
-pub fn group_compositions<'a>(
-    tracks: &'a [Track],
+pub fn group_compositions(
+    tracks: &[Track],
     liked: &[String],
+    graph: &ClassicalGraphIndex,
     st: &CompositionsViewState,
-) -> Vec<CompositionGroup<'a>> {
+) -> Vec<CachedCompositionGroup> {
     let has_local = tracks.iter().any(|t| t.id.starts_with("local-"));
     let liked_set: HashSet<&str> = liked.iter().map(String::as_str).collect();
     let q = st.filter.trim().to_lowercase();
 
     let mut idx_by_key: HashMap<String, usize> = HashMap::new();
-    let mut groups: Vec<(String, String, Vec<&'a Track>)> = Vec::new();
+    let mut groups: Vec<(String, String, Option<String>, Vec<usize>)> = Vec::new();
 
-    for tr in tracks {
-        if has_local && !tr.id.starts_with("local-") {
-            continue;
-        }
-        if st.classical_only && resolve_track_genre(tr) != "Classical" {
-            continue;
-        }
-        if st.focus_lossless && tr.is_lossy {
-            continue;
-        }
-        if st.focus_hires && !is_hires(tr) {
-            continue;
-        }
-        let title = normalize_composition_title(&tr.title);
-        if title.is_empty() {
-            continue;
-        }
-        let key = title.to_lowercase();
+    for (ti, tr) in tracks.iter().enumerate() {
+        if has_local && !tr.id.starts_with("local-") { continue; }
+        let work_meta = graph.work_by_track.get(&tr.id);
+        if st.classical_only && work_meta.is_none() && resolve_track_genre(tr) != "Classical" { continue; }
+        if st.focus_lossless && tr.is_lossy { continue; }
+        if st.focus_hires && !is_hires_track(tr) { continue; }
+        let (key, title, work_composer) = if let Some((wid, wtitle, wcomp)) = work_meta {
+            let comp = (!wcomp.is_empty()).then(|| wcomp.clone());
+            (format!("work:{wid}"), wtitle.clone(), comp)
+        } else {
+            let title = normalize_composition_title(&tr.title);
+            if title.is_empty() { continue; }
+            (title.to_lowercase(), title, None)
+        };
         if let Some(&idx) = idx_by_key.get(&key) {
-            groups[idx].2.push(tr);
+            if groups[idx].2.is_none() && work_composer.is_some() { groups[idx].2 = work_composer; }
+            groups[idx].3.push(ti);
         } else {
             idx_by_key.insert(key.clone(), groups.len());
-            groups.push((key, title, vec![tr]));
+            groups.push((key, title, work_composer, vec![ti]));
         }
     }
 
-    let mut out: Vec<CompositionGroup<'a>> = groups
+    let mut out: Vec<CachedCompositionGroup> = groups
         .into_iter()
-        .filter(|(_, title, list)| {
-            (!st.fav_only || list.iter().any(|t| liked_set.contains(t.id.as_str())))
-                && (q.is_empty()
-                    || title.to_lowercase().contains(&q)
-                    || list.iter().any(|t| t.artist.to_lowercase().contains(&q)))
-        })
-        .map(|(key, title, list)| {
-            let lead = list.iter().copied().find(|t| t.cover_path.is_some()).unwrap_or(list[0]);
-            let composer = lead.artist.clone();
-            let duration = lead.duration;
-            CompositionGroup { key, title, composer, duration, lead, recordings: list }
+        .filter_map(|(key, title, work_comp, list)| {
+            if st.fav_only && !list.iter().any(|&i| liked_set.contains(tracks[i].id.as_str())) {
+                return None;
+            }
+            let lead_idx = list.iter().copied().find(|&i| tracks[i].cover_path.is_some()).unwrap_or(list[0]);
+            let lead = &tracks[lead_idx];
+            let composer = work_comp
+                .or_else(|| graph.composers_by_track.get(&lead.id).and_then(|v| v.first().cloned()))
+                .unwrap_or_else(|| lead.artist.clone());
+            let sort_key = title.to_lowercase();
+            if !q.is_empty()
+                && !sort_key.contains(&q)
+                && !composer.to_lowercase().contains(&q)
+                && !list.iter().any(|&i| tracks[i].artist.to_lowercase().contains(&q))
+            {
+                return None;
+            }
+            let duration = if key.starts_with("work:") {
+                list.iter().map(|&i| tracks[i].duration).sum()
+            } else {
+                lead.duration
+            };
+            Some(CachedCompositionGroup { key, title, sort_key, composer, duration, lead_idx, recording_indices: list })
         })
         .collect();
 
     match st.sort {
-        CompositionSort::ByTitle => out.sort_by_key(|g| g.title.to_lowercase()),
+        CompositionSort::ByTitle => out.sort_by(|a, b| a.sort_key.cmp(&b.sort_key)),
         CompositionSort::ByPerformances => out.sort_by(|a, b| {
-            b.recordings.len().cmp(&a.recordings.len()).then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+            b.recording_indices.len().cmp(&a.recording_indices.len()).then_with(|| a.sort_key.cmp(&b.sort_key))
         }),
     }
     out
@@ -155,37 +212,33 @@ mod tests {
 
     fn mk(id: &str, title: &str, artist: &str, genre: &str) -> Track {
         Track {
-            id: id.into(),
-            title: title.into(),
-            album: "Alb".into(),
-            artist: artist.into(),
-            genre: genre.into(),
-            duration: 210.0,
-            sample_rate: 48_000,
-            bit_depth: 24,
-            format: "FLAC".into(),
-            is_lossy: false,
-            is_dsd: false,
-            wave: vec![],
-            cover_path: None,
-            audio_path: PathBuf::from("a.flac"),
+            id: id.into(), title: title.into(), album: "Alb".into(), artist: artist.into(),
+            genre: genre.into(), duration: 210.0, sample_rate: 48_000, bit_depth: 24,
+            format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: vec![],
+            cover_path: None, audio_path: PathBuf::from("a.flac"),
         }
     }
 
     #[test]
-    fn clusters_multiple_recordings_of_same_composition() {
+    fn clusters_sqlite_works_and_falls_back_to_normalized_titles() {
         assert_eq!(normalize_composition_title("Bond - Viva! (Official Audio)."), "Bond - Viva!");
         let tracks = vec![
-            mk("local-1", "Four Seasons: Spring (Live)", "Vivaldi", "Classical"),
-            mk("local-2", "Four Seasons: Spring (Remaster)", "Vivaldi", "Classical"),
-            mk("local-3", "Midnight Groove", "DJ", "Electronic"),
+            mk("local-1", "I. Allegro ma non troppo", "Berlin Philharmonic", "Classical"),
+            mk("local-2", "II. Molto vivace", "Berlin Philharmonic", "Classical"),
+            mk("local-3", "Four Seasons: Spring (Live)", "Vivaldi", "Classical"),
+            mk("local-4", "Four Seasons: Spring (Remaster)", "Vivaldi", "Classical"),
         ];
-        let mut st = CompositionsViewState::default();
-        let cl = group_compositions(&tracks, &[], &st);
-        assert_eq!(cl.len(), 1);
-        assert_eq!(cl[0].recordings.len(), 2);
+        let mut graph = ClassicalGraphIndex::default();
+        graph.work_by_track.insert("local-1".into(), ("w-9".into(), "Symphony No. 9".into(), "Ludwig van Beethoven".into()));
+        graph.work_by_track.insert("local-2".into(), ("w-9".into(), "Symphony No. 9".into(), "Ludwig van Beethoven".into()));
 
-        st.classical_only = false;
-        assert_eq!(group_compositions(&tracks, &[], &st).len(), 2);
+        let st = CompositionsViewState::default();
+        let cl = st.grouped(&tracks, &[], &graph, 1, 0);
+        assert_eq!(cl.len(), 2);
+        assert_eq!(cl[1].title, "Symphony No. 9");
+        assert_eq!(cl[1].composer, "Ludwig van Beethoven");
+        assert_eq!(cl[1].recording_indices.len(), 2);
+        assert_eq!(cl[1].duration, 420.0);
+        assert!(Rc::ptr_eq(&cl, &st.grouped(&tracks, &[], &graph, 1, 0)));
     }
 }
