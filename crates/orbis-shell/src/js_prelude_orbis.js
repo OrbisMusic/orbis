@@ -164,7 +164,19 @@ export const localStorage = {
   clear() { native().storageClear(); },
 };
 
-export const fetch = (url, opts) => startAsync("fetch", { url: String(url ?? ""), opts: opts || {} });
+function normOpts(opts) {
+  if (!opts || typeof opts !== "object") return {};
+  const out = { ...opts };
+  if (out.timeout_ms === undefined && out.timeoutMs !== undefined) {
+    if (typeof out.timeoutMs === "number" && Number.isFinite(out.timeoutMs) && out.timeoutMs >= 0) {
+      out.timeout_ms = Math.floor(out.timeoutMs);
+    }
+  }
+  delete out.timeoutMs;
+  return out;
+}
+
+export const fetch = (url, opts) => startAsync("fetch", { url: String(url ?? ""), opts: normOpts(opts) });
 export const readTextFile = (path) => startAsync("read_text", { path: String(path ?? "") });
 export const writeTextFile = (path, content) =>
   startAsync("write_text", { path: String(path ?? ""), content: String(content ?? "") });
@@ -172,5 +184,5 @@ export const exec = (bin, args, opts) =>
   startAsync("exec", {
     bin: String(bin ?? ""),
     args: Array.isArray(args) ? args.map(String) : [],
-    opts: opts || {},
+    opts: normOpts(opts),
   });

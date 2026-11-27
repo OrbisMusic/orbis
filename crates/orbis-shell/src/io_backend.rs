@@ -34,6 +34,7 @@ pub struct FetchOptions {
     pub method: Option<String>,
     pub headers: BTreeMap<String, String>,
     pub body: Option<String>,
+    #[serde(alias = "timeoutMs")]
     pub timeout_ms: Option<u64>,
 }
 
@@ -52,6 +53,7 @@ pub struct FetchResponse {
 pub struct ExecOptions {
     pub cwd: Option<String>,
     pub env: BTreeMap<String, String>,
+    #[serde(alias = "timeoutMs")]
     pub timeout_ms: Option<u64>,
 }
 

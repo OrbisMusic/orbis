@@ -126,16 +126,13 @@ export default class T extends View {
         ModVmInstance::mount_with_services(&mod_dir, manifest, json!({}), true, &snap, svc);
     let _ = chk_vm.tick_timers(Instant::now() + Duration::from_millis(30));
     chk_vm.shutdown();
-    assert!(
-        fs::read_to_string(home.paths().data.join("timer-mod.json"))
-            .unwrap()
-            .contains(r#""saved": "2""#)
-    );
+    let disk = fs::read_to_string(home.paths().data.join("timer-mod.json")).unwrap();
+    assert!(disk.contains(r#""saved": "2""#));
     let _ = fs::remove_dir_all(&root);
 }
 
 #[test]
-fn async_io_bridge_resolves_fetch_and_fs_and_skips_during_check() {
+fn async_io_bridge_honors_timeout_ms_and_skips_during_check() {
     let (root, home) = fresh_home("async");
     let rt = TokioRuntimeHost::start().unwrap();
     let io = AsyncIoBackend::new(&rt, Arc::new(CapabilityEnforcer::new(home.clone())));
@@ -163,16 +160,21 @@ fn async_io_bridge_resolves_fetch_and_fs_and_skips_during_check() {
         mod_dir.join("main.js"),
         r#"
 import { View, text } from "orbis-ui";
-import { fetch, writeTextFile, readTextFile } from "orbis";
+import { fetch, writeTextFile, readTextFile, exec } from "orbis";
 export default class IoMod extends View {
   init(p, cx) {
     this.status = "loading";
     cx.spawn(async () => {
       try {
-        const res = await fetch(p.url);
+        const res = await fetch(p.url, { timeoutMs: 1500 });
         const data = await res.json();
         await writeTextFile(p.file, data.msg);
-        this.status = await readTextFile(p.file);
+        const textVal = await readTextFile(p.file);
+        const okExec = await exec("/bin/sh", ["-c", "printf ok"], { timeoutMs: 1500 });
+        let timedOut = false;
+        try { await exec("/bin/sh", ["-c", "exec sleep 2"], { timeoutMs: 60 }); }
+        catch (err) { timedOut = String(err.message || err).includes("timed out"); }
+        this.status = `${textVal}:${okExec.stdout}:${timedOut}`;
       } catch (e) { this.status = "err:" + e.message; }
       cx.notify();
     });
@@ -188,18 +190,16 @@ export default class IoMod extends View {
         capabilities: CapabilitySpec {
             net: vec!["127.0.0.1".into()],
             fs: Some(FsAccess::AppHome),
-            exec: vec![],
+            exec: vec!["/bin/sh".into()],
         },
         ..Default::default()
     };
+    let grant = CapabilityGrant {
+        digest: manifest.capability_digest(),
+        granted: true,
+    };
     let settings = UserSettings {
-        capability_grants: BTreeMap::from([(
-            "io-mod".into(),
-            CapabilityGrant {
-                digest: manifest.capability_digest(),
-                granted: true,
-            },
-        )]),
+        capability_grants: BTreeMap::from([("io-mod".into(), grant)]),
         ..Default::default()
     };
     let svc = ModVmServices {
@@ -209,12 +209,12 @@ export default class IoMod extends View {
         shipped_verified: false,
     };
     let snap = OrbisHostSnapshot::default();
-    let mod_props = json!({ "url": format!("http://{addr}/data"), "file": note_path });
+    let props = json!({ "url": format!("http://{addr}/data"), "file": note_path });
 
     let mut chk = ModVmInstance::mount_with_services(
         &mod_dir,
         manifest.clone(),
-        mod_props.clone(),
+        props.clone(),
         true,
         &snap,
         svc.clone(),
@@ -222,19 +222,23 @@ export default class IoMod extends View {
     assert!(!chk.check_warnings().is_empty() && chk.pending_async_count() == 0);
     chk.shutdown();
 
-    let mut vm =
-        ModVmInstance::mount_with_services(&mod_dir, manifest, mod_props, false, &snap, svc);
+    let mut vm = ModVmInstance::mount_with_services(&mod_dir, manifest, props, false, &snap, svc);
     let t0 = Instant::now();
     while t0.elapsed() < Duration::from_secs(2) {
         let _ = vm.poll_async();
-        if find_text(vm.render_if_dirty(&snap), "status:") == Some("status:hi") {
+        if find_text(vm.render_if_dirty(&snap), "status:") != Some("status:loading") {
             break;
         }
         std::thread::sleep(Duration::from_millis(10));
     }
+    assert!(
+        t0.elapsed() < Duration::from_millis(1500),
+        "took {:?}",
+        t0.elapsed()
+    );
     assert_eq!(
         find_text(vm.render_if_dirty(&snap), "status:"),
-        Some("status:hi")
+        Some("status:hi:ok:true")
     );
     assert_eq!(
         fs::read_to_string(root.join("data/note.txt")).unwrap(),
