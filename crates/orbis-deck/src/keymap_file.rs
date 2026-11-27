@@ -1,4 +1,5 @@
 use crate::config_home::{OrbisHome, valid_slug};
+pub use crate::keymap_chord::{is_escape_hatch, normalize_chord};
 use anyhow::{Result, bail};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
@@ -89,8 +90,11 @@ impl KeymapConfig {
 
 impl Serialize for KeymapConfig {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        let out: BTreeMap<String, &BTreeMap<String, KeyBindingAction>> =
-            self.bindings.iter().map(|(scope, map)| (scope.as_label(), map)).collect();
+        let out: BTreeMap<String, &BTreeMap<String, KeyBindingAction>> = self
+            .bindings
+            .iter()
+            .map(|(scope, map)| (scope.as_label(), map))
+            .collect();
         out.serialize(serializer)
     }
 }
@@ -105,7 +109,8 @@ impl<'de> Deserialize<'de> for KeymapConfig {
             for (chord, entry) in entries {
                 let norm = normalize_chord(&chord)
                     .ok_or_else(|| serde::de::Error::custom(format!("invalid chord {chord:?}")))?;
-                let action = parse_binding_entry(&chord, entry).map_err(serde::de::Error::custom)?;
+                let action =
+                    parse_binding_entry(&chord, entry).map_err(serde::de::Error::custom)?;
                 map.insert(norm, action);
             }
         }
@@ -115,7 +120,10 @@ impl<'de> Deserialize<'de> for KeymapConfig {
 
 fn parse_binding_entry(chord: &str, entry: RawBindingEntry) -> Result<KeyBindingAction> {
     let action = match entry {
-        RawBindingEntry::Command(command) => KeyBindingAction { command, args: empty_args_object() },
+        RawBindingEntry::Command(command) => KeyBindingAction {
+            command,
+            args: empty_args_object(),
+        },
         RawBindingEntry::Full { command, args } => {
             if !args.is_object() {
                 bail!("binding args for {chord:?} must be a JSON object");
@@ -129,65 +137,6 @@ fn parse_binding_entry(chord: &str, entry: RawBindingEntry) -> Result<KeyBinding
     Ok(action)
 }
 
-/// Normalizes a chord into canonical `ctrl-alt-shift-cmd-<key>` order (lowercase).
-pub fn normalize_chord(chord: &str) -> Option<String> {
-    let trimmed = chord.trim();
-    let parts = split_chord_parts(trimmed)?;
-    let (key_raw, mods_raw) = parts.split_last()?;
-    let key = normalize_key_token(key_raw)?;
-
-    let (mut ctrl, mut alt, mut shift, mut cmd) = (false, false, false, false);
-    for m in mods_raw {
-        match m.trim().to_ascii_lowercase().as_str() {
-            "ctrl" | "control" => ctrl = true,
-            "alt" | "opt" | "option" => alt = true,
-            "shift" => shift = true,
-            "cmd" | "command" | "meta" | "super" | "platform" => cmd = true,
-            _ => return None,
-        }
-    }
-
-    let mut out: Vec<&str> = Vec::with_capacity(5);
-    for (present, label) in [(ctrl, "ctrl"), (alt, "alt"), (shift, "shift"), (cmd, "cmd")] {
-        if present { out.push(label); }
-    }
-    out.push(&key);
-    Some(out.join("-"))
-}
-
-fn split_chord_parts(raw: &str) -> Option<Vec<&str>> {
-    if raw.is_empty() {
-        return None;
-    }
-    if raw == "-" || raw == "+" {
-        return Some(vec![raw]);
-    }
-    for (suffix, key_tok) in [("--", "-"), ("+-", "-"), ("-+", "+"), ("++", "+")] {
-        if let Some(prefix) = raw.strip_suffix(suffix) {
-            if prefix.is_empty() { return None; }
-            let mut v: Vec<&str> = prefix.split(['-', '+']).collect();
-            v.push(key_tok);
-            return Some(v);
-        }
-    }
-    Some(raw.split(['-', '+']).collect())
-}
-
-fn normalize_key_token(raw: &str) -> Option<String> {
-    let k = if raw == " " { "space".to_string() } else { raw.trim().to_ascii_lowercase() };
-    (!k.is_empty()).then(|| match k.as_str() {
-        "esc" => "escape".into(),
-        "return" => "enter".into(),
-        _ => k,
-    })
-}
-
-/// Returns `true` if `chord` matches either un-rebindable safe-reset escape hatch
-/// (`cmd-shift-r` or `ctrl-alt-shift-escape`).
-pub fn is_escape_hatch(chord: &str) -> bool {
-    matches!(normalize_chord(chord).as_deref(), Some("shift-cmd-r" | "ctrl-alt-shift-escape"))
-}
-
 /// Resolves a chord with precedence: un-rebindable escape hatches > `mod:<name>` > `theme:<name>` > `player` > `global`.
 pub fn resolve_key_action(
     cfg: &KeymapConfig,
@@ -197,7 +146,10 @@ pub fn resolve_key_action(
     in_player: bool,
 ) -> Option<KeyBindingAction> {
     if is_escape_hatch(chord) {
-        return Some(KeyBindingAction { command: "app.reset".into(), args: empty_args_object() });
+        return Some(KeyBindingAction {
+            command: "app.reset".into(),
+            args: empty_args_object(),
+        });
     }
     let norm = normalize_chord(chord)?;
     let candidates = [
@@ -227,8 +179,14 @@ pub fn load_keymap_or_last_good(home: &OrbisHome, prev: &KeymapConfig) -> Keymap
         }
     };
     match serde_json::from_slice::<KeymapConfig>(&bytes) {
-        Ok(cfg) => { home.clear_error_file("keys"); cfg }
-        Err(err) => { home.write_error_file("keys", &format!("invalid keys.json: {err}")); prev.clone() }
+        Ok(cfg) => {
+            home.clear_error_file("keys");
+            cfg
+        }
+        Err(err) => {
+            home.write_error_file("keys", &format!("invalid keys.json: {err}"));
+            prev.clone()
+        }
     }
 }
 

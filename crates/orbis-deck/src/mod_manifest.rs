@@ -106,7 +106,11 @@ impl ModManifest {
         exec.sort_unstable();
         exec.dedup();
 
-        let canonical = CanonicalCapabilities { net, fs: self.capabilities.fs, exec };
+        let canonical = CanonicalCapabilities {
+            net,
+            fs: self.capabilities.fs,
+            exec,
+        };
         let bytes = serde_json::to_vec(&canonical).unwrap_or_default();
         blake3::hash(&bytes).to_hex().to_string()
     }
@@ -135,7 +139,10 @@ pub fn load_mod_manifest(mod_dir: &Path) -> Result<ModManifest> {
     if let Some(ref overlay) = manifest.overlay {
         for dim in [overlay.width, overlay.height].into_iter().flatten() {
             if !dim.is_finite() || dim <= 0.0 {
-                bail!("invalid overlay dimension {dim} in {}", manifest_path.display());
+                bail!(
+                    "invalid overlay dimension {dim} in {}",
+                    manifest_path.display()
+                );
             }
         }
     }

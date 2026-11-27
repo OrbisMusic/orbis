@@ -1,68 +1,6 @@
+pub use crate::commands_catalog::{COMMAND_CATALOG, CommandDescriptor, find_command};
 use crate::config_home::valid_slug;
 use serde_json::{Map, Value};
-
-/// Metadata entry describing a built-in UI/control command.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CommandDescriptor {
-    pub name: &'static str,
-    pub group: &'static str,
-    pub description: &'static str,
-    pub args_schema: &'static str,
-}
-
-const fn cmd(
-    name: &'static str,
-    group: &'static str,
-    description: &'static str,
-    args_schema: &'static str,
-) -> CommandDescriptor {
-    CommandDescriptor { name, group, description, args_schema }
-}
-
-/// Authoritative catalog of UI, playback, queue, DSP, theme, layout, mod, and app commands.
-pub const COMMAND_CATALOG: &[CommandDescriptor] = &[
-    cmd("playback.play", "playback", "Start or resume playback", "{}"),
-    cmd("playback.pause", "playback", "Pause active playback", "{}"),
-    cmd("playback.toggle", "playback", "Toggle play/pause state", "{}"),
-    cmd("playback.next", "playback", "Advance to the next track in queue", "{}"),
-    cmd("playback.prev", "playback", "Return to the previous track", "{}"),
-    cmd("playback.seek", "playback", "Seek playback position or relative delta", "{ seconds?: number >= 0, delta?: number }"),
-    cmd("playback.volume", "playback", "Set output volume percentage", "{ volume: number (0..=100) }"),
-    cmd("playback.mute", "playback", "Set or toggle output mute", "{ muted?: boolean }"),
-    cmd("queue.play_track", "queue", "Play a track immediately by ID", "{ track_id: string }"),
-    cmd("queue.enqueue", "queue", "Add a track to the queue", "{ track_id: string, position?: \"next\" | \"last\" }"),
-    cmd("queue.orbit_radio", "queue", "Seed or start Orbit Radio", "{ seed_track_id?: string, limit?: integer (1..=100) }"),
-    cmd("dsp.apply_profile", "dsp", "Apply a named DSP/gear profile", "{ profile_id: string }"),
-    cmd("dsp.toggle_crossfeed", "dsp", "Set or toggle headphone crossfeed", "{ enabled?: boolean }"),
-    cmd("theme.switch", "theme", "Switch the active theme by slug", "{ id: slug }"),
-    cmd("theme.clone", "theme", "Clone a theme into a new user slug", "{ slug: slug, id?: slug }"),
-    cmd("theme.reset", "theme", "Restore the default studio-reference theme", "{}"),
-    cmd("layout.toggle", "layout", "Toggle visibility of a layout node", "{ node_id: string }"),
-    cmd("layout.show", "layout", "Show a layout node", "{ node_id: string }"),
-    cmd("layout.hide", "layout", "Hide a layout node", "{ node_id: string }"),
-    cmd("layout.resize", "layout", "Resize a split or dock layout node", "{ node_id: string, size: number > 0 }"),
-    cmd("layout.select", "layout", "Select active child in a stack node", "{ stack_id: string, active: string | integer >= 0 }"),
-    cmd("layout.clone", "layout", "Clone a layout into a new user slug", "{ slug: slug, id?: slug }"),
-    cmd("layout.reset", "layout", "Reset active layout click state to defaults", "{}"),
-    cmd("mod.enable", "mod", "Enable a mod in settings", "{ name: slug }"),
-    cmd("mod.disable", "mod", "Disable a mod in settings", "{ name: slug }"),
-    cmd("mod.open", "mod", "Open a mod overlay or focus a mounted mod", "{ name: slug, props?: object }"),
-    cmd("mod.clone", "mod", "Clone a mod into a new user slug", "{ name: slug, slug: slug }"),
-    cmd("mod.reload", "mod", "Reload one mod or all active mods", "{ name?: slug }"),
-    cmd("overlay.close", "overlay", "Close an active overlay or topmost overlay", "{ id?: string }"),
-    cmd("window.reload", "window", "Reload workspace themes, layouts, and mods", "{}"),
-    cmd("app.settings", "app", "Open or toggle the Settings view", "{ tab?: string }"),
-    cmd("app.palette", "app", "Open the Cmd+K command palette", "{ query?: string }"),
-    cmd("app.reset", "app", "Safe-reset broken workspace configs to studio-reference", "{}"),
-    cmd("app.zoom_in", "app", "Increase UI zoom factor", "{ step?: number > 0 }"),
-    cmd("app.zoom_out", "app", "Decrease UI zoom factor", "{ step?: number > 0 }"),
-    cmd("app.zoom_reset", "app", "Reset UI zoom factor to 1.0", "{}"),
-];
-
-/// Looks up a command descriptor by exact name.
-pub fn find_command(name: &str) -> Option<&'static CommandDescriptor> {
-    COMMAND_CATALOG.iter().find(|entry| entry.name == name)
-}
 
 /// Validates that `name` exists in [`COMMAND_CATALOG`] and `args` matches its argument schema.
 ///
@@ -82,8 +20,8 @@ pub fn validate_command_call(name: &str, args: &Value) -> Result<(), String> {
 
     match name {
         "playback.play" | "playback.pause" | "playback.toggle" | "playback.next"
-        | "playback.prev" | "theme.reset" | "layout.reset" | "window.reload"
-        | "app.reset" | "app.zoom_reset" => Ok(()),
+        | "playback.prev" | "theme.reset" | "layout.reset" | "window.reload" | "app.reset"
+        | "app.zoom_reset" => Ok(()),
         "playback.seek" => validate_seek(obj),
         "playback.volume" => {
             let v = req_num(obj, name, "volume")?;
@@ -136,7 +74,9 @@ pub fn validate_command_call(name: &str, args: &Value) -> Result<(), String> {
             match obj.get("active") {
                 Some(Value::String(s)) if !s.trim().is_empty() => Ok(()),
                 Some(Value::Number(n)) if n.as_u64().is_some() => Ok(()),
-                _ => Err("layout.select: 'active' must be a non-empty string or integer >= 0".into()),
+                _ => {
+                    Err("layout.select: 'active' must be a non-empty string or integer >= 0".into())
+                }
             }
         }
         "mod.enable" | "mod.disable" => req_slug(obj, name, "name"),
@@ -177,11 +117,8 @@ fn validate_seek(obj: &Map<String, Value>) -> Result<(), String> {
     if !has_seconds && !has_delta {
         return Err("playback.seek: requires numeric 'seconds' or 'delta'".into());
     }
-    if has_seconds {
-        let secs = req_num(obj, "playback.seek", "seconds")?;
-        if secs < 0.0 {
-            return Err("playback.seek: 'seconds' must be >= 0".into());
-        }
+    if has_seconds && req_num(obj, "playback.seek", "seconds")? < 0.0 {
+        return Err("playback.seek: 'seconds' must be >= 0".into());
     }
     if has_delta {
         req_num(obj, "playback.seek", "delta")?;

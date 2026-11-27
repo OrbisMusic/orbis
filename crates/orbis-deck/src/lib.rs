@@ -1,6 +1,8 @@
+mod commands_catalog;
 pub mod commands_registry;
 pub mod config_home;
 pub mod hot_watch;
+mod keymap_chord;
 pub mod keymap_file;
 pub mod layout_tree;
 pub mod mod_manifest;
