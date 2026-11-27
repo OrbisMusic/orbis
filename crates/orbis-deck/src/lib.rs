@@ -1,8 +1,11 @@
+pub mod agent_docs;
 mod commands_catalog;
 pub mod commands_registry;
 pub mod compose;
 mod compose_load;
 pub mod config_home;
+pub mod dts_orbis;
+pub mod dts_ui;
 pub mod hot_watch;
 mod keymap_chord;
 pub mod keymap_file;
@@ -24,6 +27,7 @@ pub mod typings_gen;
 pub mod virtual_node;
 pub mod vm_sandbox;
 
+pub use agent_docs::{render_agents_md, write_agent_docs};
 pub use commands_registry::{
     COMMAND_CATALOG, CommandDescriptor, find_command, validate_command_call,
 };
@@ -31,7 +35,9 @@ pub use compose::{ComposedWorkspace, ResolvedTheme, resolve_workspace};
 pub use config_home::{
     HomePaths, OrbisHome, resolve_home_dir, resolve_home_dir_with, valid_slug, write_atomic,
 };
-pub use hot_watch::DeckHotWatcher;
+pub use dts_orbis::{ORBIS_API_DTS, render_orbis_api_dts};
+pub use dts_ui::{ORBIS_UI_DTS, render_orbis_ui_dts};
+pub use hot_watch::{DeckHotWatcher, HomeChangeKind, HomeHotWatcher, classify_home_path};
 pub use keymap_file::{
     KeyBindingAction, KeyScope, KeymapConfig, is_escape_hatch, load_keymap_or_last_good,
     normalize_chord, resolve_key_action,
@@ -39,8 +45,8 @@ pub use keymap_file::{
 pub use layout_tree::{DeckLayout, DockSide, LayoutNode, SlotKind, SplitDir, sanitize_slug};
 pub use layout_v2::{
     BackgroundSpec, BlockContent, BorderSpec, DividerSpec, FloatingAlign, FloatingEdge,
-    FloatingNode, FloatingSnap, LayoutClickBaseline, LayoutClickState, LayoutNodeV2, LayoutTree,
-    NativeSlot, NodePadding, NodeProps, NodeSize, ShadowSpec, StackActive, TitlebarMode,
+    FloatingNode, LayoutClickBaseline, LayoutClickState, LayoutNodeV2, LayoutTree, NativeSlot,
+    NodePadding, NodeProps, NodeSize, ShadowSpec, StackActive, TitlebarMode,
     load_layout_click_state, save_layout_click_state, studio_reference_layout_v2,
 };
 pub use mod_manifest::{
