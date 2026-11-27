@@ -1,10 +1,20 @@
+pub mod control;
 pub mod deck;
+pub mod graph;
 pub mod signal;
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+pub use control::{
+    AudioTargetInfo, CoreEvent, CoreSnapshot, GearProfile, MeterTapSnapshot, OrbisCommand,
+    OrbisResponse, PairedDevice, PlaybackPolicy, TagDiff, TagPatch,
+};
 pub use deck::{ColorMode, DeckThemeId, LayoutSlots, LocaleId};
+pub use graph::{
+    AlbumEdition, Credit, CreditRole, CurationState, FacetBucket, LensCriteria, LensResult,
+    Movement, SearchHit, SearchHitKind, TrackAnalysis, Work,
+};
 pub use signal::{
     ChainStage, DspConfig, FidelityLedger, IntegrityTier, PeqBand, StreamMode, VolumeMode,
 };

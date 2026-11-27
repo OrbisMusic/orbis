@@ -1,0 +1,13 @@
+[package]
+name = "orbis-analysis"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ebur128.workspace = true
+orbis-db = { path = "../orbis-db" }
+orbis-decoder = { path = "../orbis-decoder" }
+orbis-dsp = { path = "../orbis-dsp" }
+orbis-types = { path = "../orbis-types" }

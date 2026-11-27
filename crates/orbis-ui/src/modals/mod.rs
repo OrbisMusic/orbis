@@ -39,7 +39,6 @@ pub(crate) fn choice_btn(
 pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let (title, body): (String, AnyElement) = match kind {
         ModalKind::Search => library::render_search_body(app, p, cx),
-        ModalKind::Mixes => library::render_mixes_body(app, p, cx),
         ModalKind::Albums => library::render_albums_body(app, p, cx),
         ModalKind::Tracks => {
             let mut rows = Vec::with_capacity(app.tracks.len());

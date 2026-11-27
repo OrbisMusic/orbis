@@ -1,0 +1,174 @@
+use crate::graph::{CurationState, LensCriteria, LensResult, SearchHit};
+use crate::signal::{DspConfig, FidelityLedger, VolumeMode};
+use crate::Track;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MeterTapSnapshot {
+    pub rms_db: [f32; 2],
+    pub peak_db: [f32; 2],
+    pub peak_linear: [f32; 2],
+    pub spectrum_64: Vec<u8>,
+}
+
+impl Default for MeterTapSnapshot {
+    fn default() -> Self {
+        Self {
+            rms_db: [-96.0, -96.0],
+            peak_db: [-96.0, -96.0],
+            peak_linear: [0.0, 0.0],
+            spectrum_64: vec![0; 64],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AudioTargetInfo {
+    pub id: String,
+    pub name: String,
+    pub nominal_rate: u32,
+    pub supported_rates: Vec<u32>,
+    pub exclusive_hog: bool,
+    pub integer_mode: bool,
+    pub dop_capable: bool,
+    pub resync_delay_ms: u16,
+}
+
+impl Default for AudioTargetInfo {
+    fn default() -> Self {
+        Self {
+            id: "default".into(),
+            name: "Mac System Audio".into(),
+            nominal_rate: 48_000,
+            supported_rates: vec![44_100, 48_000, 88_200, 96_000, 176_400, 192_000],
+            exclusive_hog: false,
+            integer_mode: false,
+            dop_capable: false,
+            resync_delay_ms: 50,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GearProfile {
+    pub id: String,
+    pub name: String,
+    pub output_device: Option<String>,
+    pub resync_delay_ms: u16,
+    pub dsp: DspConfig,
+    pub loudness_target_lufs: Option<f32>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum PlaybackPolicy {
+    #[default]
+    EnqueueNext,
+    InterruptCurrent,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TagPatch {
+    pub track_id: String,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub genre: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TagDiff {
+    pub track_id: String,
+    pub field: String,
+    pub before: String,
+    pub after: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PairedDevice {
+    pub id: String,
+    pub name: String,
+    pub created_at: u64,
+    pub revoked: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+pub enum OrbisCommand {
+    Play,
+    Pause,
+    TogglePlay,
+    Next,
+    Prev,
+    Seek { seconds: f64 },
+    SetVolume { volume: u8 },
+    SetVolumeMode { mode: VolumeMode },
+    SetMute { muted: bool },
+    PlayTrack { track_id: String, #[serde(default)] policy: PlaybackPolicy },
+    EnqueueTrack { track_id: String },
+    StartOrbitRadio { seed_track_id: String, #[serde(default)] limit: usize, #[serde(default)] policy: PlaybackPolicy },
+    ApplyDsp { config: DspConfig },
+    ApplyGearProfile { profile_id: String },
+    SwitchEdition { cluster_key: String, edition_label: String },
+    SetCuration { track_id: String, state: CurationState },
+    QueryLens { criteria: LensCriteria },
+    Search { query: String, #[serde(default)] limit: usize },
+    SwitchDeck { deck_id: String },
+    ResetDeckSafe,
+    ApplyGeneratedDeck {
+        slug: String,
+        layout_json: String,
+        theme_json: Option<String>,
+        widget_js: Option<String>,
+    },
+    StageTagEdits { patches: Vec<TagPatch>, #[serde(default = "default_dry_run")] dry_run: bool },
+    SelectTarget { name: String, exclusive: bool, resync_delay_ms: u16 },
+    ListTargets,
+    GetSnapshot,
+    GetLedger,
+    GetMeter,
+}
+
+fn default_dry_run() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CoreSnapshot {
+    pub playing: bool,
+    pub elapsed: f64,
+    pub volume: u8,
+    pub volume_mode: VolumeMode,
+    pub muted: bool,
+    pub current_track: Option<Track>,
+    pub queue_ids: Vec<String>,
+    pub slot: usize,
+    pub active_deck: String,
+    pub dsp: DspConfig,
+    pub ledger: Option<FidelityLedger>,
+    pub target: AudioTargetInfo,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum OrbisResponse {
+    Ok { message: String },
+    Snapshot(CoreSnapshot),
+    Ledger(FidelityLedger),
+    Meter(MeterTapSnapshot),
+    Lens(LensResult),
+    Search(Vec<SearchHit>),
+    Targets(Vec<AudioTargetInfo>),
+    TagPreview { applied: bool, diffs: Vec<TagDiff> },
+    Error { code: String, message: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum CoreEvent {
+    StateChanged(CoreSnapshot),
+    LedgerUpdated(FidelityLedger),
+    MeterUpdated(MeterTapSnapshot),
+    DeckChanged { deck_id: String },
+    LibraryUpdated { track_count: usize },
+    Toast { message: String },
+}

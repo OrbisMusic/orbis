@@ -2,7 +2,7 @@
   "locale.name": "日本語",
   "nav.discover": "ディスカバー",
   "nav.home": "ホーム",
-  "nav.mixes": "ミックス",
+  "nav.genres": "ジャンル",
   "nav.queue": "キュー",
   "nav.library": "ライブラリ",
   "nav.albums": "アルバム",
@@ -29,7 +29,6 @@
   "modal.search_title": "検索・コマンドバー",
   "modal.search_hint": "検索または /peq warm, /peq bypass, /theme, /mode, /lang, /vu, /import, /settings",
   "modal.search_input": "曲名・アルバム・アーティストまたは /コマンド...",
-  "modal.mixes_title": "厳選ミックス",
   "modal.albums_title": "ライブラリアルバム",
   "modal.tracks_title": "すべてのトラック",
   "modal.queue_title": "再生キュー",
@@ -100,6 +99,8 @@
   "toast.music_empty": "~/Music に音声ファイルが見つかりません",
   "toast.music_imported": "~/Music から {n} 曲を取り込みました",
   "toast.deck_reset": "デフォルト表示に戻しました",
+  "toast.output_switched": "出力先: {device}",
+  "toast.output_failed": "オーディオ出力を切り替えられませんでした",
   "settings.title": "設定",
   "settings.tab.general": "一般",
   "settings.tab.audio": "オーディオ & DSP",
@@ -166,5 +167,10 @@
   "settings.locales_dir": "カスタム言語オーバーライド",
   "settings.locales_dir_desc": "en.json / vi.json / ja.json を配置して文言を上書き",
   "settings.cmd_hint": "どこでも ⌘K を押してスラッシュコマンドを実行:",
-  "settings.about_engine": "Rust ネイティブ · GPUI Metal · 64-Bit IEEE-754 DSP · CoreAudio HAL · SQLite WAL"
+  "settings.about_engine": "Rust ネイティブ · GPUI Metal · 64-Bit IEEE-754 DSP · CoreAudio HAL · SQLite WAL",
+  "genres.title": "ジャンル",
+  "genres.badge": "ジャンル",
+  "genres.sort_albums": "アルバム数順",
+  "genres.sort_alpha": "アルファベット順 (A–Z)",
+  "genres.count": "{n} ジャンル"
 }

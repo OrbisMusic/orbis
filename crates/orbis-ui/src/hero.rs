@@ -1,6 +1,7 @@
 use crate::assets::icon_svg;
 use crate::cover::render_hero_backdrop;
 use crate::i18n::{t, tf};
+use crate::play_morph::play_pause_icon;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -127,7 +128,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                                 .gap(px(8.0))
                                 .cursor_pointer()
                                 .hover(|s| s.opacity(0.92))
-                                .child(icon_svg(if is_mix_live { "pause-fill" } else { "play-fill" }, 15.0, p.primary_ink))
+                                .child(play_pause_icon(SharedString::from(format!("hero-play-morph-{idx}")), is_mix_live, 15.0, p.primary_ink))
                                 .child(div().text_size(px(13.6)).font_weight(FontWeight::SEMIBOLD).child(t(loc, if is_mix_live { "hero.pause" } else { "hero.play" })))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if this.session.mix_index == Some(idx) {

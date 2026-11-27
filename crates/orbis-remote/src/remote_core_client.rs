@@ -1,0 +1,109 @@
+use anyhow::Result;
+use futures_util::{SinkExt, StreamExt};
+use orbis_control::{CoreHandle, RpcRequest, TokioRuntimeHost};
+use orbis_types::{CoreEvent, OrbisCommand, OrbisResponse};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio_tungstenite::tungstenite::Message;
+
+/// Mac-to-Mac Native GPUI Remote Client (`orbis --connect <host>`).
+/// Returns a drop-in `CoreHandle` backed by an auto-reconnecting WebSocket so a secondary Mac runs
+/// full 120Hz `orbis-ui` + `orbis-deck` against a headless Mac mini without ever interrupting host audio on drops.
+pub struct RemoteCoreClient;
+
+impl RemoteCoreClient {
+    pub fn connect(rt: &TokioRuntimeHost, ws_base_url: &str, bearer_token: &str) -> Result<CoreHandle> {
+        let sep = if ws_base_url.contains('?') { '&' } else { '?' };
+        let full_url = format!("{ws_base_url}{sep}token={bearer_token}");
+        let (req_tx, req_rx) = async_channel::unbounded::<RpcRequest>();
+        let event_subs: Arc<Mutex<Vec<async_channel::Sender<CoreEvent>>>> = Arc::new(Mutex::new(Vec::new()));
+        let subs_bg = Arc::clone(&event_subs);
+
+        rt.spawn(async move {
+            let mut backoff_ms = 100_u64;
+            loop {
+                match tokio_tungstenite::connect_async(&full_url).await {
+                    Ok((ws_stream, _)) => {
+                        backoff_ms = 100;
+                        let (mut ws_tx, mut ws_rx) = ws_stream.split();
+                        // Request fresh state snapshot on every connect/reconnect.
+                        if let Ok(raw) = serde_json::to_string(&OrbisCommand::GetSnapshot) {
+                            let _ = ws_tx.send(Message::Text(raw.into())).await;
+                        }
+                        let mut pending: Vec<async_channel::Sender<OrbisResponse>> = Vec::new();
+                        loop {
+                            tokio::select! {
+                                req = req_rx.recv() => {
+                                    match req {
+                                        Ok((cmd, reply_tx)) => {
+                                            if let Ok(json) = serde_json::to_string(&cmd) {
+                                                if ws_tx.send(Message::Text(json.into())).await.is_err() {
+                                                    let _ = reply_tx.send(OrbisResponse::Error {
+                                                        code: "reconnecting".into(),
+                                                        message: "remote socket dropped; reconnecting".into(),
+                                                    }).await;
+                                                    break;
+                                                }
+                                                pending.push(reply_tx);
+                                            }
+                                        }
+                                        Err(_) => return,
+                                    }
+                                }
+                                msg = ws_rx.next() => {
+                                    match msg {
+                                        Some(Ok(Message::Text(txt))) => {
+                                            if let Ok(ev) = serde_json::from_str::<CoreEvent>(&txt) {
+                                                broadcast(&subs_bg, ev);
+                                            } else if let Ok(resp) = serde_json::from_str::<OrbisResponse>(&txt) {
+                                                if let OrbisResponse::Snapshot(ref s) = resp {
+                                                    broadcast(&subs_bg, CoreEvent::StateChanged(s.clone()));
+                                                }
+                                                if !pending.is_empty() {
+                                                    let tx = pending.remove(0);
+                                                    let _ = tx.send(resp).await;
+                                                }
+                                            }
+                                        }
+                                        Some(Ok(Message::Close(_))) | None | Some(Err(_)) => {
+                                            for tx in pending.drain(..) {
+                                                let _ = tx.send(OrbisResponse::Error {
+                                                    code: "reconnecting".into(),
+                                                    message: "remote socket closed".into(),
+                                                }).await;
+                                            }
+                                            break;
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Err(_) => {
+                        // Drain any waiting caller cleanly while retrying in background.
+                        while let Ok((_, tx)) = req_rx.try_recv() {
+                            let _ = tx.send(OrbisResponse::Error {
+                                code: "offline".into(),
+                                message: "remote host unreachable; retrying".into(),
+                            }).await;
+                        }
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+                backoff_ms = (backoff_ms * 2).min(2_000);
+            }
+        });
+
+        Ok(CoreHandle::from_channel(req_tx, event_subs))
+    }
+}
+
+fn broadcast(subs: &Arc<Mutex<Vec<async_channel::Sender<CoreEvent>>>>, ev: CoreEvent) {
+    if let Ok(mut list) = subs.lock() {
+        list.retain(|s| !s.is_closed());
+        for s in list.iter() {
+            let _ = s.try_send(ev.clone());
+        }
+    }
+}

@@ -1,0 +1,19 @@
+[package]
+name = "orbis-control"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+async-channel.workspace = true
+dirs.workspace = true
+orbis-analysis = { path = "../orbis-analysis" }
+orbis-audio = { path = "../orbis-audio" }
+orbis-db = { path = "../orbis-db" }
+orbis-deck = { path = "../orbis-deck" }
+orbis-library = { path = "../orbis-library" }
+orbis-search = { path = "../orbis-search" }
+orbis-types = { path = "../orbis-types" }
+serde_json.workspace = true
+tokio.workspace = true

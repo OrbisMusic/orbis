@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0e0e12" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/styles.css" />
+  <title>Orbis Remote</title>
+</head>
+<body>
+  <main id="app">
+    <header class="bar">
+      <span class="brand">ORBIS REMOTE</span>
+      <span id="tier" class="pill">CONNECTING</span>
+    </header>
+    <section id="pair-view" class="card">
+      <h1>Pair with Orbis</h1>
+      <p>Enter the 6-digit PIN shown on your Mac.</p>
+      <input id="pin-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" />
+      <input id="dev-name" type="text" placeholder="iPhone / iPad" value="Mobile Remote" />
+      <button id="pair-btn" class="primary">Pair Device</button>
+      <p id="pair-err" class="err"></p>
+    </section>
+    <section id="ctrl-view" class="hidden">
+      <div class="now card">
+        <div id="title" class="title">Not Playing</div>
+        <div id="artist" class="sub">—</div>
+        <div class="vu"><div class="vu-track"><div id="vu-l" class="vu-fill"></div></div><div class="vu-track"><div id="vu-r" class="vu-fill"></div></div></div>
+        <input id="seek" type="range" min="0" max="100" value="0" />
+        <div class="transport">
+          <button id="prev">Prev</button>
+          <button id="toggle" class="primary">Play</button>
+          <button id="next">Next</button>
+        </div>
+        <div class="vol-row"><span>Vol</span><input id="vol" type="range" min="0" max="100" value="72" /><span id="vol-v">72%</span></div>
+      </div>
+      <div class="card dsp-row">
+        <button data-dsp="bypass">Bit-Exact</button>
+        <button data-dsp="warm">Warm Night</button>
+        <button data-dsp="ref">Reference</button>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

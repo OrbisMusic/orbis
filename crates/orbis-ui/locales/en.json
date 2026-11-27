@@ -2,7 +2,7 @@
   "locale.name": "English (Base)",
   "nav.discover": "DISCOVER",
   "nav.home": "Home",
-  "nav.mixes": "Mixes",
+  "nav.genres": "Genres",
   "nav.queue": "Queue",
   "nav.library": "LIBRARY",
   "nav.albums": "Albums",
@@ -29,7 +29,6 @@
   "modal.search_title": "Search & Command Bar",
   "modal.search_hint": "Type to search or run /peq warm, /peq bypass, /theme, /mode, /lang, /vu, /import, /settings",
   "modal.search_input": "Search songs, albums, artists or /command...",
-  "modal.mixes_title": "Curated Mixes",
   "modal.albums_title": "Library Albums",
   "modal.tracks_title": "All Library Tracks",
   "modal.queue_title": "Playback Queue",
@@ -100,6 +99,8 @@
   "toast.music_empty": "No audio files found in ~/Music",
   "toast.music_imported": "Imported {n} tracks from ~/Music",
   "toast.deck_reset": "Restored default Studio Reference deck",
+  "toast.output_switched": "Output: {device}",
+  "toast.output_failed": "Could not switch audio output",
   "settings.title": "Settings",
   "settings.tab.general": "General",
   "settings.tab.audio": "Audio & DSP",
@@ -166,5 +167,10 @@
   "settings.locales_dir": "Custom Locale Overrides",
   "settings.locales_dir_desc": "Drop en.json, vi.json, or ja.json here to customize copy",
   "settings.cmd_hint": "Press ⌘K anywhere and type a slash command:",
-  "settings.about_engine": "Native Rust · GPUI Metal · 64-Bit IEEE-754 DSP · CoreAudio HAL · SQLite WAL"
+  "settings.about_engine": "Native Rust · GPUI Metal · 64-Bit IEEE-754 DSP · CoreAudio HAL · SQLite WAL",
+  "genres.title": "Genres",
+  "genres.badge": "GENRE",
+  "genres.sort_albums": "By number of albums",
+  "genres.sort_alpha": "Alphabetical (A–Z)",
+  "genres.count": "{n} genres"
 }

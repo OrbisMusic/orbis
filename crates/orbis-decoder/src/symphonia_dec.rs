@@ -1,0 +1,132 @@
+use crate::audio_toolbox::probe_native_audio;
+use anyhow::{Context, Result};
+use orbis_dsp::SincResampler;
+use std::fs::File;
+use std::path::Path;
+use symphonia::core::audio::{AudioBufferRef, SampleBuffer, SignalSpec};
+use symphonia::core::codecs::{CODEC_TYPE_NULL, Decoder, DecoderOptions};
+use symphonia::core::errors::Error as SymphoniaError;
+use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
+use symphonia::core::io::MediaSourceStream;
+use symphonia::core::meta::MetadataOptions;
+use symphonia::core::probe::Hint;
+use symphonia::core::units::Time;
+
+pub(crate) struct SymphoniaInner {
+    reader: Box<dyn FormatReader>,
+    decoder: Box<dyn Decoder>,
+    track_id: u32,
+    sample_buf: Option<SampleBuffer<f32>>,
+    sample_spec: Option<(u64, SignalSpec)>,
+    raw_frames: Vec<[f32; 2]>,
+    resampler: SincResampler,
+    out_frames: Vec<[f32; 2]>,
+    out_idx: usize,
+}
+
+impl SymphoniaInner {
+    pub(crate) fn open(path: &Path, ext: &str, out_rate: u32) -> Result<(Self, u32)> {
+        let file = File::open(path).with_context(|| format!("open {}", path.display()))?;
+        let mss = MediaSourceStream::new(Box::new(file), Default::default());
+        let mut hint = Hint::new();
+        if !ext.is_empty() {
+            hint.with_extension(ext);
+        }
+        let probed = symphonia::default::get_probe().format(
+            &hint,
+            mss,
+            &FormatOptions { enable_gapless: true, ..Default::default() },
+            &MetadataOptions::default(),
+        )?;
+        let reader = probed.format;
+        let track = reader
+            .tracks()
+            .iter()
+            .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
+            .context("no supported audio track")?;
+        let track_id = track.id;
+        let src_rate = track
+            .codec_params
+            .sample_rate
+            .or_else(|| probe_native_audio(path).map(|i| i.sample_rate))
+            .unwrap_or(44_100)
+            .max(8_000);
+        let decoder = symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default())?;
+        Ok((
+            Self {
+                reader,
+                decoder,
+                track_id,
+                sample_buf: None,
+                sample_spec: None,
+                raw_frames: Vec::new(),
+                resampler: SincResampler::new(src_rate, out_rate),
+                out_frames: Vec::new(),
+                out_idx: 0,
+            },
+            src_rate,
+        ))
+    }
+
+    pub(crate) fn seek(&mut self, safe: f64) -> bool {
+        let whole = safe.floor() as u64;
+        let frac = (safe - whole as f64).clamp(0.0, 0.999_999);
+        let target = SeekTo::Time { time: Time::new(whole, frac), track_id: Some(self.track_id) };
+        if self.reader.seek(SeekMode::Accurate, target).is_err() {
+            return false;
+        }
+        self.decoder.reset();
+        self.resampler.reset();
+        self.out_frames.clear();
+        self.out_idx = 0;
+        true
+    }
+
+    pub(crate) fn next_frame(&mut self) -> Option<[f32; 2]> {
+        while self.out_idx >= self.out_frames.len() {
+            self.out_frames.clear();
+            self.out_idx = 0;
+            let packet = loop {
+                let pkt = self.reader.next_packet().ok()?;
+                if pkt.track_id() == self.track_id {
+                    break pkt;
+                }
+            };
+            match self.decoder.decode(&packet) {
+                Ok(buf) => {
+                    extract_interleaved(&mut self.sample_buf, &mut self.sample_spec, buf, &mut self.raw_frames);
+                    self.resampler.process_stereo_f32(&self.raw_frames, &mut self.out_frames);
+                }
+                Err(SymphoniaError::DecodeError(_)) => continue,
+                Err(_) => return None,
+            }
+        }
+        let f = self.out_frames[self.out_idx];
+        self.out_idx += 1;
+        Some(f)
+    }
+}
+
+fn extract_interleaved(
+    sample_buf: &mut Option<SampleBuffer<f32>>,
+    sample_spec: &mut Option<(u64, SignalSpec)>,
+    buf: AudioBufferRef<'_>,
+    out: &mut Vec<[f32; 2]>,
+) {
+    let spec = *buf.spec();
+    let channels = spec.channels.count().max(1);
+    let frames = buf.frames();
+    let needed = frames as u64;
+    if !matches!(*sample_spec, Some((cap, prev)) if cap >= needed && prev == spec) {
+        *sample_buf = Some(SampleBuffer::<f32>::new(needed, spec));
+        *sample_spec = Some((needed, spec));
+    }
+    let sb = sample_buf.as_mut().expect("sample_buf initialized");
+    sb.copy_interleaved_ref(buf);
+    out.clear();
+    out.reserve(frames);
+    for chunk in sb.samples().chunks(channels) {
+        let l = chunk.first().copied().unwrap_or(0.0);
+        out.push([l, chunk.get(1).copied().unwrap_or(l)]);
+    }
+}

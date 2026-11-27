@@ -1,8 +1,71 @@
 use orbis_types::Track;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const DEFAULT_NEW_PLAYLIST_NAME: &str = "New Session";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GenreSort {
+    #[default]
+    ByAlbums,
+    Alphabetical,
+}
+
+impl GenreSort {
+    pub fn toggle(self) -> Self {
+        match self {
+            Self::ByAlbums => Self::Alphabetical,
+            Self::Alphabetical => Self::ByAlbums,
+        }
+    }
+}
+
+pub struct GenreGroup<'a> {
+    pub name: String,
+    pub album_count: usize,
+    pub lead: &'a Track,
+    pub tracks: Vec<&'a Track>,
+}
+
+/// Groups tracks by normalized genre, preferring artwork-bearing leads, then sorts.
+pub fn group_genres(tracks: &[Track], sort: GenreSort) -> Vec<GenreGroup<'_>> {
+    let mut idx_by_key: HashMap<String, usize> = HashMap::new();
+    let mut groups: Vec<(String, HashSet<String>, Vec<&Track>)> = Vec::new();
+    for track in tracks {
+        let raw = track.genre.trim();
+        let display = if raw.is_empty() { "Uncategorized" } else { raw };
+        let key = display.to_lowercase();
+        let alb = track.cluster_key();
+        if let Some(&idx) = idx_by_key.get(&key) {
+            groups[idx].1.insert(alb);
+            groups[idx].2.push(track);
+        } else {
+            idx_by_key.insert(key, groups.len());
+            let mut albs = HashSet::new();
+            albs.insert(alb);
+            groups.push((display.to_string(), albs, vec![track]));
+        }
+    }
+    let mut out: Vec<GenreGroup<'_>> = groups
+        .into_iter()
+        .map(|(name, albs, list)| {
+            let lead = list.iter().copied().find(|t| t.cover_path.is_some()).unwrap_or(list[0]);
+            GenreGroup { name, album_count: albs.len(), lead, tracks: list }
+        })
+        .collect();
+    match sort {
+        GenreSort::ByAlbums => out.sort_by(|a, b| {
+            b.album_count
+                .cmp(&a.album_count)
+                .then_with(|| b.tracks.len().cmp(&a.tracks.len()))
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        }),
+        GenreSort::Alphabetical => {
+            out.sort_by_key(|a| a.name.to_lowercase());
+        }
+    }
+    out
+}
 
 pub struct AlbumGroup<'a> {
     pub key: String,
@@ -126,6 +189,14 @@ mod tests {
         assert_eq!(tracks_in_album(&tracks, "2").len(), 2);
         assert!(track_matches_query(&tracks[0], "jazz"));
         assert!(!track_matches_query(&tracks[2], "jazz"));
+
+        let by_alb = group_genres(&tracks, GenreSort::ByAlbums);
+        assert_eq!(by_alb.len(), 2);
+        assert_eq!(by_alb[0].name, "Jazz");
+        assert_eq!(by_alb[0].album_count, 1);
+        assert_eq!(by_alb[0].tracks.len(), 2);
+        let alpha = group_genres(&tracks, GenreSort::Alphabetical);
+        assert_eq!(alpha[0].name, "Ambient");
     }
 
     #[test]

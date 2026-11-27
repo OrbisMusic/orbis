@@ -1,0 +1,161 @@
+use crate::prompts::{builtin_prompts, render_prompt_messages};
+use crate::resources::{list_resources, read_resource, updated_uris_for_event};
+use crate::tools::{dispatch_tool, tool_schemas};
+use anyhow::Result;
+use orbis_control::CoreHandle;
+use serde_json::{Value, json};
+use std::collections::HashSet;
+use std::sync::Arc;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::sync::Mutex;
+
+/// Model Context Protocol (MCP) server state handling tools, resources, prompts, and live push subscriptions.
+#[derive(Clone)]
+pub struct OrbisMcpServer {
+    core: CoreHandle,
+    subscriptions: Arc<Mutex<HashSet<String>>>,
+}
+
+impl OrbisMcpServer {
+    pub fn new(core: CoreHandle) -> Self {
+        Self {
+            core,
+            subscriptions: Arc::new(Mutex::new(HashSet::new())),
+        }
+    }
+
+    pub fn core(&self) -> &CoreHandle {
+        &self.core
+    }
+
+    /// Processes a single JSON-RPC 2.0 MCP request and returns an optional JSON-RPC response.
+    pub async fn handle_rpc(&self, req: Value) -> Option<Value> {
+        let id = req.get("id").cloned();
+        let method = req.get("method").and_then(Value::as_str).unwrap_or("");
+        let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
+
+        let result: Result<Value, (i64, String)> = match method {
+            "initialize" => Ok(json!({
+                "protocolVersion": "2025-03-26",
+                "capabilities": {
+                    "tools": { "listChanged": false },
+                    "resources": { "subscribe": true, "listChanged": false },
+                    "prompts": { "listChanged": false }
+                },
+                "serverInfo": { "name": "orbis-music", "version": "0.1.0" }
+            })),
+            "notifications/initialized" => return None,
+            "ping" => Ok(json!({})),
+            "tools/list" => Ok(json!({ "tools": tool_schemas() })),
+            "tools/call" => {
+                let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+                let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+                let resp = dispatch_tool(&self.core, name, args).await;
+                let text = serde_json::to_string_pretty(&resp).unwrap_or_default();
+                let is_error = matches!(resp, orbis_types::OrbisResponse::Error { .. });
+                Ok(json!({
+                    "content": [{ "type": "text", "text": text }],
+                    "isError": is_error
+                }))
+            }
+            "resources/list" => Ok(json!({ "resources": list_resources() })),
+            "resources/read" => {
+                let uri = params.get("uri").and_then(Value::as_str).unwrap_or("");
+                match read_resource(&self.core, uri).await {
+                    Ok(val) => Ok(json!({
+                        "contents": [{
+                            "uri": uri,
+                            "mimeType": "application/json",
+                            "text": serde_json::to_string_pretty(&val).unwrap_or_default()
+                        }]
+                    })),
+                    Err(e) => Err((-32602, e)),
+                }
+            }
+            "resources/subscribe" => {
+                if let Some(uri) = params.get("uri").and_then(Value::as_str) {
+                    self.subscriptions.lock().await.insert(uri.to_string());
+                }
+                Ok(json!({}))
+            }
+            "resources/unsubscribe" => {
+                if let Some(uri) = params.get("uri").and_then(Value::as_str) {
+                    self.subscriptions.lock().await.remove(uri);
+                }
+                Ok(json!({}))
+            }
+            "prompts/list" => Ok(json!({ "prompts": builtin_prompts() })),
+            "prompts/get" => {
+                let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+                let arg = params
+                    .get("arguments")
+                    .and_then(Value::as_object)
+                    .and_then(|m| m.values().next())
+                    .and_then(Value::as_str);
+                match render_prompt_messages(name, arg) {
+                    Some(msg) => Ok(json!({
+                        "messages": [{ "role": "user", "content": { "type": "text", "text": msg } }]
+                    })),
+                    None => Err((-32602, format!("unknown prompt: {name}"))),
+                }
+            }
+            _ => Err((-32601, format!("method not found: {method}"))),
+        };
+
+        let id = id?;
+        Some(match result {
+            Ok(res) => json!({ "jsonrpc": "2.0", "id": id, "result": res }),
+            Err((code, message)) => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }),
+        })
+    }
+
+    /// Runs the MCP server over `Stdio` with live `notifications/resources/updated` push.
+    pub async fn serve_stdio(&self) -> Result<()> {
+        let stdin = BufReader::new(tokio::io::stdin());
+        let stdout = Arc::new(Mutex::new(tokio::io::stdout()));
+        let mut lines = stdin.lines();
+        let events_rx = self.core.subscribe_events();
+        let subs = Arc::clone(&self.subscriptions);
+
+        loop {
+            tokio::select! {
+                line = lines.next_line() => {
+                    let Some(raw) = line? else { break };
+                    if raw.trim().is_empty() { continue; }
+                    if let Ok(req) = serde_json::from_str::<Value>(&raw)
+                        && let Some(resp) = self.handle_rpc(req).await
+                    {
+                        let mut out = serde_json::to_string(&resp)?;
+                        out.push('\n');
+                        let mut w = stdout.lock().await;
+                        w.write_all(out.as_bytes()).await?;
+                        w.flush().await?;
+                    }
+                }
+                ev = events_rx.recv() => {
+                    let Ok(event) = ev else { break };
+                    let notes = {
+                        let guard = subs.lock().await;
+                        updated_uris_for_event(&event, &guard)
+                    };
+                    if !notes.is_empty() {
+                        let mut w = stdout.lock().await;
+                        for n in notes {
+                            let mut out = serde_json::to_string(&n)?;
+                            out.push('\n');
+                            w.write_all(out.as_bytes()).await?;
+                        }
+                        w.flush().await?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Evaluates pending subscription notifications for one `CoreEvent` (used by HTTP SSE & tests).
+    pub async fn notifications_for_event(&self, ev: &orbis_types::CoreEvent) -> Vec<Value> {
+        let guard = self.subscriptions.lock().await;
+        updated_uris_for_event(ev, &guard)
+    }
+}

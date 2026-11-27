@@ -1,0 +1,87 @@
+CREATE TABLE IF NOT EXISTS tracks (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    album TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    genre TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    duration REAL NOT NULL,
+    sample_rate INTEGER NOT NULL,
+    bit_depth INTEGER NOT NULL,
+    format TEXT NOT NULL,
+    is_lossy INTEGER NOT NULL DEFAULT 0,
+    is_dsd INTEGER NOT NULL DEFAULT 0,
+    cluster_key TEXT NOT NULL,
+    edition_label TEXT NOT NULL,
+    curation_state TEXT NOT NULL DEFAULT 'standard',
+    is_online INTEGER NOT NULL DEFAULT 1,
+    fingerprint_blake3 TEXT NOT NULL DEFAULT '',
+    audio_path TEXT NOT NULL,
+    cover_path TEXT,
+    lufs REAL,
+    true_peak_dbtp REAL,
+    lra REAL,
+    waveform_json TEXT NOT NULL DEFAULT '[]',
+    mel_json TEXT NOT NULL DEFAULT '[]',
+    search_seq INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS works (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    composer TEXT NOT NULL,
+    catalog_no TEXT
+);
+
+CREATE TABLE IF NOT EXISTS movements (
+    work_id TEXT NOT NULL,
+    idx INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    track_id TEXT NOT NULL,
+    PRIMARY KEY (work_id, idx)
+);
+
+CREATE TABLE IF NOT EXISTS credits (
+    track_id TEXT NOT NULL,
+    person TEXT NOT NULL,
+    role TEXT NOT NULL,
+    PRIMARY KEY (track_id, person, role)
+);
+
+CREATE TABLE IF NOT EXISTS album_clusters (
+    cluster_key TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    preferred_edition TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS gear_profiles (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    payload TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS remote_devices (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    token_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    revoked INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS search_outbox (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity_kind TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    subtitle TEXT NOT NULL,
+    body TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_tracks_cluster ON tracks(cluster_key);
+CREATE INDEX IF NOT EXISTS idx_tracks_genre ON tracks(genre);
+CREATE INDEX IF NOT EXISTS idx_tracks_format ON tracks(format);
+CREATE INDEX IF NOT EXISTS idx_tracks_curation ON tracks(curation_state);
+CREATE INDEX IF NOT EXISTS idx_tracks_fingerprint ON tracks(fingerprint_blake3);
+CREATE INDEX IF NOT EXISTS idx_tracks_seq ON tracks(search_seq);
+CREATE INDEX IF NOT EXISTS idx_credits_person ON credits(person);

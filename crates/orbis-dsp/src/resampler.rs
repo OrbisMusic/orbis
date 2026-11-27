@@ -1,0 +1,129 @@
+use std::f64::consts::PI;
+
+const TAPS: usize = 32;
+const HALF_TAPS: usize = TAPS / 2;
+const PHASES: usize = 64;
+
+/// 64-bit Kaiser-windowed polyphase sinc resampler (linear-phase FIR, strong stopband attenuation).
+pub struct SincResampler {
+    src_rate: u32,
+    out_rate: u32,
+    ratio: f64,
+    phase_pos: f64,
+    table: [[f64; TAPS]; PHASES],
+    history: [[f64; 2]; TAPS * 2],
+    hist_len: usize,
+}
+
+impl SincResampler {
+    pub fn new(src_rate: u32, out_rate: u32) -> Self {
+        let sr = src_rate.max(8_000);
+        let or = out_rate.max(8_000);
+        let ratio = f64::from(sr) / f64::from(or);
+        let cutoff = if sr > or { 0.45 * f64::from(or) / f64::from(sr) } else { 0.48 };
+        let mut table = [[0.0_f64; TAPS]; PHASES];
+        let beta = 6.5_f64;
+        let i0_beta = bessel_i0(beta);
+        for (p, row) in table.iter_mut().enumerate() {
+            let frac = p as f64 / PHASES as f64;
+            let mut sum = 0.0_f64;
+            for (k, slot) in row.iter_mut().enumerate() {
+                let x = (k as f64 - (HALF_TAPS as f64 - 1.0)) - frac;
+                let w_arg = (x / HALF_TAPS as f64).clamp(-1.0, 1.0);
+                let win = bessel_i0(beta * (1.0 - w_arg * w_arg).max(0.0).sqrt()) / i0_beta;
+                let s = if x.abs() < 1e-12 {
+                    2.0 * cutoff
+                } else {
+                    (2.0 * PI * cutoff * x).sin() / (PI * x)
+                };
+                *slot = s * win;
+                sum += *slot;
+            }
+            if sum.abs() > 1e-12 {
+                for slot in row.iter_mut() {
+                    *slot /= sum;
+                }
+            }
+        }
+        Self {
+            src_rate: sr,
+            out_rate: or,
+            ratio,
+            phase_pos: 0.0,
+            table,
+            history: [[0.0; 2]; TAPS * 2],
+            hist_len: HALF_TAPS,
+        }
+    }
+
+    pub fn is_passthrough(&self) -> bool {
+        self.src_rate == self.out_rate
+    }
+
+    pub fn reset(&mut self) {
+        self.phase_pos = 0.0;
+        self.history = [[0.0; 2]; TAPS * 2];
+        self.hist_len = HALF_TAPS;
+    }
+
+    /// Resamples stereo input frames into `out`, returning the number of output frames pushed.
+    pub fn process_stereo_f32(&mut self, input: &[[f32; 2]], out: &mut Vec<[f32; 2]>) -> usize {
+        if self.is_passthrough() {
+            out.extend_from_slice(input);
+            return input.len();
+        }
+        let start_len = out.len();
+        let mut consumed = 0_usize;
+        while consumed < input.len() {
+            while self.hist_len < TAPS && consumed < input.len() {
+                let f = input[consumed];
+                self.history[self.hist_len] = [
+                    if f[0].is_finite() { f64::from(f[0]) } else { 0.0 },
+                    if f[1].is_finite() { f64::from(f[1]) } else { 0.0 },
+                ];
+                self.hist_len += 1;
+                consumed += 1;
+            }
+            if self.hist_len < TAPS {
+                break;
+            }
+            while self.phase_pos < 1.0 {
+                let p_idx = ((self.phase_pos * PHASES as f64) as usize).min(PHASES - 1);
+                let coeffs = &self.table[p_idx];
+                let mut acc_l = 0.0_f64;
+                let mut acc_r = 0.0_f64;
+                for (k, &c) in coeffs.iter().enumerate() {
+                    acc_l += self.history[k][0] * c;
+                    acc_r += self.history[k][1] * c;
+                }
+                out.push([acc_l as f32, acc_r as f32]);
+                self.phase_pos += self.ratio;
+            }
+            let adv = self.phase_pos.floor() as usize;
+            self.phase_pos -= adv as f64;
+            if adv >= self.hist_len {
+                let skip = adv - self.hist_len;
+                self.hist_len = 0;
+                consumed = (consumed + skip).min(input.len());
+            } else {
+                self.history.copy_within(adv..self.hist_len, 0);
+                self.hist_len -= adv;
+            }
+        }
+        out.len() - start_len
+    }
+}
+
+fn bessel_i0(x: f64) -> f64 {
+    let mut sum = 1.0_f64;
+    let mut term = 1.0_f64;
+    let half_x = x * 0.5;
+    for k in 1..20 {
+        term *= (half_x / k as f64).powi(2);
+        sum += term;
+        if term < 1e-15 * sum {
+            break;
+        }
+    }
+    sum
+}

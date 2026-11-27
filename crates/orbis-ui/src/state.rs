@@ -1,3 +1,6 @@
+use crate::i18n::{t, tf};
+use crate::output_picker::OutputPickerState;
+use crate::library_logic::GenreSort;
 use gpui::{Bounds, Context, FocusHandle, Pixels, Timer};
 use orbis_audio::AudioEngine;
 use orbis_db::{OrbisStore, PersistedSession};
@@ -10,7 +13,7 @@ pub const SIDEBAR_MAX_WIDTH: f32 = 360.0;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActiveNav {
     Home,
-    Mixes,
+    Genres,
     Queue,
     Albums,
     Tracks,
@@ -37,7 +40,6 @@ pub enum AvatarSubmenu {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModalKind {
     Search,
-    Mixes,
     Albums,
     Tracks,
     Queue,
@@ -60,9 +62,12 @@ pub struct OrbisApp {
     pub session: PersistedSession,
     pub nav: ActiveNav,
     pub settings_tab: SettingsTab,
+    pub genre_sort: GenreSort,
+    pub selected_genre: Option<String>,
     pub modal: Option<ModalKind>,
     pub avatar_menu_open: bool,
     pub avatar_submenu: Option<AvatarSubmenu>,
+    pub output_picker: OutputPickerState,
     pub input_text: String,
     pub shelf_offset: usize,
     pub toast: Option<(String, Instant)>,
@@ -123,9 +128,12 @@ impl OrbisApp {
             session,
             nav: ActiveNav::Home,
             settings_tab: SettingsTab::General,
+            genre_sort: GenreSort::ByAlbums,
+            selected_genre: None,
             modal: None,
             avatar_menu_open: false,
             avatar_submenu: None,
+            output_picker: OutputPickerState::new(),
             input_text: String::new(),
             shelf_offset: 0,
             toast: startup_toast,
@@ -169,26 +177,74 @@ impl OrbisApp {
 
     pub fn close_modal(&mut self) {
         self.modal = None;
-        if self.nav != ActiveNav::Settings {
+        if !matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres) {
             self.nav = ActiveNav::Home;
         }
     }
 
     pub fn go_home(&mut self) {
         self.modal = None;
+        self.selected_genre = None;
         self.close_avatar_menu();
+        self.close_output_picker();
         self.nav = ActiveNav::Home;
+    }
+
+    pub fn open_genres(&mut self) {
+        self.modal = None;
+        self.selected_genre = None;
+        self.close_avatar_menu();
+        self.close_output_picker();
+        self.nav = ActiveNav::Genres;
     }
 
     pub fn open_settings(&mut self) {
         self.modal = None;
         self.close_avatar_menu();
+        self.close_output_picker();
         self.nav = ActiveNav::Settings;
     }
 
     pub fn close_avatar_menu(&mut self) {
         self.avatar_menu_open = false;
         self.avatar_submenu = None;
+    }
+
+    pub fn close_output_picker(&mut self) {
+        self.output_picker.set_open(false, None);
+    }
+
+    pub fn toggle_output_picker(&mut self) {
+        let next = !self.output_picker.open;
+        if next {
+            self.close_avatar_menu();
+            let list = self.audio.list_targets();
+            self.output_picker.set_open(true, Some(list));
+        } else {
+            self.output_picker.set_open(false, None);
+        }
+    }
+
+    pub fn select_output_device(&mut self, name: &str) {
+        if self.audio.device_name.eq_ignore_ascii_case(name) {
+            self.close_output_picker();
+            return;
+        }
+        let was_playing = self.audio.is_playing();
+        let prev_rate = self.audio.device_rate;
+        let loc = self.session.locale;
+        match self.audio.switch_output(name) {
+            Ok(info) => {
+                self.sync_audio_dsp();
+                if info.nominal_rate != prev_rate && self.current_track().is_some() {
+                    self.load_current(was_playing, self.session.elapsed);
+                }
+                let dev = self.audio.device_name.clone();
+                self.notify_toast(tf(loc, "toast.output_switched", &[("device", &dev)]));
+            }
+            Err(_) => self.notify_toast(t(loc, "toast.output_failed")),
+        }
+        self.close_output_picker();
     }
 
     pub fn notify_toast(&mut self, msg: impl Into<String>) {

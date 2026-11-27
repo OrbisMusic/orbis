@@ -1,0 +1,9 @@
+[package]
+name = "orbis-audio-mac"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+orbis-dsp = { path = "../orbis-dsp" }
+orbis-types = { path = "../orbis-types" }

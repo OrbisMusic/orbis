@@ -19,13 +19,25 @@ fn sqlite_session_roundtrips_and_sanitizes_partial_json() {
     let mut session = PersistedSession::default_for(&ids);
     session.volume = 88;
     session.theme = DeckThemeId::WarmAnalogAmber;
+    session.slots.sidebar_blur = false;
     session.liked.push("solaris".into());
     store.save_session(&session).expect("save session");
 
     let loaded = store.load_session(&ids);
     assert_eq!(loaded.volume, 88);
     assert_eq!(loaded.theme, DeckThemeId::WarmAnalogAmber);
+    assert!(!loaded.slots.sidebar_blur);
     assert_eq!(loaded.liked, vec!["solaris".to_string()]);
+
+    // Legacy JSON missing sidebar_blur still deserializes with sidebar_blur defaulting to true.
+    let legacy: PersistedSession = serde_json::from_str(
+        r#"{"volume":61,"slots":{"show_sidebar":true,"show_hero":false,"show_shelf":true,"show_up_next":true,"show_vu_strip":true}}"#,
+    )
+    .expect("legacy session json should deserialize");
+    assert_eq!(legacy.volume, 61);
+    assert!(legacy.slots.sidebar_blur);
+    assert!(!legacy.slots.show_hero);
+    assert!(legacy.slots.show_vu_strip);
 
     // Stale queue IDs are filtered cleanly and valid ones preserved.
     let subset = vec!["solaris".to_string()];

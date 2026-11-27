@@ -1,0 +1,11 @@
+[package]
+name = "orbis-search"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+orbis-db = { path = "../orbis-db" }
+orbis-types = { path = "../orbis-types" }
+tantivy.workspace = true

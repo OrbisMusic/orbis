@@ -2,10 +2,13 @@ pub mod actions;
 pub mod assets;
 pub mod avatar_menu;
 pub mod cover;
+pub mod genres;
 pub mod hero;
 pub mod i18n;
 pub mod library_logic;
 pub mod modals;
+pub mod output_picker;
+pub mod play_morph;
 pub mod player_bar;
 pub mod settings;
 pub mod shelf;
@@ -23,10 +26,12 @@ use gpui::{
     Styled, TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions,
     actions, div, point, prelude::*, px, size,
 };
+use genres::render_genres_page;
 use hero::render_hero;
 use library_logic::{DEFAULT_NEW_PLAYLIST_NAME, track_matches_query};
 use modals::render_modal;
 use orbis_types::DspConfig;
+use output_picker::render_output_picker;
 use player_bar::render_player_bar;
 use settings::render_settings_page;
 use shelf::render_shelf;
@@ -52,6 +57,7 @@ impl OrbisApp {
 
         if mods.platform && key.eq_ignore_ascii_case("k") {
             self.close_avatar_menu();
+            self.close_output_picker();
             self.input_text.clear();
             self.modal = Some(ModalKind::Search);
             cx.notify();
@@ -67,10 +73,13 @@ impl OrbisApp {
             cx.notify();
             return;
         }
-        if key == "escape" && (self.modal.is_some() || self.avatar_menu_open || self.nav == ActiveNav::Settings) {
-            if self.modal.is_some() || self.avatar_menu_open {
+        if key == "escape" && (self.modal.is_some() || self.avatar_menu_open || self.output_picker.open || matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres)) {
+            if self.modal.is_some() || self.avatar_menu_open || self.output_picker.open {
                 self.close_modal();
                 self.close_avatar_menu();
+                self.close_output_picker();
+            } else if self.nav == ActiveNav::Genres && self.selected_genre.is_some() {
+                self.selected_genre = None;
             } else {
                 self.go_home();
             }
@@ -133,6 +142,7 @@ impl OrbisApp {
                     }
                     "/vu" => { self.session.slots.show_vu_strip = !self.session.slots.show_vu_strip; self.persist(); self.close_modal(); }
                     "/import" => { self.import_default_music_folder(cx); self.close_modal(); }
+                    "/genres" => { self.open_genres(); }
                     "/settings" => { self.open_settings(); }
                     s if s.starts_with('/') => self.notify_toast(format!("Unknown command: {s}")),
                     _ => {
@@ -159,6 +169,9 @@ impl Render for OrbisApp {
         if self.applied_blur != blur_on {
             self.applied_blur = blur_on;
             window.set_background_appearance(if blur_on { WindowBackgroundAppearance::Blurred } else { WindowBackgroundAppearance::Opaque });
+        }
+        if self.output_picker.step().1 {
+            window.request_animation_frame();
         }
         let loc = self.session.locale;
         let active_modal = self.modal.clone();
@@ -190,7 +203,8 @@ impl Render for OrbisApp {
                         div()
                             .id("main-scroll").flex_1().min_w(px(0.0)).h_full().bg(p.canvas).overflow_y_scroll().px(px(36.0))
                             .when(self.nav == ActiveNav::Settings, |el| el.child(render_settings_page(self, p, cx)))
-                            .when(self.nav != ActiveNav::Settings, |el| {
+                            .when(self.nav == ActiveNav::Genres, |el| el.child(render_genres_page(self, p, cx)))
+                            .when(!matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres), |el| {
                                 el.child(render_topbar(p, loc))
                                     .when(slots.show_hero, |el| el.child(render_hero(self, p, cx)))
                                     .when(slots.show_shelf, |el| el.child(render_shelf(self, p, cx)))
@@ -200,6 +214,7 @@ impl Render for OrbisApp {
             )
             .child(render_player_bar(self, p, cx))
             .child(render_titlebar(self, p, cx))
+            .when(slots.show_sidebar, |el| el.child(render_output_picker(self, p, cx)))
             .when(self.avatar_menu_open, |el| el.child(render_avatar_menu(self, p, cx)))
             .when_some(active_modal, |el, m| el.child(render_modal(self, &m, p, cx)))
             .when_some(toast_msg, |el, msg| {

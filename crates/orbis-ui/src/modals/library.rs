@@ -76,15 +76,6 @@ pub fn render_search_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     (t(loc, "modal.search_title").into(), body)
 }
 
-pub fn render_mixes_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
-    let loc = app.session.locale;
-    let mut rows = Vec::with_capacity(app.mixes.len());
-    for (i, m) in app.mixes.iter().enumerate() {
-        rows.push(render_mix_row(i, m, "mix-opt", app, p, cx));
-    }
-    (t(loc, "modal.mixes_title").into(), div().flex().flex_col().gap(px(4.0)).children(rows).into_any_element())
-}
-
 pub fn render_albums_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let albums = group_albums(&app.tracks);

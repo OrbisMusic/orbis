@@ -1,5 +1,6 @@
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
+use crate::play_morph::play_pause_icon;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::wave_canvas::render_waveform_seekbar;
@@ -131,7 +132,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                                 .justify_center()
                                 .cursor_pointer()
                                 .hover(|s| s.bg(p.accent))
-                                .child(icon_svg(if is_live { "pause-fill" } else { "play-fill" }, 16.0, p.play_btn_ink))
+                                .child(play_pause_icon("player-play-morph", is_live, 16.0, p.play_btn_ink))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.toggle_play();
                                     cx.notify();

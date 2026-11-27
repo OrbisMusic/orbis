@@ -7,7 +7,8 @@ license.workspace = true
 [dependencies]
 anyhow.workspace = true
 cpal.workspace = true
+orbis-audio-mac = { path = "../orbis-audio-mac" }
+orbis-decoder = { path = "../orbis-decoder" }
 orbis-dsp = { path = "../orbis-dsp" }
 orbis-types = { path = "../orbis-types" }
 rtrb.workspace = true
-symphonia.workspace = true

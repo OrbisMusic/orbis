@@ -42,6 +42,9 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.nav = target_nav.clone();
                 this.modal = target_modal.clone();
+                if target_nav == ActiveNav::Genres {
+                    this.selected_genre = None;
+                }
                 cx.notify();
             }))
     };
@@ -144,7 +147,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .gap(px(2.0))
                         .child(section_label(t(loc, "nav.discover")))
                         .child(nav_btn("nav-home", "house", t(loc, "nav.home"), app.nav == ActiveNav::Home && app.modal.is_none(), ActiveNav::Home, None, cx))
-                        .child(nav_btn("nav-mixes", "compass", t(loc, "nav.mixes"), app.nav == ActiveNav::Mixes, ActiveNav::Mixes, Some(ModalKind::Mixes), cx))
+                        .child(nav_btn("nav-genres", "tag", t(loc, "nav.genres"), app.nav == ActiveNav::Genres && app.modal.is_none(), ActiveNav::Genres, None, cx))
                         .child(nav_btn("nav-queue", "list-music", t(loc, "nav.queue"), app.nav == ActiveNav::Queue, ActiveNav::Queue, Some(ModalKind::Queue), cx)),
                 )
                 .child(
@@ -211,23 +214,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .children(playlists_ui),
                 ),
         )
-        .child(
-            div()
-                .id("zone-card")
-                .mx(px(14.0)).mb(px(14.0)).p(px(11.0)).rounded(px(12.0))
-                .bg(card_bg).border_1().border_color(p.edge)
-                .flex().items_center().gap(px(10.0)).cursor_pointer()
-                .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                .child(div().size(px(32.0)).rounded(px(8.0)).bg(p.active_glass).flex().items_center().justify_center().child(icon_svg("speaker", 17.0, p.accent)))
-                .child(
-                    div()
-                        .flex_1().min_w(px(0.0)).flex().flex_col().gap(px(2.0))
-                        .child(div().text_size(px(10.8)).text_color(p.muted).child(t(loc, "nav.audio_output")))
-                        .child(div().text_size(px(12.5)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(app.audio.device_name.clone())),
-                )
-                .child(icon_svg("chevron-up", 14.0, p.muted))
-                .on_click(cx.listener(|this, _, _, cx| { this.modal = Some(ModalKind::FidelityLedger); cx.notify(); })),
-        )
+        .child(div().h(px(70.0)).flex_shrink_0())
         .child(
             div()
                 .id("sidebar-resize-handle")

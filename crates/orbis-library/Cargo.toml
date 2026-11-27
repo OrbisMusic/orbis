@@ -1,0 +1,14 @@
+[package]
+name = "orbis-library"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+blake3.workspace = true
+lofty.workspace = true
+notify.workspace = true
+orbis-audio-mac = { path = "../orbis-audio-mac" }
+orbis-db = { path = "../orbis-db" }
+orbis-types = { path = "../orbis-types" }

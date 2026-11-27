@@ -2,7 +2,7 @@
   "locale.name": "Tiếng Việt",
   "nav.discover": "KHÁM PHÁ",
   "nav.home": "Trang chủ",
-  "nav.mixes": "Tuyển chọn",
+  "nav.genres": "Thể loại",
   "nav.queue": "Hàng đợi",
   "nav.library": "THƯ VIỆN",
   "nav.albums": "Album",
@@ -29,7 +29,6 @@
   "modal.search_title": "Tìm kiếm & Lệnh nhanh",
   "modal.search_hint": "Gõ để tìm hoặc chạy /peq warm, /peq bypass, /theme, /mode, /lang, /vu, /import, /settings",
   "modal.search_input": "Tìm bài hát, album, nghệ sĩ hoặc /lệnh...",
-  "modal.mixes_title": "Tuyển chọn nổi bật",
   "modal.albums_title": "Album thư viện",
   "modal.tracks_title": "Tất cả bài hát",
   "modal.queue_title": "Hàng đợi phát nhạc",
@@ -100,6 +99,8 @@
   "toast.music_empty": "Không tìm thấy tệp âm thanh trong ~/Music",
   "toast.music_imported": "Đã nhập {n} bài từ ~/Music",
   "toast.deck_reset": "Đã khôi phục giao diện mặc định",
+  "toast.output_switched": "Ngõ ra: {device}",
+  "toast.output_failed": "Không thể chuyển ngõ ra âm thanh",
   "settings.title": "Cài đặt",
   "settings.tab.general": "Chung",
   "settings.tab.audio": "Âm thanh & DSP",
@@ -166,5 +167,10 @@
   "settings.locales_dir": "Thư mục ghi đè ngôn ngữ",
   "settings.locales_dir_desc": "Đặt tệp en.json, vi.json hoặc ja.json tại đây để tùy biến chữ",
   "settings.cmd_hint": "Nhấn ⌘K ở bất kỳ đâu và gõ lệnh bắt đầu bằng dấu /:",
-  "settings.about_engine": "Rust gốc · GPUI Metal · DSP 64-Bit IEEE-754 · CoreAudio HAL · SQLite WAL"
+  "settings.about_engine": "Rust gốc · GPUI Metal · DSP 64-Bit IEEE-754 · CoreAudio HAL · SQLite WAL",
+  "genres.title": "Thể loại",
+  "genres.badge": "THỂ LOẠI",
+  "genres.sort_albums": "Theo số lượng album",
+  "genres.sort_alpha": "Theo bảng chữ cái (A–Z)",
+  "genres.count": "{n} thể loại"
 }

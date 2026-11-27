@@ -1,0 +1,8 @@
+{
+  "name": "Orbis Music Remote",
+  "short_name": "Orbis",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0e0e12",
+  "theme_color": "#0e0e12"
+}

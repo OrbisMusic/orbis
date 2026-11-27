@@ -1,4 +1,10 @@
+pub mod editions;
+pub mod lens;
 pub mod scanner;
+pub mod writer;
+mod writer_ops;
+
+pub use writer::{IngestTrack, OrbisDb, SearchOutboxDoc};
 
 use anyhow::Result;
 use orbis_types::{
@@ -124,9 +130,10 @@ impl OrbisStore {
     pub fn open(db_path: &Path, app_dir: PathBuf) -> Result<Self> {
         let conn = Connection::open(db_path)?;
         conn.execute_batch(
-            "PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;",
+            "PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA mmap_size = 67108864;",
         )?;
         conn.execute_batch(include_str!("../sql/0001_init.sql"))?;
+        conn.execute_batch(include_str!("../sql/0002_graph_and_outbox.sql"))?;
         Ok(Self { conn, app_dir })
     }
 
