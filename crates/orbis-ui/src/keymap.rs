@@ -28,11 +28,15 @@ impl OrbisApp {
             cx.notify();
             return;
         }
-        if key == "escape" && (self.modal.is_some() || self.avatar_menu_open || self.output_picker.open || matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Albums)) {
-            if self.modal.is_some() || self.avatar_menu_open || self.output_picker.open {
+        if key == "escape" && (self.modal.is_some() || self.avatar_menu_open || self.output_picker.open || self.queue_ui.has_open_menu() || matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Albums | ActiveNav::Queue | ActiveNav::Tracks)) {
+            if self.modal.is_some() || self.avatar_menu_open || self.output_picker.open || self.queue_ui.has_open_menu() {
                 self.close_modal();
                 self.close_avatar_menu();
                 self.close_output_picker();
+                self.queue_ui.close_menus();
+            } else if self.nav == ActiveNav::Tracks && (self.tracks_view.popover.is_some() || self.tracks_view.active_search.is_some()) {
+                self.tracks_view.close_popovers();
+                self.tracks_view.active_search = None;
             } else if self.nav == ActiveNav::Albums && self.album_filter_active {
                 self.album_filter.clear();
                 self.album_filter_active = false;
@@ -45,6 +49,33 @@ impl OrbisApp {
                 self.go_home();
             }
             cx.notify();
+            return;
+        }
+
+        if self.modal.is_none()
+            && self.nav == ActiveNav::Tracks
+            && let Some(col) = self.tracks_view.active_search
+        {
+            if key == "backspace" {
+                self.tracks_view.query_mut(col).pop();
+                cx.notify();
+            } else if key == "enter" {
+                self.tracks_view.active_search = None;
+                cx.notify();
+            } else if !mods.platform && !mods.control && !mods.alt {
+                if key == "space" {
+                    self.tracks_view.query_mut(col).push(' ');
+                    cx.notify();
+                } else if let Some(ch) = ev.keystroke.key_char.as_deref()
+                    && !ch.is_empty()
+                {
+                    self.tracks_view.query_mut(col).push_str(ch);
+                    cx.notify();
+                } else if key.len() == 1 {
+                    self.tracks_view.query_mut(col).push_str(key);
+                    cx.notify();
+                }
+            }
             return;
         }
 
@@ -137,6 +168,8 @@ impl OrbisApp {
             "/import" => { self.import_default_music_folder(cx); self.close_modal(); return; }
             "/genres" => { self.open_genres(); return; }
             "/albums" => { self.open_albums(); return; }
+            "/tracks" => { self.open_tracks(); return; }
+            "/queue" => { self.open_queue(); return; }
             "/settings" => { self.open_settings(); return; }
             "/remote" => { self.modal = Some(ModalKind::RemotePair); return; }
             "/lens" => { self.modal = Some(ModalKind::FacetLens); return; }

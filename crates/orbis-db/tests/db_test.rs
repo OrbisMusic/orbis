@@ -36,6 +36,7 @@ fn sqlite_session_roundtrips_and_sanitizes_partial_json() {
     .expect("legacy session json should deserialize");
     assert_eq!(legacy.volume, 61);
     assert!(legacy.slots.sidebar_blur);
+    assert!(legacy.slots.show_menubar_marquee);
     assert!(!legacy.slots.show_hero);
     assert!(legacy.slots.show_vu_strip);
 

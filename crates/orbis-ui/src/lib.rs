@@ -6,6 +6,7 @@ pub mod assets;
 pub mod avatar_menu;
 pub mod cover;
 pub mod deck_materializer;
+pub mod genre_art;
 pub mod genre_catalog;
 pub mod genres;
 pub mod hero;
@@ -13,6 +14,7 @@ pub mod i18n;
 pub mod keymap;
 pub mod lens_drawer;
 pub mod library_logic;
+pub mod menubar;
 pub mod modals;
 pub mod output_picker;
 pub mod peq_canvas;
@@ -121,8 +123,10 @@ impl Render for OrbisApp {
                             .id("main-scroll").flex_1().min_w(px(0.0)).h_full().bg(p.canvas).overflow_y_scroll().px(px(36.0))
                             .when(self.nav == ActiveNav::Settings, |el| el.child(render_settings_page(self, p, cx)))
                             .when(self.nav == ActiveNav::Genres, |el| el.child(render_genres_page(self, p, cx)))
+                            .when(self.nav == ActiveNav::Queue, |el| el.child(render_queue_page(self, p, cx)))
                             .when(self.nav == ActiveNav::Albums, |el| el.child(render_albums_page(self, p, cx)))
-                            .when(!matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Albums), |el| {
+                            .when(self.nav == ActiveNav::Tracks, |el| el.child(render_tracks_page(self, p, cx)))
+                            .when(!matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Queue | ActiveNav::Albums | ActiveNav::Tracks), |el| {
                                 el.child(render_topbar(p, loc))
                                     .when_some(meter_snap, |el, snap| el.child(div().mb(px(14.0)).child(render_spectrum_canvas(snap, 48, p))))
                                     .when(slots.show_hero, |el| el.child(render_hero(self, p, cx)))

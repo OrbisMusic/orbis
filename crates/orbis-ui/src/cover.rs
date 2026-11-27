@@ -1,7 +1,7 @@
 use crate::assets::icon_svg;
 use gpui::{
-    AnyElement, Bounds, IntoElement, ParentElement, Path, Pixels, Rgba, Styled, StyledImage,
-    canvas, div, img, linear_color_stop, linear_gradient, point, px, rgb, rgba,
+    AnyElement, Bounds, IntoElement, ParentElement, Path, Pixels, Rgba, SharedString, Styled,
+    StyledImage, canvas, div, img, linear_color_stop, linear_gradient, point, px, rgb, rgba,
 };
 use std::f32::consts::PI;
 use std::path::Path as FsPath;
@@ -83,6 +83,24 @@ pub fn corner_mask(radius_px: f32, mask_color: Rgba) -> AnyElement {
     .absolute()
     .inset_0()
     .into_any_element()
+}
+
+/// Renders editorial photography for a known music genre, falling back to track artwork or gradient cover.
+pub fn render_genre_cover(
+    genre_name: &str,
+    fallback_cover: Option<&FsPath>,
+    seed: &str,
+    logo_px: f32,
+    radius_px: f32,
+) -> AnyElement {
+    if let Some(asset_path) = crate::genre_art::genre_asset_path(genre_name) {
+        return img(SharedString::new_static(asset_path))
+            .size_full()
+            .rounded(px(radius_px))
+            .object_fit(gpui::ObjectFit::Cover)
+            .into_any_element();
+    }
+    render_cover_fill(fallback_cover, seed, logo_px, radius_px)
 }
 
 /// Renders either the real cover image or a deterministic gradient cover with the Orbis logo.

@@ -93,6 +93,7 @@ pub struct LayoutSlots {
     pub show_shelf: bool,
     pub show_up_next: bool,
     pub show_vu_strip: bool,
+    pub show_menubar_marquee: bool,
 }
 
 impl Default for LayoutSlots {
@@ -104,6 +105,7 @@ impl Default for LayoutSlots {
             show_shelf: true,
             show_up_next: true,
             show_vu_strip: false,
+            show_menubar_marquee: true,
         }
     }
 }

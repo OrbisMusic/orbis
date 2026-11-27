@@ -1,6 +1,8 @@
+mod focus;
+mod header;
 pub mod state;
-mod table;
-mod toolbar;
+mod table_header;
+mod table_row;
 
 pub use state::{TrackFilterColumn, TracksPopover, TracksViewState};
 
@@ -9,13 +11,15 @@ use crate::i18n::{t, tf};
 use crate::library_logic::{build_shuffled_queue, fresh_shuffle_seed};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use focus::render_focus_panel;
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::*, px,
 };
+use header::{render_tracks_header, render_tracks_toolbar};
 use state::TrackColumnVisibility;
-use table::{render_empty_state, render_table_header, render_track_table_row};
-use toolbar::{render_focus_panel, render_tracks_header, render_tracks_toolbar};
+use table_header::render_table_header;
+use table_row::{render_empty_state, render_track_table_row};
 
 impl OrbisApp {
     pub fn visible_track_ids(&self) -> Vec<String> {
@@ -28,9 +32,7 @@ impl OrbisApp {
 
     pub fn play_tracks_view(&mut self, shuffle: bool) {
         let ids = self.visible_track_ids();
-        if ids.is_empty() {
-            return;
-        }
+        if ids.is_empty() { return; }
         let source = t(self.session.locale, "tracks.title").to_string();
         if shuffle {
             let seed = fresh_shuffle_seed();
@@ -55,9 +57,7 @@ impl OrbisApp {
 
     pub fn enqueue_tracks_view(&mut self) {
         let ids = self.visible_track_ids();
-        if ids.is_empty() {
-            return;
-        }
+        if ids.is_empty() { return; }
         let count = ids.len().to_string();
         self.session.queue.extend(ids.iter().cloned());
         self.session.base_queue.extend(ids);
@@ -76,33 +76,12 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     for (idx, (_, tr)) in filtered.iter().enumerate() {
         let is_cur = tr.id == cur_id;
         let liked = app.session.liked.contains(&tr.id);
-        rows.push(render_track_table_row(
-            tr,
-            idx + 1,
-            is_cur,
-            is_cur && is_live,
-            liked,
-            app,
-            p,
-            cx,
-        ));
+        rows.push(render_track_table_row(tr, idx + 1, is_cur, is_cur && is_live, liked, app, p, cx));
     }
 
     div()
         .id("tracks-page")
-        .relative()
-        .w_full()
-        .min_h_full()
-        .pb(px(40.0))
-        .flex()
-        .flex_col()
-        .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
-            if this.tracks_view.popover.is_some() || this.tracks_view.active_search.is_some() {
-                this.tracks_view.close_popovers();
-                this.tracks_view.active_search = None;
-                cx.notify();
-            }
-        }))
+        .relative().w_full().min_h_full().pb(px(40.0)).flex().flex_col()
         .child(render_tracks_header(app, filtered.len(), app.tracks.len(), p, cx))
         .child(render_tracks_toolbar(app, p, cx))
         .when(app.tracks_view.focus_open, |el| el.child(render_focus_panel(app, p, cx)))
@@ -113,18 +92,11 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .into_any_element()
 }
 
-fn render_tracks_popover(
-    app: &OrbisApp,
-    kind: TracksPopover,
-    p: Palette,
-    cx: &mut Context<OrbisApp>,
-) -> AnyElement {
+fn render_tracks_popover(app: &OrbisApp, kind: TracksPopover, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let top_px = match kind {
         TracksPopover::PlayMenu => 92.0,
-        TracksPopover::Columns => {
-            if app.tracks_view.focus_open { 286.0 } else { 190.0 }
-        }
+        TracksPopover::Columns => if app.tracks_view.focus_open { 286.0 } else { 190.0 },
     };
 
     let card_children: Vec<AnyElement> = match kind {
@@ -152,24 +124,10 @@ fn render_tracks_popover(
                 .map(|(id, lbl, on, toggle)| {
                     div()
                         .id(id)
-                        .w_full()
-                        .px(px(10.0))
-                        .py(px(8.0))
-                        .rounded(px(8.0))
-                        .flex()
-                        .items_center()
-                        .gap(px(10.0))
-                        .cursor_pointer()
+                        .w_full().px(px(10.0)).py(px(8.0)).rounded(px(8.0))
+                        .flex().items_center().gap(px(10.0)).cursor_pointer()
                         .hover(|s| s.bg(p.active_glass))
-                        .child(
-                            div()
-                                .size(px(15.0))
-                                .flex_shrink_0()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .when(on, |el| el.child(icon_svg("check", 14.0, p.accent))),
-                        )
+                        .child(div().size(px(15.0)).flex_shrink_0().flex().items_center().justify_center().when(on, |el| el.child(icon_svg("check", 14.0, p.accent))))
                         .child(div().text_size(px(13.0)).text_color(if on { p.ink } else { p.subtle }).child(lbl))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
@@ -188,22 +146,22 @@ fn render_tracks_popover(
     };
 
     div()
-        .id("tracks-popover-card")
-        .absolute()
-        .top(px(top_px))
-        .right_0()
-        .w(px(218.0))
-        .p(px(7.0))
-        .rounded(px(12.0))
-        .bg(p.modal)
-        .border_1()
-        .border_color(p.edge)
-        .shadow_lg()
-        .flex()
-        .flex_col()
-        .gap(px(2.0))
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .children(card_children)
+        .id("tracks-popover-backdrop")
+        .absolute().inset_0()
+        .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
+            this.tracks_view.close_popovers();
+            cx.notify();
+        }))
+        .child(
+            div()
+                .id("tracks-popover-card")
+                .absolute().top(px(top_px)).right_0()
+                .w(px(218.0)).p(px(7.0)).rounded(px(12.0))
+                .bg(p.modal).border_1().border_color(p.edge).shadow_lg()
+                .flex().flex_col().gap(px(2.0))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .children(card_children),
+        )
         .into_any_element()
 }
 
@@ -217,14 +175,8 @@ fn pop_action(
 ) -> AnyElement {
     div()
         .id(id)
-        .w_full()
-        .px(px(10.0))
-        .py(px(8.0))
-        .rounded(px(8.0))
-        .flex()
-        .items_center()
-        .gap(px(10.0))
-        .cursor_pointer()
+        .w_full().px(px(10.0)).py(px(8.0)).rounded(px(8.0))
+        .flex().items_center().gap(px(10.0)).cursor_pointer()
         .hover(|s| s.bg(p.active_glass))
         .child(icon_svg(ico, 14.5, p.accent))
         .child(div().text_size(px(13.0)).text_color(p.ink).child(label))

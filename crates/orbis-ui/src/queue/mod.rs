@@ -1,4 +1,6 @@
+mod footer;
 mod logic;
+mod menu;
 mod ops;
 mod row;
 
@@ -6,15 +8,17 @@ pub use logic::QueueUiState;
 
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
-use crate::state::{ModalKind, OrbisApp};
+use crate::state::OrbisApp;
 use crate::theme::Palette;
+use footer::{render_empty_state, render_orbit_radio_footer};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, deferred, div, prelude::*, px,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px,
 };
 use logic::{format_remaining_duration, pick_orbit_radio_tracks, remaining_summary};
+use menu::{render_header_popover, toolbar_icon_btn};
 use orbis_types::RepeatMode;
-use row::{QueueRowRole, queue_menu_item, render_queue_row};
+use row::{QueueRowRole, render_queue_row};
 
 pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
@@ -27,8 +31,7 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     let summary_text = if rem_count == 0 {
         t(loc, "queue.empty_summary").to_string()
     } else {
-        let n = rem_count.to_string();
-        let dur = format_remaining_duration(rem_secs);
+        let (n, dur) = (rem_count.to_string(), format_remaining_duration(rem_secs));
         let key = if rem_count == 1 { "queue.remaining_one" } else { "queue.remaining_many" };
         tf(loc, key, &[("n", &n), ("dur", &dur)])
     };
@@ -56,13 +59,11 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
 
     let seed = app.current_track();
     let radio_ready = pick_orbit_radio_tracks(&app.tracks, &app.session.queue, seed.map(|t| t.id.as_str()), 8).len();
-    let radio_hint = if app.session.orbit_radio && radio_ready > 0 {
+    let radio_hint = (app.session.orbit_radio && radio_ready > 0).then(|| {
         let n = radio_ready.to_string();
         let genre = seed.map(|t| t.genre.as_str()).filter(|g| !g.is_empty()).unwrap_or("Library");
-        Some(tf(loc, "queue.radio_seed_hint", &[("genre", genre), ("n", &n)]))
-    } else {
-        None
-    };
+        tf(loc, "queue.radio_seed_hint", &[("genre", genre), ("n", &n)])
+    });
 
     let header = render_header(app, &summary_text, history_count, upcoming_count, p, cx);
     let divider = render_section_divider(app, history_count, p, cx);
@@ -109,11 +110,7 @@ fn render_header(
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
-    let repeat_on = app.session.repeat != RepeatMode::Off;
-    let shuffle_on = app.session.shuffle;
     let menu_open = app.queue_ui.header_menu_open;
-    let has_undo = app.queue_ui.undo.is_some();
-
     let mut bar = div()
         .relative()
         .mt(px(42.0)).min_h(px(58.0)).pt(px(8.0)).mb(px(14.0))
@@ -130,14 +127,13 @@ fn render_header(
         )
         .child(
             div().flex().items_center().gap(px(6.0))
-                .when(has_undo, |el| {
+                .when(app.queue_ui.undo.is_some(), |el| {
                     el.child(
                         div()
                             .id("q-btn-undo")
                             .h(px(30.0)).px(px(10.0)).rounded(px(999.0))
                             .bg(p.badge_bg).border_1().border_color(p.badge_border)
-                            .flex().items_center().gap(px(5.0)).cursor_pointer()
-                            .hover(|s| s.border_color(p.accent))
+                            .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
                             .child(icon_svg("undo-2", 13.0, p.accent))
                             .child(div().text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(t(loc, "queue.undo")))
                             .on_click(cx.listener(|this, _, _, cx| { this.undo_queue_change(); cx.notify(); })),
@@ -146,8 +142,7 @@ fn render_header(
                 .child(
                     div()
                         .id("q-btn-clear-up")
-                        .h(px(30.0)).px(px(11.0)).rounded(px(8.0))
-                        .flex().items_center().gap(px(6.0))
+                        .h(px(30.0)).px(px(11.0)).rounded(px(8.0)).flex().items_center().gap(px(6.0))
                         .when(upcoming_count > 0, |el| el.cursor_pointer().hover(|s| s.bg(p.active_glass)))
                         .when(upcoming_count == 0, |el| el.opacity(0.42))
                         .child(icon_svg("x", 13.5, p.subtle))
@@ -159,7 +154,7 @@ fn render_header(
                 .child(toolbar_icon_btn(
                     "q-btn-repeat",
                     if app.session.repeat == RepeatMode::One { "repeat-1" } else { "repeat" },
-                    repeat_on,
+                    app.session.repeat != RepeatMode::Off,
                     p,
                     |this| {
                         this.session.repeat = this.session.repeat.next();
@@ -169,14 +164,12 @@ fn render_header(
                     },
                     cx,
                 ))
-                .child(toolbar_icon_btn("q-btn-shuffle", "shuffle", shuffle_on, p, OrbisApp::toggle_shuffle, cx))
+                .child(toolbar_icon_btn("q-btn-shuffle", "shuffle", app.session.shuffle, p, OrbisApp::toggle_shuffle, cx))
                 .child(
                     div()
                         .id("q-btn-more")
-                        .size(px(32.0)).rounded(px(999.0))
-                        .flex().items_center().justify_center().cursor_pointer()
-                        .when(menu_open, |el| el.bg(p.active_glass))
-                        .hover(|s| s.bg(p.active_glass))
+                        .size(px(32.0)).rounded(px(999.0)).flex().items_center().justify_center().cursor_pointer()
+                        .when(menu_open, |el| el.bg(p.active_glass)).hover(|s| s.bg(p.active_glass))
                         .child(icon_svg("ellipsis", 16.0, if menu_open { p.accent } else { p.subtle }))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -189,24 +182,7 @@ fn render_header(
         );
 
     if menu_open {
-        let mut items: Vec<AnyElement> = vec![
-            queue_menu_item("qh-save-pl", "plus", t(loc, "queue.save_playlist"), false, p, |this, _| this.save_queue_as_playlist(), cx),
-            queue_menu_item("qh-play-top", "play-fill", t(loc, "queue.play_from_start"), false, p, |this, _| this.jump_to_queue_slot(0), cx),
-            queue_menu_item("qh-dedupe", "list-music", t(loc, "queue.remove_dupes"), false, p, |this, _| this.dedupe_queue_upcoming(), cx),
-        ];
-        if history_count > 0 {
-            items.push(queue_menu_item("qh-clr-hist", "x", t(loc, "queue.clear_history"), false, p, |this, _| this.clear_queue_history(), cx));
-        }
-        items.push(div().h(px(1.0)).my(px(3.0)).bg(p.edge).into_any_element());
-        items.push(queue_menu_item("qh-clr-all", "trash-2", t(loc, "queue.clear_all"), true, p, |this, _| this.clear_all_queue(), cx));
-        let pop = div()
-            .id("q-header-popover")
-            .absolute().top(px(54.0)).right_0().w(px(224.0)).p(px(6.0))
-            .rounded(px(12.0)).bg(p.modal).border_1().border_color(p.edge).shadow_lg()
-            .flex().flex_col().gap(px(2.0))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .children(items);
-        bar = bar.child(deferred(pop).with_priority(3));
+        bar = bar.child(render_header_popover(app, history_count, p, cx));
     }
     bar.into_any_element()
 }
@@ -229,8 +205,7 @@ fn render_section_divider(app: &OrbisApp, history_count: usize, p: Palette, cx: 
         .child(
             div()
                 .id("q-toggle-history")
-                .px(px(8.0)).py(px(3.0)).rounded(px(6.0))
-                .text_size(px(11.6))
+                .px(px(8.0)).py(px(3.0)).rounded(px(6.0)).text_size(px(11.6))
                 .text_color(if history_count > 0 { p.subtle } else { p.muted })
                 .when(history_count > 0, |el| el.cursor_pointer().hover(|s| s.bg(p.active_glass).text_color(p.ink)))
                 .child(right_label)
@@ -241,147 +216,5 @@ fn render_section_divider(app: &OrbisApp, history_count: usize, p: Palette, cx: 
                     }
                 })),
         )
-        .into_any_element()
-}
-
-fn render_empty_state(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let loc = app.session.locale;
-    div()
-        .py(px(48.0)).flex().flex_col().items_center().justify_center().gap(px(12.0))
-        .child(icon_svg("list-music", 32.0, p.muted))
-        .child(div().text_size(px(16.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "queue.empty_title")))
-        .child(div().text_size(px(13.0)).text_color(p.muted).child(t(loc, "queue.empty_desc")))
-        .child(
-            div().mt(px(6.0)).flex().items_center().gap(px(10.0))
-                .child(
-                    div()
-                        .id("q-empty-play-all")
-                        .h(px(36.0)).px(px(16.0)).rounded(px(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
-                        .flex().items_center().gap(px(7.0)).cursor_pointer().hover(|s| s.opacity(0.92))
-                        .child(icon_svg("play-fill", 13.5, p.primary_ink))
-                        .child(div().text_size(px(12.8)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "queue.play_library")))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            let all: Vec<String> = this.tracks.iter().map(|t| t.id.clone()).collect();
-                            this.start_queue(all, 0, "Your Shelf", None);
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    div()
-                        .id("q-empty-radio")
-                        .h(px(36.0)).px(px(16.0)).rounded(px(999.0)).border_1().border_color(p.edge)
-                        .flex().items_center().gap(px(7.0)).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
-                        .child(icon_svg("radio", 14.0, p.accent))
-                        .child(div().text_size(px(12.8)).text_color(p.ink).child(t(loc, "queue.start_radio")))
-                        .on_click(cx.listener(|this, _, _, cx| { this.queue_orbit_radio_batch(8); cx.notify(); })),
-                ),
-        )
-        .into_any_element()
-}
-
-fn render_orbit_radio_footer(
-    app: &OrbisApp,
-    radio_ready: usize,
-    radio_hint: Option<String>,
-    p: Palette,
-    cx: &mut Context<OrbisApp>,
-) -> AnyElement {
-    let loc = app.session.locale;
-    let on = app.session.orbit_radio;
-    let menu_open = app.queue_ui.radio_menu_open;
-    let mut footer = div()
-        .relative()
-        .w_full().pt(px(20.0)).pb(px(28.0)).border_t_1().border_color(p.edge)
-        .flex().items_center().justify_between().gap(px(16.0))
-        .child(
-            div().flex().flex_col().gap(px(6.0))
-                .child(div().text_size(px(21.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "queue.radio_title")))
-                .child(
-                    div().flex().items_center().gap(px(12.0))
-                        .child(div().text_size(px(12.8)).text_color(p.subtle).child(t(loc, "queue.radio_desc")))
-                        .child(
-                            div()
-                                .id("q-radio-toggle")
-                                .flex().items_center().gap(px(7.0)).cursor_pointer()
-                                .child(
-                                    div()
-                                        .w(px(36.0)).h(px(20.0)).p(px(2.5)).rounded(px(999.0))
-                                        .bg(if on { p.accent } else { p.edge })
-                                        .flex().items_center().when(on, |el| el.justify_end())
-                                        .child(div().size(px(15.0)).rounded(px(999.0)).bg(if on { p.primary_ink } else { p.subtle })),
-                                )
-                                .child(div().text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(if on { p.ink } else { p.muted }).child(t(loc, if on { "queue.yes" } else { "queue.no" })))
-                                .on_click(cx.listener(|this, _, _, cx| { this.toggle_orbit_radio(); cx.notify(); })),
-                        )
-                        .when_some(radio_hint, |el, hint| {
-                            el.child(div().text_size(px(11.8)).text_color(p.muted).child(format!("· {hint}")))
-                        }),
-                ),
-        )
-        .child(
-            div().flex().items_center().gap(px(8.0))
-                .when(radio_ready > 0, |el| {
-                    el.child(
-                        div()
-                            .id("q-radio-add-5")
-                            .h(px(30.0)).px(px(12.0)).rounded(px(999.0))
-                            .bg(p.badge_bg).border_1().border_color(p.badge_border)
-                            .flex().items_center().gap(px(6.0)).cursor_pointer()
-                            .hover(|s| s.border_color(p.accent))
-                            .child(icon_svg("radio", 13.0, p.accent))
-                            .child(div().text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(t(loc, "queue.radio_queue_5")))
-                            .on_click(cx.listener(|this, _, _, cx| { this.queue_orbit_radio_batch(5); cx.notify(); })),
-                    )
-                })
-                .child(
-                    div()
-                        .id("q-radio-more")
-                        .size(px(32.0)).rounded(px(999.0))
-                        .flex().items_center().justify_center().cursor_pointer()
-                        .when(menu_open, |el| el.bg(p.active_glass))
-                        .hover(|s| s.bg(p.active_glass))
-                        .child(icon_svg("ellipsis", 16.0, if menu_open { p.accent } else { p.subtle }))
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.queue_ui.header_menu_open = false;
-                            this.queue_ui.row_menu_slot = None;
-                            this.queue_ui.radio_menu_open = !this.queue_ui.radio_menu_open;
-                            cx.notify();
-                        })),
-                ),
-        );
-
-    if menu_open {
-        let seed_id = app.current_track().map(|t| t.id.clone()).unwrap_or_default();
-        let pop = div()
-            .id("q-radio-popover")
-            .absolute().bottom(px(64.0)).right_0().w(px(220.0)).p(px(6.0))
-            .rounded(px(12.0)).bg(p.modal).border_1().border_color(p.edge).shadow_lg()
-            .flex().flex_col().gap(px(2.0))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(queue_menu_item("qr-add-5", "radio", t(loc, "queue.radio_queue_5"), false, p, |this, _| this.queue_orbit_radio_batch(5), cx))
-            .child(queue_menu_item("qr-seed", "orbit", t(loc, "queue.radio_seed_cur"), false, p, move |this, _| { this.queue_ui.close_menus(); this.start_orbit_radio_from(&seed_id); }, cx))
-            .child(queue_menu_item("qr-lens", "compass", t(loc, "queue.open_lens"), false, p, |this, _| { this.queue_ui.close_menus(); this.modal = Some(ModalKind::FacetLens); }, cx));
-        footer = footer.child(deferred(pop).with_priority(3));
-    }
-    footer.into_any_element()
-}
-
-fn toolbar_icon_btn(
-    id: &'static str,
-    ico: &'static str,
-    active: bool,
-    p: Palette,
-    on_press: fn(&mut OrbisApp),
-    cx: &mut Context<OrbisApp>,
-) -> AnyElement {
-    div()
-        .id(id)
-        .size(px(32.0)).rounded(px(999.0))
-        .flex().items_center().justify_center().cursor_pointer()
-        .when(active, |el| el.bg(p.active_glass))
-        .hover(|s| s.bg(p.active_glass))
-        .child(icon_svg(ico, 15.5, if active { p.accent } else { p.subtle }))
-        .on_click(cx.listener(move |this, _, _, cx| { on_press(this); cx.notify(); }))
         .into_any_element()
 }

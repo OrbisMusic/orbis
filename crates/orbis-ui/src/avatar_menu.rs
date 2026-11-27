@@ -185,9 +185,10 @@ type SlotEntry = (&'static str, &'static str, bool, fn(&mut LayoutSlots));
 
 fn render_surface_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
     let (loc, slots) = (app.session.locale, app.session.slots);
-    let entries: [SlotEntry; 6] = [
+    let entries: [SlotEntry; 7] = [
         ("sub-sl-side", "modal.slot_sidebar", slots.show_sidebar, |s| s.show_sidebar = !s.show_sidebar),
         ("sub-sl-blur", "modal.slot_sidebar_blur", slots.sidebar_blur, |s| s.sidebar_blur = !s.sidebar_blur),
+        ("sub-sl-menubar", "modal.slot_menubar", slots.show_menubar_marquee, |s| s.show_menubar_marquee = !s.show_menubar_marquee),
         ("sub-sl-vu", "modal.slot_vu", slots.show_vu_strip, |s| s.show_vu_strip = !s.show_vu_strip),
         ("sub-sl-hero", "modal.slot_hero", slots.show_hero, |s| s.show_hero = !s.show_hero),
         ("sub-sl-shelf", "modal.slot_shelf", slots.show_shelf, |s| s.show_shelf = !s.show_shelf),
@@ -210,6 +211,7 @@ fn render_surface_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 .child(div().flex_1().min_w(px(0.0)).text_size(px(13.0)).text_color(if on { p.ink } else { p.subtle }).truncate().child(t(loc, key)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     toggle(&mut this.session.slots);
+                    this.sync_menubar();
                     this.persist();
                     cx.notify();
                 }))

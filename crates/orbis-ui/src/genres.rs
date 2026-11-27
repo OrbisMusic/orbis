@@ -1,5 +1,5 @@
 use crate::assets::icon_svg;
-use crate::cover::{corner_mask, render_cover_fill};
+use crate::cover::{corner_mask, render_cover_fill, render_genre_cover};
 use crate::genre_catalog::lookup_genre_meta;
 use crate::i18n::{t, tf};
 use crate::library_logic::{
@@ -46,7 +46,7 @@ fn render_genres_mosaic(app: &OrbisApp, groups: &[GenreGroup<'_>], p: Palette, c
                 .id(SharedString::from(format!("genre-card-{row_idx}-{col_idx}")))
                 .relative().flex_1().min_w(px(0.0)).h(px(232.0)).rounded(px(12.0)).overflow_hidden()
                 .bg(p.card).cursor_pointer()
-                .child(render_cover_fill(g.lead.cover_path.as_deref(), &seed, if is_wide { 74.0 } else { 62.0 }, 12.0))
+                .child(render_genre_cover(&g.name, g.lead.cover_path.as_deref(), &seed, if is_wide { 74.0 } else { 62.0 }, 12.0))
                 .child(div().absolute().inset_0().rounded(px(12.0)).bg(linear_gradient(180.0, linear_color_stop(rgba(0x09080f12), 0.0), linear_color_stop(rgba(0x09080fe2), 1.0))))
                 .child(corner_mask(12.0, p.canvas))
                 .child(div().absolute().inset_0().rounded(px(12.0)).border_1().border_color(rgba(0xffffff1c)).hover(|s| s.border_color(p.accent)))
@@ -148,7 +148,7 @@ fn render_genre_detail(app: &OrbisApp, group: &GenreGroup<'_>, p: Palette, cx: &
 
     let hero = div()
         .relative().w_full().h(px(252.0)).rounded(px(14.0)).overflow_hidden().bg(p.card)
-        .child(render_cover_fill(group.lead.cover_path.as_deref(), &seed, 96.0, 14.0))
+        .child(render_genre_cover(&group.name, group.lead.cover_path.as_deref(), &seed, 96.0, 14.0))
         .child(div().absolute().inset_0().rounded(px(14.0)).bg(linear_gradient(180.0, linear_color_stop(rgba(0x09080f20), 0.0), linear_color_stop(rgba(0x09080fe8), 1.0))))
         .child(corner_mask(14.0, p.canvas))
         .child(div().absolute().inset_0().rounded(px(14.0)).border_1().border_color(rgba(0xffffff1c)))

@@ -65,7 +65,8 @@ impl OrbisApp {
             let id = self.session.queue[idx].clone();
             self.session.queue.insert(target, id);
         } else {
-            reorder_slot(&mut self.session.queue, &mut self.session.slot, idx, target.min(self.session.queue.len() - 1));
+            let last = self.session.queue.len() - 1;
+            reorder_slot(&mut self.session.queue, &mut self.session.slot, idx, target.min(last));
         }
         self.sync_base_queue();
         self.persist();

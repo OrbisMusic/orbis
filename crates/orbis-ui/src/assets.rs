@@ -63,6 +63,13 @@ fn icon_bytes(path: &str) -> Option<&'static [u8]> {
 
 impl AssetSource for OrbisAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        if path.starts_with("genres/") && !path.contains("..") {
+            let custom = orbis_db::OrbisStore::app_support_dir().join(path);
+            if let Ok(bytes) = std::fs::read(custom) {
+                return Ok(Some(Cow::Owned(bytes)));
+            }
+            return Ok(crate::genre_art::genre_bytes(path).map(Cow::Borrowed));
+        }
         Ok(icon_bytes(path).map(Cow::Borrowed))
     }
 

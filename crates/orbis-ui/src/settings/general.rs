@@ -99,9 +99,10 @@ pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         p,
     );
 
-    let slot_defs: [SlotDef; 6] = [
+    let slot_defs: [SlotDef; 7] = [
         ("set-sl-side", "modal.slot_sidebar", "settings.slot_sidebar_desc", slots.show_sidebar, |s| s.show_sidebar = !s.show_sidebar),
         ("set-sl-blur", "modal.slot_sidebar_blur", "settings.slot_sidebar_blur_desc", slots.sidebar_blur, |s| s.sidebar_blur = !s.sidebar_blur),
+        ("set-sl-menubar", "modal.slot_menubar", "settings.slot_menubar_desc", slots.show_menubar_marquee, |s| s.show_menubar_marquee = !s.show_menubar_marquee),
         ("set-sl-vu", "modal.slot_vu", "settings.slot_vu_desc", slots.show_vu_strip, |s| s.show_vu_strip = !s.show_vu_strip),
         ("set-sl-hero", "modal.slot_hero", "settings.slot_hero_desc", slots.show_hero, |s| s.show_hero = !s.show_hero),
         ("set-sl-shelf", "modal.slot_shelf", "settings.slot_shelf_desc", slots.show_shelf, |s| s.show_shelf = !s.show_shelf),
@@ -113,6 +114,7 @@ pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .map(|(id, lbl, desc, on, toggle)| {
             let sw = toggle_switch(id, on, p, move |a, _| {
                 toggle(&mut a.session.slots);
+                a.sync_menubar();
                 a.persist();
             }, cx);
             setting_row(t(loc, lbl), t(loc, desc), sw, false, p)
