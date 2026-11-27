@@ -4221,6 +4221,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "orbis-shell"
+version = "0.1.0"
+dependencies = [
+ "orbis-deck",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "orbis-types"
 version = "0.1.0"
 dependencies = [

@@ -10,6 +10,7 @@ members = [
     "crates/orbis-library",
     "crates/orbis-analysis",
     "crates/orbis-deck",
+    "crates/orbis-shell",
     "crates/orbis-audio",
     "crates/orbis-control",
     "crates/orbis-remote",
