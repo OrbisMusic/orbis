@@ -12,6 +12,7 @@ orbis-analysis = { path = "../orbis-analysis" }
 orbis-audio = { path = "../orbis-audio" }
 orbis-db = { path = "../orbis-db" }
 orbis-deck = { path = "../orbis-deck" }
+orbis-dsp = { path = "../orbis-dsp" }
 orbis-library = { path = "../orbis-library" }
 orbis-search = { path = "../orbis-search" }
 orbis-types = { path = "../orbis-types" }

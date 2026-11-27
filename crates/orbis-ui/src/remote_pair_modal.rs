@@ -13,7 +13,7 @@ pub fn render_remote_pair_body(app: &OrbisApp, p: Palette, cx: &mut Context<Orbi
     let host = &app.remote_bridge.listen_host;
     let live_port = app.remote_bridge.listen_port;
     let port = live_port.unwrap_or(app.remote_port);
-    let pair_url = format!("https://{host}:{port}/?pin={pin}");
+    let pair_url = format!("https://{host}:{port}/#pin={pin}");
     let qr = live_port.and_then(|_| build_qr_matrix(&pair_url));
     let devices = app.remote_auth.list_devices();
     let status_line = if let Some(err) = app.remote_bridge.server_error.as_deref() {

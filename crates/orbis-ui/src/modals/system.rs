@@ -5,45 +5,11 @@ use crate::i18n::{t, tf};
 use crate::library_logic::DEFAULT_NEW_PLAYLIST_NAME;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use crate::track_list::render_track_row;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     StatefulInteractiveElement, Styled, div, prelude::*, px,
 };
 use orbis_types::LocaleId;
-
-pub fn render_playlist_body(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
-    let loc = app.session.locale;
-    let Some(pl) = app.session.playlists.iter().find(|x| x.key == key).cloned() else {
-        return ("Playlist".into(), div().into_any_element());
-    };
-    let songs: Vec<_> = pl.songs.iter().filter_map(|id| app.track_by_id(id)).collect();
-    let n = songs.len().to_string();
-    let mut song_rows = Vec::with_capacity(songs.len());
-    let ids: Vec<String> = songs.iter().map(|tr| tr.id.clone()).collect();
-    for tr in songs {
-        song_rows.push(render_track_row(tr, &format!("pl-tr-{}", tr.id), None, false, false, p, cx));
-    }
-    let pl_name = pl.name.clone();
-    let body = div()
-        .flex().flex_col().gap(px(10.0))
-        .child(div().text_size(px(13.0)).text_color(p.subtle).child(tf(loc, "modal.tracks_count", &[("n", &n)])))
-        .when(!ids.is_empty(), |el| {
-            el.child(
-                div().id("play-pl-btn").w(px(156.0)).h(px(38.0)).rounded(px(999.0)).bg(p.primary_btn).text_color(p.primary_ink).flex().items_center().justify_center().gap(px(8.0)).cursor_pointer()
-                    .child(icon_svg("play-fill", 14.0, p.primary_ink))
-                    .child(div().text_size(px(13.2)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "modal.play_playlist")))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.close_modal();
-                        this.start_queue(ids.clone(), 0, pl_name.clone(), None);
-                        cx.notify();
-                    })),
-            )
-        })
-        .children(song_rows)
-        .into_any_element();
-    (pl.name, body)
-}
 
 pub fn render_new_playlist_body(app: &OrbisApp, track_id: Option<String>, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;

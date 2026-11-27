@@ -1,0 +1,154 @@
+use crate::core_bus::OrbisCore;
+use orbis_analysis::OrbitIndex;
+use orbis_db::IngestTrack;
+use orbis_deck::{DeckLayout, DeckSandbox, DeckTheme};
+use orbis_library::{fingerprint_file, reconcile_online_volumes};
+use orbis_types::{CoreEvent, CurationState, OrbisResponse, PlaybackPolicy, Track};
+use std::collections::HashSet;
+
+impl OrbisCore {
+    pub(crate) fn bootstrap_graph_and_analysis(&mut self) {
+        let existing_embs = self.db.list_tracks_with_embeddings().unwrap_or_default();
+        if existing_embs.is_empty() && !self.tracks.is_empty() {
+            let items = build_ingest_batch(&self.tracks);
+            let _ = self.db.ingest_batch(items);
+        }
+        let _ = self.search.sync_from_db(&self.db);
+        let analyzed: HashSet<String> = self
+            .db
+            .list_tracks_with_embeddings()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|(_, _, _, mel)| mel.len() == 64)
+            .map(|(id, _, _, _)| id)
+            .collect();
+        for tr in &self.tracks {
+            if !analyzed.contains(&tr.id) && tr.audio_path.exists() {
+                self.analyzer.enqueue(tr.id.clone(), tr.audio_path.clone());
+            }
+        }
+    }
+
+    pub(crate) fn handle_ingest_tracks(&mut self, incoming: Vec<Track>) -> OrbisResponse {
+        let mut seen: HashSet<String> = self.tracks.iter().map(|t| t.id.clone()).collect();
+        let mut fresh = Vec::new();
+        for tr in incoming {
+            if seen.insert(tr.id.clone()) {
+                self.queue.push(tr.id.clone());
+                fresh.push(tr.clone());
+                self.tracks.push(tr);
+            }
+        }
+        if !fresh.is_empty() {
+            let _ = self.db.ingest_batch(build_ingest_batch(&fresh));
+            let _ = self.search.sync_from_db(&self.db);
+            for tr in &fresh {
+                if tr.audio_path.exists() {
+                    self.analyzer.enqueue(tr.id.clone(), tr.audio_path.clone());
+                }
+            }
+            self.emit(CoreEvent::LibraryUpdated { track_count: self.tracks.len() });
+        }
+        OrbisResponse::Ok { message: format!("ingested {} tracks", fresh.len()) }
+    }
+
+    pub(crate) fn handle_generated_deck(
+        &mut self,
+        slug: String,
+        layout_json: String,
+        theme_json: Option<String>,
+        widget_js: Option<String>,
+    ) -> OrbisResponse {
+        if let Some(ref js) = widget_js {
+            let check = DeckSandbox::default().render_widget(js, r#"{"playing":false,"trackTitle":"Preview","peakL":0.1,"peakR":0.1}"#);
+            if check.tripped {
+                return OrbisResponse::Error {
+                    code: "sandbox_rejected".into(),
+                    message: check.error.unwrap_or_else(|| "widget failed sandbox".into()),
+                };
+            }
+        }
+        let layout = DeckLayout::from_json_or_safe(&layout_json);
+        let theme = theme_json.as_deref().map(DeckTheme::from_json_or_default).unwrap_or_default();
+        match self.decks.save_personal(&slug, layout, theme, widget_js.as_deref()) {
+            Ok(id) => {
+                self.active_deck = id.clone();
+                self.emit(CoreEvent::DeckChanged { deck_id: id.clone() });
+                OrbisResponse::Ok { message: format!("activated deck {id}") }
+            }
+            Err(e) => OrbisResponse::Error { code: "deck_save_error".into(), message: e.to_string() },
+        }
+    }
+
+    pub(crate) fn handle_orbit(&mut self, seed: String, limit: usize, policy: PlaybackPolicy) -> OrbisResponse {
+        let seed_id = if seed.is_empty() { self.queue.get(self.slot).cloned().unwrap_or_default() } else { seed };
+        let rows = self.db.list_tracks_with_embeddings().unwrap_or_default();
+        let idx = OrbitIndex::build(rows);
+        let cap = if limit == 0 { 15 } else { limit.min(100) };
+        let mut picks: Vec<String> = idx.nearest(&seed_id, cap).into_iter().map(|(id, _)| id).collect();
+        // Fallback when tracks are still undergoing background analysis: match same genre/different track.
+        if picks.is_empty() {
+            let seed_genre = self.tracks.iter().find(|t| t.id == seed_id).map(|t| t.genre.clone()).unwrap_or_default();
+            picks = self
+                .tracks
+                .iter()
+                .filter(|t| t.id != seed_id && (seed_genre.is_empty() || t.genre.eq_ignore_ascii_case(&seed_genre)))
+                .take(cap)
+                .map(|t| t.id.clone())
+                .collect();
+        }
+        if self.playing && policy == PlaybackPolicy::EnqueueNext {
+            let mut at = (self.slot + 1).min(self.queue.len());
+            for id in picks {
+                self.queue.insert(at, id);
+                at += 1;
+            }
+            self.preload_next_slot();
+        } else if !picks.is_empty() {
+            self.queue = picks;
+            self.slot = 0;
+            self.playing = true;
+            if let Some(tr) = self.current_track().cloned() {
+                self.audio.load(tr.audio_path, 0.0, true);
+                self.loaded_track_id = Some(tr.id);
+                self.preload_next_slot();
+            }
+        }
+        self.emit_state_and_ledger();
+        OrbisResponse::Snapshot(self.snapshot())
+    }
+
+    pub(crate) fn poll_watcher(&mut self) {
+        let Some(ref mut w) = self.watcher else { return };
+        let changed = w.poll_changed_paths();
+        if changed.is_empty() {
+            return;
+        }
+        for path in changed {
+            if path.is_file() && let Ok(fp) = fingerprint_file(&path) {
+                let _ = self.db.relink_by_fingerprint(&fp, &path);
+            }
+        }
+        let _ = reconcile_online_volumes(&self.db, &self.tracks);
+    }
+}
+
+fn build_ingest_batch(tracks: &[Track]) -> Vec<IngestTrack> {
+    tracks
+        .iter()
+        .map(|t| {
+            let fp = if t.audio_path.exists() {
+                fingerprint_file(&t.audio_path).unwrap_or_default()
+            } else {
+                String::new()
+            };
+            IngestTrack {
+                track: t.clone(),
+                label: String::new(),
+                fingerprint_blake3: fp,
+                curation: CurationState::Standard,
+                credits: Vec::new(),
+            }
+        })
+        .collect()
+}

@@ -3,6 +3,24 @@ let token = localStorage.getItem('orbis_token') || '';
 let ws = null;
 let curDuration = 1;
 
+function consumeUrlPin() {
+  const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
+  const queryParams = new URLSearchParams(location.search);
+  const pin = hashParams.get('pin') || queryParams.get('pin');
+  if (pin) {
+    $('pin-input').value = pin.trim();
+    history.replaceState(null, '', location.pathname);
+  }
+}
+
+function resetToPair(errMsg) {
+  token = '';
+  localStorage.removeItem('orbis_token');
+  $('ctrl-view').classList.add('hidden');
+  $('pair-view').classList.remove('hidden');
+  $('pair-err').textContent = errMsg || '';
+}
+
 async function pair() {
   $('pair-err').textContent = '';
   const res = await fetch('/api/pair', {
@@ -34,9 +52,11 @@ function renderSnap(s) {
 
 function connect() {
   if (!token) return;
+  let opened = false;
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   ws = new WebSocket(`${proto}//${location.host}/ws?token=${encodeURIComponent(token)}`);
   ws.onopen = () => {
+    opened = true;
     $('pair-view').classList.add('hidden');
     $('ctrl-view').classList.remove('hidden');
     send({ cmd: 'get_snapshot' });
@@ -50,9 +70,16 @@ function connect() {
       $('vu-r').style.width = `${Math.min(100, Math.round(Math.sqrt(msg.peak_linear[1]) * 100))}%`;
     }
   };
-  ws.onclose = () => setTimeout(connect, 1500);
+  ws.onclose = (ev) => {
+    if (ev.code === 4001 || !opened) {
+      resetToPair('Session revoked or unauthorized. Please pair again.');
+      return;
+    }
+    setTimeout(connect, 1500);
+  };
 }
 
+consumeUrlPin();
 $('pair-btn').onclick = pair;
 $('toggle').onclick = () => send({ cmd: 'toggle_play' });
 $('prev').onclick = () => send({ cmd: 'prev' });

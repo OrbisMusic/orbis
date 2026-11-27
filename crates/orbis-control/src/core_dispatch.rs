@@ -1,9 +1,8 @@
 use crate::core_bus::OrbisCore;
 use crate::gear_profiles::enforce_safe_headroom;
-use orbis_analysis::OrbitIndex;
-use orbis_deck::{DeckLayout, DeckSandbox, DeckTheme};
 use orbis_library::apply_tag_patches;
 use orbis_types::{CoreEvent, OrbisCommand, OrbisResponse, PlaybackPolicy, VolumeMode};
+use std::path::PathBuf;
 
 impl OrbisCore {
     pub fn handle_command(&mut self, cmd: OrbisCommand) -> OrbisResponse {
@@ -47,14 +46,29 @@ impl OrbisCore {
                 OrbisResponse::Snapshot(self.snapshot())
             }
             OrbisCommand::PlayTrack { track_id, policy } => self.handle_play_track(track_id, policy),
-            OrbisCommand::EnqueueTrack { track_id } => {
-                self.queue.push(track_id);
+            OrbisCommand::SetQueue { queue_ids, slot, autoplay } => {
+                self.queue = queue_ids;
+                self.slot = slot.min(self.queue.len().saturating_sub(1));
+                self.playing = autoplay && !self.queue.is_empty();
+                if let Some(tr) = self.current_track().cloned() {
+                    self.audio.load(tr.audio_path, 0.0, self.playing);
+                    self.loaded_track_id = Some(tr.id);
+                    self.preload_next_slot();
+                } else {
+                    self.audio.set_playing(false);
+                    self.loaded_track_id = None;
+                }
                 self.emit_state_and_ledger();
                 OrbisResponse::Snapshot(self.snapshot())
             }
-            OrbisCommand::StartOrbitRadio { seed_track_id, limit, policy } => {
-                self.handle_orbit(seed_track_id, limit, policy)
+            OrbisCommand::EnqueueTrack { track_id } => {
+                self.queue.push(track_id);
+                self.preload_next_slot();
+                self.emit_state_and_ledger();
+                OrbisResponse::Snapshot(self.snapshot())
             }
+            OrbisCommand::IngestTracks { tracks } => self.handle_ingest_tracks(tracks),
+            OrbisCommand::StartOrbitRadio { seed_track_id, limit, policy } => self.handle_orbit(seed_track_id, limit, policy),
             OrbisCommand::ApplyDsp { mut config } => {
                 enforce_safe_headroom(&mut config);
                 self.dsp = config;
@@ -62,12 +76,21 @@ impl OrbisCore {
                 self.emit_state_and_ledger();
                 OrbisResponse::Snapshot(self.snapshot())
             }
+            OrbisCommand::LoadIr { path } => {
+                match path {
+                    Some(p) if !p.trim().is_empty() => {
+                        self.audio.load_ir(PathBuf::from(p.trim()));
+                        OrbisResponse::Ok { message: "loaded impulse response".into() }
+                    }
+                    _ => {
+                        self.audio.clear_ir();
+                        OrbisResponse::Ok { message: "cleared impulse response".into() }
+                    }
+                }
+            }
             OrbisCommand::ApplyGearProfile { profile_id } => {
                 let Some(gp) = self.gear.get(&profile_id).cloned() else {
-                    return OrbisResponse::Error {
-                        code: "not_found".into(),
-                        message: format!("unknown gear profile: {profile_id}"),
-                    };
+                    return OrbisResponse::Error { code: "not_found".into(), message: format!("unknown gear profile: {profile_id}") };
                 };
                 self.dsp = gp.dsp;
                 if let Some(ref dev) = gp.output_device {
@@ -84,6 +107,15 @@ impl OrbisCore {
                 self.emit_state_and_ledger();
                 OrbisResponse::Ok { message: format!("switched {cluster_key} to {edition_label}") }
             }
+            OrbisCommand::ListEditions { cluster_key } => match self.db.list_album_editions() {
+                Ok(mut eds) => {
+                    if let Some(ref ck) = cluster_key {
+                        eds.retain(|e| &e.cluster_key == ck);
+                    }
+                    OrbisResponse::Editions(eds)
+                }
+                Err(e) => OrbisResponse::Error { code: "db_error".into(), message: e.to_string() },
+            },
             OrbisCommand::SetCuration { track_id, state } => {
                 let _ = self.db.set_curation(&track_id, state);
                 OrbisResponse::Ok { message: format!("{track_id} marked {}", state.as_str()) }
@@ -105,6 +137,7 @@ impl OrbisCore {
                 self.emit(CoreEvent::DeckChanged { deck_id });
                 OrbisResponse::Snapshot(self.snapshot())
             }
+            OrbisCommand::ListDecks => OrbisResponse::Decks(self.decks.list_ids()),
             OrbisCommand::ResetDeckSafe => {
                 self.active_deck = "studio-reference".into();
                 self.emit(CoreEvent::DeckChanged { deck_id: self.active_deck.clone() });
@@ -122,6 +155,14 @@ impl OrbisCore {
                 self.emit_state_and_ledger();
                 OrbisResponse::Targets(vec![info])
             }
+            OrbisCommand::SwitchOutput { name } => match self.audio.switch_output(&name) {
+                Ok(info) => {
+                    self.sync_dsp();
+                    self.emit_state_and_ledger();
+                    OrbisResponse::Targets(vec![info])
+                }
+                Err(message) => OrbisResponse::Error { code: "output_switch_failed".into(), message },
+            },
             OrbisCommand::ListTargets => OrbisResponse::Targets(self.audio.list_targets()),
             OrbisCommand::GetSnapshot => OrbisResponse::Snapshot(self.snapshot()),
             OrbisCommand::GetLedger => match self.current_track() {
@@ -149,34 +190,6 @@ impl OrbisCore {
         OrbisResponse::Snapshot(self.snapshot())
     }
 
-    fn handle_generated_deck(
-        &mut self,
-        slug: String,
-        layout_json: String,
-        theme_json: Option<String>,
-        widget_js: Option<String>,
-    ) -> OrbisResponse {
-        if let Some(ref js) = widget_js {
-            let check = DeckSandbox::default().render_widget(js, r#"{"playing":false,"trackTitle":"Preview","peakL":0.1,"peakR":0.1}"#);
-            if check.tripped {
-                return OrbisResponse::Error {
-                    code: "sandbox_rejected".into(),
-                    message: check.error.unwrap_or_else(|| "widget failed sandbox".into()),
-                };
-            }
-        }
-        let layout = DeckLayout::from_json_or_safe(&layout_json);
-        let theme = theme_json.as_deref().map(DeckTheme::from_json_or_default).unwrap_or_default();
-        match self.decks.save_personal(&slug, layout, theme, widget_js.as_deref()) {
-            Ok(id) => {
-                self.active_deck = id.clone();
-                self.emit(CoreEvent::DeckChanged { deck_id: id.clone() });
-                OrbisResponse::Ok { message: format!("activated deck {id}") }
-            }
-            Err(e) => OrbisResponse::Error { code: "deck_save_error".into(), message: e.to_string() },
-        }
-    }
-
     fn sync_loaded_play_state(&mut self) {
         if self.playing
             && let Some(tr) = self.current_track().cloned()
@@ -184,6 +197,7 @@ impl OrbisCore {
         {
             self.audio.load(tr.audio_path, 0.0, true);
             self.loaded_track_id = Some(tr.id);
+            self.preload_next_slot();
             return;
         }
         self.audio.set_playing(self.playing);
@@ -196,6 +210,7 @@ impl OrbisCore {
         if let Some(tr) = self.current_track().cloned() {
             self.audio.load(tr.audio_path, 0.0, self.playing);
             self.loaded_track_id = Some(tr.id);
+            self.preload_next_slot();
         }
         self.emit_state_and_ledger();
         OrbisResponse::Snapshot(self.snapshot())
@@ -205,6 +220,7 @@ impl OrbisCore {
         if self.playing && policy == PlaybackPolicy::EnqueueNext {
             let insert_at = (self.slot + 1).min(self.queue.len());
             self.queue.insert(insert_at, track_id);
+            self.preload_next_slot();
             self.emit_state_and_ledger();
             return OrbisResponse::Snapshot(self.snapshot());
         }
@@ -218,31 +234,7 @@ impl OrbisCore {
         if let Some(tr) = self.current_track().cloned() {
             self.audio.load(tr.audio_path, 0.0, true);
             self.loaded_track_id = Some(tr.id);
-        }
-        self.emit_state_and_ledger();
-        OrbisResponse::Snapshot(self.snapshot())
-    }
-
-    fn handle_orbit(&mut self, seed: String, limit: usize, policy: PlaybackPolicy) -> OrbisResponse {
-        let seed_id = if seed.is_empty() { self.queue.get(self.slot).cloned().unwrap_or_default() } else { seed };
-        let rows = self.db.list_tracks_with_embeddings().unwrap_or_default();
-        let idx = OrbitIndex::build(rows);
-        let cap = if limit == 0 { 15 } else { limit.min(100) };
-        let picks: Vec<String> = idx.nearest(&seed_id, cap).into_iter().map(|(id, _)| id).collect();
-        if self.playing && policy == PlaybackPolicy::EnqueueNext {
-            let mut at = (self.slot + 1).min(self.queue.len());
-            for id in picks {
-                self.queue.insert(at, id);
-                at += 1;
-            }
-        } else if !picks.is_empty() {
-            self.queue = picks;
-            self.slot = 0;
-            self.playing = true;
-            if let Some(tr) = self.current_track().cloned() {
-                self.audio.load(tr.audio_path, 0.0, true);
-                self.loaded_track_id = Some(tr.id);
-            }
+            self.preload_next_slot();
         }
         self.emit_state_and_ledger();
         OrbisResponse::Snapshot(self.snapshot())

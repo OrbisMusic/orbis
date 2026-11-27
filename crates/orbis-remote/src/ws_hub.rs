@@ -1,16 +1,31 @@
-use axum::extract::ws::{Message, WebSocket};
+use crate::pairing_auth::PairingManager;
+use axum::extract::ws::{CloseFrame, Message, WebSocket};
 use futures_util::{SinkExt, StreamExt};
 use orbis_control::CoreHandle;
 use orbis_types::{CoreEvent, OrbisCommand, OrbisResponse};
+use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::broadcast::error::RecvError;
+
+pub const WS_CLOSE_REVOKED: u16 = 4001;
 
 /// Handles one authenticated remote WebSocket session (Touch PWA or Mac-to-Mac `orbis --connect`):
-/// pushes live `CoreEvent` deltas + 60fps (`16ms`) VU/spectrum snapshots and routes incoming commands
-/// through `CoreHandle` (enforcing DoP & PEQ hardware safety interlocks).
-pub async fn handle_ws_session(socket: WebSocket, core: CoreHandle) {
+/// pushes live `CoreEvent` deltas + VU/spectrum snapshots, routes incoming commands through
+/// `CoreHandle`, and closes immediately if the device token is revoked.
+pub async fn handle_ws_session(
+    socket: WebSocket,
+    core: CoreHandle,
+    auth: Arc<PairingManager>,
+    device_id: String,
+) {
     let (mut ws_tx, mut ws_rx) = socket.split();
-    let events_rx = core.subscribe_events();
+    let mut revoked_rx = auth.subscribe_revocations();
+    if !auth.is_device_active(&device_id) {
+        let _ = send_revoked_close(&mut ws_tx).await;
+        return;
+    }
 
+    let events_rx = core.subscribe_events();
     let mut playing = false;
 
     // Push initial state as a CoreEvent so request/response RPC framing stays strictly 1-to-1.
@@ -26,9 +41,27 @@ pub async fn handle_ws_session(socket: WebSocket, core: CoreHandle) {
 
     loop {
         tokio::select! {
+            rev = revoked_rx.recv() => {
+                match rev {
+                    Ok(id) if id == device_id => {
+                        let _ = send_revoked_close(&mut ws_tx).await;
+                        break;
+                    }
+                    Err(RecvError::Lagged(_)) if !auth.is_device_active(&device_id) => {
+                        let _ = send_revoked_close(&mut ws_tx).await;
+                        break;
+                    }
+                    Err(RecvError::Closed) => break,
+                    _ => {}
+                }
+            }
             incoming = ws_rx.next() => {
                 match incoming {
                     Some(Ok(Message::Text(text))) => {
+                        if !auth.is_device_active(&device_id) {
+                            let _ = send_revoked_close(&mut ws_tx).await;
+                            break;
+                        }
                         let resp = match serde_json::from_str::<OrbisCommand>(&text) {
                             Ok(cmd) => core.send(cmd).await,
                             Err(err) => OrbisResponse::Error {
@@ -81,4 +114,15 @@ pub async fn handle_ws_session(socket: WebSocket, core: CoreHandle) {
             }
         }
     }
+}
+
+async fn send_revoked_close(
+    ws_tx: &mut futures_util::stream::SplitSink<WebSocket, Message>,
+) -> Result<(), axum::Error> {
+    ws_tx
+        .send(Message::Close(Some(CloseFrame {
+            code: WS_CLOSE_REVOKED,
+            reason: "device revoked".into(),
+        })))
+        .await
 }

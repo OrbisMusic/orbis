@@ -60,4 +60,12 @@ orbis-music/
 
 ## License
 
-Apache-2.0
+Orbis Music uses a **split licensing model** (following the Zed / GPUI ecosystem convention):
+
+| Scope | Crates | License |
+| :--- | :--- | :--- |
+| **Desktop Application** | `orbis-ui`, `orbis-cli` | **[GPL-3.0-only](LICENSE-GPL)** |
+| **Core Engine, DSP, Decks SDK & Protocols** | `orbis-types`, `orbis-dsp`, `orbis-decoder`, `orbis-audio-mac`, `orbis-audio`, `orbis-db`, `orbis-search`, `orbis-library`, `orbis-analysis`, `orbis-deck`, `orbis-control`, `orbis-remote`, `orbis-mcp` | **[Apache-2.0](LICENSE-APACHE)** |
+
+- **Why split?** The foundational audiophile DSP, CoreAudio HAL, Chameleon `Orbis Decks` SDK, Remote protocol, and MCP crates are permissively licensed under **Apache-2.0** so plugins, Decks, and Rust ecosystem libraries can build freely. The flagship desktop application (`orbis-ui`, `orbis-cli`) is licensed under **GPL-3.0-only** to keep derivatives and redistributions open.
+- Each crate declares its SPDX license identifier in its own `Cargo.toml`. See [LICENSE-GPL](LICENSE-GPL), [LICENSE-APACHE](LICENSE-APACHE), and [NOTICE](NOTICE) for full terms.

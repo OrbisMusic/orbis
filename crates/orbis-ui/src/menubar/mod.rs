@@ -18,6 +18,8 @@ pub struct MenuBarMarquee {
     status_item: id,
     #[cfg(target_os = "macos")]
     target: id,
+    #[cfg(target_os = "macos")]
+    strip_cache: Option<macos::StripCache>,
 }
 
 impl Default for MenuBarMarquee {
@@ -37,6 +39,8 @@ impl MenuBarMarquee {
             status_item: nil,
             #[cfg(target_os = "macos")]
             target: nil,
+            #[cfg(target_os = "macos")]
+            strip_cache: None,
         }
     }
 
@@ -69,8 +73,11 @@ impl MenuBarMarquee {
         self.needs_paint = false;
         self.state.clear();
         #[cfg(target_os = "macos")]
-        unsafe {
-            macos::remove_item(&mut self.status_item, &mut self.target);
+        {
+            self.strip_cache = None;
+            unsafe {
+                macos::remove_item(&mut self.status_item, &mut self.target);
+            }
         }
     }
 
@@ -88,8 +95,9 @@ impl MenuBarMarquee {
                 return;
             }
         }
-        if self.state.text != label {
-            let text_w = unsafe { macos::measure_text(&label) };
+        if self.state.text != label || self.strip_cache.is_none() {
+            let (text_w, strip) = unsafe { macos::measure_and_cache_strip(&label) };
+            self.strip_cache = strip;
             self.state.set_text(label, text_w, now);
             unsafe {
                 macos::set_length(self.status_item, self.state.item_width() + 8.0);
@@ -100,7 +108,7 @@ impl MenuBarMarquee {
         let scroll_x = self.state.advance(now);
         if self.needs_paint || (scroll_x - self.last_x).abs() >= 0.45 {
             unsafe {
-                macos::paint_item(self.status_item, &self.state, scroll_x);
+                macos::paint_item(self.status_item, &self.state, self.strip_cache.as_ref(), scroll_x);
             }
             self.last_x = scroll_x;
             self.needs_paint = false;

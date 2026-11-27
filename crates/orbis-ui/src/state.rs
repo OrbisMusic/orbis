@@ -6,9 +6,11 @@ use crate::library_logic::GenreSort;
 use crate::menubar::MenuBarMarquee;
 use crate::mini_player::MiniPlayerState;
 use crate::output_picker::OutputPickerState;
+use crate::playlist::PlaylistViewState;
 use crate::queue::QueueUiState;
 use crate::remote_bridge::{RemoteBridge, RemoteConnectSession};
 use crate::responsive::LayoutMetrics;
+use crate::settings::ai_state::AiEngineUiState;
 use crate::toast::{ToastKind, ToastQueue};
 use crate::tracks::TracksViewState;
 use gpui::{Bounds, Context, FocusHandle, Pixels, Timer};
@@ -41,6 +43,7 @@ pub enum SettingsTab {
     #[default]
     General,
     Audio,
+    AiEngine,
     Library,
     About,
 }
@@ -56,7 +59,6 @@ pub enum ModalKind {
     Search,
     AlbumDetail(String),
     TrackOptions(String),
-    PlaylistDetail(String),
     NewPlaylist(Option<String>),
     AddToPlaylist(String),
     FidelityLedger,
@@ -93,6 +95,8 @@ pub struct OrbisApp {
     pub tracks_view: TracksViewState,
     pub favorites_view: FavoritesViewState,
     pub history_view: HistoryViewState,
+    pub playlist_view: PlaylistViewState,
+    pub ai_ui: AiEngineUiState,
     pub input_text: String,
     pub lens_filter: String,
     pub active_deck_id: String,
@@ -164,6 +168,11 @@ impl OrbisApp {
         })
         .detach();
 
+        cx.spawn(async move |this, cx| {
+            let _ = this.update(cx, |app, cx| app.scan_ai_engines(false, cx));
+        })
+        .detach();
+
         Self {
             focus_handle: cx.focus_handle(),
             store,
@@ -192,6 +201,8 @@ impl OrbisApp {
             tracks_view: TracksViewState::default(),
             favorites_view: FavoritesViewState::default(),
             history_view,
+            playlist_view: PlaylistViewState::default(),
+            ai_ui: AiEngineUiState::default(),
             input_text: String::new(),
             lens_filter: String::new(),
             active_deck_id: "studio-reference".into(),
@@ -267,21 +278,23 @@ impl OrbisApp {
 
     pub fn close_modal(&mut self) {
         self.modal = None;
-        if !matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Queue | ActiveNav::History | ActiveNav::Albums | ActiveNav::Tracks | ActiveNav::Favorites) {
+        if !matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Queue | ActiveNav::History | ActiveNav::Albums | ActiveNav::Tracks | ActiveNav::Favorites | ActiveNav::Playlist(_)) {
             self.nav = ActiveNav::Home;
         }
     }
 
-    fn reset_overlays(&mut self) {
+    pub(crate) fn reset_overlays(&mut self) {
         self.modal = None;
         self.album_filter_active = false;
         self.favorites_view.filter_active = false;
         self.history_view.close_menus();
         self.history_view.filter_active = false;
+        self.playlist_view.reset_transient();
         self.compact_sidebar_open = false;
         self.queue_ui.close_menus();
         self.tracks_view.close_popovers();
         self.tracks_view.active_search = None;
+        self.ai_ui.active_field = None;
         self.close_avatar_menu();
         self.close_output_picker();
     }

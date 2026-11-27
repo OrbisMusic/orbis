@@ -1,3 +1,5 @@
+mod ai_engine;
+pub mod ai_state;
 mod audio;
 mod audio_hal;
 mod general;
@@ -16,9 +18,10 @@ use gpui::{
 pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let active_tab = app.settings_tab;
-    let tabs: [(&'static str, &'static str, &'static str, SettingsTab); 4] = [
+    let tabs: [(&'static str, &'static str, &'static str, SettingsTab); 5] = [
         ("set-tab-general", "palette", "settings.tab.general", SettingsTab::General),
         ("set-tab-audio", "sliders", "settings.tab.audio", SettingsTab::Audio),
+        ("set-tab-ai", "sparkles", "settings.tab.ai", SettingsTab::AiEngine),
         ("set-tab-library", "folder", "settings.tab.library", SettingsTab::Library),
         ("set-tab-about", "info", "settings.tab.about", SettingsTab::About),
     ];
@@ -50,6 +53,10 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
                 .child(div().text_size(px(13.2)).font_weight(FontWeight::MEDIUM).truncate().child(t(loc, key)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.settings_tab = tab;
+                    this.ai_ui.active_field = None;
+                    if tab == SettingsTab::AiEngine && !this.ai_ui.scanned_once {
+                        this.scan_ai_engines(false, cx);
+                    }
                     cx.notify();
                 }))
         })
@@ -58,6 +65,7 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
     let pane = match active_tab {
         SettingsTab::General => general::render_general_tab(app, p, cx),
         SettingsTab::Audio => audio::render_audio_tab(app, p, cx),
+        SettingsTab::AiEngine => ai_engine::render_ai_tab(app, p, cx),
         SettingsTab::Library => library::render_library_tab(app, p, cx),
         SettingsTab::About => shortcuts::render_about_tab(app, p),
     };

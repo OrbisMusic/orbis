@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod control;
 pub mod deck;
 pub mod graph;
@@ -5,6 +6,8 @@ pub mod signal;
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+
+pub use ai::{AiApiProvider, AiCliKind, AiEngineConfig, AiEngineMode};
 
 pub use control::{
     AudioTargetInfo, CoreEvent, CoreSnapshot, GearProfile, MeterTapSnapshot, OrbisCommand,

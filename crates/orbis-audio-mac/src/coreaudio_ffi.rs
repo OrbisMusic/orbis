@@ -37,11 +37,44 @@ pub const K_AUDIO_DEVICE_PROP_AVAIL_RATES: AudioObjectPropertySelector = u32::fr
 pub const K_AUDIO_DEVICE_PROP_HOG_MODE: AudioObjectPropertySelector = u32::from_be_bytes(*b"oink");
 #[cfg(target_os = "macos")]
 pub const K_AUDIO_STREAM_PROP_AVAIL_PHYS_FORMATS: AudioObjectPropertySelector = u32::from_be_bytes(*b"pfta");
+#[cfg(target_os = "macos")]
+pub const K_AUDIO_STREAM_PROP_PHYS_FORMAT: AudioObjectPropertySelector = u32::from_be_bytes(*b"pft ");
 
+#[cfg(target_os = "macos")]
+pub const K_AUDIO_FORMAT_FLAG_IS_FLOAT: u32 = 1 << 0;
 #[cfg(target_os = "macos")]
 pub const K_AUDIO_FORMAT_FLAG_IS_SIGNED_INTEGER: u32 = 1 << 2;
 #[cfg(target_os = "macos")]
 pub const K_AUDIO_FORMAT_FLAG_IS_NON_MIXABLE: u32 = 1 << 6;
+
+#[cfg(target_os = "macos")]
+pub type AudioDeviceIOProcID = *mut c_void;
+
+#[cfg(target_os = "macos")]
+#[repr(C)]
+pub struct AudioBuffer {
+    pub num_channels: u32,
+    pub data_byte_size: u32,
+    pub data: *mut c_void,
+}
+
+#[cfg(target_os = "macos")]
+#[repr(C)]
+pub struct AudioBufferList {
+    pub num_buffers: u32,
+    pub buffers: [AudioBuffer; 1],
+}
+
+#[cfg(target_os = "macos")]
+pub type AudioDeviceIOProc = unsafe extern "C" fn(
+    in_device: AudioObjectID,
+    in_now: *const c_void,
+    in_input_data: *const AudioBufferList,
+    in_input_time: *const c_void,
+    out_output_data: *mut AudioBufferList,
+    in_output_time: *const c_void,
+    in_client_data: *mut c_void,
+) -> OSStatus;
 
 #[cfg(target_os = "macos")]
 #[repr(C)]
@@ -109,6 +142,15 @@ unsafe extern "C" {
         in_size: u32,
         in_data: *const c_void,
     ) -> OSStatus;
+    pub fn AudioDeviceCreateIOProcID(
+        in_device: AudioObjectID,
+        in_proc: AudioDeviceIOProc,
+        in_client_data: *mut c_void,
+        out_io_proc_id: *mut AudioDeviceIOProcID,
+    ) -> OSStatus;
+    pub fn AudioDeviceStart(in_device: AudioObjectID, in_proc_id: AudioDeviceIOProcID) -> OSStatus;
+    pub fn AudioDeviceStop(in_device: AudioObjectID, in_proc_id: AudioDeviceIOProcID) -> OSStatus;
+    pub fn AudioDeviceDestroyIOProcID(in_device: AudioObjectID, in_proc_id: AudioDeviceIOProcID) -> OSStatus;
 }
 
 #[cfg(target_os = "macos")]

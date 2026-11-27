@@ -98,16 +98,25 @@ mod macos {
     unsafe fn active_window() -> Option<id> {
         let app = unsafe { NSApp() };
         if app == nil { return None; }
-        let key: id = unsafe { msg_send![app, keyWindow] };
-        if key != nil { return Some(key); }
+        let is_main_candidate = |w: id| -> bool {
+            if w == nil { return false; }
+            let can_main: BOOL = unsafe { msg_send![w, canBecomeMainWindow] };
+            can_main != NO
+        };
         let main: id = unsafe { msg_send![app, mainWindow] };
-        if main != nil { return Some(main); }
+        if is_main_candidate(main) { return Some(main); }
+        let key: id = unsafe { msg_send![app, keyWindow] };
+        if is_main_candidate(key) { return Some(key); }
         let list: id = unsafe { msg_send![app, windows] };
         if list == nil { return None; }
         let count: usize = unsafe { msg_send![list, count] };
-        if count == 0 { return None; }
-        let first: id = unsafe { msg_send![list, objectAtIndex: 0usize] };
-        (first != nil).then_some(first)
+        for i in 0..count {
+            let win: id = unsafe { msg_send![list, objectAtIndex: i] };
+            if is_main_candidate(win) {
+                return Some(win);
+            }
+        }
+        None
     }
 
     unsafe fn visible_screen_frame(win: id) -> WindowFrame {
@@ -129,18 +138,18 @@ mod macos {
 
     unsafe fn apply_sticky_level(win: id, sticky: bool, restored_behavior: u64) {
         if sticky {
+            let sticky_bits: u64 =
+                (NSWindowCollectionBehavior::NSWindowCollectionBehaviorCanJoinAllSpaces
+                    | NSWindowCollectionBehavior::NSWindowCollectionBehaviorFullScreenAuxiliary)
+                    .bits();
             unsafe {
                 win.setLevel_(NS_FLOATING_WINDOW_LEVEL);
-                win.setCollectionBehavior_(
-                    NSWindowCollectionBehavior::NSWindowCollectionBehaviorCanJoinAllSpaces
-                        | NSWindowCollectionBehavior::NSWindowCollectionBehaviorFullScreenAuxiliary,
-                );
+                let _: () = msg_send![win, setCollectionBehavior: sticky_bits];
             }
         } else {
-            let behavior = NSWindowCollectionBehavior::from_bits_truncate(restored_behavior);
             unsafe {
                 win.setLevel_(NS_NORMAL_WINDOW_LEVEL);
-                win.setCollectionBehavior_(behavior);
+                let _: () = msg_send![win, setCollectionBehavior: restored_behavior];
             }
         }
     }
@@ -148,9 +157,12 @@ mod macos {
     pub fn enter_mini_window(target_w: f32, target_h: f32, sticky: bool) -> Option<SavedWindowState> {
         let saved = unsafe {
             let pool = NSAutoreleasePool::new(nil);
-            let st = active_window().map(|win| SavedWindowState {
-                frame: from_ns_rect(NSWindow::frame(win)),
-                collection_behavior: win.collectionBehavior().bits(),
+            let st = active_window().map(|win| {
+                let raw_behavior: u64 = msg_send![win, collectionBehavior];
+                SavedWindowState {
+                    frame: from_ns_rect(NSWindow::frame(win)),
+                    collection_behavior: raw_behavior,
+                }
             });
             let _: () = msg_send![pool, drain];
             st

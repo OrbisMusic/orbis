@@ -5,6 +5,7 @@ pub mod dither;
 pub mod dsd_pcm;
 pub mod meter_tap;
 pub mod resampler;
+mod vdsp_fft;
 
 pub use biquad::{BiquadCoeffs, SlewedSection, magnitude_response_curve, parse_autoeq_parametric};
 pub use convolution::PartitionedConvolver;

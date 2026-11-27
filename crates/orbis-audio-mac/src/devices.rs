@@ -5,18 +5,63 @@ pub(crate) mod ffi {
     pub use crate::coreaudio_ffi::*;
     use std::ffi::c_void;
 
+    pub fn read_prop_vec<T: Default + Clone>(
+        obj: AudioObjectID,
+        prop: &AudioObjectPropertyAddress,
+    ) -> Option<Vec<T>> {
+        let mut sz = 0_u32;
+        if unsafe { AudioObjectGetPropertyDataSize(obj, prop, 0, std::ptr::null(), &mut sz) } != 0
+            || sz == 0
+        {
+            return None;
+        }
+        let elem_sz = std::mem::size_of::<T>();
+        let count = sz as usize / elem_sz;
+        if count == 0 {
+            return None;
+        }
+        let mut buf = vec![T::default(); count];
+        let mut byte_sz = (count * elem_sz) as u32;
+        if unsafe {
+            AudioObjectGetPropertyData(
+                obj,
+                prop,
+                0,
+                std::ptr::null(),
+                &mut byte_sz,
+                buf.as_mut_ptr().cast(),
+            )
+        } != 0
+        {
+            return None;
+        }
+        buf.truncate((byte_sz as usize / elem_sz).min(count));
+        Some(buf)
+    }
+
     pub fn read_device_name(dev_id: AudioObjectID) -> Option<String> {
         let a = addr(K_AUDIO_OBJECT_PROP_NAME, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
         let mut cf_str: *const c_void = std::ptr::null();
         let mut sz = std::mem::size_of::<*const c_void>() as u32;
         let st = unsafe {
-            AudioObjectGetPropertyData(dev_id, &a, 0, std::ptr::null(), &mut sz, (&mut cf_str as *mut *const c_void).cast())
+            AudioObjectGetPropertyData(
+                dev_id,
+                &a,
+                0,
+                std::ptr::null(),
+                &mut sz,
+                (&mut cf_str as *mut *const c_void).cast(),
+            )
         };
-        if st != 0 || cf_str.is_null() { return None; }
+        if st != 0 || cf_str.is_null() {
+            return None;
+        }
         let mut buf = [0_u8; 256];
         let ok = unsafe { CFStringGetCString(cf_str, buf.as_mut_ptr(), buf.len() as isize, 0x0800_0100) };
         unsafe { CFRelease(cf_str) };
-        if ok == 0 { return None; }
+        if ok == 0 {
+            return None;
+        }
         let nul = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
         Some(String::from_utf8_lossy(&buf[..nul]).into_owned())
     }
@@ -25,37 +70,36 @@ pub(crate) mod ffi {
         let a = addr(K_AUDIO_DEVICE_PROP_NOMINAL_RATE, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
         let mut rate = 48_000.0_f64;
         let mut sz = std::mem::size_of::<f64>() as u32;
-        let _ = unsafe { AudioObjectGetPropertyData(dev_id, &a, 0, std::ptr::null(), &mut sz, (&mut rate as *mut f64).cast()) };
+        let _ = unsafe {
+            AudioObjectGetPropertyData(
+                dev_id,
+                &a,
+                0,
+                std::ptr::null(),
+                &mut sz,
+                (&mut rate as *mut f64).cast(),
+            )
+        };
         rate.round().max(8_000.0) as u32
     }
 
     pub fn output_streams(dev_id: AudioObjectID) -> Vec<AudioObjectID> {
         let a = addr(K_AUDIO_DEVICE_PROP_STREAMS, K_AUDIO_OBJECT_PROPERTY_SCOPE_OUTPUT);
-        let mut sz = 0_u32;
-        if unsafe { AudioObjectGetPropertyDataSize(dev_id, &a, 0, std::ptr::null(), &mut sz) } != 0 || sz == 0 {
-            return Vec::new();
-        }
-        let mut ids = vec![0_u32; sz as usize / std::mem::size_of::<AudioObjectID>()];
-        if unsafe { AudioObjectGetPropertyData(dev_id, &a, 0, std::ptr::null(), &mut sz, ids.as_mut_ptr().cast()) } != 0 {
-            return Vec::new();
-        }
-        ids
+        read_prop_vec::<AudioObjectID>(dev_id, &a).unwrap_or_default()
     }
 
     pub fn probe_integer_stream(streams: &[AudioObjectID]) -> bool {
         let a = addr(K_AUDIO_STREAM_PROP_AVAIL_PHYS_FORMATS, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
         for &sid in streams {
-            let mut sz = 0_u32;
-            if unsafe { AudioObjectGetPropertyDataSize(sid, &a, 0, std::ptr::null(), &mut sz) } != 0 || sz == 0 { continue; }
-            let n = sz as usize / std::mem::size_of::<AudioStreamRangedDescription>();
-            let mut descs = vec![AudioStreamRangedDescription::default(); n];
-            if unsafe { AudioObjectGetPropertyData(sid, &a, 0, std::ptr::null(), &mut sz, descs.as_mut_ptr().cast()) } == 0 {
-                if descs.iter().any(|d| {
-                    let fl = d.format.format_flags;
-                    (fl & K_AUDIO_FORMAT_FLAG_IS_SIGNED_INTEGER) != 0 && (fl & K_AUDIO_FORMAT_FLAG_IS_NON_MIXABLE) != 0
-                }) {
-                    return true;
-                }
+            let Some(descs) = read_prop_vec::<AudioStreamRangedDescription>(sid, &a) else {
+                continue;
+            };
+            if descs.iter().any(|d| {
+                let fl = d.format.format_flags;
+                (fl & K_AUDIO_FORMAT_FLAG_IS_SIGNED_INTEGER) != 0
+                    && (fl & K_AUDIO_FORMAT_FLAG_IS_NON_MIXABLE) != 0
+            }) {
+                return true;
             }
         }
         false
@@ -63,21 +107,21 @@ pub(crate) mod ffi {
 
     pub fn read_supported_rates(dev_id: AudioObjectID) -> Vec<u32> {
         let a = addr(K_AUDIO_DEVICE_PROP_AVAIL_RATES, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
-        let mut sz = 0_u32;
-        if unsafe { AudioObjectGetPropertyDataSize(dev_id, &a, 0, std::ptr::null(), &mut sz) } != 0 || sz == 0 {
+        let Some(ranges) = read_prop_vec::<AudioValueRange>(dev_id, &a) else {
             return vec![44_100, 48_000];
-        }
-        let n = sz as usize / std::mem::size_of::<AudioValueRange>();
-        let mut ranges = vec![AudioValueRange::default(); n];
-        if unsafe { AudioObjectGetPropertyData(dev_id, &a, 0, std::ptr::null(), &mut sz, ranges.as_mut_ptr().cast()) } != 0 {
-            return vec![44_100, 48_000];
-        }
+        };
         let std_rates = [44_100_u32, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000];
         let mut out: Vec<u32> = std_rates
             .into_iter()
-            .filter(|&r| ranges.iter().any(|rg| f64::from(r) >= rg.min - 1.0 && f64::from(r) <= rg.max + 1.0))
+            .filter(|&r| {
+                ranges
+                    .iter()
+                    .any(|rg| f64::from(r) >= rg.min - 1.0 && f64::from(r) <= rg.max + 1.0)
+            })
             .collect();
-        if out.is_empty() { out.push(read_nominal_rate(dev_id)); }
+        if out.is_empty() {
+            out.push(read_nominal_rate(dev_id));
+        }
         out
     }
 
@@ -85,7 +129,16 @@ pub(crate) mod ffi {
         let a = addr(K_AUDIO_HARDWARE_PROP_DEFAULT_OUTPUT, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
         let mut id: AudioObjectID = 0;
         let mut sz = std::mem::size_of::<AudioObjectID>() as u32;
-        let st = unsafe { AudioObjectGetPropertyData(K_AUDIO_OBJECT_SYSTEM_OBJECT, &a, 0, std::ptr::null(), &mut sz, (&mut id as *mut u32).cast()) };
+        let st = unsafe {
+            AudioObjectGetPropertyData(
+                K_AUDIO_OBJECT_SYSTEM_OBJECT,
+                &a,
+                0,
+                std::ptr::null(),
+                &mut sz,
+                (&mut id as *mut u32).cast(),
+            )
+        };
         if st == 0 && id != 0 { Some(id) } else { None }
     }
 }
@@ -94,18 +147,15 @@ pub(crate) mod ffi {
 pub fn list_output_devices() -> Vec<AudioTargetInfo> {
     use ffi::*;
     let a = addr(K_AUDIO_HARDWARE_PROP_DEVICES, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
-    let mut sz = 0_u32;
-    if unsafe { AudioObjectGetPropertyDataSize(K_AUDIO_OBJECT_SYSTEM_OBJECT, &a, 0, std::ptr::null(), &mut sz) } != 0 || sz == 0 {
+    let Some(dev_ids) = read_prop_vec::<AudioObjectID>(K_AUDIO_OBJECT_SYSTEM_OBJECT, &a) else {
         return vec![AudioTargetInfo::default()];
-    }
-    let mut dev_ids = vec![0_u32; sz as usize / std::mem::size_of::<AudioObjectID>()];
-    if unsafe { AudioObjectGetPropertyData(K_AUDIO_OBJECT_SYSTEM_OBJECT, &a, 0, std::ptr::null(), &mut sz, dev_ids.as_mut_ptr().cast()) } != 0 {
-        return vec![AudioTargetInfo::default()];
-    }
+    };
     let mut targets = Vec::new();
     for id in dev_ids {
         let streams = output_streams(id);
-        if streams.is_empty() { continue; }
+        if streams.is_empty() {
+            continue;
+        }
         let name = read_device_name(id).unwrap_or_else(|| format!("CoreAudio Device #{id}"));
         let nominal_rate = read_nominal_rate(id);
         let supported_rates = read_supported_rates(id);
@@ -122,7 +172,9 @@ pub fn list_output_devices() -> Vec<AudioTargetInfo> {
             resync_delay_ms: 50,
         });
     }
-    if targets.is_empty() { targets.push(AudioTargetInfo::default()); }
+    if targets.is_empty() {
+        targets.push(AudioTargetInfo::default());
+    }
     targets
 }
 

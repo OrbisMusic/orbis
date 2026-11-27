@@ -1,65 +1,25 @@
 use crate::decoder::DecodedStream;
+pub use crate::worker_helpers::{AudioCmd, RingFrame, SharedTelemetry, WorkerInit};
+use crate::worker_helpers::{DopHalChannel, load_ir_channels};
 use orbis_audio_mac::MacAudioHal;
 use orbis_dsp::{DspProcessor, MeterTap};
-use orbis_types::{DspConfig, StreamMode};
+use orbis_types::{DspConfig, StreamMode, VolumeMode};
 use rtrb::Producer;
-use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::thread;
 use std::time::Duration;
 
-pub type RingFrame = (u32, [f32; 2]);
-
-pub enum AudioCmd {
-    Load { path: PathBuf, start_sec: f64, autoplay: bool },
-    SetPlaying(bool),
-    Seek(f64),
-    UpdateDsp { cfg: DspConfig, linear_vol: f64, loudness_db: f64 },
-    ConfigureHal { target: String, exclusive: bool, resync_delay_ms: u16 },
-    SwapOutput {
-        producer: Producer<RingFrame>,
-        target: String,
-        device_rate: u32,
-        has_output: bool,
-        exclusive: bool,
-        resync_delay_ms: u16,
-    },
-}
-
-pub struct SharedTelemetry {
-    pub playing: AtomicBool,
-    pub ended: AtomicBool,
-    pub load_failed: AtomicBool,
-    pub active_gen: AtomicU32,
-    pub elapsed_bits: AtomicU64,
-    pub headroom_bits: AtomicU32,
-    pub clipped_samples: AtomicU64,
-    pub peak_l_bits: AtomicU32,
-    pub peak_r_bits: AtomicU32,
-}
-
-impl Default for SharedTelemetry {
-    fn default() -> Self {
-        Self {
-            playing: AtomicBool::new(false),
-            ended: AtomicBool::new(false),
-            load_failed: AtomicBool::new(false),
-            active_gen: AtomicU32::new(0),
-            elapsed_bits: AtomicU64::new(0.0_f64.to_bits()),
-            headroom_bits: AtomicU32::new(120.0_f32.to_bits()),
-            clipped_samples: AtomicU64::new(0),
-            peak_l_bits: AtomicU32::new(0),
-            peak_r_bits: AtomicU32::new(0),
-        }
-    }
-}
-
 struct WorkerState {
     dsp: DspProcessor,
+    dsp_cfg: DspConfig,
+    vol_mode: VolumeMode,
+    vol_pct: u8,
     hal: MacAudioHal,
+    dop_hal: Option<DopHalChannel>,
     active: Option<DecodedStream>,
+    preloaded: Option<DecodedStream>,
     prev_rate: u32,
     prev_mode: StreamMode,
     stream_gen: u32,
@@ -68,25 +28,30 @@ struct WorkerState {
 }
 
 impl WorkerState {
+    fn resolve_mode(&self, is_dsd: bool) -> StreamMode {
+        self.dsp_cfg.resolve_stream_mode(is_dsd, self.vol_mode, self.vol_pct)
+    }
+
     fn apply_cmd(&mut self, cmd: AudioCmd, tel: &SharedTelemetry) {
         match cmd {
             AudioCmd::Load { path, start_sec, autoplay } => {
                 self.stream_gen = tel.active_gen.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
                 self.dsp.reset_stream_state();
+                self.preloaded = None;
+                self.dop_hal = None;
                 self.eof_pending = false;
                 tel.clipped_samples.store(0, Ordering::Relaxed);
                 tel.peak_l_bits.store(0, Ordering::Relaxed);
                 tel.peak_r_bits.store(0, Ordering::Relaxed);
                 match DecodedStream::open(&path, self.device_rate) {
                     Ok(mut dec) => {
-                        let next_mode = if dec.is_dsd { StreamMode::ActiveDspF64 } else { StreamMode::BitPerfectPcm };
+                        let next_mode = self.resolve_mode(dec.is_dsd);
                         let _ = self.hal.prepare_stream(self.prev_rate, dec.src_rate, self.prev_mode, next_mode);
+                        self.dop_hal = DopHalChannel::try_open(&self.hal, Arc::clone(&tel.active_gen), Arc::clone(&tel.playing), next_mode);
                         self.prev_rate = dec.src_rate;
                         self.prev_mode = next_mode;
                         let safe_start = if start_sec.is_finite() { start_sec.max(0.0) } else { 0.0 };
-                        if safe_start > 0.05 {
-                            dec.seek(safe_start);
-                        }
+                        if safe_start > 0.05 { dec.seek(safe_start); }
                         tel.elapsed_bits.store(dec.position_secs.to_bits(), Ordering::Relaxed);
                         tel.ended.store(false, Ordering::Relaxed);
                         tel.load_failed.store(false, Ordering::Relaxed);
@@ -104,10 +69,11 @@ impl WorkerState {
                     }
                 }
             }
+            AudioCmd::PreloadNext { path } => self.preloaded = DecodedStream::open(&path, self.device_rate).ok(),
             AudioCmd::SetPlaying(play) => {
-                let effective = play && self.active.is_some();
-                tel.playing.store(effective, Ordering::Relaxed);
-                self.hal.set_playback_active(effective);
+                let eff = play && self.active.is_some();
+                tel.playing.store(eff, Ordering::Relaxed);
+                self.hal.set_playback_active(eff);
             }
             AudioCmd::Seek(sec) => {
                 if let Some(ref mut dec) = self.active {
@@ -119,10 +85,23 @@ impl WorkerState {
                     tel.ended.store(false, Ordering::Relaxed);
                 }
             }
-            AudioCmd::UpdateDsp { cfg, linear_vol, loudness_db } => {
+            AudioCmd::UpdateDsp { cfg, linear_vol, loudness_db, vol_mode, vol_pct } => {
+                self.dsp_cfg = cfg.clone();
+                self.vol_mode = vol_mode;
+                self.vol_pct = vol_pct;
+                if let Some(ref dec) = self.active && dec.is_dsd && self.resolve_mode(true) != StreamMode::BitPerfectDoP {
+                    // Hardware safety interlock: drop raw DoP immediately when DSP/software volume activates.
+                    self.dop_hal = None;
+                }
                 self.dsp.set_loudness_gain_db(loudness_db);
                 self.dsp.update_config(&cfg, linear_vol);
             }
+            AudioCmd::LoadIr { path } => {
+                if let Some((l, r)) = load_ir_channels(&path, self.device_rate) {
+                    self.dsp.load_impulse_response(&l, &r);
+                }
+            }
+            AudioCmd::ClearIr => self.dsp.clear_impulse_response(),
             AudioCmd::ConfigureHal { target, exclusive, resync_delay_ms } => {
                 let info = self.hal.select_target(&target, exclusive, resync_delay_ms);
                 self.device_rate = info.nominal_rate;
@@ -130,83 +109,65 @@ impl WorkerState {
             AudioCmd::SwapOutput { .. } => {}
         }
     }
-}
 
-fn handle_cmd(
-    cmd: AudioCmd,
-    st: &mut WorkerState,
-    tel: &SharedTelemetry,
-    producer: &mut Producer<RingFrame>,
-    has_output: &mut bool,
-) {
-    match cmd {
-        AudioCmd::SwapOutput {
-            producer: next_prod,
-            target,
-            device_rate,
-            has_output: next_out,
-            exclusive,
-            resync_delay_ms,
-        } => {
-            *producer = next_prod;
-            *has_output = next_out;
-            st.stream_gen = tel.active_gen.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
-            st.hal.select_target(&target, exclusive, resync_delay_ms);
-            if st.device_rate != device_rate {
-                st.device_rate = device_rate;
-                st.dsp.set_sample_rate(device_rate);
-            }
+    fn try_gapless_swap(&mut self, tel: &SharedTelemetry) -> bool {
+        let Some(ref cur) = self.active else { return false };
+        let Some(ref next) = self.preloaded else { return false };
+        let next_mode = self.resolve_mode(next.is_dsd);
+        if cur.src_rate != next.src_rate || self.prev_mode != next_mode {
+            return false;
         }
-        other => st.apply_cmd(other, tel),
+        self.active = self.preloaded.take();
+        tel.elapsed_bits.store(0.0_f64.to_bits(), Ordering::Relaxed);
+        tel.gapless_advanced.store(true, Ordering::Release);
+        true
     }
 }
 
-pub struct WorkerInit {
-    pub device_rate: u32,
-    pub init_cfg: DspConfig,
-    pub initial_vol: f64,
-    pub ring_cap: usize,
-    pub has_output: bool,
-}
-
-pub fn spawn_audio_worker(
-    rx: Receiver<AudioCmd>,
-    mut producer: Producer<RingFrame>,
-    tel: Arc<SharedTelemetry>,
-    init: WorkerInit,
-) -> Arc<MeterTap> {
+pub fn spawn_audio_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFrame>, tel: Arc<SharedTelemetry>, init: WorkerInit) -> Arc<MeterTap> {
     let dsp = DspProcessor::new(init.device_rate, &init.init_cfg, init.initial_vol);
     let meter_tap = dsp.meter_tap();
     thread::spawn(move || {
-        let WorkerInit { device_rate, ring_cap, mut has_output, .. } = init;
+        let WorkerInit { device_rate, init_cfg, ring_cap, mut has_output, .. } = init;
         let mut st = WorkerState {
-            dsp,
-            hal: MacAudioHal::open_default(),
-            active: None,
-            prev_rate: device_rate,
-            prev_mode: StreamMode::BitPerfectPcm,
-            stream_gen: 0,
-            eof_pending: false,
-            device_rate,
+            dsp, dsp_cfg: init_cfg, vol_mode: VolumeMode::Dsp64Bit, vol_pct: 72,
+            hal: MacAudioHal::open_default(), dop_hal: None, active: None, preloaded: None,
+            prev_rate: device_rate, prev_mode: StreamMode::BitPerfectPcm, stream_gen: 0, eof_pending: false, device_rate,
         };
-        let mut scratch = vec![0.0_f32; 1_024];
-        let mut silence = vec![[0.0_f32; 2]; 256];
+        let (mut scratch, mut silence, mut dop_buf) = (vec![0.0_f32; 1_024], vec![[0.0_f32; 2]; 256], Vec::with_capacity(512));
         loop {
-            let idle = !tel.playing.load(Ordering::Relaxed) || st.active.is_none();
-            if idle && !st.eof_pending {
+            if (!tel.playing.load(Ordering::Relaxed) || st.active.is_none()) && !st.eof_pending {
                 match rx.recv() {
-                    Ok(cmd) => handle_cmd(cmd, &mut st, &tel, &mut producer, &mut has_output),
+                    Ok(cmd) => dispatch_cmd(cmd, &mut st, &tel, &mut producer, &mut has_output),
                     Err(_) => break,
                 }
             }
             loop {
                 match rx.try_recv() {
-                    Ok(cmd) => handle_cmd(cmd, &mut st, &tel, &mut producer, &mut has_output),
+                    Ok(cmd) => dispatch_cmd(cmd, &mut st, &tel, &mut producer, &mut has_output),
                     Err(TryRecvError::Empty) => break,
                     Err(TryRecvError::Disconnected) => return,
                 }
             }
             if !tel.playing.load(Ordering::Relaxed) { continue; }
+            if let Some(ref mut dop) = st.dop_hal {
+                if st.hal.barrier.remaining_frames() > 0 && dop.producer.slots() >= 256 {
+                    dop_buf.clear();
+                    st.hal.barrier.emit_dop_silence(&mut dop.packer, 256, &mut dop_buf);
+                    dop.push_dop_words(st.stream_gen, &dop_buf);
+                    continue;
+                }
+                if dop.producer.slots() >= 256 && let Some(ref mut dec) = st.active {
+                    dop_buf.clear();
+                    if dec.fill_dop(&mut dop_buf, 512) > 0 {
+                        dop.push_dop_words(st.stream_gen, &dop_buf);
+                        tel.elapsed_bits.store(dec.position_secs.to_bits(), Ordering::Relaxed);
+                        continue;
+                    } else if dec.ended { st.eof_pending = true; continue; }
+                }
+                thread::sleep(Duration::from_millis(4));
+                continue;
+            }
             if st.hal.barrier.remaining_frames() > 0 && producer.slots() >= 256 {
                 let n = st.hal.barrier.emit_pcm_silence(&mut silence);
                 for &pair in &silence[..n] { let _ = producer.push((st.stream_gen, pair)); }
@@ -224,18 +185,17 @@ pub fn spawn_audio_worker(
             if producer.slots() >= scratch.len() / 2 && let Some(ref mut dec) = st.active {
                 let frames = dec.fill_stereo(&mut scratch);
                 if frames > 0 {
-                    let samples = frames * 2;
-                    st.dsp.process_stereo_f32(&mut scratch[..samples]);
-                    for pair in scratch[..samples].as_chunks::<2>().0 { let _ = producer.push((st.stream_gen, *pair)); }
-                    let queued_secs = (ring_cap.saturating_sub(producer.slots()) as f64) / f64::from(st.device_rate.max(8_000));
-                    tel.elapsed_bits.store((dec.position_secs - queued_secs).max(0.0).to_bits(), Ordering::Relaxed);
+                    st.dsp.process_stereo_f32(&mut scratch[..frames * 2]);
+                    for pair in scratch[..frames * 2].as_chunks::<2>().0 { let _ = producer.push((st.stream_gen, *pair)); }
+                    let q_s = (ring_cap.saturating_sub(producer.slots()) as f64) / f64::from(st.device_rate.max(8_000));
+                    tel.elapsed_bits.store((dec.position_secs - q_s).max(0.0).to_bits(), Ordering::Relaxed);
                     tel.headroom_bits.store(st.dsp.last_headroom_x.to_bits(), Ordering::Relaxed);
                     tel.clipped_samples.store(st.dsp.clipped_samples, Ordering::Relaxed);
                     tel.peak_l_bits.store(st.dsp.peak_lr[0].to_bits(), Ordering::Relaxed);
                     tel.peak_r_bits.store(st.dsp.peak_lr[1].to_bits(), Ordering::Relaxed);
                     continue;
                 } else if dec.ended {
-                    st.eof_pending = true;
+                    if !st.try_gapless_swap(&tel) { st.eof_pending = true; }
                     continue;
                 }
             }
@@ -243,4 +203,19 @@ pub fn spawn_audio_worker(
         }
     });
     meter_tap
+}
+
+fn dispatch_cmd(cmd: AudioCmd, st: &mut WorkerState, tel: &SharedTelemetry, producer: &mut Producer<RingFrame>, has_output: &mut bool) {
+    if let AudioCmd::SwapOutput { producer: np, target, device_rate, has_output: no, exclusive, resync_delay_ms } = cmd {
+        *producer = np;
+        *has_output = no;
+        st.stream_gen = tel.active_gen.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
+        st.hal.select_target(&target, exclusive, resync_delay_ms);
+        if st.device_rate != device_rate {
+            st.device_rate = device_rate;
+            st.dsp.set_sample_rate(device_rate);
+        }
+    } else {
+        st.apply_cmd(cmd, tel);
+    }
 }

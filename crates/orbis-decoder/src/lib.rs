@@ -1,10 +1,12 @@
 pub mod audio_toolbox;
+mod audio_toolbox_dec;
 pub mod cue;
 mod dsd_parse;
 pub mod dsf_dff;
 mod symphonia_dec;
 
 pub use audio_toolbox::{AudioToolboxInfo, probe_native_audio};
+pub use audio_toolbox_dec::ExtAudioDecoder;
 pub use cue::{CueTrack, parse_cue_sheet};
 pub use dsf_dff::{DsdContainer, DsdMeta, DsdStream};
 
@@ -15,6 +17,7 @@ use symphonia_dec::SymphoniaInner;
 
 enum SourceKind {
     Symphonia(SymphoniaInner),
+    AudioToolbox(ExtAudioDecoder),
     Dsd {
         stream: DsdStream,
         resampler: SincResampler,
@@ -58,16 +61,30 @@ impl AudioSource {
                 ended: false,
             });
         }
-        let (inner, src_rate) = SymphoniaInner::open(path, &ext, out_rate)?;
-        Ok(Self {
-            kind: SourceKind::Symphonia(inner),
-            src_rate,
-            out_rate,
-            is_dsd: false,
-            slice_end_secs: None,
-            position_secs: 0.0,
-            ended: false,
-        })
+        match SymphoniaInner::open(path, &ext, out_rate) {
+            Ok((inner, src_rate)) => Ok(Self {
+                kind: SourceKind::Symphonia(inner),
+                src_rate,
+                out_rate,
+                is_dsd: false,
+                slice_end_secs: None,
+                position_secs: 0.0,
+                ended: false,
+            }),
+            Err(sym_err) => {
+                let dec = ExtAudioDecoder::open(path, out_rate).map_err(|_| sym_err)?;
+                let src_rate = dec.src_rate;
+                Ok(Self {
+                    kind: SourceKind::AudioToolbox(dec),
+                    src_rate,
+                    out_rate,
+                    is_dsd: false,
+                    slice_end_secs: None,
+                    position_secs: 0.0,
+                    ended: false,
+                })
+            }
+        }
     }
 
     pub fn open_cue_slice(cue: &CueTrack, out_rate: u32) -> Result<Self> {
@@ -83,6 +100,7 @@ impl AudioSource {
         let safe = if seconds.is_finite() { seconds.max(0.0) } else { 0.0 };
         let ok = match &mut self.kind {
             SourceKind::Symphonia(s) => s.seek(safe),
+            SourceKind::AudioToolbox(at) => at.seek(safe),
             SourceKind::Dsd { stream, resampler, out_frames, out_idx, .. } => {
                 resampler.reset();
                 out_frames.clear();
@@ -105,13 +123,30 @@ impl AudioSource {
                 self.ended = stream.ended;
                 n
             }
-            SourceKind::Symphonia(_) => 0,
+            SourceKind::Symphonia(_) | SourceKind::AudioToolbox(_) => 0,
         }
     }
 
     pub fn fill_stereo(&mut self, out: &mut [f32]) -> usize {
         if self.ended {
             return 0;
+        }
+        if let SourceKind::AudioToolbox(ref mut at) = self.kind {
+            let mut max_frames = out.len() / 2;
+            if let Some(end) = self.slice_end_secs {
+                let rem = ((end - self.position_secs).max(0.0) * f64::from(self.out_rate)).floor() as usize;
+                max_frames = max_frames.min(rem);
+                if max_frames == 0 {
+                    self.ended = true;
+                    return 0;
+                }
+            }
+            let n = at.fill_stereo(&mut out[..max_frames * 2]);
+            if n == 0 {
+                self.ended = true;
+            }
+            self.position_secs += (n as f64) / f64::from(self.out_rate);
+            return n;
         }
         let mut written = 0_usize;
         for pair in out.as_chunks_mut::<2>().0 {
@@ -123,6 +158,7 @@ impl AudioSource {
             }
             let next_frame = match &mut self.kind {
                 SourceKind::Symphonia(s) => s.next_frame(),
+                SourceKind::AudioToolbox(_) => None,
                 SourceKind::Dsd { stream, resampler, scratch, out_frames, out_idx } => {
                     next_dsd_pcm_frame(stream, resampler, scratch, out_frames, out_idx)
                 }

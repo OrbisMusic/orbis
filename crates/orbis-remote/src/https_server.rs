@@ -12,8 +12,9 @@ use orbis_control::{CoreHandle, TokioRuntimeHost};
 use orbis_types::{OrbisCommand, OrbisResponse};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use serde::{Deserialize, Serialize};
-use std::net::SocketAddr;
+use std::net::{SocketAddr, UdpSocket};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio_rustls::TlsAcceptor;
 
@@ -99,11 +100,7 @@ impl RemoteServer {
         };
 
         let tls_acceptor = if cfg.enable_tls {
-            let tls_cfg = generate_self_signed_tls(vec![
-                "localhost".into(),
-                "127.0.0.1".into(),
-                "orbis.local".into(),
-            ])?;
+            let tls_cfg = generate_self_signed_tls(build_tls_sans(local_addr, &cfg.instance_name))?;
             Some(TlsAcceptor::from(tls_cfg))
         } else {
             None
@@ -129,7 +126,7 @@ impl RemoteServer {
     pub fn pairing_url(&self, host: &str) -> String {
         let scheme = if self.tls_enabled { "https" } else { "http" };
         let pin = self.auth.current_pin();
-        format!("{scheme}://{host}:{}/?pin={pin}", self.local_addr.port())
+        format!("{scheme}://{host}:{}/#pin={pin}", self.local_addr.port())
     }
 }
 
@@ -139,18 +136,62 @@ impl Drop for RemoteServer {
     }
 }
 
+fn build_tls_sans(local_addr: SocketAddr, instance_name: &str) -> Vec<String> {
+    let mut sans = vec![
+        "localhost".into(),
+        "127.0.0.1".into(),
+        "::1".into(),
+        "orbis.local".into(),
+    ];
+    let mdns_host: String = instance_name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c.to_ascii_lowercase() } else { '-' })
+        .collect();
+    let trimmed = mdns_host.trim_matches('-');
+    if !trimmed.is_empty() {
+        let candidate = format!("{trimmed}.local");
+        if !sans.contains(&candidate) {
+            sans.push(candidate);
+        }
+    }
+    if !local_addr.ip().is_unspecified() {
+        let ip = local_addr.ip().to_string();
+        if !sans.contains(&ip) {
+            sans.push(ip);
+        }
+    }
+    if let Ok(sock) = UdpSocket::bind("0.0.0.0:0")
+        && sock.connect("8.8.8.8:80").is_ok()
+        && let Ok(addr) = sock.local_addr()
+    {
+        let ip = addr.ip().to_string();
+        if !sans.contains(&ip) {
+            sans.push(ip);
+        }
+    }
+    sans
+}
+
 async fn serve_tls(listener: TcpListener, acceptor: TlsAcceptor, app: Router) {
     use hyper_util::rt::TokioIo;
     use hyper_util::server::conn::auto::Builder;
     use hyper_util::service::TowerToHyperService;
     use tower::ServiceExt;
 
+    const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+
     while let Ok((tcp, _)) = listener.accept().await {
         let acc = acceptor.clone();
         let router = app.clone();
         tokio::spawn(async move {
-            let Ok(tls) = acc.accept(tcp).await else { return };
-            let svc = TowerToHyperService::new(router.into_service().map_request(|r: axum::http::Request<hyper::body::Incoming>| r.map(axum::body::Body::new)));
+            let Ok(Ok(tls)) = tokio::time::timeout(TLS_HANDSHAKE_TIMEOUT, acc.accept(tcp)).await else {
+                return;
+            };
+            let svc = TowerToHyperService::new(
+                router
+                    .into_service()
+                    .map_request(|r: axum::http::Request<hyper::body::Incoming>| r.map(axum::body::Body::new)),
+            );
             let _ = Builder::new(hyper_util::rt::TokioExecutor::new())
                 .serve_connection_with_upgrades(TokioIo::new(tls), svc)
                 .await;
@@ -212,9 +253,11 @@ async fn ws_upgrade(
     let Some(tok) = extract_bearer(&headers, q.token.as_deref()) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    if st.auth.verify_bearer(&tok).is_none() {
+    let Some(dev) = st.auth.verify_bearer(&tok) else {
         return StatusCode::UNAUTHORIZED.into_response();
-    }
+    };
     let core = st.core.clone();
-    ws.on_upgrade(move |socket| handle_ws_session(socket, core))
+    let auth = Arc::clone(&st.auth);
+    let device_id = dev.id;
+    ws.on_upgrade(move |socket| handle_ws_session(socket, core, auth, device_id))
 }

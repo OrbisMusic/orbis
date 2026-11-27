@@ -144,12 +144,15 @@ impl SonicAssistant {
         }
         let resp: ChatResp = req.send().await?.error_for_status()?.json().await?;
         let raw = resp.choices.first().map(|c| c.message.content.as_str()).unwrap_or("");
-        let json_slice = raw
-            .find('{')
-            .and_then(|s| raw.rfind('}').map(|e| &raw[s..=e]))
-            .unwrap_or(raw);
+        let json_slice = extract_json_object(raw);
         Ok(serde_json::from_str::<OrbisCommand>(json_slice)?)
     }
+}
+
+pub fn extract_json_object(raw: &str) -> &str {
+    raw.find('{')
+        .and_then(|s| raw.rfind('}').filter(|&e| e >= s).map(|e| &raw[s..=e]))
+        .unwrap_or(raw)
 }
 
 /// Hard safety guard on LLM-emitted commands: never interrupt active playback or write tags without dry_run.

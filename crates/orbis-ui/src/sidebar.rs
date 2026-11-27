@@ -46,6 +46,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 this.favorites_view.filter_active = false;
                 this.history_view.close_menus();
                 this.history_view.filter_active = false;
+                this.playlist_view.reset_transient();
                 this.compact_sidebar_open = false;
                 this.queue_ui.close_menus();
                 this.tracks_view.close_popovers();
@@ -68,10 +69,11 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
     for (idx, pl) in app.session.playlists.iter().enumerate() {
         let key = pl.key.clone();
         let name = pl.name.clone();
-        let active = app.nav == ActiveNav::Playlist(key.clone());
+        let active = app.nav == ActiveNav::Playlist(key.clone()) && app.modal.is_none();
         playlists_ui.push(
             div()
                 .id(SharedString::from(format!("pl-nav-{key}")))
+                .relative()
                 .flex()
                 .items_center()
                 .gap(px(10.0))
@@ -84,6 +86,9 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 .bg(if active { p.active_glass } else { rgba(0x00000000) })
                 .text_color(if active { p.accent } else { p.nav_ink })
                 .hover(|s| s.bg(p.active_glass).text_color(p.ink))
+                .when(active, |el| {
+                    el.child(div().absolute().left(px(1.0)).w(px(2.5)).h(px(16.0)).rounded(px(4.0)).bg(p.accent))
+                })
                 .child(
                     div()
                         .size(px(16.5))
@@ -94,8 +99,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 )
                 .child(div().text_size(px(13.2)).truncate().child(name))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.nav = ActiveNav::Playlist(key.clone());
-                    this.modal = Some(ModalKind::PlaylistDetail(key.clone()));
+                    this.open_playlist(key.clone());
                     cx.notify();
                 }))
                 .into_any_element(),

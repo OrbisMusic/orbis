@@ -1,4 +1,4 @@
-use crate::graph::{CurationState, LensCriteria, LensResult, SearchHit};
+use crate::graph::{AlbumEdition, CurationState, LensCriteria, LensResult, SearchHit};
 use crate::signal::{DspConfig, FidelityLedger, VolumeMode};
 use crate::Track;
 use serde::{Deserialize, Serialize};
@@ -104,15 +104,20 @@ pub enum OrbisCommand {
     SetVolumeMode { mode: VolumeMode },
     SetMute { muted: bool },
     PlayTrack { track_id: String, #[serde(default)] policy: PlaybackPolicy },
+    SetQueue { queue_ids: Vec<String>, slot: usize, autoplay: bool },
     EnqueueTrack { track_id: String },
+    IngestTracks { tracks: Vec<Track> },
     StartOrbitRadio { seed_track_id: String, #[serde(default)] limit: usize, #[serde(default)] policy: PlaybackPolicy },
     ApplyDsp { config: DspConfig },
+    LoadIr { path: Option<String> },
     ApplyGearProfile { profile_id: String },
     SwitchEdition { cluster_key: String, edition_label: String },
+    ListEditions { cluster_key: Option<String> },
     SetCuration { track_id: String, state: CurationState },
     QueryLens { criteria: LensCriteria },
     Search { query: String, #[serde(default)] limit: usize },
     SwitchDeck { deck_id: String },
+    ListDecks,
     ResetDeckSafe,
     ApplyGeneratedDeck {
         slug: String,
@@ -122,6 +127,7 @@ pub enum OrbisCommand {
     },
     StageTagEdits { patches: Vec<TagPatch>, #[serde(default = "default_dry_run")] dry_run: bool },
     SelectTarget { name: String, exclusive: bool, resync_delay_ms: u16 },
+    SwitchOutput { name: String },
     ListTargets,
     GetSnapshot,
     GetLedger,
@@ -157,6 +163,8 @@ pub enum OrbisResponse {
     Meter(MeterTapSnapshot),
     Lens(LensResult),
     Search(Vec<SearchHit>),
+    Editions(Vec<AlbumEdition>),
+    Decks(Vec<String>),
     Targets(Vec<AudioTargetInfo>),
     TagPreview { applied: bool, diffs: Vec<TagDiff> },
     Error { code: String, message: String },

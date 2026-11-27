@@ -24,6 +24,7 @@ pub mod output_picker;
 pub mod peq_canvas;
 pub mod play_morph;
 pub mod player_bar;
+pub mod playlist;
 pub mod queue;
 pub mod remote_bridge;
 pub mod remote_pair_modal;
@@ -59,6 +60,7 @@ use mini_player::render_mini_player;
 use modals::render_modal;
 use output_picker::render_output_picker;
 use player_bar::render_player_bar;
+use playlist::render_playlist_page;
 use queue::render_queue_page;
 use responsive::{FULL_WIN_MIN_H, FULL_WIN_MIN_W, LayoutMetrics, SIDEBAR_COLLAPSE_W};
 use settings::render_settings_page;
@@ -187,7 +189,11 @@ impl Render for OrbisApp {
                                     .when(self.nav == ActiveNav::Queue, |el| el.child(render_queue_page(self, p, cx)))
                                     .when(self.nav == ActiveNav::Albums, |el| el.child(render_albums_page(self, p, cx)))
                                     .when(self.nav == ActiveNav::Favorites, |el| el.child(render_favorites_page(self, p, cx)))
-                                    .when(!matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Queue | ActiveNav::Albums | ActiveNav::Favorites | ActiveNav::History), |el| {
+                                    .when_some(
+                                        match &self.nav { ActiveNav::Playlist(key) => Some(key.clone()), _ => None },
+                                        |el, key| el.child(render_playlist_page(self, &key, p, cx)),
+                                    )
+                                    .when(!matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Queue | ActiveNav::Albums | ActiveNav::Favorites | ActiveNav::History | ActiveNav::Playlist(_)), |el| {
                                         el.child(render_topbar(p, loc))
                                             .when_some(meter_snap, |el, snap| el.child(div().mb(px(14.0)).child(render_spectrum_canvas(snap, 48, p))))
                                             .when(slots.show_hero, |el| el.child(render_hero(self, p, cx)))

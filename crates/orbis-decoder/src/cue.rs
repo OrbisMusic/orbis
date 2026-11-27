@@ -27,7 +27,10 @@ pub fn parse_cue_sheet(content: &str, cue_dir: &Path) -> Vec<CueTrack> {
         let upper = line.to_ascii_uppercase();
         if upper.starts_with("FILE ") {
             if let Some(fname) = extract_quoted_or_second(line) {
-                current_file = Some(cue_dir.join(fname));
+                let base = fname.rsplit(['/', '\\']).next().unwrap_or("");
+                if !base.is_empty() && base != "." && base != ".." {
+                    current_file = Some(cue_dir.join(base));
+                }
             }
         } else if upper.starts_with("TRACK ") {
             if let Some(prev) = cur.take() {

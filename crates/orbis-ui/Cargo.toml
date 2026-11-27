@@ -2,7 +2,7 @@
 name = "orbis-ui"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license = "GPL-3.0-only"
 
 [dependencies]
 anyhow.workspace = true
@@ -14,6 +14,7 @@ orbis-control = { path = "../orbis-control" }
 orbis-db = { path = "../orbis-db" }
 orbis-deck = { path = "../orbis-deck" }
 orbis-dsp = { path = "../orbis-dsp" }
+orbis-mcp = { path = "../orbis-mcp" }
 orbis-remote = { path = "../orbis-remote" }
 orbis-types = { path = "../orbis-types" }
 serde_json.workspace = true

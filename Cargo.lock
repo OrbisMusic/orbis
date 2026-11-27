@@ -4069,8 +4069,10 @@ dependencies = [
 name = "orbis-audio-mac"
 version = "0.1.0"
 dependencies = [
+ "objc",
  "orbis-dsp",
  "orbis-types",
+ "rtrb",
 ]
 
 [[package]]
@@ -4098,6 +4100,7 @@ dependencies = [
  "orbis-audio",
  "orbis-db",
  "orbis-deck",
+ "orbis-dsp",
  "orbis-library",
  "orbis-search",
  "orbis-types",
@@ -4167,6 +4170,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "dirs 6.0.0",
+ "getrandom 0.3.4",
  "orbis-control",
  "orbis-deck",
  "orbis-types",
@@ -4185,6 +4190,7 @@ dependencies = [
  "axum",
  "blake3",
  "futures-util",
+ "getrandom 0.3.4",
  "hyper",
  "hyper-util",
  "mdns-sd",
@@ -4234,6 +4240,7 @@ dependencies = [
  "orbis-db",
  "orbis-deck",
  "orbis-dsp",
+ "orbis-mcp",
  "orbis-remote",
  "orbis-types",
  "serde_json",

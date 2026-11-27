@@ -1,0 +1,226 @@
+use super::ai_state::AiInputField;
+use super::{section_card, segment_btn, segment_group, setting_row};
+use crate::assets::icon_svg;
+use crate::i18n::{t, tf};
+use crate::state::OrbisApp;
+use crate::theme::Palette;
+use gpui::{
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, rgb, rgba,
+};
+use orbis_mcp::ai_engine::{ActiveBackend, ApiKeySource};
+use orbis_types::{AiApiProvider, AiEngineMode};
+
+fn pill_btn(id: &'static str, label: String, primary: bool, p: Palette, on_press: impl Fn(&mut OrbisApp, &mut Context<OrbisApp>) + 'static, cx: &mut Context<OrbisApp>) -> AnyElement {
+    div()
+        .id(id)
+        .h(px(30.0)).px(px(12.0)).rounded(px(999.0))
+        .bg(if primary { p.primary_btn } else { rgba(0x00000000) })
+        .border_1().border_color(if primary { p.primary_btn } else { p.edge })
+        .flex().items_center().justify_center().cursor_pointer()
+        .hover(|s| if primary { s.opacity(0.9) } else { s.bg(p.active_glass).border_color(p.accent) })
+        .text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD)
+        .text_color(if primary { p.primary_ink } else { p.ink })
+        .child(label)
+        .on_click(cx.listener(move |this, _, _, cx| { on_press(this, cx); cx.notify(); }))
+        .into_any_element()
+}
+
+fn editable_input(id: &'static str, field: AiInputField, value: String, placeholder: String, active: bool, masked: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let shown = if value.is_empty() { placeholder } else if masked { "•".repeat(value.chars().count().min(28)) } else { value.clone() };
+    div()
+        .id(id)
+        .w(px(236.0)).h(px(32.0)).px(px(10.0)).rounded(px(8.0))
+        .bg(p.canvas).border_1().border_color(if active { p.accent } else { p.edge })
+        .flex().items_center().overflow_hidden().cursor_pointer()
+        .hover(|s| s.border_color(p.accent))
+        .child(div().text_size(px(12.2)).text_color(if value.is_empty() { p.muted } else { p.ink }).truncate().child(shown))
+        .when(active, |el| el.child(div().ml(px(1.5)).w(px(1.5)).h(px(13.0)).bg(p.accent).flex_shrink_0()))
+        .on_click(cx.listener(move |this, _, _, cx| { this.ai_ui.active_field = Some(field); cx.notify(); }))
+        .into_any_element()
+}
+
+pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let loc = app.session.locale;
+    let cfg = &app.session.ai;
+    let active = app.ai_ui.active_backend(cfg);
+    let emerald = rgb(0x34d399);
+    let amber = rgb(0xf59e0b);
+
+    let (dot_col, status_title, status_sub) = match active {
+        ActiveBackend::Cli(kind) => {
+            let ver = app.ai_ui.clis.iter().find(|c| c.kind == kind).and_then(|c| c.version.clone()).unwrap_or_else(|| kind.binary().into());
+            (emerald, tf(loc, "settings.ai_connected_cli", &[("name", kind.label())]), format!("Local CLI · {ver}"))
+        }
+        ActiveBackend::Api(prov) => (
+            emerald,
+            tf(loc, "settings.ai_connected_api", &[("name", prov.label())]),
+            format!("Direct API · {}", cfg.effective_model()),
+        ),
+        ActiveBackend::Offline => (
+            if app.ai_ui.scanning { amber } else { p.muted },
+            t(loc, "settings.ai_offline").to_string(),
+            t(loc, "settings.ai_offline_desc").to_string(),
+        ),
+    };
+
+    let test_note = app.ai_ui.last_test.as_ref().map(|r| match r {
+        Ok(m) => (emerald, m.clone()),
+        Err(e) => (rgb(0xf87171), e.clone()),
+    });
+
+    let status_row = div()
+        .w_full().px(px(16.0)).py(px(14.0)).border_b_1().border_color(p.row_border)
+        .flex().flex_wrap().items_center().justify_between().gap(px(12.0))
+        .child(
+            div().flex_1().min_w(px(200.0)).flex().items_center().gap(px(12.0))
+                .child(div().size(px(36.0)).rounded(px(10.0)).bg(Rgba { a: 0.14, ..p.accent }).flex().items_center().justify_center().flex_shrink_0().child(icon_svg("sparkles", 18.0, p.accent)))
+                .child(
+                    div().flex_1().min_w(px(0.0)).flex().flex_col().gap(px(2.0))
+                        .child(
+                            div().flex().items_center().gap(px(7.0))
+                                .child(div().size(px(8.0)).rounded(px(999.0)).bg(dot_col).flex_shrink_0())
+                                .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(status_title)),
+                        )
+                        .child(div().text_size(px(12.0)).text_color(p.muted).truncate().child(status_sub))
+                        .when_some(test_note, |el, (col, msg)| el.child(div().mt(px(2.0)).text_size(px(11.4)).text_color(col).truncate().child(msg))),
+                ),
+        )
+        .child(
+            div().flex().items_center().gap(px(8.0))
+                .child(pill_btn("set-ai-rescan", t(loc, if app.ai_ui.scanning { "settings.ai_scanning" } else { "settings.ai_rescan" }).into(), false, p, |a, cx| a.scan_ai_engines(true, cx), cx))
+                .child(pill_btn("set-ai-test", t(loc, if app.ai_ui.testing { "settings.ai_testing" } else { "settings.ai_test" }).into(), true, p, |a, cx| a.test_ai_connection(cx), cx)),
+        )
+        .into_any_element();
+
+    let mode_ctrl = segment_group(
+        vec![
+            segment_btn("set-ai-m-auto", t(loc, "settings.ai_mode_auto"), cfg.mode == AiEngineMode::Auto, p, |a, _| { a.session.ai.mode = AiEngineMode::Auto; a.ai_ui.last_test = None; a.persist(); }, cx),
+            segment_btn("set-ai-m-cli", t(loc, "settings.ai_mode_cli"), cfg.mode == AiEngineMode::Cli, p, |a, _| { a.session.ai.mode = AiEngineMode::Cli; a.ai_ui.last_test = None; a.persist(); }, cx),
+            segment_btn("set-ai-m-api", t(loc, "settings.ai_mode_api"), cfg.mode == AiEngineMode::Api, p, |a, _| { a.session.ai.mode = AiEngineMode::Api; a.ai_ui.last_test = None; a.persist(); }, cx),
+        ],
+        p,
+    );
+
+    let status_card = section_card(
+        t(loc, "settings.sec.ai_status"),
+        vec![status_row, setting_row(t(loc, "settings.ai_mode"), t(loc, "settings.ai_mode_desc"), mode_ctrl, true, p)],
+        p,
+    );
+
+    let cli_count = app.ai_ui.clis.len();
+    let cli_rows: Vec<AnyElement> = app.ai_ui.clis.iter().enumerate().map(|(i, cli)| {
+        let is_active = active == ActiveBackend::Cli(cli.kind);
+        let kind = cli.kind;
+        let detail = if let Some(path) = cli.binary_path.as_ref() {
+            let short = path.display().to_string();
+            match cli.version.as_deref() {
+                Some(v) => format!("{v} · {short}"),
+                None => short,
+            }
+        } else {
+            tf(loc, "settings.ai_cli_hint", &[("bin", kind.binary())])
+        };
+        let badge_txt = if is_active { t(loc, "settings.ai_cli_connected") } else if cli.installed { t(loc, "settings.ai_cli_detected") } else { t(loc, "settings.ai_cli_missing") };
+        let badge_col = if is_active { emerald } else if cli.installed { p.accent } else { p.muted };
+        div()
+            .id(SharedString::from(format!("set-ai-cli-{}", kind.id())))
+            .w_full().px(px(16.0)).py(px(12.0)).when(i + 1 < cli_count, |el| el.border_b_1().border_color(p.row_border))
+            .flex().items_center().justify_between().gap(px(12.0))
+            .opacity(if cli.installed { 1.0 } else { 0.58 })
+            .child(
+                div().flex_1().min_w(px(0.0)).flex().items_center().gap(px(11.0))
+                    .child(div().size(px(32.0)).rounded(px(8.0)).bg(if is_active { p.active_glass } else { p.canvas }).border_1().border_color(if is_active { p.accent } else { p.edge }).flex().items_center().justify_center().flex_shrink_0().child(icon_svg("terminal", 15.5, if is_active { p.accent } else { p.subtle })))
+                    .child(
+                        div().flex_1().min_w(px(0.0)).flex().flex_col().gap(px(2.0))
+                            .child(
+                                div().flex().items_center().gap(px(8.0))
+                                    .child(div().text_size(px(13.5)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(kind.label()))
+                                    .child(div().px(px(7.0)).py(px(1.5)).rounded(px(999.0)).bg(Rgba { a: 0.14, ..badge_col }).text_size(px(10.2)).font_weight(FontWeight::SEMIBOLD).text_color(badge_col).child(badge_txt)),
+                            )
+                            .child(div().text_size(px(11.6)).text_color(p.muted).truncate().child(detail)),
+                    ),
+            )
+            .when(is_active, |el| el.child(icon_svg("check", 16.0, p.accent)))
+            .when(cli.installed && !is_active, |el| {
+                el.child(
+                    div()
+                        .id(SharedString::from(format!("set-ai-use-{}", kind.id())))
+                        .h(px(28.0)).px(px(12.0)).rounded(px(999.0)).border_1().border_color(p.edge)
+                        .flex().items_center().cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                        .text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.ai_cli_use"))
+                        .on_click(cx.listener(move |this, _, _, cx| { this.select_ai_cli(kind); cx.notify(); })),
+                )
+            })
+            .into_any_element()
+    }).collect();
+
+    let prov_chips: Vec<AnyElement> = AiApiProvider::ALL.into_iter().map(|prov| {
+        let sel = cfg.api_provider == prov;
+        let has_key = app.ai_ui.key_source(prov).is_configured();
+        div()
+            .id(SharedString::from(format!("set-ai-prov-{}", prov.id())))
+            .h(px(34.0)).px(px(12.0)).rounded(px(9.0))
+            .bg(if sel { p.active_bg } else { p.canvas }).border_1().border_color(if sel { p.accent } else { p.edge })
+            .flex().items_center().gap(px(7.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+            .when(has_key, |el| el.child(div().size(px(6.5)).rounded(px(999.0)).bg(emerald)))
+            .child(div().text_size(px(12.2)).font_weight(if sel { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM }).text_color(if sel { p.ink } else { p.subtle }).child(prov.label()))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.session.ai.api_provider = prov;
+                this.ai_ui.key_draft.clear();
+                this.ai_ui.last_test = None;
+                this.persist();
+                cx.notify();
+            }))
+            .into_any_element()
+    }).collect();
+
+    let prov_row = div()
+        .w_full().px(px(16.0)).py(px(13.0)).border_b_1().border_color(p.row_border).flex().flex_col().gap(px(10.0))
+        .child(div().flex().flex_col().child(div().text_size(px(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.ai_provider"))).child(div().mt(px(2.0)).text_size(px(12.0)).text_color(p.muted).child(t(loc, "settings.ai_provider_desc"))))
+        .child(div().flex().flex_wrap().gap(px(8.0)).children(prov_chips))
+        .into_any_element();
+
+    let key_src = app.ai_ui.key_source(cfg.api_provider);
+    let key_badge_txt = match key_src {
+        ApiKeySource::Keychain { masked } => tf(loc, "settings.ai_key_saved", &[("mask", masked)]),
+        ApiKeySource::Env { var, masked } => tf(loc, "settings.ai_key_env", &[("var", var), ("mask", masked)]),
+        ApiKeySource::Missing => t(loc, "settings.ai_key_missing").to_string(),
+    };
+    let key_controls = div()
+        .flex().flex_wrap().items_center().gap(px(6.0))
+        .child(editable_input("set-ai-key-input", AiInputField::ApiKey, app.ai_ui.key_draft.clone(), t(loc, "settings.ai_api_key_placeholder").into(), app.ai_ui.active_field == Some(AiInputField::ApiKey), true, p, cx))
+        .child(pill_btn("set-ai-key-paste", t(loc, "settings.ai_paste").into(), false, p, |a, cx| { a.ai_ui.active_field = Some(AiInputField::ApiKey); a.paste_into_ai_field(AiInputField::ApiKey, cx); }, cx))
+        .child(pill_btn("set-ai-key-save", t(loc, "settings.ai_save").into(), true, p, |a, cx| a.save_ai_api_key(cx), cx))
+        .when(matches!(key_src, ApiKeySource::Keychain { .. }), |el| el.child(pill_btn("set-ai-key-clear", t(loc, "settings.ai_clear").into(), false, p, |a, cx| a.clear_ai_api_key(cx), cx)))
+        .into_any_element();
+
+    let key_row = setting_row(
+        format!("{} · {key_badge_txt}", t(loc, "settings.ai_api_key")),
+        t(loc, "settings.ai_api_key_desc"),
+        key_controls,
+        false,
+        p,
+    );
+    let ep_row = setting_row(
+        t(loc, "settings.ai_endpoint"),
+        t(loc, "settings.ai_endpoint_desc"),
+        editable_input("set-ai-ep-input", AiInputField::Endpoint, cfg.api_endpoint.clone(), cfg.api_provider.default_endpoint().into(), app.ai_ui.active_field == Some(AiInputField::Endpoint), false, p, cx),
+        false,
+        p,
+    );
+    let model_row = setting_row(
+        t(loc, "settings.ai_model"),
+        t(loc, "settings.ai_model_desc"),
+        editable_input("set-ai-model-input", AiInputField::Model, cfg.api_model.clone(), cfg.api_provider.default_model().into(), app.ai_ui.active_field == Some(AiInputField::Model), false, p, cx),
+        true,
+        p,
+    );
+
+    div()
+        .flex().flex_col().gap(px(20.0))
+        .child(status_card)
+        .child(section_card(t(loc, "settings.sec.ai_clis"), cli_rows, p))
+        .child(section_card(t(loc, "settings.sec.ai_api"), vec![prov_row, key_row, ep_row, model_row], p))
+        .into_any_element()
+}

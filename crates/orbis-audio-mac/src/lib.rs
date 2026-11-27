@@ -1,13 +1,15 @@
 mod coreaudio_ffi;
 pub mod devices;
 pub mod drain_barrier;
+pub mod hal_stream;
 pub mod hog_and_rate;
 pub mod system_hooks;
 
 pub use devices::{default_output_target, list_output_devices};
 pub use drain_barrier::DrainBarrier;
+pub use hal_stream::{HalFormatKind, HalOutputStream, HalWordFrame};
 pub use hog_and_rate::{HogGuard, HogStatus, RateLockOutcome, lock_nominal_sample_rate};
-pub use system_hooks::{NowPlayingMetadata, SleepAssertion, is_volume_online};
+pub use system_hooks::{NowPlayingMetadata, SleepAssertion, is_volume_online, update_now_playing};
 
 use orbis_types::{AudioTargetInfo, ChainStage, IntegrityTier, StreamMode};
 

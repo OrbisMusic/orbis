@@ -110,8 +110,11 @@ impl DsdStream {
             DsdContainer::Dsf => {
                 let blk = self.meta.block_per_ch.max(1);
                 let ch = self.meta.channels.max(1) as usize;
-                let frame_bytes = blk * ch;
-                if remaining < frame_bytes {
+                let Some(frame_bytes) = blk.checked_mul(ch) else {
+                    self.ended = true;
+                    return None;
+                };
+                if frame_bytes > 8 * 1_048_576 || remaining < frame_bytes {
                     self.ended = true;
                     return None;
                 }
@@ -131,7 +134,7 @@ impl DsdStream {
             }
             DsdContainer::Dff => {
                 let ch = self.meta.channels.max(1) as usize;
-                let want = (max_per_ch * ch).min(remaining);
+                let want = max_per_ch.min(1_048_576).saturating_mul(ch).min(remaining);
                 let aligned = (want / ch) * ch;
                 if aligned == 0 {
                     self.ended = true;

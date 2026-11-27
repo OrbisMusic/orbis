@@ -1,6 +1,7 @@
 use crate::i18n;
 use crate::library_logic::{DEFAULT_NEW_PLAYLIST_NAME, track_matches_query};
-use crate::state::{ActiveNav, ModalKind, OrbisApp};
+use crate::settings::ai_state::AiInputField;
+use crate::state::{ActiveNav, ModalKind, OrbisApp, SettingsTab};
 use gpui::{Context, KeyDownEvent, Window};
 use orbis_control::{GearProfileStore, parse_slash_command};
 use orbis_types::{DspConfig, OrbisCommand};
@@ -48,14 +49,23 @@ impl OrbisApp {
             cx.notify();
             return;
         }
-        if key == "escape" && (self.modal.is_some() || self.avatar_menu_open || self.output_picker.open || self.compact_sidebar_open || self.queue_ui.has_open_menu() || self.history_view.has_open_menu() || matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Albums | ActiveNav::Queue | ActiveNav::History | ActiveNav::Tracks | ActiveNav::Favorites)) {
-            if self.modal.is_some() || self.avatar_menu_open || self.output_picker.open || self.compact_sidebar_open || self.queue_ui.has_open_menu() || self.history_view.has_open_menu() {
+        if key == "escape" && (self.modal.is_some() || self.avatar_menu_open || self.output_picker.open || self.compact_sidebar_open || self.queue_ui.has_open_menu() || self.history_view.has_open_menu() || self.playlist_view.has_open_menu() || matches!(self.nav, ActiveNav::Settings | ActiveNav::Genres | ActiveNav::Albums | ActiveNav::Queue | ActiveNav::History | ActiveNav::Tracks | ActiveNav::Favorites | ActiveNav::Playlist(_))) {
+            if self.modal.is_some() || self.avatar_menu_open || self.output_picker.open || self.compact_sidebar_open || self.queue_ui.has_open_menu() || self.history_view.has_open_menu() || self.playlist_view.has_open_menu() {
                 self.close_modal();
                 self.close_avatar_menu();
                 self.close_output_picker();
                 self.compact_sidebar_open = false;
                 self.queue_ui.close_menus();
                 self.history_view.close_menus();
+                self.playlist_view.close_menus();
+            } else if matches!(self.nav, ActiveNav::Playlist(_)) && self.playlist_view.renaming {
+                self.playlist_view.renaming = false;
+                self.playlist_view.rename_buf.clear();
+            } else if matches!(self.nav, ActiveNav::Playlist(_)) && self.playlist_view.add_drawer_open {
+                self.playlist_view.add_drawer_open = false;
+                self.playlist_view.add_query.clear();
+            } else if matches!(self.nav, ActiveNav::Playlist(_)) && self.playlist_view.filter_active {
+                self.playlist_view.clear_filter();
             } else if self.nav == ActiveNav::Tracks && (self.tracks_view.popover.is_some() || self.tracks_view.active_search.is_some()) {
                 self.tracks_view.close_popovers();
                 self.tracks_view.active_search = None;
@@ -68,6 +78,8 @@ impl OrbisApp {
                 self.favorites_view.clear_filter();
             } else if self.nav == ActiveNav::Albums && self.selected_album.is_some() {
                 self.selected_album = None;
+            } else if self.nav == ActiveNav::Settings && self.ai_ui.active_field.is_some() {
+                self.ai_ui.active_field = None;
             } else if self.nav == ActiveNav::Genres && self.selected_genre.is_some() {
                 self.selected_genre = None;
                 self.genre_bio_expanded = false;
@@ -116,6 +128,62 @@ impl OrbisApp {
                 self.history_view.filter_active = false;
                 cx.notify();
             } else if apply_text_key(&mut self.history_view.filter, ev) {
+                cx.notify();
+            }
+            return;
+        }
+
+        if self.modal.is_none() && let ActiveNav::Playlist(pl_key) = self.nav.clone() {
+            if self.playlist_view.renaming {
+                if key == "enter" {
+                    self.commit_playlist_rename(&pl_key);
+                    cx.notify();
+                } else if apply_text_key(&mut self.playlist_view.rename_buf, ev) {
+                    cx.notify();
+                }
+                return;
+            }
+            if self.playlist_view.add_drawer_open {
+                if key == "enter" {
+                    self.playlist_view.add_drawer_open = false;
+                    self.playlist_view.add_query.clear();
+                    cx.notify();
+                } else if apply_text_key(&mut self.playlist_view.add_query, ev) {
+                    cx.notify();
+                }
+                return;
+            }
+            if self.playlist_view.filter_active {
+                if key == "enter" {
+                    self.playlist_view.filter_active = false;
+                    cx.notify();
+                } else if apply_text_key(&mut self.playlist_view.filter, ev) {
+                    cx.notify();
+                }
+                return;
+            }
+        }
+
+        if self.modal.is_none()
+            && self.nav == ActiveNav::Settings
+            && self.settings_tab == SettingsTab::AiEngine
+            && let Some(field) = self.ai_ui.active_field
+        {
+            if mods.platform && key.eq_ignore_ascii_case("v") {
+                self.paste_into_ai_field(field, cx);
+                cx.notify();
+            } else if key == "enter" {
+                if field == AiInputField::ApiKey {
+                    self.save_ai_api_key(cx);
+                } else {
+                    self.persist();
+                    self.ai_ui.active_field = None;
+                }
+                cx.notify();
+            } else if apply_text_key(self.ai_field_mut(field), ev) {
+                if field != AiInputField::ApiKey {
+                    self.persist();
+                }
                 cx.notify();
             }
             return;
@@ -178,6 +246,7 @@ impl OrbisApp {
             "/history" => { self.open_history(); return; }
             "/queue" => { self.open_queue(); return; }
             "/settings" => { self.open_settings(); return; }
+            "/ai" => { self.open_settings(); self.settings_tab = SettingsTab::AiEngine; self.scan_ai_engines(false, cx); return; }
             "/remote" => { self.open_remote_pair(); return; }
             "/lens" => { self.modal = Some(ModalKind::FacetLens); return; }
             _ => {}

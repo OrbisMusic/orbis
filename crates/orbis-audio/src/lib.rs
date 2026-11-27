@@ -1,17 +1,16 @@
 pub mod decoder;
 mod ledger;
 mod worker;
+mod worker_helpers;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use ledger::build_fidelity_ledger;
-use orbis_audio_mac::{MacAudioHal, list_output_devices};
+use orbis_audio_mac::{MacAudioHal, NowPlayingMetadata, list_output_devices, update_now_playing};
 use orbis_dsp::MeterTap;
-use orbis_types::{
-    AudioTargetInfo, DspConfig, FidelityLedger, MeterTapSnapshot, Track, VolumeMode,
-};
+use orbis_types::{AudioTargetInfo, DspConfig, FidelityLedger, MeterTapSnapshot, Track, VolumeMode};
 use rtrb::RingBuffer;
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, RwLock};
 use worker::{AudioCmd, RingFrame, SharedTelemetry, WorkerInit, spawn_audio_worker};
@@ -28,11 +27,7 @@ pub struct AudioEngine {
     pub device_rate: u32,
 }
 
-fn open_cpal_stream(
-    dev: &cpal::Device,
-    tel_cb: Arc<SharedTelemetry>,
-    mut consumer: rtrb::Consumer<RingFrame>,
-) -> Option<(cpal::Stream, u32)> {
+fn open_cpal_stream(dev: &cpal::Device, tel_cb: Arc<SharedTelemetry>, mut consumer: rtrb::Consumer<RingFrame>) -> Option<(cpal::Stream, u32)> {
     let default_cfg = dev.default_output_config().ok()?;
     let device_rate = default_cfg.sample_rate().0;
     let out_channels = usize::from(default_cfg.channels()).max(1);
@@ -43,11 +38,7 @@ fn open_cpal_stream(
             move |data: &mut [f32], _| {
                 let want_gen = tel_cb.active_gen.load(Ordering::Acquire);
                 while let Ok((g, _)) = consumer.peek() {
-                    if *g != want_gen {
-                        let _ = consumer.pop();
-                    } else {
-                        break;
-                    }
+                    if *g != want_gen { let _ = consumer.pop(); } else { break; }
                 }
                 if !tel_cb.playing.load(Ordering::Relaxed) {
                     data.fill(0.0);
@@ -80,56 +71,37 @@ impl AudioEngine {
         let (tx, rx) = mpsc::channel::<AudioCmd>();
         let (producer, consumer) = RingBuffer::<RingFrame>::new(RING_CAPACITY_FRAMES);
         let hal = MacAudioHal::open_default();
-
         let host = cpal::default_host();
         let device = host.default_output_device();
         let mut device_name = hal.target.name.clone();
         let mut device_rate = hal.target.nominal_rate;
+        if let Some(ref dev) = device && let Ok(name) = dev.name() { device_name = name; }
 
-        if let Some(ref dev) = device
-            && let Ok(name) = dev.name()
-        {
-            device_name = name;
-        }
-
-        let opened = device.as_ref().and_then(|dev| open_cpal_stream(dev, Arc::clone(&telemetry), consumer));
-        let cpal_stream = opened.map(|(s, rate)| {
-            device_rate = rate;
-            s
-        });
+        let cpal_stream = device
+            .as_ref()
+            .and_then(|dev| open_cpal_stream(dev, Arc::clone(&telemetry), consumer))
+            .map(|(s, rate)| { device_rate = rate; s });
 
         let has_output = cpal_stream.is_some();
-        let meter_tap = spawn_audio_worker(
-            rx,
-            producer,
-            Arc::clone(&telemetry),
-            WorkerInit {
-                device_rate,
-                init_cfg: initial_dsp.clone(),
-                initial_vol,
-                ring_cap: RING_CAPACITY_FRAMES,
-                has_output,
-            },
-        );
-        Self {
-            tx,
-            telemetry,
-            meter_tap,
-            hal_state: RwLock::new(hal),
-            _stream: cpal_stream,
-            device_name,
+        let meter_tap = spawn_audio_worker(rx, producer, Arc::clone(&telemetry), WorkerInit {
             device_rate,
-        }
+            init_cfg: initial_dsp.clone(),
+            initial_vol,
+            ring_cap: RING_CAPACITY_FRAMES,
+            has_output,
+        });
+        Self { tx, telemetry, meter_tap, hal_state: RwLock::new(hal), _stream: cpal_stream, device_name, device_rate }
     }
 
     pub fn load(&self, path: PathBuf, start_sec: f64, autoplay: bool) {
         let _ = self.tx.send(AudioCmd::Load { path, start_sec, autoplay });
     }
+    pub fn preload_next(&self, path: PathBuf) { let _ = self.tx.send(AudioCmd::PreloadNext { path }); }
+    pub fn load_ir(&self, path: PathBuf) { let _ = self.tx.send(AudioCmd::LoadIr { path }); }
+    pub fn clear_ir(&self) { let _ = self.tx.send(AudioCmd::ClearIr); }
 
     pub fn set_playing(&self, playing: bool) {
-        if !playing {
-            self.telemetry.playing.store(false, Ordering::Relaxed);
-        }
+        if !playing { self.telemetry.playing.store(false, Ordering::Relaxed); }
         let _ = self.tx.send(AudioCmd::SetPlaying(playing));
     }
 
@@ -140,108 +112,72 @@ impl AudioEngine {
     }
 
     pub fn update_dsp(&self, cfg: DspConfig, linear_vol: f64) {
-        let _ = self.tx.send(AudioCmd::UpdateDsp { cfg, linear_vol, loudness_db: 0.0 });
+        let vol_pct = (linear_vol.clamp(0.0, 1.0) * 100.0).round() as u8;
+        let _ = self.tx.send(AudioCmd::UpdateDsp { cfg, linear_vol, loudness_db: 0.0, vol_mode: VolumeMode::Dsp64Bit, vol_pct });
     }
 
-    pub fn update_dsp_with_loudness(&self, cfg: DspConfig, linear_vol: f64, loudness_db: f64) {
-        let _ = self.tx.send(AudioCmd::UpdateDsp { cfg, linear_vol, loudness_db });
+    pub fn update_dsp_full(&self, cfg: DspConfig, linear_vol: f64, loudness_db: f64, vol_mode: VolumeMode, vol_pct: u8) {
+        let _ = self.tx.send(AudioCmd::UpdateDsp { cfg, linear_vol, loudness_db, vol_mode, vol_pct });
     }
 
-    pub fn list_targets(&self) -> Vec<AudioTargetInfo> {
-        list_output_devices()
+    pub fn update_now_playing(&self, track: &Track, elapsed: f64, playing: bool) {
+        update_now_playing(&NowPlayingMetadata {
+            title: track.title.clone(),
+            artist: track.artist.clone(),
+            album: track.album.clone(),
+            duration_secs: track.duration,
+            elapsed_secs: elapsed,
+            playing,
+        });
     }
 
-    pub fn current_target(&self) -> AudioTargetInfo {
-        self.hal_state.read().map(|h| h.target.clone()).unwrap_or_default()
-    }
+    pub fn list_targets(&self) -> Vec<AudioTargetInfo> { list_output_devices() }
+    pub fn current_target(&self) -> AudioTargetInfo { self.hal_state.read().map(|h| h.target.clone()).unwrap_or_default() }
 
     pub fn select_target(&self, name: &str, exclusive: bool, resync_delay_ms: u16) -> AudioTargetInfo {
-        let info = if let Ok(mut h) = self.hal_state.write() {
-            h.select_target(name, exclusive, resync_delay_ms)
-        } else {
-            AudioTargetInfo::default()
-        };
-        let _ = self.tx.send(AudioCmd::ConfigureHal {
-            target: name.to_string(),
-            exclusive,
-            resync_delay_ms,
-        });
+        let info = self.hal_state.write().map(|mut h| h.select_target(name, exclusive, resync_delay_ms)).unwrap_or_default();
+        let _ = self.tx.send(AudioCmd::ConfigureHal { target: name.to_string(), exclusive, resync_delay_ms });
         info
     }
 
     pub fn switch_output(&mut self, target_name: &str) -> Result<AudioTargetInfo, String> {
         let host = cpal::default_host();
-        let devices: Vec<cpal::Device> = host
-            .output_devices()
-            .map_err(|e| e.to_string())?
-            .collect();
+        let devices: Vec<cpal::Device> = host.output_devices().map_err(|e| e.to_string())?.collect();
         let dev = devices
             .iter()
             .find(|d| d.name().ok().as_deref() == Some(target_name))
             .or_else(|| devices.iter().find(|d| d.name().ok().is_some_and(|n| n.eq_ignore_ascii_case(target_name))))
             .ok_or_else(|| format!("Output device not found: {target_name}"))?;
-
         let actual_name = dev.name().unwrap_or_else(|_| target_name.to_string());
         let (producer, consumer) = RingBuffer::<RingFrame>::new(RING_CAPACITY_FRAMES);
         let (stream, actual_rate) = open_cpal_stream(dev, Arc::clone(&self.telemetry), consumer)
             .ok_or_else(|| format!("Could not open stream on {actual_name}"))?;
-
-        let (exclusive, resync_delay_ms) = self
-            .hal_state
-            .read()
-            .map(|h| (h.target.exclusive_hog, h.target.resync_delay_ms))
-            .unwrap_or((false, 50));
+        let (exclusive, resync_delay_ms) = self.hal_state.read().map(|h| (h.target.exclusive_hog, h.target.resync_delay_ms)).unwrap_or((false, 50));
         let mut info = self.hal_state.write().map(|mut h| h.select_target(&actual_name, exclusive, resync_delay_ms)).unwrap_or_default();
         info.name = actual_name.clone();
         info.nominal_rate = actual_rate;
-
-        let _ = self.tx.send(AudioCmd::SwapOutput {
-            producer,
-            target: actual_name.clone(),
-            device_rate: actual_rate,
-            has_output: true,
-            exclusive,
-            resync_delay_ms,
-        });
+        let _ = self.tx.send(AudioCmd::SwapOutput { producer, target: actual_name.clone(), device_rate: actual_rate, has_output: true, exclusive, resync_delay_ms });
         self._stream = Some(stream);
         self.device_name = actual_name;
         self.device_rate = actual_rate;
         Ok(info)
     }
 
-    pub fn meter_tap(&self) -> Arc<MeterTap> {
-        Arc::clone(&self.meter_tap)
-    }
-
-    pub fn meter_snapshot(&self) -> MeterTapSnapshot {
-        self.meter_tap.snapshot()
-    }
-
+    pub fn meter_tap(&self) -> Arc<MeterTap> { Arc::clone(&self.meter_tap) }
+    pub fn meter_snapshot(&self) -> MeterTapSnapshot { self.meter_tap.snapshot() }
+    pub fn headroom_atomic(&self) -> Arc<AtomicU32> { Arc::clone(&self.telemetry.headroom_bits) }
     pub fn is_playing(&self) -> bool { self.telemetry.playing.load(Ordering::Relaxed) }
     pub fn take_ended(&self) -> bool { self.telemetry.ended.swap(false, Ordering::Relaxed) }
+    pub fn take_gapless_advanced(&self) -> bool { self.telemetry.gapless_advanced.swap(false, Ordering::AcqRel) }
     pub fn take_load_failed(&self) -> bool { self.telemetry.load_failed.swap(false, Ordering::Relaxed) }
     pub fn elapsed(&self) -> f64 { f64::from_bits(self.telemetry.elapsed_bits.load(Ordering::Relaxed)) }
     pub fn headroom_x(&self) -> f32 { f32::from_bits(self.telemetry.headroom_bits.load(Ordering::Relaxed)) }
-
     pub fn peaks(&self) -> [f32; 2] {
-        [
-            f32::from_bits(self.telemetry.peak_l_bits.load(Ordering::Relaxed)),
-            f32::from_bits(self.telemetry.peak_r_bits.load(Ordering::Relaxed)),
-        ]
+        [f32::from_bits(self.telemetry.peak_l_bits.load(Ordering::Relaxed)), f32::from_bits(self.telemetry.peak_r_bits.load(Ordering::Relaxed))]
     }
 
     pub fn build_ledger(&self, track: &Track, dsp: &DspConfig, vol_mode: VolumeMode, vol: u8) -> FidelityLedger {
         let guard = self.hal_state.read().ok();
-        build_fidelity_ledger(
-            guard.as_deref(),
-            &self.device_name,
-            self.device_rate,
-            self.headroom_x(),
-            self.telemetry.clipped_samples.load(Ordering::Relaxed),
-            track,
-            dsp,
-            vol_mode,
-            vol,
-        )
+        build_fidelity_ledger(guard.as_deref(), &self.device_name, self.device_rate, self.headroom_x(), self.telemetry.clipped_samples.load(Ordering::Relaxed), track, dsp, vol_mode, vol)
     }
 }

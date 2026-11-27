@@ -1,0 +1,198 @@
+use crate::state::OrbisApp;
+use gpui::Context;
+use orbis_mcp::ai_engine::{
+    ActiveBackend, ApiKeySource, DetectedCli, clear_provider_key, probe_all,
+    resolve_active_backend, resolve_provider_key, save_provider_key, test_connection_sync,
+};
+use orbis_types::{AiApiProvider, AiCliKind, AiEngineMode};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AiInputField {
+    ApiKey,
+    Endpoint,
+    Model,
+}
+
+pub struct AiEngineUiState {
+    pub clis: Vec<DetectedCli>,
+    pub api_keys: Vec<(AiApiProvider, ApiKeySource)>,
+    pub scanning: bool,
+    pub scanned_once: bool,
+    pub testing: bool,
+    pub last_test: Option<Result<String, String>>,
+    pub active_field: Option<AiInputField>,
+    pub key_draft: String,
+}
+
+impl Default for AiEngineUiState {
+    fn default() -> Self {
+        Self {
+            clis: AiCliKind::ALL
+                .into_iter()
+                .map(|kind| DetectedCli { kind, installed: false, binary_path: None, version: None })
+                .collect(),
+            api_keys: AiApiProvider::ALL
+                .into_iter()
+                .map(|p| (p, ApiKeySource::Missing))
+                .collect(),
+            scanning: false,
+            scanned_once: false,
+            testing: false,
+            last_test: None,
+            active_field: None,
+            key_draft: String::new(),
+        }
+    }
+}
+
+impl AiEngineUiState {
+    pub fn key_source(&self, provider: AiApiProvider) -> &ApiKeySource {
+        self.api_keys
+            .iter()
+            .find(|(p, _)| *p == provider)
+            .map(|(_, s)| s)
+            .unwrap_or(&ApiKeySource::Missing)
+    }
+
+    pub fn set_key_source(&mut self, provider: AiApiProvider, src: ApiKeySource) {
+        if let Some(entry) = self.api_keys.iter_mut().find(|(p, _)| *p == provider) {
+            entry.1 = src;
+        } else {
+            self.api_keys.push((provider, src));
+        }
+    }
+
+    pub fn active_backend(&self, cfg: &orbis_types::AiEngineConfig) -> ActiveBackend {
+        let has_key = self.key_source(cfg.api_provider).is_configured();
+        resolve_active_backend(cfg, &self.clis, has_key)
+    }
+}
+
+impl OrbisApp {
+    pub fn scan_ai_engines(&mut self, show_toast: bool, cx: &mut Context<Self>) {
+        if self.ai_ui.scanning {
+            return;
+        }
+        self.ai_ui.scanning = true;
+        cx.spawn(async move |this, cx| {
+            let snap = cx.background_executor().spawn(async move { probe_all() }).await;
+            let _ = this.update(cx, |app, cx| {
+                let found = snap.clis.iter().filter(|c| c.installed).count();
+                app.ai_ui.clis = snap.clis;
+                app.ai_ui.api_keys = snap.api_keys;
+                app.ai_ui.scanning = false;
+                app.ai_ui.scanned_once = true;
+                if show_toast {
+                    app.toast_success(format!("Detected {found} local AI CLI(s)"));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn test_ai_connection(&mut self, cx: &mut Context<Self>) {
+        if self.ai_ui.testing {
+            return;
+        }
+        self.ai_ui.testing = true;
+        let cfg = self.session.ai.clone();
+        let clis = self.ai_ui.clis.clone();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { test_connection_sync(&cfg, &clis) })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.ai_ui.testing = false;
+                match &res {
+                    Ok(msg) => app.toast_success(msg.clone()),
+                    Err(err) => app.toast_error(err.clone()),
+                }
+                app.ai_ui.last_test = Some(res);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn save_ai_api_key(&mut self, cx: &mut Context<Self>) {
+        let raw = self.ai_ui.key_draft.trim().to_string();
+        if raw.is_empty() {
+            self.toast_error("Paste or type an API key first");
+            return;
+        }
+        let provider = self.session.ai.api_provider;
+        self.ai_ui.key_draft.clear();
+        self.ai_ui.active_field = None;
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { save_provider_key(provider, &raw) })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                match res {
+                    Ok(src) => {
+                        app.ai_ui.set_key_source(provider, src);
+                        app.ai_ui.last_test = None;
+                        app.toast_success(format!("Saved {} key to Keychain", provider.label()));
+                    }
+                    Err(e) => app.toast_error(format!("Keychain error: {e}")),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn clear_ai_api_key(&mut self, cx: &mut Context<Self>) {
+        let provider = self.session.ai.api_provider;
+        cx.spawn(async move |this, cx| {
+            let next_src = cx
+                .background_executor()
+                .spawn(async move {
+                    let _ = clear_provider_key(provider);
+                    resolve_provider_key(provider).map(|(_, s)| s).unwrap_or(ApiKeySource::Missing)
+                })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.ai_ui.set_key_source(provider, next_src);
+                app.ai_ui.last_test = None;
+                app.toast_success(format!("Removed {} key from Keychain", provider.label()));
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn select_ai_cli(&mut self, kind: AiCliKind) {
+        self.session.ai.preferred_cli = Some(kind);
+        if self.session.ai.mode == AiEngineMode::Api {
+            self.session.ai.mode = AiEngineMode::Cli;
+        }
+        self.ai_ui.last_test = None;
+        self.persist();
+        self.toast_success(format!("AI Engine: {}", kind.label()));
+    }
+
+    pub fn ai_field_mut(&mut self, field: AiInputField) -> &mut String {
+        match field {
+            AiInputField::ApiKey => &mut self.ai_ui.key_draft,
+            AiInputField::Endpoint => &mut self.session.ai.api_endpoint,
+            AiInputField::Model => &mut self.session.ai.api_model,
+        }
+    }
+
+    pub fn paste_into_ai_field(&mut self, field: AiInputField, cx: &mut Context<Self>) {
+        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            let clean: String = text.chars().filter(|c| *c != '\n' && *c != '\r').collect();
+            let clean = clean.trim();
+            if !clean.is_empty() {
+                self.ai_field_mut(field).push_str(clean);
+                if field != AiInputField::ApiKey {
+                    self.persist();
+                }
+            }
+        }
+    }
+}

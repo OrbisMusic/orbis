@@ -126,7 +126,28 @@ impl RemoteCoreClient {
                                                 }
                                             }
                                         }
-                                        Some(Ok(Message::Close(_))) | None | Some(Err(_)) => {
+                                        Some(Ok(Message::Close(frame))) => {
+                                            let revoked = frame.as_ref().is_some_and(|f| u16::from(f.code) == 4001);
+                                            let code = if revoked { "unauthorized" } else { "reconnecting" };
+                                            let msg = if revoked { "device token revoked" } else { "remote socket closed" };
+                                            for tx in pending.drain(..) {
+                                                let _ = tx.send(OrbisResponse::Error {
+                                                    code: code.into(),
+                                                    message: msg.into(),
+                                                }).await;
+                                            }
+                                            if revoked {
+                                                while let Ok((_, tx)) = req_rx.try_recv() {
+                                                    let _ = tx.send(OrbisResponse::Error {
+                                                        code: "unauthorized".into(),
+                                                        message: "device token revoked".into(),
+                                                    }).await;
+                                                }
+                                                return;
+                                            }
+                                            break;
+                                        }
+                                        None | Some(Err(_)) => {
                                             for tx in pending.drain(..) {
                                                 let _ = tx.send(OrbisResponse::Error {
                                                     code: "reconnecting".into(),
@@ -141,13 +162,24 @@ impl RemoteCoreClient {
                             }
                         }
                     }
-                    Err(_) => {
-                        // Drain any waiting caller cleanly while retrying in background.
+                    Err(err) => {
+                        let unauthorized = matches!(
+                            err,
+                            tokio_tungstenite::tungstenite::Error::Http(ref resp)
+                                if resp.status().as_u16() == 401
+                        );
                         while let Ok((_, tx)) = req_rx.try_recv() {
                             let _ = tx.send(OrbisResponse::Error {
-                                code: "offline".into(),
-                                message: "remote host unreachable; retrying".into(),
+                                code: if unauthorized { "unauthorized" } else { "offline" }.into(),
+                                message: if unauthorized {
+                                    "remote bearer token rejected or revoked"
+                                } else {
+                                    "remote host unreachable; retrying"
+                                }.into(),
                             }).await;
+                        }
+                        if unauthorized {
+                            return;
                         }
                     }
                 }

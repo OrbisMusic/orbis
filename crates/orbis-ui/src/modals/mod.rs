@@ -39,7 +39,6 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         ModalKind::Search => library::render_search_body(app, p, cx),
         ModalKind::AlbumDetail(id) => library::render_album_detail_body(app, id, p, cx),
         ModalKind::TrackOptions(id) => library::render_track_options_body(app, id, p, cx),
-        ModalKind::PlaylistDetail(key) => system::render_playlist_body(app, key, p, cx),
         ModalKind::NewPlaylist(track_id) => system::render_new_playlist_body(app, track_id.clone(), p, cx),
         ModalKind::AddToPlaylist(track_id) => system::render_add_to_playlist_body(app, track_id, p, cx),
         ModalKind::FidelityLedger => system::render_fidelity_body(app, p),

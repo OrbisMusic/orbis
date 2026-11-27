@@ -149,8 +149,9 @@ fn cmd_mcp(args: &[String]) -> ExitCode {
         let addr: SocketAddr = addr_str.parse().unwrap_or_else(|_| "127.0.0.1:47674".parse().unwrap());
         rt.block_on(async {
             match serve_http_mcp(server, addr).await {
-                Ok(bound) => {
+                Ok((bound, token)) => {
                     println!("Orbis MCP HTTP listening at http://{bound}/mcp");
+                    println!("Authorization: Bearer {token}");
                     let _ = tokio::signal::ctrl_c().await;
                 }
                 Err(e) => eprintln!("orbis mcp: HTTP bind failed: {e}"),

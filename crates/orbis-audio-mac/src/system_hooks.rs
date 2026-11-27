@@ -96,3 +96,56 @@ pub fn is_volume_online(path: &Path) -> bool {
     }
     path.exists()
 }
+
+/// Publishes live playback metadata to macOS Control Center / Now Playing (`MPNowPlayingInfoCenter`).
+#[cfg(target_os = "macos")]
+#[allow(unexpected_cfgs)]
+pub fn update_now_playing(meta: &NowPlayingMetadata) {
+    use objc::runtime::{Class, Object};
+    use objc::{msg_send, sel, sel_impl};
+    use std::ffi::CString;
+
+    #[link(name = "MediaPlayer", kind = "framework")]
+    unsafe extern "C" {}
+
+    let Some(center_cls) = Class::get("MPNowPlayingInfoCenter") else { return };
+    let Some(dict_cls) = Class::get("NSMutableDictionary") else { return };
+    let Some(str_cls) = Class::get("NSString") else { return };
+    let Some(num_cls) = Class::get("NSNumber") else { return };
+    let Some(pool_cls) = Class::get("NSAutoreleasePool") else { return };
+
+    unsafe {
+        let pool: *mut Object = msg_send![pool_cls, new];
+        let dict: *mut Object = msg_send![dict_cls, dictionaryWithCapacity: 6_usize];
+        let ns_str = |s: &str| -> *mut Object {
+            let clean = CString::new(s.replace('\0', "")).unwrap_or_default();
+            msg_send![str_cls, stringWithUTF8String: clean.as_ptr()]
+        };
+        let set_obj = |k: &str, v: *mut Object| {
+            let key = ns_str(k);
+            if !key.is_null() && !v.is_null() {
+                let _: () = msg_send![dict, setObject: v forKey: key];
+            }
+        };
+        set_obj("title", ns_str(&meta.title));
+        set_obj("artist", ns_str(&meta.artist));
+        set_obj("albumTitle", ns_str(&meta.album));
+        let dur: *mut Object = msg_send![num_cls, numberWithDouble: meta.duration_secs.max(0.0)];
+        let elap: *mut Object = msg_send![num_cls, numberWithDouble: meta.elapsed_secs.max(0.0)];
+        let rate: *mut Object = msg_send![num_cls, numberWithDouble: if meta.playing { 1.0_f64 } else { 0.0_f64 }];
+        set_obj("playbackDuration", dur);
+        set_obj("MPNowPlayingInfoPropertyElapsedPlaybackTime", elap);
+        set_obj("MPNowPlayingInfoPropertyPlaybackRate", rate);
+
+        let center: *mut Object = msg_send![center_cls, defaultCenter];
+        if !center.is_null() {
+            let _: () = msg_send![center, setNowPlayingInfo: dict];
+            let state: usize = if meta.playing { 1 } else { 2 };
+            let _: () = msg_send![center, setPlaybackState: state];
+        }
+        let _: () = msg_send![pool, drain];
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn update_now_playing(_meta: &NowPlayingMetadata) {}

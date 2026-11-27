@@ -1,6 +1,6 @@
 use crate::i18n::{t, tf};
 use crate::library_logic::{build_shuffled_queue, fresh_shuffle_seed};
-use crate::state::{ActiveNav, ModalKind, OrbisApp};
+use crate::state::OrbisApp;
 use crate::toast::ToastKind;
 use gpui::Context;
 use orbis_db::scanner::scan_music_folder;
@@ -203,8 +203,7 @@ impl OrbisApp {
         let songs = initial_track.into_iter().collect();
         self.session.playlists.push(Playlist { key: key.clone(), name: clean.into(), songs });
         self.persist();
-        self.nav = ActiveNav::Playlist(key.clone());
-        self.modal = Some(ModalKind::PlaylistDetail(key));
+        self.open_playlist(key);
         self.toast_success(t(self.session.locale, "toast.playlist_created"));
     }
 

@@ -25,11 +25,15 @@ impl OrbitIndex {
     pub fn build(rows: Vec<(String, CurationState, bool, Vec<f32>)>) -> Self {
         let mut idx = Self::new();
         for (id, curation, online, vec64) in rows {
-            if !online || curation == CurationState::Hidden || vec64.len() != EMBEDDING_DIM {
+            if !online
+                || curation == CurationState::Hidden
+                || vec64.len() != EMBEDDING_DIM
+                || !vec64.iter().all(|v| v.is_finite())
+            {
                 continue;
             }
             let norm: f32 = vec64.iter().map(|v| v * v).sum::<f32>().sqrt();
-            if norm < 1e-6 {
+            if !norm.is_finite() || norm < 1e-6 {
                 continue;
             }
             let row_idx = idx.track_ids.len();
@@ -66,8 +70,11 @@ impl OrbitIndex {
             .enumerate()
             .filter(|&(i, s)| i != seed_row && s.is_finite())
             .collect();
+        if ranked.is_empty() {
+            return Vec::new();
+        }
         let take = limit.min(ranked.len());
-        ranked.select_nth_unstable_by(take.saturating_sub(1), |a, b| b.1.total_cmp(&a.1));
+        ranked.select_nth_unstable_by(take - 1, |a, b| b.1.total_cmp(&a.1));
         ranked.truncate(take);
         ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
         ranked.into_iter().map(|(i, s)| (self.track_ids[i].clone(), s)).collect()

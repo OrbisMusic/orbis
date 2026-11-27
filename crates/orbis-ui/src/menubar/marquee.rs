@@ -102,7 +102,19 @@ pub fn apply_edge_fade(
     clip_right_px: usize,
     fade_px: usize,
 ) {
-    if fade_px == 0 || px_w == 0 || px_h == 0 || clip_right_px <= clip_left_px {
+    apply_edge_fade_strided(rgba, px_w, px_h, px_w * 4, clip_left_px, clip_right_px, fade_px);
+}
+
+pub fn apply_edge_fade_strided(
+    rgba: &mut [u8],
+    px_w: usize,
+    px_h: usize,
+    row_stride: usize,
+    clip_left_px: usize,
+    clip_right_px: usize,
+    fade_px: usize,
+) {
+    if fade_px == 0 || px_w == 0 || px_h == 0 || row_stride < px_w * 4 || clip_right_px <= clip_left_px {
         return;
     }
     let left = clip_left_px.min(px_w);
@@ -113,7 +125,7 @@ pub fn apply_edge_fade(
         return;
     }
     for y in 0..px_h {
-        let row = y * px_w * 4;
+        let row = y * row_stride;
         for i in 0..f {
             let factor = ((i * 255) / f) as u16;
             scale_pixel(rgba, row + (left + i) * 4, factor);

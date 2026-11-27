@@ -8,8 +8,8 @@ pub use writer::{IngestTrack, OrbisDb, SearchOutboxDoc};
 
 use anyhow::Result;
 use orbis_types::{
-    ColorMode, DeckThemeId, DspConfig, LayoutSlots, LocaleId, Mix, PlayHistoryEntry, Playlist,
-    RepeatMode, Track, VolumeMode,
+    AiEngineConfig, ColorMode, DeckThemeId, DspConfig, LayoutSlots, LocaleId, Mix,
+    PlayHistoryEntry, Playlist, RepeatMode, Track, VolumeMode,
 };
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -41,6 +41,7 @@ pub struct PersistedSession {
     pub locale: LocaleId,
     pub slots: LayoutSlots,
     pub dsp: DspConfig,
+    pub ai: AiEngineConfig,
 }
 
 impl Default for PersistedSession {
@@ -80,6 +81,7 @@ impl PersistedSession {
             locale: LocaleId::En,
             slots: LayoutSlots::default(),
             dsp: DspConfig::default(),
+            ai: AiEngineConfig::default(),
         }
     }
 }
