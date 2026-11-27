@@ -562,5 +562,6 @@
   "tags.apply_btn": "タグを適用",
   "tags.no_changes": "適用するタグの変更はありません",
   "tags.diff_heading": "ステージ済みタグ差分 (DRY-RUN)",
-  "tags.applied_toast": "音声タグを更新しライブラリ索引を再構築しました"
+  "tags.applied_toast": "音声タグを更新しライブラリ索引を再構築しました",
+  "output.no_other": "他のオーディオ出力はありません"
 }

@@ -562,5 +562,6 @@
   "tags.apply_btn": "Apply Tags",
   "tags.no_changes": "No tag changes to apply",
   "tags.diff_heading": "STAGED TAG DIFF (DRY-RUN)",
-  "tags.applied_toast": "Updated audio tags and refreshed library index"
+  "tags.applied_toast": "Updated audio tags and refreshed library index",
+  "output.no_other": "No other audio outputs"
 }

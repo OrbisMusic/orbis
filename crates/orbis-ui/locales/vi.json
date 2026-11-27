@@ -562,5 +562,6 @@
   "tags.apply_btn": "Áp dụng thẻ",
   "tags.no_changes": "Chưa có thay đổi thẻ nào",
   "tags.diff_heading": "XEM TRƯỚC THAY ĐỔI THẺ (DRY-RUN)",
-  "tags.applied_toast": "Đã cập nhật thẻ âm thanh và làm mới chỉ mục thư viện"
+  "tags.applied_toast": "Đã cập nhật thẻ âm thanh và làm mới chỉ mục thư viện",
+  "output.no_other": "Không có ngõ ra âm thanh khác"
 }
