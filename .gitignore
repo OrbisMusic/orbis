@@ -1,0 +1,21 @@
+# Local documentation & design references
+/docs/
+docs/
+
+# Rust / Cargo build artifacts
+/target/
+
+# macOS & Editor files
+.DS_Store
+*.swp
+.idea/
+.openidea/
+.vscode/
+
+# Local environment & runtime sockets/databases
+.env
+.env.*
+*.sock
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

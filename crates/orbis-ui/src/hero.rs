@@ -1,0 +1,176 @@
+use crate::assets::icon_svg;
+use crate::state::OrbisApp;
+use crate::theme::Palette;
+use gpui::{
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, img, linear_color_stop, linear_gradient, prelude::*,
+    px, rgb, rgba,
+};
+use std::path::Path;
+use std::sync::Arc;
+
+pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let mix_count = app.mixes.len().max(1);
+    let idx = app.session.feature_index.min(mix_count - 1);
+    let Some(mix) = app.mixes.get(idx) else {
+        return div().into_any_element();
+    };
+    let is_saved = app.session.saved_mixes.contains(&idx);
+    let is_mix_live = app.session.mix_index == Some(idx) && app.audio.is_playing();
+    let cover = mix.cover_path.as_deref().map(Arc::<Path>::from);
+
+    let mut dots = Vec::with_capacity(mix_count);
+    for i in 0..mix_count {
+        let on = i == idx;
+        dots.push(
+            div()
+                .id(SharedString::from(format!("hero-dot-{i}")))
+                .h(px(22.0))
+                .px(px(4.0))
+                .flex()
+                .items_center()
+                .cursor_pointer()
+                .child(
+                    div()
+                        .h(px(5.5))
+                        .w(px(if on { 20.0 } else { 5.5 }))
+                        .rounded(px(99.0))
+                        .bg(if on { p.accent } else { rgba(0xdcd6e677) }),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.session.feature_index = i;
+                    this.persist();
+                    cx.notify();
+                }))
+                .into_any_element(),
+        );
+    }
+
+    div()
+        .relative()
+        .w_full()
+        .h(px(292.0))
+        .rounded(px(16.0))
+        .overflow_hidden()
+        .bg(rgb(0x242032))
+        .border_1()
+        .border_color(rgba(0xffffff1a))
+        .when_some(cover, |el, path| {
+            el.child(img(path).absolute().inset_0().size_full().object_fit(gpui::ObjectFit::Cover))
+        })
+        .child(div().absolute().inset_0().bg(linear_gradient(
+            90.0,
+            linear_color_stop(rgba(0x0b0a14c8), 0.0),
+            linear_color_stop(rgba(0x0b0a1418), 0.78),
+        )))
+        .child(
+            div()
+                .relative()
+                .h_full()
+                .px(px(36.0))
+                .py(px(26.0))
+                .flex()
+                .flex_col()
+                .justify_center()
+                .max_w(px(620.0))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .text_size(px(11.2))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(0xdccbf3))
+                        .child(icon_svg("audio-lines", 14.0, p.accent))
+                        .child("FEATURED MIX"),
+                )
+                .child(
+                    div()
+                        .mt(px(8.0))
+                        .flex()
+                        .items_baseline()
+                        .gap(px(12.0))
+                        .text_size(px(54.0))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(0xf8f5ff))
+                        .child(mix.first.clone())
+                        .child(div().italic().text_color(rgb(0xe6d9fa)).child(mix.last.clone())),
+                )
+                .child(div().mt(px(6.0)).text_size(px(14.5)).text_color(rgb(0xe1dceb)).child(mix.description.clone()))
+                .child(
+                    div()
+                        .mt(px(8.0))
+                        .flex()
+                        .items_center()
+                        .gap(px(10.0))
+                        .text_size(px(12.0))
+                        .text_color(rgb(0xc1b8cb))
+                        .child(mix.genre.clone())
+                        .child("•")
+                        .child(format!("{} tracks · Lossless FLAC", mix.ids.len())),
+                )
+                .child(
+                    div()
+                        .mt(px(20.0))
+                        .flex()
+                        .items_center()
+                        .gap(px(10.0))
+                        .child(
+                            div()
+                                .id("hero-play-btn")
+                                .h(px(41.0))
+                                .px(px(20.0))
+                                .rounded(px(999.0))
+                                .bg(p.primary_btn)
+                                .text_color(p.primary_ink)
+                                .flex()
+                                .items_center()
+                                .gap(px(8.0))
+                                .cursor_pointer()
+                                .hover(|s| s.opacity(0.92))
+                                .child(icon_svg(if is_mix_live { "pause-fill" } else { "play-fill" }, 15.0, p.primary_ink))
+                                .child(div().text_size(px(13.6)).font_weight(FontWeight::SEMIBOLD).child(if is_mix_live { "Pause" } else { "Play Now" }))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    if this.session.mix_index == Some(idx) {
+                                        this.toggle_play();
+                                    } else if let Some(m) = this.mixes.get(idx).cloned() {
+                                        let label = format!("{} {}", m.first, m.last);
+                                        this.start_queue(m.ids, 0, label, Some(idx));
+                                    }
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            div()
+                                .id("hero-save-btn")
+                                .size(px(41.0))
+                                .rounded(px(999.0))
+                                .bg(if is_saved { rgb(0x574767) } else { rgba(0x28233199) })
+                                .border_1()
+                                .border_color(rgba(0xffffff55))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .hover(|s| s.bg(rgb(0x574767)))
+                                .child(icon_svg(if is_saved { "bookmark-check" } else { "bookmark" }, 16.5, rgb(0xf3eaff)))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.toggle_save_mix(idx);
+                                    cx.notify();
+                                })),
+                        ),
+                ),
+        )
+        .child(
+            div()
+                .absolute()
+                .right(px(22.0))
+                .bottom(px(14.0))
+                .flex()
+                .items_center()
+                .gap(px(10.0))
+                .child(div().text_size(px(11.0)).text_color(rgb(0xf6f0fd)).child(format!("{:02} / {:02}", idx + 1, mix_count)))
+                .child(div().flex().items_center().children(dots)),
+        )
+        .into_any_element()
+}

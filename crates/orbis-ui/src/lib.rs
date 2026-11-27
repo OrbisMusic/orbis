@@ -1,0 +1,238 @@
+pub mod actions;
+pub mod assets;
+pub mod hero;
+pub mod modals;
+pub mod player_bar;
+pub mod shelf;
+pub mod sidebar;
+pub mod state;
+pub mod theme;
+pub mod topbar;
+pub mod track_list;
+pub mod wave_canvas;
+
+use assets::OrbisAssets;
+use gpui::{
+    App, Application, Bounds, Context, Focusable, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, Render, StatefulInteractiveElement, Styled, TitlebarOptions, Window,
+    WindowBounds, WindowOptions, actions, div, point, prelude::*, px, size,
+};
+use hero::render_hero;
+use modals::render_modal;
+use orbis_types::DspConfig;
+use player_bar::render_player_bar;
+use shelf::render_shelf;
+use sidebar::render_sidebar;
+use state::{ModalKind, OrbisApp};
+use theme::Palette;
+use topbar::{render_topbar, render_vu_strip};
+use track_list::render_up_next;
+
+actions!(orbis, [Quit]);
+
+impl Focusable for OrbisApp {
+    fn focus_handle(&self, _cx: &App) -> gpui::FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl OrbisApp {
+    fn handle_key_down(&mut self, ev: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
+        let key = ev.keystroke.key.as_str();
+        let mods = &ev.keystroke.modifiers;
+
+        if mods.platform && key.eq_ignore_ascii_case("k") {
+            self.input_text.clear();
+            self.modal = Some(ModalKind::Search);
+            cx.notify();
+            return;
+        }
+        if mods.platform && mods.shift && key.eq_ignore_ascii_case("r") {
+            self.reset_deck_safe();
+            cx.notify();
+            return;
+        }
+        if key == "escape" && self.modal.is_some() {
+            self.modal = None;
+            cx.notify();
+            return;
+        }
+
+        if let Some(modal) = self.modal.clone()
+            && matches!(modal, ModalKind::Search | ModalKind::NewPlaylist(_))
+        {
+            if key == "backspace" {
+                self.input_text.pop();
+                cx.notify();
+            } else if key == "enter" {
+                self.submit_modal_input(modal);
+                cx.notify();
+            } else if !mods.platform && !mods.control && !mods.alt {
+                if key == "space" {
+                    self.input_text.push(' ');
+                    cx.notify();
+                } else if let Some(ch) = ev.keystroke.key_char.as_deref()
+                    && !ch.is_empty()
+                {
+                    self.input_text.push_str(ch);
+                    cx.notify();
+                } else if key.len() == 1 {
+                    self.input_text.push_str(key);
+                    cx.notify();
+                }
+            }
+            return;
+        }
+
+        if mods.platform || mods.control || mods.alt {
+            return;
+        }
+        match key {
+            "space" => {
+                self.toggle_play();
+                cx.notify();
+            }
+            "right" => {
+                self.seek_to(self.session.elapsed + 5.0);
+                cx.notify();
+            }
+            "left" => {
+                self.seek_to(self.session.elapsed - 5.0);
+                cx.notify();
+            }
+            "m" | "M" => {
+                self.toggle_mute();
+                cx.notify();
+            }
+            _ => {}
+        }
+    }
+
+    fn submit_modal_input(&mut self, modal: ModalKind) {
+        match modal {
+            ModalKind::NewPlaylist(tid) => {
+                let name = if self.input_text.trim().is_empty() { "Late Night Set".into() } else { self.input_text.clone() };
+                self.create_playlist(&name, tid);
+            }
+            ModalKind::Search => {
+                let cmd = self.input_text.trim().to_lowercase();
+                if cmd == "/peq warm" {
+                    self.apply_dsp(DspConfig::warm_late_night());
+                    self.modal = None;
+                } else if cmd == "/peq bypass" {
+                    self.apply_dsp(DspConfig::default());
+                    self.modal = None;
+                } else if cmd == "/theme" {
+                    self.session.theme = self.session.theme.next();
+                    self.persist();
+                    self.notify_toast(self.session.theme.name());
+                    self.modal = None;
+                } else if cmd == "/vu" {
+                    self.session.slots.show_vu_strip = !self.session.slots.show_vu_strip;
+                    self.persist();
+                    self.modal = None;
+                } else if cmd == "/import" {
+                    self.import_default_music_folder();
+                    self.modal = None;
+                } else if let Some(first) = self
+                    .tracks
+                    .iter()
+                    .find(|t| t.title.to_lowercase().contains(&cmd) || t.artist.to_lowercase().contains(&cmd) || t.album.to_lowercase().contains(&cmd))
+                    .map(|t| t.id.clone())
+                {
+                    self.modal = None;
+                    self.start_track_from_shelf(&first);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Render for OrbisApp {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.focus_handle.is_focused(window) {
+            window.focus(&self.focus_handle);
+        }
+        let p = Palette::from_theme(self.session.theme);
+        let slots = self.session.slots;
+        let active_modal = self.modal.clone();
+        let toast_msg = self.toast.as_ref().map(|(m, _)| m.clone());
+
+        div()
+            .id("orbis-root")
+            .track_focus(&self.focus_handle)
+            .on_key_down(cx.listener(Self::handle_key_down))
+            .relative()
+            .size_full()
+            .bg(p.canvas)
+            .text_color(p.ink)
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .child(
+                div()
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .w_full()
+                    .flex()
+                    .when(slots.show_sidebar, |el| el.child(render_sidebar(self, p, cx)))
+                    .child(
+                        div()
+                            .id("main-scroll")
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .h_full()
+                            .overflow_y_scroll()
+                            .px(px(36.0))
+                            .child(render_topbar(p, cx))
+                            .when(slots.show_vu_strip, |el| el.child(render_vu_strip(self, p)))
+                            .when(slots.show_hero, |el| el.child(render_hero(self, p, cx)))
+                            .when(slots.show_shelf, |el| el.child(render_shelf(self, p, cx)))
+                            .when(slots.show_up_next, |el| el.child(render_up_next(self, p, cx))),
+                    ),
+            )
+            .child(render_player_bar(self, p, cx))
+            .when_some(active_modal, |el, m| el.child(render_modal(self, &m, p, cx)))
+            .when_some(toast_msg, |el, msg| {
+                el.child(
+                    div()
+                        .absolute()
+                        .bottom(px(106.0))
+                        .left(px(520.0))
+                        .px(px(18.0))
+                        .py(px(9.0))
+                        .rounded(px(999.0))
+                        .bg(p.toast_bg)
+                        .border_1()
+                        .border_color(p.toast_border)
+                        .text_size(px(13.2))
+                        .text_color(p.ink)
+                        .child(msg),
+                )
+            })
+    }
+}
+
+pub fn run_orbis_gui() {
+    Application::new().with_assets(OrbisAssets).run(|cx: &mut App| {
+        let bounds = Bounds::centered(None, size(px(1360.0), px(860.0)), cx);
+        let _ = cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Orbis Music".into()),
+                    appears_transparent: true,
+                    traffic_light_position: Some(point(px(18.0), px(16.0))),
+                }),
+                focus: true,
+                ..Default::default()
+            },
+            |_, cx| cx.new(OrbisApp::new),
+        );
+        cx.on_window_closed(|cx| cx.quit()).detach();
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        cx.bind_keys([gpui::KeyBinding::new("cmd-q", Quit, None)]);
+        cx.activate(true);
+    });
+}

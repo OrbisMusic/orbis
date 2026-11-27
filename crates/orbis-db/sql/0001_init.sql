@@ -1,0 +1,9 @@
+CREATE TABLE IF NOT EXISTS kv_state (
+    key TEXT PRIMARY KEY,
+    val TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS user_tracks (
+    id TEXT PRIMARY KEY,
+    payload TEXT NOT NULL
+);

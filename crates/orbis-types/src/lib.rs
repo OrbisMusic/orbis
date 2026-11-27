@@ -1,0 +1,89 @@
+pub mod deck;
+pub mod signal;
+
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+pub use deck::{DeckThemeId, LayoutSlots};
+pub use signal::{
+    ChainStage, DspConfig, FidelityLedger, IntegrityTier, PeqBand, StreamMode, VolumeMode,
+};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Track {
+    pub id: String,
+    pub title: String,
+    pub album: String,
+    pub artist: String,
+    pub genre: String,
+    pub duration: f64,
+    pub sample_rate: u32,
+    pub bit_depth: u8,
+    pub format: String,
+    pub is_lossy: bool,
+    pub is_dsd: bool,
+    pub wave: Vec<u8>,
+    pub cover_path: Option<PathBuf>,
+    pub audio_path: PathBuf,
+}
+
+impl Track {
+    pub fn cluster_key(&self) -> String {
+        let norm = |s: &str| {
+            let base = s.split(['(', '[']).next().unwrap_or(s);
+            base.chars()
+                .filter(|c| c.is_alphanumeric())
+                .flat_map(char::to_lowercase)
+                .collect::<String>()
+        };
+        format!("{}::{}", norm(&self.artist), norm(&self.album))
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Mix {
+    pub first: String,
+    pub last: String,
+    pub genre: String,
+    pub description: String,
+    pub ids: Vec<String>,
+    pub cover_path: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Playlist {
+    pub key: String,
+    pub name: String,
+    pub songs: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum RepeatMode {
+    #[default]
+    Off,
+    Queue,
+    One,
+}
+
+impl RepeatMode {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Off => Self::Queue,
+            Self::Queue => Self::One,
+            Self::One => Self::Off,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Repeat off",
+            Self::Queue => "Repeating queue",
+            Self::One => "Repeating current track",
+        }
+    }
+}
+
+pub fn format_clock(seconds: f64) -> String {
+    let total = seconds.max(0.0).floor() as u64;
+    format!("{}:{:02}", total / 60, total % 60)
+}

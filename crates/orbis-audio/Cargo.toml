@@ -1,0 +1,13 @@
+[package]
+name = "orbis-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+cpal.workspace = true
+orbis-dsp = { path = "../orbis-dsp" }
+orbis-types = { path = "../orbis-types" }
+rtrb.workspace = true
+symphonia.workspace = true
