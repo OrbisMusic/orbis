@@ -139,7 +139,8 @@ fn render_node(
             let head = header
                 .as_deref()
                 .and_then(|n| render_node(h, n, Some(false), cx));
-            let body = pick.and_then(|n| render_node(h, n, Some(false), cx));
+            // The active child fills the stack so virtualized native pages get a real height.
+            let body = pick.and_then(|n| render_node(h, n, None, cx));
             div().flex().flex_col().children(head).children(body)
         }
     };

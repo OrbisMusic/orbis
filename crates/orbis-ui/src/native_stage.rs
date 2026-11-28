@@ -75,6 +75,8 @@ fn render_home(
         .bg(p.canvas)
         .px(p.px(app.layout.main_pad_x))
         .overflow_y_scroll()
+        .flex()
+        .flex_col()
         .child(render_topbar(p, app.session.locale))
         .when_some(extra_spec, |el, snap| {
             el.child(
@@ -88,6 +90,7 @@ fn render_home(
             div()
                 .w_full()
                 .min_w(p.px(0.0))
+                .flex_shrink_0()
                 .flex()
                 .flex_col()
                 .gap(p.px(14.0))

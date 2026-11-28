@@ -55,9 +55,12 @@ pub fn materialize_ui_node(
             }),
         );
     }
-
     let leaf: Option<AnyElement> = match &node.kind {
-        UiNodeKind::Div | UiNodeKind::VFlex => None,
+        UiNodeKind::Div => None,
+        UiNodeKind::VFlex => {
+            el = el.flex().flex_col();
+            None
+        }
         UiNodeKind::HFlex => {
             el = el.flex().flex_row();
             None
