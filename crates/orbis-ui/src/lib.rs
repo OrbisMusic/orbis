@@ -10,6 +10,7 @@ pub mod app_menus;
 pub mod artists;
 pub mod assets;
 pub mod avatar_menu;
+pub mod carousel_drag;
 pub mod cmd_k_palette;
 pub mod composers;
 pub mod compositions;
@@ -122,6 +123,7 @@ fn finish_drag(this: &mut OrbisApp, cx: &mut Context<OrbisApp>) {
         this.shell_window_event(None, "window_mouse_up", serde_json::json!({}), cx);
     }
     if this.shell.finish_divider() { cx.notify(); }
+    if this.carousel_drag.is_some() { this.finish_carousel_drag(); cx.notify(); }
     if this.resizing_sidebar || this.wave_dragging || this.vol_ui.dragging || this.engine_ui.peq_dragging_band.is_some() || this.search_view.selecting {
         this.resizing_sidebar = false;
         this.wave_dragging = false;
@@ -192,6 +194,14 @@ impl Render for OrbisApp {
                     cx.notify();
                 } else if this.vol_ui.dragging {
                     this.drag_volume_at(ev.position.x);
+                    cx.notify();
+                } else if this.carousel_drag.is_some() {
+                    // A child can swallow the mouse-up (e.g. a button's stop_propagation); drop the drag then.
+                    if ev.pressed_button == Some(MouseButton::Left) {
+                        this.drag_carousel_to(ev.position.x, zoom);
+                    } else {
+                        this.carousel_drag = None;
+                    }
                     cx.notify();
                 } else if this.wave_dragging {
                     this.scrub_waveform_at(ev.position.x);

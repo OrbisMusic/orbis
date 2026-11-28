@@ -1,4 +1,5 @@
 use crate::assets::icon_svg;
+use crate::carousel_drag::{CarouselKind, visual_dx};
 use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::library_logic::group_albums;
@@ -6,8 +7,8 @@ use crate::play_morph::play_pause_icon;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, rgb, rgba,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, ScrollWheelEvent, SharedString,
+    StatefulInteractiveElement, Styled, canvas, div, prelude::FluentBuilder, relative, rgb, rgba,
 };
 
 pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -20,8 +21,19 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
     let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
     let is_live = app.is_playing();
 
-    let mut cards = Vec::with_capacity(page_size);
-    for grp in albums.iter().skip(offset).take(page_size) {
+    // Render one neighbour on each side so a drag reveals them, Embla-style.
+    // While a drag is held, render one neighbour on each side so it can slide in, Embla-style.
+    let held = app.carousel_drag.is_some_and(|d| d.kind == CarouselKind::Shelf);
+    let first = if held { offset.saturating_sub(1) } else { offset };
+    let end = (offset + page_size + usize::from(held)).min(albums.len());
+    let lead_extra = (offset - first) as f32;
+    let slot = 1.0 / page_size as f32;
+    let drag_dx = visual_dx(app.carousel_dx(CarouselKind::Shelf), offset == 0, offset >= max_offset);
+    let entity = cx.entity().downgrade();
+    let zoom = p.m.zoom;
+
+    let mut cards = Vec::with_capacity(page_size + 2);
+    for grp in albums.iter().skip(first).take(end.saturating_sub(first)) {
         let lead = grp.lead;
         let tid = lead.id.clone();
         let album_ids: Vec<String> = grp.tracks.iter().map(|t| t.id.clone()).collect();
@@ -31,8 +43,10 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
         cards.push(
             div()
                 .group("shelf-card")
-                .flex_1()
-                .min_w(p.px(0.0))
+                // Slot = (row + gap) / cols; padding gap/2 each side gives the gap between cards.
+                .w(relative(slot))
+                .flex_shrink_0()
+                .px(p.px(card_gap / 2.0))
                 .flex()
                 .flex_col()
                 .child(
@@ -155,6 +169,85 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                         ),
                 ),
         )
-        .child(div().flex().gap(p.px(card_gap)).children(cards))
+        .child(
+            div()
+                .id("shelf-row")
+                .w_full()
+                .overflow_hidden()
+                .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, _, _| {
+                    this.begin_carousel_drag(CarouselKind::Shelf, ev.position.x);
+                }))
+                // A real drag swallows the release so the card under the pointer doesn't open.
+                .capture_any_mouse_up(cx.listener(|this, _, _, cx| {
+                    if this.carousel_drag.is_some_and(|d| d.kind == CarouselKind::Shelf && d.moved()) {
+                        this.finish_carousel_drag();
+                        cx.stop_propagation();
+                        cx.notify();
+                    }
+                }))
+                .on_scroll_wheel(cx.listener(move |this, ev: &ScrollWheelEvent, _, cx| {
+                    let d = ev.delta.pixel_delta(gpui::px(16.0));
+                    let (dx, dy) = (f32::from(d.x), f32::from(d.y));
+                    if dx.abs() <= dy.abs() {
+                        return; // vertical: let the page scroll
+                    }
+                    cx.stop_propagation();
+                    let step = horizontal_steps(dx, &mut this.shelf_wheel_accum);
+                    let next = this.shelf_offset.min(max_offset).saturating_add_signed(step).min(max_offset);
+                    if next != this.shelf_offset {
+                        this.shelf_offset = next;
+                        cx.notify();
+                    }
+                }))
+                // Measures the visible row so a released drag snaps by one real card width.
+                .child(
+                    canvas(
+                        move |bounds, _, cx| {
+                            let step = (f32::from(bounds.size.width) / zoom + card_gap) / page_size as f32;
+                            let _ = entity.update(cx, |app, _| app.shelf_step_px = step);
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .inset_0(),
+                )
+                .child(
+                    div().relative().left(p.px(drag_dx)).child(
+                        // Bleeds gap/2 past each edge so the slots line up with the row edges.
+                        div().mx(p.px(-card_gap / 2.0)).child(
+                            div()
+                                .relative()
+                                .left(relative(-lead_extra * slot))
+                                .flex()
+                                .children(cards),
+                        ),
+                    ),
+                ),
+        )
         .into_any_element()
+}
+
+/// Pixels of horizontal swipe per one-card shift.
+const PX_PER_CARD: f32 = 60.0;
+
+/// Converts horizontal wheel pixels into card steps (swipe left = forward), keeping the remainder.
+fn horizontal_steps(dx: f32, accum: &mut f32) -> isize {
+    *accum -= dx;
+    let n = (*accum / PX_PER_CARD).trunc();
+    *accum -= n * PX_PER_CARD;
+    n as isize
+}
+
+#[cfg(test)]
+mod tests {
+    use super::horizontal_steps;
+
+    #[test]
+    fn horizontal_steps_accumulates_and_keeps_remainder() {
+        let mut acc = 0.0;
+        assert_eq!(horizontal_steps(-40.0, &mut acc), 0);
+        assert_eq!(horizontal_steps(-40.0, &mut acc), 1);
+        assert_eq!(horizontal_steps(130.0, &mut acc), -1);
+        assert_eq!(acc, -50.0);
+    }
 }

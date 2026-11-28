@@ -145,7 +145,7 @@ pub struct OrbisApp {
     pub exclusive_mode: bool,
     pub resync_delay_ms: u16,
     pub remote_auth: Arc<PairingManager>,
-    pub remote_port: u16, pub remote_bridge: RemoteBridge, pub shelf_offset: usize, pub toasts: ToastQueue,
+    pub remote_port: u16, pub remote_bridge: RemoteBridge, pub shelf_offset: usize, pub shelf_wheel_accum: f32, pub carousel_drag: Option<crate::carousel_drag::CarouselDrag>, pub shelf_step_px: f32, pub toasts: ToastQueue,
     pub menubar: MenuBarMarquee, pub wave_bounds: Option<Bounds<Pixels>>, pub vol_bounds: Option<Bounds<Pixels>>,
     pub wave_dragging: bool, pub sidebar_width: f32, pub resizing_sidebar: bool, pub compact_sidebar_open: bool,
     pub layout: LayoutMetrics, pub(crate) applied_blur: bool, pub importing: bool,
