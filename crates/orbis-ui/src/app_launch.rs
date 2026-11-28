@@ -36,10 +36,6 @@ fn launch_gui(remote_session: Option<RemoteConnectSession>) {
             let _ = win_handle.update(cx, |app, _, cx| {
                 app.desktop_widgets.main_window = Some(any);
                 app.sync_desktop_widgets(cx);
-                if std::env::var_os("ORBIS_WIDGETS_EDIT").is_some() {
-                    app.enter_widget_edit();
-                    app.apply_widget_edit(cx);
-                }
             });
             crate::desktop_widgets::lifecycle::install(win_handle, cx);
         } else {

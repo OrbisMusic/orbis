@@ -21,6 +21,7 @@ actions!(orbis_menu, [
     OpenSearchPage,
     ShowSignalPath,
     OpenFacetLens,
+    EditDesktopWidgets,
     OpenRemotePair,
     ToggleFavCurrent,
     NavHome,
@@ -105,6 +106,7 @@ pub fn set_localized_menus(cx: &mut App, loc: LocaleId) {
                 MenuItem::separator(),
                 MenuItem::action(t(loc, "menu.bar.toggle_mode"), ToggleAppearance),
                 MenuItem::action(t(loc, "shortcut.mini_player"), ToggleMiniPlayer),
+                MenuItem::action(t(loc, "widgets.cmd_edit"), EditDesktopWidgets),
                 MenuItem::action(t(loc, "modal.slot_reset"), ResetDeckMenu),
             ],
         },
@@ -207,6 +209,7 @@ pub fn install_app_menus(cx: &mut App, handle: WindowHandle<OrbisApp>, loc: Loca
     on_app!(OpenCommandPalette, |app, _w, _cx| { app.open_command_palette(); });
     on_app!(OpenSearchPage, |app, _w, cx| { app.open_search(None, cx); });
     on_app!(ShowSignalPath, |app, _w, _cx| { app.modal = Some(ModalKind::FidelityLedger); });
+    on_app!(EditDesktopWidgets, |app, _w, cx| { app.enter_widget_edit(); app.apply_widget_edit(cx); });
     on_app!(OpenFacetLens, |app, _w, _cx| { app.refresh_lens(); app.modal = Some(ModalKind::FacetLens); });
     on_app!(OpenRemotePair, |app, _w, _cx| { app.open_remote_pair(); });
     on_app!(ToggleFavCurrent, |app, _w, _cx| { if let Some(id) = app.current_track().map(|t| t.id.clone()) { app.toggle_like(&id); } });

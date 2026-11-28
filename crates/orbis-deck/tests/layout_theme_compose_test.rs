@@ -242,3 +242,11 @@ fn invalid_theme_or_layout_falls_back_to_prev_and_writes_error_files() {
     let _: Option<ResolvedTheme> = Some(fixed.theme);
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn theme_widgets_skin_parses() {
+    let pack: orbis_deck::ThemePack = serde_json::from_str(r#"{"id":"wood","name":"Wood","widgets":{"skin":"analog"}}"#).unwrap();
+    assert_eq!(pack.widgets.skin.as_deref(), Some("analog"));
+    let plain: orbis_deck::ThemePack = serde_json::from_str(r#"{"id":"plain","name":"Plain"}"#).unwrap();
+    assert_eq!(plain.widgets.skin, None);
+}

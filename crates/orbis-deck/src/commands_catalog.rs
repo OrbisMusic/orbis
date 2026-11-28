@@ -216,6 +216,10 @@ pub const COMMAND_CATALOG: &[CommandDescriptor] = &[
         "{ query?: string }",
     ),
     cmd("app.reset", "app", "Safe-reset workspace configs", "{}"),
+    cmd("widgets.edit", "widgets", "Enter Edit Desktop Widgets mode", "{}"),
+    cmd("widgets.add", "widgets", "Add a desktop widget in the first free cell", "{ kind: string }"),
+    cmd("widgets.remove", "widgets", "Remove a desktop widget by id", "{ id: string }"),
+    cmd("widgets.skin", "widgets", "Set the skin for all desktop widgets (glass|analog|neon|default)", "{ skin: string }"),
     cmd(
         "app.zoom_in",
         "app",

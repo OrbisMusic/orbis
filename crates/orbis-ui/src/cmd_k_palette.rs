@@ -178,6 +178,12 @@ impl OrbisApp {
     pub fn run_slash_or_action(&mut self, raw: &str, cx: &mut Context<Self>) {
         let cmd = raw.trim().to_lowercase();
         if cmd.is_empty() { return; }
+        if let Some(kind) = cmd.strip_prefix("/widgets add ").and_then(|k| crate::desktop_widgets::model::WidgetKind::from_slug(k.trim())) {
+            self.close_modal();
+            self.add_widget_quick(kind);
+            if std::mem::take(&mut self.desktop_widgets.resync) { self.sync_desktop_widgets(cx); }
+            return;
+        }
         match cmd.as_str() {
             "/peq warm" => { self.apply_dsp(DspConfig::warm_late_night()); self.close_modal(); return; }
             "/peq bypass" => { self.apply_dsp(DspConfig::default()); self.close_modal(); return; }
@@ -185,6 +191,7 @@ impl OrbisApp {
             "/mode" => { self.toggle_color_mode(); self.close_modal(); return; }
             "/lang" => { let next = self.session.locale.next(); self.set_locale(next, cx); self.close_modal(); return; }
             "/mini" => { self.close_modal(); self.toggle_mini_player(); return; }
+            "/widgets" => { self.close_modal(); self.enter_widget_edit(); self.apply_widget_edit(cx); return; }
             "/import" => { self.import_default_music_folder(cx); self.close_modal(); return; }
             "/genres" => { self.open_genres(); return; }
             "/search" => { self.open_search(None, cx); return; }

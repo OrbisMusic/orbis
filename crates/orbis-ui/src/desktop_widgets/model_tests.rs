@@ -176,3 +176,12 @@ fn drop_resolves_to_free_cell() {
     let (x, y, _, _) = super::grid::cell_rect(8, 3, WidgetSize::S);
     assert_eq!(drop_cell(x, y, WidgetSize::S, (1440.0, 900.0), &others, (15, 9)), Some((8, 3)));
 }
+
+#[test]
+fn widget_commands_are_in_catalog() {
+    use serde_json::json;
+    assert!(orbis_deck::validate_command_call("widgets.edit", &json!({})).is_ok());
+    assert!(orbis_deck::validate_command_call("widgets.add", &json!({ "kind": "vu" })).is_ok());
+    assert!(orbis_deck::validate_command_call("widgets.skin", &json!({ "skin": "neon" })).is_ok());
+    assert!(orbis_deck::validate_command_call("widgets.nope", &json!({})).is_err());
+}

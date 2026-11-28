@@ -29,6 +29,7 @@ fn resolved_with(
         },
         takeover: false,
         mini_player: None,
+        widgets_skin: None,
     }
 }
 

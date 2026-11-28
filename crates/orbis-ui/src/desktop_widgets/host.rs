@@ -40,7 +40,7 @@ impl Render for WidgetHost {
         let Some(spec) = app.desktop_widgets.spec(&self.id).cloned() else { return div().into_any_element() };
         let light = app.session.color_mode.is_light();
         let p = app.shell_palette();
-        let theme_skin = app.desktop_widgets.theme_skin;
+        let theme_skin = app.shell.workspace.theme.widgets_skin.as_deref().and_then(WidgetSkin::from_slug);
         let skin = resolve_skin(spec.skin, app.desktop_widgets.file.skin, theme_skin);
         let editing = app.desktop_widgets.edit.is_some();
         let playing = app.is_playing();

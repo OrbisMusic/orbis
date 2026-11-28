@@ -33,6 +33,7 @@ struct RawThemePack {
     chrome: ThemeChrome,
     layout: ThemeLayoutRef,
     mini_player: Option<MiniPlayerOverride>,
+    widgets: crate::theme_pack::ThemeWidgets,
     mods: ThemeModsSpec,
 }
 
@@ -51,6 +52,7 @@ impl Default for RawThemePack {
             chrome: ThemeChrome::default(),
             layout: ThemeLayoutRef::default(),
             mini_player: None,
+            widgets: Default::default(),
             mods: ThemeModsSpec::default(),
         }
     }
@@ -94,6 +96,7 @@ impl<'de> Deserialize<'de> for ThemePack {
             chrome: raw.chrome,
             layout: raw.layout,
             mini_player: raw.mini_player,
+            widgets: raw.widgets,
             mods: raw.mods,
         })
     }

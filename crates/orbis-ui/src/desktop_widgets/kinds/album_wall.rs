@@ -24,11 +24,14 @@ pub fn render(ctx: &WidgetCtx) -> AnyElement {
         distinct_keys(liked.iter().map(String::as_str), cols * rows)
     } else {
         let mut hist: Vec<_> = app.session.play_history.iter().collect();
-        hist.sort_by(|a, b| b.played_at_unix.cmp(&a.played_at_unix));
+        hist.sort_by_key(|e| std::cmp::Reverse(e.played_at_unix));
         let keys: Vec<String> = hist.iter().filter_map(|e| key_of(&e.track_id)).collect();
         let mut out = distinct_keys(keys.iter().map(String::as_str), cols * rows);
         // Top up with library albums so a fresh install still shows a full wall.
-        for g in &groups { if out.len() >= cols * rows { break; } if !out.contains(&g.key) { out.push(g.key.clone()); } }
+        for g in &groups {
+            if out.len() >= cols * rows { break; }
+            if !out.contains(&g.key) { out.push(g.key.clone()); }
+        }
         out
     };
     if ordered.is_empty() {

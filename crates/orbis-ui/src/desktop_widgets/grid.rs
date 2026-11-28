@@ -59,7 +59,7 @@ pub fn nearest_free(occupied: &[WidgetSpec], size: WidgetSize, col: u16, row: u1
     let (cw, ch) = size.cells();
     let probe = |c, r| WidgetSpec { id: String::new(), kind: super::model::WidgetKind::Vu, size, col: c, row: r, skin: None, opts: Default::default() };
     (0..=rows.checked_sub(ch as u16)?)
-        .flat_map(|r| (0..=cols.checked_sub(cw as u16).unwrap_or(0)).map(move |c| (c, r)))
+        .flat_map(|r| (0..=cols.saturating_sub(cw as u16)).map(move |c| (c, r)))
         .filter(|&(c, r)| c + cw as u16 <= cols && !occupied.iter().any(|o| overlaps(o, &probe(c, r))))
         .min_by_key(|&(c, r)| (c as i32 - col as i32).pow(2) + (r as i32 - row as i32).pow(2))
 }

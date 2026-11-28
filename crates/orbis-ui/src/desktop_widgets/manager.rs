@@ -27,8 +27,6 @@ pub struct DesktopWidgets {
     placed: Vec<(String, WidgetSpec)>,
     pub main_window: Option<AnyWindowHandle>,
     pub edit: Option<super::edit_mode::EditState>,
-    /// Theme pack's suggested skin (lowest-priority user-visible choice).
-    pub theme_skin: Option<super::model::WidgetSkin>,
     /// Set by in-widget actions; the click handler re-syncs windows afterwards.
     pub resync: bool,
     /// Grid of the main display, refreshed on every sync.
@@ -72,8 +70,10 @@ impl DesktopWidgets {
     pub fn placed(&self) -> &[(String, WidgetSpec)] { &self.placed }
 
     pub fn save(&self) {
-        if let Some(p) = &self.path {
-            if let Err(e) = store::save(p, &self.file) { eprintln!("[widgets] save failed: {e:#}"); }
+        if let Some(p) = &self.path
+            && let Err(e) = store::save(p, &self.file)
+        {
+            eprintln!("[widgets] save failed: {e:#}");
         }
     }
 
@@ -118,6 +118,16 @@ impl DesktopWidgets {
             self.file.displays.entry(display.to_string()).or_default().push(s);
             self.file.displays.retain(|_, v| !v.is_empty());
             self.save();
+        }
+    }
+
+    /// `true` when screens were plugged/unplugged since the last sync.
+    // shortcut: polled on the app tick (event-driven when idle); observe NSApplicationDidChangeScreenParametersNotification if hot-plug while idle matters.
+    pub fn displays_changed(&self, cx: &App) -> bool {
+        self.loaded && self.count() > 0 && {
+            let now: Vec<String> = live_displays(cx).into_iter().map(|d| d.0).collect();
+            let had: Vec<&String> = self.display_sizes.iter().map(|d| &d.0).collect();
+            now.len() != had.len() || now.iter().zip(had).any(|(a, b)| a != b)
         }
     }
 
