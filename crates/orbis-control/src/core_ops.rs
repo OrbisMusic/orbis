@@ -202,7 +202,7 @@ fn build_ingest_batch(tracks: &[Track]) -> (Vec<IngestTrack>, Vec<(Work, Vec<Mov
         }
         items.push(IngestTrack {
             track: t.clone(), label: extracted.label, fingerprint_blake3: fp,
-            curation: CurationState::Standard, credits: extracted.credits,
+            curation: CurationState::Standard, credits: extracted.credits, year: extracted.year,
         });
     }
     (items, works_map.into_values().collect())

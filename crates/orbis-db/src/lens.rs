@@ -79,6 +79,12 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResu
             [Value::from(trimmed.clone()), Value::from(trimmed)],
         ));
     }
+    if let Some(y) = criteria.min_year {
+        cond = cond.add(Expr::col(Alias::new("year")).gte(i64::from(y)));
+    }
+    if let Some(y) = criteria.max_year {
+        cond = cond.add(Expr::col(Alias::new("year")).lte(i64::from(y)));
+    }
     if let Some(min_sr) = criteria.min_sample_rate {
         cond = cond.add(Expr::col(Alias::new("sample_rate")).gte(i64::from(min_sr)));
     }

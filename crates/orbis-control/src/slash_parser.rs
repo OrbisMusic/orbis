@@ -99,6 +99,14 @@ pub fn parse_lens_args(args: &[&str]) -> LensCriteria {
             if let Ok(v) = rest.parse::<f32>() { c.min_lra = Some(v); }
         } else if let Some(rest) = low.strip_prefix("+sr>=").or_else(|| low.strip_prefix("sr>=")) {
             if let Ok(v) = rest.parse::<u32>() { c.min_sample_rate = Some(v); }
+        } else if let Some(rest) = low.strip_prefix("year>=") {
+            c.min_year = rest.parse().ok();
+        } else if let Some(rest) = low.strip_prefix("year<=") {
+            c.max_year = rest.parse().ok();
+        } else if let Some(rest) = low.strip_prefix("year:") {
+            // "year:1959" or "year:1955-1965"
+            let (a, b) = rest.split_once('-').unwrap_or((rest, rest));
+            (c.min_year, c.max_year) = (a.parse().ok(), b.parse().ok());
         } else if let Some(neg) = tok.strip_prefix('-') {
             let up = neg.to_ascii_uppercase();
             if matches!(up.as_str(), "MP3" | "AAC" | "OGG" | "FLAC" | "ALAC" | "WAV" | "DSF" | "DFF") {
@@ -113,6 +121,11 @@ pub fn parse_lens_args(args: &[&str]) -> LensCriteria {
             } else {
                 c.include_genres.push(pos.to_string());
             }
+        } else {
+            // Bare words are search terms; every one must match (title/artist/album/genre).
+            let q = c.query.get_or_insert_with(String::new);
+            if !q.is_empty() { q.push(' '); }
+            q.push_str(tok);
         }
     }
     c
@@ -128,6 +141,16 @@ mod tests {
         assert_eq!(c.min_lra, Some(8.0));
         assert_eq!(c.min_sample_rate, Some(96_000));
         assert_eq!(c.include_genres, vec!["Jazz"]);
+    }
+
+    #[test]
+    fn lens_years_and_bare_search_words() {
+        let c = parse_lens_args(&["miles", "+Jazz", "year:1955-1965", "kind"]);
+        assert_eq!((c.min_year, c.max_year), (Some(1955), Some(1965)));
+        assert_eq!(c.query.as_deref(), Some("miles kind"));
+        let c = parse_lens_args(&["YEAR>=1970", "year<=1979"]);
+        assert_eq!((c.min_year, c.max_year, c.query), (Some(1970), Some(1979), None));
+        assert_eq!(parse_lens_args(&["year:1959"]).max_year, Some(1959));
     }
 
     #[test]

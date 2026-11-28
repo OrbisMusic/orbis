@@ -66,14 +66,16 @@ pub struct Recording {
 }
 
 /// Splits a work's tracks into recordings keyed by lowercase (album, artist), in first-seen order.
-fn group_recordings(tracks: &[Track], list: &[usize]) -> Vec<Recording> {
+/// The performer shown is the tagged conductor/orchestra/soloist when there is one, else the track artist.
+fn group_recordings(tracks: &[Track], list: &[usize], graph: &ClassicalGraphIndex) -> Vec<Recording> {
     let mut out: Vec<Recording> = Vec::new();
     let mut idx: HashMap<(String, String), usize> = HashMap::new();
     for &i in list {
         let t = &tracks[i];
         let k = (t.album.to_lowercase(), t.artist.to_lowercase());
         let at = *idx.entry(k).or_insert_with(|| {
-            out.push(Recording { album: t.album.clone(), performer: t.artist.clone(), track_indices: Vec::new(), duration: 0.0 });
+            let performer = graph.performers_by_track.get(&t.id).filter(|v| !v.is_empty()).map_or_else(|| t.artist.clone(), |v| v.join(" · "));
+            out.push(Recording { album: t.album.clone(), performer, track_indices: Vec::new(), duration: 0.0 });
             out.len() - 1
         });
         out[at].track_indices.push(i);
@@ -218,7 +220,7 @@ pub fn group_compositions(
             }
             // Title-only groups are separate tracks, so each one is its own recording.
             let recordings = if key.starts_with("work:") {
-                group_recordings(tracks, &list)
+                group_recordings(tracks, &list, graph)
             } else {
                 list.iter().map(|&i| Recording { album: tracks[i].album.clone(), performer: tracks[i].artist.clone(), track_indices: vec![i], duration: tracks[i].duration }).collect()
             };
@@ -281,6 +283,7 @@ mod tests {
             let mut t = mk(&format!("local-{n}"), &format!("Mvt {n}"), artist, "Classical");
             t.album = album.into();
             graph.work_by_track.insert(t.id.clone(), ("w-5".into(), "Symphony No. 5".into(), "Beethoven".into()));
+            if album == "B" { graph.performers_by_track.insert(t.id.clone(), vec!["Claudio Abbado".into(), "Wiener Philharmoniker".into()]); }
             tracks.push(t);
         }
         tracks.push(mk("local-x", "Solo piece", "Someone", "Classical"));
@@ -290,7 +293,8 @@ mod tests {
         assert_eq!(w.title, "Symphony No. 5", "2 recordings sort before 1");
         assert_eq!(w.recordings.len(), 2);
         assert_eq!((w.recordings[0].album.as_str(), w.recordings[0].track_indices.len()), ("A", 4));
-        assert_eq!(w.recordings[1].performer, "Abbado");
+        assert_eq!(w.recordings[0].performer, "Karajan", "no credits: the track artist");
+        assert_eq!(w.recordings[1].performer, "Claudio Abbado · Wiener Philharmoniker", "tagged conductor + orchestra");
         assert_eq!(w.duration, 4.0 * 210.0, "a work lasts one performance, not all of them");
         assert_eq!(cl[1].recordings.len(), 1);
     }

@@ -43,7 +43,7 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
                 label: "Columbia".into(),
                 fingerprint_blake3: format!("fp-{worker}"),
                 curation: CurationState::Favorite,
-                credits: vec![Credit { track_id: format!("conc-{worker}"), person: "Teo Macero".into(), role: CreditRole::Producer }],
+                credits: vec![Credit { track_id: format!("conc-{worker}"), person: "Teo Macero".into(), role: CreditRole::Producer }], year: None,
             };
             db_c.ingest_batch(vec![item]).expect("concurrent ingest");
         }));
@@ -59,21 +59,21 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
             label: "Columbia".into(),
             fingerprint_blake3: "fp-cd".into(),
             curation: CurationState::Standard,
-            credits: vec![],
+            credits: vec![], year: None,
         },
         IngestTrack {
             track: mk_track("ed-dsd", "Kind of Blue [DSD64]", "Miles Davis", "Jazz", "DSF", 2_822_400, 1, true),
             label: "MoFi".into(),
             fingerprint_blake3: "fp-dsd".into(),
             curation: CurationState::Standard,
-            credits: vec![],
+            credits: vec![], year: None,
         },
         IngestTrack {
             track: mk_track("mp3-loud", "Pop Hit", "Various", "Jazz", "MP3", 44_100, 16, false),
             label: "Indie".into(),
             fingerprint_blake3: "fp-mp3".into(),
             curation: CurationState::Standard,
-            credits: vec![],
+            credits: vec![], year: None,
         },
     ]).expect("ingest editions");
     assert!(seq >= 7);
@@ -120,7 +120,7 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
         label: "Columbia".into(),
         fingerprint_blake3: "fp-cd".into(),
         curation: CurationState::Standard,
-        credits: vec![],
+        credits: vec![], year: None,
     }]).expect("re-ingest analyzed track");
     let lens_after = db.query_lens(&criteria).expect("query lens after re-ingest");
     assert_eq!(lens_after.track_ids, vec!["ed-cd".to_string()], "re-ingest must preserve LRA");
@@ -208,7 +208,7 @@ fn multi_value_genres_filter_with_and_and_query_terms_and_together() {
         label: String::new(),
         fingerprint_blake3: format!("fp-{id}"),
         curation: CurationState::Standard,
-        credits: vec![],
+        credits: vec![], year: match id { "bossa" => Some(1964), "kob" => Some(1959), _ => None },
     };
     db.ingest_batch(vec![
         item("bossa", "Getz/Gilberto", "Stan Getz", "Jazz; Bossa Nova"),
@@ -224,6 +224,8 @@ fn multi_value_genres_filter_with_and_and_query_terms_and_together() {
     assert_eq!(ids(LensCriteria { include_genres: vec!["Jazz".into(), "Bossa Nova".into()], ..Default::default() }), ["bossa"], "genres AND");
     assert_eq!(ids(LensCriteria { exclude_genres: vec!["Bossa Nova".into()], ..Default::default() }), ["kob", "rock"]);
     assert_eq!(ids(LensCriteria { query: Some("miles kind".into()), ..Default::default() }), ["kob"], "terms AND");
+    assert_eq!(ids(LensCriteria { min_year: Some(1955), max_year: Some(1960), ..Default::default() }), ["kob"], "year range");
+    assert_eq!(ids(LensCriteria { min_year: Some(1960), ..Default::default() }), ["bossa"], "unknown year never matches a year filter");
 
     let all = db.query_lens(&LensCriteria { online_only: false, ..Default::default() }).expect("lens");
     let count = |g: &str| all.genres.iter().find(|b| b.label == g).map(|b| b.count);

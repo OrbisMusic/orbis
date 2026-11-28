@@ -35,7 +35,7 @@ fn fuzzy_search_handles_typos_and_recovers_from_crash_outbox() {
         credits: vec![
             Credit { track_id: "rach-2".into(), person: "Valery Gergiev".into(), role: CreditRole::Conductor },
             Credit { track_id: "rach-2".into(), person: "James Mallinson".into(), role: CreditRole::Producer },
-        ],
+        ], year: None,
     }]).unwrap();
     db.save_work(
         Work { id: "work-op27".into(), title: "Symphony No. 2".into(), composer: "Sergei Rachmaninoff".into(), catalog_no: Some("Op. 27".into()) },
@@ -82,7 +82,7 @@ fn recreated_index_reenqueues_all_tracks_after_outbox_prune() {
             wave: vec![], cover_path: None, audio_path: PathBuf::from(format!("/tmp/{id}.flac")),
         },
         label: "".into(), fingerprint_blake3: "".into(), curation: CurationState::Standard,
-        credits: vec![Credit { track_id: id.into(), person: "Bill Evans".into(), role: CreditRole::Soloist }],
+        credits: vec![Credit { track_id: id.into(), person: "Bill Evans".into(), role: CreditRole::Soloist }], year: None,
     };
     db.ingest_batch(vec![mk("t1", "Peace Piece"), mk("t2", "Waltz Debby")]).unwrap();
     let idx_dir = dir.join("tantivy");

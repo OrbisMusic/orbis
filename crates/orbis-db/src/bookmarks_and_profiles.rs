@@ -11,12 +11,12 @@ fn now_unix() -> i64 {
 pub fn ensure_v3_schema(conn: &Connection) -> Result<()> {
     conn.execute_batch(include_str!("../sql/0003_audiophile_and_bookmarks.sql"))?;
     let mut stmt = conn.prepare("PRAGMA table_info(tracks)")?;
-    let has_dr = stmt
-        .query_map([], |r| r.get::<_, String>(1))?
-        .flatten()
-        .any(|col| col == "dr_score");
-    if !has_dr {
+    let cols: Vec<String> = stmt.query_map([], |r| r.get::<_, String>(1))?.flatten().collect();
+    if !cols.iter().any(|c| c == "dr_score") {
         conn.execute("ALTER TABLE tracks ADD COLUMN dr_score REAL", [])?;
+    }
+    if !cols.iter().any(|c| c == "year") {
+        conn.execute("ALTER TABLE tracks ADD COLUMN year INTEGER", [])?;
     }
     Ok(())
 }

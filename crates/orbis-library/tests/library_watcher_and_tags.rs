@@ -58,7 +58,7 @@ fn fingerprint_relinks_moved_track_preserves_offline_and_stages_dry_run_tags() {
         label: "".into(),
         fingerprint_blake3: fp.clone(),
         curation: CurationState::Favorite,
-        credits: vec![],
+        credits: vec![], year: None,
     }]).unwrap();
 
     let file_b = dir.join("renamed.flac");

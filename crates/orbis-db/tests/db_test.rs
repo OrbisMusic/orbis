@@ -128,7 +128,7 @@ fn ingest(db: &orbis_db::OrbisDb, id: &str, path: PathBuf, fp: &str) {
     };
     db.ingest_batch(vec![orbis_db::IngestTrack {
         track, label: "".into(), fingerprint_blake3: fp.into(),
-        curation: orbis_types::CurationState::Standard, credits: vec![],
+        curation: orbis_types::CurationState::Standard, credits: vec![], year: None,
     }]).unwrap();
 }
 
