@@ -3,6 +3,9 @@ use crate::gear_profiles::enforce_safe_headroom;
 use orbis_types::{CoreEvent, DeviceAudioProfile};
 use std::collections::HashSet;
 
+/// Highest volume (%) a device without a saved profile starts at.
+const NEW_DEVICE_VOLUME_CAP: u8 = 50;
+
 impl OrbisCore {
     pub(crate) fn save_active_device_profile(&self) {
         let target = self.audio.current_target();
@@ -20,14 +23,18 @@ impl OrbisCore {
             resync_delay_ms: target.resync_delay_ms,
             volume_mode: self.volume_mode,
             dsp: Some(self.dsp.clone()),
+            volume: Some(self.volume),
         };
         let _ = self.db.save_device_profile(profile);
     }
 
     pub(crate) fn restore_device_profile(&mut self, device_name: &str) -> bool {
         let Ok(Some(prof)) = self.db.get_device_profile(device_name) else {
+            self.adopt_device_volume(None);
+            self.sync_dsp();
             return false;
         };
+        self.adopt_device_volume(Some(&prof));
         let _ = self.audio.select_target(device_name, prof.exclusive_hog, prof.resync_delay_ms);
         self.volume_mode = prof.volume_mode;
         if let Some(mut cfg) = prof.dsp {
@@ -38,6 +45,15 @@ impl OrbisCore {
         }
         self.sync_dsp();
         true
+    }
+
+    /// Takes the device's remembered volume; an unknown device (unknown sensitivity) is capped so a
+    /// loud speaker volume never carries into fresh headphones.
+    pub(crate) fn adopt_device_volume(&mut self, prof: Option<&DeviceAudioProfile>) {
+        self.volume = match prof.and_then(|p| p.volume) {
+            Some(v) => v.min(100),
+            None => self.volume.min(NEW_DEVICE_VOLUME_CAP),
+        };
     }
 
     /// Follows the macOS default output (Bluetooth / Sound menu) like Music.app does.

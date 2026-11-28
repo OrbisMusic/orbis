@@ -102,6 +102,9 @@ pub struct DeviceAudioProfile {
     pub volume_mode: VolumeMode,
     #[serde(default)]
     pub dsp: Option<DspConfig>,
+    /// Last volume (0–100) used on this device; `None` for profiles saved before it was tracked.
+    #[serde(default)]
+    pub volume: Option<u8>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

@@ -190,6 +190,7 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
         resync_delay_ms: 150,
         volume_mode: orbis_types::VolumeMode::Fixed,
         dsp: Some(orbis_types::DspConfig::default()),
+        volume: Some(40),
     };
     db.save_device_profile(dev_prof.clone()).unwrap();
     assert_eq!(db.get_device_profile("chord mojo 2").unwrap(), Some(dev_prof));
