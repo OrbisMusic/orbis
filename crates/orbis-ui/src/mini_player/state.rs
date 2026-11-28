@@ -1,9 +1,10 @@
 use super::window_ctl::SavedWindowState;
 use std::time::{Duration, Instant};
 
-pub const MINI_WIDTH: f32 = 368.0;
-pub const MINI_HEIGHT: f32 = 92.0;
+pub const MINI_WIDTH: f32 = 488.0;
+pub const MINI_HEIGHT: f32 = 181.0;
 const HUD_TTL: Duration = Duration::from_millis(1350);
+const KNOB_LABEL_TTL: Duration = Duration::from_millis(1200);
 
 #[derive(Debug, Clone, Default)]
 pub struct MiniPlayerState {
@@ -13,6 +14,27 @@ pub struct MiniPlayerState {
     pub hud_text: Option<String>,
     pub hud_until: Option<Instant>,
     pub scroll_accum: f32,
+    /// Volume to restore when DIM is switched off.
+    pub dim_restore: Option<u8>,
+    /// Knob grab: (last pointer angle°, unrounded volume) while the mouse is held.
+    pub knob_drag: Option<(f32, f32)>,
+    /// Knob centre in window coords, refreshed every paint.
+    pub knob_center: Option<(f32, f32)>,
+    /// Knob physics: drawn position (volume units), its spring velocity, fling velocity (vol/s),
+    /// unrounded fling volume, last physics step and last drag move.
+    pub knob_vis: f32,
+    pub knob_vis_vel: f32,
+    pub knob_fling_vel: f32,
+    pub knob_fling_acc: f32,
+    pub knob_step_at: Option<Instant>,
+    pub knob_moved_at: Option<Instant>,
+    /// Big volume readout in the knob's centre shows until this instant.
+    pub knob_label_until: Option<Instant>,
+    /// Title marquee: measured line width, visible width, track it was started for, and its start time.
+    pub title_w: f32,
+    pub title_view_w: f32,
+    pub marquee_key: String,
+    pub marquee_t0: Option<Instant>,
 }
 
 impl MiniPlayerState {
@@ -23,6 +45,15 @@ impl MiniPlayerState {
     pub fn show_hud(&mut self, text: impl Into<String>, now: Instant) {
         self.hud_text = Some(text.into());
         self.hud_until = Some(now + HUD_TTL);
+    }
+
+    pub fn flash_knob_value(&mut self, now: Instant) {
+        self.knob_label_until = Some(now + KNOB_LABEL_TTL);
+    }
+
+    /// Readout opacity: full, then a 300ms fade at the end.
+    pub fn knob_label_alpha(&self, now: Instant) -> f32 {
+        self.knob_label_until.map_or(0.0, |t| (t.saturating_duration_since(now).as_secs_f32() / 0.3).min(1.0))
     }
 
     pub fn active_hud(&self, now: Instant) -> Option<&str> {
@@ -48,7 +79,7 @@ mod tests {
 
     #[test]
     fn hud_lifecycle_expires_cleanly_and_dimensions_are_horizontal() {
-        const { assert!(MINI_WIDTH > MINI_HEIGHT * 3.0) };
+        const { assert!(MINI_WIDTH > MINI_HEIGHT * 2.5) };
         let mut st = MiniPlayerState::default();
         let t0 = Instant::now();
         assert!(st.active_hud(t0).is_none());

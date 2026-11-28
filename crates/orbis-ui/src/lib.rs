@@ -10,6 +10,7 @@ pub mod app_menus;
 pub mod artists;
 pub mod assets;
 pub mod avatar_menu;
+pub mod carousel_drag;
 pub mod cmd_k_palette;
 pub mod composers;
 pub mod compositions;
@@ -122,6 +123,8 @@ fn finish_drag(this: &mut OrbisApp, cx: &mut Context<OrbisApp>) {
         this.shell_window_event(None, "window_mouse_up", serde_json::json!({}), cx);
     }
     if this.shell.finish_divider() { cx.notify(); }
+    if this.carousel_drag.is_some() { this.finish_carousel_drag(); cx.notify(); }
+    if this.mini_player.knob_drag.is_some() { this.release_mini_knob(); cx.notify(); }
     if this.resizing_sidebar || this.wave_dragging || this.vol_ui.dragging || this.engine_ui.peq_dragging_band.is_some() || this.search_view.selecting {
         this.resizing_sidebar = false;
         this.wave_dragging = false;
@@ -155,7 +158,7 @@ impl Render for OrbisApp {
         }
         let now = Instant::now();
         let vol_moving = self.vol_ui.step(if self.session.muted { 0 } else { self.session.volume });
-        let transient = self.output_picker.step().1 | self.toasts.step(now) | vol_moving | self.ui_spinners_active();
+        let transient = self.output_picker.step().1 | self.toasts.step(now) | vol_moving | self.ui_spinners_active() | self.step_mini_knob(now) | self.tick_mini_marquee(now);
         if frame_loop::should_request_next_frame(self.frame_demand(transient)) { window.request_animation_frame(); }
 
         let here = self.current_location();
@@ -190,8 +193,19 @@ impl Render for OrbisApp {
                     let max_w = (this.layout.win_w * 0.34).clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
                     this.sidebar_width = (f32::from(ev.position.x) / zoom).clamp(SIDEBAR_MIN_WIDTH, max_w);
                     cx.notify();
+                } else if this.mini_player.knob_drag.is_some() {
+                    this.drag_mini_knob(f32::from(ev.position.x), f32::from(ev.position.y));
+                    cx.notify();
                 } else if this.vol_ui.dragging {
                     this.drag_volume_at(ev.position.x);
+                    cx.notify();
+                } else if this.carousel_drag.is_some() {
+                    // A child can swallow the mouse-up (e.g. a button's stop_propagation); drop the drag then.
+                    if ev.pressed_button == Some(MouseButton::Left) {
+                        this.drag_carousel_to(ev.position.x, zoom);
+                    } else {
+                        this.carousel_drag = None;
+                    }
                     cx.notify();
                 } else if this.wave_dragging {
                     this.scrub_waveform_at(ev.position.x);

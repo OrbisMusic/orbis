@@ -82,11 +82,11 @@ pub fn render_focus_chip(
         .into_any_element()
 }
 
-/// Shared Focus + Heart + Lossless/Hi-Res chip toolbar reused by Composers and Compositions.
+/// Shared "Focus | Favorites" capsule used by every library route header (Tracks, Albums, Artists, Composers, Compositions).
 #[allow(clippy::too_many_arguments)]
 pub fn render_focus_fav_controls(
     id_prefix: &'static str,
-    focus_open: bool,
+    focus_on: bool,
     fav_only: bool,
     p: Palette,
     loc: LocaleId,
@@ -94,29 +94,30 @@ pub fn render_focus_fav_controls(
     on_fav: fn(&mut OrbisApp),
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
+    let seg = |id: String, icon: &'static str, label: &'static str, on: bool| {
+        div()
+            .id(SharedString::from(id))
+            .h_full().px(p.px(12.0)).flex().items_center().gap(p.px(6.0)).cursor_pointer()
+            .bg(if on { p.active_glass } else { rgba(0x00000000) })
+            .text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(if on { p.accent } else { p.subtle })
+            .hover(|s| s.bg(p.active_glass).text_color(p.ink))
+            .child(icon_svg(icon, 13.0 * p.m.zoom, if on { p.accent } else { p.muted }))
+            .child(label)
+    };
     div()
-        .flex().flex_wrap().items_center().gap(p.px(8.0))
+        .h(p.px(36.0)).flex_shrink_0().rounded(p.r(999.0)).border(p.bw())
+        .border_color(if focus_on || fav_only { p.badge_border } else { p.edge })
+        .flex().items_center()
+        // overflow_hidden doesn't clip child backgrounds, so each half rounds its own outer side.
         .child(
-            div()
-                .id(SharedString::from(format!("{id_prefix}-focus-btn")))
-                .h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(8.0))
-                .flex().items_center().gap(p.px(5.0)).cursor_pointer()
-                .bg(if focus_open { p.active_glass } else { rgba(0x00000000) })
-                .text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(if focus_open { p.ink } else { p.subtle })
-                .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                .child(icon_svg(if focus_open { "chevron-down" } else { "chevron-right" }, 13.0 * p.m.zoom, p.muted))
-                .child(t(loc, "albums.focus"))
+            seg(format!("{id_prefix}-focus-btn"), "sliders", t(loc, "albums.focus"), focus_on)
+                .rounded_l(p.r(999.0))
                 .on_click(cx.listener(move |this, _, _, cx| { on_focus(this); cx.notify(); })),
         )
+        .child(div().w(p.px(1.0)).h(p.px(14.0)).bg(p.edge))
         .child(
-            div()
-                .id(SharedString::from(format!("{id_prefix}-fav-btn")))
-                .size(p.px(30.0)).rounded(p.r(999.0)).border(p.bw())
-                .bg(if fav_only { p.active_glass } else { rgba(0x00000000) })
-                .border_color(if fav_only { p.accent } else { p.edge })
-                .flex().items_center().justify_center().cursor_pointer()
-                .hover(|s| s.border_color(p.accent))
-                .child(icon_svg(if fav_only { "heart-fill" } else { "heart" }, 13.5 * p.m.zoom, if fav_only { p.accent } else { p.subtle }))
+            seg(format!("{id_prefix}-fav-btn"), if fav_only { "heart-fill" } else { "heart" }, t(loc, "nav.favorites"), fav_only)
+                .rounded_r(p.r(999.0))
                 .on_click(cx.listener(move |this, _, _, cx| { on_fav(this); cx.notify(); })),
         )
         .into_any_element()

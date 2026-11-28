@@ -144,6 +144,8 @@ pub struct OnlineTrack {
     pub disc_number: Option<u16>,
     pub duration_secs: Option<f64>,
     pub isrc: Option<String>,
+    /// MusicBrainz recording-level relationships for this track only.
+    pub credits: Vec<MetadataCredit>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -165,7 +167,7 @@ pub struct OnlineRelease {
     pub itunes_collection_id: Option<u64>,
     pub cover_url: Option<String>,
     pub tracks: Vec<OnlineTrack>,
-    /// MusicBrainz release + recording relationships (producer, engineer, mastering, performers…).
+    /// MusicBrainz release-level relationships (whole album); per-track ones live on `OnlineTrack::credits`.
     pub credits: Vec<MetadataCredit>,
 }
 
@@ -184,19 +186,22 @@ pub async fn lookup_release(artist: &str, album: &str) -> Option<OnlineRelease> 
 pub async fn lookup_release_with_credits(artist: &str, album: &str) -> Option<OnlineRelease> {
     let mut rel = lookup_release(artist, album).await?;
     if rel.source == "iTunes" && let Some(mb) = mb_release(artist, album).await {
+        // shortcut: pairs tracks by disc+track number, so a different MB edition can misalign bonus tracks; match by title if that shows up.
+        for t in &mut rel.tracks {
+            if let Some(m) = mb.tracks.iter().find(|m| m.disc_number.unwrap_or(1) == t.disc_number.unwrap_or(1) && m.track_number.is_some() && m.track_number == t.track_number) {
+                t.credits.clone_from(&m.credits);
+            }
+        }
         rel.credits = mb.credits;
         rel.mb_release_id = mb.mb_release_id;
     }
     Some(rel)
 }
 
-/// Artist credits from a MusicBrainz release JSON: release-level and every recording's relationships, deduped.
-fn mb_relation_credits(d: &Value) -> Vec<MetadataCredit> {
-    let recording_rels = d.get("media").and_then(Value::as_array).into_iter().flatten()
-        .flat_map(|m| m.get("tracks").and_then(Value::as_array).into_iter().flatten())
-        .filter_map(|t| t.pointer("/recording/relations")?.as_array());
+/// Artist credits from one MusicBrainz `relations` array (release or recording), deduped.
+fn mb_relation_credits(rels: Option<&Value>) -> Vec<MetadataCredit> {
     let mut out: Vec<MetadataCredit> = Vec::new();
-    for r in d.get("relations").and_then(Value::as_array).into_iter().chain(recording_rels).flatten() {
+    for r in rels.and_then(Value::as_array).into_iter().flatten() {
         let (Some(name), Some(kind)) = (str_at(r, "/artist/name"), str_at(r, "/type")) else { continue };
         let attrs: Vec<&str> = r.get("attributes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str)
             .filter(|a| !matches!(*a, "guest" | "additional" | "solo" | "minor")).collect();
@@ -245,6 +250,7 @@ async fn itunes_release(artist: &str, album: &str) -> Option<OnlineRelease> {
             disc_number: u16_at(t, "/discNumber"),
             duration_secs: t.get("trackTimeMillis").and_then(Value::as_f64).map(|ms| ms / 1000.0),
             isrc: None,
+            credits: Vec::new(),
         });
     }
     Some(OnlineRelease {
@@ -304,6 +310,7 @@ async fn mb_release(artist: &str, album: &str) -> Option<OnlineRelease> {
                 disc_number: disc,
                 duration_secs: t.get("length").and_then(Value::as_f64).map(|ms| ms / 1000.0),
                 isrc: str_at(t, "/recording/isrcs/0").map(str::to_string),
+                credits: mb_relation_credits(t.pointer("/recording/relations")),
             });
         }
     }
@@ -327,7 +334,7 @@ async fn mb_release(artist: &str, album: &str) -> Option<OnlineRelease> {
         mb_release_id: Some(id),
         cover_url: Some(cover),
         tracks,
-        credits: mb_relation_credits(d),
+        credits: mb_relation_credits(d.get("relations")),
         ..Default::default()
     })
 }
@@ -378,6 +385,7 @@ async fn lookup_track_once(artist: &str, title: &str) -> Option<(OnlineTrack, On
             disc_number: u16_at(t, "/discNumber"),
             duration_secs: t.get("trackTimeMillis").and_then(Value::as_f64).map(|ms| ms / 1000.0),
             isrc: None,
+            credits: Vec::new(),
         };
         let rel = OnlineRelease {
             source: "iTunes",
@@ -562,31 +570,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mb_relation_credits_merges_release_and_recording_rels() {
-        let d: Value = serde_json::json!({
-            "relations": [
-                {"type": "producer", "artist": {"name": "Teo Macero"}, "attributes": []},
-                {"type": "mastering", "artist": {"name": "Mark Wilder"}},
-                {"type": "label", "label": {"name": "Columbia"}}
-            ],
-            "media": [{"tracks": [
-                {"recording": {"relations": [
-                    {"type": "instrument", "artist": {"name": "Bill Evans"}, "attributes": ["guest", "piano"]},
-                    {"type": "producer", "artist": {"name": "teo macero"}}
-                ]}},
-                {"recording": {"relations": [
-                    {"type": "vocal", "artist": {"name": "Singer"}, "attributes": []},
-                    {"type": "instrument", "artist": {"name": "Bill Evans"}, "attributes": ["piano"]}
-                ]}}
-            ]}]
-        });
-        let got: Vec<(String, String, Option<String>)> = mb_relation_credits(&d).into_iter().map(|c| (c.name, c.role, c.instrument)).collect();
+    fn mb_relation_credits_maps_roles_and_dedupes() {
+        let rels = serde_json::json!([
+            {"type": "producer", "artist": {"name": "Teo Macero"}, "attributes": []},
+            {"type": "label", "label": {"name": "Columbia"}},
+            {"type": "instrument", "artist": {"name": "Bill Evans"}, "attributes": ["guest", "piano"]},
+            {"type": "producer", "artist": {"name": "teo macero"}},
+            {"type": "vocal", "artist": {"name": "Singer"}, "attributes": []}
+        ]);
+        let got: Vec<(String, String, Option<String>)> = mb_relation_credits(Some(&rels)).into_iter().map(|c| (c.name, c.role, c.instrument)).collect();
         assert_eq!(got, vec![
             ("Teo Macero".into(), "producer".into(), None),
-            ("Mark Wilder".into(), "mastering".into(), None),
             ("Bill Evans".into(), "performer".into(), Some("piano".into())),
             ("Singer".into(), "performer".into(), Some("vocals".into())),
         ]);
+        assert!(mb_relation_credits(None).is_empty());
     }
 
     fn tr(title: &str, dur: f64) -> Track {

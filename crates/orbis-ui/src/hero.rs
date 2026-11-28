@@ -1,12 +1,14 @@
 use crate::assets::icon_svg;
+use crate::carousel_drag::{CarouselKind, visual_dx};
 use crate::cover::render_hero_backdrop;
 use crate::i18n::{t, tf};
 use crate::play_morph::play_pause_icon;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, rgb, rgba,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::FluentBuilder,
+    relative, rgb, rgba,
 };
 
 pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -54,6 +56,33 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
     let pad_x = if compact { 22.0 } else { 36.0 };
     let title_sz = if cw >= 820.0 { 54.0 } else if cw >= 620.0 { 40.0 } else { 30.0 };
 
+    let raw_dx = app.carousel_dx(CarouselKind::Hero);
+    let drag_dx = visual_dx(raw_dx, idx == 0, idx + 1 >= mix_count);
+    // While dragging, the neighbour mix's backdrop slides in beside the current one.
+    let neighbour = match raw_dx {
+        d if d < 0.0 => app.mixes.get(idx + 1).map(|m| (m, 1.0)),
+        d if d > 0.0 => idx.checked_sub(1).and_then(|i| app.mixes.get(i)).map(|m| (m, -1.0)),
+        _ => None,
+    };
+    let slide = div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .w_full()
+        .left(p.px(drag_dx))
+        .child(render_hero_backdrop(mix.cover_path.as_deref(), &mix_seed, p.r(16.0)))
+        .when_some(neighbour, |el, (m, side)| {
+            el.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .w_full()
+                    .left(relative(side))
+                    .child(render_hero_backdrop(m.cover_path.as_deref(), &format!("mix-{} {}", m.first, m.last), p.r(16.0))),
+            )
+        });
+
     div()
         .relative()
         .w_full()
@@ -62,7 +91,18 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
         .rounded(p.r(16.0))
         .overflow_hidden()
         .bg(rgb(0x242032))
-        .child(render_hero_backdrop(mix.cover_path.as_deref(), &mix_seed, p.r(16.0)))
+        .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, _, _| {
+            this.begin_carousel_drag(CarouselKind::Hero, ev.position.x);
+        }))
+        // A real drag swallows the release so buttons/dots under the pointer don't fire.
+        .capture_any_mouse_up(cx.listener(|this, _, _, cx| {
+            if this.carousel_drag.is_some_and(|d| d.kind == CarouselKind::Hero && d.moved()) {
+                this.finish_carousel_drag();
+                cx.stop_propagation();
+                cx.notify();
+            }
+        }))
+        .child(slide)
         .child(div().absolute().inset_0().rounded(p.r(16.0)).bg(linear_gradient(
             90.0,
             linear_color_stop(rgba(0x0b0a14c8), 0.0),
@@ -72,6 +112,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
         .child(
             div()
                 .relative()
+                .left(p.px(drag_dx))
                 .w_full()
                 .min_h(p.px(hero_h))
                 .px(p.px(pad_x))
