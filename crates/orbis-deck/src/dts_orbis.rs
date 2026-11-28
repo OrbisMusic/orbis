@@ -11,8 +11,10 @@ declare module "orbis" {
     | "layout.toggle" | "layout.show" | "layout.hide" | "layout.resize"
     | "layout.select" | "layout.clone" | "layout.reset" | "mod.enable"
     | "mod.disable" | "mod.open" | "mod.clone" | "mod.reload"
-    | "overlay.close" | "window.reload" | "app.settings" | "app.palette"
-    | "app.reset" | "app.zoom_in" | "app.zoom_out" | "app.zoom_reset";
+    | "overlay.close" | "window.reload" | "window.resize" | "queue.shuffle"
+    | "queue.repeat" | "dsp.set_band" | "dsp.set_preamp" | "app.settings"
+    | "app.palette" | "app.reset" | "app.zoom_in" | "app.zoom_out"
+    | "app.zoom_reset";
 
   export interface PlaybackState {
     playing: boolean; elapsed: number; duration: number; volume: number; muted: boolean;

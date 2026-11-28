@@ -184,6 +184,26 @@ pub const COMMAND_CATALOG: &[CommandDescriptor] = &[
     ),
     cmd("window.reload", "window", "Reload workspace configs", "{}"),
     cmd(
+        "window.resize",
+        "window",
+        "Resize the main window",
+        "{ width: number, height?: number }",
+    ),
+    cmd("queue.shuffle", "queue", "Toggle shuffle", "{}"),
+    cmd("queue.repeat", "queue", "Cycle repeat off/queue/one", "{}"),
+    cmd(
+        "dsp.set_band",
+        "dsp",
+        "Set one PEQ band gain (-15..15 dB)",
+        "{ index: number, gain_db: number }",
+    ),
+    cmd(
+        "dsp.set_preamp",
+        "dsp",
+        "Set PEQ preamp gain (-15..15 dB)",
+        "{ gain_db: number }",
+    ),
+    cmd(
         "app.settings",
         "app",
         "Open or toggle Settings",

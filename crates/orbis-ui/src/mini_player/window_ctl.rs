@@ -181,6 +181,18 @@ mod macos {
         defer_on_main_queue(move || unsafe { if let Some(win) = active_window() { apply_mini_frame(win, target_w, target_h); } });
     }
 
+    /// Resizes the main window keeping its top-left corner; `target_h <= 0` keeps the height.
+    pub fn resize_main_window(target_w: f32, target_h: f32) {
+        defer_on_main_queue(move || unsafe {
+            let Some(win) = active_window() else { return };
+            let cur = from_ns_rect(NSWindow::frame(win));
+            let h = if target_h > 0.0 { f64::from(target_h) } else { cur.h };
+            let w = f64::from(target_w).clamp(240.0, FULL_MAX_DIM);
+            win.setMinSize_(NSSize::new(w.min(FULL_MIN_W), h.min(FULL_MIN_H)));
+            win.setFrame_display_animate_(to_ns_rect(anchor_top_left_frame(cur, w, h, visible_screen_frame(win))), YES, YES);
+        });
+    }
+
     /// Shows or hides the three standard macOS window buttons (`titlebar: "none"`).
     pub fn set_traffic_lights_visible(visible: bool) {
         defer_on_main_queue(move || unsafe {
@@ -219,9 +231,10 @@ mod macos {
     pub fn exit_mini_window(_saved: Option<SavedWindowState>) {}
     pub fn resize_mini_window(_w: f32, _h: f32) {}
     pub fn set_traffic_lights_visible(_visible: bool) {}
+    pub fn resize_main_window(_w: f32, _h: f32) {}
 }
 
-pub use macos::{enter_mini_window, exit_mini_window, resize_mini_window, set_traffic_lights_visible, set_window_sticky};
+pub use macos::{enter_mini_window, exit_mini_window, resize_main_window, resize_mini_window, set_traffic_lights_visible, set_window_sticky};
 
 #[cfg(test)]
 #[path = "window_ctl_tests.rs"]

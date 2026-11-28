@@ -1,0 +1,112 @@
+//! Host snapshot handed to mods, rebuilt only when its cheap revision key changes.
+
+use crate::state::OrbisApp;
+use orbis_shell::OrbisHostSnapshot;
+use orbis_types::{RepeatMode, Track};
+use serde_json::{Value, json};
+
+// shortcut: mods see at most this many library tracks; page via tracks(filter) when libraries outgrow it.
+const MAX_SNAPSHOT_TRACKS: usize = 5000;
+
+fn fnv(h: u64, bytes: &[u8]) -> u64 {
+    bytes
+        .iter()
+        .fold(h, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3))
+}
+
+impl OrbisApp {
+    fn track_json(&self, t: &Track) -> Value {
+        json!({
+            "id": t.id, "title": t.title, "artist": t.artist, "album": t.album,
+            "genre": t.genre, "duration": t.duration, "format": t.format,
+            "sampleRate": t.sample_rate, "bitDepth": t.bit_depth,
+            "liked": self.session.liked.contains(&t.id),
+        })
+    }
+
+    /// Cheap key over everything the snapshot exposes; a change forces a rebuild and mod re-render.
+    fn snapshot_revision(&self) -> u64 {
+        let s = &self.session;
+        let cur = self.current_track().map_or("", |t| t.id.as_str());
+        let mut h = fnv(0xcbf2_9ce4_8422_2325, cur.as_bytes());
+        let nums = [
+            s.elapsed as u64,
+            u64::from(self.is_playing()),
+            u64::from(s.volume),
+            u64::from(s.muted),
+            s.queue.len() as u64,
+            s.slot as u64,
+            u64::from(s.shuffle),
+            s.repeat as u64,
+            self.tracks.len() as u64,
+            self.liked_rev,
+            self.shell.shared_rev,
+            u64::from(s.dsp.crossfeed_enabled),
+            s.dsp.preamp_db.to_bits(),
+        ];
+        for n in nums
+            .into_iter()
+            .chain(s.dsp.bands.iter().map(|b| b.gain_db.to_bits()))
+        {
+            h = fnv(h, &n.to_le_bytes());
+        }
+        fnv(h, s.dsp.preset_name.as_bytes())
+    }
+
+    /// Reuses the last snapshot while nothing visible to mods changed (frames run up to 120Hz).
+    pub(crate) fn cached_snapshot(&mut self) -> OrbisHostSnapshot {
+        let rev = self.snapshot_revision();
+        match self.shell.snap_cache.take() {
+            Some(snap) if snap.revision == rev => snap,
+            _ => self.shell_snapshot(),
+        }
+    }
+
+    pub(crate) fn shell_snapshot(&self) -> OrbisHostSnapshot {
+        let s = &self.session;
+        let cur = self.current_track();
+        let items: Vec<Value> = s
+            .queue
+            .iter()
+            .filter_map(|id| self.track_by_id(id))
+            .map(|t| self.track_json(t))
+            .collect();
+        let repeat = match s.repeat {
+            RepeatMode::Off => "off",
+            RepeatMode::Queue => "queue",
+            RepeatMode::One => "one",
+        };
+        let bands: Vec<Value> = s
+            .dsp
+            .bands
+            .iter()
+            .map(
+                |b| json!({ "freq": b.freq_hz, "gain": b.gain_db, "q": b.q, "enabled": b.enabled }),
+            )
+            .collect();
+        OrbisHostSnapshot {
+            playback: json!({
+                "playing": self.is_playing(), "elapsed": s.elapsed,
+                "duration": cur.map_or(0.0, |t| t.duration),
+                "volume": s.volume, "muted": s.muted,
+            }),
+            current_track: cur.map(|t| self.track_json(t)),
+            queue: json!({ "index": s.slot, "items": items, "repeat": repeat, "shuffle": s.shuffle }),
+            tracks: self
+                .tracks
+                .iter()
+                .take(MAX_SNAPSHOT_TRACKS)
+                .map(|t| self.track_json(t))
+                .collect(),
+            dsp: json!({
+                "profileId": (!s.dsp.preset_name.is_empty()).then(|| s.dsp.preset_name.clone()),
+                "crossfeed": s.dsp.crossfeed_enabled,
+                "headroomDb": s.dsp.preamp_db,
+                "preamp": s.dsp.preamp_db,
+                "bands": bands,
+            }),
+            revision: self.snapshot_revision(),
+            ..OrbisHostSnapshot::default()
+        }
+    }
+}

@@ -107,6 +107,20 @@ pub fn validate_command_call(name: &str, args: &Value) -> Result<(), String> {
                 _ => Err(format!("{name}: 'step' must be a positive number")),
             },
         },
+        "queue.shuffle" | "queue.repeat" => Ok(()),
+        "window.resize" => {
+            let w = req_num(obj, name, "width")?;
+            if !(240.0..=8192.0).contains(&w) {
+                return Err("window.resize: 'width' must be within 240..=8192".into());
+            }
+            Ok(())
+        }
+        "dsp.set_band" | "dsp.set_preamp" => {
+            if name == "dsp.set_band" && req_num(obj, name, "index")? < 0.0 {
+                return Err("dsp.set_band: 'index' must be >= 0".into());
+            }
+            req_num(obj, name, "gain_db").map(|_| ())
+        }
         _ => Err(format!("unknown command: {name}")),
     }
 }

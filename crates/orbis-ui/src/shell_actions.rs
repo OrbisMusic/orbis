@@ -1,5 +1,8 @@
 //! `OrbisApp` glue for the shell host: per-frame prep, host snapshot, and mod actions.
 
+#[path = "shell_snapshot.rs"]
+mod snapshot;
+
 use crate::deck_materializer::apply_deck_theme;
 use crate::mini_player::set_traffic_lights_visible;
 use crate::shell_host::{settings_as_modal, tree_has_slot};
@@ -8,7 +11,7 @@ use crate::theme::Palette;
 use crate::toast::ToastKind;
 use gpui::{Context, CursorStyle, Window};
 use orbis_deck::{NativeSlot, TitlebarMode};
-use orbis_shell::{ModActionRequest, OrbisHostSnapshot};
+use orbis_shell::ModActionRequest;
 use serde_json::{Value, json};
 use std::time::Instant;
 
@@ -55,8 +58,9 @@ impl OrbisApp {
         if self.audio.is_playing() {
             self.session.elapsed = self.audio.elapsed();
         }
-        let snap = self.shell_snapshot();
+        let snap = self.cached_snapshot();
         self.shell.render_trees(&snap);
+        self.shell.snap_cache = Some(snap);
         let vp = window.viewport_size();
         let size = (f32::from(vp.width), f32::from(vp.height));
         if self.shell.viewport != size {
@@ -77,31 +81,6 @@ impl OrbisApp {
                 .resizing_sidebar
                 .then_some(CursorStyle::ResizeLeftRight),
         }
-    }
-
-    /// Host snapshot handed to mods; `revision` changes only when visible playback state changes.
-    pub(crate) fn shell_snapshot(&self) -> OrbisHostSnapshot {
-        let cur = self.current_track();
-        let playing = self.is_playing();
-        let secs = self.session.elapsed as u64;
-        let mut snap = OrbisHostSnapshot {
-            playback: json!({
-                "playing": playing,
-                "elapsed": self.session.elapsed,
-                "duration": cur.map_or(0.0, |t| t.duration),
-                "volume": self.session.volume,
-                "muted": self.session.muted,
-            }),
-            current_track: cur.map(|t| {
-                json!({ "id": t.id, "title": t.title, "artist": t.artist,
-                        "album": t.album, "duration": t.duration })
-            }),
-            ..OrbisHostSnapshot::default()
-        };
-        let id_hash = cur.map_or(0, |t| t.id.bytes().fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(u64::from(b))));
-        snap.revision =
-            id_hash ^ (secs << 1) ^ u64::from(playing) ^ (u64::from(self.session.volume) << 40);
-        snap
     }
 
     pub(crate) fn shell_dispatch(
@@ -163,7 +142,10 @@ impl OrbisApp {
                     let args = id.map_or_else(|| json!({}), |id| json!({ "id": id }));
                     self.execute_ui_command("overlay.close", args, cx);
                 }
-                ModActionRequest::SetShared { .. } | ModActionRequest::NotifyRedraw => {}
+                ModActionRequest::SetShared { .. } => {
+                    self.shell.shared_rev = self.shell.shared_rev.wrapping_add(1);
+                }
+                ModActionRequest::NotifyRedraw => {}
             }
         }
         dirty

@@ -29,6 +29,7 @@ impl ShellHostState {
         let group = cmd.split('.').next().unwrap_or_default();
         if !matches!(group, "theme" | "layout" | "mod" | "overlay" | "window")
             && !cmd.starts_with("app.zoom")
+            || cmd == "window.resize"
         {
             return None;
         }

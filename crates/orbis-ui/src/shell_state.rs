@@ -65,6 +65,8 @@ pub struct ShellHostState {
     pub drag: Option<DividerDrag>,
     pub mini_fallback: bool,
     pub(crate) traffic_lights: Option<bool>,
+    pub shared_rev: u64,
+    pub(crate) snap_cache: Option<orbis_shell::OrbisHostSnapshot>,
 }
 
 impl ShellHostState {
@@ -98,6 +100,8 @@ impl ShellHostState {
             drag: None,
             mini_fallback: false,
             traffic_lights: None,
+            shared_rev: 0,
+            snap_cache: None,
         }
     }
 

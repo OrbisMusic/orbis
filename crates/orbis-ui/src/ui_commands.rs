@@ -12,6 +12,10 @@ impl OrbisApp {
     /// Validates and runs a catalog command; returns `{ok, result}` or `{ok: false, error}`.
     pub fn execute_ui_command(&mut self, cmd: &str, args: Value, cx: &mut Context<Self>) -> Value {
         let out = validate_command_call(cmd, &args).and_then(|()| self.run_command(cmd, &args));
+        if cmd.starts_with("theme.") || cmd == "app.reset" {
+            // Keep the View ▸ Layout tick in sync however the theme changed.
+            crate::app_menus::set_localized_menus(cx, self.session.locale);
+        }
         cx.notify();
         match out {
             Ok(result) => json!({ "ok": true, "result": result }),
@@ -99,6 +103,31 @@ impl OrbisApp {
                     .and_then(Value::as_bool)
                     .unwrap_or(!cfg.crossfeed_enabled);
                 self.apply_dsp_silent(cfg);
+            }
+            "queue.shuffle" => self.toggle_shuffle(),
+            "queue.repeat" => {
+                self.session.repeat = self.session.repeat.next();
+                self.mark_persist_dirty();
+            }
+            "dsp.set_band" | "dsp.set_preamp" => {
+                let mut cfg = self.session.dsp.clone();
+                let gain = num("gain_db").ok_or(format!("{cmd}: missing gain_db"))?;
+                let gain = gain.clamp(-15.0, 15.0);
+                if cmd == "dsp.set_preamp" {
+                    cfg.preamp_db = gain;
+                } else {
+                    let i = num("index").unwrap_or(-1.0);
+                    let band = (i >= 0.0).then(|| cfg.bands.get_mut(i as usize)).flatten();
+                    band.ok_or(format!("dsp.set_band: no band {i}"))?.gain_db = gain;
+                }
+                self.apply_dsp_silent(cfg);
+            }
+            "window.resize" => {
+                let w = num("width").ok_or("window.resize: missing width")?;
+                crate::mini_player::resize_main_window(
+                    w as f32,
+                    num("height").unwrap_or(0.0) as f32,
+                );
             }
             _ => return Err(format!("unknown command: {cmd}")),
         }

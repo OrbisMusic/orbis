@@ -73,12 +73,29 @@ pub fn reset_workspace_safe(home: &OrbisHome, layout_slug: &str) -> Result<Vec<P
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
-    let mut candidates = vec![
-        p.themes.join(format!("{theme}.json")),
-        p.layouts.join(format!("{layout_slug}.json")),
+    // Untouched shipped files are not personal edits; moving them aside only churns the sync.
+    let unshipped = |rel: String, path: PathBuf| {
+        let pristine = orbis_deck::shipped_bytes(&rel)
+            .is_some_and(|b| fs::read(&path).ok().as_deref() == Some(b));
+        (!pristine).then_some(path)
+    };
+    let mut candidates: Vec<PathBuf> = [
+        unshipped(
+            format!("themes/{theme}.json"),
+            p.themes.join(format!("{theme}.json")),
+        ),
+        unshipped(
+            format!("layouts/{layout_slug}.json"),
+            p.layouts.join(format!("{layout_slug}.json")),
+        ),
+    ]
+    .into_iter()
+    .flatten()
+    .chain([
         p.layout_state.join(format!("{layout_slug}.json")),
         p.keys.clone(),
-    ];
+    ])
+    .collect();
     if parsed.is_none() {
         candidates.push(p.settings.clone());
     }

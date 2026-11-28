@@ -5,7 +5,7 @@ mod window_ctl;
 
 pub use mod_override::{MiniView, resolve_mini_view};
 pub use state::{MINI_HEIGHT, MINI_WIDTH, MiniPlayerState};
-pub use window_ctl::set_traffic_lights_visible;
+pub use window_ctl::{resize_main_window, set_traffic_lights_visible};
 
 use crate::assets::icon_svg;
 use crate::cover::{corner_mask, cover_palette, render_cover_fill};

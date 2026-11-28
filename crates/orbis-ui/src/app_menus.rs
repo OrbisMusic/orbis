@@ -1,3 +1,6 @@
+#[path = "layout_menu.rs"]
+mod layout_menu;
+use layout_menu::{NextLayoutMenu, SwitchLayoutMenu};
 use crate::i18n::t;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use gpui::{App, KeyBinding, Menu, MenuItem, SystemMenuType, WindowHandle, actions};
@@ -110,6 +113,8 @@ pub fn set_localized_menus(cx: &mut App, loc: LocaleId) {
         Menu {
             name: "Window".into(),
             items: vec![
+                layout_menu::layout_submenu(),
+                MenuItem::separator(),
                 MenuItem::action(t(loc, "menu.bar.minimize"), WindowMinimize),
                 MenuItem::action(t(loc, "menu.bar.zoom"), WindowZoom),
                 MenuItem::separator(),
@@ -138,11 +143,23 @@ pub fn install_app_menus(cx: &mut App, handle: WindowHandle<OrbisApp>, loc: Loca
         KeyBinding::new("cmd-f", OpenSearchPage, None),
         KeyBinding::new("cmd-shift-m", ToggleMiniPlayer, None),
         KeyBinding::new("cmd-shift-r", ResetDeckMenu, None),
+        KeyBinding::new("cmd-shift-l", NextLayoutMenu, None),
         KeyBinding::new("cmd-m", WindowMinimize, None),
     ]);
 
     set_localized_menus(cx, loc);
 
+    cx.on_action(move |a: &SwitchLayoutMenu, cx| {
+        let id = a.id.clone();
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |app, _, cx| app.switch_layout_from_menu(Some(id), cx));
+        });
+    });
+    cx.on_action(move |_: &NextLayoutMenu, cx| {
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |app, _, cx| app.switch_layout_from_menu(None, cx));
+        });
+    });
     cx.on_action(|_: &QuitApp, cx| cx.quit());
     cx.on_action(|_: &HideApp, cx| cx.hide());
     cx.on_action(|_: &HideOtherApps, cx| cx.hide_other_apps());
@@ -155,10 +172,14 @@ pub fn install_app_menus(cx: &mut App, handle: WindowHandle<OrbisApp>, loc: Loca
 
     macro_rules! on_app {
         ($act:ty, |$app:ident, $win:ident, $cx:ident| $body:block) => {
+            // Keyboard-triggered actions arrive while the window is mid-update; a direct
+            // `handle.update` would fail silently, so run after the current dispatch.
             cx.on_action(move |_: &$act, cx| {
-                let _ = handle.update(cx, |$app, $win, $cx| {
-                    $body
-                    $cx.notify();
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |$app, $win, $cx| {
+                        $body
+                        $cx.notify();
+                    });
                 });
             });
         };
