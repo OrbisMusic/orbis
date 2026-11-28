@@ -18,9 +18,10 @@ pub struct LayoutSlotDef {
     pub toggle: fn(&mut LayoutSlots),
 }
 
-pub const LAYOUT_SLOT_DEFS: [LayoutSlotDef; 7] = [
+pub const LAYOUT_SLOT_DEFS: [LayoutSlotDef; 8] = [
     LayoutSlotDef { id_suffix: "side", label_key: "modal.slot_sidebar", desc_key: "settings.slot_sidebar_desc", get: |s| s.show_sidebar, toggle: |s| s.show_sidebar = !s.show_sidebar },
     LayoutSlotDef { id_suffix: "blur", label_key: "modal.slot_sidebar_blur", desc_key: "settings.slot_sidebar_blur_desc", get: |s| s.sidebar_blur, toggle: |s| s.sidebar_blur = !s.sidebar_blur },
+    LayoutSlotDef { id_suffix: "logo", label_key: "modal.slot_logo_pulse", desc_key: "settings.slot_logo_pulse_desc", get: |s| s.logo_pulse, toggle: |s| s.logo_pulse = !s.logo_pulse },
     LayoutSlotDef { id_suffix: "menubar", label_key: "modal.slot_menubar", desc_key: "settings.slot_menubar_desc", get: |s| s.show_menubar_marquee, toggle: |s| s.show_menubar_marquee = !s.show_menubar_marquee },
     LayoutSlotDef { id_suffix: "vu", label_key: "modal.slot_vu", desc_key: "settings.slot_vu_desc", get: |s| s.show_vu_strip, toggle: |s| s.show_vu_strip = !s.show_vu_strip },
     LayoutSlotDef { id_suffix: "hero", label_key: "modal.slot_hero", desc_key: "settings.slot_hero_desc", get: |s| s.show_hero, toggle: |s| s.show_hero = !s.show_hero },
@@ -44,9 +45,8 @@ pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     let lang_items = LocaleId::ALL
         .into_iter()
         .map(|l| {
-            segment_btn(format!("set-lang-{}", l.code()), locale_name(l), loc == l, p, move |a, _| {
-                a.session.locale = l;
-                a.persist();
+            segment_btn(format!("set-lang-{}", l.code()), locale_name(l), loc == l, p, move |a, cx| {
+                a.set_locale(l, cx);
             }, cx)
         })
         .collect();

@@ -9,6 +9,7 @@ anyhow.workspace = true
 axum.workspace = true
 cpal.workspace = true
 futures-util.workspace = true
+minisign-verify.workspace = true
 getrandom.workspace = true
 orbis-control = { path = "../orbis-control" }
 orbis-deck = { path = "../orbis-deck" }

@@ -1,6 +1,9 @@
+mod clamped_text;
 mod queue;
 
 pub use queue::{ToastItem, ToastKind, ToastQueue};
+
+use clamped_text::{ClampedToastText, normalize_toast_text};
 
 use crate::assets::{icon_svg, render_spinner};
 use crate::state::OrbisApp;
@@ -30,6 +33,13 @@ fn cubic_bezier(x1: f32, y1: f32, x2: f32, y2: f32, t: f32) -> f32 {
 fn render_toast_icon(kind: ToastKind, icon_secs: f32, is_light: bool, p: Palette) -> Option<AnyElement> {
     match kind {
         ToastKind::Blank => None,
+        ToastKind::Update => Some(
+            div()
+                .size(px(22.0)).rounded(px(999.0)).bg(p.badge_bg).border_1().border_color(p.badge_border)
+                .flex_shrink_0().flex().items_center().justify_center()
+                .child(icon_svg("download", 12.5, p.accent))
+                .into_any_element(),
+        ),
         ToastKind::Loading => {
             let track = if is_light { rgb(0xe0e0e0) } else { rgba(0xffffff38) };
             let head = if is_light { rgb(0x616161) } else { p.ink };
@@ -85,17 +95,47 @@ pub fn render_toaster(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context
         };
         let icon = render_toast_icon(t.kind, now.saturating_duration_since(t.icon_at).as_secs_f32(), is_light, p);
         let pad_x = if icon.is_some() { 12.0 } else { 14.0 };
+        let max_w = (app.layout.win_w - 32.0).clamp(240.0, 520.0);
+        let is_update = t.kind == ToastKind::Update;
+        let pad_r = if t.closable { 30.0 } else { pad_x };
         div()
             .id(("hot-toast", id))
-            .mt(px(mt)).mb(px(mb)).max_w(px(350.0)).px(px(pad_x)).py(px(9.0)).rounded(px(8.0))
-            .bg(p.toast_bg).border_1().border_color(border).opacity(opacity)
+            .relative()
+            .mt(px(mt)).mb(px(mb)).max_w(px(max_w)).pl(px(pad_x)).pr(px(pad_r)).py(px(9.0)).rounded(px(8.0))
+            .overflow_hidden()
+            .bg(p.toast_bg).border_1().border_color(if is_update { p.badge_border } else { border }).opacity(opacity)
             .shadow(vec![
                 BoxShadow { color: Rgba { r: 0.0, g: 0.0, b: 0.0, a: sh_a * opacity }.into(), offset: point(px(0.0), px(3.0)), blur_radius: px(10.0), spread_radius: px(0.0) },
                 BoxShadow { color: Rgba { r: 0.0, g: 0.0, b: 0.0, a: sh_b * opacity }.into(), offset: point(px(0.0), px(3.0)), blur_radius: px(3.0), spread_radius: px(0.0) },
             ])
             .flex().items_center().gap(px(10.0)).cursor_pointer()
             .when_some(icon, |el, ic| el.child(ic))
-            .child(div().text_size(px(13.2)).line_height(px(18.0)).text_color(ink).child(t.message.clone()))
+            .child(
+                div()
+                    .flex_shrink()
+                    .min_w(px(0.0))
+                    .text_size(px(13.2))
+                    .line_height(px(18.0))
+                    .text_color(ink)
+                    .child(ClampedToastText::new(normalize_toast_text(&t.message), 2)),
+            )
+            .when(t.closable, |el| {
+                el.child(
+                    div()
+                        .id(("hot-toast-close", id))
+                        .absolute().top(px(5.0)).right(px(5.0))
+                        .size(px(20.0)).rounded(px(999.0))
+                        .flex().items_center().justify_center().cursor_pointer()
+                        .hover(|s| s.bg(p.active_glass))
+                        .child(icon_svg("x", 11.5, p.muted))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.toasts.dismiss(id);
+                            cx.stop_propagation();
+                            cx.notify();
+                        })),
+                )
+            })
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                 this.toasts.set_hovered(id, *hovered);
@@ -103,6 +143,9 @@ pub fn render_toaster(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context
             }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.toasts.dismiss(id);
+                if is_update {
+                    this.install_available_update(cx);
+                }
                 cx.notify();
             }))
     });

@@ -8,11 +8,6 @@ impl OrbisApp {
         let key = ev.keystroke.key.as_str();
         let mods = &ev.keystroke.modifiers;
 
-        if mods.platform && mods.shift && key.eq_ignore_ascii_case("m") {
-            self.toggle_mini_player();
-            cx.notify();
-            return;
-        }
         if self.mini_player.active {
             if !mods.platform && !mods.control && !mods.alt {
                 match key {
@@ -26,32 +21,6 @@ impl OrbisApp {
                     _ => {}
                 }
             }
-            return;
-        }
-        if mods.platform && key.eq_ignore_ascii_case("k") {
-            self.close_avatar_menu();
-            self.close_output_picker();
-            self.search_view.marked_range = None;
-            self.input_text.clear();
-            self.engine_ui.search_hits.clear();
-            self.engine_ui.ai_reply = None;
-            self.modal = Some(ModalKind::Search);
-            cx.notify();
-            return;
-        }
-        if mods.platform && key.eq_ignore_ascii_case("f") {
-            self.open_search(None, cx);
-            cx.notify();
-            return;
-        }
-        if mods.platform && key == "," {
-            if self.nav == ActiveNav::Settings { self.go_home(); } else { self.open_settings(); }
-            cx.notify();
-            return;
-        }
-        if mods.platform && mods.shift && key.eq_ignore_ascii_case("r") {
-            self.reset_deck_safe();
-            cx.notify();
             return;
         }
         if key == "escape" && self.handle_escape_key() {

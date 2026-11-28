@@ -105,7 +105,9 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .child(action_row("av-remote", "globe", t(loc, "menu.remote_pairing"), |a, _| a.open_remote_pair(), cx))
         .child(action_row("av-fidelity", "audio-lines", t(loc, "modal.profile_fidelity"), |a, _| a.modal = Some(ModalKind::FidelityLedger), cx))
         .child(action_row("av-import", "folder", t(loc, "modal.profile_import"), OrbisApp::import_default_music_folder, cx))
-        .child(action_row("av-shortcuts", "search", t(loc, "modal.profile_shortcuts"), |a, _| a.modal = Some(ModalKind::Shortcuts), cx));
+        .child(action_row("av-shortcuts", "search", t(loc, "modal.profile_shortcuts"), |a, _| a.modal = Some(ModalKind::Shortcuts), cx))
+        .child(action_row("av-about", "info", t(loc, "menu.bar.about"), |a, _| a.open_about_modal(), cx))
+        .child(action_row("av-update", "download", t(loc, "menu.bar.check_updates"), |a, cx| a.check_for_updates(true, cx), cx));
 
     div()
         .id("avatar-menu-backdrop")

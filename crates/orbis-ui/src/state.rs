@@ -74,6 +74,7 @@ pub enum AvatarSubmenu {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModalKind {
     Search,
+    About,
     AlbumDetail(String),
     TrackOptions(String),
     TrackMetadata(String),
@@ -136,23 +137,11 @@ pub struct OrbisApp {
     pub exclusive_mode: bool,
     pub resync_delay_ms: u16,
     pub remote_auth: Arc<PairingManager>,
-    pub remote_port: u16,
-    pub remote_bridge: RemoteBridge,
-    pub shelf_offset: usize,
-    pub toasts: ToastQueue,
-    pub menubar: MenuBarMarquee,
-    pub wave_bounds: Option<Bounds<Pixels>>,
-    pub vol_bounds: Option<Bounds<Pixels>>,
-    pub wave_dragging: bool,
-    pub sidebar_width: f32,
-    pub resizing_sidebar: bool,
-    pub compact_sidebar_open: bool,
-    pub layout: LayoutMetrics,
-    pub(crate) applied_blur: bool,
-    pub importing: bool,
-    pub(crate) tick_counter: u8,
-    pub(crate) persist_dirty: bool,
-    pub(crate) last_persist: Instant,
+    pub remote_port: u16, pub remote_bridge: RemoteBridge, pub shelf_offset: usize, pub toasts: ToastQueue,
+    pub menubar: MenuBarMarquee, pub wave_bounds: Option<Bounds<Pixels>>, pub vol_bounds: Option<Bounds<Pixels>>,
+    pub wave_dragging: bool, pub sidebar_width: f32, pub resizing_sidebar: bool, pub compact_sidebar_open: bool,
+    pub layout: LayoutMetrics, pub(crate) applied_blur: bool, pub importing: bool,
+    pub(crate) tick_counter: u8, pub(crate) persist_dirty: bool, pub(crate) last_persist: Instant,
 }
 
 impl OrbisApp {
@@ -211,7 +200,7 @@ impl OrbisApp {
         .detach();
 
         cx.spawn(async move |this, cx| {
-            let _ = this.update(cx, |app, cx| app.scan_ai_engines(false, cx));
+            let _ = this.update(cx, |app, cx| app.spawn_startup_tasks(cx));
         })
         .detach();
 

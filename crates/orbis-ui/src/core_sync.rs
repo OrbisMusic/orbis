@@ -5,6 +5,7 @@ use crate::tag_editor_modal::TagEditorState;
 use gpui::{Bounds, Context, Pixels};
 use orbis_db::OrbisStore;
 use orbis_deck::{DeckBundle, DeckHotWatcher, DeckStore, export_orbis_deck_dts, register_deck_font};
+use orbis_mcp::updater::UpdateStatus;
 use orbis_types::{AlbumEdition, LensCriteria, LensResult, OrbisCommand, OrbisResponse, SearchHit};
 use std::sync::{Arc, atomic::AtomicBool};
 use std::time::{Duration, Instant};
@@ -36,6 +37,7 @@ pub struct EngineUiState {
     pub deck_watcher: Option<DeckHotWatcher>,
     pub mb_busy_albums: std::collections::HashSet<String>,
     pub hp_form_filter: Option<orbis_dsp::HeadphoneForm>,
+    pub update_status: UpdateStatus,
     pub ipc_cache: std::cell::RefCell<crate::lens_bookmarks::UiIpcCache>,
 }
 
@@ -80,6 +82,7 @@ impl EngineUiState {
             deck_watcher,
             mb_busy_albums: std::collections::HashSet::new(),
             hp_form_filter: None,
+            update_status: UpdateStatus::Idle,
             ipc_cache: std::cell::RefCell::new(crate::lens_bookmarks::UiIpcCache::default()),
         }
     }

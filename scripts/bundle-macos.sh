@@ -5,7 +5,8 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="Orbis Music"
 BUNDLE_ID="app.orbis.music"
 BIN_NAME="orbis"
-VERSION="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\([^"]*\)".*/\1/p' "$ROOT_DIR/Cargo.toml" | head -n1)"
+VERSION="$(sed -n 's/^## \[\{0,1\}v\{0,1\}\([0-9][0-9]*\.[0-9][0-9]*\.[0-9A-Za-z.-]*\)\].*/\1/p; s/^## v\{0,1\}\([0-9][0-9]*\.[0-9][0-9]*\.[0-9A-Za-z.-]*\).*/\1/p' "$ROOT_DIR/CHANGELOG.md" 2>/dev/null | head -n1)"
+VERSION="${VERSION:-$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\([^"]*\)".*/\1/p' "$ROOT_DIR/Cargo.toml" | head -n1)}"
 VERSION="${VERSION:-0.1.0}"
 
 BUILD=0

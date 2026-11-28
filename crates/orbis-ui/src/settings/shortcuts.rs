@@ -106,7 +106,7 @@ pub fn render_about_tab(app: &OrbisApp, p: Palette) -> AnyElement {
                         .items_baseline()
                         .gap(px(8.0))
                         .child(div().text_size(px(16.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child("Orbis Music"))
-                        .child(div().text_size(px(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(format!("v{}", env!("CARGO_PKG_VERSION")))),
+                        .child(div().text_size(px(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(format!("v{}", orbis_types::APP_VERSION))),
                 )
                 .child(div().mt(px(3.0)).text_size(px(12.2)).text_color(p.muted).child(t(loc, "settings.about_engine"))),
         )

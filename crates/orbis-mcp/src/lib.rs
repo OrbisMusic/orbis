@@ -15,6 +15,7 @@ pub mod prompts;
 pub mod resources;
 pub mod sonic_assistant;
 pub mod tools;
+pub mod updater;
 pub mod voice_ptt;
 mod voice_whisper;
 

@@ -184,7 +184,7 @@ impl OrbisApp {
             "/peq bypass" => { self.apply_dsp(DspConfig::default()); self.close_modal(); return; }
             "/theme" => { self.session.theme = self.session.theme.next(); self.persist(); self.notify_toast(self.session.theme.name()); self.close_modal(); return; }
             "/mode" => { self.toggle_color_mode(); self.close_modal(); return; }
-            "/lang" => { self.session.locale = self.session.locale.next(); self.persist(); self.notify_toast(i18n::locale_name(self.session.locale)); self.close_modal(); return; }
+            "/lang" => { let next = self.session.locale.next(); self.set_locale(next, cx); self.close_modal(); return; }
             "/vu" => { self.session.slots.show_vu_strip = !self.session.slots.show_vu_strip; self.persist(); self.close_modal(); return; }
             "/mini" => { self.close_modal(); self.toggle_mini_player(); return; }
             "/import" => { self.import_default_music_folder(cx); self.close_modal(); return; }

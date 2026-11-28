@@ -4,7 +4,7 @@ BIN := target/debug/orbis
 RELEASE_BIN := target/release/orbis
 APP_BUNDLE := target/release/bundle/Orbis Music.app
 
-.PHONY: help build run release mac bundle open install test check clean
+.PHONY: help build run release mac bundle open install test check clean clean-all
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  make %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -38,5 +38,8 @@ test: ## Run all workspace tests
 check: ## Type-check entire workspace
 	cargo check --workspace
 
-clean: ## Remove target build artifacts
+clean: ## Remove stale old build caches while keeping active caches for fast rebuilds
+	@python3 scripts/clean-stale.py
+
+clean-all: ## Remove entire target directory (full cold rebuild)
 	cargo clean

@@ -6,6 +6,7 @@ pub mod lyrics;
 pub mod metadata;
 pub mod signal;
 pub mod speaker;
+pub mod version;
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -28,6 +29,10 @@ pub use signal::{
     PeqBand, PeqFilterKind, StreamMode, UpsampleMode, VolumeMode,
 };
 pub use speaker::{DsdModulatorMode, SpeakerSetupConfig};
+pub use version::{
+    APP_VERSION, CHANGELOG_MD, ChangelogEntry, is_newer_version, parse_changelog_entries,
+    parse_latest_version_from_changelog,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Track {

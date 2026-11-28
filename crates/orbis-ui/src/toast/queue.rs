@@ -12,6 +12,7 @@ pub enum ToastKind {
     Success,
     Error,
     Loading,
+    Update,
 }
 
 impl ToastKind {
@@ -20,7 +21,7 @@ impl ToastKind {
             Self::Success => Some(Duration::from_millis(2400)),
             Self::Blank => Some(Duration::from_millis(3000)),
             Self::Error => Some(Duration::from_millis(4000)),
-            Self::Loading => None,
+            Self::Loading | Self::Update => None,
         }
     }
 }
@@ -34,6 +35,7 @@ pub struct ToastItem {
     pub duration: Option<Duration>,
     pub elapsed_live: Duration,
     pub dismissed_at: Option<Instant>,
+    pub closable: bool,
 }
 
 pub struct ToastQueue {
@@ -64,6 +66,7 @@ impl ToastQueue {
         if self.items.is_empty() {
             self.last_step = now;
         }
+        let closable = kind == ToastKind::Update;
         self.items.insert(0, ToastItem {
             id,
             kind,
@@ -73,10 +76,11 @@ impl ToastQueue {
             duration: kind.default_duration(),
             elapsed_live: Duration::ZERO,
             dismissed_at: None,
+            closable,
         });
         let mut live = 0;
         for item in &mut self.items {
-            if item.dismissed_at.is_none() {
+            if item.dismissed_at.is_none() && !item.closable {
                 live += 1;
                 if live > MAX_VISIBLE {
                     item.dismissed_at = Some(now);
@@ -84,6 +88,11 @@ impl ToastQueue {
             }
         }
         id
+    }
+
+    pub fn push_update(&mut self, msg: impl Into<String>) -> u64 {
+        self.items.retain(|t| t.kind != ToastKind::Update);
+        self.push_at(ToastKind::Update, msg, Instant::now())
     }
 
     pub fn resolve(&mut self, id: u64, kind: ToastKind, msg: impl Into<String>) {
@@ -195,5 +204,15 @@ mod tests {
             q.push_at(ToastKind::Blank, format!("msg {i}"), t0 + Duration::from_secs(20));
         }
         assert_eq!(q.items.iter().filter(|t| t.dismissed_at.is_none()).count(), MAX_VISIBLE);
+
+        // Persistent update toast stays alive indefinitely even after transient toasts expire & exit.
+        let upd_id = q.push_at(ToastKind::Update, "Update v0.2.0 available", t0 + Duration::from_secs(30));
+        assert!(q.tick(t0 + Duration::from_secs(40))); // expires Blank toasts
+        assert!(q.tick(t0 + Duration::from_secs(41))); // clears exit-finished Blank toasts
+        assert!(!q.tick(t0 + Duration::from_secs(3600))); // update toast never auto-dismisses
+        assert_eq!(q.items.len(), 1);
+        assert!(q.items.iter().any(|t| t.id == upd_id && t.closable && t.dismissed_at.is_none()));
+        q.dismiss_at(upd_id, t0 + Duration::from_secs(3601));
+        assert!(q.items.iter().any(|t| t.id == upd_id && t.dismissed_at.is_some()));
     }
 }

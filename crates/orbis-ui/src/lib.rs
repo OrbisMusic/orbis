@@ -1,9 +1,11 @@
+pub mod about_modal;
 pub mod actions;
 pub mod ai_actions;
 pub mod album_card;
 pub mod album_detail;
 pub mod album_logic;
 pub mod albums;
+pub mod app_menus;
 pub mod artists;
 pub mod assets;
 pub mod avatar_menu;
@@ -65,6 +67,7 @@ pub mod toast;
 pub mod topbar;
 pub mod track_list;
 pub mod tracks;
+pub mod update_actions;
 pub mod user_tags;
 pub mod view_controls;
 pub mod voice_actions;
@@ -80,7 +83,7 @@ use deck_materializer::apply_deck_theme;
 use gpui::{
     App, Application, Bounds, Context, CursorStyle, Focusable, InteractiveElement, IntoElement,
     MouseButton, MouseMoveEvent, ParentElement, Render, Styled,
-    TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, actions, div,
+    TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, div,
     point, prelude::*, px, size,
 };
 use mini_player::render_mini_player;
@@ -93,8 +96,6 @@ use std::time::Instant;
 use theme::Palette;
 use toast::render_toaster;
 use topbar::render_titlebar;
-
-actions!(orbis, [Quit]);
 
 impl Focusable for OrbisApp {
     fn focus_handle(&self, _cx: &App) -> gpui::FocusHandle { self.focus_handle.clone() }
@@ -119,6 +120,7 @@ impl Render for OrbisApp {
         if self.output_picker.step().1 { window.request_animation_frame(); }
         let now = Instant::now();
         if self.toasts.step(now)
+            || (slots.logo_pulse && self.layout.sidebar_shown() && self.is_playing())
             || self.engine_ui.ai_busy
             || self.search_view.has_active_spinners()
             || !self.engine_ui.meta.busy_albums.is_empty()
@@ -227,12 +229,13 @@ fn launch_gui(remote_session: Option<RemoteConnectSession>) {
             focus: true,
             ..Default::default()
         };
-        let _ = cx.open_window(opts, |_, cx| {
+        if let Ok(win_handle) = cx.open_window(opts, |_, cx| {
             cx.new(|cx| { let mut app = OrbisApp::new_with_remote(cx, session); app.remote_bridge.start_local_uds(); app })
-        });
+        }) {
+            let loc = win_handle.read_with(cx, |app, _| app.session.locale).unwrap_or(orbis_types::LocaleId::En);
+            app_menus::install_app_menus(cx, win_handle, loc);
+        }
         cx.on_window_closed(|cx| cx.quit()).detach();
-        cx.on_action(|_: &Quit, cx| cx.quit());
-        cx.bind_keys([gpui::KeyBinding::new("cmd-q", Quit, None)]);
         cx.activate(true);
     });
 }

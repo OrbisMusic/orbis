@@ -23,17 +23,23 @@ fn main() -> ExitCode {
         Some("ctl") => cmd_ctl(&args[1..]),
         Some("mcp") => cmd_mcp(&args[1..]),
         Some("--connect") => cmd_connect(&args[1..]),
+        Some("--version") | Some("-V") => {
+            println!("Orbis Music v{}", orbis_types::APP_VERSION);
+            ExitCode::SUCCESS
+        }
         Some("--help") | Some("-h") => {
             println!(
-                "Orbis Music CLI\n\
+                "Orbis Music v{}\n\
                  Usage:\n  \
                    orbis                                                 Launch native 120Hz GPUI desktop app\n  \
+                   orbis --version                                       Print app version from CHANGELOG.md\n  \
                    ORBIS_TOKEN=<T> orbis --connect <host> [--cert-fp FP] Mac-to-Mac native GPUI remote mode\n  \
                    orbis daemon [--bind ADDR] [--no-tls]                 Run headless core + UDS + Remote + mDNS\n  \
                    ORBIS_TOKEN=<T> orbis ctl [--host H --cert-fp FP] <c> Control local or remote Orbis daemon\n  \
                    orbis mcp [--http 127.0.0.1:47674]                    Run MCP server (attaches to live orbis.sock)\n  \
                    orbis discover                                        Discover LAN hosts via Bonjour mDNS\n  \
-                   orbis status                                          Print local library & session JSON"
+                   orbis status                                          Print local library & session JSON",
+                orbis_types::APP_VERSION
             );
             ExitCode::SUCCESS
         }
@@ -51,7 +57,7 @@ fn cmd_status() -> ExitCode {
             let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
             let s = store.load_session(&ids);
             let out = serde_json::json!({
-                "app": "Orbis Music", "tracks": tracks.len(), "mixes": mixes.len(),
+                "app": "Orbis Music", "version": orbis_types::APP_VERSION, "tracks": tracks.len(), "mixes": mixes.len(),
                 "theme": s.theme.name(), "dsp_preset": s.dsp.preset_name, "volume": s.volume,
             });
             println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());

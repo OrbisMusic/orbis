@@ -1,5 +1,5 @@
 use crate::assets::icon_svg;
-use crate::i18n::{locale_name, t};
+use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::wave_canvas::render_volume_bar;
@@ -8,6 +8,7 @@ use gpui::{
     ParentElement, Rgba, StatefulInteractiveElement, Styled, WindowControlArea, div,
     linear_color_stop, linear_gradient, prelude::*, px, rgb, rgba,
 };
+use orbis_mcp::updater::UpdateStatus;
 use orbis_types::LocaleId;
 
 pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -79,9 +80,8 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                                 .child(icon_svg("globe", 13.0, p.accent))
                                 .child(div().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(loc.code().to_uppercase()))
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    this.session.locale = this.session.locale.next();
-                                    this.persist();
-                                    this.notify_toast(locale_name(this.session.locale));
+                                    let next = this.session.locale.next();
+                                    this.set_locale(next, cx);
                                     cx.notify();
                                 })),
                         )
@@ -138,6 +138,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                                 )
                                 .child(render_volume_bar(eff_vol, p, cx)),
                         )
+                        .when_some(render_update_badge(app, p, cx), |el, badge| el.child(badge))
                         .child(
                             div()
                                 .id("topbar-avatar")
@@ -193,4 +194,31 @@ pub fn render_vu_strip(app: &OrbisApp, p: Palette) -> AnyElement {
         .child(meter_row("L", pl))
         .child(meter_row("R", pr))
         .into_any_element()
+}
+
+fn render_update_badge(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
+    let loc = app.session.locale;
+    let label = match &app.engine_ui.update_status {
+        UpdateStatus::Available(info) => format!("v{}", info.version),
+        UpdateStatus::Downloading(_) => t(loc, "update.updating_short").to_string(),
+        _ => return None,
+    };
+    let busy = matches!(app.engine_ui.update_status, UpdateStatus::Downloading(_));
+    Some(
+        div()
+            .id("topbar-update-btn")
+            .h(px(26.0)).px(px(10.0)).rounded(px(999.0))
+            .bg(p.badge_bg).border_1().border_color(p.badge_border)
+            .flex().items_center().gap(px(5.0)).cursor_pointer()
+            .hover(|s| s.bg(p.active_glass).border_color(p.accent))
+            .child(icon_svg("download", 12.5, p.accent))
+            .child(div().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(label))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if !busy {
+                    this.install_available_update(cx);
+                    cx.notify();
+                }
+            }))
+            .into_any_element(),
+    )
 }

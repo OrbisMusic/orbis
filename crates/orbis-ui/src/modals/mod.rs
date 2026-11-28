@@ -37,6 +37,7 @@ pub(crate) fn choice_btn(
 pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let (title, body): (String, AnyElement) = match kind {
         ModalKind::Search => crate::cmd_k_palette::render_cmd_k_body(app, p, cx),
+        ModalKind::About => crate::about_modal::render_about_body(app, p, cx),
         ModalKind::AlbumDetail(id) => library::render_album_detail_body(app, id, p, cx),
         ModalKind::TrackOptions(id) => library::render_track_options_body(app, id, p, cx),
         ModalKind::TrackMetadata(id) => crate::metadata_modal::render_track_metadata_body(app, id, p, cx),
@@ -51,7 +52,8 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
 
     let is_wide = matches!(
         kind,
-        ModalKind::AlbumDetail(_)
+        ModalKind::About
+            | ModalKind::AlbumDetail(_)
             | ModalKind::TrackMetadata(_)
             | ModalKind::Search
             | ModalKind::FacetLens
