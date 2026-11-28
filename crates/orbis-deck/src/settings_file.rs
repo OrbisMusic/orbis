@@ -147,19 +147,7 @@ pub fn save_settings_atomic(home: &OrbisHome, s: &UserSettings) -> Result<()> {
 }
 
 /// Maps legacy Phase 3 `DeckThemeId` or preset identifiers to canonical Phase 4 theme slugs.
-pub fn migrate_legacy_theme_id(legacy: &str) -> &'static str {
-    let key: String = legacy
-        .trim()
-        .chars()
-        .filter(|c| !matches!(c, '-' | '_' | ' '))
-        .map(|c| c.to_ascii_lowercase())
-        .collect();
-
-    match key.as_str() {
-        "obsidianlavender" | "studioreference" => "studio-reference",
-        "warmanalogamber" | "analogvurack" => "analog-vu-rack",
-        "graphitestudio" | "compactbar" | "minimalglass" => "minimal-glass",
-        "midnightcyan" | "retrorack" | "retro98" => "retro-98",
-        _ => "studio-reference",
-    }
+pub fn migrate_legacy_theme_id(_legacy: &str) -> &'static str {
+    // Only Default and Classic Amp ship now; every legacy palette maps to Default.
+    "studio-reference"
 }

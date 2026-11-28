@@ -1,0 +1,48 @@
+{
+  "id": "classic-amp",
+  "name": "Classic Amp",
+  "titlebar": "none",
+  "window_blur": false,
+  "mini_player_mod": "classic-amp",
+  "mini_player_size": [300, 124],
+  "root": {
+    "kind": "row",
+    "id": "root",
+    "padding": 6,
+    "gap": 6,
+    "background": "#14141e",
+    "children": [
+      {
+        "kind": "column",
+        "id": "amp-left",
+        "size": { "px": 300 },
+        "gap": 4,
+        "children": [
+          { "kind": "block", "id": "amp-main", "size": { "px": 124 }, "window_drag": true, "content": { "mod": "classic-amp", "props": { "role": "main" } } },
+          { "kind": "block", "id": "amp-eq", "size": { "px": 120 }, "content": { "mod": "classic-amp", "props": { "role": "eq" } } },
+          { "kind": "block", "id": "amp-playlist", "size": { "weight": 1 }, "content": { "mod": "classic-amp", "props": { "role": "playlist" } } }
+        ]
+      },
+      {
+        "kind": "column",
+        "id": "amp-library",
+        "size": { "weight": 1 },
+        "children": [
+          { "kind": "block", "id": "lib-title", "size": { "px": 16 }, "window_drag": true, "content": { "mod": "classic-amp", "props": { "role": "title", "label": "ORBIS LIBRARY", "close": "amp-library" } } },
+          {
+            "kind": "row",
+            "id": "lib-body",
+            "size": { "weight": 1 },
+            "background": "#38384e",
+            "padding": 3,
+            "gap": 3,
+            "children": [
+              { "kind": "block", "id": "lib-tree", "size": { "px": 150 }, "min": 120, "max": 260, "resizable": true, "content": { "mod": "classic-amp", "props": { "role": "tree" } } },
+              { "kind": "block", "id": "lib-main", "size": { "weight": 1 }, "content": { "mod": "classic-amp", "props": { "role": "library" } } }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

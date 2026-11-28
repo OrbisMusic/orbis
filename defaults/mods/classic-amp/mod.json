@@ -1,0 +1,11 @@
+{
+  "name": "classic-amp",
+  "title": "Classic Amp",
+  "version": "1.0.0",
+  "description": "A 2000s desktop-amp skin: LCD main window with spectrum, a parametric EQ window, a green-on-black playlist editor, and a tree-driven media library.",
+  "place": "none",
+  "palette": [
+    { "title": "Classic Amp: switch theme", "command": "theme.switch", "args": { "id": "classic-amp" } },
+    { "title": "Classic Amp: back to Studio Reference", "command": "theme.reset", "args": {} }
+  ]
+}

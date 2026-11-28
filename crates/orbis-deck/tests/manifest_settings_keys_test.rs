@@ -130,11 +130,9 @@ fn settings_file_preserves_prev_writes_error_clamps_zoom_and_migrates_legacy_the
 
     for (legacy, target) in [
         ("ObsidianLavender", "studio-reference"),
-        ("WarmAnalogAmber", "analog-vu-rack"),
-        ("GraphiteStudio", "minimal-glass"),
-        ("compact-bar", "minimal-glass"),
-        ("MidnightCyan", "retro-98"),
-        ("retro-rack", "retro-98"),
+        ("WarmAnalogAmber", "studio-reference"),
+        ("compact-bar", "studio-reference"),
+        ("retro-rack", "studio-reference"),
         ("unknown-legacy", "studio-reference"),
     ] {
         assert_eq!(migrate_legacy_theme_id(legacy), target);

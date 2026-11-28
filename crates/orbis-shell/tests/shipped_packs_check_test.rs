@@ -14,19 +14,8 @@ use std::sync::{Arc, Mutex};
 // QuickJS tests share one lock: the 16ms render budget trips under parallel debug load.
 static VM_LOCK: Mutex<()> = Mutex::new(());
 
-const THEMES: [&str; 4] = [
-    "studio-reference",
-    "analog-vu-rack",
-    "minimal-glass",
-    "retro-98",
-];
-const MODS: [&str; 5] = [
-    "status-bar",
-    "lyrics-panel",
-    "mini-visualizer",
-    "retro-98",
-    "custom-toast",
-];
+const THEMES: [&str; 2] = ["studio-reference", "classic-amp"];
+const MODS: [&str; 1] = ["classic-amp"];
 
 fn synced_home(tag: &str) -> (PathBuf, OrbisHome) {
     let root = std::env::temp_dir().join(format!("orbis-shipped-{tag}-{}", std::process::id()));
@@ -106,9 +95,9 @@ fn studio_reference_matches_builtin() {
 }
 
 #[test]
-fn retro_98_is_a_takeover_theme_that_mounts_cleanly() {
+fn classic_amp_is_a_takeover_theme_that_mounts_cleanly() {
     let _vm = VM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let (root, home) = synced_home("retro");
+    let (root, home) = synced_home("classic");
     let mods: BTreeMap<_, _> = MODS
         .iter()
         .map(|m| {
@@ -117,27 +106,27 @@ fn retro_98_is_a_takeover_theme_that_mounts_cleanly() {
         })
         .collect();
     let settings = UserSettings {
-        theme: "retro-98".into(),
+        theme: "classic-amp".into(),
         ..UserSettings::default()
     };
     let ws = resolve_workspace(&home, &settings, false, &mods, None);
-    assert_eq!(ws.theme.id, "retro-98");
+    assert_eq!(ws.theme.id, "classic-amp");
     assert!(ws.theme.takeover);
     assert!(ws.auto_docked.is_empty());
     let mini = ws.theme.mini_player.as_ref().expect("custom mini player");
-    assert_eq!(mini.mod_name, "retro-98");
-    assert!(ws.layout.mounted_mod_names().contains("retro-98"));
-    assert!(!home.paths().themes.join("retro-98.error").exists());
+    assert_eq!(mini.mod_name, "classic-amp");
+    assert!(ws.layout.mounted_mod_names().contains("classic-amp"));
+    assert!(!home.paths().themes.join("classic-amp.error").exists());
 
     let enforcer = Arc::new(CapabilityEnforcer::new(home.clone()));
     let mut rt = ShellRuntime::new(home.clone(), enforcer);
     let snap = OrbisHostSnapshot::default();
-    let specs: Vec<ModMountSpec> = [("window", "{}"), ("mini", r#"{"role":"mini"}"#)]
+    let specs: Vec<ModMountSpec> = ["main", "eq", "playlist", "tree", "library"]
         .iter()
-        .map(|(key, props)| ModMountSpec {
-            mount_key: (*key).into(),
-            mod_name: "retro-98".into(),
-            props: serde_json::from_str(props).unwrap(),
+        .map(|role| ModMountSpec {
+            mount_key: (*role).into(),
+            mod_name: "classic-amp".into(),
+            props: serde_json::json!({ "role": role }),
         })
         .collect();
     rt.sync_mounts(&specs, &snap);
@@ -149,23 +138,13 @@ fn retro_98_is_a_takeover_theme_that_mounts_cleanly() {
         if !tripped {
             break;
         }
-        let _ = rt.reload_mod("retro-98", &snap);
+        let _ = rt.reload_mod("classic-amp", &snap);
     }
     for spec in &specs {
         let tree = rt.render_block(&spec.mount_key, &snap).clone();
         assert!(!has_error_card(&tree), "{}: {tree:?}", spec.mount_key);
         assert!(rt.mount_error(&spec.mount_key).is_none());
     }
-    let window = rt.render_block("window", &snap).clone();
-    assert!(
-        embeds_stage(&window),
-        "retro-98 window must embed native(stage)"
-    );
     rt.shutdown_all();
     let _ = fs::remove_dir_all(root);
-}
-
-fn embeds_stage(node: &UiNodeSpec) -> bool {
-    matches!(&node.kind, UiNodeKind::NativeSlot { slot } if *slot == orbis_deck::NativeSlot::Stage)
-        || node.children.iter().any(embeds_stage)
 }

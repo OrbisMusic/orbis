@@ -1,9 +1,0 @@
-{
-  "name": "lyrics-panel",
-  "title": "Lyrics Panel",
-  "version": "1.0.0",
-  "description": "Shows synced .lrc lyrics stored next to the playing file.",
-  "place": "right",
-  "size": 300,
-  "capabilities": { "fs": "read_only" }
-}

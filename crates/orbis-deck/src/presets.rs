@@ -1,5 +1,5 @@
 use crate::layout_tree::{DeckLayout, DockSide, LayoutNode, SlotKind, SplitDir, sanitize_slug};
-use crate::theme_tokens::{DeckTheme, ShaderMode};
+use crate::theme_tokens::DeckTheme;
 use anyhow::{Result, bail};
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -74,74 +74,7 @@ pub fn studio_reference_layout() -> DeckLayout {
 }
 
 pub fn builtin_decks() -> Vec<DeckBundle> {
-    let mut vu_layout = studio_reference_layout();
-    vu_layout.id = "analog-vu-rack".into();
-    vu_layout.name = "Analog VU Rack".into();
-    if let LayoutNode::Split { ref mut children, .. } = vu_layout.root {
-        children.insert(1, LayoutNode::Slot { id: "vu-rack".into(), slot: SlotKind::VuRack, visible: true });
-    }
-
-    let compact_layout = DeckLayout {
-        id: "compact-bar".into(),
-        name: "Minimal Compact Bar".into(),
-        builtin: true,
-        root: LayoutNode::Stack {
-            id: "compact-root".into(),
-            visible: true,
-            children: vec![
-                LayoutNode::Slot { id: "player-bar".into(), slot: SlotKind::PlayerBar, visible: true },
-                LayoutNode::Slot { id: "vu-strip".into(), slot: SlotKind::VuRack, visible: true },
-            ],
-        },
-    };
-
-    let mut retro_layout = vu_layout.clone();
-    retro_layout.id = "retro-rack".into();
-    retro_layout.name = "Retro Phosphor Rack".into();
-    if let LayoutNode::Split { ref mut children, .. } = retro_layout.root {
-        children.insert(2, LayoutNode::Slot { id: "spectrum".into(), slot: SlotKind::Spectrum, visible: true });
-    }
-
-    vec![
-        DeckBundle { layout: studio_reference_layout(), theme: DeckTheme::default(), widget_js: None },
-        DeckBundle {
-            layout: vu_layout,
-            theme: DeckTheme {
-                id: "analog-vu-rack".into(),
-                name: "McIntosh Warm Amber".into(),
-                accent_hex: 0xF59E0B,
-                canvas_hex: 0x100E0C,
-                surface_hex: 0x1B1713,
-                shader_mode: ShaderMode::AnalogVu,
-                ..DeckTheme::default()
-            },
-            widget_js: None,
-        },
-        DeckBundle {
-            layout: compact_layout,
-            theme: DeckTheme {
-                id: "compact-bar".into(),
-                name: "Minimal Graphite Studio".into(),
-                accent_hex: 0x94A3B8,
-                shader_mode: ShaderMode::None,
-                ..DeckTheme::default()
-            },
-            widget_js: None,
-        },
-        DeckBundle {
-            layout: retro_layout,
-            theme: DeckTheme {
-                id: "retro-rack".into(),
-                name: "Midnight Phosphor Cyan".into(),
-                accent_hex: 0x22D3EE,
-                canvas_hex: 0x091016,
-                surface_hex: 0x0F1A24,
-                shader_mode: ShaderMode::PhosphorSpectrum,
-                ..DeckTheme::default()
-            },
-            widget_js: None,
-        },
-    ]
+    vec![DeckBundle { layout: studio_reference_layout(), theme: DeckTheme::default(), widget_js: None }]
 }
 
 /// Manages shipped immutable decks and user/AI personal decks on disk.
