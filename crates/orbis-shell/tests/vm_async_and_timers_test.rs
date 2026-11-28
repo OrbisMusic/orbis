@@ -247,3 +247,31 @@ export default class IoMod extends View {
     vm.shutdown();
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn command_floods_and_huge_trees_are_bounded() {
+    let (root, home) = fresh_home("flood");
+    let mod_dir = home.paths().mods.join("flood-mod");
+    fs::create_dir_all(&mod_dir).unwrap();
+    fs::write(
+        mod_dir.join("main.js"),
+        r#"
+import { View, v_flex, text } from "orbis-ui";
+import { run } from "orbis";
+export default class F extends View {
+  init() { for (let i = 0; i < 10000; i++) run("app.zoom_in"); }
+  render() { return v_flex().children(Array.from({ length: 5000 }, () => text("x"))); }
+}
+"#,
+    ).unwrap();
+    let manifest = ModManifest { name: "flood-mod".into(), ..Default::default() };
+    let snap = OrbisHostSnapshot::default();
+    let svc = ModVmServices { home: Some(home.clone()), ..Default::default() };
+    let mut vm = ModVmInstance::mount_with_services(&mod_dir, manifest, json!({}), false, &snap, svc);
+    let queued = vm.drain_actions().len();
+    assert!((1..=64).contains(&queued), "queued {queued} actions");
+    let _ = vm.render_if_dirty(&snap);
+    assert!(vm.is_tripped(), "a 5000-node tree must be refused");
+    vm.shutdown();
+    let _ = fs::remove_dir_all(&root);
+}
