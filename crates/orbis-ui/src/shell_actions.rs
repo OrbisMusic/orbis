@@ -56,7 +56,7 @@ impl OrbisApp {
             has_titlebar: tree_has_slot(&tree.root, NativeSlot::Titlebar),
             settings_modal: settings_as_modal(tree) && self.nav == ActiveNav::Settings,
         };
-        let lights = tree.titlebar != TitlebarMode::None;
+        let lights = tree.titlebar != TitlebarMode::None && !self.mini_player.active;
         if self.shell.traffic_lights != Some(lights) {
             self.shell.traffic_lights = Some(lights);
             set_traffic_lights_visible(lights);

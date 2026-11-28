@@ -1,8 +1,8 @@
 use super::window_ctl::SavedWindowState;
 use std::time::{Duration, Instant};
 
-pub const MINI_WIDTH: f32 = 368.0;
-pub const MINI_HEIGHT: f32 = 92.0;
+pub const MINI_WIDTH: f32 = 720.0;
+pub const MINI_HEIGHT: f32 = 181.0;
 const HUD_TTL: Duration = Duration::from_millis(1350);
 
 #[derive(Debug, Clone, Default)]
@@ -13,6 +13,20 @@ pub struct MiniPlayerState {
     pub hud_text: Option<String>,
     pub hud_until: Option<Instant>,
     pub scroll_accum: f32,
+    /// Volume to restore when DIM is switched off.
+    pub dim_restore: Option<u8>,
+    /// Knob grab: (last pointer angle°, unrounded volume) while the mouse is held.
+    pub knob_drag: Option<(f32, f32)>,
+    /// Knob centre in window coords, refreshed every paint.
+    pub knob_center: Option<(f32, f32)>,
+    /// Knob physics: drawn position (volume units), its spring velocity, fling velocity (vol/s),
+    /// unrounded fling volume, last physics step and last drag move.
+    pub knob_vis: f32,
+    pub knob_vis_vel: f32,
+    pub knob_fling_vel: f32,
+    pub knob_fling_acc: f32,
+    pub knob_step_at: Option<Instant>,
+    pub knob_moved_at: Option<Instant>,
 }
 
 impl MiniPlayerState {

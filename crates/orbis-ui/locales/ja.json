@@ -318,6 +318,7 @@
   "mini.muted": "ミュート中",
   "mini.nothing_playing": "再生停止中",
   "mini.return_full": "通常表示に戻る",
+  "mini.library": "ライブラリ",
   "mini.toast_pinned": "最前面に固定しました",
   "mini.toast_unpinned": "最前面固定を解除しました",
   "favs.empty_summary": "保存済み 0 件",
