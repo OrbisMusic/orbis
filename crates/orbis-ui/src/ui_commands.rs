@@ -31,6 +31,8 @@ impl OrbisApp {
             "app.settings" => {
                 if self.nav == ActiveNav::Settings && text("tab").is_none() {
                     self.go_home();
+                } else if text("tab").as_deref() == Some("themes_mods") {
+                    self.open_settings_tab(crate::state::SettingsTab::ThemesMods);
                 } else {
                     self.open_settings();
                 }

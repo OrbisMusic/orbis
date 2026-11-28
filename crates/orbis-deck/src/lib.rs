@@ -18,6 +18,7 @@ pub mod mod_manifest;
 pub mod presets;
 pub mod settings_file;
 pub mod shared_state;
+pub mod shipped_catalog;
 pub mod shipped_sync;
 pub mod theme_pack;
 mod theme_pack_de;
@@ -59,6 +60,7 @@ pub use settings_file::{
     load_settings_or_last_good, migrate_legacy_theme_id, save_settings_atomic,
 };
 pub use shared_state::SharedStore;
+pub use shipped_catalog::{SHIPPED_ASSETS, SHIPPED_THEMES, shipped_bytes};
 pub use shipped_sync::{ShippedAsset, SyncReport, sync_shipped_workspace};
 pub use theme_pack::{
     MiniPlayerOverride, SemanticColors, ThemeChrome, ThemeLayoutRef, ThemeMode, ThemeModsSpec,

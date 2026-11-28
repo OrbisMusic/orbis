@@ -3,11 +3,12 @@ use crate::i18n::t;
 use crate::settings::general::LAYOUT_SLOT_DEFS;
 use crate::state::{AvatarSubmenu, OrbisApp};
 use crate::theme::Palette;
+use crate::theme_metrics::parse_hex_rgba;
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::*,
 };
-use orbis_types::DeckThemeId;
+use orbis_deck::{SHIPPED_THEMES, ThemePack, shipped_bytes};
 
 pub(super) fn render_submenu(
     app: &OrbisApp,
@@ -49,13 +50,17 @@ pub(super) fn render_submenu(
 }
 
 fn render_theme_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
-    let (mode, cur, z) = (app.session.color_mode, app.session.theme, p.m.zoom);
-    DeckThemeId::ALL
+    let (cur, z) = (app.shell.workspace.theme.id.as_str(), p.m.zoom);
+    SHIPPED_THEMES
         .into_iter()
         .enumerate()
-        .map(|(idx, th)| {
-            let active = cur == th;
-            let swatch = Palette::from_theme(th, mode).accent;
+        .map(|(idx, id)| {
+            let active = cur == id;
+            let pack = shipped_bytes(&format!("themes/{id}.json"))
+                .and_then(|b| serde_json::from_slice::<ThemePack>(b).ok())
+                .unwrap_or_default();
+            let swatch =
+                parse_hex_rgba(&pack.palette.resolve(pack.mode, false).accent).unwrap_or(p.accent);
             div()
                 .id(("sub-th", idx))
                 .w_full()
@@ -82,13 +87,11 @@ fn render_theme_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
                         .text_size(p.text(13.0))
                         .text_color(p.ink)
                         .truncate()
-                        .child(th.name()),
+                        .child(pack.name),
                 )
                 .when(active, |el| el.child(icon_svg("check", 14.0 * z, p.accent)))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.session.theme = th;
-                    this.persist();
-                    cx.notify();
+                    this.run_ws_command("theme.switch", serde_json::json!({ "id": id }), cx);
                 }))
                 .into_any_element()
         })

@@ -22,11 +22,8 @@ impl OrbisApp {
                 self.close_modal();
                 return;
             }
-            "/theme" => {
-                self.session.theme = self.session.theme.next();
-                self.persist();
-                self.notify_toast(self.session.theme.name());
-                self.close_modal();
+            "/theme" | "/themes" | "/mods" => {
+                self.open_settings_tab(SettingsTab::ThemesMods);
                 return;
             }
             "/mode" => {
@@ -101,6 +98,11 @@ impl OrbisApp {
                 return;
             }
             _ => {}
+        }
+        if let Some(id) = cmd.strip_prefix("/theme ") {
+            self.close_modal();
+            self.run_ws_command("theme.switch", serde_json::json!({ "id": id.trim() }), cx);
+            return;
         }
 
         if let Some(parsed) = parse_slash_command(raw) {

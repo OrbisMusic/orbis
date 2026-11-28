@@ -9,6 +9,8 @@ pub(crate) mod general;
 mod layout_slots;
 mod library;
 mod shortcuts;
+mod themes_mods;
+mod themes_mods_rows;
 mod widgets;
 
 pub(crate) use widgets::{section_card, segment_btn, segment_group, setting_row, toggle_switch};
@@ -25,12 +27,18 @@ use gpui::{
 pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let active_tab = app.settings_tab;
-    let tabs: [(&'static str, &'static str, &'static str, SettingsTab); 5] = [
+    let tabs: [(&'static str, &'static str, &'static str, SettingsTab); 6] = [
         (
             "set-tab-general",
             "palette",
             "settings.tab.general",
             SettingsTab::General,
+        ),
+        (
+            "set-tab-themes",
+            "sparkles",
+            "settings.tab.themes_mods",
+            SettingsTab::ThemesMods,
         ),
         (
             "set-tab-audio",
@@ -120,6 +128,7 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
 
     let pane = match active_tab {
         SettingsTab::General => general::render_general_tab(app, p, cx),
+        SettingsTab::ThemesMods => themes_mods::render_themes_mods_tab(app, p, cx),
         SettingsTab::Audio => audio::render_audio_tab(app, p, cx),
         SettingsTab::AiEngine => ai_engine::render_ai_tab(app, p, cx),
         SettingsTab::Library => library::render_library_tab(app, p, cx),

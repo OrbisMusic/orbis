@@ -1,6 +1,6 @@
 use crate::i18n::{t, tf};
 use crate::library_logic::group_albums;
-use crate::state::{AvatarSubmenu, ModalKind, OrbisApp};
+use crate::state::{AvatarSubmenu, ModalKind, OrbisApp, SettingsTab};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
@@ -117,6 +117,13 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
             "sliders",
             t(loc, "menu.ui_surface"),
             AvatarSubmenu::UiSurface,
+            cx,
+        ))
+        .child(action_row(
+            "av-themes-mods",
+            "palette",
+            t(loc, "settings.tab.themes_mods"),
+            |a, _| a.open_settings_tab(SettingsTab::ThemesMods),
             cx,
         ))
         .child(action_row(

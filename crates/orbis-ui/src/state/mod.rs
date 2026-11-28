@@ -47,6 +47,7 @@ pub enum ActiveNav {
 pub enum SettingsTab {
     #[default]
     General,
+    ThemesMods,
     Audio,
     AiEngine,
     Library,

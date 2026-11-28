@@ -107,7 +107,14 @@ impl OrbisApp {
         .detach();
 
         let mut engine_ui = EngineUiState::init(&store);
-        let home = crate::workspace_sync::startup_sync(&format!("{:?}", session.theme));
+        let (home, rescued) = crate::workspace_sync::startup_sync(&format!("{:?}", session.theme));
+        if !rescued.is_empty() {
+            let files = rescued.join(", ");
+            toasts.push(
+                ToastKind::Blank,
+                tf(session.locale, "toast.rescued_edits", &[("files", &files)]),
+            );
+        }
         let mut shell = ShellHostState::open(home, session.color_mode.is_light());
         let wake = wake_tx.clone();
         shell.watcher = shell.home.as_ref().and_then(|h| {

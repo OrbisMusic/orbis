@@ -1,8 +1,6 @@
 use crate::config_home::valid_slug;
 use crate::layout_v2::{FloatingNode, LayoutNodeV2, LayoutTree};
-use crate::layout_v2_types::{
-    BlockContent, NativeSlot, NodeProps, NodeSize, StackActive, TitlebarMode,
-};
+use crate::layout_v2_types::{BlockContent, NativeSlot, NodeProps, NodeSize, StackActive};
 use anyhow::{Result, bail};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -192,45 +190,9 @@ pub(crate) fn collect_node_mods(node: &LayoutNodeV2, out: &mut BTreeSet<String>)
     });
 }
 
-/// Built-in safe `studio-reference` Layout v2 fallback.
+/// Built-in safe `studio-reference` Layout v2 fallback, parsed from the shipped `defaults/` file.
 pub fn studio_reference_layout_v2() -> LayoutTree {
-    let np = |id: &str, size| NodeProps {
-        id: Some(id.into()),
-        size,
-        ..NodeProps::default()
-    };
-    let blk = |id, native, size| LayoutNodeV2::Block {
-        props: np(id, size),
-        content: BlockContent::Native { native },
-    };
-    let px = |v| Some(NodeSize::Px { px: v });
-    let wt = |v| Some(NodeSize::Weight { weight: v });
-    let ws = LayoutNodeV2::Row {
-        props: np("workspace", wt(1.0)),
-        children: vec![
-            blk("sidebar", NativeSlot::Sidebar, px(248.0)),
-            blk("stage", NativeSlot::Stage, wt(1.0)),
-        ],
-    };
-    LayoutTree {
-        id: "studio-reference".into(),
-        name: "Studio Reference".into(),
-        titlebar: TitlebarMode::System,
-        traffic_lights: None,
-        window_blur: None,
-        toast_mod: None,
-        context_menu_mod: None,
-        mini_player_mod: None,
-        mini_player_size: None,
-        preview: None,
-        root: LayoutNodeV2::Column {
-            props: np("root", None),
-            children: vec![
-                blk("titlebar", NativeSlot::Titlebar, px(38.0)),
-                ws,
-                blk("player-bar", NativeSlot::PlayerBar, px(84.0)),
-            ],
-        },
-        floating: Vec::new(),
-    }
+    let bytes = crate::shipped_catalog::shipped_bytes("layouts/studio-reference.json");
+    // The shipped file is covered by `shipped_packs_check_test`, so parsing cannot fail at runtime.
+    serde_json::from_slice(bytes.unwrap_or_default()).expect("shipped studio-reference layout")
 }

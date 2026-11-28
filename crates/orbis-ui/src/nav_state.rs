@@ -87,6 +87,11 @@ impl OrbisApp {
         self.nav = ActiveNav::Settings;
     }
 
+    pub fn open_settings_tab(&mut self, tab: crate::state::SettingsTab) {
+        self.open_settings();
+        self.settings_tab = tab;
+    }
+
     pub fn open_remote_pair(&mut self) {
         self.close_avatar_menu();
         self.close_output_picker();
