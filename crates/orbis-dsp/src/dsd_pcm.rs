@@ -1,3 +1,5 @@
+use std::f64::consts::PI;
+
 /// DoP Open Standard v1.1 constants: alternating `0x05` / `0xFA` markers and `0x69` silence.
 pub const DOP_MARKER_EVEN: u8 = 0x05;
 pub const DOP_MARKER_ODD: u8 = 0xFA;
@@ -60,68 +62,111 @@ impl DoPPacker {
     }
 }
 
-/// Clean-room 64-bit DSD-to-PCM decimator (8:1 per byte -> 32:1 / 64:1 low-pass decimation into `f64` PCM).
+/// Clean-room 64-bit DSD-to-PCM decimator: 8-bit boxcar per byte, then a Blackman-windowed sinc FIR
+/// (cutoff 26 kHz at 88.2 kHz output, < 0.1 dB droop at 20 kHz) evaluated only at every `decim_bytes`-th byte.
 /// Auto-inserted whenever DSP or software volume is enabled on DSD so DoP markers are never corrupted.
 #[derive(Debug, Clone)]
 pub struct DsdToPcm64 {
-    lsb_first: bool,
     decim_bytes: usize,
     lut: [f64; 256],
-    lpf_z1: [f64; 2],
-    lpf_z2: [f64; 2],
+    taps: Vec<f64>,
+    /// Per-channel byte history stored twice (`hist[pos]` and `hist[pos + len]`) so the FIR reads one contiguous slice.
+    hist: [Vec<f64>; 2],
+    pos: usize,
+    phase: usize,
 }
 
 impl DsdToPcm64 {
-    /// `decim_bytes = 4` turns DSD64 (2.8224 MHz = 352.8 kB/s) into 88.2 kHz PCM; `8` -> 44.1 kHz.
-    pub fn new(lsb_first: bool, decim_bytes: usize) -> Self {
+    /// `decim_bytes = 4` turns DSD64 (2.8224 MHz = 352.8 kB/s) into 88.2 kHz PCM; DSD128 uses `8`.
+    pub fn new(decim_bytes: usize) -> Self {
         let mut lut = [0.0_f64; 256];
         for (byte_val, slot) in lut.iter_mut().enumerate() {
             let ones = (byte_val as u8).count_ones() as f64;
             // Each 1-bit is +1.0, each 0-bit is -1.0 -> average of 8 bits in [-1.0, +1.0].
             *slot = (2.0 * ones - 8.0) / 8.0;
         }
-        Self {
-            lsb_first,
-            decim_bytes: decim_bytes.max(1),
-            lut,
-            lpf_z1: [0.0; 2],
-            lpf_z2: [0.0; 2],
-        }
-    }
-
-    pub fn is_lsb_first(&self) -> bool {
-        self.lsb_first
+        let decim_bytes = decim_bytes.max(1);
+        let n = 48 * decim_bytes + 1;
+        let fc = (26_000.0 / 88_200.0) / decim_bytes as f64;
+        let mid = (n / 2) as f64;
+        let mut taps: Vec<f64> = (0..n)
+            .map(|i| {
+                let x = i as f64 - mid;
+                let sinc = if x == 0.0 { 2.0 * fc } else { (2.0 * PI * fc * x).sin() / (PI * x) };
+                let t = 2.0 * PI * i as f64 / (n - 1) as f64;
+                sinc * (0.42 - 0.5 * t.cos() + 0.08 * (2.0 * t).cos())
+            })
+            .collect();
+        let sum: f64 = taps.iter().sum();
+        taps.iter_mut().for_each(|t| *t /= sum);
+        Self { decim_bytes, lut, taps, hist: [vec![0.0; 2 * n], vec![0.0; 2 * n]], pos: 0, phase: 0 }
     }
 
     pub fn reset(&mut self) {
-        self.lpf_z1 = [0.0; 2];
-        self.lpf_z2 = [0.0; 2];
+        self.hist.iter_mut().for_each(|h| h.fill(0.0));
+        self.pos = 0;
+        self.phase = 0;
     }
 
     /// Decimates equal-length channel DSD byte slices into interleaved stereo `f64` PCM.
     pub fn decimate_stereo(&mut self, left: &[u8], right: &[u8], out: &mut Vec<[f64; 2]>) {
-        let step = self.decim_bytes;
-        let frames = left.len().min(right.len()) / step;
-        out.reserve(frames);
-        let inv = 1.0 / (step as f64);
-        // 2-stage ultrasonic noise-shaping low-pass smoothing (attenuates >24kHz DSD quantization noise).
-        const ALPHA: f64 = 0.55;
-        for f in 0..frames {
-            let base = f * step;
-            let mut sum_l = 0.0_f64;
-            let mut sum_r = 0.0_f64;
-            for k in 0..step {
-                sum_l += self.lut[usize::from(left[base + k])];
-                sum_r += self.lut[usize::from(right[base + k])];
+        let len = self.taps.len();
+        out.reserve(left.len().min(right.len()) / self.decim_bytes);
+        for (&l, &r) in left.iter().zip(right) {
+            for (h, b) in self.hist.iter_mut().zip([l, r]) {
+                let v = self.lut[usize::from(b)];
+                h[self.pos] = v;
+                h[self.pos + len] = v;
             }
-            let raw = [sum_l * inv, sum_r * inv];
-            let mut y = [0.0_f64; 2];
-            for ch in 0..2 {
-                self.lpf_z1[ch] += ALPHA * (raw[ch] - self.lpf_z1[ch]);
-                self.lpf_z2[ch] += ALPHA * (self.lpf_z1[ch] - self.lpf_z2[ch]);
-                y[ch] = self.lpf_z2[ch].clamp(-1.0, 1.0);
+            self.pos = (self.pos + 1) % len;
+            self.phase += 1;
+            if self.phase == self.decim_bytes {
+                self.phase = 0;
+                let mut y = [0.0_f64; 2];
+                for (ch, h) in self.hist.iter().enumerate() {
+                    // Oldest sample sits at `pos`; the FIR is symmetric so tap order does not matter.
+                    let acc: f64 = h[self.pos..self.pos + len].iter().zip(&self.taps).map(|(s, t)| s * t).sum();
+                    y[ch] = acc.clamp(-1.0, 1.0);
+                }
+                out.push(y);
             }
-            out.push(y);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DsdToPcm64;
+    use std::f64::consts::PI;
+
+    /// First-order sigma-delta of a sine at DSD64, packed MSB-first into bytes.
+    fn dsd_sine(freq: f64, bytes: usize) -> Vec<u8> {
+        let (mut acc, mut prev, rate) = (0.0_f64, 0.0_f64, 2_822_400.0);
+        (0..bytes)
+            .map(|i| {
+                let mut b = 0_u8;
+                for k in 0..8 {
+                    let x = 0.5 * (2.0 * PI * freq * (i * 8 + k) as f64 / rate).sin();
+                    acc += x - prev;
+                    prev = if acc >= 0.0 { 1.0 } else { -1.0 };
+                    b = (b << 1) | u8::from(prev > 0.0);
+                }
+                b
+            })
+            .collect()
+    }
+
+    #[test]
+    fn passband_is_flat_from_1k_to_20k() {
+        let rms = |freq: f64| {
+            let bytes = dsd_sine(freq, 352_800 / 4);
+            let mut dec = DsdToPcm64::new(4);
+            let mut out = Vec::new();
+            dec.decimate_stereo(&bytes, &bytes, &mut out);
+            let tail = &out[out.len() / 2..];
+            (tail.iter().map(|f| f[0] * f[0]).sum::<f64>() / tail.len() as f64).sqrt()
+        };
+        let db = 20.0 * (rms(20_000.0) / rms(1_000.0)).log10();
+        assert!(db.abs() < 1.0, "20 kHz vs 1 kHz response differs by {db:.2} dB");
     }
 }

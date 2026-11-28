@@ -1,3 +1,4 @@
+use crate::tls_cert::sanitize_host_label;
 use anyhow::Result;
 use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
 use std::collections::HashMap;
@@ -21,7 +22,8 @@ pub struct MdnsAdvertiser {
 impl MdnsAdvertiser {
     pub fn start(instance_name: &str, port: u16) -> Result<Self> {
         let daemon = ServiceDaemon::new()?;
-        let host_label = format!("{}.local.", sanitize_host(instance_name));
+        let host = sanitize_host_label(instance_name).unwrap_or_else(|| "orbis-host".into());
+        let host_label = format!("{host}.local.");
         let mut props = HashMap::new();
         props.insert("app".into(), "orbis-music".into());
         props.insert("ver".into(), "1".into());
@@ -36,10 +38,6 @@ impl MdnsAdvertiser {
         let fullname = info.get_fullname().to_string();
         daemon.register(info)?;
         Ok(Self { daemon, fullname })
-    }
-
-    pub fn fullname(&self) -> &str {
-        &self.fullname
     }
 }
 
@@ -85,13 +83,4 @@ pub fn discover_remote_hosts(timeout_ms: u64) -> Vec<DiscoveredHost> {
     }
     let _ = daemon.shutdown();
     found
-}
-
-fn sanitize_host(raw: &str) -> String {
-    let s: String = raw
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c.to_ascii_lowercase() } else { '-' })
-        .collect();
-    let trimmed = s.trim_matches('-');
-    if trimmed.is_empty() { "orbis-host".into() } else { trimmed.to_string() }
 }

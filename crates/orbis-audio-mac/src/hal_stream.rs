@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32};
 
 /// One lock-free stereo frame for CoreAudio HAL Integer/DoP IOProc (`(generation, [L, R])`).
-/// For `BitPerfectDoP`, words hold raw 24-bit DoP v1.1 values (`0x05`/`0xFA` MSB) shifted into 32-bit MSB.
+/// For `BitPerfectDoP`, words hold 24-bit DoP v1.1 values shifted into 32-bit MSB; the IOProc re-stamps the marker byte.
 pub type HalWordFrame = (u32, [i32; 2]);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,7 +61,6 @@ mod mac {
         device_id: AudioObjectID,
         proc_id: AudioDeviceIOProcID,
         ctx_ptr: *mut IoProcContext,
-        pub format_kind: HalFormatKind,
     }
 
     impl HalOutputStream {
@@ -79,7 +78,7 @@ mod mac {
                 return Err("DoP v1.1 requires integer CoreAudio virtual stream; refusing float output".into());
             }
             let ctx = Box::new(IoProcContext {
-                consumer, active_gen, playing, dop_mode, odd_silence: false, fmt_kind, channels,
+                consumer, active_gen, playing, dop_mode, odd_marker: false, fmt_kind, channels,
             });
             let ctx_ptr = Box::into_raw(ctx);
             let mut proc_id: AudioDeviceIOProcID = std::ptr::null_mut();
@@ -96,7 +95,7 @@ mod mac {
                 }
                 return Err(format!("AudioDeviceStart failed: OSStatus {st2}"));
             }
-            Ok(Self { device_id, proc_id, ctx_ptr, format_kind: fmt_kind })
+            Ok(Self { device_id, proc_id, ctx_ptr })
         }
     }
 
@@ -118,7 +117,7 @@ mod mac {
 pub use mac::HalOutputStream;
 
 #[cfg(not(target_os = "macos"))]
-pub struct HalOutputStream { pub format_kind: HalFormatKind }
+pub struct HalOutputStream;
 
 #[cfg(not(target_os = "macos"))]
 impl HalOutputStream {

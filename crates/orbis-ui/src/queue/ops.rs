@@ -1,5 +1,5 @@
 use super::logic::{
-    PlayedMeta, QueueSnapshot, dedupe_upcoming, pick_orbit_radio_tracks, remove_slot, reorder_slot,
+    PlayedMeta, QueueSnapshot, dedupe_upcoming, pick_orbit_radio_tracks, remove_slot, reorder_slot, retain_queued,
 };
 use crate::actions::next_playlist_key;
 use crate::i18n::{t, tf};
@@ -24,7 +24,9 @@ impl OrbisApp {
     }
 
     fn sync_base_queue(&mut self) {
-        if !self.session.shuffle {
+        if self.session.shuffle {
+            retain_queued(&mut self.session.base_queue, &self.session.queue);
+        } else {
             self.session.base_queue = self.session.queue.clone();
         }
     }
@@ -53,7 +55,8 @@ impl OrbisApp {
         if reorder_slot(&mut self.session.queue, &mut self.session.slot, from, to) {
             self.sync_base_queue();
             self.queue_ui.row_menu_slot = None;
-            self.persist();
+            self.sync_core_queue(self.is_playing());
+            self.mark_persist_dirty();
         }
     }
 
@@ -72,7 +75,8 @@ impl OrbisApp {
             reorder_slot(&mut self.session.queue, &mut self.session.slot, idx, target.min(last));
         }
         self.sync_base_queue();
-        self.persist();
+        self.sync_core_queue(self.is_playing());
+        self.mark_persist_dirty();
         self.toast_success(t(self.session.locale, "queue.toast_play_next"));
     }
 
@@ -89,13 +93,14 @@ impl OrbisApp {
         }
         self.sync_base_queue();
         if self.session.queue.is_empty() {
-            self.audio.set_playing(false);
             self.session.elapsed = 0.0;
-            self.persist();
+            self.sync_core_queue(false);
+            self.mark_persist_dirty();
         } else if was_cur {
             self.load_current(was_playing, 0.0);
         } else {
-            self.persist();
+            self.sync_core_queue(was_playing);
+            self.mark_persist_dirty();
         }
         self.notify_toast(t(self.session.locale, "queue.toast_removed"));
     }
@@ -108,7 +113,8 @@ impl OrbisApp {
         self.save_queue_undo();
         self.session.queue.truncate(self.session.slot + 1);
         self.sync_base_queue();
-        self.persist();
+        self.sync_core_queue(self.is_playing());
+        self.mark_persist_dirty();
         self.notify_toast(t(self.session.locale, "queue.toast_cleared_upcoming"));
     }
 
@@ -121,7 +127,8 @@ impl OrbisApp {
         self.session.queue.drain(0..self.session.slot);
         self.session.slot = 0;
         self.sync_base_queue();
-        self.persist();
+        self.sync_core_queue(self.is_playing());
+        self.mark_persist_dirty();
         self.notify_toast(t(self.session.locale, "queue.toast_cleared_history"));
     }
 
@@ -131,12 +138,12 @@ impl OrbisApp {
             return;
         }
         self.save_queue_undo();
-        self.audio.set_playing(false);
         self.session.queue.clear();
         self.session.base_queue.clear();
         self.session.slot = 0;
         self.session.elapsed = 0.0;
-        self.persist();
+        self.sync_core_queue(false);
+        self.mark_persist_dirty();
         self.notify_toast(t(self.session.locale, "queue.toast_cleared_all"));
     }
 
@@ -154,7 +161,8 @@ impl OrbisApp {
         }
         self.queue_ui.undo = Some(snap);
         self.sync_base_queue();
-        self.persist();
+        self.sync_core_queue(self.is_playing());
+        self.mark_persist_dirty();
         let n = removed.to_string();
         self.toast_success(tf(self.session.locale, "queue.toast_deduped", &[("n", &n)]));
     }
@@ -182,20 +190,21 @@ impl OrbisApp {
         self.session.slot = snap.slot.min(self.session.queue.len().saturating_sub(1));
         let cur_id = self.current_track().map(|t| t.id.clone());
         if self.session.queue.is_empty() {
-            self.audio.set_playing(false);
             self.session.elapsed = 0.0;
-            self.persist();
+            self.sync_core_queue(false);
+            self.mark_persist_dirty();
         } else if cur_id != prev_id {
             self.load_current(was_playing, 0.0);
         } else {
-            self.persist();
+            self.sync_core_queue(was_playing);
+            self.mark_persist_dirty();
         }
         self.notify_toast(t(self.session.locale, "queue.toast_undone"));
     }
 
     pub fn toggle_orbit_radio(&mut self) {
         self.session.orbit_radio = !self.session.orbit_radio;
-        self.persist();
+        self.mark_persist_dirty();
         if self.session.orbit_radio {
             self.toast_success(t(self.session.locale, "queue.toast_radio_on"));
         } else {
@@ -220,7 +229,8 @@ impl OrbisApp {
                 self.session.queue.push(id.clone());
                 self.session.base_queue.push(id);
             }
-            self.persist();
+            self.sync_core_queue(self.is_playing());
+            self.mark_persist_dirty();
         }
         self.toast_success(tf(self.session.locale, "queue.toast_radio_added", &[("n", &n)]));
     }

@@ -145,26 +145,19 @@ fn downsample_16k_i16(mono: &[f32], src_rate: u32) -> Vec<i16> {
 /// On-device Push-to-Talk controller supporting local Whisper HTTP + local `whisper-cli` fallback.
 pub struct VoicePttController {
     pub backend: PttBackend,
-    pub preferred_input: String,
 }
 
 impl Default for VoicePttController {
     fn default() -> Self {
         Self {
             backend: PttBackend::LocalWhisperHttp("http://127.0.0.1:8080/inference".into()),
-            preferred_input: "MacBook Pro Microphone".into(),
         }
     }
 }
 
 impl VoicePttController {
-    pub fn check_isolation(&self, active_output: &AudioTargetInfo) -> PttIsolationReport {
-        validate_ptt_input_isolation(&self.preferred_input, active_output)
-    }
-
-    pub async fn transcribe_wav_local(&self, wav_bytes: Vec<u8>, active_output: &AudioTargetInfo) -> Result<String> {
-        let iso = self.check_isolation(active_output);
-        if !iso.safe { bail!("Voice PTT blocked: {}", iso.reason); }
+    /// Mic isolation is enforced at capture time by `select_isolated_input_device` (via `record_isolated_wav`).
+    pub async fn transcribe_wav_local(&self, wav_bytes: Vec<u8>, _active_output: &AudioTargetInfo) -> Result<String> {
         match &self.backend {
             PttBackend::LocalWhisperHttp(url) => {
                 if !is_local_endpoint(url) {

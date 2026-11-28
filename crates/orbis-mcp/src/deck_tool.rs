@@ -1,5 +1,5 @@
 use orbis_control::CoreHandle;
-use orbis_deck::{DeckLayout, DeckSandbox, DeckTheme};
+use orbis_deck::{DeckLayout, DeckSandbox, DeckTheme, PREVIEW_STATE_JSON};
 use orbis_types::{OrbisCommand, OrbisResponse};
 use std::path::{Component, Path};
 
@@ -80,7 +80,7 @@ pub async fn apply_generated_deck_safe(
         let preview = tokio::task::spawn_blocking(move || {
             DeckSandbox::default().render_widget(
                 &js_owned,
-                r#"{"playing":true,"elapsed":42,"duration":240,"volume":75,"trackTitle":"Preview","trackArtist":"Orbis","format":"FLAC","sampleRate":96000,"integrityTier":"BitPerfect","peakL":0.4,"peakR":0.4}"#,
+                PREVIEW_STATE_JSON,
             )
         })
         .await;

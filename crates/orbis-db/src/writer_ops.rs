@@ -3,7 +3,7 @@ use crate::writer::IngestTrack;
 use anyhow::Result;
 use orbis_types::{Movement, TrackAnalysis, Work};
 use rusqlite::{Connection, params};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub(crate) fn open_rw_connection(db_path: &Path) -> Result<Connection> {
     let conn = Connection::open(db_path)?;
@@ -116,4 +116,62 @@ pub(crate) fn exec_save_work(conn: &mut Connection, w: &Work, movements: &[Movem
     let seq = tx.last_insert_rowid().max(0) as u64;
     tx.commit()?;
     Ok(seq)
+}
+
+/// Relinks a moved file by fingerprint, but never steals a row whose current file still exists (a copy, not a move).
+pub(crate) fn exec_relink_path(conn: &Connection, fp: &str, path: &Path) -> Result<bool> {
+    if fp.trim().is_empty() {
+        return Ok(false);
+    }
+    let new_path = path.to_string_lossy();
+    let mut stmt = conn.prepare("SELECT id, audio_path FROM tracks WHERE fingerprint_blake3 = ?1 AND audio_path != ?2")?;
+    let gone: Vec<String> = stmt
+        .query_map(params![fp, new_path], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        .flatten()
+        .filter(|(_, old)| !PathBuf::from(old).exists())
+        .map(|(id, _)| id)
+        .collect();
+    let mut n = 0;
+    for id in gone {
+        n += conn.execute("UPDATE tracks SET audio_path = ?1, is_online = 1 WHERE id = ?2", params![new_path, id])?;
+    }
+    Ok(n > 0)
+}
+
+pub(crate) fn exec_set_volumes_online(conn: &mut Connection, volumes: &[(String, bool)]) -> Result<u64> {
+    let tx = conn.transaction()?;
+    let mut n = 0_u64;
+    for (name, online) in volumes {
+        let prefix = format!("/Volumes/{name}/");
+        n += tx.execute(
+            "UPDATE tracks SET is_online = ?1 WHERE substr(audio_path, 1, length(?2)) = ?2 AND is_online != ?1",
+            params![i64::from(*online), prefix],
+        )? as u64;
+    }
+    tx.commit()?;
+    Ok(n)
+}
+
+/// Mirrors the outbox rows written by `exec_ingest_batch`, `exec_save_credits_batch` and `exec_save_work`.
+pub(crate) fn exec_reenqueue_all_search(conn: &mut Connection) -> Result<u64> {
+    let tx = conn.transaction()?;
+    tx.execute(
+        "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) \
+         SELECT 'track', id, title, artist || ' · ' || album, title || ' ' || artist || ' ' || album || ' ' || genre || ' ' || label FROM tracks",
+        [],
+    )?;
+    tx.execute(
+        "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) \
+         SELECT 'credit', c.track_id, c.person, c.role, c.person || ' ' || c.role || ' ' || COALESCE(t.title, '') \
+         FROM credits c LEFT JOIN tracks t ON t.id = c.track_id",
+        [],
+    )?;
+    tx.execute(
+        "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) \
+         SELECT 'work', id, title, composer, title || ' ' || composer || ' ' || COALESCE(catalog_no, '') FROM works",
+        [],
+    )?;
+    let seq: i64 = tx.query_row("SELECT COALESCE(MAX(seq), 0) FROM search_outbox", [], |r| r.get(0))?;
+    tx.commit()?;
+    Ok(seq.max(0) as u64)
 }

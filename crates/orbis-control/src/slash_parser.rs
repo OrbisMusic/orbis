@@ -19,7 +19,7 @@ pub fn parse_slash_command(input: &str) -> Option<OrbisCommand> {
         "/mute" => Some(OrbisCommand::SetMute { muted: true }),
         "/unmute" => Some(OrbisCommand::SetMute { muted: false }),
         "/vol" | "/volume" => {
-            let v = args.first()?.parse::<u8>().ok()?.min(100);
+            let v = args.first()?.parse::<u32>().ok()?.min(100) as u8;
             Some(OrbisCommand::SetVolume { volume: v })
         }
         "/seek" => {
@@ -94,9 +94,10 @@ fn parse_peq_args(args: &[&str]) -> Option<OrbisCommand> {
 pub fn parse_lens_args(args: &[&str]) -> LensCriteria {
     let mut c = LensCriteria { exclude_hidden: true, online_only: true, limit: 25, ..Default::default() };
     for &tok in args {
-        if let Some(rest) = tok.strip_prefix("+LRA>=").or_else(|| tok.strip_prefix("lra>=")) {
+        let low = tok.to_ascii_lowercase();
+        if let Some(rest) = low.strip_prefix("+lra>=").or_else(|| low.strip_prefix("lra>=")) {
             if let Ok(v) = rest.parse::<f32>() { c.min_lra = Some(v); }
-        } else if let Some(rest) = tok.strip_prefix("+SR>=").or_else(|| tok.strip_prefix("sr>=")) {
+        } else if let Some(rest) = low.strip_prefix("+sr>=").or_else(|| low.strip_prefix("sr>=")) {
             if let Ok(v) = rest.parse::<u32>() { c.min_sample_rate = Some(v); }
         } else if let Some(neg) = tok.strip_prefix('-') {
             let up = neg.to_ascii_uppercase();
@@ -115,4 +116,25 @@ pub fn parse_lens_args(args: &[&str]) -> LensCriteria {
         }
     }
     c
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lens_filters_are_case_insensitive_and_keep_genre_case() {
+        let c = parse_lens_args(&["+lra>=12", "+Sr>=96000", "LRA>=8", "+Jazz"]);
+        assert_eq!(c.min_lra, Some(8.0));
+        assert_eq!(c.min_sample_rate, Some(96_000));
+        assert_eq!(c.include_genres, vec!["Jazz"]);
+    }
+
+    #[test]
+    fn volume_clamps_out_of_range_values() {
+        assert_eq!(parse_slash_command("/vol 150"), Some(OrbisCommand::SetVolume { volume: 100 }));
+        assert_eq!(parse_slash_command("/vol 256"), Some(OrbisCommand::SetVolume { volume: 100 }));
+        assert_eq!(parse_slash_command("/vol 42"), Some(OrbisCommand::SetVolume { volume: 42 }));
+        assert_eq!(parse_slash_command("/vol abc"), None);
+    }
 }

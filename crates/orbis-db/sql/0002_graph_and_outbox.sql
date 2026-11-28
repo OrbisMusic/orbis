@@ -55,12 +55,6 @@ CREATE TABLE IF NOT EXISTS album_clusters (
     preferred_edition TEXT NOT NULL DEFAULT ''
 );
 
-CREATE TABLE IF NOT EXISTS gear_profiles (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    payload TEXT NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS remote_devices (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,

@@ -122,10 +122,9 @@ impl OrbisApp {
             self.session.muted = snap.muted;
             self.sync_radio_volume();
             self.session.dsp = snap.dsp;
-            if !snap.queue_ids.is_empty() {
-                self.session.queue = snap.queue_ids;
-                self.session.slot = snap.slot.min(self.session.queue.len().saturating_sub(1));
-            }
+            // Every UI queue edit is pushed to the core (sync_core_queue), so the core queue is authoritative, empty included.
+            self.session.queue = snap.queue_ids;
+            self.session.slot = snap.slot.min(self.session.queue.len().saturating_sub(1));
             if !snap.active_deck.is_empty() && snap.active_deck != self.active_deck_id {
                 self.load_deck_bundle(&snap.active_deck);
             }
@@ -186,7 +185,7 @@ impl OrbisApp {
         let fast = self.is_playing()
             || self.audio.preview_active
             || self.mini_player.active
-            || !self.toasts.is_empty()
+            || self.toasts.items.iter().any(|t| t.duration.is_some() || t.dismissed_at.is_some() || t.kind == crate::toast::ToastKind::Loading)
             || self.output_picker.open
             || self.remote_bridge.is_booting()
             || self.persist_dirty
@@ -197,6 +196,7 @@ impl OrbisApp {
     pub fn load_deck_bundle(&mut self, deck_id: &str) {
         self.active_deck_id = deck_id.to_string();
         if let Some(ref store) = self.engine_ui.deck_store {
+            if let Some(ref w) = self.engine_ui.deck_watcher { w.set_active_dir(store.deck_dir(deck_id).as_deref()); }
             let bundle = store.load(deck_id);
             if let Some(ref font_path) = bundle.theme.custom_font_path
                 && let Some(deck_dir) = store.deck_dir(deck_id)

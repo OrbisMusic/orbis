@@ -106,3 +106,49 @@ fn scanner_skips_symlink_loops_and_unsupported_dsd_extensions() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn corrupt_session_json_is_backed_up_before_defaults() {
+    let dir = unique_temp_dir("badsession");
+    let db_path = dir.join("orbis.sqlite");
+    let store = OrbisStore::open(&db_path, dir.clone()).expect("open store");
+    let raw = rusqlite::Connection::open(&db_path).unwrap();
+    raw.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1', '{\"volume\": oops')", []).unwrap();
+    let loaded = store.load_session(&[]);
+    assert_eq!(loaded.volume, PersistedSession::default().volume);
+    let backup: String = raw.query_row("SELECT val FROM kv_state WHERE key = 'session_v1_bad'", [], |r| r.get(0)).unwrap();
+    assert_eq!(backup, "{\"volume\": oops");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+fn ingest(db: &orbis_db::OrbisDb, id: &str, path: PathBuf, fp: &str) {
+    let track = Track {
+        id: id.into(), title: id.into(), album: "A".into(), artist: "B".into(), genre: "".into(), duration: 1.0,
+        sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: vec![],
+        cover_path: None, audio_path: path,
+    };
+    db.ingest_batch(vec![orbis_db::IngestTrack {
+        track, label: "".into(), fingerprint_blake3: fp.into(),
+        curation: orbis_types::CurationState::Standard, credits: vec![],
+    }]).unwrap();
+}
+
+#[test]
+fn relink_ignores_copies_and_volume_reconcile_is_per_prefix() {
+    let dir = unique_temp_dir("relink");
+    let db = orbis_db::OrbisDb::open(&dir.join("lib.sqlite")).unwrap();
+    let (orig, copy) = (dir.join("a.flac"), dir.join("copy.flac"));
+    fs::write(&orig, b"same").unwrap();
+    fs::write(&copy, b"same").unwrap();
+    ingest(&db, "t1", orig.clone(), "fp1");
+    assert!(!db.relink_by_fingerprint("fp1", &copy).unwrap(), "a copy must not steal the original's row");
+    fs::remove_file(&orig).unwrap();
+    assert!(db.relink_by_fingerprint("fp1", &copy).unwrap(), "a real move relinks");
+
+    ingest(&db, "v1", PathBuf::from("/Volumes/Ext_1/x.flac"), "");
+    ingest(&db, "v2", PathBuf::from("/Volumes/Ext_1/sub/y.flac"), "");
+    ingest(&db, "v3", PathBuf::from("/Volumes/ExtA1/z.flac"), "");
+    assert_eq!(db.set_volumes_online(vec![("Ext_1".into(), false)]).unwrap(), 2, "only the exact prefix, `_` is literal");
+    assert_eq!(db.set_volumes_online(vec![("Ext_1".into(), false)]).unwrap(), 0, "no-op when unchanged");
+    let _ = fs::remove_dir_all(&dir);
+}

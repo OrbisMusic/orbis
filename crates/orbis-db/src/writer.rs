@@ -5,11 +5,14 @@ use crate::bookmarks_and_profiles::{
 use crate::editions::{list_album_editions, set_preferred_edition};
 use crate::graph_queries::{query_album_graph, query_track_loudness_db};
 use crate::lens::query_lens;
-use crate::writer_ops::{exec_ingest_batch, exec_save_analysis, exec_save_work, open_rw_connection};
+use crate::writer_ops::{
+    exec_ingest_batch, exec_reenqueue_all_search, exec_relink_path, exec_save_analysis, exec_save_work,
+    exec_set_volumes_online, open_rw_connection,
+};
 use anyhow::Result;
 use orbis_types::{
     AlbumEdition, AlbumGraphDetails, Credit, CurationState, DeviceAudioProfile, FacetBucket,
-    GearProfile, LensBookmark, LensCriteria, LensResult, LoudnessNormMode, Movement, PairedDevice,
+    LensBookmark, LensCriteria, LensResult, LoudnessNormMode, Movement, PairedDevice,
     Track, TrackAnalysis, Work,
 };
 use rusqlite::{Connection, OpenFlags, params};
@@ -45,7 +48,8 @@ enum WriteOp {
     SetOnline(String, bool, Sender<Result<()>>),
     RelinkPath(String, PathBuf, Sender<Result<bool>>),
     SetPreferredEdition(String, String, Sender<Result<()>>),
-    SaveGearProfile(GearProfile, Sender<Result<()>>),
+    SetVolumesOnline(Vec<(String, bool)>, Sender<Result<u64>>),
+    ReenqueueAllSearch(Sender<Result<u64>>),
     SaveDeviceProfile(DeviceAudioProfile, Sender<Result<()>>),
     SaveBookmark(String, LensCriteria, Sender<Result<LensBookmark>>),
     DeleteBookmark(String, Sender<Result<()>>),
@@ -87,20 +91,11 @@ impl OrbisDb {
                         let _ = r.send(conn.execute("UPDATE tracks SET is_online = ?1 WHERE id = ?2", params![i64::from(on), id]).map(|_| ()).map_err(Into::into));
                     }
                     WriteOp::RelinkPath(fp, path, r) => {
-                        if fp.trim().is_empty() {
-                            let _ = r.send(Ok(false));
-                        } else {
-                            let _ = r.send(conn.execute("UPDATE tracks SET audio_path = ?1, is_online = 1 WHERE fingerprint_blake3 = ?2", params![path.to_string_lossy(), fp]).map(|n| n > 0).map_err(Into::into));
-                        }
+                        let _ = r.send(exec_relink_path(&conn, &fp, &path));
                     }
                     WriteOp::SetPreferredEdition(ck, ed, r) => { let _ = r.send(set_preferred_edition(&conn, &ck, &ed)); }
-                    WriteOp::SaveGearProfile(gp, r) => {
-                        let res = serde_json::to_string(&gp).map_err(anyhow::Error::from).and_then(|j| {
-                            conn.execute("INSERT OR REPLACE INTO gear_profiles (id, name, payload) VALUES (?1, ?2, ?3)", params![gp.id, gp.name, j])?;
-                            Ok(())
-                        });
-                        let _ = r.send(res);
-                    }
+                    WriteOp::SetVolumesOnline(vols, r) => { let _ = r.send(exec_set_volumes_online(&mut conn, &vols)); }
+                    WriteOp::ReenqueueAllSearch(r) => { let _ = r.send(exec_reenqueue_all_search(&mut conn)); }
                     WriteOp::SaveDeviceProfile(p, r) => { let _ = r.send(exec_save_device_profile(&conn, &p)); }
                     WriteOp::SaveBookmark(n, c, r) => { let _ = r.send(exec_save_bookmark(&conn, &n, &c)); }
                     WriteOp::DeleteBookmark(id, r) => { let _ = r.send(exec_delete_bookmark(&conn, &id)); }
@@ -140,7 +135,10 @@ impl OrbisDb {
     pub fn set_online(&self, track_id: &str, online: bool) -> Result<()> { self.send_op(|tx| WriteOp::SetOnline(track_id.into(), online, tx)) }
     pub fn relink_by_fingerprint(&self, fp: &str, new_path: &Path) -> Result<bool> { self.send_op(|tx| WriteOp::RelinkPath(fp.into(), new_path.to_path_buf(), tx)) }
     pub fn set_preferred_edition(&self, ck: &str, ed: &str) -> Result<()> { self.send_op(|tx| WriteOp::SetPreferredEdition(ck.into(), ed.into(), tx)) }
-    pub fn save_gear_profile(&self, p: GearProfile) -> Result<()> { self.send_op(|tx| WriteOp::SaveGearProfile(p, tx)) }
+    /// Marks every track under each `/Volumes/<name>/` prefix online/offline in one transaction.
+    pub fn set_volumes_online(&self, volumes: Vec<(String, bool)>) -> Result<u64> { self.send_op(|tx| WriteOp::SetVolumesOnline(volumes, tx)) }
+    /// Re-inserts outbox rows for every track, credit and work (used after the search index was wiped).
+    pub fn reenqueue_all_search(&self) -> Result<u64> { self.send_op(|tx| WriteOp::ReenqueueAllSearch(tx)) }
     pub fn save_device_profile(&self, p: DeviceAudioProfile) -> Result<()> { self.send_op(|tx| WriteOp::SaveDeviceProfile(p, tx)) }
     pub fn get_device_profile(&self, name: &str) -> Result<Option<DeviceAudioProfile>> { self.with_reader(|c| query_device_profile(c, name)) }
     pub fn save_lens_bookmark(&self, name: &str, criteria: LensCriteria) -> Result<LensBookmark> { self.send_op(|tx| WriteOp::SaveBookmark(name.into(), criteria, tx)) }
@@ -219,14 +217,6 @@ impl OrbisDb {
                 ))
             })?;
             Ok(rows.flatten().collect())
-        })
-    }
-
-    pub fn list_gear_profiles(&self) -> Result<Vec<GearProfile>> {
-        self.with_reader(|conn| {
-            let mut stmt = conn.prepare("SELECT payload FROM gear_profiles ORDER BY name ASC")?;
-            let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
-            Ok(rows.flatten().filter_map(|j| serde_json::from_str(&j).ok()).collect())
         })
     }
 }

@@ -150,6 +150,12 @@ pub fn dedupe_upcoming(queue: &mut Vec<String>, slot: usize) -> usize {
     removed
 }
 
+/// Shuffle-mode removals: drop base entries whose id no longer appears anywhere in the live queue.
+pub fn retain_queued(base: &mut Vec<String>, queue: &[String]) {
+    let live: HashSet<&str> = queue.iter().map(String::as_str).collect();
+    base.retain(|id| live.contains(id.as_str()));
+}
+
 pub fn pick_orbit_radio_tracks(tracks: &[Track], queue: &[String], seed_id: Option<&str>, limit: usize) -> Vec<String> {
     if tracks.is_empty() || limit == 0 {
         return Vec::new();
@@ -222,6 +228,16 @@ mod tests {
         assert_eq!(picks, vec!["same_g", "other_g"]);
         assert_eq!(count_orbit_radio_candidates(&tracks, Some("seed"), 8), 2);
         assert_eq!(count_orbit_radio_candidates(&tracks, Some("seed"), 1), 1);
+    }
+
+    #[test]
+    fn retain_queued_drops_removed_ids_and_keeps_order() {
+        let mut base: Vec<String> = vec!["a".into(), "b".into(), "c".into(), "d".into()];
+        let shuffled: Vec<String> = vec!["c".into(), "a".into(), "d".into()];
+        retain_queued(&mut base, &shuffled);
+        assert_eq!(base, vec!["a", "c", "d"]);
+        retain_queued(&mut base, &[]);
+        assert!(base.is_empty());
     }
 
     #[test]

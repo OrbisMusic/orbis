@@ -10,7 +10,8 @@ pub struct SincResampler {
     out_rate: u32,
     ratio: f64,
     phase_pos: f64,
-    table: [[f64; TAPS]; PHASES],
+    /// `PHASES + 1` rows: the last row is frac = 1.0 so every phase can blend rows `p` and `p + 1`.
+    table: [[f64; TAPS]; PHASES + 1],
     history: [[f64; 2]; TAPS * 2],
     hist_len: usize,
 }
@@ -21,7 +22,7 @@ impl SincResampler {
         let or = out_rate.clamp(8_000, 768_000);
         let ratio = f64::from(sr) / f64::from(or);
         let cutoff = if sr > or { 0.45 * f64::from(or) / f64::from(sr) } else { 0.48 };
-        let mut table = [[0.0_f64; TAPS]; PHASES];
+        let mut table = [[0.0_f64; TAPS]; PHASES + 1];
         let beta = 6.5_f64;
         let i0_beta = bessel_i0(beta);
         for (p, row) in table.iter_mut().enumerate() {
@@ -88,11 +89,14 @@ impl SincResampler {
                 break;
             }
             while self.phase_pos < 1.0 {
-                let p_idx = ((self.phase_pos * PHASES as f64) as usize).min(PHASES - 1);
-                let coeffs = &self.table[p_idx];
+                let pf = self.phase_pos * PHASES as f64;
+                let p_idx = (pf as usize).min(PHASES - 1);
+                let t = pf - p_idx as f64;
+                let (row0, row1) = (&self.table[p_idx], &self.table[p_idx + 1]);
                 let mut acc_l = 0.0_f64;
                 let mut acc_r = 0.0_f64;
-                for (k, &c) in coeffs.iter().enumerate() {
+                for k in 0..TAPS {
+                    let c = row0[k] + t * (row1[k] - row0[k]);
                     acc_l += self.history[k][0] * c;
                     acc_r += self.history[k][1] * c;
                 }

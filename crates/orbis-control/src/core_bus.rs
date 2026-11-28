@@ -88,7 +88,7 @@ impl OrbisCore {
         let db = OrbisDb::open(&app_dir.join("orbis.sqlite"))?;
         let search = SearchIndex::open(&app_dir.join("search_idx"))?;
         let decks = DeckStore::open(&app_dir.join("decks"))?;
-        let gear = GearProfileStore::load_with_db(&db);
+        let gear = GearProfileStore::new();
         let preview_cache_dir = app_dir.join("preview-cache");
         let (req_tx, req_rx) = async_channel::bounded::<RpcRequest>(256);
         let event_subs = Arc::new(Mutex::new(Vec::new()));

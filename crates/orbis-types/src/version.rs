@@ -36,31 +36,19 @@ pub fn parse_latest_version_from_changelog(md: &str) -> Option<(String, String)>
     parse_changelog_entries(md).into_iter().next().map(|e| (e.version, e.body))
 }
 
-fn parse_heading_version_date(rest: &str) -> Option<(String, String)> {
-    let (raw_ver, tail) = if let Some(inner) = rest.strip_prefix('[') {
-        let (v, after) = inner.split_once(']')?;
-        (v, after)
-    } else {
-        let mut parts = rest.splitn(2, char::is_whitespace);
-        (parts.next()?, parts.next().unwrap_or(""))
-    };
-    let ver = raw_ver.trim().trim_start_matches('v').to_string();
-    if ver.split('.').count() < 2 || !ver.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-        return None;
-    }
-    let date = tail.trim().trim_start_matches('-').trim().to_string();
-    Some((ver, date))
-}
+include!("version_heading.rs");
 
-/// Returns true when `candidate` is strictly newer than `current` (semver major.minor.patch).
+/// Returns true when `candidate` is strictly newer than `current` (semver major.minor.patch; a pre-release sorts below its release).
 pub fn is_newer_version(current: &str, candidate: &str) -> bool {
     parse_semver_tuple(candidate) > parse_semver_tuple(current)
 }
 
-fn parse_semver_tuple(raw: &str) -> (u64, u64, u64) {
-    let clean = raw.trim().trim_start_matches('v').split(['-', '+']).next().unwrap_or("");
-    let mut nums = clean.split('.').map(|s| s.parse::<u64>().unwrap_or(0));
-    (nums.next().unwrap_or(0), nums.next().unwrap_or(0), nums.next().unwrap_or(0))
+/// shortcut: pre-releases of the same version compare equal (rc.1 == rc.2); compare identifiers if we ever ship several rcs.
+fn parse_semver_tuple(raw: &str) -> (u64, u64, u64, bool) {
+    let core = raw.trim().trim_start_matches('v').split('+').next().unwrap_or("");
+    let (nums_part, is_release) = match core.split_once('-') { Some((n, _)) => (n, false), None => (core, true) };
+    let mut nums = nums_part.split('.').map(|s| s.parse::<u64>().unwrap_or(0));
+    (nums.next().unwrap_or(0), nums.next().unwrap_or(0), nums.next().unwrap_or(0), is_release)
 }
 
 #[cfg(test)]
@@ -79,5 +67,9 @@ mod tests {
         assert!(is_newer_version("0.1.0", "0.1.1"));
         assert!(!is_newer_version("0.2.0", "0.2.0"));
         assert!(!is_newer_version("0.2.0", "0.1.9"));
+        assert!(is_newer_version("1.0.0-rc.1", "1.0.0"));
+        assert!(!is_newer_version("1.0.0", "1.0.0-rc.1"));
+        assert!(is_newer_version("0.9.0", "0.10.0"));
+        assert!(is_newer_version("1.0.0-rc.1", "1.0.1-rc.1"));
     }
 }

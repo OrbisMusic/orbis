@@ -187,3 +187,30 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn uds_refuses_live_socket_takeover_and_pushes_events_to_attached_handle() {
+    let dir = std::env::temp_dir().join(format!("orbis-ctrl-uds2-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let core = OrbisCore::start(&dir, vec![mk_track("t1")]).expect("start core");
+    let rt = TokioRuntimeHost::start().expect("start tokio");
+    let sock = dir.join("orbis.sock");
+    let daemon = UdsDaemon::start(&rt, core.clone(), &sock).expect("start uds");
+
+    // A second instance must not unlink the live socket.
+    assert!(UdsDaemon::start(&rt, core.clone(), &sock).is_err());
+    assert!(UdsClient::new(&sock).send(&OrbisCommand::GetSnapshot).is_ok(), "first daemon must stay reachable");
+
+    // Attached handle (orbis mcp) receives daemon-pushed events.
+    let handle = orbis_control::connect_uds_handle(&rt, &sock).expect("attach");
+    let events = handle.subscribe_events();
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    let _ = handle.send_blocking(OrbisCommand::SetMute { muted: true });
+    let got = rt.block_on(async { tokio::time::timeout(std::time::Duration::from_secs(3), events.recv()).await });
+    assert!(matches!(got, Ok(Ok(_))), "attached handle must receive pushed CoreEvents, got {got:?}");
+
+    drop(daemon);
+    assert!(!sock.exists(), "dropping the owner removes its own socket");
+    let _ = fs::remove_dir_all(&dir);
+}

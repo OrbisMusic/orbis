@@ -20,17 +20,15 @@ pub struct DsdMeta {
     pub block_per_ch: usize,
     pub data_offset: u64,
     pub data_bytes: u64,
+    /// Real audio bytes per channel (DSF sample count / 8); bytes beyond are block padding.
+    pub ch_bytes_limit: u64,
 }
 
 impl DsdMeta {
     pub fn duration_secs(&self) -> f64 {
         let bytes_per_sec_ch = f64::from(self.dsd_rate.max(1)) / 8.0;
-        let ch_bytes = self.data_bytes as f64 / f64::from(self.channels.max(1));
-        ch_bytes / bytes_per_sec_ch
-    }
-
-    pub fn dop_pcm_rate(&self) -> u32 {
-        (self.dsd_rate / 16).max(88_200)
+        let ch_bytes = (self.data_bytes / u64::from(self.channels.max(1))).min(self.ch_bytes_limit);
+        ch_bytes as f64 / bytes_per_sec_ch
     }
 }
 
@@ -62,7 +60,7 @@ impl DsdStream {
         let decim_bytes = ((meta.dsd_rate / 88_200) / 8).clamp(4, 16) as usize;
         Ok(Self {
             file,
-            decimator: DsdToPcm64::new(meta.lsb_first, decim_bytes),
+            decimator: DsdToPcm64::new(decim_bytes),
             meta,
             bytes_read: 0,
             packer: DoPPacker::new(),
@@ -122,15 +120,21 @@ impl DsdStream {
                     self.ended = true;
                     return None;
                 }
+                let ch_done = self.bytes_read / ch as u64;
+                let keep = self.meta.ch_bytes_limit.saturating_sub(ch_done).min(blk as u64) as usize;
+                if keep == 0 {
+                    self.ended = true;
+                    return None;
+                }
                 let mut buf = vec![0_u8; frame_bytes];
                 if self.file.read_exact(&mut buf).is_err() {
                     self.ended = true;
                     return None;
                 }
                 self.bytes_read += frame_bytes as u64;
-                let left = normalize_bits(&buf[..blk], self.meta.lsb_first);
+                let left = normalize_bits(&buf[..keep], self.meta.lsb_first);
                 let right = if ch > 1 {
-                    normalize_bits(&buf[blk..blk * 2], self.meta.lsb_first)
+                    normalize_bits(&buf[blk..blk + keep], self.meta.lsb_first)
                 } else {
                     left.clone()
                 };

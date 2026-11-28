@@ -10,6 +10,7 @@ pub const SANDBOX_TIMEOUT_MS: u64 = 16;
 const MAX_SCRIPT_BYTES: usize = 64 * 1024;
 const MAX_STATE_JSON_BYTES: usize = 64 * 1024;
 const MAX_OUTPUT_JSON_BYTES: usize = 64 * 1024;
+const HARDEN_FUNCTION_CTORS: &str = "for (const p of [function(){}, async function(){}, function*(){}, async function*(){}].map(Object.getPrototypeOf)) { Object.defineProperty(p, 'constructor', { value: undefined, writable: false, configurable: false }); Object.freeze(p); }";
 
 #[derive(Debug, Clone)]
 pub struct SandboxOutput {
@@ -72,6 +73,8 @@ impl DeckSandbox {
             for blocked in ["BigInt", "eval", "Function", "Proxy", "Reflect", "Promise", "performance", "WeakRef"] {
                 let _ = globals.remove(blocked);
             }
+            // Removing the globals is not enough: `(()=>{}).constructor` reaches Function (and async/generator variants).
+            ctx.eval::<(), _>(HARDEN_FUNCTION_CTORS).map_err(|e| format!("sandbox hardening failed: {e}"))?;
             let parsed_state = ctx
                 .json_parse(state_json)
                 .map_err(|e| format!("invalid widget state JSON: {e}"))?;

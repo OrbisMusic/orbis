@@ -172,6 +172,7 @@ impl RemoteBridge {
             let fallback: SocketAddr = "0.0.0.0:0".parse().unwrap();
             let start_on = |bind_addr| RemoteServer::start(&rt, core.clone(), Arc::clone(&auth), RemoteConfig {
                 bind_addr, instance_name: "Orbis Music".into(), advertise_mdns: true, enable_tls: true,
+                tls_dir: Some(orbis_db::OrbisStore::app_support_dir().join("remote-tls")),
             });
             match start_on(primary).or_else(|_| start_on(fallback)) {
                 Ok(srv) => {

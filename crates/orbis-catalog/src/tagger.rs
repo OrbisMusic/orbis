@@ -10,7 +10,8 @@ use std::path::Path;
 /// Fills missing or empty title, artist, album, genre, and license-attribution comment tags
 /// while preserving any studio tags already embedded in the downloaded file.
 pub fn fill_missing_tags(path: &Path, req: &DownloadRequest) {
-    let Ok(mut tagged) = Probe::open(path).and_then(Probe::read) else { return };
+    // Content sniffing, so `.orbis-dl-part` files (no audio extension) can be tagged before placement.
+    let Ok(mut tagged) = Probe::open(path).and_then(|p| Ok(p.guess_file_type()?)).and_then(Probe::read) else { return };
     let tag_type = tagged.primary_tag_type();
     let tag = match tagged.primary_tag_mut() {
         Some(t) => t,

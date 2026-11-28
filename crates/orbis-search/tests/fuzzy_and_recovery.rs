@@ -68,3 +68,34 @@ fn fuzzy_search_handles_typos_and_recovers_from_crash_outbox() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn recreated_index_reenqueues_all_tracks_after_outbox_prune() {
+    let dir = std::env::temp_dir().join(format!("orbis-search-rebuild-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let db = OrbisDb::open(&dir.join("db.sqlite")).expect("open db");
+    let mk = |id: &str, title: &str| IngestTrack {
+        track: Track {
+            id: id.into(), title: title.into(), album: "Album".into(), artist: "Artist".into(), genre: "Jazz".into(),
+            duration: 60.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false,
+            wave: vec![], cover_path: None, audio_path: PathBuf::from(format!("/tmp/{id}.flac")),
+        },
+        label: "".into(), fingerprint_blake3: "".into(), curation: CurationState::Standard,
+        credits: vec![Credit { track_id: id.into(), person: "Bill Evans".into(), role: CreditRole::Soloist }],
+    };
+    db.ingest_batch(vec![mk("t1", "Peace Piece"), mk("t2", "Waltz Debby")]).unwrap();
+    let idx_dir = dir.join("tantivy");
+    SearchIndex::open(&idx_dir).unwrap().sync_from_db(&db).unwrap();
+    assert_eq!(db.fetch_outbox_since(0).unwrap().len(), 0, "sync prunes the outbox");
+
+    // Corrupt the index so open() must wipe and recreate it.
+    fs::write(idx_dir.join("meta.json"), b"{not json").unwrap();
+    let rebuilt = SearchIndex::open(&idx_dir).expect("recreate corrupt index");
+    rebuilt.sync_from_db(&db).unwrap();
+    for q in ["peace piece", "waltz debby"] {
+        assert!(rebuilt.unified_search(q, 5).unwrap().iter().any(|h| h.kind == SearchHitKind::Track), "{q} lost after rebuild");
+    }
+    assert!(rebuilt.unified_search("bill evans", 5).unwrap().iter().any(|h| h.kind == SearchHitKind::Credit));
+    let _ = fs::remove_dir_all(&dir);
+}

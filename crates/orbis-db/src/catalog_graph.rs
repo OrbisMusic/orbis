@@ -35,6 +35,7 @@ impl OrbisStore {
                 by_key.insert(id.clone(), UserTag { id, name: name.trim().to_string(), color_hex, track_ids: Vec::new() });
             }
         }
+        let mut seen_pairs: HashSet<(String, String)> = HashSet::new();
         if let Ok(mut stmt) = self.conn.prepare("SELECT tag, track_id FROM track_tags ORDER BY rowid ASC")
             && let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
         {
@@ -48,7 +49,7 @@ impl OrbisStore {
                     color_hex: default_swatch_for(clean),
                     track_ids: Vec::new(),
                 });
-                if !entry.track_ids.iter().any(|x| x == &tid) {
+                if seen_pairs.insert((entry.id.clone(), tid.clone())) {
                     entry.track_ids.push(tid);
                 }
             }

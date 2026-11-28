@@ -2,7 +2,7 @@ use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use crate::wave_canvas::render_volume_bar;
+use crate::volume_morph::render_volume_morph;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Rgba, StatefulInteractiveElement, Styled, WindowControlArea, div,
@@ -77,7 +77,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                                 .h(px(28.0)).px(px(9.0)).rounded(px(999.0))
                                 .flex().items_center().gap(px(5.0)).cursor_pointer()
                                 .hover(|s| s.bg(p.active_glass))
-                                .child(icon_svg("globe", 13.0, p.accent))
+                                .child(icon_svg("languages", 14.0, p.accent))
                                 .child(div().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(loc.code().to_uppercase()))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     let next = this.session.locale.next();
@@ -121,23 +121,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                     div()
                         .flex_shrink_0().flex().items_center().gap(px(8.0))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(
-                            div()
-                                .flex().items_center().gap(px(6.0)).pr(px(4.0))
-                                .child(
-                                    div()
-                                        .id("titlebar-mute")
-                                        .size(px(28.0)).rounded(px(999.0))
-                                        .flex().items_center().justify_center().cursor_pointer()
-                                        .hover(|s| s.bg(p.active_glass))
-                                        .child(icon_svg(if eff_vol == 0 { "volume-x" } else { "volume-2" }, 15.0, p.subtle))
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.toggle_mute();
-                                            cx.notify();
-                                        })),
-                                )
-                                .child(render_volume_bar(eff_vol, p, cx)),
-                        )
+                        .child(div().pr(px(4.0)).child(render_volume_morph(app, eff_vol, p, cx)))
                         .when_some(render_update_badge(app, p, cx), |el, badge| el.child(badge))
                         .child(
                             div()

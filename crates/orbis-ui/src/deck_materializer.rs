@@ -85,14 +85,21 @@ pub fn render_deck_stage_widgets(app: &OrbisApp, snap: &MeterTapSnapshot, p: Pal
 }
 
 pub(crate) fn render_sandboxed_widget(app: &OrbisApp, script: &str, snap: &MeterTapSnapshot, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let title = app.current_track().map(|t| t.title.as_str()).unwrap_or("Orbis Ready");
-    let artist = app.current_track().map(|t| t.artist.as_str()).unwrap_or("");
+    let cur = app.current_track();
+    let title = cur.map(|t| t.title.as_str()).unwrap_or("Orbis Ready");
+    let artist = cur.map(|t| t.artist.as_str()).unwrap_or("");
+    let tier = cur.map_or(orbis_types::IntegrityTier::BitPerfect, |t| {
+        app.audio.build_ledger(t, &app.session.dsp, app.session.volume_mode, app.session.volume).derive_tier()
+    });
+    // Shape must match `OrbisWidgetState` in orbis_deck::ORBIS_DECK_DTS / PREVIEW_STATE_JSON.
     let state_json = serde_json::json!({
-        "playing": app.is_playing(), "trackTitle": title, "artist": artist,
-        "volume": app.session.volume, "peakL": snap.peak_linear[0], "peakR": snap.peak_linear[1],
+        "playing": app.is_playing(), "elapsed": app.session.elapsed, "duration": cur.map_or(0.0, |t| t.duration),
+        "volume": app.session.volume, "trackTitle": title, "trackArtist": artist,
+        "format": cur.map_or("", |t| t.format.as_str()), "sampleRate": cur.map_or(0, |t| t.sample_rate),
+        "integrityTier": tier, "peakL": snap.peak_linear[0], "peakR": snap.peak_linear[1],
         "activeDeck": app.active_deck_id,
     }).to_string();
-    let state_key = format!("{}|{}|{}|{}|{}|{:.1}|{:.1}", app.is_playing(), title, artist, app.session.volume, app.active_deck_id, snap.peak_linear[0], snap.peak_linear[1]);
+    let state_key = format!("{}|{}|{}|{}|{}|{:?}|{:.0}|{:.1}|{:.1}", app.is_playing(), title, artist, app.session.volume, app.active_deck_id, tier, app.session.elapsed, snap.peak_linear[0], snap.peak_linear[1]);
     let evaluated = eval_widget_cached(script, &state_json, state_key);
     let radius = app.engine_ui.deck_bundle.theme.corner_radius_px;
     let r = if radius.is_finite() { radius.clamp(4.0, 24.0) } else { 12.0 };
@@ -209,7 +216,7 @@ impl OrbisApp {
         let layout = self.engine_ui.deck_bundle.layout.clone_personal(&base_slug);
         let theme = self.engine_ui.deck_bundle.theme.clone();
         let js = self.engine_ui.deck_bundle.widget_js.as_deref();
-        match store.save_personal(&base_slug, layout, theme, js) {
+        match store.save_new_personal(&base_slug, layout, theme, js) {
             Ok(id) => self.switch_deck(&id),
             Err(e) => {
                 let err = e.to_string();

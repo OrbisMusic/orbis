@@ -11,7 +11,7 @@ fn biquad_slewing_has_no_step_discontinuity_and_curve_matches_peak() {
     let mut dsp = DspProcessor::new(48_000, &DspConfig::default(), 1.0);
     let mut boost = DspConfig::default();
     boost.bands[2] = PeqBand::peaking(1_000.0, 9.0, 1.0, true);
-    dsp.update_params_lockfree(boost.clone(), 1.0, 0.0);
+    dsp.update_config(&boost, 1.0);
 
     let mut buf = vec![0.0_f32; 4_800];
     for (i, frame) in buf.as_chunks_mut::<2>().0.iter_mut().enumerate() {
@@ -73,7 +73,7 @@ fn partitioned_convolution_identity_and_ir_crossfade() {
     let mut ir = vec![0.0_f64; 512];
     ir[0] = 1.0;
     let mut conv = PartitionedConvolver::new(&ir, &ir, 128, 48_000.0);
-    let latency = conv.latency_frames();
+    let latency = 128; // one partition block
     let mut input = vec![0.0_f64; 1_024];
     for (i, s) in input.iter_mut().enumerate() {
         *s = (2.0 * PI * 440.0 * i as f64 / 48_000.0).sin() * 0.5;
@@ -107,12 +107,13 @@ fn dop_packer_alternates_markers_and_emits_0x69_silence() {
     assert_eq!((words[0][0] & 0xFFFF) as u16, u16::from_be_bytes([DSD_SILENCE_BYTE; 2]));
     assert_eq!((words[3][1] >> 16) as u8, DOP_MARKER_ODD);
 
-    let mut dec = DsdToPcm64::new(false, 4);
+    let mut dec = DsdToPcm64::new(4);
     let mut pcm = Vec::new();
-    let ones = vec![0xFF_u8; 64];
-    let zeros = vec![0x00_u8; 64];
+    // 512 bytes: longer than the FIR's group delay (~96 bytes) so the DC level has settled.
+    let ones = vec![0xFF_u8; 512];
+    let zeros = vec![0x00_u8; 512];
     dec.decimate_stereo(&ones, &zeros, &mut pcm);
-    assert_eq!(pcm.len(), 16);
+    assert_eq!(pcm.len(), 128);
     assert!(pcm.last().unwrap()[0] > 0.7);
     assert!(pcm.last().unwrap()[1] < -0.7);
 }

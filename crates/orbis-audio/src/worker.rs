@@ -1,4 +1,4 @@
-use crate::crossfade::{CrossfadeState, maybe_mix_smart_crossfade};
+use crate::crossfade::{CrossfadeState, finish_crossfade, maybe_mix_smart_crossfade};
 use crate::decoder::DecodedStream;
 pub use crate::worker_helpers::{AudioCmd, RingFrame, SharedTelemetry, WorkerInit};
 use crate::worker_helpers::{DirectHalChannel, DirectPump, DirectPumpCtx, can_gapless_swap, load_ir_channels, pump_direct_hal, resolve_dsp_hw_rate, update_telemetry};
@@ -6,6 +6,7 @@ use orbis_audio_mac::{MacAudioHal, RateLockOutcome};
 use orbis_dsp::{DspProcessor, MeterTap};
 use orbis_types::{DspConfig, StreamMode, VolumeMode};
 use rtrb::Producer;
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, RwLock};
@@ -30,12 +31,25 @@ struct WorkerState {
     stream_gen: u32,
     eof_pending: bool,
     device_rate: u32,
+    ir_path: Option<PathBuf>,
 }
 
 impl WorkerState {
     fn resolve_mode(&self, is_dsd: bool) -> StreamMode {
         let muted = self.vol_pct == 0 && self.vol_mode == VolumeMode::Dsp64Bit;
         self.dsp_cfg.resolve_stream_mode_checked(is_dsd, self.vol_mode, self.vol_pct, muted, self.dsp.has_impulse_response())
+    }
+
+    /// Applies a new device rate everywhere, re-resampling the convolution IR from its file at the new rate.
+    fn set_device_rate(&mut self, rate: u32, tel: &SharedTelemetry) {
+        if self.device_rate == rate { return; }
+        self.device_rate = rate;
+        tel.device_rate.store(rate, Ordering::Release);
+        self.dsp.set_sample_rate(rate);
+        if let Some(ref p) = self.ir_path && let Some((l, r)) = load_ir_channels(p, rate) {
+            self.dsp.clear_impulse_response();
+            self.dsp.load_impulse_response(&l, &r);
+        }
     }
 
     fn sync_direct_flag(&self, tel: &SharedTelemetry) {
@@ -67,9 +81,7 @@ impl WorkerState {
                             self.direct_hal = DirectHalChannel::try_open(&hal, Arc::clone(&tel.active_gen), Arc::clone(&tel.playing), next_mode, hw_rate, pcm_to_dop);
                         }
                         if locked_rate != self.device_rate {
-                            self.device_rate = locked_rate;
-                            tel.device_rate.store(locked_rate, Ordering::Release);
-                            self.dsp.set_sample_rate(locked_rate);
+                            self.set_device_rate(locked_rate, tel);
                             if let Ok(exact) = DecodedStream::open(&path, locked_rate) { dec = exact; }
                         }
                         (self.prev_rate, self.prev_mode) = (hw_rate, hw_mode);
@@ -126,13 +138,14 @@ impl WorkerState {
             AudioCmd::LoadIr { path } => {
                 if let Some((l, r)) = load_ir_channels(&path, self.device_rate) {
                     self.dsp.load_impulse_response(&l, &r);
+                    self.ir_path = Some(path);
                     if self.direct_hal.as_ref().is_some_and(|h| h.is_dop && h.sdm.is_none()) { self.direct_hal = None; self.sync_direct_flag(tel); }
                 }
             }
-            AudioCmd::ClearIr => self.dsp.clear_impulse_response(),
+            AudioCmd::ClearIr => { self.dsp.clear_impulse_response(); self.ir_path = None; }
             AudioCmd::ConfigureHal { device_rate } => {
                 self.direct_hal = None; self.crossfade.reset();
-                if self.device_rate != device_rate { self.device_rate = device_rate; tel.device_rate.store(device_rate, Ordering::Release); self.dsp.set_sample_rate(device_rate); }
+                self.set_device_rate(device_rate, tel);
                 self.sync_direct_flag(tel);
             }
             AudioCmd::SwapOutput { .. } => {}
@@ -140,6 +153,10 @@ impl WorkerState {
     }
 
     fn try_gapless_swap(&mut self, tel: &SharedTelemetry) -> bool {
+        if finish_crossfade(&mut self.active, &mut self.preloaded, &mut self.active_duration, &mut self.preloaded_duration, &mut self.crossfade) {
+            tel.gapless_advanced.store(true, Ordering::Release);
+            return true;
+        }
         let (Some(cur), Some(next)) = (&self.active, &self.preloaded) else { return false };
         let (supported, can_dop) = self.hal.read().map(|h| (h.target.supported_rates.clone(), h.exclusive_requested && h.target.dop_capable)).unwrap_or_default();
         let sdm_on = self.direct_hal.as_ref().is_some_and(|h| h.sdm.is_some());
@@ -162,9 +179,10 @@ pub fn spawn_audio_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFra
             dsp, dsp_cfg: init_cfg, vol_mode: VolumeMode::Dsp64Bit, vol_pct: 72,
             hal, direct_hal: None, active: None, preloaded: None, active_duration: 0.0, preloaded_duration: 0.0,
             preloaded_same_album: false, crossfade: CrossfadeState::default(),
-            prev_rate: device_rate, prev_mode: StreamMode::BitPerfectPcm, stream_gen: 0, eof_pending: false, device_rate,
+            prev_rate: device_rate, prev_mode: StreamMode::BitPerfectPcm, stream_gen: 0, eof_pending: false, device_rate, ir_path: None,
         };
-        let (mut scratch, mut xfade_scratch, mut silence, mut dop_buf) = (vec![0.0_f32; 1_024], Vec::new(), vec![[0.0_f32; 2]; 256], Vec::with_capacity(512));
+        let (mut scratch, mut xfade_scratch, mut silence, mut dop_buf) = (vec![0.0_f32; 1_024], Vec::new(), vec![[0.0_f32; 2]; 256], Vec::with_capacity(2_048));
+        let mut dop_gen = st.stream_gen;
         loop {
             if (!tel.playing.load(Ordering::Relaxed) || st.active.is_none()) && !st.eof_pending {
                 match rx.recv() { Ok(cmd) => dispatch_cmd(cmd, &mut st, &tel, &mut producer, &mut has_output), Err(_) => break }
@@ -178,6 +196,8 @@ pub fn spawn_audio_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFra
             }
             if !tel.playing.load(Ordering::Relaxed) { continue; }
             if let Some(ref mut direct) = st.direct_hal {
+                // Leftover DoP words belong to the previous load/seek; never replay them under the new generation.
+                if dop_gen != st.stream_gen { dop_buf.clear(); dop_gen = st.stream_gen; }
                 let xf = DirectPumpCtx {
                     preloaded: &mut st.preloaded, same_album: st.preloaded_same_album, crossfade_secs: st.dsp_cfg.crossfade_secs,
                     active_duration: &mut st.active_duration, preloaded_duration: &mut st.preloaded_duration,
@@ -233,11 +253,7 @@ fn dispatch_cmd(cmd: AudioCmd, st: &mut WorkerState, tel: &SharedTelemetry, prod
         *producer = np; *has_output = no;
         st.direct_hal = None; st.crossfade.reset();
         st.stream_gen = tel.active_gen.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
-        if st.device_rate != device_rate {
-            st.device_rate = device_rate;
-            tel.device_rate.store(device_rate, Ordering::Release);
-            st.dsp.set_sample_rate(device_rate);
-        }
+        st.set_device_rate(device_rate, tel);
         st.sync_direct_flag(tel);
     } else {
         st.apply_cmd(cmd, tel);

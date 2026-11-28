@@ -2,7 +2,7 @@ use crate::layout_tree::{DeckLayout, DockSide, LayoutNode, SlotKind, SplitDir, s
 use crate::theme_tokens::{DeckTheme, ShaderMode};
 use anyhow::{Result, bail};
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 const MAX_DECK_FILE_BYTES: u64 = 64 * 1024;
@@ -24,7 +24,12 @@ fn write_regular_deck_file(path: &Path, content: &str) -> Result<()> {
     if let Ok(meta) = fs::symlink_metadata(path) && !meta.file_type().is_file() {
         bail!("refusing to overwrite non-regular file {}", path.display());
     }
-    fs::write(path, content)?;
+    // Temp + rename so the hot-reload watcher never reads a half-written file; `.tmp` is ignored by the watcher.
+    let tmp = path.with_extension("tmp");
+    let _ = fs::remove_file(&tmp);
+    // create_new refuses to follow a pre-planted symlink at the temp path.
+    fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?.write_all(content.as_bytes())?;
+    fs::rename(&tmp, path).inspect_err(|_| { let _ = fs::remove_file(&tmp); })?;
     Ok(())
 }
 
@@ -218,5 +223,27 @@ impl DeckStore {
             let _ = fs::remove_file(&js_path);
         }
         Ok(full_id)
+    }
+
+    /// Saves under a fresh `personal/<slug>[-N]` (never overwrites an existing personal deck); returns the final id.
+    pub fn save_new_personal(
+        &self,
+        slug: &str,
+        layout: DeckLayout,
+        theme: DeckTheme,
+        widget_js: Option<&str>,
+    ) -> Result<String> {
+        let base = sanitize_slug(slug);
+        let personal = self.root_dir.join("personal");
+        for n in 1..1000 {
+            let candidate = if n == 1 { base.clone() } else { format!("{base}-{n}") };
+            // create_dir (not _all) atomically claims the slug, so concurrent saves can't collide.
+            match fs::create_dir(personal.join(&candidate)) {
+                Ok(()) => return self.save_personal(&candidate, layout, theme, widget_js),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
+        bail!("no free deck slug for {base}")
     }
 }

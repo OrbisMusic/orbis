@@ -17,21 +17,26 @@ const MAX_ANALYSIS_SECONDS: usize = 300;
 /// Streams a file chunk-by-chunk and computes real EBU R128 loudness, 256-band waveform, and 64-D Mel vector
 /// without buffering the entire decoded PCM track in RAM.
 pub fn analyze_track_file(track_id: &str, path: &Path) -> Result<TrackAnalysis> {
+    analyze_capped(track_id, path, ANALYSIS_RATE as usize * 2 * MAX_ANALYSIS_SECONDS)
+}
+
+/// Loudness and Mel stop at `max_samples`; the waveform keeps reading so it spans the full track duration.
+fn analyze_capped(track_id: &str, path: &Path, max_samples: usize) -> Result<TrackAnalysis> {
     let mut src = AudioSource::open(path, ANALYSIS_RATE)?;
-    let max_samples = ANALYSIS_RATE as usize * 2 * MAX_ANALYSIS_SECONDS;
     let mut r128 = StreamingR128Waveform::new(ANALYSIS_RATE)?;
     let mut mel = StreamingMel64::new(ANALYSIS_RATE);
     let mut chunk = vec![0.0_f32; 8_192];
     let mut processed = 0_usize;
-    while !src.ended && processed < max_samples {
+    while !src.ended {
         let frames = src.fill_stereo(&mut chunk);
         if frames == 0 {
             break;
         }
-        let slice = &chunk[..(frames * 2).min(max_samples - processed)];
-        r128.push_interleaved(slice)?;
-        mel.push_interleaved(slice);
-        processed += slice.len();
+        let (head, tail) = chunk[..frames * 2].split_at((frames * 2).min(max_samples - processed));
+        r128.push_interleaved(head)?;
+        mel.push_interleaved(head);
+        r128.push_waveform_only(tail);
+        processed += head.len();
     }
     let (lufs, tp, lra, dr_score, waveform_256) = r128.finish_with_dr();
     let mel_64 = mel.finish();
@@ -102,3 +107,27 @@ fn set_utility_qos() {
 
 #[cfg(not(target_os = "macos"))]
 fn set_utility_qos() {}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn waveform_spans_full_track_beyond_loudness_cap() {
+        // 2 s WAV: first second silent, second second loud; loudness cap = 1 s.
+        let wav = std::env::temp_dir().join(format!("orbis-wave-cap-{}.wav", std::process::id()));
+        let frames = 2 * super::ANALYSIS_RATE;
+        let mut b = Vec::new();
+        for chunk in [&b"RIFF"[..], &(36 + frames * 4).to_le_bytes(), b"WAVEfmt ", &16_u32.to_le_bytes(), &1_u16.to_le_bytes(),
+            &2_u16.to_le_bytes(), &super::ANALYSIS_RATE.to_le_bytes(), &(super::ANALYSIS_RATE * 4).to_le_bytes(), &4_u16.to_le_bytes(),
+            &16_u16.to_le_bytes(), b"data", &(frames * 4).to_le_bytes()] { b.extend_from_slice(chunk); }
+        for i in 0..frames {
+            let s = if i < super::ANALYSIS_RATE { 0 } else if i % 50 < 25 { 16_000_i16 } else { -16_000 };
+            b.extend_from_slice(&s.to_le_bytes());
+            b.extend_from_slice(&s.to_le_bytes());
+        }
+        std::fs::write(&wav, b).unwrap();
+        let a = super::analyze_capped("t", &wav, super::ANALYSIS_RATE as usize * 2).unwrap();
+        let _ = std::fs::remove_file(&wav);
+        assert!(a.waveform_256[..120].iter().all(|&v| v < 10), "first half is silence");
+        assert!(a.waveform_256[136..].iter().all(|&v| v > 200), "second half (past the cap) must be drawn");
+    }
+}

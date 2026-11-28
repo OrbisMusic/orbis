@@ -1,4 +1,4 @@
-use crate::sonic_assistant::extract_json_object;
+use crate::ai_guard::extract_json_object;
 use orbis_types::{
     AiCliKind, AiCliModelPref, AlbumMetadata, Track, TrackMetadata, format_clock, parse_lrc,
 };

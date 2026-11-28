@@ -26,6 +26,8 @@ pub(crate) fn parse_dsf(f: &mut File) -> Result<DsdMeta> {
     }
     let dsd_rate = u32::from_le_bytes(fmt[28..32].try_into()?);
     let bits_per_sample = u32::from_le_bytes(fmt[32..36].try_into()?);
+    // Per-channel sample count: the last block is zero-padded past it, and padding must never play.
+    let samples_per_ch = u64::from_le_bytes(fmt[36..44].try_into()?);
     let block_per_ch = u32::from_le_bytes(fmt[44..48].try_into()?) as usize;
     if block_per_ch == 0 || block_per_ch > MAX_DSF_BLOCK_PER_CH {
         bail!("unsupported DSF block size per channel: {block_per_ch}");
@@ -50,6 +52,7 @@ pub(crate) fn parse_dsf(f: &mut File) -> Result<DsdMeta> {
         block_per_ch: block_per_ch.max(4096),
         data_offset,
         data_bytes,
+        ch_bytes_limit: if samples_per_ch == 0 { u64::MAX } else { samples_per_ch.div_ceil(8) },
     })
 }
 
@@ -124,5 +127,6 @@ pub(crate) fn parse_dff(f: &mut File) -> Result<DsdMeta> {
         block_per_ch: 4096,
         data_offset,
         data_bytes,
+        ch_bytes_limit: u64::MAX,
     })
 }

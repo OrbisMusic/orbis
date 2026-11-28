@@ -6,7 +6,7 @@ use orbis_control::{
 };
 use orbis_db::{OrbisDb, OrbisStore};
 use orbis_mcp::{OrbisMcpServer, serve_http_mcp};
-use orbis_remote::{PairingManager, RemoteConfig, RemoteServer, discover_remote_hosts};
+use orbis_remote::{PIN_TTL_SECS, PairingManager, RemoteConfig, RemoteServer, discover_remote_hosts};
 use orbis_types::OrbisCommand;
 use remote_cmd::{cmd_connect, flag_value, resolve_cli_token, send_remote_ctl};
 use std::net::SocketAddr;
@@ -104,7 +104,10 @@ fn cmd_daemon(args: &[String]) -> ExitCode {
     let auth = Arc::new(PairingManager::new(db));
     let server = match RemoteServer::start(
         &rt, core, Arc::clone(&auth),
-        RemoteConfig { bind_addr: bind, instance_name: "Orbis Music".into(), advertise_mdns: !bind.ip().is_loopback(), enable_tls },
+        RemoteConfig {
+            bind_addr: bind, instance_name: "Orbis Music".into(), advertise_mdns: !bind.ip().is_loopback(), enable_tls,
+            tls_dir: Some(app_dir.join("remote-tls")),
+        },
     ) {
         Ok(s) => s,
         Err(e) => { eprintln!("orbis daemon: remote error: {e}"); return ExitCode::FAILURE; }
@@ -114,7 +117,14 @@ fn cmd_daemon(args: &[String]) -> ExitCode {
         println!("TLS SHA-256 Fingerprint: {fp}");
     }
     println!("Unix socket (0600): {}", sock.display());
-    println!("6-Digit Pairing PIN: {}", auth.current_pin());
+    // PINs expire after PIN_TTL_SECS; print a fresh one each window so the headless daemon stays pairable.
+    rt.spawn(async move {
+        let mut tick = tokio::time::interval(std::time::Duration::from_secs(PIN_TTL_SECS));
+        loop {
+            tick.tick().await;
+            println!("6-Digit Pairing PIN: {}", auth.rotate_pin());
+        }
+    });
     rt.block_on(async { let _ = tokio::signal::ctrl_c().await; });
     ExitCode::SUCCESS
 }

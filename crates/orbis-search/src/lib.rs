@@ -7,6 +7,7 @@ use schema::{SearchFields, build_schema};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use tantivy::collector::TopDocs;
 use tantivy::query::{BooleanQuery, FuzzyTermQuery, Occur, Query};
 use tantivy::schema::{Schema, TantivyDocument, Value};
@@ -24,6 +25,8 @@ pub struct SearchIndex {
     index: Index,
     reader: IndexReader,
     fields: SearchFields,
+    /// Set when `open` had to wipe/recreate the index; the next sync re-enqueues every DB row.
+    recreated: AtomicBool,
 }
 
 fn resolve_existing_fields(schema: &Schema) -> Option<SearchFields> {
@@ -50,10 +53,12 @@ impl SearchIndex {
     pub fn open(dir: &Path) -> Result<Self> {
         fs::create_dir_all(dir)?;
         let (schema, default_fields) = build_schema();
+        let mut recreated = true;
         let (index, fields) = if dir.join("meta.json").exists() {
             match Index::open_in_dir(dir) {
                 Ok(existing) => {
                     if let Some(f) = resolve_existing_fields(&existing.schema()) {
+                        recreated = false;
                         (existing, f)
                     } else {
                         fs::remove_dir_all(dir)?;
@@ -69,13 +74,15 @@ impl SearchIndex {
                 Err(err) => return Err(err.into()),
             }
         } else {
+            // A leftover seq file without an index means the outbox was already pruned past it.
+            recreated = fs::remove_file(dir.join("search_seq.txt")).is_ok();
             (Index::create_in_dir(dir, schema)?, default_fields)
         };
         let reader = index
             .reader_builder()
             .reload_policy(ReloadPolicy::Manual)
             .try_into()?;
-        Ok(Self { dir: dir.to_path_buf(), index, reader, fields })
+        Ok(Self { dir: dir.to_path_buf(), index, reader, fields, recreated: AtomicBool::new(recreated) })
     }
 
     pub fn synced_seq(&self) -> u64 {
@@ -92,6 +99,10 @@ impl SearchIndex {
 
     /// Replays SQLite outbox rows newer than `synced_seq()` in bounded batches and prunes committed rows.
     pub fn sync_from_db(&self, db: &OrbisDb) -> Result<u64> {
+        if self.recreated.load(Ordering::Relaxed) {
+            db.reenqueue_all_search()?;
+            self.recreated.store(false, Ordering::Relaxed);
+        }
         let mut last_seq = self.synced_seq();
         let db_max = db.max_search_seq()?;
         if db_max <= last_seq {

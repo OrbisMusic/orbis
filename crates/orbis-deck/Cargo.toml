@@ -6,8 +6,6 @@ license.workspace = true
 
 [dependencies]
 anyhow.workspace = true
-blake3.workspace = true
-dirs.workspace = true
 notify.workspace = true
 rquickjs.workspace = true
 serde.workspace = true

@@ -96,10 +96,13 @@ pub fn render_remote_pair_body(app: &OrbisApp, p: Palette, cx: &mut Context<Orbi
                         .text_size(px(11.5)).text_color(p.subtle).cursor_pointer()
                         .child(t(loc, if d.revoked { "remote.status_revoked" } else { "remote.revoke_btn" }))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if this.remote_auth.revoke_device(&id_copy) {
-                                this.notify_toast(t(this.session.locale, "remote.toast_revoked"));
-                                cx.notify();
+                            match this.remote_auth.revoke_device(&id_copy) {
+                                Ok(true) => this.notify_toast(t(this.session.locale, "remote.toast_revoked")),
+                                Ok(false) => return,
+                                // shortcut: untranslated error text, add a locale key when locales are free to edit.
+                                Err(e) => this.notify_toast(format!("Revoke failed: {e}")),
                             }
+                            cx.notify();
                         })),
                 )
                 .into_any_element()

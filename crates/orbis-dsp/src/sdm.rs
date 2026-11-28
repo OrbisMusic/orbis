@@ -46,7 +46,7 @@ impl ChannelSdm {
 }
 
 /// Stereo real-time PCM -> DSD64/DSD128 DoP v1.1 modulator (`176.4 kHz` -> DSD64, `352.8 kHz` -> DSD128).
-/// Marker alternation (`0x05`/`0xFA`) is owned by the caller's single shared `DoPPacker` across barriers and seeks.
+/// The HAL IOProc re-stamps the final `0x05`/`0xFA` marker cadence on every word it emits.
 #[derive(Debug, Default)]
 pub struct StereoSdm {
     ch_l: ChannelSdm,
@@ -121,7 +121,7 @@ mod tests {
             dsd_r.push(((wr >> 8) & 0xFF) as u8);
             dsd_r.push((wr & 0xFF) as u8);
         }
-        let mut dec = DsdToPcm64::new(false, 4);
+        let mut dec = DsdToPcm64::new(4);
         let mut recovered = Vec::new();
         dec.decimate_stereo(&dsd_l, &dsd_r, &mut recovered);
         assert!(recovered.len() > 200);

@@ -1,7 +1,7 @@
 use anyhow::{Result, bail};
 use std::collections::VecDeque;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// `48MB` GPU/RAM thumbnail LRU cap (enforces zero raw-source cover art in `orbis-ui`).
 pub const ARTWORK_LRU_CAP_BYTES: usize = 48 * 1024 * 1024;
@@ -110,9 +110,8 @@ fn bilinear_scale(src: &RgbaImage, dst_w: u32, dst_h: u32, dst_bytes: usize) -> 
     RgbaImage { width: dst_w, height: dst_h, pixels: out }
 }
 
-/// Manages `320px` & `1024px` disk thumbnails plus a strict `48MB` LRU RAM cache.
+/// Strict `48MB` LRU RAM cache for decoded artwork (`new` also ensures the on-disk cache dir exists).
 pub struct ArtworkStore {
-    cache_dir: PathBuf,
     cap_bytes: usize,
     used_bytes: usize,
     lru: VecDeque<(String, Vec<u8>)>,
@@ -126,7 +125,6 @@ impl ArtworkStore {
     pub fn with_cap(cache_dir: &Path, cap_bytes: usize) -> Result<Self> {
         fs::create_dir_all(cache_dir)?;
         Ok(Self {
-            cache_dir: cache_dir.to_path_buf(),
             cap_bytes: cap_bytes.max(1024),
             used_bytes: 0,
             lru: VecDeque::new(),
@@ -135,17 +133,6 @@ impl ArtworkStore {
 
     pub fn used_bytes(&self) -> usize {
         self.used_bytes
-    }
-
-    /// Generates & persists `320x320` and `1024x1024` thumbnails using `vImage` and returns the content hash.
-    pub fn ingest_rgba(&mut self, img: &RgbaImage) -> Result<String> {
-        let hash = blake3::hash(&img.pixels).to_hex().to_string();
-        let small = scale_rgba_vimage(img, 320, 320)?;
-        let large = scale_rgba_vimage(img, 1024, 1024)?;
-        fs::write(self.cache_dir.join(format!("{hash}_320.rgba")), &small.pixels)?;
-        fs::write(self.cache_dir.join(format!("{hash}_1024.rgba")), &large.pixels)?;
-        self.insert_lru(format!("{hash}_320"), small.pixels);
-        Ok(hash)
     }
 
     pub fn insert_lru(&mut self, key: String, bytes: Vec<u8>) {

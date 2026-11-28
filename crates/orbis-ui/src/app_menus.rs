@@ -1,6 +1,7 @@
 use crate::i18n::t;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
-use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, WindowHandle, actions};
+use gpui::{App, KeyBinding, Menu, MenuItem, SystemMenuType, WindowHandle, actions};
+use std::time::Instant;
 use orbis_types::LocaleId;
 
 actions!(orbis_menu, [
@@ -15,10 +16,6 @@ actions!(orbis_menu, [
     NewPlaylistMenu,
     OpenCommandPalette,
     OpenSearchPage,
-    EditCut,
-    EditCopy,
-    EditPaste,
-    EditSelectAll,
     ShowSignalPath,
     OpenFacetLens,
     OpenRemotePair,
@@ -43,7 +40,7 @@ actions!(orbis_menu, [
     ShowShortcuts,
 ]);
 
-/// Builds and sets the native macOS menu bar for Orbis Music (`Orbis Music`, `File`, `Edit`, `Song`, `View`, `Controls`, `Window`, `Help`).
+/// Builds and sets the native macOS menu bar for Orbis Music (`Orbis Music`, `File`, `Song`, `View`, `Controls`, `Window`, `Help`).
 pub fn set_localized_menus(cx: &mut App, loc: LocaleId) {
     cx.set_menus(vec![
         Menu {
@@ -71,15 +68,6 @@ pub fn set_localized_menus(cx: &mut App, loc: LocaleId) {
                 MenuItem::separator(),
                 MenuItem::action(t(loc, "cmdk.title"), OpenCommandPalette),
                 MenuItem::action(t(loc, "nav.search"), OpenSearchPage),
-            ],
-        },
-        Menu {
-            name: t(loc, "menu.bar.edit").into(),
-            items: vec![
-                MenuItem::os_action(t(loc, "menu.bar.cut"), EditCut, OsAction::Cut),
-                MenuItem::os_action(t(loc, "menu.bar.copy"), EditCopy, OsAction::Copy),
-                MenuItem::os_action(t(loc, "menu.bar.paste"), EditPaste, OsAction::Paste),
-                MenuItem::os_action(t(loc, "menu.bar.select_all"), EditSelectAll, OsAction::SelectAll),
             ],
         },
         Menu {
@@ -159,10 +147,11 @@ pub fn install_app_menus(cx: &mut App, handle: WindowHandle<OrbisApp>, loc: Loca
     cx.on_action(|_: &HideApp, cx| cx.hide());
     cx.on_action(|_: &HideOtherApps, cx| cx.hide_other_apps());
     cx.on_action(|_: &ShowAllApps, cx| cx.unhide_other_apps());
-    cx.on_action(|_: &EditCut, _| {});
-    cx.on_action(|_: &EditCopy, _| {});
-    cx.on_action(|_: &EditPaste, _| {});
-    cx.on_action(|_: &EditSelectAll, _| {});
+    // Batched persist_dirty state must reach disk on cmd-q (app quit) and on window close (entity release).
+    let _ = handle.update(cx, |_, _, cx| {
+        cx.on_app_quit(|app, _| { app.flush_persist_if_due(Instant::now(), true); async {} }).detach();
+        cx.on_release(|app, _| app.flush_persist_if_due(Instant::now(), true)).detach();
+    });
 
     macro_rules! on_app {
         ($act:ty, |$app:ident, $win:ident, $cx:ident| $body:block) => {
@@ -199,7 +188,7 @@ pub fn install_app_menus(cx: &mut App, handle: WindowHandle<OrbisApp>, loc: Loca
     on_app!(MenuNextTrack, |app, _w, _cx| { app.move_track(1, false); });
     on_app!(MenuPrevTrack, |app, _w, _cx| { app.move_track(-1, false); });
     on_app!(MenuToggleShuffle, |app, _w, _cx| { app.toggle_shuffle(); });
-    on_app!(MenuCycleRepeat, |app, _w, _cx| { let next = app.session.repeat.next(); app.session.repeat = next; app.persist(); app.notify_toast(crate::i18n::repeat_toast(app.session.locale, next)); });
+    on_app!(MenuCycleRepeat, |app, _w, _cx| { let next = app.session.repeat.next(); app.session.repeat = next; app.mark_persist_dirty(); app.notify_toast(crate::i18n::repeat_toast(app.session.locale, next)); });
     on_app!(MenuToggleMute, |app, _w, _cx| { app.toggle_mute(); });
     on_app!(WindowMinimize, |_app, win, _cx| { win.minimize_window(); });
     on_app!(WindowZoom, |_app, win, _cx| { win.zoom_window(); });

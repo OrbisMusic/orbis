@@ -111,7 +111,7 @@ impl OrbisCore {
             };
         }
         if let Some(ref js) = widget_js {
-            let check = DeckSandbox::default().render_widget(js, r#"{"playing":false,"trackTitle":"Preview","peakL":0.1,"peakR":0.1}"#);
+            let check = DeckSandbox::default().render_widget(js, orbis_deck::PREVIEW_STATE_JSON);
             if check.tripped {
                 return OrbisResponse::Error {
                     code: "sandbox_rejected".into(),
@@ -150,7 +150,7 @@ impl OrbisCore {
             }
         }
         theme.normalize();
-        match self.decks.save_personal(&slug, layout, theme, widget_js.as_deref()) {
+        match self.decks.save_new_personal(&slug, layout, theme, widget_js.as_deref()) {
             Ok(id) => {
                 self.active_deck = id.clone();
                 self.emit(CoreEvent::DeckChanged { deck_id: id.clone() });
@@ -221,11 +221,20 @@ impl OrbisCore {
     pub(crate) fn poll_watcher(&mut self, force_volume_reconcile: bool) {
         let Some(ref mut w) = self.watcher else { return };
         let changed = w.poll_changed_paths();
-        if changed.is_empty() && !force_volume_reconcile { return; }
+        let volumes_changed = w.volumes_changed() | force_volume_reconcile;
+        let mut gone = std::collections::HashSet::new();
         for path in changed {
-            if path.is_file() && let Ok(fp) = fingerprint_file(&path) { let _ = self.db.relink_by_fingerprint(&fp, &path); }
+            if path.is_file() {
+                if let Ok(fp) = fingerprint_file(&path) { let _ = self.db.relink_by_fingerprint(&fp, &path); }
+            } else if !path.exists() {
+                gone.insert(path);
+            }
         }
-        let _ = reconcile_online_volumes(&self.db, &self.tracks);
+        // Deleted files outside /Volumes are not covered by the per-volume reconcile below.
+        if !gone.is_empty() {
+            for tr in self.tracks.iter().filter(|t| gone.contains(&t.audio_path)) { let _ = self.db.set_online(&tr.id, false); }
+        }
+        if volumes_changed { let _ = reconcile_online_volumes(&self.db, &self.tracks); }
     }
 }
 

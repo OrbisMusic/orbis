@@ -4,6 +4,7 @@ use lofty::file::TaggedFileExt;
 use lofty::probe::Probe;
 use lofty::tag::{Accessor, Tag, TagExt};
 use orbis_types::{TagDiff, TagPatch, Track};
+use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -12,75 +13,89 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Atomic `lofty` tag editor with `dry_run: true` staging by default so AI/bulk edits
 /// never mutate audio files without explicit confirmation.
-pub fn apply_tag_patches(tracks: &[Track], patches: &[TagPatch], dry_run: bool) -> Result<Vec<TagDiff>> {
+/// Each file is handled independently: returns the diffs that were applied (or staged) plus
+/// `"<track_id>: <error>"` for every patch that failed, so callers can sync exactly what hit disk.
+pub fn apply_tag_patches(tracks: &[Track], patches: &[TagPatch], dry_run: bool) -> (Vec<TagDiff>, Vec<String>) {
+    let by_id: HashMap<&str, &Track> = tracks.iter().map(|t| (t.id.as_str(), t)).collect();
     let mut diffs = Vec::new();
+    let mut failures = Vec::new();
     for patch in patches {
-        let Some(track) = tracks.iter().find(|t| t.id == patch.track_id) else {
+        let Some(track) = by_id.get(patch.track_id.as_str()).copied() else {
             continue;
         };
-        let mut local_diffs = Vec::new();
-        if let Some(ref title) = patch.title
-            && title != &track.title
-        {
-            local_diffs.push(TagDiff {
-                track_id: track.id.clone(),
-                field: "title".into(),
-                before: track.title.clone(),
-                after: title.clone(),
-            });
+        match patch_one(track, patch, dry_run) {
+            Ok(d) => diffs.extend(d),
+            Err(e) => failures.push(format!("{}: {e}", track.id)),
         }
-        if let Some(ref artist) = patch.artist
-            && artist != &track.artist
-        {
-            local_diffs.push(TagDiff {
-                track_id: track.id.clone(),
-                field: "artist".into(),
-                before: track.artist.clone(),
-                after: artist.clone(),
-            });
-        }
-        if let Some(ref album) = patch.album
-            && album != &track.album
-        {
-            local_diffs.push(TagDiff {
-                track_id: track.id.clone(),
-                field: "album".into(),
-                before: track.album.clone(),
-                after: album.clone(),
-            });
-        }
-        if let Some(ref genre) = patch.genre
-            && genre != &track.genre
-        {
-            local_diffs.push(TagDiff {
-                track_id: track.id.clone(),
-                field: "genre".into(),
-                before: track.genre.clone(),
-                after: genre.clone(),
-            });
-        }
-        if !dry_run && !local_diffs.is_empty() {
-            if !fs::symlink_metadata(&track.audio_path).is_ok_and(|m| m.file_type().is_file()) {
-                bail!("audio file must be an existing regular file: {}", track.audio_path.display());
-            }
-            let mut tagged = Probe::open(&track.audio_path)?.read()?;
-            let tag_type = tagged.primary_tag_type();
-            let tag = match tagged.primary_tag_mut() {
-                Some(t) => t,
-                None => {
-                    tagged.insert_tag(Tag::new(tag_type));
-                    tagged.primary_tag_mut().expect("inserted tag")
-                }
-            };
-            if let Some(ref v) = patch.title { tag.set_title(v.clone()); }
-            if let Some(ref v) = patch.artist { tag.set_artist(v.clone()); }
-            if let Some(ref v) = patch.album { tag.set_album(v.clone()); }
-            if let Some(ref v) = patch.genre { tag.set_genre(v.clone()); }
-            write_tag_atomically(&track.audio_path, tag)?;
-        }
-        diffs.extend(local_diffs);
     }
-    Ok(diffs)
+    (diffs, failures)
+}
+
+fn patch_one(track: &Track, patch: &TagPatch, dry_run: bool) -> Result<Vec<TagDiff>> {
+    if track.format.eq_ignore_ascii_case("CUE") {
+        bail!("CUE sheet tracks share one album file; edit tags on the audio file instead");
+    }
+    let mut local_diffs = Vec::new();
+    if let Some(ref title) = patch.title
+        && title != &track.title
+    {
+        local_diffs.push(TagDiff {
+            track_id: track.id.clone(),
+            field: "title".into(),
+            before: track.title.clone(),
+            after: title.clone(),
+        });
+    }
+    if let Some(ref artist) = patch.artist
+        && artist != &track.artist
+    {
+        local_diffs.push(TagDiff {
+            track_id: track.id.clone(),
+            field: "artist".into(),
+            before: track.artist.clone(),
+            after: artist.clone(),
+        });
+    }
+    if let Some(ref album) = patch.album
+        && album != &track.album
+    {
+        local_diffs.push(TagDiff {
+            track_id: track.id.clone(),
+            field: "album".into(),
+            before: track.album.clone(),
+            after: album.clone(),
+        });
+    }
+    if let Some(ref genre) = patch.genre
+        && genre != &track.genre
+    {
+        local_diffs.push(TagDiff {
+            track_id: track.id.clone(),
+            field: "genre".into(),
+            before: track.genre.clone(),
+            after: genre.clone(),
+        });
+    }
+    if !dry_run && !local_diffs.is_empty() {
+        if !fs::symlink_metadata(&track.audio_path).is_ok_and(|m| m.file_type().is_file()) {
+            bail!("audio file must be an existing regular file: {}", track.audio_path.display());
+        }
+        let mut tagged = Probe::open(&track.audio_path)?.read()?;
+        let tag_type = tagged.primary_tag_type();
+        if tagged.primary_tag().is_none() {
+            // Seed from e.g. an ID3v1-only MP3 so the new primary tag keeps the other fields.
+            let mut seed = tagged.first_tag().cloned().unwrap_or_else(|| Tag::new(tag_type));
+            seed.re_map(tag_type);
+            tagged.insert_tag(seed);
+        }
+        let Some(tag) = tagged.primary_tag_mut() else { bail!("no writable tag for {}", track.audio_path.display()) };
+        if let Some(ref v) = patch.title { tag.set_title(v.clone()); }
+        if let Some(ref v) = patch.artist { tag.set_artist(v.clone()); }
+        if let Some(ref v) = patch.album { tag.set_album(v.clone()); }
+        if let Some(ref v) = patch.genre { tag.set_genre(v.clone()); }
+        write_tag_atomically(&track.audio_path, tag)?;
+    }
+    Ok(local_diffs)
 }
 
 fn write_tag_atomically(dest: &Path, tag: &Tag) -> Result<()> {
@@ -102,6 +117,11 @@ fn write_tag_atomically(dest: &Path, tag: &Tag) -> Result<()> {
     }
     if let Ok(f) = File::open(&tmp) {
         let _ = f.sync_all();
+    }
+    // The temp file is created 0600; keep the original file's mode after the rename.
+    if let Err(err) = fs::metadata(dest).and_then(|m| fs::set_permissions(&tmp, m.permissions())) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err.into());
     }
     if let Err(err) = fs::rename(&tmp, dest) {
         let _ = fs::remove_file(&tmp);

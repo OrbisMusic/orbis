@@ -116,46 +116,6 @@ impl LayoutNode {
         }
     }
 
-    pub fn toggle_node(&mut self, target_id: &str) -> bool {
-        if self.id() == target_id {
-            match self {
-                Self::Split { visible, .. }
-                | Self::Stack { visible, .. }
-                | Self::Dock { visible, .. }
-                | Self::Overlay { visible, .. }
-                | Self::Slot { visible, .. } => *visible = !*visible,
-            }
-            return true;
-        }
-        match self {
-            Self::Split { children, .. } | Self::Stack { children, .. } => {
-                children.iter_mut().any(|c| c.toggle_node(target_id))
-            }
-            Self::Dock { child, .. } | Self::Overlay { child, .. } => child.toggle_node(target_id),
-            Self::Slot { .. } => false,
-        }
-    }
-
-    pub fn resize_node(&mut self, target_id: &str, value: f32) -> bool {
-        if !value.is_finite() {
-            return false;
-        }
-        if self.id() == target_id {
-            match self {
-                Self::Split { ratio, .. } => { *ratio = value.clamp(0.1, 0.9); return true; }
-                Self::Dock { size_px, .. } => { *size_px = value.clamp(48.0, 640.0); return true; }
-                _ => return false,
-            }
-        }
-        match self {
-            Self::Split { children, .. } | Self::Stack { children, .. } => {
-                children.iter_mut().any(|c| c.resize_node(target_id, value))
-            }
-            Self::Dock { child, .. } | Self::Overlay { child, .. } => child.resize_node(target_id, value),
-            Self::Slot { .. } => false,
-        }
-    }
-
     pub fn collect_visible_slots(&self, out: &mut Vec<SlotKind>) {
         match self {
             Self::Split { visible, children, .. } | Self::Stack { visible, children, .. } => {
@@ -195,10 +155,6 @@ impl DeckLayout {
         cloned.name = format!("{} (Personal)", self.name);
         cloned.builtin = false;
         cloned
-    }
-
-    pub fn reset_safe() -> Self {
-        crate::presets::studio_reference_layout()
     }
 }
 

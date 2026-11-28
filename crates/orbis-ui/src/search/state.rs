@@ -1,13 +1,13 @@
-use super::cache::{LocalLibraryIndex, OfflineCache, match_library_track};
+use super::cache::{LocalLibraryIndex, OfflineCache};
 use super::text_edit::SharedInputLayout;
 use orbis_catalog::{
-    AudioFormat, CatalogDownloader, OnlineItem, OnlineSource, ProviderStatus, ReleaseTrack,
+    CatalogDownloader, OnlineItem, OnlineSource, ProviderStatus, ReleaseTrack,
     SearchFilter,
 };
 use orbis_types::{SearchHit, Track};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -219,17 +219,5 @@ impl SearchViewState {
 
     pub fn needs_album_confirm(total_bytes: u64) -> bool {
         total_bytes > ALBUM_CONFIRM_THRESHOLD_BYTES
-    }
-
-    pub fn match_library_track<'a>(
-        tracks: &'a [Track],
-        base_dir: &Path,
-        artist: &str,
-        album: &str,
-        title: &str,
-        track_num: Option<u16>,
-        format: &AudioFormat,
-    ) -> Option<&'a Track> {
-        match_library_track(tracks, base_dir, artist, album, title, track_num, format)
     }
 }

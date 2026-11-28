@@ -182,17 +182,6 @@ pub fn load_api_key_from_keychain(provider: &str) -> Option<String> {
     }
 }
 
-/// Retrieves a Cloud BYOK API key scoped by provider (`ORBIS_AI_API_KEY` only applies to `custom` provider).
-pub fn load_api_key(provider: &str) -> Option<String> {
-    if provider.eq_ignore_ascii_case("custom")
-        && let Ok(env_key) = std::env::var("ORBIS_AI_API_KEY")
-        && !env_key.trim().is_empty()
-    {
-        return Some(env_key.trim().to_string());
-    }
-    load_api_key_from_keychain(provider)
-}
-
 pub fn delete_api_key(provider: &str) -> bool {
     #[cfg(target_os = "macos")]
     {

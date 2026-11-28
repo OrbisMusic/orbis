@@ -4117,8 +4117,6 @@ name = "orbis-deck"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "blake3",
- "dirs 6.0.0",
  "notify",
  "rquickjs",
  "serde",
@@ -4138,7 +4136,6 @@ dependencies = [
 name = "orbis-dsp"
 version = "0.1.0"
 dependencies = [
- "arc-swap",
  "orbis-types",
 ]
 

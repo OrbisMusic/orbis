@@ -71,3 +71,36 @@ pub(crate) fn detect_image_mime(bytes: &[u8]) -> Option<&'static str> {
     else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" { Some("image/webp") }
     else { None }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn allowed() -> Vec<String> {
+        ["localhost", "127.0.0.1", "::1", "192.168.1.20"].iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn authority_accepts_known_hosts_and_rejects_smuggling() {
+        let a = allowed();
+        assert!(is_allowed_authority("192.168.1.20:47675", &a));
+        assert!(is_allowed_authority("[::1]:47675", &a));
+        assert!(is_allowed_authority("[::1]", &a));
+        assert!(!is_allowed_authority("[::2]:47675", &a));
+        assert!(!is_allowed_authority("[::1]:notaport", &a));
+        assert!(!is_allowed_authority("localhost:47675:47675", &a));
+        assert!(!is_allowed_authority("evil.com@localhost", &a));
+        assert!(!is_allowed_authority("evil.com:47675", &a));
+    }
+
+    #[test]
+    fn origin_requires_http_scheme_and_bare_authority() {
+        let a = allowed();
+        assert!(is_allowed_origin("https://192.168.1.20:47675", &a));
+        assert!(is_allowed_origin("https://[::1]:47675", &a));
+        assert!(!is_allowed_origin("https://evil.com@localhost:47675", &a));
+        assert!(!is_allowed_origin("https://localhost:47675:47675", &a));
+        assert!(!is_allowed_origin("https://localhost:47675/path", &a));
+        assert!(!is_allowed_origin("ftp://localhost", &a));
+    }
+}

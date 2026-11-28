@@ -4,7 +4,7 @@ BIN := target/debug/orbis
 RELEASE_BIN := target/release/orbis
 APP_BUNDLE := target/release/bundle/Orbis Music.app
 
-.PHONY: help build run release mac bundle open install test check clean clean-all
+.PHONY: help build run release mac bundle sign open install test check clean clean-all
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  make %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -24,6 +24,9 @@ mac: ## Build release binary and package Orbis Music.app
 
 bundle: ## Package Orbis Music.app from existing release binary
 	./scripts/bundle-macos.sh
+
+sign: mac ## Package Orbis-Music-macos.zip and minisign it for the in-app updater
+	./scripts/sign-release.sh
 
 open: ## Launch built Orbis Music.app
 	open "$(APP_BUNDLE)"

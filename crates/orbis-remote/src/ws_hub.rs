@@ -11,19 +11,45 @@ use tokio::sync::broadcast::error::RecvError;
 pub const WS_CLOSE_REVOKED: u16 = 4001;
 const WS_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Strict remote trust-boundary allowlist: blocks host filesystem/hardware mutation commands over LAN.
+const MAX_REMOTE_QUEUE_IDS: usize = 10_000;
+const WS_PING_INTERVAL: Duration = Duration::from_secs(20);
+const WS_DEAD_PEER_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Strict remote trust-boundary allowlist: only transport, safe volume, queue navigation and read-only
+/// browse/snapshot commands needed by the phone PWA and `orbis --connect` (Mac-to-Mac) are accepted over LAN.
+/// Everything else (DB writes, DSP/gear/output/volume-mode changes, filesystem, decks) stays local-only.
 pub fn is_remote_command_allowed(cmd: &OrbisCommand) -> bool {
-    !matches!(
-        cmd,
-        OrbisCommand::IngestTracks { .. }
-            | OrbisCommand::StageTagEdits { .. }
-            | OrbisCommand::ApplyGeneratedDeck { .. }
-            | OrbisCommand::LoadIr { .. }
-            | OrbisCommand::SelectTarget { .. }
-            | OrbisCommand::SwitchOutput { .. }
-            | OrbisCommand::PreviewFile { .. }
-            | OrbisCommand::StopPreview
-    )
+    match cmd {
+        OrbisCommand::SetQueue { queue_ids, .. } => queue_ids.len() <= MAX_REMOTE_QUEUE_IDS,
+        OrbisCommand::GetAlbumGraph { track_ids } => track_ids.len() <= MAX_REMOTE_QUEUE_IDS,
+        OrbisCommand::Play
+        | OrbisCommand::Pause
+        | OrbisCommand::TogglePlay
+        | OrbisCommand::Next
+        | OrbisCommand::Prev
+        | OrbisCommand::Seek { .. }
+        | OrbisCommand::SetVolume { .. }
+        | OrbisCommand::SetMute { .. }
+        | OrbisCommand::PlayTrack { .. }
+        | OrbisCommand::EnqueueTrack { .. }
+        | OrbisCommand::StartOrbitRadio { .. }
+        | OrbisCommand::GetSnapshot
+        | OrbisCommand::GetLedger
+        | OrbisCommand::GetMeter
+        // Phone PWA gear buttons. Safe: DSP goes through enforce_safe_headroom and all gear profiles are
+        // built-in with output_device = None. shortcut: re-check this if user-defined profiles with outputs return.
+        | OrbisCommand::ApplyGearProfile { .. }
+        // Read-only browsing used by the Mac-to-Mac GPUI client.
+        | OrbisCommand::Search { .. }
+        | OrbisCommand::QueryLens { .. }
+        | OrbisCommand::ListEditions { .. }
+        | OrbisCommand::ListDecks
+        | OrbisCommand::ListTargets
+        | OrbisCommand::ListLensBookmarks
+        | OrbisCommand::ListTrackTags { .. }
+        | OrbisCommand::ListUserTags => true,
+        _ => false,
+    }
 }
 
 async fn send_timed(
@@ -65,6 +91,9 @@ pub async fn handle_ws_session(
 
     let mut meter_tick = tokio::time::interval(Duration::from_millis(33));
     meter_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut ping_tick = tokio::time::interval(WS_PING_INTERVAL);
+    ping_tick.reset();
+    let mut last_rx = tokio::time::Instant::now();
 
     loop {
         tokio::select! {
@@ -83,6 +112,7 @@ pub async fn handle_ws_session(
                 }
             }
             incoming = ws_rx.next() => {
+                last_rx = tokio::time::Instant::now();
                 match incoming {
                     Some(Ok(Message::Text(text))) => {
                         if !auth.is_device_active(&device_id) {
@@ -133,6 +163,12 @@ pub async fn handle_ws_session(
                     Err(_) => break,
                 }
             }
+            _ = ping_tick.tick() => {
+                // Half-open TCP (phone slept / left Wi-Fi) never errors; drop it so it frees a WS slot.
+                if last_rx.elapsed() > WS_DEAD_PEER_TIMEOUT || !send_timed(&mut ws_tx, Message::Ping(Vec::new().into())).await {
+                    break;
+                }
+            }
             _ = meter_tick.tick(), if playing => {
                 if let Some(m) = core.meter_snapshot_fast()
                     && let Ok(out) = serde_json::to_string(&CoreEvent::MeterUpdated(m))
@@ -170,5 +206,28 @@ mod tests {
         assert!(!is_remote_command_allowed(&OrbisCommand::IngestTracks { tracks: vec![], append_to_queue: false }));
         assert!(is_remote_command_allowed(&OrbisCommand::Play));
         assert!(is_remote_command_allowed(&OrbisCommand::TogglePlay));
+    }
+
+    #[test]
+    fn remote_allowlist_rejects_db_writes_dsp_and_oversized_queues() {
+        let denied = [
+            OrbisCommand::SaveTrackCredits { credits: vec![] },
+            OrbisCommand::DeleteLensBookmark { id: "b".into() },
+            OrbisCommand::SetTrackTag { track_id: "t".into(), tag: "x".into(), attached: true },
+            OrbisCommand::SwitchEdition { cluster_key: "c".into(), edition_label: "e".into() },
+            OrbisCommand::SwitchOutput { name: "Built-in".into() },
+            OrbisCommand::ApplyDsp { config: Default::default() },
+        ];
+        for cmd in &denied {
+            assert!(!is_remote_command_allowed(cmd), "{cmd:?} must be local-only");
+        }
+        let ok_queue = OrbisCommand::SetQueue { queue_ids: vec!["a".into(); 10_000], slot: 0, autoplay: true, start_sec: 0.0 };
+        assert!(is_remote_command_allowed(&ok_queue));
+        let big_queue = OrbisCommand::SetQueue { queue_ids: vec!["a".into(); 10_001], slot: 0, autoplay: true, start_sec: 0.0 };
+        assert!(!is_remote_command_allowed(&big_queue));
+        assert!(is_remote_command_allowed(&OrbisCommand::EnqueueTrack { track_id: "a".into() }));
+        // Allowed only because no gear profile can switch the output device.
+        assert!(is_remote_command_allowed(&OrbisCommand::ApplyGearProfile { profile_id: "hd650-harman".into() }));
+        assert!(orbis_control::gear_profiles::GearProfileStore::new().list().iter().all(|g| g.output_device.is_none()));
     }
 }

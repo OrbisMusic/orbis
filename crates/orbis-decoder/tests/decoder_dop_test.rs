@@ -1,9 +1,9 @@
-use orbis_decoder::{AudioSource, DsdContainer, DsdStream, parse_cue_sheet, probe_native_audio};
+use orbis_decoder::{AudioSource, DsdContainer, DsdStream, probe_native_audio};
 use orbis_dsp::{DOP_MARKER_EVEN, DOP_MARKER_ODD};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-fn write_synthetic_dsf(path: &Path, block_bytes: usize) {
+fn write_synthetic_dsf(path: &Path, block_bytes: usize, samples_per_ch: u64) {
     let mut bytes = Vec::new();
     let data_payload = block_bytes * 2;
     let total_size = (28 + 52 + 12 + data_payload) as u64;
@@ -20,7 +20,7 @@ fn write_synthetic_dsf(path: &Path, block_bytes: usize) {
     bytes.extend_from_slice(&2_u32.to_le_bytes()); // channel num = 2
     bytes.extend_from_slice(&2_822_400_u32.to_le_bytes()); // DSD64
     bytes.extend_from_slice(&8_u32.to_le_bytes()); // MSB first
-    bytes.extend_from_slice(&((block_bytes * 8) as u64).to_le_bytes());
+    bytes.extend_from_slice(&samples_per_ch.to_le_bytes());
     bytes.extend_from_slice(&(block_bytes as u32).to_le_bytes());
     bytes.extend_from_slice(&0_u32.to_le_bytes());
     // data chunk
@@ -63,7 +63,7 @@ fn dsf_and_dff_emit_valid_dop_markers_and_decimate_to_pcm() {
     let _ = fs::create_dir_all(&dir);
     let dsf = dir.join("test.dsf");
     let dff = dir.join("test.dff");
-    write_synthetic_dsf(&dsf, 4096);
+    write_synthetic_dsf(&dsf, 4096, 4096 * 8);
     write_synthetic_dff(&dff, 1024);
 
     let mut s = DsdStream::open(&dsf).expect("open DSF");
@@ -93,26 +93,17 @@ fn dsf_and_dff_emit_valid_dop_markers_and_decimate_to_pcm() {
 }
 
 #[test]
-fn cue_sheet_parser_slices_tracks_accurately() {
-    let cue = r#"
-PERFORMER "Miles Davis"
-TITLE "Kind of Blue"
-FILE "kind_of_blue.flac" WAVE
-  TRACK 01 AUDIO
-    TITLE "So What"
-    INDEX 01 00:00:00
-  TRACK 02 AUDIO
-    TITLE "Freddie Freeloader"
-    INDEX 01 09:22:37
-"#;
-    let tracks = parse_cue_sheet(cue, Path::new("/music/kob"));
-    assert_eq!(tracks.len(), 2);
-    assert_eq!(tracks[0].title, "So What");
-    assert_eq!(tracks[0].audio_path, PathBuf::from("/music/kob/kind_of_blue.flac"));
-    let expected_t2 = 9.0 * 60.0 + 22.0 + 37.0 / 75.0;
-    assert!((tracks[0].end_secs.unwrap() - expected_t2).abs() < 1e-6);
-    assert!((tracks[1].start_secs - expected_t2).abs() < 1e-6);
-    assert!(tracks[1].end_secs.is_none());
+fn dsf_last_block_padding_is_never_output() {
+    let dsf = std::env::temp_dir().join(format!("orbis-dsf-pad-{}.dsf", std::process::id()));
+    // 1001 real bytes per channel (last byte partial), the rest of the 4096-byte block is padding.
+    write_synthetic_dsf(&dsf, 4096, 1001 * 8 - 5);
+    let mut s = DsdStream::open(&dsf).expect("open DSF");
+    assert!((s.meta.duration_secs() - 1001.0 * 8.0 / 2_822_400.0).abs() < 1e-9);
+    let mut dop = Vec::new();
+    assert_eq!(s.fill_dop(&mut dop, 4096), 500);
+    assert_eq!(s.fill_dop(&mut dop, 4096), 0);
+    assert!(s.ended);
+    let _ = fs::remove_file(&dsf);
 }
 
 #[test]
@@ -144,7 +135,7 @@ fn audio_toolbox_probes_wav_on_macos() {
 }
 
 #[test]
-fn malformed_dsf_dff_and_cue_path_traversal_are_rejected_safely() {
+fn malformed_dsf_dff_are_rejected_safely() {
     let dir = std::env::temp_dir().join(format!("orbis-dec-sec-{}", std::process::id()));
     let _ = fs::create_dir_all(&dir);
 
@@ -181,12 +172,6 @@ fn malformed_dsf_dff_and_cue_path_traversal_are_rejected_safely() {
     dff.extend_from_slice(&u64::MAX.to_be_bytes());
     fs::write(&bad_dff, dff).unwrap();
     assert!(DsdStream::open(&bad_dff).is_err());
-
-    // CUE FILE traversal and absolute paths must stay confined to cue_dir.
-    let evil_cue = "FILE \"../../etc/passwd\" WAVE\nTRACK 01 AUDIO\nINDEX 01 00:00:00\nFILE \"C:\\\\Windows\\\\secret.flac\" WAVE\nTRACK 02 AUDIO\nINDEX 01 00:00:00\n";
-    let tracks = parse_cue_sheet(evil_cue, Path::new("/music/album"));
-    assert_eq!(tracks[0].audio_path, PathBuf::from("/music/album/passwd"));
-    assert_eq!(tracks[1].audio_path, PathBuf::from("/music/album/secret.flac"));
 
     let _ = fs::remove_dir_all(&dir);
 }

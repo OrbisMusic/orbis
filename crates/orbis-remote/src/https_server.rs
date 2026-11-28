@@ -2,7 +2,7 @@ use crate::http_guards::{detect_image_mime, extract_bearer_header, security_guar
 use crate::mdns_advertise::MdnsAdvertiser;
 use crate::pairing_auth::{PairError, PairingManager};
 use crate::pwa_assets::{APP_JS, INDEX_HTML, MANIFEST_JSON, STYLES_CSS};
-pub use crate::tls_cert::{generate_self_signed_tls, generate_self_signed_tls_with_fp, load_or_create_persistent_tls};
+pub use crate::tls_cert::{generate_self_signed_tls_with_fp, load_or_create_persistent_tls};
 use crate::tls_cert::build_tls_sans;
 use crate::ws_hub::{handle_ws_session, is_remote_command_allowed};
 use anyhow::Result;
@@ -16,7 +16,8 @@ use orbis_control::{CoreHandle, TokioRuntimeHost};
 use orbis_types::{OrbisCommand, OrbisResponse};
 use serde::{Deserialize, Serialize};
 use std::io::Read;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpListener;
@@ -38,6 +39,8 @@ pub struct RemoteConfig {
     pub instance_name: String,
     pub advertise_mdns: bool,
     pub enable_tls: bool,
+    /// When set, the self-signed TLS identity is persisted here so the pinned fingerprint survives restarts.
+    pub tls_dir: Option<PathBuf>,
 }
 
 impl Default for RemoteConfig {
@@ -47,6 +50,7 @@ impl Default for RemoteConfig {
             instance_name: "Orbis Music".into(),
             advertise_mdns: true,
             enable_tls: true,
+            tls_dir: None,
         }
     }
 }
@@ -95,7 +99,10 @@ impl RemoteServer {
             None
         };
         let (tls_acceptor, cert_fp) = if cfg.enable_tls {
-            let tls_bundle = generate_self_signed_tls_with_fp(sans)?;
+            let tls_bundle = match &cfg.tls_dir {
+                Some(dir) => load_or_create_persistent_tls(dir, sans)?,
+                None => generate_self_signed_tls_with_fp(sans)?,
+            };
             (Some(TlsAcceptor::from(tls_bundle.server_config)), Some(tls_bundle.cert_fingerprint_sha256))
         } else {
             (None, None)
@@ -186,6 +193,7 @@ async fn api_pair(State(st): State<AppState>, req_ext: axum::extract::Extension<
         Ok(Err(PairError::Expired)) => (StatusCode::GONE, Json(serde_json::json!({"error":"PIN expired"}))),
         Ok(Err(PairError::LockedOutRotated { .. })) => (StatusCode::TOO_MANY_REQUESTS, Json(serde_json::json!({"error":"Too many attempts; pairing locked"}))),
         Ok(Err(PairError::RateLimited)) => (StatusCode::TOO_MANY_REQUESTS, Json(serde_json::json!({"error":"Rate limited; try again later"}))),
+        Ok(Err(PairError::Storage)) => (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({"error":"failed to persist paired device"}))),
         Ok(Err(PairError::InvalidPin { remaining_attempts })) => (StatusCode::UNAUTHORIZED, Json(serde_json::json!({"error":"Invalid PIN","remaining":remaining_attempts}))),
         Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({"error":"pairing worker error"}))),
     }
@@ -243,6 +251,3 @@ async fn ws_upgrade(State(st): State<AppState>, headers: HeaderMap, Query(q): Qu
         .max_frame_size(MAX_WS_FRAME_BYTES)
         .on_upgrade(move |socket| handle_ws_session(socket, core, auth, device_id, permit))
 }
-
-#[allow(dead_code)]
-const _DEFAULT_PEER: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);

@@ -19,7 +19,6 @@ static PART_SEQ: AtomicU64 = AtomicU64::new(1);
 
 pub const MAX_AUDIO_DOWNLOAD_BYTES: u64 = 500 * 1024 * 1024;
 const MAX_COVER_BYTES: u64 = 4 * 1024 * 1024;
-const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
 const COVER_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Metadata and URLs describing one 1-click download into the user's offline library.
@@ -124,26 +123,30 @@ async fn run_transfer(
         fs::create_dir_all(parent)?;
     }
 
-    if !dest.exists() {
-        let part = part_path_for(&dest);
-        let streamed = stream_to_part(client, url, &part, cancel, events).await;
-        match streamed {
-            Ok(true) => {
-                if let Err(err) = fs::rename(&part, &dest) {
-                    let _ = fs::remove_file(&part);
-                    return Err(err.into());
-                }
-            }
-            Ok(false) => {
-                let _ = fs::remove_file(&part);
-                return Ok(None);
-            }
-            Err(err) => {
-                let _ = fs::remove_file(&part);
-                return Err(err);
-            }
+    let part = part_path_for(&dest);
+    match stream_to_part(client, url, &part, cancel, events).await {
+        Ok(true) => {}
+        Ok(false) => {
+            let _ = fs::remove_file(&part);
+            return Ok(None);
+        }
+        Err(err) => {
+            let _ = fs::remove_file(&part);
+            return Err(err);
         }
     }
+
+    let _ = events.send(TransferEvent::Tagging).await;
+    let (part_clone, req_clone) = (part.clone(), req.clone());
+    let tagged = tokio::task::spawn_blocking(move || fill_missing_tags(&part_clone, &req_clone)).await;
+    let placed = tagged.map_err(anyhow::Error::from).and_then(|()| place_part(&part, &dest));
+    let dest = match placed {
+        Ok(p) => p,
+        Err(err) => {
+            let _ = fs::remove_file(&part);
+            return Err(err);
+        }
+    };
 
     if let Some(cu) = cover_url
         && let Some(parent) = dest.parent()
@@ -154,15 +157,10 @@ async fn run_transfer(
         }
     }
 
-    let _ = events.send(TransferEvent::Tagging).await;
     let dest_clone = dest.clone();
-    let req_clone = req.clone();
-    let track = tokio::task::spawn_blocking(move || {
-        fill_missing_tags(&dest_clone, &req_clone);
-        read_track_from_path(&dest_clone)
-    })
-    .await?
-    .ok_or_else(|| anyhow::anyhow!("Downloaded file could not be scanned as supported audio"))?;
+    let track = tokio::task::spawn_blocking(move || read_track_from_path(&dest_clone))
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("Downloaded file could not be scanned as supported audio"))?;
 
     Ok(Some(track))
 }
@@ -174,7 +172,8 @@ async fn stream_to_part(
     cancel: &AtomicBool,
     events: &Sender<TransferEvent>,
 ) -> Result<bool> {
-    let mut resp = client.get(url).timeout(DOWNLOAD_TIMEOUT).send().await?.error_for_status()?;
+    // No total timeout: 500 MB on a slow link is legit; the shared client's connect/read timeouts catch stalls.
+    let mut resp = client.get(url).send().await?.error_for_status()?;
     let total = resp.content_length();
     if let Some(len) = total && len > MAX_AUDIO_DOWNLOAD_BYTES {
         bail!("file exceeds 500 MB safety limit");
@@ -221,6 +220,33 @@ async fn fetch_cover_best_effort(client: &Client, url: reqwest::Url, dest: &Path
         let _ = fs::rename(&tmp, dest);
     }
     Ok(())
+}
+
+/// Moves the finished part to `dest` without ever clobbering: an existing file of identical size is
+/// treated as this same download, otherwise (e.g. "Intro" vs "INTRO" on case-insensitive APFS) a
+/// numbered sibling like `Intro (2).flac` is used. Returns the final path.
+fn place_part(part: &Path, dest: &Path) -> Result<PathBuf> {
+    let size = fs::metadata(part)?.len();
+    let stem = dest.file_stem().and_then(|s| s.to_str()).unwrap_or("track");
+    let ext = dest.extension().and_then(|e| e.to_str()).map(|e| format!(".{e}")).unwrap_or_default();
+    for n in 1..100 {
+        let candidate = if n == 1 { dest.to_path_buf() } else { dest.with_file_name(format!("{stem} ({n}){ext}")) };
+        // hard_link fails with AlreadyExists instead of overwriting, so concurrent downloads can't race.
+        match fs::hard_link(part, &candidate) {
+            Ok(()) => {
+                let _ = fs::remove_file(part);
+                return Ok(candidate);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                if fs::metadata(&candidate).is_ok_and(|m| m.len() == size) {
+                    let _ = fs::remove_file(part);
+                    return Ok(candidate);
+                }
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+    bail!("no free file name for {}", dest.display())
 }
 
 fn part_path_for(dest: &Path) -> PathBuf {

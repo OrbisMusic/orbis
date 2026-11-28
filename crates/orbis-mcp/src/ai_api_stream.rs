@@ -1,5 +1,5 @@
 use crate::ai_engine::{no_redirect_client, read_response_bounded, validate_api_endpoint_for_provider};
-use crate::sonic_assistant::extract_json_object;
+use crate::ai_guard::extract_json_object;
 use orbis_types::{AiApiProvider, OrbisCommand};
 use serde::Deserialize;
 use serde_json::{Value, json};

@@ -22,6 +22,13 @@ impl StreamingR128Waveform {
             return Ok(());
         }
         self.meter.add_frames_f32(&interleaved[..frames * 2])?;
+        self.push_waveform_only(interleaved);
+        Ok(())
+    }
+
+    /// Feeds only the waveform/DR micro-blocks (no loudness metering), e.g. past the loudness analysis cap.
+    pub fn push_waveform_only(&mut self, interleaved: &[f32]) {
+        let frames = interleaved.len() / 2;
         // Store compact 256-frame micro-blocks (~16 bytes/5.8ms -> < 1 MB even for 1-hour tracks).
         const BLOCK_FRAMES: usize = 256;
         let mut pos = 0_usize;
@@ -39,12 +46,6 @@ impl StreamingR128Waveform {
             self.blocks.push((sum_sq, peak, end - pos));
             pos = end;
         }
-        Ok(())
-    }
-
-    pub fn finish(self) -> (f32, f32, f32, Vec<u8>) {
-        let (lufs, tp, lra, _, waveform) = self.finish_with_dr();
-        (lufs, tp, lra, waveform)
     }
 
     pub fn finish_with_dr(self) -> (f32, f32, f32, Option<f32>, Vec<u8>) {
@@ -137,45 +138,6 @@ fn fold_blocks_to_256(blocks: &[(f32, f32, usize)]) -> Vec<u8> {
             count += cnt;
         }
         let rms = (sum_sq / count.max(1) as f32).sqrt();
-        let val = 0.65 * rms + 0.35 * peak;
-        global_max = global_max.max(val);
-        *slot = val;
-    }
-    raw.into_iter()
-        .map(|v| ((v / global_max) * 255.0).round().clamp(0.0, 255.0) as u8)
-        .collect()
-}
-
-/// Computes ITU-R BS.1770-4 / EBU R128 Integrated Loudness (LUFS), True Peak (dBTP),
-/// Loudness Range (LRA in LU), and a 256-band RMS/peak envelope waveform.
-pub fn analyze_r128_and_waveform(interleaved: &[f32], sample_rate: u32) -> Result<(f32, f32, f32, Vec<u8>)> {
-    let mut acc = StreamingR128Waveform::new(sample_rate)?;
-    acc.push_interleaved(interleaved)?;
-    let (lufs, tp, lra, _) = acc.finish();
-    Ok((lufs, tp, lra, compute_waveform_256(interleaved)))
-}
-
-pub fn compute_waveform_256(interleaved: &[f32]) -> Vec<u8> {
-    const BANDS: usize = 256;
-    let frames = interleaved.len() / 2;
-    if frames == 0 {
-        return vec![0; BANDS];
-    }
-    let mut raw = vec![0.0_f32; BANDS];
-    let mut global_max = 1e-6_f32;
-    for (b, slot) in raw.iter_mut().enumerate() {
-        let start = (b * frames) / BANDS;
-        let end = (((b + 1) * frames) / BANDS).max(start + 1).min(frames);
-        let mut sum_sq = 0.0_f32;
-        let mut peak = 0.0_f32;
-        for f in start..end {
-            let l = interleaved[f * 2].abs();
-            let r = interleaved[f * 2 + 1].abs();
-            let m = 0.5 * (l + r);
-            sum_sq += m * m;
-            peak = peak.max(l.max(r));
-        }
-        let rms = (sum_sq / (end - start).max(1) as f32).sqrt();
         let val = 0.65 * rms + 0.35 * peak;
         global_max = global_max.max(val);
         *slot = val;

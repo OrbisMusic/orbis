@@ -14,7 +14,9 @@ pub fn render_about_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     let status = &app.engine_ui.update_status;
 
     let (status_txt, can_install, busy) = match status {
-        UpdateStatus::Idle | UpdateStatus::UpToDate => (tf(loc, "update.up_to_date", &[("version", APP_VERSION)]), false, false),
+        // Idle = never checked / offline: no claim, just the check button.
+        UpdateStatus::Idle => (String::new(), false, false),
+        UpdateStatus::UpToDate => (tf(loc, "update.up_to_date", &[("version", APP_VERSION)]), false, false),
         UpdateStatus::Checking => (t(loc, "update.checking").into(), false, true),
         UpdateStatus::Available(info) => (tf(loc, "update.available_badge", &[("version", &info.version)]), true, false),
         UpdateStatus::Downloading(v) => (tf(loc, "update.downloading", &[("version", v)]), false, true),
@@ -67,7 +69,7 @@ pub fn render_about_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                                 .child(div().px(px(8.0)).py(px(2.0)).rounded(px(999.0)).bg(p.badge_bg).border_1().border_color(p.badge_border).text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(format!("v{APP_VERSION}"))),
                         )
                         .child(div().text_size(px(12.0)).text_color(p.muted).truncate().child(t(loc, "settings.about_engine")))
-                        .child(div().text_size(px(11.6)).text_color(if can_install { p.accent } else { p.subtle }).truncate().child(status_txt)),
+                        .when(!status_txt.is_empty(), |el| el.child(div().text_size(px(11.6)).text_color(if can_install { p.accent } else { p.subtle }).truncate().child(status_txt))),
                 ),
         )
         .child(primary_btn);

@@ -225,6 +225,7 @@ impl OrbisApp {
                         return;
                     }
                 }
+                self.tracks_rev = self.tracks_rev.wrapping_add(1);
                 self.tracks_view.invalidate_cache();
                 self.toast_success(format!("Applied genre tag \"{genre}\""));
             }

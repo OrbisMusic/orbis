@@ -2,7 +2,7 @@ use orbis_control::{OrbisCore, TokioRuntimeHost};
 use orbis_db::OrbisDb;
 use orbis_remote::{
     PairError, PairingManager, RemoteConfig, RemoteCoreClient, RemoteServer, build_qr_matrix,
-    generate_self_signed_tls,
+    generate_self_signed_tls_with_fp,
 };
 use orbis_types::{OrbisCommand, OrbisResponse, PlaybackPolicy, Track, VolumeMode};
 use std::fs;
@@ -34,7 +34,7 @@ fn pairing_enforces_ttl_5_attempt_lockout_qr_and_tls_cert() {
     let dir = std::env::temp_dir().join(format!("orbis-pair-test-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     let db = OrbisDb::open(&dir.join("db.sqlite")).unwrap();
-    let auth = PairingManager::new(Some(db));
+    let auth = PairingManager::new(Some(db.clone()));
 
     let pin1 = auth.current_pin();
     assert_eq!(pin1.len(), 6);
@@ -55,6 +55,9 @@ fn pairing_enforces_ttl_5_attempt_lockout_qr_and_tls_cert() {
     auth.expire_pin_now();
     assert_eq!(auth.pair_with_pin(&pin1, "Late"), Err(PairError::Expired));
 
+    // Lockout persists across rotation; continue on a fresh manager sharing the same DB.
+    let auth = PairingManager::new(Some(db.clone()));
+
     // Valid PIN issues revocable 256-bit CSPRNG token.
     let valid_pin = auth.rotate_pin();
     let (dev, tok) = auth.pair_with_pin(&valid_pin, "iPhone 16").expect("pair");
@@ -64,11 +67,13 @@ fn pairing_enforces_ttl_5_attempt_lockout_qr_and_tls_cert() {
     let (_dev2, tok2) = auth.pair_with_pin(&pin2, "iPad").expect("pair 2");
     assert_ne!(tok, tok2);
     assert!(auth.verify_bearer(&tok).is_some());
-    assert!(auth.revoke_device(&dev.id));
+    assert!(auth.revoke_device(&dev.id).unwrap());
     assert!(auth.verify_bearer(&tok).is_none());
+    // Revocation was persisted: a reloaded manager must not resurrect the device.
+    assert!(PairingManager::new(Some(db.clone())).verify_bearer(&tok).is_none());
 
     // Self-signed TLS 1.3 cert builds cleanly.
-    assert!(generate_self_signed_tls(vec!["localhost".into()]).is_ok());
+    assert!(generate_self_signed_tls_with_fp(vec!["localhost".into()]).is_ok());
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -93,6 +98,7 @@ fn mac_to_mac_remote_core_handle_controls_host_and_enforces_dop_interlock() {
             instance_name: "Orbis Test Host".into(),
             advertise_mdns: false,
             enable_tls: false,
+            tls_dir: None,
         },
     ).expect("start remote server");
 
@@ -112,7 +118,8 @@ fn mac_to_mac_remote_core_handle_controls_host_and_enforces_dop_interlock() {
     assert!(connected, "RemoteCoreClient should connect and fetch snapshot");
 
     // Lock volume mode to Fixed on DSD track -> remote SetVolume MUST be blocked by DoP interlock!
-    let _ = remote.send_blocking(OrbisCommand::SetVolumeMode { mode: VolumeMode::Fixed });
+    // SetVolumeMode is local-only, so the host switches the mode; remote SetVolume must still hit the interlock.
+    let _ = core.send_blocking(OrbisCommand::SetVolumeMode { mode: VolumeMode::Fixed });
     let blocked = remote.send_blocking(OrbisCommand::SetVolume { volume: 50 });
     assert!(
         matches!(blocked, OrbisResponse::Error { ref code, .. } if code == "dop_volume_locked"),
@@ -131,7 +138,7 @@ fn mac_to_mac_remote_core_handle_controls_host_and_enforces_dop_interlock() {
 
     // Revoking the active device immediately terminates its open WebSocket session.
     let dev_id = auth.list_devices()[0].id.clone();
-    assert!(auth.revoke_device(&dev_id));
+    assert!(auth.revoke_device(&dev_id).unwrap());
     let mut disconnected = false;
     for _ in 0..40 {
         if matches!(
@@ -169,6 +176,7 @@ fn tls_1_3_wss_remote_server_and_client_handshake_and_dispatch() {
             instance_name: "Orbis TLS Test".into(),
             advertise_mdns: false,
             enable_tls: true,
+            tls_dir: None,
         },
     ).expect("start TLS remote server");
 

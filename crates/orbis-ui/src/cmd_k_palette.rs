@@ -51,8 +51,7 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
             );
         }
     } else {
-        let matches: Vec<_> = app.tracks.iter().filter(|t| q.is_empty() || track_matches_query(t, &q)).collect();
-        for t in matches.into_iter().take(8) {
+        for t in app.tracks.iter().filter(|t| q.is_empty() || track_matches_query(t, &q)).take(8) {
             rows.push(render_track_row(app, t, &format!("srch-{}", t.id), None, false, p, cx));
         }
     }

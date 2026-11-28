@@ -43,11 +43,14 @@ impl Bs2bCrossfeed {
         let sr = sample_rate.max(8_000.0);
         let fcut = fcut_hz.clamp(300.0, 2_000.0);
         let feed = feed_db.clamp(1.0, 15.0);
-        let g_lo = 10.0_f64.powf(-feed / 20.0);
-        let g_hi = 1.0 - g_lo / 2.0;
+        // libbs2b reference formulas (feed in dB): direct path keeps more DC than the cross path.
+        let gb_lo = feed * -5.0 / 6.0 - 3.0;
+        let gb_hi = feed / 6.0 - 3.0;
+        let g_lo = 10.0_f64.powf(gb_lo / 20.0);
+        let g_hi = 1.0 - 10.0_f64.powf(gb_hi / 20.0);
 
         let fc_lo = fcut;
-        let fc_hi = fcut * 2.0_f64.powf((feed - 3.0) / 6.0).max(1.0);
+        let fc_hi = fc_lo * 2.0_f64.powf((gb_lo - 20.0 * g_hi.log10()) / 12.0);
         let x_lo = (-2.0 * PI * fc_lo / sr).exp();
         let x_hi = (-2.0 * PI * fc_hi / sr).exp();
 
@@ -58,7 +61,7 @@ impl Bs2bCrossfeed {
         let a0_hi = 1.0 - g_hi * (1.0 - x_hi);
         let a1_hi = -x_hi;
 
-        let gain = 1.0 / (1.0 - g_hi + g_lo).max(1.0);
+        let gain = 1.0 / (1.0 - g_hi + g_lo);
         Self {
             a0_lo,
             b1_lo,
@@ -91,5 +94,24 @@ impl Bs2bCrossfeed {
             self.lo_state[ch] = lo[ch];
         }
         [(hi[0] + lo[1]) * self.gain, (hi[1] + lo[0]) * self.gain]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Bs2bCrossfeed, Bs2bPreset};
+    use std::f64::consts::PI;
+
+    #[test]
+    fn hard_left_bass_stays_left() {
+        for preset in [Bs2bPreset::Default, Bs2bPreset::ChuMoy, Bs2bPreset::JanMeier] {
+            let mut bs2b = Bs2bCrossfeed::new(48_000.0, preset);
+            let (mut el, mut er) = (0.0, 0.0);
+            for i in 0..48_000 {
+                let y = bs2b.process_frame([(2.0 * PI * 100.0 * i as f64 / 48_000.0).sin() * 0.5, 0.0]);
+                if i > 4_800 { el += y[0] * y[0]; er += y[1] * y[1]; }
+            }
+            assert!(el > er && er > 0.0, "{preset:?}: left {el} must exceed right {er}");
+        }
     }
 }

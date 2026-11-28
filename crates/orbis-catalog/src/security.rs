@@ -75,26 +75,14 @@ pub fn shared_client() -> Result<&'static Client> {
             ensure_tls_provider();
             Client::builder()
                 .user_agent(USER_AGENT)
+                .connect_timeout(Duration::from_secs(15))
+                .read_timeout(Duration::from_secs(60))
                 .redirect(redirect_policy())
                 .build()
                 .map_err(|e| e.to_string())
         })
         .as_ref()
         .map_err(|e| anyhow::anyhow!("{e}"))
-}
-
-/// Builds a hardened `reqwest::Client` that enforces the catalog HTTPS allowlist on every redirect hop.
-///
-/// # Errors
-/// Returns an error if the underlying TLS/HTTP client fails to initialize.
-pub fn build_client(timeout: Duration) -> Result<Client> {
-    ensure_tls_provider();
-    Client::builder()
-        .timeout(timeout)
-        .user_agent(USER_AGENT)
-        .redirect(redirect_policy())
-        .build()
-        .map_err(Into::into)
 }
 
 /// Sanitizes an untrusted artist, album, or track title into a safe single path component.

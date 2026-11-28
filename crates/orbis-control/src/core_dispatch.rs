@@ -2,6 +2,7 @@ use crate::core_bus::OrbisCore;
 use crate::gear_profiles::enforce_safe_headroom;
 use orbis_library::apply_tag_patches;
 use orbis_types::{CoreEvent, OrbisCommand, OrbisResponse, PlaybackPolicy};
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 impl OrbisCore {
@@ -47,6 +48,14 @@ impl OrbisCore {
                 self.slot = slot.min(self.queue.len().saturating_sub(1));
                 self.playing = autoplay && !self.queue.is_empty();
                 if let Some(tr) = self.current_track().cloned() {
+                    // Queue edit around the already-loaded track at its current position: don't reload (avoids an audible gap).
+                    // A different start_sec (restart / seek via SetQueue) still reloads.
+                    if self.loaded_track_id.as_deref() == Some(tr.id.as_str()) && (start_sec - self.audio.elapsed()).abs() < 1.0 {
+                        self.audio.set_playing(self.playing);
+                        self.preload_next_slot();
+                        self.emit_state_and_ledger();
+                        return OrbisResponse::Snapshot(self.snapshot());
+                    }
                     self.audio.load(tr.audio_path, start_sec, tr.duration, self.playing);
                     self.loaded_track_id = Some(tr.id);
                     self.sync_dsp();
@@ -155,13 +164,24 @@ impl OrbisCore {
             OrbisCommand::ApplyGeneratedDeck { slug, layout_json, theme_json, widget_js } => {
                 self.handle_generated_deck(slug, layout_json, theme_json, widget_js)
             }
-            OrbisCommand::StageTagEdits { patches, dry_run } => match apply_tag_patches(&self.tracks, &patches, dry_run) {
-                Ok(diffs) => {
-                    if !dry_run && !diffs.is_empty() { self.apply_tag_patches_in_memory(&patches); self.emit_state_and_ledger(); }
+            OrbisCommand::StageTagEdits { patches, dry_run } => {
+                let (diffs, failures) = apply_tag_patches(&self.tracks, &patches, dry_run);
+                if !dry_run && !diffs.is_empty() {
+                    // Sync DB/memory only for files that were actually rewritten on disk.
+                    let written: HashSet<&str> = diffs.iter().map(|d| d.track_id.as_str()).collect();
+                    let applied: Vec<_> = patches.iter().filter(|p| written.contains(p.track_id.as_str())).cloned().collect();
+                    self.apply_tag_patches_in_memory(&applied);
+                    self.emit_state_and_ledger();
+                }
+                if diffs.is_empty() && !failures.is_empty() {
+                    OrbisResponse::Error { code: "tag_error".into(), message: failures.join("; ") }
+                } else {
+                    if !failures.is_empty() {
+                        self.emit(CoreEvent::Toast { message: format!("{} tag edit(s) failed: {}", failures.len(), failures.join("; ")) });
+                    }
                     OrbisResponse::TagPreview { applied: !dry_run, diffs }
                 }
-                Err(e) => OrbisResponse::Error { code: "tag_error".into(), message: e.to_string() },
-            },
+            }
             OrbisCommand::SelectTarget { name, exclusive, resync_delay_ms } => {
                 if !name.eq_ignore_ascii_case(&self.audio.device_name) {
                     self.save_active_device_profile();

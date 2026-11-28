@@ -1,7 +1,7 @@
 use orbis_control::{OrbisCore, TokioRuntimeHost};
 use orbis_mcp::{
-    AssistantTier, OrbisMcpServer, SonicAssistant, URI_ACTIVE_DECK, URI_FIDELITY_LEDGER,
-    URI_NOW_PLAYING, validate_ptt_input_isolation,
+    OrbisMcpServer, URI_ACTIVE_DECK, URI_FIDELITY_LEDGER, URI_NOW_PLAYING,
+    validate_ptt_input_isolation,
 };
 use orbis_types::{AudioTargetInfo, Track};
 use serde_json::json;
@@ -81,11 +81,6 @@ fn mcp_exposes_8_tools_4_resources_3_prompts_and_pushes_live_subscriptions() {
             }
         })).await.unwrap();
         assert_eq!(bad_deck["result"]["isError"], true);
-
-        // 3-Tier Cmd+K Sonic Assistant routes Tier-0 `/slash` instantly.
-        let assistant = SonicAssistant::default();
-        let reply = assistant.handle_prompt(&core, "/deck analog-vu-rack").await;
-        assert_eq!(reply.tier, AssistantTier::Tier0Slash);
     });
 
     // Voice PTT Bluetooth HFP isolation check + 16kHz PCM16 WAV encoder check.
@@ -99,8 +94,8 @@ fn mcp_exposes_8_tools_4_resources_3_prompts_and_pushes_live_subscriptions() {
     assert_eq!(&wav[8..12], b"WAVE");
     assert_eq!(wav.len(), 44 + 8);
 
-    // SonicAssistant JSON extractor must never panic on reversed braces.
-    assert_eq!(orbis_mcp::sonic_assistant::extract_json_object("} {"), "} {");
+    // AI JSON extractor must never panic on reversed braces.
+    assert_eq!(orbis_mcp::ai_guard::extract_json_object("} {"), "} {");
 
     // Streamable HTTP MCP must enforce Bearer token + DNS-rebinding Host & Origin guards.
     rt.block_on(async {

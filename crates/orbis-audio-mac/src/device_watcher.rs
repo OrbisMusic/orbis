@@ -48,10 +48,6 @@ impl AudioDeviceWatcher {
         }
     }
 
-    pub fn is_registered(&self) -> bool {
-        self.registered
-    }
-
     /// Consumes any pending CoreAudio device-list hot-plug event.
     pub fn take_changed(&self) -> bool {
         DEVICE_LIST_CHANGED.swap(false, Ordering::AcqRel)

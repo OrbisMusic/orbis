@@ -12,11 +12,9 @@ fn layout_presets_auto_clone_and_reset_safe_from_malformed_json() {
     let builtin = store.load("analog-vu-rack");
     assert!(builtin.layout.builtin);
 
-    let mut cloned = builtin.layout.clone_personal("My Studio Deck");
+    let cloned = builtin.layout.clone_personal("My Studio Deck");
     assert!(!cloned.builtin);
     assert!(cloned.id.starts_with("personal/"));
-    assert!(cloned.root.toggle_node("vu-rack"));
-    assert!(cloned.root.resize_node("sidebar-dock", 300.0));
 
     let saved_id = store.save_personal("My Studio Deck", cloned, DeckTheme::default(), None).unwrap();
     assert_eq!(saved_id, "personal/my-studio-deck");
@@ -27,6 +25,19 @@ fn layout_presets_auto_clone_and_reset_safe_from_malformed_json() {
 
     let dts = export_orbis_deck_dts(&dir).unwrap();
     assert!(fs::read_to_string(dts).unwrap().contains("interface OrbisWidgetState"));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn save_new_personal_never_overwrites_existing_deck() {
+    let dir = std::env::temp_dir().join(format!("orbis-deck-new-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let store = DeckStore::open(&dir).unwrap();
+    let layout = store.load("studio-reference").layout;
+    let first = store.save_new_personal("My Deck", layout.clone(), DeckTheme::default(), Some("function render(s){}")).unwrap();
+    let second = store.save_new_personal("my-deck", layout, DeckTheme::default(), None).unwrap();
+    assert_eq!((first.as_str(), second.as_str()), ("personal/my-deck", "personal/my-deck-2"));
+    assert!(store.load(&first).widget_js.is_some(), "first deck's main.js must survive");
     let _ = fs::remove_dir_all(&dir);
 }
 

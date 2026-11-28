@@ -1,7 +1,9 @@
 use crate::i18n::{t, tf};
 use crate::library_logic::{build_shuffled_queue, fresh_shuffle_seed};
 use crate::state::OrbisApp;
-use orbis_types::{OrbisCommand, PlaybackPolicy, Playlist, RepeatMode};
+use orbis_types::{OrbisCommand, Playlist, RepeatMode};
+
+const SHELF_WINDOW: usize = 500;
 
 pub fn next_playlist_key(playlists: &[Playlist]) -> String {
     let max_n = playlists
@@ -18,19 +20,26 @@ impl OrbisApp {
         self.clear_online_preview_ui();
         let safe = if start_sec.is_finite() { start_sec } else { 0.0 };
         self.session.elapsed = safe.clamp(0.0, (cur.duration - 0.05).max(0.0));
-        if self.remote_bridge.is_remote_client() {
-            self.remote_bridge.send_async(OrbisCommand::PlayTrack {
-                track_id: cur.id,
-                policy: PlaybackPolicy::InterruptCurrent,
-            });
-        } else {
-            self.audio.set_queue(self.session.queue.clone(), self.session.slot, autoplay, self.session.elapsed);
-        }
+        self.sync_core_queue(autoplay);
         if autoplay {
             self.stop_live_radio(true);
             self.record_history_start();
         }
-        self.persist();
+        self.mark_persist_dirty();
+    }
+
+    /// Pushes `session.queue`/`slot` to the core; core snapshots overwrite the UI queue, so every queue edit must call this.
+    pub fn sync_core_queue(&mut self, autoplay: bool) {
+        if self.remote_bridge.is_remote_client() {
+            self.remote_bridge.send_async(OrbisCommand::SetQueue {
+                queue_ids: self.session.queue.clone(),
+                slot: self.session.slot,
+                autoplay,
+                start_sec: self.session.elapsed,
+            });
+        } else {
+            self.audio.set_queue(self.session.queue.clone(), self.session.slot, autoplay, self.session.elapsed);
+        }
     }
 
     pub fn toggle_play(&mut self) {
@@ -49,7 +58,7 @@ impl OrbisApp {
         } else {
             self.sync_active_history_progress(false);
         }
-        self.persist();
+        self.mark_persist_dirty();
     }
 
     pub fn start_queue(&mut self, ids: Vec<String>, pos: usize, source: impl Into<String>, mix: Option<usize>) {
@@ -88,9 +97,11 @@ impl OrbisApp {
     }
 
     pub fn start_track_from_shelf(&mut self, id: &str) {
-        let all: Vec<String> = self.tracks.iter().map(|t| t.id.clone()).collect();
-        let pos = all.iter().position(|x| x == id).unwrap_or(0);
-        self.start_queue(all, pos, "Your Shelf", None);
+        // shortcut: queues a 500-track library window around the click; pass the visible list once rows know their source list.
+        let pos = self.track_index.get(id).copied().unwrap_or(0);
+        let start = pos.saturating_sub(SHELF_WINDOW / 2);
+        let ids: Vec<String> = self.tracks.iter().skip(start).take(SHELF_WINDOW).map(|t| t.id.clone()).collect();
+        self.start_queue(ids, pos - start, "Your Shelf", None);
     }
 
     pub fn move_track(&mut self, delta: isize, automatic: bool) {
@@ -104,7 +115,7 @@ impl OrbisApp {
             self.seek_to(0.0);
             self.audio.set_playing(true);
             self.record_history_start();
-            self.persist();
+            self.mark_persist_dirty();
             return;
         }
         if delta < 0 && self.session.elapsed > 3.0 { self.seek_to(0.0); return; }
@@ -169,7 +180,7 @@ impl OrbisApp {
         } else {
             self.sync_audio_dsp();
         }
-        self.persist();
+        self.mark_persist_dirty();
     }
 
     pub fn toggle_mute(&mut self) {
@@ -190,7 +201,8 @@ impl OrbisApp {
                 self.session.slot = self.session.queue.iter().position(|x| x == &id).unwrap_or(0);
             }
         }
-        self.persist();
+        self.sync_core_queue(self.is_playing());
+        self.mark_persist_dirty();
         if self.session.shuffle {
             self.toast_success(t(self.session.locale, "toast.shuffle_on"));
         } else {
@@ -230,8 +242,9 @@ impl OrbisApp {
         if let Some(title) = self.track_by_id(id).map(|t| t.title.clone()) {
             self.session.queue.push(id.to_string());
             self.session.base_queue.push(id.to_string());
-            let _ = self.audio.send(OrbisCommand::EnqueueTrack { track_id: id.into() });
-            self.persist();
+            let cmd = OrbisCommand::EnqueueTrack { track_id: id.into() };
+            if self.remote_bridge.is_remote_client() { self.remote_bridge.send_async(cmd); } else { let _ = self.audio.send(cmd); }
+            self.mark_persist_dirty();
             self.toast_success(tf(loc, "toast.queued", &[("title", &title)]));
         }
     }

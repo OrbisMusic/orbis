@@ -7,7 +7,7 @@ pub use crate::ai_cli_runner::{
     call_cli_text, parse_cli_stream_line, register_mcp_in_cli,
 };
 use crate::ai_engine::{ActiveBackend, DetectedCli, resolve_active_backend, resolve_provider_key};
-use crate::sonic_assistant::guard_ai_command_strict;
+use crate::ai_guard::guard_ai_command_strict;
 use orbis_control::{CoreHandle, parse_slash_command};
 use orbis_types::{
     AiApiProvider, AiEngineConfig, AiEngineMode, LensResult, OrbisCommand, OrbisResponse,

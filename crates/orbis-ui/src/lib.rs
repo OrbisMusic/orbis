@@ -44,6 +44,7 @@ pub mod mini_player;
 pub mod modals;
 pub mod nav_state;
 pub mod output_picker;
+pub mod volume_morph;
 pub mod peq_canvas;
 pub mod peq_controls;
 pub mod play_morph;
@@ -118,6 +119,7 @@ impl Render for OrbisApp {
             window.set_background_appearance(if blur_on { WindowBackgroundAppearance::Blurred } else { WindowBackgroundAppearance::Opaque });
         }
         if self.output_picker.step().1 { window.request_animation_frame(); }
+        if self.vol_ui.step(if self.session.muted { 0 } else { self.session.volume }) { window.request_animation_frame(); }
         let now = Instant::now();
         if self.toasts.step(now)
             || (slots.logo_pulse && self.layout.sidebar_shown() && self.is_playing())
@@ -147,6 +149,9 @@ impl Render for OrbisApp {
                     let max_w = (this.layout.win_w * 0.34).clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
                     this.sidebar_width = f32::from(ev.position.x).clamp(SIDEBAR_MIN_WIDTH, max_w);
                     cx.notify();
+                } else if this.vol_ui.dragging {
+                    this.drag_volume_at(ev.position.x);
+                    cx.notify();
                 } else if this.wave_dragging {
                     this.scrub_waveform_at(ev.position.x);
                     cx.notify();
@@ -159,18 +164,20 @@ impl Render for OrbisApp {
                 }
             }))
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                if this.resizing_sidebar || this.wave_dragging || this.engine_ui.peq_dragging_band.is_some() || this.search_view.selecting {
+                if this.resizing_sidebar || this.wave_dragging || this.vol_ui.dragging || this.engine_ui.peq_dragging_band.is_some() || this.search_view.selecting {
                     this.resizing_sidebar = false;
                     this.wave_dragging = false;
+                    this.vol_ui.dragging = false;
                     this.search_view.selecting = false;
                     if this.engine_ui.peq_dragging_band.take().is_some() { this.persist(); }
                     cx.notify();
                 }
             }))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                if this.resizing_sidebar || this.wave_dragging || this.engine_ui.peq_dragging_band.is_some() || this.search_view.selecting {
+                if this.resizing_sidebar || this.wave_dragging || this.vol_ui.dragging || this.engine_ui.peq_dragging_band.is_some() || this.search_view.selecting {
                     this.resizing_sidebar = false;
                     this.wave_dragging = false;
+                    this.vol_ui.dragging = false;
                     this.search_view.selecting = false;
                     if this.engine_ui.peq_dragging_band.take().is_some() { this.persist(); }
                     cx.notify();

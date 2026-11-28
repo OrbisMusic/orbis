@@ -1,4 +1,5 @@
-use orbis_analysis::{OrbitIndex, analyze_r128_and_waveform, compute_mel_64};
+use orbis_analysis::r128_waveform::StreamingR128Waveform;
+use orbis_analysis::{OrbitIndex, compute_mel_64};
 use orbis_types::CurationState;
 use std::f32::consts::PI;
 use std::time::Instant;
@@ -21,7 +22,9 @@ fn r128_accuracy_and_mel_dynamic_variance_separation() {
         dynamic[i * 2 + 1] = d;
     }
 
-    let (lufs, tp, _lra, wave) = analyze_r128_and_waveform(&steady, sr).expect("r128");
+    let mut r128 = StreamingR128Waveform::new(sr).expect("r128");
+    r128.push_interleaved(&steady).expect("r128 push");
+    let (lufs, tp, _lra, _dr, wave) = r128.finish_with_dr();
     assert_eq!(wave.len(), 256);
     // EBU Tech 3341 calibration: 1 kHz -20 dBFS peak stereo sine measures -20.0 LUFS (±0.2 LU).
     assert!((lufs - (-20.0)).abs() < 0.2, "expected -20.0 LUFS ± 0.2, got {lufs}");

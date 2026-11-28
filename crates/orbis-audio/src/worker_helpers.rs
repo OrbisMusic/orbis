@@ -100,12 +100,7 @@ impl DirectHalChannel {
     }
 
     pub fn push_dop_words(&mut self, stream_gen: u32, words: &[[u32; 2]]) -> usize {
-        let mut pushed = 0_usize;
-        for &[l, r] in words {
-            if self.producer.push((stream_gen, [(l << 8) as i32, (r << 8) as i32])).is_err() { break; }
-            pushed += 1;
-        }
-        pushed
+        push_dop_words(&mut self.producer, stream_gen, words)
     }
 
     pub fn push_pcm_f32(&mut self, stream_gen: u32, stereo: &[[f32; 2]]) -> usize {
@@ -116,6 +111,21 @@ impl DirectHalChannel {
         }
         pushed
     }
+}
+
+fn push_dop_words(producer: &mut Producer<HalWordFrame>, stream_gen: u32, words: &[[u32; 2]]) -> usize {
+    let mut pushed = 0_usize;
+    for &[l, r] in words {
+        if producer.push((stream_gen, [(l << 8) as i32, (r << 8) as i32])).is_err() { break; }
+        pushed += 1;
+    }
+    pushed
+}
+
+/// Pushes the pending DoP words; `dop_buf` keeps whatever did not fit so no DSD word is ever dropped.
+fn push_pending_dop(producer: &mut Producer<HalWordFrame>, stream_gen: u32, dop_buf: &mut Vec<[u32; 2]>) {
+    let n = push_dop_words(producer, stream_gen, dop_buf);
+    dop_buf.drain(..n);
 }
 
 #[inline]
@@ -175,9 +185,9 @@ pub fn pump_direct_hal(
     }
     if direct.is_dop && direct.sdm.is_none() {
         if direct.producer.slots() >= 256 && let Some(dec) = active.as_mut() {
-            dop_buf.clear();
-            if dec.fill_dop(dop_buf, 512) > 0 {
-                direct.push_dop_words(stream_gen, dop_buf);
+            if dop_buf.is_empty() { dec.fill_dop(dop_buf, 512); }
+            if !dop_buf.is_empty() {
+                push_pending_dop(&mut direct.producer, stream_gen, dop_buf);
                 tel.elapsed_bits.store(dec.position_secs.to_bits(), Ordering::Relaxed);
                 return DirectPump::Busy;
             } else if dec.ended { *eof_pending = true; return DirectPump::Busy; }
@@ -208,7 +218,24 @@ pub fn pump_direct_hal(
 
 #[cfg(test)]
 mod tests {
-    use super::f32_to_i32_msb;
+    use super::{f32_to_i32_msb, push_pending_dop};
+    use orbis_audio_mac::HalWordFrame;
+    use rtrb::RingBuffer;
+
+    #[test]
+    fn pending_dop_words_survive_a_full_ring() {
+        let (mut prod, mut cons) = RingBuffer::<HalWordFrame>::new(300);
+        let mut buf = Vec::new();
+        let (mut next, mut got) = (0_u32, Vec::new());
+        for _ in 0..20 {
+            // DSF refills ~2048 words at once, far more than the ring holds.
+            if buf.is_empty() { buf.extend((0..2048).map(|i| [next + i, next + i])); next += 2048; }
+            push_pending_dop(&mut prod, 7, &mut buf);
+            while let Ok((_, [l, _])) = cons.pop() { got.push((l as u32) >> 8); }
+        }
+        assert!(got.len() > 2048);
+        assert!(got.iter().enumerate().all(|(i, &w)| w == i as u32), "DoP words lost or reordered");
+    }
 
     #[test]
     fn f32_to_i32_msb_scales_and_guards_nan() {

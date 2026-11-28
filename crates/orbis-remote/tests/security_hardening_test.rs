@@ -56,6 +56,21 @@ fn per_ip_rate_limit_and_ws_ticket_single_use_work() {
     assert!(auth.consume_ws_ticket(&ticket).is_none(), "ws ticket must be single-use");
 
     let ticket2 = auth.issue_ws_ticket(&tok).expect("ws ticket 2");
-    assert!(auth.revoke_device(&dev.id));
+    assert!(auth.revoke_device(&dev.id).unwrap());
     assert!(auth.consume_ws_ticket(&ticket2).is_none(), "revoked device ticket must fail");
+}
+
+#[test]
+fn lockout_survives_pin_rotation_by_ui_redraw() {
+    let auth = PairingManager::new(None);
+    let _ = auth.current_pin();
+    for _ in 0..4 {
+        assert!(matches!(auth.pair_with_pin("000000", "Attacker"), Err(PairError::InvalidPin { .. })));
+    }
+    assert!(matches!(auth.pair_with_pin("000000", "Attacker"), Err(PairError::LockedOutRotated { .. })));
+    // Pairing modal redraw calls current_pin(), which rotates the expired PIN — it must NOT lift the lockout.
+    let fresh = auth.current_pin();
+    assert_eq!(auth.pair_with_pin(&fresh, "Attacker"), Err(PairError::RateLimited));
+    let manual = auth.rotate_pin();
+    assert_eq!(auth.pair_with_pin(&manual, "Attacker"), Err(PairError::RateLimited));
 }

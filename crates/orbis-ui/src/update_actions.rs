@@ -33,7 +33,7 @@ impl OrbisApp {
         self.check_for_updates(false, cx);
     }
 
-    /// Auto-checks GitHub Releases (with CHANGELOG.md fallback) and spawns a persistent update toast if newer.
+    /// Auto-checks GitHub Releases and spawns a persistent update toast if newer.
     pub fn check_for_updates(&mut self, manual: bool, cx: &mut Context<Self>) {
         if matches!(self.engine_ui.update_status, UpdateStatus::Checking | UpdateStatus::Downloading(_)) {
             return;
@@ -58,7 +58,8 @@ impl OrbisApp {
                     Ok(Some(info)) => {
                         let ver = info.version.clone();
                         app.engine_ui.update_status = UpdateStatus::Available(info);
-                        app.toasts.push_update(tf(loc, "update.toast_available", &[("version", &ver)]));
+                        // The toast has its own install button, so no "click to install" text.
+                        app.toasts.push_update(tf(loc, "update.available_badge", &[("version", &ver)]));
                     }
                     Ok(None) => {
                         app.engine_ui.update_status = UpdateStatus::UpToDate;
@@ -79,7 +80,7 @@ impl OrbisApp {
         .detach();
     }
 
-    /// Downloads the update archive (.zip / .dmg) and installs it over `/Applications/Orbis Music.app`.
+    /// Downloads the verified update archive (.zip / .dmg), installs it over the running bundle, relaunches and quits.
     pub fn install_available_update(&mut self, cx: &mut Context<Self>) {
         let info = match &self.engine_ui.update_status {
             UpdateStatus::Available(i) => i.clone(),
@@ -101,9 +102,15 @@ impl OrbisApp {
                 .await;
             let _ = this.update(cx, |app, cx| {
                 match res {
-                    Ok(msg) => {
+                    Ok((msg, true)) => {
                         app.engine_ui.update_status = UpdateStatus::InstalledRelaunch(msg.clone());
                         app.resolve_toast(toast_id, crate::toast::ToastKind::Success, msg);
+                        // The new version was already launched by the updater.
+                        cx.quit();
+                    }
+                    Ok((msg, false)) => {
+                        app.engine_ui.update_status = UpdateStatus::Available(fallback_info);
+                        app.resolve_toast(toast_id, crate::toast::ToastKind::Blank, msg);
                     }
                     Err(err) => {
                         app.engine_ui.update_status = UpdateStatus::Available(fallback_info);

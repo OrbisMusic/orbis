@@ -9,19 +9,17 @@ VERSION="$(sed -n 's/^## \[\{0,1\}v\{0,1\}\([0-9][0-9]*\.[0-9][0-9]*\.[0-9A-Za-z
 VERSION="${VERSION:-$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\([^"]*\)".*/\1/p' "$ROOT_DIR/Cargo.toml" | head -n1)}"
 VERSION="${VERSION:-0.1.0}"
 
-BUILD=0
 for arg in "$@"; do
   case "$arg" in
-    --build) BUILD=1 ;;
+    --build) ;; # kept for compatibility: we always build now
     *) echo "Usage: $0 [--build]" >&2; exit 1 ;;
   esac
 done
 
 BIN_PATH="$ROOT_DIR/target/release/$BIN_NAME"
-if [[ "$BUILD" -eq 1 || ! -f "$BIN_PATH" ]]; then
-  echo "Building release binary..."
-  cargo build --release -p orbis-cli --manifest-path "$ROOT_DIR/Cargo.toml"
-fi
+# Always build (no-op when up to date) so the binary matches the Info.plist version.
+echo "Building release binary..."
+cargo build --release -p orbis-cli --manifest-path "$ROOT_DIR/Cargo.toml"
 
 OUT_DIR="$ROOT_DIR/target/release/bundle"
 APP_DIR="$OUT_DIR/$APP_NAME.app"

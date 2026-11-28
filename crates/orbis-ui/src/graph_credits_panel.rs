@@ -42,6 +42,8 @@ impl OrbisApp {
                             OrbisResponse::Error { message, .. } => app.resolve_toast(toast_id, ToastKind::Error, message),
                             _ => {
                                 app.engine_ui.ipc_cache.borrow_mut().album_graph = None;
+                                app.classical_graph = app.store.load_classical_graph();
+                                app.tracks_rev = app.tracks_rev.wrapping_add(1);
                                 app.tracks_view.invalidate_cache();
                                 let n = uniq.to_string();
                                 app.resolve_toast(toast_id, ToastKind::Success, tf(loc, "graph.mb_saved", &[("n", &n)]));

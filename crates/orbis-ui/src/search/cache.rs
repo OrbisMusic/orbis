@@ -3,7 +3,7 @@ use crate::library_logic::{group_albums_refs, track_matches_query};
 use orbis_catalog::{AudioFormat, build_download_path, default_downloads_dir};
 use orbis_types::{SearchHit, SearchHitKind, Track};
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, Default)]
 pub struct OfflineCache {
@@ -100,6 +100,7 @@ pub struct LocalLibraryIndex {
 }
 
 impl LocalLibraryIndex {
+    #[cfg(test)]
     pub fn from_tracks(tracks: &[Track], base_dir: PathBuf, tracks_rev: u64) -> Self {
         let mut idx = Self { base_dir, ..Default::default() };
         idx.rebuild(tracks, tracks_rev);
@@ -164,18 +165,4 @@ pub fn norm_key(s: &str) -> String {
         .filter(|c| c.is_alphanumeric())
         .flat_map(char::to_lowercase)
         .collect()
-}
-
-pub fn match_library_track<'a>(
-    tracks: &'a [Track],
-    base_dir: &Path,
-    artist: &str,
-    album: &str,
-    title: &str,
-    track_num: Option<u16>,
-    format: &AudioFormat,
-) -> Option<&'a Track> {
-    let idx = LocalLibraryIndex::from_tracks(tracks, base_dir.to_path_buf(), 0);
-    let id = idx.find_existing(artist, album, title, track_num, format)?;
-    tracks.iter().find(|t| t.id == id)
 }

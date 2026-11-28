@@ -38,6 +38,7 @@ impl OrbisApp {
             self.session.queue.push(id.clone());
             self.session.base_queue.push(id);
         }
+        self.sync_core_queue(self.is_playing());
         self.persist();
         self.toast_success(tf(loc, "tracks.queued_all", &[("n", &n)]));
     }

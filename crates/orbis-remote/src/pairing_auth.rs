@@ -32,6 +32,7 @@ pub enum PairError {
     LockedOutRotated { new_pin: String },
     InvalidPin { remaining_attempts: u8 },
     RateLimited,
+    Storage,
 }
 
 struct RateState {
@@ -82,13 +83,10 @@ impl PairingManager {
     pub fn rotate_pin(&self) -> String {
         let code = random_six_digit_pin();
         let mut g = self.pin.lock().unwrap_or_else(|e| e.into_inner());
-        *g = ActivePin {
-            code: code.clone(),
-            expires_at: Instant::now() + Duration::from_secs(PIN_TTL_SECS),
-            failed_attempts: 0,
-            locked_until: None,
-            lockout_level: 0,
-        };
+        // Lockout state survives rotation so a UI redraw / manual rotate cannot lift an active lockout.
+        g.code = code.clone();
+        g.expires_at = Instant::now() + Duration::from_secs(PIN_TTL_SECS);
+        g.failed_attempts = 0;
         code
     }
 
@@ -181,8 +179,10 @@ impl PairingManager {
             created_at: SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
             revoked: false,
         };
-        if let Some(ref db) = self.db {
-            let _ = db.save_remote_device(dev.clone(), hash.clone());
+        if let Some(ref db) = self.db
+            && db.save_remote_device(dev.clone(), hash.clone()).is_err()
+        {
+            return Err(PairError::Storage);
         }
         self.tokens.lock().unwrap_or_else(|e| e.into_inner()).insert(hash, dev.clone());
         Ok((dev, token))
@@ -229,18 +229,21 @@ impl PairingManager {
         list
     }
 
-    pub fn revoke_device(&self, id: &str) -> bool {
-        let mut found = false;
-        for dev in self.tokens.lock().unwrap_or_else(|e| e.into_inner()).values_mut() {
-            if dev.id == id {
-                dev.revoked = true;
-                found = true;
-            }
+    /// Persists the revocation first; memory is only mutated once the DB write succeeded so a revoked device
+    /// cannot silently come back on next launch. Returns `Ok(false)` when the id is unknown.
+    pub fn revoke_device(&self, id: &str) -> anyhow::Result<bool> {
+        let mut tokens = self.tokens.lock().unwrap_or_else(|e| e.into_inner());
+        if !tokens.values().any(|d| d.id == id) {
+            return Ok(false);
         }
-        if found {
-            if let Some(ref db) = self.db { let _ = db.revoke_remote_device(id); }
-            let _ = self.revoked_tx.send(id.to_string());
+        if let Some(ref db) = self.db {
+            db.revoke_remote_device(id)?;
         }
-        found
+        for dev in tokens.values_mut().filter(|d| d.id == id) {
+            dev.revoked = true;
+        }
+        drop(tokens);
+        let _ = self.revoked_tx.send(id.to_string());
+        Ok(true)
     }
 }

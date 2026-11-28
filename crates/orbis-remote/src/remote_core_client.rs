@@ -1,11 +1,12 @@
 use crate::tls_pin::pinned_rustls_client_config;
+use crate::ws_hub::WS_CLOSE_REVOKED;
 use anyhow::{Result, bail};
 use futures_util::{SinkExt, StreamExt};
 use orbis_control::{CoreHandle, RpcRequest, TokioRuntimeHost};
 use orbis_types::{CoreEvent, OrbisResponse};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio_tungstenite::Connector;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -74,6 +75,7 @@ impl RemoteCoreClient {
                         let mut pending: VecDeque<async_channel::Sender<OrbisResponse>> = VecDeque::new();
                         let mut ping_tick = tokio::time::interval(WS_IDLE_TIMEOUT);
                         ping_tick.reset();
+                        let mut last_rx = Instant::now();
                         loop {
                             tokio::select! {
                                 req = req_rx.recv() => {
@@ -100,9 +102,10 @@ impl RemoteCoreClient {
                                         Err(_) => return,
                                     }
                                 }
-                                msg = tokio::time::timeout(WS_IDLE_TIMEOUT * 2, ws_rx.next()) => {
+                                msg = ws_rx.next() => {
+                                    last_rx = Instant::now();
                                     match msg {
-                                        Ok(Some(Ok(Message::Text(txt)))) => {
+                                        Some(Ok(Message::Text(txt))) => {
                                             if let Ok(ev) = serde_json::from_str::<CoreEvent>(&txt) {
                                                 broadcast(&subs_bg, ev);
                                             } else if let Ok(resp) = serde_json::from_str::<OrbisResponse>(&txt) {
@@ -114,8 +117,8 @@ impl RemoteCoreClient {
                                                 }
                                             }
                                         }
-                                        Ok(Some(Ok(Message::Close(frame)))) => {
-                                            let revoked = frame.as_ref().is_some_and(|f| u16::from(f.code) == 4001);
+                                        Some(Ok(Message::Close(frame))) => {
+                                            let revoked = frame.as_ref().is_some_and(|f| u16::from(f.code) == WS_CLOSE_REVOKED);
                                             fail_pending(&mut pending, if revoked { "unauthorized" } else { "reconnecting" }, if revoked { "device token revoked" } else { "remote socket closed" }).await;
                                             if revoked {
                                                 drain_req_rx(&req_rx, "unauthorized", "device token revoked").await;
@@ -123,7 +126,7 @@ impl RemoteCoreClient {
                                             }
                                             break;
                                         }
-                                        Ok(Some(Ok(Message::Pong(_)))) | Ok(Some(Ok(Message::Ping(_)))) => {}
+                                        Some(Ok(Message::Pong(_))) | Some(Ok(Message::Ping(_))) => {}
                                         _ => {
                                             fail_pending(&mut pending, "reconnecting", "remote socket closed").await;
                                             break;
@@ -131,6 +134,10 @@ impl RemoteCoreClient {
                                     }
                                 }
                                 _ = ping_tick.tick() => {
+                                    if last_rx.elapsed() > WS_IDLE_TIMEOUT * 2 {
+                                        fail_pending(&mut pending, "reconnecting", "remote host stopped responding").await;
+                                        break;
+                                    }
                                     if ws_tx.send(Message::Ping(Vec::new().into())).await.is_err() {
                                         fail_pending(&mut pending, "reconnecting", "remote keepalive failed").await;
                                         break;

@@ -69,26 +69,77 @@ fn fingerprint_relinks_moved_track_preserves_offline_and_stages_dry_run_tags() {
     let offline_track = Track { audio_path: PathBuf::from("/Volumes/UnmountedSSD/missing.flac"), ..tr.clone() };
     assert_eq!(reconcile_online_volumes(&db, &[offline_track]).unwrap(), 1);
 
-    let diffs = apply_tag_patches(
+    let (diffs, failures) = apply_tag_patches(
         &[tr.clone()],
         &[TagPatch { track_id: "t-move".into(), title: Some("New Title".into()), artist: None, album: None, genre: None }],
         true,
-    ).expect("dry-run tag patch");
+    );
+    assert!(failures.is_empty());
     assert_eq!(diffs.len(), 1);
     assert_eq!(diffs[0].before, "Old Title");
     assert_eq!(diffs[0].after, "New Title");
 
-    // Non-dry-run patch on a missing file must propagate an error instead of silently succeeding.
-    let missing_err = apply_tag_patches(
+    // Non-dry-run patch on a missing file must be reported as a failure, never as an applied diff.
+    let (applied, failures) = apply_tag_patches(
         &[tr],
         &[TagPatch { track_id: "t-move".into(), title: Some("New Title".into()), artist: None, album: None, genre: None }],
         false,
     );
-    assert!(missing_err.is_err(), "non-dry-run tag write on missing file must return Err");
+    assert!(applied.is_empty() && failures.len() == 1, "non-dry-run tag write on missing file must fail");
 
     // vImage scaler rejects overflow / oversized image dimensions cleanly.
     let huge = RgbaImage { width: 0x8000_0000, height: 0x8000_0000, pixels: vec![0; 16] };
     assert!(scale_rgba_vimage(&huge, 320, 320).is_err());
 
+    let _ = fs::remove_dir_all(&dir);
+}
+
+fn minimal_wav() -> Vec<u8> {
+    let data = vec![0_u8; 4410 * 2];
+    let mut v = Vec::new();
+    v.extend_from_slice(b"RIFF");
+    v.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+    v.extend_from_slice(b"WAVEfmt ");
+    v.extend_from_slice(&16_u32.to_le_bytes());
+    v.extend_from_slice(&1_u16.to_le_bytes()); // PCM
+    v.extend_from_slice(&1_u16.to_le_bytes()); // mono
+    v.extend_from_slice(&44_100_u32.to_le_bytes());
+    v.extend_from_slice(&(44_100_u32 * 2).to_le_bytes());
+    v.extend_from_slice(&2_u16.to_le_bytes());
+    v.extend_from_slice(&16_u16.to_le_bytes());
+    v.extend_from_slice(b"data");
+    v.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    v.extend_from_slice(&data);
+    v
+}
+
+#[cfg(unix)]
+#[test]
+fn tag_batch_continues_past_failures_and_preserves_file_mode() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("orbis-lib-tagperm-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let wav = dir.join("song.wav");
+    fs::write(&wav, minimal_wav()).unwrap();
+    fs::set_permissions(&wav, fs::Permissions::from_mode(0o644)).unwrap();
+
+    let base = Track {
+        id: "ok".into(), title: "Old".into(), album: "A".into(), artist: "B".into(), genre: "".into(),
+        duration: 0.1, sample_rate: 44_100, bit_depth: 16, format: "WAV".into(), is_lossy: false, is_dsd: false,
+        wave: vec![], cover_path: None, audio_path: wav.clone(),
+    };
+    let missing = Track { id: "gone".into(), audio_path: dir.join("missing.wav"), ..base.clone() };
+    let cue = Track { id: "cue".into(), format: "CUE".into(), ..base.clone() };
+    let patch = |id: &str| TagPatch { track_id: id.into(), title: Some("New".into()), artist: None, album: None, genre: None };
+    // The failing patch comes first: the batch must still write the good file afterwards.
+    let (diffs, failures) = apply_tag_patches(&[missing, base, cue], &[patch("gone"), patch("ok"), patch("cue")], false);
+    assert_eq!(failures.len(), 2, "{failures:?}");
+    assert!(failures.iter().any(|f| f.starts_with("cue:")));
+    assert_eq!(diffs.len(), 1);
+    assert_eq!(diffs[0].track_id, "ok");
+    assert_eq!(fs::metadata(&wav).unwrap().permissions().mode() & 0o777, 0o644);
+    let reread = orbis_db::scanner::read_track_from_path(&wav).unwrap();
+    assert_eq!(reread.title, "New");
     let _ = fs::remove_dir_all(&dir);
 }

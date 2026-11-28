@@ -1,5 +1,5 @@
 use crate::deck_tool::apply_generated_deck_safe;
-use crate::sonic_assistant::guard_ai_command;
+use crate::ai_guard::guard_ai_command;
 use orbis_control::CoreHandle;
 use orbis_types::{
     DspConfig, LensCriteria, MAX_PEQ_BANDS, OrbisCommand, OrbisResponse, PeqBand, PlaybackPolicy,

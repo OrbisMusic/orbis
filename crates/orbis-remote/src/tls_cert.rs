@@ -20,12 +20,8 @@ pub fn generate_self_signed_tls_with_fp(san_hosts: Vec<String>) -> Result<Genera
     build_server_config(cert_bytes, key_bytes)
 }
 
-/// Backwards-compatible wrapper returning only the TLS `ServerConfig`.
-pub fn generate_self_signed_tls(san_hosts: Vec<String>) -> Result<Arc<rustls::ServerConfig>> {
-    Ok(generate_self_signed_tls_with_fp(san_hosts)?.server_config)
-}
-
 /// Loads or creates a persistent self-signed TLS identity stored with strict `0600` permissions.
+/// Regenerates when the files are missing/corrupt or the requested SAN list differs from the stored one.
 pub fn load_or_create_persistent_tls(cert_dir: &Path, san_hosts: Vec<String>) -> Result<GeneratedTls> {
     fs::create_dir_all(cert_dir)?;
     #[cfg(unix)]
@@ -35,7 +31,18 @@ pub fn load_or_create_persistent_tls(cert_dir: &Path, san_hosts: Vec<String>) ->
     }
     let cert_path = cert_dir.join("remote-cert.der");
     let key_path = cert_dir.join("remote-key.der");
-    if let (Ok(cert_bytes), Ok(key_bytes)) = (fs::read(&cert_path), fs::read(&key_path))
+    let sans_path = cert_dir.join("remote-sans.txt");
+    // Only DNS names decide reuse: the auto-detected LAN IP changes per network and must not rotate the
+    // pinned fingerprint (clients pin by fingerprint, so a stale IP SAN is harmless).
+    let dns_only = |list: &mut dyn Iterator<Item = &str>| -> Vec<String> {
+        let mut v: Vec<String> = list.filter(|h| h.parse::<std::net::IpAddr>().is_err()).map(str::to_string).collect();
+        v.sort();
+        v
+    };
+    let sans_line = san_hosts.join("\n");
+    let want = dns_only(&mut san_hosts.iter().map(String::as_str));
+    if fs::read_to_string(&sans_path).is_ok_and(|s| dns_only(&mut s.lines()) == want)
+        && let (Ok(cert_bytes), Ok(key_bytes)) = (fs::read(&cert_path), fs::read(&key_path))
         && let Ok(loaded) = build_server_config(cert_bytes, key_bytes)
     {
         return Ok(loaded);
@@ -46,6 +53,7 @@ pub fn load_or_create_persistent_tls(cert_dir: &Path, san_hosts: Vec<String>) ->
     let key_bytes = certified.signing_key.serialize_der();
     write_private_file(&cert_path, &cert_bytes)?;
     write_private_file(&key_path, &key_bytes)?;
+    write_private_file(&sans_path, sans_line.as_bytes())?;
     build_server_config(cert_bytes, key_bytes)
 }
 
@@ -80,13 +88,8 @@ fn build_server_config(cert_bytes: Vec<u8>, key_bytes: Vec<u8>) -> Result<Genera
 
 pub fn build_tls_sans(local_addr: SocketAddr, instance_name: &str) -> Vec<String> {
     let mut sans = vec!["localhost".into(), "127.0.0.1".into(), "::1".into(), "orbis.local".into()];
-    let mdns_host: String = instance_name
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c.to_ascii_lowercase() } else { '-' })
-        .collect();
-    let trimmed = mdns_host.trim_matches('-');
-    if !trimmed.is_empty() {
-        let candidate = format!("{trimmed}.local");
+    if let Some(host) = sanitize_host_label(instance_name) {
+        let candidate = format!("{host}.local");
         if !sans.contains(&candidate) { sans.push(candidate); }
     }
     if !local_addr.ip().is_unspecified() {
@@ -101,6 +104,16 @@ pub fn build_tls_sans(local_addr: SocketAddr, instance_name: &str) -> Vec<String
         if !sans.contains(&ip) { sans.push(ip); }
     }
     sans
+}
+
+/// Lowercase DNS label (`[a-z0-9-]`, no leading/trailing `-`) derived from an instance name; `None` if empty.
+pub(crate) fn sanitize_host_label(raw: &str) -> Option<String> {
+    let s: String = raw
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c.to_ascii_lowercase() } else { '-' })
+        .collect();
+    let trimmed = s.trim_matches('-');
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
 }
 
 /// FIPS 180-4 SHA-256 lowercase hex digest for TLS certificate DER pinning.
@@ -156,4 +169,44 @@ pub fn sha256_hex(data: &[u8]) -> String {
         let _ = write!(hex, "{word:08x}");
     }
     hex
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sha256_hex_known_answers() {
+        assert_eq!(sha256_hex(b""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        assert_eq!(sha256_hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        // Two-block message (56 bytes) exercises padding across a block boundary.
+        assert_eq!(
+            sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+    }
+
+    #[test]
+    fn persistent_tls_reuses_identity_and_regenerates_on_san_change_or_corruption() {
+        let dir = std::env::temp_dir().join(format!("orbis-tls-persist-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let sans = vec!["localhost".to_string(), "127.0.0.1".to_string()];
+        let a = load_or_create_persistent_tls(&dir, sans.clone()).unwrap();
+        let b = load_or_create_persistent_tls(&dir, sans.clone()).unwrap();
+        assert_eq!(a.cert_fingerprint_sha256, b.cert_fingerprint_sha256, "restart must keep the pinned fingerprint");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(dir.join("remote-key.der")).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        let ip_moved = load_or_create_persistent_tls(&dir, vec!["localhost".into(), "10.0.0.9".into()]).unwrap();
+        assert_eq!(b.cert_fingerprint_sha256, ip_moved.cert_fingerprint_sha256, "LAN IP change must keep the fingerprint");
+        let c = load_or_create_persistent_tls(&dir, vec!["localhost".into(), "studio.local".into()]).unwrap();
+        assert_ne!(b.cert_fingerprint_sha256, c.cert_fingerprint_sha256, "DNS SAN change must regenerate");
+        fs::write(dir.join("remote-key.der"), b"garbage").unwrap();
+        let d = load_or_create_persistent_tls(&dir, vec!["localhost".into(), "studio.local".into()]).unwrap();
+        assert_ne!(c.cert_fingerprint_sha256, d.cert_fingerprint_sha256, "corrupt key must regenerate");
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

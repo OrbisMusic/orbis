@@ -119,6 +119,23 @@ pub fn render_toaster(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context
                     .text_color(ink)
                     .child(ClampedToastText::new(normalize_toast_text(&t.message), 2)),
             )
+            .when(is_update, |el| {
+                el.child(
+                    div()
+                        .id(("hot-toast-install", id))
+                        .flex_shrink_0().h(px(24.0)).px(px(10.0)).rounded(px(999.0))
+                        .bg(p.primary_btn).text_color(p.primary_ink).text_size(px(12.0))
+                        .flex().items_center().cursor_pointer().hover(|s| s.opacity(0.9))
+                        .child(crate::i18n::t(app.session.locale, "update.install_btn"))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.toasts.dismiss(id);
+                            this.install_available_update(cx);
+                            cx.stop_propagation();
+                            cx.notify();
+                        })),
+                )
+            })
             .when(t.closable, |el| {
                 el.child(
                     div()
@@ -143,9 +160,6 @@ pub fn render_toaster(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context
             }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.toasts.dismiss(id);
-                if is_update {
-                    this.install_available_update(cx);
-                }
                 cx.notify();
             }))
     });

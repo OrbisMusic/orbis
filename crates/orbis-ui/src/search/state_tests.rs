@@ -1,3 +1,4 @@
+use super::cache::LocalLibraryIndex;
 use super::state::{SearchViewState, SourceFilter};
 use orbis_catalog::{AudioFormat, OnlineItem, OnlineLicense, OnlineSource, build_download_path};
 use orbis_types::Track;
@@ -32,14 +33,9 @@ fn library_matching_detects_downloaded_path_and_normalized_title() {
         mk_track("t1", "Bach", "Aria", expected),
         mk_track("t2", "Quantum Jazz", "Jingle Jazz", PathBuf::from("/other/file.mp3")),
     ];
-    assert_eq!(
-        SearchViewState::match_library_track(&tracks, &base, "Bach", "Goldberg", "Aria", Some(1), &AudioFormat::Flac).map(|t| t.id.as_str()),
-        Some("t1")
-    );
-    assert_eq!(
-        SearchViewState::match_library_track(&tracks, &base, "quantum jazz", "Other", "Jingle-Jazz!", None, &AudioFormat::Mp3).map(|t| t.id.as_str()),
-        Some("t2")
-    );
+    let idx = LocalLibraryIndex::from_tracks(&tracks, base.clone(), 0);
+    assert_eq!(idx.find_existing("Bach", "Goldberg", "Aria", Some(1), &AudioFormat::Flac), Some("t1"));
+    assert_eq!(idx.find_existing("quantum jazz", "Other", "Jingle-Jazz!", None, &AudioFormat::Mp3), Some("t2"));
 }
 
 #[test]

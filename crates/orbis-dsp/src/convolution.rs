@@ -195,10 +195,6 @@ impl PartitionedConvolver {
         self.fade_len = ((self.sample_rate.max(8_000.0) * 0.020).round() as usize).max(16);
     }
 
-    pub fn latency_frames(&self) -> usize {
-        self.block
-    }
-
     pub fn reset(&mut self) {
         self.active[0].reset();
         self.active[1].reset();

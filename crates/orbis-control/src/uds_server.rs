@@ -3,7 +3,7 @@ use crate::tokio_bridge::TokioRuntimeHost;
 use anyhow::{Result, bail};
 use orbis_types::{OrbisCommand, OrbisResponse};
 use std::fs;
-use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,9 +29,14 @@ pub fn default_socket_path() -> PathBuf {
         .join("orbis.sock")
 }
 
+/// Request line that turns a connection into a one-way `CoreEvent` JSON-lines stream (used by `connect_uds_handle`).
+pub(crate) const UDS_SUBSCRIBE_LINE: &str = "subscribe_events";
+
 /// Owner-only (`0600`) Unix Domain Socket JSON-RPC daemon with peer UID verification & bounded reads.
 pub struct UdsDaemon {
     sock_path: PathBuf,
+    /// `(dev, ino)` of the socket we bound, so Drop never unlinks a newer instance's socket.
+    bound_id: (u64, u64),
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -48,6 +53,9 @@ impl UdsDaemon {
             if !meta.file_type().is_socket() {
                 bail!("refusing to replace non-socket path {}", sock_path.display());
             }
+            if std::os::unix::net::UnixStream::connect(sock_path).is_ok() {
+                bail!("another Orbis instance is already running on {}", sock_path.display());
+            }
             let _ = fs::remove_file(sock_path);
         }
 
@@ -61,6 +69,8 @@ impl UdsDaemon {
             let _ = fs::remove_file(&tmp_path);
             return Err(err.into());
         }
+        let meta = fs::symlink_metadata(sock_path)?;
+        let bound_id = (meta.dev(), meta.ino());
 
         let owner_uid = current_euid();
         let conn_sem = Arc::new(Semaphore::new(MAX_UDS_CONNS));
@@ -93,6 +103,20 @@ impl UdsDaemon {
                                     break;
                                 }
                                 let Ok(line) = std::str::from_utf8(&buf) else { break };
+                                if line.trim() == UDS_SUBSCRIBE_LINE {
+                                    let events = core_c.subscribe_events();
+                                    while let Ok(ev) = events.recv().await {
+                                        let Ok(mut out) = serde_json::to_string(&ev) else { continue };
+                                        out.push('\n');
+                                        if tokio::time::timeout(UDS_IO_TIMEOUT, wr.write_all(out.as_bytes()))
+                                            .await
+                                            .map_or(true, |r| r.is_err())
+                                        {
+                                            break;
+                                        }
+                                    }
+                                    break;
+                                }
                                 let resp = match serde_json::from_str::<OrbisCommand>(line.trim()) {
                                     Ok(cmd) => core_c.send(cmd).await,
                                     Err(err) => OrbisResponse::Error {
@@ -118,18 +142,16 @@ impl UdsDaemon {
                 }
             }
         });
-        Ok(Self { sock_path: sock_path.to_path_buf(), task })
-    }
-
-    pub fn socket_path(&self) -> &Path {
-        &self.sock_path
+        Ok(Self { sock_path: sock_path.to_path_buf(), bound_id, task })
     }
 }
 
 impl Drop for UdsDaemon {
     fn drop(&mut self) {
         self.task.abort();
-        if fs::symlink_metadata(&self.sock_path).is_ok_and(|m| m.file_type().is_socket()) {
+        if fs::symlink_metadata(&self.sock_path)
+            .is_ok_and(|m| m.file_type().is_socket() && (m.dev(), m.ino()) == self.bound_id)
+        {
             let _ = fs::remove_file(&self.sock_path);
         }
     }

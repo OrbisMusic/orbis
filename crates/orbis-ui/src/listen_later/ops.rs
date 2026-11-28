@@ -2,7 +2,7 @@ use super::state::now_unix_secs;
 use crate::actions::next_playlist_key;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
-use orbis_types::{ListenLaterItem, ListenLaterKind, OrbisCommand, Playlist};
+use orbis_types::{ListenLaterItem, ListenLaterKind, Playlist};
 use std::collections::HashSet;
 
 impl OrbisApp {
@@ -171,9 +171,9 @@ impl OrbisApp {
         let count = ids.len();
         for id in ids {
             self.session.queue.push(id.clone());
-            self.session.base_queue.push(id.clone());
-            let _ = self.audio.send(OrbisCommand::EnqueueTrack { track_id: id });
+            self.session.base_queue.push(id);
         }
+        self.sync_core_queue(self.is_playing());
         self.persist();
         let n = count.to_string();
         self.toast_success(tf(self.session.locale, "later.toast_queued", &[("n", &n)]));

@@ -116,6 +116,8 @@ impl OrbisApp {
                     if let Some(v) = patch.genre { tr.genre = v; }
                     let _ = self.store.save_user_tracks(&[tr.clone()]);
                 }
+                self.tracks_rev = self.tracks_rev.wrapping_add(1);
+                self.tracks_view.invalidate_cache();
                 self.engine_ui.tag_editor = None;
                 self.close_modal();
                 self.toast_success(t(loc, "tags.applied_toast"));

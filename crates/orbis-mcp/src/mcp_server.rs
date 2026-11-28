@@ -18,13 +18,14 @@ fn is_valid_resource_uri(uri: &str) -> bool {
     matches!(uri, URI_NOW_PLAYING | URI_FIDELITY_LEDGER | URI_QUEUE | URI_ACTIVE_DECK)
 }
 
-async fn read_bounded_line<R: AsyncBufRead + Unpin>(reader: &mut R, max_bytes: usize) -> std::io::Result<Option<String>> {
+/// Reads one `\n`-terminated line; `Some(None)` means the line exceeded `max_bytes` and was discarded.
+async fn read_bounded_line<R: AsyncBufRead + Unpin>(reader: &mut R, max_bytes: usize) -> std::io::Result<Option<Option<String>>> {
     let mut buf = Vec::new();
     let mut exceeded = false;
     loop {
         let available = reader.fill_buf().await?;
         if available.is_empty() {
-            return Ok(if buf.is_empty() && !exceeded { None } else if exceeded { Some(String::new()) } else { Some(String::from_utf8_lossy(&buf).into_owned()) });
+            return Ok(if buf.is_empty() && !exceeded { None } else if exceeded { Some(None) } else { Some(Some(String::from_utf8_lossy(&buf).into_owned())) });
         }
         if let Some(pos) = available.iter().position(|&b| b == b'\n') {
             if !exceeded && buf.len().saturating_add(pos) <= max_bytes {
@@ -33,7 +34,7 @@ async fn read_bounded_line<R: AsyncBufRead + Unpin>(reader: &mut R, max_bytes: u
                 exceeded = true;
             }
             reader.consume(pos + 1);
-            return Ok(Some(if exceeded { String::new() } else { String::from_utf8_lossy(&buf).into_owned() }));
+            return Ok(Some(if exceeded { None } else { Some(String::from_utf8_lossy(&buf).into_owned()) }));
         }
         let len = available.len();
         if !exceeded && buf.len().saturating_add(len) <= max_bytes {
@@ -44,6 +45,15 @@ async fn read_bounded_line<R: AsyncBufRead + Unpin>(reader: &mut R, max_bytes: u
         }
         reader.consume(len);
     }
+}
+
+async fn write_json_line(stdout: &Mutex<tokio::io::Stdout>, val: &Value) -> Result<()> {
+    let mut out = serde_json::to_string(val)?;
+    out.push('\n');
+    let mut w = stdout.lock().await;
+    w.write_all(out.as_bytes()).await?;
+    w.flush().await?;
+    Ok(())
 }
 
 /// Model Context Protocol (MCP) server state handling tools, resources, prompts, and live push subscriptions.
@@ -151,24 +161,32 @@ impl OrbisMcpServer {
 
     /// Runs the MCP server over `Stdio` with live `notifications/resources/updated` push.
     pub async fn serve_stdio(&self) -> Result<()> {
-        let mut stdin = BufReader::new(tokio::io::stdin());
         let stdout = Arc::new(Mutex::new(tokio::io::stdout()));
         let events_rx = self.core.subscribe_events();
         let subs = Arc::clone(&self.subscriptions);
+        // Dedicated reader task: a partially read line is never lost when select! picks an event instead.
+        let (line_tx, mut line_rx) = tokio::sync::mpsc::channel::<Option<String>>(16);
+        tokio::spawn(async move {
+            let mut stdin = BufReader::new(tokio::io::stdin());
+            while let Ok(Some(line)) = read_bounded_line(&mut stdin, MAX_STDIO_LINE_BYTES).await {
+                if line_tx.send(line).await.is_err() { break; }
+            }
+        });
 
         loop {
             tokio::select! {
-                line = read_bounded_line(&mut stdin, MAX_STDIO_LINE_BYTES) => {
-                    let Some(raw) = line? else { break };
+                line = line_rx.recv() => {
+                    let Some(line) = line else { break };
+                    let Some(raw) = line else {
+                        let err = json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32600, "message": format!("request exceeds {MAX_STDIO_LINE_BYTES} byte limit") } });
+                        write_json_line(&stdout, &err).await?;
+                        continue;
+                    };
                     if raw.trim().is_empty() { continue; }
                     if let Ok(req) = serde_json::from_str::<Value>(&raw)
                         && let Some(resp) = self.handle_rpc(req).await
                     {
-                        let mut out = serde_json::to_string(&resp)?;
-                        out.push('\n');
-                        let mut w = stdout.lock().await;
-                        w.write_all(out.as_bytes()).await?;
-                        w.flush().await?;
+                        write_json_line(&stdout, &resp).await?;
                     }
                 }
                 ev = events_rx.recv() => {
@@ -177,14 +195,8 @@ impl OrbisMcpServer {
                         let guard = subs.lock().await;
                         updated_uris_for_event(&event, &guard)
                     };
-                    if !notes.is_empty() {
-                        let mut w = stdout.lock().await;
-                        for n in notes {
-                            let mut out = serde_json::to_string(&n)?;
-                            out.push('\n');
-                            w.write_all(out.as_bytes()).await?;
-                        }
-                        w.flush().await?;
+                    for n in notes {
+                        write_json_line(&stdout, &n).await?;
                     }
                 }
             }
@@ -196,5 +208,18 @@ impl OrbisMcpServer {
     pub async fn notifications_for_event(&self, ev: &orbis_types::CoreEvent) -> Vec<Value> {
         let guard = self.subscriptions.lock().await;
         updated_uris_for_event(ev, &guard)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read_bounded_line;
+
+    #[tokio::test]
+    async fn oversized_line_is_flagged_and_next_line_survives() {
+        let mut input: &[u8] = b"0123456789abcdef\n{\"ok\":1}\n";
+        assert_eq!(read_bounded_line(&mut input, 10).await.unwrap(), Some(None));
+        assert_eq!(read_bounded_line(&mut input, 10).await.unwrap(), Some(Some("{\"ok\":1}".into())));
+        assert_eq!(read_bounded_line(&mut input, 10).await.unwrap(), None);
     }
 }

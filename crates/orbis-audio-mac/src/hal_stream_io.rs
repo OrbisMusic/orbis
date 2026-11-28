@@ -11,7 +11,8 @@ pub(super) struct IoProcContext {
     pub active_gen: Arc<AtomicU32>,
     pub playing: Arc<AtomicBool>,
     pub dop_mode: bool,
-    pub odd_silence: bool,
+    /// Single DoP marker counter: every emitted word (real or silence) gets the next 0x05/0xFA marker here.
+    pub odd_marker: bool,
     pub fmt_kind: HalFormatKind,
     pub channels: usize,
 }
@@ -36,24 +37,23 @@ fn write_i24_le(dst: &mut [u8], sample_msb32: i32) {
 
 #[inline]
 fn next_word(ctx: &mut IoProcContext, want_gen: u32, playing: bool) -> [i32; 2] {
+    let mut pair = None;
     if playing {
         loop {
             match ctx.consumer.pop() {
-                Ok((g, pair)) if g == want_gen => return pair,
+                Ok((g, p)) if g == want_gen => { pair = Some(p); break; }
                 Ok(_) => continue,
                 Err(_) => break,
             }
         }
     }
-    if ctx.dop_mode {
-        let marker = if ctx.odd_silence { DOP_MARKER_ODD } else { DOP_MARKER_EVEN };
-        ctx.odd_silence = !ctx.odd_silence;
-        let w24 = (u32::from(marker) << 16) | (u32::from(DSD_SILENCE_BYTE) << 8) | u32::from(DSD_SILENCE_BYTE);
-        let shifted = (w24 << 8) as i32;
-        [shifted, shifted]
-    } else {
-        [0, 0]
-    }
+    if !ctx.dop_mode { return pair.unwrap_or([0, 0]); }
+    const SILENCE: i32 = ((u32::from_be_bytes([0, 0, DSD_SILENCE_BYTE, DSD_SILENCE_BYTE])) << 8) as i32;
+    let [l, r] = pair.unwrap_or([SILENCE, SILENCE]);
+    // Re-stamp the marker so seeks, underruns and dropped words can never break the 0x05/0xFA cadence.
+    let marker = i32::from_be_bytes([if ctx.odd_marker { DOP_MARKER_ODD } else { DOP_MARKER_EVEN }, 0, 0, 0]);
+    ctx.odd_marker = !ctx.odd_marker;
+    [(l & 0x00FF_FFFF) | marker, (r & 0x00FF_FFFF) | marker]
 }
 
 /// Real-time CoreAudio IOProc: zero heap allocations, zero locks, handles planar & unaligned buffers safely.
@@ -78,11 +78,12 @@ pub(super) unsafe extern "C" fn hal_io_proc(
         if *g != want_gen { let _ = ctx.consumer.pop(); } else { break; }
     }
     let playing = ctx.playing.load(Ordering::Relaxed);
-    if num_buffers >= 2 {
+    if num_buffers >= 2 && buffers[0].num_channels < 2 {
         fill_planar(ctx, buffers, want_gen, playing);
         return 0;
     }
     fill_interleaved(ctx, &mut buffers[0], want_gen, playing);
+    zero_buffers(&mut buffers[1..]);
     0
 }
 
@@ -157,9 +158,43 @@ fn fill_planar(ctx: &mut IoProcContext, buffers: &mut [AudioBuffer], want_gen: u
             }
         }
     }
-    for extra in buffers.iter_mut().skip(2) {
+    zero_buffers(&mut buffers[2..]);
+}
+
+fn zero_buffers(buffers: &mut [AudioBuffer]) {
+    for extra in buffers {
         if !extra.data.is_null() && extra.data_byte_size > 0 {
             unsafe { std::ptr::write_bytes(extra.data.cast::<u8>(), 0, extra.data_byte_size as usize); }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rtrb::RingBuffer;
+
+    #[test]
+    fn dop_markers_alternate_across_odd_underruns_and_stale_packer_markers() {
+        let (mut prod, consumer) = RingBuffer::<super::super::HalWordFrame>::new(16);
+        let mut ctx = IoProcContext {
+            consumer, active_gen: Arc::new(AtomicU32::new(1)), playing: Arc::new(AtomicBool::new(true)),
+            dop_mode: true, odd_marker: false, fmt_kind: HalFormatKind::Int32, channels: 2,
+        };
+        // Packer-side markers are deliberately all EVEN (as after a seek reset); payload must survive.
+        let w = (((u32::from(DOP_MARKER_EVEN) << 16) | 0x1234) << 8) as i32;
+        let mut out = Vec::new();
+        for _ in 0..3 { prod.push((1, [w, w])).unwrap(); }
+        for _ in 0..4 { out.push(next_word(&mut ctx, 1, true)); } // 3 real + 1 underrun silence word
+        prod.push((0, [w, w])).unwrap(); // stale generation, dropped
+        for _ in 0..2 { prod.push((1, [w, w])).unwrap(); }
+        for _ in 0..2 { out.push(next_word(&mut ctx, 1, true)); }
+        for (i, [l, r]) in out.iter().enumerate() {
+            let want = if i % 2 == 0 { DOP_MARKER_EVEN } else { DOP_MARKER_ODD };
+            assert_eq!(((*l as u32) >> 24) as u8, want, "word {i}");
+            assert_eq!(l, r);
+        }
+        assert_eq!((out[0][0] as u32 >> 8) & 0xFFFF, 0x1234);
+        assert_eq!((out[3][0] as u32 >> 8) & 0xFFFF, 0x6969);
     }
 }

@@ -1,9 +1,11 @@
 use anyhow::Result;
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
-use orbis_audio_mac::{DiskVolumeWatcher, is_volume_online};
+use orbis_audio_mac::DiskVolumeWatcher;
 use orbis_db::OrbisDb;
 use orbis_types::Track;
-use std::path::{Path, PathBuf};
+use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
+use std::path::{Component, Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
@@ -12,7 +14,8 @@ pub struct MacLibraryWatcher {
     _watcher: RecommendedWatcher,
     disk_arb: DiskVolumeWatcher,
     rx: Receiver<PathBuf>,
-    pending: Vec<PathBuf>,
+    pending: HashSet<PathBuf>,
+    mounted: Option<Vec<OsString>>,
     last_emit: Option<Instant>,
     debounce: Duration,
 }
@@ -32,7 +35,8 @@ impl MacLibraryWatcher {
             _watcher: watcher,
             disk_arb: DiskVolumeWatcher::start(),
             rx,
-            pending: Vec::new(),
+            pending: HashSet::new(),
+            mounted: None,
             last_emit: None,
             debounce: Duration::from_millis(debounce_ms.max(50)),
         })
@@ -46,28 +50,49 @@ impl MacLibraryWatcher {
     /// Drains debounced filesystem change paths without blocking the caller.
     pub fn poll_changed_paths(&mut self) -> Vec<PathBuf> {
         while let Ok(p) = self.rx.try_recv() {
-            if !self.pending.contains(&p) {
-                self.pending.push(p);
-            }
+            self.pending.insert(p);
         }
         if self.pending.is_empty() || self.last_emit.is_some_and(|t| t.elapsed() < self.debounce) {
             return Vec::new();
         }
         self.last_emit = Some(Instant::now());
-        std::mem::take(&mut self.pending)
+        self.pending.drain().collect()
+    }
+
+    /// Returns `true` on the first call and whenever the set of entries under `/Volumes` changed since the last call.
+    pub fn volumes_changed(&mut self) -> bool {
+        let mut now: Vec<OsString> = std::fs::read_dir("/Volumes")
+            .map(|rd| rd.flatten().map(|e| e.file_name()).collect())
+            .unwrap_or_default();
+        now.sort();
+        let changed = self.mounted.as_ref() != Some(&now);
+        self.mounted = Some(now);
+        changed
     }
 }
 
 /// Preserves user metadata when an external SSD disconnects by marking tracks `is_online = false`
-/// instead of deleting rows from SQLite.
+/// instead of deleting rows from SQLite. One UPDATE per `/Volumes/<name>` prefix, in one transaction.
 pub fn reconcile_online_volumes(db: &OrbisDb, tracks: &[Track]) -> Result<usize> {
-    let mut offline_count = 0_usize;
+    let mut per_volume: HashMap<OsString, usize> = HashMap::new();
     for tr in tracks {
-        let online = is_volume_online(&tr.audio_path);
-        db.set_online(&tr.id, online)?;
-        if !online {
-            offline_count += 1;
+        let mut comps = tr.audio_path.components();
+        if let (Some(Component::RootDir), Some(Component::Normal(v)), Some(Component::Normal(name))) =
+            (comps.next(), comps.next(), comps.next())
+            && v == "Volumes"
+        {
+            *per_volume.entry(name.to_os_string()).or_default() += 1;
         }
     }
+    let mut offline_count = 0_usize;
+    let mut updates = Vec::with_capacity(per_volume.len());
+    for (name, count) in per_volume {
+        let online = Path::new("/Volumes").join(&name).exists();
+        if !online {
+            offline_count += count;
+        }
+        updates.push((name.to_string_lossy().into_owned(), online));
+    }
+    db.set_volumes_online(updates)?;
     Ok(offline_count)
 }

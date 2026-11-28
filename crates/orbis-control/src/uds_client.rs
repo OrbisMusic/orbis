@@ -1,5 +1,6 @@
 use crate::core_bus::{CoreHandle, RpcRequest};
 use crate::tokio_bridge::TokioRuntimeHost;
+use crate::uds_server::UDS_SUBSCRIBE_LINE;
 use anyhow::{Result, bail};
 use orbis_types::{CoreEvent, OrbisCommand, OrbisResponse};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -48,6 +49,7 @@ pub fn connect_uds_handle(rt: &TokioRuntimeHost, sock_path: &Path) -> Result<Cor
 
     let (req_tx, req_rx) = async_channel::bounded::<RpcRequest>(256);
     let event_subs: Arc<Mutex<Vec<async_channel::Sender<CoreEvent>>>> = Arc::new(Mutex::new(Vec::new()));
+    spawn_event_reader(sock_path, Arc::clone(&event_subs))?;
     let path = sock_path.to_path_buf();
     rt.spawn(async move {
         while let Ok((cmd, reply_tx)) = req_rx.recv().await {
@@ -64,4 +66,30 @@ pub fn connect_uds_handle(rt: &TokioRuntimeHost, sock_path: &Path) -> Result<Cor
         }
     });
     Ok(CoreHandle::from_channel(req_tx, event_subs))
+}
+
+/// Feeds daemon-pushed `CoreEvent`s into `event_subs` over a dedicated `subscribe_events` connection.
+/// Ends silently when the daemon goes away (commands then surface `uds_error`).
+fn spawn_event_reader(sock_path: &Path, event_subs: Arc<Mutex<Vec<async_channel::Sender<CoreEvent>>>>) -> Result<()> {
+    let mut stream = UnixStream::connect(sock_path)?;
+    let _ = stream.set_write_timeout(Some(UDS_CLIENT_TIMEOUT));
+    stream.write_all(format!("{UDS_SUBSCRIBE_LINE}\n").as_bytes())?;
+    std::thread::Builder::new().name("orbis-uds-events".into()).spawn(move || {
+        let mut reader = BufReader::new(stream);
+        let mut line = String::new();
+        loop {
+            line.clear();
+            match (&mut reader).take(MAX_UDS_REPLY_BYTES).read_line(&mut line) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {}
+            }
+            let Ok(ev) = serde_json::from_str::<CoreEvent>(&line) else { continue };
+            let Ok(mut subs) = event_subs.lock() else { break };
+            subs.retain(|s| !s.is_closed());
+            for s in subs.iter() {
+                let _ = s.try_send(ev.clone());
+            }
+        }
+    })?;
+    Ok(())
 }
