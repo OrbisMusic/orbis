@@ -66,6 +66,7 @@ fn render_stack_shell(app: &OrbisApp, children: &[LayoutNode], p: Palette, live_
         budget.js_widgets -= 1;
         stage.push(render_sandboxed_widget(app, js, live_meter, p, cx));
     }
+    if app.nav == ActiveNav::Home { stage.extend(crate::home_modules::render_home_modules(app, p, cx)); }
     let center = if app.nav == ActiveNav::Home {
         div().id("deck-stack-stage").flex_1().min_h(px(0.0)).w_full().bg(p.canvas)
             .px(px(app.layout.main_pad_x)).pt(px(52.0)).pb(px(16.0)).overflow_y_scroll()
@@ -96,10 +97,13 @@ fn render_vertical_shell(app: &OrbisApp, children: &[LayoutNode], p: Palette, li
             budget.js_widgets -= 1;
             content.push(render_sandboxed_widget(app, js, live_meter, p, cx));
         }
+        content.extend(crate::home_modules::render_home_modules(app, p, cx));
+        // Column stretches children to full width; shrink-0 wrappers stop them squashing to fit the viewport.
         div().id("main-scroll").flex_1().min_w(px(0.0)).h_full().bg(p.canvas).px(px(app.layout.main_pad_x)).overflow_y_scroll().flex().flex_col()
             .child(render_topbar(p, app.session.locale))
             .when_some(extra_spec, |el, snap| el.child(div().mb(px(14.0)).child(render_spectrum_canvas(snap, 48, p))))
-            .children(content).into_any_element()
+            .children(content.into_iter().map(|el| div().w_full().flex_shrink_0().child(el)))
+            .into_any_element()
     } else { render_subpage_stage(app, p, cx) };
     div().relative().flex_1().min_h(px(0.0)).w_full().flex().flex_col()
         .children(top_b)

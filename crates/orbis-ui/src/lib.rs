@@ -27,6 +27,7 @@ pub mod genre_detail;
 pub mod genres;
 pub mod graph_credits_panel;
 pub mod hero;
+pub mod home_modules;
 pub mod history;
 pub mod i18n;
 pub mod karaoke_view;
@@ -114,7 +115,7 @@ impl Render for OrbisApp {
         let (vw, vh) = (f32::from(vp.width), f32::from(vp.height));
         if vw >= SIDEBAR_COLLAPSE_W && self.compact_sidebar_open { self.compact_sidebar_open = false; }
         let deck_sidebar = layout_has_sidebar(&self.engine_ui.deck_bundle.layout);
-        self.layout = LayoutMetrics::compute(vw, vh, slots.show_sidebar && deck_sidebar, self.sidebar_width, self.compact_sidebar_open);
+        self.layout = LayoutMetrics::compute(vw, vh, deck_sidebar, self.sidebar_width, self.compact_sidebar_open);
         let blur_on = self.mini_player.active || (self.layout.sidebar_shown() && slots.sidebar_blur);
         if self.applied_blur != blur_on {
             self.applied_blur = blur_on;
