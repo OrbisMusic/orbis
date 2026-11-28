@@ -1,12 +1,13 @@
-use super::ime::render_input_text;
+use super::input_box::{handle_search_mouse_down, render_search_input_canvas};
 use super::state::{PreviewStatus, SearchScope, SourceFilter};
 use crate::assets::{icon_svg, render_spinner};
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Context, ElementInputHandler, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Rgba, StatefulInteractiveElement, Styled, canvas, div, prelude::*, px, rgba,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton,
+    MouseDownEvent, ParentElement, Rgba, StatefulInteractiveElement, Styled, div, prelude::*, px,
+    rgba,
 };
 
 pub fn render_search_header(
@@ -19,13 +20,9 @@ pub fn render_search_header(
 ) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.search_view;
-    let has_input = !st.query.trim().is_empty();
     let has_committed = !st.committed_query.trim().is_empty();
     let active_dls = st.active_download_count();
     let (off_s, on_s) = (offline_count.to_string(), online_count.to_string());
-    let ime_active = st.input_focused && app.modal.is_none();
-    let focus_handle = app.focus_handle.clone();
-    let entity = cx.entity();
 
     let title_row = div()
         .mt(px(42.0)).pt(px(8.0)).mb(px(14.0))
@@ -52,41 +49,20 @@ pub fn render_search_header(
             )
         });
 
-    let input_text_el = render_input_text(&st.query, st.marked_range.as_ref(), has_input, t(loc, "search.placeholder"), p);
-
     let search_bar = div()
         .id("search-page-input")
         .relative().w_full().h(px(48.0)).px(px(16.0)).rounded(px(14.0))
         .bg(p.card).border_1().border_color(if st.input_focused { p.accent } else { p.edge })
         .flex().items_center().gap(px(12.0)).cursor_text()
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.search_view.input_focused = true;
-            cx.notify();
+        .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, _, cx| {
+            handle_search_mouse_down(this, ev, cx);
         }))
-        .when(ime_active, |el| {
-            el.child(
-                canvas(
-                    |_, _, _| {},
-                    move |bounds, _, window, cx| {
-                        window.handle_input(&focus_handle, ElementInputHandler::new(bounds, entity.clone()), cx);
-                    },
-                )
-                .absolute()
-                .inset_0(),
-            )
-        })
         .child(if st.online_loading {
             render_spinner(17.0, secs, p.edge, p.accent)
         } else {
             icon_svg("search", 17.5, if st.input_focused { p.accent } else { p.muted }).into_any_element()
         })
-        .child(
-            div().flex_1().min_w(px(0.0)).overflow_hidden().flex().items_center()
-                .child(input_text_el)
-                .when(st.input_focused, |el| {
-                    el.child(div().ml(px(1.5)).w(px(2.0)).h(px(18.0)).rounded(px(1.0)).bg(p.accent))
-                }),
-        )
+        .child(render_search_input_canvas(app, p, cx))
         .when(!st.query.is_empty(), |el| {
             el.child(
                 div()
@@ -94,6 +70,7 @@ pub fn render_search_header(
                     .size(px(26.0)).rounded(px(999.0))
                     .flex().items_center().justify_center().cursor_pointer()
                     .hover(|s| s.bg(p.active_glass))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(icon_svg("x", 14.0, p.subtle))
                     .on_click(cx.listener(|this, _, _, cx| {
                         cx.stop_propagation();

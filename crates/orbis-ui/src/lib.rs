@@ -151,20 +151,25 @@ impl Render for OrbisApp {
                 } else if this.engine_ui.peq_dragging_band.is_some() {
                     this.drag_peq_band_at(ev.position);
                     cx.notify();
+                } else if this.search_view.selecting {
+                    search::input_box::handle_search_mouse_drag(this, ev.position);
+                    cx.notify();
                 }
             }))
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                if this.resizing_sidebar || this.wave_dragging || this.engine_ui.peq_dragging_band.is_some() {
+                if this.resizing_sidebar || this.wave_dragging || this.engine_ui.peq_dragging_band.is_some() || this.search_view.selecting {
                     this.resizing_sidebar = false;
                     this.wave_dragging = false;
+                    this.search_view.selecting = false;
                     if this.engine_ui.peq_dragging_band.take().is_some() { this.persist(); }
                     cx.notify();
                 }
             }))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                if this.resizing_sidebar || this.wave_dragging || this.engine_ui.peq_dragging_band.is_some() {
+                if this.resizing_sidebar || this.wave_dragging || this.engine_ui.peq_dragging_band.is_some() || this.search_view.selecting {
                     this.resizing_sidebar = false;
                     this.wave_dragging = false;
+                    this.search_view.selecting = false;
                     if this.engine_ui.peq_dragging_band.take().is_some() { this.persist(); }
                     cx.notify();
                 }

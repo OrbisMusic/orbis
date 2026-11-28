@@ -1,4 +1,5 @@
 use super::cache::{LocalLibraryIndex, OfflineCache, match_library_track};
+use super::text_edit::SharedInputLayout;
 use orbis_catalog::{
     AudioFormat, CatalogDownloader, OnlineItem, OnlineSource, ProviderStatus, ReleaseTrack,
     SearchFilter,
@@ -84,7 +85,11 @@ pub enum ReleaseExpandState {
 pub struct SearchViewState {
     pub query: String,
     pub committed_query: String,
+    pub selected_range: Range<usize>,
+    pub selection_reversed: bool,
+    pub selecting: bool,
     pub marked_range: Option<Range<usize>>,
+    pub(crate) input_layout: SharedInputLayout,
     pub input_focused: bool,
     pub scope: SearchScope,
     pub source: SourceFilter,
@@ -112,7 +117,11 @@ impl Default for SearchViewState {
         Self {
             query: String::new(),
             committed_query: String::new(),
+            selected_range: 0..0,
+            selection_reversed: false,
+            selecting: false,
             marked_range: None,
+            input_layout: SharedInputLayout::default(),
             input_focused: true,
             scope: SearchScope::All,
             source: SourceFilter::All,
@@ -140,13 +149,26 @@ impl Default for SearchViewState {
 impl SearchViewState {
     pub fn reset_transient(&mut self) {
         self.input_focused = false;
+        self.selecting = false;
         self.marked_range = None;
         self.confirm_album_id = None;
+    }
+
+    pub fn set_query_end(&mut self, q: String) {
+        let len = q.len();
+        self.query = q;
+        self.selected_range = len..len;
+        self.selection_reversed = false;
+        self.selecting = false;
+        self.marked_range = None;
     }
 
     pub fn clear_query(&mut self) {
         self.query.clear();
         self.committed_query.clear();
+        self.selected_range = 0..0;
+        self.selection_reversed = false;
+        self.selecting = false;
         self.marked_range = None;
         self.request_gen = self.request_gen.wrapping_add(1);
         self.offline_hits.clear();

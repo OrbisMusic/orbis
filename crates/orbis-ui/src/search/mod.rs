@@ -1,7 +1,8 @@
 mod action_btn;
 mod cache;
 mod header;
-pub(crate) mod ime;
+mod ime;
+pub(crate) mod input_box;
 mod offline_section;
 mod online_section;
 mod ops;
@@ -10,6 +11,7 @@ mod row;
 pub mod state;
 #[cfg(test)]
 mod state_tests;
+mod text_edit;
 mod transfers;
 
 pub use state::{PreviewStatus, SearchScope, SearchViewState, SourceFilter};
@@ -85,7 +87,7 @@ fn render_discovery_empty(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 .flex().items_center().gap(px(7.0)).cursor_pointer()
                 .hover(|s| s.border_color(p.accent).bg(p.active_glass))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.search_view.query = run_q.clone();
+                    this.search_view.set_query_end(run_q.clone());
                     this.on_search_query_changed(true, cx);
                     cx.notify();
                 }))
@@ -119,7 +121,7 @@ fn render_discovery_empty(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
             .flex().items_center().justify_between().gap(px(10.0)).cursor_pointer()
             .hover(|s| s.border_color(p.accent).bg(p.active_glass))
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.search_view.query = q_run.clone();
+                this.search_view.set_query_end(q_run.clone());
                 this.on_search_query_changed(true, cx);
                 cx.notify();
             }))

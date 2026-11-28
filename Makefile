@@ -1,0 +1,42 @@
+.DEFAULT_GOAL := help
+
+BIN := target/debug/orbis
+RELEASE_BIN := target/release/orbis
+APP_BUNDLE := target/release/bundle/Orbis Music.app
+
+.PHONY: help build run release mac bundle open install test check clean
+
+help: ## Show available targets
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  make %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+build: ## Build debug binary and dev-sign
+	cargo build -p orbis-cli
+	./scripts/dev-sign.sh "$(BIN)"
+
+run: build ## Build, dev-sign, and launch debug app
+	./"$(BIN)"
+
+release: ## Build optimized release binary
+	cargo build --release -p orbis-cli
+
+mac: ## Build release binary and package Orbis Music.app
+	./scripts/bundle-macos.sh --build
+
+bundle: ## Package Orbis Music.app from existing release binary
+	./scripts/bundle-macos.sh
+
+open: ## Launch built Orbis Music.app
+	open "$(APP_BUNDLE)"
+
+install: ## Install Orbis Music.app into /Applications
+	rm -rf "/Applications/Orbis Music.app"
+	cp -R "$(APP_BUNDLE)" /Applications/
+
+test: ## Run all workspace tests
+	cargo test --workspace
+
+check: ## Type-check entire workspace
+	cargo check --workspace
+
+clean: ## Remove target build artifacts
+	cargo clean

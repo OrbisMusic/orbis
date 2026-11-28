@@ -21,10 +21,15 @@ impl OrbisApp {
         self.nav = ActiveNav::Search;
         self.search_view.input_focused = true;
         if let Some(q) = initial_query {
-            self.search_view.query = q;
+            self.search_view.set_query_end(q);
             self.on_search_query_changed(true, cx);
-        } else if !self.search_view.query.trim().is_empty() && self.search_view.online_items.is_empty() {
-            self.on_search_query_changed(true, cx);
+        } else {
+            let len = self.search_view.query.len();
+            self.search_view.selected_range = len..len;
+            self.search_view.selection_reversed = false;
+            if !self.search_view.query.trim().is_empty() && self.search_view.online_items.is_empty() {
+                self.on_search_query_changed(true, cx);
+            }
         }
     }
 
