@@ -98,7 +98,7 @@ impl OrbisApp {
             }),
             ..OrbisHostSnapshot::default()
         };
-        let id_hash = cur.map_or(0, |t| t.id.bytes().fold(0u64, |h, b| h * 31 + u64::from(b)));
+        let id_hash = cur.map_or(0, |t| t.id.bytes().fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(u64::from(b))));
         snap.revision =
             id_hash ^ (secs << 1) ^ u64::from(playing) ^ (u64::from(self.session.volume) << 40);
         snap
