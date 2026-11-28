@@ -46,6 +46,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         ModalKind::AddToPlaylist(track_id) => system::render_add_to_playlist_body(app, track_id, p, cx),
         ModalKind::FidelityLedger => system::render_fidelity_body(app, p, cx),
         ModalKind::FacetLens => crate::lens_drawer::render_lens_body(app, p, cx),
+        ModalKind::VersionsLab(ck) => crate::versions_lab::render_versions_lab_body(app, ck, p, cx),
         ModalKind::RemotePair => crate::remote_pair_modal::render_remote_pair_body(app, p, cx),
         ModalKind::Shortcuts => system::render_shortcuts_body(app.session.locale, p),
     };
@@ -58,6 +59,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
             | ModalKind::Search
             | ModalKind::FacetLens
             | ModalKind::FidelityLedger
+            | ModalKind::VersionsLab(_)
             | ModalKind::TagEditor(_)
     );
     let (modal_w, modal_h) = app.layout.modal_size_for(is_wide);

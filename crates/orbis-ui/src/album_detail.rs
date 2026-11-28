@@ -47,7 +47,8 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
     let ai_meta_busy = app.engine_ui.meta.busy_albums.contains(&cluster_key);
     let ai_meta_section = crate::metadata_panel::render_album_metadata_section(app, &cluster_key, p, cx);
     let editions = app.engine_ui.ipc_cache.borrow_mut().album_editions(&app.audio, &cluster_key);
-    let edition_pills: Vec<AnyElement> = editions
+    let compare_ck = (editions.len() >= 2).then(|| cluster_key.clone());
+    let mut edition_pills: Vec<AnyElement> = editions
         .into_iter()
         .enumerate()
         .map(|(i, ed)| {
@@ -77,6 +78,19 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                 .into_any_element()
         })
         .collect();
+    if let Some(ck) = compare_ck {
+        edition_pills.push(
+            div()
+                .id("alb-ed-compare")
+                .px(p.px(9.0)).py(p.px(3.0)).rounded(p.r(999.0)).bg(rgba(0xffffff1f)).border(p.bw()).border_color(rgba(0xffffff8c))
+                .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.bg(rgba(0xffffff33)))
+                .text_size(p.text(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xffffff))
+                .child(icon_svg("audio-lines", 11.0 * p.m.zoom, rgb(0xffffff)))
+                .child(t(loc, "versions.compare"))
+                .on_click(cx.listener(move |this, _, _, cx| { this.modal = Some(ModalKind::VersionsLab(ck.clone())); cx.notify(); }))
+                .into_any_element(),
+        );
+    }
 
     let show_album_col = app.layout.show_track_row_album();
     let stacked = app.layout.album_detail_stacked();

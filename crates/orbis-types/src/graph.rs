@@ -115,7 +115,19 @@ pub struct AlbumEdition {
     pub avg_lra: Option<f32>,
     #[serde(default)]
     pub avg_dr: Option<f32>,
+    #[serde(default)]
+    pub avg_lufs: Option<f32>,
+    /// Loudness/dynamics per track, aligned with `track_ids` (None = not analysed yet).
+    #[serde(default)]
+    pub track_stats: Vec<TrackStat>,
     pub preferred: bool,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Default)]
+pub struct TrackStat {
+    pub lufs: Option<f32>,
+    pub dr: Option<f32>,
+    pub true_peak_dbtp: Option<f32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

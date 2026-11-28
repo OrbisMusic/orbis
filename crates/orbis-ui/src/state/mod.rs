@@ -85,6 +85,7 @@ pub enum ModalKind {
     AddToPlaylist(String),
     FidelityLedger,
     FacetLens,
+    VersionsLab(String),
     RemotePair,
     Shortcuts,
 }

@@ -835,5 +835,16 @@
   "signal.volume_stage": "64-Bit Digital Volume",
   "compositions.movements_count": "{n} movements",
   "composers.works": "Works",
-  "settings.peq_saved_for": "Saved for {device} · restored when it is plugged in"
+  "settings.peq_saved_for": "Saved for {device} · restored when it is plugged in",
+  "versions.title": "Versions lab",
+  "versions.compare": "Compare versions",
+  "versions.need_two": "This album has only one version in your library.",
+  "versions.intro": "Every version of this album you own, side by side. Higher DR means more dynamics (less loudness-war compression). Click a cell to play that version; if the same song is playing, it continues at the same moment for an A/B.",
+  "versions.most_dynamic": "Most dynamic",
+  "versions.preferred": "Preferred",
+  "versions.set_preferred": "Prefer",
+  "versions.song": "Song",
+  "versions.loudness_gap": "Loudness differs by {lu} LU between versions. The louder one often sounds better in a quick A/B, so lower the volume on it to compare fairly.",
+  "versions.vinyl_note": "Vinyl rips often score higher DR because of surface noise and clicks, not because the master is better.",
+  "versions.unanalyzed": "Some tracks are not analysed yet; DR and LUFS appear once analysis finishes."
 }

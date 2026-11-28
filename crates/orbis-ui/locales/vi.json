@@ -835,5 +835,16 @@
   "signal.volume_stage": "Âm lượng số 64-bit",
   "compositions.movements_count": "{n} chương",
   "composers.works": "Tác phẩm",
-  "settings.peq_saved_for": "Đã lưu cho {device} · tự khôi phục khi cắm lại"
+  "settings.peq_saved_for": "Đã lưu cho {device} · tự khôi phục khi cắm lại",
+  "versions.title": "Phòng so sánh phiên bản",
+  "versions.compare": "So sánh phiên bản",
+  "versions.need_two": "Album này chỉ có một phiên bản trong thư viện.",
+  "versions.intro": "Mọi phiên bản của album này mà bạn có, đặt cạnh nhau. DR càng cao thì càng giữ được dải động (ít bị nén kiểu loudness war). Bấm một ô để nghe phiên bản đó; nếu bài đó đang phát, nhạc tiếp tục đúng thời điểm để so A/B.",
+  "versions.most_dynamic": "Dải động tốt nhất",
+  "versions.preferred": "Đang ưu tiên",
+  "versions.set_preferred": "Ưu tiên",
+  "versions.song": "Bài",
+  "versions.loudness_gap": "Độ to chênh nhau {lu} LU giữa các phiên bản. Bản to hơn thường nghe \"hay hơn\" khi so nhanh, nên hãy giảm âm lượng bản đó để so công bằng.",
+  "versions.vinyl_note": "Bản rip vinyl thường có DR cao hơn do tiếng nền và tiếng lách tách, không phải vì master tốt hơn.",
+  "versions.unanalyzed": "Một số track chưa được phân tích; DR và LUFS sẽ hiện khi phân tích xong."
 }

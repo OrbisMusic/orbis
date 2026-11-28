@@ -21,7 +21,7 @@ pub use control::{
 };
 pub use deck::{ColorMode, DeckThemeId, LayoutSlots, LocaleId};
 pub use graph::{
-    AlbumEdition, AlbumGraphDetails, Credit, CreditRole, CurationState, FacetBucket, LensBookmark,
+    AlbumEdition, TrackStat, AlbumGraphDetails, Credit, CreditRole, CurationState, FacetBucket, LensBookmark,
     LensCriteria, LensResult, Movement, SearchHit, SearchHitKind, TrackAnalysis, Work,
 };
 pub use signal::{

@@ -15,6 +15,7 @@ pub mod cmd_k_palette;
 pub mod composers;
 pub mod compositions;
 pub mod core_facade;
+pub mod versions_lab;
 pub mod core_sync;
 pub mod cover;
 pub mod deck_materializer;

@@ -835,5 +835,16 @@
   "signal.volume_stage": "64ビット デジタル音量",
   "compositions.movements_count": "{n} 楽章",
   "composers.works": "作品",
-  "settings.peq_saved_for": "{device} 用に保存 · 接続時に自動で復元"
+  "settings.peq_saved_for": "{device} 用に保存 · 接続時に自動で復元",
+  "versions.title": "バージョン比較ラボ",
+  "versions.compare": "バージョンを比較",
+  "versions.need_two": "このアルバムはライブラリに1つのバージョンしかありません。",
+  "versions.intro": "所有しているこのアルバムの全バージョンを並べて表示します。DRが高いほどダイナミクスが豊か(音圧競争の圧縮が少ない)です。セルをクリックするとそのバージョンを再生し、同じ曲が再生中なら同じ位置から続けてA/B比較できます。",
+  "versions.most_dynamic": "最もダイナミック",
+  "versions.preferred": "優先中",
+  "versions.set_preferred": "優先",
+  "versions.song": "曲",
+  "versions.loudness_gap": "バージョン間で音量が{lu} LU異なります。大きい方が短いA/Bでは良く聞こえがちなので、音量を下げて公平に比較してください。",
+  "versions.vinyl_note": "レコードのリッピングは、マスターが良いからではなく、サーフェスノイズやクリックのためにDRが高く出ることがあります。",
+  "versions.unanalyzed": "一部のトラックは未解析です。解析が終わるとDRとLUFSが表示されます。"
 }
