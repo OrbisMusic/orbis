@@ -23,6 +23,8 @@ pub(crate) struct SymphoniaInner {
     resampler: SincResampler,
     out_frames: Vec<[f32; 2]>,
     out_idx: usize,
+    /// The resampler tail has been pushed for this end of stream.
+    flushed: bool,
 }
 
 impl SymphoniaInner {
@@ -71,6 +73,7 @@ impl SymphoniaInner {
                 resampler: SincResampler::new(src_rate, out_rate),
                 out_frames: Vec::new(),
                 out_idx: 0,
+                flushed: false,
             },
             src_rate,
         ))
@@ -87,6 +90,7 @@ impl SymphoniaInner {
         self.resampler.reset();
         self.out_frames.clear();
         self.out_idx = 0;
+        self.flushed = false;
         true
     }
 
@@ -96,10 +100,17 @@ impl SymphoniaInner {
             self.out_idx = 0;
             // A panic mid-file (malformed packet) ends the track instead of killing the audio worker.
             let packet = loop {
-                let pkt = catch_unwind(AssertUnwindSafe(|| self.reader.next_packet())).ok()?.ok()?;
-                if pkt.track_id() == self.track_id {
-                    break pkt;
+                match catch_unwind(AssertUnwindSafe(|| self.reader.next_packet())) {
+                    Ok(Ok(pkt)) if pkt.track_id() == self.track_id => break Some(pkt),
+                    Ok(Ok(_)) => continue,
+                    _ => break None,
                 }
+            };
+            let Some(packet) = packet else {
+                if self.flushed { return None; }
+                self.flushed = true;
+                self.resampler.flush(&mut self.out_frames);
+                continue;
             };
             let (decoder, sample_buf, sample_spec, raw) = (&mut self.decoder, &mut self.sample_buf, &mut self.sample_spec, &mut self.raw_frames);
             let decoded = catch_unwind(AssertUnwindSafe(|| {
