@@ -45,6 +45,8 @@ pub struct PlaylistViewState {
     pub add_query: String,
     pub header_menu_open: bool,
     pub row_menu_idx: Option<usize>,
+    /// Live row drag: (source song index, insertion gap 0..=len). Stale once the drag ends; gate on `has_active_drag`.
+    pub drag: Option<(usize, usize)>,
 }
 
 impl PlaylistViewState {
@@ -76,6 +78,13 @@ impl PlaylistViewState {
         self.filter.clear();
         self.sort = PlaylistSort::Custom;
     }
+}
+
+/// Destination index for `move_playlist_track` when a row taken from `from` is dropped into
+/// insertion `gap` (0 = before the first row). `None` when the drop would not move anything.
+pub fn drop_target(from: usize, gap: usize) -> Option<usize> {
+    let to = if gap > from { gap - 1 } else { gap };
+    (to != from).then_some(to)
 }
 
 pub fn resolve_playlist_rows<'a>(
@@ -145,6 +154,15 @@ mod tests {
     use crate::i18n::t;
     use orbis_types::LocaleId;
     use std::path::PathBuf;
+
+    #[test]
+    fn drop_gap_maps_to_move_target() {
+        assert_eq!(drop_target(2, 2), None);
+        assert_eq!(drop_target(2, 3), None);
+        assert_eq!(drop_target(2, 0), Some(0));
+        assert_eq!(drop_target(0, 5), Some(4));
+        assert_eq!(drop_target(3, 1), Some(1));
+    }
 
     fn mk(id: &str, title: &str, artist: &str, dur: f64) -> Track {
         Track {

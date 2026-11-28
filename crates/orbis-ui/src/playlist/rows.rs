@@ -1,4 +1,4 @@
-use super::state::PlaylistSort;
+use super::state::{PlaylistSort, drop_target};
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
 use crate::i18n::t;
@@ -7,11 +7,12 @@ use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tracks::hover_actions::{bind_row_hover, render_row_hover_actions};
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    Rgba, SharedString, StatefulInteractiveElement, Styled, deferred, div, prelude::*, rgb,
-    rgba,
+    AnyElement, Context, CursorStyle, DragMoveEvent, FontWeight, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, Render, Rgba, SharedString, StatefulInteractiveElement, Styled,
+    Window, deferred, div, prelude::*, rgb, rgba,
 };
 use orbis_types::{Playlist, Track, format_clock};
+use std::path::PathBuf;
 
 const COL_IDX_W: f32 = 46.0;
 const COL_HEART_W: f32 = 40.0;
@@ -19,6 +20,34 @@ const COL_LEN_W: f32 = 76.0;
 const COL_OPT_W: f32 = 42.0;
 const COL_RATING_W: f32 = 96.0;
 const SHOW_RATING_W: f32 = 760.0;
+
+/// Drag payload + floating preview for reordering a playlist row by its `#` handle.
+#[derive(Clone)]
+pub struct DraggedPlaylistRow {
+    from: usize,
+    title: SharedString,
+    artist: SharedString,
+    cover: Option<PathBuf>,
+    seed: String,
+    p: Palette,
+}
+
+impl Render for DraggedPlaylistRow {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let p = self.p;
+        div()
+            .w(p.px(300.0)).pl(p.px(8.0)).pr(p.px(14.0)).py(p.px(7.0)).rounded(p.r(12.0))
+            .bg(p.modal).border(p.bw()).border_color(Rgba { a: 0.55, ..p.accent }).shadow_lg()
+            .flex().items_center().gap(p.px(10.0))
+            .child(icon_svg("grip-vertical", 14.0 * p.m.zoom, p.accent))
+            .child(div().size(p.px(36.0)).rounded(p.r(6.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(self.cover.as_deref(), &self.seed, 16.0, p.r(6.0))))
+            .child(
+                div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(1.0))
+                    .child(div().text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(self.title.clone()))
+                    .child(div().text_size(p.text(11.4)).text_color(p.muted).truncate().child(self.artist.clone())),
+            )
+    }
+}
 
 pub fn render_playlist_table_header(app: &OrbisApp, p: Palette) -> AnyElement {
     let loc = app.session.locale;
@@ -68,11 +97,36 @@ pub fn render_playlist_row(
     let (artist_q, album_key) = (tr.artist.clone(), tr.cluster_key());
     let row_bg = if is_current { Rgba { a: 0.12, ..p.accent } } else { rgba(0x00000000) };
     let hover_bg = Rgba { a: 0.07, ..p.accent };
+    let can_reorder = app.playlist_view.sort == PlaylistSort::Custom && app.playlist_view.filter.trim().is_empty();
+    let drag = app.playlist_view.drag.filter(|_| cx.has_active_drag());
+    let is_drag_src = drag.is_some_and(|(from, _)| from == song_idx);
+    // Only draw the insertion line where dropping would actually move the row.
+    let line_gap = drag.and_then(|(from, gap)| drop_target(from, gap).map(|_| gap));
+    let line_top = line_gap == Some(song_idx);
+    let line_bottom = song_idx + 1 == pl.songs.len() && line_gap == Some(song_idx + 1);
+    let show_grip = can_reorder && if drag.is_some() { is_drag_src } else { is_hovered };
+    let pl_key_drop = pl.key.clone();
+    let drag_val = DraggedPlaylistRow {
+        from: song_idx,
+        title: SharedString::from(tr.title.clone()),
+        artist: SharedString::from(tr.artist.clone()),
+        cover: tr.cover_path.clone(),
+        seed: tr.id.clone(),
+        p,
+    };
+    let insert_line = |top: bool| {
+        div()
+            .absolute().left(p.px(COL_IDX_W - 10.0)).right(p.px(4.0))
+            .when(top, |el| el.top(p.px(-5.0))).when(!top, |el| el.bottom(p.px(-5.0)))
+            .h(p.px(10.0)).flex().items_center()
+            .child(div().size(p.px(10.0)).rounded(p.r(999.0)).border_2().border_color(p.accent).bg(p.canvas).flex_shrink_0())
+            .child(div().flex_1().h(p.px(2.0)).rounded(p.r(999.0)).bg(p.accent))
+    };
 
     let mut track_cell = div()
         .flex_1().min_w(p.px(160.0)).px(p.px(10.0)).overflow_hidden()
         .flex().items_center().gap(p.px(12.0))
-        .child(div().size(p.px(44.0)).rounded(p.r(6.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 20.0, 6.0)))
+        .child(div().size(p.px(44.0)).rounded(p.r(6.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 20.0, p.r(6.0))))
         .child(div().flex_1().min_w(p.px(0.0)).max_h(p.px(42.0)).overflow_hidden().text_size(p.text(13.6)).line_height(p.px(19.0)).font_weight(if is_current { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM }).text_color(if is_current { p.accent } else { p.ink }).child(tr.title.clone()));
     track_cell.style().flex_grow = Some(2.2);
 
@@ -98,12 +152,46 @@ pub fn render_playlist_row(
         .id(SharedString::from(row_key.clone()))
         .relative().w_full().h(p.px(62.0))
         .bg(row_bg).border_b(p.bw()).border_color(p.row_border)
-        .flex().items_center().cursor_pointer().hover(move |s| s.bg(hover_bg))
+        .flex().items_center().cursor_pointer()
+        .when(drag.is_none(), |el| el.hover(move |s| s.bg(hover_bg)))
+        .when(is_drag_src, |el| el.opacity(0.35))
         .on_hover(bind_row_hover(row_key.clone(), cx))
+        .when(can_reorder, |el| {
+            el.on_drag_move(cx.listener(move |this, ev: &DragMoveEvent<DraggedPlaylistRow>, _, cx| {
+                if !ev.bounds.contains(&ev.event.position) { return; }
+                let from = ev.drag(cx).from;
+                let gap = song_idx + usize::from(ev.event.position.y > ev.bounds.center().y);
+                if this.playlist_view.drag != Some((from, gap)) {
+                    this.playlist_view.drag = Some((from, gap));
+                    cx.notify();
+                }
+            }))
+            .on_drop(cx.listener(move |this, dragged: &DraggedPlaylistRow, _, cx| {
+                if let Some(to) = this.playlist_view.drag.take().and_then(|(_, gap)| drop_target(dragged.from, gap)) {
+                    this.move_playlist_track(&pl_key_drop, dragged.from, to);
+                }
+                cx.notify();
+            }))
+        })
         .child(
-            div().relative().w(p.px(COL_IDX_W)).flex_shrink_0().flex().items_center().justify_center()
+            div().id(SharedString::from(format!("pl-grip-{song_idx}-{}", tr.id)))
+                .relative().w(p.px(COL_IDX_W)).h_full().flex_shrink_0().flex().items_center().justify_center()
                 .when(is_current, |c| c.child(div().absolute().left(p.px(3.0)).w(p.px(8.0)).h(p.px(3.0)).rounded(p.r(2.0)).bg(p.accent)))
-                .child(if is_playing { icon_svg("audio-lines", 13.5 * p.m.zoom, p.accent).into_any_element() } else { div().text_size(p.text(12.2)).text_color(if is_current { p.accent } else { p.muted }).child(display_num.to_string()).into_any_element() }),
+                .child(if show_grip {
+                    div().size(p.px(26.0)).rounded(p.r(7.0)).flex().items_center().justify_center()
+                        .bg(if is_drag_src { p.active_glass } else { rgba(0x00000000) })
+                        .hover(|s| s.bg(p.active_glass))
+                        .child(icon_svg("grip-vertical", 15.0 * p.m.zoom, if is_drag_src { p.accent } else { p.subtle }))
+                        .into_any_element()
+                } else if is_playing {
+                    icon_svg("audio-lines", 13.5 * p.m.zoom, p.accent).into_any_element()
+                } else {
+                    div().text_size(p.text(12.2)).text_color(if is_current { p.accent } else { p.muted }).child(display_num.to_string()).into_any_element()
+                })
+                .when(can_reorder, |el| {
+                    el.cursor(CursorStyle::OpenHand)
+                        .on_drag(drag_val, |d, _, _, cx| cx.new(|_| d.clone()))
+                }),
         )
         .child(track_cell)
         .child(
@@ -135,7 +223,9 @@ pub fn render_playlist_row(
                 )
                 .when(menu_open, |el| el.child(render_row_popover(app, pl, song_idx, tr, p, cx))),
         )
-        .when(is_hovered && !menu_open, |el| {
+        .when(line_top, |el| el.child(insert_line(true)))
+        .when(line_bottom, |el| el.child(insert_line(false)))
+        .when(is_hovered && !menu_open && drag.is_none(), |el| {
             el.child(render_row_hover_actions(
                 &row_key, &tr.id, is_playing, COL_OPT_W + 6.0,
                 move |a| a.play_playlist(&pl_key, Some(&tid_play), false),
