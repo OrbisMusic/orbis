@@ -1,5 +1,10 @@
 //! Widget bodies. Each kind draws from a read-only `OrbisApp` and acts through the app entity.
 
+pub mod lyrics;
+pub mod now_playing;
+pub mod spectrum;
+pub mod vu;
+
 use super::model::{WidgetKind, WidgetSkin, WidgetSpec, WidgetSize};
 use super::skin::Ink;
 use crate::state::OrbisApp;
@@ -16,6 +21,8 @@ pub struct WidgetCtx<'a> {
     pub ink: Ink,
     pub light: bool,
     pub meter: MeterTapSnapshot,
+    /// VU-ballistics-smoothed peak dB per channel.
+    pub vu_db: [f32; 2],
     pub hovered: bool,
     pub w: f32,
     pub h: f32,
@@ -38,6 +45,10 @@ impl WidgetCtx<'_> {
 
 pub fn render(ctx: &WidgetCtx) -> AnyElement {
     match ctx.spec.kind {
+        WidgetKind::NowPlaying => now_playing::render(ctx),
+        WidgetKind::Vu => vu::render(ctx),
+        WidgetKind::Spectrum => spectrum::render(ctx),
+        WidgetKind::Lyrics => lyrics::render(ctx),
         k => div().size_full().flex().items_center().justify_center().text_color(ctx.ink.ink).child(k.slug()).into_any_element(),
     }
 }

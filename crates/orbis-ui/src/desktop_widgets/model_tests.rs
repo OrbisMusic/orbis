@@ -111,6 +111,25 @@ fn skin_tokens_distinct() {
 }
 
 #[test]
+fn widget_demand_idle_when_paused() {
+    use super::kinds::widget_wants_frame;
+    assert!(!widget_wants_frame(WidgetKind::Vu, false, false, false));
+    assert!(widget_wants_frame(WidgetKind::Vu, true, false, false));
+    assert!(!widget_wants_frame(WidgetKind::Vu, true, true, false));
+    assert!(!widget_wants_frame(WidgetKind::UpNext, true, false, false));
+    assert!(widget_wants_frame(WidgetKind::UpNext, false, false, true));
+}
+
+#[test]
+fn needle_angle_maps_vu_range() {
+    use super::kinds::vu::needle_deg;
+    assert_eq!(needle_deg(-60.0), -48.0);
+    assert_eq!(needle_deg(-100.0), -48.0);
+    assert_eq!(needle_deg(3.0), 48.0);
+    assert!(needle_deg(-20.0) < needle_deg(-3.0));
+}
+
+#[test]
 fn quit_policy_table() {
     use super::lifecycle::{CloseAction, quit_policy};
     assert_eq!(quit_policy(true, 0), CloseAction::Quit);

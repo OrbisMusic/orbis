@@ -18,12 +18,14 @@ pub struct WidgetHost {
     pub id: String,
     pub hovered: bool,
     pub flipped: bool,
+    vu_db: [f32; 2],
+    last_frame: Option<std::time::Instant>,
 }
 
 impl WidgetHost {
     pub fn new(app: Entity<OrbisApp>, id: String, cx: &mut Context<Self>) -> Self {
         cx.observe(&app, |_, _, cx| cx.notify()).detach();
-        Self { app, id, hovered: false, flipped: false }
+        Self { app, id, hovered: false, flipped: false, vu_db: [-60.0; 2], last_frame: None }
     }
 }
 
@@ -42,10 +44,17 @@ impl Render for WidgetHost {
         let editing = app.desktop_widgets.edit.is_some();
         let playing = app.is_playing();
         let glow = app.current_track().map(|tr| rgb(crate::cover::cover_palette(&tr.id).0));
+        let meter = app.audio.meter_snapshot();
+        let now = std::time::Instant::now();
+        let dt = self.last_frame.map_or(0.0, |t| now.duration_since(t).as_secs_f32()).min(0.1);
+        self.last_frame = Some(now);
+        // VU ballistics: ~300ms integration toward the current level.
+        let k = 1.0 - (-dt / 0.3).exp();
+        for c in 0..2 { self.vu_db[c] += (meter.rms_db[c].max(-60.0) - self.vu_db[c]) * if dt == 0.0 { 1.0 } else { k }; }
         let vp = window.viewport_size();
         let ctx = WidgetCtx {
             app, handle: handle.clone(), spec: &spec, skin, p, ink: ink(skin, &p, light), light,
-            meter: app.audio.meter_snapshot(), hovered: self.hovered && !editing,
+            meter, vu_db: self.vu_db, hovered: self.hovered && !editing,
             w: f32::from(vp.width), h: f32::from(vp.height),
         };
         let body = if self.flipped { render_back(&ctx, unflip) } else { kinds::render(&ctx) };
