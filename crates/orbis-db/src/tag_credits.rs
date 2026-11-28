@@ -12,7 +12,7 @@ pub struct ExtractedTagGraph {
     pub work: Option<(Work, Movement)>,
 }
 
-/// Extracts real embedded `COMPOSER`, `CONDUCTOR`, `PRODUCER`, `ENGINEER`, `LABEL`, and `WORK`/`MOVEMENT` tags via `lofty`.
+/// Extracts real embedded `COMPOSER`, `CONDUCTOR`, `PRODUCER`, `ENGINEER`, `MASTERING`, `SOLOIST`, `LABEL`, and `WORK`/`MOVEMENT` tags via `lofty`.
 pub fn extract_file_tag_graph(track_id: &str, artist: &str, title: &str, path: &Path) -> ExtractedTagGraph {
     let mut out = ExtractedTagGraph::default();
     if !std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file()) {
@@ -40,6 +40,11 @@ pub fn extract_file_tag_graph(track_id: &str, artist: &str, title: &str, path: &
     push_role(ItemKey::Producer, CreditRole::Producer);
     push_role(ItemKey::Engineer, CreditRole::Engineer);
     push_role(ItemKey::MixEngineer, CreditRole::Engineer);
+    // shortcut: lofty has no mastering/soloist ItemKey, so read the common Vorbis/APE/TXXX names; add MP4 freeform atoms if users report gaps.
+    for key in ["MASTERING", "MASTERING ENGINEER", "MASTEREDBY"] {
+        push_role(ItemKey::Unknown(key.to_string()), CreditRole::Mastering);
+    }
+    push_role(ItemKey::Unknown("SOLOIST".to_string()), CreditRole::Soloist);
 
     if let Some(lbl) = tag
         .get_string(&ItemKey::Label)
@@ -102,7 +107,44 @@ fn fnv1a_pair(a: &str, b: &str) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::split_people;
+    use super::{extract_file_tag_graph, split_people};
+    use lofty::config::WriteOptions;
+    use lofty::id3::v2::Id3v2Tag;
+    use lofty::tag::TagExt;
+    use orbis_types::CreditRole;
+
+    fn minimal_wav() -> Vec<u8> {
+        let data = [0_u8; 882];
+        let mut v = Vec::new();
+        v.extend_from_slice(b"RIFF");
+        v.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        v.extend_from_slice(b"WAVEfmt ");
+        v.extend_from_slice(&16_u32.to_le_bytes());
+        v.extend_from_slice(&[1, 0, 1, 0]); // PCM, mono
+        v.extend_from_slice(&44_100_u32.to_le_bytes());
+        v.extend_from_slice(&88_200_u32.to_le_bytes());
+        v.extend_from_slice(&[2, 0, 16, 0]);
+        v.extend_from_slice(b"data");
+        v.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        v.extend_from_slice(&data);
+        v
+    }
+
+    #[test]
+    fn extracts_mastering_and_soloist_from_custom_tags() {
+        let path = std::env::temp_dir().join(format!("orbis-tagcredits-{}.wav", std::process::id()));
+        std::fs::write(&path, minimal_wav()).unwrap();
+        // Real-world ID3 files carry these as TXXX frames (Picard/foobar style).
+        let mut tag = Id3v2Tag::new();
+        tag.insert_user_text("MASTERING".into(), "Bob Ludwig".into());
+        tag.insert_user_text("SOLOIST".into(), "Hilary Hahn".into());
+        tag.save_to_path(&path, WriteOptions::default()).unwrap();
+        let got = extract_file_tag_graph("t1", "Artist", "Title", &path);
+        let _ = std::fs::remove_file(&path);
+        let has = |name: &str, role: CreditRole| got.credits.iter().any(|c| c.person == name && c.role == role);
+        assert!(has("Bob Ludwig", CreditRole::Mastering), "{:?}", got.credits);
+        assert!(has("Hilary Hahn", CreditRole::Soloist), "{:?}", got.credits);
+    }
 
     #[test]
     fn splits_multi_value_credit_tags_cleanly() {

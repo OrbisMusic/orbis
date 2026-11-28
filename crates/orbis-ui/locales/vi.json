@@ -517,6 +517,7 @@
   "toast.repeat_one": "Lặp lại bài hiện tại",
   "toast.dop_lock_volume": "Chế độ DoP cố định khóa âm lượng phần mềm — chuyển sang DSP 64-bit",
   "toast.dop_lock_mute": "Chế độ DoP cố định khóa tắt tiếng phần mềm — chuyển sang DSP 64-bit",
+  "toast.headroom_lowered": "Đã hạ preamp xuống {db} dB để hết clip",
   "toast.dop_lock_dsp": "Chế độ DoP cố định khóa xử lý DSP — chuyển sang DSP 64-bit",
   "toast.scanning_music": "Đang quét ~/Music...",
   "toast.save_tracks_failed": "Không thể lưu danh sách nhạc đã nhập ra ổ đĩa",

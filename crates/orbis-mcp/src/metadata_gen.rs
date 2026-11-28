@@ -5,7 +5,7 @@ use crate::ai_engine::{
 };
 use crate::ai_runtime::extract_provider_text;
 use crate::lyrics_fetch::fetch_lrclib_lyrics;
-use crate::metadata_online::{OnlineRelease, OnlineTrack, download_image, lookup_artist, lookup_release, lookup_track, match_tracks};
+use crate::metadata_online::{OnlineRelease, OnlineTrack, download_image, lookup_artist, lookup_release, lookup_release_with_credits, lookup_track, match_tracks};
 use crate::metadata_parse::{clean_json_slice, fallback_album_metadata, fallback_track_metadata, finalize_track_meta};
 pub use crate::metadata_parse::{
     fast_metadata_cli_pref, parse_album_bundle_json, parse_album_metadata_json, parse_artist_metadata_json,
@@ -126,7 +126,7 @@ pub async fn generate_album_bundle(
         }
     }));
     let online_fut = async {
-        let rel = lookup_release(&lead.artist, &lead.album).await?;
+        let rel = lookup_release_with_credits(&lead.artist, &lead.album).await?;
         let cover = match rel.cover_url.as_deref() {
             Some(url) => download_image(url, &media_dir.join("covers")).await,
             None => None,
@@ -138,7 +138,7 @@ pub async fn generate_album_bundle(
     // tracklist matches at least one of our tracks (a catalog hit is what renames the album).
     let online = match (online, llm_res.as_ref().and_then(|(_, r)| r.as_ref().ok()).and_then(|raw| ai_identified_release(raw))) {
         (None, Some((artist, album))) if !(artist.eq_ignore_ascii_case(&lead.artist) && album.eq_ignore_ascii_case(&lead.album)) => {
-            match lookup_release(&artist, &album).await {
+            match lookup_release_with_credits(&artist, &album).await {
                 Some(rel) if match_tracks(tracks, &rel.tracks).iter().any(Option::is_some) => {
                     let cover = match rel.cover_url.as_deref() {
                         Some(url) => download_image(url, &media_dir.join("covers")).await,
@@ -412,6 +412,15 @@ fn apply_release(album: &mut AlbumMetadata, rel: &OnlineRelease, cover: Option<&
     }
     if let Some(c) = cover {
         album.cover_path = Some(c.to_string_lossy().into_owned());
+    }
+    // Catalog credits are facts: merge them into the AI dossier without duplicating names.
+    let mut prod_pos = 0;
+    for c in &rel.credits {
+        if c.role == "producer" {
+            if !album.producers.iter().any(|x| x.eq_ignore_ascii_case(&c.name)) { album.producers.insert(prod_pos, c.name.clone()); prod_pos += 1; }
+        } else if !album.personnel.iter().any(|x| x.name.eq_ignore_ascii_case(&c.name) && x.role.eq_ignore_ascii_case(&c.role)) {
+            album.personnel.push(c.clone());
+        }
     }
     album.online_tracks = tracks.iter().zip(match_tracks(tracks, &rel.tracks))
         .filter_map(|(t, m)| {

@@ -117,7 +117,7 @@ pub fn render_track_metadata_body(
     let actions = render_track_meta_actions(app, &tr, MetaActionHost::Modal, p, cx);
 
     let details = match meta {
-        Some(ref m) => render_rich_details(m, p),
+        Some(ref m) => render_rich_details(m, p, cx),
         None => render_empty_prompt(&tr, busy, anim_secs, p),
     };
     let lyrics_card = parsed_lyrics.map(|(src, parsed)| render_lyrics_preview(parsed, src, p));
@@ -148,7 +148,7 @@ pub(crate) fn render_empty_prompt(tr: &Track, busy: bool, anim_secs: f32, p: Pal
         .into_any_element()
 }
 
-pub(crate) fn render_rich_details(m: &TrackMetadata, p: Palette) -> AnyElement {
+pub(crate) fn render_rich_details(m: &TrackMetadata, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let mut stats: Vec<AnyElement> = Vec::new();
     if let Some(bpm) = m.bpm { stats.push(meta_stat_cell("TEMPO", format!("{bpm:.0} BPM"), 108.0, p)); }
     if let Some(ref key) = m.musical_key && !key.trim().is_empty() { stats.push(meta_stat_cell("MUSICAL KEY", key.clone(), 108.0, p)); }
@@ -171,12 +171,12 @@ pub(crate) fn render_rich_details(m: &TrackMetadata, p: Palette) -> AnyElement {
     for theme in &m.lyrical_themes { chips.push(meta_chip(theme.clone(), false, p)); }
 
     let mut credits: Vec<AnyElement> = Vec::new();
-    for c in &m.composers { credits.push(meta_credit_pill("COMPOSER", c, None, p)); }
-    for l in &m.lyricists { credits.push(meta_credit_pill("LYRICIST", l, None, p)); }
-    for pr in &m.producers { credits.push(meta_credit_pill("PRODUCER", pr, None, p)); }
-    for pf in &m.performers { credits.push(meta_credit_pill(&pf.role.to_uppercase(), &pf.name, pf.instrument.as_deref(), p)); }
-    for f in &m.featured_artists { credits.push(meta_credit_pill("FEATURING", f, None, p)); }
-    for a in &m.arrangers { credits.push(meta_credit_pill("ARRANGER", a, None, p)); }
+    for c in &m.composers { credits.push(meta_credit_pill(credits.len(), "COMPOSER", c, None, p, cx)); }
+    for l in &m.lyricists { credits.push(meta_credit_pill(credits.len(), "LYRICIST", l, None, p, cx)); }
+    for pr in &m.producers { credits.push(meta_credit_pill(credits.len(), "PRODUCER", pr, None, p, cx)); }
+    for pf in &m.performers { credits.push(meta_credit_pill(credits.len(), &pf.role.to_uppercase(), &pf.name, pf.instrument.as_deref(), p, cx)); }
+    for f in &m.featured_artists { credits.push(meta_credit_pill(credits.len(), "FEATURING", f, None, p, cx)); }
+    for a in &m.arrangers { credits.push(meta_credit_pill(credits.len(), "ARRANGER", a, None, p, cx)); }
 
     div()
         .w_full().min_w(p.px(0.0)).flex().flex_col().gap(p.px(12.0))

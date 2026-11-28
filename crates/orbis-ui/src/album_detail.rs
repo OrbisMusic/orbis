@@ -53,7 +53,12 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
         .map(|(i, ed)| {
             let ck = ed.cluster_key.clone();
             let lbl = ed.edition_label.clone();
-            let dr = ed.avg_dr.or(ed.avg_lra).map(|v| format!(" · DR{:.0}", v)).unwrap_or_default();
+            // LRA is a different scale from DR: label it honestly instead of passing it off as DR.
+            let dr = match (ed.avg_dr, ed.avg_lra) {
+                (Some(v), _) => format!(" · DR{v:.0}"),
+                (None, Some(v)) => format!(" · LRA{v:.0}"),
+                _ => String::new(),
+            };
             div()
                 .id(("alb-ed", i))
                 .px(p.px(9.0)).py(p.px(3.0)).rounded(p.r(999.0))

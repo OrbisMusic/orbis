@@ -516,6 +516,7 @@
   "toast.repeat_one": "Repeating current track",
   "toast.dop_lock_volume": "DoP Fixed mode locks software volume — switch to DSP 64-bit",
   "toast.dop_lock_mute": "DoP Fixed mode locks software mute — switch to DSP 64-bit",
+  "toast.headroom_lowered": "Preamp lowered to {db} dB to stop clipping",
   "toast.dop_lock_dsp": "DoP Fixed mode locks DSP processing — switch to DSP 64-bit",
   "toast.scanning_music": "Scanning ~/Music...",
   "toast.save_tracks_failed": "Could not save imported tracks to disk",

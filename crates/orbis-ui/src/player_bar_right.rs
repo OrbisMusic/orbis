@@ -76,5 +76,17 @@ pub fn render_player_bar_right(
                     cx.notify();
                 }))
         })
+        .when(clipped, |el| {
+            el.child(
+                div()
+                    .id("btn-clip-headroom")
+                    .px(p.px(8.0)).py(p.px(4.5)).rounded(p.r(999.0))
+                    .bg(gpui::rgba(0xef444424)).border(p.bw()).border_color(gpui::rgba(0xef4444cc))
+                    .cursor_pointer().hover(|s| s.bg(gpui::rgba(0xef444444)))
+                    .text_size(p.text(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(gpui::rgba(0xf87171ff))
+                    .child("−3 dB")
+                    .on_click(cx.listener(|this, _, _, cx| { this.lower_headroom(); cx.notify(); })),
+            )
+        })
         .into_any_element()
 }

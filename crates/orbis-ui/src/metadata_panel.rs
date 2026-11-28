@@ -42,17 +42,22 @@ pub(crate) fn meta_stat_cell(label: &'static str, value: impl Into<SharedString>
         .into_any_element()
 }
 
-pub(crate) fn meta_credit_pill(role: &str, name: &str, instrument: Option<&str>, p: Palette) -> AnyElement {
+/// Credit pill that opens the Facet Lens for that person (credits table or track artist).
+pub(crate) fn meta_credit_pill(idx: usize, role: &str, name: &str, instrument: Option<&str>, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let right = match instrument.map(str::trim).filter(|s| !s.is_empty()) {
         Some(inst) => format!("{name} ({inst})"),
         None => name.to_string(),
     };
+    let person = name.trim().to_string();
     div()
+        .id(("meta-credit", idx))
         .flex_shrink_0().max_w_full().overflow_hidden()
         .px(p.px(9.5)).py(p.px(4.5)).rounded(p.r(999.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
-        .flex().items_center().gap(p.px(5.5))
+        .flex().items_center().gap(p.px(5.5)).cursor_pointer()
+        .hover(|s| s.border_color(p.accent).bg(p.active_glass))
         .child(div().flex_shrink_0().whitespace_nowrap().text_size(p.text(9.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(role.to_string()))
         .child(div().min_w(p.px(0.0)).truncate().text_size(p.text(11.5)).text_color(p.ink).child(right))
+        .on_click(cx.listener(move |this, _, _, cx| { this.open_credit_lens(&person); cx.notify(); }))
         .into_any_element()
 }
 
@@ -116,9 +121,9 @@ fn render_dossier_card(
     for a in m.awards.iter().chain(&m.chart_peaks) { tag_chips.push(meta_chip(a.clone(), true, p)); }
 
     let mut credits: Vec<AnyElement> = Vec::new();
-    for prod in &m.producers { credits.push(meta_credit_pill("PRODUCER", prod, None, p)); }
-    for eng in &m.engineers { credits.push(meta_credit_pill("ENGINEER", eng, None, p)); }
-    for per in &m.personnel { credits.push(meta_credit_pill(&per.role.to_uppercase(), &per.name, per.instrument.as_deref(), p)); }
+    for prod in &m.producers { credits.push(meta_credit_pill(credits.len(), "PRODUCER", prod, None, p, cx)); }
+    for eng in &m.engineers { credits.push(meta_credit_pill(credits.len(), "ENGINEER", eng, None, p, cx)); }
+    for per in &m.personnel { credits.push(meta_credit_pill(credits.len(), &per.role.to_uppercase(), &per.name, per.instrument.as_deref(), p, cx)); }
 
     let highlights: Vec<AnyElement> = m.highlights.iter().map(|h| {
         div().w_full().min_w(p.px(0.0)).flex().items_start().gap(p.px(8.0))

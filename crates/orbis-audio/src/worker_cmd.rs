@@ -74,6 +74,8 @@ impl WorkerState {
                 }
             }
             AudioCmd::UpdateDsp { cfg, linear_vol, loudness_db, vol_mode, vol_pct } => {
+                // A new preamp invalidates the old clip count, so the CLIP badge clears once the fix lands.
+                let preamp_changed = self.dsp_cfg.preamp_db != cfg.preamp_db;
                 (self.dsp_cfg, self.vol_mode, self.vol_pct) = (cfg.clone(), vol_mode, vol_pct);
                 if let Some(ref dec) = self.active && dec.is_dsd && self.resolve_mode(true) != StreamMode::BitPerfectDoP
                     && self.direct_hal.as_ref().is_some_and(|h| h.is_dop && h.sdm.is_none())
@@ -83,6 +85,7 @@ impl WorkerState {
                 }
                 self.dsp.set_loudness_gain_db(loudness_db);
                 self.dsp.update_config(&cfg, linear_vol);
+                if preamp_changed { self.dsp.clipped_samples = 0; }
             }
             AudioCmd::LoadIr { path } => {
                 if let Some((l, r)) = load_ir_channels(&path, self.device_rate) {

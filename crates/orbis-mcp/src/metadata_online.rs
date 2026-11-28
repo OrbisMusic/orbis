@@ -2,7 +2,7 @@
 //! for albums and tracks; MusicBrainz + Wikidata + Wikipedia for artists. Results are only used inside the app
 //! (DB + app-support image files); nothing here writes to the user's audio files.
 
-use orbis_types::Track;
+use orbis_types::{MetadataCredit, Track};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
@@ -165,6 +165,8 @@ pub struct OnlineRelease {
     pub itunes_collection_id: Option<u64>,
     pub cover_url: Option<String>,
     pub tracks: Vec<OnlineTrack>,
+    /// MusicBrainz release + recording relationships (producer, engineer, mastering, performers…).
+    pub credits: Vec<MetadataCredit>,
 }
 
 /// iTunes first; MusicBrainz when iTunes has no confident match.
@@ -176,6 +178,38 @@ pub async fn lookup_release(artist: &str, album: &str) -> Option<OnlineRelease> 
         Some(r) => Some(r),
         None => mb_release(artist, album).await,
     }
+}
+
+/// `lookup_release` plus MusicBrainz credits; costs an extra MB round trip when iTunes won the match.
+pub async fn lookup_release_with_credits(artist: &str, album: &str) -> Option<OnlineRelease> {
+    let mut rel = lookup_release(artist, album).await?;
+    if rel.source == "iTunes" && let Some(mb) = mb_release(artist, album).await {
+        rel.credits = mb.credits;
+        rel.mb_release_id = mb.mb_release_id;
+    }
+    Some(rel)
+}
+
+/// Artist credits from a MusicBrainz release JSON: release-level and every recording's relationships, deduped.
+fn mb_relation_credits(d: &Value) -> Vec<MetadataCredit> {
+    let recording_rels = d.get("media").and_then(Value::as_array).into_iter().flatten()
+        .flat_map(|m| m.get("tracks").and_then(Value::as_array).into_iter().flatten())
+        .filter_map(|t| t.pointer("/recording/relations")?.as_array());
+    let mut out: Vec<MetadataCredit> = Vec::new();
+    for r in d.get("relations").and_then(Value::as_array).into_iter().chain(recording_rels).flatten() {
+        let (Some(name), Some(kind)) = (str_at(r, "/artist/name"), str_at(r, "/type")) else { continue };
+        let attrs: Vec<&str> = r.get("attributes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str)
+            .filter(|a| !matches!(*a, "guest" | "additional" | "solo" | "minor")).collect();
+        let (role, instrument) = match kind {
+            "instrument" | "vocal" => ("performer", Some(attrs.join(", ")).filter(|s| !s.is_empty()).or_else(|| (kind == "vocal").then(|| "vocals".into()))),
+            other => (other, None),
+        };
+        if out.len() >= 40 { break; }
+        if !out.iter().any(|c| c.name.eq_ignore_ascii_case(name) && c.role == role && c.instrument == instrument) {
+            out.push(MetadataCredit { name: name.to_string(), role: role.to_string(), instrument });
+        }
+    }
+    out
 }
 
 fn itunes_big_artwork(url: &str) -> String {
@@ -250,7 +284,13 @@ async fn mb_release(artist: &str, album: &str) -> Option<OnlineRelease> {
         .max_by_key(|(score, ..)| *score)?
         .3;
     let id = str_at(best, "/id")?.to_string();
-    let detail = get_json(&format!("https://musicbrainz.org/ws/2/release/{id}"), &[("inc", "recordings+isrcs+labels+artist-credits+genres+release-groups"), ("fmt", "json")]).await;
+    let url = format!("https://musicbrainz.org/ws/2/release/{id}");
+    let base_inc = "recordings+isrcs+labels+artist-credits+genres+release-groups";
+    // Huge box sets can blow MAX_JSON_BYTES once relationships are included: retry lean so the tracklist survives.
+    let detail = match get_json(&url, &[("inc", &format!("{base_inc}+artist-rels+recording-level-rels")), ("fmt", "json")]).await {
+        Some(d) => Some(d),
+        None => get_json(&url, &[("inc", base_inc), ("fmt", "json")]).await,
+    };
     let d = detail.as_ref().unwrap_or(best);
     let media = d.get("media").and_then(Value::as_array).cloned().unwrap_or_default();
     let mut tracks = Vec::new();
@@ -287,6 +327,7 @@ async fn mb_release(artist: &str, album: &str) -> Option<OnlineRelease> {
         mb_release_id: Some(id),
         cover_url: Some(cover),
         tracks,
+        credits: mb_relation_credits(d),
         ..Default::default()
     })
 }
@@ -519,6 +560,34 @@ pub async fn lookup_artist(name: &str) -> Option<OnlineArtist> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mb_relation_credits_merges_release_and_recording_rels() {
+        let d: Value = serde_json::json!({
+            "relations": [
+                {"type": "producer", "artist": {"name": "Teo Macero"}, "attributes": []},
+                {"type": "mastering", "artist": {"name": "Mark Wilder"}},
+                {"type": "label", "label": {"name": "Columbia"}}
+            ],
+            "media": [{"tracks": [
+                {"recording": {"relations": [
+                    {"type": "instrument", "artist": {"name": "Bill Evans"}, "attributes": ["guest", "piano"]},
+                    {"type": "producer", "artist": {"name": "teo macero"}}
+                ]}},
+                {"recording": {"relations": [
+                    {"type": "vocal", "artist": {"name": "Singer"}, "attributes": []},
+                    {"type": "instrument", "artist": {"name": "Bill Evans"}, "attributes": ["piano"]}
+                ]}}
+            ]}]
+        });
+        let got: Vec<(String, String, Option<String>)> = mb_relation_credits(&d).into_iter().map(|c| (c.name, c.role, c.instrument)).collect();
+        assert_eq!(got, vec![
+            ("Teo Macero".into(), "producer".into(), None),
+            ("Mark Wilder".into(), "mastering".into(), None),
+            ("Bill Evans".into(), "performer".into(), Some("piano".into())),
+            ("Singer".into(), "performer".into(), Some("vocals".into())),
+        ]);
+    }
 
     fn tr(title: &str, dur: f64) -> Track {
         Track {

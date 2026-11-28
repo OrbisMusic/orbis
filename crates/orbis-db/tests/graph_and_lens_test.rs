@@ -170,6 +170,14 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
         ..Default::default()
     }).unwrap();
     assert_eq!(by_credit.total_tracks, 4);
+    // A name only known as the track artist (e.g. a dossier credit) still resolves.
+    let by_artist = db.query_lens(&LensCriteria {
+        credit_person: Some("VARIOUS".into()),
+        exclude_hidden: true,
+        online_only: true,
+        ..Default::default()
+    }).unwrap();
+    assert_eq!(by_artist.track_ids, vec!["mp3-loud".to_string()]);
 
     let bm = db.save_lens_bookmark("Audiophile Jazz", criteria.clone()).unwrap();
     assert_eq!(db.list_lens_bookmarks().unwrap().len(), 1);

@@ -27,6 +27,17 @@ impl OrbisApp {
         true
     }
 
+    /// One-tap fix for the CLIP badge: drop preamp by 3 dB (floor −24 dB).
+    pub fn lower_headroom(&mut self) {
+        let mut cfg = self.session.dsp.clone();
+        cfg.preamp_db = (cfg.preamp_db - 3.0).max(-24.0);
+        if cfg.preamp_db >= self.session.dsp.preamp_db { return; } // already at the floor
+        let db = format!("{:.1}", cfg.preamp_db);
+        if self.apply_dsp_silent(cfg) {
+            self.toast_success(tf(self.session.locale, "toast.headroom_lowered", &[("db", &db)]));
+        }
+    }
+
     pub fn apply_dsp(&mut self, cfg: DspConfig) {
         let label = cfg.preset_name.clone();
         if self.apply_dsp_silent(cfg) {

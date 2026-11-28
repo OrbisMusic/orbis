@@ -175,7 +175,7 @@ pub fn render_credits_tab(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Conte
         .child(render_track_meta_actions(app, tr, MetaActionHost::Detail, p, cx));
 
     let details = match meta {
-        Some(m) => render_rich_details(m, p),
+        Some(m) => render_rich_details(m, p, cx),
         None => render_empty_prompt(tr, busy, anim_secs, p),
     };
 

@@ -73,8 +73,9 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResu
     if let Some(ref person) = criteria.credit_person && !person.trim().is_empty() {
         let trimmed: String = person.trim().chars().take(MAX_QUERY_CHARS).collect();
         cond = cond.add(Expr::cust_with_values(
-            "EXISTS (SELECT 1 FROM credits cr WHERE cr.track_id = tracks.id AND LOWER(cr.person) = LOWER(?))",
-            [Value::from(trimmed)],
+            // Dossier/MusicBrainz credits aren't in `credits`, so the track artist also counts as a match.
+            "(EXISTS (SELECT 1 FROM credits cr WHERE cr.track_id = tracks.id AND LOWER(cr.person) = LOWER(?)) OR LOWER(tracks.artist) = LOWER(?))",
+            [Value::from(trimmed.clone()), Value::from(trimmed)],
         ));
     }
     if let Some(min_sr) = criteria.min_sample_rate {

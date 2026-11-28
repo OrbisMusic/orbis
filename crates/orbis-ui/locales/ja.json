@@ -517,6 +517,7 @@
   "toast.repeat_one": "現在の曲をリピート",
   "toast.dop_lock_volume": "DoP 固定モードではソフト音量がロックされます — 64-bit DSP に切替えてください",
   "toast.dop_lock_mute": "DoP 固定モードではソフトミュートがロックされます — 64-bit DSP に切替えてください",
+  "toast.headroom_lowered": "クリップ防止のためプリアンプを {db} dB に下げました",
   "toast.dop_lock_dsp": "DoP 固定モードでは DSP 処理がロックされます — 64-bit DSP に切替えてください",
   "toast.scanning_music": "~/Music をスキャン中...",
   "toast.save_tracks_failed": "取り込んだトラックをディスクに保存できませんでした",
