@@ -38,7 +38,7 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
         .w_full().min_w(p.px(0.0)).flex().flex_col().gap(p.px(14.0))
         .child(
             div().w_full().min_w(p.px(0.0)).flex().items_center().gap(p.px(16.0))
-                .child(div().size(p.px(88.0)).rounded(p.r(10.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 42.0, 10.0)))
+                .child(div().size(p.px(88.0)).rounded(p.r(10.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 42.0, p.r(10.0))))
                 .child(div().flex_1().min_w(p.px(0.0)).flex().flex_col().child(div().text_size(p.text(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "modal.album_edition"))).child(div().mt(p.px(3.0)).text_size(p.text(21.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone())).child(div().mt(p.px(2.0)).text_size(p.text(13.2)).text_color(p.subtle).truncate().child(format!("{} · {}", lead.artist, lead.genre)))),
         )
         .child(

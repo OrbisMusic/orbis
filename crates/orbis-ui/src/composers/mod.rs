@@ -4,7 +4,7 @@ pub mod logic;
 pub use logic::ComposersViewState;
 
 use crate::assets::icon_svg;
-use crate::cover::{corner_mask, render_cover_fill};
+use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -67,8 +67,7 @@ fn render_composers_grid(
                     .hover(|s| s.bg(p.active_glass).border_color(p.accent))
                     .child(
                         div().relative().size(p.px(104.0)).rounded(p.r(999.0)).overflow_hidden().bg(p.canvas)
-                            .child(render_cover_fill(cover, &g.name, 42.0, 52.0))
-                            .child(corner_mask(52.0, p.card))
+                            .child(render_cover_fill(cover, &g.name, 42.0, p.r(52.0)))
                             .child(div().absolute().inset_0().rounded(p.r(999.0)).border(p.bw()).border_color(rgba(0xffffff20))),
                     )
                     .child(div().w_full().flex().justify_center().child(div().text_size(p.text(13.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(name.clone())))

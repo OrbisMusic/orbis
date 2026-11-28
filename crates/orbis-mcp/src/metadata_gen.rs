@@ -5,15 +5,17 @@ use crate::ai_engine::{
 };
 use crate::ai_runtime::extract_provider_text;
 use crate::lyrics_fetch::fetch_lrclib_lyrics;
+use crate::metadata_online::{OnlineRelease, OnlineTrack, download_image, lookup_artist, lookup_release, lookup_track, match_tracks};
 use crate::metadata_parse::{fallback_album_metadata, fallback_track_metadata, finalize_track_meta};
 pub use crate::metadata_parse::{
-    fast_metadata_cli_pref, parse_album_bundle_json, parse_album_metadata_json,
+    fast_metadata_cli_pref, parse_album_bundle_json, parse_album_metadata_json, parse_artist_metadata_json,
     parse_track_metadata_json,
 };
 use futures_util::future::join_all;
 use orbis_types::{
-    AiApiProvider, AiEngineConfig, AiEngineMode, AlbumMetadata, Track, TrackMetadata, format_clock,
+    AiApiProvider, AiEngineConfig, AiEngineMode, AlbumMetadata, ArtistMetadata, OnlineTrackInfo, Track, TrackMetadata, format_clock,
 };
+use std::path::Path;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -102,19 +104,20 @@ async fn run_json_llm(cfg: &AiEngineConfig, clis: &[DetectedCli], system: &str, 
 pub async fn generate_album_bundle(
     cfg: &AiEngineConfig, clis: &[DetectedCli], cluster_key: &str,
     tracks: &[Track], tracks_needing_meta: &[Track], local_lyrics: &HashMap<String, (String, String)>,
+    media_dir: &Path,
 ) -> Result<AlbumMetadataBundle, String> {
     let Some(lead) = tracks.first() else { return Err("Album has no tracks".into()); };
     let tracklist = tracks.iter().enumerate()
         .map(|(i, t)| format!("{}. [id={}] {} ({}, {} {}-bit/{:.1}kHz)", i + 1, t.id, t.title, format_clock(t.duration), t.format, t.bit_depth, f64::from(t.sample_rate) / 1000.0))
         .collect::<Vec<_>>().join("\n");
     let system = "You are a concise audiophile musicologist. Return ONLY one valid JSON object in English with no prose outside JSON. Answer directly from your knowledge without calling any external tools, web search, file reads, or MCP servers. Do not invent false facts for obscure releases; describe sonic qualities thoughtfully.";
-    let album_schema = "{\"release_date\":\"YYYY\",\"record_label\":\"...\",\"catalog_number\":null,\"country\":\"...\",\"recording_studio\":null,\"edition_notes\":\"...\",\"genres\":[\"...\"],\"styles\":[\"...\"],\"moods\":[\"...\"],\"producers\":[\"...\"],\"engineers\":[\"...\"],\"personnel\":[{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}],\"review_summary\":\"Concise 1-paragraph review.\",\"production_notes\":\"Concise 2-sentence mastering & sonic notes.\",\"highlights\":[\"Concise highlight 1\",\"Concise highlight 2\",\"Concise highlight 3\"],\"similar_artists\":[\"Artist 1\",\"Artist 2\",\"Artist 3\"]}";
+    let album_schema = "{\"release_date\":\"YYYY\",\"record_label\":\"...\",\"catalog_number\":null,\"country\":\"...\",\"recording_studio\":null,\"edition_notes\":\"...\",\"genres\":[\"...\"],\"styles\":[\"...\"],\"moods\":[\"...\"],\"producers\":[\"...\"],\"engineers\":[\"...\"],\"personnel\":[{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}],\"review_summary\":\"Concise 1-paragraph review.\",\"production_notes\":\"Concise 2-sentence mastering & sonic notes.\",\"highlights\":[\"Concise highlight 1\",\"Concise highlight 2\",\"Concise highlight 3\"],\"similar_artists\":[\"Artist 1\",\"Artist 2\",\"Artist 3\"],\"release_type\":\"Album|EP|Single|Live|Compilation|Soundtrack\",\"recording_period\":null,\"awards\":[],\"chart_peaks\":[],\"cultural_context\":\"Concise 1-2 sentences on the album's place in the artist's career and its era, or null.\"}";
     let header = format!("Album: {}\nArtist: {}\nGenre: {}\nFormat: {} {}-bit/{:.1}kHz\nTracks:\n{tracklist}", lead.album, lead.artist, lead.genre, lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0);
     let prompt = if tracks_needing_meta.is_empty() {
         format!("{header}\n\nReturn STRICT JSON:\n{album_schema}")
     } else {
         let ids: Vec<&str> = tracks_needing_meta.iter().map(|t| t.id.as_str()).collect();
-        format!("{header}\n\nReturn STRICT JSON with \"album\" and \"tracks\" (one entry per track id in {ids:?}, set lyrics_lrc to null):\n{{\"album\":{album_schema},\"tracks\":[{{\"track_id\":\"...\",\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":110.0,\"musical_key\":\"A minor\",\"energy\":60,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[],\"producers\":[],\"instrumentation\":[\"...\"],\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}}]}}")
+        format!("{header}\n\nReturn STRICT JSON with \"album\" and \"tracks\" (one entry per track id in {ids:?}, set lyrics_lrc to null):\n{{\"album\":{album_schema},\"tracks\":[{{\"track_id\":\"...\",\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":110.0,\"musical_key\":\"A minor\",\"energy\":60,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[],\"producers\":[],\"instrumentation\":[\"...\"],\"time_signature\":\"4/4\",\"lyrical_themes\":[],\"featured_artists\":[],\"arrangers\":[],\"original_artist\":null,\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}}]}}")
     };
     let lyrics_fut = join_all(tracks_needing_meta.iter().map(|tr| async move {
         match local_lyrics.get(&tr.id) {
@@ -122,7 +125,15 @@ pub async fn generate_album_bundle(
             None => (tr.id.clone(), fetch_lrclib_lyrics(&tr.artist, &tr.title, &tr.album, tr.duration).await),
         }
     }));
-    let (llm_res, lyrics_vec) = tokio::join!(run_json_llm(cfg, clis, system, &prompt), lyrics_fut);
+    let online_fut = async {
+        let rel = lookup_release(&lead.artist, &lead.album).await?;
+        let cover = match rel.cover_url.as_deref() {
+            Some(url) => download_image(url, &media_dir.join("covers")).await,
+            None => None,
+        };
+        Some((rel, cover))
+    };
+    let (llm_res, lyrics_vec, online) = tokio::join!(run_json_llm(cfg, clis, system, &prompt), lyrics_fut, online_fut);
     let mut lyrics_map: HashMap<String, (String, String)> = lyrics_vec.into_iter().filter_map(|(id, v)| v.map(|x| (id, x))).collect();
     let ts = now_unix();
     let (mut album, raw_tracks, backend) = match llm_res {
@@ -132,44 +143,67 @@ pub async fn generate_album_bundle(
             (a, tms, backend)
         }
         Some((backend, Err(err))) => return Err(format!("{backend}: {err}")),
+        None if online.is_some() => (fallback_album_metadata(tracks), Vec::new(), "Online catalog".into()),
         None => (fallback_album_metadata(tracks), Vec::new(), "Local Audio Inspector".into()),
     };
     (album.cluster_key, album.album_title, album.artist, album.updated_at_unix) = (cluster_key.to_string(), lead.album.clone(), lead.artist.clone(), ts);
+    if let Some((rel, cover)) = &online {
+        apply_release(&mut album, rel, cover.as_deref(), tracks);
+    }
     if album.genres.is_empty() && !lead.genre.trim().is_empty() { album.genres.push(lead.genre.clone()); }
     let mut by_id: HashMap<String, TrackMetadata> = raw_tracks.into_iter().map(|m| (m.track_id.clone(), m)).collect();
     let mut out_tracks = Vec::with_capacity(tracks_needing_meta.len());
     for tr in tracks_needing_meta {
         let lyr = lyrics_map.remove(&tr.id);
-        if let Some(mut tm) = by_id.remove(&tr.id) {
+        let online_tr = album.online_tracks.iter().find(|o| o.track_id == tr.id);
+        let mut tm = if let Some(mut tm) = by_id.remove(&tr.id) {
             tm.generated_by = backend.clone();
-            out_tracks.push(finalize_track_meta(tm, tr, lyr, ts));
-        } else if lyr.is_some() {
-            out_tracks.push(finalize_track_meta(fallback_track_metadata(tr, "Local + LRCLIB"), tr, lyr, ts));
+            finalize_track_meta(tm, tr, lyr, ts)
+        } else if lyr.is_some() || online_tr.is_some() {
+            finalize_track_meta(fallback_track_metadata(tr, if lyr.is_some() { "Local + LRCLIB" } else { "Online catalog" }), tr, lyr, ts)
+        } else {
+            continue;
+        };
+        if let Some(o) = online_tr {
+            apply_online_track(&mut tm, o, album.online_source.as_deref());
         }
+        tm.cover_path = tm.cover_path.or_else(|| album.cover_path.clone());
+        out_tracks.push(tm);
     }
     Ok(AlbumMetadataBundle { album, tracks: out_tracks })
 }
 
 pub async fn generate_album_metadata(
-    cfg: &AiEngineConfig, clis: &[DetectedCli], cluster_key: &str, tracks: &[Track],
+    cfg: &AiEngineConfig, clis: &[DetectedCli], cluster_key: &str, tracks: &[Track], media_dir: &Path,
 ) -> Result<AlbumMetadata, String> {
-    generate_album_bundle(cfg, clis, cluster_key, tracks, &[], &HashMap::new()).await.map(|b| b.album)
+    generate_album_bundle(cfg, clis, cluster_key, tracks, &[], &HashMap::new(), media_dir).await.map(|b| b.album)
 }
 
 /// Generates track metadata AND resolves synced karaoke lyrics (Local -> LRCLIB -> AI).
 pub async fn generate_track_metadata(
-    cfg: &AiEngineConfig, clis: &[DetectedCli], track: &Track, local_lyrics: Option<(String, String)>,
+    cfg: &AiEngineConfig, clis: &[DetectedCli], track: &Track, local_lyrics: Option<(String, String)>, media_dir: &Path,
 ) -> Result<TrackMetadata, String> {
-    let real_lyrics = match local_lyrics {
-        Some(found) => Some(found),
-        None => fetch_lrclib_lyrics(&track.artist, &track.title, &track.album, track.duration).await,
+    let lyrics_fut = async {
+        match local_lyrics {
+            Some(found) => Some(found),
+            None => fetch_lrclib_lyrics(&track.artist, &track.title, &track.album, track.duration).await,
+        }
     };
+    let online_fut = async {
+        let (ot, rel) = lookup_track(&track.artist, &track.title).await?;
+        let cover = match rel.cover_url.as_deref() {
+            Some(url) if track.cover_path.is_none() => download_image(url, &media_dir.join("covers")).await,
+            _ => None,
+        };
+        Some((ot, rel, cover))
+    };
+    let (real_lyrics, online) = tokio::join!(lyrics_fut, online_fut);
     let lyrics_hint = if real_lyrics.is_none() {
         "If vocal and you know accurate lyrics, set \"lyrics_lrc\" in synced LRC ([mm:ss.xx] line); else null."
     } else { "Set \"lyrics_lrc\": null (verified lyrics already attached)." };
     let system = "You are a concise audiophile musicologist and lyric archivist. Return ONLY one valid JSON object in English (keep original language for lyrics_lrc) with no prose outside JSON. Answer directly without calling any external tools, web search, file reads, or MCP servers.";
     let prompt = format!(
-        "Title: {}\nArtist: {}\nAlbum: {}\nGenre: {}\nDuration: {} ({:.0}s)\nFormat: {} {}-bit/{:.1}kHz\n{lyrics_hint}\n\nReturn STRICT JSON:\n{{\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":118.0,\"musical_key\":\"A minor\",\"energy\":65,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[\"...\"],\"lyricists\":[\"...\"],\"producers\":[\"...\"],\"performers\":[{{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}}],\"instrumentation\":[\"...\"],\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}}",
+        "Title: {}\nArtist: {}\nAlbum: {}\nGenre: {}\nDuration: {} ({:.0}s)\nFormat: {} {}-bit/{:.1}kHz\n{lyrics_hint}\n\nReturn STRICT JSON:\n{{\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":118.0,\"musical_key\":\"A minor\",\"energy\":65,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[\"...\"],\"lyricists\":[\"...\"],\"producers\":[\"...\"],\"performers\":[{{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}}],\"instrumentation\":[\"...\"],\"time_signature\":\"4/4\",\"lyrical_themes\":[],\"featured_artists\":[],\"arrangers\":[],\"original_artist\":null,\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}}",
         track.title, track.artist, track.album, track.genre, format_clock(track.duration), track.duration, track.format, track.bit_depth, f64::from(track.sample_rate) / 1000.0
     );
     let meta = match run_json_llm(cfg, clis, system, &prompt).await {
@@ -179,9 +213,123 @@ pub async fn generate_track_metadata(
             parsed
         }
         Some((backend, Err(err))) => if real_lyrics.is_some() { fallback_track_metadata(track, &format!("LRCLIB ({backend} unavailable)")) } else { return Err(format!("{backend}: {err}")); },
-        None => fallback_track_metadata(track, if real_lyrics.is_some() { "Local + LRCLIB" } else { "Local Audio Inspector" }),
+        None => fallback_track_metadata(track, if real_lyrics.is_some() { "Local + LRCLIB" } else if online.is_some() { "Online catalog" } else { "Local Audio Inspector" }),
     };
-    Ok(finalize_track_meta(meta, track, real_lyrics, now_unix()))
+    let mut meta = finalize_track_meta(meta, track, real_lyrics, now_unix());
+    if let Some((ot, rel, cover)) = online {
+        let info = OnlineTrackInfo { track_id: track.id.clone(), title: ot.title.clone(), track_number: ot.track_number, disc_number: ot.disc_number, isrc: ot.isrc.clone() };
+        apply_online_track(&mut meta, &info, Some(rel.source));
+        meta.release_year = rel.release_date.as_deref().and_then(year_of).or(meta.release_year);
+        if meta.genre.is_none() { meta.genre = rel.genre.clone(); }
+        meta.cover_path = cover.map(|p| p.to_string_lossy().into_owned());
+    }
+    Ok(meta)
+}
+
+/// What the library knows about an artist, used to ground the AI profile.
+pub struct ArtistContext<'a> {
+    pub artist_key: &'a str,
+    pub name: &'a str,
+    pub genres: &'a [String],
+    pub albums: &'a [String],
+    pub track_titles: &'a [String],
+}
+
+/// Artist dossier: AI profile and verified facts + portrait fetched in parallel. The AI is told the
+/// verified facts are coming separately, so it must not guess dates, places or members.
+pub async fn generate_artist_metadata(
+    cfg: &AiEngineConfig, clis: &[DetectedCli], ctx: &ArtistContext<'_>, media_dir: &Path,
+) -> Result<ArtistMetadata, String> {
+    let system = "You are an expert music journalist and audiophile musicologist. Return ONLY one valid JSON object in English with no prose outside JSON. Answer directly from your knowledge without calling any external tools, web search, file reads, or MCP servers. Never invent biography facts: if you do not reliably know this artist, say so plainly in \"biography\", describe only what the library data shows, and leave the factual lists empty.";
+    let albums = ctx.albums.iter().take(30).cloned().collect::<Vec<_>>().join("; ");
+    let titles = ctx.track_titles.iter().take(40).cloned().collect::<Vec<_>>().join("; ");
+    let prompt = format!(
+        "Artist: {}\nGenres in library: {}\nAlbums in library: {albums}\nTracks in library: {titles}\n\nReturn STRICT JSON:\n{{\"tagline\":\"One evocative sentence.\",\"biography\":\"2-3 paragraphs separated by \\n\\n.\",\"musical_signature\":\"2-3 sentences on sound, production and performance style.\",\"genres\":[\"...\"],\"eras\":[{{\"period\":\"1959-1964\",\"title\":\"...\",\"summary\":\"1-2 sentences.\"}}],\"key_influences\":[\"...\"],\"influenced\":[\"...\"],\"essential_albums\":[\"...\"],\"signature_tracks\":[\"...\"],\"similar_artists\":[\"...\"],\"fun_facts\":[\"...\"],\"listening_notes\":\"2-3 sentences: which recordings/masterings to seek out and what to listen for on a revealing system.\"}}",
+        ctx.name, ctx.genres.join(", "),
+    );
+    let online_fut = async {
+        let a = lookup_artist(ctx.name).await?;
+        let img = match a.image_url.as_deref() {
+            Some(url) => download_image(url, &media_dir.join("artists")).await,
+            None => None,
+        };
+        Some((a, img))
+    };
+    let (llm, online) = tokio::join!(run_json_llm(cfg, clis, system, &prompt), online_fut);
+    let mut meta = match llm {
+        Some((backend, Ok(raw))) => {
+            let mut m = crate::metadata_parse::parse_artist_metadata_json(&raw).map_err(|e| format!("Failed to parse artist JSON from {backend}: {e}"))?;
+            m.generated_by = backend;
+            m
+        }
+        Some((backend, Err(err))) if online.is_none() => return Err(format!("{backend}: {err}")),
+        _ if online.is_some() => ArtistMetadata { generated_by: "Online catalog".into(), ..Default::default() },
+        _ => return Err("No AI engine or online data available for this artist".into()),
+    };
+    (meta.artist_key, meta.name, meta.updated_at_unix) = (ctx.artist_key.to_string(), ctx.name.to_string(), now_unix());
+    if meta.genres.is_empty() { meta.genres = ctx.genres.to_vec(); }
+    if let Some((a, img)) = online {
+        meta.canonical_name = Some(a.name);
+        meta.artist_type = a.artist_type;
+        meta.country = a.country;
+        meta.origin = a.origin;
+        meta.active_from = a.active_from;
+        meta.active_until = a.active_until;
+        meta.members = a.members;
+        meta.online_genres = a.genres;
+        meta.official_url = a.official_url;
+        meta.musicbrainz_id = Some(a.mb_id);
+        meta.wikidata_id = a.wikidata_id;
+        meta.wiki_extract = a.wiki_extract;
+        meta.wiki_url = a.wiki_url;
+        meta.image_credit = img.as_ref().map(|_| "Wikimedia Commons".to_string());
+        meta.image_path = img.map(|p| p.to_string_lossy().into_owned());
+        meta.online_source = Some("MusicBrainz · Wikidata · Wikipedia".into());
+    }
+    Ok(meta)
+}
+
+fn year_of(date: &str) -> Option<u16> {
+    date.get(..4)?.parse().ok()
+}
+
+/// Verified catalog facts win over the model's guesses; the model's prose fields are kept.
+fn apply_release(album: &mut AlbumMetadata, rel: &OnlineRelease, cover: Option<&Path>, tracks: &[Track]) {
+    album.canonical_title = Some(rel.album_title.clone());
+    album.canonical_artist = Some(rel.artist.clone());
+    album.online_source = Some(rel.source.into());
+    let keep = |dst: &mut Option<String>, src: &Option<String>| if src.is_some() { dst.clone_from(src) };
+    keep(&mut album.release_date, &rel.release_date);
+    keep(&mut album.record_label, &rel.label);
+    keep(&mut album.country, &rel.country);
+    keep(&mut album.catalog_number, &rel.catalog_number);
+    keep(&mut album.release_type, &rel.release_type);
+    album.copyright.clone_from(&rel.copyright);
+    album.barcode.clone_from(&rel.barcode);
+    album.total_tracks = rel.total_tracks;
+    album.total_discs = rel.total_discs;
+    album.musicbrainz_release_id.clone_from(&rel.mb_release_id);
+    album.itunes_collection_id = rel.itunes_collection_id;
+    if let Some(g) = &rel.genre && !album.genres.iter().any(|x| x.eq_ignore_ascii_case(g)) {
+        album.genres.insert(0, g.clone());
+    }
+    if let Some(c) = cover {
+        album.cover_path = Some(c.to_string_lossy().into_owned());
+    }
+    album.online_tracks = tracks.iter().zip(match_tracks(tracks, &rel.tracks))
+        .filter_map(|(t, m)| {
+            let o: &OnlineTrack = &rel.tracks[m?];
+            Some(OnlineTrackInfo { track_id: t.id.clone(), title: o.title.clone(), track_number: o.track_number, disc_number: o.disc_number, isrc: o.isrc.clone() })
+        })
+        .collect();
+}
+
+pub fn apply_online_track(meta: &mut TrackMetadata, info: &OnlineTrackInfo, source: Option<&str>) {
+    meta.canonical_title = Some(info.title.clone());
+    meta.track_number = info.track_number;
+    meta.disc_number = info.disc_number;
+    if info.isrc.is_some() { meta.isrc.clone_from(&info.isrc); }
+    meta.online_source = source.map(str::to_string);
 }
 
 #[cfg(test)]

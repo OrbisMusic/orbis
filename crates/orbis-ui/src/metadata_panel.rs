@@ -100,11 +100,20 @@ fn render_dossier_card(
     if let Some(v) = m.country.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(meta_stat_cell("COUNTRY", v.to_string(), 148.0, p)); }
     if let Some(v) = m.recording_studio.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(meta_stat_cell("STUDIO", v.to_string(), 148.0, p)); }
     if let Some(v) = m.edition_notes.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(meta_stat_cell("EDITION", v.to_string(), 148.0, p)); }
+    if let Some(v) = m.release_type.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(meta_stat_cell("TYPE", v.to_string(), 148.0, p)); }
+    if let Some(v) = m.recording_period.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(meta_stat_cell("RECORDED", v.to_string(), 148.0, p)); }
+    if let Some(n) = m.total_tracks {
+        let discs = m.total_discs.filter(|&d| d > 1).map(|d| format!(" · {d} discs")).unwrap_or_default();
+        specs.push(meta_stat_cell("TRACKS", format!("{n}{discs}"), 148.0, p));
+    }
+    if let Some(v) = m.barcode.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(meta_stat_cell("BARCODE", v.to_string(), 148.0, p)); }
+    if let Some(v) = m.copyright.as_deref().filter(|s| !s.trim().is_empty()) { specs.push(meta_stat_cell("COPYRIGHT", v.to_string(), 148.0, p)); }
 
     let mut tag_chips: Vec<AnyElement> = Vec::new();
     for g in &m.genres { tag_chips.push(meta_chip(g.clone(), true, p)); }
     for s in &m.styles { tag_chips.push(meta_chip(s.clone(), false, p)); }
     for mood in &m.moods { tag_chips.push(meta_chip(mood.clone(), false, p)); }
+    for a in m.awards.iter().chain(&m.chart_peaks) { tag_chips.push(meta_chip(a.clone(), true, p)); }
 
     let mut credits: Vec<AnyElement> = Vec::new();
     for prod in &m.producers { credits.push(meta_credit_pill("PRODUCER", prod, None, p)); }
@@ -142,7 +151,8 @@ fn render_dossier_card(
                     div().min_w(p.px(0.0)).flex().items_center().gap(p.px(8.0))
                         .child(icon_svg("sparkles", 14.0 * p.m.zoom, p.accent))
                         .child(div().text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("ALBUM DOSSIER"))
-                        .child(div().min_w(p.px(0.0)).truncate().text_size(p.text(11.2)).text_color(p.muted).child(format!("· {}", display_generator_label(&m.generated_by)))),
+                        .child(div().min_w(p.px(0.0)).truncate().text_size(p.text(11.2)).text_color(p.muted).child(format!("· {}", display_generator_label(&m.generated_by))))
+                        .when_some(m.online_source.clone(), |el, src| el.child(meta_chip(format!("✓ Verified · {src}"), true, p))),
                 )
                 .child(
                     div()
@@ -157,8 +167,19 @@ fn render_dossier_card(
                         })),
                 ),
         )
+        .when_some(m.canonical_title.clone().filter(|c| *c != m.album_title), |el, c| {
+            el.child(div().w_full().min_w(p.px(0.0)).text_size(p.text(12.0)).text_color(p.subtle).child(format!("Official title: {c}")))
+        })
         .when(!m.review_summary.trim().is_empty(), |el| {
             el.child(div().w_full().min_w(p.px(0.0)).text_size(p.text(13.2)).line_height(p.px(20.5)).text_color(p.ink).child(m.review_summary.clone()))
+        })
+        .when_some(m.cultural_context.as_deref().filter(|s| !s.trim().is_empty()).map(str::to_string), |el, ctx| {
+            el.child(
+                div().w_full().min_w(p.px(0.0)).p(p.px(12.0)).rounded(p.r(10.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
+                    .flex().flex_col().gap(p.px(4.0))
+                    .child(div().text_size(p.text(10.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("CONTEXT"))
+                    .child(div().w_full().min_w(p.px(0.0)).text_size(p.text(12.4)).line_height(p.px(18.5)).text_color(p.subtle).child(ctx)),
+            )
         })
         .when(!specs.is_empty(), |el| {
             el.child(div().w_full().min_w(p.px(0.0)).flex().flex_wrap().gap(p.px(8.0)).children(specs))

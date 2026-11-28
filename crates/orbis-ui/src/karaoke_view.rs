@@ -1,5 +1,5 @@
 use crate::assets::icon_svg;
-use crate::cover::{corner_mask, render_cover_fill};
+use crate::cover::render_cover_fill;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -97,8 +97,7 @@ fn render_artwork_column(cur: &Track, meta: Option<&orbis_types::TrackMetadata>,
         .when(!wide, |el| el.w_full().flex_shrink_0().flex().flex_row().items_center().gap(p.px(14.0)))
         .child(
             div().relative().size(p.px(art_sz)).rounded(p.r(14.0)).overflow_hidden().bg(p.card).shadow_lg().flex_shrink_0()
-                .child(render_cover_fill(cur.cover_path.as_deref(), &cur.id, art_sz * 0.42, 14.0))
-                .child(corner_mask(14.0, p.canvas))
+                .child(render_cover_fill(cur.cover_path.as_deref(), &cur.id, art_sz * 0.42, p.r(14.0)))
                 .child(div().absolute().inset_0().rounded(p.r(14.0)).border(p.bw()).border_color(rgba(0xffffff22))),
         )
         .child(

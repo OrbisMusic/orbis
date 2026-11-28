@@ -1,5 +1,5 @@
 use crate::assets::icon_svg;
-use crate::cover::{corner_mask, render_cover_fill, render_genre_cover};
+use crate::cover::{render_cover_fill, render_genre_cover};
 use crate::genre_catalog::lookup_genre_meta;
 use crate::i18n::{t, tf};
 use crate::library_logic::{GenreGroup, group_albums_refs};
@@ -72,9 +72,8 @@ pub fn render_genre_detail(
     let hero = div()
         .relative().mt(p.px(46.0)).when(!compact_hero, |el| el.mx(p.px(-16.0)))
         .h(p.px(if compact_hero { 268.0 } else { 340.0 })).rounded(p.r(14.0)).overflow_hidden().bg(p.card)
-        .child(render_genre_cover(&group.name, lead_cover, &seed, 96.0, 14.0))
+        .child(render_genre_cover(&group.name, lead_cover, &seed, 96.0, p.r(14.0)))
         .child(div().absolute().inset_0().rounded(p.r(14.0)).bg(linear_gradient(180.0, linear_color_stop(rgba(0x09080f2e), 0.0), linear_color_stop(rgba(0x09080fea), 1.0))))
-        .child(corner_mask(14.0, p.canvas))
         .child(div().absolute().inset_0().rounded(p.r(14.0)).border(p.bw()).border_color(rgba(0xffffff1c)))
         .child(
             div()
@@ -130,8 +129,7 @@ pub fn render_genre_detail(
                     .flex_1().min_w(p.px(0.0)).flex().flex_col().cursor_pointer()
                     .child(
                         div().relative().w_full().h(p.px(alb_h)).rounded(p.r(10.0)).overflow_hidden().bg(p.card)
-                            .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 54.0, 10.0))
-                            .child(corner_mask(10.0, p.canvas))
+                            .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 54.0, p.r(10.0)))
                             .child(div().absolute().inset_0().rounded(p.r(10.0)).border(p.bw()).border_color(rgba(0xffffff18)).hover(|s| s.border_color(p.accent))),
                     )
                     .child(div().mt(p.px(8.0)).text_size(p.text(13.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone()))

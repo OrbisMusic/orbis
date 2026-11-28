@@ -1,6 +1,6 @@
 use super::state::FavoriteAlbum;
 use crate::assets::icon_svg;
-use crate::cover::{corner_mask, render_cover_fill};
+use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::play_morph::play_pause_icon;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
@@ -45,8 +45,7 @@ pub fn render_mixes_section(
                     .child(
                         div()
                             .relative().size(p.px(58.0)).rounded(p.r(9.0)).overflow_hidden().bg(p.canvas).flex_shrink_0()
-                            .child(render_cover_fill(m.cover_path.as_deref(), &seed, 26.0, 9.0))
-                            .child(corner_mask(9.0, p.card)),
+                            .child(render_cover_fill(m.cover_path.as_deref(), &seed, 26.0, p.r(9.0))),
                     )
                     .child(
                         div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(2.5))
@@ -130,8 +129,7 @@ pub fn render_albums_section(app: &OrbisApp, albums: &[FavoriteAlbum<'_>], p: Pa
                         .child(
                             div()
                                 .relative().w_full().h(p.px(card_h)).rounded(p.r(10.0)).overflow_hidden().bg(p.card)
-                                .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 56.0, 10.0))
-                                .child(corner_mask(10.0, p.canvas))
+                                .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 56.0, p.r(10.0)))
                                 .child(div().absolute().inset_0().rounded(p.r(10.0)).border(p.bw()).border_color(rgba(0xffffff18)).hover(|s| s.border_color(p.accent)))
                                 .child(
                                     div()
@@ -203,7 +201,7 @@ pub fn render_fav_track_row(
             div().flex_1().min_w(p.px(0.0)).flex().items_center().gap(p.px(12.0))
                 .child(
                     div().size(p.px(40.0)).rounded(p.r(7.0)).overflow_hidden().bg(p.card).flex_shrink_0()
-                        .child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 20.0, 7.0)),
+                        .child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 20.0, p.r(7.0))),
                 )
                 .child(
                     div().flex_1().min_w(p.px(0.0)).flex().flex_col()

@@ -165,7 +165,7 @@ pub fn render_credits_tab(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Conte
             _ => AlbumGraphDetails::default(),
         }
     });
-    let graph_section = render_album_graph_details(app, &tr.artist, &tr.album, std::slice::from_ref(&tr.id), &graph, p, cx);
+    let graph_section = render_album_graph_details(app, &graph, p, cx);
 
     let controls = div()
         .flex().flex_wrap().items_center().justify_between().gap(p.px(10.0))

@@ -7,7 +7,7 @@ use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-const MAX_COVER_SRC_BYTES: u64 = 16 * 1024 * 1024;
+pub(crate) const MAX_COVER_SRC_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_IMAGE_DIM: u32 = 8192;
 const MAX_DECODE_ALLOC_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_RESOLVED_CACHE: usize = 2048;
@@ -27,7 +27,7 @@ fn ensure_private_dir(dir: &Path) {
     }
 }
 
-fn read_regular_bounded(path: &Path, max_bytes: u64) -> Option<Vec<u8>> {
+pub(crate) fn read_regular_bounded(path: &Path, max_bytes: u64) -> Option<Vec<u8>> {
     let meta = fs::symlink_metadata(path).ok()?;
     if !meta.file_type().is_file() || meta.len() > max_bytes {
         return None;
@@ -38,7 +38,7 @@ fn read_regular_bounded(path: &Path, max_bytes: u64) -> Option<Vec<u8>> {
     (raw.len() as u64 <= max_bytes).then_some(raw)
 }
 
-fn decode_bounded(raw: &[u8]) -> Option<image::DynamicImage> {
+pub(crate) fn decode_bounded(raw: &[u8]) -> Option<image::DynamicImage> {
     let mut reader = image::ImageReader::new(Cursor::new(raw)).with_guessed_format().ok()?;
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_IMAGE_DIM);

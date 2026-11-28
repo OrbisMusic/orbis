@@ -1,5 +1,5 @@
 use crate::assets::icon_svg;
-use crate::cover::{corner_mask, render_cover_fill};
+use crate::cover::render_cover_fill;
 use crate::i18n::t;
 use crate::play_morph::play_pause_icon;
 use crate::rating::render_stars;
@@ -41,8 +41,7 @@ pub(crate) fn render_album_card(
         .child(
             div()
                 .relative().w_full().h(p.px(card_h)).rounded(p.r(10.0)).overflow_hidden().bg(p.card)
-                .child(render_cover_fill(card.cover_path.as_deref(), &card.lead_id, 60.0, 10.0))
-                .child(corner_mask(10.0, p.canvas))
+                .child(render_cover_fill(card.cover_path.as_deref(), &card.lead_id, 60.0, p.r(10.0)))
                 .child(div().absolute().inset_0().rounded(p.r(10.0)).border(p.bw()).border_color(rgba(0xffffff18)).hover(|s| s.border_color(p.accent)))
                 .child(
                     div()

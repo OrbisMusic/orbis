@@ -167,7 +167,7 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
         );
     let header = div()
         .mb(p.px(14.0)).flex().items_center().gap(p.px(16.0))
-        .child(div().size(p.px(82.0)).rounded(p.r(10.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(cur.cover_path.as_deref(), &cur.id, 40.0, 10.0)))
+        .child(div().size(p.px(82.0)).rounded(p.r(10.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(cur.cover_path.as_deref(), &cur.id, 40.0, p.r(10.0))))
         .child(
             div()
                 .flex_1().min_w(p.px(0.0)).flex().flex_col()

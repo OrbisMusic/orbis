@@ -35,7 +35,7 @@ pub fn render_tag_detail(app: &OrbisApp, tag: &UserTag, p: Palette, cx: &mut Con
                     .id(SharedString::from(format!("tag-pick-{i}-{}", tr.id)))
                     .min_h(p.px(46.0)).px(p.px(10.0)).py(p.px(6.0)).rounded(p.r(8.0))
                     .flex().items_center().gap(p.px(10.0)).cursor_pointer().hover(|s| s.bg(p.active_glass))
-                    .child(div().size(p.px(32.0)).rounded(p.r(6.0)).overflow_hidden().bg(p.canvas).flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 15.0, 6.0)))
+                    .child(div().size(p.px(32.0)).rounded(p.r(6.0)).overflow_hidden().bg(p.canvas).flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 15.0, p.r(6.0))))
                     .child(
                         div().flex_1().min_w(p.px(0.0)).flex().flex_col()
                             .child(div().text_size(p.text(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(tr.title.clone()))

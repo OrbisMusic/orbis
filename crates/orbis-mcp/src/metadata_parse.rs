@@ -47,6 +47,10 @@ pub fn parse_track_metadata_json(raw: &str) -> Result<TrackMetadata, String> {
     serde_json::from_str::<TrackMetadata>(clean_json_slice(raw)).map_err(|e| e.to_string())
 }
 
+pub fn parse_artist_metadata_json(raw: &str) -> Result<orbis_types::ArtistMetadata, String> {
+    serde_json::from_str(clean_json_slice(raw)).map_err(|e| e.to_string())
+}
+
 pub fn parse_album_bundle_json(raw: &str) -> Result<(AlbumMetadata, Vec<TrackMetadata>), String> {
     let slice = clean_json_slice(raw);
     if let Ok(bundle) = serde_json::from_str::<RawAlbumBundle>(slice) {

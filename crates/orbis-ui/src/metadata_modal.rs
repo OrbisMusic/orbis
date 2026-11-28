@@ -106,7 +106,7 @@ pub fn render_track_metadata_body(
 
     let header = div()
         .flex().items_center().gap(p.px(14.0))
-        .child(div().size(p.px(64.0)).rounded(p.r(10.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 30.0, 10.0)))
+        .child(div().size(p.px(64.0)).rounded(p.r(10.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 30.0, p.r(10.0))))
         .child(
             div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(3.0))
                 .child(div().text_size(p.text(17.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(tr.title.clone()))
@@ -156,17 +156,27 @@ pub(crate) fn render_rich_details(m: &TrackMetadata, p: Palette) -> AnyElement {
     if let Some(yr) = m.release_year { stats.push(meta_stat_cell("YEAR", yr.to_string(), 108.0, p)); }
     if let Some(ref lang) = m.language && !lang.trim().is_empty() { stats.push(meta_stat_cell("LANGUAGE", lang.clone(), 108.0, p)); }
     if m.is_instrumental { stats.push(meta_stat_cell("VOCALS", "Instrumental", 108.0, p)); }
+    if let Some(n) = m.track_number {
+        let disc = m.disc_number.filter(|&d| d > 1).map(|d| format!(" · Disc {d}")).unwrap_or_default();
+        stats.push(meta_stat_cell("TRACK", format!("#{n}{disc}"), 108.0, p));
+    }
+    if let Some(ref ts) = m.time_signature && !ts.trim().is_empty() { stats.push(meta_stat_cell("METER", ts.clone(), 108.0, p)); }
+    if let Some(ref isrc) = m.isrc && !isrc.trim().is_empty() { stats.push(meta_stat_cell("ISRC", isrc.clone(), 108.0, p)); }
+    if let Some(ref orig) = m.original_artist && !orig.trim().is_empty() { stats.push(meta_stat_cell("ORIGINAL BY", orig.clone(), 108.0, p)); }
 
     let mut chips: Vec<AnyElement> = Vec::new();
     if let Some(ref g) = m.genre && !g.trim().is_empty() { chips.push(meta_chip(g.clone(), true, p)); }
     for sg in &m.subgenres { chips.push(meta_chip(sg.clone(), true, p)); }
     for mood in &m.moods { chips.push(meta_chip(mood.clone(), false, p)); }
+    for theme in &m.lyrical_themes { chips.push(meta_chip(theme.clone(), false, p)); }
 
     let mut credits: Vec<AnyElement> = Vec::new();
     for c in &m.composers { credits.push(meta_credit_pill("COMPOSER", c, None, p)); }
     for l in &m.lyricists { credits.push(meta_credit_pill("LYRICIST", l, None, p)); }
     for pr in &m.producers { credits.push(meta_credit_pill("PRODUCER", pr, None, p)); }
     for pf in &m.performers { credits.push(meta_credit_pill(&pf.role.to_uppercase(), &pf.name, pf.instrument.as_deref(), p)); }
+    for f in &m.featured_artists { credits.push(meta_credit_pill("FEATURING", f, None, p)); }
+    for a in &m.arrangers { credits.push(meta_credit_pill("ARRANGER", a, None, p)); }
 
     div()
         .w_full().min_w(p.px(0.0)).flex().flex_col().gap(p.px(12.0))
@@ -202,7 +212,10 @@ pub(crate) fn render_rich_details(m: &TrackMetadata, p: Palette) -> AnyElement {
                     .child(div().w_full().min_w(p.px(0.0)).flex().flex_wrap().gap(p.px(6.0)).children(credits)),
             )
         })
-        .child(div().w_full().min_w(p.px(0.0)).text_size(p.text(10.8)).text_color(p.muted).child(format!("Source: {}", display_generator_label(&m.generated_by))))
+        .child(div().w_full().min_w(p.px(0.0)).text_size(p.text(10.8)).text_color(p.muted).child(match m.online_source.as_deref() {
+            Some(src) => format!("Source: {} · verified via {src}", display_generator_label(&m.generated_by)),
+            None => format!("Source: {}", display_generator_label(&m.generated_by)),
+        }))
         .into_any_element()
 }
 

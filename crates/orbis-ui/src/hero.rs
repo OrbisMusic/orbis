@@ -1,5 +1,5 @@
 use crate::assets::icon_svg;
-use crate::cover::{corner_mask, render_hero_backdrop};
+use crate::cover::render_hero_backdrop;
 use crate::i18n::{t, tf};
 use crate::play_morph::play_pause_icon;
 use crate::state::OrbisApp;
@@ -62,13 +62,12 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
         .rounded(p.r(16.0))
         .overflow_hidden()
         .bg(rgb(0x242032))
-        .child(render_hero_backdrop(mix.cover_path.as_deref(), &mix_seed, 16.0))
+        .child(render_hero_backdrop(mix.cover_path.as_deref(), &mix_seed, p.r(16.0)))
         .child(div().absolute().inset_0().rounded(p.r(16.0)).bg(linear_gradient(
             90.0,
             linear_color_stop(rgba(0x0b0a14c8), 0.0),
             linear_color_stop(rgba(0x0b0a1418), 0.78),
         )))
-        .child(corner_mask(16.0, p.canvas))
         .child(div().absolute().inset_0().rounded(p.r(16.0)).border(p.bw()).border_color(rgba(0xffffff1a)))
         .child(
             div()

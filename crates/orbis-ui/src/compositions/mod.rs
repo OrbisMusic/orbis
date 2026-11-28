@@ -81,7 +81,7 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                             .flex().items_center().gap(p.px(12.0)).cursor_pointer().hover(|s| s.bg(p.active_glass))
                             .child(
                                 div().size(p.px(40.0)).rounded(p.r(7.0)).overflow_hidden().bg(p.card).flex_shrink_0()
-                                    .child(render_cover_fill(lead.and_then(|t| t.cover_path.as_deref()), lead.map(|t| t.id.as_str()).unwrap_or(&g.key), 18.0, 7.0)),
+                                    .child(render_cover_fill(lead.and_then(|t| t.cover_path.as_deref()), lead.map(|t| t.id.as_str()).unwrap_or(&g.key), 18.0, p.r(7.0))),
                             )
                             .child(
                                 div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(2.0))

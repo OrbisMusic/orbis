@@ -11,6 +11,7 @@ pub mod keychain;
 pub mod lyrics_fetch;
 pub mod mcp_server;
 pub mod metadata_gen;
+pub mod metadata_online;
 mod metadata_parse;
 pub mod prompts;
 pub mod resources;

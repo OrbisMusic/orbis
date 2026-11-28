@@ -3,9 +3,9 @@ use crate::toast::ToastKind;
 use gpui::Context;
 use orbis_db::OrbisStore;
 use orbis_library::read_local_lyrics;
-use orbis_mcp::metadata_gen::{generate_album_bundle, generate_track_metadata};
+use orbis_mcp::metadata_gen::{ArtistContext, generate_album_bundle, generate_artist_metadata, generate_track_metadata};
 use orbis_types::{
-    AlbumMetadata, OrbisCommand, OrbisResponse, ParsedLyrics, TagPatch, Track, TrackMetadata,
+    AlbumMetadata, ArtistMetadata, OrbisCommand, OrbisResponse, ParsedLyrics, TagPatch, Track, TrackMetadata,
     parse_lrc,
 };
 use std::collections::{HashMap, HashSet};
@@ -15,6 +15,8 @@ use std::sync::Arc;
 pub struct MetadataUiState {
     pub album_meta: HashMap<String, AlbumMetadata>,
     pub track_meta: HashMap<String, TrackMetadata>,
+    pub artist_meta: HashMap<String, ArtistMetadata>,
+    pub busy_artists: HashSet<String>,
     pub local_lyrics: HashMap<String, Option<(String, String)>>,
     pub parsed_lyrics: HashMap<String, (String, Arc<ParsedLyrics>)>,
     pub probing_lyrics: HashSet<String>,
@@ -34,6 +36,7 @@ impl MetadataUiState {
         }
         Self {
             album_meta: store.load_all_album_metadata(),
+            artist_meta: store.load_all_artist_metadata(),
             track_meta,
             parsed_lyrics,
             ..Default::default()
@@ -48,6 +51,96 @@ impl MetadataUiState {
             Some((raw, src)) => { self.parsed_lyrics.insert(track_id.to_string(), (src, Arc::new(parse_lrc(&raw)))); }
             None => { self.parsed_lyrics.remove(track_id); }
         }
+    }
+}
+
+/// In-app overlay of verified online data: canonical titles and downloaded covers replace what the
+/// files say, without touching the files (re-applied on every launch, since a rescan restores file tags).
+/// Covers only fill tracks that have none of their own. Returns whether anything changed.
+pub(crate) fn apply_online_overlay(
+    tracks: &mut [Track],
+    albums: &HashMap<String, AlbumMetadata>,
+    track_meta: &HashMap<String, TrackMetadata>,
+) -> bool {
+    let mut changed = false;
+    for tr in tracks.iter_mut() {
+        let tm = track_meta.get(&tr.id);
+        let album = albums.get(&tr.cluster_key());
+        let title = tm.and_then(|m| m.canonical_title.as_deref())
+            .or_else(|| album.and_then(|a| a.online_tracks.iter().find(|o| o.track_id == tr.id)).map(|o| o.title.as_str()))
+            .map(str::trim)
+            .filter(|t| !t.is_empty());
+        if let Some(t) = title && tr.title != t {
+            tr.title = t.to_string();
+            changed = true;
+        }
+        if tr.cover_path.as_ref().is_none_or(|p| !p.exists()) {
+            let cover = tm.and_then(|m| m.cover_path.as_deref())
+                .into_iter()
+                .chain(album.and_then(|a| a.cover_path.as_deref()))
+                .map(std::path::PathBuf::from)
+                .find(|p| p.is_file());
+            if let Some(c) = cover {
+                tr.cover_path = Some(c);
+                changed = true;
+            }
+        }
+    }
+    changed
+}
+
+impl OrbisApp {
+    /// Re-applies the overlay after new metadata arrives and refreshes every view that caches tracks.
+    fn refresh_online_overlay(&mut self) {
+        if apply_online_overlay(&mut self.tracks, &self.engine_ui.meta.album_meta, &self.engine_ui.meta.track_meta) {
+            self.tracks_rev = self.tracks_rev.wrapping_add(1);
+            self.tracks_view.invalidate_cache();
+        }
+    }
+}
+
+/// Library facts handed to the artist dossier generator (owned, so they can cross into the background task).
+pub struct ArtistGenRequest {
+    pub key: String,
+    pub name: String,
+    pub genres: Vec<String>,
+    pub albums: Vec<String>,
+    pub track_titles: Vec<String>,
+}
+
+impl OrbisApp {
+    pub fn generate_artist_metadata_ai(&mut self, req: ArtistGenRequest, cx: &mut Context<Self>) {
+        if !self.engine_ui.meta.busy_artists.insert(req.key.clone()) { return; }
+        let toast_id = self.toast_loading(format!("Building artist profile for \"{}\"... ", req.name));
+        let (cfg, clis) = (self.session.ai.clone(), self.ai_ui.clis.clone());
+        let (tx, rx) = async_channel::bounded::<Result<ArtistMetadata, String>>(1);
+        let key = req.key.clone();
+        self.remote_bridge.spawn_bg(async move {
+            let ctx = ArtistContext { artist_key: &req.key, name: &req.name, genres: &req.genres, albums: &req.albums, track_titles: &req.track_titles };
+            let _ = tx.send(generate_artist_metadata(&cfg, &clis, &ctx, &OrbisStore::app_support_dir()).await).await;
+        });
+        cx.spawn(async move |this, cx| {
+            let outcome = rx.recv().await;
+            let _ = this.update(cx, |app, cx| {
+                app.engine_ui.meta.busy_artists.remove(&key);
+                match outcome {
+                    Ok(Ok(meta)) => {
+                        let by = meta.generated_by.clone();
+                        let saved = app.store.save_artist_metadata(&meta).is_ok();
+                        app.engine_ui.meta.artist_meta.insert(key.clone(), meta);
+                        if saved {
+                            app.resolve_toast(toast_id, ToastKind::Success, format!("Artist profile ready via {by}"));
+                        } else {
+                            app.resolve_toast(toast_id, ToastKind::Error, "Built artist profile, but failed to save to SQLite");
+                        }
+                    }
+                    Ok(Err(err)) => app.resolve_toast(toast_id, ToastKind::Error, err),
+                    Err(_) => app.resolve_toast(toast_id, ToastKind::Error, "Background metadata worker stopped unexpectedly"),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 }
 
@@ -109,7 +202,7 @@ impl OrbisApp {
                 .iter()
                 .filter_map(|t| read_local_lyrics(&t.audio_path).map(|l| (t.id.clone(), l)))
                 .collect();
-            match generate_album_bundle(&cfg, &clis, &ck_bg, &album_tracks, &tracks_needing_meta, &local_map).await {
+            match generate_album_bundle(&cfg, &clis, &ck_bg, &album_tracks, &tracks_needing_meta, &local_map, &OrbisStore::app_support_dir()).await {
                 Ok(bundle) => {
                     let _ = tx.send(AlbumGenEvent::Album(Ok(bundle.album))).await;
                     for tm in bundle.tracks {
@@ -148,6 +241,7 @@ impl OrbisApp {
             }
             let _ = this.update(cx, |app, cx| {
                 app.engine_ui.meta.busy_albums.remove(&cluster_key);
+                app.refresh_online_overlay();
                 if let Some(err) = album_err {
                     app.resolve_toast(toast_id, ToastKind::Error, err);
                 } else if !album_ok {
@@ -178,7 +272,7 @@ impl OrbisApp {
 
         self.remote_bridge.spawn_bg(async move {
             let local = read_local_lyrics(&track.audio_path);
-            let _ = tx.send(generate_track_metadata(&cfg, &clis, &track, local).await).await;
+            let _ = tx.send(generate_track_metadata(&cfg, &clis, &track, local, &OrbisStore::app_support_dir()).await).await;
         });
 
         cx.spawn(async move |this, cx| {
@@ -191,6 +285,7 @@ impl OrbisApp {
                         let saved = app.store.save_track_metadata(&meta).is_ok();
                         app.engine_ui.meta.track_meta.insert(track_id.clone(), meta);
                         app.engine_ui.meta.refresh_parsed_lyrics(&track_id);
+                        app.refresh_online_overlay();
                         if !saved {
                             app.resolve_toast(toast_id, ToastKind::Error, "Generated metadata, but failed to save to SQLite");
                         } else if has_lrc {
@@ -232,5 +327,51 @@ impl OrbisApp {
             OrbisResponse::Error { message, .. } => self.toast_error(message),
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod overlay_tests {
+    use super::apply_online_overlay;
+    use orbis_types::{AlbumMetadata, OnlineTrackInfo, Track, TrackMetadata};
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+
+    fn track(id: &str, title: &str, cover: Option<PathBuf>) -> Track {
+        Track {
+            id: id.into(), title: title.into(), album: "Kind of Blue".into(), artist: "Miles Davis".into(), genre: String::new(),
+            duration: 1.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false,
+            wave: vec![], cover_path: cover, audio_path: PathBuf::new(),
+        }
+    }
+
+    #[test]
+    fn overlay_sets_canonical_titles_and_fills_only_missing_covers() {
+        let dir = std::env::temp_dir().join(format!("orbis-overlay-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (online_cover, own_cover) = (dir.join("online.jpg"), dir.join("own.jpg"));
+        std::fs::write(&online_cover, b"x").unwrap();
+        std::fs::write(&own_cover, b"x").unwrap();
+
+        let mut tracks = vec![track("a", "Track 01", None), track("b", "blue in green", Some(own_cover.clone())), track("c", "Flamenco", None)];
+        let ck = tracks[0].cluster_key();
+        let album = AlbumMetadata {
+            cluster_key: ck.clone(),
+            cover_path: Some(online_cover.to_string_lossy().into()),
+            online_tracks: vec![OnlineTrackInfo { track_id: "a".into(), title: "So What".into(), ..Default::default() }],
+            ..Default::default()
+        };
+        let tm = TrackMetadata { track_id: "b".into(), canonical_title: Some("Blue in Green".into()), ..Default::default() };
+        let albums = HashMap::from([(ck, album)]);
+        let metas = HashMap::from([("b".to_string(), tm)]);
+
+        assert!(apply_online_overlay(&mut tracks, &albums, &metas));
+        assert_eq!(tracks[0].title, "So What", "album tracklist gives the canonical title");
+        assert_eq!(tracks[1].title, "Blue in Green", "track metadata gives the canonical title");
+        assert_eq!(tracks[2].title, "Flamenco", "unmatched track keeps its own title");
+        assert_eq!(tracks[0].cover_path.as_ref(), Some(&online_cover));
+        assert_eq!(tracks[1].cover_path.as_ref(), Some(&own_cover), "never replaces the user's own cover");
+        assert!(!apply_online_overlay(&mut tracks, &albums, &metas), "second pass changes nothing");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

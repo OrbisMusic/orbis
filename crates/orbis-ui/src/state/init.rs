@@ -47,7 +47,8 @@ impl OrbisApp {
                 OrbisStore::open(&fallback, OrbisStore::app_support_dir()).expect("sqlite fallback must open")
             }
         };
-        let (tracks, mixes) = store.load_catalog();
+        let (mut tracks, mixes) = store.load_catalog();
+        crate::metadata_actions::apply_online_overlay(&mut tracks, &store.load_all_album_metadata(), &store.load_all_track_metadata());
         let track_index: HashMap<String, usize> = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
         let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
         let session = store.load_session(&ids);

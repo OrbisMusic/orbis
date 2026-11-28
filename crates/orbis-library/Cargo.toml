@@ -12,8 +12,3 @@ notify.workspace = true
 orbis-audio-mac = { path = "../orbis-audio-mac" }
 orbis-db = { path = "../orbis-db" }
 orbis-types = { path = "../orbis-types" }
-reqwest.workspace = true
-rustls.workspace = true
-serde.workspace = true
-serde_json.workspace = true
-tokio.workspace = true

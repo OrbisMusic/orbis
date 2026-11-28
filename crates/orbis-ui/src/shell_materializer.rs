@@ -12,8 +12,8 @@ use crate::vu_spectrum_canvas::{
 };
 use gpui::{
     AnyElement, Context, CursorStyle, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ObjectFit, ParentElement, ScrollWheelEvent, SharedString,
-    StatefulInteractiveElement, Styled, StyledImage, Transformation, div, img, radians, svg,
+    MouseDownEvent, ParentElement, ScrollWheelEvent, SharedString,
+    StatefulInteractiveElement, Styled, Transformation, div, px, radians, svg,
 };
 use orbis_shell::{UiNodeKind, UiNodeSpec};
 use orbis_types::MeterTapSnapshot;
@@ -76,12 +76,11 @@ pub fn materialize_ui_node(
             }
             Some(icon.into_any_element())
         }
-        UiNodeKind::Image { path, .. } => Some(
-            img(PathBuf::from(path))
-                .size_full()
-                .object_fit(ObjectFit::Cover)
-                .into_any_element(),
-        ),
+        UiNodeKind::Image { path, .. } => {
+            // Same radius the node's box gets in apply_style; the box itself can't clip children round.
+            let radius = if node.style.rounded_full == Some(true) { px(9999.0) } else { p.px(node.style.rounded.unwrap_or(0.0)) };
+            Some(crate::cover::render_cover_image(PathBuf::from(path), radius))
+        }
         UiNodeKind::Input {
             state_id,
             placeholder,
@@ -215,7 +214,7 @@ fn render_cover(c: &MatCtx, track_id: &Option<String>, radius: Option<f32>) -> A
         Some(id) => c.app.track_index.get(id).and_then(|&i| c.app.tracks.get(i)),
         None => c.app.current_track(),
     };
-    let r = c.p.m.zoom * radius.unwrap_or(8.0);
+    let r = c.p.r(radius.unwrap_or(8.0));
     match track {
         Some(t) => render_cover_fill(t.cover_path.as_deref(), &t.id, 28.0, r),
         None => render_cover_fill(None, "orbis", 28.0, r),

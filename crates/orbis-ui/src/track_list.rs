@@ -55,7 +55,7 @@ pub fn render_track_row(
                         .overflow_hidden()
                         .bg(p.card)
                         .flex_shrink_0()
-                        .child(render_cover_fill(t.cover_path.as_deref(), &t.id, 20.0, 7.0)),
+                        .child(render_cover_fill(t.cover_path.as_deref(), &t.id, 20.0, p.r(7.0))),
                 )
                 .child(
                     div()

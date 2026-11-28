@@ -1,7 +1,7 @@
 use super::detail_tabs::{render_credits_tab, render_tracks_tab};
 use super::state::{TrackDetailTab, format_spec_label};
 use crate::assets::icon_svg;
-use crate::cover::{corner_mask, render_cover_fill};
+use crate::cover::render_cover_fill;
 use crate::genre_catalog::resolve_track_genre;
 use crate::i18n::t;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
@@ -80,8 +80,7 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
         .child(
             div()
                 .relative().size(p.px(cover_sz)).rounded(p.r(10.0)).overflow_hidden().bg(p.canvas).flex_shrink_0()
-                .child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 66.0, 10.0))
-                .child(corner_mask(10.0, p.card))
+                .child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 66.0, p.r(10.0)))
                 .child(div().absolute().inset_0().rounded(p.r(10.0)).border(p.bw()).border_color(rgba(0xffffff18))),
         )
         .child(

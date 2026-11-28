@@ -1,12 +1,12 @@
 use crate::assets::icon_svg;
 use gpui::{
-    AnyElement, Bounds, IntoElement, ParentElement, Path, Pixels, Rgba, SharedString, Styled,
-    StyledImage, canvas, div, img, linear_color_stop, linear_gradient, point, px, rgb, rgba,
+    AnyElement, App, Bounds, Canvas, Corners, IntoElement, ParentElement, Pixels, RenderImage, Styled, Window,
+    canvas, div, linear_color_stop, linear_gradient, px, rgb, rgba,
 };
-use std::f32::consts::PI;
-use std::path::Path as FsPath;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::{Path as FsPath, PathBuf};
 use std::sync::Arc;
-
 const COVER_GRADIENTS: &[(u32, u32)] = &[
     (0xddd6ee, 0xeae5f6),
     (0xd2e5de, 0xe2efe9),
@@ -27,7 +27,6 @@ const COVER_GRADIENTS: &[(u32, u32)] = &[
 ];
 
 const ANGLES: &[f32] = &[125.0, 135.0, 145.0, 160.0];
-const ARC_SEGMENTS: usize = 12;
 
 pub fn cover_palette(seed: &str) -> (u32, u32, f32) {
     let h = orbis_db::fnv1a(seed.as_bytes());
@@ -36,109 +35,181 @@ pub fn cover_palette(seed: &str) -> (u32, u32, f32) {
     (c1, c2, angle)
 }
 
-/// GPU vector mask covering the 4 outer corner spandrels so cropped `ObjectFit::Cover`
-/// images clip cleanly to exact circular corner radii in GPUI 0.2.
-pub fn corner_mask(radius_px: f32, mask_color: Rgba) -> AnyElement {
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum CoverSrc {
+    File(PathBuf),
+    Asset(&'static str),
+}
+
+/// Decoded sources are kept briefly so a window resize (new aspect each frame) only re-crops.
+const MAX_SOURCES: usize = 48;
+/// Each crop is a GPU sprite; evicted ones are dropped from the atlas.
+const MAX_CROPS: usize = 192;
+/// Aspect is bucketed to 1/64 so resizing doesn't make a new crop per pixel; the paint
+/// stretches the crop by < 1%, which is invisible.
+const ASPECT_STEPS: f32 = 64.0;
+/// Embedded genre photos are large; covers never need more than this per side.
+const MAX_SOURCE_SIDE: u32 = 1024;
+
+#[derive(Default)]
+struct CropCache {
+    tick: u64,
+    sources: HashMap<CoverSrc, (Option<Arc<image::RgbaImage>>, u64)>,
+    crops: HashMap<(CoverSrc, u32), (Arc<RenderImage>, u64)>,
+}
+
+thread_local! {
+    static CROPS: RefCell<CropCache> = RefCell::new(CropCache::default());
+}
+
+fn evict_oldest<K: Clone + Eq + std::hash::Hash, V>(map: &mut HashMap<K, (V, u64)>, cap: usize) -> Option<V> {
+    if map.len() < cap {
+        return None;
+    }
+    let oldest = map.iter().min_by_key(|(_, (_, t))| *t).map(|(k, _)| k.clone())?;
+    map.remove(&oldest).map(|(v, _)| v)
+}
+
+fn load_source(src: &CoverSrc, cx: &App) -> Option<Arc<image::RgbaImage>> {
+    let bytes = match src {
+        CoverSrc::File(path) => crate::thumb_cache::read_regular_bounded(path, crate::thumb_cache::MAX_COVER_SRC_BYTES)?,
+        CoverSrc::Asset(path) => cx.asset_source().load(path).ok()??.into_owned(),
+    };
+    let decoded = crate::thumb_cache::decode_bounded(&bytes)?;
+    let decoded = if decoded.width().max(decoded.height()) > MAX_SOURCE_SIDE {
+        decoded.thumbnail(MAX_SOURCE_SIDE, MAX_SOURCE_SIDE)
+    } else {
+        decoded
+    };
+    Some(Arc::new(decoded.to_rgba8()))
+}
+
+/// Centre crop of `src` to `aspect` (w/h), in GPUI's BGRA sprite order.
+fn crop_to_aspect(src: &image::RgbaImage, aspect: f32) -> image::RgbaImage {
+    let (sw, sh) = src.dimensions();
+    let (cw, ch) = if sw as f32 / sh as f32 > aspect {
+        (((sh as f32 * aspect).round() as u32).clamp(1, sw), sh)
+    } else {
+        (sw, ((sw as f32 / aspect).round() as u32).clamp(1, sh))
+    };
+    let mut out = image::imageops::crop_imm(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch).to_image();
+    for px in out.pixels_mut() {
+        px.0.swap(0, 2);
+    }
+    out
+}
+
+impl CropCache {
+    fn get(&mut self, src: &CoverSrc, aspect: f32, window: &mut Window, cx: &App) -> Option<Arc<RenderImage>> {
+        self.tick += 1;
+        let tick = self.tick;
+        let bucket = (aspect * ASPECT_STEPS).round().max(1.0) as u32;
+        let key = (src.clone(), bucket);
+        if let Some((img, t)) = self.crops.get_mut(&key) {
+            *t = tick;
+            return Some(Arc::clone(img));
+        }
+        let source = match self.sources.get_mut(src) {
+            Some((s, t)) => {
+                *t = tick;
+                s.clone()
+            }
+            None => {
+                evict_oldest(&mut self.sources, MAX_SOURCES);
+                // Failed decodes are cached too, so a broken file isn't re-read every frame.
+                let s = load_source(src, cx);
+                self.sources.insert(src.clone(), (s.clone(), tick));
+                s
+            }
+        }?;
+        let cropped = crop_to_aspect(&source, bucket as f32 / ASPECT_STEPS);
+        let img = Arc::new(RenderImage::new([image::Frame::new(cropped)]));
+        if let Some(old) = evict_oldest(&mut self.crops, MAX_CROPS) {
+            // shortcut: frees the sprite in this window's atlas only; a crop also shown in another
+            // window (mini player) stays in that atlas until the window closes.
+            let _ = window.drop_image(old);
+        }
+        self.crops.insert(key, (Arc::clone(&img), tick));
+        Some(img)
+    }
+}
+
+/// `ObjectFit::Cover` image with real rounded corners, whatever is behind it.
+/// GPUI 0.2 rounds the *scaled* image rect, so a cover image that overflows its box loses its
+/// corners (the old fix painted the page colour over them, which broke on gradients). Here the
+/// pixels are cropped to the box's aspect ratio and painted exactly into the box instead.
+fn rounded_cover(src: CoverSrc, radii: Corners<Pixels>) -> Canvas<()> {
     canvas(
         |_, _, _| {},
-        move |bounds: Bounds<Pixels>, _, window, _| {
+        move |bounds: Bounds<Pixels>, _, window, cx| {
             let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-            let r = radius_px.min(w * 0.5).min(h * 0.5);
-            if r <= 0.5 || w <= 0.0 || h <= 0.0 {
+            if w < 1.0 || h < 1.0 {
                 return;
             }
-            let (x0, y0) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
-            let (x1, y1) = (x0 + w, y0 + h);
-            let pad = 0.75_f32;
-            let corners = [
-                (x0 - pad, y0 - pad, x0 + r, y0 + r, PI, 1.5 * PI),
-                (x1 + pad, y0 - pad, x1 - r, y0 + r, 1.5 * PI, 2.0 * PI),
-                (x1 + pad, y1 + pad, x1 - r, y1 - r, 0.0, 0.5 * PI),
-                (x0 - pad, y1 + pad, x0 + r, y1 - r, 0.5 * PI, PI),
-            ];
-            let s = point(0.0, 1.0);
-            let mut path = Path::new(point(px(x0), px(y0)));
-            for (kx, ky, cx, cy, a0, a1) in corners {
-                let corner = point(px(kx), px(ky));
-                for i in 0..ARC_SEGMENTS {
-                    let t0 = a0 + (a1 - a0) * (i as f32 / ARC_SEGMENTS as f32);
-                    let t1 = a0 + (a1 - a0) * ((i + 1) as f32 / ARC_SEGMENTS as f32);
-                    let p0 = point(px(cx + r * t0.cos()), px(cy + r * t0.sin()));
-                    let p1 = point(px(cx + r * t1.cos()), px(cy + r * t1.sin()));
-                    path.push_triangle((corner, p0, p1), (s, s, s));
-                }
-            }
-            window.paint_path(path, mask_color);
+            let Some(img) = CROPS.with(|c| c.borrow_mut().get(&src, w / h, window, cx)) else { return };
+            let radii = radii.clamp_radii_for_quad_size(bounds.size);
+            let _ = window.paint_image(bounds, radii, img, 0, false);
         },
     )
-    .absolute()
-    .inset_0()
-    .into_any_element()
 }
 
-/// Renders editorial photography for a known music genre, falling back to track artwork or gradient cover.
-pub fn render_genre_cover(
-    genre_name: &str,
-    fallback_cover: Option<&FsPath>,
-    seed: &str,
-    logo_px: f32,
-    radius_px: f32,
-) -> AnyElement {
-    if let Some(asset_path) = crate::genre_art::genre_asset_path(genre_name) {
-        return img(SharedString::new_static(asset_path))
-            .size_full()
-            .rounded(px(radius_px))
-            .object_fit(gpui::ObjectFit::Cover)
-            .into_any_element();
-    }
-    render_cover_fill(fallback_cover, seed, logo_px, radius_px)
-}
-
-/// Renders either the `vImage`-cached 320px thumbnail or a deterministic gradient cover with the Orbis logo.
-pub fn render_cover_fill(cover_path: Option<&FsPath>, seed: &str, logo_px: f32, radius_px: f32) -> AnyElement {
-    if let Some(path) = cover_path {
-        let thumb = crate::thumb_cache::resolve_thumbnail(path, false);
-        return img(Arc::<FsPath>::from(thumb.as_path()))
-            .size_full()
-            .rounded(px(radius_px))
-            .object_fit(gpui::ObjectFit::Cover)
-            .into_any_element();
-    }
+fn gradient_cover(seed: &str, logo_px: f32, radii: Corners<Pixels>) -> gpui::Div {
     let (c1, c2, angle) = cover_palette(seed);
     let base = rgb(c1);
-    let logo_tint = Rgba { r: base.r * 0.44, g: base.g * 0.42, b: base.b * 0.48, a: 0.52 };
+    let logo_tint = gpui::Rgba { r: base.r * 0.44, g: base.g * 0.42, b: base.b * 0.48, a: 0.52 };
     div()
         .size_full()
-        .rounded(px(radius_px))
-        .bg(linear_gradient(
-            angle,
-            linear_color_stop(base, 0.0),
-            linear_color_stop(rgb(c2), 1.0),
-        ))
+        .rounded_tl(radii.top_left)
+        .rounded_tr(radii.top_right)
+        .rounded_br(radii.bottom_right)
+        .rounded_bl(radii.bottom_left)
+        .bg(linear_gradient(angle, linear_color_stop(base, 0.0), linear_color_stop(rgb(c2), 1.0)))
         .flex()
         .items_center()
         .justify_center()
         .child(icon_svg("orbit", logo_px, logo_tint))
-        .into_any_element()
+}
+
+/// Renders editorial photography for a known music genre, falling back to track artwork or gradient cover.
+pub fn render_genre_cover(genre_name: &str, fallback_cover: Option<&FsPath>, seed: &str, logo_px: f32, radius: Pixels) -> AnyElement {
+    if let Some(asset_path) = crate::genre_art::genre_asset_path(genre_name) {
+        return rounded_cover(CoverSrc::Asset(asset_path), Corners::all(radius)).size_full().into_any_element();
+    }
+    render_cover_fill(fallback_cover, seed, logo_px, radius)
+}
+
+/// Renders either the `vImage`-cached 320px thumbnail or a deterministic gradient cover with the Orbis logo.
+pub fn render_cover_fill(cover_path: Option<&FsPath>, seed: &str, logo_px: f32, radius: Pixels) -> AnyElement {
+    render_cover_fill_corners(cover_path, seed, logo_px, Corners::all(radius))
+}
+
+/// Same as [`render_cover_fill`] with per-corner radii (mosaic tiles round only their outer corner).
+pub fn render_cover_fill_corners(cover_path: Option<&FsPath>, seed: &str, logo_px: f32, radii: Corners<Pixels>) -> AnyElement {
+    match cover_path {
+        Some(path) => {
+            let thumb = crate::thumb_cache::resolve_thumbnail(path, false);
+            rounded_cover(CoverSrc::File(thumb), radii).size_full().into_any_element()
+        }
+        None => gradient_cover(seed, logo_px, radii).into_any_element(),
+    }
+}
+
+/// A mod `image` node: cover-fit with the node's own corner radius.
+pub fn render_cover_image(path: PathBuf, radius: Pixels) -> AnyElement {
+    rounded_cover(CoverSrc::File(path), Corners::all(radius)).size_full().into_any_element()
 }
 
 /// Renders a full-bleed hero backdrop using a `vImage`-cached 1024px thumbnail or gradient fallback.
-pub fn render_hero_backdrop(cover_path: Option<&FsPath>, seed: &str, radius_px: f32) -> AnyElement {
+pub fn render_hero_backdrop(cover_path: Option<&FsPath>, seed: &str, radius: Pixels) -> AnyElement {
     if let Some(path) = cover_path {
         let thumb = crate::thumb_cache::resolve_thumbnail(path, true);
-        return img(Arc::<FsPath>::from(thumb.as_path()))
-            .absolute()
-            .inset_0()
-            .size_full()
-            .rounded(px(radius_px))
-            .object_fit(gpui::ObjectFit::Cover)
-            .into_any_element();
+        return rounded_cover(CoverSrc::File(thumb), Corners::all(radius)).absolute().inset_0().into_any_element();
     }
     let (c1, c2, angle) = cover_palette(seed);
     div()
         .absolute()
         .inset_0()
-        .rounded(px(radius_px))
+        .rounded(radius)
         .bg(linear_gradient(
             angle,
             linear_color_stop(rgb(c1), 0.0),
@@ -161,6 +232,17 @@ pub fn render_hero_backdrop(cover_path: Option<&FsPath>, seed: &str, radius_px: 
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn crop_matches_box_aspect_and_keeps_the_centre() {
+        let mut src = image::RgbaImage::new(400, 200);
+        src.put_pixel(200, 100, image::Rgba([1, 2, 3, 255]));
+        let sq = crop_to_aspect(&src, 1.0);
+        assert_eq!(sq.dimensions(), (200, 200));
+        assert_eq!(sq.get_pixel(100, 100).0, [3, 2, 1, 255], "centre kept, swapped to BGRA");
+        assert_eq!(crop_to_aspect(&src, 4.0).dimensions(), (400, 100));
+        assert_eq!(crop_to_aspect(&image::RgbaImage::new(1, 1), 3.0).dimensions(), (1, 1));
+    }
 
     #[test]
     fn fallback_cover_palette_is_deterministic_and_varied() {

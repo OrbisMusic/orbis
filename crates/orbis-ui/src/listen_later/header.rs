@@ -1,13 +1,13 @@
 use super::state::ListenLaterFilterKind;
 use crate::assets::icon_svg;
-use crate::cover::{corner_mask, render_cover_fill};
+use crate::cover::{render_cover_fill, render_cover_fill_corners};
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
     StatefulInteractiveElement, Styled, deferred, div, linear_color_stop, linear_gradient,
-    prelude::*, rgba,
+    Corners, prelude::*, px, rgba,
 };
 use std::collections::HashSet;
 
@@ -31,24 +31,29 @@ pub fn render_listen_later_hero(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
     }
 
     let artwork = if covers.len() >= 4 {
+        // Each tile rounds only its own outer corner, so the 2x2 grid reads as one rounded cover.
         let cell = |idx: usize| {
             let tr = covers[idx];
-            div().flex_1().h_full().overflow_hidden().bg(p.card)
-                .child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 26.0, 0.0))
+            let (r, z) = (p.r(12.0), px(0.0));
+            let radii = match idx {
+                0 => Corners { top_left: r, top_right: z, bottom_right: z, bottom_left: z },
+                1 => Corners { top_left: z, top_right: r, bottom_right: z, bottom_left: z },
+                2 => Corners { top_left: z, top_right: z, bottom_right: z, bottom_left: r },
+                _ => Corners { top_left: z, top_right: z, bottom_right: r, bottom_left: z },
+            };
+            div().flex_1().h_full().child(render_cover_fill_corners(tr.cover_path.as_deref(), &tr.id, 26.0, radii))
         };
         div()
             .relative().size(p.px(cover_sz)).rounded(p.r(12.0)).overflow_hidden().bg(p.card).flex_shrink_0()
             .flex().flex_col()
             .child(div().flex_1().w_full().flex().child(cell(0)).child(cell(1)))
             .child(div().flex_1().w_full().flex().child(cell(2)).child(cell(3)))
-            .child(corner_mask(12.0, p.card))
             .child(div().absolute().inset_0().rounded(p.r(12.0)).border(p.bw()).border_color(rgba(0xffffff1c)))
             .into_any_element()
     } else if let Some(&lead) = covers.first() {
         div()
             .relative().size(p.px(cover_sz)).rounded(p.r(12.0)).overflow_hidden().bg(p.card).flex_shrink_0()
-            .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 54.0, 12.0))
-            .child(corner_mask(12.0, p.card))
+            .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 54.0, p.r(12.0)))
             .child(div().absolute().inset_0().rounded(p.r(12.0)).border(p.bw()).border_color(rgba(0xffffff1c)))
             .into_any_element()
     } else {

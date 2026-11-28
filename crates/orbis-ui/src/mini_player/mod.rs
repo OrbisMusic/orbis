@@ -8,7 +8,7 @@ pub use state::{MINI_HEIGHT, MINI_WIDTH, MiniPlayerState};
 pub use window_ctl::{resize_main_window, set_traffic_lights_visible};
 
 use crate::assets::icon_svg;
-use crate::cover::{corner_mask, cover_palette, render_cover_fill};
+use crate::cover::{cover_palette, render_cover_fill};
 use crate::i18n::{t, tf};
 use crate::play_morph::play_pause_icon;
 use crate::state::OrbisApp;
@@ -165,8 +165,7 @@ fn render_mini_cockpit(app: &OrbisApp, cur: &Track, p: Palette, cx: &mut Context
                 .shadow(vec![BoxShadow { color: cover_shadow, offset: point(px(0.0), px(4.0)), blur_radius: px(12.0), spread_radius: px(-2.0) }])
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(|this, _, _, cx| { this.toggle_play(); cx.notify(); }))
-                .child(render_cover_fill(cur.cover_path.as_deref(), &cur.id, 22.0, 11.0))
-                .child(corner_mask(11.0, p.card))
+                .child(render_cover_fill(cur.cover_path.as_deref(), &cur.id, 22.0, p.r(11.0)))
                 .when(is_live, |el| el.child(div().absolute().bottom(p.px(3.5)).right(p.px(3.5)).child(render_cover_pulse(snap, p)))),
         )
         .child(

@@ -1,5 +1,6 @@
 pub mod card;
 pub mod detail;
+mod profile;
 pub mod state;
 #[cfg(test)]
 mod tests;
@@ -26,7 +27,7 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
     let loc = app.session.locale;
     if let Some(selected_key) = app.artists_view.selected_artist.as_deref() {
         if let Some(grp) = all_artists.iter().find(|g| g.key == selected_key) {
-            return render_artist_detail(app, grp, p, cx);
+            return render_artist_detail(app, grp, &all_artists, p, cx);
         }
         return render_missing_artist_fallback(loc, p, cx);
     }

@@ -1,60 +1,62 @@
 use crate::OrbisStore;
 use anyhow::Result;
-use orbis_types::{AlbumMetadata, TrackMetadata};
+use orbis_types::{AlbumMetadata, ArtistMetadata, TrackMetadata};
 use rusqlite::params;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::collections::HashMap;
 
 const ALBUM_PREFIX: &str = "meta:album:";
 const TRACK_PREFIX: &str = "meta:track:";
+const ARTIST_PREFIX: &str = "meta:artist:";
 
 impl OrbisStore {
-    pub fn save_album_metadata(&self, meta: &AlbumMetadata) -> Result<()> {
-        let key = format!("{ALBUM_PREFIX}{}", meta.cluster_key);
+    fn save_meta<T: Serialize>(&self, prefix: &str, id: &str, meta: &T) -> Result<()> {
         let json = serde_json::to_string(meta)?;
         self.conn.execute(
             "INSERT OR REPLACE INTO kv_state (key, val) VALUES (?1, ?2)",
-            params![key, json],
+            params![format!("{prefix}{id}"), json],
         )?;
         Ok(())
+    }
+
+    /// Rows that no longer parse (older/newer schema) are skipped, not fatal.
+    fn load_meta<T: DeserializeOwned>(&self, prefix: &str, id_of: impl Fn(&T) -> String) -> HashMap<String, T> {
+        let mut out = HashMap::new();
+        let Ok(mut stmt) = self.conn.prepare("SELECT val FROM kv_state WHERE key LIKE ?1") else {
+            return out;
+        };
+        if let Ok(rows) = stmt.query_map(params![format!("{prefix}%")], |r| r.get::<_, String>(0)) {
+            for json in rows.flatten() {
+                if let Ok(m) = serde_json::from_str::<T>(&json) {
+                    out.insert(id_of(&m), m);
+                }
+            }
+        }
+        out
+    }
+
+    pub fn save_album_metadata(&self, meta: &AlbumMetadata) -> Result<()> {
+        self.save_meta(ALBUM_PREFIX, &meta.cluster_key, meta)
     }
 
     pub fn save_track_metadata(&self, meta: &TrackMetadata) -> Result<()> {
-        let key = format!("{TRACK_PREFIX}{}", meta.track_id);
-        let json = serde_json::to_string(meta)?;
-        self.conn.execute(
-            "INSERT OR REPLACE INTO kv_state (key, val) VALUES (?1, ?2)",
-            params![key, json],
-        )?;
-        Ok(())
+        self.save_meta(TRACK_PREFIX, &meta.track_id, meta)
+    }
+
+    pub fn save_artist_metadata(&self, meta: &ArtistMetadata) -> Result<()> {
+        self.save_meta(ARTIST_PREFIX, &meta.artist_key, meta)
     }
 
     pub fn load_all_album_metadata(&self) -> HashMap<String, AlbumMetadata> {
-        let mut out = HashMap::new();
-        let Ok(mut stmt) = self.conn.prepare("SELECT val FROM kv_state WHERE key LIKE 'meta:album:%'") else {
-            return out;
-        };
-        if let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0)) {
-            for json in rows.flatten() {
-                if let Ok(m) = serde_json::from_str::<AlbumMetadata>(&json) {
-                    out.insert(m.cluster_key.clone(), m);
-                }
-            }
-        }
-        out
+        self.load_meta(ALBUM_PREFIX, |m: &AlbumMetadata| m.cluster_key.clone())
     }
 
     pub fn load_all_track_metadata(&self) -> HashMap<String, TrackMetadata> {
-        let mut out = HashMap::new();
-        let Ok(mut stmt) = self.conn.prepare("SELECT val FROM kv_state WHERE key LIKE 'meta:track:%'") else {
-            return out;
-        };
-        if let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0)) {
-            for json in rows.flatten() {
-                if let Ok(m) = serde_json::from_str::<TrackMetadata>(&json) {
-                    out.insert(m.track_id.clone(), m);
-                }
-            }
-        }
-        out
+        self.load_meta(TRACK_PREFIX, |m: &TrackMetadata| m.track_id.clone())
+    }
+
+    pub fn load_all_artist_metadata(&self) -> HashMap<String, ArtistMetadata> {
+        self.load_meta(ARTIST_PREFIX, |m: &ArtistMetadata| m.artist_key.clone())
     }
 }

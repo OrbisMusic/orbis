@@ -13,7 +13,7 @@ use std::path::PathBuf;
 
 pub use ai::{AiApiProvider, AiCliKind, AiCliModelPref, AiEngineConfig, AiEngineMode};
 pub use lyrics::{LyricLine, LyricWord, ParsedLyrics, parse_lrc};
-pub use metadata::{AlbumMetadata, MetadataCredit, TrackMetadata};
+pub use metadata::{AlbumMetadata, ArtistEra, ArtistMetadata, MetadataCredit, OnlineTrackInfo, TrackMetadata};
 
 pub use control::{
     AudioTargetInfo, CoreEvent, CoreSnapshot, DeviceAudioProfile, GearProfile, MeterTapSnapshot,

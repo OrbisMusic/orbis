@@ -1,6 +1,6 @@
 use super::action_btn::render_download_action_btn;
 use crate::assets::{icon_svg, render_spinner};
-use crate::cover::{corner_mask, render_cover_fill};
+use crate::cover::render_cover_fill;
 use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -125,8 +125,7 @@ pub fn render_online_row(
             div().flex_1().min_w(p.px(220.0)).flex().items_center().gap(p.px(12.0))
                 .child(
                     div().relative().size(p.px(50.0)).rounded(p.r(9.0)).overflow_hidden().bg(p.canvas).flex_shrink_0()
-                        .child(render_cover_fill(thumb_path, &item.id, 22.0, 9.0))
-                        .child(corner_mask(9.0, p.card)),
+                        .child(render_cover_fill(thumb_path, &item.id, 22.0, p.r(9.0))),
                 )
                 .child(
                     div().flex_1().min_w(p.px(0.0)).flex().flex_col()

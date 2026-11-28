@@ -179,7 +179,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                         .bg(p.card)
                         .cursor_pointer()
                         .flex_shrink_0()
-                        .child(render_cover_fill(cur.cover_path.as_deref(), &cur.id, 24.0, 8.0))
+                        .child(render_cover_fill(cur.cover_path.as_deref(), &cur.id, 24.0, p.r(8.0)))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.modal = Some(ModalKind::AlbumDetail(cur_id_album.clone()));
                             cx.notify();

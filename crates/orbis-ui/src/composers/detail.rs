@@ -1,6 +1,6 @@
 use super::logic::CachedComposerGroup;
 use crate::assets::icon_svg;
-use crate::cover::{corner_mask, render_cover_fill};
+use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::library_logic::group_albums_refs;
 use crate::state::{ModalKind, OrbisApp};
@@ -36,7 +36,7 @@ pub fn render_composer_detail(
         .map(|a| {
             let tid = a.lead.id.clone();
             div().id(SharedString::from(format!("comp-alb-{tid}"))).w(p.px(148.0)).flex_shrink_0().flex().flex_col().cursor_pointer()
-                .child(div().relative().size(p.px(148.0)).rounded(p.r(10.0)).overflow_hidden().bg(p.card).child(render_cover_fill(a.lead.cover_path.as_deref(), &a.lead.id, 48.0, 10.0)).child(corner_mask(10.0, p.canvas)))
+                .child(div().relative().size(p.px(148.0)).rounded(p.r(10.0)).overflow_hidden().bg(p.card).child(render_cover_fill(a.lead.cover_path.as_deref(), &a.lead.id, 48.0, p.r(10.0))))
                 .child(div().mt(p.px(7.0)).text_size(p.text(13.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(a.lead.album.clone()))
                 .on_click(cx.listener(move |this, _, _, cx| { this.modal = Some(ModalKind::AlbumDetail(tid.clone())); cx.notify(); }))
                 .into_any_element()
@@ -58,7 +58,7 @@ pub fn render_composer_detail(
                 )
                 .child(
                     div().w_full().p(p.px(20.0)).rounded(p.r(14.0)).bg(p.card).border(p.bw()).border_color(p.edge).flex().items_center().gap(p.px(20.0))
-                        .child(div().relative().size(p.px(112.0)).rounded(p.r(999.0)).overflow_hidden().bg(p.canvas).flex_shrink_0().child(render_cover_fill(lead.cover_path.as_deref(), &g.name, 44.0, 56.0)).child(corner_mask(56.0, p.card)))
+                        .child(div().relative().size(p.px(112.0)).rounded(p.r(999.0)).overflow_hidden().bg(p.canvas).flex_shrink_0().child(render_cover_fill(lead.cover_path.as_deref(), &g.name, 44.0, p.r(56.0))))
                         .child(
                             div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(8.0))
                                 .child(div().text_size(p.text(28.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(g.name.clone()))

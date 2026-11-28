@@ -122,7 +122,7 @@ pub fn render_queue_row(
                     div()
                         .size(p.px(if is_current { 48.0 } else { 42.0 })).rounded(p.r(7.0))
                         .overflow_hidden().bg(p.card).flex_shrink_0()
-                        .child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 22.0, 7.0)),
+                        .child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 22.0, p.r(7.0))),
                 )
                 .child(
                     div()

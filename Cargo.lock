@@ -4155,11 +4155,6 @@ dependencies = [
  "orbis-audio-mac",
  "orbis-db",
  "orbis-types",
- "reqwest",
- "rustls",
- "serde",
- "serde_json",
- "tokio",
 ]
 
 [[package]]
@@ -4168,6 +4163,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "blake3",
  "cpal",
  "futures-util",
  "getrandom 0.3.4",

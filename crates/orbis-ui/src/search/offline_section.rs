@@ -1,7 +1,7 @@
 use super::cache::OfflineCache;
 use crate::album_card::{AlbumCardData, render_album_card};
 use crate::assets::icon_svg;
-use crate::cover::{corner_mask, render_cover_fill};
+use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -109,8 +109,7 @@ pub fn render_offline_section(
                     div().flex_1().min_w(p.px(0.0)).flex().items_center().gap(p.px(11.0))
                         .child(
                             div().relative().size(p.px(40.0)).rounded(p.r(7.0)).overflow_hidden().bg(p.card).flex_shrink_0()
-                                .child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 18.0, 7.0))
-                                .child(corner_mask(7.0, if is_cur { p.active_bg } else { p.canvas })),
+                                .child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 18.0, p.r(7.0))),
                         )
                         .child(
                             div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(1.5))

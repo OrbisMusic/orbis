@@ -53,10 +53,47 @@ pub struct AlbumMetadata {
     pub highlights: Vec<String>,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     pub similar_artists: Vec<String>,
+    // --- AI extras ---
+    pub release_type: Option<String>,
+    pub recording_period: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub awards: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub chart_peaks: Vec<String>,
+    pub cultural_context: Option<String>,
+    // --- Verified online data (iTunes / MusicBrainz / Cover Art Archive); shown in-app only, never written to files ---
+    pub canonical_title: Option<String>,
+    pub canonical_artist: Option<String>,
+    /// Local copy of the downloaded front cover (app support `covers/`).
+    pub cover_path: Option<String>,
+    pub copyright: Option<String>,
+    pub barcode: Option<String>,
+    pub total_tracks: Option<u16>,
+    pub total_discs: Option<u16>,
+    pub musicbrainz_release_id: Option<String>,
+    pub itunes_collection_id: Option<u64>,
+    /// Where the verified fields came from, e.g. "iTunes" or "MusicBrainz".
+    pub online_source: Option<String>,
+    /// Library tracks matched to the verified tracklist (covers every album track, AI metadata or not).
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub online_tracks: Vec<OnlineTrackInfo>,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     pub generated_by: String,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     pub updated_at_unix: u64,
+}
+
+/// One library track matched to a verified online tracklist entry.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(default)]
+pub struct OnlineTrackInfo {
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub track_id: String,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub title: String,
+    pub track_number: Option<u16>,
+    pub disc_number: Option<u16>,
+    pub isrc: Option<String>,
 }
 
 /// Comprehensive AI-enriched track metadata including musical analysis, credits, liner notes, and lyrics.
@@ -99,6 +136,23 @@ pub struct TrackMetadata {
     pub liner_notes: String,
     pub lyrics_lrc: Option<String>,
     pub lyrics_source: Option<String>,
+    // --- AI extras ---
+    pub time_signature: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub lyrical_themes: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub featured_artists: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub arrangers: Vec<String>,
+    /// Original performer when this is a cover version.
+    pub original_artist: Option<String>,
+    // --- Verified online data; shown in-app only ---
+    pub canonical_title: Option<String>,
+    pub track_number: Option<u16>,
+    pub disc_number: Option<u16>,
+    pub isrc: Option<String>,
+    pub cover_path: Option<String>,
+    pub online_source: Option<String>,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     pub generated_by: String,
     #[serde(default, deserialize_with = "deserialize_null_default")]
@@ -109,4 +163,77 @@ impl TrackMetadata {
     pub fn has_lyrics(&self) -> bool {
         self.lyrics_lrc.as_deref().is_some_and(|s| !s.trim().is_empty())
     }
+}
+
+/// Artist dossier: verified facts (MusicBrainz / Wikidata / Wikipedia) plus an AI-written profile.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(default)]
+pub struct ArtistMetadata {
+    /// Library artist key (`ArtistGroup::key`).
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub artist_key: String,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub name: String,
+    // --- Verified ---
+    pub canonical_name: Option<String>,
+    /// "Person", "Group", "Orchestra", ...
+    pub artist_type: Option<String>,
+    pub country: Option<String>,
+    pub origin: Option<String>,
+    pub active_from: Option<String>,
+    pub active_until: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub members: Vec<String>,
+    /// Wikipedia lead paragraph(s).
+    pub wiki_extract: Option<String>,
+    pub wiki_url: Option<String>,
+    /// Local copy of the downloaded portrait (app support `artists/`).
+    pub image_path: Option<String>,
+    pub image_credit: Option<String>,
+    pub official_url: Option<String>,
+    pub musicbrainz_id: Option<String>,
+    pub wikidata_id: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub online_genres: Vec<String>,
+    pub online_source: Option<String>,
+    // --- AI ---
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub tagline: String,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub biography: String,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub musical_signature: String,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub genres: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub eras: Vec<ArtistEra>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub key_influences: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub influenced: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub essential_albums: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub signature_tracks: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub similar_artists: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub fun_facts: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub listening_notes: String,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub generated_by: String,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub updated_at_unix: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(default)]
+pub struct ArtistEra {
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub period: String,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub title: String,
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub summary: String,
 }

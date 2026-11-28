@@ -64,3 +64,14 @@ fn parses_album_bundle_and_downgrades_cli_effort_for_fast_metadata() {
     assert_eq!(fast.effort.as_deref(), Some("low"));
     assert_eq!(AiCliKind::Agy.label(), "Google Gemini");
 }
+
+#[test]
+fn artist_profile_json_parses_with_nulls_and_fences() {
+    let raw = "```json\n{\"tagline\":\"Cool jazz pioneer.\",\"biography\":\"P1\\n\\nP2\",\"eras\":[{\"period\":\"1959\",\"title\":\"Modal\",\"summary\":null}],\"members\":null,\"similar_artists\":[\"John Coltrane\"],\"fun_facts\":null}\n```";
+    let m = orbis_mcp::metadata_gen::parse_artist_metadata_json(raw).expect("parse");
+    assert_eq!(m.tagline, "Cool jazz pioneer.");
+    assert_eq!(m.eras.len(), 1);
+    assert_eq!(m.eras[0].summary, "");
+    assert!(m.members.is_empty() && m.fun_facts.is_empty());
+    assert_eq!(m.similar_artists, vec!["John Coltrane".to_string()]);
+}

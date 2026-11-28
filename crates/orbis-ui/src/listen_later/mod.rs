@@ -96,7 +96,7 @@ fn render_item_row(
                 .child(
                     div()
                         .size(p.px(44.0)).rounded(p.r(8.0)).overflow_hidden().bg(p.card).flex_shrink_0()
-                        .child(render_cover_fill(lead.and_then(|t| t.cover_path.as_deref()), &seed, 22.0, 8.0)),
+                        .child(render_cover_fill(lead.and_then(|t| t.cover_path.as_deref()), &seed, 22.0, p.r(8.0))),
                 )
                 .child(
                     div()

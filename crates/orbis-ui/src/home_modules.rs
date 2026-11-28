@@ -29,7 +29,7 @@ pub fn render_home_modules(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
     if s.home_artists && let Some(el) = render_top_artists(app, p, cx) { out.push(el); }
     if s.home_rated && let Some(el) = render_top_rated(app, p, cx) { out.push(el); }
     if s.home_stats { out.push(render_stats(app, p)); }
-    if !out.is_empty() { out.push(div().h(px(32.0)).into_any_element()); }
+    if !out.is_empty() { out.push(div().h(px(56.0)).flex_shrink_0().into_any_element()); }
     out
 }
 
@@ -72,7 +72,7 @@ fn render_recent(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Opti
             .rounded(px(12.0)).bg(if live { p.active_glass } else { p.card }).border_1().border_color(if live { p.accent } else { p.edge })
             .flex().items_center().gap(px(11.0)).cursor_pointer()
             .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-            .child(div().size(px(50.0)).rounded(px(8.0)).overflow_hidden().flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 20.0, 8.0)))
+            .child(div().size(px(50.0)).rounded(px(8.0)).overflow_hidden().flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 20.0, p.r(8.0))))
             .child(
                 div().flex_1().min_w(px(0.0)).flex().flex_col().gap(px(2.0))
                     .child(div().text_size(px(13.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(tr.title.clone()))
@@ -110,7 +110,7 @@ fn render_top_artists(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
             .child(
                 div().rounded(px(999.0)).p(px(3.0)).border_2().border_color(Rgba { a: 0.0, ..p.accent })
                     .hover(|s| s.border_color(p.accent))
-                    .child(render_artist_avatar(&g.monogram, &g.lead.id, g.lead.cover_path.as_deref(), 84.0, p.canvas, p)),
+                    .child(render_artist_avatar(&g.monogram, &g.lead.id, g.lead.cover_path.as_deref(), 84.0, p)),
             )
             .child(div().max_w(px(104.0)).text_size(px(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(g.name.clone()))
             .child(div().text_size(px(11.0)).text_color(p.muted).child(meta))
@@ -139,7 +139,7 @@ fn render_top_rated(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> O
             .flex().items_center().gap(px(12.0)).cursor_pointer()
             .hover(|s| s.bg(p.active_glass))
             .child(div().w(px(18.0)).text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(format!("{}", i + 1)))
-            .child(div().size(px(38.0)).rounded(px(6.0)).overflow_hidden().flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 16.0, 6.0)))
+            .child(div().size(px(38.0)).rounded(px(6.0)).overflow_hidden().flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 16.0, p.r(6.0))))
             .child(
                 div().flex_1().min_w(px(0.0)).flex().flex_col()
                     .child(div().text_size(px(13.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(tr.title.clone()))
@@ -178,30 +178,42 @@ fn library_stats(app: &OrbisApp) -> LibraryStats {
 fn render_stats(app: &OrbisApp, p: Palette) -> AnyElement {
     let loc = app.session.locale;
     let s = library_stats(app);
-    let tiles: [(&str, String, &'static str); 6] = [
-        ("music-2", s.tracks.to_string(), "home.stat_tracks"),
-        ("disc-3", s.albums.to_string(), "home.stat_albums"),
-        ("users", s.artists.to_string(), "home.stat_artists"),
-        ("clock-check", format!("{:.1}h", s.hours), "home.stat_hours"),
-        ("audio-lines", format!("{}%", s.hires_pct), "home.stat_hires"),
-        ("heart-fill", s.favorites.to_string(), "home.stat_favorites"),
+    // Each tile gets its own hue so the row reads as a set, not six copies.
+    let tiles: [(&str, String, &'static str, Rgba); 6] = [
+        ("music-2", s.tracks.to_string(), "home.stat_tracks", p.accent),
+        ("disc-3", s.albums.to_string(), "home.stat_albums", gpui::rgb(0x7c5cff)),
+        ("users", s.artists.to_string(), "home.stat_artists", gpui::rgb(0x14b8a6)),
+        ("clock-check", format!("{:.1}h", s.hours), "home.stat_hours", gpui::rgb(0xf59e0b)),
+        ("audio-lines", format!("{}%", s.hires_pct), "home.stat_hires", gpui::rgb(0x22c55e)),
+        ("heart-fill", s.favorites.to_string(), "home.stat_favorites", gpui::rgb(0xf43f5e)),
     ];
-    let cards = tiles.into_iter().map(|(icon, value, label)| {
+    let cards = tiles.into_iter().map(|(icon, value, label, hue)| {
+        let glow = |a: f32| Rgba { a, ..hue };
         div()
-            .flex_1().min_w(px(132.0)).p(px(14.0)).rounded(px(14.0))
-            .bg(linear_gradient(150.0, linear_color_stop(Rgba { a: 0.16, ..p.accent }, 0.0), linear_color_stop(p.card, 0.75)))
-            .border_1().border_color(p.edge)
-            .shadow(vec![BoxShadow { color: Rgba { a: 0.10, ..p.accent }.into(), offset: point(px(0.0), px(6.0)), blur_radius: px(18.0), spread_radius: px(-6.0) }])
-            .flex().flex_col().gap(px(10.0))
-            .child(div().size(px(30.0)).rounded(px(999.0)).bg(p.active_glass).flex().items_center().justify_center().child(icon_svg(icon, 14.5, p.accent)))
+            .relative().overflow_hidden()
+            .flex_1().min_w(px(140.0)).px(px(16.0)).pt(px(16.0)).pb(px(18.0)).rounded(px(18.0))
+            .bg(linear_gradient(160.0, linear_color_stop(glow(0.20), 0.0), linear_color_stop(glow(0.04), 1.0)))
+            .border_1().border_color(glow(0.22))
+            .shadow(vec![BoxShadow { color: glow(0.18).into(), offset: point(px(0.0), px(10.0)), blur_radius: px(24.0), spread_radius: px(-8.0) }])
+            .hover(|st| st.border_color(glow(0.6)).bg(linear_gradient(160.0, linear_color_stop(glow(0.30), 0.0), linear_color_stop(glow(0.08), 1.0))))
+            .flex().flex_col().gap(px(14.0))
+            // Oversized faded watermark icon bleeding off the corner.
+            .child(div().absolute().right(px(-14.0)).bottom(px(-18.0)).opacity(0.10).child(icon_svg(icon, 84.0, hue)))
             .child(
-                div().flex().flex_col()
-                    .child(div().text_size(px(26.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(value))
-                    .child(div().text_size(px(11.2)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child(t(loc, label))),
+                div().size(px(36.0)).rounded(px(12.0))
+                    .bg(linear_gradient(135.0, linear_color_stop(hue, 0.0), linear_color_stop(glow(0.70), 1.0)))
+                    .shadow(vec![BoxShadow { color: glow(0.45).into(), offset: point(px(0.0), px(4.0)), blur_radius: px(12.0), spread_radius: px(-2.0) }])
+                    .flex().items_center().justify_center()
+                    .child(icon_svg(icon, 17.0, gpui::rgb(0xffffff))),
+            )
+            .child(
+                div().flex().flex_col().gap(px(2.0))
+                    .child(div().text_size(px(30.0)).font_weight(FontWeight::BOLD).text_color(p.ink).child(value))
+                    .child(div().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child(t(loc, label))),
             )
             .into_any_element()
     });
-    section(t(loc, "home.stats_title"), None, p, div().w_full().flex().flex_wrap().gap(px(12.0)).children(cards))
+    section(t(loc, "home.stats_title"), None, p, div().w_full().flex().flex_wrap().gap(px(14.0)).pb(px(12.0)).children(cards))
 }
 
 #[cfg(test)]

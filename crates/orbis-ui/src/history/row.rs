@@ -99,7 +99,7 @@ pub fn render_history_row(
                 .child(
                     div()
                         .size(p.px(50.0)).rounded(p.r(6.0)).overflow_hidden().bg(p.card).flex_shrink_0()
-                        .child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 22.0, 6.0)),
+                        .child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 22.0, p.r(6.0))),
                 ),
         )
         .child(
