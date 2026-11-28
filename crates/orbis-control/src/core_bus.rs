@@ -66,6 +66,8 @@ pub struct OrbisCore {
     pub watcher: Option<MacLibraryWatcher>,
     pub device_watcher: AudioDeviceWatcher,
     pub known_device_names: HashSet<String>,
+    /// True once the user picks an output in Orbis; the macOS default is then no longer followed.
+    pub output_pinned: bool,
     pub tracks: Vec<Track>,
     pub queue: Vec<String>,
     pub slot: usize,
@@ -110,7 +112,7 @@ impl OrbisCore {
             let known_device_names = audio.list_targets().into_iter().map(|d| d.name.to_ascii_lowercase()).collect();
             let device_watcher = AudioDeviceWatcher::start();
             let mut core = Self {
-                db, search, decks, gear, audio, analyzer, watcher, device_watcher, known_device_names,
+                db, search, decks, gear, audio, analyzer, watcher, device_watcher, known_device_names, output_pinned: false,
                 tracks: initial_tracks, queue, slot: 0, volume: 72,
                 volume_mode: VolumeMode::Dsp64Bit, muted: false, playing: false,
                 loaded_track_id: None, preview_cache_dir, preview_path: None, resume_elapsed: None,
@@ -209,6 +211,9 @@ impl OrbisCore {
     pub(crate) fn poll_background(&mut self) {
         if self.device_watcher.take_changed() {
             self.handle_audio_device_hotplug();
+        }
+        if self.device_watcher.take_default_changed() {
+            self.follow_system_default_output();
         }
         if self.audio.sync_hal_output() { self.emit_state_and_ledger(); }
         if self.audio.take_load_failed() {

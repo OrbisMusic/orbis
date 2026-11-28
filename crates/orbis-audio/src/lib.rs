@@ -7,7 +7,7 @@ mod worker_helpers;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use ledger::build_fidelity_ledger;
-pub use orbis_audio_mac::AudioDeviceWatcher;
+pub use orbis_audio_mac::{AudioDeviceWatcher, default_output_target};
 use orbis_audio_mac::{MacAudioHal, NowPlayingMetadata, list_output_devices, update_now_playing};
 use orbis_dsp::MeterTap;
 use orbis_types::{AudioTargetInfo, DspConfig, FidelityLedger, MeterTapSnapshot, Track, VolumeMode};

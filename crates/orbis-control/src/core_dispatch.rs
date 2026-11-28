@@ -104,6 +104,7 @@ impl OrbisCore {
                 }
                 self.dsp = gp.dsp;
                 if let Some(ref dev) = gp.output_device {
+                    self.output_pinned = true;
                     let _ = self.audio.switch_output(dev);
                     let _ = self.audio.select_target(dev, false, gp.resync_delay_ms);
                 }
@@ -183,6 +184,7 @@ impl OrbisCore {
                 }
             }
             OrbisCommand::SelectTarget { name, exclusive, resync_delay_ms } => {
+                self.output_pinned = true;
                 if !name.eq_ignore_ascii_case(&self.audio.device_name) {
                     self.save_active_device_profile();
                     let _ = self.audio.switch_output(&name);
@@ -198,6 +200,7 @@ impl OrbisCore {
                 self.save_active_device_profile();
                 match self.audio.switch_output(&name) {
                     Ok(mut info) => {
+                        self.output_pinned = true;
                         if self.restore_device_profile(&info.name) {
                             info = self.audio.current_target();
                             self.emit(CoreEvent::Toast { message: format!("Restored audio profile for {}", info.name) });

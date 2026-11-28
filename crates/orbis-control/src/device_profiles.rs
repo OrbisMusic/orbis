@@ -40,6 +40,31 @@ impl OrbisCore {
         true
     }
 
+    /// Follows the macOS default output (Bluetooth / Sound menu) like Music.app does.
+    pub(crate) fn follow_system_default_output(&mut self) {
+        let name = orbis_audio::default_output_target().name;
+        if self.output_pinned || name.trim().is_empty() || name.eq_ignore_ascii_case(&self.audio.device_name) {
+            return;
+        }
+        // Pause like the disconnect path: the new device may have no saved profile, so the old volume would carry over.
+        let was_playing = self.playing;
+        self.playing = false;
+        self.audio.set_playing(false);
+        self.save_active_device_profile();
+        if let Ok(info) = self.audio.switch_output(&name) {
+            let _ = self.restore_device_profile(&info.name);
+            self.reload_active_audio();
+            self.sync_dsp();
+            let suffix = if was_playing { " — playback paused" } else { "" };
+            self.emit(CoreEvent::Toast { message: format!("Audio output switched to {}{suffix}", info.name) });
+            self.emit_state_and_ledger();
+        } else if was_playing {
+            // Switch failed: still on the old device, so resume.
+            self.playing = true;
+            self.audio.set_playing(true);
+        }
+    }
+
     pub(crate) fn handle_audio_device_hotplug(&mut self) {
         let targets = self.audio.list_targets();
         let live_names: HashSet<String> = targets.iter().map(|t| t.name.to_ascii_lowercase()).collect();
@@ -50,6 +75,8 @@ impl OrbisCore {
             self.playing = false;
             self.audio.set_playing(false);
             let fallback = targets[0].name.clone();
+            // The pinned device is gone, so following the system default is fine again.
+            self.output_pinned = false;
             if self.audio.switch_output(&fallback).is_ok() {
                 let _ = self.restore_device_profile(&fallback);
                 if let Some(tr) = self.current_track().cloned() {
