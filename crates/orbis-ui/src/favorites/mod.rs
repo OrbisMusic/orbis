@@ -12,7 +12,7 @@ use crate::theme::Palette;
 use empty::{render_empty_filtered, render_empty_tab, render_empty_vault};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::*, px,
+    StatefulInteractiveElement, Styled, div, prelude::*,
 };
 use header::{render_favorites_collage, render_favorites_header, render_favorites_toolbar};
 use orbis_types::Mix;
@@ -122,7 +122,7 @@ pub fn render_favorites_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
     let vault_empty = all_fav_tracks.is_empty() && all_saved_mixes.is_empty();
 
     let mut page = div()
-        .w_full().pb(px(36.0)).flex().flex_col()
+        .w_full().pb(p.px(36.0)).flex().flex_col()
         .child(render_favorites_header(app, visible_ids.clone(), all_fav_tracks.len(), all_saved_mixes.len(), total_secs, p, cx));
 
     if vault_empty {
@@ -147,18 +147,18 @@ pub fn render_favorites_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
             .map(|(i, tr)| render_fav_track_row(app, i, tr, tr.id == cur_id, is_live && tr.id == cur_id, show_album, show_format, p, cx))
             .collect();
         div()
-            .border_t_1().border_color(p.edge).flex().flex_col()
+            .border_t(p.bw()).border_color(p.edge).flex().flex_col()
             .children(rows)
             .when(remaining > 0, |el| {
                 let n = remaining.to_string();
                 el.child(
                     div()
                         .id("favs-show-more")
-                        .mt(px(12.0)).h(px(34.0)).px(px(16.0)).rounded(px(999.0))
-                        .bg(p.card).border_1().border_color(p.edge)
+                        .mt(p.px(12.0)).h(p.px(34.0)).px(p.px(16.0)).rounded(p.r(999.0))
+                        .bg(p.card).border(p.bw()).border_color(p.edge)
                         .flex().items_center().justify_center().cursor_pointer()
                         .hover(|s| s.border_color(p.accent).bg(p.active_glass))
-                        .text_size(px(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink)
+                        .text_size(p.text(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink)
                         .child(tf(loc, "common.show_more", &[("n", &n)]))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.favorites_view.visible_limit = this.favorites_view.visible_cap() + 100;
@@ -181,7 +181,7 @@ pub fn render_favorites_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
                     page = page.child(
                         div().w_full().flex().flex_col()
                             .when(!saved_mixes.is_empty(), |el| {
-                                el.child(div().mb(px(8.0)).text_size(px(11.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "favs.loved_tracks").to_uppercase()))
+                                el.child(div().mb(p.px(8.0)).text_size(p.text(11.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "favs.loved_tracks").to_uppercase()))
                             })
                             .child(rows_box),
                     );

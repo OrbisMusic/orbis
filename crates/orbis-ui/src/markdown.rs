@@ -1,7 +1,7 @@
 use crate::theme::Palette;
 use gpui::{
     AnyElement, FontStyle, FontWeight, HighlightStyle, IntoElement, ParentElement, Styled,
-    StyledText, div, px,
+    StyledText, div,
 };
 use std::ops::Range;
 
@@ -124,26 +124,26 @@ pub fn render_markdown(md: &str, p: Palette) -> AnyElement {
         if let Some(h) = trimmed.strip_prefix("### ").or_else(|| trimmed.strip_prefix("## ")).or_else(|| trimmed.strip_prefix("# ")) {
             let size = if trimmed.starts_with("# ") { 14.0 } else { 12.8 };
             blocks.push(
-                div().mt(px(4.0)).text_size(px(size)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink)
+                div().mt(p.px(4.0)).text_size(p.text(size)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink)
                     .child(render_inline(h.trim(), p)).into_any_element(),
             );
         } else if let Some(item) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")) {
             blocks.push(
-                div().pl(px(4.0)).flex().items_start().gap(px(7.0))
-                    .child(div().text_size(px(12.2)).text_color(p.accent).flex_shrink_0().child("•"))
-                    .child(div().flex_1().min_w(px(0.0)).text_size(px(12.2)).line_height(px(18.0)).text_color(p.ink).child(render_inline(item.trim(), p)))
+                div().pl(p.px(4.0)).flex().items_start().gap(p.px(7.0))
+                    .child(div().text_size(p.text(12.2)).text_color(p.accent).flex_shrink_0().child("•"))
+                    .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.2)).line_height(p.px(18.0)).text_color(p.ink).child(render_inline(item.trim(), p)))
                     .into_any_element(),
             );
         } else if let Some((num, item)) = split_ordered_item(trimmed) {
             blocks.push(
-                div().pl(px(2.0)).flex().items_start().gap(px(6.0))
-                    .child(div().text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).flex_shrink_0().child(num.to_string()))
-                    .child(div().flex_1().min_w(px(0.0)).text_size(px(12.2)).line_height(px(18.0)).text_color(p.ink).child(render_inline(item, p)))
+                div().pl(p.px(2.0)).flex().items_start().gap(p.px(6.0))
+                    .child(div().text_size(p.text(12.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).flex_shrink_0().child(num.to_string()))
+                    .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.2)).line_height(p.px(18.0)).text_color(p.ink).child(render_inline(item, p)))
                     .into_any_element(),
             );
         } else {
             blocks.push(
-                div().w_full().text_size(px(12.2)).line_height(px(18.0)).text_color(p.ink)
+                div().w_full().text_size(p.text(12.2)).line_height(p.px(18.0)).text_color(p.ink)
                     .child(render_inline(trimmed, p)).into_any_element(),
             );
         }
@@ -152,13 +152,13 @@ pub fn render_markdown(md: &str, p: Palette) -> AnyElement {
         blocks.push(render_code_block(&code_lines.join("\n"), p));
     }
 
-    div().w_full().flex().flex_col().gap(px(5.0)).children(blocks).into_any_element()
+    div().w_full().flex().flex_col().gap(p.px(5.0)).children(blocks).into_any_element()
 }
 
 fn render_code_block(code: &str, p: Palette) -> AnyElement {
     div()
-        .w_full().px(px(10.0)).py(px(8.0)).rounded(px(7.0)).bg(p.canvas).border_1().border_color(p.edge)
-        .text_size(px(11.4)).line_height(px(16.5)).text_color(p.subtle)
+        .w_full().px(p.px(10.0)).py(p.px(8.0)).rounded(p.r(7.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
+        .text_size(p.text(11.4)).line_height(p.px(16.5)).text_color(p.subtle)
         .child(code.to_string())
         .into_any_element()
 }

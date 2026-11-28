@@ -1,0 +1,118 @@
+use crate::commands_registry::COMMAND_CATALOG;
+use crate::config_home::{OrbisHome, write_atomic};
+use crate::dts_orbis::render_orbis_api_dts;
+use crate::dts_ui::render_orbis_ui_dts;
+use crate::layout_v2::NativeSlot;
+use anyhow::Result;
+use std::fmt::Write as _;
+use std::fs;
+use std::path::Path;
+
+/// Renders the auto-generated `~/.config/orbis-music/AGENTS.md` manual from live metadata.
+pub fn render_agents_md() -> String {
+    let mut out = String::from(AGENTS_PRELUDE);
+    out.push_str("\n## Native Slot Registry (`NativeSlot`)\n\n");
+    for slot in NativeSlot::ALL {
+        let _ = writeln!(out, "- `{}`", slot.as_str());
+    }
+    out.push_str("\n## Command Reference (`COMMAND_CATALOG`)\n\n");
+    out.push_str("| Command | Group | Description | Args |\n");
+    out.push_str("| :--- | :--- | :--- | :--- |\n");
+    for cmd in COMMAND_CATALOG {
+        let _ = writeln!(
+            out,
+            "| `{}` | `{}` | {} | `{}` |",
+            cmd.name, cmd.group, cmd.description, cmd.args_schema
+        );
+    }
+    out
+}
+
+/// Writes `AGENTS.md`, `orbis.d.ts`, and `orbis-ui.d.ts` atomically when missing or changed.
+///
+/// Never creates or modifies `AGENTS.local.md`.
+///
+/// # Errors
+/// Returns an error if writing any of the three generated files fails.
+pub fn write_agent_docs(home: &OrbisHome) -> Result<()> {
+    let p = home.paths();
+    let agents_md = render_agents_md();
+    let orbis_dts = render_orbis_api_dts();
+    let orbis_ui_dts = render_orbis_ui_dts();
+
+    write_if_changed(&p.agents_md, agents_md.as_bytes())?;
+    write_if_changed(&p.orbis_dts, orbis_dts.as_bytes())?;
+    write_if_changed(&p.orbis_ui_dts, orbis_ui_dts.as_bytes())?;
+    Ok(())
+}
+
+fn write_if_changed(path: &Path, bytes: &[u8]) -> Result<()> {
+    if let Ok(existing) = fs::read(path)
+        && existing == bytes
+    {
+        return Ok(());
+    }
+    write_atomic(path, bytes)
+}
+
+const AGENTS_PRELUDE: &str = r#"# Orbis Music — Customizer & Agent Manual (`AGENTS.md`)
+
+> Auto-generated on every Orbis launch to match this binary. Put permanent personal notes in
+> `AGENTS.local.md` (Orbis never creates, overwrites, or deletes `AGENTS.local.md`).
+
+## Config Home Layout (`~/.config/orbis-music/`)
+
+- **Path precedence (all OSes, macOS included):** `$ORBIS_HOME` > `$XDG_CONFIG_HOME/orbis-music` > `~/.config/orbis-music/`.
+- **Heavy binary boundary:** SQLite (`orbis.sqlite`), Tantivy search index, and thumbnail caches stay in `~/Library/Application Support/app.orbis.music/`. Never store large binary databases inside `~/.config/orbis-music/`.
+- **Key paths:**
+  - `AGENTS.md`, `orbis.d.ts`, `orbis-ui.d.ts`: Auto-generated agent guide and TypeScript typings.
+  - `AGENTS.local.md`: User-owned notes, untouched by Orbis.
+  - `settings.json`: UI/shell/appearance config (`zoom`, `appearance`, `theme`, `mods: { enable, disable }`, `ui_font`, `mono_font`, `colors`, `locale`, `show_menubar_marquee`, `capability_grants`).
+  - `keys.json`: Live-reloaded scoped keybindings.
+  - `shared.json` & `data/<mod>.json`: Cross-mod and per-mod persistent JSON state.
+  - `installed.json`: BLAKE3 manifest of shipped assets. User edits to shipped files are auto-rescued to `<name>-edited` before updates restore defaults.
+  - `layouts/<name>.json` & `layouts/.state/<name>.json`: Recursive Layout v2 trees + persisted click/divider/floating-snap state.
+  - `mods/<name>/`: `mod.json`, `main.js`, helper `.js`, assets, and optional bundled `fonts/*.ttf|.otf`.
+  - `themes/<name>.json`: Theme packs (`palette`, `typography`, `chrome`, `layout`, `mini_player`, `mods`).
+  - `fonts/`: Global user `.ttf`/`.otf` fonts.
+  - `ui.sock`: `0600` Unix socket for live window commands and `orbis shot`.
+  - `<name>.error`: Validation/runtime error banner written on invalid edit (cleared once fixed; last-good state stays active).
+
+## Mods, Themes & Layouts
+
+- **Mod (`mods/<name>/mod.json` + `main.js`):** Persistent QuickJS ES module (`View` subclass) importing `"orbis"` and `"orbis-ui"`. Supports `place` (`left|right|top|bottom|floating|overlay|none`), `size`, `focusable`, `overlay` (`dialog|popover|toast`), `palette` (Cmd+K entries), multi-role `props().role`, and bundled `fonts/`.
+- **Layout (`layouts/<name>.json`):** Recursive `row`, `column`, `stack`, `block`, and `floating` nodes. Each `block` hosts `{ "native": "<slot>" }` or `{ "mod": "<name>", "props": {...} }`. Root supports `titlebar` (`"system"|"none"`), `traffic_lights`, `window_blur`, `toast_mod`, `context_menu_mod`, `mini_player_mod`, and `mini_player_size`.
+- **Theme (`themes/<name>.json`):** Bundles `mode` (`"dark"|"light"|"adaptive"`), `takeover` (bool), `palette` (single or `{ light, dark }` 33-token map), `typography`, `chrome`, `layout` (slug or inline tree), `mini_player`, and `mods` (`enable`, `disable`, `slot_overrides`, `config`).
+- **Resolution rules:** `settings.mods` wins over `theme.mods`. `takeover: true` suppresses unrelated auto-docked `place` mods and fallback toasts. Core overlays (`Cmd+K`, etc.) remain above the tree, and `app.settings` opens in a native modal if the active layout omits `stage` and `settings`.
+
+## Security, Capabilities (`mod.json`) & Mandatory Disclosure
+
+- Mods run with a `32 MiB` heap cap and `16ms` synchronous `render()` interrupt budget.
+- Privileged I/O must be declared in `mod.json` under `capabilities`:
+  - `net`: domain allowlist for `fetch(url, opts)`
+  - `fs`: `"app_home"` | `"read_only"` | `"read_write"` for `readTextFile`/`writeTextFile`
+  - `exec`: binary allowlist for `exec(bin, args, opts)`
+- **Mandatory disclosure rule ("What it touches"):** Whenever an AI agent installs, creates, or updates a mod requesting any `net`, `fs`, or `exec` capability, it MUST present a clear **"What it touches"** summary listing the exact domains, filesystem scope, and binaries before or upon installation.
+- **Anti-escalation:** `settings.json`, `installed.json`, and other mods' source directories (`mods/<other>/`) are unconditionally write-protected from all mods. Any user-authored or modified mod requires explicit user approval recorded in `settings.json` (`capability_grants`, keyed by capability digest).
+
+## Community Sharing & Install Flow
+
+- **User prompt pattern:** `Read ~/.config/orbis-music/AGENTS.md, then add this mod: <github-url>`
+- **GitHub discovery topics:** `orbis-mod`, `orbis-theme`
+- **Repository layout:** `mods/<name>/` and/or `themes/<name>.json` + `layouts/<name>.json`, `RECIPE.md` (install notes & customization recipe), and `preview.png`.
+- Use `theme.clone` / `layout.clone` / `mod.clone` to copy presets before editing, then validate with `orbis check`.
+
+## CLI Workflow
+
+- `orbis do <command> [json-args]` — Execute any catalog command against live `ui.sock` (or core fallback).
+- `orbis check <path>` — Validate a mod directory, theme JSON, or layout JSON headlessly (`checking() === true`).
+- `orbis status` — Show live theme, layout, mounted mods, `.error` files, and core status.
+- `orbis commands` — Print all catalog commands and schemas.
+- `orbis shot [file.png]` — Capture a screenshot of the live Orbis window.
+- `orbis --skill` — Print this `AGENTS.md` manual.
+
+## Keybindings (`keys.json`) & Escape Hatch
+
+- **Scopes (narrowest wins):** `mod:<name>` > `theme:<name>` > `player` > `global`. Bindings accept `"cmd"` or `{ "command": "...", "args": {...} }`.
+- **Un-rebindable escape hatches:** `cmd-shift-r` and `ctrl-alt-shift-escape` always run `app.reset`, setting broken personal layout/theme/keys aside (`*.reset-*`) and restoring `studio-reference`.
+"#;

@@ -93,3 +93,16 @@ fn spawn_event_reader(sock_path: &Path, event_subs: Arc<Mutex<Vec<async_channel:
     })?;
     Ok(())
 }
+
+/// Sends one newline-JSON `{cmd, args}` request to the live GUI's `0600` `ui.sock` and
+/// returns its `{ok, result}` / `{ok: false, error}` reply.
+pub fn ui_sock_request(sock_path: &Path, cmd: &str, args: &serde_json::Value) -> Result<serde_json::Value> {
+    let mut stream = UnixStream::connect(sock_path)?;
+    stream.set_read_timeout(Some(Duration::from_secs(15)))?;
+    let mut line = serde_json::to_string(&serde_json::json!({ "cmd": cmd, "args": args }))?;
+    line.push('\n');
+    stream.write_all(line.as_bytes())?;
+    let mut reply = String::new();
+    BufReader::new(stream).read_line(&mut reply)?;
+    Ok(serde_json::from_str(&reply)?)
+}

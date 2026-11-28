@@ -1,6 +1,7 @@
 use crate::library_logic::DEFAULT_NEW_PLAYLIST_NAME;
 use crate::settings::ai_state::AiInputField;
 use crate::state::{ActiveNav, ModalKind, OrbisApp, SettingsTab};
+pub use crate::shell_input::keystroke_chord;
 use gpui::{Context, KeyDownEvent, Window};
 
 impl OrbisApp {
@@ -8,7 +9,14 @@ impl OrbisApp {
         let key = ev.keystroke.key.as_str();
         let mods = &ev.keystroke.modifiers;
 
+        if orbis_deck::is_escape_hatch(&keystroke_chord(&ev.keystroke)) {
+            self.reset_workspace_safe();
+            cx.notify();
+            return;
+        }
+        if self.handle_mod_input_key(ev, cx) { return; }
         if self.mini_player.active {
+            if self.dispatch_bound_key(ev, true, cx) { return; }
             if !mods.platform && !mods.control && !mods.alt {
                 match key {
                     "space" => { self.toggle_play(); cx.notify(); }
@@ -49,7 +57,7 @@ impl OrbisApp {
                 return;
             }
         }
-        if mods.platform || mods.control || mods.alt {
+        if self.dispatch_bound_key(ev, false, cx) || mods.platform || mods.control || mods.alt {
             return;
         }
         match key {

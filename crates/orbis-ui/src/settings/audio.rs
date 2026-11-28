@@ -8,7 +8,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    PathPromptOptions, StatefulInteractiveElement, Styled, div, px,
+    PathPromptOptions, StatefulInteractiveElement, Styled, div,
 };
 use orbis_types::{DspConfig, LoudnessNormMode, RepeatMode};
 
@@ -30,9 +30,9 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
     );
 
     let preamp_ctrl = div()
-        .flex().items_center().gap(px(8.0))
+        .flex().items_center().gap(p.px(8.0))
         .child(stepper_btn("set-pre-dec", "minus", p, |a| nudge_preamp(a, -0.5), cx))
-        .child(div().w(px(66.0)).flex().justify_center().text_size(px(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(format!("{:+.1} dB", dsp.preamp_db)))
+        .child(div().w(p.px(66.0)).flex().justify_center().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(format!("{:+.1} dB", dsp.preamp_db)))
         .child(stepper_btn("set-pre-inc", "plus", p, |a| nudge_preamp(a, 0.5), cx))
         .into_any_element();
 
@@ -57,14 +57,14 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
         let selected = i == sel_band;
         div()
             .id(("set-peq-b", i))
-            .flex_1().min_w(px(58.0)).py(px(7.0)).px(px(6.0)).rounded(px(8.0))
+            .flex_1().min_w(p.px(58.0)).py(p.px(7.0)).px(p.px(6.0)).rounded(p.r(8.0))
             .bg(if selected || active { p.active_bg } else { p.canvas })
-            .border_1().border_color(if selected { p.accent } else if active { p.badge_border } else { p.edge })
+            .border(p.bw()).border_color(if selected { p.accent } else if active { p.badge_border } else { p.edge })
             .flex().flex_col().items_center().cursor_pointer()
             .opacity(if b.enabled { 1.0 } else { 0.45 })
             .hover(|s| s.border_color(p.accent))
-            .child(div().text_size(px(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(if selected || active { p.accent } else { p.subtle }).child(format!("{} {freq}", b.kind.short_label())))
-            .child(div().mt(px(2.0)).text_size(px(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(format!("{:+.1} dB", b.gain_db)))
+            .child(div().text_size(p.text(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(if selected || active { p.accent } else { p.subtle }).child(format!("{} {freq}", b.kind.short_label())))
+            .child(div().mt(p.px(2.0)).text_size(p.text(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(format!("{:+.1} dB", b.gain_db)))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.engine_ui.peq_selected_band = i;
                 cx.notify();
@@ -72,14 +72,14 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
     }).collect();
 
     let peq_row = div()
-        .w_full().px(px(16.0)).py(px(13.0)).flex().flex_col().gap(px(10.0))
+        .w_full().px(p.px(16.0)).py(p.px(13.0)).flex().flex_col().gap(p.px(10.0))
         .child(
             div().flex().items_center().justify_between()
-                .child(div().text_size(px(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.peq_bands")))
-                .child(div().text_size(px(11.6)).text_color(p.muted).child(t(loc, "settings.peq_hint"))),
+                .child(div().text_size(p.text(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.peq_bands")))
+                .child(div().text_size(p.text(11.6)).text_color(p.muted).child(t(loc, "settings.peq_hint"))),
         )
         .child(render_peq_canvas(&dsp.bands, sel_band, app.audio.device_rate, p, cx))
-        .child(div().flex().flex_wrap().gap(px(6.0)).children(band_chips))
+        .child(div().flex().flex_wrap().gap(p.px(6.0)).children(band_chips))
         .child(render_peq_controls(app, p, cx))
         .into_any_element();
 
@@ -95,12 +95,12 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
 
     let ir_active = app.audio.active_ir.clone();
     let ir_ctrl = div()
-        .flex().items_center().gap(px(8.0))
-        .child(div().max_w(px(220.0)).text_size(px(11.6)).text_color(p.subtle).truncate().child(ir_active.clone().unwrap_or_else(|| t(loc, "settings.ir_bypass").into())))
+        .flex().items_center().gap(p.px(8.0))
+        .child(div().max_w(p.px(220.0)).text_size(p.text(11.6)).text_color(p.subtle).truncate().child(ir_active.clone().unwrap_or_else(|| t(loc, "settings.ir_bypass").into())))
         .child(
-            div().id("set-ir-clear").h(px(28.0)).px(px(10.0)).rounded(px(8.0)).border_1().border_color(p.edge)
+            div().id("set-ir-clear").h(p.px(28.0)).px(p.px(10.0)).rounded(p.r(8.0)).border(p.bw()).border_color(p.edge)
                 .flex().items_center().cursor_pointer().hover(|s| s.border_color(p.accent))
-                .text_size(px(11.5)).text_color(p.ink).child(t(loc, if ir_active.is_some() { "settings.ir_clear" } else { "settings.ir_load" }))
+                .text_size(p.text(11.5)).text_color(p.ink).child(t(loc, if ir_active.is_some() { "settings.ir_clear" } else { "settings.ir_load" }))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let loc = this.session.locale;
                     if this.audio.active_ir.is_some() {
@@ -144,10 +144,10 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
     .map(|(id, label, prompt)| {
         div()
             .id(id)
-            .h(px(28.0)).px(px(10.0)).rounded(px(999.0)).bg(p.canvas).border_1().border_color(p.edge)
-            .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
-            .text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(p.ink)
-            .child(icon_svg("sparkles", 11.5, p.accent))
+            .h(p.px(28.0)).px(p.px(10.0)).rounded(p.r(999.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
+            .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
+            .text_size(p.text(11.5)).font_weight(FontWeight::MEDIUM).text_color(p.ink)
+            .child(icon_svg("sparkles", 11.5 * p.m.zoom, p.accent))
             .child(label)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.ask_ai_with_prompt(prompt.to_string(), false, cx);
@@ -156,7 +156,7 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
             .into_any_element()
     })
     .collect();
-    let ai_eq_ctrl = div().flex().flex_wrap().items_center().gap(px(6.0)).children(ai_eq_chips).into_any_element();
+    let ai_eq_ctrl = div().flex().flex_wrap().items_center().gap(p.px(6.0)).children(ai_eq_chips).into_any_element();
 
     let dsp_card = section_card(
         t(loc, "settings.sec.dsp"),
@@ -206,16 +206,16 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
 
     let (hp_card, speaker_card) = super::audio_studio::render_studio_dsp_cards(app, p, cx);
     div()
-        .w_full().min_w(px(0.0)).flex().flex_col().gap(px(20.0))
+        .w_full().min_w(p.px(0.0)).flex().flex_col().gap(p.px(20.0))
         .child(output_card).child(gear_card).child(hp_card).child(dsp_card).child(speaker_card).child(playback_card)
         .into_any_element()
 }
 
 fn stepper_btn(id: &'static str, ico: &'static str, p: Palette, on_press: fn(&mut OrbisApp), cx: &mut Context<OrbisApp>) -> AnyElement {
     div()
-        .id(id).size(px(28.0)).rounded(px(8.0)).bg(p.canvas).border_1().border_color(p.edge)
+        .id(id).size(p.px(28.0)).rounded(p.r(8.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
         .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-        .child(icon_svg(ico, 13.0, p.ink))
+        .child(icon_svg(ico, 13.0 * p.m.zoom, p.ink))
         .on_click(cx.listener(move |this, _, _, cx| { on_press(this); cx.notify(); }))
         .into_any_element()
 }

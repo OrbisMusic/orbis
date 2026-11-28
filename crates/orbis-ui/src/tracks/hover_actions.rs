@@ -3,7 +3,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
 };
 use orbis_types::format_clock;
 
@@ -58,23 +58,23 @@ pub fn render_row_hover_actions(
 
     let play_btn = div()
         .id(SharedString::from(format!("hact-play-{row_key}")))
-        .h(px(26.0))
-        .px(px(if compact { 7.0 } else { 10.0 }))
-        .rounded(px(7.0))
+        .h(p.px(26.0))
+        .px(p.px(if compact { 7.0 } else { 10.0 }))
+        .rounded(p.r(7.0))
         .bg(p.primary_btn)
         .text_color(p.primary_ink)
         .flex()
         .items_center()
         .justify_center()
-        .gap(px(5.0))
+        .gap(p.px(5.0))
         .cursor_pointer()
         .hover(|s| s.opacity(0.9))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .child(icon_svg(if is_playing { "pause-fill" } else { "play-fill" }, 11.5, p.primary_ink))
+        .child(icon_svg(if is_playing { "pause-fill" } else { "play-fill" }, 11.5 * p.m.zoom, p.primary_ink))
         .when(!compact, |el| {
             el.child(
                 div()
-                    .text_size(px(11.6))
+                    .text_size(p.text(11.6))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(if is_playing { "Pause" } else if wide { "Play Now" } else { "Play" }),
             )
@@ -93,20 +93,20 @@ pub fn render_row_hover_actions(
         let tid = track_id.to_string();
         div()
             .id(SharedString::from(format!("hact-{suffix}-{row_key}")))
-            .h(px(26.0))
-            .px(px(if compact { 7.0 } else { 9.0 }))
-            .rounded(px(7.0))
+            .h(p.px(26.0))
+            .px(p.px(if compact { 7.0 } else { 9.0 }))
+            .rounded(p.r(7.0))
             .flex()
             .items_center()
             .justify_center()
-            .gap(px(5.0))
+            .gap(p.px(5.0))
             .cursor_pointer()
             .text_color(p.ink)
             .hover(|s| s.bg(p.active_glass))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(icon_svg(ico, 12.5, p.accent))
+            .child(icon_svg(ico, 12.5 * p.m.zoom, p.accent))
             .when(!compact, |el| {
-                el.child(div().text_size(px(11.6)).font_weight(FontWeight::MEDIUM).child(label))
+                el.child(div().text_size(p.text(11.6)).font_weight(FontWeight::MEDIUM).child(label))
             })
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
@@ -118,7 +118,7 @@ pub fn render_row_hover_actions(
     div()
         .id(SharedString::from(format!("hact-bar-{row_key}")))
         .absolute()
-        .right(px(right_offset))
+        .right(p.px(right_offset))
         .top_0()
         .bottom_0()
         .flex()
@@ -127,16 +127,16 @@ pub fn render_row_hover_actions(
         .on_click(cx.listener(|_, _, _, cx| cx.stop_propagation()))
         .child(
             div()
-                .h(px(34.0))
-                .px(px(4.0))
-                .rounded(px(10.0))
+                .h(p.px(34.0))
+                .px(p.px(4.0))
+                .rounded(p.r(10.0))
                 .bg(p.modal)
-                .border_1()
+                .border(p.bw())
                 .border_color(p.badge_border)
                 .shadow_md()
                 .flex()
                 .items_center()
-                .gap(px(3.0))
+                .gap(p.px(3.0))
                 .child(play_btn)
                 .child(sec_btn("next", "list-music", "Add Next".into(), OrbisApp::play_track_next, cx))
                 .child(sec_btn("q", "plus", queue_action_label(rem_secs, wide), OrbisApp::enqueue, cx))

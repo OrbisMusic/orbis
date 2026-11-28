@@ -64,6 +64,11 @@ impl LayoutMetrics {
         }
     }
 
+    pub fn compute_zoomed(win_w: f32, win_h: f32, zoom: f32, want_sidebar: bool, raw_sidebar_w: f32, drawer_open: bool) -> Self {
+        let zoom = if zoom.is_finite() { zoom.clamp(0.5, 2.5) } else { 1.0 };
+        Self::compute(win_w / zoom, win_h / zoom, want_sidebar, raw_sidebar_w, drawer_open)
+    }
+
     pub fn is_compact_window(&self) -> bool { self.win_w < SIDEBAR_COLLAPSE_W }
     pub fn sidebar_pinned(&self) -> bool { self.want_sidebar && !self.is_compact_window() }
     pub fn sidebar_overlay(&self) -> bool { self.drawer_open }

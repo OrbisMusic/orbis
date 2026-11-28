@@ -10,7 +10,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    StatefulInteractiveElement, Styled, deferred, div, prelude::*, px, rgb, rgba, uniform_list,
+    StatefulInteractiveElement, Styled, deferred, div, prelude::*, rgb, rgba, uniform_list,
 };
 use row::{render_history_row, render_history_table_header};
 use state::{filter_history, now_unix_secs};
@@ -37,17 +37,17 @@ pub fn render_history_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
     };
 
     let header = div()
-        .mt(px(42.0)).pt(px(8.0)).mb(px(18.0))
-        .flex().items_center().justify_between().gap(px(16.0))
+        .mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(18.0))
+        .flex().items_center().justify_between().gap(p.px(16.0))
         .child(
             div().flex().items_end()
-                .child(div().text_size(px(32.0)).line_height(px(36.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "history.title")))
-                .child(div().text_size(px(32.0)).line_height(px(36.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child("."))
-                .child(div().ml(px(12.0)).pb(px(4.5)).text_size(px(13.5)).line_height(px(16.0)).text_color(p.muted).child(count_text)),
+                .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "history.title")))
+                .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child("."))
+                .child(div().ml(p.px(12.0)).pb(p.px(4.5)).text_size(p.text(13.5)).line_height(p.px(16.0)).text_color(p.muted).child(count_text)),
         )
         .when(total > 0, |el| {
             el.child(
-                div().flex().items_center().gap(px(8.0))
+                div().flex().items_center().gap(p.px(8.0))
                     .child(render_filter_control(app, p, cx))
                     .child(render_header_menu_btn(app, p, cx)),
             )
@@ -56,7 +56,7 @@ pub fn render_history_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
     let body = if shown == 0 {
         div()
             .id("history-empty-scroll")
-            .flex_1().min_h(px(0.0)).w_full().overflow_y_scroll()
+            .flex_1().min_h(p.px(0.0)).w_full().overflow_y_scroll()
             .child(render_empty_state(total > 0, p, app, cx))
             .into_any_element()
     } else {
@@ -80,7 +80,7 @@ pub fn render_history_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                 rows
             }),
         )
-        .flex_1().min_h(px(0.0)).w_full().pb(px(36.0))
+        .flex_1().min_h(p.px(0.0)).w_full().pb(p.px(36.0))
         .into_any_element()
     };
 
@@ -94,7 +94,7 @@ pub fn render_history_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
 
     div()
         .id("history-page")
-        .relative().flex_1().min_h(px(0.0)).w_full().overflow_hidden().flex().flex_col()
+        .relative().flex_1().min_h(p.px(0.0)).w_full().overflow_hidden().flex().flex_col()
         .child(div().flex_shrink_0().child(header))
         .when(total > 0, |el| el.child(div().flex_shrink_0().child(render_history_table_header(app, p))))
         .child(body)
@@ -108,25 +108,25 @@ fn render_filter_control(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     if st.filter_active || !st.filter.is_empty() {
         return div()
             .id("history-filter-box")
-            .w(px(210.0)).h(px(32.0)).px(px(10.0)).rounded(px(999.0))
-            .bg(p.card).border_1().border_color(if st.filter_active { p.accent } else { p.edge })
-            .flex().items_center().gap(px(7.0)).cursor_pointer()
-            .child(icon_svg("search", 13.0, if st.filter_active { p.accent } else { p.muted }))
+            .w(p.px(210.0)).h(p.px(32.0)).px(p.px(10.0)).rounded(p.r(999.0))
+            .bg(p.card).border(p.bw()).border_color(if st.filter_active { p.accent } else { p.edge })
+            .flex().items_center().gap(p.px(7.0)).cursor_pointer()
+            .child(icon_svg("search", 13.0 * p.m.zoom, if st.filter_active { p.accent } else { p.muted }))
             .child(
-                div().flex_1().min_w(px(0.0)).flex().items_center().overflow_hidden()
+                div().flex_1().min_w(p.px(0.0)).flex().items_center().overflow_hidden()
                     .child(
                         div()
-                            .text_size(px(12.2)).text_color(if st.filter.is_empty() { p.muted } else { p.ink }).truncate()
+                            .text_size(p.text(12.2)).text_color(if st.filter.is_empty() { p.muted } else { p.ink }).truncate()
                             .child(if st.filter.is_empty() { t(loc, "history.filter_placeholder").to_string() } else { st.filter.clone() }),
                     )
-                    .when(st.filter_active, |el| el.child(div().ml(px(1.0)).w(px(1.5)).h(px(13.0)).bg(p.accent).flex_shrink_0())),
+                    .when(st.filter_active, |el| el.child(div().ml(p.px(1.0)).w(p.px(1.5)).h(p.px(13.0)).bg(p.accent).flex_shrink_0())),
             )
             .child(
                 div()
                     .id("history-filter-clear")
-                    .size(px(18.0)).rounded(px(999.0)).flex().items_center().justify_center().cursor_pointer()
+                    .size(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
                     .hover(|s| s.bg(p.active_glass))
-                    .child(icon_svg("x", 11.5, p.muted))
+                    .child(icon_svg("x", 11.5 * p.m.zoom, p.muted))
                     .on_click(cx.listener(|this, _, _, cx| {
                         cx.stop_propagation();
                         this.history_view.clear_filter();
@@ -138,10 +138,10 @@ fn render_filter_control(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     }
     div()
         .id("history-filter-btn")
-        .size(px(32.0)).rounded(px(999.0)).border_1().border_color(p.edge)
+        .size(p.px(32.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
         .flex().items_center().justify_center().cursor_pointer()
         .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-        .child(icon_svg("search", 14.0, p.subtle))
+        .child(icon_svg("search", 14.0 * p.m.zoom, p.subtle))
         .on_click(cx.listener(|this, _, _, cx| {
             this.history_view.close_menus();
             this.history_view.filter_active = true;
@@ -158,12 +158,12 @@ fn render_header_menu_btn(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         let ico_tone = if danger { rgb(0xf87171) } else { p.accent };
         div()
             .id(id)
-            .w_full().px(px(10.0)).py(px(7.5)).rounded(px(7.0))
-            .flex().items_center().gap(px(9.0)).cursor_pointer()
+            .w_full().px(p.px(10.0)).py(p.px(7.5)).rounded(p.r(7.0))
+            .flex().items_center().gap(p.px(9.0)).cursor_pointer()
             .hover(|s| s.bg(p.active_glass))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(icon_svg(ico, 14.0, ico_tone))
-            .child(div().text_size(px(12.6)).text_color(tone).child(lbl))
+            .child(icon_svg(ico, 14.0 * p.m.zoom, ico_tone))
+            .child(div().text_size(p.text(12.6)).text_color(tone).child(lbl))
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 action(this);
@@ -174,14 +174,14 @@ fn render_header_menu_btn(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     let popover = open.then(|| {
         let card = div()
             .id("history-header-popover")
-            .absolute().top(px(38.0)).right_0().w(px(214.0)).p(px(6.0))
-            .rounded(px(12.0)).bg(p.modal).border_1().border_color(p.edge).shadow_lg()
-            .flex().flex_col().gap(px(2.0))
+            .absolute().top(p.px(38.0)).right_0().w(p.px(214.0)).p(p.px(6.0))
+            .rounded(p.r(12.0)).bg(p.modal).border(p.bw()).border_color(p.edge).shadow_lg()
+            .flex().flex_col().gap(p.px(2.0))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(menu_item("hh-play", "play-fill", t(loc, "history.play_recent"), false, |a| a.play_history_all(false), cx))
             .child(menu_item("hh-shuf", "shuffle", t(loc, "history.shuffle_history"), false, |a| a.play_history_all(true), cx))
             .child(menu_item("hh-save", "plus", t(loc, "history.save_playlist"), false, OrbisApp::save_history_as_playlist, cx))
-            .child(div().h(px(1.0)).my(px(3.0)).bg(p.edge))
+            .child(div().h(p.px(1.0)).my(p.px(3.0)).bg(p.edge))
             .child(menu_item("hh-clear", "trash-2", t(loc, "history.clear_all"), true, OrbisApp::clear_play_history, cx));
         deferred(card).with_priority(3)
     });
@@ -191,12 +191,12 @@ fn render_header_menu_btn(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .child(
             div()
                 .id("history-header-menu-btn")
-                .size(px(32.0)).rounded(px(999.0)).border_1().border_color(if open { p.accent } else { p.edge })
+                .size(p.px(32.0)).rounded(p.r(999.0)).border(p.bw()).border_color(if open { p.accent } else { p.edge })
                 .bg(if open { p.active_glass } else { rgba(0x00000000) })
                 .flex().items_center().justify_center().cursor_pointer()
                 .hover(|s| s.bg(p.active_glass).border_color(p.accent))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(icon_svg("ellipsis", 16.0, if open { p.accent } else { p.subtle }))
+                .child(icon_svg("ellipsis", 16.0 * p.m.zoom, if open { p.accent } else { p.subtle }))
                 .on_click(cx.listener(|this, _, _, cx| {
                     cx.stop_propagation();
                     this.history_view.row_menu_id = None;
@@ -213,17 +213,17 @@ fn render_empty_state(has_history: bool, p: Palette, app: &OrbisApp, cx: &mut Co
     let title = t(loc, if has_history { "history.empty_filtered" } else { "history.empty_title" });
     let btn_lbl = t(loc, if has_history { "tracks.clear_filters" } else { "favs.browse_tracks" });
     div()
-        .w_full().py(px(64.0)).flex().flex_col().items_center().gap(px(10.0))
-        .child(icon_svg("history", 30.0, p.muted))
-        .child(div().text_size(px(15.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(title))
-        .when(!has_history, |el| el.child(div().text_size(px(13.0)).text_color(p.muted).child(t(loc, "history.empty_desc"))))
+        .w_full().py(p.px(64.0)).flex().flex_col().items_center().gap(p.px(10.0))
+        .child(icon_svg("history", 30.0 * p.m.zoom, p.muted))
+        .child(div().text_size(p.text(15.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(title))
+        .when(!has_history, |el| el.child(div().text_size(p.text(13.0)).text_color(p.muted).child(t(loc, "history.empty_desc"))))
         .child(
             div()
                 .id("history-empty-cta")
-                .mt(px(6.0)).h(px(34.0)).px(px(16.0)).rounded(px(999.0))
+                .mt(p.px(6.0)).h(p.px(34.0)).px(p.px(16.0)).rounded(p.r(999.0))
                 .bg(p.primary_btn).text_color(p.primary_ink)
                 .flex().items_center().cursor_pointer()
-                .text_size(px(12.6)).font_weight(FontWeight::SEMIBOLD).child(btn_lbl)
+                .text_size(p.text(12.6)).font_weight(FontWeight::SEMIBOLD).child(btn_lbl)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if has_history { this.history_view.clear_filter(); } else { this.open_tracks(); }
                     cx.notify();

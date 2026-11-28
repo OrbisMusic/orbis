@@ -35,9 +35,9 @@ fn render_toast_icon(kind: ToastKind, icon_secs: f32, is_light: bool, p: Palette
         ToastKind::Blank => None,
         ToastKind::Update => Some(
             div()
-                .size(px(22.0)).rounded(px(999.0)).bg(p.badge_bg).border_1().border_color(p.badge_border)
+                .size(p.px(22.0)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
                 .flex_shrink_0().flex().items_center().justify_center()
-                .child(icon_svg("download", 12.5, p.accent))
+                .child(icon_svg("download", 12.5 * p.m.zoom, p.accent))
                 .into_any_element(),
         ),
         ToastKind::Loading => {
@@ -45,7 +45,7 @@ fn render_toast_icon(kind: ToastKind, icon_secs: f32, is_light: bool, p: Palette
             let head = if is_light { rgb(0x616161) } else { p.ink };
             Some(
                 div()
-                    .size(px(20.0)).flex_shrink_0().flex().items_center().justify_center()
+                    .size(p.px(20.0)).flex_shrink_0().flex().items_center().justify_center()
                     .child(render_spinner(14.0, icon_secs, track, head))
                     .into_any_element(),
             )
@@ -61,11 +61,11 @@ fn render_toast_icon(kind: ToastKind, icon_secs: f32, is_light: bool, p: Palette
             };
             Some(
                 div()
-                    .size(px(20.0)).flex_shrink_0().flex().items_center().justify_center()
+                    .size(p.px(20.0)).flex_shrink_0().flex().items_center().justify_center()
                     .when(raw > 0.001, |el| {
                         el.child(
                             div()
-                                .size(px(20.0 * scale)).rounded(px(999.0)).bg(bg).opacity(raw.sqrt())
+                                .size(p.px(20.0 * scale)).rounded(p.r(999.0)).bg(bg).opacity(raw.sqrt())
                                 .flex().items_center().justify_center()
                                 .child(div().opacity(glyph_alpha).child(icon_svg(ico, ico_sz * scale.clamp(0.0, 1.1), rgb(0xffffff)))),
                         )
@@ -101,21 +101,21 @@ pub fn render_toaster(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context
         div()
             .id(("hot-toast", id))
             .relative()
-            .mt(px(mt)).mb(px(mb)).max_w(px(max_w)).pl(px(pad_x)).pr(px(pad_r)).py(px(9.0)).rounded(px(8.0))
+            .mt(p.px(mt)).mb(p.px(mb)).max_w(p.px(max_w)).pl(p.px(pad_x)).pr(p.px(pad_r)).py(p.px(9.0)).rounded(p.r(8.0))
             .overflow_hidden()
-            .bg(p.toast_bg).border_1().border_color(if is_update { p.badge_border } else { border }).opacity(opacity)
+            .bg(p.toast_bg).border(p.bw()).border_color(if is_update { p.badge_border } else { border }).opacity(opacity)
             .shadow(vec![
                 BoxShadow { color: Rgba { r: 0.0, g: 0.0, b: 0.0, a: sh_a * opacity }.into(), offset: point(px(0.0), px(3.0)), blur_radius: px(10.0), spread_radius: px(0.0) },
                 BoxShadow { color: Rgba { r: 0.0, g: 0.0, b: 0.0, a: sh_b * opacity }.into(), offset: point(px(0.0), px(3.0)), blur_radius: px(3.0), spread_radius: px(0.0) },
             ])
-            .flex().items_center().gap(px(10.0)).cursor_pointer()
+            .flex().items_center().gap(p.px(10.0)).cursor_pointer()
             .when_some(icon, |el, ic| el.child(ic))
             .child(
                 div()
                     .flex_shrink()
-                    .min_w(px(0.0))
-                    .text_size(px(13.2))
-                    .line_height(px(18.0))
+                    .min_w(p.px(0.0))
+                    .text_size(p.text(13.2))
+                    .line_height(p.px(18.0))
                     .text_color(ink)
                     .child(ClampedToastText::new(normalize_toast_text(&t.message), 2)),
             )
@@ -123,8 +123,8 @@ pub fn render_toaster(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context
                 el.child(
                     div()
                         .id(("hot-toast-install", id))
-                        .flex_shrink_0().h(px(24.0)).px(px(10.0)).rounded(px(999.0))
-                        .bg(p.primary_btn).text_color(p.primary_ink).text_size(px(12.0))
+                        .flex_shrink_0().h(p.px(24.0)).px(p.px(10.0)).rounded(p.r(999.0))
+                        .bg(p.primary_btn).text_color(p.primary_ink).text_size(p.text(12.0))
                         .flex().items_center().cursor_pointer().hover(|s| s.opacity(0.9))
                         .child(crate::i18n::t(app.session.locale, "update.install_btn"))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -140,11 +140,11 @@ pub fn render_toaster(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context
                 el.child(
                     div()
                         .id(("hot-toast-close", id))
-                        .absolute().top(px(5.0)).right(px(5.0))
-                        .size(px(20.0)).rounded(px(999.0))
+                        .absolute().top(p.px(5.0)).right(p.px(5.0))
+                        .size(p.px(20.0)).rounded(p.r(999.0))
                         .flex().items_center().justify_center().cursor_pointer()
                         .hover(|s| s.bg(p.active_glass))
-                        .child(icon_svg("x", 11.5, p.muted))
+                        .child(icon_svg("x", 11.5 * p.m.zoom, p.muted))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.toasts.dismiss(id);
@@ -166,7 +166,7 @@ pub fn render_toaster(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context
 
     div()
         .id("orbis-toaster")
-        .absolute().top(px(52.0)).right(px(16.0))
+        .absolute().top(p.px(52.0)).right(p.px(16.0))
         .flex().flex_col().items_end()
         .children(cards)
         .into_any_element()

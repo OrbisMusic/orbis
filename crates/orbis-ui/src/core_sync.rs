@@ -2,6 +2,7 @@ use crate::i18n::tf;
 use crate::metadata_actions::MetadataUiState;
 use crate::state::OrbisApp;
 use crate::tag_editor_modal::TagEditorState;
+use crate::theme_metrics::ThemeMetrics;
 use gpui::{Bounds, Context, Pixels};
 use orbis_db::OrbisStore;
 use orbis_deck::{DeckBundle, DeckHotWatcher, DeckStore, export_orbis_deck_dts, register_deck_font};
@@ -39,6 +40,7 @@ pub struct EngineUiState {
     pub hp_form_filter: Option<orbis_dsp::HeadphoneForm>,
     pub update_status: UpdateStatus,
     pub ipc_cache: std::cell::RefCell<crate::lens_bookmarks::UiIpcCache>,
+    pub theme_metrics: ThemeMetrics,
 }
 
 impl EngineUiState {
@@ -84,14 +86,15 @@ impl EngineUiState {
             hp_form_filter: None,
             update_status: UpdateStatus::Idle,
             ipc_cache: std::cell::RefCell::new(crate::lens_bookmarks::UiIpcCache::default()),
+            theme_metrics: ThemeMetrics::default(),
         }
     }
 }
 
 impl OrbisApp {
-    pub(crate) fn on_tick(&mut self, cx: &mut Context<Self>) -> Duration {
+    /// Host bookkeeping on every wake; returns the next timer deadline (`None` = sleep until event).
+    pub(crate) fn on_tick(&mut self, cx: &mut Context<Self>) -> Option<Duration> {
         let mut dirty = false;
-        self.tick_counter = self.tick_counter.wrapping_add(1);
         if let Some(port_opt) = self.remote_bridge.poll_server_ready() {
             if let Some(port) = port_opt {
                 self.remote_port = port;
@@ -153,9 +156,7 @@ impl OrbisApp {
         }
         if self.audio.is_playing() {
             self.session.elapsed = self.audio.elapsed();
-            if self.karaoke_open || self.session.slots.show_vu_strip || self.mini_player.active || self.tick_counter.is_multiple_of(5) {
-                dirty = true;
-            }
+            dirty = true;
         } else if self.audio.preview_active && self.session.slots.show_vu_strip {
             dirty = true;
         }
@@ -176,21 +177,14 @@ impl OrbisApp {
             dirty = true;
         }
         let now = Instant::now();
+        dirty |= self.poll_home_changes(now);
         self.flush_persist_if_due(now, false);
-        if self.toasts.tick(now) || self.mini_player.tick_hud(now) {
+        if self.toasts.tick(now) || self.mini_player.tick_hud(now) || self.pump_shell(cx) {
             dirty = true;
         }
         self.sync_menubar();
         if dirty { cx.notify(); }
-        let fast = self.is_playing()
-            || self.audio.preview_active
-            || self.mini_player.active
-            || self.toasts.items.iter().any(|t| t.duration.is_some() || t.dismissed_at.is_some() || t.kind == crate::toast::ToastKind::Loading)
-            || self.output_picker.open
-            || self.remote_bridge.is_booting()
-            || self.persist_dirty
-            || self.wave_dragging;
-        Duration::from_millis(if fast { 33 } else { 200 })
+        self.next_tick_delay()
     }
 
     pub fn load_deck_bundle(&mut self, deck_id: &str) {

@@ -20,3 +20,8 @@ reqwest.workspace = true
 rustls.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+orbis-deck = { path = "../orbis-deck" }
+orbis-shell = { path = "../orbis-shell" }
+
+[dev-dependencies]
+async-channel.workspace = true

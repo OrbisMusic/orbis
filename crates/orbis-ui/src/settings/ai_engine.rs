@@ -6,7 +6,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, rgb, rgba,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, rgb, rgba,
 };
 use orbis_mcp::ai_engine::{ActiveBackend, ApiKeySource};
 use orbis_mcp::ai_models::format_effort_label;
@@ -16,12 +16,12 @@ use orbis_types::{AiApiProvider, AiEngineMode};
 fn pill_btn(id: &'static str, label: String, primary: bool, p: Palette, on_press: impl Fn(&mut OrbisApp, &mut Context<OrbisApp>) + 'static, cx: &mut Context<OrbisApp>) -> AnyElement {
     div()
         .id(id)
-        .h(px(30.0)).px(px(12.0)).rounded(px(999.0))
+        .h(p.px(30.0)).px(p.px(12.0)).rounded(p.r(999.0))
         .bg(if primary { p.primary_btn } else { rgba(0x00000000) })
-        .border_1().border_color(if primary { p.primary_btn } else { p.edge })
+        .border(p.bw()).border_color(if primary { p.primary_btn } else { p.edge })
         .flex().items_center().justify_center().cursor_pointer()
         .hover(|s| if primary { s.opacity(0.9) } else { s.bg(p.active_glass).border_color(p.accent) })
-        .text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD)
+        .text_size(p.text(12.0)).font_weight(FontWeight::SEMIBOLD)
         .text_color(if primary { p.primary_ink } else { p.ink })
         .child(label)
         .on_click(cx.listener(move |this, _, _, cx| { on_press(this, cx); cx.notify(); }))
@@ -33,12 +33,12 @@ fn editable_input(id: &'static str, field: AiInputField, value: String, placehol
     let shown = if value.is_empty() { placeholder } else if masked { "•".repeat(value.chars().count().min(28)) } else { value.clone() };
     div()
         .id(id)
-        .w(px(236.0)).h(px(32.0)).px(px(10.0)).rounded(px(8.0))
-        .bg(p.canvas).border_1().border_color(if active { p.accent } else { p.edge })
+        .w(p.px(236.0)).h(p.px(32.0)).px(p.px(10.0)).rounded(p.r(8.0))
+        .bg(p.canvas).border(p.bw()).border_color(if active { p.accent } else { p.edge })
         .flex().items_center().overflow_hidden().cursor_pointer()
         .hover(|s| s.border_color(p.accent))
-        .child(div().text_size(px(12.2)).text_color(if value.is_empty() { p.muted } else { p.ink }).truncate().child(shown))
-        .when(active, |el| el.child(div().ml(px(1.5)).w(px(1.5)).h(px(13.0)).bg(p.accent).flex_shrink_0()))
+        .child(div().text_size(p.text(12.2)).text_color(if value.is_empty() { p.muted } else { p.ink }).truncate().child(shown))
+        .when(active, |el| el.child(div().ml(p.px(1.5)).w(p.px(1.5)).h(p.px(13.0)).bg(p.accent).flex_shrink_0()))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.flush_ai_config();
             this.ai_ui.active_field = Some(field);
@@ -73,27 +73,27 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
     });
 
     let status_row = div()
-        .w_full().px(px(16.0)).py(px(14.0)).border_b_1().border_color(p.row_border)
-        .flex().flex_wrap().items_center().justify_between().gap(px(12.0))
+        .w_full().px(p.px(16.0)).py(p.px(14.0)).border_b(p.bw()).border_color(p.row_border)
+        .flex().flex_wrap().items_center().justify_between().gap(p.px(12.0))
         .child(
-            div().flex_1().min_w(px(200.0)).flex().items_center().gap(px(12.0))
-                .child(div().size(px(36.0)).rounded(px(10.0)).bg(Rgba { a: 0.14, ..p.accent }).flex().items_center().justify_center().flex_shrink_0().child(icon_svg("sparkles", 18.0, p.accent)))
+            div().flex_1().min_w(p.px(200.0)).flex().items_center().gap(p.px(12.0))
+                .child(div().size(p.px(36.0)).rounded(p.r(10.0)).bg(Rgba { a: 0.14, ..p.accent }).flex().items_center().justify_center().flex_shrink_0().child(icon_svg("sparkles", 18.0 * p.m.zoom, p.accent)))
                 .child(
-                    div().flex_1().min_w(px(0.0)).flex().flex_col().gap(px(2.0))
+                    div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(2.0))
                         .child(
-                            div().flex().items_center().gap(px(7.0))
-                                .child(div().size(px(8.0)).rounded(px(999.0)).bg(dot_col).flex_shrink_0())
-                                .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(status_title))
+                            div().flex().items_center().gap(p.px(7.0))
+                                .child(div().size(p.px(8.0)).rounded(p.r(999.0)).bg(dot_col).flex_shrink_0())
+                                .child(div().text_size(p.text(14.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(status_title))
                                 .when(app.remote_bridge.uds_active(), |el| {
-                                    el.child(div().px(px(6.5)).py(px(1.5)).rounded(px(999.0)).bg(Rgba { a: 0.14, ..emerald }).text_size(px(10.0)).font_weight(FontWeight::SEMIBOLD).text_color(emerald).child(t(loc, "settings.ai_mcp_live")))
+                                    el.child(div().px(p.px(6.5)).py(p.px(1.5)).rounded(p.r(999.0)).bg(Rgba { a: 0.14, ..emerald }).text_size(p.text(10.0)).font_weight(FontWeight::SEMIBOLD).text_color(emerald).child(t(loc, "settings.ai_mcp_live")))
                                 }),
                         )
-                        .child(div().text_size(px(12.0)).text_color(p.muted).truncate().child(status_sub))
-                        .when_some(test_note, |el, (col, msg)| el.child(div().mt(px(2.0)).text_size(px(11.4)).text_color(col).truncate().child(msg))),
+                        .child(div().text_size(p.text(12.0)).text_color(p.muted).truncate().child(status_sub))
+                        .when_some(test_note, |el, (col, msg)| el.child(div().mt(p.px(2.0)).text_size(p.text(11.4)).text_color(col).truncate().child(msg))),
                 ),
         )
         .child(
-            div().flex().items_center().gap(px(8.0))
+            div().flex().items_center().gap(p.px(8.0))
                 .child(pill_btn("set-ai-rescan", t(loc, if app.ai_ui.scanning { "settings.ai_scanning" } else { "settings.ai_rescan" }).into(), false, p, |a, cx| a.scan_ai_engines(true, cx), cx))
                 .child(pill_btn("set-ai-test", t(loc, if app.ai_ui.testing { "settings.ai_testing" } else { "settings.ai_test" }).into(), true, p, |a, cx| a.test_ai_connection(cx), cx)),
         )
@@ -134,46 +134,46 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
             Some(e) if !e.is_empty() => format!("{} · {}", m.display_name, format_effort_label(e)),
             _ => m.display_name.clone(),
         }).unwrap_or_else(|| "Model".into());
-        let right_actions = div().flex_shrink_0().flex().flex_wrap().items_center().gap(px(6.0))
+        let right_actions = div().flex_shrink_0().flex().flex_wrap().items_center().gap(p.px(6.0))
             .when(cli.installed, |el| el.child(
                 div().id(SharedString::from(format!("set-ai-mod-{}", kind.id())))
-                    .h(px(28.0)).max_w(px(190.0)).px(px(10.0)).rounded(px(999.0)).border_1().border_color(p.edge).bg(p.canvas)
-                    .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
-                    .child(div().text_size(px(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(chosen_model_lbl))
-                    .child(icon_svg("chevron-down", 12.0, p.muted))
+                    .h(p.px(28.0)).max_w(p.px(190.0)).px(p.px(10.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge).bg(p.canvas)
+                    .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
+                    .child(div().text_size(p.text(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(chosen_model_lbl))
+                    .child(icon_svg("chevron-down", 12.0 * p.m.zoom, p.muted))
                     .on_click(cx.listener(move |this, _, _, cx| { this.open_cli_model_menu(kind, false, cx); cx.notify(); })),
             ))
             .when(can_mcp, |el| el.child(
                 div().id(SharedString::from(format!("set-ai-mcp-{}", kind.id())))
-                    .h(px(28.0)).px(px(10.0)).rounded(px(999.0)).border_1().border_color(p.badge_border).bg(p.badge_bg)
+                    .h(p.px(28.0)).px(p.px(10.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.badge_border).bg(p.badge_bg)
                     .flex().items_center().cursor_pointer().hover(|s| s.border_color(p.accent))
-                    .text_size(px(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "settings.ai_connect_mcp"))
+                    .text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "settings.ai_connect_mcp"))
                     .on_click(cx.listener(move |this, _, _, cx| { this.connect_cli_mcp(kind, cx); cx.notify(); })),
             ))
-            .when(is_active, |el| el.child(icon_svg("check", 16.0, p.accent)))
+            .when(is_active, |el| el.child(icon_svg("check", 16.0 * p.m.zoom, p.accent)))
             .when(cli.installed && !is_active, |el| el.child(
                 div().id(SharedString::from(format!("set-ai-use-{}", kind.id())))
-                    .h(px(28.0)).px(px(12.0)).rounded(px(999.0)).border_1().border_color(p.edge)
+                    .h(p.px(28.0)).px(p.px(12.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
                     .flex().items_center().cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                    .text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.ai_cli_use"))
+                    .text_size(p.text(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.ai_cli_use"))
                     .on_click(cx.listener(move |this, _, _, cx| { this.select_ai_cli(kind); cx.notify(); })),
             ));
         div()
             .id(SharedString::from(format!("set-ai-cli-{}", kind.id())))
-            .w_full().px(px(16.0)).py(px(12.0)).when(i + 1 < cli_count, |el| el.border_b_1().border_color(p.row_border))
-            .flex().flex_wrap().items_center().justify_between().gap(px(10.0))
+            .w_full().px(p.px(16.0)).py(p.px(12.0)).when(i + 1 < cli_count, |el| el.border_b(p.bw()).border_color(p.row_border))
+            .flex().flex_wrap().items_center().justify_between().gap(p.px(10.0))
             .opacity(if cli.installed { 1.0 } else { 0.58 })
             .child(
-                div().flex_1().min_w(px(180.0)).flex().items_center().gap(px(11.0))
-                    .child(div().size(px(32.0)).rounded(px(8.0)).bg(if is_active { p.active_glass } else { p.canvas }).border_1().border_color(if is_active { p.accent } else { p.edge }).flex().items_center().justify_center().flex_shrink_0().child(icon_svg("terminal", 15.5, if is_active { p.accent } else { p.subtle })))
+                div().flex_1().min_w(p.px(180.0)).flex().items_center().gap(p.px(11.0))
+                    .child(div().size(p.px(32.0)).rounded(p.r(8.0)).bg(if is_active { p.active_glass } else { p.canvas }).border(p.bw()).border_color(if is_active { p.accent } else { p.edge }).flex().items_center().justify_center().flex_shrink_0().child(icon_svg("terminal", 15.5 * p.m.zoom, if is_active { p.accent } else { p.subtle })))
                     .child(
-                        div().flex_1().min_w(px(0.0)).flex().flex_col().gap(px(2.0))
+                        div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(2.0))
                             .child(
-                                div().flex().items_center().gap(px(8.0))
-                                    .child(div().text_size(px(13.5)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(kind.label()))
-                                    .child(div().px(px(7.0)).py(px(1.5)).rounded(px(999.0)).bg(Rgba { a: 0.14, ..badge_col }).text_size(px(10.2)).font_weight(FontWeight::SEMIBOLD).text_color(badge_col).child(badge_txt)),
+                                div().flex().items_center().gap(p.px(8.0))
+                                    .child(div().text_size(p.text(13.5)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(kind.label()))
+                                    .child(div().px(p.px(7.0)).py(p.px(1.5)).rounded(p.r(999.0)).bg(Rgba { a: 0.14, ..badge_col }).text_size(p.text(10.2)).font_weight(FontWeight::SEMIBOLD).text_color(badge_col).child(badge_txt)),
                             )
-                            .child(div().text_size(px(11.6)).text_color(p.muted).truncate().child(detail)),
+                            .child(div().text_size(p.text(11.6)).text_color(p.muted).truncate().child(detail)),
                     ),
             )
             .child(right_actions)
@@ -185,11 +185,11 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
         let has_key = app.ai_ui.key_source(prov).is_configured();
         div()
             .id(SharedString::from(format!("set-ai-prov-{}", prov.id())))
-            .h(px(34.0)).px(px(12.0)).rounded(px(9.0))
-            .bg(if sel { p.active_bg } else { p.canvas }).border_1().border_color(if sel { p.accent } else { p.edge })
-            .flex().items_center().gap(px(7.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-            .when(has_key, |el| el.child(div().size(px(6.5)).rounded(px(999.0)).bg(emerald)))
-            .child(div().text_size(px(12.2)).font_weight(if sel { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM }).text_color(if sel { p.ink } else { p.subtle }).child(prov.label()))
+            .h(p.px(34.0)).px(p.px(12.0)).rounded(p.r(9.0))
+            .bg(if sel { p.active_bg } else { p.canvas }).border(p.bw()).border_color(if sel { p.accent } else { p.edge })
+            .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+            .when(has_key, |el| el.child(div().size(p.px(6.5)).rounded(p.r(999.0)).bg(emerald)))
+            .child(div().text_size(p.text(12.2)).font_weight(if sel { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM }).text_color(if sel { p.ink } else { p.subtle }).child(prov.label()))
             .on_click(cx.listener(move |this, _, _, cx| {
                 if this.session.ai.api_provider != prov {
                     this.session.ai.api_provider = prov;
@@ -206,9 +206,9 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
     }).collect();
 
     let prov_row = div()
-        .w_full().px(px(16.0)).py(px(13.0)).border_b_1().border_color(p.row_border).flex().flex_col().gap(px(10.0))
-        .child(div().flex().flex_col().child(div().text_size(px(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.ai_provider"))).child(div().mt(px(2.0)).text_size(px(12.0)).text_color(p.muted).child(t(loc, "settings.ai_provider_desc"))))
-        .child(div().flex().flex_wrap().gap(px(8.0)).children(prov_chips))
+        .w_full().px(p.px(16.0)).py(p.px(13.0)).border_b(p.bw()).border_color(p.row_border).flex().flex_col().gap(p.px(10.0))
+        .child(div().flex().flex_col().child(div().text_size(p.text(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.ai_provider"))).child(div().mt(p.px(2.0)).text_size(p.text(12.0)).text_color(p.muted).child(t(loc, "settings.ai_provider_desc"))))
+        .child(div().flex().flex_wrap().gap(p.px(8.0)).children(prov_chips))
         .into_any_element();
 
     let key_src = app.ai_ui.key_source(cfg.api_provider);
@@ -218,7 +218,7 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
         ApiKeySource::Missing => t(loc, "settings.ai_key_missing").to_string(),
     };
     let key_controls = div()
-        .flex().flex_wrap().items_center().gap(px(6.0))
+        .flex().flex_wrap().items_center().gap(p.px(6.0))
         .child(editable_input("set-ai-key-input", AiInputField::ApiKey, app.ai_ui.key_draft.clone(), t(loc, "settings.ai_api_key_placeholder").into(), app.ai_ui.active_field == Some(AiInputField::ApiKey), true, p, cx))
         .child(pill_btn("set-ai-key-paste", t(loc, "settings.ai_paste").into(), false, p, |a, cx| { a.ai_ui.active_field = Some(AiInputField::ApiKey); a.paste_into_ai_field(AiInputField::ApiKey, cx); }, cx))
         .child(pill_btn("set-ai-key-save", t(loc, "settings.ai_save").into(), true, p, |a, cx| a.save_ai_api_key(cx), cx))
@@ -229,19 +229,19 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
     let ep_ctrl = if cfg.api_provider == AiApiProvider::Custom {
         editable_input("set-ai-ep-input", AiInputField::Endpoint, cfg.api_endpoint.clone(), cfg.api_provider.default_endpoint().into(), app.ai_ui.active_field == Some(AiInputField::Endpoint), false, p, cx)
     } else {
-        div().w(px(236.0)).h(px(32.0)).px(px(10.0)).rounded(px(8.0)).bg(p.canvas).border_1().border_color(p.edge).opacity(0.75)
+        div().w(p.px(236.0)).h(p.px(32.0)).px(p.px(10.0)).rounded(p.r(8.0)).bg(p.canvas).border(p.bw()).border_color(p.edge).opacity(0.75)
             .flex().items_center().overflow_hidden()
-            .child(div().text_size(px(12.0)).text_color(p.muted).truncate().child(cfg.api_provider.default_endpoint())).into_any_element()
+            .child(div().text_size(p.text(12.0)).text_color(p.muted).truncate().child(cfg.api_provider.default_endpoint())).into_any_element()
     };
     let ep_row = setting_row(t(loc, "settings.ai_endpoint"), t(loc, "settings.ai_endpoint_desc"), ep_ctrl, false, p);
     let cur_prov = cfg.api_provider;
-    let model_ctrl = div().flex().flex_wrap().items_center().gap(px(6.0))
+    let model_ctrl = div().flex().flex_wrap().items_center().gap(p.px(6.0))
         .child(editable_input("set-ai-model-input", AiInputField::Model, cfg.api_model.clone(), cur_prov.default_model().into(), app.ai_ui.active_field == Some(AiInputField::Model), false, p, cx))
         .child(pill_btn("set-ai-api-models", "Models".into(), false, p, move |a, cx| a.open_api_model_menu(cur_prov, false, cx), cx))
         .into_any_element();
     let model_row = setting_row(t(loc, "settings.ai_model"), t(loc, "settings.ai_model_desc"), model_ctrl, true, p);
 
-    div().w_full().min_w(px(0.0)).flex().flex_col().gap(px(20.0))
+    div().w_full().min_w(p.px(0.0)).flex().flex_col().gap(p.px(20.0))
         .child(status_card)
         .child(section_card(t(loc, "settings.sec.ai_clis"), cli_rows, p))
         .child(section_card(t(loc, "settings.sec.ai_api"), vec![prov_row, key_row, ep_row, model_row], p))

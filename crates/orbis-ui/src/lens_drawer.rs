@@ -5,7 +5,7 @@ use crate::theme::Palette;
 use crate::track_list::render_track_row;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, px,
+    StatefulInteractiveElement, Styled, div,
 };
 use orbis_types::{LensCriteria, OrbisCommand, OrbisResponse, PlaybackPolicy};
 
@@ -110,15 +110,15 @@ pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
         let rows = buckets.iter().take(5).map(|b| {
             let frac = (b.count as f32 / total).clamp(0.05, 1.0);
             div()
-                .flex().items_center().gap(px(10.0))
-                .child(div().w(px(130.0)).text_size(px(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(b.label.clone()))
-                .child(div().flex_1().h(px(7.0)).rounded(px(999.0)).bg(p.canvas).child(div().h_full().w(gpui::relative(frac)).rounded(px(999.0)).bg(p.accent)))
-                .child(div().w(px(28.0)).text_size(px(11.2)).text_color(p.muted).child(b.count.to_string()))
+                .flex().items_center().gap(p.px(10.0))
+                .child(div().w(p.px(130.0)).text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(b.label.clone()))
+                .child(div().flex_1().h(p.px(7.0)).rounded(p.r(999.0)).bg(p.canvas).child(div().h_full().w(gpui::relative(frac)).rounded(p.r(999.0)).bg(p.accent)))
+                .child(div().w(p.px(28.0)).text_size(p.text(11.2)).text_color(p.muted).child(b.count.to_string()))
         });
         div()
-            .flex_1().min_w(px(220.0)).p(px(12.0)).rounded(px(10.0)).bg(p.card).border_1().border_color(p.edge)
-            .flex().flex_col().gap(px(6.0))
-            .child(div().text_size(px(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(title))
+            .flex_1().min_w(p.px(220.0)).p(p.px(12.0)).rounded(p.r(10.0)).bg(p.card).border(p.bw()).border_color(p.edge)
+            .flex().flex_col().gap(p.px(6.0))
+            .child(div().text_size(p.text(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(title))
             .children(rows)
     };
 
@@ -132,10 +132,10 @@ pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
     let seed_id = app.current_track().map(|t| t.id.clone()).unwrap_or_default();
     let orbit_btn = div()
         .id("btn-start-orbit-radio")
-        .h(px(34.0)).px(px(16.0)).rounded(px(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
-        .flex().items_center().gap(px(8.0)).cursor_pointer()
-        .child(icon_svg("orbit", 14.5, p.primary_ink))
-        .child(div().text_size(px(12.6)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "lens.start_orbit")))
+        .h(p.px(34.0)).px(p.px(16.0)).rounded(p.r(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
+        .flex().items_center().gap(p.px(8.0)).cursor_pointer()
+        .child(icon_svg("orbit", 14.5 * p.m.zoom, p.primary_ink))
+        .child(div().text_size(p.text(12.6)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "lens.start_orbit")))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.start_orbit_radio_from(&seed_id);
             this.close_modal();
@@ -145,11 +145,11 @@ pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
     let matching_n = lens.total_tracks.to_string();
     let bm_tags_section = crate::lens_bookmarks::render_bookmarks_and_tags_section(app, p, cx);
     let body = div()
-        .flex().flex_col().gap(px(14.0))
-        .child(div().flex().items_center().justify_between().child(div().text_size(px(12.5)).text_color(p.subtle).child(tf(loc, "lens.matching_tracks", &[("n", &matching_n)]))).child(orbit_btn))
+        .flex().flex_col().gap(p.px(14.0))
+        .child(div().flex().items_center().justify_between().child(div().text_size(p.text(12.5)).text_color(p.subtle).child(tf(loc, "lens.matching_tracks", &[("n", &matching_n)]))).child(orbit_btn))
         .child(bm_tags_section)
-        .child(div().flex().flex_wrap().gap(px(6.0)).children(chips))
-        .child(div().flex().flex_wrap().gap(px(10.0)).child(hist_section(t(loc, "lens.hist_format"), &lens.formats)).child(hist_section(t(loc, "lens.hist_lra"), &lens.lra_buckets)))
+        .child(div().flex().flex_wrap().gap(p.px(6.0)).children(chips))
+        .child(div().flex().flex_wrap().gap(p.px(10.0)).child(hist_section(t(loc, "lens.hist_format"), &lens.formats)).child(hist_section(t(loc, "lens.hist_lra"), &lens.lra_buckets)))
         .child(div().flex().flex_col().children(track_rows))
         .into_any_element();
     (t(loc, "lens.title").into(), body)
@@ -165,10 +165,10 @@ fn lens_chip(
 ) -> AnyElement {
     div()
         .id(SharedString::from(id))
-        .px(px(11.0)).py(px(5.0)).rounded(px(999.0))
+        .px(p.px(11.0)).py(p.px(5.0)).rounded(p.r(999.0))
         .bg(if active { p.active_bg } else { p.canvas })
-        .border_1().border_color(if active { p.accent } else { p.edge })
-        .text_size(px(12.0)).text_color(if active { p.accent } else { p.subtle })
+        .border(p.bw()).border_color(if active { p.accent } else { p.edge })
+        .text_size(p.text(12.0)).text_color(if active { p.accent } else { p.subtle })
         .cursor_pointer()
         .child(label)
         .on_click(cx.listener(move |this, _, _, cx| {

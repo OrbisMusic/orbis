@@ -11,6 +11,7 @@ members = [
     "crates/orbis-library",
     "crates/orbis-analysis",
     "crates/orbis-deck",
+    "crates/orbis-shell",
     "crates/orbis-audio",
     "crates/orbis-control",
     "crates/orbis-remote",
@@ -44,7 +45,7 @@ notify = "9.0"
 qrcode = { version = "0.15", default-features = false }
 rcgen = "0.14"
 reqwest = { version = "0.13", default-features = false, features = ["json", "query", "rustls-no-provider"] }
-rquickjs = "0.14"
+rquickjs = { version = "0.14", features = ["loader"] }
 rtrb = "0.3"
 rusqlite = { version = "0.32", features = ["bundled"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

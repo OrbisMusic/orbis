@@ -15,11 +15,11 @@ use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
 use crate::tracks::render_tracks_page;
 use crate::user_tags::render_tags_page;
-use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, px};
+use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div};
 
-pub(crate) fn render_subpage_stage(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let base = div().id("main-scroll").flex_1().min_w(px(0.0)).h_full().bg(p.canvas).px(px(app.layout.main_pad_x));
-    match &app.nav {
+pub(crate) fn render_subpage_stage(app: &OrbisApp, nav: &ActiveNav, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let base = div().id("main-scroll").flex_1().min_w(p.px(0.0)).h_full().bg(p.canvas).px(p.px(app.layout.main_pad_x));
+    match nav {
         ActiveNav::Tracks if app.tracks_view.selected_track.is_some() => base.overflow_y_scroll().child(render_tracks_page(app, p, cx)).into_any_element(),
         ActiveNav::Tracks => base.overflow_hidden().flex().flex_col().child(render_tracks_page(app, p, cx)).into_any_element(),
         ActiveNav::Search => base.overflow_hidden().flex().flex_col().child(render_search_page(app, p, cx)).into_any_element(),

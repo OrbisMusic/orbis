@@ -12,7 +12,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    StatefulInteractiveElement, Styled, deferred, div, prelude::*, px,
+    StatefulInteractiveElement, Styled, deferred, div, prelude::*,
 };
 use header::render_playlist_hero;
 use picker::render_add_tracks_panel;
@@ -48,7 +48,7 @@ pub fn render_playlist_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Cont
 
     div()
         .id("playlist-detail-page")
-        .relative().w_full().pb(px(40.0)).flex().flex_col()
+        .relative().w_full().pb(p.px(40.0)).flex().flex_col()
         .child(render_playlist_hero(app, &pl, &all_songs, p, cx))
         .when(app.playlist_view.add_drawer_open, |el| el.child(render_add_tracks_panel(app, &pl, p, cx)))
         .when(!all_songs.is_empty(), |el| el.child(render_playlist_toolbar(app, p, cx)))
@@ -67,18 +67,18 @@ fn render_playlist_toolbar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
     let filter_el = if st.filter_active || !st.filter.is_empty() {
         div()
             .id("pl-filter-box")
-            .w(px(filter_w)).h(px(30.0)).px(px(10.0)).rounded(px(999.0))
-            .bg(p.card).border_1().border_color(if st.filter_active { p.accent } else { p.edge })
-            .flex().items_center().gap(px(7.0)).cursor_pointer()
-            .child(icon_svg("search", 13.0, if st.filter_active { p.accent } else { p.muted }))
+            .w(p.px(filter_w)).h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(999.0))
+            .bg(p.card).border(p.bw()).border_color(if st.filter_active { p.accent } else { p.edge })
+            .flex().items_center().gap(p.px(7.0)).cursor_pointer()
+            .child(icon_svg("search", 13.0 * p.m.zoom, if st.filter_active { p.accent } else { p.muted }))
             .child(
-                div().flex_1().min_w(px(0.0)).flex().items_center().overflow_hidden()
-                    .child(div().text_size(px(12.2)).text_color(if st.filter.is_empty() { p.muted } else { p.ink }).truncate().child(if st.filter.is_empty() { t(loc, "tracks.filter_placeholder").to_string() } else { st.filter.clone() }))
-                    .when(st.filter_active, |el| el.child(div().ml(px(1.0)).w(px(1.5)).h(px(13.0)).bg(p.accent).flex_shrink_0())),
+                div().flex_1().min_w(p.px(0.0)).flex().items_center().overflow_hidden()
+                    .child(div().text_size(p.text(12.2)).text_color(if st.filter.is_empty() { p.muted } else { p.ink }).truncate().child(if st.filter.is_empty() { t(loc, "tracks.filter_placeholder").to_string() } else { st.filter.clone() }))
+                    .when(st.filter_active, |el| el.child(div().ml(p.px(1.0)).w(p.px(1.5)).h(p.px(13.0)).bg(p.accent).flex_shrink_0())),
             )
             .child(
-                div().id("pl-filter-clear").size(px(18.0)).rounded(px(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
-                    .child(icon_svg("x", 11.5, p.muted))
+                div().id("pl-filter-clear").size(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
+                    .child(icon_svg("x", 11.5 * p.m.zoom, p.muted))
                     .on_click(cx.listener(|this, _, _, cx| { cx.stop_propagation(); this.playlist_view.clear_filter(); cx.notify(); })),
             )
             .on_click(cx.listener(|this, _, _, cx| { this.playlist_view.add_drawer_open = false; this.playlist_view.filter_active = true; cx.notify(); }))
@@ -86,23 +86,23 @@ fn render_playlist_toolbar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
     } else {
         div()
             .id("pl-filter-btn")
-            .h(px(30.0)).px(px(10.0)).rounded(px(8.0)).flex().items_center().gap(px(6.0))
-            .cursor_pointer().text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
+            .h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(8.0)).flex().items_center().gap(p.px(6.0))
+            .cursor_pointer().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
             .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-            .child(icon_svg("search", 13.5, p.muted)).child(t(loc, "albums.filter"))
+            .child(icon_svg("search", 13.5 * p.m.zoom, p.muted)).child(t(loc, "albums.filter"))
             .on_click(cx.listener(|this, _, _, cx| { this.playlist_view.add_drawer_open = false; this.playlist_view.filter_active = true; cx.notify(); }))
             .into_any_element()
     };
 
     div()
-        .w_full().mb(px(10.0)).flex().flex_wrap().items_center().justify_between().gap(px(10.0))
+        .w_full().mb(p.px(10.0)).flex().flex_wrap().items_center().justify_between().gap(p.px(10.0))
         .child(
             div()
                 .id("pl-sort-btn")
-                .h(px(30.0)).px(px(10.0)).rounded(px(8.0)).flex().items_center().gap(px(5.0))
-                .cursor_pointer().text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
+                .h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(8.0)).flex().items_center().gap(p.px(5.0))
+                .cursor_pointer().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
                 .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                .child(t(loc, st.sort.label_key())).child(icon_svg("chevron-down", 13.0, p.muted))
+                .child(t(loc, st.sort.label_key())).child(icon_svg("chevron-down", 13.0 * p.m.zoom, p.muted))
                 .on_click(cx.listener(|this, _, _, cx| { this.playlist_view.sort = this.playlist_view.sort.next(); cx.notify(); })),
         )
         .child(filter_el)
@@ -114,18 +114,18 @@ fn render_empty_state(has_songs: bool, p: Palette, app: &OrbisApp, cx: &mut Cont
     let title = t(loc, if has_songs { "playlist.empty_filtered" } else { "playlist.empty_title" });
     let btn_lbl = t(loc, if has_songs { "tracks.clear_filters" } else { "playlist.add_tracks" });
     div()
-        .w_full().py(px(56.0)).flex().flex_col().items_center().gap(px(10.0))
-        .child(icon_svg("list-music", 30.0, p.muted))
-        .child(div().text_size(px(15.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(title))
-        .when(!has_songs, |el| el.child(div().text_size(px(13.0)).text_color(p.muted).child(t(loc, "playlist.empty_desc"))))
+        .w_full().py(p.px(56.0)).flex().flex_col().items_center().gap(p.px(10.0))
+        .child(icon_svg("list-music", 30.0 * p.m.zoom, p.muted))
+        .child(div().text_size(p.text(15.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(title))
+        .when(!has_songs, |el| el.child(div().text_size(p.text(13.0)).text_color(p.muted).child(t(loc, "playlist.empty_desc"))))
         .child(
             div()
                 .id("pl-empty-cta")
-                .mt(px(6.0)).h(px(34.0)).px(px(16.0)).rounded(px(999.0))
+                .mt(p.px(6.0)).h(p.px(34.0)).px(p.px(16.0)).rounded(p.r(999.0))
                 .bg(p.primary_btn).text_color(p.primary_ink)
-                .flex().items_center().gap(px(6.0)).cursor_pointer()
-                .text_size(px(12.6)).font_weight(FontWeight::SEMIBOLD)
-                .when(!has_songs, |el| el.child(icon_svg("plus", 13.5, p.primary_ink)))
+                .flex().items_center().gap(p.px(6.0)).cursor_pointer()
+                .text_size(p.text(12.6)).font_weight(FontWeight::SEMIBOLD)
+                .when(!has_songs, |el| el.child(icon_svg("plus", 13.5 * p.m.zoom, p.primary_ink)))
                 .child(btn_lbl)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if has_songs {

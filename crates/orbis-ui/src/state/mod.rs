@@ -1,0 +1,153 @@
+mod init;
+
+use crate::album_logic::AlbumSort;
+use crate::artists::ArtistsViewState;
+use crate::composers::ComposersViewState;
+use crate::compositions::CompositionsViewState;
+use crate::core_facade::CoreAudioFacade;
+use crate::core_sync::EngineUiState;
+use crate::favorites::FavoritesViewState;
+use crate::history::HistoryViewState;
+use crate::library_logic::GenreSort;
+use crate::listen_later::ListenLaterViewState;
+use crate::menubar::MenuBarMarquee;
+use crate::mini_player::MiniPlayerState;
+use crate::output_picker::OutputPickerState;
+use crate::playlist::PlaylistViewState;
+use crate::queue::QueueUiState;
+use crate::radio::{LiveRadioPlayer, RadioViewState};
+use crate::remote_bridge::RemoteBridge;
+use crate::shell_state::ShellHostState;
+use crate::responsive::LayoutMetrics;
+use crate::search::SearchViewState;
+use crate::settings::ai_state::AiEngineUiState;
+use crate::toast::ToastQueue;
+use crate::tracks::TracksViewState;
+use crate::user_tags::UserTagsViewState;
+use gpui::{Bounds, FocusHandle, Pixels};
+use orbis_db::{ClassicalGraphIndex, OrbisStore, PersistedSession};
+use orbis_remote::PairingManager;
+use orbis_types::{Mix, Track};
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Instant;
+
+pub const SIDEBAR_MIN_WIDTH: f32 = 232.0;
+pub const SIDEBAR_MAX_WIDTH: f32 = 360.0;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ActiveNav {
+    Home,
+    Search,
+    Genres,
+    ListenLater,
+    Tags,
+    Queue,
+    History,
+    Albums,
+    Artists,
+    Tracks,
+    Favorites,
+    Composers,
+    Compositions,
+    LiveRadio,
+    Playlist(String),
+    Settings,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SettingsTab {
+    #[default]
+    General,
+    ThemesMods,
+    Audio,
+    AiEngine,
+    Library,
+    About,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AvatarSubmenu {
+    Theme,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModalKind {
+    Search,
+    About,
+    AlbumDetail(String),
+    TrackOptions(String),
+    TrackMetadata(String),
+    TagEditor(String),
+    NewPlaylist(Option<String>),
+    AddToPlaylist(String),
+    FidelityLedger,
+    FacetLens,
+    RemotePair,
+    Shortcuts,
+}
+
+pub struct OrbisApp {
+    pub focus_handle: FocusHandle,
+    pub store: OrbisStore,
+    pub audio: CoreAudioFacade,
+    pub tracks: Vec<Track>,
+    pub track_index: HashMap<String, usize>,
+    pub classical_graph: ClassicalGraphIndex,
+    pub tracks_rev: u64,
+    pub liked_rev: u64,
+    pub mixes: Vec<Mix>,
+    pub session: PersistedSession,
+    pub nav: ActiveNav,
+    pub settings_tab: SettingsTab,
+    pub genre_sort: GenreSort,
+    pub genre_only_library: bool,
+    pub selected_genre: Option<String>,
+    pub genre_bio_expanded: bool,
+    pub album_sort: AlbumSort,
+    pub album_fav_only: bool,
+    pub album_filter: String,
+    pub album_filter_active: bool,
+    pub selected_album: Option<String>,
+    pub artists_view: ArtistsViewState,
+    pub modal: Option<ModalKind>,
+    pub karaoke_open: bool,
+    pub avatar_menu_open: bool,
+    pub avatar_submenu: Option<AvatarSubmenu>,
+    pub output_picker: OutputPickerState,
+    pub vol_ui: crate::volume_morph::VolumeMorph,
+    pub rating_hover: Option<(String, u8)>,
+    pub mini_player: MiniPlayerState,
+    pub queue_ui: QueueUiState,
+    pub tracks_view: TracksViewState,
+    pub hovered_track_row: Option<String>,
+    pub favorites_view: FavoritesViewState,
+    pub history_view: HistoryViewState,
+    pub listen_later_view: ListenLaterViewState,
+    pub composers_view: ComposersViewState,
+    pub compositions_view: CompositionsViewState,
+    pub radio_view: RadioViewState,
+    pub radio_player: LiveRadioPlayer,
+    pub user_tags_view: UserTagsViewState,
+    pub search_view: SearchViewState,
+    pub playlist_view: PlaylistViewState,
+    pub ai_ui: AiEngineUiState,
+    pub engine_ui: EngineUiState,
+    pub shell: ShellHostState,
+    pub input_text: String,
+    pub lens_filter: String,
+    pub active_deck_id: String,
+    pub exclusive_mode: bool,
+    pub resync_delay_ms: u16,
+    pub remote_auth: Arc<PairingManager>,
+    pub remote_port: u16, pub remote_bridge: RemoteBridge, pub shelf_offset: usize, pub toasts: ToastQueue,
+    pub menubar: MenuBarMarquee, pub wave_bounds: Option<Bounds<Pixels>>, pub vol_bounds: Option<Bounds<Pixels>>,
+    pub wave_dragging: bool, pub sidebar_width: f32, pub resizing_sidebar: bool, pub compact_sidebar_open: bool,
+    pub layout: LayoutMetrics, pub(crate) applied_blur: bool, pub importing: bool,
+    /// Wakes the demand-driven event loop (core events, config watcher).
+    pub wake_tx: async_channel::Sender<()>,
+    /// Live `ui.sock` control plane; dropping it removes the socket file.
+    pub(crate) ui_socket: Option<crate::ui_socket::UiSocketServer>,
+    pub(crate) persist_dirty: bool, pub(crate) last_persist: Instant,
+}
+

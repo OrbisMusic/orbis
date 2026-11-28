@@ -13,6 +13,11 @@ const FULL_MIN_W: f64 = 760.0;
 const FULL_MIN_H: f64 = 520.0;
 const FULL_MAX_DIM: f64 = 10_000.0;
 
+/// Window min/max size limits for a mini window of `w x h` (custom mod sizes widen the range).
+pub fn mini_size_limits(w: f64, h: f64) -> ((f64, f64), (f64, f64)) {
+    ((MINI_MIN_W.min(w), MINI_MIN_H.min(h)), (MINI_MAX_W.max(w), MINI_MAX_H.max(h)))
+}
+
 fn finite_or(v: f64, fallback: f64) -> f64 { if v.is_finite() { v } else { fallback } }
 
 /// Computes a top-left-anchored frame in AppKit bottom-left screen coordinates,
@@ -153,14 +158,39 @@ mod macos {
             if style_mask.contains(NSWindowStyleMask::NSFullScreenWindowMask) {
                 let _: () = msg_send![win, toggleFullScreen: nil];
             }
-            let next = anchor_top_left_frame(from_ns_rect(NSWindow::frame(win)), f64::from(target_w), f64::from(target_h), visible_screen_frame(win));
-            win.setMinSize_(NSSize::new(MINI_MIN_W, MINI_MIN_H));
-            win.setMaxSize_(NSSize::new(MINI_MAX_W, MINI_MAX_H));
             set_zoom_enabled(win, false);
-            win.setFrame_display_animate_(to_ns_rect(next), YES, YES);
+            apply_mini_frame(win, target_w, target_h);
             apply_sticky_level(win, sticky, orig_behavior);
         });
         saved
+    }
+
+    unsafe fn apply_mini_frame(win: id, target_w: f32, target_h: f32) {
+        let (w, h) = (f64::from(target_w), f64::from(target_h));
+        let ((min_w, min_h), (max_w, max_h)) = mini_size_limits(w, h);
+        let next = anchor_top_left_frame(from_ns_rect(unsafe { NSWindow::frame(win) }), w, h, unsafe { visible_screen_frame(win) });
+        unsafe {
+            win.setMinSize_(NSSize::new(min_w, min_h));
+            win.setMaxSize_(NSSize::new(max_w, max_h));
+            win.setFrame_display_animate_(to_ns_rect(next), YES, YES);
+        }
+    }
+
+    /// Resizes an active mini window in place (e.g. falling back from a mod to the native capsule).
+    pub fn resize_mini_window(target_w: f32, target_h: f32) {
+        defer_on_main_queue(move || unsafe { if let Some(win) = active_window() { apply_mini_frame(win, target_w, target_h); } });
+    }
+
+    /// Shows or hides the three standard macOS window buttons (`titlebar: "none"`).
+    pub fn set_traffic_lights_visible(visible: bool) {
+        defer_on_main_queue(move || unsafe {
+            let Some(win) = active_window() else { return };
+            let hidden: BOOL = if visible { NO } else { YES };
+            for kind in [NSWindowButton::NSWindowCloseButton, NSWindowButton::NSWindowMiniaturizeButton, NSWindowButton::NSWindowZoomButton] {
+                let btn: id = msg_send![win, standardWindowButton: kind];
+                if btn != nil { let _: () = msg_send![btn, setHidden: hidden]; }
+            }
+        });
     }
 
     pub fn set_window_sticky(sticky: bool, saved_behavior: Option<u64>) {
@@ -187,25 +217,12 @@ mod macos {
     pub fn enter_mini_window(_w: f32, _h: f32, _sticky: bool) -> Option<SavedWindowState> { None }
     pub fn set_window_sticky(_sticky: bool, _saved_behavior: Option<u64>) {}
     pub fn exit_mini_window(_saved: Option<SavedWindowState>) {}
+    pub fn resize_mini_window(_w: f32, _h: f32) {}
+    pub fn set_traffic_lights_visible(_visible: bool) {}
 }
 
-pub use macos::{enter_mini_window, exit_mini_window, set_window_sticky};
+pub use macos::{enter_mini_window, exit_mini_window, resize_mini_window, set_traffic_lights_visible, set_window_sticky};
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn anchors_top_left_and_clamps_to_screen_bounds() {
-        let screen = WindowFrame { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 };
-        let full = WindowFrame { x: 40.0, y: 20.0, w: 1360.0, h: 860.0 };
-        let mini = anchor_top_left_frame(full, 368.0, 92.0, screen);
-        assert_eq!((mini.x, mini.y, mini.y + mini.h), (40.0, 788.0, full.y + full.h));
-        let off_edge = WindowFrame { x: 1300.0, y: 40.0, w: 368.0, h: 92.0 };
-        let clamped = anchor_top_left_frame(off_edge, 368.0, 92.0, screen);
-        assert_eq!((clamped.x, clamped.y), (1440.0 - 368.0 - SCREEN_EDGE_PAD, 40.0));
-        // Non-finite inputs never panic.
-        let nan_safe = anchor_top_left_frame(WindowFrame { x: f64::NAN, y: f64::INFINITY, w: 0.0, h: f64::NAN }, f64::NAN, f64::NAN, screen);
-        assert!(nan_safe.x.is_finite() && nan_safe.y.is_finite() && nan_safe.w >= MINI_MIN_W);
-    }
-}
+#[path = "window_ctl_tests.rs"]
+mod tests;

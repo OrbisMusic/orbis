@@ -9,6 +9,7 @@ anyhow.workspace = true
 async-channel.workspace = true
 blake3.workspace = true
 dirs.workspace = true
+futures-util.workspace = true
 gpui.workspace = true
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 orbis-catalog = { path = "../orbis-catalog" }
@@ -19,6 +20,7 @@ orbis-dsp = { path = "../orbis-dsp" }
 orbis-library = { path = "../orbis-library" }
 orbis-mcp = { path = "../orbis-mcp" }
 orbis-remote = { path = "../orbis-remote" }
+orbis-shell = { path = "../orbis-shell" }
 orbis-types = { path = "../orbis-types" }
 serde_json.workspace = true
 

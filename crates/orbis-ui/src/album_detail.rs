@@ -7,7 +7,7 @@ use crate::theme::Palette;
 use crate::track_list::render_track_row;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
+    StatefulInteractiveElement, Styled, div, prelude::*, rgba,
 };
 use orbis_types::{ListenLaterKind, OrbisCommand, format_clock};
 
@@ -56,10 +56,10 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
             let dr = ed.avg_dr.or(ed.avg_lra).map(|v| format!(" · DR{:.0}", v)).unwrap_or_default();
             div()
                 .id(("alb-ed", i))
-                .px(px(9.0)).py(px(3.0)).rounded(px(999.0))
+                .px(p.px(9.0)).py(p.px(3.0)).rounded(p.r(999.0))
                 .bg(if ed.preferred { p.active_bg } else { p.canvas })
-                .border_1().border_color(if ed.preferred { p.accent } else { p.edge })
-                .text_size(px(10.6)).font_weight(FontWeight::MEDIUM)
+                .border(p.bw()).border_color(if ed.preferred { p.accent } else { p.edge })
+                .text_size(p.text(10.6)).font_weight(FontWeight::MEDIUM)
                 .text_color(if ed.preferred { p.accent } else { p.subtle })
                 .cursor_pointer().hover(|s| s.border_color(p.accent))
                 .child(format!("{}{dr}", ed.edition_label))
@@ -83,34 +83,34 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
 
     let header_card = div()
         .relative()
-        .w_full().p(px(if stacked { 16.0 } else { 22.0 })).rounded(px(14.0)).bg(p.card).border_1().border_color(p.edge)
+        .w_full().p(p.px(if stacked { 16.0 } else { 22.0 })).rounded(p.r(14.0)).bg(p.card).border(p.bw()).border_color(p.edge)
         .flex()
-        .when(stacked, |el| el.flex_col().items_start().gap(px(16.0)))
-        .when(!stacked, |el| el.items_center().gap(px(24.0)))
+        .when(stacked, |el| el.flex_col().items_start().gap(p.px(16.0)))
+        .when(!stacked, |el| el.items_center().gap(p.px(24.0)))
         .child(
             div()
-                .relative().size(px(cover_sz)).rounded(px(10.0)).overflow_hidden().bg(p.canvas).flex_shrink_0()
+                .relative().size(p.px(cover_sz)).rounded(p.r(10.0)).overflow_hidden().bg(p.canvas).flex_shrink_0()
                 .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 66.0, 10.0))
                 .child(corner_mask(10.0, p.card))
-                .child(div().absolute().inset_0().rounded(px(10.0)).border_1().border_color(rgba(0xffffff18))),
+                .child(div().absolute().inset_0().rounded(p.r(10.0)).border(p.bw()).border_color(rgba(0xffffff18))),
         )
         .child(
             div()
-                .flex_1().min_w(px(0.0)).w_full().flex().flex_col().gap(px(10.0))
+                .flex_1().min_w(p.px(0.0)).w_full().flex().flex_col().gap(p.px(10.0))
                 .child(
-                    div().flex().flex_wrap().items_center().gap(px(8.0)).when(!stacked, |el| el.pr(px(128.0)))
-                        .child(div().text_size(px(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "modal.album_edition")))
+                    div().flex().flex_wrap().items_center().gap(p.px(8.0)).when(!stacked, |el| el.pr(p.px(128.0)))
+                        .child(div().text_size(p.text(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "modal.album_edition")))
                         .child(
                             div()
-                                .px(px(8.0)).py(px(2.5)).rounded(px(999.0)).bg(p.badge_bg).border_1().border_color(p.badge_border)
-                                .text_size(px(10.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
+                                .px(p.px(8.0)).py(p.px(2.5)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
+                                .text_size(p.text(10.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
                                 .child(spec_pill),
                         )
                         .children(edition_pills),
                 )
-                .child(div().text_size(px(if stacked { 22.0 } else { 28.0 })).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone()))
+                .child(div().text_size(p.text(if stacked { 22.0 } else { 28.0 })).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone()))
                 .child(
-                    div().flex().flex_wrap().items_center().gap(px(6.0)).text_size(px(13.2)).text_color(p.subtle)
+                    div().flex().flex_wrap().items_center().gap(p.px(6.0)).text_size(p.text(13.2)).text_color(p.subtle)
                         .child(
                             div()
                                 .id("alb-detail-artist-link")
@@ -125,14 +125,14 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                         .child(div().truncate().child(meta_rest)),
                 )
                 .child(
-                    div().mt(px(4.0)).flex().flex_wrap().items_center().gap(px(10.0))
+                    div().mt(p.px(4.0)).flex().flex_wrap().items_center().gap(p.px(10.0))
                         .child(
                             div()
                                 .id("alb-detail-play")
-                                .h(px(38.0)).px(px(18.0)).rounded(px(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
-                                .flex().items_center().gap(px(8.0)).cursor_pointer().hover(|s| s.opacity(0.9))
-                                .child(icon_svg("play-fill", 13.5, p.primary_ink))
-                                .child(div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "modal.play_album")))
+                                .h(p.px(38.0)).px(p.px(18.0)).rounded(p.r(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
+                                .flex().items_center().gap(p.px(8.0)).cursor_pointer().hover(|s| s.opacity(0.9))
+                                .child(icon_svg("play-fill", 13.5 * p.m.zoom, p.primary_ink))
+                                .child(div().text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "modal.play_album")))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.start_queue(album_ids.clone(), 0, alb_play.clone(), None);
                                     cx.notify();
@@ -141,10 +141,10 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                         .child(
                             div()
                                 .id("alb-detail-shuffle")
-                                .h(px(38.0)).px(px(15.0)).rounded(px(999.0)).border_1().border_color(p.edge)
-                                .flex().items_center().gap(px(7.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .child(icon_svg("shuffle", 13.5, p.ink))
-                                .child(div().text_size(px(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "genres.shuffle")))
+                                .h(p.px(38.0)).px(p.px(15.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
+                                .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                                .child(icon_svg("shuffle", 13.5 * p.m.zoom, p.ink))
+                                .child(div().text_size(p.text(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "genres.shuffle")))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.start_shuffled_queue(album_ids_shuf.clone(), alb_shuf.clone(), None);
                                     cx.notify();
@@ -153,12 +153,12 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                         .child(
                             div()
                                 .id("alb-detail-like")
-                                .size(px(38.0)).rounded(px(999.0)).border_1()
+                                .size(p.px(38.0)).rounded(p.r(999.0)).border(p.bw())
                                 .bg(if liked { p.active_glass } else { rgba(0x00000000) })
                                 .border_color(if liked { p.accent } else { p.edge })
                                 .flex().items_center().justify_center().cursor_pointer()
                                 .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.0, if liked { p.accent } else { p.subtle }))
+                                .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.0 * p.m.zoom, if liked { p.accent } else { p.subtle }))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.toggle_like(&lead_id_like);
                                     cx.notify();
@@ -167,25 +167,25 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                         .child(
                             div()
                                 .id("alb-detail-later")
-                                .size(px(38.0)).rounded(px(999.0)).border_1()
+                                .size(p.px(38.0)).rounded(p.r(999.0)).border(p.bw())
                                 .bg(if in_later { p.active_glass } else { rgba(0x00000000) })
                                 .border_color(if in_later { p.accent } else { p.edge })
                                 .flex().items_center().justify_center().cursor_pointer()
                                 .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .child(icon_svg("clock-check", 15.5, if in_later { p.accent } else { p.subtle }))
+                                .child(icon_svg("clock-check", 15.5 * p.m.zoom, if in_later { p.accent } else { p.subtle }))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.toggle_listen_later_album(&later_key, &later_alb, &later_art);
                                     cx.notify();
                                 })),
                         )
-                        .child(div().ml(px(4.0)).child(crate::rating::render_rating(app, crate::rating::album_key(&grp.key), 16.0, p, cx)))
+                        .child(div().ml(p.px(4.0)).child(crate::rating::render_rating(app, crate::rating::album_key(&grp.key), 16.0, p, cx)))
                         .child(
                             div()
                                 .id("alb-detail-pl")
-                                .h(px(38.0)).px(px(15.0)).rounded(px(999.0)).border_1().border_color(p.edge)
-                                .flex().items_center().gap(px(7.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .child(icon_svg("plus", 13.5, p.ink))
-                                .child(div().text_size(px(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "modal.add_to_playlist")))
+                                .h(p.px(38.0)).px(p.px(15.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
+                                .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                                .child(icon_svg("plus", 13.5 * p.m.zoom, p.ink))
+                                .child(div().text_size(p.text(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "modal.add_to_playlist")))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.modal = Some(ModalKind::AddToPlaylist(lead_id_pl.clone()));
                                     cx.notify();
@@ -194,10 +194,10 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                         .child(
                             div()
                                 .id("alb-detail-ai-curate")
-                                .h(px(38.0)).px(px(15.0)).rounded(px(999.0)).bg(p.badge_bg).border_1().border_color(p.badge_border)
-                                .flex().items_center().gap(px(7.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-                                .child(icon_svg("sparkles", 13.5, p.accent))
-                                .child(div().text_size(px(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("AI Curate"))
+                                .h(p.px(38.0)).px(p.px(15.0)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
+                                .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                                .child(icon_svg("sparkles", 13.5 * p.m.zoom, p.accent))
+                                .child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("AI Curate"))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.ask_ai_with_prompt(ai_curate_prompt.clone(), true, cx);
                                     cx.notify();
@@ -206,10 +206,10 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                         .child(
                             div()
                                 .id("alb-detail-ai-meta")
-                                .h(px(38.0)).px(px(15.0)).rounded(px(999.0)).bg(p.badge_bg).border_1().border_color(p.badge_border)
-                                .flex().items_center().gap(px(7.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-                                .child(if ai_meta_busy { render_spinner(13.5, app.engine_ui.anim_epoch.elapsed().as_secs_f32(), Rgba { a: 0.25, ..p.accent }, p.accent) } else { icon_svg("sparkles", 13.5, p.accent).into_any_element() })
-                                .child(div().text_size(px(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(if ai_meta_busy { "Generating..." } else { "AI Metadata" }))
+                                .h(p.px(38.0)).px(p.px(15.0)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
+                                .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                                .child(if ai_meta_busy { render_spinner(13.5, app.engine_ui.anim_epoch.elapsed().as_secs_f32(), Rgba { a: 0.25, ..p.accent }, p.accent) } else { icon_svg("sparkles", 13.5 * p.m.zoom, p.accent).into_any_element() })
+                                .child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(if ai_meta_busy { "Generating..." } else { "AI Metadata" }))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.generate_album_metadata_ai(cluster_key_ai.clone(), cx);
                                     cx.notify();
@@ -220,13 +220,13 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
         .child(
             div()
                 .id("alb-back-btn")
-                .absolute().top(px(if stacked { 16.0 } else { 18.0 })).right(px(if stacked { 16.0 } else { 20.0 }))
-                .h(px(30.0)).pl(px(9.0)).pr(px(12.0)).rounded(px(999.0))
-                .bg(p.canvas).border_1().border_color(p.edge)
-                .flex().items_center().gap(px(5.0)).cursor_pointer()
+                .absolute().top(p.px(if stacked { 16.0 } else { 18.0 })).right(p.px(if stacked { 16.0 } else { 20.0 }))
+                .h(p.px(30.0)).pl(p.px(9.0)).pr(p.px(12.0)).rounded(p.r(999.0))
+                .bg(p.canvas).border(p.bw()).border_color(p.edge)
+                .flex().items_center().gap(p.px(5.0)).cursor_pointer()
                 .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                .child(icon_svg("chevron-left", 14.0, p.subtle))
-                .child(div().text_size(px(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "albums.title")))
+                .child(icon_svg("chevron-left", 14.0 * p.m.zoom, p.subtle))
+                .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "albums.title")))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.selected_album = None;
                     cx.notify();
@@ -234,14 +234,14 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
         );
 
     div()
-        .w_full().pb(px(36.0)).flex().flex_col().gap(px(22.0))
-        .child(div().mt(px(48.0)).pt(px(6.0)).child(header_card))
+        .w_full().pb(p.px(36.0)).flex().flex_col().gap(p.px(22.0))
+        .child(div().mt(p.px(48.0)).pt(p.px(6.0)).child(header_card))
         .when_some(ai_meta_section, |el, sec| el.child(sec))
         .when_some(graph_section, |el, sec| el.child(sec))
         .child(
-            div().flex().flex_col().gap(px(10.0))
-                .child(div().text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "nav.tracks")))
-                .child(div().border_t_1().border_color(p.edge).children(rows)),
+            div().flex().flex_col().gap(p.px(10.0))
+                .child(div().text_size(p.text(18.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "nav.tracks")))
+                .child(div().border_t(p.bw()).border_color(p.edge).children(rows)),
         )
         .into_any_element()
 }

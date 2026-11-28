@@ -6,7 +6,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    StatefulInteractiveElement, Styled, div, px,
+    StatefulInteractiveElement, Styled, div,
 };
 use orbis_db::OrbisStore;
 
@@ -20,21 +20,21 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     let stat_tile = |label: &'static str, value: usize| {
         div()
             .flex_1()
-            .p(px(14.0))
-            .rounded(px(12.0))
+            .p(p.px(14.0))
+            .rounded(p.r(12.0))
             .bg(p.card)
-            .border_1()
+            .border(p.bw())
             .border_color(p.edge)
             .flex()
             .flex_col()
-            .child(div().text_size(px(22.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(value.to_string()))
-            .child(div().mt(px(3.0)).text_size(px(11.8)).text_color(p.muted).child(t(loc, label)))
+            .child(div().text_size(p.text(22.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(value.to_string()))
+            .child(div().mt(p.px(3.0)).text_size(p.text(11.8)).text_color(p.muted).child(t(loc, label)))
     };
 
     let stats_strip = div()
         .w_full()
         .flex()
-        .gap(px(12.0))
+        .gap(p.px(12.0))
         .child(stat_tile("nav.albums", album_count))
         .child(stat_tile("nav.tracks", track_count))
         .child(stat_tile("settings.stat_playlists", playlist_count))
@@ -47,19 +47,19 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 
     let scan_btn = div()
         .id("set-scan-music")
-        .h(px(34.0))
-        .px(px(15.0))
-        .rounded(px(999.0))
+        .h(p.px(34.0))
+        .px(p.px(15.0))
+        .rounded(p.r(999.0))
         .bg(p.primary_btn)
         .text_color(p.primary_ink)
         .flex()
         .items_center()
-        .gap(px(7.0))
+        .gap(p.px(7.0))
         .cursor_pointer()
         .opacity(if app.importing { 0.6 } else { 1.0 })
         .hover(|s| s.opacity(0.9))
-        .child(icon_svg("folder", 14.0, p.primary_ink))
-        .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child(t(loc, if app.importing { "settings.scanning" } else { "settings.scan_now" })))
+        .child(icon_svg("folder", 14.0 * p.m.zoom, p.primary_ink))
+        .child(div().text_size(p.text(12.5)).font_weight(FontWeight::SEMIBOLD).child(t(loc, if app.importing { "settings.scanning" } else { "settings.scan_now" })))
         .on_click(cx.listener(|this, _, _, cx| {
             this.import_default_music_folder(cx);
             cx.notify();
@@ -67,28 +67,28 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 
     let watched_row = div()
         .w_full()
-        .px(px(16.0))
-        .py(px(14.0))
+        .px(p.px(16.0))
+        .py(p.px(14.0))
         .flex()
         .items_center()
         .justify_between()
-        .gap(px(14.0))
+        .gap(p.px(14.0))
         .child(
             div()
                 .flex_1()
-                .min_w(px(0.0))
+                .min_w(p.px(0.0))
                 .flex()
                 .items_center()
-                .gap(px(12.0))
-                .child(div().size(px(36.0)).rounded(px(10.0)).bg(Rgba { a: 0.14, ..p.accent }).flex().items_center().justify_center().flex_shrink_0().child(icon_svg("folder", 18.0, p.accent)))
+                .gap(p.px(12.0))
+                .child(div().size(p.px(36.0)).rounded(p.r(10.0)).bg(Rgba { a: 0.14, ..p.accent }).flex().items_center().justify_center().flex_shrink_0().child(icon_svg("folder", 18.0 * p.m.zoom, p.accent)))
                 .child(
                     div()
                         .flex_1()
-                        .min_w(px(0.0))
+                        .min_w(p.px(0.0))
                         .flex()
                         .flex_col()
-                        .child(div().text_size(px(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.watched_folder")))
-                        .child(div().mt(px(2.0)).text_size(px(12.0)).text_color(p.muted).truncate().child(music_dir)),
+                        .child(div().text_size(p.text(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.watched_folder")))
+                        .child(div().mt(p.px(2.0)).text_size(p.text(12.0)).text_color(p.muted).truncate().child(music_dir)),
                 ),
         )
         .child(scan_btn)
@@ -100,14 +100,14 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 
     let path_badge = |text: String| {
         div()
-            .max_w(px(330.0))
-            .px(px(10.0))
-            .py(px(5.0))
-            .rounded(px(7.0))
+            .max_w(p.px(330.0))
+            .px(p.px(10.0))
+            .py(p.px(5.0))
+            .rounded(p.r(7.0))
             .bg(p.canvas)
-            .border_1()
+            .border(p.bw())
             .border_color(p.edge)
-            .text_size(px(11.4))
+            .text_size(p.text(11.4))
             .text_color(p.subtle)
             .truncate()
             .child(text)
@@ -125,10 +125,10 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 
     div()
         .w_full()
-        .min_w(px(0.0))
+        .min_w(p.px(0.0))
         .flex()
         .flex_col()
-        .gap(px(20.0))
+        .gap(p.px(20.0))
         .child(stats_strip)
         .child(section_card(t(loc, "settings.sec.watched"), vec![watched_row], p))
         .child(storage_card)

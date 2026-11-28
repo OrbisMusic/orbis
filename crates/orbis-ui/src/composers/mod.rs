@@ -12,7 +12,7 @@ use crate::view_controls::{render_focus_chips, render_focus_fav_controls, render
 use detail::render_composer_detail;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px, rgba,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, rgba,
 };
 use logic::CachedComposerGroup;
 
@@ -61,74 +61,74 @@ fn render_composers_grid(
             cards.push(
                 div()
                     .id(SharedString::from(format!("comp-card-{r_idx}-{c_idx}")))
-                    .flex_1().min_w(px(0.0)).p(px(14.0)).rounded(px(12.0))
-                    .bg(p.card).border_1().border_color(p.edge)
-                    .flex().flex_col().items_center().gap(px(10.0)).cursor_pointer()
+                    .flex_1().min_w(p.px(0.0)).p(p.px(14.0)).rounded(p.r(12.0))
+                    .bg(p.card).border(p.bw()).border_color(p.edge)
+                    .flex().flex_col().items_center().gap(p.px(10.0)).cursor_pointer()
                     .hover(|s| s.bg(p.active_glass).border_color(p.accent))
                     .child(
-                        div().relative().size(px(104.0)).rounded(px(999.0)).overflow_hidden().bg(p.canvas)
+                        div().relative().size(p.px(104.0)).rounded(p.r(999.0)).overflow_hidden().bg(p.canvas)
                             .child(render_cover_fill(cover, &g.name, 42.0, 52.0))
                             .child(corner_mask(52.0, p.card))
-                            .child(div().absolute().inset_0().rounded(px(999.0)).border_1().border_color(rgba(0xffffff20))),
+                            .child(div().absolute().inset_0().rounded(p.r(999.0)).border(p.bw()).border_color(rgba(0xffffff20))),
                     )
-                    .child(div().w_full().flex().justify_center().child(div().text_size(px(13.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(name.clone())))
-                    .child(div().text_size(px(11.8)).text_color(p.muted).child(tf(loc, "modal.tracks_count", &[("n", &tr_n)])))
+                    .child(div().w_full().flex().justify_center().child(div().text_size(p.text(13.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(name.clone())))
+                    .child(div().text_size(p.text(11.8)).text_color(p.muted).child(tf(loc, "modal.tracks_count", &[("n", &tr_n)])))
                     .on_click(cx.listener(move |this, _, _, cx| { this.composers_view.selected = Some(name.clone()); cx.notify(); }))
                     .into_any_element(),
             );
         }
         for _ in chunk.len()..cols {
-            cards.push(div().flex_1().min_w(px(0.0)).into_any_element());
+            cards.push(div().flex_1().min_w(p.px(0.0)).into_any_element());
         }
-        rows.push(div().w_full().flex().gap(px(14.0)).children(cards).into_any_element());
+        rows.push(div().w_full().flex().gap(p.px(14.0)).children(cards).into_any_element());
     }
 
     let body = if groups.is_empty() {
         div()
-            .w_full().py(px(64.0)).flex().justify_center()
+            .w_full().py(p.px(64.0)).flex().justify_center()
             .child(
-                div().w(px(330.0)).p(px(28.0)).rounded(px(14.0)).bg(p.card).border_1().border_color(p.edge)
-                    .flex().flex_col().items_center().gap(px(14.0))
-                    .child(icon_svg("composer", 28.0, p.subtle))
-                    .child(div().text_size(px(13.4)).text_color(p.subtle).child(t(loc, "composers.empty_title")))
+                div().w(p.px(330.0)).p(p.px(28.0)).rounded(p.r(14.0)).bg(p.card).border(p.bw()).border_color(p.edge)
+                    .flex().flex_col().items_center().gap(p.px(14.0))
+                    .child(icon_svg("composer", 28.0 * p.m.zoom, p.subtle))
+                    .child(div().text_size(p.text(13.4)).text_color(p.subtle).child(t(loc, "composers.empty_title")))
                     .child(
-                        div().id("comp-add-music").h(px(38.0)).px(px(20.0)).rounded(px(999.0))
+                        div().id("comp-add-music").h(p.px(38.0)).px(p.px(20.0)).rounded(p.r(999.0))
                             .bg(p.primary_btn).text_color(p.primary_ink)
                             .flex().items_center().cursor_pointer().hover(|s| s.opacity(0.92))
-                            .text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "composers.add_music"))
+                            .text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "composers.add_music"))
                             .on_click(cx.listener(|this, _, _, cx| { this.import_default_music_folder(cx); })),
                     ),
             )
             .into_any_element()
     } else {
-        div().w_full().flex().flex_col().gap(px(14.0)).children(rows).into_any_element()
+        div().w_full().flex().flex_col().gap(p.px(14.0)).children(rows).into_any_element()
     };
 
     div()
-        .id("composers-page").w_full().pb(px(40.0)).flex().flex_col()
+        .id("composers-page").w_full().pb(p.px(40.0)).flex().flex_col()
         .child(
-            div().mt(px(42.0)).pt(px(8.0)).mb(px(18.0)).flex().flex_col().gap(px(12.0))
+            div().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(18.0)).flex().flex_col().gap(p.px(12.0))
                 .child(
-                    div().flex().flex_wrap().items_start().justify_between().gap(px(12.0))
+                    div().flex().flex_wrap().items_start().justify_between().gap(p.px(12.0))
                 .child(
-                    div().flex().flex_col().gap(px(6.0))
+                    div().flex().flex_col().gap(p.px(6.0))
                 .child(
                     div().flex().items_baseline()
-                        .child(div().text_size(px(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, title_key)))
-                        .child(div().text_size(px(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
+                        .child(div().text_size(p.text(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, title_key)))
+                        .child(div().text_size(p.text(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
                 )
                 .child(
-                    div().flex().items_center().gap(px(14.0))
-                        .child(div().text_size(px(12.8)).text_color(p.muted).child(tf(loc, "composers.count", &[("n", &count_n)])))
+                    div().flex().items_center().gap(p.px(14.0))
+                        .child(div().text_size(p.text(12.8)).text_color(p.muted).child(tf(loc, "composers.count", &[("n", &count_n)])))
                         .child(
-                            div().id("comp-scope-link").cursor_pointer().text_size(px(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
+                            div().id("comp-scope-link").cursor_pointer().text_size(p.text(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
                                 .hover(|s| s.opacity(0.82)).child(t(loc, toggle_key))
                                 .on_click(cx.listener(|this, _, _, cx| { this.composers_view.classical_only = !this.composers_view.classical_only; cx.notify(); })),
                         ),
                 ),
                 )
                 .child(
-                    div().mt(px(4.0)).flex().items_center().gap(px(10.0))
+                    div().mt(p.px(4.0)).flex().items_center().gap(p.px(10.0))
                         .child(render_focus_fav_controls(
                                     "comp", st.focus_open, st.fav_only, p, loc,
                                     |a| a.composers_view.focus_open = !a.composers_view.focus_open,
@@ -136,25 +136,25 @@ fn render_composers_grid(
                                     cx,
                                 ))
                         .child(
-                            div().id("comp-play-all").h(px(38.0)).px(px(18.0)).rounded(px(999.0))
+                            div().id("comp-play-all").h(p.px(38.0)).px(p.px(18.0)).rounded(p.r(999.0))
                                 .bg(p.primary_btn).text_color(p.primary_ink).opacity(if can_play { 1.0 } else { 0.45 })
-                                .flex().items_center().gap(px(8.0)).cursor_pointer()
-                                .child(icon_svg("play-fill", 13.5, p.primary_ink))
-                                .child(div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "hero.play")))
+                                .flex().items_center().gap(p.px(8.0)).cursor_pointer()
+                                .child(icon_svg("play-fill", 13.5 * p.m.zoom, p.primary_ink))
+                                .child(div().text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "hero.play")))
                                 .on_click(cx.listener(move |this, _, _, cx| { if !all_ids.is_empty() { this.start_queue(all_ids.clone(), 0, t(this.session.locale, "nav.composers"), None); cx.notify(); } })),
                         )
                         .child(
-                            div().id("comp-shuf-all").h(px(38.0)).px(px(14.0)).rounded(px(999.0)).border_1().border_color(p.edge)
+                            div().id("comp-shuf-all").h(p.px(38.0)).px(p.px(14.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
                                 .opacity(if can_play { 1.0 } else { 0.45 })
-                                .flex().items_center().gap(px(7.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .child(icon_svg("shuffle", 13.5, p.ink))
-                                .child(div().text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "genres.shuffle")))
+                                .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                                .child(icon_svg("shuffle", 13.5 * p.m.zoom, p.ink))
+                                .child(div().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "genres.shuffle")))
                                 .on_click(cx.listener(move |this, _, _, cx| { if !all_ids_shuf.is_empty() { this.start_shuffled_queue(all_ids_shuf.clone(), t(this.session.locale, "nav.composers"), None); cx.notify(); } })),
                         ),
                 ),
                 )
                 .child(
-                    div().flex().flex_wrap().items_center().justify_between().gap(px(10.0))
+                    div().flex().flex_wrap().items_center().justify_between().gap(p.px(10.0))
                         .child(div().when(st.focus_open, |el| el.child(render_focus_chips(
                             "comp", st.focus_lossless, st.focus_hires, p, loc,
                             |a| a.composers_view.focus_lossless = !a.composers_view.focus_lossless,
@@ -162,12 +162,12 @@ fn render_composers_grid(
                             cx,
                         ))))
                         .child(
-                            div().flex().items_center().gap(px(8.0))
+                            div().flex().items_center().gap(p.px(8.0))
                                 .child(
-                                    div().id("comp-sort-btn").h(px(30.0)).px(px(10.0)).rounded(px(8.0)).flex().items_center().gap(px(5.0))
-                                        .cursor_pointer().text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
+                                    div().id("comp-sort-btn").h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(8.0)).flex().items_center().gap(p.px(5.0))
+                                        .cursor_pointer().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
                                         .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                                        .child(t(loc, st.sort.label_key())).child(icon_svg("chevron-down", 13.0, p.muted))
+                                        .child(t(loc, st.sort.label_key())).child(icon_svg("chevron-down", 13.0 * p.m.zoom, p.muted))
                                         .on_click(cx.listener(|this, _, _, cx| { this.composers_view.sort = this.composers_view.sort.toggle(); cx.notify(); })),
                                 )
                                 .child(render_inline_filter_box(

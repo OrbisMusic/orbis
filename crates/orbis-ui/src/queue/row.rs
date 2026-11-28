@@ -83,13 +83,13 @@ pub fn render_queue_row(
     let mut row = div()
         .id(SharedString::from(format!("queue-row-{slot}")))
         .relative().w_full()
-        .min_h(px(if is_current { 74.0 } else { 62.0 }))
-        .px(px(14.0)).py(px(if is_current { 11.0 } else { 8.0 }))
-        .rounded(px(10.0)).bg(row_bg)
-        .when(is_current, |el| el.border_1().border_color(Rgba { a: 0.25, ..p.accent }))
-        .when(!is_current, |el| el.border_b_1().border_color(p.row_border).hover(|s| s.bg(p.active_glass)))
+        .min_h(p.px(if is_current { 74.0 } else { 62.0 }))
+        .px(p.px(14.0)).py(p.px(if is_current { 11.0 } else { 8.0 }))
+        .rounded(p.r(10.0)).bg(row_bg)
+        .when(is_current, |el| el.border(p.bw()).border_color(Rgba { a: 0.25, ..p.accent }))
+        .when(!is_current, |el| el.border_b(p.bw()).border_color(p.row_border).hover(|s| s.bg(p.active_glass)))
         .when(is_history, |el| el.opacity(0.74))
-        .flex().items_center().gap(px(12.0));
+        .flex().items_center().gap(p.px(12.0));
 
     if is_upcoming {
         let drag_val = DraggedQueueSlot {
@@ -109,29 +109,29 @@ pub fn render_queue_row(
     row = row
         .child(
             div()
-                .w(px(18.0)).flex_shrink_0().flex().items_center().justify_center()
-                .when(is_current, |el| el.child(div().w(px(11.0)).h(px(3.5)).rounded(px(999.0)).bg(p.accent)))
-                .when(is_upcoming, |el| el.child(div().text_size(px(11.0)).text_color(p.muted).child(slot.saturating_sub(app.session.slot).to_string())))
-                .when(is_history, |el| el.child(div().size(px(5.0)).rounded(px(999.0)).bg(p.edge))),
+                .w(p.px(18.0)).flex_shrink_0().flex().items_center().justify_center()
+                .when(is_current, |el| el.child(div().w(p.px(11.0)).h(p.px(3.5)).rounded(p.r(999.0)).bg(p.accent)))
+                .when(is_upcoming, |el| el.child(div().text_size(p.text(11.0)).text_color(p.muted).child(slot.saturating_sub(app.session.slot).to_string())))
+                .when(is_history, |el| el.child(div().size(p.px(5.0)).rounded(p.r(999.0)).bg(p.edge))),
         )
         .child(
             div()
                 .id(SharedString::from(format!("q-main-{slot}")))
-                .flex_1().min_w(px(0.0)).flex().items_center().gap(px(13.0)).cursor_pointer()
+                .flex_1().min_w(p.px(0.0)).flex().items_center().gap(p.px(13.0)).cursor_pointer()
                 .child(
                     div()
-                        .size(px(if is_current { 48.0 } else { 42.0 })).rounded(px(7.0))
+                        .size(p.px(if is_current { 48.0 } else { 42.0 })).rounded(p.r(7.0))
                         .overflow_hidden().bg(p.card).flex_shrink_0()
                         .child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 22.0, 7.0)),
                 )
                 .child(
                     div()
-                        .flex_1().min_w(px(0.0)).flex().flex_col().gap(px(2.0))
+                        .flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(2.0))
                         .child(
-                            div().flex().items_center().gap(px(8.0))
+                            div().flex().items_center().gap(p.px(8.0))
                                 .child(
                                     div()
-                                        .min_w(px(0.0)).text_size(px(14.0))
+                                        .min_w(p.px(0.0)).text_size(p.text(14.0))
                                         .font_weight(if is_current { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
                                         .text_color(if is_live { p.accent } else { p.ink })
                                         .truncate().child(tr.title.clone()),
@@ -139,44 +139,44 @@ pub fn render_queue_row(
                                 .when_some(fmt_badge, |el, badge| {
                                     el.child(
                                         div()
-                                            .px(px(6.0)).py(px(1.5)).rounded(px(5.0)).flex_shrink_0()
-                                            .bg(p.badge_bg).border_1().border_color(p.badge_border)
-                                            .text_size(px(9.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(badge),
+                                            .px(p.px(6.0)).py(p.px(1.5)).rounded(p.r(5.0)).flex_shrink_0()
+                                            .bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
+                                            .text_size(p.text(9.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(badge),
                                     )
                                 }),
                         )
-                        .child(div().text_size(px(12.2)).text_color(p.subtle).truncate().child(format!("{} · {}", tr.artist, tr.album)))
+                        .child(div().text_size(p.text(12.2)).text_color(p.subtle).truncate().child(format!("{} · {}", tr.artist, tr.album)))
                         .when_some(status_line, |el, line| {
                             el.child(
-                                div().mt(px(2.0)).flex().items_center().gap(px(6.0))
+                                div().mt(p.px(2.0)).flex().items_center().gap(p.px(6.0))
                                     .child(
                                         div()
-                                            .size(px(16.0)).rounded(px(999.0)).bg(p.accent).flex_shrink_0()
+                                            .size(p.px(16.0)).rounded(p.r(999.0)).bg(p.accent).flex_shrink_0()
                                             .flex().items_center().justify_center()
-                                            .text_size(px(9.2)).font_weight(FontWeight::BOLD).text_color(p.primary_ink).child("H"),
+                                            .text_size(p.text(9.2)).font_weight(FontWeight::BOLD).text_color(p.primary_ink).child("H"),
                                     )
-                                    .child(div().text_size(px(11.4)).text_color(p.muted).truncate().child(line)),
+                                    .child(div().text_size(p.text(11.4)).text_color(p.muted).truncate().child(line)),
                             )
                         }),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| { this.jump_to_queue_slot(slot); cx.notify(); })),
         )
-        .child(div().w(px(44.0)).text_size(px(12.2)).text_color(p.muted).flex_shrink_0().child(format_clock(tr.duration)))
+        .child(div().w(p.px(44.0)).text_size(p.text(12.2)).text_color(p.muted).flex_shrink_0().child(format_clock(tr.duration)))
         .child(
             div()
                 .id(SharedString::from(format!("q-like-{slot}")))
-                .size(px(30.0)).rounded(px(999.0)).flex_shrink_0().flex().items_center().justify_center().cursor_pointer()
+                .size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0().flex().items_center().justify_center().cursor_pointer()
                 .hover(|s| s.bg(p.active_glass))
-                .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.0, if liked { p.accent } else { p.subtle }))
+                .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.0 * p.m.zoom, if liked { p.accent } else { p.subtle }))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |this, _, _, cx| { this.toggle_like(&tid_like); cx.notify(); })),
         )
         .child(
             div()
                 .id(SharedString::from(format!("q-opt-{slot}")))
-                .size(px(30.0)).rounded(px(999.0)).flex_shrink_0().flex().items_center().justify_center().cursor_pointer()
+                .size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0().flex().items_center().justify_center().cursor_pointer()
                 .when(menu_open, |el| el.bg(p.active_glass)).hover(|s| s.bg(p.active_glass))
-                .child(icon_svg("ellipsis", 15.5, if menu_open { p.accent } else { p.subtle }))
+                .child(icon_svg("ellipsis", 15.5 * p.m.zoom, if menu_open { p.accent } else { p.subtle }))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.queue_ui.header_menu_open = false;
@@ -187,10 +187,10 @@ pub fn render_queue_row(
         )
         .child(
             div()
-                .w(px(26.0)).h(px(30.0)).rounded(px(6.0)).flex_shrink_0().flex().items_center().justify_center()
+                .w(p.px(26.0)).h(p.px(30.0)).rounded(p.r(6.0)).flex_shrink_0().flex().items_center().justify_center()
                 .when(is_upcoming, |el| el.cursor(CursorStyle::OpenHand).hover(|s| s.bg(p.active_glass)))
                 .when(!is_upcoming, |el| el.opacity(0.32))
-                .child(icon_svg("grip-vertical", 15.0, if is_upcoming { p.accent } else { p.muted })),
+                .child(icon_svg("grip-vertical", 15.0 * p.m.zoom, if is_upcoming { p.accent } else { p.muted })),
         );
 
     if menu_open {

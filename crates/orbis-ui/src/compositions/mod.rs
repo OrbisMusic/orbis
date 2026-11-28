@@ -11,7 +11,7 @@ use crate::track_list::render_track_row;
 use crate::view_controls::{render_focus_chips, render_focus_fav_controls, render_inline_filter_box};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::*, px,
+    StatefulInteractiveElement, Styled, div, prelude::*,
 };
 use orbis_types::format_clock;
 
@@ -38,17 +38,17 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
 
     let body = if groups.is_empty() {
         div()
-            .w_full().py(px(68.0)).flex().justify_center()
+            .w_full().py(p.px(68.0)).flex().justify_center()
             .child(
-                div().w(px(330.0)).p(px(28.0)).rounded(px(14.0)).bg(p.card).border_1().border_color(p.edge)
-                    .flex().flex_col().items_center().gap(px(14.0))
-                    .child(icon_svg("composition", 28.0, p.subtle))
-                    .child(div().text_size(px(13.4)).text_color(p.subtle).child(t(loc, "compositions.empty_title")))
+                div().w(p.px(330.0)).p(p.px(28.0)).rounded(p.r(14.0)).bg(p.card).border(p.bw()).border_color(p.edge)
+                    .flex().flex_col().items_center().gap(p.px(14.0))
+                    .child(icon_svg("composition", 28.0 * p.m.zoom, p.subtle))
+                    .child(div().text_size(p.text(13.4)).text_color(p.subtle).child(t(loc, "compositions.empty_title")))
                     .child(
-                        div().id("compo-add-music").h(px(38.0)).px(px(20.0)).rounded(px(999.0))
+                        div().id("compo-add-music").h(p.px(38.0)).px(p.px(20.0)).rounded(p.r(999.0))
                             .bg(p.primary_btn).text_color(p.primary_ink)
                             .flex().items_center().cursor_pointer().hover(|s| s.opacity(0.92))
-                            .text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "composers.add_music"))
+                            .text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "composers.add_music"))
                             .on_click(cx.listener(|this, _, _, cx| { this.import_default_music_folder(cx); })),
                     ),
             )
@@ -73,35 +73,35 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
 
             items.push(
                 div()
-                    .w_full().flex().flex_col().border_b_1().border_color(p.row_border)
+                    .w_full().flex().flex_col().border_b(p.bw()).border_color(p.row_border)
                     .child(
                         div()
                             .id(SharedString::from(format!("compo-row-{idx}")))
-                            .min_h(px(60.0)).py(px(8.0)).px(px(8.0)).rounded(px(10.0))
-                            .flex().items_center().gap(px(12.0)).cursor_pointer().hover(|s| s.bg(p.active_glass))
+                            .min_h(p.px(60.0)).py(p.px(8.0)).px(p.px(8.0)).rounded(p.r(10.0))
+                            .flex().items_center().gap(p.px(12.0)).cursor_pointer().hover(|s| s.bg(p.active_glass))
                             .child(
-                                div().size(px(40.0)).rounded(px(7.0)).overflow_hidden().bg(p.card).flex_shrink_0()
+                                div().size(p.px(40.0)).rounded(p.r(7.0)).overflow_hidden().bg(p.card).flex_shrink_0()
                                     .child(render_cover_fill(lead.and_then(|t| t.cover_path.as_deref()), lead.map(|t| t.id.as_str()).unwrap_or(&g.key), 18.0, 7.0)),
                             )
                             .child(
-                                div().flex_1().min_w(px(0.0)).flex().flex_col().gap(px(2.0))
-                                    .child(div().text_size(px(13.8)).font_weight(FontWeight::MEDIUM).text_color(if playing { p.accent } else { p.ink }).truncate().child(if playing { format!("{}  ♪", g.title) } else { g.title.clone() }))
-                                    .child(div().text_size(px(11.8)).text_color(p.muted).truncate().child(g.composer.clone())),
+                                div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(2.0))
+                                    .child(div().text_size(p.text(13.8)).font_weight(FontWeight::MEDIUM).text_color(if playing { p.accent } else { p.ink }).truncate().child(if playing { format!("{}  ♪", g.title) } else { g.title.clone() }))
+                                    .child(div().text_size(p.text(11.8)).text_color(p.muted).truncate().child(g.composer.clone())),
                             )
-                            .child(div().px(px(8.0)).py(px(2.5)).rounded(px(999.0)).bg(p.badge_bg).border_1().border_color(p.badge_border).text_size(px(10.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(rec_badge))
-                            .child(div().w(px(46.0)).text_size(px(11.6)).text_color(p.muted).child(format_clock(g.duration)))
+                            .child(div().px(p.px(8.0)).py(p.px(2.5)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border).text_size(p.text(10.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(rec_badge))
+                            .child(div().w(p.px(46.0)).text_size(p.text(11.6)).text_color(p.muted).child(format_clock(g.duration)))
                             .child(
                                 div().id(SharedString::from(format!("compo-play-{idx}")))
-                                    .size(px(30.0)).rounded(px(999.0)).bg(p.active_glass).flex().items_center().justify_center().cursor_pointer()
+                                    .size(p.px(30.0)).rounded(p.r(999.0)).bg(p.active_glass).flex().items_center().justify_center().cursor_pointer()
                                     .hover(|s| s.opacity(0.85))
-                                    .child(icon_svg("play-fill", 12.0, p.accent))
+                                    .child(icon_svg("play-fill", 12.0 * p.m.zoom, p.accent))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         cx.stop_propagation();
                                         this.start_queue(rec_ids.clone(), 0, title_play.clone(), None);
                                         cx.notify();
                                     })),
                             )
-                            .child(icon_svg(if expanded { "chevron-up" } else { "chevron-down" }, 14.0, p.muted))
+                            .child(icon_svg(if expanded { "chevron-up" } else { "chevron-down" }, 14.0 * p.m.zoom, p.muted))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if this.compositions_view.expanded_key.as_deref() == Some(k_tog.as_str()) {
                                     this.compositions_view.expanded_key = None;
@@ -111,34 +111,34 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                                 cx.notify();
                             })),
                     )
-                    .when(expanded, |el| el.child(div().pl(px(28.0)).pb(px(6.0)).flex().flex_col().children(rec_rows)))
+                    .when(expanded, |el| el.child(div().pl(p.px(28.0)).pb(p.px(6.0)).flex().flex_col().children(rec_rows)))
                     .into_any_element(),
             );
         }
-        div().w_full().border_t_1().border_color(p.edge).flex().flex_col().children(items).into_any_element()
+        div().w_full().border_t(p.bw()).border_color(p.edge).flex().flex_col().children(items).into_any_element()
     };
 
     div()
-        .id("compositions-page").w_full().pb(px(40.0)).flex().flex_col()
+        .id("compositions-page").w_full().pb(p.px(40.0)).flex().flex_col()
         .child(
-            div().mt(px(42.0)).pt(px(8.0)).mb(px(18.0)).flex().flex_col().gap(px(12.0))
+            div().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(18.0)).flex().flex_col().gap(p.px(12.0))
                 .child(
-                    div().flex().flex_wrap().items_start().justify_between().gap(px(12.0))
+                    div().flex().flex_wrap().items_start().justify_between().gap(p.px(12.0))
                         .child(
-                            div().flex().flex_col().gap(px(6.0))
+                            div().flex().flex_col().gap(p.px(6.0))
                                 .child(
                                     div().flex().items_baseline()
-                                        .child(div().text_size(px(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, title_key)))
-                                        .child(div().text_size(px(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
+                                        .child(div().text_size(p.text(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, title_key)))
+                                        .child(div().text_size(p.text(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
                                 )
                                 .child(
-                                    div().id("compo-scope-link").cursor_pointer().text_size(px(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
+                                    div().id("compo-scope-link").cursor_pointer().text_size(p.text(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
                                         .hover(|s| s.opacity(0.82)).child(t(loc, toggle_key))
                                         .on_click(cx.listener(|this, _, _, cx| { this.compositions_view.classical_only = !this.compositions_view.classical_only; cx.notify(); })),
                                 ),
                         )
                         .child(
-                            div().mt(px(4.0)).flex().items_center().gap(px(8.0))
+                            div().mt(p.px(4.0)).flex().items_center().gap(p.px(8.0))
                                 .child(render_focus_fav_controls(
                                     "compo", st.focus_open, st.fav_only, p, loc,
                                     |a| a.compositions_view.focus_open = !a.compositions_view.focus_open,
@@ -146,24 +146,24 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                                     cx,
                                 ))
                                 .child(
-                                    div().id("compo-play-all").h(px(38.0)).px(px(18.0)).rounded(px(999.0))
+                                    div().id("compo-play-all").h(p.px(38.0)).px(p.px(18.0)).rounded(p.r(999.0))
                                         .bg(p.primary_btn).text_color(p.primary_ink).opacity(if can_play { 1.0 } else { 0.45 })
-                                        .flex().items_center().gap(px(8.0)).cursor_pointer()
-                                        .child(icon_svg("play-fill", 13.5, p.primary_ink))
-                                        .child(div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "hero.play")))
+                                        .flex().items_center().gap(p.px(8.0)).cursor_pointer()
+                                        .child(icon_svg("play-fill", 13.5 * p.m.zoom, p.primary_ink))
+                                        .child(div().text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "hero.play")))
                                         .on_click(cx.listener(move |this, _, _, cx| { if !all_ids.is_empty() { this.start_queue(all_ids.clone(), 0, t(this.session.locale, "nav.compositions"), None); cx.notify(); } })),
                                 )
                                 .child(
-                                    div().id("compo-shuf-all").size(px(38.0)).rounded(px(999.0)).border_1().border_color(p.edge)
+                                    div().id("compo-shuf-all").size(p.px(38.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
                                         .opacity(if can_play { 1.0 } else { 0.45 })
                                         .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                        .child(icon_svg("shuffle", 14.0, p.ink))
+                                        .child(icon_svg("shuffle", 14.0 * p.m.zoom, p.ink))
                                         .on_click(cx.listener(move |this, _, _, cx| { if !all_ids_shuf.is_empty() { this.start_shuffled_queue(all_ids_shuf.clone(), t(this.session.locale, "nav.compositions"), None); cx.notify(); } })),
                                 ),
                         ),
                 )
                 .child(
-                    div().flex().flex_wrap().items_center().justify_between().gap(px(10.0))
+                    div().flex().flex_wrap().items_center().justify_between().gap(p.px(10.0))
                         .child(div().when(st.focus_open, |el| el.child(render_focus_chips(
                             "compo", st.focus_lossless, st.focus_hires, p, loc,
                             |a| a.compositions_view.focus_lossless = !a.compositions_view.focus_lossless,
@@ -171,12 +171,12 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                             cx,
                         ))))
                         .child(
-                            div().flex().items_center().gap(px(8.0))
+                            div().flex().items_center().gap(p.px(8.0))
                                 .child(
-                                    div().id("compo-sort-btn").h(px(30.0)).px(px(10.0)).rounded(px(8.0)).flex().items_center().gap(px(5.0))
-                                        .cursor_pointer().text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
+                                    div().id("compo-sort-btn").h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(8.0)).flex().items_center().gap(p.px(5.0))
+                                        .cursor_pointer().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
                                         .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                                        .child(t(loc, st.sort.label_key())).child(icon_svg("chevron-down", 13.0, p.muted))
+                                        .child(t(loc, st.sort.label_key())).child(icon_svg("chevron-down", 13.0 * p.m.zoom, p.muted))
                                         .on_click(cx.listener(|this, _, _, cx| { this.compositions_view.sort = this.compositions_view.sort.toggle(); cx.notify(); })),
                                 )
                                 .child(render_inline_filter_box(

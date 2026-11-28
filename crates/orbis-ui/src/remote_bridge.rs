@@ -118,7 +118,7 @@ impl RemoteBridge {
     }
 
     pub fn is_remote_client(&self) -> bool { self.is_remote }
-    pub fn is_booting(&self) -> bool { self.boot_rx.is_some() }
+    pub fn is_booting(&self) -> bool { self.boot_rx.is_some() || self.uds_rx.is_some() }
 
     pub fn send_async(&self, cmd: OrbisCommand) {
         if let Some(ref rt) = self.rt {

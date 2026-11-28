@@ -17,7 +17,7 @@ use crate::theme::Palette;
 use focus::render_focus_panel;
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Styled,
-    deferred, div, prelude::*, px, uniform_list,
+    deferred, div, prelude::*, uniform_list,
 };
 use header::{render_tracks_header, render_tracks_toolbar};
 use std::collections::HashSet;
@@ -100,7 +100,7 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     let body = if visible_len == 0 {
         div()
             .id("tracks-empty-scroll")
-            .flex_1().min_h(px(0.0)).w_full().overflow_y_scroll()
+            .flex_1().min_h(p.px(0.0)).w_full().overflow_y_scroll()
             .child(render_empty_state(!app.tracks.is_empty(), p, app, cx))
             .into_any_element()
     } else {
@@ -124,13 +124,13 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 rows
             }),
         )
-        .flex_1().min_h(px(0.0)).w_full().pb(px(36.0))
+        .flex_1().min_h(p.px(0.0)).w_full().pb(p.px(36.0))
         .into_any_element()
     };
 
     div()
         .id("tracks-page")
-        .relative().flex_1().min_h(px(0.0)).w_full().overflow_hidden().flex().flex_col()
+        .relative().flex_1().min_h(p.px(0.0)).w_full().overflow_hidden().flex().flex_col()
         .child(div().flex_shrink_0().child(render_tracks_header(app, visible_len, app.tracks.len(), p, cx)))
         .child(div().flex_shrink_0().child(render_tracks_toolbar(app, p, cx)))
         .when(app.tracks_view.focus_open, |el| el.child(div().flex_shrink_0().child(render_focus_panel(app, p, cx))))

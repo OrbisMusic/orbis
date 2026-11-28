@@ -9,7 +9,7 @@ use crate::rating::{render_rating, track_key};
 use crate::tracks::hover_actions::{bind_row_hover, render_row_hover_actions};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
+    StatefulInteractiveElement, Styled, div, prelude::*, rgba,
 };
 use orbis_types::{Mix, Track, format_clock};
 
@@ -38,25 +38,25 @@ pub fn render_mixes_section(
                 let src = title.clone();
                 div()
                     .id(SharedString::from(format!("fav-mix-card-{mix_idx}")))
-                    .flex_1().min_w(px(0.0)).p(px(12.0)).rounded(px(12.0))
-                    .bg(p.card).border_1().border_color(if playing { p.accent } else { p.edge })
-                    .flex().items_center().gap(px(12.0)).cursor_pointer()
+                    .flex_1().min_w(p.px(0.0)).p(p.px(12.0)).rounded(p.r(12.0))
+                    .bg(p.card).border(p.bw()).border_color(if playing { p.accent } else { p.edge })
+                    .flex().items_center().gap(p.px(12.0)).cursor_pointer()
                     .hover(|s| s.border_color(p.accent))
                     .child(
                         div()
-                            .relative().size(px(58.0)).rounded(px(9.0)).overflow_hidden().bg(p.canvas).flex_shrink_0()
+                            .relative().size(p.px(58.0)).rounded(p.r(9.0)).overflow_hidden().bg(p.canvas).flex_shrink_0()
                             .child(render_cover_fill(m.cover_path.as_deref(), &seed, 26.0, 9.0))
                             .child(corner_mask(9.0, p.card)),
                     )
                     .child(
-                        div().flex_1().min_w(px(0.0)).flex().flex_col().gap(px(2.5))
-                            .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).text_color(if playing { p.accent } else { p.ink }).truncate().child(title))
-                            .child(div().text_size(px(11.8)).text_color(p.muted).truncate().child(meta)),
+                        div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(2.5))
+                            .child(div().text_size(p.text(14.0)).font_weight(FontWeight::SEMIBOLD).text_color(if playing { p.accent } else { p.ink }).truncate().child(title))
+                            .child(div().text_size(p.text(11.8)).text_color(p.muted).truncate().child(meta)),
                     )
                     .child(
                         div()
                             .id(SharedString::from(format!("fav-mix-play-{mix_idx}")))
-                            .size(px(32.0)).rounded(px(999.0)).bg(p.primary_btn).flex_shrink_0()
+                            .size(p.px(32.0)).rounded(p.r(999.0)).bg(p.primary_btn).flex_shrink_0()
                             .flex().items_center().justify_center().cursor_pointer().hover(|s| s.opacity(0.9))
                             .child(play_pause_icon(SharedString::from(format!("fav-mix-morph-{mix_idx}")), playing, 14.5, p.primary_ink))
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -73,9 +73,9 @@ pub fn render_mixes_section(
                     .child(
                         div()
                             .id(SharedString::from(format!("fav-mix-unsave-{mix_idx}")))
-                            .size(px(28.0)).rounded(px(999.0)).flex_shrink_0()
+                            .size(p.px(28.0)).rounded(p.r(999.0)).flex_shrink_0()
                             .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
-                            .child(icon_svg("bookmark-check", 14.5, p.accent))
+                            .child(icon_svg("bookmark-check", 14.5 * p.m.zoom, p.accent))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.toggle_save_mix(mix_idx);
@@ -91,14 +91,14 @@ pub fn render_mixes_section(
                     .into_any_element()
             })
             .collect();
-        cards.resize_with(cols, || div().flex_1().min_w(px(0.0)).into_any_element());
-        rows.push(div().id(SharedString::from(format!("fav-mix-row-{r_idx}"))).w_full().flex().gap(px(12.0)).children(cards).into_any_element());
+        cards.resize_with(cols, || div().flex_1().min_w(p.px(0.0)).into_any_element());
+        rows.push(div().id(SharedString::from(format!("fav-mix-row-{r_idx}"))).w_full().flex().gap(p.px(12.0)).children(cards).into_any_element());
     }
 
     div()
-        .w_full().mb(px(24.0)).flex().flex_col().gap(px(10.0))
+        .w_full().mb(p.px(24.0)).flex().flex_col().gap(p.px(10.0))
         .when(show_heading, |el| {
-            el.child(div().text_size(px(11.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "favs.saved_mixes").to_uppercase()))
+            el.child(div().text_size(p.text(11.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "favs.saved_mixes").to_uppercase()))
         })
         .children(rows)
         .into_any_element()
@@ -126,25 +126,25 @@ pub fn render_albums_section(app: &OrbisApp, albums: &[FavoriteAlbum<'_>], p: Pa
                     let playing = is_live && alb.track_ids.iter().any(|id| id == cur_id);
                     div()
                         .id(SharedString::from(format!("fav-alb-{r_idx}-{c_idx}")))
-                        .flex_1().min_w(px(0.0)).flex().flex_col().cursor_pointer()
+                        .flex_1().min_w(p.px(0.0)).flex().flex_col().cursor_pointer()
                         .child(
                             div()
-                                .relative().w_full().h(px(card_h)).rounded(px(10.0)).overflow_hidden().bg(p.card)
+                                .relative().w_full().h(p.px(card_h)).rounded(p.r(10.0)).overflow_hidden().bg(p.card)
                                 .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 56.0, 10.0))
                                 .child(corner_mask(10.0, p.canvas))
-                                .child(div().absolute().inset_0().rounded(px(10.0)).border_1().border_color(rgba(0xffffff18)).hover(|s| s.border_color(p.accent)))
+                                .child(div().absolute().inset_0().rounded(p.r(10.0)).border(p.bw()).border_color(rgba(0xffffff18)).hover(|s| s.border_color(p.accent)))
                                 .child(
                                     div()
-                                        .absolute().top(px(8.0)).left(px(8.0)).px(px(7.5)).py(px(2.5)).rounded(px(999.0))
-                                        .bg(rgba(0x0c0b12b8)).border_1().border_color(rgba(0xffffff22))
-                                        .flex().items_center().gap(px(4.0))
-                                        .child(icon_svg("heart-fill", 10.0, p.accent))
-                                        .child(div().text_size(px(10.4)).font_weight(FontWeight::SEMIBOLD).text_color(rgba(0xf4f2f8ee)).child(alb.liked_count.to_string())),
+                                        .absolute().top(p.px(8.0)).left(p.px(8.0)).px(p.px(7.5)).py(p.px(2.5)).rounded(p.r(999.0))
+                                        .bg(rgba(0x0c0b12b8)).border(p.bw()).border_color(rgba(0xffffff22))
+                                        .flex().items_center().gap(p.px(4.0))
+                                        .child(icon_svg("heart-fill", 10.0 * p.m.zoom, p.accent))
+                                        .child(div().text_size(p.text(10.4)).font_weight(FontWeight::SEMIBOLD).text_color(rgba(0xf4f2f8ee)).child(alb.liked_count.to_string())),
                                 )
                                 .child(
                                     div()
                                         .id(SharedString::from(format!("fav-alb-play-{r_idx}-{c_idx}")))
-                                        .absolute().right(px(10.0)).bottom(px(10.0)).size(px(34.0)).rounded(px(999.0))
+                                        .absolute().right(p.px(10.0)).bottom(p.px(10.0)).size(p.px(34.0)).rounded(p.r(999.0))
                                         .bg(p.accent).flex().items_center().justify_center().hover(|s| s.opacity(0.9))
                                         .child(play_pause_icon(SharedString::from(format!("fav-alb-morph-{r_idx}-{c_idx}")), playing, 15.0, p.primary_ink))
                                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -155,8 +155,8 @@ pub fn render_albums_section(app: &OrbisApp, albums: &[FavoriteAlbum<'_>], p: Pa
                                         })),
                                 ),
                         )
-                        .child(div().mt(px(9.0)).text_size(px(13.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone()))
-                        .child(div().mt(px(2.0)).text_size(px(12.0)).text_color(p.muted).truncate().child(lead.artist.clone()))
+                        .child(div().mt(p.px(9.0)).text_size(p.text(13.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone()))
+                        .child(div().mt(p.px(2.0)).text_size(p.text(12.0)).text_color(p.muted).truncate().child(lead.artist.clone()))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.favorites_view.filter_active = false;
                             this.selected_album = Some(key.clone());
@@ -166,12 +166,12 @@ pub fn render_albums_section(app: &OrbisApp, albums: &[FavoriteAlbum<'_>], p: Pa
                         .into_any_element()
                 })
                 .collect();
-            cards.resize_with(cols, || div().flex_1().min_w(px(0.0)).into_any_element());
-            div().w_full().flex().gap(px(gap)).children(cards).into_any_element()
+            cards.resize_with(cols, || div().flex_1().min_w(p.px(0.0)).into_any_element());
+            div().w_full().flex().gap(p.px(gap)).children(cards).into_any_element()
         })
         .collect();
 
-    div().w_full().pb(px(36.0)).flex().flex_col().gap(px(20.0)).children(rows).into_any_element()
+    div().w_full().pb(p.px(36.0)).flex().flex_col().gap(p.px(20.0)).children(rows).into_any_element()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -186,53 +186,53 @@ pub fn render_fav_track_row(
 
     div()
         .id(SharedString::from(row_key.clone()))
-        .relative().min_h(px(56.0)).py(px(7.0)).px(px(8.0)).rounded(px(8.0))
-        .border_b_1().border_color(p.row_border)
+        .relative().min_h(p.px(56.0)).py(p.px(7.0)).px(p.px(8.0)).rounded(p.r(8.0))
+        .border_b(p.bw()).border_color(p.row_border)
         .when(is_current, |el| el.bg(p.active_glass))
         .hover(|s| s.bg(p.active_glass))
-        .flex().items_center().gap(px(12.0)).cursor_pointer()
+        .flex().items_center().gap(p.px(12.0)).cursor_pointer()
         .on_hover(bind_row_hover(row_key.clone(), cx))
         .child(
             div()
-                .w(px(24.0)).flex_shrink_0().flex().items_center().justify_center()
-                .text_size(px(11.8)).font_weight(if is_current { FontWeight::BOLD } else { FontWeight::NORMAL })
+                .w(p.px(24.0)).flex_shrink_0().flex().items_center().justify_center()
+                .text_size(p.text(11.8)).font_weight(if is_current { FontWeight::BOLD } else { FontWeight::NORMAL })
                 .text_color(if is_current { p.accent } else { p.muted })
                 .child(if is_playing { "♪".into() } else { format!("{}", idx + 1) }),
         )
         .child(
-            div().flex_1().min_w(px(0.0)).flex().items_center().gap(px(12.0))
+            div().flex_1().min_w(p.px(0.0)).flex().items_center().gap(p.px(12.0))
                 .child(
-                    div().size(px(40.0)).rounded(px(7.0)).overflow_hidden().bg(p.card).flex_shrink_0()
+                    div().size(p.px(40.0)).rounded(p.r(7.0)).overflow_hidden().bg(p.card).flex_shrink_0()
                         .child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 20.0, 7.0)),
                 )
                 .child(
-                    div().flex_1().min_w(px(0.0)).flex().flex_col()
-                        .child(div().text_size(px(13.8)).font_weight(FontWeight::MEDIUM).text_color(if is_current { p.accent } else { p.ink }).truncate().child(tr.title.clone()))
-                        .child(div().mt(px(2.0)).text_size(px(11.8)).text_color(p.muted).truncate().child(tr.artist.clone())),
+                    div().flex_1().min_w(p.px(0.0)).flex().flex_col()
+                        .child(div().text_size(p.text(13.8)).font_weight(FontWeight::MEDIUM).text_color(if is_current { p.accent } else { p.ink }).truncate().child(tr.title.clone()))
+                        .child(div().mt(p.px(2.0)).text_size(p.text(11.8)).text_color(p.muted).truncate().child(tr.artist.clone())),
                 ),
         )
         .when(show_album, |el| {
-            el.child(div().w(px(172.0)).min_w(px(0.0)).text_size(px(12.4)).text_color(p.subtle).truncate().child(tr.album.clone()))
+            el.child(div().w(p.px(172.0)).min_w(p.px(0.0)).text_size(p.text(12.4)).text_color(p.subtle).truncate().child(tr.album.clone()))
         })
         .when(show_format, |el| {
             el.child(
-                div().flex_shrink_0().px(px(7.5)).py(px(2.0)).rounded(px(999.0))
-                    .bg(p.badge_bg).border_1().border_color(p.badge_border)
-                    .text_size(px(10.2)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(spec),
+                div().flex_shrink_0().px(p.px(7.5)).py(p.px(2.0)).rounded(p.r(999.0))
+                    .bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
+                    .text_size(p.text(10.2)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(spec),
             )
         })
         .when(show_album, |el| el.child(div().flex_shrink_0().child(render_rating(app, track_key(&tr.id), 11.0, p, cx))))
-        .child(div().w(px(42.0)).flex_shrink_0().text_size(px(11.5)).text_color(p.muted).child(format_clock(tr.duration)))
+        .child(div().w(p.px(42.0)).flex_shrink_0().text_size(p.text(11.5)).text_color(p.muted).child(format_clock(tr.duration)))
         .child(
-            div().id(SharedString::from(format!("fav-tr-like-{idx}"))).size(px(30.0)).rounded(px(999.0)).flex_shrink_0()
+            div().id(SharedString::from(format!("fav-tr-like-{idx}"))).size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0()
                 .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_bg))
-                .child(icon_svg("heart-fill", 15.0, p.accent))
+                .child(icon_svg("heart-fill", 15.0 * p.m.zoom, p.accent))
                 .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.toggle_like(&tid_like); cx.notify(); })),
         )
         .child(
-            div().id(SharedString::from(format!("fav-tr-opt-{idx}"))).size(px(30.0)).rounded(px(999.0)).flex_shrink_0()
+            div().id(SharedString::from(format!("fav-tr-opt-{idx}"))).size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0()
                 .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_bg))
-                .child(icon_svg("ellipsis", 15.5, p.subtle))
+                .child(icon_svg("ellipsis", 15.5 * p.m.zoom, p.subtle))
                 .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })),
         )
         .when(is_hovered, |el| {

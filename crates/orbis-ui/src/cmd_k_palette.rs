@@ -8,7 +8,7 @@ use crate::theme::Palette;
 use crate::track_list::render_track_row;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
 };
 use orbis_control::{GearProfileStore, parse_slash_command};
 use orbis_types::{DspConfig, OrbisCommand, SearchHitKind};
@@ -33,15 +33,15 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
             rows.push(
                 div()
                     .id(SharedString::from(format!("tantivy-hit-{i}")))
-                    .w_full().px(px(10.0)).py(px(8.0)).rounded(px(8.0))
-                    .flex().items_center().justify_between().gap(px(10.0))
+                    .w_full().px(p.px(10.0)).py(p.px(8.0)).rounded(p.r(8.0))
+                    .flex().items_center().justify_between().gap(p.px(10.0))
                     .cursor_pointer().hover(|s| s.bg(p.active_bg))
                     .child(
-                        div().flex_1().min_w(px(0.0)).flex().flex_col()
-                            .child(div().text_size(px(13.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(hit.title.clone()))
-                            .child(div().text_size(px(11.4)).text_color(p.muted).truncate().child(hit.subtitle.clone())),
+                        div().flex_1().min_w(p.px(0.0)).flex().flex_col()
+                            .child(div().text_size(p.text(13.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(hit.title.clone()))
+                            .child(div().text_size(p.text(11.4)).text_color(p.muted).truncate().child(hit.subtitle.clone())),
                     )
-                    .child(div().px(px(7.0)).py(px(2.0)).rounded(px(999.0)).bg(p.badge_bg).text_size(px(10.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(badge))
+                    .child(div().px(p.px(7.0)).py(p.px(2.0)).rounded(p.r(999.0)).bg(p.badge_bg).text_size(p.text(10.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(badge))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.close_modal();
                         this.start_track_from_shelf(&hit_id);
@@ -59,27 +59,27 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     let busy = app.engine_ui.ai_busy;
     let anim_secs = app.engine_ui.anim_epoch.elapsed().as_secs_f32();
     let ask_ai_btn = div()
-        .id("cmdk-ask-ai").h(px(30.0)).px(px(12.0)).rounded(px(999.0))
+        .id("cmdk-ask-ai").h(p.px(30.0)).px(p.px(12.0)).rounded(p.r(999.0))
         .bg(p.primary_btn).text_color(p.primary_ink).opacity(if busy { 0.86 } else { 1.0 })
-        .flex().items_center().gap(px(6.0)).cursor_pointer().text_size(px(11.8)).font_weight(FontWeight::SEMIBOLD)
-        .child(if busy { render_spinner(12.5, anim_secs, Rgba { a: 0.30, ..p.primary_ink }, p.primary_ink) } else { icon_svg("sparkles", 12.5, p.primary_ink).into_any_element() })
+        .flex().items_center().gap(p.px(6.0)).cursor_pointer().text_size(p.text(11.8)).font_weight(FontWeight::SEMIBOLD)
+        .child(if busy { render_spinner(12.5, anim_secs, Rgba { a: 0.30, ..p.primary_ink }, p.primary_ink) } else { icon_svg("sparkles", 12.5 * p.m.zoom, p.primary_ink).into_any_element() })
         .child(if busy { "Thinking..." } else { i18n::t(loc, "cmdk.ask_ai") })
         .on_click(cx.listener(|this, _, _, cx| { let prompt = this.input_text.clone(); this.dispatch_ai_prompt(prompt, cx); }));
 
     let listening = app.engine_ui.voice_listening;
     let voice_btn = div()
-        .id("cmdk-voice-ptt").h(px(30.0)).when(!listening, |el| el.w(px(30.0))).when(listening, |el| el.px(px(10.0)))
-        .rounded(px(999.0)).border_1().border_color(if listening { p.accent } else { p.edge })
-        .bg(if listening { p.active_bg } else { p.canvas }).flex().items_center().justify_center().gap(px(5.0))
-        .cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass)).text_size(px(11.4)).text_color(p.ink)
-        .child(icon_svg("audio-lines", 13.0, p.accent)).when(listening, |el| el.child(i18n::t(loc, "cmdk.voice_stop")))
+        .id("cmdk-voice-ptt").h(p.px(30.0)).when(!listening, |el| el.w(p.px(30.0))).when(listening, |el| el.px(p.px(10.0)))
+        .rounded(p.r(999.0)).border(p.bw()).border_color(if listening { p.accent } else { p.edge })
+        .bg(if listening { p.active_bg } else { p.canvas }).flex().items_center().justify_center().gap(p.px(5.0))
+        .cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass)).text_size(p.text(11.4)).text_color(p.ink)
+        .child(icon_svg("audio-lines", 13.0 * p.m.zoom, p.accent)).when(listening, |el| el.child(i18n::t(loc, "cmdk.voice_stop")))
         .on_click(cx.listener(|this, _, _, cx| { this.toggle_voice_ptt(cx); cx.notify(); }));
 
     let engine_badge = div()
-        .id("cmdk-ai-engine-pill").flex_shrink_0().h(px(26.0)).px(px(9.0)).rounded(px(999.0))
-        .bg(p.badge_bg).border_1().border_color(p.badge_border).flex().items_center().gap(px(5.0))
-        .cursor_pointer().hover(|s| s.border_color(p.accent)).child(icon_svg("sparkles", 11.0, p.accent))
-        .child(div().max_w(px(170.0)).text_size(px(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).truncate().child(app.active_ai_label()))
+        .id("cmdk-ai-engine-pill").flex_shrink_0().h(p.px(26.0)).px(p.px(9.0)).rounded(p.r(999.0))
+        .bg(p.badge_bg).border(p.bw()).border_color(p.badge_border).flex().items_center().gap(p.px(5.0))
+        .cursor_pointer().hover(|s| s.border_color(p.accent)).child(icon_svg("sparkles", 11.0 * p.m.zoom, p.accent))
+        .child(div().max_w(p.px(170.0)).text_size(p.text(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).truncate().child(app.active_ai_label()))
         .on_click(cx.listener(|this, _, _, cx| { this.open_settings(); this.settings_tab = SettingsTab::AiEngine; this.scan_ai_engines(false, cx); cx.notify(); }));
 
     let quick_chips: Vec<AnyElement> = [
@@ -88,20 +88,20 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         ("cmdk-q-sig", "cmdk.chip_signal", "Explain my current audio signal path, sample rate, DSP settings, and suggest any audiophile improvement"),
         ("cmdk-q-radio", "cmdk.chip_radio", "Start Orbit Radio with 10 tracks matching the acoustic mood of the current track"),
     ].into_iter().map(|(id, label_key, prompt)| {
-        div().id(id).h(px(26.0)).px(px(10.0)).rounded(px(999.0)).bg(p.canvas).border_1().border_color(p.edge)
-            .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
-            .text_size(px(11.2)).text_color(p.subtle).child(icon_svg("sparkles", 10.5, p.accent)).child(i18n::t(loc, label_key))
+        div().id(id).h(p.px(26.0)).px(p.px(10.0)).rounded(p.r(999.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
+            .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
+            .text_size(p.text(11.2)).text_color(p.subtle).child(icon_svg("sparkles", 10.5 * p.m.zoom, p.accent)).child(i18n::t(loc, label_key))
             .on_click(cx.listener(move |this, _, _, cx| { this.input_text = prompt.to_string(); this.dispatch_ai_prompt(prompt.to_string(), cx); cx.notify(); }))
             .into_any_element()
     }).collect();
 
     let prev_turns: Vec<AnyElement> = app.engine_ui.ai_history.iter().rev().skip(1).take(2).enumerate().map(|(i, (q_txt, a_txt))| {
         let (q_click, a_click) = (q_txt.clone(), a_txt.clone());
-        div().id(("cmdk-hist", i)).w_full().min_w(px(0.0)).px(px(10.0)).py(px(7.0)).rounded(px(8.0))
-            .bg(p.canvas).border_1().border_color(p.edge).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
-            .flex().flex_col().gap(px(3.0))
-            .child(div().w_full().min_w(px(0.0)).text_size(px(11.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(format!("> {}", compact_ai_preview(q_txt, 82))))
-            .child(div().w_full().min_w(px(0.0)).text_size(px(11.2)).text_color(p.muted).child(compact_ai_preview(a_txt, 118)))
+        div().id(("cmdk-hist", i)).w_full().min_w(p.px(0.0)).px(p.px(10.0)).py(p.px(7.0)).rounded(p.r(8.0))
+            .bg(p.canvas).border(p.bw()).border_color(p.edge).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
+            .flex().flex_col().gap(p.px(3.0))
+            .child(div().w_full().min_w(p.px(0.0)).text_size(p.text(11.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(format!("> {}", compact_ai_preview(q_txt, 82))))
+            .child(div().w_full().min_w(p.px(0.0)).text_size(p.text(11.2)).text_color(p.muted).child(compact_ai_preview(a_txt, 118)))
             .on_click(cx.listener(move |this, _, _, cx| { this.input_text = q_click.clone(); this.engine_ui.ai_reply = Some(a_click.clone()); cx.notify(); }))
             .into_any_element()
     }).collect();
@@ -114,33 +114,33 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
             else if elapsed_s > 0 { format!("{lbl} · Thinking... ({elapsed_s}s)") }
             else { format!("{lbl} · Thinking...") };
         div()
-            .w_full().min_w(px(0.0)).px(px(14.0)).py(px(12.0)).rounded(px(12.0))
-            .bg(p.active_bg).border_1().border_color(if busy { p.accent } else { p.badge_border })
-            .flex().flex_col().gap(px(9.0))
+            .w_full().min_w(p.px(0.0)).px(p.px(14.0)).py(p.px(12.0)).rounded(p.r(12.0))
+            .bg(p.active_bg).border(p.bw()).border_color(if busy { p.accent } else { p.badge_border })
+            .flex().flex_col().gap(p.px(9.0))
             .when(busy, |box_el| {
                 box_el.child(
-                    div().flex().items_center().gap(px(7.0))
+                    div().flex().items_center().gap(p.px(7.0))
                         .child(render_spinner(13.5, anim_secs, Rgba { a: 0.25, ..p.accent }, p.accent))
-                        .child(div().text_size(px(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(status)),
+                        .child(div().text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(status)),
                 )
             })
             .when_some(app.engine_ui.ai_reply.as_deref(), |box_el, reply| box_el.child(render_markdown(reply, p)))
             .when(busy && app.engine_ui.ai_reply.is_none(), |box_el| {
                 let bar = |w: f32, ph: f32| {
                     let a = 0.20 + 0.24 * (0.5 + 0.5 * (anim_secs * 3.4 - ph).sin());
-                    div().w_full().max_w(px(w)).h(px(9.0)).rounded(px(999.0)).bg(Rgba { a, ..p.subtle })
+                    div().w_full().max_w(p.px(w)).h(p.px(9.0)).rounded(p.r(999.0)).bg(Rgba { a, ..p.subtle })
                 };
-                box_el.child(div().w_full().flex().flex_col().gap(px(7.0)).child(bar(340.0, 0.0)).child(bar(265.0, 0.7)).child(bar(185.0, 1.4)))
+                box_el.child(div().w_full().flex().flex_col().gap(p.px(7.0)).child(bar(340.0, 0.0)).child(bar(265.0, 0.7)).child(bar(185.0, 1.4)))
             })
             .into_any_element()
     });
 
     let full_search_btn = div()
-        .id("cmdk-full-search").h(px(30.0)).px(px(10.0)).rounded(px(999.0))
-        .bg(p.canvas).border_1().border_color(p.edge)
-        .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
-        .child(icon_svg("cloud", 12.5, p.accent))
-        .child(div().text_size(px(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(i18n::t(loc, "cmdk.open_full_search")))
+        .id("cmdk-full-search").h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(999.0))
+        .bg(p.canvas).border(p.bw()).border_color(p.edge)
+        .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
+        .child(icon_svg("cloud", 12.5 * p.m.zoom, p.accent))
+        .child(div().text_size(p.text(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(i18n::t(loc, "cmdk.open_full_search")))
         .on_click(cx.listener(|this, _, _, cx| {
             let q = this.input_text.trim().to_string();
             let init = (!q.is_empty() && !q.starts_with('/')).then_some(q);
@@ -149,23 +149,23 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         }));
 
     let body = div()
-        .w_full().min_w(px(0.0)).flex().flex_col().gap(px(10.0))
+        .w_full().min_w(p.px(0.0)).flex().flex_col().gap(p.px(10.0))
         .child(
-            div().w_full().px(px(12.0)).py(px(9.0)).rounded(px(10.0)).bg(p.canvas).border_1().border_color(p.accent).overflow_hidden()
-                .flex().items_center().justify_between().gap(px(8.0))
-                .child(div().flex_1().min_w(px(0.0)).text_size(px(13.8)).text_color(if app.input_text.is_empty() { p.muted } else { p.ink }).truncate().child(if app.input_text.is_empty() { i18n::t(loc, "modal.search_input").into() } else { app.input_text.clone() }))
-                .child(div().flex_shrink_0().flex().items_center().gap(px(6.0)).child(full_search_btn).child(voice_btn).child(ask_ai_btn)),
+            div().w_full().px(p.px(12.0)).py(p.px(9.0)).rounded(p.r(10.0)).bg(p.canvas).border(p.bw()).border_color(p.accent).overflow_hidden()
+                .flex().items_center().justify_between().gap(p.px(8.0))
+                .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(13.8)).text_color(if app.input_text.is_empty() { p.muted } else { p.ink }).truncate().child(if app.input_text.is_empty() { i18n::t(loc, "modal.search_input").into() } else { app.input_text.clone() }))
+                .child(div().flex_shrink_0().flex().items_center().gap(p.px(6.0)).child(full_search_btn).child(voice_btn).child(ask_ai_btn)),
         )
         .child(
-            div().w_full().flex().flex_wrap().items_center().justify_between().gap(px(8.0))
-                .child(div().flex_1().min_w(px(180.0)).flex().flex_wrap().gap(px(6.0)).children(quick_chips))
+            div().w_full().flex().flex_wrap().items_center().justify_between().gap(p.px(8.0))
+                .child(div().flex_1().min_w(p.px(180.0)).flex().flex_wrap().gap(p.px(6.0)).children(quick_chips))
                 .child(engine_badge),
         )
         .when_some(ai_card, |el, card| el.child(card))
         .when(!prev_turns.is_empty(), |el| {
             el.child(
-                div().w_full().min_w(px(0.0)).flex().flex_col().gap(px(5.0))
-                    .child(div().text_size(px(10.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child("RECENT"))
+                div().w_full().min_w(p.px(0.0)).flex().flex_col().gap(p.px(5.0))
+                    .child(div().text_size(p.text(10.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child("RECENT"))
                     .children(prev_turns),
             )
         })
@@ -181,7 +181,7 @@ impl OrbisApp {
         match cmd.as_str() {
             "/peq warm" => { self.apply_dsp(DspConfig::warm_late_night()); self.close_modal(); return; }
             "/peq bypass" => { self.apply_dsp(DspConfig::default()); self.close_modal(); return; }
-            "/theme" => { self.session.theme = self.session.theme.next(); self.persist(); self.notify_toast(self.session.theme.name()); self.close_modal(); return; }
+            "/theme" | "/themes" | "/mods" => { self.open_settings_tab(SettingsTab::ThemesMods); return; }
             "/mode" => { self.toggle_color_mode(); self.close_modal(); return; }
             "/lang" => { let next = self.session.locale.next(); self.set_locale(next, cx); self.close_modal(); return; }
             "/vu" => { self.session.slots.show_vu_strip = !self.session.slots.show_vu_strip; self.persist(); self.close_modal(); return; }
@@ -202,6 +202,11 @@ impl OrbisApp {
             _ => {}
         }
 
+        if let Some(id) = cmd.strip_prefix("/theme ") {
+            self.close_modal();
+            self.run_ws_command("theme.switch", serde_json::json!({ "id": id.trim() }), cx);
+            return;
+        }
         if let Some(parsed) = parse_slash_command(raw) {
             match parsed {
                 OrbisCommand::Play => if !self.is_playing() { self.toggle_play(); },

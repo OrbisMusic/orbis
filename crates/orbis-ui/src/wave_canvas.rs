@@ -15,7 +15,7 @@ pub fn render_waveform_seekbar(
     div()
         .id("wave-seek-hitbox")
         .flex_1()
-        .h(px(30.0))
+        .h(p.px(30.0))
         .cursor_pointer()
         .on_mouse_down(
             MouseButton::Left,
@@ -61,7 +61,7 @@ pub fn render_waveform_seekbar(
                         let color = if is_head { p.ink } else if i < head { p.accent } else { p.wave_idle };
                         window.paint_quad(
                             fill(Bounds { origin: point(px(x), px(y)), size: size(px(bw), px(bar_h)) }, color)
-                                .corner_radii(px(bw * 0.5)),
+                                .corner_radii(p.px(bw * 0.5)),
                         );
                     }
                 },

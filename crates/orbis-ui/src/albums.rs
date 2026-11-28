@@ -35,19 +35,19 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     let seg = |id: &'static str, icon: &'static str, label: &'static str, on: bool| {
         div()
             .id(id)
-            .h_full().px(px(12.0)).flex().items_center().gap(px(6.0)).cursor_pointer()
+            .h_full().px(p.px(12.0)).flex().items_center().gap(p.px(6.0)).cursor_pointer()
             .bg(if on { p.active_glass } else { rgba(0x00000000) })
-            .text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(if on { p.accent } else { p.subtle })
+            .text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(if on { p.accent } else { p.subtle })
             .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-            .child(icon_svg(icon, 13.0, if on { p.accent } else { p.muted }))
+            .child(icon_svg(icon, 13.0 * p.m.zoom, if on { p.accent } else { p.muted }))
             .child(label)
     };
     let fav = app.album_fav_only;
     let play_actions = div()
-        .flex().items_center().gap(px(8.0)).flex_shrink_0()
+        .flex().items_center().gap(p.px(8.0)).flex_shrink_0()
         .child(
             div()
-                .h(px(36.0)).rounded(px(999.0)).border_1().border_color(if fav { p.badge_border } else { p.edge }).overflow_hidden()
+                .h(p.px(36.0)).rounded(p.r(999.0)).border(p.bw()).border_color(if fav { p.badge_border } else { p.edge }).overflow_hidden()
                 .flex().items_center()
                 .child(seg("albums-focus-btn", "sliders", t(loc, "albums.focus"), false).on_click(cx.listener(|this, _, _, cx| {
                     this.album_filter_active = false;
@@ -55,7 +55,7 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                     this.modal = Some(ModalKind::FacetLens);
                     cx.notify();
                 })))
-                .child(div().w(px(1.0)).h(px(14.0)).bg(p.edge))
+                .child(div().w(p.px(1.0)).h(p.px(14.0)).bg(p.edge))
                 .child(seg("albums-fav-toggle", if fav { "heart-fill" } else { "heart" }, t(loc, "nav.favorites"), fav).on_click(cx.listener(|this, _, _, cx| {
                     this.album_fav_only = !this.album_fav_only;
                     cx.notify();
@@ -65,10 +65,10 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
             div()
                 .id("albums-shuffle-all")
                 .opacity(if has_items { 1.0 } else { 0.45 })
-                .size(px(36.0)).rounded(px(999.0)).border_1().border_color(p.edge)
+                .size(p.px(36.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
                 .flex().items_center().justify_center().cursor_pointer()
                 .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                .child(icon_svg("shuffle", 14.0, p.subtle))
+                .child(icon_svg("shuffle", 14.0 * p.m.zoom, p.subtle))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if !visible_ids_shuf.is_empty() {
                         this.start_shuffled_queue(visible_ids_shuf.clone(), t(this.session.locale, "albums.title"), None);
@@ -80,12 +80,12 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
             div()
                 .id("albums-play-all")
                 .opacity(if has_items { 1.0 } else { 0.45 })
-                .h(px(36.0)).pl(px(14.0)).pr(px(18.0)).rounded(px(999.0)).bg(p.primary_btn)
-                .flex().items_center().gap(px(8.0)).cursor_pointer()
+                .h(p.px(36.0)).pl(p.px(14.0)).pr(p.px(18.0)).rounded(p.r(999.0)).bg(p.primary_btn)
+                .flex().items_center().gap(p.px(8.0)).cursor_pointer()
                 .shadow(glow(0.28, 14.0))
                 .hover(|s| s.shadow(glow(0.5, 22.0)))
-                .child(icon_svg("play-fill", 13.0, p.primary_ink))
-                .child(div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.primary_ink).child(t(loc, "hero.play")))
+                .child(icon_svg("play-fill", 13.0 * p.m.zoom, p.primary_ink))
+                .child(div().text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.primary_ink).child(t(loc, "hero.play")))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if !visible_ids.is_empty() {
                         this.start_queue(visible_ids.clone(), 0, t(this.session.locale, "albums.title"), None);
@@ -95,18 +95,18 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         );
 
     let toolbar = div()
-        .w_full().mb(px(16.0))
-        .flex().flex_wrap().items_center().justify_end().gap(px(10.0))
+        .w_full().mb(p.px(16.0))
+        .flex().flex_wrap().items_center().justify_end().gap(p.px(10.0))
         .child(
-            div().flex().items_center().gap(px(6.0))
+            div().flex().items_center().gap(p.px(6.0))
                 .child(
                     div()
                         .id("albums-sort-btn")
-                        .h(px(30.0)).px(px(12.0)).rounded(px(999.0)).border_1().border_color(p.edge)
-                        .flex().items_center().gap(px(6.0)).cursor_pointer()
-                        .text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
+                        .h(p.px(30.0)).px(p.px(12.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
+                        .flex().items_center().gap(p.px(6.0)).cursor_pointer()
+                        .text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
                         .hover(|s| s.bg(p.active_glass).border_color(p.accent).text_color(p.ink))
-                        .child(icon_svg("arrow-down", 12.5, p.muted))
+                        .child(icon_svg("arrow-down", 12.5 * p.m.zoom, p.muted))
                         .child(t(loc, app.album_sort.label_key()))
                         .on_click(cx.listener(|this, _, _, cx| { this.album_sort = this.album_sort.next(); cx.notify(); })),
                 )
@@ -130,18 +130,18 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 
     let grid_body: AnyElement = if albums.is_empty() {
         div()
-            .w_full().py(px(54.0)).rounded(px(14.0)).bg(p.card).border_1().border_color(p.edge)
-            .flex().flex_col().items_center().gap(px(10.0))
-            .child(icon_svg("disc-3", 30.0, p.muted))
-            .child(div().text_size(px(14.2)).font_weight(FontWeight::MEDIUM).text_color(p.subtle).child(t(loc, "albums.empty")))
+            .w_full().py(p.px(54.0)).rounded(p.r(14.0)).bg(p.card).border(p.bw()).border_color(p.edge)
+            .flex().flex_col().items_center().gap(p.px(10.0))
+            .child(icon_svg("disc-3", 30.0 * p.m.zoom, p.muted))
+            .child(div().text_size(p.text(14.2)).font_weight(FontWeight::MEDIUM).text_color(p.subtle).child(t(loc, "albums.empty")))
             .when(app.album_fav_only || !app.album_filter.is_empty(), |el| {
                 el.child(
                     div()
                         .id("albums-reset-filters")
-                        .mt(px(4.0)).h(px(32.0)).px(px(14.0)).rounded(px(999.0))
-                        .bg(p.active_glass).border_1().border_color(p.badge_border)
+                        .mt(p.px(4.0)).h(p.px(32.0)).px(p.px(14.0)).rounded(p.r(999.0))
+                        .bg(p.active_glass).border(p.bw()).border_color(p.badge_border)
                         .flex().items_center().cursor_pointer().hover(|s| s.border_color(p.accent))
-                        .text_size(px(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
+                        .text_size(p.text(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
                         .child(t(loc, "albums.clear_filters"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.album_fav_only = false;
@@ -184,10 +184,10 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                         .enumerate()
                         .map(|(col_idx, i)| render_album_card((row_idx, col_idx), card_h, &cards[i], (cur_id, is_live), this.rating(&album_key(&cards[i].key)), p, cx))
                         .collect();
-                    row_cards.resize_with(cols, || div().flex_1().min_w(px(0.0)).into_any_element());
+                    row_cards.resize_with(cols, || div().flex_1().min_w(p.px(0.0)).into_any_element());
                     rows.push(
                         div()
-                            .w_full().pb(px(20.0)).flex().gap(px(gap))
+                            .w_full().pb(p.px(20.0)).flex().gap(p.px(gap))
                             .children(row_cards)
                             .into_any_element(),
                     );
@@ -195,29 +195,29 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 rows
             }),
         )
-        .flex_1().min_h(px(0.0)).w_full().pb(px(36.0))
+        .flex_1().min_h(p.px(0.0)).w_full().pb(p.px(36.0))
         .into_any_element()
     };
 
     div()
         .id("albums-page")
-        .flex_1().min_h(px(0.0)).w_full().overflow_hidden().flex().flex_col()
+        .flex_1().min_h(p.px(0.0)).w_full().overflow_hidden().flex().flex_col()
         .child(
             div()
-                .flex_shrink_0().mt(px(42.0)).pt(px(8.0)).mb(px(16.0))
-                .flex().flex_wrap().items_end().justify_between().gap(px(12.0))
+                .flex_shrink_0().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(16.0))
+                .flex().flex_wrap().items_end().justify_between().gap(p.px(12.0))
                 .child(
-                    div().flex().items_baseline().gap(px(12.0)).min_w(px(0.0))
+                    div().flex().items_baseline().gap(p.px(12.0)).min_w(p.px(0.0))
                         .child(
                             div().flex().items_baseline()
-                                .child(div().text_size(px(30.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "albums.title")))
-                                .child(div().text_size(px(30.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
+                                .child(div().text_size(p.text(30.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "albums.title")))
+                                .child(div().text_size(p.text(30.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
                         )
                         .child(
                             div()
-                                .h(px(22.0)).px(px(9.0)).rounded(px(999.0)).bg(p.active_glass).flex_shrink_0()
+                                .h(p.px(22.0)).px(p.px(9.0)).rounded(p.r(999.0)).bg(p.active_glass).flex_shrink_0()
                                 .flex().items_center()
-                                .text_size(px(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent)
+                                .text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent)
                                 .child(count_text),
                         ),
                 )

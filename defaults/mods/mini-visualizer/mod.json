@@ -1,0 +1,8 @@
+{
+  "name": "mini-visualizer",
+  "title": "Mini Visualizer",
+  "version": "1.0.0",
+  "description": "A compact 120Hz spectrum and stereo VU strip.",
+  "place": "bottom",
+  "size": 64
+}

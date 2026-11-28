@@ -1,13 +1,14 @@
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::library_logic::group_albums;
-use crate::state::{AvatarSubmenu, ModalKind, OrbisApp};
+use crate::state::{AvatarSubmenu, ModalKind, OrbisApp, SettingsTab};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::*, px,
+    StatefulInteractiveElement, Styled, div, prelude::*,
 };
-use orbis_types::DeckThemeId;
+use crate::theme_metrics::parse_hex_rgba;
+use orbis_deck::{SHIPPED_THEMES, ThemePack, shipped_bytes};
 
 pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
@@ -22,13 +23,13 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         let is_open = active_sub == Some(target);
         div()
             .id(id)
-            .w_full().px(px(10.0)).py(px(8.5)).rounded(px(8.0))
-            .flex().items_center().gap(px(10.0)).cursor_pointer()
+            .w_full().px(p.px(10.0)).py(p.px(8.5)).rounded(p.r(8.0))
+            .flex().items_center().gap(p.px(10.0)).cursor_pointer()
             .when(is_open, |el| el.bg(p.active_glass))
             .hover(|s| s.bg(p.active_glass))
-            .child(icon_svg(ico, 15.5, p.accent))
-            .child(div().flex_1().min_w(px(0.0)).text_size(px(13.0)).text_color(p.ink).truncate().child(label))
-            .child(icon_svg("chevron-left", 13.5, if is_open { p.accent } else { p.muted }))
+            .child(icon_svg(ico, 15.5 * p.m.zoom, p.accent))
+            .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(13.0)).text_color(p.ink).truncate().child(label))
+            .child(icon_svg("chevron-left", 13.5 * p.m.zoom, if is_open { p.accent } else { p.muted }))
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                 if *hovered && this.avatar_submenu != Some(target) {
                     this.avatar_submenu = Some(target);
@@ -48,11 +49,11 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                       cx: &mut Context<OrbisApp>| {
         div()
             .id(id)
-            .w_full().px(px(10.0)).py(px(8.5)).rounded(px(8.0))
-            .flex().items_center().gap(px(10.0)).cursor_pointer()
+            .w_full().px(p.px(10.0)).py(p.px(8.5)).rounded(p.r(8.0))
+            .flex().items_center().gap(p.px(10.0)).cursor_pointer()
             .hover(|s| s.bg(p.active_glass))
-            .child(icon_svg(ico, 15.5, p.accent))
-            .child(div().flex_1().min_w(px(0.0)).text_size(px(13.0)).text_color(p.ink).truncate().child(label))
+            .child(icon_svg(ico, 15.5 * p.m.zoom, p.accent))
+            .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(13.0)).text_color(p.ink).truncate().child(label))
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 if *hovered && this.avatar_submenu.is_some() {
                     this.avatar_submenu = None;
@@ -68,16 +69,16 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 
     let main_card = div()
         .id("avatar-menu-card")
-        .w(px(276.0)).p(px(8.0)).rounded(px(14.0))
-        .bg(p.modal).border_1().border_color(p.edge).shadow_lg()
-        .flex().flex_col().gap(px(2.0))
+        .w(p.px(276.0)).p(p.px(8.0)).rounded(p.r(14.0))
+        .bg(p.modal).border(p.bw()).border_color(p.edge).shadow_lg()
+        .flex().flex_col().gap(p.px(2.0))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(
             div()
                 .id("av-header")
-                .px(px(10.0)).py(px(8.0)).mb(px(4.0))
-                .border_b_1().border_color(p.edge)
-                .flex().items_center().gap(px(10.0))
+                .px(p.px(10.0)).py(p.px(8.0)).mb(p.px(4.0))
+                .border_b(p.bw()).border_color(p.edge)
+                .flex().items_center().gap(p.px(10.0))
                 .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                     if *hovered && this.avatar_submenu.is_some() {
                         this.avatar_submenu = None;
@@ -86,21 +87,22 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 }))
                 .child(
                     div()
-                        .size(px(30.0)).rounded(px(999.0)).bg(p.active_glass).border_1().border_color(p.badge_border)
-                        .flex().items_center().justify_center().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("H"),
+                        .size(p.px(30.0)).rounded(p.r(999.0)).bg(p.active_glass).border(p.bw()).border_color(p.badge_border)
+                        .flex().items_center().justify_center().text_size(p.text(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("H"),
                 )
                 .child(
                     div()
-                        .flex_1().min_w(px(0.0)).flex().flex_col()
-                        .child(div().text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(t(loc, "modal.profile_title")))
-                        .child(div().text_size(px(11.0)).text_color(p.muted).truncate().child(tf(loc, "modal.profile_subtitle", &[("n", &n)]))),
+                        .flex_1().min_w(p.px(0.0)).flex().flex_col()
+                        .child(div().text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(t(loc, "modal.profile_title")))
+                        .child(div().text_size(p.text(11.0)).text_color(p.muted).truncate().child(tf(loc, "modal.profile_subtitle", &[("n", &n)]))),
                 ),
         )
         .child(submenu_row("av-theme", "palette", t(loc, "menu.theme"), AvatarSubmenu::Theme, cx))
+        .child(action_row("av-themes-mods", "palette", t(loc, "settings.tab.themes_mods"), |a, _| a.open_settings_tab(SettingsTab::ThemesMods), cx))
         .child(action_row("av-settings", "settings", t(loc, "nav.settings"), |a, _| a.open_settings(), cx))
         .child(action_row("av-remote", "globe", t(loc, "menu.remote_pairing"), |a, _| a.open_remote_pair(), cx))
         .child(action_row("av-shortcuts", "terminal", t(loc, "modal.profile_shortcuts"), |a, _| a.modal = Some(ModalKind::Shortcuts), cx))
-        .child(div().h(px(1.0)).mx(px(10.0)).my(px(4.0)).bg(p.edge))
+        .child(div().h(p.px(1.0)).mx(p.px(10.0)).my(p.px(4.0)).bg(p.edge))
         .child(action_row("av-about", "info", t(loc, "menu.bar.about"), |a, _| a.open_about_modal(), cx))
         .child(action_row("av-update", "download", t(loc, "menu.bar.check_updates"), |a, cx| a.check_for_updates(true, cx), cx));
 
@@ -114,7 +116,7 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .child(
             div()
                 .id("avatar-menu-shell")
-                .absolute().top(px(46.0)).right(px(16.0))
+                .absolute().top(p.px(46.0)).right(p.px(16.0))
                 .flex().items_start()
                 .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                     if !*hovered && this.avatar_submenu.is_some() {
@@ -134,13 +136,13 @@ fn render_submenu(app: &OrbisApp, sub: AvatarSubmenu, p: Palette, cx: &mut Conte
     };
     div()
         .id("avatar-submenu-zone")
-        .pt(px(offset_y)).pr(px(8.0))
+        .pt(p.px(offset_y)).pr(p.px(8.0))
         .child(
             div()
                 .id("avatar-submenu-card")
-                .w(px(276.0)).p(px(8.0)).rounded(px(14.0))
-                .bg(p.modal).border_1().border_color(p.edge).shadow_lg()
-                .flex().flex_col().gap(px(2.0))
+                .w(p.px(276.0)).p(p.px(8.0)).rounded(p.r(14.0))
+                .bg(p.modal).border(p.bw()).border_color(p.edge).shadow_lg()
+                .flex().flex_col().gap(p.px(2.0))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .children(card),
         )
@@ -148,27 +150,27 @@ fn render_submenu(app: &OrbisApp, sub: AvatarSubmenu, p: Palette, cx: &mut Conte
 }
 
 fn render_theme_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
-    let mode = app.session.color_mode;
-    let cur = app.session.theme;
-    DeckThemeId::ALL
+    let cur = app.shell.workspace.theme.id.as_str();
+    SHIPPED_THEMES
         .into_iter()
         .enumerate()
-        .map(|(idx, th)| {
-            let active = cur == th;
-            let swatch = Palette::from_theme(th, mode).accent;
+        .map(|(idx, id)| {
+            let active = cur == id;
+            let pack = shipped_bytes(&format!("themes/{id}.json"))
+                .and_then(|b| serde_json::from_slice::<ThemePack>(b).ok())
+                .unwrap_or_default();
+            let swatch = parse_hex_rgba(&pack.palette.resolve(pack.mode, false).accent).unwrap_or(p.accent);
             div()
                 .id(("sub-th", idx))
-                .w_full().px(px(10.0)).py(px(8.5)).rounded(px(8.0))
-                .flex().items_center().gap(px(10.0)).cursor_pointer()
+                .w_full().px(p.px(10.0)).py(p.px(8.5)).rounded(p.r(8.0))
+                .flex().items_center().gap(p.px(10.0)).cursor_pointer()
                 .when(active, |el| el.bg(p.active_glass))
                 .hover(|s| s.bg(p.active_glass))
-                .child(div().size(px(10.0)).rounded(px(999.0)).bg(swatch).flex_shrink_0())
-                .child(div().flex_1().min_w(px(0.0)).text_size(px(13.0)).text_color(p.ink).truncate().child(th.name()))
-                .when(active, |el| el.child(icon_svg("check", 14.0, p.accent)))
+                .child(div().size(p.px(10.0)).rounded(p.r(999.0)).bg(swatch).flex_shrink_0())
+                .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(13.0)).text_color(p.ink).truncate().child(pack.name))
+                .when(active, |el| el.child(icon_svg("check", 14.0 * p.m.zoom, p.accent)))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.session.theme = th;
-                    this.persist();
-                    cx.notify();
+                    this.run_ws_command("theme.switch", serde_json::json!({ "id": id }), cx);
                 }))
                 .into_any_element()
         })

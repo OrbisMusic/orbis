@@ -29,7 +29,7 @@ pub(super) fn render_search_input_canvas(app: &OrbisApp, p: Palette, cx: &mut Co
     let entity = cx.entity();
 
     div()
-        .flex_1().h_full().min_w(px(0.0)).overflow_hidden()
+        .flex_1().h_full().min_w(p.px(0.0)).overflow_hidden()
         .child(
             canvas(
                 |_, _, _| {},
@@ -68,7 +68,7 @@ pub(super) fn render_search_input_canvas(app: &OrbisApp, p: Palette, cx: &mut Co
                     let shaped = window.text_system().shape_line(SharedString::from(query.clone()), font_size, &runs, None);
                     let cursor_x = shaped.x_for_index(cursor);
                     let mut scroll_x = layout_slot.borrow().scroll_x;
-                    let view_w = (bounds.size.width - px(4.0)).max(px(16.0));
+                    let view_w = (bounds.size.width - px(4.0)).max(p.px(16.0));
                     if shaped.width <= view_w {
                         scroll_x = px(0.0);
                     } else if cursor_x - scroll_x > view_w {
@@ -84,7 +84,7 @@ pub(super) fn render_search_input_canvas(app: &OrbisApp, p: Palette, cx: &mut Co
                             let sx1 = text_x + shaped.x_for_index(sel.start);
                             let sx2 = text_x + shaped.x_for_index(sel.end);
                             window.paint_quad(fill(
-                                Bounds { origin: point(sx1, y), size: size((sx2 - sx1).max(px(2.0)), line_h) },
+                                Bounds { origin: point(sx1, y), size: size((sx2 - sx1).max(p.px(2.0)), line_h) },
                                 Rgba { a: 0.28, ..p.accent },
                             ));
                         }

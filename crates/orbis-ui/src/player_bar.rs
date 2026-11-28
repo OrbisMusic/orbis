@@ -8,7 +8,7 @@ use crate::theme::Palette;
 use crate::wave_canvas::render_waveform_seekbar;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::*, px,
+    StatefulInteractiveElement, Styled, div, prelude::*,
 };
 use orbis_types::{RepeatMode, format_clock};
 
@@ -16,7 +16,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     let layout = app.layout;
     let compact = layout.player_compact();
     let Some(cur) = app.current_track().cloned() else {
-        return div().h(px(layout.player_h)).bg(p.player).into_any_element();
+        return div().h(p.px(layout.player_h)).bg(p.player).into_any_element();
     };
     let is_live = app.is_playing();
     let liked = app.session.liked.contains(&cur.id);
@@ -36,14 +36,14 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                     cx: &mut Context<OrbisApp>| {
         div()
             .id(id)
-            .size(px(if compact { 29.0 } else { 31.0 }))
-            .rounded(px(999.0))
+            .size(p.px(if compact { 29.0 } else { 31.0 }))
+            .rounded(p.r(999.0))
             .flex()
             .items_center()
             .justify_center()
             .cursor_pointer()
             .hover(|s| s.bg(p.active_glass))
-            .child(icon_svg(ico, 15.0, if active { p.accent } else { p.subtle }))
+            .child(icon_svg(ico, 15.0 * p.m.zoom, if active { p.accent } else { p.subtle }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 on_press(this);
                 cx.notify();
@@ -54,14 +54,14 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         .flex_shrink_0()
         .flex()
         .items_center()
-        .gap(px(if compact { 8.0 } else { 10.0 }))
+        .gap(p.px(if compact { 8.0 } else { 10.0 }))
         .child(icon_btn("btn-shuffle", "shuffle", app.session.shuffle, OrbisApp::toggle_shuffle, cx))
         .child(icon_btn("btn-prev", "prev-fill", false, |a| a.move_track(-1, false), cx))
         .child(
             div()
                 .id("btn-play-toggle")
-                .size(px(if compact { 34.0 } else { 38.0 }))
-                .rounded(px(999.0))
+                .size(p.px(if compact { 34.0 } else { 38.0 }))
+                .rounded(p.r(999.0))
                 .bg(p.play_btn_bg)
                 .flex()
                 .items_center()
@@ -93,44 +93,44 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     let clock_w = dur_label.len().max(4) as f32 * 7.0;
     let seek_row = div()
         .flex_1()
-        .min_w(px(0.0))
+        .min_w(p.px(0.0))
         .w_full()
-        .h(px(30.0))
+        .h(p.px(30.0))
         .flex()
         .items_center()
-        .gap(px(8.0))
-        .child(div().w(px(clock_w)).flex_shrink_0().flex().justify_end().text_size(px(10.8)).text_color(p.muted).child(format_clock(app.session.elapsed)))
+        .gap(p.px(8.0))
+        .child(div().w(p.px(clock_w)).flex_shrink_0().flex().justify_end().text_size(p.text(10.8)).text_color(p.muted).child(format_clock(app.session.elapsed)))
         .child(render_waveform_seekbar(cur.wave, progress, p, cx))
-        .child(div().w(px(clock_w)).flex_shrink_0().text_size(px(10.8)).text_color(p.muted).child(dur_label));
+        .child(div().w(p.px(clock_w)).flex_shrink_0().text_size(p.text(10.8)).text_color(p.muted).child(dur_label));
 
     let left_max: f32 = if layout.win_w >= 1120.0 { 268.0 } else if layout.win_w >= 860.0 { 216.0 } else { 184.0 };
     let text_max = (left_max - if compact { 82.0 } else { 104.0 }).max(74.0);
     let cover_sz = if compact { 42.0 } else { 50.0 };
 
     div()
-        .h(px(layout.player_h))
+        .h(p.px(layout.player_h))
         .w_full()
-        .px(px(if compact { 16.0 } else { 28.0 }))
+        .px(p.px(if compact { 16.0 } else { 28.0 }))
         .bg(p.player)
-        .border_t_1()
+        .border_t(p.bw())
         .border_color(p.edge)
         .flex()
         .items_center()
         .justify_between()
-        .gap(px(if compact { 14.0 } else { 24.0 }))
+        .gap(p.px(if compact { 14.0 } else { 24.0 }))
         // Left: Cover + Track Info + Favorite tight beside info
         .child(
             div()
-                .min_w(px(0.0))
-                .max_w(px(left_max))
+                .min_w(p.px(0.0))
+                .max_w(p.px(left_max))
                 .flex()
                 .items_center()
-                .gap(px(if compact { 9.0 } else { 12.0 }))
+                .gap(p.px(if compact { 9.0 } else { 12.0 }))
                 .child(
                     div()
                         .id("now-cover-btn")
-                        .size(px(cover_sz))
-                        .rounded(px(8.0))
+                        .size(p.px(cover_sz))
+                        .rounded(p.r(8.0))
                         .overflow_hidden()
                         .bg(p.card)
                         .cursor_pointer()
@@ -144,33 +144,33 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                 .child(
                     div()
                         .flex_1()
-                        .min_w(px(0.0))
-                        .max_w(px(text_max))
+                        .min_w(p.px(0.0))
+                        .max_w(p.px(text_max))
                         .flex()
                         .flex_col()
                         .child(
                             div().id("now-title-link").cursor_pointer().hover(|s| s.text_color(p.accent))
-                                .text_size(px(if compact { 13.4 } else { 14.4 })).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(cur.title)
+                                .text_size(p.text(if compact { 13.4 } else { 14.4 })).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(cur.title)
                                 .on_click(cx.listener(move |this, _, _, cx| { this.open_track_detail(&cur_id_detail, cx); cx.notify(); })),
                         )
                         .child(
-                            div().id("now-artist-link").mt(px(2.0)).cursor_pointer().hover(|s| s.text_color(p.accent))
-                                .text_size(px(12.0)).text_color(p.muted).truncate().child(cur.artist.clone())
+                            div().id("now-artist-link").mt(p.px(2.0)).cursor_pointer().hover(|s| s.text_color(p.accent))
+                                .text_size(p.text(12.0)).text_color(p.muted).truncate().child(cur.artist.clone())
                                 .on_click(cx.listener(move |this, _, _, cx| { this.open_artist_detail(&cur_artist); cx.notify(); })),
                         ),
                 )
                 .child(
                     div()
                         .id("now-like-btn")
-                        .size(px(30.0))
-                        .rounded(px(999.0))
+                        .size(p.px(30.0))
+                        .rounded(p.r(999.0))
                         .flex_shrink_0()
                         .flex()
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
                         .hover(|s| s.bg(p.active_glass))
-                        .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.5, if liked { p.accent } else { p.subtle }))
+                        .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.5 * p.m.zoom, if liked { p.accent } else { p.subtle }))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.toggle_like(&cur_id_like);
                             cx.notify();
@@ -181,11 +181,11 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         .child(
             div()
                 .flex_1()
-                .min_w(px(0.0))
-                .max_w(px(780.0))
+                .min_w(p.px(0.0))
+                .max_w(p.px(780.0))
                 .flex()
-                .when(compact, |el| el.flex_col().items_center().justify_center().gap(px(5.0)))
-                .when(!compact, |el| el.items_center().gap(px(20.0)))
+                .when(compact, |el| el.flex_col().items_center().justify_center().gap(p.px(5.0)))
+                .when(!compact, |el| el.items_center().gap(p.px(20.0)))
                 .child(transport)
                 .child(seek_row),
         )

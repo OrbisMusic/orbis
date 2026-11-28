@@ -38,7 +38,7 @@ pub fn render_peq_canvas(
     div()
         .id("peq-interactive-canvas")
         .relative()
-        .w_full().h(px(164.0)).rounded(px(10.0)).bg(p.canvas).border_1().border_color(p.edge)
+        .w_full().h(p.px(164.0)).rounded(p.r(10.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
         .overflow_hidden().cursor_pointer()
         .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, _, cx| {
             this.begin_peq_drag(ev.position);
@@ -77,7 +77,7 @@ pub fn render_peq_canvas(
                         window.paint_quad(fill(Bounds { origin: point(px(bx), px(top)), size: size(px(step.max(1.5)), px(bh)) }, fill_col));
                         window.paint_quad(
                             fill(Bounds { origin: point(px(bx), px(cy - 1.2)), size: size(px(step.max(2.0)), px(2.4)) }, p.accent)
-                                .corner_radii(px(1.0)),
+                                .corner_radii(p.px(1.0)),
                         );
                     }
 
@@ -89,13 +89,13 @@ pub fn render_peq_canvas(
                             let halo = Rgba { a: 0.35, ..p.accent };
                             window.paint_quad(
                                 fill(Bounds { origin: point(px(px_x - 8.5), px(px_y - 8.5)), size: size(px(17.0), px(17.0)) }, halo)
-                                    .corner_radii(px(999.0)),
+                                    .corner_radii(p.px(999.0)),
                             );
                         }
                         let col = if i == selected_idx { p.accent } else if enabled { p.ink } else { p.muted };
                         window.paint_quad(
                             fill(Bounds { origin: point(px(px_x - 4.5), px(px_y - 4.5)), size: size(px(9.0), px(9.0)) }, col)
-                                .corner_radii(px(999.0)),
+                                .corner_radii(p.px(999.0)),
                         );
                     }
                 },
@@ -104,16 +104,16 @@ pub fn render_peq_canvas(
         )
         .child(
             div()
-                .absolute().top(px(6.0)).left(px(8.0)).bottom(px(18.0))
+                .absolute().top(p.px(6.0)).left(p.px(8.0)).bottom(p.px(18.0))
                 .flex().flex_col().justify_between()
-                .text_size(px(9.5)).text_color(p.muted)
+                .text_size(p.text(9.5)).text_color(p.muted)
                 .child("+12").child("0 dB").child("-12"),
         )
         .child(
             div()
-                .absolute().left(px(14.0)).right(px(12.0)).bottom(px(3.0))
+                .absolute().left(p.px(14.0)).right(p.px(12.0)).bottom(p.px(3.0))
                 .flex().items_center().justify_between()
-                .text_size(px(9.5)).text_color(p.muted)
+                .text_size(p.text(9.5)).text_color(p.muted)
                 .children(AXIS_LABELS.into_iter().map(|lbl| div().child(lbl))),
         )
         .into_any_element()

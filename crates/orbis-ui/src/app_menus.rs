@@ -183,7 +183,7 @@ pub fn install_app_menus(cx: &mut App, handle: WindowHandle<OrbisApp>, loc: Loca
     on_app!(NavLiveRadio, |app, _w, _cx| { app.reset_overlays(); app.nav = ActiveNav::LiveRadio; });
     on_app!(ToggleAppearance, |app, _w, _cx| { app.toggle_color_mode(); });
     on_app!(ToggleMiniPlayer, |app, _w, _cx| { app.toggle_mini_player(); });
-    on_app!(ResetDeckMenu, |app, _w, _cx| { app.reset_deck_safe(); });
+    on_app!(ResetDeckMenu, |app, _w, _cx| { let _ = app.reset_workspace_safe(); });
     on_app!(MenuTogglePlay, |app, _w, _cx| { app.toggle_play(); });
     on_app!(MenuNextTrack, |app, _w, _cx| { app.move_track(1, false); });
     on_app!(MenuPrevTrack, |app, _w, _cx| { app.move_track(-1, false); });

@@ -1,8 +1,11 @@
+mod mod_override;
 mod state;
 mod widgets;
 mod window_ctl;
 
-pub use state::MiniPlayerState;
+pub use mod_override::{MiniView, resolve_mini_view};
+pub use state::{MINI_HEIGHT, MINI_WIDTH, MiniPlayerState};
+pub use window_ctl::set_traffic_lights_visible;
 
 use crate::assets::icon_svg;
 use crate::cover::{corner_mask, cover_palette, render_cover_fill};
@@ -16,7 +19,6 @@ use gpui::{
     div, linear_color_stop, linear_gradient, point, prelude::*, px, rgb, rgba,
 };
 use orbis_types::{Track, format_clock};
-use state::{MINI_HEIGHT, MINI_WIDTH};
 use std::time::Instant;
 use widgets::{render_cover_pulse, render_mini_titlebar, render_progress_filament};
 
@@ -29,7 +31,9 @@ impl OrbisApp {
         self.queue_ui.close_menus();
         self.tracks_view.close_popovers();
         self.mini_player.active = true;
-        self.mini_player.saved_window = window_ctl::enter_mini_window(MINI_WIDTH, MINI_HEIGHT, self.mini_player.sticky);
+        self.shell.mini_fallback = false;
+        let (w, h) = self.mini_view().window_size();
+        self.mini_player.saved_window = window_ctl::enter_mini_window(w, h, self.mini_player.sticky);
     }
 
     pub fn exit_mini_player(&mut self) {
@@ -93,6 +97,9 @@ impl OrbisApp {
 }
 
 pub fn render_mini_player(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context<OrbisApp>) -> AnyElement {
+    if let Some(custom) = mod_override::render_mini_override(app, p, cx) {
+        return custom;
+    }
     let cur = app.current_track().cloned();
     let is_light = app.session.color_mode.is_light();
     let hud_label = if app.wave_dragging {
@@ -114,11 +121,11 @@ pub fn render_mini_player(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Con
         .on_scroll_wheel(cx.listener(|this, ev: &ScrollWheelEvent, _, cx| { this.handle_mini_scroll(ev); cx.notify(); }))
         .when_some(aura_col, |el, glow| {
             el.child(
-                div().absolute().top_0().bottom_0().left_0().w(px(220.0))
+                div().absolute().top_0().bottom_0().left_0().w(p.px(220.0))
                     .bg(linear_gradient(105.0, linear_color_stop(glow, 0.0), linear_color_stop(Rgba { a: 0.0, ..glow }, 1.0))),
             )
         })
-        .child(div().absolute().top_0().left_0().right_0().h(px(1.0)).bg(top_rim))
+        .child(div().absolute().top_0().left_0().right_0().h(p.px(1.0)).bg(top_rim))
         .child(render_mini_titlebar(app, hud_label, p, cx))
         .child(match cur.as_ref() {
             Some(tr) => render_mini_cockpit(app, tr, p, cx),
@@ -139,7 +146,7 @@ fn render_mini_cockpit(app: &OrbisApp, cur: &Track, p: Palette, cx: &mut Context
 
     let ctrl_btn = |id: &'static str, ico: &'static str, sz: f32, ico_sz: f32, col: Rgba, on_press: fn(&mut OrbisApp), cx: &mut Context<OrbisApp>| {
         div()
-            .id(id).size(px(sz)).rounded(px(999.0)).flex_shrink_0()
+            .id(id).size(p.px(sz)).rounded(p.r(999.0)).flex_shrink_0()
             .flex().items_center().justify_center().cursor_pointer()
             .hover(|s| s.bg(p.active_glass))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -148,31 +155,31 @@ fn render_mini_cockpit(app: &OrbisApp, cur: &Track, p: Palette, cx: &mut Context
     };
 
     div()
-        .w_full().flex_1().min_h(px(0.0)).px(px(12.0)).pb(px(4.0))
-        .flex().items_center().gap(px(11.0))
+        .w_full().flex_1().min_h(p.px(0.0)).px(p.px(12.0)).pb(p.px(4.0))
+        .flex().items_center().gap(p.px(11.0))
         .child(
             div()
                 .id("mini-cute-cover")
-                .relative().size(px(50.0)).rounded(px(11.0)).bg(p.card)
-                .border_1().border_color(p.hairline).overflow_hidden().flex_shrink_0().cursor_pointer()
+                .relative().size(p.px(50.0)).rounded(p.r(11.0)).bg(p.card)
+                .border(p.bw()).border_color(p.hairline).overflow_hidden().flex_shrink_0().cursor_pointer()
                 .shadow(vec![BoxShadow { color: cover_shadow, offset: point(px(0.0), px(4.0)), blur_radius: px(12.0), spread_radius: px(-2.0) }])
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(|this, _, _, cx| { this.toggle_play(); cx.notify(); }))
                 .child(render_cover_fill(cur.cover_path.as_deref(), &cur.id, 22.0, 11.0))
                 .child(corner_mask(11.0, p.card))
-                .when(is_live, |el| el.child(div().absolute().bottom(px(3.5)).right(px(3.5)).child(render_cover_pulse(snap, p)))),
+                .when(is_live, |el| el.child(div().absolute().bottom(p.px(3.5)).right(p.px(3.5)).child(render_cover_pulse(snap, p)))),
         )
         .child(
-            div().flex_1().min_w(px(0.0)).flex().flex_col().gap(px(1.5))
-                .child(div().text_size(px(13.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(cur.title.clone()))
-                .child(div().text_size(px(11.4)).text_color(p.subtle).truncate().child(cur.artist.clone())),
+            div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(1.5))
+                .child(div().text_size(p.text(13.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(cur.title.clone()))
+                .child(div().text_size(p.text(11.4)).text_color(p.subtle).truncate().child(cur.artist.clone())),
         )
         .child(
-            div().flex_shrink_0().flex().items_center().gap(px(3.0))
+            div().flex_shrink_0().flex().items_center().gap(p.px(3.0))
                 .child(ctrl_btn("mini-prev", "prev-fill", 26.0, 12.5, p.subtle, |a| a.move_track(-1, false), cx))
                 .child(
                     div()
-                        .id("mini-play-btn").size(px(34.0)).rounded(px(999.0)).bg(p.play_btn_bg)
+                        .id("mini-play-btn").size(p.px(34.0)).rounded(p.r(999.0)).bg(p.play_btn_bg)
                         .shadow(vec![BoxShadow { color: play_shadow, offset: point(px(0.0), px(3.0)), blur_radius: px(10.0), spread_radius: px(0.0) }])
                         .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.accent))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -182,10 +189,10 @@ fn render_mini_cockpit(app: &OrbisApp, cur: &Track, p: Palette, cx: &mut Context
                 .child(ctrl_btn("mini-next", "next-fill", 26.0, 12.5, p.subtle, |a| a.move_track(1, false), cx))
                 .child(
                     div()
-                        .id("mini-like-btn").ml(px(2.0)).size(px(24.0)).rounded(px(999.0)).flex_shrink_0()
+                        .id("mini-like-btn").ml(p.px(2.0)).size(p.px(24.0)).rounded(p.r(999.0)).flex_shrink_0()
                         .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 13.0, if liked { p.accent } else { p.muted }))
+                        .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 13.0 * p.m.zoom, if liked { p.accent } else { p.muted }))
                         .on_click(cx.listener(move |this, _, _, cx| { this.toggle_like(&cur_id_like); cx.notify(); })),
                 ),
         )
@@ -196,21 +203,21 @@ fn render_empty_mini(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
     let loc = app.session.locale;
     let has_tracks = !app.tracks.is_empty();
     div()
-        .w_full().flex_1().px(px(14.0)).pb(px(4.0))
-        .flex().items_center().justify_between().gap(px(10.0))
+        .w_full().flex_1().px(p.px(14.0)).pb(p.px(4.0))
+        .flex().items_center().justify_between().gap(p.px(10.0))
         .child(
-            div().flex().items_center().gap(px(10.0))
-                .child(div().size(px(38.0)).rounded(px(10.0)).bg(p.active_glass).border_1().border_color(p.badge_border).flex().items_center().justify_center().child(icon_svg("orbit", 20.0, p.accent)))
-                .child(div().text_size(px(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.subtle).child(t(loc, "mini.nothing_playing"))),
+            div().flex().items_center().gap(p.px(10.0))
+                .child(div().size(p.px(38.0)).rounded(p.r(10.0)).bg(p.active_glass).border(p.bw()).border_color(p.badge_border).flex().items_center().justify_center().child(icon_svg("orbit", 20.0 * p.m.zoom, p.accent)))
+                .child(div().text_size(p.text(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.subtle).child(t(loc, "mini.nothing_playing"))),
         )
         .child(
             div()
                 .id("mini-empty-cta")
-                .h(px(28.0)).px(px(12.0)).rounded(px(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
-                .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.opacity(0.92))
+                .h(p.px(28.0)).px(p.px(12.0)).rounded(p.r(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
+                .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.opacity(0.92))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(icon_svg(if has_tracks { "play-fill" } else { "maximize-2" }, 11.5, p.primary_ink))
-                .child(div().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).child(t(loc, if has_tracks { "queue.play_library" } else { "mini.return_full" })))
+                .child(icon_svg(if has_tracks { "play-fill" } else { "maximize-2" }, 11.5 * p.m.zoom, p.primary_ink))
+                .child(div().text_size(p.text(11.5)).font_weight(FontWeight::SEMIBOLD).child(t(loc, if has_tracks { "queue.play_library" } else { "mini.return_full" })))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if has_tracks {
                         let all: Vec<String> = this.tracks.iter().map(|tr| tr.id.clone()).collect();

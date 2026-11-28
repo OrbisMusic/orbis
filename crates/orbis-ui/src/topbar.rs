@@ -6,7 +6,7 @@ use crate::volume_morph::render_volume_morph;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Rgba, StatefulInteractiveElement, Styled, WindowControlArea, div,
-    linear_color_stop, linear_gradient, prelude::*, px, rgb, rgba,
+    linear_color_stop, linear_gradient, prelude::*, rgb, rgba,
 };
 use orbis_mcp::updater::UpdateStatus;
 use orbis_types::LocaleId;
@@ -23,7 +23,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
     let show_vu = app.session.slots.show_vu_strip && layout.show_vu_in_titlebar();
     div()
         .id("orbis-titlebar")
-        .absolute().top_0().left(px(76.0)).right_0().h(px(42.0))
+        .absolute().top_0().left(p.px(76.0)).right_0().h(p.px(42.0))
         .flex().items_center()
         .window_control_area(WindowControlArea::Drag)
         .bg(rgba(0x00000000))
@@ -36,22 +36,22 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
         // Top-left cluster (above sidebar, next to traffic lights): Drawer + Mode + Language + Mini
         .child(
             div()
-                .h_full().pl(px(6.0)).flex_shrink_0().flex().items_center()
-                .when(show_sidebar, |el| el.w(px((layout.sidebar_w - 76.0).max(0.0))))
-                .when(!show_sidebar, |el| el.pr(px(12.0)))
+                .h_full().pl(p.px(6.0)).flex_shrink_0().flex().items_center()
+                .when(show_sidebar, |el| el.w(p.px((layout.sidebar_w - 76.0).max(0.0))))
+                .when(!show_sidebar, |el| el.pr(p.px(12.0)))
                 .child(
                     div()
-                        .flex().items_center().gap(px(6.0))
+                        .flex().items_center().gap(p.px(6.0))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .when(compact_toggle, |el| {
                             el.child(
                                 div()
                                     .id("topbar-drawer-toggle")
-                                    .size(px(28.0)).rounded(px(999.0))
+                                    .size(p.px(28.0)).rounded(p.r(999.0))
                                     .when(drawer_open, |s| s.bg(p.active_glass))
                                     .flex().items_center().justify_center().cursor_pointer()
                                     .hover(|s| s.bg(p.active_glass))
-                                    .child(icon_svg("panel-left", 14.0, if drawer_open { p.accent } else { p.subtle }))
+                                    .child(icon_svg("panel-left", 14.0 * p.m.zoom, if drawer_open { p.accent } else { p.subtle }))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.compact_sidebar_open = !this.compact_sidebar_open;
                                         if !this.compact_sidebar_open { this.close_output_picker(); }
@@ -62,10 +62,10 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                         .child(
                             div()
                                 .id("topbar-mode")
-                                .size(px(28.0)).rounded(px(999.0))
+                                .size(p.px(28.0)).rounded(p.r(999.0))
                                 .flex().items_center().justify_center().cursor_pointer()
                                 .hover(|s| s.bg(p.active_glass))
-                                .child(icon_svg(if is_light { "moon" } else { "sun" }, 13.5, p.accent))
+                                .child(icon_svg(if is_light { "moon" } else { "sun" }, 13.5 * p.m.zoom, p.accent))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.toggle_color_mode();
                                     cx.notify();
@@ -74,11 +74,11 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                         .child(
                             div()
                                 .id("topbar-lang")
-                                .h(px(28.0)).px(px(9.0)).rounded(px(999.0))
-                                .flex().items_center().gap(px(5.0)).cursor_pointer()
+                                .h(p.px(28.0)).px(p.px(9.0)).rounded(p.r(999.0))
+                                .flex().items_center().gap(p.px(5.0)).cursor_pointer()
                                 .hover(|s| s.bg(p.active_glass))
-                                .child(icon_svg("languages", 14.0, p.accent))
-                                .child(div().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(loc.code().to_uppercase()))
+                                .child(icon_svg("languages", 14.0 * p.m.zoom, p.accent))
+                                .child(div().text_size(p.text(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(loc.code().to_uppercase()))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     let next = this.session.locale.next();
                                     this.set_locale(next, cx);
@@ -88,10 +88,10 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                         .child(
                             div()
                                 .id("topbar-mini")
-                                .size(px(28.0)).rounded(px(999.0))
+                                .size(p.px(28.0)).rounded(p.r(999.0))
                                 .flex().items_center().justify_center().cursor_pointer()
                                 .hover(|s| s.bg(p.active_glass))
-                                .child(icon_svg("mini-player", 14.0, p.accent))
+                                .child(icon_svg("mini-player", 14.0 * p.m.zoom, p.accent))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.enter_mini_player();
                                     cx.notify();
@@ -102,37 +102,37 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
         // Main titlebar area (aligned above Listening Room): VU meter + Volume/Avatar
         .child(
             div()
-                .flex_1().min_w(px(0.0)).h_full()
+                .flex_1().min_w(p.px(0.0)).h_full()
                 .bg(linear_gradient(
                     180.0,
                     linear_color_stop(p.canvas, 0.0),
                     linear_color_stop(Rgba { a: 0.0, ..p.canvas }, 1.0),
                 ))
-                .when(show_sidebar, |el| el.pl(px(layout.main_pad_x)))
-                .pr(px(16.0))
-                .flex().items_center().justify_between().gap(px(16.0))
+                .when(show_sidebar, |el| el.pl(p.px(layout.main_pad_x)))
+                .pr(p.px(16.0))
+                .flex().items_center().justify_between().gap(p.px(16.0))
                 .child(
                     div()
-                        .flex_1().min_w(px(0.0)).overflow_hidden()
+                        .flex_1().min_w(p.px(0.0)).overflow_hidden()
                         .flex().items_center()
                         .when(show_vu, |el| el.child(render_vu_strip(app, p))),
                 )
                 .child(
                     div()
-                        .flex_shrink_0().flex().items_center().gap(px(8.0))
+                        .flex_shrink_0().flex().items_center().gap(p.px(8.0))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(div().pr(px(4.0)).child(render_volume_morph(app, eff_vol, p, cx)))
+                        .child(div().pr(p.px(4.0)).child(render_volume_morph(app, eff_vol, p, cx)))
                         .when_some(render_update_badge(app, p, cx), |el, badge| el.child(badge))
                         .child(
                             div()
                                 .id("topbar-avatar")
-                                .size(px(28.0)).rounded(px(999.0))
+                                .size(p.px(28.0)).rounded(p.r(999.0))
                                 .when(menu_open, |el| el.bg(p.active_glass))
-                                .border_1()
+                                .border(p.bw())
                                 .border_color(if menu_open { p.accent } else { p.badge_border })
                                 .flex().items_center().justify_center().cursor_pointer()
                                 .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent)
+                                .text_size(p.text(12.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent)
                                 .child("H")
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.avatar_menu_open = !this.avatar_menu_open;
@@ -147,13 +147,13 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
 
 pub fn render_topbar(p: Palette, loc: LocaleId) -> AnyElement {
     div()
-        .mt(px(42.0)).min_h(px(58.0)).pt(px(8.0))
+        .mt(p.px(42.0)).min_h(p.px(58.0)).pt(p.px(8.0))
         .flex().items_center()
         .child(
             div()
                 .flex().items_baseline()
-                .child(div().text_size(px(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "topbar.title")))
-                .child(div().text_size(px(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
+                .child(div().text_size(p.text(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "topbar.title")))
+                .child(div().text_size(p.text(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
         )
         .into_any_element()
 }
@@ -163,18 +163,18 @@ pub fn render_vu_strip(app: &OrbisApp, p: Palette) -> AnyElement {
     let meter_row = |ch: &'static str, peak: f32| {
         let lit = ((peak.sqrt() * 28.0).round() as usize).clamp(1, 28);
         div()
-            .flex().items_center().gap(px(6.0))
-            .child(div().w(px(16.0)).text_size(px(10.5)).font_weight(FontWeight::BOLD).text_color(p.muted).child(ch))
-            .child(div().flex().items_center().gap(px(3.0)).children((0..28).map(|i| {
+            .flex().items_center().gap(p.px(6.0))
+            .child(div().w(p.px(16.0)).text_size(p.text(10.5)).font_weight(FontWeight::BOLD).text_color(p.muted).child(ch))
+            .child(div().flex().items_center().gap(p.px(3.0)).children((0..28).map(|i| {
                 let col = if i >= lit { p.edge } else if i > 23 { rgb(0xf87171) } else { p.accent };
-                div().w(px(7.0)).h(px(9.0)).rounded(px(2.0)).bg(col)
+                div().w(p.px(7.0)).h(p.px(9.0)).rounded(p.r(2.0)).bg(col)
             })))
     };
 
     div()
         .flex()
         .items_center()
-        .gap(px(20.0))
+        .gap(p.px(20.0))
         .child(meter_row("L", pl))
         .child(meter_row("R", pr))
         .into_any_element()
@@ -191,12 +191,12 @@ fn render_update_badge(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
     Some(
         div()
             .id("topbar-update-btn")
-            .h(px(26.0)).px(px(10.0)).rounded(px(999.0))
-            .bg(p.badge_bg).border_1().border_color(p.badge_border)
-            .flex().items_center().gap(px(5.0)).cursor_pointer()
+            .h(p.px(26.0)).px(p.px(10.0)).rounded(p.r(999.0))
+            .bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
+            .flex().items_center().gap(p.px(5.0)).cursor_pointer()
             .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-            .child(icon_svg("download", 12.5, p.accent))
-            .child(div().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(label))
+            .child(icon_svg("download", 12.5 * p.m.zoom, p.accent))
+            .child(div().text_size(p.text(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(label))
             .on_click(cx.listener(move |this, _, _, cx| {
                 if !busy {
                     this.install_available_update(cx);

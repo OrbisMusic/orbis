@@ -6,7 +6,7 @@ use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    Rgba, SharedString, StatefulInteractiveElement, Styled, deferred, div, prelude::*, px, rgb,
+    Rgba, SharedString, StatefulInteractiveElement, Styled, deferred, div, prelude::*, rgb,
     rgba,
 };
 use orbis_types::{PlayHistoryEntry, Track, format_clock};
@@ -30,33 +30,33 @@ pub fn render_history_table_header(app: &OrbisApp, p: Palette) -> AnyElement {
     let (show_artist, show_album, played_w, prog_w, track_min) = history_col_flags(app.layout.content_w);
 
     let mut track_hdr = div()
-        .flex_1().min_w(px(track_min)).pr(px(10.0)).overflow_hidden()
+        .flex_1().min_w(p.px(track_min)).pr(p.px(10.0)).overflow_hidden()
         .flex().items_center()
-        .child(div().w(px(COL_COVER_SLOT_W)).flex_shrink_0())
-        .child(div().min_w(px(0.0)).text_size(px(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.muted).truncate().child(t(loc, "history.col_track")));
+        .child(div().w(p.px(COL_COVER_SLOT_W)).flex_shrink_0())
+        .child(div().min_w(p.px(0.0)).text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.muted).truncate().child(t(loc, "history.col_track")));
     track_hdr.style().flex_grow = Some(2.2);
 
     let mut artist_hdr = div()
-        .flex_1().min_w(px(110.0)).px(px(10.0)).overflow_hidden()
-        .text_size(px(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.muted).truncate()
+        .flex_1().min_w(p.px(110.0)).px(p.px(10.0)).overflow_hidden()
+        .text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.muted).truncate()
         .child(t(loc, "history.col_artist"));
     artist_hdr.style().flex_grow = Some(1.1);
 
     let mut album_hdr = div()
-        .flex_1().min_w(px(120.0)).px(px(10.0)).overflow_hidden()
-        .text_size(px(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.muted).truncate()
+        .flex_1().min_w(p.px(120.0)).px(p.px(10.0)).overflow_hidden()
+        .text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.muted).truncate()
         .child(t(loc, "history.col_album"));
     album_hdr.style().flex_grow = Some(1.3);
 
     div()
-        .w_full().h(px(36.0)).border_b_1().border_color(p.edge)
+        .w_full().h(p.px(36.0)).border_b(p.bw()).border_color(p.edge)
         .flex().items_center()
-        .child(div().w(px(played_w)).pr(px(10.0)).flex_shrink_0().overflow_hidden().text_size(px(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.muted).truncate().child(t(loc, "history.col_played")))
+        .child(div().w(p.px(played_w)).pr(p.px(10.0)).flex_shrink_0().overflow_hidden().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.muted).truncate().child(t(loc, "history.col_played")))
         .child(track_hdr)
-        .child(div().w(px(prog_w)).flex_shrink_0())
+        .child(div().w(p.px(prog_w)).flex_shrink_0())
         .when(show_artist, |el| el.child(artist_hdr))
         .when(show_album, |el| el.child(album_hdr))
-        .child(div().w(px(COL_OPT_W)).flex_shrink_0())
+        .child(div().w(p.px(COL_OPT_W)).flex_shrink_0())
         .into_any_element()
 }
 
@@ -91,21 +91,21 @@ pub fn render_history_row(
     let hover_bg = Rgba { a: 0.07, ..p.accent };
 
     let mut track_cell = div()
-        .flex_1().min_w(px(track_min)).pr(px(10.0)).overflow_hidden()
+        .flex_1().min_w(p.px(track_min)).pr(p.px(10.0)).overflow_hidden()
         .flex().items_center()
         .child(
             div()
-                .w(px(COL_COVER_SLOT_W)).flex_shrink_0().flex().items_center()
+                .w(p.px(COL_COVER_SLOT_W)).flex_shrink_0().flex().items_center()
                 .child(
                     div()
-                        .size(px(50.0)).rounded(px(6.0)).overflow_hidden().bg(p.card).flex_shrink_0()
+                        .size(p.px(50.0)).rounded(p.r(6.0)).overflow_hidden().bg(p.card).flex_shrink_0()
                         .child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 22.0, 6.0)),
                 ),
         )
         .child(
             div()
-                .flex_1().min_w(px(0.0)).max_h(px(42.0)).overflow_hidden()
-                .text_size(px(13.8)).line_height(px(19.0))
+                .flex_1().min_w(p.px(0.0)).max_h(p.px(42.0)).overflow_hidden()
+                .text_size(p.text(13.8)).line_height(p.px(19.0))
                 .font_weight(if is_active_entry { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
                 .text_color(if is_active_entry { p.accent } else { p.ink })
                 .child(tr.title.clone()),
@@ -113,12 +113,12 @@ pub fn render_history_row(
     track_cell.style().flex_grow = Some(2.2);
 
     let mut artist_cell = div()
-        .flex_1().min_w(px(110.0)).px(px(10.0)).overflow_hidden()
+        .flex_1().min_w(p.px(110.0)).px(p.px(10.0)).overflow_hidden()
         .child(
             div()
                 .id(SharedString::from(format!("hist-art-{entry_id}")))
-                .max_h(px(40.0)).overflow_hidden()
-                .text_size(px(13.0)).line_height(px(18.0)).text_color(p.accent).cursor_pointer()
+                .max_h(p.px(40.0)).overflow_hidden()
+                .text_size(p.text(13.0)).line_height(p.px(18.0)).text_color(p.accent).cursor_pointer()
                 .hover(|s| s.opacity(0.75))
                 .child(tr.artist.clone())
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -131,12 +131,12 @@ pub fn render_history_row(
     artist_cell.style().flex_grow = Some(1.1);
 
     let mut album_cell = div()
-        .flex_1().min_w(px(120.0)).px(px(10.0)).overflow_hidden()
+        .flex_1().min_w(p.px(120.0)).px(p.px(10.0)).overflow_hidden()
         .child(
             div()
                 .id(SharedString::from(format!("hist-alb-{entry_id}")))
-                .max_h(px(40.0)).overflow_hidden()
-                .text_size(px(13.0)).line_height(px(18.0)).text_color(p.accent).cursor_pointer()
+                .max_h(p.px(40.0)).overflow_hidden()
+                .text_size(p.text(13.0)).line_height(p.px(18.0)).text_color(p.accent).cursor_pointer()
                 .hover(|s| s.opacity(0.75))
                 .child(tr.album.clone())
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -150,38 +150,38 @@ pub fn render_history_row(
 
     div()
         .id(SharedString::from(format!("hist-row-{entry_id}")))
-        .relative().w_full().h(px(68.0))
-        .bg(row_bg).border_b_1().border_color(p.row_border)
+        .relative().w_full().h(p.px(68.0))
+        .bg(row_bg).border_b(p.bw()).border_color(p.row_border)
         .flex().items_center().cursor_pointer()
         .hover(move |s| s.bg(hover_bg))
         .child(
             div()
-                .w(px(played_w)).pr(px(10.0)).flex_shrink_0().overflow_hidden()
-                .flex().items_center().gap(px(6.0))
-                .when(is_live_playing, |el| el.child(icon_svg("audio-lines", 13.0, p.accent)))
-                .child(div().min_w(px(0.0)).text_size(px(12.2)).text_color(if is_live_playing { p.accent } else { p.muted }).truncate().child(played_label)),
+                .w(p.px(played_w)).pr(p.px(10.0)).flex_shrink_0().overflow_hidden()
+                .flex().items_center().gap(p.px(6.0))
+                .when(is_live_playing, |el| el.child(icon_svg("audio-lines", 13.0 * p.m.zoom, p.accent)))
+                .child(div().min_w(p.px(0.0)).text_size(p.text(12.2)).text_color(if is_live_playing { p.accent } else { p.muted }).truncate().child(played_label)),
         )
         .child(track_cell)
         .child(
             div()
-                .w(px(prog_w)).px(px(8.0)).flex_shrink_0().overflow_hidden()
-                .text_size(px(12.2)).text_color(p.subtle).truncate()
+                .w(p.px(prog_w)).px(p.px(8.0)).flex_shrink_0().overflow_hidden()
+                .text_size(p.text(12.2)).text_color(p.subtle).truncate()
                 .child(progress_text),
         )
         .when(show_artist, |el| el.child(artist_cell))
         .when(show_album, |el| el.child(album_cell))
         .child(
             div()
-                .relative().w(px(COL_OPT_W)).flex_shrink_0().flex().items_center().justify_center()
+                .relative().w(p.px(COL_OPT_W)).flex_shrink_0().flex().items_center().justify_center()
                 .child(
                     div()
                         .id(SharedString::from(format!("hist-opt-{entry_id}")))
-                        .size(px(30.0)).rounded(px(999.0))
+                        .size(p.px(30.0)).rounded(p.r(999.0))
                         .bg(if menu_open { p.active_glass } else { rgba(0x00000000) })
                         .flex().items_center().justify_center().cursor_pointer()
                         .hover(|s| s.bg(p.active_glass))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(icon_svg("ellipsis", 16.0, if menu_open { p.accent } else { p.subtle }))
+                        .child(icon_svg("ellipsis", 16.0 * p.m.zoom, if menu_open { p.accent } else { p.subtle }))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.history_view.header_menu_open = false;
@@ -214,12 +214,12 @@ fn render_row_menu(
         let ico_tone = if danger { rgb(0xf87171) } else { p.accent };
         div()
             .id(SharedString::from(id))
-            .w_full().px(px(10.0)).py(px(7.5)).rounded(px(7.0))
-            .flex().items_center().gap(px(9.0)).cursor_pointer()
+            .w_full().px(p.px(10.0)).py(p.px(7.5)).rounded(p.r(7.0))
+            .flex().items_center().gap(p.px(9.0)).cursor_pointer()
             .hover(|s| s.bg(p.active_glass))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(icon_svg(ico, 14.0, ico_tone))
-            .child(div().flex_1().min_w(px(0.0)).text_size(px(12.6)).text_color(tone).truncate().child(lbl))
+            .child(icon_svg(ico, 14.0 * p.m.zoom, ico_tone))
+            .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.6)).text_color(tone).truncate().child(lbl))
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.history_view.close_menus();
@@ -230,16 +230,16 @@ fn render_row_menu(
 
     let card = div()
         .id(SharedString::from(format!("hist-row-pop-{entry_id}")))
-        .absolute().top(px(34.0)).right_0().w(px(216.0)).p(px(6.0))
-        .rounded(px(12.0)).bg(p.modal).border_1().border_color(p.edge).shadow_lg()
-        .flex().flex_col().gap(px(2.0))
+        .absolute().top(p.px(34.0)).right_0().w(p.px(216.0)).p(p.px(6.0))
+        .rounded(p.r(12.0)).bg(p.modal).border(p.bw()).border_color(p.edge).shadow_lg()
+        .flex().flex_col().gap(p.px(2.0))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(item(format!("hm-play-{entry_id}"), "play-fill", t(loc, "hero.play"), false, Box::new(move |a| a.play_from_history(entry_id)), cx))
         .child(item(format!("hm-q-{entry_id}"), "list-music", t(loc, "modal.add_to_queue"), false, Box::new(move |a| a.enqueue(&id_q)), cx))
         .child(item(format!("hm-like-{entry_id}"), if liked { "heart-fill" } else { "heart" }, t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }), false, Box::new(move |a| a.toggle_like(&id_like)), cx))
         .child(item(format!("hm-pl-{entry_id}"), "plus", t(loc, "modal.add_to_playlist"), false, Box::new(move |a| a.modal = Some(ModalKind::AddToPlaylist(id_pl.clone()))), cx))
         .child(item(format!("hm-alb-{entry_id}"), "disc-3", t(loc, "modal.view_album"), false, Box::new(move |a| { a.open_albums(); a.selected_album = Some(alb_key.clone()); }), cx))
-        .child(div().h(px(1.0)).my(px(3.0)).bg(p.edge))
+        .child(div().h(p.px(1.0)).my(p.px(3.0)).bg(p.edge))
         .child(item(format!("hm-rm-{entry_id}"), "trash-2", t(loc, "history.remove_entry"), true, Box::new(move |a| a.remove_history_entry(entry_id)), cx));
     deferred(card).with_priority(3).into_any_element()
 }

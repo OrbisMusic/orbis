@@ -22,8 +22,8 @@ pub fn render_mini_titlebar(
 
     div()
         .id("mini-titlebar")
-        .w_full().h(px(28.0)).pt(px(6.0)).pb(px(2.0)).pl(px(74.0)).pr(px(10.0)).flex_shrink_0()
-        .flex().items_center().justify_between().gap(px(6.0))
+        .w_full().h(p.px(28.0)).pt(p.px(6.0)).pb(p.px(2.0)).pl(p.px(74.0)).pr(p.px(10.0)).flex_shrink_0()
+        .flex().items_center().justify_between().gap(p.px(6.0))
         .window_control_area(WindowControlArea::Drag)
         .on_mouse_down(
             MouseButton::Left,
@@ -38,26 +38,26 @@ pub fn render_mini_titlebar(
         // Center-left: calm drag zone that morphs into a crisp micro HUD when scrubbing/scrolling/pinning
         .child(
             div()
-                .flex_1().min_w(px(0.0)).h(px(20.0)).flex().items_center().gap(px(5.0))
+                .flex_1().min_w(p.px(0.0)).h(p.px(20.0)).flex().items_center().gap(p.px(5.0))
                 .when_some(hud_label, |el, text| {
                     el.child(
                         div()
-                            .h(px(18.0)).px(px(7.0)).rounded(px(999.0))
-                            .bg(p.active_glass).border_1().border_color(p.badge_border)
+                            .h(p.px(18.0)).px(p.px(7.0)).rounded(p.r(999.0))
+                            .bg(p.active_glass).border(p.bw()).border_color(p.badge_border)
                             .flex().items_center()
-                            .child(div().text_size(px(9.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).truncate().child(text)),
+                            .child(div().text_size(p.text(9.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).truncate().child(text)),
                     )
                 })
                 .when(is_muted, |el| {
                     el.child(
                         div()
                             .id("mini-muted-badge")
-                            .h(px(18.0)).px(px(5.5)).rounded(px(999.0))
-                            .bg(p.card_glass).border_1().border_color(p.hairline)
+                            .h(p.px(18.0)).px(p.px(5.5)).rounded(p.r(999.0))
+                            .bg(p.card_glass).border(p.bw()).border_color(p.hairline)
                             .flex().items_center().cursor_pointer()
                             .hover(|s| s.bg(p.active_glass))
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .child(icon_svg("volume-x", 10.5, p.subtle))
+                            .child(icon_svg("volume-x", 10.5 * p.m.zoom, p.subtle))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.toggle_mini_mute();
                                 cx.notify();
@@ -68,20 +68,20 @@ pub fn render_mini_titlebar(
         // Right: Sticky Pin + Expand Full (exact vertical centerline with macOS traffic lights)
         .child(
             div()
-                .flex_shrink_0().flex().items_center().gap(px(4.0))
+                .flex_shrink_0().flex().items_center().gap(p.px(4.0))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(
                     div()
                         .id("mini-sticky-btn")
-                        .h(px(20.0)).px(px(7.5)).rounded(px(999.0))
+                        .h(p.px(20.0)).px(p.px(7.5)).rounded(p.r(999.0))
                         .bg(if sticky { p.active_glass } else { rgba(0x00000000) })
-                        .border_1().border_color(sticky_border)
-                        .flex().items_center().gap(px(4.0)).cursor_pointer()
+                        .border(p.bw()).border_color(sticky_border)
+                        .flex().items_center().gap(p.px(4.0)).cursor_pointer()
                         .hover(|s| s.bg(p.active_glass).border_color(p.badge_border))
-                        .child(icon_svg(if sticky { "pin-fill" } else { "pin" }, 10.5, if sticky { p.accent } else { p.subtle }))
+                        .child(icon_svg(if sticky { "pin-fill" } else { "pin" }, 10.5 * p.m.zoom, if sticky { p.accent } else { p.subtle }))
                         .child(
                             div()
-                                .text_size(px(9.8))
+                                .text_size(p.text(9.8))
                                 .font_weight(if sticky { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
                                 .text_color(if sticky { p.accent } else { p.subtle })
                                 .child(t(loc, if sticky { "mini.pinned" } else { "mini.pin" })),
@@ -94,10 +94,10 @@ pub fn render_mini_titlebar(
                 .child(
                     div()
                         .id("mini-expand-btn")
-                        .size(px(20.0)).rounded(px(999.0))
+                        .size(p.px(20.0)).rounded(p.r(999.0))
                         .flex().items_center().justify_center().cursor_pointer()
                         .hover(|s| s.bg(p.active_glass))
-                        .child(icon_svg("maximize-2", 11.0, p.subtle))
+                        .child(icon_svg("maximize-2", 11.0 * p.m.zoom, p.subtle))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.exit_mini_player();
                             cx.notify();
@@ -111,8 +111,8 @@ pub fn render_mini_titlebar(
 pub fn render_cover_pulse(snap: MeterTapSnapshot, p: Palette) -> AnyElement {
     let bins = [2_usize, 8, 18, 32];
     div()
-        .h(px(14.0)).w(px(22.0)).px(px(3.5)).py(px(3.0)).rounded(px(5.0))
-        .bg(rgba(0x0a0a10c4)).border_1().border_color(rgba(0xffffff22))
+        .h(p.px(14.0)).w(p.px(22.0)).px(p.px(3.5)).py(p.px(3.0)).rounded(p.r(5.0))
+        .bg(rgba(0x0a0a10c4)).border(p.bw()).border_color(rgba(0xffffff22))
         .child(
             canvas(
                 |_, _, _| {},
@@ -128,7 +128,7 @@ pub fn render_cover_pulse(snap: MeterTapSnapshot, p: Palette) -> AnyElement {
                         let by = y0 + (h - bh);
                         window.paint_quad(
                             fill(Bounds { origin: point(px(bx), px(by)), size: size(px(bar_w), px(bh)) }, p.accent)
-                                .corner_radii(px(1.0)),
+                                .corner_radii(p.px(1.0)),
                         );
                     }
                 },
@@ -151,7 +151,7 @@ pub fn render_progress_filament(
     let glow_col = Rgba { a: if dragging { 0.55 } else { 0.34 }, ..p.accent };
     div()
         .id("mini-edge-scrub")
-        .absolute().left_0().right_0().bottom_0().h(px(12.0))
+        .absolute().left_0().right_0().bottom_0().h(p.px(12.0))
         .cursor_pointer()
         .on_mouse_down(
             MouseButton::Left,
@@ -184,12 +184,12 @@ pub fn render_progress_filament(
                         let tip_x = (x0 + fill_w - tip_w * 0.5).clamp(x0, (x0 + w - tip_w).max(x0));
                         window.paint_quad(
                             fill(Bounds { origin: point(px(tip_x), px(y - 1.5)), size: size(px(tip_w), px(bar_h + 1.5)) }, glow_col)
-                                .corner_radii(px(3.0)),
+                                .corner_radii(p.px(3.0)),
                         );
                         let dot_x = (x0 + fill_w - 2.0).clamp(x0, (x0 + w - 4.0).max(x0));
                         window.paint_quad(
                             fill(Bounds { origin: point(px(dot_x), px(y - 0.5)), size: size(px(4.0), px(bar_h + 0.5)) }, p.ink)
-                                .corner_radii(px(2.0)),
+                                .corner_radii(p.px(2.0)),
                         );
                     }
                 },

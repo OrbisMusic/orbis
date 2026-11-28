@@ -4067,10 +4067,13 @@ name = "orbis-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-channel 2.5.0",
  "orbis-control",
  "orbis-db",
+ "orbis-deck",
  "orbis-mcp",
  "orbis-remote",
+ "orbis-shell",
  "orbis-types",
  "orbis-ui",
  "reqwest",
@@ -4117,6 +4120,8 @@ name = "orbis-deck"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "blake3",
+ "dirs 6.0.0",
  "notify",
  "rquickjs",
  "serde",
@@ -4215,6 +4220,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "orbis-shell"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "libc",
+ "orbis-control",
+ "orbis-deck",
+ "reqwest",
+ "rquickjs",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "orbis-types"
 version = "0.1.0"
 dependencies = [
@@ -4230,6 +4251,7 @@ dependencies = [
  "blake3",
  "cocoa",
  "dirs 6.0.0",
+ "futures-util",
  "gpui",
  "image",
  "objc",
@@ -4241,6 +4263,7 @@ dependencies = [
  "orbis-library",
  "orbis-mcp",
  "orbis-remote",
+ "orbis-shell",
  "orbis-types",
  "serde_json",
 ]

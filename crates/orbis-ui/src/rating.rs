@@ -2,7 +2,7 @@
 use crate::assets::icon_svg;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Svg, div, prelude::*, px};
+use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Svg, div, prelude::*};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
@@ -57,7 +57,7 @@ pub fn render_rating(app: &OrbisApp, key: String, size: f32, p: Palette, cx: &mu
         let on = i <= shown;
         div()
             .id(SharedString::from(format!("rate-{key}-{i}")))
-            .p(px(2.0)).cursor_pointer()
+            .p(p.px(2.0)).cursor_pointer()
             .child(star(on, size, p))
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                 if *hovered {
@@ -82,7 +82,7 @@ fn star(on: bool, size: f32, p: Palette) -> Svg {
 
 /// Read-only compact stars for list cards; renders nothing when unrated.
 pub fn render_stars(value: u8, size: f32, p: Palette) -> AnyElement {
-    div().flex().items_center().gap(px(1.0)).when(value > 0, |el| el.children((1..=5u8).map(|i| star(i <= value, size, p)))).into_any_element()
+    div().flex().items_center().gap(p.px(1.0)).when(value > 0, |el| el.children((1..=5u8).map(|i| star(i <= value, size, p)))).into_any_element()
 }
 
 #[cfg(test)]

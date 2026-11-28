@@ -8,7 +8,7 @@ use crate::theme::Palette;
 use crate::tracks::hover_actions::{bind_row_hover, render_row_hover_actions};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    Rgba, SharedString, StatefulInteractiveElement, Styled, deferred, div, prelude::*, px, rgb,
+    Rgba, SharedString, StatefulInteractiveElement, Styled, deferred, div, prelude::*, rgb,
     rgba,
 };
 use orbis_types::{Playlist, Track, format_clock};
@@ -25,24 +25,24 @@ pub fn render_playlist_table_header(app: &OrbisApp, p: Palette) -> AnyElement {
     let show_album = app.layout.content_w >= 660.0;
     let show_artist = app.layout.content_w >= 500.0;
 
-    let mut tr_hdr = div().flex_1().min_w(px(160.0)).px(px(10.0)).overflow_hidden().text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.muted).truncate().child(t(loc, "tracks.col_track"));
+    let mut tr_hdr = div().flex_1().min_w(p.px(160.0)).px(p.px(10.0)).overflow_hidden().text_size(p.text(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.muted).truncate().child(t(loc, "tracks.col_track"));
     tr_hdr.style().flex_grow = Some(2.2);
-    let mut art_hdr = div().flex_1().min_w(px(100.0)).px(px(10.0)).overflow_hidden().text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.muted).truncate().child(t(loc, "history.col_artist"));
+    let mut art_hdr = div().flex_1().min_w(p.px(100.0)).px(p.px(10.0)).overflow_hidden().text_size(p.text(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.muted).truncate().child(t(loc, "history.col_artist"));
     art_hdr.style().flex_grow = Some(1.1);
-    let mut alb_hdr = div().flex_1().min_w(px(110.0)).px(px(10.0)).overflow_hidden().text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.muted).truncate().child(t(loc, "tracks.col_album"));
+    let mut alb_hdr = div().flex_1().min_w(p.px(110.0)).px(p.px(10.0)).overflow_hidden().text_size(p.text(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.muted).truncate().child(t(loc, "tracks.col_album"));
     alb_hdr.style().flex_grow = Some(1.25);
 
     div()
-        .w_full().h(px(34.0)).border_b_1().border_color(p.edge)
+        .w_full().h(p.px(34.0)).border_b(p.bw()).border_color(p.edge)
         .flex().items_center()
-        .child(div().w(px(COL_IDX_W)).flex_shrink_0().flex().justify_center().text_size(px(12.0)).text_color(p.muted).child("#"))
+        .child(div().w(p.px(COL_IDX_W)).flex_shrink_0().flex().justify_center().text_size(p.text(12.0)).text_color(p.muted).child("#"))
         .child(tr_hdr)
-        .child(div().w(px(COL_HEART_W)).flex_shrink_0())
-        .child(div().w(px(COL_LEN_W)).px(px(10.0)).flex_shrink_0().text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child(t(loc, "tracks.col_length")))
+        .child(div().w(p.px(COL_HEART_W)).flex_shrink_0())
+        .child(div().w(p.px(COL_LEN_W)).px(p.px(10.0)).flex_shrink_0().text_size(p.text(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child(t(loc, "tracks.col_length")))
         .when(show_artist, |el| el.child(art_hdr))
         .when(show_album, |el| el.child(alb_hdr))
-        .when(app.layout.content_w >= SHOW_RATING_W, |el| el.child(div().w(px(COL_RATING_W)).px(px(10.0)).flex_shrink_0().text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child(t(loc, "tracks.col_rating"))))
-        .child(div().w(px(COL_OPT_W)).flex_shrink_0())
+        .when(app.layout.content_w >= SHOW_RATING_W, |el| el.child(div().w(p.px(COL_RATING_W)).px(p.px(10.0)).flex_shrink_0().text_size(p.text(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child(t(loc, "tracks.col_rating"))))
+        .child(div().w(p.px(COL_OPT_W)).flex_shrink_0())
         .into_any_element()
 }
 
@@ -70,25 +70,25 @@ pub fn render_playlist_row(
     let hover_bg = Rgba { a: 0.07, ..p.accent };
 
     let mut track_cell = div()
-        .flex_1().min_w(px(160.0)).px(px(10.0)).overflow_hidden()
-        .flex().items_center().gap(px(12.0))
-        .child(div().size(px(44.0)).rounded(px(6.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 20.0, 6.0)))
-        .child(div().flex_1().min_w(px(0.0)).max_h(px(42.0)).overflow_hidden().text_size(px(13.6)).line_height(px(19.0)).font_weight(if is_current { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM }).text_color(if is_current { p.accent } else { p.ink }).child(tr.title.clone()));
+        .flex_1().min_w(p.px(160.0)).px(p.px(10.0)).overflow_hidden()
+        .flex().items_center().gap(p.px(12.0))
+        .child(div().size(p.px(44.0)).rounded(p.r(6.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 20.0, 6.0)))
+        .child(div().flex_1().min_w(p.px(0.0)).max_h(p.px(42.0)).overflow_hidden().text_size(p.text(13.6)).line_height(p.px(19.0)).font_weight(if is_current { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM }).text_color(if is_current { p.accent } else { p.ink }).child(tr.title.clone()));
     track_cell.style().flex_grow = Some(2.2);
 
     let mut artist_cell = div()
-        .flex_1().min_w(px(100.0)).px(px(10.0)).overflow_hidden()
+        .flex_1().min_w(p.px(100.0)).px(p.px(10.0)).overflow_hidden()
         .child(
-            div().id(SharedString::from(format!("pl-art-{song_idx}-{}", tr.id))).max_h(px(40.0)).overflow_hidden().text_size(px(12.8)).line_height(px(18.0)).text_color(p.accent).cursor_pointer().hover(|s| s.opacity(0.75))
+            div().id(SharedString::from(format!("pl-art-{song_idx}-{}", tr.id))).max_h(p.px(40.0)).overflow_hidden().text_size(p.text(12.8)).line_height(p.px(18.0)).text_color(p.accent).cursor_pointer().hover(|s| s.opacity(0.75))
                 .child(tr.artist.clone())
                 .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.playlist_view.filter = artist_q.clone(); this.playlist_view.filter_active = false; cx.notify(); })),
         );
     artist_cell.style().flex_grow = Some(1.1);
 
     let mut album_cell = div()
-        .flex_1().min_w(px(110.0)).px(px(10.0)).overflow_hidden()
+        .flex_1().min_w(p.px(110.0)).px(p.px(10.0)).overflow_hidden()
         .child(
-            div().id(SharedString::from(format!("pl-alb-{song_idx}-{}", tr.id))).max_h(px(40.0)).overflow_hidden().text_size(px(12.8)).line_height(px(18.0)).text_color(p.accent).cursor_pointer().hover(|s| s.opacity(0.75))
+            div().id(SharedString::from(format!("pl-alb-{song_idx}-{}", tr.id))).max_h(p.px(40.0)).overflow_hidden().text_size(p.text(12.8)).line_height(p.px(18.0)).text_color(p.accent).cursor_pointer().hover(|s| s.opacity(0.75))
                 .child(tr.album.clone())
                 .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.open_albums(); this.selected_album = Some(album_key.clone()); cx.notify(); })),
         );
@@ -96,36 +96,36 @@ pub fn render_playlist_row(
 
     div()
         .id(SharedString::from(row_key.clone()))
-        .relative().w_full().h(px(62.0))
-        .bg(row_bg).border_b_1().border_color(p.row_border)
+        .relative().w_full().h(p.px(62.0))
+        .bg(row_bg).border_b(p.bw()).border_color(p.row_border)
         .flex().items_center().cursor_pointer().hover(move |s| s.bg(hover_bg))
         .on_hover(bind_row_hover(row_key.clone(), cx))
         .child(
-            div().relative().w(px(COL_IDX_W)).flex_shrink_0().flex().items_center().justify_center()
-                .when(is_current, |c| c.child(div().absolute().left(px(3.0)).w(px(8.0)).h(px(3.0)).rounded(px(2.0)).bg(p.accent)))
-                .child(if is_playing { icon_svg("audio-lines", 13.5, p.accent).into_any_element() } else { div().text_size(px(12.2)).text_color(if is_current { p.accent } else { p.muted }).child(display_num.to_string()).into_any_element() }),
+            div().relative().w(p.px(COL_IDX_W)).flex_shrink_0().flex().items_center().justify_center()
+                .when(is_current, |c| c.child(div().absolute().left(p.px(3.0)).w(p.px(8.0)).h(p.px(3.0)).rounded(p.r(2.0)).bg(p.accent)))
+                .child(if is_playing { icon_svg("audio-lines", 13.5 * p.m.zoom, p.accent).into_any_element() } else { div().text_size(p.text(12.2)).text_color(if is_current { p.accent } else { p.muted }).child(display_num.to_string()).into_any_element() }),
         )
         .child(track_cell)
         .child(
-            div().w(px(COL_HEART_W)).flex_shrink_0().flex().items_center().justify_center()
+            div().w(p.px(COL_HEART_W)).flex_shrink_0().flex().items_center().justify_center()
                 .child(
-                    div().id(SharedString::from(format!("pl-lk-{song_idx}-{}", tr.id))).size(px(30.0)).rounded(px(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
-                        .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.0, if liked { p.accent } else { Rgba { a: 0.48, ..p.accent } }))
+                    div().id(SharedString::from(format!("pl-lk-{song_idx}-{}", tr.id))).size(p.px(30.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
+                        .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.0 * p.m.zoom, if liked { p.accent } else { Rgba { a: 0.48, ..p.accent } }))
                         .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.toggle_like(&tid_like); cx.notify(); })),
                 ),
         )
-        .child(div().w(px(COL_LEN_W)).px(px(10.0)).flex_shrink_0().text_size(px(12.2)).text_color(p.subtle).child(format_clock(tr.duration)))
+        .child(div().w(p.px(COL_LEN_W)).px(p.px(10.0)).flex_shrink_0().text_size(p.text(12.2)).text_color(p.subtle).child(format_clock(tr.duration)))
         .when(show_artist, |el| el.child(artist_cell))
         .when(show_album, |el| el.child(album_cell))
-        .when(app.layout.content_w >= SHOW_RATING_W, |el| el.child(div().w(px(COL_RATING_W)).px(px(8.0)).flex_shrink_0().child(render_rating(app, track_key(&tr.id), 11.0, p, cx))))
+        .when(app.layout.content_w >= SHOW_RATING_W, |el| el.child(div().w(p.px(COL_RATING_W)).px(p.px(8.0)).flex_shrink_0().child(render_rating(app, track_key(&tr.id), 11.0, p, cx))))
         .child(
-            div().relative().w(px(COL_OPT_W)).flex_shrink_0().flex().items_center().justify_center()
+            div().relative().w(p.px(COL_OPT_W)).flex_shrink_0().flex().items_center().justify_center()
                 .child(
-                    div().id(SharedString::from(format!("pl-opt-{song_idx}-{}", tr.id))).size(px(30.0)).rounded(px(999.0))
+                    div().id(SharedString::from(format!("pl-opt-{song_idx}-{}", tr.id))).size(p.px(30.0)).rounded(p.r(999.0))
                         .bg(if menu_open { p.active_glass } else { rgba(0x00000000) })
                         .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(icon_svg("ellipsis", 16.0, if menu_open { p.accent } else { p.subtle }))
+                        .child(icon_svg("ellipsis", 16.0 * p.m.zoom, if menu_open { p.accent } else { p.subtle }))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.playlist_view.header_menu_open = false;
@@ -159,11 +159,11 @@ fn render_row_popover(app: &OrbisApp, pl: &Playlist, idx: usize, tr: &Track, p: 
     let item = |id: String, ico: &'static str, lbl: &'static str, danger: bool, action: Box<dyn Fn(&mut OrbisApp)>, cx: &mut Context<OrbisApp>| {
         let tone = if danger { rgb(0xf87171) } else { p.ink };
         div()
-            .id(SharedString::from(id)).w_full().px(px(10.0)).py(px(7.5)).rounded(px(7.0))
-            .flex().items_center().gap(px(9.0)).cursor_pointer().hover(|s| s.bg(p.active_glass))
+            .id(SharedString::from(id)).w_full().px(p.px(10.0)).py(p.px(7.5)).rounded(p.r(7.0))
+            .flex().items_center().gap(p.px(9.0)).cursor_pointer().hover(|s| s.bg(p.active_glass))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(icon_svg(ico, 14.0, if danger { rgb(0xf87171) } else { p.accent }))
-            .child(div().flex_1().min_w(px(0.0)).text_size(px(12.6)).text_color(tone).truncate().child(lbl))
+            .child(icon_svg(ico, 14.0 * p.m.zoom, if danger { rgb(0xf87171) } else { p.accent }))
+            .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.6)).text_color(tone).truncate().child(lbl))
             .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.playlist_view.close_menus(); action(this); cx.notify(); }))
             .into_any_element()
     };
@@ -182,14 +182,14 @@ fn render_row_popover(app: &OrbisApp, pl: &Playlist, idx: usize, tr: &Track, p: 
     items.push(item(format!("prm-l-{idx}"), if liked { "heart-fill" } else { "heart" }, t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }), false, Box::new(move |a| a.toggle_like(&t_lk)), cx));
     items.push(item(format!("prm-pl-{idx}"), "plus", t(loc, "modal.add_to_playlist"), false, Box::new(move |a| a.modal = Some(ModalKind::AddToPlaylist(t_pl.clone()))), cx));
     items.push(item(format!("prm-al-{idx}"), "disc-3", t(loc, "modal.view_album"), false, Box::new(move |a| { a.open_albums(); a.selected_album = Some(alb_k.clone()); }), cx));
-    items.push(div().h(px(1.0)).my(px(3.0)).bg(p.edge).into_any_element());
+    items.push(div().h(p.px(1.0)).my(p.px(3.0)).bg(p.edge).into_any_element());
     items.push(item(format!("prm-rm-{idx}"), "trash-2", t(loc, "playlist.remove_track"), true, Box::new(move |a| a.remove_track_from_playlist(&k_rm, idx)), cx));
 
     let card = div()
         .id(SharedString::from(format!("pl-row-pop-{idx}")))
-        .absolute().top(px(34.0)).right_0().w(px(218.0)).p(px(6.0))
-        .rounded(px(12.0)).bg(p.modal).border_1().border_color(p.edge).shadow_lg()
-        .flex().flex_col().gap(px(2.0))
+        .absolute().top(p.px(34.0)).right_0().w(p.px(218.0)).p(p.px(6.0))
+        .rounded(p.r(12.0)).bg(p.modal).border(p.bw()).border_color(p.edge).shadow_lg()
+        .flex().flex_col().gap(p.px(2.0))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .children(items);
     deferred(card).with_priority(3).into_any_element()

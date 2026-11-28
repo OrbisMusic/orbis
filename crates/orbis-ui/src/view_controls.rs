@@ -4,7 +4,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
+    StatefulInteractiveElement, Styled, div, prelude::*, rgba,
 };
 use orbis_types::LocaleId;
 
@@ -26,20 +26,20 @@ pub fn render_inline_filter_box(
         let display = if query.is_empty() { placeholder } else { query.to_string() };
         div()
             .id(SharedString::from(format!("{id_prefix}-filter-box")))
-            .w(px(width)).h(px(30.0)).px(px(10.0)).rounded(px(999.0))
-            .bg(p.card).border_1().border_color(if active { p.accent } else { p.edge })
-            .flex().items_center().gap(px(7.0)).cursor_pointer()
-            .child(icon_svg("search", 13.0, if active { p.accent } else { p.muted }))
+            .w(p.px(width)).h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(999.0))
+            .bg(p.card).border(p.bw()).border_color(if active { p.accent } else { p.edge })
+            .flex().items_center().gap(p.px(7.0)).cursor_pointer()
+            .child(icon_svg("search", 13.0 * p.m.zoom, if active { p.accent } else { p.muted }))
             .child(
-                div().flex_1().min_w(px(0.0)).flex().items_center().overflow_hidden()
-                    .child(div().text_size(px(12.2)).text_color(if query.is_empty() { p.muted } else { p.ink }).truncate().child(display))
-                    .when(active, |el| el.child(div().ml(px(1.0)).w(px(1.5)).h(px(13.0)).bg(p.accent).flex_shrink_0())),
+                div().flex_1().min_w(p.px(0.0)).flex().items_center().overflow_hidden()
+                    .child(div().text_size(p.text(12.2)).text_color(if query.is_empty() { p.muted } else { p.ink }).truncate().child(display))
+                    .when(active, |el| el.child(div().ml(p.px(1.0)).w(p.px(1.5)).h(p.px(13.0)).bg(p.accent).flex_shrink_0())),
             )
             .child(
                 div()
                     .id(SharedString::from(format!("{id_prefix}-filter-clear")))
-                    .size(px(18.0)).rounded(px(999.0)).flex().items_center().justify_center().cursor_pointer()
-                    .child(icon_svg("x", 11.5, p.muted))
+                    .size(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
+                    .child(icon_svg("x", 11.5 * p.m.zoom, p.muted))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         on_clear(this);
@@ -51,11 +51,11 @@ pub fn render_inline_filter_box(
     } else {
         div()
             .id(SharedString::from(format!("{id_prefix}-filter-btn")))
-            .h(px(30.0)).px(px(10.0)).rounded(px(8.0))
-            .flex().items_center().gap(px(6.0)).cursor_pointer()
-            .text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
+            .h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(8.0))
+            .flex().items_center().gap(p.px(6.0)).cursor_pointer()
+            .text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
             .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-            .child(icon_svg("search", 13.5, p.muted))
+            .child(icon_svg("search", 13.5 * p.m.zoom, p.muted))
             .child(t(loc, "albums.filter"))
             .on_click(cx.listener(move |this, _, _, cx| { on_activate(this); cx.notify(); }))
             .into_any_element()
@@ -72,11 +72,11 @@ pub fn render_focus_chip(
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     div()
-        .id(id).h(px(26.0)).px(px(10.0)).rounded(px(999.0)).border_1()
+        .id(id).h(p.px(26.0)).px(p.px(10.0)).rounded(p.r(999.0)).border(p.bw())
         .bg(if active { p.badge_bg } else { p.card })
         .border_color(if active { p.accent } else { p.edge })
         .flex().items_center().cursor_pointer()
-        .text_size(px(11.6)).font_weight(FontWeight::MEDIUM).text_color(if active { p.accent } else { p.subtle })
+        .text_size(p.text(11.6)).font_weight(FontWeight::MEDIUM).text_color(if active { p.accent } else { p.subtle })
         .child(label)
         .on_click(cx.listener(move |this, _, _, cx| { on_toggle(this); cx.notify(); }))
         .into_any_element()
@@ -95,28 +95,28 @@ pub fn render_focus_fav_controls(
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     div()
-        .flex().flex_wrap().items_center().gap(px(8.0))
+        .flex().flex_wrap().items_center().gap(p.px(8.0))
         .child(
             div()
                 .id(SharedString::from(format!("{id_prefix}-focus-btn")))
-                .h(px(30.0)).px(px(10.0)).rounded(px(8.0))
-                .flex().items_center().gap(px(5.0)).cursor_pointer()
+                .h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(8.0))
+                .flex().items_center().gap(p.px(5.0)).cursor_pointer()
                 .bg(if focus_open { p.active_glass } else { rgba(0x00000000) })
-                .text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(if focus_open { p.ink } else { p.subtle })
+                .text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(if focus_open { p.ink } else { p.subtle })
                 .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                .child(icon_svg(if focus_open { "chevron-down" } else { "chevron-right" }, 13.0, p.muted))
+                .child(icon_svg(if focus_open { "chevron-down" } else { "chevron-right" }, 13.0 * p.m.zoom, p.muted))
                 .child(t(loc, "albums.focus"))
                 .on_click(cx.listener(move |this, _, _, cx| { on_focus(this); cx.notify(); })),
         )
         .child(
             div()
                 .id(SharedString::from(format!("{id_prefix}-fav-btn")))
-                .size(px(30.0)).rounded(px(999.0)).border_1()
+                .size(p.px(30.0)).rounded(p.r(999.0)).border(p.bw())
                 .bg(if fav_only { p.active_glass } else { rgba(0x00000000) })
                 .border_color(if fav_only { p.accent } else { p.edge })
                 .flex().items_center().justify_center().cursor_pointer()
                 .hover(|s| s.border_color(p.accent))
-                .child(icon_svg(if fav_only { "heart-fill" } else { "heart" }, 13.5, if fav_only { p.accent } else { p.subtle }))
+                .child(icon_svg(if fav_only { "heart-fill" } else { "heart" }, 13.5 * p.m.zoom, if fav_only { p.accent } else { p.subtle }))
                 .on_click(cx.listener(move |this, _, _, cx| { on_fav(this); cx.notify(); })),
         )
         .into_any_element()
@@ -135,7 +135,7 @@ pub fn render_focus_chips(
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     div()
-        .flex().items_center().gap(px(8.0))
+        .flex().items_center().gap(p.px(8.0))
         .child(render_focus_chip(SharedString::from(format!("{id_prefix}-f-ll")), t(loc, "tracks.focus_lossless"), focus_lossless, p, on_lossless, cx))
         .child(render_focus_chip(SharedString::from(format!("{id_prefix}-f-hr")), t(loc, "tracks.focus_hires"), focus_hires, p, on_hires, cx))
         .into_any_element()

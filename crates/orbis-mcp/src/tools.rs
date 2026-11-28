@@ -1,4 +1,4 @@
-use crate::deck_tool::apply_generated_deck_safe;
+use crate::deck_tool::{generate_ui_deck, run_ui_command};
 use crate::ai_guard::guard_ai_command;
 use orbis_control::CoreHandle;
 use orbis_types::{
@@ -114,6 +114,15 @@ pub fn tool_schemas() -> Vec<Value> {
                 "required": ["slug", "layout_json"]
             }
         }),
+        json!({
+            "name": "run_ui_command",
+            "description": "Run a COMMAND_CATALOG command (theme.*, layout.*, mod.*, overlay.*, window.*, app.*, playback.*) or read-only 'status' on the live Orbis window via ui.sock. See `orbis commands`.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "command": { "type": "string" }, "args": { "type": "object" } },
+                "required": ["command"]
+            }
+        }),
     ]
 }
 
@@ -207,8 +216,9 @@ pub async fn dispatch_tool(core: &CoreHandle, name: &str, args: Value) -> OrbisR
             let layout_json = args.get("layout_json").and_then(Value::as_str).unwrap_or("{}").to_string();
             let theme_json = args.get("theme_json").and_then(Value::as_str).map(str::to_string);
             let widget_js = args.get("widget_js").and_then(Value::as_str).map(str::to_string);
-            apply_generated_deck_safe(core, slug, layout_json, theme_json, widget_js).await
+            generate_ui_deck(core, slug, layout_json, theme_json, widget_js).await
         }
+        "run_ui_command" => run_ui_command(&args).await,
         _ => OrbisResponse::Error { code: "unknown_tool".into(), message: format!("unknown MCP tool: {name}") },
     }
 }

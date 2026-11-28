@@ -4,7 +4,7 @@ use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::*, px,
+    StatefulInteractiveElement, Styled, div, prelude::*,
 };
 
 pub fn render_player_bar_right(
@@ -21,19 +21,19 @@ pub fn render_player_bar_right(
         .flex()
         .items_center()
         .justify_end()
-        .gap(px(8.0))
+        .gap(p.px(8.0))
         .when(has_lyrics, |el| {
             let kar_on = app.karaoke_open;
             el.child(
                 div()
                     .id("btn-player-karaoke")
-                    .h(px(30.0)).px(px(if hide_badge_text { 8.0 } else { 10.0 })).rounded(px(999.0))
+                    .h(p.px(30.0)).px(p.px(if hide_badge_text { 8.0 } else { 10.0 })).rounded(p.r(999.0))
                     .bg(if kar_on { p.active_glass } else { p.badge_bg })
-                    .border_1().border_color(if kar_on { p.accent } else { p.badge_border })
-                    .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-                    .child(icon_svg("mic-vocal", 13.5, p.accent))
+                    .border(p.bw()).border_color(if kar_on { p.accent } else { p.badge_border })
+                    .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                    .child(icon_svg("mic-vocal", 13.5 * p.m.zoom, p.accent))
                     .when(!hide_badge_text, |el| {
-                        el.child(div().text_size(px(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("KARAOKE"))
+                        el.child(div().text_size(p.text(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("KARAOKE"))
                     })
                     .on_click(cx.listener(|this, _, _, cx| { this.toggle_karaoke(cx); cx.notify(); })),
             )
@@ -41,15 +41,15 @@ pub fn render_player_bar_right(
         .child(
             div()
                 .id("btn-player-queue")
-                .size(px(31.0))
-                .rounded(px(999.0))
+                .size(p.px(31.0))
+                .rounded(p.r(999.0))
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
                 .bg(if app.nav == ActiveNav::Queue { p.active_glass } else { gpui::rgba(0x00000000) })
                 .hover(|s| s.bg(p.active_glass))
-                .child(icon_svg("list-music", 15.5, if app.nav == ActiveNav::Queue { p.accent } else { p.subtle }))
+                .child(icon_svg("list-music", 15.5 * p.m.zoom, if app.nav == ActiveNav::Queue { p.accent } else { p.subtle }))
                 .on_click(cx.listener(|this, _, _, cx| {
                     if this.nav == ActiveNav::Queue { this.go_home(); } else { this.open_queue(); }
                     cx.notify();
@@ -63,13 +63,13 @@ pub fn render_player_bar_right(
             };
             div()
                 .id("btn-fidelity-pill")
-                .px(px(if hide_badge_text { 8.0 } else { 9.0 })).py(px(4.5)).rounded(px(999.0))
-                .bg(p_bg).border_1().border_color(p_bd)
-                .flex().items_center().gap(px(6.0)).cursor_pointer().hover(|s| s.border_color(p_fg))
-                .when(clipped, |el| el.child(div().size(px(6.0)).rounded(px(999.0)).bg(gpui::rgba(0xef4444ff))))
-                .child(icon_svg("audio-lines", 12.5, p_fg))
+                .px(p.px(if hide_badge_text { 8.0 } else { 9.0 })).py(p.px(4.5)).rounded(p.r(999.0))
+                .bg(p_bg).border(p.bw()).border_color(p_bd)
+                .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.border_color(p_fg))
+                .when(clipped, |el| el.child(div().size(p.px(6.0)).rounded(p.r(999.0)).bg(gpui::rgba(0xef4444ff))))
+                .child(icon_svg("audio-lines", 12.5 * p.m.zoom, p_fg))
                 .when(!hide_badge_text, |el| {
-                    el.child(div().text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(p_fg).child(if clipped { "CLIP" } else { tier_label }))
+                    el.child(div().text_size(p.text(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(p_fg).child(if clipped { "CLIP" } else { tier_label }))
                 })
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.modal = Some(ModalKind::FidelityLedger);

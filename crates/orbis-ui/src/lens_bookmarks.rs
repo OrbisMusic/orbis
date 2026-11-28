@@ -5,7 +5,7 @@ use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::*, px,
+    StatefulInteractiveElement, Styled, div, prelude::*,
 };
 use orbis_types::{AlbumEdition, AlbumGraphDetails, FacetBucket, LensBookmark, LensCriteria, OrbisCommand, OrbisResponse};
 
@@ -117,14 +117,14 @@ pub fn render_bookmarks_and_tags_section(app: &OrbisApp, p: Palette, cx: &mut Co
             let crit_apply = bm.criteria.clone();
             let id_del = bm.id.clone();
             div()
-                .h(px(27.0)).pl(px(10.0)).pr(px(6.0)).rounded(px(999.0))
+                .h(p.px(27.0)).pl(p.px(10.0)).pr(p.px(6.0)).rounded(p.r(999.0))
                 .bg(if active { p.active_bg } else { p.card })
-                .border_1().border_color(if active { p.accent } else { p.edge })
-                .flex().items_center().gap(px(6.0))
+                .border(p.bw()).border_color(if active { p.accent } else { p.edge })
+                .flex().items_center().gap(p.px(6.0))
                 .child(
                     div()
                         .id(("lens-bm-apply", i))
-                        .cursor_pointer().text_size(px(11.4)).font_weight(FontWeight::MEDIUM)
+                        .cursor_pointer().text_size(p.text(11.4)).font_weight(FontWeight::MEDIUM)
                         .text_color(if active { p.accent } else { p.ink })
                         .child(bm.name)
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -136,9 +136,9 @@ pub fn render_bookmarks_and_tags_section(app: &OrbisApp, p: Palette, cx: &mut Co
                 .child(
                     div()
                         .id(("lens-bm-del", i))
-                        .size(px(16.0)).rounded(px(999.0)).flex().items_center().justify_center()
+                        .size(p.px(16.0)).rounded(p.r(999.0)).flex().items_center().justify_center()
                         .cursor_pointer().hover(|s| s.bg(p.active_glass))
-                        .child(icon_svg("x", 10.0, p.muted))
+                        .child(icon_svg("x", 10.0 * p.m.zoom, p.muted))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if let OrbisResponse::Bookmarks(list) = this.audio.send(OrbisCommand::DeleteLensBookmark { id: id_del.clone() }) {
                                 this.engine_ui.ipc_cache.borrow_mut().bookmarks = Some(list);
@@ -155,11 +155,11 @@ pub fn render_bookmarks_and_tags_section(app: &OrbisApp, p: Palette, cx: &mut Co
     bm_pills.push(
         div()
             .id("lens-bm-save")
-            .h(px(27.0)).px(px(10.0)).rounded(px(999.0))
-            .bg(p.badge_bg).border_1().border_color(p.badge_border)
-            .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-            .child(icon_svg("plus", 11.0, p.accent))
-            .child(div().text_size(px(11.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "lens.save_bookmark")))
+            .h(p.px(27.0)).px(p.px(10.0)).rounded(p.r(999.0))
+            .bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
+            .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+            .child(icon_svg("plus", 11.0 * p.m.zoom, p.accent))
+            .child(div().text_size(p.text(11.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "lens.save_bookmark")))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.save_current_lens_bookmark();
                 cx.notify();
@@ -185,8 +185,8 @@ pub fn render_bookmarks_and_tags_section(app: &OrbisApp, p: Palette, cx: &mut Co
             let tag_click = tag.clone();
             div()
                 .id(SharedString::from(format!("lens-tag-{tag}")))
-                .px(px(10.0)).py(px(4.0)).rounded(px(999.0))
-                .bg(bg).border_1().border_color(bd).text_size(px(11.4)).text_color(fg).cursor_pointer()
+                .px(p.px(10.0)).py(p.px(4.0)).rounded(p.r(999.0))
+                .bg(bg).border(p.bw()).border_color(bd).text_size(p.text(11.4)).text_color(fg).cursor_pointer()
                 .child(format!("{prefix}{tag} ({})", b.count))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let c = &mut this.engine_ui.lens_criteria;
@@ -208,11 +208,11 @@ pub fn render_bookmarks_and_tags_section(app: &OrbisApp, p: Palette, cx: &mut Co
     let credit_chip = criteria.credit_person.clone().map(|person| {
         div()
             .id("lens-clear-credit")
-            .px(px(10.0)).py(px(4.5)).rounded(px(999.0))
-            .bg(p.active_bg).border_1().border_color(p.accent)
-            .flex().items_center().gap(px(6.0)).cursor_pointer()
-            .child(div().text_size(px(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(tf(loc, "lens.credit_filter", &[("person", &person)])))
-            .child(icon_svg("x", 11.0, p.accent))
+            .px(p.px(10.0)).py(p.px(4.5)).rounded(p.r(999.0))
+            .bg(p.active_bg).border(p.bw()).border_color(p.accent)
+            .flex().items_center().gap(p.px(6.0)).cursor_pointer()
+            .child(div().text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(tf(loc, "lens.credit_filter", &[("person", &person)])))
+            .child(icon_svg("x", 11.0 * p.m.zoom, p.accent))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.engine_ui.lens_criteria.credit_person = None;
                 this.refresh_lens();
@@ -221,17 +221,17 @@ pub fn render_bookmarks_and_tags_section(app: &OrbisApp, p: Palette, cx: &mut Co
     });
 
     div()
-        .flex().flex_col().gap(px(8.0))
+        .flex().flex_col().gap(p.px(8.0))
         .child(
-            div().flex().flex_wrap().items_center().gap(px(6.0))
-                .child(div().text_size(px(10.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "lens.bookmarks_label")))
+            div().flex().flex_wrap().items_center().gap(p.px(6.0))
+                .child(div().text_size(p.text(10.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "lens.bookmarks_label")))
                 .children(bm_pills),
         )
         .when_some(credit_chip, |el, chip| el.child(div().flex().child(chip)))
         .when(!tag_pills.is_empty(), |el| {
             el.child(
-                div().flex().flex_wrap().items_center().gap(px(6.0))
-                    .child(div().text_size(px(10.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "lens.tags_label")))
+                div().flex().flex_wrap().items_center().gap(p.px(6.0))
+                    .child(div().text_size(p.text(10.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "lens.tags_label")))
                     .children(tag_pills),
             )
         })

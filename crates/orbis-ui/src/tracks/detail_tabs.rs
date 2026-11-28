@@ -11,7 +11,7 @@ use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, rgba,
 };
 use orbis_types::{AlbumGraphDetails, OrbisCommand, OrbisResponse, Track, format_clock};
 use std::sync::Arc;
@@ -100,19 +100,19 @@ pub fn render_tracks_tab(
 
             div()
                 .id(SharedString::from(row_key.clone()))
-                .relative().w_full().min_h(px(54.0)).px(px(12.0)).py(px(8.0)).rounded(px(8.0))
-                .bg(row_bg).border_b_1().border_color(p.row_border)
-                .flex().items_center().gap(px(12.0)).cursor_pointer()
+                .relative().w_full().min_h(p.px(54.0)).px(p.px(12.0)).py(p.px(8.0)).rounded(p.r(8.0))
+                .bg(row_bg).border_b(p.bw()).border_color(p.row_border)
+                .flex().items_center().gap(p.px(12.0)).cursor_pointer()
                 .hover(|s| s.bg(Rgba { a: 0.09, ..p.accent }))
                 .on_hover(bind_row_hover(row_key.clone(), cx))
                 .child(
-                    div().id(SharedString::from(format!("trd-sib-play-{i}"))).size(px(28.0)).rounded(px(999.0))
+                    div().id(SharedString::from(format!("trd-sib-play-{i}"))).size(p.px(28.0)).rounded(p.r(999.0))
                         .bg(if is_sel || is_playing { p.primary_btn } else { rgba(0x00000000) })
                         .flex().items_center().justify_center().flex_shrink_0().cursor_pointer()
                         .child(if is_sel || is_playing {
-                            icon_svg(if is_playing { "pause-fill" } else { "play-fill" }, 11.5, p.primary_ink).into_any_element()
+                            icon_svg(if is_playing { "pause-fill" } else { "play-fill" }, 11.5 * p.m.zoom, p.primary_ink).into_any_element()
                         } else {
-                            div().text_size(px(12.0)).text_color(p.muted).child((i + 1).to_string()).into_any_element()
+                            div().text_size(p.text(12.0)).text_color(p.muted).child((i + 1).to_string()).into_any_element()
                         })
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
@@ -121,22 +121,22 @@ pub fn render_tracks_tab(
                         })),
                 )
                 .child(
-                    div().flex_1().min_w(px(0.0)).text_size(px(13.8))
+                    div().flex_1().min_w(p.px(0.0)).text_size(p.text(13.8))
                         .font_weight(if is_sel || is_playing { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
                         .text_color(if is_sel || is_playing { p.accent } else { p.ink })
                         .truncate().child(tr.title.clone()),
                 )
-                .child(div().w(px(44.0)).flex_shrink_0().text_size(px(12.2)).text_color(p.muted).child(format_clock(tr.duration)))
+                .child(div().w(p.px(44.0)).flex_shrink_0().text_size(p.text(12.2)).text_color(p.muted).child(format_clock(tr.duration)))
                 .child(
-                    div().id(SharedString::from(format!("trd-sib-lk-{i}"))).size(px(30.0)).rounded(px(999.0)).flex_shrink_0()
+                    div().id(SharedString::from(format!("trd-sib-lk-{i}"))).size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0()
                         .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
-                        .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 14.5, if liked { p.accent } else { p.subtle }))
+                        .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 14.5 * p.m.zoom, if liked { p.accent } else { p.subtle }))
                         .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.toggle_like(&tid_like); cx.notify(); })),
                 )
                 .child(
-                    div().id(SharedString::from(format!("trd-sib-opt-{i}"))).size(px(30.0)).rounded(px(999.0)).flex_shrink_0()
+                    div().id(SharedString::from(format!("trd-sib-opt-{i}"))).size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0()
                         .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
-                        .child(icon_svg("ellipsis", 15.5, p.subtle))
+                        .child(icon_svg("ellipsis", 15.5 * p.m.zoom, p.subtle))
                         .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })),
                 )
                 .when(is_hovered, |el| {
@@ -148,8 +148,8 @@ pub fn render_tracks_tab(
         .collect();
 
     div()
-        .w_full().flex().flex_col().gap(px(10.0))
-        .child(div().text_size(px(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.subtle).child(heading))
+        .w_full().flex().flex_col().gap(p.px(10.0))
+        .child(div().text_size(p.text(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.subtle).child(heading))
         .child(div().flex().flex_col().children(rows))
         .into_any_element()
 }
@@ -168,8 +168,8 @@ pub fn render_credits_tab(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Conte
     let graph_section = render_album_graph_details(app, &tr.artist, &tr.album, std::slice::from_ref(&tr.id), &graph, p, cx);
 
     let controls = div()
-        .flex().flex_wrap().items_center().justify_between().gap(px(10.0))
-        .child(div().text_size(px(14.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(format!("Credited on \"{}\"", tr.title)))
+        .flex().flex_wrap().items_center().justify_between().gap(p.px(10.0))
+        .child(div().text_size(p.text(14.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(format!("Credited on \"{}\"", tr.title)))
         .child(render_track_meta_actions(app, tr, MetaActionHost::Detail, p, cx));
 
     let details = match meta {
@@ -178,7 +178,7 @@ pub fn render_credits_tab(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Conte
     };
 
     div()
-        .w_full().flex().flex_col().gap(px(14.0))
+        .w_full().flex().flex_col().gap(p.px(14.0))
         .child(controls)
         .when_some(graph_section, |el, sec| el.child(sec))
         .child(details)

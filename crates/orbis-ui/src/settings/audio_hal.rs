@@ -5,7 +5,7 @@ use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    StatefulInteractiveElement, Styled, div, px,
+    StatefulInteractiveElement, Styled, div,
 };
 use orbis_control::GearProfileStore;
 use orbis_types::{DsdModulatorMode, UpsampleMode, VolumeMode};
@@ -22,27 +22,27 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
 
     let signal_btn = div()
         .id("set-open-signal")
-        .h(px(32.0)).px(px(13.0)).rounded(px(999.0))
-        .bg(p.badge_bg).border_1().border_color(p.badge_border)
-        .flex().items_center().gap(px(6.0)).cursor_pointer()
+        .h(p.px(32.0)).px(p.px(13.0)).rounded(p.r(999.0))
+        .bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
+        .flex().items_center().gap(p.px(6.0)).cursor_pointer()
         .hover(|s| s.border_color(p.accent))
-        .child(icon_svg("audio-lines", 13.5, p.accent))
-        .child(div().text_size(px(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "modal.fidelity_title")))
+        .child(icon_svg("audio-lines", 13.5 * p.m.zoom, p.accent))
+        .child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "modal.fidelity_title")))
         .on_click(cx.listener(|this, _, _, cx| {
             this.modal = Some(ModalKind::FidelityLedger);
             cx.notify();
         }));
 
     let device_row = div()
-        .w_full().px(px(16.0)).py(px(14.0)).border_b_1().border_color(p.row_border)
-        .flex().items_center().justify_between().gap(px(14.0))
+        .w_full().px(p.px(16.0)).py(p.px(14.0)).border_b(p.bw()).border_color(p.row_border)
+        .flex().items_center().justify_between().gap(p.px(14.0))
         .child(
-            div().flex_1().min_w(px(0.0)).flex().items_center().gap(px(12.0))
-                .child(div().size(px(36.0)).rounded(px(10.0)).bg(Rgba { a: 0.14, ..p.accent }).flex().items_center().justify_center().flex_shrink_0().child(icon_svg("speaker", 18.0, p.accent)))
+            div().flex_1().min_w(p.px(0.0)).flex().items_center().gap(p.px(12.0))
+                .child(div().size(p.px(36.0)).rounded(p.r(10.0)).bg(Rgba { a: 0.14, ..p.accent }).flex().items_center().justify_center().flex_shrink_0().child(icon_svg("speaker", 18.0 * p.m.zoom, p.accent)))
                 .child(
-                    div().flex_1().min_w(px(0.0)).flex().flex_col()
-                        .child(div().text_size(px(14.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(app.audio.device_name.clone()))
-                        .child(div().mt(px(2.0)).text_size(px(12.0)).text_color(p.muted).child(format!(
+                    div().flex_1().min_w(p.px(0.0)).flex().flex_col()
+                        .child(div().text_size(p.text(14.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(app.audio.device_name.clone()))
+                        .child(div().mt(p.px(2.0)).text_size(p.text(12.0)).text_color(p.muted).child(format!(
                             "CoreAudio HAL · {dev_rate} kHz · {badge} · {} {}ms{}",
                             t(loc, "signal.resync"),
                             target.resync_delay_ms,

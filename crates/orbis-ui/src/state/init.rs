@@ -1,3 +1,4 @@
+use super::{ActiveNav, OrbisApp, SIDEBAR_MIN_WIDTH, SettingsTab};
 use crate::album_logic::AlbumSort;
 use crate::artists::ArtistsViewState;
 use crate::composers::ComposersViewState;
@@ -19,130 +20,18 @@ use crate::remote_bridge::{RemoteBridge, RemoteConnectSession};
 use crate::responsive::LayoutMetrics;
 use crate::search::SearchViewState;
 use crate::settings::ai_state::AiEngineUiState;
+use crate::shell_state::ShellHostState;
 use crate::toast::{ToastKind, ToastQueue};
 use crate::tracks::TracksViewState;
 use crate::user_tags::UserTagsViewState;
-use gpui::{Bounds, Context, FocusHandle, Pixels, Timer};
+use gpui::Context;
 use orbis_control::OrbisCore;
-use orbis_db::{ClassicalGraphIndex, OrbisDb, OrbisStore, PersistedSession};
+use orbis_db::{OrbisDb, OrbisStore};
+use orbis_deck::HomeHotWatcher;
 use orbis_remote::PairingManager;
-use orbis_types::{Mix, Track};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
-
-pub const SIDEBAR_MIN_WIDTH: f32 = 232.0;
-pub const SIDEBAR_MAX_WIDTH: f32 = 360.0;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ActiveNav {
-    Home,
-    Search,
-    Genres,
-    ListenLater,
-    Tags,
-    Queue,
-    History,
-    Albums,
-    Artists,
-    Tracks,
-    Favorites,
-    Composers,
-    Compositions,
-    LiveRadio,
-    Playlist(String),
-    Settings,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum SettingsTab {
-    #[default]
-    General,
-    Audio,
-    AiEngine,
-    Library,
-    About,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AvatarSubmenu {
-    Theme,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ModalKind {
-    Search,
-    About,
-    AlbumDetail(String),
-    TrackOptions(String),
-    TrackMetadata(String),
-    TagEditor(String),
-    NewPlaylist(Option<String>),
-    AddToPlaylist(String),
-    FidelityLedger,
-    FacetLens,
-    RemotePair,
-    Shortcuts,
-}
-
-pub struct OrbisApp {
-    pub focus_handle: FocusHandle,
-    pub store: OrbisStore,
-    pub audio: CoreAudioFacade,
-    pub tracks: Vec<Track>,
-    pub track_index: HashMap<String, usize>,
-    pub classical_graph: ClassicalGraphIndex,
-    pub tracks_rev: u64,
-    pub liked_rev: u64,
-    pub mixes: Vec<Mix>,
-    pub session: PersistedSession,
-    pub nav: ActiveNav,
-    pub settings_tab: SettingsTab,
-    pub genre_sort: GenreSort,
-    pub genre_only_library: bool,
-    pub selected_genre: Option<String>,
-    pub genre_bio_expanded: bool,
-    pub album_sort: AlbumSort,
-    pub album_fav_only: bool,
-    pub album_filter: String,
-    pub album_filter_active: bool,
-    pub selected_album: Option<String>,
-    pub artists_view: ArtistsViewState,
-    pub modal: Option<ModalKind>,
-    pub karaoke_open: bool,
-    pub avatar_menu_open: bool,
-    pub avatar_submenu: Option<AvatarSubmenu>,
-    pub output_picker: OutputPickerState,
-    pub vol_ui: crate::volume_morph::VolumeMorph,
-    pub rating_hover: Option<(String, u8)>,
-    pub mini_player: MiniPlayerState,
-    pub queue_ui: QueueUiState,
-    pub tracks_view: TracksViewState,
-    pub hovered_track_row: Option<String>,
-    pub favorites_view: FavoritesViewState,
-    pub history_view: HistoryViewState,
-    pub listen_later_view: ListenLaterViewState,
-    pub composers_view: ComposersViewState,
-    pub compositions_view: CompositionsViewState,
-    pub radio_view: RadioViewState,
-    pub radio_player: LiveRadioPlayer,
-    pub user_tags_view: UserTagsViewState,
-    pub search_view: SearchViewState,
-    pub playlist_view: PlaylistViewState,
-    pub ai_ui: AiEngineUiState,
-    pub engine_ui: EngineUiState,
-    pub input_text: String,
-    pub lens_filter: String,
-    pub active_deck_id: String,
-    pub exclusive_mode: bool,
-    pub resync_delay_ms: u16,
-    pub remote_auth: Arc<PairingManager>,
-    pub remote_port: u16, pub remote_bridge: RemoteBridge, pub shelf_offset: usize, pub toasts: ToastQueue,
-    pub menubar: MenuBarMarquee, pub wave_bounds: Option<Bounds<Pixels>>, pub vol_bounds: Option<Bounds<Pixels>>,
-    pub wave_dragging: bool, pub sidebar_width: f32, pub resizing_sidebar: bool, pub compact_sidebar_open: bool,
-    pub layout: LayoutMetrics, pub(crate) applied_blur: bool, pub importing: bool,
-    pub(crate) tick_counter: u8, pub(crate) persist_dirty: bool, pub(crate) last_persist: Instant,
-}
 
 impl OrbisApp {
     pub fn new(cx: &mut Context<Self>) -> Self { Self::new_with_remote(cx, None) }
@@ -190,24 +79,35 @@ impl OrbisApp {
         }
         let remote_db = OrbisDb::open(&app_dir.join("orbis.sqlite")).ok();
 
-        cx.spawn(async move |this, cx| loop {
-            let delay = match this.update(cx, |app, cx| app.on_tick(cx)) {
-                Ok(d) => d,
-                Err(_) => break,
-            };
-            Timer::after(delay).await;
-        })
-        .detach();
+        let (wake_tx, wake_rx) = async_channel::bounded(1);
+        let core_events = remote_bridge.core_handle().subscribe_events();
+        crate::frame_loop::spawn_event_loop(cx, core_events, wake_tx.clone(), wake_rx);
 
         cx.spawn(async move |this, cx| {
             let _ = this.update(cx, |app, cx| app.spawn_startup_tasks(cx));
         })
         .detach();
 
-        let engine_ui = EngineUiState::init(&store);
+        let mut engine_ui = EngineUiState::init(&store);
+        let (home, rescued) = crate::workspace_sync::startup_sync(&format!("{:?}", session.theme));
+        if !rescued.is_empty() {
+            let files = rescued.join(", ");
+            toasts.push(ToastKind::Blank, tf(session.locale, "toast.rescued_edits", &[("files", &files)]));
+        }
+        let mut shell = ShellHostState::open(home, session.color_mode.is_light());
+        let wake = wake_tx.clone();
+        shell.watcher = shell.home.as_ref().and_then(|h| {
+            HomeHotWatcher::start_with_wake(h, move || {
+                let _ = wake.try_send(());
+            })
+            .ok()
+        });
+        if shell.home.is_some() {
+            engine_ui.theme_metrics = crate::theme_metrics::ThemeMetrics::from_resolved(&shell.workspace.theme, shell.zoom);
+        }
         let classical_graph = store.load_classical_graph();
         let user_tags_view = UserTagsViewState { tags: store.load_user_tags(), ..Default::default() };
-        Self {
+        let mut app = Self {
             focus_handle: cx.focus_handle(),
             store, audio, tracks, track_index, classical_graph, tracks_rev: 0, liked_rev: 0, mixes, session,
             nav: ActiveNav::Home, settings_tab: SettingsTab::General,
@@ -226,14 +126,17 @@ impl OrbisApp {
             user_tags_view, search_view: SearchViewState::default(),
             playlist_view: PlaylistViewState::default(), ai_ui: AiEngineUiState::default(),
             engine_ui,
+            shell,
             input_text: String::new(), lens_filter: String::new(),
             active_deck_id: "studio-reference".into(), exclusive_mode: false, resync_delay_ms: 50,
             remote_auth: Arc::new(PairingManager::new(remote_db)),
             remote_port: 47_675, remote_bridge, shelf_offset: 0, toasts,
             menubar: MenuBarMarquee::new(), wave_bounds: None, vol_bounds: None, wave_dragging: false,
             sidebar_width: SIDEBAR_MIN_WIDTH, resizing_sidebar: false, compact_sidebar_open: false,
-            layout: LayoutMetrics::default(), applied_blur: true, importing: false, tick_counter: 0,
+            layout: LayoutMetrics::default(), applied_blur: true, importing: false, wake_tx, ui_socket: None,
             persist_dirty: false, last_persist: Instant::now(),
-        }
+        };
+        app.start_ui_socket(cx);
+        app
     }
 }

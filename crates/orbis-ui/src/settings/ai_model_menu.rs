@@ -4,7 +4,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
+    StatefulInteractiveElement, Styled, div, prelude::*, rgba,
 };
 use orbis_mcp::ai_models::format_effort_label;
 
@@ -43,9 +43,9 @@ pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
 
         div()
             .id(("ai-mm-row", i))
-            .w_full().min_h(px(34.0)).px(px(10.0)).py(px(6.0)).rounded(px(8.0))
+            .w_full().min_h(p.px(34.0)).px(p.px(10.0)).py(p.px(6.0)).rounded(p.r(8.0))
             .bg(if is_hovered || is_selected { p.active_glass } else { rgba(0x00000000) })
-            .flex().items_center().justify_between().gap(px(8.0)).cursor_pointer()
+            .flex().items_center().justify_between().gap(p.px(8.0)).cursor_pointer()
             .hover(|s| s.bg(p.active_glass))
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                 if *hovered && has_submenu {
@@ -70,17 +70,17 @@ pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
                 cx.notify();
             }))
             .child(
-                div().flex_1().min_w(px(0.0)).flex().items_center().gap(px(6.0))
-                    .child(div().text_size(px(12.6)).font_weight(if is_selected { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM }).text_color(p.ink).truncate().child(entry.family.clone()))
-                    .when_some(effort_hint, |el, eff| el.child(div().text_size(px(11.4)).text_color(p.muted).flex_shrink_0().child(eff)))
+                div().flex_1().min_w(p.px(0.0)).flex().items_center().gap(p.px(6.0))
+                    .child(div().text_size(p.text(12.6)).font_weight(if is_selected { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM }).text_color(p.ink).truncate().child(entry.family.clone()))
+                    .when_some(effort_hint, |el, eff| el.child(div().text_size(p.text(11.4)).text_color(p.muted).flex_shrink_0().child(eff)))
                     .when_some(entry.badge.clone(), |el, b| {
-                        el.child(div().px(px(6.0)).py(px(1.0)).rounded(px(999.0)).border_1().border_color(p.edge).text_size(px(10.0)).text_color(p.subtle).flex_shrink_0().child(b))
+                        el.child(div().px(p.px(6.0)).py(p.px(1.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge).text_size(p.text(10.0)).text_color(p.subtle).flex_shrink_0().child(b))
                     }),
             )
             .child(
-                div().flex_shrink_0().flex().items_center().gap(px(4.0))
-                    .when(is_selected, |el| el.child(icon_svg("check", 13.5, p.accent)))
-                    .when(has_submenu, |el| el.child(icon_svg("chevron-right", 13.0, p.muted))),
+                div().flex_shrink_0().flex().items_center().gap(p.px(4.0))
+                    .when(is_selected, |el| el.child(icon_svg("check", 13.5 * p.m.zoom, p.accent)))
+                    .when(has_submenu, |el| el.child(icon_svg("chevron-right", 13.0 * p.m.zoom, p.muted))),
             )
             .into_any_element()
     }).collect();
@@ -89,16 +89,16 @@ pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
     let scroll_max_h = (app.layout.win_h - 120.0).clamp(180.0, 360.0);
     let left_panel = div()
         .id("ai-mm-left")
-        .w(px(left_w)).rounded(px(14.0)).bg(p.modal).border_1().border_color(p.edge).shadow_lg()
-        .p(px(8.0)).flex().flex_col().gap(px(4.0))
+        .w(p.px(left_w)).rounded(p.r(14.0)).bg(p.modal).border(p.bw()).border_color(p.edge).shadow_lg()
+        .p(p.px(8.0)).flex().flex_col().gap(p.px(4.0))
         .on_click(cx.listener(|_, _, _, cx| cx.stop_propagation()))
         .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
         .child(
-            div().px(px(8.0)).py(px(5.0)).flex().items_center().justify_between()
-                .child(div().text_size(px(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child(title))
+            div().px(p.px(8.0)).py(p.px(5.0)).flex().items_center().justify_between()
+                .child(div().text_size(p.text(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child(title))
                 .child(
-                    div().id("ai-mm-refresh").px(px(7.0)).py(px(2.0)).rounded(px(6.0)).border_1().border_color(p.edge)
-                        .text_size(px(10.8)).text_color(p.subtle).cursor_pointer().hover(|s| s.border_color(p.accent).text_color(p.ink))
+                    div().id("ai-mm-refresh").px(p.px(7.0)).py(p.px(2.0)).rounded(p.r(6.0)).border(p.bw()).border_color(p.edge)
+                        .text_size(p.text(10.8)).text_color(p.subtle).cursor_pointer().hover(|s| s.border_color(p.accent).text_color(p.ink))
                         .child(if app.ai_ui.model_menu.loading { "Loading..." } else { "Refresh" })
                         .on_click(cx.listener(move |this, _, _, cx| {
                             match target {
@@ -110,9 +110,9 @@ pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
                 ),
         )
         .child(
-            div().id("ai-mm-scroll").max_h(px(scroll_max_h)).overflow_y_scroll().flex().flex_col().gap(px(2.0))
-                .when(app.ai_ui.model_menu.loading && rows.is_empty(), |el| el.child(div().px(px(10.0)).py(px(14.0)).text_size(px(12.2)).text_color(p.muted).child("Fetching real models...")))
-                .when_some(app.ai_ui.model_menu.error.clone(), |el, err| el.child(div().px(px(10.0)).py(px(10.0)).text_size(px(12.0)).text_color(p.muted).child(err)))
+            div().id("ai-mm-scroll").max_h(p.px(scroll_max_h)).overflow_y_scroll().flex().flex_col().gap(p.px(2.0))
+                .when(app.ai_ui.model_menu.loading && rows.is_empty(), |el| el.child(div().px(p.px(10.0)).py(p.px(14.0)).text_size(p.text(12.2)).text_color(p.muted).child("Fetching real models...")))
+                .when_some(app.ai_ui.model_menu.error.clone(), |el, err| el.child(div().px(p.px(10.0)).py(p.px(10.0)).text_size(p.text(12.0)).text_color(p.muted).child(err)))
                 .children(rows),
         );
 
@@ -124,11 +124,11 @@ pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
             let (f_c, mid, eid) = (fam.clone(), opt.model_id.clone(), opt.effort_id.clone());
             div()
                 .id(("ai-mm-eff", i))
-                .w_full().h(px(34.0)).px(px(10.0)).rounded(px(8.0))
+                .w_full().h(p.px(34.0)).px(p.px(10.0)).rounded(p.r(8.0))
                 .bg(if sel { p.active_glass } else { rgba(0x00000000) })
                 .flex().items_center().justify_between().cursor_pointer().hover(|s| s.bg(p.active_glass))
-                .child(div().text_size(px(12.6)).font_weight(if sel { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM }).text_color(p.ink).child(opt.label.clone()))
-                .when(sel, |el| el.child(icon_svg("check", 13.5, p.accent)))
+                .child(div().text_size(p.text(12.6)).font_weight(if sel { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM }).text_color(p.ink).child(opt.label.clone()))
+                .when(sel, |el| el.child(icon_svg("check", 13.5 * p.m.zoom, p.accent)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let AiModelMenuTarget::Cli(k) = target {
                         this.select_cli_model_choice(k, f_c.clone(), mid.clone(), Some(eid.clone()));
@@ -140,11 +140,11 @@ pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
 
         div()
             .id("ai-mm-right")
-            .w(px(184.0)).mt(px(34.0)).rounded(px(14.0)).bg(p.modal).border_1().border_color(p.edge).shadow_lg()
-            .p(px(8.0)).flex().flex_col().gap(px(2.0))
+            .w(p.px(184.0)).mt(p.px(34.0)).rounded(p.r(14.0)).bg(p.modal).border(p.bw()).border_color(p.edge).shadow_lg()
+            .p(p.px(8.0)).flex().flex_col().gap(p.px(2.0))
             .on_click(cx.listener(|_, _, _, cx| cx.stop_propagation()))
             .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
-            .child(div().px(px(10.0)).py(px(5.0)).text_size(px(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child("Thinking effort"))
+            .child(div().px(p.px(10.0)).py(p.px(5.0)).text_size(p.text(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child("Thinking effort"))
             .children(eff_rows)
     });
 
@@ -154,6 +154,6 @@ pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
         .flex().items_center().justify_center()
         .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
         .on_click(cx.listener(|this, _, _, cx| { this.ai_ui.model_menu.close(); cx.notify(); }))
-        .child(div().flex().items_start().gap(px(8.0)).child(left_panel).when_some(right_submenu, |el, sub| el.child(sub)))
+        .child(div().flex().items_start().gap(p.px(8.0)).child(left_panel).when_some(right_submenu, |el, sub| el.child(sub)))
         .into_any_element()
 }

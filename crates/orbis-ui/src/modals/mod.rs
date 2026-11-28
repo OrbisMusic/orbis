@@ -6,7 +6,7 @@ use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, px,
+    StatefulInteractiveElement, Styled, div,
 };
 
 pub(crate) fn choice_btn(
@@ -20,16 +20,16 @@ pub(crate) fn choice_btn(
     div()
         .id(id.into())
         .w_full()
-        .px(px(12.0))
-        .py(px(10.0))
-        .rounded(px(8.0))
+        .px(p.px(12.0))
+        .py(p.px(10.0))
+        .rounded(p.r(8.0))
         .flex()
         .items_center()
-        .gap(px(12.0))
+        .gap(p.px(12.0))
         .cursor_pointer()
         .hover(|s| s.bg(p.active_bg))
-        .child(icon_svg(ico, 17.0, p.accent))
-        .child(div().text_size(px(13.8)).text_color(p.ink).child(label.into()))
+        .child(icon_svg(ico, 17.0 * p.m.zoom, p.accent))
+        .child(div().text_size(p.text(13.8)).text_color(p.ink).child(label.into()))
         .on_click(cx.listener(move |this, _, _, cx| on_press(this, cx)))
         .into_any_element()
 }
@@ -77,11 +77,11 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         .child(
             div()
                 .id("modal-card")
-                .w(px(modal_w))
-                .max_h(px(modal_h))
-                .rounded(px(18.0))
+                .w(p.px(modal_w))
+                .max_h(p.px(modal_h))
+                .rounded(p.r(18.0))
                 .bg(p.modal)
-                .border_1()
+                .border(p.bw())
                 .border_color(p.edge)
                 .shadow_lg()
                 .flex()
@@ -90,34 +90,34 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
                 .on_click(cx.listener(|_, _, _, cx| cx.stop_propagation()))
                 .child(
                     div()
-                        .px(px(20.0))
-                        .py(px(15.0))
-                        .border_b_1()
+                        .px(p.px(20.0))
+                        .py(p.px(15.0))
+                        .border_b(p.bw())
                         .border_color(p.edge)
                         .flex()
                         .items_center()
                         .justify_between()
-                        .gap(px(10.0))
-                        .child(div().flex_1().min_w(px(0.0)).text_size(px(19.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(title))
+                        .gap(p.px(10.0))
+                        .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(19.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(title))
                         .child(
                             div()
                                 .id("modal-close")
-                                .size(px(30.0))
+                                .size(p.px(30.0))
                                 .flex_shrink_0()
-                                .rounded(px(999.0))
+                                .rounded(p.r(999.0))
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
                                 .hover(|s| s.bg(p.active_bg))
-                                .child(icon_svg("x", 16.0, p.subtle))
+                                .child(icon_svg("x", 16.0 * p.m.zoom, p.subtle))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.close_modal();
                                     cx.notify();
                                 })),
                         ),
                 )
-                .child(div().id("modal-scroll").flex_1().min_h(px(0.0)).w_full().min_w(px(0.0)).p(px(22.0)).overflow_y_scroll().overflow_x_hidden().child(body)),
+                .child(div().id("modal-scroll").flex_1().min_h(p.px(0.0)).w_full().min_w(p.px(0.0)).p(p.px(22.0)).overflow_y_scroll().overflow_x_hidden().child(body)),
         )
         .into_any_element()
 }

@@ -6,7 +6,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, rgba,
 };
 
 pub const COL_IDX_W: f32 = 50.0;
@@ -41,20 +41,20 @@ pub fn render_table_header(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
     );
 
     div()
-        .w_full().h(px(40.0)).border_b_1().border_color(p.edge)
+        .w_full().h(p.px(40.0)).border_b(p.bw()).border_color(p.edge)
         .flex().items_center()
         .when(cols.index, |el| {
             el.child(
                 simple_sort_header("hdr-idx", "#", TrackSortColumn::Index, st, p, cx)
-                    .w(px(COL_IDX_W)).flex_shrink_0().justify_center(),
+                    .w(p.px(COL_IDX_W)).flex_shrink_0().justify_center(),
             )
         })
         .child(track_hdr)
-        .child(div().w(px(COL_HEART_W)).flex_shrink_0())
+        .child(div().w(p.px(COL_HEART_W)).flex_shrink_0())
         .when(cols.length, |el| {
             el.child(
                 simple_sort_header("hdr-len", t(loc, "tracks.col_length"), TrackSortColumn::Duration, st, p, cx)
-                    .w(px(COL_LEN_W)).flex_shrink_0(),
+                    .w(p.px(COL_LEN_W)).flex_shrink_0(),
             )
         })
         .when(cols.artist, |el| el.child(artist_hdr))
@@ -62,30 +62,30 @@ pub fn render_table_header(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
         .when(cols.format, |el| {
             el.child(
                 simple_sort_header("hdr-fmt", t(loc, "tracks.col_format"), TrackSortColumn::Format, st, p, cx)
-                    .w(px(COL_FMT_W)).flex_shrink_0(),
+                    .w(p.px(COL_FMT_W)).flex_shrink_0(),
             )
         })
         .when(cols.genre, |el| {
             el.child(
                 simple_sort_header("hdr-genre", t(loc, "tracks.col_genre"), TrackSortColumn::Genre, st, p, cx)
-                    .w(px(COL_GENRE_W)).flex_shrink_0(),
+                    .w(p.px(COL_GENRE_W)).flex_shrink_0(),
             )
         })
         .when(cols.rating, |el| {
-            el.child(simple_sort_header("hdr-rating", t(loc, "tracks.col_rating"), TrackSortColumn::Rating, st, p, cx).w(px(COL_RATING_W)).flex_shrink_0())
+            el.child(simple_sort_header("hdr-rating", t(loc, "tracks.col_rating"), TrackSortColumn::Rating, st, p, cx).w(p.px(COL_RATING_W)).flex_shrink_0())
         })
         .child(
             div()
-                .relative().w(px(COL_OPT_W)).flex_shrink_0().flex().items_center().justify_center()
+                .relative().w(p.px(COL_OPT_W)).flex_shrink_0().flex().items_center().justify_center()
                 .child(
                     div()
                         .id("tracks-cols-btn")
-                        .size(px(28.0)).rounded(px(999.0))
+                        .size(p.px(28.0)).rounded(p.r(999.0))
                         .bg(if gear_open { p.active_glass } else { rgba(0x00000000) })
                         .flex().items_center().justify_center().cursor_pointer()
                         .hover(|s| s.bg(p.active_glass))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(icon_svg("settings", 15.0, if gear_open { p.accent } else { p.subtle }))
+                        .child(icon_svg("settings", 15.0 * p.m.zoom, if gear_open { p.accent } else { p.subtle }))
                         .on_click(cx.listener(|this, _, _, cx| {
                             cx.stop_propagation();
                             this.tracks_view.active_search = None;
@@ -109,16 +109,16 @@ fn simple_sort_header(
     let active = st.sort_col == col;
     div()
         .id(id)
-        .h(px(28.0)).px(px(10.0)).overflow_hidden()
-        .border_r_1().border_color(p.row_border)
-        .flex().items_center().gap(px(4.0)).cursor_pointer()
-        .text_size(px(12.2))
+        .h(p.px(28.0)).px(p.px(10.0)).overflow_hidden()
+        .border_r(p.bw()).border_color(p.row_border)
+        .flex().items_center().gap(p.px(4.0)).cursor_pointer()
+        .text_size(p.text(12.2))
         .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
         .text_color(if active { p.accent } else { p.muted })
         .hover(|s| s.text_color(p.ink))
-        .child(div().min_w(px(0.0)).truncate().child(label))
+        .child(div().min_w(p.px(0.0)).truncate().child(label))
         .when(active, |el| {
-            el.child(div().flex_shrink_0().text_size(px(9.5)).text_color(p.accent).child(if st.sort_asc { "▴" } else { "▾" }))
+            el.child(div().flex_shrink_0().text_size(p.text(9.5)).text_color(p.accent).child(if st.sort_asc { "▴" } else { "▾" }))
         })
         .on_click(cx.listener(move |this, _, _, cx| {
             this.tracks_view.toggle_sort(col);
@@ -149,34 +149,34 @@ fn filterable_header(
     let mut cell = if is_editing {
         let placeholder = t(app.session.locale, "tracks.filter_placeholder");
         div()
-            .flex_1().min_w(px(min_w)).px(px(6.0)).overflow_hidden()
+            .flex_1().min_w(p.px(min_w)).px(p.px(6.0)).overflow_hidden()
             .flex().items_center()
             .child(
                 div()
-                    .w_full().h(px(30.0)).px(px(8.0)).rounded(px(7.0))
-                    .bg(p.card).border_1().border_color(p.accent)
-                    .flex().items_center().gap(px(6.0))
+                    .w_full().h(p.px(30.0)).px(p.px(8.0)).rounded(p.r(7.0))
+                    .bg(p.card).border(p.bw()).border_color(p.accent)
+                    .flex().items_center().gap(p.px(6.0))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .child(icon_svg("search", 13.0, p.accent))
+                    .child(icon_svg("search", 13.0 * p.m.zoom, p.accent))
                     .child(
                         div()
-                            .flex_1().min_w(px(0.0)).flex().items_center().overflow_hidden()
+                            .flex_1().min_w(p.px(0.0)).flex().items_center().overflow_hidden()
                             .child(
                                 div()
-                                    .text_size(px(12.2))
+                                    .text_size(p.text(12.2))
                                     .text_color(if query.is_empty() { p.muted } else { p.ink })
                                     .truncate()
                                     .child(if query.is_empty() { placeholder.to_string() } else { query.to_string() }),
                             )
-                            .child(div().ml(px(1.0)).w(px(1.5)).h(px(13.0)).bg(p.accent).flex_shrink_0()),
+                            .child(div().ml(p.px(1.0)).w(p.px(1.5)).h(p.px(13.0)).bg(p.accent).flex_shrink_0()),
                     )
                     .child(
                         div()
                             .id(SharedString::from(format!("{id}-clr")))
-                            .size(px(20.0)).rounded(px(999.0)).flex_shrink_0()
+                            .size(p.px(20.0)).rounded(p.r(999.0)).flex_shrink_0()
                             .flex().items_center().justify_center().cursor_pointer()
                             .hover(|s| s.bg(p.active_glass))
-                            .child(icon_svg("x", 12.0, p.subtle))
+                            .child(icon_svg("x", 12.0 * p.m.zoom, p.subtle))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.tracks_view.query_mut(filter_col).clear();
@@ -187,20 +187,20 @@ fn filterable_header(
             )
     } else {
         div()
-            .flex_1().min_w(px(min_w)).h(px(28.0)).px(px(10.0)).overflow_hidden()
-            .border_r_1().border_color(p.row_border)
-            .flex().items_center().justify_between().gap(px(6.0))
+            .flex_1().min_w(p.px(min_w)).h(p.px(28.0)).px(p.px(10.0)).overflow_hidden()
+            .border_r(p.bw()).border_color(p.row_border)
+            .flex().items_center().justify_between().gap(p.px(6.0))
             .child(
                 div()
                     .id(SharedString::from(format!("{id}-sort")))
-                    .flex_1().min_w(px(0.0)).flex().items_center().gap(px(4.0)).cursor_pointer()
-                    .text_size(px(12.2))
+                    .flex_1().min_w(p.px(0.0)).flex().items_center().gap(p.px(4.0)).cursor_pointer()
+                    .text_size(p.text(12.2))
                     .font_weight(if is_sorted { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
                     .text_color(if is_sorted { p.accent } else { p.muted })
                     .hover(|s| s.text_color(p.ink))
-                    .child(div().min_w(px(0.0)).truncate().child(label))
+                    .child(div().min_w(p.px(0.0)).truncate().child(label))
                     .when(is_sorted, |el| {
-                        el.child(div().flex_shrink_0().text_size(px(9.5)).text_color(p.accent).child(if st.sort_asc { "▴" } else { "▾" }))
+                        el.child(div().flex_shrink_0().text_size(p.text(9.5)).text_color(p.accent).child(if st.sort_asc { "▴" } else { "▾" }))
                     })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.tracks_view.toggle_sort(sort_col);
@@ -212,11 +212,11 @@ fn filterable_header(
             .child(
                 div()
                     .id(SharedString::from(format!("{id}-find")))
-                    .size(px(24.0)).rounded(px(999.0)).flex_shrink_0()
+                    .size(p.px(24.0)).rounded(p.r(999.0)).flex_shrink_0()
                     .bg(if has_query { p.active_glass } else { rgba(0x00000000) })
                     .flex().items_center().justify_center().cursor_pointer()
                     .hover(|s| s.bg(p.active_glass))
-                    .child(icon_svg("search", 13.5, if has_query { p.accent } else { p.subtle }))
+                    .child(icon_svg("search", 13.5 * p.m.zoom, if has_query { p.accent } else { p.subtle }))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.tracks_view.close_popovers();

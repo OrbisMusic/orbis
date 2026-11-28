@@ -1,0 +1,9 @@
+{
+  "name": "status-bar",
+  "title": "Status Bar",
+  "version": "1.0.0",
+  "description": "A slim bar with the playing track, signal format, and play state.",
+  "place": "bottom",
+  "size": 26,
+  "palette": [{ "title": "Toggle playback", "command": "playback.toggle", "args": {} }]
+}

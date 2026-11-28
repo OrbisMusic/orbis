@@ -1,0 +1,8 @@
+{
+  "name": "custom-toast",
+  "title": "Custom Toast",
+  "version": "1.0.0",
+  "description": "A themed toast card that closes itself after a few seconds.",
+  "place": "none",
+  "overlay": { "kind": "toast", "width": 320, "height": 72 }
+}

@@ -28,7 +28,7 @@ fn mk_track(id: &str) -> Track {
 }
 
 #[test]
-fn mcp_exposes_8_tools_4_resources_3_prompts_and_pushes_live_subscriptions() {
+fn mcp_exposes_9_tools_4_resources_3_prompts_and_pushes_live_subscriptions() {
     let dir = std::env::temp_dir().join(format!("orbis-mcp-test-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
@@ -40,7 +40,7 @@ fn mcp_exposes_8_tools_4_resources_3_prompts_and_pushes_live_subscriptions() {
     rt.block_on(async {
         let tools_resp = server.handle_rpc(json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})).await.unwrap();
         let tools = tools_resp["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 8);
+        assert_eq!(tools.len(), 9);
 
         let prompts_resp = server.handle_rpc(json!({"jsonrpc":"2.0","id":2,"method":"prompts/list"})).await.unwrap();
         let prompts = prompts_resp["result"]["prompts"].as_array().unwrap();

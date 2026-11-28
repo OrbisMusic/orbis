@@ -1,0 +1,138 @@
+use crate::anim::AnimSpec;
+use crate::style::StyleSpec;
+use orbis_deck::NativeSlot;
+use serde::{Deserialize, Serialize};
+
+/// All 17 declarative UI element kinds emitted by the `"orbis-ui"` QuickJS DSL.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum UiNodeKind {
+    Div,
+    HFlex,
+    VFlex,
+    Text {
+        value: String,
+    },
+    Svg {
+        path: String,
+    },
+    Image {
+        path: String,
+        #[serde(default)]
+        fit: Option<String>,
+    },
+    Input {
+        state_id: String,
+        #[serde(default)]
+        placeholder: Option<String>,
+        #[serde(default)]
+        value: Option<String>,
+    },
+    Button {
+        #[serde(default)]
+        label: Option<String>,
+    },
+    ScrollArea {
+        #[serde(default)]
+        handle_id: Option<String>,
+        #[serde(default)]
+        axis: Option<String>,
+    },
+    VirtualList {
+        count: usize,
+        item_height: f32,
+        #[serde(default)]
+        handle_id: Option<String>,
+    },
+    NativeSlot {
+        slot: NativeSlot,
+    },
+    VuMeter {
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default)]
+        style: Option<String>,
+    },
+    Spectrum {
+        #[serde(default)]
+        bins: Option<u8>,
+    },
+    Waveform {
+        #[serde(default)]
+        interactive: Option<bool>,
+    },
+    CoverArt {
+        #[serde(default)]
+        track_id: Option<String>,
+        #[serde(default)]
+        radius: Option<f32>,
+    },
+    PeqCanvas {
+        #[serde(default)]
+        interactive: Option<bool>,
+    },
+    ErrorCard {
+        title: String,
+        detail: String,
+    },
+}
+
+/// Optional JS callback handler IDs registered on a [`UiNodeSpec`] element.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct EventSpec {
+    pub click: Option<u32>,
+    pub mouse_down: Option<u32>,
+    pub hover: Option<u32>,
+    pub key_down: Option<u32>,
+    pub scroll_wheel: Option<u32>,
+    pub window_mouse_move: Option<u32>,
+    pub window_mouse_up: Option<u32>,
+    pub size_change: Option<u32>,
+}
+
+/// Serializable virtual UI node tree produced by QuickJS `View::render` and rendered by `orbis-ui`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct UiNodeSpec {
+    #[serde(default)]
+    pub id: Option<String>,
+    pub kind: UiNodeKind,
+    #[serde(default)]
+    pub style: StyleSpec,
+    #[serde(default)]
+    pub events: EventSpec,
+    #[serde(default)]
+    pub anims: Vec<AnimSpec>,
+    #[serde(default)]
+    pub children: Vec<UiNodeSpec>,
+}
+
+impl Default for UiNodeSpec {
+    fn default() -> Self {
+        Self::new(UiNodeKind::Div)
+    }
+}
+
+impl UiNodeSpec {
+    /// Creates a node of `kind` with default styling, empty events, and no animations or children.
+    #[must_use]
+    pub fn new(kind: UiNodeKind) -> Self {
+        Self {
+            id: None,
+            kind,
+            style: StyleSpec::default(),
+            events: EventSpec::default(),
+            anims: Vec::new(),
+            children: Vec::new(),
+        }
+    }
+
+    /// Creates an isolated [`UiNodeKind::ErrorCard`] node for a failed or tripped mod.
+    #[must_use]
+    pub fn error_card(title: impl Into<String>, detail: impl Into<String>) -> Self {
+        Self::new(UiNodeKind::ErrorCard {
+            title: title.into(),
+            detail: detail.into(),
+        })
+    }
+}

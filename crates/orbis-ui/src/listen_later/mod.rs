@@ -11,7 +11,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, deferred, div, prelude::*, px,
+    SharedString, StatefulInteractiveElement, Styled, deferred, div, prelude::*,
 };
 use header::{render_listen_later_hero, render_listen_later_toolbar};
 use orbis_types::{ListenLaterItem, ListenLaterKind};
@@ -43,7 +43,7 @@ pub fn render_listen_later_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
 
     div()
         .id("listen-later-page")
-        .relative().w_full().pb(px(40.0)).flex().flex_col()
+        .relative().w_full().pb(p.px(40.0)).flex().flex_col()
         .child(render_listen_later_hero(app, p, cx))
         .child(render_listen_later_toolbar(app, total, shown, p, cx))
         .when(rows.is_empty(), |el| el.child(render_empty_state(total > 0, app, p, cx)))
@@ -85,28 +85,28 @@ fn render_item_row(
 
     div()
         .id(SharedString::from(format!("later-row-{idx}")))
-        .min_h(px(62.0)).py(px(8.0)).px(px(8.0)).rounded(px(10.0))
-        .border_b_1().border_color(p.row_border)
-        .flex().items_center().gap(px(12.0))
+        .min_h(p.px(62.0)).py(p.px(8.0)).px(p.px(8.0)).rounded(p.r(10.0))
+        .border_b(p.bw()).border_color(p.row_border)
+        .flex().items_center().gap(p.px(12.0))
         .hover(|s| s.bg(p.active_glass))
         .child(
             div()
                 .id(SharedString::from(format!("later-main-{idx}")))
-                .flex_1().min_w(px(0.0)).flex().items_center().gap(px(12.0)).cursor_pointer()
+                .flex_1().min_w(p.px(0.0)).flex().items_center().gap(p.px(12.0)).cursor_pointer()
                 .child(
                     div()
-                        .size(px(44.0)).rounded(px(8.0)).overflow_hidden().bg(p.card).flex_shrink_0()
+                        .size(p.px(44.0)).rounded(p.r(8.0)).overflow_hidden().bg(p.card).flex_shrink_0()
                         .child(render_cover_fill(lead.and_then(|t| t.cover_path.as_deref()), &seed, 22.0, 8.0)),
                 )
                 .child(
                     div()
-                        .flex_1().min_w(px(0.0)).flex().flex_col().gap(px(2.0))
+                        .flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(2.0))
                         .child(
-                            div().text_size(px(13.8)).font_weight(FontWeight::MEDIUM)
+                            div().text_size(p.text(13.8)).font_weight(FontWeight::MEDIUM)
                                 .text_color(if is_live { p.accent } else { p.ink }).truncate()
                                 .child(if is_live { format!("{}  ♪", item.title) } else { item.title.clone() }),
                         )
-                        .child(div().text_size(px(12.0)).text_color(p.muted).truncate().child(subtitle)),
+                        .child(div().text_size(p.text(12.0)).text_color(p.muted).truncate().child(subtitle)),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.play_listen_later_item(kind, &k_play);
@@ -115,20 +115,20 @@ fn render_item_row(
         )
         .child(
             div()
-                .px(px(8.0)).py(px(2.5)).rounded(px(999.0))
-                .bg(p.badge_bg).border_1().border_color(p.badge_border).flex_shrink_0()
-                .text_size(px(10.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(kind_label),
+                .px(p.px(8.0)).py(p.px(2.5)).rounded(p.r(999.0))
+                .bg(p.badge_bg).border(p.bw()).border_color(p.badge_border).flex_shrink_0()
+                .text_size(p.text(10.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(kind_label),
         )
         .when(app.layout.show_track_row_album(), |el| {
-            el.child(div().w(px(88.0)).flex_shrink_0().text_size(px(11.4)).text_color(p.muted).truncate().child(format_added_ago(item.added_at_unix, now_unix, loc)))
+            el.child(div().w(p.px(88.0)).flex_shrink_0().text_size(p.text(11.4)).text_color(p.muted).truncate().child(format_added_ago(item.added_at_unix, now_unix, loc)))
         })
         .when(kind == ListenLaterKind::Album, |el| {
             el.child(
                 div()
                     .id(SharedString::from(format!("later-open-alb-{idx}")))
-                    .size(px(30.0)).rounded(px(999.0)).flex().items_center().justify_center().cursor_pointer()
+                    .size(p.px(30.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
                     .hover(|s| s.bg(p.active_bg))
-                    .child(icon_svg("disc-3", 14.5, p.subtle))
+                    .child(icon_svg("disc-3", 14.5 * p.m.zoom, p.subtle))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.open_albums();
                         this.selected_album = Some(k_alb.clone());
@@ -139,9 +139,9 @@ fn render_item_row(
         .child(
             div()
                 .id(SharedString::from(format!("later-q-{idx}")))
-                .size(px(30.0)).rounded(px(999.0)).flex().items_center().justify_center().cursor_pointer()
+                .size(p.px(30.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
                 .hover(|s| s.bg(p.active_bg))
-                .child(icon_svg("list-music", 14.5, p.subtle))
+                .child(icon_svg("list-music", 14.5 * p.m.zoom, p.subtle))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.enqueue_listen_later_ids(ids_q.clone());
                     cx.notify();
@@ -150,9 +150,9 @@ fn render_item_row(
         .child(
             div()
                 .id(SharedString::from(format!("later-done-{idx}")))
-                .size(px(30.0)).rounded(px(999.0)).flex().items_center().justify_center().cursor_pointer()
+                .size(p.px(30.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
                 .hover(|s| s.bg(p.active_bg))
-                .child(icon_svg("check", 14.5, p.accent))
+                .child(icon_svg("check", 14.5 * p.m.zoom, p.accent))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.remove_listen_later(kind, &k_rem);
                     cx.notify();
@@ -165,15 +165,15 @@ fn render_empty_state(filtered: bool, app: &OrbisApp, p: Palette, cx: &mut Conte
     let loc = app.session.locale;
     if filtered {
         return div()
-            .w_full().py(px(64.0)).flex().flex_col().items_center().gap(px(12.0))
-            .child(icon_svg("clock-check", 28.0, p.muted))
-            .child(div().text_size(px(14.0)).text_color(p.subtle).child(t(loc, "later.empty_filtered")))
+            .w_full().py(p.px(64.0)).flex().flex_col().items_center().gap(p.px(12.0))
+            .child(icon_svg("clock-check", 28.0 * p.m.zoom, p.muted))
+            .child(div().text_size(p.text(14.0)).text_color(p.subtle).child(t(loc, "later.empty_filtered")))
             .child(
                 div()
-                    .id("later-clear-filter-cta").h(px(34.0)).px(px(16.0)).rounded(px(999.0))
-                    .bg(p.active_glass).border_1().border_color(p.badge_border)
+                    .id("later-clear-filter-cta").h(p.px(34.0)).px(p.px(16.0)).rounded(p.r(999.0))
+                    .bg(p.active_glass).border(p.bw()).border_color(p.badge_border)
                     .flex().items_center().cursor_pointer().hover(|s| s.border_color(p.accent))
-                    .text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "albums.clear_filters"))
+                    .text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "albums.clear_filters"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.listen_later_view.kind_filter = state::ListenLaterFilterKind::All;
                         this.listen_later_view.clear_filter();
@@ -184,35 +184,35 @@ fn render_empty_state(filtered: bool, app: &OrbisApp, p: Palette, cx: &mut Conte
     }
 
     div()
-        .w_full().py(px(76.0)).px(px(20.0)).flex().flex_col().items_center().gap(px(12.0))
-        .child(div().text_size(px(20.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "later.empty_title")))
+        .w_full().py(p.px(76.0)).px(p.px(20.0)).flex().flex_col().items_center().gap(p.px(12.0))
+        .child(div().text_size(p.text(20.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "later.empty_title")))
         .child(
             div()
-                .flex().flex_wrap().items_center().justify_center().gap(px(6.0))
-                .child(div().text_size(px(13.5)).text_color(p.subtle).child(t(loc, "later.empty_prefix")))
+                .flex().flex_wrap().items_center().justify_center().gap(p.px(6.0))
+                .child(div().text_size(p.text(13.5)).text_color(p.subtle).child(t(loc, "later.empty_prefix")))
                 .child(
-                    div().size(px(22.0)).rounded(px(999.0)).bg(p.badge_bg).border_1().border_color(p.badge_border)
+                    div().size(p.px(22.0)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
                         .flex().items_center().justify_center()
-                        .child(icon_svg("clock-check", 13.0, p.accent)),
+                        .child(icon_svg("clock-check", 13.0 * p.m.zoom, p.accent)),
                 )
-                .child(div().text_size(px(13.5)).text_color(p.subtle).child(t(loc, "later.empty_suffix"))),
+                .child(div().text_size(p.text(13.5)).text_color(p.subtle).child(t(loc, "later.empty_suffix"))),
         )
         .child(
-            div().mt(px(8.0)).flex().items_center().gap(px(10.0))
+            div().mt(p.px(8.0)).flex().items_center().gap(p.px(10.0))
                 .child(
-                    div().id("later-go-albums").h(px(34.0)).px(px(14.0)).rounded(px(999.0))
-                        .bg(p.card).border_1().border_color(p.edge).flex().items_center().gap(px(7.0))
+                    div().id("later-go-albums").h(p.px(34.0)).px(p.px(14.0)).rounded(p.r(999.0))
+                        .bg(p.card).border(p.bw()).border_color(p.edge).flex().items_center().gap(p.px(7.0))
                         .cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                        .child(icon_svg("disc-3", 14.0, p.subtle))
-                        .child(div().text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "nav.albums")))
+                        .child(icon_svg("disc-3", 14.0 * p.m.zoom, p.subtle))
+                        .child(div().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "nav.albums")))
                         .on_click(cx.listener(|this, _, _, cx| { this.open_albums(); cx.notify(); })),
                 )
                 .child(
-                    div().id("later-go-tracks").h(px(34.0)).px(px(14.0)).rounded(px(999.0))
-                        .bg(p.card).border_1().border_color(p.edge).flex().items_center().gap(px(7.0))
+                    div().id("later-go-tracks").h(p.px(34.0)).px(p.px(14.0)).rounded(p.r(999.0))
+                        .bg(p.card).border(p.bw()).border_color(p.edge).flex().items_center().gap(p.px(7.0))
                         .cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                        .child(icon_svg("music-2", 14.0, p.subtle))
-                        .child(div().text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "nav.tracks")))
+                        .child(icon_svg("music-2", 14.0 * p.m.zoom, p.subtle))
+                        .child(div().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "nav.tracks")))
                         .on_click(cx.listener(|this, _, _, cx| { this.open_tracks(); cx.notify(); })),
                 ),
         )

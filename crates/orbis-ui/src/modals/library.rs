@@ -9,7 +9,7 @@ use crate::theme::Palette;
 use crate::track_list::render_track_row;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
+    StatefulInteractiveElement, Styled, div, prelude::*, rgba,
 };
 use orbis_types::ListenLaterKind;
 
@@ -35,18 +35,18 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
     }
 
     let body = div()
-        .w_full().min_w(px(0.0)).flex().flex_col().gap(px(14.0))
+        .w_full().min_w(p.px(0.0)).flex().flex_col().gap(p.px(14.0))
         .child(
-            div().w_full().min_w(px(0.0)).flex().items_center().gap(px(16.0))
-                .child(div().size(px(88.0)).rounded(px(10.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 42.0, 10.0)))
-                .child(div().flex_1().min_w(px(0.0)).flex().flex_col().child(div().text_size(px(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "modal.album_edition"))).child(div().mt(px(3.0)).text_size(px(21.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone())).child(div().mt(px(2.0)).text_size(px(13.2)).text_color(p.subtle).truncate().child(format!("{} · {}", lead.artist, lead.genre)))),
+            div().w_full().min_w(p.px(0.0)).flex().items_center().gap(p.px(16.0))
+                .child(div().size(p.px(88.0)).rounded(p.r(10.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 42.0, 10.0)))
+                .child(div().flex_1().min_w(p.px(0.0)).flex().flex_col().child(div().text_size(p.text(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "modal.album_edition"))).child(div().mt(p.px(3.0)).text_size(p.text(21.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone())).child(div().mt(p.px(2.0)).text_size(p.text(13.2)).text_color(p.subtle).truncate().child(format!("{} · {}", lead.artist, lead.genre)))),
         )
         .child(
-            div().w_full().flex().flex_wrap().items_center().gap(px(10.0))
+            div().w_full().flex().flex_wrap().items_center().gap(p.px(10.0))
                 .child(
-                    div().id("alb-play-btn").h(px(38.0)).px(px(18.0)).rounded(px(999.0)).bg(p.primary_btn).text_color(p.primary_ink).flex().items_center().gap(px(8.0)).cursor_pointer()
-                        .child(icon_svg("play-fill", 14.0, p.primary_ink))
-                        .child(div().text_size(px(13.2)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "modal.play_album")))
+                    div().id("alb-play-btn").h(p.px(38.0)).px(p.px(18.0)).rounded(p.r(999.0)).bg(p.primary_btn).text_color(p.primary_ink).flex().items_center().gap(p.px(8.0)).cursor_pointer()
+                        .child(icon_svg("play-fill", 14.0 * p.m.zoom, p.primary_ink))
+                        .child(div().text_size(p.text(13.2)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "modal.play_album")))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.close_modal();
                             this.start_queue(album_ids.clone(), 0, album_name.clone(), None);
@@ -54,9 +54,9 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
                         })),
                 )
                 .child(
-                    div().id("alb-add-pl").h(px(38.0)).px(px(16.0)).rounded(px(999.0)).border_1().border_color(p.edge).flex().items_center().gap(px(8.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-                        .child(icon_svg("plus", 14.0, p.ink))
-                        .child(div().text_size(px(13.2)).text_color(p.ink).child(t(loc, "modal.add_to_playlist")))
+                    div().id("alb-add-pl").h(p.px(38.0)).px(p.px(16.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge).flex().items_center().gap(p.px(8.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                        .child(icon_svg("plus", 14.0 * p.m.zoom, p.ink))
+                        .child(div().text_size(p.text(13.2)).text_color(p.ink).child(t(loc, "modal.add_to_playlist")))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.modal = Some(ModalKind::AddToPlaylist(tid_pl.clone()));
                             cx.notify();
@@ -64,12 +64,12 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
                 )
                 .child(
                     div()
-                        .id("alb-modal-later").size(px(38.0)).rounded(px(999.0)).border_1()
+                        .id("alb-modal-later").size(p.px(38.0)).rounded(p.r(999.0)).border(p.bw())
                         .bg(if in_later { p.active_glass } else { rgba(0x00000000) })
                         .border_color(if in_later { p.accent } else { p.edge })
                         .flex().items_center().justify_center().cursor_pointer()
                         .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                        .child(icon_svg("clock-check", 15.5, if in_later { p.accent } else { p.subtle }))
+                        .child(icon_svg("clock-check", 15.5 * p.m.zoom, if in_later { p.accent } else { p.subtle }))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.toggle_listen_later_album(&cluster_key, &later_alb, &later_art);
                             cx.notify();
@@ -77,11 +77,11 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
                 )
                 .child(
                     div()
-                        .id("alb-modal-ai-meta").h(px(38.0)).px(px(14.0)).rounded(px(999.0))
-                        .bg(p.badge_bg).border_1().border_color(p.badge_border)
-                        .flex().items_center().gap(px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-                        .child(icon_svg("sparkles", 13.5, p.accent))
-                        .child(div().text_size(px(12.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(if ai_meta_busy { "Generating..." } else { "AI Metadata" }))
+                        .id("alb-modal-ai-meta").h(p.px(38.0)).px(p.px(14.0)).rounded(p.r(999.0))
+                        .bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
+                        .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                        .child(icon_svg("sparkles", 13.5 * p.m.zoom, p.accent))
+                        .child(div().text_size(p.text(12.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(if ai_meta_busy { "Generating..." } else { "AI Metadata" }))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.generate_album_metadata_ai(cluster_key_ai.clone(), cx);
                             cx.notify();
@@ -89,8 +89,8 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
                 ),
         )
         .when_some(ai_meta_section, |el, sec| el.child(sec))
-        .child(div().w_full().min_w(px(0.0)).flex().flex_col().children(rows))
-        .child(div().w_full().min_w(px(0.0)).text_size(px(12.2)).text_color(p.muted).child(spec_line))
+        .child(div().w_full().min_w(p.px(0.0)).flex().flex_col().children(rows))
+        .child(div().w_full().min_w(p.px(0.0)).text_size(p.text(12.2)).text_color(p.muted).child(spec_line))
         .into_any_element();
     (t(loc, "modal.album_details").into(), body)
 }
@@ -125,10 +125,10 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
             let (tid_tag, tag_click) = (tr.id.clone(), tag.clone());
             div()
                 .id(("opt-utag", i))
-                .px(px(10.0)).py(px(4.5)).rounded(px(999.0))
+                .px(p.px(10.0)).py(p.px(4.5)).rounded(p.r(999.0))
                 .bg(if has { p.active_bg } else { p.canvas })
-                .border_1().border_color(if has { p.accent } else { p.edge })
-                .text_size(px(11.4)).font_weight(FontWeight::MEDIUM)
+                .border(p.bw()).border_color(if has { p.accent } else { p.edge })
+                .text_size(p.text(11.4)).font_weight(FontWeight::MEDIUM)
                 .text_color(if has { p.accent } else { p.subtle })
                 .cursor_pointer().hover(|s| s.border_color(p.accent))
                 .child(format!("{}{tag}", if has { "✓ " } else { "# " }))
@@ -141,11 +141,11 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
         .collect();
 
     let body = div()
-        .flex().flex_col().gap(px(4.0))
-        .child(div().mb(px(8.0)).text_size(px(13.0)).text_color(p.subtle).child(format!("{} · {}", tr.artist, tr.album)))
+        .flex().flex_col().gap(p.px(4.0))
+        .child(div().mb(p.px(8.0)).text_size(p.text(13.0)).text_color(p.subtle).child(format!("{} · {}", tr.artist, tr.album)))
         .child(
-            div().mb(px(6.0)).flex().items_center().gap(px(10.0))
-                .child(div().text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child(t(loc, "tracks.col_rating")))
+            div().mb(p.px(6.0)).flex().items_center().gap(p.px(10.0))
+                .child(div().text_size(p.text(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child(t(loc, "tracks.col_rating")))
                 .child(render_rating(app, track_key(&tr.id), 15.0, p, cx)),
         )
         .child(choice_btn("opt-ai-meta", "sparkles", "AI Metadata & Lyrics", p, move |this, cx| {
@@ -164,9 +164,9 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
         .child(choice_btn("opt-tags", "tag", t(loc, "tags.edit_action"), p, move |this, cx| { this.open_tag_editor(&id6); cx.notify(); }, cx))
         .child(choice_btn("opt-alb", "disc-3", t(loc, "modal.view_album"), p, move |this, cx| { this.modal = Some(ModalKind::AlbumDetail(id4.clone())); cx.notify(); }, cx))
         .child(
-            div().mt(px(8.0)).pt(px(10.0)).border_t_1().border_color(p.edge).flex().flex_col().gap(px(6.0))
-                .child(div().text_size(px(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "lens.quick_tags")))
-                .child(div().flex().flex_wrap().gap(px(6.0)).children(tag_pills)),
+            div().mt(p.px(8.0)).pt(p.px(10.0)).border_t(p.bw()).border_color(p.edge).flex().flex_col().gap(p.px(6.0))
+                .child(div().text_size(p.text(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "lens.quick_tags")))
+                .child(div().flex().flex_wrap().gap(p.px(6.0)).children(tag_pills)),
         )
         .into_any_element();
     (tr.title, body)

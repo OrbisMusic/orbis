@@ -5,7 +5,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::*, px,
+    StatefulInteractiveElement, Styled, div, prelude::*,
 };
 use orbis_types::{ColorMode, DeckThemeId, LayoutSlots, LocaleId};
 
@@ -61,20 +61,20 @@ pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
             div()
                 .id(("set-theme", idx))
                 .flex_1()
-                .min_w(px(140.0))
-                .p(px(11.0))
-                .rounded(px(10.0))
+                .min_w(p.px(140.0))
+                .p(p.px(11.0))
+                .rounded(p.r(10.0))
                 .bg(if active { p.active_bg } else { p.canvas })
-                .border_1()
+                .border(p.bw())
                 .border_color(if active { p.accent } else { p.edge })
                 .flex()
                 .items_center()
-                .gap(px(9.0))
+                .gap(p.px(9.0))
                 .cursor_pointer()
                 .hover(|s| s.border_color(p.accent))
-                .child(div().size(px(14.0)).rounded(px(999.0)).bg(preview.accent).flex_shrink_0())
-                .child(div().flex_1().min_w(px(0.0)).text_size(px(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(th.name()))
-                .when(active, |el| el.child(icon_svg("check", 13.5, p.accent)))
+                .child(div().size(p.px(14.0)).rounded(p.r(999.0)).bg(preview.accent).flex_shrink_0())
+                .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(th.name()))
+                .when(active, |el| el.child(icon_svg("check", 13.5 * p.m.zoom, p.accent)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.session.theme = th;
                     this.persist();
@@ -86,19 +86,19 @@ pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 
     let theme_row = div()
         .w_full()
-        .px(px(16.0))
-        .py(px(14.0))
+        .px(p.px(16.0))
+        .py(p.px(14.0))
         .flex()
         .flex_col()
-        .gap(px(10.0))
+        .gap(p.px(10.0))
         .child(
             div()
                 .flex()
                 .flex_col()
-                .child(div().text_size(px(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.theme_pack")))
-                .child(div().mt(px(2.0)).text_size(px(12.0)).text_color(p.muted).child(t(loc, "settings.theme_pack_desc"))),
+                .child(div().text_size(p.text(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.theme_pack")))
+                .child(div().mt(p.px(2.0)).text_size(p.text(12.0)).text_color(p.muted).child(t(loc, "settings.theme_pack_desc"))),
         )
-        .child(div().flex().flex_wrap().gap(px(10.0)).children(theme_cards))
+        .child(div().flex().flex_wrap().gap(p.px(10.0)).children(theme_cards))
         .into_any_element();
 
     let appearance_card = section_card(
@@ -126,18 +126,18 @@ pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 
     let reset_btn = div()
         .id("set-reset-deck")
-        .h(px(32.0))
-        .px(px(14.0))
-        .rounded(px(999.0))
-        .border_1()
+        .h(p.px(32.0))
+        .px(p.px(14.0))
+        .rounded(p.r(999.0))
+        .border(p.bw())
         .border_color(p.edge)
         .flex()
         .items_center()
-        .gap(px(6.0))
+        .gap(p.px(6.0))
         .cursor_pointer()
         .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-        .child(icon_svg("repeat", 13.5, p.subtle))
-        .child(div().text_size(px(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.reset_btn")))
+        .child(icon_svg("repeat", 13.5 * p.m.zoom, p.subtle))
+        .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.reset_btn")))
         .on_click(cx.listener(|this, _, _, cx| {
             this.reset_deck_safe();
             cx.notify();
@@ -148,10 +148,10 @@ pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 
     div()
         .w_full()
-        .min_w(px(0.0))
+        .min_w(p.px(0.0))
         .flex()
         .flex_col()
-        .gap(px(20.0))
+        .gap(p.px(20.0))
         .child(appearance_card)
         .child(section_card(t(loc, "settings.sec.layout"), surface_rows, p))
         .into_any_element()

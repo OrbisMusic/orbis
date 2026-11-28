@@ -6,7 +6,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::*, px, rgb,
+    StatefulInteractiveElement, Styled, div, prelude::*, rgb,
 };
 use orbis_catalog::{OnlineItem, ReleaseTrack, format_bytes};
 use orbis_types::format_clock;
@@ -26,20 +26,20 @@ pub fn render_release_drawer(
     let loc = app.session.locale;
     let body: AnyElement = match state {
         ReleaseExpandState::Loading => div()
-            .py(px(14.0)).flex().items_center().gap(px(8.0))
+            .py(p.px(14.0)).flex().items_center().gap(p.px(8.0))
             .child(render_spinner(14.0, secs, p.edge, p.accent))
-            .child(div().text_size(px(12.2)).text_color(p.muted).child(t(loc, "search.release_loading")))
+            .child(div().text_size(p.text(12.2)).text_color(p.muted).child(t(loc, "search.release_loading")))
             .into_any_element(),
         ReleaseExpandState::Error(msg) => {
             let retry_id = ia_id.to_string();
             div()
-                .py(px(10.0)).flex().items_center().justify_between().gap(px(10.0))
-                .child(div().text_size(px(12.2)).text_color(rgb(0xf87171)).truncate().child(msg.clone()))
+                .py(p.px(10.0)).flex().items_center().justify_between().gap(p.px(10.0))
+                .child(div().text_size(p.text(12.2)).text_color(rgb(0xf87171)).truncate().child(msg.clone()))
                 .child(
                     div().id(SharedString::from(format!("rel-retry-{parent_idx}")))
-                        .h(px(28.0)).px(px(11.0)).rounded(px(999.0)).bg(p.card).border_1().border_color(p.edge)
+                        .h(p.px(28.0)).px(p.px(11.0)).rounded(p.r(999.0)).bg(p.card).border(p.bw()).border_color(p.edge)
                         .flex().items_center().cursor_pointer().hover(|s| s.border_color(p.accent))
-                        .text_size(px(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink)
+                        .text_size(p.text(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink)
                         .child(t(loc, "search.dl_retry"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.search_view.expanded_releases.remove(&retry_id);
@@ -50,17 +50,17 @@ pub fn render_release_drawer(
                 .into_any_element()
         }
         ReleaseExpandState::Loaded(tracks) if tracks.is_empty() => div()
-            .py(px(12.0)).text_size(px(12.2)).text_color(p.muted)
+            .py(p.px(12.0)).text_size(p.text(12.2)).text_color(p.muted)
             .child(t(loc, "search.no_playable_tracks"))
             .into_any_element(),
         ReleaseExpandState::Loaded(tracks) => render_loaded_tracks(app, parent_idx, item, tracks, secs, p, cx),
     };
 
     div()
-        .w_full().mt(px(4.0)).pl(px(18.0))
+        .w_full().mt(p.px(4.0)).pl(p.px(18.0))
         .child(
-            div().w_full().px(px(14.0)).py(px(10.0)).rounded(px(10.0))
-                .bg(p.canvas).border_1().border_color(p.badge_border)
+            div().w_full().px(p.px(14.0)).py(p.px(10.0)).rounded(p.r(10.0))
+                .bg(p.canvas).border(p.bw()).border_color(p.badge_border)
                 .child(body),
         )
         .into_any_element()
@@ -91,22 +91,22 @@ fn render_loaded_tracks(
     let item_all = item.clone();
     let tracks_all = tracks.to_vec();
     let hdr = div()
-        .pb(px(9.0)).mb(px(6.0)).border_b_1().border_color(p.row_border)
-        .flex().flex_wrap().items_center().justify_between().gap(px(8.0))
+        .pb(p.px(9.0)).mb(p.px(6.0)).border_b(p.bw()).border_color(p.row_border)
+        .flex().flex_wrap().items_center().justify_between().gap(p.px(8.0))
         .child(
-            div().flex().items_center().gap(px(8.0))
-                .child(icon_svg("disc-3", 13.5, p.accent))
-                .child(div().text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(tf(loc, "search.release_summary", &[("n", &count_s), ("size", &size_s)]))),
+            div().flex().items_center().gap(p.px(8.0))
+                .child(icon_svg("disc-3", 13.5 * p.m.zoom, p.accent))
+                .child(div().text_size(p.text(12.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(tf(loc, "search.release_summary", &[("n", &count_s), ("size", &size_s)]))),
         )
         .child(
             div()
                 .id(SharedString::from(format!("rel-dl-all-{parent_idx}")))
-                .h(px(28.0)).px(px(12.0)).rounded(px(999.0))
+                .h(p.px(28.0)).px(p.px(12.0)).rounded(p.r(999.0))
                 .bg(if confirming { rgb(0xf59e0b) } else { p.primary_btn })
                 .text_color(p.primary_ink)
-                .flex().items_center().gap(px(6.0)).cursor_pointer().hover(|s| s.opacity(0.9))
-                .child(icon_svg("download", 12.0, p.primary_ink))
-                .child(div().text_size(px(11.4)).font_weight(FontWeight::SEMIBOLD).child(album_btn_lbl))
+                .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.opacity(0.9))
+                .child(icon_svg("download", 12.0 * p.m.zoom, p.primary_ink))
+                .child(div().text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).child(album_btn_lbl))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.download_full_release(&item_all, &tracks_all, cx);
                     cx.notify();
@@ -131,14 +131,14 @@ fn render_loaded_tracks(
 
         let prev_btn = div()
             .id(SharedString::from(format!("rel-prev-{parent_idx}-{ti}")))
-            .size(px(28.0)).rounded(px(999.0))
+            .size(p.px(28.0)).rounded(p.r(999.0))
             .bg(if is_play || is_buf { p.badge_bg } else { p.card })
-            .border_1().border_color(if is_play || is_buf { p.accent } else { p.edge })
+            .border(p.bw()).border_color(if is_play || is_buf { p.accent } else { p.edge })
             .flex().items_center().justify_center().cursor_pointer().hover(|s| s.border_color(p.accent))
             .child(if is_buf {
                 render_spinner(11.5, secs, p.edge, p.accent)
             } else {
-                icon_svg(if is_play { "stop-fill" } else { "play-fill" }, 10.5, if is_play { p.accent } else { p.subtle }).into_any_element()
+                icon_svg(if is_play { "stop-fill" } else { "play-fill" }, 10.5 * p.m.zoom, if is_play { p.accent } else { p.subtle }).into_any_element()
             })
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.start_online_preview(pid.clone(), ptitle.clone(), partist.clone(), purl.clone(), pext.clone(), cx);
@@ -169,19 +169,19 @@ fn render_loaded_tracks(
 
         div()
             .id(SharedString::from(format!("rel-row-{parent_idx}-{ti}")))
-            .w_full().py(px(6.0)).border_b_1().border_color(p.row_border)
-            .flex().items_center().justify_between().gap(px(10.0))
+            .w_full().py(p.px(6.0)).border_b(p.bw()).border_color(p.row_border)
+            .flex().items_center().justify_between().gap(p.px(10.0))
             .child(
-                div().flex_1().min_w(px(0.0)).flex().items_center().gap(px(10.0))
-                    .child(div().w(px(24.0)).text_size(px(11.2)).text_color(p.muted).child(num_lbl))
-                    .child(div().flex_1().min_w(px(0.0)).text_size(px(12.8)).font_weight(FontWeight::MEDIUM).text_color(if is_play { p.accent } else { p.ink }).truncate().child(tr.title.clone()))
+                div().flex_1().min_w(p.px(0.0)).flex().items_center().gap(p.px(10.0))
+                    .child(div().w(p.px(24.0)).text_size(p.text(11.2)).text_color(p.muted).child(num_lbl))
+                    .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.8)).font_weight(FontWeight::MEDIUM).text_color(if is_play { p.accent } else { p.ink }).truncate().child(tr.title.clone()))
                     .child(
-                        div().px(px(6.0)).py(px(1.5)).rounded(px(5.0)).bg(p.badge_bg)
-                            .text_size(px(9.8)).font_weight(FontWeight::BOLD).text_color(p.accent).child(tr.format.label().to_string()),
+                        div().px(p.px(6.0)).py(p.px(1.5)).rounded(p.r(5.0)).bg(p.badge_bg)
+                            .text_size(p.text(9.8)).font_weight(FontWeight::BOLD).text_color(p.accent).child(tr.format.label().to_string()),
                     )
-                    .when(!meta.is_empty(), |el| el.child(div().text_size(px(11.0)).text_color(p.muted).child(meta))),
+                    .when(!meta.is_empty(), |el| el.child(div().text_size(p.text(11.0)).text_color(p.muted).child(meta))),
             )
-            .child(div().flex_shrink_0().flex().items_center().gap(px(6.0)).child(prev_btn).child(dl_btn))
+            .child(div().flex_shrink_0().flex().items_center().gap(p.px(6.0)).child(prev_btn).child(dl_btn))
             .into_any_element()
     }).collect();
 

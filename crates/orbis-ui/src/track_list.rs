@@ -7,7 +7,7 @@ use crate::theme::Palette;
 use crate::tracks::hover_actions::{bind_row_hover, render_row_hover_actions};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
 };
 use orbis_types::{Track, format_clock};
 
@@ -29,29 +29,29 @@ pub fn render_track_row(
     div()
         .id(SharedString::from(full_key.clone()))
         .relative()
-        .min_h(px(56.0))
-        .py(px(7.0))
-        .px(px(6.0))
-        .rounded(px(7.0))
-        .border_b_1()
+        .min_h(p.px(56.0))
+        .py(p.px(7.0))
+        .px(p.px(6.0))
+        .rounded(p.r(7.0))
+        .border_b(p.bw())
         .border_color(p.row_border)
         .flex()
         .items_center()
-        .gap(px(12.0))
+        .gap(p.px(12.0))
         .cursor_pointer()
         .hover(move |s| s.bg(Rgba { a: 0.08, ..p.accent }))
         .on_hover(bind_row_hover(full_key.clone(), cx))
         .child(
             div()
                 .flex_1()
-                .min_w(px(0.0))
+                .min_w(p.px(0.0))
                 .flex()
                 .items_center()
-                .gap(px(12.0))
+                .gap(p.px(12.0))
                 .child(
                     div()
-                        .size(px(39.0))
-                        .rounded(px(7.0))
+                        .size(p.px(39.0))
+                        .rounded(p.r(7.0))
                         .overflow_hidden()
                         .bg(p.card)
                         .flex_shrink_0()
@@ -60,36 +60,36 @@ pub fn render_track_row(
                 .child(
                     div()
                         .flex_1()
-                        .min_w(px(0.0))
+                        .min_w(p.px(0.0))
                         .flex()
                         .flex_col()
                         .child(
                             div()
-                                .text_size(px(13.8))
+                                .text_size(p.text(13.8))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(if is_playing { p.accent } else { p.ink })
                                 .truncate()
                                 .child(if is_playing { format!("{}  ♪", t.title) } else { t.title.clone() }),
                         )
-                        .child(div().mt(px(2.0)).text_size(px(11.8)).text_color(p.muted).truncate().child(t.artist.clone())),
+                        .child(div().mt(p.px(2.0)).text_size(p.text(11.8)).text_color(p.muted).truncate().child(t.artist.clone())),
                 ),
         )
         .when(show_album, |el| {
-            el.child(div().w(px(164.0)).min_w(px(0.0)).text_size(px(12.6)).text_color(p.subtle).truncate().child(t.album.clone()))
+            el.child(div().w(p.px(164.0)).min_w(p.px(0.0)).text_size(p.text(12.6)).text_color(p.subtle).truncate().child(t.album.clone()))
         })
         .when(app.layout.content_w >= 720.0, |el| el.child(div().flex_shrink_0().child(render_rating(app, track_key(&t.id), 11.0, p, cx))))
-        .child(div().w(px(44.0)).text_size(px(11.5)).text_color(p.muted).child(format_clock(t.duration)))
+        .child(div().w(p.px(44.0)).text_size(p.text(11.5)).text_color(p.muted).child(format_clock(t.duration)))
         .child(
             div()
                 .id(SharedString::from(format!("row-ai-meta-{row_key}")))
-                .size(px(28.0))
-                .rounded(px(999.0))
+                .size(p.px(28.0))
+                .rounded(p.r(999.0))
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
                 .hover(|s| s.bg(p.active_glass))
-                .child(icon_svg("sparkles", 14.0, p.accent))
+                .child(icon_svg("sparkles", 14.0 * p.m.zoom, p.accent))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     if this.engine_ui.meta.track_meta.contains_key(&tid_ai) {
@@ -103,14 +103,14 @@ pub fn render_track_row(
         .child(
             div()
                 .id(SharedString::from(format!("row-opt-{row_key}")))
-                .size(px(30.0))
-                .rounded(px(999.0))
+                .size(p.px(30.0))
+                .rounded(p.r(999.0))
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
                 .hover(|s| s.bg(p.active_bg))
-                .child(icon_svg("ellipsis", 16.0, p.subtle))
+                .child(icon_svg("ellipsis", 16.0 * p.m.zoom, p.subtle))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     this.modal = Some(ModalKind::TrackOptions(tid_opt.clone()));
@@ -159,14 +159,14 @@ pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
     let loc = app.session.locale;
     div()
         .w_full()
-        .min_w(px(0.0))
-        .mt(px(28.0))
-        .pb(px(32.0))
+        .min_w(p.px(0.0))
+        .mt(p.px(28.0))
+        .pb(p.px(32.0))
         .flex()
         .flex_col()
         .child(
             div()
-                .mb(px(12.0))
+                .mb(p.px(12.0))
                 .flex()
                 .items_center()
                 .justify_between()
@@ -174,18 +174,18 @@ pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(12.0))
-                        .child(div().text_size(px(23.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "upnext.title")))
-                        .child(div().text_size(px(12.5)).text_color(p.muted).child(app.session.source.clone())),
+                        .gap(p.px(12.0))
+                        .child(div().text_size(p.text(23.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "upnext.title")))
+                        .child(div().text_size(p.text(12.5)).text_color(p.muted).child(app.session.source.clone())),
                 )
                 .child(
                     div()
                         .id("btn-open-queue")
-                        .px(px(10.0))
-                        .py(px(5.0))
-                        .rounded(px(6.0))
+                        .px(p.px(10.0))
+                        .py(p.px(5.0))
+                        .rounded(p.r(6.0))
                         .cursor_pointer()
-                        .text_size(px(12.5))
+                        .text_size(p.text(12.5))
                         .text_color(p.subtle)
                         .hover(|s| s.bg(p.active_bg).text_color(p.ink))
                         .child(t(loc, "upnext.open_queue"))
@@ -197,10 +197,10 @@ pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
         )
         .child(
             div()
-                .border_t_1()
+                .border_t(p.bw())
                 .border_color(p.edge)
                 .when(next_slots.is_empty(), |el| {
-                    el.child(div().py(px(18.0)).text_size(px(13.5)).text_color(p.subtle).child(t(loc, "upnext.empty")))
+                    el.child(div().py(p.px(18.0)).text_size(p.text(13.5)).text_color(p.subtle).child(t(loc, "upnext.empty")))
                 })
                 .children(rows),
         )
