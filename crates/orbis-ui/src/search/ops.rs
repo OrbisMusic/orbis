@@ -10,6 +10,7 @@ use std::time::Duration;
 const SEARCH_DEBOUNCE_MS: u64 = 500;
 const MAX_RECENT_SEARCHES: usize = 8;
 
+#[allow(clippy::large_enum_variant)] // built once per user click
 pub(super) enum ReleaseFollowUp {
     PreviewFirst,
     DownloadIfSingle(OnlineItem),

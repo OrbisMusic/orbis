@@ -89,6 +89,7 @@ fn parse_actions_payload(body: &str) -> Vec<OrbisCommand> {
     Vec::new()
 }
 
+#[allow(clippy::too_many_arguments)] // flat request params mirrored by every provider call site
 pub async fn call_api_stream(
     provider: AiApiProvider,
     endpoint: &str,

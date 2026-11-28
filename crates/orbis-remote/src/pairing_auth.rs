@@ -225,7 +225,7 @@ impl PairingManager {
 
     pub fn list_devices(&self) -> Vec<PairedDevice> {
         let mut list: Vec<PairedDevice> = self.tokens.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect();
-        list.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        list.sort_by_key(|d| std::cmp::Reverse(d.created_at));
         list
     }
 

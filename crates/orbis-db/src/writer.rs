@@ -67,6 +67,9 @@ pub struct OrbisDb {
     writer_tx: SyncSender<WriteOp>,
 }
 
+/// `(track_id, curation, is_online, mel_vector)` rows for Orbit Radio.
+pub type EmbeddingRow = (String, CurationState, bool, Vec<f32>);
+
 impl OrbisDb {
     pub fn open(db_path: &Path) -> Result<Self> {
         if let Some(parent) = db_path.parent() && !parent.as_os_str().is_empty() {
@@ -138,7 +141,7 @@ impl OrbisDb {
     /// Marks every track under each `/Volumes/<name>/` prefix online/offline in one transaction.
     pub fn set_volumes_online(&self, volumes: Vec<(String, bool)>) -> Result<u64> { self.send_op(|tx| WriteOp::SetVolumesOnline(volumes, tx)) }
     /// Re-inserts outbox rows for every track, credit and work (used after the search index was wiped).
-    pub fn reenqueue_all_search(&self) -> Result<u64> { self.send_op(|tx| WriteOp::ReenqueueAllSearch(tx)) }
+    pub fn reenqueue_all_search(&self) -> Result<u64> { self.send_op(WriteOp::ReenqueueAllSearch) }
     pub fn save_device_profile(&self, p: DeviceAudioProfile) -> Result<()> { self.send_op(|tx| WriteOp::SaveDeviceProfile(p, tx)) }
     pub fn get_device_profile(&self, name: &str) -> Result<Option<DeviceAudioProfile>> { self.with_reader(|c| query_device_profile(c, name)) }
     pub fn save_lens_bookmark(&self, name: &str, criteria: LensCriteria) -> Result<LensBookmark> { self.send_op(|tx| WriteOp::SaveBookmark(name.into(), criteria, tx)) }
@@ -186,7 +189,7 @@ impl OrbisDb {
         })
     }
 
-    pub fn list_tracks_with_embeddings(&self) -> Result<Vec<(String, CurationState, bool, Vec<f32>)>> {
+    pub fn list_tracks_with_embeddings(&self) -> Result<Vec<EmbeddingRow>> {
         self.with_reader(|conn| {
             let mut stmt = conn.prepare("SELECT id, curation_state, is_online, mel_json FROM tracks")?;
             let rows = stmt.query_map([], |r| {

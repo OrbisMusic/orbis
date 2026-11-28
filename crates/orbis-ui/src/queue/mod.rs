@@ -2,6 +2,7 @@ mod footer;
 mod logic;
 mod menu;
 mod ops;
+mod radio_ops;
 mod row;
 
 pub use logic::QueueUiState;

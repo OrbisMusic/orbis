@@ -77,7 +77,7 @@ pub fn tier_subtitle(locale: LocaleId, tier: IntegrityTier) -> &'static str {
     }
 }
 
-pub fn localize_dsp_preset<'a>(locale: LocaleId, name: &'a str) -> &'a str {
+pub fn localize_dsp_preset(locale: LocaleId, name: &str) -> &str {
     match name {
         "Bypass (Bit-Exact)" => t(locale, "signal.preset_bypass"),
         "Late Night Warmth + Crossfeed" => t(locale, "signal.preset_warm"),

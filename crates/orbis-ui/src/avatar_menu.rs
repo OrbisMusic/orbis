@@ -141,7 +141,7 @@ fn render_submenu(app: &OrbisApp, sub: AvatarSubmenu, p: Palette, cx: &mut Conte
     };
     let card = match sub {
         AvatarSubmenu::Theme => render_theme_submenu(app, p, cx),
-        AvatarSubmenu::DeckPreset => crate::deck_materializer::render_deck_submenu(app, p, cx),
+        AvatarSubmenu::DeckPreset => crate::deck_submenu::render_deck_submenu(app, p, cx),
         AvatarSubmenu::UiSurface => render_surface_submenu(app, p, cx),
     };
     div()

@@ -40,11 +40,11 @@ impl StreamingMel64 {
     }
 
     pub fn push_interleaved(&mut self, interleaved: &[f32]) {
-        for pair in interleaved.chunks_exact(2) {
+        for pair in interleaved.as_chunks::<2>().0 {
             self.mono_buf.push(0.5 * (f64::from(pair[0]) + f64::from(pair[1])));
             if self.mono_buf.len() >= FFT_SIZE {
                 let stride = if self.window_index < 512 { 1 } else { 8 };
-                if self.window_index % stride == 0 {
+                if self.window_index.is_multiple_of(stride) {
                     self.process_window();
                 }
                 self.window_index += 1;

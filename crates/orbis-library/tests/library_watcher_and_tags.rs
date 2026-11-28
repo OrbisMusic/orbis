@@ -70,7 +70,7 @@ fn fingerprint_relinks_moved_track_preserves_offline_and_stages_dry_run_tags() {
     assert_eq!(reconcile_online_volumes(&db, &[offline_track]).unwrap(), 1);
 
     let (diffs, failures) = apply_tag_patches(
-        &[tr.clone()],
+        std::slice::from_ref(&tr),
         &[TagPatch { track_id: "t-move".into(), title: Some("New Title".into()), artist: None, album: None, genre: None }],
         true,
     );

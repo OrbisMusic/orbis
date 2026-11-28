@@ -16,7 +16,7 @@ fn r128_accuracy_and_mel_dynamic_variance_separation() {
         steady[i * 2] = s;
         steady[i * 2 + 1] = s;
 
-        let env = if (i / (sr as usize / 2)) % 2 == 0 { 0.02 } else { 0.45 };
+        let env = if (i / (sr as usize / 2)).is_multiple_of(2) { 0.02 } else { 0.45 };
         let d = (2.0 * PI * 440.0 * t).sin() * env;
         dynamic[i * 2] = d;
         dynamic[i * 2 + 1] = d;

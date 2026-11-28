@@ -1,7 +1,9 @@
 use crate::ai_http::ensure_tls_provider;
 use orbis_types::{APP_VERSION, is_newer_version};
 use serde::Deserialize;
-use std::path::{Path, PathBuf};
+use crate::updater_install::{install_macos_archive, install_target};
+pub use crate::updater_install::swap_app_dir_atomic;
+use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
@@ -10,7 +12,6 @@ const REPO_RELEASES_WEB: &str = "https://github.com/vunamhung/orbis-music/releas
 const MAX_ASSET_BYTES: usize = 256 * 1024 * 1024;
 /// Maintainer: paste your minisign public key (base64 `RW...` line of `minisign.pub`); empty = updates are never auto-installed.
 const UPDATE_PUBLIC_KEY: &str = "";
-const DEFAULT_INSTALL_PATH: &str = "/Applications/Orbis Music.app";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateInfo {
@@ -160,166 +161,6 @@ pub async fn download_and_install_update(info: &UpdateInfo) -> Result<(String, b
     res
 }
 
-/// The running `.app` bundle if we are inside one, else the default `/Applications` location.
-fn install_target() -> PathBuf {
-    std::env::current_exe().ok()
-        .and_then(|exe| exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")).map(Path::to_path_buf))
-        .unwrap_or_else(|| PathBuf::from(DEFAULT_INSTALL_PATH))
-}
-
-/// Returns `(message, installed)`. `Ok((_, false))` means the archive/folder was opened for the user and must be kept.
-fn install_macos_archive(archive: &Path, work_dir: &Path, ver: &str, dst: &Path) -> Result<(String, bool), String> {
-    let lower = archive.to_string_lossy().to_ascii_lowercase();
-    if lower.ends_with(".zip") {
-        let extract = work_dir.join("extracted");
-        if !Command::new("ditto").args(["-x", "-k"]).arg(archive).arg(&extract).status().is_ok_and(|s| s.success()) {
-            let _ = Command::new("open").arg(archive).status();
-            return Ok((format!("Downloaded update v{ver} (opened archive)"), false));
-        }
-        // Depth 1: zips may wrap the bundle in a folder.
-        if let Some(app_src) = find_app_bundle(&extract, 1) {
-            return replace_and_launch_app(&app_src, dst, ver);
-        }
-        let _ = Command::new("open").arg(&extract).status();
-        return Ok((format!("Extracted update v{ver}"), false));
-    }
-    if lower.ends_with(".dmg") {
-        let mnt = work_dir.join("mnt");
-        if Command::new("hdiutil").args(["attach", "-nobrowse", "-readonly", "-mountpoint"]).arg(&mnt).arg(archive).status().is_ok_and(|s| s.success()) {
-            let res = if let Some(app_src) = find_app_bundle(&mnt, 0) {
-                replace_and_launch_app(&app_src, dst, ver)
-            } else {
-                let _ = Command::new("open").arg(&mnt).status();
-                return Ok((format!("Mounted Orbis Music v{ver} installer"), false));
-            };
-            let _ = Command::new("hdiutil").args(["detach", "-quiet"]).arg(&mnt).status();
-            return res;
-        }
-    }
-    let _ = Command::new("open").arg(archive).status();
-    Ok((format!("Downloaded update v{ver}"), false))
-}
-
-/// Finds the Orbis bundle in `dir` (descending `depth` extra levels), never following symlinks
-/// (a DMG's `Applications` link would otherwise lead into the real /Applications).
-fn find_app_bundle(dir: &Path, depth: u8) -> Option<PathBuf> {
-    for entry in std::fs::read_dir(dir).ok()?.flatten() {
-        if !entry.file_type().is_ok_and(|t| t.is_dir() && !t.is_symlink()) { continue; }
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if name.starts_with('.') { continue; }
-        let p = entry.path();
-        if name.ends_with(".app") {
-            if is_orbis_bundle(&p) { return Some(p); }
-        } else if depth > 0 && let Some(nested) = find_app_bundle(&p, depth - 1) {
-            return Some(nested);
-        }
-    }
-    None
-}
-
-fn is_orbis_bundle(app: &Path) -> bool {
-    // shortcut: text-plist grep only (binary plists fall back to the name check); fine while we build the bundle ourselves.
-    app.file_name().is_some_and(|n| n == "Orbis Music.app")
-        || std::fs::read_to_string(app.join("Contents/Info.plist")).is_ok_and(|s| s.contains("<string>app.orbis.music</string>"))
-}
-
-fn replace_and_launch_app(app_src: &Path, dst: &Path, ver: &str) -> Result<(String, bool), String> {
-    swap_app_dir_atomic(app_src, dst)
-        .map_err(|e| format!("Could not install v{ver} into {} ({e}; permission needed?) — opened release page", dst.display()))?;
-    // `-n`: the old instance is still running until the UI quits.
-    let _ = Command::new("open").args(["-n"]).arg(dst).status();
-    Ok((format!("Installed Orbis Music v{ver} into {}", dst.display()), true))
-}
-
-/// Atomically swap `app_src` into `dst`; restores backup on failure.
-pub fn swap_app_dir_atomic(app_src: &Path, dst: &Path) -> Result<(), String> {
-    let parent = dst.parent().ok_or_else(|| "invalid install target".to_string())?;
-    let name = dst.file_name().and_then(|s| s.to_str()).ok_or_else(|| "invalid bundle name".to_string())?;
-    let staging = parent.join(format!(".{name}.staging-{}", std::process::id()));
-    let backup = parent.join(format!(".{name}.backup-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&staging);
-    if !Command::new("ditto").arg(app_src).arg(&staging).status().is_ok_and(|s| s.success()) {
-        let _ = std::fs::remove_dir_all(&staging);
-        return Err("failed to stage new app bundle".into());
-    }
-    let had_old = dst.exists();
-    if had_old && std::fs::rename(dst, &backup).is_err() {
-        let _ = std::fs::remove_dir_all(&staging);
-        return Err("cannot replace existing app bundle".into());
-    }
-    if let Err(e) = std::fs::rename(&staging, dst) {
-        if had_old { let _ = std::fs::rename(&backup, dst); }
-        let _ = std::fs::remove_dir_all(&staging);
-        return Err(format!("swap failed: {e}"));
-    }
-    if had_old { let _ = std::fs::remove_dir_all(&backup); }
-    Ok(())
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_release_prefers_macos_asset_checks_hosts_and_swaps_atomically() {
-        let json = r#"{
-            "tag_name": "v0.2.0", "body": "Faster DSP",
-            "html_url": "https://github.com/vunamhung/orbis-music/releases/tag/v0.2.0",
-            "assets": [
-                {"name": "Orbis-Music.dmg", "browser_download_url": "https://github.com/vunamhung/orbis-music/releases/download/v0.2.0/Orbis-Music.dmg"},
-                {"name": "Orbis-Music-macos.zip", "browser_download_url": "https://github.com/vunamhung/orbis-music/releases/download/v0.2.0/Orbis-Music-macos.zip"}
-            ]
-        }"#;
-        let info = parse_release_update("0.1.0", json).unwrap().expect("update available");
-        assert_eq!(info.asset_name.as_deref(), Some("Orbis-Music-macos.zip"));
-        assert!(parse_release_update("0.2.0", json).unwrap().is_none());
-        assert!(is_trusted_github_url("https://objects.githubusercontent.com/file.zip"));
-        assert!(!is_trusted_github_url("http://github.com/file.zip"));
-        assert!(!is_trusted_github_url("https://evil.example/file.zip"));
-
-        let tmp = std::env::temp_dir().join(format!("orbis-swap-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
-        let dst = tmp.join("Orbis Music.app");
-        let new_src = tmp.join("src.app");
-        std::fs::create_dir_all(dst.join("Contents")).unwrap();
-        std::fs::write(dst.join("Contents/ver"), "0.1.0").unwrap();
-        std::fs::create_dir_all(new_src.join("Contents")).unwrap();
-        std::fs::write(new_src.join("Contents/ver"), "0.2.0").unwrap();
-
-        // Missing source must preserve the existing app untouched.
-        assert!(swap_app_dir_atomic(&tmp.join("missing.app"), &dst).is_err());
-        assert_eq!(std::fs::read_to_string(dst.join("Contents/ver")).unwrap(), "0.1.0");
-        // Valid source swaps cleanly without leaving staging/backup dirs.
-        swap_app_dir_atomic(&new_src, &dst).unwrap();
-        assert_eq!(std::fs::read_to_string(dst.join("Contents/ver")).unwrap(), "0.2.0");
-        let _ = std::fs::remove_dir_all(&tmp);
-    }
-
-    #[test]
-    fn signature_check_refuses_empty_key_and_tampered_data() {
-        // Prehashed test vector from the minisign-verify crate.
-        let key = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
-        let sig = "untrusted comment: signature from minisign secret key\nRUQf6LRCGA9i559r3g7V1qNyJDApGip8MfqcadIgT9CuhV3EMhHoN1mGTkUidF/z7SrlQgXdy8ofjb7bNJJylDOocrCo8KLzZwo=\ntrusted comment: timestamp:1556193335\tfile:test\ny/rUw2y8/hOUYjZU71eHp/Wo1KZ40fGy2VJEDl34XMJM+TX48Ss/17u3IvIfbVR1FkZZSNCisQbuQY+bHwhEBg==";
-        assert!(verify_update_signature(key, b"test", sig).is_ok());
-        assert!(verify_update_signature("", b"test", sig).is_err());
-        assert!(verify_update_signature(key, b"Test", sig).is_err());
-        assert!(verify_update_signature(key, b"test", "garbage").is_err());
-    }
-
-    #[test]
-    fn find_app_bundle_skips_symlinks_and_foreign_apps() {
-        let tmp = std::env::temp_dir().join(format!("orbis-find-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
-        let real_apps = tmp.join("real-apps");
-        std::fs::create_dir_all(real_apps.join("Orbis Music.app")).unwrap();
-        let mnt = tmp.join("mnt");
-        std::fs::create_dir_all(mnt.join("Other.app")).unwrap();
-        std::os::unix::fs::symlink(&real_apps, mnt.join("Applications")).unwrap();
-        assert_eq!(find_app_bundle(&mnt, 1), None);
-        std::fs::create_dir_all(mnt.join("wrap/Orbis Music.app")).unwrap();
-        assert_eq!(find_app_bundle(&mnt, 0), None);
-        assert_eq!(find_app_bundle(&mnt, 1), Some(mnt.join("wrap/Orbis Music.app")));
-        let _ = std::fs::remove_dir_all(&tmp);
-    }
-}
+#[path = "updater_tests.rs"]
+mod tests;

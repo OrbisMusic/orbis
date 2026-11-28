@@ -148,8 +148,7 @@ impl MeterWriter {
         let scale = 2.0 / FFT_N as f64;
         for (idx, &(b0, b1)) in self.bin_ranges.iter().enumerate() {
             let mut max_mag = 0.0_f64;
-            for k in b0..b1 {
-                let c = self.work[k];
+            for c in &self.work[b0..b1] {
                 max_mag = max_mag.max((c.re * c.re + c.im * c.im).sqrt() * scale);
             }
             let db = (20.0 * max_mag.max(1e-5).log10()).clamp(-80.0, 0.0);

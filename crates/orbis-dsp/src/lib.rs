@@ -149,11 +149,11 @@ impl DspProcessor {
         if let Some(ref mut conv) = self.convolver { x = conv.process_frame(x); }
         if self.crossfeed_enabled { x = self.bs2b.process_frame(x); }
         if !self.speaker.is_settled_identity() { x = self.speaker.process_frame(x); }
-        for ch in 0..2 {
-            if self.dither_24bit { x[ch] += self.dither.next_sample(); }
-            if !x[ch].is_finite() { x[ch] = 0.0; } else if x[ch].abs() > 1.0 {
+        for s in &mut x {
+            if self.dither_24bit { *s += self.dither.next_sample(); }
+            if !s.is_finite() { *s = 0.0; } else if s.abs() > 1.0 {
                 self.clipped_samples = self.clipped_samples.saturating_add(1);
-                x[ch] = x[ch].clamp(-1.0, 1.0);
+                *s = s.clamp(-1.0, 1.0);
             }
         }
         x

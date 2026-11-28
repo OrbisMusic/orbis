@@ -2,6 +2,7 @@
 
 pub mod cache;
 pub mod downloader;
+mod part_files;
 pub mod providers;
 pub mod security;
 mod tagger;

@@ -121,7 +121,8 @@ pub async fn run_ai_turn_stream(
         .ok()
         .flatten();
     let active = resolve_active_backend(cfg, clis, key_pair.is_some());
-    let (mut llm_res, mut primary_err): (Option<(String, Result<String, String>)>, Option<(String, String)>) = (None, None);
+    let mut llm_res: Option<(String, Result<String, String>)> = None;
+    let mut primary_err: Option<(String, String)> = None;
 
     if let ActiveBackend::Cli(kind) = active
         && let Some(bin) = clis.iter().find(|c| c.kind == kind).and_then(|c| c.binary_path.clone())

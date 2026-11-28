@@ -1,5 +1,6 @@
 mod detail;
 mod detail_tabs;
+mod filter_sort;
 mod focus;
 mod header;
 pub(crate) mod hover_actions;

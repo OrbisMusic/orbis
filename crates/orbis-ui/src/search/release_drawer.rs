@@ -12,6 +12,7 @@ use orbis_catalog::{OnlineItem, ReleaseTrack, format_bytes};
 use orbis_types::format_clock;
 
 /// Renders the inline expanded tracklist drawer under an Internet Archive release card.
+#[allow(clippy::too_many_arguments)] // GPUI render fn: view state passed explicitly
 pub fn render_release_drawer(
     app: &OrbisApp,
     parent_idx: usize,

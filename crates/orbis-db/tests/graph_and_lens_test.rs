@@ -7,6 +7,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::thread;
 
+#[allow(clippy::too_many_arguments)]
 fn mk_track(id: &str, album: &str, artist: &str, genre: &str, format: &str, sr: u32, bd: u8, dsd: bool) -> Track {
     Track {
         id: id.into(),

@@ -16,6 +16,7 @@ pub mod prompts;
 pub mod resources;
 pub mod tools;
 pub mod updater;
+mod updater_install;
 pub mod voice_ptt;
 mod voice_whisper;
 

@@ -101,9 +101,7 @@ fn parses_streaming_deltas_markdown_actions_and_guards_peq() {
     let anth = json!({ "content": [{ "type": "text", "text": "Anthropic ok" }] });
     assert_eq!(extract_provider_text(&anth, true).as_deref(), Some("Anthropic ok"));
 
-    let mut unsafe_dsp = DspConfig::default();
-    unsafe_dsp.preamp_db = 4.0;
-    unsafe_dsp.bands = vec![PeqBand::peaking(60.0, 22.0, 0.9, true)];
+    let unsafe_dsp = DspConfig { preamp_db: 4.0, bands: vec![PeqBand::peaking(60.0, 22.0, 0.9, true)], ..Default::default() };
     let OrbisCommand::ApplyDsp { config } = guard_ai_command(OrbisCommand::ApplyDsp { config: unsafe_dsp }) else { panic!() };
     assert_eq!(config.bands[0].gain_db, 15.0);
     assert!(config.preamp_db <= -15.5);

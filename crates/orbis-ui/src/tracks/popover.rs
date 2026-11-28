@@ -27,7 +27,8 @@ pub fn render_play_menu_popover(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
 pub fn render_columns_popover(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let cols = app.tracks_view.columns;
-    let entries: [(&'static str, &'static str, bool, fn(&mut TrackColumnVisibility)); 6] = [
+    type ColumnToggle = (&'static str, &'static str, bool, fn(&mut TrackColumnVisibility));
+    let entries: [ColumnToggle; 6] = [
         ("col-idx", "#", cols.index, |c| c.index = !c.index),
         ("col-len", t(loc, "tracks.col_length"), cols.length, |c| c.length = !c.length),
         ("col-art", t(loc, "tracks.col_artist"), cols.artist, |c| c.artist = !c.artist),

@@ -9,14 +9,24 @@ pub struct Complex64 {
 impl Complex64 {
     #[inline]
     pub fn new(re: f64, im: f64) -> Self { Self { re, im } }
+}
+
+impl std::ops::Mul for Complex64 {
+    type Output = Self;
     #[inline]
-    pub fn mul(self, o: Self) -> Self {
-        Self { re: self.re * o.re - self.im * o.im, im: self.re * o.im + self.im * o.re }
-    }
+    fn mul(self, o: Self) -> Self { Self { re: self.re * o.re - self.im * o.im, im: self.re * o.im + self.im * o.re } }
+}
+
+impl std::ops::Add for Complex64 {
+    type Output = Self;
     #[inline]
-    pub fn add(self, o: Self) -> Self { Self { re: self.re + o.re, im: self.im + o.im } }
+    fn add(self, o: Self) -> Self { Self { re: self.re + o.re, im: self.im + o.im } }
+}
+
+impl std::ops::Sub for Complex64 {
+    type Output = Self;
     #[inline]
-    pub fn sub(self, o: Self) -> Self { Self { re: self.re - o.re, im: self.im - o.im } }
+    fn sub(self, o: Self) -> Self { Self { re: self.re - o.re, im: self.im - o.im } }
 }
 
 /// In-place power-of-two FFT: uses Apple `Accelerate` `vDSP_fft_zipD` on macOS with radix-2 fallback.
@@ -49,10 +59,10 @@ pub fn fft_radix2(buf: &mut [Complex64], inverse: bool) {
             let mut w = Complex64::new(1.0, 0.0);
             for k in 0..(len / 2) {
                 let u = buf[i + k];
-                let v = buf[i + k + len / 2].mul(w);
-                buf[i + k] = u.add(v);
-                buf[i + k + len / 2] = u.sub(v);
-                w = w.mul(wlen);
+                let v = buf[i + k + len / 2] * w;
+                buf[i + k] = u + v;
+                buf[i + k + len / 2] = u - v;
+                w = w * wlen;
             }
         }
         len <<= 1;
@@ -151,7 +161,7 @@ impl ChannelConvolver {
             let fdl_spec = &self.fdl[fdl_idx];
             let ir_spec = &self.ir_parts[p];
             for k in 0..self.fft_size {
-                let prod = fdl_spec[k].mul(ir_spec[k]);
+                let prod = fdl_spec[k] * ir_spec[k];
                 self.acc_work[k].re += prod.re;
                 self.acc_work[k].im += prod.im;
             }

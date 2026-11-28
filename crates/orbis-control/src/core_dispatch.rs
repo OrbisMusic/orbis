@@ -1,7 +1,7 @@
 use crate::core_bus::OrbisCore;
 use crate::gear_profiles::enforce_safe_headroom;
 use orbis_library::apply_tag_patches;
-use orbis_types::{CoreEvent, OrbisCommand, OrbisResponse, PlaybackPolicy};
+use orbis_types::{CoreEvent, OrbisCommand, OrbisResponse};
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -235,26 +235,5 @@ impl OrbisCore {
             }
             _ => { self.audio.clear_ir(); OrbisResponse::Ok { message: "cleared impulse response".into() } }
         }
-    }
-
-    fn handle_play_track(&mut self, track_id: String, policy: PlaybackPolicy) -> OrbisResponse {
-        if self.playing && policy == PlaybackPolicy::EnqueueNext {
-            let insert_at = (self.slot + 1).min(self.queue.len());
-            self.queue.insert(insert_at, track_id);
-            self.preload_next_slot();
-            self.emit_state_and_ledger();
-            return OrbisResponse::Snapshot(self.snapshot());
-        }
-        if let Some(pos) = self.queue.iter().position(|id| id == &track_id) { self.slot = pos; }
-        else { self.queue.push(track_id); self.slot = self.queue.len() - 1; }
-        self.playing = true;
-        if let Some(tr) = self.current_track().cloned() {
-            self.audio.load(tr.audio_path, 0.0, tr.duration, true);
-            self.loaded_track_id = Some(tr.id);
-            self.sync_dsp();
-            self.preload_next_slot();
-        }
-        self.emit_state_and_ledger();
-        OrbisResponse::Snapshot(self.snapshot())
     }
 }

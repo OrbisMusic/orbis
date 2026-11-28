@@ -185,6 +185,7 @@ pub struct CoreSnapshot {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "status", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)] // short-lived channel message; boxing would churn every caller and the serde shape
 pub enum OrbisResponse {
     Ok { message: String },
     Snapshot(CoreSnapshot),
@@ -205,6 +206,7 @@ pub enum OrbisResponse {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "event", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)] // short-lived channel message; boxing would churn every caller and the serde shape
 pub enum CoreEvent {
     StateChanged(CoreSnapshot),
     LedgerUpdated(FidelityLedger),

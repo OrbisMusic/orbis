@@ -114,7 +114,7 @@ impl OrbisApp {
                     if let Some(v) = patch.artist { tr.artist = v; }
                     if let Some(v) = patch.album { tr.album = v; }
                     if let Some(v) = patch.genre { tr.genre = v; }
-                    let _ = self.store.save_user_tracks(&[tr.clone()]);
+                    let _ = self.store.save_user_tracks(std::slice::from_ref(tr));
                 }
                 self.tracks_rev = self.tracks_rev.wrapping_add(1);
                 self.tracks_view.invalidate_cache();

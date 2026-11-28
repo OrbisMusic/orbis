@@ -183,10 +183,7 @@ impl OrbisApp {
             }
             return true;
         }
-        if self.handle_extra_view_text_field(ev, cx) {
-            return true;
-        }
-        false
+        self.handle_extra_view_text_field(ev, cx)
     }
 
     fn submit_modal_input(&mut self, modal: ModalKind, cx: &mut Context<Self>) {

@@ -4,6 +4,7 @@ mod core_ops;
 mod device_profiles;
 mod graph_dispatch;
 mod preview;
+mod queue_ops;
 pub mod gear_profiles;
 pub mod slash_parser;
 pub mod tokio_bridge;

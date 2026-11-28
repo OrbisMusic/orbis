@@ -27,7 +27,7 @@ impl MiniPlayerState {
 
     pub fn active_hud(&self, now: Instant) -> Option<&str> {
         let until = self.hud_until?;
-        (now < until).then(|| self.hud_text.as_deref()).flatten()
+        if now < until { self.hud_text.as_deref() } else { None }
     }
 
     pub fn tick_hud(&mut self, now: Instant) -> bool {
@@ -48,7 +48,7 @@ mod tests {
 
     #[test]
     fn hud_lifecycle_expires_cleanly_and_dimensions_are_horizontal() {
-        assert!(MINI_WIDTH > MINI_HEIGHT * 3.0);
+        const { assert!(MINI_WIDTH > MINI_HEIGHT * 3.0) };
         let mut st = MiniPlayerState::default();
         let t0 = Instant::now();
         assert!(st.active_hud(t0).is_none());

@@ -36,7 +36,7 @@ pub fn render_spectrum_canvas(snap: MeterTapSnapshot, bins: usize, p: Palette) -
                         let bx = x0 + i as f32 * step + (step - bar_w) * 0.5;
                         let by = y0 + (h - bh);
                         let col = if val > 0.85 {
-                            rgb(0xf87171).into()
+                            rgb(0xf87171)
                         } else if val > 0.55 {
                             p.accent
                         } else {
@@ -83,7 +83,7 @@ pub fn render_analog_vu_card(label: &str, snap: &MeterTapSnapshot, p: Palette) -
                             let r1 = radius * 0.96;
                             let tx = cx + ang.cos() * (r0 + r1) * 0.5;
                             let ty = cy + ang.sin() * (r0 + r1) * 0.5;
-                            let col = if i >= 13 { rgb(0xf87171).into() } else { p.muted };
+                            let col = if i >= 13 { rgb(0xf87171) } else { p.muted };
                             window.paint_quad(fill(Bounds { origin: point(px(tx - 1.2), px(ty - 1.2)), size: size(px(2.4), px(2.4)) }, col));
                         }
 
@@ -97,7 +97,7 @@ pub fn render_analog_vu_card(label: &str, snap: &MeterTapSnapshot, p: Palette) -
                         let s = point(0.0, 1.0);
                         let mut needle = Path::new(base_a);
                         needle.push_triangle((base_a, base_b, tip), (s, s, s));
-                        let needle_col = if norm > 0.86 { rgb(0xf87171).into() } else { p.accent };
+                        let needle_col = if norm > 0.86 { rgb(0xf87171) } else { p.accent };
                         window.paint_path(needle, needle_col);
                         window.paint_quad(
                             fill(Bounds { origin: point(px(cx - 4.0), px(cy - 4.0)), size: size(px(8.0), px(8.0)) }, p.ink)

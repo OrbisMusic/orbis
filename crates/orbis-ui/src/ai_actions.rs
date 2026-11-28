@@ -78,7 +78,7 @@ impl OrbisApp {
             }
         }
         let mut top_genres: Vec<(&str, usize)> = genres.into_iter().collect();
-        top_genres.sort_by(|a, b| b.1.cmp(&a.1));
+        top_genres.sort_by_key(|g| std::cmp::Reverse(g.1));
         let genre_str = top_genres.into_iter().take(6).map(|(g, n)| format!("{}({n})", clean_meta(g, 32))).collect::<Vec<_>>().join(", ");
         let sample_tracks = self.tracks.iter().take(12)
             .map(|t| format!("{}={} - {}", clean_meta(&t.id, 48), clean_meta(&t.title, 60), clean_meta(&t.artist, 60)))
@@ -88,7 +88,7 @@ impl OrbisApp {
             "{} tracks; top genres: [{}]; sample tracks: [{}]",
             self.tracks.len(), genre_str, sample_tracks
         );
-        let gear_profiles = GearProfileStore::new().list().into_iter().map(|g| g.id.clone()).collect();
+        let gear_profiles = GearProfileStore::new().list().iter().map(|g| g.id.clone()).collect();
         AiLiveContext { now_playing, audio_output, dsp_summary, library_summary, gear_profiles }
     }
 

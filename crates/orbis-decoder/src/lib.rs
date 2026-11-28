@@ -13,6 +13,7 @@ use orbis_dsp::SincResampler;
 use std::path::Path;
 use symphonia_dec::SymphoniaInner;
 
+#[allow(clippy::large_enum_variant)] // one value per open track, never moved in a hot path
 enum SourceKind {
     Symphonia(SymphoniaInner),
     AudioToolbox(ExtAudioDecoder),

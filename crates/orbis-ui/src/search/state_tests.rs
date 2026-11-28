@@ -72,10 +72,12 @@ fn sync_caches_and_clear_query_stay_consistent() {
         mk_track("t2", "Miles Davis", "So What", PathBuf::from("/music/b.flac")),
     ];
     let index: HashMap<String, usize> = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
-    let mut st = SearchViewState::default();
-    st.query = "bach".into();
-    st.committed_query = "bach".into();
-    st.confirm_album_id = Some("ia:1".into());
+    let mut st = SearchViewState {
+        query: "bach".into(),
+        committed_query: "bach".into(),
+        confirm_album_id: Some("ia:1".into()),
+        ..Default::default()
+    };
     st.sync_caches(&tracks, &index, 1);
 
     assert_eq!(st.offline_cache.track_ids, vec!["t1"]);

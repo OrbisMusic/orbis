@@ -192,6 +192,7 @@ pub unsafe fn paint_item(item: id, state: &MarqueeState, strip: Option<&StripCac
     }
 }
 
+#[allow(clippy::too_many_arguments)] // raw pixel blit: buffer, stride, rect and clip are all independent
 fn blit_clipped(
     dst: &mut [u8],
     dst_stride: usize,

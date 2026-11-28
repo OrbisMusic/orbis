@@ -1,10 +1,9 @@
 use crate::core_bus::OrbisCore;
-use orbis_analysis::OrbitIndex;
 use orbis_db::tag_credits::extract_file_tag_graph;
 use orbis_db::IngestTrack;
 use orbis_deck::{DeckLayout, DeckSandbox, DeckTheme};
 use orbis_library::{fingerprint_file, reconcile_online_volumes};
-use orbis_types::{CoreEvent, CurationState, Movement, OrbisResponse, PlaybackPolicy, Track, VolumeMode, Work};
+use orbis_types::{CoreEvent, CurationState, Movement, OrbisResponse, Track, VolumeMode, Work};
 use std::collections::{BTreeMap, HashSet};
 
 impl OrbisCore {
@@ -31,19 +30,6 @@ impl OrbisCore {
         OrbisResponse::Snapshot(self.snapshot())
     }
 
-    pub(crate) fn step_queue(&mut self, delta: isize) -> OrbisResponse {
-        if self.queue.is_empty() { return OrbisResponse::Snapshot(self.snapshot()); }
-        let len = self.queue.len() as isize;
-        self.slot = (self.slot as isize + delta).rem_euclid(len) as usize;
-        if let Some(tr) = self.current_track().cloned() {
-            self.audio.load(tr.audio_path, 0.0, tr.duration, self.playing);
-            self.loaded_track_id = Some(tr.id);
-            self.sync_dsp();
-            self.preload_next_slot();
-        }
-        self.emit_state_and_ledger();
-        OrbisResponse::Snapshot(self.snapshot())
-    }
     pub(crate) fn bootstrap_graph_and_analysis(&mut self) {
         let existing_embs = self.db.list_tracks_with_embeddings().unwrap_or_default();
         if existing_embs.is_empty() && !self.tracks.is_empty() {
@@ -158,45 +144,6 @@ impl OrbisCore {
             }
             Err(e) => OrbisResponse::Error { code: "deck_save_error".into(), message: e.to_string() },
         }
-    }
-
-    pub(crate) fn handle_orbit(&mut self, seed: String, limit: usize, policy: PlaybackPolicy) -> OrbisResponse {
-        let seed_id = if seed.is_empty() { self.queue.get(self.slot).cloned().unwrap_or_default() } else { seed };
-        let rows = self.db.list_tracks_with_embeddings().unwrap_or_default();
-        let idx = OrbitIndex::build(rows);
-        let cap = if limit == 0 { 15 } else { limit.min(100) };
-        let mut picks: Vec<String> = idx.nearest(&seed_id, cap).into_iter().map(|(id, _)| id).collect();
-        // Fallback when tracks are still undergoing background analysis: match same genre/different track.
-        if picks.is_empty() {
-            let seed_genre = self.tracks.iter().find(|t| t.id == seed_id).map(|t| t.genre.clone()).unwrap_or_default();
-            picks = self
-                .tracks
-                .iter()
-                .filter(|t| t.id != seed_id && (seed_genre.is_empty() || t.genre.eq_ignore_ascii_case(&seed_genre)))
-                .take(cap)
-                .map(|t| t.id.clone())
-                .collect();
-        }
-        if self.playing && policy == PlaybackPolicy::EnqueueNext {
-            let mut at = (self.slot + 1).min(self.queue.len());
-            for id in picks {
-                self.queue.insert(at, id);
-                at += 1;
-            }
-            self.preload_next_slot();
-        } else if !picks.is_empty() {
-            self.queue = picks;
-            self.slot = 0;
-            self.playing = true;
-            if let Some(tr) = self.current_track().cloned() {
-                self.audio.load(tr.audio_path, 0.0, tr.duration, true);
-                self.loaded_track_id = Some(tr.id);
-                self.sync_dsp();
-                self.preload_next_slot();
-            }
-        }
-        self.emit_state_and_ledger();
-        OrbisResponse::Snapshot(self.snapshot())
     }
 
     pub(crate) fn apply_tag_patches_in_memory(&mut self, patches: &[orbis_types::TagPatch]) {

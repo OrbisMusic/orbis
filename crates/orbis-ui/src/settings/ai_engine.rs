@@ -28,6 +28,7 @@ fn pill_btn(id: &'static str, label: String, primary: bool, p: Palette, on_press
         .into_any_element()
 }
 
+#[allow(clippy::too_many_arguments)] // GPUI render fn: view state passed explicitly
 fn editable_input(id: &'static str, field: AiInputField, value: String, placeholder: String, active: bool, masked: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let shown = if value.is_empty() { placeholder } else if masked { "•".repeat(value.chars().count().min(28)) } else { value.clone() };
     div()

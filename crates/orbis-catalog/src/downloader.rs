@@ -1,5 +1,6 @@
 //! Bounded concurrent 1-click track downloader with atomic `.part` writes, cover fetch, and `lofty` tagging.
 
+use crate::part_files::{part_path_for, place_part};
 use crate::security::{build_download_path, shared_client, validate_allowed_url};
 use crate::tagger::fill_missing_tags;
 use crate::types::{AudioFormat, OnlineLicense, TransferEvent};
@@ -11,11 +12,9 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
-
-static PART_SEQ: AtomicU64 = AtomicU64::new(1);
 
 pub const MAX_AUDIO_DOWNLOAD_BYTES: u64 = 500 * 1024 * 1024;
 const MAX_COVER_BYTES: u64 = 4 * 1024 * 1024;
@@ -220,37 +219,4 @@ async fn fetch_cover_best_effort(client: &Client, url: reqwest::Url, dest: &Path
         let _ = fs::rename(&tmp, dest);
     }
     Ok(())
-}
-
-/// Moves the finished part to `dest` without ever clobbering: an existing file of identical size is
-/// treated as this same download, otherwise (e.g. "Intro" vs "INTRO" on case-insensitive APFS) a
-/// numbered sibling like `Intro (2).flac` is used. Returns the final path.
-fn place_part(part: &Path, dest: &Path) -> Result<PathBuf> {
-    let size = fs::metadata(part)?.len();
-    let stem = dest.file_stem().and_then(|s| s.to_str()).unwrap_or("track");
-    let ext = dest.extension().and_then(|e| e.to_str()).map(|e| format!(".{e}")).unwrap_or_default();
-    for n in 1..100 {
-        let candidate = if n == 1 { dest.to_path_buf() } else { dest.with_file_name(format!("{stem} ({n}){ext}")) };
-        // hard_link fails with AlreadyExists instead of overwriting, so concurrent downloads can't race.
-        match fs::hard_link(part, &candidate) {
-            Ok(()) => {
-                let _ = fs::remove_file(part);
-                return Ok(candidate);
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                if fs::metadata(&candidate).is_ok_and(|m| m.len() == size) {
-                    let _ = fs::remove_file(part);
-                    return Ok(candidate);
-                }
-            }
-            Err(e) => return Err(e.into()),
-        }
-    }
-    bail!("no free file name for {}", dest.display())
-}
-
-fn part_path_for(dest: &Path) -> PathBuf {
-    let name = dest.file_name().and_then(|n| n.to_str()).unwrap_or("file");
-    let seq = PART_SEQ.fetch_add(1, Ordering::Relaxed);
-    dest.with_file_name(format!(".{name}.{}.{seq}.orbis-dl-part", std::process::id()))
 }

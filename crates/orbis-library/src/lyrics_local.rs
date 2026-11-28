@@ -24,9 +24,11 @@ fn read_bounded_regular_text(path: &Path, max_bytes: u64) -> Option<String> {
 }
 
 /// Reads local lyrics for an audio file without network access:
-/// 1) Sibling `.lrc` synced lyric file (highest priority, <= 256 KiB regular file)
-/// 2) Embedded audio tag lyrics via `lofty` (ID3 USLT, Vorbis LYRICS/SYNCEDLYRICS, MP4 ©lyr)
-/// 3) Sibling `.txt` plain lyrics file (<= 32 KiB regular file)
+///
+/// 1. Sibling `.lrc` synced lyric file (highest priority, <= 256 KiB regular file)
+/// 2. Embedded audio tag lyrics via `lofty` (ID3 USLT, Vorbis LYRICS/SYNCEDLYRICS, MP4 ©lyr)
+/// 3. Sibling `.txt` plain lyrics file (<= 32 KiB regular file)
+///
 /// Returns `Some((lyrics_text, source_label))`.
 pub fn read_local_lyrics(audio_path: &Path) -> Option<(String, String)> {
     let lrc_path = audio_path.with_extension("lrc");

@@ -5,6 +5,7 @@ pub mod album_card;
 pub mod album_detail;
 pub mod album_logic;
 pub mod albums;
+pub mod app_launch;
 pub mod app_menus;
 pub mod artists;
 pub mod assets;
@@ -17,6 +18,7 @@ pub mod core_sync;
 pub mod cover;
 pub mod deck_layout_host;
 pub mod deck_materializer;
+pub mod deck_submenu;
 pub mod device_actions;
 pub mod favorites;
 pub mod genre_art;
@@ -60,6 +62,7 @@ pub mod search;
 pub mod settings;
 pub mod shelf;
 pub mod sidebar;
+pub mod sidebar_logo;
 pub mod state;
 pub mod subpage_stage;
 pub mod tag_editor_modal;
@@ -73,25 +76,23 @@ pub mod update_actions;
 pub mod user_tags;
 pub mod view_controls;
 pub mod voice_actions;
+pub mod volume_actions;
 pub mod vu_spectrum_canvas;
 pub mod wave_canvas;
 
+pub use app_launch::{run_orbis_gui, run_orbis_gui_remote};
 pub use remote_bridge::RemoteConnectSession;
 
-use assets::OrbisAssets;
 use avatar_menu::render_avatar_menu;
 use deck_layout_host::{layout_has_sidebar, render_deck_window};
 use deck_materializer::apply_deck_theme;
 use gpui::{
-    App, Application, Bounds, Context, CursorStyle, Focusable, InteractiveElement, IntoElement,
-    MouseButton, MouseMoveEvent, ParentElement, Render, Styled,
-    TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, div,
-    point, prelude::*, px, size,
+    App, Context, CursorStyle, Focusable, InteractiveElement, IntoElement, MouseButton, MouseMoveEvent, ParentElement, Render, Styled, Window, WindowBackgroundAppearance, div, prelude::*, px,
 };
 use mini_player::render_mini_player;
 use modals::render_modal;
 use output_picker::render_output_picker;
-use responsive::{FULL_WIN_MIN_H, FULL_WIN_MIN_W, LayoutMetrics, SIDEBAR_COLLAPSE_W};
+use responsive::{LayoutMetrics, SIDEBAR_COLLAPSE_W};
 use sidebar::render_sidebar;
 use state::{OrbisApp, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH};
 use std::time::Instant;
@@ -214,36 +215,4 @@ impl Render for OrbisApp {
             .when_some(active_modal, |el, m| el.child(render_modal(self, &m, p, cx)))
             .when(!self.toasts.is_empty(), |el| el.child(render_toaster(self, p, now, cx)))
     }
-}
-
-pub fn run_orbis_gui() { launch_gui(None); }
-pub fn run_orbis_gui_remote(session: RemoteConnectSession) { launch_gui(Some(session)); }
-
-fn launch_gui(remote_session: Option<RemoteConnectSession>) {
-    let mut pending = remote_session;
-    Application::new().with_assets(OrbisAssets).run(move |cx: &mut App| {
-        let bounds = Bounds::centered(None, size(px(1360.0), px(860.0)), cx);
-        let session = pending.take();
-        let titlebar = TitlebarOptions {
-            title: Some("Orbis Music".into()),
-            appears_transparent: true,
-            traffic_light_position: Some(point(px(16.0), px(12.0))),
-        };
-        let opts = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            window_min_size: Some(size(px(FULL_WIN_MIN_W), px(FULL_WIN_MIN_H))),
-            titlebar: Some(titlebar),
-            window_background: WindowBackgroundAppearance::Blurred,
-            focus: true,
-            ..Default::default()
-        };
-        if let Ok(win_handle) = cx.open_window(opts, |_, cx| {
-            cx.new(|cx| { let mut app = OrbisApp::new_with_remote(cx, session); app.remote_bridge.start_local_uds(); app })
-        }) {
-            let loc = win_handle.read_with(cx, |app, _| app.session.locale).unwrap_or(orbis_types::LocaleId::En);
-            app_menus::install_app_menus(cx, win_handle, loc);
-        }
-        cx.on_window_closed(|cx| cx.quit()).detach();
-        cx.activate(true);
-    });
 }

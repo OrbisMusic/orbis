@@ -220,7 +220,7 @@ impl OrbisApp {
             OrbisResponse::TagPreview { applied: true, .. } => {
                 if let Some(&idx) = self.track_index.get(track_id) && let Some(tr) = self.tracks.get_mut(idx) {
                     tr.genre = genre.to_string();
-                    if self.store.save_user_tracks(&[tr.clone()]).is_err() {
+                    if self.store.save_user_tracks(std::slice::from_ref(tr)).is_err() {
                         self.toast_error("Updated audio tag, but failed to persist track in SQLite");
                         return;
                     }

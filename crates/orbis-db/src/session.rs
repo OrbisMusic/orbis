@@ -1,0 +1,107 @@
+use crate::OrbisStore;
+use anyhow::Result;
+use orbis_types::{
+    AiEngineConfig, ColorMode, DeckThemeId, DspConfig, LayoutSlots, ListenLaterItem, LocaleId,
+    PlayHistoryEntry, Playlist, RadioStation, RepeatMode, VolumeMode,
+};
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PersistedSession {
+    pub queue: Vec<String>,
+    pub base_queue: Vec<String>,
+    pub slot: usize,
+    pub elapsed: f64,
+    pub source: String,
+    pub mix_index: Option<usize>,
+    pub feature_index: usize,
+    pub volume: u8,
+    pub volume_mode: VolumeMode,
+    pub muted: bool,
+    pub shuffle: bool,
+    pub repeat: RepeatMode,
+    pub orbit_radio: bool,
+    pub liked: Vec<String>,
+    pub saved_mixes: Vec<usize>,
+    pub playlists: Vec<Playlist>,
+    pub play_history: Vec<PlayHistoryEntry>,
+    pub listen_later: Vec<ListenLaterItem>,
+    pub radio_stations: Vec<RadioStation>,
+    pub theme: DeckThemeId,
+    pub color_mode: ColorMode,
+    pub locale: LocaleId,
+    pub slots: LayoutSlots,
+    pub dsp: DspConfig,
+    pub ai: AiEngineConfig,
+    #[serde(default)]
+    pub recent_searches: Vec<String>,
+    /// "t:<track id>" / "al:<album key>" / "ar:<artist key>" -> 1..=5 stars.
+    #[serde(default)]
+    pub ratings: std::collections::BTreeMap<String, u8>,
+}
+
+impl Default for PersistedSession { fn default() -> Self { Self::default_for(&[]) } }
+
+impl PersistedSession {
+    pub fn default_for(track_ids: &[String]) -> Self {
+        let pick = |idx: usize| track_ids.get(idx).cloned();
+        let after_dark: Vec<String> = [0, 3, 5].into_iter().filter_map(pick).collect();
+        let deep_focus: Vec<String> = [2, 4].into_iter().filter_map(pick).collect();
+        Self {
+            queue: track_ids.to_vec(), base_queue: track_ids.to_vec(), slot: 0, elapsed: 0.0,
+            source: "Your Shelf".into(), mix_index: None, feature_index: 0, volume: 72,
+            volume_mode: VolumeMode::Dsp64Bit, muted: false, shuffle: false, repeat: RepeatMode::Off,
+            orbit_radio: true, liked: Vec::new(), saved_mixes: Vec::new(),
+            playlists: vec![
+                Playlist { key: "afterdark".into(), name: "After Midnight".into(), songs: after_dark },
+                Playlist { key: "focus".into(), name: "Deep Focus".into(), songs: deep_focus },
+            ],
+            play_history: Vec::new(), listen_later: Vec::new(), radio_stations: Vec::new(),
+            theme: DeckThemeId::ObsidianLavender, color_mode: ColorMode::Dark,
+            locale: LocaleId::En, slots: LayoutSlots::default(), dsp: DspConfig::default(),
+            ai: AiEngineConfig::default(), recent_searches: Vec::new(), ratings: Default::default(),
+        }
+    }
+}
+
+impl OrbisStore {
+    pub fn load_session(&self, track_ids: &[String]) -> PersistedSession {
+        let raw: Option<String> = self
+            .conn
+            .query_row("SELECT val FROM kv_state WHERE key = 'session_v1'", [], |r| r.get(0))
+            .ok();
+        let Some(json) = raw else { return PersistedSession::default_for(track_ids); };
+        let Ok(mut s) = serde_json::from_str::<PersistedSession>(&json) else {
+            // Keep the unreadable blob so the next save_session cannot destroy it irrecoverably.
+            let _ = self.conn.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1_bad', ?1)", params![json]);
+            return PersistedSession::default_for(track_ids);
+        };
+        let valid: HashSet<&str> = track_ids.iter().map(String::as_str).collect();
+        s.queue.retain(|id| valid.contains(id.as_str()));
+        s.base_queue.retain(|id| valid.contains(id.as_str()));
+        s.play_history.retain(|h| valid.contains(h.track_id.as_str()));
+        if s.queue.is_empty() {
+            s.queue = track_ids.to_vec();
+            s.base_queue = track_ids.to_vec();
+        }
+        s.slot = s.slot.min(s.queue.len().saturating_sub(1));
+        s.volume = s.volume.min(100);
+        s.dsp = s.dsp.sanitized();
+        if !s.elapsed.is_finite() || s.elapsed < 0.0 {
+            s.elapsed = 0.0;
+        }
+        s
+    }
+
+    pub fn save_session(&self, session: &PersistedSession) -> Result<()> {
+        let json = serde_json::to_string(session)?;
+        self.conn.execute(
+            "INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1', ?1)",
+            params![json],
+        )?;
+        Ok(())
+    }
+}

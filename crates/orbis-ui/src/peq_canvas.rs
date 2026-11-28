@@ -19,7 +19,7 @@ fn plot_metrics(bounds: Bounds<Pixels>, device_rate: u32) -> (f32, f32, f32, f32
     let w = (f32::from(bounds.size.width) - 20.0).max(4.0);
     let h = (f32::from(bounds.size.height) - 28.0).max(4.0);
     let mid_y = y0 + h * 0.5;
-    let max_f = (device_rate as f32 * 0.48).min(20_000.0).max(2_000.0);
+    let max_f = (device_rate as f32 * 0.48).clamp(2_000.0, 20_000.0);
     (x0, y0, w, h, mid_y, max_f)
 }
 

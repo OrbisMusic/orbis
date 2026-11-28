@@ -1,4 +1,5 @@
 mod http_guards;
+mod http_routes;
 pub mod https_server;
 pub mod mdns_advertise;
 pub mod pairing_auth;
