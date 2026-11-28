@@ -13,7 +13,7 @@ pub use crate::metadata_parse::{
 };
 use futures_util::future::join_all;
 use orbis_types::{
-    AiApiProvider, AiEngineConfig, AiEngineMode, AlbumMetadata, ArtistMetadata, OnlineTrackInfo, Track, TrackMetadata, format_clock,
+    AiApiProvider, AiEngineConfig, AiEngineMode, AlbumMetadata, ArtistMetadata, Credit, CreditRole, MetadataCredit, OnlineTrackInfo, Track, TrackMetadata, format_clock,
 };
 use std::path::Path;
 use serde_json::{Value, json};
@@ -33,6 +33,8 @@ static META_API_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
 pub struct AlbumMetadataBundle {
     pub album: AlbumMetadata,
     pub tracks: Vec<TrackMetadata>,
+    /// MusicBrainz credits mapped to local track ids, for the `credits` table (graph panel + Facet Lens).
+    pub credits: Vec<Credit>,
 }
 
 fn now_unix() -> u64 {
@@ -188,7 +190,8 @@ pub async fn generate_album_bundle(
         tm.cover_path = tm.cover_path.or_else(|| album.cover_path.clone());
         out_tracks.push(tm);
     }
-    Ok(AlbumMetadataBundle { album, tracks: out_tracks })
+    let credits = online.as_ref().map(|(rel, _)| catalog_credits(rel, tracks)).unwrap_or_default();
+    Ok(AlbumMetadataBundle { album, tracks: out_tracks, credits })
 }
 
 pub async fn generate_album_metadata(
@@ -415,7 +418,7 @@ fn apply_release(album: &mut AlbumMetadata, rel: &OnlineRelease, cover: Option<&
     }
     // Catalog credits are facts: merge them into the AI dossier without duplicating names.
     let mut prod_pos = 0;
-    for c in &rel.credits {
+    for c in rel.credits.iter().chain(rel.tracks.iter().flat_map(|t| &t.credits)) {
         if c.role == "producer" {
             if !album.producers.iter().any(|x| x.eq_ignore_ascii_case(&c.name)) { album.producers.insert(prod_pos, c.name.clone()); prod_pos += 1; }
         } else if !album.personnel.iter().any(|x| x.name.eq_ignore_ascii_case(&c.name) && x.role.eq_ignore_ascii_case(&c.role)) {
@@ -428,6 +431,33 @@ fn apply_release(album: &mut AlbumMetadata, rel: &OnlineRelease, cover: Option<&
             Some(OnlineTrackInfo { track_id: t.id.clone(), title: o.title.clone(), track_number: o.track_number, disc_number: o.disc_number, isrc: o.isrc.clone() })
         })
         .collect();
+}
+
+/// MusicBrainz relationship type -> graph role; `None` for types the graph doesn't track (photography, liner notes…).
+fn graph_role(c: &MetadataCredit) -> Option<CreditRole> {
+    Some(match c.role.as_str() {
+        "producer" | "co-producer" | "executive producer" => CreditRole::Producer,
+        "mastering" => CreditRole::Mastering,
+        "engineer" | "mix" | "recording" | "sound" | "balance" | "audio" => CreditRole::Engineer,
+        "arranger" | "composer" | "writer" => CreditRole::Composer,
+        "conductor" => CreditRole::Conductor,
+        "performer" => CreditRole::Soloist,
+        _ => return None,
+    })
+}
+
+/// Album-level credits go on every matched local track; recording-level ones only on their own track.
+fn catalog_credits(rel: &OnlineRelease, tracks: &[Track]) -> Vec<Credit> {
+    let mut out = Vec::new();
+    for (t, m) in tracks.iter().zip(match_tracks(tracks, &rel.tracks)) {
+        let Some(m) = m else { continue };
+        for c in rel.credits.iter().chain(&rel.tracks[m].credits) {
+            if let Some(role) = graph_role(c) && !out.iter().any(|x: &Credit| x.track_id == t.id && x.role == role && x.person.eq_ignore_ascii_case(&c.name)) {
+                out.push(Credit { track_id: t.id.clone(), person: c.name.clone(), role });
+            }
+        }
+    }
+    out
 }
 
 pub fn apply_online_track(meta: &mut TrackMetadata, info: &OnlineTrackInfo, source: Option<&str>) {
@@ -456,6 +486,28 @@ mod tests {
         assert_eq!(ai_identified_release(r#"{"album":{"identified":{"artist":"Bond","album":"Explosive: The Best of Bond"}},"tracks":[]}"#), Some(("Bond".into(), "Explosive: The Best of Bond".into())));
         assert_eq!(ai_identified_release(r#"{"identified":{"artist":"Bond","album":null}}"#), None);
         assert_eq!(ai_identity(r#"{"release_year":2000}"#), None);
+    }
+
+    #[test]
+    fn catalog_credits_put_album_credits_everywhere_and_recording_credits_on_their_track() {
+        let tr = |id: &str| Track {
+            id: id.into(), title: id.into(), album: String::new(), artist: String::new(), genre: String::new(),
+            duration: 300.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false,
+            wave: vec![], cover_path: None, audio_path: std::path::PathBuf::new(),
+        };
+        let mc = |name: &str, role: &str| MetadataCredit { name: name.into(), role: role.into(), instrument: None };
+        let ot = |title: &str, credits| OnlineTrack { title: title.into(), duration_secs: Some(300.0), credits, ..Default::default() };
+        let rel = OnlineRelease {
+            credits: vec![mc("Teo Macero", "producer"), mc("Someone", "photography")],
+            tracks: vec![ot("So What", vec![mc("Fred Plaut", "recording")]), ot("Blue in Green", vec![mc("Bill Evans", "performer")])],
+            ..Default::default()
+        };
+        let got = catalog_credits(&rel, &[tr("So What"), tr("Blue in Green")]);
+        let has = |tid: &str, who: &str, role| got.iter().any(|c| c.track_id == tid && c.person == who && c.role == role);
+        assert!(has("So What", "Teo Macero", CreditRole::Producer) && has("Blue in Green", "Teo Macero", CreditRole::Producer));
+        assert!(has("So What", "Fred Plaut", CreditRole::Engineer) && !has("Blue in Green", "Fred Plaut", CreditRole::Engineer));
+        assert!(has("Blue in Green", "Bill Evans", CreditRole::Soloist) && !has("So What", "Bill Evans", CreditRole::Soloist));
+        assert!(!got.iter().any(|c| c.person == "Someone"));
     }
 
     #[tokio::test]

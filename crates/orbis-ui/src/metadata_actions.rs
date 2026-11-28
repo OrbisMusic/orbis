@@ -5,7 +5,7 @@ use orbis_db::OrbisStore;
 use orbis_library::read_local_lyrics;
 use orbis_mcp::metadata_gen::{ArtistContext, generate_album_bundle, generate_artist_metadata, generate_track_metadata};
 use orbis_types::{
-    AlbumMetadata, ArtistMetadata, ListenLaterKind, OrbisCommand, OrbisResponse, ParsedLyrics, TagPatch, Track, TrackMetadata,
+    AlbumMetadata, ArtistMetadata, Credit, ListenLaterKind, OrbisCommand, OrbisResponse, ParsedLyrics, TagPatch, Track, TrackMetadata,
     parse_lrc,
 };
 use crate::artists::state::artist_key;
@@ -253,7 +253,7 @@ impl OrbisApp {
     }
 }
 
-enum AlbumGenEvent { Album(Result<AlbumMetadata, String>), Track(TrackMetadata) }
+enum AlbumGenEvent { Album(Result<AlbumMetadata, String>), Track(TrackMetadata), Credits(Vec<Credit>) }
 
 impl OrbisApp {
     pub fn open_track_metadata(&mut self, track_id: &str, cx: &mut Context<Self>) {
@@ -317,6 +317,9 @@ impl OrbisApp {
                     for tm in bundle.tracks {
                         let _ = tx.send(AlbumGenEvent::Track(tm)).await;
                     }
+                    if !bundle.credits.is_empty() {
+                        let _ = tx.send(AlbumGenEvent::Credits(bundle.credits)).await;
+                    }
                 }
                 Err(err) => {
                     let _ = tx.send(AlbumGenEvent::Album(Err(err))).await;
@@ -344,6 +347,14 @@ impl OrbisApp {
                             app.engine_ui.meta.track_meta.insert(id.clone(), tm);
                             app.engine_ui.meta.refresh_parsed_lyrics(&id);
                         }
+                        // Additive (INSERT OR REPLACE): file-tag credits stay; graph panel and Facet Lens pick these up.
+                        AlbumGenEvent::Credits(credits) => match app.audio.send(OrbisCommand::SaveTrackCredits { credits }) {
+                            OrbisResponse::Error { .. } => save_err = true,
+                            _ => {
+                                app.classical_graph = app.store.load_classical_graph();
+                                app.engine_ui.ipc_cache.borrow_mut().clear();
+                            }
+                        },
                     }
                     cx.notify();
                 });
