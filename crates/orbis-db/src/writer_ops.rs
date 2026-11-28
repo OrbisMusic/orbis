@@ -34,7 +34,6 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack]) ->
             ],
         )?;
         let seq = tx.last_insert_rowid().max(0) as u64;
-        last_seq = seq;
         tx.execute(
             "INSERT INTO tracks (id, title, album, artist, genre, label, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, cluster_key, edition_label, curation_state, is_online, fingerprint_blake3, audio_path, cover_path, waveform_json, search_seq) \
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,1,?16,?17,?18,?19,?20) \
