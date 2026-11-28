@@ -30,6 +30,20 @@ fn launch_gui(remote_session: Option<RemoteConnectSession>) {
         }) {
             let loc = win_handle.read_with(cx, |app, _| app.session.locale).unwrap_or(orbis_types::LocaleId::En);
             crate::app_menus::install_app_menus(cx, win_handle, loc);
+            let any = win_handle.into();
+            let _ = win_handle.update(cx, |app, _, cx| {
+                app.desktop_widgets.main_window = Some(any);
+                app.sync_desktop_widgets(cx);
+                if std::env::var_os("ORBIS_WIDGETS_DEMO").is_some() && app.desktop_widgets.count() == 0 {
+                    let disp = crate::desktop_widgets::manager::live_displays(cx);
+                    if let Some((uuid, ..)) = disp.first() {
+                        for (k, s) in [(crate::desktop_widgets::model::WidgetKind::NowPlaying, crate::desktop_widgets::model::WidgetSize::M), (crate::desktop_widgets::model::WidgetKind::Vu, crate::desktop_widgets::model::WidgetSize::S)] {
+                            app.desktop_widgets.add(k, s, uuid, None, (12, 6));
+                        }
+                        app.sync_desktop_widgets(cx);
+                    }
+                }
+            });
         }
         cx.on_window_closed(|cx| cx.quit()).detach();
         cx.activate(true);

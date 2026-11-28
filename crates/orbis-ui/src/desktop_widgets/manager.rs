@@ -1,0 +1,195 @@
+//! Owns `widgets.json` and keeps one desktop window per placed widget.
+
+use super::grid::{TOP_INSET, cell_rect, first_free, grid_dims};
+use super::host::WidgetHost;
+use super::model::{WidgetKind, WidgetSize, WidgetSpec, WidgetsFile};
+use super::store;
+use super::window_ctl;
+use crate::state::OrbisApp;
+use gpui::{
+    AnyWindowHandle, App, AppContext, Bounds, Context, DisplayId, Entity, WindowBackgroundAppearance, WindowBounds,
+    WindowHandle, WindowKind, WindowOptions, point, px, size,
+};
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+/// What a live widget window was opened for; a change means reopen it.
+#[derive(Debug, Clone, PartialEq)]
+struct Placed { display: String, col: u16, row: u16, size: WidgetSize }
+
+#[derive(Default)]
+pub struct DesktopWidgets {
+    pub file: WidgetsFile,
+    path: Option<PathBuf>,
+    loaded: bool,
+    windows: HashMap<String, (WindowHandle<WidgetHost>, Placed)>,
+    /// Current placement (display uuid, spec) including temporary fallbacks.
+    placed: Vec<(String, WidgetSpec)>,
+    pub main_window: Option<AnyWindowHandle>,
+    pub edit: Option<super::edit_mode::EditState>,
+    next_id: u64,
+}
+
+/// Live displays as `(uuid, gpui id, width, height)`; the first is the main display.
+pub fn live_displays(cx: &App) -> Vec<(String, DisplayId, f32, f32)> {
+    let primary = cx.primary_display().map(|d| d.id());
+    let mut out: Vec<_> = cx
+        .displays()
+        .into_iter()
+        .filter_map(|d| {
+            let b = d.bounds();
+            Some((d.uuid().ok()?.to_string(), d.id(), f32::from(b.size.width), f32::from(b.size.height)))
+        })
+        .collect();
+    out.sort_by_key(|(_, id, _, _)| Some(*id) != primary);
+    out
+}
+
+impl DesktopWidgets {
+    pub fn load_from(&mut self, path: PathBuf) {
+        self.file = store::load(&path);
+        self.path = Some(path);
+        self.loaded = true;
+    }
+
+    pub fn is_loaded(&self) -> bool { self.loaded }
+    pub fn count(&self) -> usize { self.file.widget_count() }
+
+    pub fn spec(&self, id: &str) -> Option<&WidgetSpec> {
+        self.placed.iter().map(|(_, s)| s).find(|s| s.id == id)
+    }
+
+    pub fn placed(&self) -> &[(String, WidgetSpec)] { &self.placed }
+
+    pub fn save(&self) {
+        if let Some(p) = &self.path {
+            if let Err(e) = store::save(p, &self.file) { eprintln!("[widgets] save failed: {e:#}"); }
+        }
+    }
+
+    fn fresh_id(&mut self) -> String {
+        self.next_id += 1;
+        let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        format!("w{ms:x}{}", self.next_id)
+    }
+
+    /// Adds `kind` in the first free cell of `display` (or `(col,row)` when given). Returns its id.
+    pub fn add(&mut self, kind: WidgetKind, size: WidgetSize, display: &str, at: Option<(u16, u16)>, grid: (u16, u16)) -> Option<String> {
+        let empty = Vec::new();
+        let list = self.file.displays.get(display).unwrap_or(&empty);
+        let (col, row) = match at { Some(p) => p, None => first_free(list, size, grid.0, grid.1)? };
+        let id = self.fresh_id();
+        self.file.displays.entry(display.to_string()).or_default().push(WidgetSpec {
+            id: id.clone(), kind, size, col, row, skin: None, opts: Default::default(),
+        });
+        self.save();
+        Some(id)
+    }
+
+    pub fn remove(&mut self, id: &str) {
+        for list in self.file.displays.values_mut() { list.retain(|s| s.id != id); }
+        self.file.displays.retain(|_, v| !v.is_empty());
+        self.save();
+    }
+
+    /// Edits a saved widget in place; a widget shown as a temporary fallback is edited in its home display.
+    pub fn update(&mut self, id: &str, f: impl FnOnce(&mut WidgetSpec)) {
+        if let Some(s) = self.file.find_mut(id) { f(s); self.save(); }
+    }
+
+    /// Moves a widget to `display` at `(col,row)` (drag in edit mode).
+    pub fn move_to(&mut self, id: &str, display: &str, col: u16, row: u16) {
+        let mut taken = None;
+        for list in self.file.displays.values_mut() {
+            if let Some(i) = list.iter().position(|s| s.id == id) { taken = Some(list.remove(i)); }
+        }
+        if let Some(mut s) = taken {
+            (s.col, s.row) = (col, row);
+            self.file.displays.entry(display.to_string()).or_default().push(s);
+            self.file.displays.retain(|_, v| !v.is_empty());
+            self.save();
+        }
+    }
+
+    pub fn window_for(&self, id: &str) -> Option<WindowHandle<WidgetHost>> { self.windows.get(id).map(|(h, _)| *h) }
+
+    pub fn widget_windows(&self) -> impl Iterator<Item = (&String, &WindowHandle<WidgetHost>)> {
+        self.windows.iter().map(|(id, (h, _))| (id, h))
+    }
+}
+
+impl OrbisApp {
+    fn widgets_path(&self) -> Option<PathBuf> {
+        self.shell.home.as_ref().map(|h| h.paths().root.join("widgets.json"))
+    }
+
+    /// Opens, closes and repositions widget windows to match `widgets.json` and the connected displays.
+    pub fn sync_desktop_widgets(&mut self, cx: &mut Context<Self>) {
+        if !self.desktop_widgets.is_loaded() {
+            let Some(path) = self.widgets_path() else { return };
+            self.desktop_widgets.load_from(path);
+        }
+        let displays = live_displays(cx);
+        let Some((main, _, mw, mh)) = displays.first().cloned() else { return };
+        let live: Vec<String> = displays.iter().map(|d| d.0.clone()).collect();
+        let (cols, rows) = grid_dims(mw, mh - TOP_INSET);
+        let placed = store::placement(&self.desktop_widgets.file, &live, &main, cols, rows);
+
+        let keep: Vec<String> = placed.iter().map(|(_, s)| s.id.clone()).collect();
+        let stale: Vec<String> = self.desktop_widgets.windows.keys().filter(|id| !keep.contains(id)).cloned().collect();
+        for id in stale {
+            if let Some((h, _)) = self.desktop_widgets.windows.remove(&id) {
+                let _ = h.update(cx, |_, window, _| window.remove_window());
+            }
+        }
+
+        let mut to_open = Vec::new();
+        for (disp, spec) in &placed {
+            let want = Placed { display: disp.clone(), col: spec.col, row: spec.row, size: spec.size };
+            if let Some((h, have)) = self.desktop_widgets.windows.get(&spec.id) {
+                if *have == want { continue; }
+                // shortcut: gpui 0.2 has no public set_bounds, so a moved/resized widget reopens; fine for edit-time moves.
+                let h = *h;
+                let _ = h.update(cx, |_, window, _| window.remove_window());
+                self.desktop_widgets.windows.remove(&spec.id);
+            }
+            let Some(&(_, display_id, _, _)) = displays.iter().find(|d| &d.0 == disp) else { continue };
+            to_open.push((spec.clone(), display_id, want));
+        }
+        self.desktop_widgets.placed = placed;
+        cx.notify();
+        if to_open.is_empty() { return; }
+        // A new window renders synchronously and reads OrbisApp, so open outside this update.
+        let app = cx.entity();
+        cx.defer(move |cx| {
+            let opened: Vec<_> = to_open
+                .into_iter()
+                .filter_map(|(spec, disp, want)| open_widget_window(app.clone(), &spec, disp, cx).map(|h| (spec.id, h, want)))
+                .collect();
+            app.update(cx, |app, _| {
+                for (id, h, want) in opened { app.desktop_widgets.windows.insert(id, (h, want)); }
+            });
+        });
+    }
+}
+
+fn open_widget_window(app: Entity<OrbisApp>, spec: &WidgetSpec, display: DisplayId, cx: &mut App) -> Option<WindowHandle<WidgetHost>> {
+    let (x, y, w, h) = cell_rect(spec.col, spec.row, spec.size);
+    let opts = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::new(point(px(x), px(y + TOP_INSET)), size(px(w), px(h))))),
+        titlebar: None,
+        focus: false,
+        show: true,
+        kind: WindowKind::Normal,
+        is_movable: false,
+        is_resizable: false,
+        is_minimizable: false,
+        display_id: Some(display),
+        window_background: WindowBackgroundAppearance::Transparent,
+        ..Default::default()
+    };
+    let id = spec.id.clone();
+    let handle = cx.open_window(opts, move |_, cx| cx.new(|cx| WidgetHost::new(app, id, cx))).ok()?;
+    let _ = handle.update(cx, |_, window, _| window_ctl::pin_to_desktop(window, 0));
+    Some(handle)
+}

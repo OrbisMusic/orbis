@@ -5,6 +5,8 @@ use super::model::{WidgetSize, WidgetSpec};
 pub const CELL: f32 = 76.0;
 pub const GAP: f32 = 16.0;
 pub const MARGIN: f32 = 24.0;
+/// Room left for the menu bar above the grid.
+pub const TOP_INSET: f32 = 32.0;
 const PITCH: f32 = CELL + GAP;
 
 /// Whole cells that fit on a screen of `w x h` points.
