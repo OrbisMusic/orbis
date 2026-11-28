@@ -180,7 +180,6 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .gap(p.px(2.0))
                         .child(section_label(t(loc, "nav.discover")))
                         .child(page_btn("nav-home", ActiveNav::Home, cx))
-                        .child(page_btn("nav-search", ActiveNav::Search, cx))
                         .child(page_btn("nav-genres", ActiveNav::Genres, cx))
                         .child(page_btn("nav-listen-later", ActiveNav::ListenLater, cx))
                         .child(page_btn("nav-bookmarks", ActiveNav::Bookmarks, cx))

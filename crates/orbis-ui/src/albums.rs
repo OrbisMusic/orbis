@@ -7,9 +7,10 @@ use crate::library_logic::group_albums;
 use crate::rating::album_key;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::view_controls::render_focus_fav_controls;
 use gpui::{
     AnyElement, BoxShadow, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    StatefulInteractiveElement, Styled, div, point, prelude::*, px, rgba, uniform_list,
+    StatefulInteractiveElement, Styled, div, point, prelude::*, px, uniform_list,
 };
 use std::sync::Arc;
 
@@ -31,36 +32,15 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 
     let has_items = !visible_ids.is_empty();
     let glow = |a: f32, blur: f32| vec![BoxShadow { color: Rgba { a, ..p.accent }.into(), offset: point(px(0.0), px(4.0)), blur_radius: px(blur), spread_radius: px(0.0) }];
-    // One bordered capsule for the "narrow the shelf" controls: Focus lens | Favorites.
-    let seg = |id: &'static str, icon: &'static str, label: &'static str, on: bool| {
-        div()
-            .id(id)
-            .h_full().px(p.px(12.0)).flex().items_center().gap(p.px(6.0)).cursor_pointer()
-            .bg(if on { p.active_glass } else { rgba(0x00000000) })
-            .text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(if on { p.accent } else { p.subtle })
-            .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-            .child(icon_svg(icon, 13.0 * p.m.zoom, if on { p.accent } else { p.muted }))
-            .child(label)
-    };
     let fav = app.album_fav_only;
     let play_actions = div()
         .flex().items_center().gap(p.px(8.0)).flex_shrink_0()
-        .child(
-            div()
-                .h(p.px(36.0)).rounded(p.r(999.0)).border(p.bw()).border_color(if fav { p.badge_border } else { p.edge }).overflow_hidden()
-                .flex().items_center()
-                .child(seg("albums-focus-btn", "sliders", t(loc, "albums.focus"), false).on_click(cx.listener(|this, _, _, cx| {
-                    this.album_filter_active = false;
-                    this.refresh_lens();
-                    this.modal = Some(ModalKind::FacetLens);
-                    cx.notify();
-                })))
-                .child(div().w(p.px(1.0)).h(p.px(14.0)).bg(p.edge))
-                .child(seg("albums-fav-toggle", if fav { "heart-fill" } else { "heart" }, t(loc, "nav.favorites"), fav).on_click(cx.listener(|this, _, _, cx| {
-                    this.album_fav_only = !this.album_fav_only;
-                    cx.notify();
-                }))),
-        )
+        .child(render_focus_fav_controls(
+            "albums", false, fav, p, loc,
+            |a| { a.album_filter_active = false; a.refresh_lens(); a.modal = Some(ModalKind::FacetLens); },
+            |a| a.album_fav_only = !a.album_fav_only,
+            cx,
+        ))
         .child(
             div()
                 .id("albums-shuffle-all")
@@ -205,21 +185,13 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .child(
             div()
                 .flex_shrink_0().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(16.0))
-                .flex().flex_wrap().items_end().justify_between().gap(p.px(12.0))
+                .flex().flex_wrap().items_center().justify_between().gap(p.px(12.0))
+                // Same header recipe as My Tracks (tracks/header.rs) so the two pages line up.
                 .child(
-                    div().flex().items_baseline().gap(p.px(12.0)).min_w(p.px(0.0))
-                        .child(
-                            div().flex().items_baseline()
-                                .child(div().text_size(p.text(30.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "albums.title")))
-                                .child(div().text_size(p.text(30.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
-                        )
-                        .child(
-                            div()
-                                .h(p.px(22.0)).px(p.px(9.0)).rounded(p.r(999.0)).bg(p.active_glass).flex_shrink_0()
-                                .flex().items_center()
-                                .text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent)
-                                .child(count_text),
-                        ),
+                    div().flex().items_end().min_w(p.px(0.0))
+                        .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "albums.title")))
+                        .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child("."))
+                        .child(div().ml(p.px(12.0)).pb(p.px(4.5)).text_size(p.text(13.5)).line_height(p.px(16.0)).text_color(p.muted).child(count_text)),
                 )
                 .child(play_actions),
         )

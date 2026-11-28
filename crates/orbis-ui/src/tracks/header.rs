@@ -4,9 +4,10 @@ use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::view_controls::render_focus_fav_controls;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    Rgba, StatefulInteractiveElement, Styled, div, prelude::*, rgba,
+    Rgba, StatefulInteractiveElement, Styled, div, prelude::*,
 };
 
 pub fn render_tracks_header(
@@ -76,8 +77,16 @@ pub fn render_tracks_header(
         )
         .child(
             div().flex().items_center().gap(p.px(10.0))
-                .child(focus_toggle(app, p, cx))
-                .child(fav_filter(app, p, cx))
+                .child({
+                    let st = &app.tracks_view;
+                    let focus_on = st.focus_open || st.focus_format.is_some() || st.focus_genre.is_some() || st.min_rating > 0;
+                    render_focus_fav_controls(
+                        "tracks", focus_on, st.favorites_only, p, loc,
+                        |a| { a.tracks_view.focus_open = !a.tracks_view.focus_open; a.tracks_view.close_popovers(); a.tracks_view.active_search = None; },
+                        |a| { a.tracks_view.favorites_only = !a.tracks_view.favorites_only; a.tracks_view.close_popovers(); },
+                        cx,
+                    )
+                })
                 .child(split_play),
         )
         .into_any_element()
@@ -158,42 +167,3 @@ fn filter_pill(
         .into_any_element()
 }
 
-fn focus_toggle(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let (loc, st) = (app.session.locale, &app.tracks_view);
-    let focus_active = st.focus_open || st.focus_format.is_some() || st.focus_genre.is_some() || st.min_rating > 0;
-    div()
-        .id("tracks-focus-toggle")
-        .h(p.px(32.0)).px(p.px(11.0)).rounded(p.r(999.0))
-        .flex().items_center().gap(p.px(5.0)).cursor_pointer()
-        .bg(if st.focus_open { p.active_glass } else { rgba(0x00000000) })
-        .border(p.bw()).border_color(if focus_active { p.badge_border } else { rgba(0x00000000) })
-        .text_color(if focus_active { p.accent } else { p.subtle })
-        .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-        .child(icon_svg(if st.focus_open { "chevron-down" } else { "chevron-right" }, 14.0 * p.m.zoom, if focus_active { p.accent } else { p.muted }))
-        .child(div().text_size(p.text(13.2)).font_weight(FontWeight::MEDIUM).child(t(loc, "tracks.focus")))
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.tracks_view.focus_open = !this.tracks_view.focus_open;
-            this.tracks_view.close_popovers();
-            this.tracks_view.active_search = None;
-            cx.notify();
-        }))
-        .into_any_element()
-}
-
-fn fav_filter(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let st = &app.tracks_view;
-    div()
-        .id("tracks-fav-filter")
-        .size(p.px(32.0)).rounded(p.r(999.0))
-        .bg(if st.favorites_only { p.active_glass } else { rgba(0x00000000) })
-        .border(p.bw()).border_color(if st.favorites_only { p.accent } else { p.edge })
-        .flex().items_center().justify_center().cursor_pointer()
-        .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-        .child(icon_svg(if st.favorites_only { "heart-fill" } else { "heart" }, 15.0 * p.m.zoom, if st.favorites_only { p.accent } else { p.subtle }))
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.tracks_view.favorites_only = !this.tracks_view.favorites_only;
-            this.tracks_view.close_popovers();
-            cx.notify();
-        }))
-        .into_any_element()
-}

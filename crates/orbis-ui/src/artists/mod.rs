@@ -15,9 +15,10 @@ use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::view_controls::render_focus_fav_controls;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    StatefulInteractiveElement, Styled, div, prelude::*, rgba, uniform_list,
+    StatefulInteractiveElement, Styled, div, prelude::*, uniform_list,
 };
 use orbis_types::LocaleId;
 use std::sync::Arc;
@@ -79,32 +80,12 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
 
     let fav_on = app.artists_view.fav_only;
     let header_actions = div().flex().items_center().gap(p.px(10.0))
-                .child(
-                    div()
-                        .id("artists-focus-btn")
-                        .h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(8.0)).flex().items_center().gap(p.px(5.0))
-                        .cursor_pointer().text_size(p.text(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
-                        .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                        .child(icon_svg("chevron-right", 13.5 * p.m.zoom, p.muted))
-                        .child(t(loc, "albums.focus"))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.artists_view.filter_active = false;
-                            this.refresh_lens();
-                            this.modal = Some(ModalKind::FacetLens);
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    div()
-                        .id("artists-fav-toggle")
-                        .size(p.px(30.0)).rounded(p.r(999.0)).border(p.bw())
-                        .bg(if fav_on { p.active_glass } else { rgba(0x00000000) })
-                        .border_color(if fav_on { p.accent } else { p.edge })
-                        .flex().items_center().justify_center().cursor_pointer()
-                        .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                        .child(icon_svg(if fav_on { "heart-fill" } else { "heart" }, 13.5 * p.m.zoom, if fav_on { p.accent } else { p.subtle }))
-                        .on_click(cx.listener(|this, _, _, cx| { this.artists_view.fav_only = !this.artists_view.fav_only; cx.notify(); })),
-                )
+                .child(render_focus_fav_controls(
+                    "artists", false, fav_on, p, loc,
+                    |a| { a.artists_view.filter_active = false; a.refresh_lens(); a.modal = Some(ModalKind::FacetLens); },
+                    |a| a.artists_view.fav_only = !a.artists_view.fav_only,
+                    cx,
+                ))
         .child(play_pill);
     let toolbar = div()
         .w_full().mb(p.px(20.0)).pb(p.px(12.0)).border_b(p.bw()).border_color(p.row_border)
