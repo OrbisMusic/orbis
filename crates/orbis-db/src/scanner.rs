@@ -23,6 +23,10 @@ pub fn scan_music_folder(root: &Path, max_files: usize) -> Vec<Track> {
             if found.len() >= max_files {
                 return found;
             }
+            // Skip dotfiles: macOS `._` AppleDouble sidecars on exFAT and our own `.orbis-tmp-*` tag-edit files.
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
             let Ok(ft) = entry.file_type() else { continue };
             let path = entry.path();
             if ft.is_dir() {

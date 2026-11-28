@@ -146,15 +146,24 @@ fn bind_async_and_diag<'js>(
     host.set(
         "reportWarning",
         Function::new(ctx.clone(), move |msg: String| {
-            b.borrow_mut().check_warnings.push(msg);
+            push_capped(&mut b.borrow_mut().check_warnings, msg);
         })?,
     )?;
     let b = Rc::clone(bridge);
     host.set(
         "reportError",
         Function::new(ctx.clone(), move |msg: String| {
-            b.borrow_mut().async_errors.push(msg);
+            push_capped(&mut b.borrow_mut().async_errors, msg);
         })?,
     )?;
     Ok(())
+}
+
+/// These logs live outside the QuickJS heap limit, so a mod logging in a loop must not grow them forever.
+fn push_capped(log: &mut Vec<String>, msg: String) {
+    const MAX_ENTRIES: usize = 64;
+    const MAX_CHARS: usize = 4096;
+    if log.len() < MAX_ENTRIES {
+        log.push(msg.chars().take(MAX_CHARS).collect());
+    }
 }

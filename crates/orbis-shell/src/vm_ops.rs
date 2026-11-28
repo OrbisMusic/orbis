@@ -132,10 +132,17 @@ impl ModVmInstance {
             && !self.shut_down
             && let Some(ctx) = self.ctx.clone()
         {
-            let _ = ctx.with(|c| -> rquickjs::Result<()> {
-                let f: Function = c.globals().get("__orbis_set_input")?;
-                f.call::<_, ()>((state_id, value))
+            // Budgeted like every other entry: the mod can override `__orbis_set_input`, and an
+            // unbudgeted infinite loop here would hang the UI thread on each keystroke.
+            let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
+                let b = SHELL_RENDER_BUDGET_MS;
+                let f: Function = js_err(c, c.globals().get("__orbis_set_input"), flag, b)?;
+                js_err(c, f.call::<_, ()>((state_id, value)), flag, b)
             });
+            if let Err(err) = res {
+                self.trip(&err);
+                self.bridge.borrow_mut().mark_dirty();
+            }
         }
     }
 }

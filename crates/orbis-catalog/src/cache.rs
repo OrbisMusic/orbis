@@ -60,19 +60,28 @@ pub async fn fetch_preview_with_client(
 
     let seq = CACHE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp = cache_dir.join(format!(".{key}.{}.{seq}.preview-part", std::process::id()));
-    let mut file = File::create(&tmp)?;
     let mut written: usize = 0;
-    while let Some(chunk) = resp.chunk().await? {
-        let take = chunk.len().min(max_bytes.saturating_sub(written));
-        if take > 0 {
-            file.write_all(&chunk[..take])?;
-            written += take;
+    let streamed: Result<()> = async {
+        let mut file = File::create(&tmp)?;
+        while let Some(chunk) = resp.chunk().await? {
+            let take = chunk.len().min(max_bytes.saturating_sub(written));
+            if take > 0 {
+                file.write_all(&chunk[..take])?;
+                written += take;
+            }
+            if written >= max_bytes {
+                break;
+            }
         }
-        if written >= max_bytes {
-            break;
-        }
+        file.flush()?;
+        Ok(())
     }
-    file.flush()?;
+    .await;
+    // prune_cache_dir skips dotfiles, so a part file left by a timeout would stay forever.
+    if let Err(e) = streamed {
+        let _ = fs::remove_file(&tmp);
+        return Err(e);
+    }
     if written == 0 {
         let _ = fs::remove_file(&tmp);
         bail!("empty preview audio response");

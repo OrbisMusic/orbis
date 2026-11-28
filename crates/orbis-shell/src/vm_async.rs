@@ -126,6 +126,15 @@ pub(crate) fn start_host_async(
         st.check_warnings.push(msg.clone());
         return Err(msg);
     }
+    // A `for(;;) fetch()` loop would otherwise spawn tasks until the app runs out of file descriptors,
+    // and a reused id would orphan a running task that cancel_all_background_work can no longer abort.
+    const MAX_PENDING_ASYNC: usize = 32;
+    if st.pending_async.len() >= MAX_PENDING_ASYNC {
+        return Err(format!("too many concurrent async calls (max {MAX_PENDING_ASYNC})"));
+    }
+    if st.pending_async.contains_key(&id) {
+        return Err(format!("async call id {id} is already in use"));
+    }
     let Some(io) = st.services.io.clone() else {
         return Err("async I/O backend is not configured".into());
     };

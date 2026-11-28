@@ -97,5 +97,14 @@ fn recreated_index_reenqueues_all_tracks_after_outbox_prune() {
         assert!(rebuilt.unified_search(q, 5).unwrap().iter().any(|h| h.kind == SearchHitKind::Track), "{q} lost after rebuild");
     }
     assert!(rebuilt.unified_search("bill evans", 5).unwrap().iter().any(|h| h.kind == SearchHitKind::Credit));
+    // Every word must match: no track has both "peace" and "waltz".
+    assert!(rebuilt.unified_search("peace waltz", 5).unwrap().iter().all(|h| h.kind != SearchHitKind::Track));
+    drop(rebuilt);
+
+    // Whole index folder deleted (seq file gone too): tracks must still come back.
+    fs::remove_dir_all(&idx_dir).unwrap();
+    let fresh = SearchIndex::open(&idx_dir).expect("open fresh index");
+    fresh.sync_from_db(&db).unwrap();
+    assert!(fresh.unified_search("peace piece", 5).unwrap().iter().any(|h| h.kind == SearchHitKind::Track), "lost after folder wipe");
     let _ = fs::remove_dir_all(&dir);
 }

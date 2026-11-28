@@ -239,7 +239,12 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     fs::create_dir_all(to)?;
     for e in fs::read_dir(from)?.flatten() {
         let dest = to.join(e.file_name());
-        if e.file_type()?.is_dir() {
+        let ft = e.file_type()?;
+        // fs::copy follows symlinks: a `k -> ~/.ssh/id_rsa` link in a mod would become a readable regular file.
+        if ft.is_symlink() {
+            continue;
+        }
+        if ft.is_dir() {
             copy_dir(&e.path(), &dest)?;
         } else {
             fs::copy(e.path(), dest)?;

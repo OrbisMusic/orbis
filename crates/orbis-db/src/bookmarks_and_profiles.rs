@@ -108,7 +108,9 @@ pub(crate) fn exec_set_track_tag(conn: &Connection, track_id: &str, tag: &str, a
     }
     if attached {
         conn.execute(
-            "INSERT OR IGNORE INTO track_tags (track_id, tag) VALUES (?1, ?2)",
+            // Case-insensitive like the DELETE below, so "Jazz" then "jazz" is one tag, not two.
+            "INSERT INTO track_tags (track_id, tag) SELECT ?1, ?2
+             WHERE NOT EXISTS (SELECT 1 FROM track_tags WHERE track_id = ?1 AND LOWER(tag) = LOWER(?2))",
             params![track_id, clean],
         )?;
     } else {

@@ -1,3 +1,4 @@
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use crate::audio_toolbox::probe_native_audio;
 use anyhow::{Context, Result};
 use orbis_dsp::SincResampler;
@@ -25,7 +26,14 @@ pub(crate) struct SymphoniaInner {
 }
 
 impl SymphoniaInner {
+    /// Symphonia can panic on malformed files; a panic here would kill the audio worker thread for good,
+    /// so it becomes an ordinary open error (the core then reports "could not decode").
     pub(crate) fn open(path: &Path, ext: &str, out_rate: u32) -> Result<(Self, u32)> {
+        catch_unwind(|| Self::open_inner(path, ext, out_rate))
+            .unwrap_or_else(|_| Err(anyhow::anyhow!("decoder panicked on {}", path.display())))
+    }
+
+    fn open_inner(path: &Path, ext: &str, out_rate: u32) -> Result<(Self, u32)> {
         let file = File::open(path).with_context(|| format!("open {}", path.display()))?;
         let mss = MediaSourceStream::new(Box::new(file), Default::default());
         let mut hint = Hint::new();
@@ -86,17 +94,20 @@ impl SymphoniaInner {
         while self.out_idx >= self.out_frames.len() {
             self.out_frames.clear();
             self.out_idx = 0;
+            // A panic mid-file (malformed packet) ends the track instead of killing the audio worker.
             let packet = loop {
-                let pkt = self.reader.next_packet().ok()?;
+                let pkt = catch_unwind(AssertUnwindSafe(|| self.reader.next_packet())).ok()?.ok()?;
                 if pkt.track_id() == self.track_id {
                     break pkt;
                 }
             };
-            match self.decoder.decode(&packet) {
-                Ok(buf) => {
-                    extract_interleaved(&mut self.sample_buf, &mut self.sample_spec, buf, &mut self.raw_frames);
-                    self.resampler.process_stereo_f32(&self.raw_frames, &mut self.out_frames);
-                }
+            let (decoder, sample_buf, sample_spec, raw) = (&mut self.decoder, &mut self.sample_buf, &mut self.sample_spec, &mut self.raw_frames);
+            let decoded = catch_unwind(AssertUnwindSafe(|| {
+                decoder.decode(&packet).map(|buf| extract_interleaved(sample_buf, sample_spec, buf, raw))
+            }))
+            .ok()?;
+            match decoded {
+                Ok(()) => { self.resampler.process_stereo_f32(&self.raw_frames, &mut self.out_frames); }
                 Err(SymphoniaError::DecodeError(_)) => continue,
                 Err(_) => return None,
             }

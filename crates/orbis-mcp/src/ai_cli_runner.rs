@@ -170,10 +170,14 @@ pub fn call_cli_stream(
     let (line_tx, line_rx) = mpsc::channel::<String>();
     let out_h = child.stdout.take().map(|s| {
         std::thread::spawn(move || {
-            let mut reader = BufReader::new(s.take(MAX_CLI_STREAM_BYTES as u64));
-            let mut buf = String::new();
-            while reader.read_line(&mut buf).ok().filter(|&n| n > 0).is_some() {
-                if line_tx.send(std::mem::take(&mut buf)).is_err() { break; }
+            // Cap each line, not the whole stream: stream-json wraps every few tokens in ~300 bytes, so a total
+            // cap cut long answers short and left the child blocked on a full pipe until the timeout.
+            let mut reader = BufReader::new(s);
+            let mut buf = Vec::new();
+            while (&mut reader).take(MAX_CLI_STREAM_BYTES as u64).read_until(b'\n', &mut buf).ok().filter(|&n| n > 0).is_some() {
+                let line = String::from_utf8_lossy(&buf).into_owned();
+                buf.clear();
+                if line_tx.send(line).is_err() { break; }
             }
         })
     });

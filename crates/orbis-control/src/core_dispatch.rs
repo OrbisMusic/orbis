@@ -128,10 +128,10 @@ impl OrbisCore {
                 Err(e) => OrbisResponse::Error { code: "db_error".into(), message: e.to_string() },
             },
             OrbisCommand::SaveTrackCredits { credits } => self.handle_save_track_credits(credits),
-            OrbisCommand::SetCuration { track_id, state } => {
-                let _ = self.db.set_curation(&track_id, state);
-                OrbisResponse::Ok { message: format!("{track_id} marked {}", state.as_str()) }
-            }
+            OrbisCommand::SetCuration { track_id, state } => match self.db.set_curation(&track_id, state) {
+                Ok(()) => OrbisResponse::Ok { message: format!("{track_id} marked {}", state.as_str()) },
+                Err(e) => OrbisResponse::Error { code: "db_error".into(), message: e.to_string() },
+            },
             OrbisCommand::QueryLens { criteria } => match self.db.query_lens(&criteria) {
                 Ok(res) => OrbisResponse::Lens(res),
                 Err(e) => OrbisResponse::Error { code: "lens_error".into(), message: e.to_string() },

@@ -192,8 +192,13 @@ fn build_ingest_batch(tracks: &[Track]) -> (Vec<IngestTrack>, Vec<(Work, Vec<Mov
         let exists = std::fs::symlink_metadata(&t.audio_path).is_ok_and(|m| m.file_type().is_file());
         let fp = if exists { fingerprint_file(&t.audio_path).unwrap_or_default() } else { String::new() };
         let extracted = if exists { extract_file_tag_graph(&t.id, &t.artist, &t.title, &t.audio_path) } else { Default::default() };
-        if let Some((w, mv)) = extracted.work {
-            works_map.entry(w.id.clone()).or_insert_with(|| (w, Vec::new())).1.push(mv);
+        if let Some((w, mut mv)) = extracted.work {
+            let mvs = &mut works_map.entry(w.id.clone()).or_insert_with(|| (w, Vec::new())).1;
+            // Missing/unparsable MOVEMENTNUMBER: a shared index would make INSERT OR REPLACE keep only one movement.
+            if mv.index == 0 {
+                mv.index = mvs.iter().map(|m| m.index).max().unwrap_or(0) + 1;
+            }
+            mvs.push(mv);
         }
         items.push(IngestTrack {
             track: t.clone(), label: extracted.label, fingerprint_blake3: fp,

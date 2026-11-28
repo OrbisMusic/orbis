@@ -101,14 +101,15 @@ pub(crate) fn parse_dff(f: &mut File) -> Result<DsdMeta> {
                     f.read_exact(&mut b)?;
                     channels = u32::from(u16::from_be_bytes(b));
                 }
-                f.seek(SeekFrom::Start(sub_next))?;
+                f.seek(SeekFrom::Start(sub_next + (sub_sz & 1)))?;
             }
         } else if id == b"DSD " {
             data_offset = pos;
             data_bytes = size.min(file_len.saturating_sub(pos));
             break;
         }
-        f.seek(SeekFrom::Start(next))?;
+        // DSDIFF pads odd-sized chunks with one byte that ckDataSize does not count.
+        f.seek(SeekFrom::Start(next + (size & 1)))?;
     }
     if data_bytes == 0 {
         bail!("missing DFF DSD audio chunk");

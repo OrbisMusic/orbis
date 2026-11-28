@@ -93,6 +93,26 @@ fn dsf_and_dff_emit_valid_dop_markers_and_decimate_to_pcm() {
 }
 
 #[test]
+fn dff_skips_pad_byte_after_odd_sized_chunk() {
+    let path = std::env::temp_dir().join(format!("orbis-dff-pad-{}.dff", std::process::id()));
+    let mut body = Vec::new();
+    body.extend_from_slice(b"DSD ");
+    body.extend_from_slice(b"COMT");
+    body.extend_from_slice(&3_u64.to_be_bytes());
+    body.extend_from_slice(b"abc\0"); // 3 data bytes + 1 pad byte not counted in the size
+    body.extend_from_slice(b"DSD ");
+    body.extend_from_slice(&512_u64.to_be_bytes());
+    body.extend(vec![0x69_u8; 512]);
+    let mut bytes = b"FRM8".to_vec();
+    bytes.extend_from_slice(&(body.len() as u64).to_be_bytes());
+    bytes.extend_from_slice(&body);
+    fs::write(&path, bytes).unwrap();
+    let s = DsdStream::open(&path).expect("odd chunk + pad must not shift the next header");
+    assert_eq!(s.meta.data_bytes, 512);
+    let _ = fs::remove_file(&path);
+}
+
+#[test]
 fn dsf_last_block_padding_is_never_output() {
     let dsf = std::env::temp_dir().join(format!("orbis-dsf-pad-{}.dsf", std::process::id()));
     // 1001 real bytes per channel (last byte partial), the rest of the 4096-byte block is padding.

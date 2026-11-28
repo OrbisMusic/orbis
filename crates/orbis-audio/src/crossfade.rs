@@ -16,8 +16,8 @@ impl CrossfadeState {
         self.done_frames = 0;
     }
 
-    pub fn start(&mut self, secs: u8, sample_rate: u32) {
-        let frames = (usize::from(secs.min(10)) * sample_rate.max(8_000) as usize).max(1);
+    pub fn start(&mut self, secs: f64, sample_rate: u32) {
+        let frames = ((secs.clamp(0.0, 10.0) * f64::from(sample_rate.max(8_000))) as usize).max(1);
         self.active = true;
         self.total_frames = frames;
         self.done_frames = 0;
@@ -91,7 +91,9 @@ pub fn maybe_mix_smart_crossfade(
         let rem = *active_duration - cur.position_secs;
         let same_rate = preloaded.as_ref().is_some_and(|n| !n.is_dsd && n.out_rate == cur.out_rate);
         if same_rate && should_start_crossfade(crossfade_secs, same_album, cur.is_dsd, rem, true) {
-            cf.start(crossfade_secs, device_rate);
+            // Fade over what is left (a seek into the window leaves less than the setting), so both
+            // tracks reach their end gain together instead of cutting the old one and jumping the new one.
+            cf.start(rem.min(f64::from(crossfade_secs)), device_rate);
         }
     }
     if cf.active && let Some(next) = preloaded.as_mut()
@@ -145,7 +147,7 @@ mod tests {
         let (mut dur, mut next_dur) = (10.0, 7.0);
         let mut cf = CrossfadeState::default();
         assert!(!finish_crossfade(&mut active, &mut preloaded, &mut dur, &mut next_dur, &mut cf), "no fade, no promotion");
-        cf.start(5, 48_000);
+        cf.start(5.0, 48_000);
         assert!(finish_crossfade(&mut active, &mut preloaded, &mut dur, &mut next_dur, &mut cf));
         assert!(preloaded.is_none() && !cf.active && dur == 7.0);
         assert_eq!(active.unwrap().position_secs, next_pos, "next track continues where the fade left it");
@@ -161,7 +163,7 @@ mod tests {
         assert!(should_start_crossfade(5, false, false, 4.5, true), "cross-album track should crossfade");
 
         let mut st = CrossfadeState::default();
-        st.start(3, 48_000);
+        st.start(3.0, 48_000);
         assert!(st.active && st.total_frames == 144_000);
         st.reset();
         assert!(!st.active);

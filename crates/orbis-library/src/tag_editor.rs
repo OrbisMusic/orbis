@@ -21,6 +21,7 @@ pub fn apply_tag_patches(tracks: &[Track], patches: &[TagPatch], dry_run: bool) 
     let mut failures = Vec::new();
     for patch in patches {
         let Some(track) = by_id.get(patch.track_id.as_str()).copied() else {
+            failures.push(format!("{}: unknown track", patch.track_id));
             continue;
         };
         match patch_one(track, patch, dry_run) {

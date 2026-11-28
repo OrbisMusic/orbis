@@ -74,8 +74,9 @@ impl SearchIndex {
                 Err(err) => return Err(err.into()),
             }
         } else {
-            // A leftover seq file without an index means the outbox was already pruned past it.
-            recreated = fs::remove_file(dir.join("search_seq.txt")).is_ok();
+            // No index (even if the whole folder was deleted with its seq file): the outbox may already be
+            // pruned, so refill from the DB. Re-adding is harmless; docs are replaced by id.
+            let _ = fs::remove_file(dir.join("search_seq.txt"));
             (Index::create_in_dir(dir, schema)?, default_fields)
         };
         let reader = index
@@ -203,7 +204,7 @@ impl SearchIndex {
                 (Occur::Should, Box::new(q_sub)),
                 (Occur::Should, Box::new(q_body)),
             ]);
-            must_clauses.push((Occur::Should, Box::new(any_field)));
+            must_clauses.push((Occur::Must, Box::new(any_field)));
         }
         let combined = BooleanQuery::new(must_clauses);
         let top_docs = searcher.search(&combined, &TopDocs::with_limit(cap).order_by_score())?;

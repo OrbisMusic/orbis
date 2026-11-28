@@ -1,4 +1,5 @@
-use orbis_types::{MAX_PEQ_BANDS, OrbisCommand, PlaybackPolicy};
+use orbis_control::enforce_safe_headroom;
+use orbis_types::{OrbisCommand, PlaybackPolicy};
 
 pub fn extract_json_object(raw: &str) -> &str {
     raw.find('{')
@@ -52,17 +53,8 @@ pub fn guard_ai_command(cmd: OrbisCommand) -> OrbisCommand {
             OrbisCommand::StageTagEdits { patches, dry_run: true }
         }
         OrbisCommand::ApplyDsp { mut config } => {
-            config.bands.truncate(MAX_PEQ_BANDS);
-            let mut sum_boost = 0.0_f64;
-            for b in &mut config.bands {
-                *b = b.clamped();
-                if b.enabled && b.gain_db > 0.0 {
-                    sum_boost += b.gain_db;
-                }
-            }
-            let min_headroom = if sum_boost > 0.0 { -(sum_boost + 0.5).min(24.0) } else { 0.0 };
-            let pre = if config.preamp_db.is_finite() { config.preamp_db } else { 0.0 };
-            config.preamp_db = pre.clamp(-24.0, 0.0).min(min_headroom);
+            // Same rule the core applies; one place so the two can't drift.
+            enforce_safe_headroom(&mut config);
             OrbisCommand::ApplyDsp { config }
         }
         other => other,

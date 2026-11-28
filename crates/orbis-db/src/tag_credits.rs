@@ -77,7 +77,7 @@ pub fn extract_file_tag_graph(track_id: &str, artist: &str, title: &str, path: &
         let mv_idx = tag
             .get_string(&ItemKey::MovementNumber)
             .and_then(|s| s.trim().split('/').next()?.parse::<u16>().ok())
-            .unwrap_or(1);
+            .unwrap_or(0); // 0 = unknown; build_ingest_batch gives it a free index
         let work_id = format!("work-{:x}", fnv1a_pair(&composer, work_title));
         out.work = Some((
             Work { id: work_id.clone(), title: work_title.to_string(), composer, catalog_no },

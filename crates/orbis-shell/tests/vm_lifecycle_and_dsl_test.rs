@@ -159,7 +159,20 @@ fn infinite_loop_and_oom_trip_cleanly_into_error_card() {
         UiNodeKind::ErrorCard { .. }
     ));
     oom_vm.shutdown();
-    for d in [spin_dir, oom_dir] {
+
+    // A mod overriding the input hook with a spin loop must trip, not hang the UI thread on a keystroke.
+    let (input_dir, mut input_vm) = mount_js(
+        "input-spin",
+        "import { View, div } from 'orbis-ui'; globalThis.__orbis_set_input = () => { while (true) {} }; export default class I extends View { render() { return div(); } }",
+        &snap,
+    );
+    assert!(!input_vm.is_tripped(), "mount error: {:?}", input_vm.error_message());
+    let t1 = Instant::now();
+    input_vm.set_input_value("s1", "a");
+    assert!(input_vm.is_tripped());
+    assert!(t1.elapsed() < Duration::from_millis(120));
+    input_vm.shutdown();
+    for d in [spin_dir, oom_dir, input_dir] {
         let _ = fs::remove_dir_all(d.parent().unwrap());
     }
 }
