@@ -175,10 +175,10 @@ impl SearchIndex {
 
         let mut seen = HashSet::new();
         let mut tokens: Vec<String> = Vec::new();
-        for part in trimmed.split_whitespace() {
+        // Split like the index tokenizer does (on every non-alphanumeric char), so "AC/DC" -> "ac" + "dc".
+        for part in trimmed.split(|c: char| !c.is_alphanumeric()) {
             let tok: String = part
                 .chars()
-                .filter(|c| c.is_alphanumeric())
                 .flat_map(char::to_lowercase)
                 .take(MAX_TOKEN_CHARS)
                 .collect();
