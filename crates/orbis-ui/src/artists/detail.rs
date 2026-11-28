@@ -51,12 +51,12 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, p: Pal
         .flex()
         .when(stacked, |el| el.flex_col().items_start().gap(p.px(16.0)))
         .when(!stacked, |el| el.items_center().gap(p.px(24.0)))
-        .child(render_artist_avatar(&grp.monogram, &grp.lead.id, grp.lead.cover_path.as_deref(), avatar_sz, p.card, p))
+        .child(render_artist_avatar(&grp.monogram, &grp.lead.id, grp.lead.cover_path.as_deref(), avatar_sz, p))
         .child(
             div()
                 .flex_1().min_w(p.px(0.0)).w_full().flex().flex_col().gap(p.px(10.0))
                 .child(
-                    div().flex().flex_wrap().items_center().gap(p.px(8.0)).when(!stacked, |el| el.pr(p.px(136.0)))
+                    div().flex().flex_wrap().items_center().gap(p.px(8.0)).when(!stacked, |el| el.pr(p.px(250.0)))
                         .child(div().text_size(p.text(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "artists.badge")))
                         .children(genre_pills),
                 )
@@ -91,27 +91,31 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, p: Pal
                                 .child(div().text_size(p.text(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "queue.radio_title")))
                                 .on_click(cx.listener(move |this, _, _, cx| { this.start_orbit_radio_from(&seed_id); cx.notify(); })),
                         )
-                        .child(div().ml(p.px(4.0)).child(crate::rating::render_rating(app, crate::rating::artist_key(&grp.key), 16.0, p, cx)))
-                        .child(
-                            div()
-                                .id("art-detail-ai-bio")
-                                .h(p.px(38.0)).px(p.px(15.0)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
-                                .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-                                .child(icon_svg("sparkles", 13.5 * p.m.zoom, p.accent))
-                                .child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "artists.ai_bio")))
-                                .on_click(cx.listener(move |this, _, _, cx| { this.ask_ai_with_prompt(ai_bio_prompt.clone(), true, cx); cx.notify(); })),
-                        ),
+                        .child(div().ml(p.px(4.0)).child(crate::rating::render_rating(app, crate::rating::artist_key(&grp.key), 16.0, p, cx))),
                 ),
         )
         .child(
             div()
-                .id("art-back-btn")
                 .absolute().top(p.px(if stacked { 16.0 } else { 18.0 })).right(p.px(if stacked { 16.0 } else { 20.0 }))
-                .h(p.px(30.0)).pl(p.px(9.0)).pr(p.px(12.0)).rounded(p.r(999.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
-                .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                .child(icon_svg("chevron-left", 14.0 * p.m.zoom, p.subtle))
-                .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "artists.title")))
-                .on_click(cx.listener(|this, _, _, cx| { this.artists_view.selected_artist = None; cx.notify(); })),
+                .flex().items_center().gap(p.px(8.0))
+                .child(
+                    div()
+                        .id("art-back-btn")
+                        .h(p.px(30.0)).pl(p.px(9.0)).pr(p.px(12.0)).rounded(p.r(999.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
+                        .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                        .child(icon_svg("chevron-left", 14.0 * p.m.zoom, p.subtle))
+                        .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "artists.title")))
+                        .on_click(cx.listener(|this, _, _, cx| { this.artists_view.selected_artist = None; cx.notify(); })),
+                )
+                .child(
+                    div()
+                        .id("art-detail-ai-bio")
+                        .h(p.px(30.0)).px(p.px(12.0)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
+                        .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                        .child(icon_svg("sparkles", 13.5 * p.m.zoom, p.accent))
+                        .child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "artists.ai_bio")))
+                        .on_click(cx.listener(move |this, _, _, cx| { this.ask_ai_with_prompt(ai_bio_prompt.clone(), true, cx); cx.notify(); })),
+                ),
         );
 
     let albums: Vec<AlbumCardData> = group_albums_refs(&grp.tracks)

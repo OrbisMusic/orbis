@@ -1,5 +1,5 @@
 use crate::assets::{icon_svg, render_spinner};
-use crate::cover::{corner_mask, render_cover_fill};
+use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::library_logic::AlbumGroup;
 use crate::state::{ModalKind, OrbisApp};
@@ -90,15 +90,14 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
         .child(
             div()
                 .relative().size(p.px(cover_sz)).rounded(p.r(10.0)).overflow_hidden().bg(p.canvas).flex_shrink_0()
-                .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 66.0, 10.0))
-                .child(corner_mask(10.0, p.card))
+                .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 66.0, p.r(10.0)))
                 .child(div().absolute().inset_0().rounded(p.r(10.0)).border(p.bw()).border_color(rgba(0xffffff18))),
         )
         .child(
             div()
                 .flex_1().min_w(p.px(0.0)).w_full().flex().flex_col().gap(p.px(10.0))
                 .child(
-                    div().flex().flex_wrap().items_center().gap(p.px(8.0)).when(!stacked, |el| el.pr(p.px(128.0)))
+                    div().flex().flex_wrap().items_center().gap(p.px(8.0)).when(!stacked, |el| el.pr(p.px(380.0)))
                         .child(div().text_size(p.text(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "modal.album_edition")))
                         .child(
                             div()
@@ -178,7 +177,6 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                                     cx.notify();
                                 })),
                         )
-                        .child(div().ml(p.px(4.0)).child(crate::rating::render_rating(app, crate::rating::album_key(&grp.key), 16.0, p, cx)))
                         .child(
                             div()
                                 .id("alb-detail-pl")
@@ -191,46 +189,51 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                                     cx.notify();
                                 })),
                         )
-                        .child(
-                            div()
-                                .id("alb-detail-ai-curate")
-                                .h(p.px(38.0)).px(p.px(15.0)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
-                                .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-                                .child(icon_svg("sparkles", 13.5 * p.m.zoom, p.accent))
-                                .child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("AI Curate"))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.ask_ai_with_prompt(ai_curate_prompt.clone(), true, cx);
-                                    cx.notify();
-                                })),
-                        )
-                        .child(
-                            div()
-                                .id("alb-detail-ai-meta")
-                                .h(p.px(38.0)).px(p.px(15.0)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
-                                .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-                                .child(if ai_meta_busy { render_spinner(13.5, app.engine_ui.anim_epoch.elapsed().as_secs_f32(), Rgba { a: 0.25, ..p.accent }, p.accent) } else { icon_svg("sparkles", 13.5 * p.m.zoom, p.accent).into_any_element() })
-                                .child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(if ai_meta_busy { "Generating..." } else { "AI Metadata" }))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.generate_album_metadata_ai(cluster_key_ai.clone(), cx);
-                                    cx.notify();
-                                })),
-                        ),
+                        .child(div().ml(p.px(4.0)).child(crate::rating::render_rating(app, crate::rating::album_key(&grp.key), 16.0, p, cx))),
                 ),
         )
         .child(
             div()
-                .id("alb-back-btn")
                 .absolute().top(p.px(if stacked { 16.0 } else { 18.0 })).right(p.px(if stacked { 16.0 } else { 20.0 }))
-                .h(p.px(30.0)).pl(p.px(9.0)).pr(p.px(12.0)).rounded(p.r(999.0))
-                .bg(p.canvas).border(p.bw()).border_color(p.edge)
-                .flex().items_center().gap(p.px(5.0)).cursor_pointer()
-                .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                .child(icon_svg("chevron-left", 14.0 * p.m.zoom, p.subtle))
-                .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "albums.title")))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.selected_album = None;
-                    cx.notify();
-                })),
+                .flex().items_center().gap(p.px(8.0))
+                .child(
+                    div()
+                        .id("alb-back-btn")
+                        .h(p.px(30.0)).pl(p.px(9.0)).pr(p.px(12.0)).rounded(p.r(999.0))
+                        .bg(p.canvas).border(p.bw()).border_color(p.edge)
+                        .flex().items_center().gap(p.px(5.0)).cursor_pointer()
+                        .hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                        .child(icon_svg("chevron-left", 14.0 * p.m.zoom, p.subtle))
+                        .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "albums.title")))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.selected_album = None;
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    div()
+                        .id("alb-detail-ai-curate")
+                        .h(p.px(30.0)).px(p.px(if stacked { 8.0 } else { 12.0 })).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
+                        .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                        .child(icon_svg("sparkles", 13.5 * p.m.zoom, p.accent))
+                        .when(!stacked, |el| el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("AI Curate")))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.ask_ai_with_prompt(ai_curate_prompt.clone(), true, cx);
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    div()
+                        .id("alb-detail-ai-meta")
+                        .h(p.px(30.0)).px(p.px(if stacked { 8.0 } else { 12.0 })).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
+                        .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                        .child(if ai_meta_busy { render_spinner(13.5, app.engine_ui.anim_epoch.elapsed().as_secs_f32(), Rgba { a: 0.25, ..p.accent }, p.accent) } else { icon_svg("sparkles", 13.5 * p.m.zoom, p.accent).into_any_element() })
+                        .when(!stacked, |el| el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(if ai_meta_busy { "Generating..." } else { "AI Metadata" })))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.generate_album_metadata_ai(cluster_key_ai.clone(), cx);
+                            cx.notify();
+                        })),
+                ),
         );
 
     div()
