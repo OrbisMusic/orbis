@@ -52,6 +52,9 @@ pub struct PersistedSession {
     pub ai: AiEngineConfig,
     #[serde(default)]
     pub recent_searches: Vec<String>,
+    /// "t:<track id>" / "al:<album key>" / "ar:<artist key>" -> 1..=5 stars.
+    #[serde(default)]
+    pub ratings: std::collections::BTreeMap<String, u8>,
 }
 
 impl Default for PersistedSession { fn default() -> Self { Self::default_for(&[]) } }
@@ -73,7 +76,7 @@ impl PersistedSession {
             play_history: Vec::new(), listen_later: Vec::new(), radio_stations: Vec::new(),
             theme: DeckThemeId::ObsidianLavender, color_mode: ColorMode::Dark,
             locale: LocaleId::En, slots: LayoutSlots::default(), dsp: DspConfig::default(),
-            ai: AiEngineConfig::default(), recent_searches: Vec::new(),
+            ai: AiEngineConfig::default(), recent_searches: Vec::new(), ratings: Default::default(),
         }
     }
 }

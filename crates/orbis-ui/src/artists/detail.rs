@@ -91,6 +91,7 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, p: Pal
                                 .child(div().text_size(px(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "queue.radio_title")))
                                 .on_click(cx.listener(move |this, _, _, cx| { this.start_orbit_radio_from(&seed_id); cx.notify(); })),
                         )
+                        .child(div().ml(px(4.0)).child(crate::rating::render_rating(app, crate::rating::artist_key(&grp.key), 16.0, p, cx)))
                         .child(
                             div()
                                 .id("art-detail-ai-bio")

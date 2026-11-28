@@ -140,7 +140,8 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
                                 .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
                                 .child(icon_svg("ellipsis", 15.5, p.subtle))
                                 .on_click(cx.listener(move |this, _, _, cx| { this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })),
-                        ),
+                        )
+                        .child(div().ml(px(4.0)).child(crate::rating::render_rating(app, crate::rating::track_key(&tr.id), 16.0, p, cx))),
                 ),
         )
         .child(

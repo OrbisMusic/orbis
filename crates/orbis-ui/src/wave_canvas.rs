@@ -15,7 +15,7 @@ pub fn render_waveform_seekbar(
     div()
         .id("wave-seek-hitbox")
         .flex_1()
-        .h(px(21.0))
+        .h(px(30.0))
         .cursor_pointer()
         .on_mouse_down(
             MouseButton::Left,
@@ -39,28 +39,30 @@ pub fn render_waveform_seekbar(
                     let _ = entity_wave.update(cx, |app, _| app.wave_bounds = Some(bounds));
                 },
                 move |bounds, _, window, _| {
-                    let cols = 96_usize;
                     let w = f32::from(bounds.size.width);
                     let h = f32::from(bounds.size.height);
                     if w <= 2.0 || wave_bars.is_empty() {
                         return;
                     }
+                    // Fine hairline bars: one every ~3.6px, 1.6px wide.
+                    let cols = ((w / 3.6) as usize).clamp(48, 260);
                     let max_v = f32::from(*wave_bars.iter().max().unwrap_or(&1).max(&1));
                     let step = w / cols as f32;
-                    let bar_w = (step * 0.52).max(1.5);
+                    let bar_w = (step * 0.44).clamp(1.2, 2.0);
+                    let head = ((progress.clamp(0.0, 1.0) * cols as f32) as usize).min(cols - 1);
                     for i in 0..cols {
                         let sample_idx = (i * wave_bars.len()) / cols;
                         let norm = f32::from(wave_bars[sample_idx]) / max_v;
-                        let bar_h = (norm.powf(1.25) * (h - 2.0)).max(2.5);
-                        let x = f32::from(bounds.origin.x) + (i as f32 + 0.5) * step - bar_w * 0.5;
+                        let is_head = i == head && progress > 0.0;
+                        let mut bar_h = (norm.powf(1.25) * (h - 2.0)).max(3.0);
+                        let mut bw = bar_w;
+                        if is_head { bar_h = h; bw = bar_w + 1.0; }
+                        let x = f32::from(bounds.origin.x) + (i as f32 + 0.5) * step - bw * 0.5;
                         let y = f32::from(bounds.origin.y) + (h - bar_h) * 0.5;
-                        let played = (i as f32 + 0.5) / (cols as f32) <= progress;
+                        let color = if is_head { p.ink } else if i < head { p.accent } else { p.wave_idle };
                         window.paint_quad(
-                            fill(
-                                Bounds { origin: point(px(x), px(y)), size: size(px(bar_w), px(bar_h)) },
-                                if played { p.accent } else { p.wave_idle },
-                            )
-                            .corner_radii(px(2.0)),
+                            fill(Bounds { origin: point(px(x), px(y)), size: size(px(bw), px(bar_h)) }, color)
+                                .corner_radii(px(bw * 0.5)),
                         );
                     }
                 },

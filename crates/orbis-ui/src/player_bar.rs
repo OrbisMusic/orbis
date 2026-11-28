@@ -26,6 +26,8 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     let tier_label = tier_badge(app.session.locale, ledger.derive_tier());
     let cur_id_album = cur.id.clone();
     let cur_id_like = cur.id.clone();
+    let cur_id_detail = cur.id.clone();
+    let cur_artist = cur.artist.clone();
 
     let icon_btn = |id: &'static str,
                     ico: &'static str,
@@ -90,7 +92,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         .flex_1()
         .min_w(px(0.0))
         .w_full()
-        .h(px(22.0))
+        .h(px(30.0))
         .flex()
         .items_center()
         .gap(px(8.0))
@@ -143,8 +145,16 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                         .max_w(px(text_max))
                         .flex()
                         .flex_col()
-                        .child(div().text_size(px(if compact { 13.4 } else { 14.4 })).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(cur.title))
-                        .child(div().mt(px(2.0)).text_size(px(12.0)).text_color(p.muted).truncate().child(cur.artist)),
+                        .child(
+                            div().id("now-title-link").cursor_pointer().hover(|s| s.text_color(p.accent))
+                                .text_size(px(if compact { 13.4 } else { 14.4 })).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(cur.title)
+                                .on_click(cx.listener(move |this, _, _, cx| { this.open_track_detail(&cur_id_detail, cx); cx.notify(); })),
+                        )
+                        .child(
+                            div().id("now-artist-link").mt(px(2.0)).cursor_pointer().hover(|s| s.text_color(p.accent))
+                                .text_size(px(12.0)).text_color(p.muted).truncate().child(cur.artist.clone())
+                                .on_click(cx.listener(move |this, _, _, cx| { this.open_artist_detail(&cur_artist); cx.notify(); })),
+                        ),
                 )
                 .child(
                     div()

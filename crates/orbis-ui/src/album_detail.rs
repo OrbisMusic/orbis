@@ -178,6 +178,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                                     cx.notify();
                                 })),
                         )
+                        .child(div().ml(px(4.0)).child(crate::rating::render_rating(app, crate::rating::album_key(&grp.key), 16.0, p, cx)))
                         .child(
                             div()
                                 .id("alb-detail-pl")

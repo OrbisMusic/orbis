@@ -51,6 +51,7 @@ pub mod play_morph;
 pub mod player_bar;
 pub mod playlist;
 pub mod queue;
+pub mod rating;
 pub mod radio;
 pub mod remote_bridge;
 pub mod remote_pair_modal;
