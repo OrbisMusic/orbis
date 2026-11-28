@@ -162,3 +162,17 @@ fn album_keys_dedupe_in_order() {
     assert_eq!(distinct_keys(["b", "a", "b", "c", "a"], 9), vec!["b", "a", "c"]);
     assert_eq!(distinct_keys(["b", "a", "c"], 2), vec!["b", "a"]);
 }
+
+#[test]
+fn drop_resolves_to_free_cell() {
+    use super::edit_mode::drop_cell;
+    let others = vec![spec("a", WidgetSize::M, 0, 0)];
+    // Dropping an S widget right on top of "a" slides it to the nearest free cell.
+    let (c, r) = drop_cell(30.0, 30.0, WidgetSize::S, (1440.0, 900.0), &others, (15, 9)).unwrap();
+    let probe = spec("p", WidgetSize::S, c, r);
+    assert!(!super::grid::overlaps(&probe, &others[0]));
+    assert!(c <= 4 && r <= 2, "should stay near the drop point, got ({c},{r})");
+    // A free spot is taken as-is.
+    let (x, y, _, _) = super::grid::cell_rect(8, 3, WidgetSize::S);
+    assert_eq!(drop_cell(x, y, WidgetSize::S, (1440.0, 900.0), &others, (15, 9)), Some((8, 3)));
+}

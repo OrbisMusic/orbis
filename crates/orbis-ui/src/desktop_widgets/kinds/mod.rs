@@ -42,6 +42,7 @@ impl WidgetCtx<'_> {
         move |_, _, cx| h.update(cx, |app, cx| {
             f(app);
             if std::mem::take(&mut app.desktop_widgets.resync) { app.sync_desktop_widgets(cx); }
+            app.apply_widget_edit(cx);
             cx.notify();
         })
     }

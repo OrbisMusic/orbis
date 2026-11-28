@@ -7,9 +7,10 @@ use super::skin::{card, ink};
 use super::window_ctl;
 use crate::i18n::t;
 use crate::state::OrbisApp;
+use gpui::prelude::FluentBuilder;
 use gpui::{
     Animation, AnimationExt, AnyElement, App, Context, Entity, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Render, Rgba, StatefulInteractiveElement, Styled, Window, div, px, rgb,
+    ParentElement, Render, Rgba, StatefulInteractiveElement, Styled, Window, div, px, rgb, rgba,
 };
 use std::time::Duration;
 
@@ -65,10 +66,49 @@ impl Render for WidgetHost {
         let root = div()
             .id("widget-root")
             .size_full()
+            .relative()
             .on_hover(on_hover)
             .on_mouse_down(MouseButton::Right, on_flip)
             .child(surface);
         if editing {
+            // Drag this widget: positions are converted to display-local points via its grid cell.
+            let display = app.desktop_widgets.placed().iter().find(|(_, s)| s.id == spec.id).map(|(d, _)| d.clone()).unwrap_or_default();
+            let (ox, oy, _, _) = super::grid::cell_rect(spec.col, spec.row, spec.size);
+            let origin = (ox, oy + super::grid::TOP_INSET);
+            let dragging_me = app.desktop_widgets.edit.as_ref().and_then(|e| e.drag.as_ref())
+                .is_some_and(|d| d.source == super::edit_mode::DragSource::Existing(spec.id.clone()));
+            let (h_down, h_move, h_up, h_rm) = (handle.clone(), handle.clone(), handle.clone(), handle.clone());
+            let (id_down, id_rm, size) = (spec.id.clone(), spec.id.clone(), spec.size);
+            let root = root
+                .when(dragging_me, |el| el.opacity(0.3))
+                .on_mouse_down(MouseButton::Left, move |ev: &gpui::MouseDownEvent, _, cx| {
+                    let (lx, ly) = (f32::from(ev.position.x), f32::from(ev.position.y));
+                    let src = super::edit_mode::DragSource::Existing(id_down.clone());
+                    let disp = display.clone();
+                    h_down.update(cx, |a, cx| { a.begin_widget_drag(src, disp, size, (lx, ly), (origin.0 + lx, origin.1 + ly)); cx.notify(); });
+                })
+                .on_mouse_move(move |ev: &gpui::MouseMoveEvent, _, cx| {
+                    if ev.pressed_button == Some(MouseButton::Left) {
+                        let p = (origin.0 + f32::from(ev.position.x), origin.1 + f32::from(ev.position.y));
+                        h_move.update(cx, |a, cx| { a.move_widget_drag(p); cx.notify(); });
+                    }
+                })
+                .on_mouse_up(MouseButton::Left, move |_, _, cx| {
+                    h_up.update(cx, |a, cx| {
+                        a.finish_widget_drag();
+                        if std::mem::take(&mut a.desktop_widgets.resync) { a.sync_desktop_widgets(cx); }
+                        cx.notify();
+                    });
+                })
+                .child(
+                    div().id("widget-remove").absolute().top(px(6.0)).left(px(6.0)).size(px(22.0)).rounded(px(11.0))
+                        .bg(rgb(0x3a3a3c)).border_1().border_color(rgba(0xffffff40)).flex().items_center().justify_center()
+                        .cursor_pointer().text_color(rgb(0xffffff)).text_size(px(15.0)).font_weight(FontWeight::BOLD).child("−")
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(move |_, _, cx| {
+                            h_rm.update(cx, |a, cx| { a.desktop_widgets.remove(&id_rm); a.sync_desktop_widgets(cx); cx.notify(); });
+                        }),
+                );
             // Edit mode: gentle wiggle so the layout reads as rearrangeable.
             root.with_animation(
                 "wiggle",

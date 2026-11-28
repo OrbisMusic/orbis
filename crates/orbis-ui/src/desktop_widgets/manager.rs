@@ -33,6 +33,10 @@ pub struct DesktopWidgets {
     pub resync: bool,
     /// Grid of the main display, refreshed on every sync.
     pub main_grid: (u16, u16),
+    /// Live displays from the last sync (uuid, id, w, h); main first.
+    pub display_sizes: Vec<(String, DisplayId, f32, f32)>,
+    pub edit_requested: bool,
+    pub exit_requested: bool,
     next_id: u64,
 }
 
@@ -153,6 +157,7 @@ impl OrbisApp {
         let live: Vec<String> = displays.iter().map(|d| d.0.clone()).collect();
         let (cols, rows) = grid_dims(mw, mh - TOP_INSET);
         self.desktop_widgets.main_grid = (cols, rows);
+        self.desktop_widgets.display_sizes = displays.clone();
         let placed = store::placement(&self.desktop_widgets.file, &live, &main, cols, rows);
 
         let keep: Vec<String> = placed.iter().map(|(_, s)| s.id.clone()).collect();
