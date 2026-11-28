@@ -7,8 +7,8 @@ use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::wave_canvas::render_waveform_seekbar;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::*,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
+    StatefulInteractiveElement, Styled, div, prelude::*, transparent_black,
 };
 use orbis_types::{RepeatMode, format_clock};
 
@@ -50,12 +50,55 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
             }))
     };
 
+    // Shuffle/repeat are modes, so "on" must be unmistakable: tinted fill, accent ring and accent icon.
+    // "Off" stays a plain muted icon. `badge` marks a sub-mode (repeat one track).
+    let toggle_btn = |id: &'static str,
+                      active: bool,
+                      ico: &'static str,
+                      badge: Option<&'static str>,
+                      on_press: fn(&mut OrbisApp),
+                      cx: &mut Context<OrbisApp>| {
+        div()
+            .id(id)
+            .relative()
+            .size(p.px(if compact { 29.0 } else { 31.0 }))
+            .rounded(p.r(999.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .border(p.bw())
+            .map(|el| {
+                if active {
+                    el.bg(Rgba { a: 0.22, ..p.accent }).border_color(Rgba { a: 0.6, ..p.accent })
+                } else {
+                    el.border_color(transparent_black()).hover(|s| s.bg(p.active_glass))
+                }
+            })
+            .child(icon_svg(ico, 15.0 * p.m.zoom, if active { p.accent } else { p.muted }))
+            .when_some(badge, |el, b| {
+                el.child(
+                    div()
+                        .absolute().top(p.px(-3.0)).right(p.px(-3.0))
+                        .size(p.px(13.0)).rounded(p.r(999.0)).bg(p.accent)
+                        .flex().items_center().justify_center()
+                        .text_size(p.text(8.5)).font_weight(FontWeight::BOLD).text_color(p.primary_ink)
+                        .child(b),
+                )
+            })
+            .on_click(cx.listener(move |this, _, _, cx| {
+                on_press(this);
+                cx.notify();
+            }))
+    };
+
+    let repeat = app.session.repeat;
     let transport = div()
         .flex_shrink_0()
         .flex()
         .items_center()
         .gap(p.px(if compact { 8.0 } else { 10.0 }))
-        .child(icon_btn("btn-shuffle", "shuffle", app.session.shuffle, OrbisApp::toggle_shuffle, cx))
+        .child(toggle_btn("btn-shuffle", app.session.shuffle, "shuffle", None, OrbisApp::toggle_shuffle, cx))
         .child(icon_btn("btn-prev", "prev-fill", false, |a| a.move_track(-1, false), cx))
         .child(
             div()
@@ -75,10 +118,11 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                 })),
         )
         .child(icon_btn("btn-next", "next-fill", false, |a| a.move_track(1, false), cx))
-        .child(icon_btn(
+        .child(toggle_btn(
             "btn-repeat",
-            if app.session.repeat == RepeatMode::One { "repeat-1" } else { "repeat" },
-            app.session.repeat != RepeatMode::Off,
+            repeat != RepeatMode::Off,
+            "repeat",
+            (repeat == RepeatMode::One).then_some("1"),
             |a| {
                 a.session.repeat = a.session.repeat.next();
                 let lbl = repeat_toast(a.session.locale, a.session.repeat);

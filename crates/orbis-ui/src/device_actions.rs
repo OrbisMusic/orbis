@@ -5,6 +5,7 @@ use gpui::Context;
 use orbis_control::enforce_safe_headroom;
 use orbis_db::OrbisStore;
 use orbis_db::scanner::{MAX_SCAN_FILES, scan_music_folder};
+use orbis_deck::{AppearanceMode, save_settings_atomic};
 use orbis_types::{ColorMode, DeckThemeId, DspConfig, LayoutSlots, OrbisCommand};
 use std::collections::HashSet;
 use std::time::Instant;
@@ -34,9 +35,26 @@ impl OrbisApp {
         }
     }
 
+    /// Single entry point for dark/light (topbar, menu, `/mode`, Settings).
     pub fn set_color_mode(&mut self, mode: ColorMode) {
         self.session.color_mode = mode;
         crate::theme::sync_native_appearance(mode);
+        // The config-home theme is resolved from `shell.is_light` (plus `settings.appearance`), so it must be
+        // re-resolved here or the palette never flips.
+        let light = mode.is_light();
+        self.shell.is_light = light;
+        if let Some(home) = self.shell.home.clone()
+            && !matches!(self.shell.settings.appearance, AppearanceMode::System)
+        {
+            // An explicit appearance in settings.json overrides `is_light`; keep it in step with the user's pick.
+            let mut next = self.shell.settings.clone();
+            next.appearance = if light { AppearanceMode::Light } else { AppearanceMode::Dark };
+            if let Err(e) = save_settings_atomic(&home, &next) {
+                self.toast_error(format!("settings.json: {e:#}"));
+            }
+        }
+        let snap = self.cached_snapshot();
+        self.shell.reload(&snap);
         self.persist();
     }
 
@@ -49,8 +67,7 @@ impl OrbisApp {
 
     pub fn reset_deck_safe(&mut self) {
         self.session.theme = DeckThemeId::ObsidianLavender;
-        self.session.color_mode = ColorMode::Dark;
-        crate::theme::sync_native_appearance(ColorMode::Dark);
+        self.set_color_mode(ColorMode::Dark);
         self.session.slots = LayoutSlots::default();
         self.load_deck_bundle("studio-reference");
         if self.remote_bridge.is_remote_client() {
