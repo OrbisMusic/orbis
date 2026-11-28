@@ -173,7 +173,7 @@ pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 .child(
                     div()
                         .flex()
-                        .items_baseline()
+                        .items_center()
                         .gap(px(12.0))
                         .child(div().text_size(px(23.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "upnext.title")))
                         .child(div().text_size(px(12.5)).text_color(p.muted).child(app.session.source.clone())),
