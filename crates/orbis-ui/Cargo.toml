@@ -17,6 +17,7 @@ orbis-dsp = { path = "../orbis-dsp" }
 orbis-library = { path = "../orbis-library" }
 orbis-mcp = { path = "../orbis-mcp" }
 orbis-remote = { path = "../orbis-remote" }
+orbis-shell = { path = "../orbis-shell" }
 orbis-types = { path = "../orbis-types" }
 serde_json.workspace = true
 

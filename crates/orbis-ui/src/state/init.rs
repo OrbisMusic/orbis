@@ -111,7 +111,14 @@ impl OrbisApp {
         })
         .detach();
 
-        let engine_ui = EngineUiState::init(&store);
+        let mut engine_ui = EngineUiState::init(&store);
+        let shell = crate::shell_state::ShellHostState::load(session.color_mode.is_light());
+        if shell.home.is_some() {
+            engine_ui.theme_metrics = crate::theme_metrics::ThemeMetrics::from_resolved(
+                &shell.workspace.theme,
+                shell.zoom,
+            );
+        }
         let app = Self {
             focus_handle: cx.focus_handle(),
             store,
@@ -145,6 +152,7 @@ impl OrbisApp {
             playlist_view: PlaylistViewState::default(),
             ai_ui: AiEngineUiState::default(),
             engine_ui,
+            shell,
             input_text: String::new(),
             lens_filter: String::new(),
             active_deck_id: "studio-reference".into(),

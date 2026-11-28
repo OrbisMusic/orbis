@@ -15,6 +15,7 @@ use crate::queue::QueueUiState;
 use crate::remote_bridge::RemoteBridge;
 use crate::responsive::LayoutMetrics;
 use crate::settings::ai_state::AiEngineUiState;
+use crate::shell_state::ShellHostState;
 use crate::toast::ToastQueue;
 use crate::tracks::TracksViewState;
 use gpui::{Bounds, FocusHandle, Pixels};
@@ -107,6 +108,7 @@ pub struct OrbisApp {
     pub playlist_view: PlaylistViewState,
     pub ai_ui: AiEngineUiState,
     pub engine_ui: EngineUiState,
+    pub shell: ShellHostState,
     pub input_text: String,
     pub lens_filter: String,
     pub active_deck_id: String,

@@ -1,12 +1,15 @@
 mod cockpit;
 mod empty;
+mod mod_override;
 mod ops;
 mod state;
 mod titlebar;
 mod widgets;
 mod window_ctl;
 
-pub use state::MiniPlayerState;
+pub use mod_override::{MiniView, resolve_mini_view};
+pub use state::{MINI_HEIGHT, MINI_WIDTH, MiniPlayerState};
+pub use window_ctl::set_traffic_lights_visible;
 
 use crate::cover::cover_palette;
 use crate::state::OrbisApp;
@@ -27,6 +30,9 @@ pub fn render_mini_player(
     now: Instant,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
+    if let Some(custom) = mod_override::render_mini_override(app, p, cx) {
+        return custom;
+    }
     let cur = app.current_track().cloned();
     let is_light = app.session.color_mode.is_light();
     let hud_label = if app.wave_dragging {

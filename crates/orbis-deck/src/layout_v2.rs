@@ -74,7 +74,8 @@ impl LayoutNodeV2 {
         self.props().id.as_deref()
     }
 
-    pub(crate) fn find_by_id(&self, target: &str) -> Option<&Self> {
+    /// Finds this node or a descendant whose `id` equals `target`.
+    pub fn find_by_id(&self, target: &str) -> Option<&Self> {
         if self.id() == Some(target) {
             return Some(self);
         }
@@ -92,7 +93,8 @@ impl LayoutNodeV2 {
         }
     }
 
-    pub(crate) fn find_by_id_mut(&mut self, target: &str) -> Option<&mut Self> {
+    /// Mutable variant of [`Self::find_by_id`].
+    pub fn find_by_id_mut(&mut self, target: &str) -> Option<&mut Self> {
         if self.id() == Some(target) {
             return Some(self);
         }

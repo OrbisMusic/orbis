@@ -1,6 +1,6 @@
 use super::{
-    FULL_MAX_DIM, FULL_MIN_H, FULL_MIN_W, MINI_MAX_H, MINI_MAX_W, MINI_MIN_H, MINI_MIN_W,
-    SavedWindowState, WindowFrame, anchor_top_left_frame,
+    FULL_MAX_DIM, FULL_MIN_H, FULL_MIN_W, SavedWindowState, WindowFrame, anchor_top_left_frame,
+    mini_size_limits,
 };
 use cocoa::appkit::{
     NSApp, NSScreen, NSWindow, NSWindowButton, NSWindowCollectionBehavior, NSWindowStyleMask,
@@ -160,17 +160,50 @@ pub fn enter_mini_window(target_w: f32, target_h: f32, sticky: bool) -> Option<S
         if style_mask.contains(NSWindowStyleMask::NSFullScreenWindowMask) {
             let _: () = msg_send![win, toggleFullScreen: nil];
         }
-        let cur_frame = from_ns_rect(NSWindow::frame(win));
-        let screen = visible_screen_frame(win);
-        let next =
-            anchor_top_left_frame(cur_frame, f64::from(target_w), f64::from(target_h), screen);
-        win.setMinSize_(NSSize::new(MINI_MIN_W, MINI_MIN_H));
-        win.setMaxSize_(NSSize::new(MINI_MAX_W, MINI_MAX_H));
+        apply_mini_frame(win, target_w, target_h);
         set_zoom_enabled(win, false);
-        win.setFrame_display_animate_(to_ns_rect(next), YES, YES);
         apply_sticky_level(win, sticky, orig_behavior);
     });
     saved
+}
+
+unsafe fn apply_mini_frame(win: id, target_w: f32, target_h: f32) {
+    let (w, h) = (f64::from(target_w), f64::from(target_h));
+    let ((min_w, min_h), (max_w, max_h)) = mini_size_limits(w, h);
+    let cur_frame = from_ns_rect(unsafe { NSWindow::frame(win) });
+    let next = anchor_top_left_frame(cur_frame, w, h, unsafe { visible_screen_frame(win) });
+    unsafe {
+        win.setMinSize_(NSSize::new(min_w, min_h));
+        win.setMaxSize_(NSSize::new(max_w, max_h));
+        win.setFrame_display_animate_(to_ns_rect(next), YES, YES);
+    }
+}
+
+/// Resizes an active mini window in place (e.g. falling back from a mod to the native capsule).
+pub fn resize_mini_window(target_w: f32, target_h: f32) {
+    defer_on_main_queue(move || unsafe {
+        if let Some(win) = active_window() {
+            apply_mini_frame(win, target_w, target_h);
+        }
+    });
+}
+
+/// Shows or hides the three standard macOS window buttons (`titlebar: "none"`).
+pub fn set_traffic_lights_visible(visible: bool) {
+    defer_on_main_queue(move || unsafe {
+        let Some(win) = active_window() else { return };
+        let hidden: BOOL = if visible { NO } else { YES };
+        for kind in [
+            NSWindowButton::NSWindowCloseButton,
+            NSWindowButton::NSWindowMiniaturizeButton,
+            NSWindowButton::NSWindowZoomButton,
+        ] {
+            let btn: id = msg_send![win, standardWindowButton: kind];
+            if btn != nil {
+                let _: () = msg_send![btn, setHidden: hidden];
+            }
+        }
+    });
 }
 
 pub fn set_window_sticky(sticky: bool, saved_behavior: Option<u64>) {

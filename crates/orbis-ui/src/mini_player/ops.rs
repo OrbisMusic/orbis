@@ -1,4 +1,3 @@
-use super::state::{MINI_HEIGHT, MINI_WIDTH};
 use super::window_ctl;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
@@ -17,8 +16,10 @@ impl OrbisApp {
         self.queue_ui.close_menus();
         self.tracks_view.close_popovers();
         self.mini_player.active = true;
+        self.shell.mini_fallback = false;
+        let (w, h) = self.mini_view().window_size();
         self.mini_player.saved_window =
-            window_ctl::enter_mini_window(MINI_WIDTH, MINI_HEIGHT, self.mini_player.sticky);
+            window_ctl::enter_mini_window(w, h, self.mini_player.sticky);
     }
 
     pub fn exit_mini_player(&mut self) {

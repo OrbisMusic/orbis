@@ -118,3 +118,33 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
         )
         .into_any_element()
 }
+
+/// Compact-window sidebar drawer with a click-to-dismiss backdrop above the player bar.
+pub fn render_compact_drawer(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let layout = app.layout;
+    div()
+        .id("compact-sidebar-backdrop")
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .bottom(p.px(layout.player_h))
+        .bg(p.backdrop)
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _, _, cx| {
+                this.compact_sidebar_open = false;
+                this.close_output_picker();
+                cx.notify();
+            }),
+        )
+        .child(
+            div()
+                .h_full()
+                .w(p.px(layout.sidebar_w))
+                .shadow_lg()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(render_sidebar(app, p, cx)),
+        )
+        .into_any_element()
+}

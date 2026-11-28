@@ -166,7 +166,7 @@ impl OrbisApp {
         }
         let now = Instant::now();
         self.flush_persist_if_due(now, false);
-        if self.toasts.tick(now) || self.mini_player.tick_hud(now) {
+        if self.toasts.tick(now) || self.mini_player.tick_hud(now) || self.pump_shell() {
             dirty = true;
         }
         self.sync_menubar();

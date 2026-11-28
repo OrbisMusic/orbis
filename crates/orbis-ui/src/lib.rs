@@ -11,7 +11,6 @@ pub mod cmd_k_palette;
 pub mod core_facade;
 pub mod core_sync;
 pub mod cover;
-pub mod deck_layout_host;
 pub mod deck_materializer;
 pub mod device_actions;
 pub mod favorites;
@@ -36,6 +35,8 @@ pub mod metadata_modal;
 pub mod metadata_panel;
 pub mod mini_player;
 pub mod modals;
+pub mod native_slots;
+pub mod native_stage;
 pub mod nav_state;
 pub mod output_picker;
 pub mod peq_canvas;
@@ -49,6 +50,13 @@ pub mod remote_pair_modal;
 pub mod responsive;
 pub mod settings;
 pub mod shelf;
+mod shell_actions;
+pub mod shell_host;
+mod shell_logic;
+pub mod shell_materializer;
+mod shell_overlays;
+pub mod shell_state;
+mod shell_style;
 pub mod sidebar;
 pub mod state;
 pub mod tag_editor_modal;
@@ -67,25 +75,26 @@ pub use app_launch::{run_orbis_gui, run_orbis_gui_remote};
 pub use remote_bridge::RemoteConnectSession;
 
 use avatar_menu::render_avatar_menu;
-use deck_layout_host::{layout_has_sidebar, render_deck_window};
-use deck_materializer::apply_deck_theme;
 use gpui::{
-    App, Context, CursorStyle, Focusable, InteractiveElement, IntoElement, MouseButton,
-    MouseMoveEvent, ParentElement, Render, Styled, Window, WindowBackgroundAppearance, div,
-    prelude::*,
+    App, Context, Focusable, InteractiveElement, IntoElement, MouseButton, MouseMoveEvent,
+    ParentElement, Render, Styled, Window, WindowBackgroundAppearance, div, prelude::*,
 };
 use mini_player::render_mini_player;
 use modals::render_modal;
 use output_picker::render_output_picker;
 use responsive::{LayoutMetrics, SIDEBAR_COLLAPSE_W};
-use sidebar::render_sidebar;
+use shell_host::render_shell_window;
+use shell_overlays::render_settings_modal;
+use sidebar::render_compact_drawer;
 use state::{OrbisApp, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH};
 use std::time::Instant;
-use theme::Palette;
 use toast::render_toaster;
 use topbar::render_titlebar;
 
 fn finish_drag(this: &mut OrbisApp, cx: &mut Context<OrbisApp>) {
+    if this.shell.finish_divider() {
+        cx.notify();
+    }
     if this.resizing_sidebar || this.wave_dragging || this.engine_ui.peq_dragging_band.is_some() {
         this.resizing_sidebar = false;
         this.wave_dragging = false;
@@ -108,14 +117,7 @@ impl Render for OrbisApp {
             window.focus(&self.focus_handle);
         }
         let metrics = self.engine_ui.theme_metrics.clone();
-        let base_p = Palette::from_theme(self.session.theme, self.session.color_mode);
-        let p = apply_deck_theme(
-            base_p,
-            &self.active_deck_id,
-            &self.engine_ui.deck_bundle.theme,
-            self.session.color_mode.is_light(),
-        )
-        .with_metrics(&metrics);
+        let p = self.shell_palette().with_metrics(&metrics);
         let zoom = p.m.zoom;
         let slots = self.session.slots;
         let vp = window.viewport_size();
@@ -123,12 +125,12 @@ impl Render for OrbisApp {
         if vw / zoom >= SIDEBAR_COLLAPSE_W && self.compact_sidebar_open {
             self.compact_sidebar_open = false;
         }
-        let deck_sidebar = layout_has_sidebar(&self.engine_ui.deck_bundle.layout);
+        let frame = self.prepare_shell_frame(window);
         self.layout = LayoutMetrics::compute_zoomed(
             vw,
             vh,
             zoom,
-            slots.show_sidebar && deck_sidebar,
+            slots.show_sidebar && frame.has_sidebar,
             self.sidebar_width,
             self.compact_sidebar_open,
         );
@@ -152,18 +154,20 @@ impl Render for OrbisApp {
 
         let active_modal = self.modal.clone();
         let live_meter = self.audio.meter_snapshot();
-        let meter_snap = slots.show_vu_strip.then(|| live_meter.clone());
         let mini_active = self.mini_player.active;
 
         let root = div()
             .id("orbis-root")
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::handle_key_down))
-            .when(self.resizing_sidebar, |el| {
-                el.cursor(CursorStyle::ResizeLeftRight)
-            })
+            .when_some(self.resize_cursor(), |el, c| el.cursor(c))
             .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, _, cx| {
-                if this.resizing_sidebar {
+                if this
+                    .shell
+                    .drag_divider_to(f32::from(ev.position.x), f32::from(ev.position.y))
+                {
+                    cx.notify();
+                } else if this.resizing_sidebar {
                     let max_w =
                         (this.layout.win_w * 0.34).clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
                     this.sidebar_width =
@@ -198,39 +202,18 @@ impl Render for OrbisApp {
         }
 
         let layout = self.layout;
-        let drawer_sidebar = layout.sidebar_overlay().then(|| {
-            div()
-                .id("compact-sidebar-backdrop")
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .bottom(p.px(layout.player_h))
-                .bg(p.backdrop)
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _, _, cx| {
-                        this.compact_sidebar_open = false;
-                        this.close_output_picker();
-                        cx.notify();
-                    }),
-                )
-                .child(
-                    div()
-                        .h_full()
-                        .w(p.px(layout.sidebar_w))
-                        .shadow_lg()
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(render_sidebar(self, p, cx)),
-                )
-        });
+        let drawer_sidebar = layout
+            .sidebar_overlay()
+            .then(|| render_compact_drawer(self, p, cx));
 
-        root.child(render_deck_window(self, p, &live_meter, meter_snap, cx))
+        root.child(render_shell_window(self, p, &live_meter, cx))
             .when(self.karaoke_open, |el| {
                 el.child(karaoke_view::render_karaoke_overlay(self, p, cx))
             })
             .when_some(drawer_sidebar, |el, d| el.child(d))
-            .child(render_titlebar(self, p, cx))
+            .when(frame.has_titlebar, |el| {
+                el.child(render_titlebar(self, p, cx))
+            })
             .when(layout.sidebar_shown() && !self.karaoke_open, |el| {
                 el.child(render_output_picker(self, p, cx))
             })
@@ -239,6 +222,9 @@ impl Render for OrbisApp {
             })
             .when(self.ai_ui.model_menu.open.is_some(), |el| {
                 el.child(settings::render_ai_model_menu(self, p, cx))
+            })
+            .when(frame.settings_modal, |el| {
+                el.child(render_settings_modal(self, p, cx))
             })
             .when_some(active_modal, |el, m| {
                 el.child(render_modal(self, &m, p, cx))

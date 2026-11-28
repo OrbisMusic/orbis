@@ -34,6 +34,42 @@ pub struct ComposedWorkspace {
     pub active_toast_mod: Option<String>,
     pub active_context_menu_mod: Option<String>,
     pub has_stage_or_settings: bool,
+    /// `.state/` slug used for click overrides (`layouts/.state/<slug>.json`).
+    #[serde(default)]
+    pub layout_state_slug: String,
+    /// BLAKE3 hash of the layout source, matched against `LayoutClickState::source_hash`.
+    #[serde(default)]
+    pub layout_hash: String,
+}
+
+impl ComposedWorkspace {
+    /// Built-in `studio-reference` workspace used when no user config home is present.
+    #[must_use]
+    pub fn studio_reference(is_light: bool) -> Self {
+        let theme = ThemePack::studio_reference();
+        let colors = theme.palette.resolve(theme.mode, is_light);
+        let layout = studio_reference_layout_v2();
+        let raw = serde_json::to_vec(&layout).unwrap_or_default();
+        Self {
+            theme: ResolvedTheme {
+                id: theme.id,
+                name: theme.name,
+                colors,
+                typography: theme.typography,
+                chrome: theme.chrome,
+                takeover: false,
+                mini_player: None,
+            },
+            has_stage_or_settings: layout.has_stage_or_settings(),
+            layout_state_slug: layout.id.clone(),
+            layout_hash: blake3::hash(&raw).to_hex().to_string(),
+            layout,
+            enabled_mods: Vec::new(),
+            auto_docked: Vec::new(),
+            active_toast_mod: None,
+            active_context_menu_mod: None,
+        }
+    }
 }
 
 /// Resolves the active theme, layout, `.state/` click overrides, and mod mounting plan.
@@ -135,6 +171,8 @@ pub fn resolve_workspace(
         active_toast_mod,
         active_context_menu_mod,
         has_stage_or_settings,
+        layout_state_slug: state_slug,
+        layout_hash,
     }
 }
 
@@ -146,26 +184,7 @@ fn fallback_workspace(
     if let Some(p) = prev {
         return p.clone();
     }
-    let theme = ThemePack::studio_reference();
-    let mut colors = theme.palette.resolve(theme.mode, is_light);
-    colors.apply_overrides(&settings.colors);
-    let layout = studio_reference_layout_v2();
-    let has_stage_or_settings = layout.has_stage_or_settings();
-    ComposedWorkspace {
-        theme: ResolvedTheme {
-            id: theme.id,
-            name: theme.name,
-            colors,
-            typography: theme.typography,
-            chrome: theme.chrome,
-            takeover: false,
-            mini_player: None,
-        },
-        layout,
-        enabled_mods: Vec::new(),
-        auto_docked: Vec::new(),
-        active_toast_mod: None,
-        active_context_menu_mod: None,
-        has_stage_or_settings,
-    }
+    let mut ws = ComposedWorkspace::studio_reference(is_light);
+    ws.theme.colors.apply_overrides(&settings.colors);
+    ws
 }

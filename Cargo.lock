@@ -4260,6 +4260,7 @@ dependencies = [
  "orbis-library",
  "orbis-mcp",
  "orbis-remote",
+ "orbis-shell",
  "orbis-types",
  "serde_json",
 ]

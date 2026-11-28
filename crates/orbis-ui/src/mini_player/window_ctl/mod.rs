@@ -42,6 +42,14 @@ pub fn anchor_top_left_frame(
     }
 }
 
+/// Window min/max size limits for a mini window of `w x h` (custom mod sizes widen the range).
+pub fn mini_size_limits(w: f64, h: f64) -> ((f64, f64), (f64, f64)) {
+    (
+        (MINI_MIN_W.min(w), MINI_MIN_H.min(h)),
+        (MINI_MAX_W.max(w), MINI_MAX_H.max(h)),
+    )
+}
+
 #[cfg(target_os = "macos")]
 #[allow(deprecated, unexpected_cfgs)]
 mod macos;
@@ -54,9 +62,14 @@ mod macos {
     }
     pub fn set_window_sticky(_sticky: bool, _saved_behavior: Option<u64>) {}
     pub fn exit_mini_window(_saved: Option<SavedWindowState>) {}
+    pub fn resize_mini_window(_w: f32, _h: f32) {}
+    pub fn set_traffic_lights_visible(_visible: bool) {}
 }
 
-pub use macos::{enter_mini_window, exit_mini_window, set_window_sticky};
+pub use macos::{
+    enter_mini_window, exit_mini_window, resize_mini_window, set_traffic_lights_visible,
+    set_window_sticky,
+};
 
 #[cfg(test)]
 mod tests;
