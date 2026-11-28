@@ -8,7 +8,7 @@ use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
-use crate::view_controls::{render_focus_fav_controls, render_inline_filter_box};
+use crate::view_controls::{render_focus_chips, render_focus_fav_controls, render_inline_filter_box};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::*, px,
@@ -139,6 +139,12 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                         )
                         .child(
                             div().mt(px(4.0)).flex().items_center().gap(px(8.0))
+                                .child(render_focus_fav_controls(
+                                    "compo", st.focus_open, st.fav_only, p, loc,
+                                    |a| a.compositions_view.focus_open = !a.compositions_view.focus_open,
+                                    |a| a.compositions_view.fav_only = !a.compositions_view.fav_only,
+                                    cx,
+                                ))
                                 .child(
                                     div().id("compo-play-all").h(px(38.0)).px(px(18.0)).rounded(px(999.0))
                                         .bg(p.primary_btn).text_color(p.primary_ink).opacity(if can_play { 1.0 } else { 0.45 })
@@ -157,15 +163,13 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                         ),
                 )
                 .child(
-                    div().pt(px(2.0)).flex().flex_wrap().items_center().justify_between().gap(px(10.0))
-                        .child(render_focus_fav_controls(
-                            "compo", st.focus_open, st.fav_only, st.focus_lossless, st.focus_hires, p, loc,
-                            |a| a.compositions_view.focus_open = !a.compositions_view.focus_open,
-                            |a| a.compositions_view.fav_only = !a.compositions_view.fav_only,
+                    div().flex().flex_wrap().items_center().justify_between().gap(px(10.0))
+                        .child(div().when(st.focus_open, |el| el.child(render_focus_chips(
+                            "compo", st.focus_lossless, st.focus_hires, p, loc,
                             |a| a.compositions_view.focus_lossless = !a.compositions_view.focus_lossless,
                             |a| a.compositions_view.focus_hires = !a.compositions_view.focus_hires,
                             cx,
-                        ))
+                        ))))
                         .child(
                             div().flex().items_center().gap(px(8.0))
                                 .child(

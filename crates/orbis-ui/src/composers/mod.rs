@@ -8,11 +8,11 @@ use crate::cover::{corner_mask, render_cover_fill};
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use crate::view_controls::{render_focus_fav_controls, render_inline_filter_box};
+use crate::view_controls::{render_focus_chips, render_focus_fav_controls, render_inline_filter_box};
 use detail::render_composer_detail;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, px, rgba,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px, rgba,
 };
 use logic::CachedComposerGroup;
 
@@ -109,6 +109,10 @@ fn render_composers_grid(
         .child(
             div().mt(px(42.0)).pt(px(8.0)).mb(px(18.0)).flex().flex_col().gap(px(12.0))
                 .child(
+                    div().flex().flex_wrap().items_start().justify_between().gap(px(12.0))
+                .child(
+                    div().flex().flex_col().gap(px(6.0))
+                .child(
                     div().flex().items_baseline()
                         .child(div().text_size(px(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, title_key)))
                         .child(div().text_size(px(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
@@ -121,9 +125,16 @@ fn render_composers_grid(
                                 .hover(|s| s.opacity(0.82)).child(t(loc, toggle_key))
                                 .on_click(cx.listener(|this, _, _, cx| { this.composers_view.classical_only = !this.composers_view.classical_only; cx.notify(); })),
                         ),
+                ),
                 )
                 .child(
-                    div().flex().items_center().gap(px(10.0))
+                    div().mt(px(4.0)).flex().items_center().gap(px(10.0))
+                        .child(render_focus_fav_controls(
+                                    "comp", st.focus_open, st.fav_only, p, loc,
+                                    |a| a.composers_view.focus_open = !a.composers_view.focus_open,
+                                    |a| a.composers_view.fav_only = !a.composers_view.fav_only,
+                                    cx,
+                                ))
                         .child(
                             div().id("comp-play-all").h(px(38.0)).px(px(18.0)).rounded(px(999.0))
                                 .bg(p.primary_btn).text_color(p.primary_ink).opacity(if can_play { 1.0 } else { 0.45 })
@@ -140,17 +151,16 @@ fn render_composers_grid(
                                 .child(div().text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "genres.shuffle")))
                                 .on_click(cx.listener(move |this, _, _, cx| { if !all_ids_shuf.is_empty() { this.start_shuffled_queue(all_ids_shuf.clone(), t(this.session.locale, "nav.composers"), None); cx.notify(); } })),
                         ),
+                ),
                 )
                 .child(
-                    div().pt(px(6.0)).flex().flex_wrap().items_center().justify_between().gap(px(10.0))
-                        .child(render_focus_fav_controls(
-                            "comp", st.focus_open, st.fav_only, st.focus_lossless, st.focus_hires, p, loc,
-                            |a| a.composers_view.focus_open = !a.composers_view.focus_open,
-                            |a| a.composers_view.fav_only = !a.composers_view.fav_only,
+                    div().flex().flex_wrap().items_center().justify_between().gap(px(10.0))
+                        .child(div().when(st.focus_open, |el| el.child(render_focus_chips(
+                            "comp", st.focus_lossless, st.focus_hires, p, loc,
                             |a| a.composers_view.focus_lossless = !a.composers_view.focus_lossless,
                             |a| a.composers_view.focus_hires = !a.composers_view.focus_hires,
                             cx,
-                        ))
+                        ))))
                         .child(
                             div().flex().items_center().gap(px(8.0))
                                 .child(

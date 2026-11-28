@@ -88,14 +88,10 @@ pub fn render_focus_fav_controls(
     id_prefix: &'static str,
     focus_open: bool,
     fav_only: bool,
-    focus_lossless: bool,
-    focus_hires: bool,
     p: Palette,
     loc: LocaleId,
     on_focus: fn(&mut OrbisApp),
     on_fav: fn(&mut OrbisApp),
-    on_lossless: fn(&mut OrbisApp),
-    on_hires: fn(&mut OrbisApp),
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     div()
@@ -123,9 +119,24 @@ pub fn render_focus_fav_controls(
                 .child(icon_svg(if fav_only { "heart-fill" } else { "heart" }, 13.5, if fav_only { p.accent } else { p.subtle }))
                 .on_click(cx.listener(move |this, _, _, cx| { on_fav(this); cx.notify(); })),
         )
-        .when(focus_open, |el| {
-            el.child(render_focus_chip(SharedString::from(format!("{id_prefix}-f-ll")), t(loc, "tracks.focus_lossless"), focus_lossless, p, on_lossless, cx))
-                .child(render_focus_chip(SharedString::from(format!("{id_prefix}-f-hr")), t(loc, "tracks.focus_hires"), focus_hires, p, on_hires, cx))
-        })
+        .into_any_element()
+}
+
+/// Lossless / Hi-Res chips shown under the header while the Focus toggle is open.
+#[allow(clippy::too_many_arguments)]
+pub fn render_focus_chips(
+    id_prefix: &'static str,
+    focus_lossless: bool,
+    focus_hires: bool,
+    p: Palette,
+    loc: LocaleId,
+    on_lossless: fn(&mut OrbisApp),
+    on_hires: fn(&mut OrbisApp),
+    cx: &mut Context<OrbisApp>,
+) -> AnyElement {
+    div()
+        .flex().items_center().gap(px(8.0))
+        .child(render_focus_chip(SharedString::from(format!("{id_prefix}-f-ll")), t(loc, "tracks.focus_lossless"), focus_lossless, p, on_lossless, cx))
+        .child(render_focus_chip(SharedString::from(format!("{id_prefix}-f-hr")), t(loc, "tracks.focus_hires"), focus_hires, p, on_hires, cx))
         .into_any_element()
 }

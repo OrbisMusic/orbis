@@ -45,7 +45,7 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
     let count_text = tf(loc, "artists.count", &[("n", &count_arg)]);
 
     let play_pill = div()
-        .mt(px(14.0)).h(px(38.0)).rounded(px(999.0)).bg(p.primary_btn).overflow_hidden()
+        .h(px(38.0)).rounded(px(999.0)).bg(p.primary_btn).overflow_hidden()
         .flex().items_center().opacity(if can_play { 1.0 } else { 0.45 })
         .child(
             div()
@@ -77,11 +77,7 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
         );
 
     let fav_on = app.artists_view.fav_only;
-    let toolbar = div()
-        .w_full().mb(px(20.0)).pb(px(12.0)).border_b_1().border_color(p.row_border)
-        .flex().flex_wrap().items_center().justify_between().gap(px(10.0))
-        .child(
-            div().flex().items_center().gap(px(10.0))
+    let header_actions = div().flex().items_center().gap(px(10.0))
                 .child(
                     div()
                         .id("artists-focus-btn")
@@ -107,8 +103,11 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                         .hover(|s| s.bg(p.active_glass).border_color(p.accent))
                         .child(icon_svg(if fav_on { "heart-fill" } else { "heart" }, 13.5, if fav_on { p.accent } else { p.subtle }))
                         .on_click(cx.listener(|this, _, _, cx| { this.artists_view.fav_only = !this.artists_view.fav_only; cx.notify(); })),
-                ),
-        )
+                )
+        .child(play_pill);
+    let toolbar = div()
+        .w_full().mb(px(20.0)).pb(px(12.0)).border_b_1().border_color(p.row_border)
+        .flex().flex_wrap().items_center().justify_end().gap(px(10.0))
         .child(
             div().flex().items_center().gap(px(8.0))
                 .child(
@@ -208,14 +207,15 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
         .id("artists-page")
         .flex_1().min_h(px(0.0)).w_full().overflow_hidden().flex().flex_col()
         .child(
-            div().flex_shrink_0().mt(px(42.0)).pt(px(8.0)).mb(px(18.0)).flex().flex_col().items_start()
+            div().flex_shrink_0().mt(px(42.0)).pt(px(8.0)).mb(px(16.0))
+                .flex().flex_wrap().items_center().justify_between().gap(px(12.0))
                 .child(
-                    div().flex().items_baseline()
-                        .child(div().text_size(px(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "artists.title")))
-                        .child(div().text_size(px(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
+                    div().flex().items_end()
+                        .child(div().text_size(px(32.0)).line_height(px(36.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "artists.title")))
+                        .child(div().text_size(px(32.0)).line_height(px(36.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child("."))
+                        .child(div().ml(px(12.0)).pb(px(4.5)).text_size(px(13.5)).line_height(px(16.0)).text_color(p.muted).child(count_text)),
                 )
-                .child(div().mt(px(4.0)).text_size(px(12.8)).text_color(p.muted).child(count_text))
-                .child(play_pill),
+                .child(header_actions),
         )
         .child(div().flex_shrink_0().child(toolbar))
         .child(grid_body)

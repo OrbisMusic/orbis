@@ -31,12 +31,40 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 
     let has_items = !visible_ids.is_empty();
     let glow = |a: f32, blur: f32| vec![BoxShadow { color: Rgba { a, ..p.accent }.into(), offset: point(px(0.0), px(4.0)), blur_radius: px(blur), spread_radius: px(0.0) }];
+    // One bordered capsule for the "narrow the shelf" controls: Focus lens | Favorites.
+    let seg = |id: &'static str, icon: &'static str, label: &'static str, on: bool| {
+        div()
+            .id(id)
+            .h_full().px(px(12.0)).flex().items_center().gap(px(6.0)).cursor_pointer()
+            .bg(if on { p.active_glass } else { rgba(0x00000000) })
+            .text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(if on { p.accent } else { p.subtle })
+            .hover(|s| s.bg(p.active_glass).text_color(p.ink))
+            .child(icon_svg(icon, 13.0, if on { p.accent } else { p.muted }))
+            .child(label)
+    };
+    let fav = app.album_fav_only;
     let play_actions = div()
         .flex().items_center().gap(px(8.0)).flex_shrink_0()
-        .opacity(if has_items { 1.0 } else { 0.45 })
+        .child(
+            div()
+                .h(px(36.0)).rounded(px(999.0)).border_1().border_color(if fav { p.badge_border } else { p.edge }).overflow_hidden()
+                .flex().items_center()
+                .child(seg("albums-focus-btn", "sliders", t(loc, "albums.focus"), false).on_click(cx.listener(|this, _, _, cx| {
+                    this.album_filter_active = false;
+                    this.refresh_lens();
+                    this.modal = Some(ModalKind::FacetLens);
+                    cx.notify();
+                })))
+                .child(div().w(px(1.0)).h(px(14.0)).bg(p.edge))
+                .child(seg("albums-fav-toggle", if fav { "heart-fill" } else { "heart" }, t(loc, "nav.favorites"), fav).on_click(cx.listener(|this, _, _, cx| {
+                    this.album_fav_only = !this.album_fav_only;
+                    cx.notify();
+                }))),
+        )
         .child(
             div()
                 .id("albums-shuffle-all")
+                .opacity(if has_items { 1.0 } else { 0.45 })
                 .size(px(36.0)).rounded(px(999.0)).border_1().border_color(p.edge)
                 .flex().items_center().justify_center().cursor_pointer()
                 .hover(|s| s.bg(p.active_glass).border_color(p.accent))
@@ -51,6 +79,7 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .child(
             div()
                 .id("albums-play-all")
+                .opacity(if has_items { 1.0 } else { 0.45 })
                 .h(px(36.0)).pl(px(14.0)).pr(px(18.0)).rounded(px(999.0)).bg(p.primary_btn)
                 .flex().items_center().gap(px(8.0)).cursor_pointer()
                 .shadow(glow(0.28, 14.0))
@@ -65,37 +94,9 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 })),
         );
 
-    // One bordered capsule for the "narrow the shelf" controls: Focus lens | Favorites.
-    let seg = |id: &'static str, icon: &'static str, label: &'static str, on: bool| {
-        div()
-            .id(id)
-            .h_full().px(px(12.0)).flex().items_center().gap(px(6.0)).cursor_pointer()
-            .bg(if on { p.active_glass } else { rgba(0x00000000) })
-            .text_size(px(12.6)).font_weight(FontWeight::MEDIUM).text_color(if on { p.accent } else { p.subtle })
-            .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-            .child(icon_svg(icon, 13.0, if on { p.accent } else { p.muted }))
-            .child(label)
-    };
-    let fav = app.album_fav_only;
     let toolbar = div()
         .w_full().mb(px(16.0))
-        .flex().flex_wrap().items_center().justify_between().gap(px(10.0))
-        .child(
-            div()
-                .h(px(30.0)).rounded(px(999.0)).border_1().border_color(if fav { p.badge_border } else { p.edge }).overflow_hidden()
-                .flex().items_center()
-                .child(seg("albums-focus-btn", "sliders", t(loc, "albums.focus"), false).on_click(cx.listener(|this, _, _, cx| {
-                    this.album_filter_active = false;
-                    this.refresh_lens();
-                    this.modal = Some(ModalKind::FacetLens);
-                    cx.notify();
-                })))
-                .child(div().w(px(1.0)).h(px(14.0)).bg(p.edge))
-                .child(seg("albums-fav-toggle", if fav { "heart-fill" } else { "heart" }, t(loc, "nav.favorites"), fav).on_click(cx.listener(|this, _, _, cx| {
-                    this.album_fav_only = !this.album_fav_only;
-                    cx.notify();
-                }))),
-        )
+        .flex().flex_wrap().items_center().justify_end().gap(px(10.0))
         .child(
             div().flex().items_center().gap(px(6.0))
                 .child(
