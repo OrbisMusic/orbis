@@ -12,7 +12,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, BoxShadow, Context, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, Rgba, ScrollDelta, ScrollWheelEvent, StatefulInteractiveElement, Styled,
+    ParentElement, Pixels, Rgba, ScrollWheelEvent, StatefulInteractiveElement, Styled,
     div, linear_color_stop, linear_gradient, point, prelude::*, px, rgb, rgba,
 };
 use orbis_types::{Track, format_clock};
@@ -57,10 +57,7 @@ impl OrbisApp {
     }
 
     pub fn adjust_mini_volume(&mut self, delta: i16) {
-        let base = if self.session.muted { 0 } else { i16::from(self.session.volume) };
-        let next = (base + delta).clamp(0, 100) as u8;
-        self.set_volume(next);
-        let n = next.to_string();
+        let n = self.nudge_volume(delta).to_string();
         let msg = tf(self.session.locale, "mini.vol_pct", &[("n", &n)]);
         self.mini_player.show_hud(msg, Instant::now());
     }
@@ -78,15 +75,7 @@ impl OrbisApp {
     }
 
     pub fn handle_mini_scroll(&mut self, ev: &ScrollWheelEvent) {
-        let step = match ev.delta {
-            ScrollDelta::Pixels(pt) => {
-                self.mini_player.scroll_accum += f32::from(pt.y);
-                let n = (self.mini_player.scroll_accum / 6.0).trunc() as i16;
-                if n != 0 { self.mini_player.scroll_accum -= f32::from(n) * 6.0; }
-                n
-            }
-            ScrollDelta::Lines(pt) => (pt.y * 3.0).round() as i16,
-        };
+        let step = crate::volume_actions::wheel_steps(ev.delta, &mut self.mini_player.scroll_accum);
         if step != 0 { self.adjust_mini_volume(step); }
     }
 

@@ -5,8 +5,8 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Bounds, BoxShadow, Context, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement, Pixels, Rgba, StatefulInteractiveElement, Styled, canvas, div, fill,
-    point, prelude::*, px, size,
+    MouseDownEvent, ParentElement, Pixels, Rgba, ScrollWheelEvent, StatefulInteractiveElement, Styled, canvas,
+    div, fill, point, prelude::*, px, size,
 };
 use std::time::{Duration, Instant};
 
@@ -15,6 +15,8 @@ const EXTRA_W: f32 = 132.0;
 const PEEK: Duration = Duration::from_millis(1400);
 const LEAVE_GRACE: Duration = Duration::from_millis(280);
 const FLASH_SECS: f32 = 0.7;
+/// Keeps the pill open briefly after a wheel step so it can't collapse under the pointer mid-scroll.
+const SCROLL_HOLD: Duration = Duration::from_millis(700);
 
 #[derive(Default, Clone, Copy)]
 struct Spring { x: f32, v: f32 }
@@ -44,13 +46,14 @@ pub struct VolumeMorph {
     flash_at: Option<Instant>,
     last_target: Option<u8>,
     last_step: Instant,
+    scroll_accum: f32,
 }
 
 impl Default for VolumeMorph {
     fn default() -> Self {
         Self {
             open: Spring::default(), vol: Spring::default(), hovered: false, dragging: false,
-            left_at: None, peek_until: None, flash_at: None, last_target: None, last_step: Instant::now(),
+            left_at: None, peek_until: None, flash_at: None, last_target: None, last_step: Instant::now(), scroll_accum: 0.0,
         }
     }
 }
@@ -102,6 +105,14 @@ impl OrbisApp {
     }
 
     pub(crate) fn drag_volume_at(&mut self, x: Pixels) { self.set_volume_at_x(x); }
+
+    /// Wheel over the open pill: scroll up = louder. Always swallowed so the page underneath never scrolls.
+    fn scroll_volume(&mut self, ev: &ScrollWheelEvent) {
+        if !(self.vol_ui.hovered || self.vol_ui.open.x > 0.5) { return; }
+        let steps = crate::volume_actions::wheel_steps(ev.delta, &mut self.vol_ui.scroll_accum);
+        if steps != 0 { self.nudge_volume(steps); }
+        self.vol_ui.peek_until = Some(Instant::now() + SCROLL_HOLD);
+    }
 }
 
 pub fn render_volume_morph(app: &OrbisApp, eff_vol: u8, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -114,6 +125,8 @@ pub fn render_volume_morph(app: &OrbisApp, eff_vol: u8, p: Palette, cx: &mut Con
     let icon = if eff_vol == 0 { "volume-x" } else if eff_vol < 50 { "volume-1" } else { "volume-2" };
     let glow = (0.35 * flash + 0.22 * active).max(0.0);
     let entity = cx.entity().downgrade();
+    // Pressed (clicking or dragging): brightest fill and a solid accent border.
+    let (pressed_bg, pressed_border) = (Rgba { a: 0.26, ..p.accent }, p.accent);
 
     div()
         .id("vol-morph")
@@ -121,8 +134,13 @@ pub fn render_volume_morph(app: &OrbisApp, eff_vol: u8, p: Palette, cx: &mut Con
         .h(px(BTN)).w(px(BTN + EXTRA_W * o)).flex_shrink_0()
         .rounded(px(999.0)).overflow_hidden()
         .flex().items_center()
-        .bg(Rgba { a: p.active_glass.a * oc, ..p.active_glass })
-        .border_1().border_color(Rgba { a: (0.35 * oc + 0.6 * flash).min(1.0), ..p.accent })
+        .map(|el| if m.dragging {
+            el.bg(pressed_bg).border_1().border_color(pressed_border)
+        } else {
+            el.bg(Rgba { a: p.active_glass.a * oc, ..p.active_glass })
+                .border_1().border_color(Rgba { a: (0.35 * oc + 0.6 * flash).min(1.0), ..p.accent })
+        })
+        .active(move |s| s.bg(pressed_bg).border_color(pressed_border))
         .when(glow > 0.01, |el| el.shadow(vec![BoxShadow {
             color: Rgba { a: glow, ..p.accent }.into(),
             offset: point(px(0.0), px(0.0)),
@@ -132,6 +150,11 @@ pub fn render_volume_morph(app: &OrbisApp, eff_vol: u8, p: Palette, cx: &mut Con
         .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
             this.vol_ui.hovered = *hovered;
             this.vol_ui.left_at = (!*hovered).then(Instant::now);
+            cx.notify();
+        }))
+        .on_scroll_wheel(cx.listener(|this, ev: &ScrollWheelEvent, _, cx| {
+            this.scroll_volume(ev);
+            cx.stop_propagation();
             cx.notify();
         }))
         .child(
