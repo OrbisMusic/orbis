@@ -131,6 +131,8 @@ pub struct OrbisApp {
     pub importing: bool,
     /// Wakes the demand-driven event loop (core events, config watcher).
     pub wake_tx: async_channel::Sender<()>,
+    /// Live `ui.sock` control plane; dropping it removes the socket file.
+    pub(crate) ui_socket: Option<crate::ui_socket::UiSocketServer>,
     pub(crate) persist_dirty: bool,
     pub(crate) last_persist: Instant,
 }

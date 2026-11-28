@@ -11,5 +11,5 @@ pub use core_bus::{CoreHandle, OrbisCore, RpcRequest};
 pub use gear_profiles::{GearProfileStore, enforce_safe_headroom};
 pub use slash_parser::{parse_lens_args, parse_slash_command};
 pub use tokio_bridge::TokioRuntimeHost;
-pub use uds_client::{UdsClient, connect_uds_handle};
+pub use uds_client::{UdsClient, connect_uds_handle, ui_sock_request};
 pub use uds_server::{UdsDaemon, default_socket_path};

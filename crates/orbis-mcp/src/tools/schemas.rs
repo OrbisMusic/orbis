@@ -107,5 +107,17 @@ pub fn tool_schemas() -> Vec<Value> {
                 "required": ["slug", "layout_json"]
             }
         }),
+        json!({
+            "name": "run_ui_command",
+            "description": "Run a COMMAND_CATALOG command (theme.*, layout.*, mod.*, overlay.*, window.*, app.*, playback.*) or read-only 'status' on the live Orbis window via ui.sock. See `orbis commands`.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "command": { "type": "string" },
+                    "args": { "type": "object" }
+                },
+                "required": ["command"]
+            }
+        }),
     ]
 }

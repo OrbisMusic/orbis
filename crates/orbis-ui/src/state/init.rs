@@ -122,7 +122,7 @@ impl OrbisApp {
                 shell.zoom,
             );
         }
-        let app = Self {
+        let mut app = Self {
             focus_handle: cx.focus_handle(),
             store,
             audio,
@@ -177,9 +177,11 @@ impl OrbisApp {
             applied_blur: true,
             importing: false,
             wake_tx,
+            ui_socket: None,
             persist_dirty: false,
             last_persist: Instant::now(),
         };
+        app.start_ui_socket(cx);
         app
     }
 }

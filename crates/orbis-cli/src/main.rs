@@ -1,4 +1,5 @@
 mod ctl;
+mod ui_cmds;
 
 use ctl::cmd_ctl;
 use orbis_control::{
@@ -12,6 +13,7 @@ use orbis_remote::{
 use std::net::SocketAddr;
 use std::process::ExitCode;
 use std::sync::Arc;
+use ui_cmds::{cmd_check, cmd_commands, cmd_do, cmd_shot, cmd_skill, cmd_status};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -21,6 +23,11 @@ fn main() -> ExitCode {
         Some("daemon") => cmd_daemon(&args[1..]),
         Some("ctl") => cmd_ctl(&args[1..]),
         Some("mcp") => cmd_mcp(&args[1..]),
+        Some("do") => cmd_do(&args[1..]),
+        Some("check") => cmd_check(&args[1..]),
+        Some("commands") => cmd_commands(),
+        Some("shot") => cmd_shot(&args[1..]),
+        Some("--skill") => cmd_skill(),
         Some("--connect") => cmd_connect(&args[1..]),
         Some("--help") | Some("-h") => {
             println!(
@@ -32,37 +39,18 @@ fn main() -> ExitCode {
                    orbis ctl [--host H --token T] [--json] <cmd> Control local or remote Orbis daemon\n  \
                    orbis mcp [--http 127.0.0.1:47674]         Run MCP server (attaches to live orbis.sock)\n  \
                    orbis discover                             Discover LAN hosts via Bonjour mDNS\n  \
-                   orbis status                               Print local library & session JSON"
+                   orbis status                               Merge live GUI (ui.sock) + library state as JSON\n  \
+                   orbis do <cmd> [json-args]                 Run a UI/core command (see `orbis commands`)\n  \
+                   orbis check <path>                         Validate a mod dir, theme or layout JSON\n  \
+                   orbis commands                             List every command in COMMAND_CATALOG\n  \
+                   orbis shot [file.png]                      Capture the live Orbis window as PNG\n  \
+                   orbis --skill                              Print the AGENTS.md customizer manual"
             );
             ExitCode::SUCCESS
         }
         _ => {
             orbis_ui::run_orbis_gui();
             ExitCode::SUCCESS
-        }
-    }
-}
-
-fn cmd_status() -> ExitCode {
-    match OrbisStore::open_default() {
-        Ok(store) => {
-            let (tracks, mixes) = store.load_catalog();
-            let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
-            let s = store.load_session(&ids);
-            let out = serde_json::json!({
-                "app": "Orbis Music",
-                "tracks": tracks.len(),
-                "mixes": mixes.len(),
-                "theme": s.theme.name(),
-                "dsp_preset": s.dsp.preset_name,
-                "volume": s.volume,
-            });
-            println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
-            ExitCode::SUCCESS
-        }
-        Err(err) => {
-            eprintln!("orbis: failed to open store: {err}");
-            ExitCode::FAILURE
         }
     }
 }

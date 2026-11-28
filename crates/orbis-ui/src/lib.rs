@@ -71,6 +71,7 @@ pub mod track_list;
 pub mod tracks;
 mod ui_commands;
 mod ui_commands_ws;
+pub mod ui_socket;
 pub mod voice_actions;
 pub mod vu_spectrum_canvas;
 pub mod wave_canvas;
@@ -92,7 +93,6 @@ use shell_host::render_shell_window;
 use shell_overlays::render_settings_modal;
 use sidebar::render_compact_drawer;
 use state::{OrbisApp, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH};
-use std::time::Instant;
 use toast::render_toaster;
 use topbar::render_titlebar;
 
@@ -152,7 +152,7 @@ impl Render for OrbisApp {
                 WindowBackgroundAppearance::Opaque
             });
         }
-        let now = Instant::now();
+        let now = std::time::Instant::now();
         let transient = self.output_picker.step().1 | self.toasts.step(now);
         if frame_loop::should_request_next_frame(self.frame_demand(transient)) {
             window.request_animation_frame();

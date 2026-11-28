@@ -4078,10 +4078,13 @@ dependencies = [
 name = "orbis-cli"
 version = "0.1.0"
 dependencies = [
+ "async-channel 2.5.0",
  "orbis-control",
  "orbis-db",
+ "orbis-deck",
  "orbis-mcp",
  "orbis-remote",
+ "orbis-shell",
  "orbis-types",
  "orbis-ui",
  "reqwest",

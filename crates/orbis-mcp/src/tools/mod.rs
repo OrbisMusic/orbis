@@ -1,4 +1,4 @@
-use crate::deck_tool::apply_generated_deck_safe;
+use crate::deck_tool::{generate_ui_deck, run_ui_command};
 use crate::sonic_assistant::guard_ai_command;
 use orbis_control::CoreHandle;
 use orbis_types::{
@@ -186,8 +186,9 @@ pub async fn dispatch_tool(core: &CoreHandle, name: &str, args: Value) -> OrbisR
                 .get("widget_js")
                 .and_then(Value::as_str)
                 .map(str::to_string);
-            apply_generated_deck_safe(core, slug, layout_json, theme_json, widget_js).await
+            generate_ui_deck(core, slug, layout_json, theme_json, widget_js).await
         }
+        "run_ui_command" => run_ui_command(&args).await,
         _ => OrbisResponse::Error {
             code: "unknown_tool".into(),
             message: format!("unknown MCP tool: {name}"),
