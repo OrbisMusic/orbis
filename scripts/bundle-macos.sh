@@ -3,6 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="Orbis Music"
+MENU_NAME="Orbis" # CFBundleName: the bold app menu title in the macOS menu bar
 BUNDLE_ID="app.orbis.music"
 BIN_NAME="orbis"
 VERSION="$(sed -n 's/^## \[\{0,1\}v\{0,1\}\([0-9][0-9]*\.[0-9][0-9]*\.[0-9A-Za-z.-]*\)\].*/\1/p; s/^## v\{0,1\}\([0-9][0-9]*\.[0-9][0-9]*\.[0-9A-Za-z.-]*\).*/\1/p' "$ROOT_DIR/CHANGELOG.md" 2>/dev/null | head -n1)"
@@ -111,7 +112,7 @@ cat > "$CONTENTS/Info.plist" <<PLIST
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>${APP_NAME}</string>
+  <string>${MENU_NAME}</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>

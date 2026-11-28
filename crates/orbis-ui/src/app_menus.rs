@@ -40,11 +40,11 @@ actions!(orbis_menu, [
     ShowShortcuts,
 ]);
 
-/// Builds and sets the native macOS menu bar for Orbis Music (`Orbis Music`, `File`, `Song`, `View`, `Controls`, `Window`, `Help`).
+/// Builds and sets the native macOS menu bar for Orbis Music (`Orbis`, `File`, `Song`, `View`, `Controls`, `Window`, `Help`).
 pub fn set_localized_menus(cx: &mut App, loc: LocaleId) {
     cx.set_menus(vec![
         Menu {
-            name: "Orbis Music".into(),
+            name: "Orbis".into(),
             items: vec![
                 MenuItem::action(t(loc, "menu.bar.about"), AppAbout),
                 MenuItem::action(t(loc, "menu.bar.check_updates"), CheckUpdates),
@@ -194,3 +194,4 @@ pub fn install_app_menus(cx: &mut App, handle: WindowHandle<OrbisApp>, loc: Loca
     on_app!(WindowZoom, |_app, win, _cx| { win.zoom_window(); });
     on_app!(ShowShortcuts, |app, _w, _cx| { app.modal = Some(ModalKind::Shortcuts); });
 }
+

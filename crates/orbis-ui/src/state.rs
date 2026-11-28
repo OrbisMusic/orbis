@@ -67,8 +67,6 @@ pub enum SettingsTab {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AvatarSubmenu {
     Theme,
-    UiSurface,
-    DeckPreset,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

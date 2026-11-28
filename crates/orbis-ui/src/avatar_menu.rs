@@ -1,12 +1,11 @@
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::library_logic::group_albums;
-use crate::settings::general::LAYOUT_SLOT_DEFS;
 use crate::state::{AvatarSubmenu, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px,
+    StatefulInteractiveElement, Styled, div, prelude::*, px,
 };
 use orbis_types::DeckThemeId;
 
@@ -98,14 +97,10 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 ),
         )
         .child(submenu_row("av-theme", "palette", t(loc, "menu.theme"), AvatarSubmenu::Theme, cx))
-        .child(submenu_row("av-deck", "sliders", t(loc, "menu.decks"), AvatarSubmenu::DeckPreset, cx))
-        .child(submenu_row("av-surface", "sliders", t(loc, "menu.ui_surface"), AvatarSubmenu::UiSurface, cx))
         .child(action_row("av-settings", "settings", t(loc, "nav.settings"), |a, _| a.open_settings(), cx))
-        .child(action_row("av-lens", "compass", t(loc, "menu.lens_radio"), |a, _| { a.refresh_lens(); a.modal = Some(ModalKind::FacetLens); }, cx))
         .child(action_row("av-remote", "globe", t(loc, "menu.remote_pairing"), |a, _| a.open_remote_pair(), cx))
-        .child(action_row("av-fidelity", "audio-lines", t(loc, "modal.profile_fidelity"), |a, _| a.modal = Some(ModalKind::FidelityLedger), cx))
-        .child(action_row("av-import", "folder", t(loc, "modal.profile_import"), OrbisApp::import_default_music_folder, cx))
-        .child(action_row("av-shortcuts", "search", t(loc, "modal.profile_shortcuts"), |a, _| a.modal = Some(ModalKind::Shortcuts), cx))
+        .child(action_row("av-shortcuts", "terminal", t(loc, "modal.profile_shortcuts"), |a, _| a.modal = Some(ModalKind::Shortcuts), cx))
+        .child(div().h(px(1.0)).mx(px(10.0)).my(px(4.0)).bg(p.edge))
         .child(action_row("av-about", "info", t(loc, "menu.bar.about"), |a, _| a.open_about_modal(), cx))
         .child(action_row("av-update", "download", t(loc, "menu.bar.check_updates"), |a, cx| a.check_for_updates(true, cx), cx));
 
@@ -134,15 +129,8 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 }
 
 fn render_submenu(app: &OrbisApp, sub: AvatarSubmenu, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let offset_y = match sub {
-        AvatarSubmenu::Theme => 54.0,
-        AvatarSubmenu::DeckPreset => 90.0,
-        AvatarSubmenu::UiSurface => 126.0,
-    };
-    let card = match sub {
-        AvatarSubmenu::Theme => render_theme_submenu(app, p, cx),
-        AvatarSubmenu::DeckPreset => crate::deck_submenu::render_deck_submenu(app, p, cx),
-        AvatarSubmenu::UiSurface => render_surface_submenu(app, p, cx),
+    let (offset_y, card) = match sub {
+        AvatarSubmenu::Theme => (54.0, render_theme_submenu(app, p, cx)),
     };
     div()
         .id("avatar-submenu-zone")
@@ -185,50 +173,4 @@ fn render_theme_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
                 .into_any_element()
         })
         .collect()
-}
-
-fn render_surface_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
-    let (loc, slots) = (app.session.locale, app.session.slots);
-    let mut rows: Vec<AnyElement> = LAYOUT_SLOT_DEFS
-        .into_iter()
-        .map(|def| {
-            let on = (def.get)(slots);
-            let toggle = def.toggle;
-            div()
-                .id(SharedString::from(format!("sub-sl-{}", def.id_suffix)))
-                .w_full().px(px(10.0)).py(px(8.5)).rounded(px(8.0))
-                .flex().items_center().gap(px(10.0)).cursor_pointer()
-                .hover(|s| s.bg(p.active_glass))
-                .child(
-                    div()
-                        .size(px(15.5)).flex_shrink_0().flex().items_center().justify_center()
-                        .when(on, |el| el.child(icon_svg("check", 14.5, p.accent))),
-                )
-                .child(div().flex_1().min_w(px(0.0)).text_size(px(13.0)).text_color(if on { p.ink } else { p.subtle }).truncate().child(t(loc, def.label_key)))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    toggle(&mut this.session.slots);
-                    this.sync_menubar();
-                    this.persist();
-                    cx.notify();
-                }))
-                .into_any_element()
-        })
-        .collect();
-
-    rows.push(div().h(px(1.0)).my(px(4.0)).bg(p.edge).into_any_element());
-    rows.push(
-        div()
-            .id("sub-sl-reset")
-            .w_full().px(px(10.0)).py(px(8.5)).rounded(px(8.0))
-            .flex().items_center().gap(px(10.0)).cursor_pointer()
-            .hover(|s| s.bg(p.active_glass))
-            .child(icon_svg("repeat", 14.5, p.muted))
-            .child(div().flex_1().min_w(px(0.0)).text_size(px(13.0)).text_color(p.subtle).truncate().child(t(loc, "modal.slot_reset")))
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.reset_deck_safe();
-                cx.notify();
-            }))
-            .into_any_element(),
-    );
-    rows
 }

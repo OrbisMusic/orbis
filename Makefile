@@ -1,6 +1,7 @@
 .DEFAULT_GOAL := help
 
 BIN := target/debug/orbis
+DEV_APP := target/debug/Orbis.app
 RELEASE_BIN := target/release/orbis
 APP_BUNDLE := target/release/bundle/Orbis Music.app
 
@@ -11,10 +12,10 @@ help: ## Show available targets
 
 build: ## Build debug binary and dev-sign
 	cargo build -p orbis-cli
-	./scripts/dev-sign.sh "$(BIN)"
+	./scripts/dev-sign.sh "$(BIN)" "$(DEV_APP)"
 
 run: build ## Build, dev-sign, and launch debug app
-	./"$(BIN)"
+	"./$(DEV_APP)/Contents/MacOS/orbis"
 
 release: ## Build optimized release binary
 	cargo build --release -p orbis-cli

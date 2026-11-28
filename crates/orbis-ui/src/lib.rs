@@ -18,7 +18,6 @@ pub mod core_sync;
 pub mod cover;
 pub mod deck_layout_host;
 pub mod deck_materializer;
-pub mod deck_submenu;
 pub mod device_actions;
 pub mod favorites;
 pub mod genre_art;
