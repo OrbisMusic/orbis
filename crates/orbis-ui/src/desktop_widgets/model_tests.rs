@@ -98,3 +98,22 @@ fn missing_display_falls_back_without_rewriting() {
     let m = &placed.iter().find(|(_, s)| s.id == "m").unwrap().1;
     assert!(!super::grid::overlaps(g, m), "fallback widget must not cover a native one");
 }
+
+#[test]
+fn quit_policy_table() {
+    use super::lifecycle::{CloseAction, quit_policy};
+    assert_eq!(quit_policy(true, 0), CloseAction::Quit);
+    assert_eq!(quit_policy(true, 3), CloseAction::HideMain);
+    assert_eq!(quit_policy(false, 0), CloseAction::Nothing);
+    assert_eq!(quit_policy(false, 2), CloseAction::Nothing);
+}
+
+#[test]
+fn menubar_label_when_forced() {
+    use crate::menubar::status_label;
+    assert_eq!(status_label(true, true, "So What".into(), false), Some("So What".to_string()));
+    assert_eq!(status_label(true, false, "x".into(), false), None);
+    assert_eq!(status_label(false, true, "x".into(), true), Some("x".to_string()));
+    assert_eq!(status_label(false, false, String::new(), true), Some("Orbis".to_string()));
+    assert_eq!(status_label(false, false, String::new(), false), None);
+}

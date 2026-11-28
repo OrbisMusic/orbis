@@ -9,7 +9,9 @@ pub fn run_orbis_gui_remote(session: RemoteConnectSession) { launch_gui(Some(ses
 
 fn launch_gui(remote_session: Option<RemoteConnectSession>) {
     let mut pending = remote_session;
-    Application::new().with_assets(OrbisAssets).run(move |cx: &mut App| {
+    let application = Application::new().with_assets(OrbisAssets);
+    application.on_reopen(crate::desktop_widgets::lifecycle::on_reopen);
+    application.run(move |cx: &mut App| {
         let bounds = Bounds::centered(None, size(px(1360.0), px(860.0)), cx);
         let session = pending.take();
         let titlebar = TitlebarOptions {
@@ -44,8 +46,10 @@ fn launch_gui(remote_session: Option<RemoteConnectSession>) {
                     }
                 }
             });
+            crate::desktop_widgets::lifecycle::install(win_handle, cx);
+        } else {
+            cx.on_window_closed(|cx| cx.quit()).detach();
         }
-        cx.on_window_closed(|cx| cx.quit()).detach();
         cx.activate(true);
     });
 }

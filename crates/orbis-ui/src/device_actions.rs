@@ -99,7 +99,7 @@ impl OrbisApp {
             .and_then(|id| self.track_index.get(id))
             .and_then(|&i| self.tracks.get(i))
             .map(|t| (t.title.as_str(), t.artist.as_str()));
-        self.menubar.sync(self.session.slots.show_menubar_marquee, playing, track, Instant::now());
+        self.menubar.sync(self.session.slots.show_menubar_marquee, playing, track, self.desktop_widgets.count() > 0, Instant::now());
     }
 
     pub fn toggle_output_picker(&mut self) {

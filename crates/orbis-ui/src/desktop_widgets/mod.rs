@@ -3,6 +3,7 @@
 pub mod edit_mode;
 pub mod grid;
 pub mod host;
+pub mod lifecycle;
 pub mod manager;
 pub mod model;
 pub mod store;
