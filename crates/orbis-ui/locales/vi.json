@@ -829,5 +829,11 @@
   "toast.bookmark_missing": "Dấu trang này không còn khả dụng",
   "menu.bar.back": "Quay lại",
   "menu.bar.forward": "Tiến tới",
-  "menu.bar.bookmark_page": "Lưu dấu trang này"
+  "menu.bar.bookmark_page": "Lưu dấu trang này",
+  "signal.verdict_yes": "Bit-perfect ✓",
+  "signal.verdict_no": "Không bit-perfect — {stage}",
+  "signal.volume_stage": "Âm lượng số 64-bit",
+  "compositions.movements_count": "{n} chương",
+  "composers.works": "Tác phẩm",
+  "settings.peq_saved_for": "Đã lưu cho {device} · tự khôi phục khi cắm lại"
 }

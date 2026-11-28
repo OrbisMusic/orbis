@@ -99,6 +99,29 @@ impl OrbisCore {
             .collect();
         self.known_device_names = live_names;
 
+        // A DAC we already have a profile for was plugged in: move to it and bring back its EQ/volume,
+        // the way the user left it. Unknown devices only get a toast.
+        let active = self.audio.device_name.clone();
+        if let Some(name) = pick_known_plugged(&newly_plugged, |n| self.db.get_device_profile(n).ok().flatten().is_some(), &active) {
+            let was_playing = self.playing;
+            self.playing = false;
+            self.audio.set_playing(false);
+            self.save_active_device_profile();
+            if let Ok(info) = self.audio.switch_output(&name) {
+                self.output_pinned = true;
+                let _ = self.restore_device_profile(&info.name);
+                self.reload_active_audio();
+                self.sync_dsp();
+                let suffix = if was_playing { " — playback paused" } else { "" };
+                self.emit(CoreEvent::Toast { message: format!("Switched to {} — its EQ and volume profile restored{suffix}", info.name) });
+                self.emit_state_and_ledger();
+                return;
+            } else if was_playing {
+                self.playing = true;
+                self.audio.set_playing(true);
+            }
+        }
+
         if !newly_plugged.is_empty() {
             for name in newly_plugged {
                 let has_prof = self.db.get_device_profile(&name).ok().flatten().is_some();
@@ -111,5 +134,24 @@ impl OrbisCore {
             }
             self.emit_state_and_ledger();
         }
+    }
+}
+
+/// First newly plugged device that has a saved profile and is not already the active output.
+fn pick_known_plugged(newly: &[String], has_profile: impl Fn(&str) -> bool, active: &str) -> Option<String> {
+    newly.iter().find(|n| !n.eq_ignore_ascii_case(active) && has_profile(n)).cloned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pick_known_plugged;
+
+    #[test]
+    fn only_a_known_inactive_device_is_picked() {
+        let newly = vec!["Hugo 2".to_string(), "AirPods".to_string()];
+        let known = |n: &str| n == "Hugo 2";
+        assert_eq!(pick_known_plugged(&newly, known, "MacBook Speakers").as_deref(), Some("Hugo 2"));
+        assert_eq!(pick_known_plugged(&newly, |_| false, "MacBook Speakers"), None);
+        assert_eq!(pick_known_plugged(&newly, known, "hugo 2"), None);
     }
 }

@@ -2,7 +2,7 @@ use lofty::config::ParseOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::mp4::{Mp4Codec, Mp4File};
 use lofty::probe::Probe;
-use lofty::tag::Accessor;
+use lofty::tag::{Accessor, ItemKey};
 use orbis_types::Track;
 use std::fs::{self, File};
 use std::io::Read;
@@ -89,6 +89,15 @@ pub fn capitalize_words(s: &mut String) {
     *s = out;
 }
 
+/// Every genre frame/value, split on ';', trimmed and de-duplicated (case-insensitive), joined as "A; B".
+fn join_genres<'a>(values: impl Iterator<Item = &'a str>) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    for g in values.flat_map(|v| v.split(';')).map(str::trim).filter(|g| !g.is_empty()) {
+        if !out.iter().any(|o| o.eq_ignore_ascii_case(g)) { out.push(g); }
+    }
+    out.join("; ")
+}
+
 pub fn read_track_from_path(path: &Path) -> Option<Track> {
     let ext = path.extension()?.to_str()?.to_ascii_lowercase();
     if !SUPPORTED_EXTS.contains(&ext.as_str()) { return None; }
@@ -136,9 +145,7 @@ fn read_track_metadata(path: &Path, ext: &str) -> Option<Track> {
             if let Some(v) = tag.album() && !v.trim().is_empty() {
                 album = v.into_owned();
             }
-            if let Some(v) = tag.genre() && !v.trim().is_empty() {
-                genre = v.into_owned();
-            }
+            genre = join_genres(tag.get_strings(&ItemKey::Genre));
         }
     }
 
@@ -226,7 +233,13 @@ fn read_dsd_metadata(path: &Path, ext: &str) -> Option<Track> {
 
 #[cfg(test)]
 mod tests {
-    use super::capitalize_words;
+    use super::{capitalize_words, join_genres};
+
+    #[test]
+    fn genres_from_frames_and_semicolons_are_joined_once() {
+        assert_eq!(join_genres(["Jazz; Bossa Nova", "jazz", " Latin "].into_iter()), "Jazz; Bossa Nova; Latin");
+        assert_eq!(join_genres(std::iter::empty()), "");
+    }
 
     #[test]
     fn capitalize_words_handles_unicode_and_punctuation() {

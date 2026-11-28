@@ -829,5 +829,11 @@
   "toast.bookmark_missing": "This bookmark is no longer available",
   "menu.bar.back": "Back",
   "menu.bar.forward": "Forward",
-  "menu.bar.bookmark_page": "Bookmark This Page"
+  "menu.bar.bookmark_page": "Bookmark This Page",
+  "signal.verdict_yes": "Bit-perfect ✓",
+  "signal.verdict_no": "Not bit-perfect — {stage}",
+  "signal.volume_stage": "64-Bit Digital Volume",
+  "compositions.movements_count": "{n} movements",
+  "composers.works": "Works",
+  "settings.peq_saved_for": "Saved for {device} · restored when it is plugged in"
 }

@@ -196,3 +196,37 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn multi_value_genres_filter_with_and_and_query_terms_and_together() {
+    let dir = std::env::temp_dir().join(format!("orbis-multigenre-test-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let db = OrbisDb::open(&dir.join("g.sqlite")).expect("open OrbisDb");
+    let item = |id: &str, album: &str, artist: &str, genre: &str| IngestTrack {
+        track: mk_track(id, album, artist, genre, "FLAC", 44_100, 16, false),
+        label: String::new(),
+        fingerprint_blake3: format!("fp-{id}"),
+        curation: CurationState::Standard,
+        credits: vec![],
+    };
+    db.ingest_batch(vec![
+        item("bossa", "Getz/Gilberto", "Stan Getz", "Jazz; Bossa Nova"),
+        item("kob", "Kind of Blue", "Miles Davis", "Jazz"),
+        item("rock", "Kind of Rock", "Someone", "Rock"),
+    ]).expect("ingest");
+    let ids = |c: LensCriteria| {
+        let mut v = db.query_lens(&LensCriteria { online_only: false, ..c }).expect("lens").track_ids;
+        v.sort();
+        v
+    };
+    assert_eq!(ids(LensCriteria { include_genres: vec!["jazz".into()], ..Default::default() }), ["bossa", "kob"]);
+    assert_eq!(ids(LensCriteria { include_genres: vec!["Jazz".into(), "Bossa Nova".into()], ..Default::default() }), ["bossa"], "genres AND");
+    assert_eq!(ids(LensCriteria { exclude_genres: vec!["Bossa Nova".into()], ..Default::default() }), ["kob", "rock"]);
+    assert_eq!(ids(LensCriteria { query: Some("miles kind".into()), ..Default::default() }), ["kob"], "terms AND");
+
+    let all = db.query_lens(&LensCriteria { online_only: false, ..Default::default() }).expect("lens");
+    let count = |g: &str| all.genres.iter().find(|b| b.label == g).map(|b| b.count);
+    assert_eq!((count("Jazz"), count("Bossa Nova"), count("Rock")), (Some(2), Some(1), Some(1)), "each genre counted");
+    let _ = fs::remove_dir_all(&dir);
+}

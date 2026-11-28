@@ -11,6 +11,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, prelude::*, rgba,
 };
 use orbis_types::{ListenLaterKind, Track};
+use std::collections::HashSet;
 
 pub fn render_composer_detail(
     app: &OrbisApp,
@@ -43,6 +44,33 @@ pub fn render_composer_detail(
         })
         .collect();
 
+    // Composer -> Work: tagged works of this composer, each with how many recordings (album + performer) it has.
+    type Recordings = HashSet<(String, String)>;
+    let mut works: Vec<(String, String, Recordings)> = Vec::new();
+    for tr in &tracks {
+        let Some((wid, wtitle, _)) = app.classical_graph.work_by_track.get(&tr.id) else { continue };
+        let rec = (tr.album.to_lowercase(), tr.artist.to_lowercase());
+        match works.iter_mut().find(|w| &w.0 == wid) {
+            Some(w) => { w.2.insert(rec); }
+            None => works.push((wid.clone(), wtitle.clone(), HashSet::from([rec]))),
+        }
+    }
+    works.sort_by_key(|w| w.1.to_lowercase());
+    let work_rows: Vec<AnyElement> = works
+        .into_iter()
+        .map(|(wid, wtitle, recs)| {
+            let n = recs.len().to_string();
+            let (wid_c, title_c) = (wid.clone(), wtitle.clone());
+            div().id(SharedString::from(format!("comp-work-{wid}")))
+                .py(p.px(9.0)).px(p.px(8.0)).rounded(p.r(8.0)).border_b(p.bw()).border_color(p.row_border)
+                .flex().items_center().gap(p.px(10.0)).cursor_pointer().hover(|s| s.bg(p.active_glass))
+                .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(13.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(wtitle))
+                .child(div().text_size(p.text(11.4)).text_color(p.accent).child(tf(loc, "compositions.recordings_count", &[("n", &n)])))
+                .on_click(cx.listener(move |this, _, _, cx| { this.open_composition(&wid_c, &title_c); cx.notify(); }))
+                .into_any_element()
+        })
+        .collect();
+
     let rows: Vec<AnyElement> = tracks.iter().map(|tr| render_track_row(app, tr, &format!("comp-tr-{}", tr.id), None, true, p, cx)).collect();
 
     div().w_full().pb(p.px(36.0)).flex().flex_col().gap(p.px(20.0))
@@ -65,6 +93,7 @@ pub fn render_composer_detail(
                 ),
         )
         .when(!album_cards.is_empty(), |el| el.child(div().flex().flex_col().gap(p.px(10.0)).child(div().text_size(p.text(17.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "nav.albums"))).child(div().flex().gap(p.px(14.0)).children(album_cards))))
+        .when(!work_rows.is_empty(), |el| el.child(div().flex().flex_col().gap(p.px(8.0)).child(div().text_size(p.text(17.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "composers.works"))).child(div().border_t(p.bw()).border_color(p.edge).children(work_rows))))
         .child(div().flex().flex_col().gap(p.px(8.0)).child(div().text_size(p.text(17.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "nav.tracks"))).child(div().border_t(p.bw()).border_color(p.edge).children(rows)))
         .into_any_element()
 }

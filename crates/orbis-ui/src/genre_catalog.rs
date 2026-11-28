@@ -84,7 +84,7 @@ fn infer_from_metadata(track: &Track) -> &'static str {
 
 /// Resolves a track to a genuine music genre, ignoring format placeholders like "Lossless".
 pub fn resolve_track_genre(track: &Track) -> String {
-    if !is_placeholder_genre(&track.genre) {
+    if !is_placeholder_genre(track.primary_genre()) {
         return canonicalize_tag(&track.genre);
     }
     infer_from_metadata(track).to_string()

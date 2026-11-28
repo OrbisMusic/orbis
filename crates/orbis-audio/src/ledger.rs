@@ -42,6 +42,14 @@ pub(crate) fn build_fidelity_ledger(
             tier: IntegrityTier::StudioDsp64,
         });
     }
+    if vol_mode == VolumeMode::Dsp64Bit && vol < 100 {
+        stages.push(ChainStage {
+            icon: "audio-lines".into(),
+            title: "64-Bit Digital Volume".into(),
+            detail: format!("{vol}% · IEEE-754 f64"),
+            tier: IntegrityTier::StudioDsp64,
+        });
+    }
     let sdm_live = !track.is_dsd
         && hal_direct_active
         && sdm_active
@@ -136,5 +144,19 @@ mod tests {
         assert!(!fallback.stages.iter().any(|s| s.title == "64-Bit Sigma-Delta Modulator"));
         assert_eq!(fallback.derive_tier(), IntegrityTier::SystemResampled);
         assert!(fallback.stages.last().unwrap().detail.contains("48.0 kHz"));
+    }
+
+    #[test]
+    fn digital_volume_below_unity_is_its_own_stage() {
+        let tr = sample_track(44_100, false);
+        let has_vol = |mode, vol| {
+            build_fidelity_ledger(None, true, false, "DAC", 44_100, 1.0, 0, &tr, &DspConfig::default(), mode, vol)
+                .stages.into_iter().find(|s| s.title == "64-Bit Digital Volume")
+        };
+        let st = has_vol(VolumeMode::Dsp64Bit, 70).expect("volume stage");
+        assert_eq!(st.tier, IntegrityTier::StudioDsp64);
+        assert!(st.detail.contains("70%"));
+        assert!(has_vol(VolumeMode::Dsp64Bit, 100).is_none());
+        assert!(has_vol(VolumeMode::DeviceHardware, 70).is_none());
     }
 }

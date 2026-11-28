@@ -161,7 +161,7 @@ pub fn pick_orbit_radio_tracks(tracks: &[Track], queue: &[String], seed_id: Opti
         return Vec::new();
     }
     let seed = seed_id.and_then(|id| tracks.iter().find(|t| t.id == id));
-    let seed_genre = seed.map(|t| t.genre.as_str()).unwrap_or("");
+    let seed_genre = seed.map(|t| t.primary_genre()).unwrap_or("");
     let seed_artist = seed.map(|t| t.artist.as_str()).unwrap_or("");
     let in_queue: HashSet<&str> = queue.iter().map(String::as_str).collect();
     let mut scored: Vec<(u8, String)> = tracks
@@ -169,7 +169,7 @@ pub fn pick_orbit_radio_tracks(tracks: &[Track], queue: &[String], seed_id: Opti
         .filter(|t| Some(t.id.as_str()) != seed_id)
         .map(|t| {
             let unqueued = if in_queue.contains(t.id.as_str()) { 0 } else { 4 };
-            let genre = if !seed_genre.is_empty() && t.genre.eq_ignore_ascii_case(seed_genre) { 2 } else { 0 };
+            let genre = if !seed_genre.is_empty() && t.primary_genre().eq_ignore_ascii_case(seed_genre) { 2 } else { 0 };
             let diff_artist = if !seed_artist.is_empty() && !t.artist.eq_ignore_ascii_case(seed_artist) { 1 } else { 0 };
             (unqueued + genre + diff_artist, t.id.clone())
         })

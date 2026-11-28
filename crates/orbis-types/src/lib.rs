@@ -62,6 +62,11 @@ impl Track {
         !a.is_empty() && !PLACEHOLDER_ALBUMS.iter().any(|p| a.eq_ignore_ascii_case(p))
     }
 
+    /// First of a multi-value genre ("Jazz; Bossa Nova" -> "Jazz").
+    pub fn primary_genre(&self) -> &str {
+        self.genre.split(';').next().unwrap_or("").trim()
+    }
+
     /// Album identity. Tracks without a real album get a key of their own, so they never cluster together.
     pub fn cluster_key(&self) -> String {
         let norm = |s: &str| {

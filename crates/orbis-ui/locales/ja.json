@@ -829,5 +829,11 @@
   "toast.bookmark_missing": "このブックマークは利用できません",
   "menu.bar.back": "戻る",
   "menu.bar.forward": "進む",
-  "menu.bar.bookmark_page": "このページをブックマーク"
+  "menu.bar.bookmark_page": "このページをブックマーク",
+  "signal.verdict_yes": "ビットパーフェクト ✓",
+  "signal.verdict_no": "ビットパーフェクトではありません — {stage}",
+  "signal.volume_stage": "64ビット デジタル音量",
+  "compositions.movements_count": "{n} 楽章",
+  "composers.works": "作品",
+  "settings.peq_saved_for": "{device} 用に保存 · 接続時に自動で復元"
 }

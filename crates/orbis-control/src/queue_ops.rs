@@ -46,11 +46,11 @@ impl OrbisCore {
         let mut picks: Vec<String> = idx.nearest(&seed_id, cap).into_iter().map(|(id, _)| id).collect();
         // Fallback when tracks are still undergoing background analysis: match same genre/different track.
         if picks.is_empty() {
-            let seed_genre = self.tracks.iter().find(|t| t.id == seed_id).map(|t| t.genre.clone()).unwrap_or_default();
+            let seed_genre = self.tracks.iter().find(|t| t.id == seed_id).map(|t| t.primary_genre().to_string()).unwrap_or_default();
             picks = self
                 .tracks
                 .iter()
-                .filter(|t| t.id != seed_id && (seed_genre.is_empty() || t.genre.eq_ignore_ascii_case(&seed_genre)))
+                .filter(|t| t.id != seed_id && (seed_genre.is_empty() || t.primary_genre().eq_ignore_ascii_case(&seed_genre)))
                 .take(cap)
                 .map(|t| t.id.clone())
                 .collect();

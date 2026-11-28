@@ -61,12 +61,39 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
             let rec_ids: Vec<String> = g.recording_indices.iter().filter_map(|&i| app.tracks.get(i).map(|t| t.id.clone())).collect();
             let lead = app.tracks.get(g.lead_idx);
             let (k_tog, title_play) = (g.key.clone(), g.title.clone());
-            let rec_n = g.recording_indices.len().to_string();
+            let rec_n = g.recordings.len().to_string();
             let rec_badge = tf(loc, "compositions.recordings_count", &[("n", &rec_n)]);
+            let multi_movement = g.recordings.iter().any(|r| r.track_indices.len() > 1);
             let rec_rows: Vec<AnyElement> = if expanded {
-                g.recording_indices.iter().enumerate().filter_map(|(i, &ti)| {
-                    app.tracks.get(ti).map(|tr| render_track_row(app, tr, &format!("compo-{idx}-{i}-{}", tr.id), None, true, p, cx))
-                }).collect()
+                let mut rows = Vec::new();
+                for (ri, rec) in g.recordings.iter().enumerate() {
+                    // One header per performance, so recordings of the same work can be compared and played whole.
+                    if multi_movement {
+                        let ids: Vec<String> = rec.track_indices.iter().filter_map(|&i| app.tracks.get(i).map(|t| t.id.clone())).collect();
+                        let (mv_n, label) = (rec.track_indices.len().to_string(), format!("{} — {}", g.title, rec.performer));
+                        rows.push(
+                            div()
+                                .id(SharedString::from(format!("compo-rec-{idx}-{ri}"))).group("compo-rec")
+                                .mt(p.px(if ri == 0 { 2.0 } else { 10.0 })).py(p.px(6.0)).px(p.px(8.0)).rounded(p.r(8.0)).bg(p.canvas)
+                                .flex().items_center().gap(p.px(10.0)).cursor_pointer().hover(|s| s.bg(p.active_glass))
+                                .child(icon_svg("play-fill", 11.0 * p.m.zoom, p.accent))
+                                .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(format!("{} · {}", rec.performer, rec.album)))
+                                .child(div().text_size(p.text(11.2)).text_color(p.muted).child(tf(loc, "compositions.movements_count", &[("n", &mv_n)])))
+                                .child(div().w(p.px(46.0)).text_size(p.text(11.2)).text_color(p.muted).child(format_clock(rec.duration)))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.start_queue(ids.clone(), 0, label.clone(), None);
+                                    cx.notify();
+                                }))
+                                .into_any_element(),
+                        );
+                    }
+                    for (i, &ti) in rec.track_indices.iter().enumerate() {
+                        if let Some(tr) = app.tracks.get(ti) {
+                            rows.push(render_track_row(app, tr, &format!("compo-{idx}-{ri}-{i}-{}", tr.id), None, true, p, cx));
+                        }
+                    }
+                }
+                rows
             } else {
                 Vec::new()
             };

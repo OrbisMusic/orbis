@@ -50,7 +50,36 @@ pub struct CachedCompositionGroup {
     pub composer: String,
     pub duration: f64,
     pub lead_idx: usize,
+    /// Every track of the work, flat (play-all, liked filter).
     pub recording_indices: Vec<usize>,
+    /// The same tracks split into performances: one per (album, artist).
+    pub recordings: Vec<Recording>,
+}
+
+/// One performance of a work: its movements from one album by one performer.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Recording {
+    pub album: String,
+    pub performer: String,
+    pub track_indices: Vec<usize>,
+    pub duration: f64,
+}
+
+/// Splits a work's tracks into recordings keyed by lowercase (album, artist), in first-seen order.
+fn group_recordings(tracks: &[Track], list: &[usize]) -> Vec<Recording> {
+    let mut out: Vec<Recording> = Vec::new();
+    let mut idx: HashMap<(String, String), usize> = HashMap::new();
+    for &i in list {
+        let t = &tracks[i];
+        let k = (t.album.to_lowercase(), t.artist.to_lowercase());
+        let at = *idx.entry(k).or_insert_with(|| {
+            out.push(Recording { album: t.album.clone(), performer: t.artist.clone(), track_indices: Vec::new(), duration: 0.0 });
+            out.len() - 1
+        });
+        out[at].track_indices.push(i);
+        out[at].duration += t.duration;
+    }
+    out
 }
 
 #[derive(Debug)]
@@ -187,19 +216,21 @@ pub fn group_compositions(
             {
                 return None;
             }
-            let duration = if key.starts_with("work:") {
-                list.iter().map(|&i| tracks[i].duration).sum()
+            // Title-only groups are separate tracks, so each one is its own recording.
+            let recordings = if key.starts_with("work:") {
+                group_recordings(tracks, &list)
             } else {
-                lead.duration
+                list.iter().map(|&i| Recording { album: tracks[i].album.clone(), performer: tracks[i].artist.clone(), track_indices: vec![i], duration: tracks[i].duration }).collect()
             };
-            Some(CachedCompositionGroup { key, title, sort_key, composer, duration, lead_idx, recording_indices: list })
+            let duration = recordings.first().map_or(lead.duration, |r| r.duration);
+            Some(CachedCompositionGroup { key, title, sort_key, composer, duration, lead_idx, recording_indices: list, recordings })
         })
         .collect();
 
     match st.sort {
         CompositionSort::ByTitle => out.sort_by(|a, b| a.sort_key.cmp(&b.sort_key)),
         CompositionSort::ByPerformances => out.sort_by(|a, b| {
-            b.recording_indices.len().cmp(&a.recording_indices.len()).then_with(|| a.sort_key.cmp(&b.sort_key))
+            b.recordings.len().cmp(&a.recordings.len()).then_with(|| a.sort_key.cmp(&b.sort_key))
         }),
     }
     out
@@ -240,5 +271,27 @@ mod tests {
         assert_eq!(cl[1].recording_indices.len(), 2);
         assert_eq!(cl[1].duration, 420.0);
         assert!(Rc::ptr_eq(&cl, &st.grouped(&tracks, &[], &graph, 1, 0)));
+    }
+
+    #[test]
+    fn work_groups_tracks_into_recordings() {
+        let mut tracks = Vec::new();
+        let mut graph = ClassicalGraphIndex::default();
+        for (n, (album, artist)) in [("A", "Karajan"); 4].into_iter().chain([("B", "Abbado"); 3]).enumerate() {
+            let mut t = mk(&format!("local-{n}"), &format!("Mvt {n}"), artist, "Classical");
+            t.album = album.into();
+            graph.work_by_track.insert(t.id.clone(), ("w-5".into(), "Symphony No. 5".into(), "Beethoven".into()));
+            tracks.push(t);
+        }
+        tracks.push(mk("local-x", "Solo piece", "Someone", "Classical"));
+        let st = CompositionsViewState { sort: CompositionSort::ByPerformances, ..Default::default() };
+        let cl = group_compositions(&tracks, &[], &graph, &st);
+        let w = &cl[0];
+        assert_eq!(w.title, "Symphony No. 5", "2 recordings sort before 1");
+        assert_eq!(w.recordings.len(), 2);
+        assert_eq!((w.recordings[0].album.as_str(), w.recordings[0].track_indices.len()), ("A", 4));
+        assert_eq!(w.recordings[1].performer, "Abbado");
+        assert_eq!(w.duration, 4.0 * 210.0, "a work lasts one performance, not all of them");
+        assert_eq!(cl[1].recordings.len(), 1);
     }
 }

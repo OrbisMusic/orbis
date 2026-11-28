@@ -67,6 +67,29 @@ impl FidelityLedger {
             .max()
             .unwrap_or(IntegrityTier::BitPerfect)
     }
+
+    /// First stage that alters the bits; `None` means bit-perfect end to end.
+    pub fn bit_perfect_breaker(&self) -> Option<&ChainStage> {
+        self.stages.iter().find(|s| s.tier != IntegrityTier::BitPerfect)
+    }
+}
+
+#[cfg(test)]
+mod ledger_tests {
+    use super::*;
+
+    #[test]
+    fn breaker_is_first_non_bitperfect_stage() {
+        let st = |title: &str, tier| ChainStage { icon: String::new(), title: title.into(), detail: String::new(), tier };
+        let mut l = FidelityLedger {
+            stages: vec![st("Src", IntegrityTier::BitPerfect), st("DSP", IntegrityTier::StudioDsp64), st("Out", IntegrityTier::SystemResampled)],
+            compute_headroom_x: 1.0,
+            clipped_samples: 0,
+        };
+        assert_eq!(l.bit_perfect_breaker().map(|s| s.title.as_str()), Some("DSP"));
+        l.stages.retain(|s| s.tier == IntegrityTier::BitPerfect);
+        assert!(l.bit_perfect_breaker().is_none());
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]

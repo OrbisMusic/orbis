@@ -82,7 +82,11 @@ pub(crate) fn apply_online_overlay(
         let tm = track_meta.get(&tr.id);
         let album = albums.get(&old_ck);
         let online_tr = album.and_then(|a| a.online_tracks.iter().find(|o| o.track_id == tr.id));
-        let title = clean(tm.and_then(|m| m.canonical_title.as_deref()).or(online_tr.map(|o| o.title.as_str())));
+        // The user's own tags win: a tagged file only takes catalog names when its title is a placeholder
+        // (file name, "Track 01") or differs by case alone. Untagged rips (no real album) take everything.
+        let tagged = tr.has_album();
+        let title = clean(tm.and_then(|m| m.canonical_title.as_deref()).or(online_tr.map(|o| o.title.as_str())))
+            .filter(|t| !tagged || title_is_placeholder(tr) || squash(t) == squash(&tr.title));
         if let Some(t) = title && tr.title != t {
             tr.title = t;
             changed = true;
@@ -108,7 +112,8 @@ pub(crate) fn apply_online_overlay(
             changed = true;
         }
         let old_artist = tr.artist.clone();
-        if let Some(c) = clean(artists.get(&artist_key(&tr.artist)).and_then(|m| m.canonical_name.as_deref())) && tr.artist != c {
+        let artist_placeholder = !tagged || tr.artist.trim().is_empty() || tr.artist.eq_ignore_ascii_case("Unknown Artist");
+        if artist_placeholder && let Some(c) = clean(artists.get(&artist_key(&tr.artist)).and_then(|m| m.canonical_name.as_deref())) && tr.artist != c {
             tr.artist = c;
             changed = true;
             let (old, new) = (artist_key(&old_artist), artist_key(&tr.artist));
@@ -120,6 +125,21 @@ pub(crate) fn apply_online_overlay(
         }
     }
     changed
+}
+
+/// Lowercase letters and digits only, so "Blue in Green" == "blue in green" and "02 Freddie" == "02_freddie".
+fn squash(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// True when the title is not a real tag: empty, only digits, "Track 01", or the file name itself.
+fn title_is_placeholder(tr: &Track) -> bool {
+    let t = squash(&tr.title);
+    let stem = tr.audio_path.file_stem().map(|s| squash(&s.to_string_lossy()));
+    t.is_empty()
+        || t.chars().all(|c| c.is_ascii_digit())
+        || t.strip_prefix("track").is_some_and(|n| n.chars().all(|c| c.is_ascii_digit()))
+        || stem.is_some_and(|s| s == t)
 }
 
 /// Everything keyed by a renamed album or artist follows it: dossiers, ratings, Listen Later and
@@ -513,6 +533,22 @@ mod overlay_tests {
         let tm = TrackMetadata { track_id: "c".into(), canonical_album: Some("Explosive: The Best of Bond".into()), ..Default::default() };
         apply_online_overlay(&mut tagged, &HashMap::new(), &HashMap::from([("c".to_string(), tm)]), &HashMap::new(), &mut Renames::default());
         assert_eq!(tagged[0].album, "Born");
+    }
+
+    #[test]
+    fn real_tags_win_over_catalog() {
+        let mut tracks = vec![track("a", "Freddie Freeloader", None)];
+        tracks[0].audio_path = PathBuf::from("/m/02 freddie.flac");
+        let tm = TrackMetadata { track_id: "a".into(), canonical_title: Some("Freddie Freeloader (2009 Remaster)".into()), ..Default::default() };
+        let alias = ArtistMetadata { artist_key: "miles davis".into(), canonical_name: Some("Miles Davis Sextet".into()), ..Default::default() };
+        let (metas, artists) = (HashMap::from([("a".to_string(), tm)]), HashMap::from([(super::artist_key("Miles Davis"), alias)]));
+        assert!(!apply_online_overlay(&mut tracks, &HashMap::new(), &metas, &artists, &mut Renames::default()));
+        assert_eq!((tracks[0].title.as_str(), tracks[0].artist.as_str()), ("Freddie Freeloader", "Miles Davis"));
+
+        // A title that is just the file name is a placeholder, so the catalog may fill it.
+        tracks[0].title = "02 Freddie".into();
+        assert!(apply_online_overlay(&mut tracks, &HashMap::new(), &metas, &HashMap::new(), &mut Renames::default()));
+        assert_eq!(tracks[0].title, "Freddie Freeloader (2009 Remaster)");
     }
 
     #[test]
