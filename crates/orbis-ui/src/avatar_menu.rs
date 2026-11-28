@@ -1,7 +1,7 @@
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::library_logic::group_albums;
-use crate::state::{AvatarSubmenu, ModalKind, OrbisApp, SettingsTab};
+use crate::state::{AvatarSubmenu, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
@@ -98,7 +98,6 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 ),
         )
         .child(submenu_row("av-theme", "palette", t(loc, "menu.theme"), AvatarSubmenu::Theme, cx))
-        .child(action_row("av-themes-mods", "palette", t(loc, "settings.tab.themes_mods"), |a, _| a.open_settings_tab(SettingsTab::ThemesMods), cx))
         .child(action_row("av-settings", "settings", t(loc, "nav.settings"), |a, _| a.open_settings(), cx))
         .child(action_row("av-remote", "globe", t(loc, "menu.remote_pairing"), |a, _| a.open_remote_pair(), cx))
         .child(action_row("av-shortcuts", "terminal", t(loc, "modal.profile_shortcuts"), |a, _| a.modal = Some(ModalKind::Shortcuts), cx))
