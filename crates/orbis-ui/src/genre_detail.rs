@@ -76,17 +76,6 @@ pub fn render_genre_detail(
         .child(div().absolute().inset_0().rounded(p.r(14.0)).bg(linear_gradient(180.0, linear_color_stop(rgba(0x09080f2e), 0.0), linear_color_stop(rgba(0x09080fea), 1.0))))
         .child(div().absolute().inset_0().rounded(p.r(14.0)).border(p.bw()).border_color(rgba(0xffffff1c)))
         .child(
-            div()
-                .id("genre-back-btn")
-                .absolute().top(p.px(16.0)).right(p.px(18.0)).h(p.px(30.0)).pl(p.px(9.0)).pr(p.px(12.0)).rounded(p.r(999.0))
-                .bg(rgba(0x0e0d14b8)).border(p.bw()).border_color(rgba(0xffffff34))
-                .flex().items_center().gap(p.px(5.0)).cursor_pointer()
-                .hover(|s| s.bg(rgba(0x181622dc)).border_color(p.accent))
-                .child(icon_svg("chevron-left", 14.0 * p.m.zoom, rgb(0xf5f2fa)))
-                .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(rgb(0xf5f2fa)).child(t(loc, "genres.title")))
-                .on_click(cx.listener(|this, _, _, cx| { this.selected_genre = None; this.genre_bio_expanded = false; cx.notify(); })),
-        )
-        .child(
             div().absolute().left(p.px(if compact_hero { 20.0 } else { 28.0 })).right(p.px(if compact_hero { 20.0 } else { 28.0 })).bottom(p.px(22.0)).flex().flex_col().gap(p.px(10.0))
                 .child(div().text_size(p.text(if compact_hero { 30.0 } else { 42.0 })).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xf8f6fc)).truncate().child(group.name.clone()))
                 .child(hero_actions),

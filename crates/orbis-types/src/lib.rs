@@ -107,6 +107,15 @@ pub struct ListenLaterItem {
     pub added_at_unix: u64,
 }
 
+/// A saved view (Roon-style bookmark): `route` is the UI location, `title`/`subtitle` a snapshot shown when the target is gone.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Bookmark {
+    pub route: String,
+    pub title: String,
+    pub subtitle: String,
+    pub added_at_unix: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RadioStation {
     pub id: String,

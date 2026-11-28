@@ -1,6 +1,6 @@
 use crate::assets::icon_svg;
 use crate::i18n::t;
-use crate::state::OrbisApp;
+use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
 use crate::volume_morph::render_volume_morph;
 use gpui::{
@@ -114,13 +114,15 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                 .child(
                     div()
                         .flex_1().min_w(p.px(0.0)).overflow_hidden()
-                        .flex().items_center()
+                        .flex().items_center().gap(p.px(14.0))
+                        .child(render_nav_cluster(app, p, cx))
                         .when(show_vu, |el| el.child(render_vu_strip(app, p))),
                 )
                 .child(
                     div()
                         .flex_shrink_0().flex().items_center().gap(p.px(8.0))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .child(render_bookmark_btn(app, p, cx))
                         .child(div().pr(p.px(4.0)).child(render_volume_morph(app, eff_vol, p, cx)))
                         .when_some(render_update_badge(app, p, cx), |el, badge| el.child(badge))
                         .child(
@@ -142,6 +144,68 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                         ),
                 ),
         )
+        .into_any_element()
+}
+
+/// History arrows + "up to parent" chip, top-left of the content area (Roon / browser style).
+fn render_nav_cluster(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let arrow = |id: &'static str, icon: &'static str, enabled: bool, back: bool, cx: &mut Context<OrbisApp>| {
+        div()
+            .id(id)
+            .size(p.px(28.0)).rounded(p.r(999.0)).flex_shrink_0()
+            .flex().items_center().justify_center()
+            .child(icon_svg(icon, 15.0 * p.m.zoom, if enabled { p.ink } else { Rgba { a: 0.28, ..p.muted } }))
+            .when(enabled, |el| {
+                el.cursor_pointer()
+                    .hover(|s| s.bg(p.active_glass))
+                    .active(|s| s.opacity(0.7))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if back { this.go_back(cx) } else { this.go_forward(cx) }
+                        cx.notify();
+                    }))
+            })
+    };
+    let parent = app.parent_label();
+    div()
+        .flex_shrink_0().flex().items_center().gap(p.px(2.0))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(arrow("topbar-nav-back", "chevron-left", app.nav_history.can_back(), true, cx))
+        .child(arrow("topbar-nav-fwd", "chevron-right", app.nav_history.can_forward(), false, cx))
+        .when_some(parent, |el, label| {
+            el.child(div().mx(p.px(6.0)).w(p.bw()).h(p.px(16.0)).bg(p.edge))
+                .child(
+                    div()
+                        .id("topbar-nav-parent")
+                        .h(p.px(28.0)).pl(p.px(8.0)).pr(p.px(11.0)).rounded(p.r(999.0))
+                        .border(p.bw()).border_color(p.edge).bg(Rgba { a: 0.6, ..p.card })
+                        .flex().items_center().gap(p.px(6.0)).cursor_pointer()
+                        .hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                        .active(|s| s.opacity(0.8))
+                        .child(icon_svg("corner-left-up", 13.5 * p.m.zoom, p.accent))
+                        .child(div().max_w(p.px(180.0)).truncate().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(label))
+                        .on_click(cx.listener(|this, _, _, cx| { this.go_parent(); cx.notify(); })),
+                )
+        })
+        .into_any_element()
+}
+
+/// Bookmark toggle for the current page; filled when the page is already saved.
+fn render_bookmark_btn(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let here = app.current_location();
+    let enabled = here.nav != ActiveNav::Bookmarks;
+    let saved = enabled && app.is_bookmarked(&here.route());
+    div()
+        .id("topbar-bookmark")
+        .size(p.px(28.0)).rounded(p.r(999.0)).flex_shrink_0()
+        .flex().items_center().justify_center()
+        .when(saved, |el| el.bg(p.active_glass))
+        .child(icon_svg(if saved { "bookmark-fill" } else { "bookmark" }, 14.5 * p.m.zoom, if !enabled { Rgba { a: 0.28, ..p.muted } } else if saved { p.accent } else { p.subtle }))
+        .when(enabled, |el| {
+            el.cursor_pointer()
+                .hover(|s| s.bg(p.active_glass))
+                .active(|s| s.opacity(0.7))
+                .on_click(cx.listener(|this, _, _, cx| { this.toggle_bookmark_current(); cx.notify(); }))
+        })
         .into_any_element()
 }
 

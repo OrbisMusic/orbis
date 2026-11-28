@@ -41,6 +41,10 @@ actions!(orbis_menu, [
     WindowMinimize,
     WindowZoom,
     ShowShortcuts,
+    NavBack,
+    NavForward,
+    ToggleBookmark,
+    NavBookmarks,
 ]);
 
 /// Builds and sets the native macOS menu bar for Orbis Music (`Orbis`, `File`, `Song`, `View`, `Controls`, `Window`, `Help`).
@@ -86,6 +90,12 @@ pub fn set_localized_menus(cx: &mut App, loc: LocaleId) {
         Menu {
             name: t(loc, "menu.bar.view").into(),
             items: vec![
+                MenuItem::action(t(loc, "menu.bar.back"), NavBack),
+                MenuItem::action(t(loc, "menu.bar.forward"), NavForward),
+                MenuItem::separator(),
+                MenuItem::action(t(loc, "menu.bar.bookmark_page"), ToggleBookmark),
+                MenuItem::action(t(loc, "nav.bookmarks"), NavBookmarks),
+                MenuItem::separator(),
                 MenuItem::action(t(loc, "nav.home"), NavHome),
                 MenuItem::action(t(loc, "nav.albums"), NavAlbums),
                 MenuItem::action(t(loc, "nav.tracks"), NavTracks),
@@ -145,6 +155,10 @@ pub fn install_app_menus(cx: &mut App, handle: WindowHandle<OrbisApp>, loc: Loca
         KeyBinding::new("cmd-shift-r", ResetDeckMenu, None),
         KeyBinding::new("cmd-shift-l", NextLayoutMenu, None),
         KeyBinding::new("cmd-m", WindowMinimize, None),
+        KeyBinding::new("cmd-[", NavBack, None),
+        KeyBinding::new("cmd-]", NavForward, None),
+        KeyBinding::new("cmd-d", ToggleBookmark, None),
+        KeyBinding::new("cmd-shift-b", NavBookmarks, None),
     ]);
 
     set_localized_menus(cx, loc);
@@ -213,6 +227,10 @@ pub fn install_app_menus(cx: &mut App, handle: WindowHandle<OrbisApp>, loc: Loca
     on_app!(MenuToggleMute, |app, _w, _cx| { app.toggle_mute(); });
     on_app!(WindowMinimize, |_app, win, _cx| { win.minimize_window(); });
     on_app!(WindowZoom, |_app, win, _cx| { win.zoom_window(); });
+    on_app!(NavBack, |app, _w, cx| { app.go_back(cx); });
+    on_app!(NavForward, |app, _w, cx| { app.go_forward(cx); });
+    on_app!(ToggleBookmark, |app, _w, _cx| { app.toggle_bookmark_current(); });
+    on_app!(NavBookmarks, |app, _w, _cx| { app.open_bookmarks(); });
     on_app!(ShowShortcuts, |app, _w, _cx| { app.modal = Some(ModalKind::Shortcuts); });
 }
 

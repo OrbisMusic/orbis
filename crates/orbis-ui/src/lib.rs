@@ -57,6 +57,8 @@ pub mod playlist;
 pub mod queue;
 pub mod radio;
 pub mod rating;
+pub mod nav_history;
+pub mod bookmarks;
 pub mod remote_bridge;
 pub mod remote_pair_modal;
 pub mod responsive;
@@ -101,7 +103,7 @@ pub use remote_bridge::RemoteConnectSession;
 
 use avatar_menu::render_avatar_menu;
 use gpui::{
-    App, Context, Focusable, InteractiveElement, IntoElement, MouseButton, MouseMoveEvent, ParentElement, Render, Styled, Window, WindowBackgroundAppearance, div, prelude::*,
+    App, Context, Focusable, InteractiveElement, IntoElement, MouseButton, MouseMoveEvent, NavigationDirection, ParentElement, Render, Styled, Window, WindowBackgroundAppearance, div, prelude::*,
 };
 use mini_player::render_mini_player;
 use modals::render_modal;
@@ -156,6 +158,8 @@ impl Render for OrbisApp {
         let transient = self.output_picker.step().1 | self.toasts.step(now) | vol_moving | self.ui_spinners_active();
         if frame_loop::should_request_next_frame(self.frame_demand(transient)) { window.request_animation_frame(); }
 
+        let here = self.current_location();
+        self.nav_history.record(here);
         if self.nav == state::ActiveNav::Search {
             self.search_view.sync_caches(&self.tracks, &self.track_index, self.tracks_rev);
         }
@@ -167,6 +171,9 @@ impl Render for OrbisApp {
             .id("orbis-root")
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::handle_key_down))
+            // Mouse back / forward side buttons walk page history, like a browser.
+            .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|this, _, _, cx| { this.go_back(cx); cx.notify(); }))
+            .on_mouse_down(MouseButton::Navigate(NavigationDirection::Forward), cx.listener(|this, _, _, cx| { this.go_forward(cx); cx.notify(); }))
             .when_some(self.resize_cursor(), |el, c| el.cursor(c))
             .capture_any_mouse_down(cx.listener(|this, _, _, _| {
                 this.shell.input = None;

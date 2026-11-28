@@ -97,14 +97,6 @@ pub fn render_tag_detail(app: &OrbisApp, tag: &UserTag, p: Palette, cx: &mut Con
         .child(
             div().mt(p.px(42.0)).pt(p.px(8.0)).flex().flex_col().gap(p.px(14.0))
                 .child(
-                    div().id("tag-back-btn").w(p.px(124.0)).h(p.px(32.0)).px(p.px(12.0)).rounded(p.r(999.0))
-                        .border(p.bw()).border_color(p.edge).flex().items_center().gap(p.px(6.0)).cursor_pointer()
-                        .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                        .child(icon_svg("chevron-left", 14.0 * p.m.zoom, p.subtle))
-                        .child(div().text_size(p.text(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "nav.tags")))
-                        .on_click(cx.listener(|this, _, _, cx| { this.user_tags_view.selected_tag_id = None; this.user_tags_view.adding_tracks = false; cx.notify(); })),
-                )
-                .child(
                     div().w_full().p(p.px(20.0)).rounded(p.r(14.0)).bg(p.card).border(p.bw()).border_color(p.edge).flex().items_center().gap(p.px(20.0))
                         .child(
                             div().size(p.px(96.0)).rounded(p.r(14.0)).bg(rgb(tag.color_hex)).flex_shrink_0()

@@ -811,5 +811,22 @@
   "settings.home_recent_desc": "Recently played tracks, one click to resume",
   "settings.home_artists_desc": "Your most played artists",
   "settings.home_rated_desc": "Tracks you rated 4 stars or more",
-  "settings.home_stats_desc": "Library size, listening hours and Hi-Res share"
+  "settings.home_stats_desc": "Library size, listening hours and Hi-Res share",
+  "nav.bookmarks": "Bookmarks",
+  "bookmarks.count": "{n} saved views",
+  "bookmarks.shortcut_hint": "bookmarks the page you are on",
+  "bookmarks.empty_title": "No bookmarks yet",
+  "bookmarks.empty_desc": "Open any album, artist, playlist, tag or page and tap the bookmark in the title bar to keep it one click away.",
+  "bookmarks.unavailable": "No longer in your library",
+  "bookmarks.kind_playlist": "Playlist",
+  "bookmarks.kind_page": "Page",
+  "bookmarks.kind_genre": "Genre",
+  "bookmarks.kind_composer": "Composer",
+  "bookmarks.kind_tag": "Tag",
+  "toast.bookmark_added": "Bookmarked “{name}”",
+  "toast.bookmark_removed": "Removed bookmark “{name}”",
+  "toast.bookmark_missing": "This bookmark is no longer available",
+  "menu.bar.back": "Back",
+  "menu.bar.forward": "Forward",
+  "menu.bar.bookmark_page": "Bookmark This Page"
 }

@@ -53,6 +53,7 @@ pub enum ActiveNav {
     LiveRadio,
     Playlist(String),
     Settings,
+    Bookmarks,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -110,6 +111,9 @@ pub struct OrbisApp {
     pub album_filter: String,
     pub album_filter_active: bool,
     pub selected_album: Option<String>,
+    pub nav_history: crate::nav_history::NavHistory,
+    /// Album / artist / genre page info keyed by route; valid for one (`tracks_rev`, locale) pair.
+    pub page_info_cache: std::cell::RefCell<(u64, orbis_types::LocaleId, std::collections::HashMap<String, Option<crate::bookmarks::PageInfo>>)>,
     pub artists_view: ArtistsViewState,
     pub modal: Option<ModalKind>,
     pub karaoke_open: bool,

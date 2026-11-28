@@ -97,7 +97,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
             div()
                 .flex_1().min_w(p.px(0.0)).w_full().flex().flex_col().gap(p.px(10.0))
                 .child(
-                    div().flex().flex_wrap().items_center().gap(p.px(8.0)).when(!stacked, |el| el.pr(p.px(380.0)))
+                    div().flex().flex_wrap().items_center().gap(p.px(8.0)).when(!stacked, |el| el.pr(p.px(260.0)))
                         .child(div().text_size(p.text(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "modal.album_edition")))
                         .child(
                             div()
@@ -196,20 +196,6 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
             div()
                 .absolute().top(p.px(if stacked { 16.0 } else { 18.0 })).right(p.px(if stacked { 16.0 } else { 20.0 }))
                 .flex().items_center().gap(p.px(8.0))
-                .child(
-                    div()
-                        .id("alb-back-btn")
-                        .h(p.px(30.0)).pl(p.px(9.0)).pr(p.px(12.0)).rounded(p.r(999.0))
-                        .bg(p.canvas).border(p.bw()).border_color(p.edge)
-                        .flex().items_center().gap(p.px(5.0)).cursor_pointer()
-                        .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                        .child(icon_svg("chevron-left", 14.0 * p.m.zoom, p.subtle))
-                        .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "albums.title")))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.selected_album = None;
-                            cx.notify();
-                        })),
-                )
                 .child(
                     div()
                         .id("alb-detail-ai-curate")

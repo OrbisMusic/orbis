@@ -4,35 +4,13 @@ use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
 use crate::genre_catalog::resolve_track_genre;
 use crate::i18n::t;
-use crate::state::{ActiveNav, ModalKind, OrbisApp};
+use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::*, rgba,
 };
 use orbis_types::{ListenLaterKind, Track, format_clock};
-
-fn back_label(app: &OrbisApp) -> String {
-    let loc = app.session.locale;
-    match app.tracks_view.detail_return_nav.as_ref() {
-        Some(ActiveNav::Albums) => t(loc, "albums.title").into(),
-        Some(ActiveNav::Artists) => t(loc, "nav.artists").into(),
-        Some(ActiveNav::Favorites) => t(loc, "nav.favorites").into(),
-        Some(ActiveNav::Composers) => t(loc, "nav.composers").into(),
-        Some(ActiveNav::Compositions) => t(loc, "nav.compositions").into(),
-        Some(ActiveNav::Tags) => t(loc, "nav.tags").into(),
-        Some(ActiveNav::Genres) => t(loc, "genres.title").into(),
-        Some(ActiveNav::Home) => t(loc, "nav.home").into(),
-        Some(ActiveNav::Playlist(key)) => app
-            .session
-            .playlists
-            .iter()
-            .find(|pl| pl.key == *key)
-            .map(|pl| pl.name.clone())
-            .unwrap_or_else(|| "Playlist".into()),
-        _ => t(loc, "tracks.title").into(),
-    }
-}
 
 pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
@@ -86,7 +64,7 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
         .child(
             div().flex_1().min_w(p.px(0.0)).w_full().flex().flex_col().gap(p.px(9.0))
                 .child(
-                    div().flex().flex_wrap().items_center().gap(p.px(8.0)).when(!stacked, |el| el.pr(p.px(124.0)))
+                    div().flex().flex_wrap().items_center().gap(p.px(8.0))
                         .child(div().text_size(p.text(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("TRACK"))
                         .child(
                             div().px(p.px(8.0)).py(p.px(2.5)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
@@ -142,15 +120,6 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
                         )
                         .child(div().ml(p.px(4.0)).child(crate::rating::render_rating(app, crate::rating::track_key(&tr.id), 16.0, p, cx))),
                 ),
-        )
-        .child(
-            div().id("trd-back-btn")
-                .absolute().top(p.px(if stacked { 16.0 } else { 18.0 })).right(p.px(if stacked { 16.0 } else { 20.0 }))
-                .h(p.px(30.0)).pl(p.px(9.0)).pr(p.px(12.0)).rounded(p.r(999.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
-                .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                .child(icon_svg("chevron-left", 14.0 * p.m.zoom, p.subtle))
-                .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(back_label(app)))
-                .on_click(cx.listener(|this, _, _, cx| { this.close_track_detail(); cx.notify(); })),
         );
 
     let tab_btn = |id: &'static str, label: &'static str, tab: TrackDetailTab, cx: &mut Context<OrbisApp>| {

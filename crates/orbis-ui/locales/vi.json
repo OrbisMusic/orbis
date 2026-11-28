@@ -811,5 +811,22 @@
   "settings.home_recent_desc": "Các bài vừa nghe, bấm một lần để phát lại",
   "settings.home_artists_desc": "Những nghệ sĩ bạn nghe nhiều nhất",
   "settings.home_rated_desc": "Các bài bạn chấm từ 4 sao trở lên",
-  "settings.home_stats_desc": "Quy mô thư viện, số giờ nhạc và tỷ lệ Hi-Res"
+  "settings.home_stats_desc": "Quy mô thư viện, số giờ nhạc và tỷ lệ Hi-Res",
+  "nav.bookmarks": "Dấu trang",
+  "bookmarks.count": "{n} trang đã lưu",
+  "bookmarks.shortcut_hint": "lưu trang đang xem",
+  "bookmarks.empty_title": "Chưa có dấu trang",
+  "bookmarks.empty_desc": "Mở album, nghệ sĩ, playlist, thẻ hoặc trang bất kỳ rồi bấm biểu tượng dấu trang trên thanh tiêu đề để quay lại chỉ với một cú nhấp.",
+  "bookmarks.unavailable": "Không còn trong thư viện",
+  "bookmarks.kind_playlist": "Playlist",
+  "bookmarks.kind_page": "Trang",
+  "bookmarks.kind_genre": "Thể loại",
+  "bookmarks.kind_composer": "Nhà soạn nhạc",
+  "bookmarks.kind_tag": "Thẻ",
+  "toast.bookmark_added": "Đã lưu dấu trang “{name}”",
+  "toast.bookmark_removed": "Đã xoá dấu trang “{name}”",
+  "toast.bookmark_missing": "Dấu trang này không còn khả dụng",
+  "menu.bar.back": "Quay lại",
+  "menu.bar.forward": "Tiến tới",
+  "menu.bar.bookmark_page": "Lưu dấu trang này"
 }

@@ -811,5 +811,22 @@
   "settings.home_recent_desc": "最近再生した曲をワンクリックで再開",
   "settings.home_artists_desc": "よく聴くアーティスト",
   "settings.home_rated_desc": "星4つ以上を付けた曲",
-  "settings.home_stats_desc": "ライブラリの規模、再生時間、ハイレゾの割合"
+  "settings.home_stats_desc": "ライブラリの規模、再生時間、ハイレゾの割合",
+  "nav.bookmarks": "ブックマーク",
+  "bookmarks.count": "{n} 件の保存済みビュー",
+  "bookmarks.shortcut_hint": "で表示中のページをブックマーク",
+  "bookmarks.empty_title": "ブックマークはまだありません",
+  "bookmarks.empty_desc": "アルバム、アーティスト、プレイリスト、タグなど任意のページを開き、タイトルバーのブックマークを押すとワンクリックで戻れます。",
+  "bookmarks.unavailable": "ライブラリにありません",
+  "bookmarks.kind_playlist": "プレイリスト",
+  "bookmarks.kind_page": "ページ",
+  "bookmarks.kind_genre": "ジャンル",
+  "bookmarks.kind_composer": "作曲家",
+  "bookmarks.kind_tag": "タグ",
+  "toast.bookmark_added": "「{name}」をブックマークしました",
+  "toast.bookmark_removed": "ブックマーク「{name}」を削除しました",
+  "toast.bookmark_missing": "このブックマークは利用できません",
+  "menu.bar.back": "戻る",
+  "menu.bar.forward": "進む",
+  "menu.bar.bookmark_page": "このページをブックマーク"
 }

@@ -49,14 +49,6 @@ pub fn render_composer_detail(
         .child(
             div().mt(p.px(42.0)).pt(p.px(8.0)).flex().flex_col().gap(p.px(14.0))
                 .child(
-                    div().id("comp-back-btn").w(p.px(136.0)).h(p.px(32.0)).px(p.px(12.0)).rounded(p.r(999.0))
-                        .border(p.bw()).border_color(p.edge).flex().items_center().gap(p.px(6.0)).cursor_pointer()
-                        .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                        .child(icon_svg("chevron-left", 14.0 * p.m.zoom, p.subtle))
-                        .child(div().text_size(p.text(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "nav.composers")))
-                        .on_click(cx.listener(|this, _, _, cx| { this.composers_view.selected = None; cx.notify(); })),
-                )
-                .child(
                     div().w_full().p(p.px(20.0)).rounded(p.r(14.0)).bg(p.card).border(p.bw()).border_color(p.edge).flex().items_center().gap(p.px(20.0))
                         .child(div().relative().size(p.px(112.0)).rounded(p.r(999.0)).overflow_hidden().bg(p.canvas).flex_shrink_0().child(render_cover_fill(lead.cover_path.as_deref(), &g.name, 44.0, p.r(56.0))))
                         .child(

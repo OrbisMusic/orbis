@@ -139,15 +139,6 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
                 .flex().items_center().gap(p.px(8.0))
                 .child(
                     div()
-                        .id("art-back-btn")
-                        .h(p.px(30.0)).pl(p.px(9.0)).pr(p.px(12.0)).rounded(p.r(999.0)).bg(rgba(0x0b0a1466)).border(p.bw()).border_color(rgba(0xffffff33))
-                        .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.bg(rgba(0x0b0a14a6)))
-                        .child(icon_svg("chevron-left", 14.0 * p.m.zoom, rgb(0xffffff)))
-                        .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(rgb(0xffffff)).child(t(loc, "artists.title")))
-                        .on_click(cx.listener(|this, _, _, cx| { this.artists_view.selected_artist = None; cx.notify(); })),
-                )
-                .child(
-                    div()
                         .id("art-detail-ai-bio")
                         .h(p.px(30.0)).px(p.px(12.0)).rounded(p.r(999.0)).bg(rgba(0x0b0a1466)).border(p.bw()).border_color(rgba(0xffffff33))
                         .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.bg(rgba(0x0b0a14a6)))

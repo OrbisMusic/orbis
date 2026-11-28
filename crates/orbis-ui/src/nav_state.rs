@@ -17,6 +17,7 @@ impl OrbisApp {
                 | ActiveNav::Search
                 | ActiveNav::Genres
                 | ActiveNav::ListenLater
+                | ActiveNav::Bookmarks
                 | ActiveNav::Tags
                 | ActiveNav::Queue
                 | ActiveNav::History

@@ -74,6 +74,11 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
             }))
     };
 
+    // Icon + label come from the shared page table, so the sidebar and bookmarks never disagree.
+    let page_btn = |id: &'static str, nav: ActiveNav, cx: &mut Context<OrbisApp>| {
+        let (icon, key) = crate::bookmarks::list_page(&nav);
+        nav_btn(id, icon, t(loc, key), app.nav == nav && app.modal.is_none(), nav, None, cx)
+    };
     let section_label = |text: &'static str| {
         div().mx(p.px(13.0)).mb(p.px(8.0)).text_size(p.text(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(text)
     };
@@ -174,13 +179,14 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .flex_col()
                         .gap(p.px(2.0))
                         .child(section_label(t(loc, "nav.discover")))
-                        .child(nav_btn("nav-home", "house", t(loc, "nav.home"), app.nav == ActiveNav::Home && app.modal.is_none(), ActiveNav::Home, None, cx))
-                        .child(nav_btn("nav-search", "search", t(loc, "nav.search"), app.nav == ActiveNav::Search && app.modal.is_none(), ActiveNav::Search, None, cx))
-                        .child(nav_btn("nav-genres", "guitar", t(loc, "nav.genres"), app.nav == ActiveNav::Genres && app.modal.is_none(), ActiveNav::Genres, None, cx))
-                        .child(nav_btn("nav-listen-later", "clock-check", t(loc, "nav.listen_later"), app.nav == ActiveNav::ListenLater && app.modal.is_none(), ActiveNav::ListenLater, None, cx))
-                        .child(nav_btn("nav-tags", "tag", t(loc, "nav.tags"), app.nav == ActiveNav::Tags && app.modal.is_none(), ActiveNav::Tags, None, cx))
-                        .child(nav_btn("nav-queue", "list-music", t(loc, "nav.queue"), app.nav == ActiveNav::Queue && app.modal.is_none(), ActiveNav::Queue, None, cx))
-                        .child(nav_btn("nav-history", "history", t(loc, "nav.history"), app.nav == ActiveNav::History && app.modal.is_none(), ActiveNav::History, None, cx)),
+                        .child(page_btn("nav-home", ActiveNav::Home, cx))
+                        .child(page_btn("nav-search", ActiveNav::Search, cx))
+                        .child(page_btn("nav-genres", ActiveNav::Genres, cx))
+                        .child(page_btn("nav-listen-later", ActiveNav::ListenLater, cx))
+                        .child(page_btn("nav-bookmarks", ActiveNav::Bookmarks, cx))
+                        .child(page_btn("nav-tags", ActiveNav::Tags, cx))
+                        .child(page_btn("nav-queue", ActiveNav::Queue, cx))
+                        .child(page_btn("nav-history", ActiveNav::History, cx)),
                 )
                 .child(
                     div()
@@ -188,13 +194,13 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .flex_col()
                         .gap(p.px(2.0))
                         .child(section_label(t(loc, "nav.library")))
-                        .child(nav_btn("nav-albums", "disc-3", t(loc, "nav.albums"), app.nav == ActiveNav::Albums && app.modal.is_none(), ActiveNav::Albums, None, cx))
-                        .child(nav_btn("nav-artists", "users", t(loc, "nav.artists"), app.nav == ActiveNav::Artists && app.modal.is_none(), ActiveNav::Artists, None, cx))
-                        .child(nav_btn("nav-tracks", "music-2", t(loc, "nav.tracks"), app.nav == ActiveNav::Tracks && app.modal.is_none(), ActiveNav::Tracks, None, cx))
-                        .child(nav_btn("nav-favs", "heart", t(loc, "nav.favorites"), app.nav == ActiveNav::Favorites && app.modal.is_none(), ActiveNav::Favorites, None, cx))
-                        .child(nav_btn("nav-composers", "composer", t(loc, "nav.composers"), app.nav == ActiveNav::Composers && app.modal.is_none(), ActiveNav::Composers, None, cx))
-                        .child(nav_btn("nav-compositions", "composition", t(loc, "nav.compositions"), app.nav == ActiveNav::Compositions && app.modal.is_none(), ActiveNav::Compositions, None, cx))
-                        .child(nav_btn("nav-live-radio", "radio", t(loc, "nav.live_radio"), app.nav == ActiveNav::LiveRadio && app.modal.is_none(), ActiveNav::LiveRadio, None, cx)),
+                        .child(page_btn("nav-albums", ActiveNav::Albums, cx))
+                        .child(page_btn("nav-artists", ActiveNav::Artists, cx))
+                        .child(page_btn("nav-tracks", ActiveNav::Tracks, cx))
+                        .child(page_btn("nav-favs", ActiveNav::Favorites, cx))
+                        .child(page_btn("nav-composers", ActiveNav::Composers, cx))
+                        .child(page_btn("nav-compositions", ActiveNav::Compositions, cx))
+                        .child(page_btn("nav-live-radio", ActiveNav::LiveRadio, cx)),
                 )
                 .child(
                     div()
