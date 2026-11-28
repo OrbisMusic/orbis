@@ -1,6 +1,7 @@
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
 use crate::i18n::t;
+use crate::rating::{render_rating, track_key};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tracks::hover_actions::{bind_row_hover, render_row_hover_actions};
@@ -76,6 +77,7 @@ pub fn render_track_row(
         .when(show_album, |el| {
             el.child(div().w(px(164.0)).min_w(px(0.0)).text_size(px(12.6)).text_color(p.subtle).truncate().child(t.album.clone()))
         })
+        .when(app.layout.content_w >= 720.0, |el| el.child(div().flex_shrink_0().child(render_rating(app, track_key(&t.id), 11.0, p, cx))))
         .child(div().w(px(44.0)).text_size(px(11.5)).text_color(p.muted).child(format_clock(t.duration)))
         .child(
             div()

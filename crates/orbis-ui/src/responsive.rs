@@ -144,6 +144,7 @@ impl LayoutMetrics {
             album: user.album && w >= 660.0,
             format: user.format && w >= 800.0,
             genre: user.genre && w >= 940.0,
+            rating: user.rating && w >= 720.0,
         }
     }
 
@@ -180,7 +181,7 @@ mod tests {
         assert_eq!(narrow.album_cols(), 4);
         assert_eq!(narrow.genre_cols(), 2);
 
-        let all_cols = TrackColumnVisibility { index: true, length: true, artist: true, album: true, format: true, genre: true };
+        let all_cols = TrackColumnVisibility { index: true, length: true, artist: true, album: true, format: true, genre: true, rating: true };
         let eff = narrow.tracks_visible_cols(all_cols);
         assert!(!eff.genre && !eff.format && eff.album && eff.artist);
 

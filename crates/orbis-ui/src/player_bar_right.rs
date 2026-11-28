@@ -1,0 +1,80 @@
+//! Right cluster of the player bar: karaoke toggle, queue shortcut and fidelity pill.
+use crate::assets::icon_svg;
+use crate::state::{ActiveNav, ModalKind, OrbisApp};
+use crate::theme::Palette;
+use gpui::{
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, div, prelude::*, px,
+};
+
+pub fn render_player_bar_right(
+    app: &OrbisApp,
+    has_lyrics: bool,
+    clipped: bool,
+    tier_label: &'static str,
+    p: Palette,
+    cx: &mut Context<OrbisApp>,
+) -> AnyElement {
+    let hide_badge_text = app.layout.player_hide_badge_text();
+    div()
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_end()
+        .gap(px(8.0))
+        .when(has_lyrics, |el| {
+            let kar_on = app.karaoke_open;
+            el.child(
+                div()
+                    .id("btn-player-karaoke")
+                    .h(px(30.0)).px(px(if hide_badge_text { 8.0 } else { 10.0 })).rounded(px(999.0))
+                    .bg(if kar_on { p.active_glass } else { p.badge_bg })
+                    .border_1().border_color(if kar_on { p.accent } else { p.badge_border })
+                    .flex().items_center().gap(px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                    .child(icon_svg("mic-vocal", 13.5, p.accent))
+                    .when(!hide_badge_text, |el| {
+                        el.child(div().text_size(px(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("KARAOKE"))
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| { this.toggle_karaoke(cx); cx.notify(); })),
+            )
+        })
+        .child(
+            div()
+                .id("btn-player-queue")
+                .size(px(31.0))
+                .rounded(px(999.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .bg(if app.nav == ActiveNav::Queue { p.active_glass } else { gpui::rgba(0x00000000) })
+                .hover(|s| s.bg(p.active_glass))
+                .child(icon_svg("list-music", 15.5, if app.nav == ActiveNav::Queue { p.accent } else { p.subtle }))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if this.nav == ActiveNav::Queue { this.go_home(); } else { this.open_queue(); }
+                    cx.notify();
+                })),
+        )
+        .child({
+            let (p_bg, p_bd, p_fg) = if clipped {
+                (gpui::rgba(0xef444424), gpui::rgba(0xef4444cc), gpui::rgba(0xf87171ff))
+            } else {
+                (p.badge_bg, p.badge_border, p.accent)
+            };
+            div()
+                .id("btn-fidelity-pill")
+                .px(px(if hide_badge_text { 8.0 } else { 9.0 })).py(px(4.5)).rounded(px(999.0))
+                .bg(p_bg).border_1().border_color(p_bd)
+                .flex().items_center().gap(px(6.0)).cursor_pointer().hover(|s| s.border_color(p_fg))
+                .when(clipped, |el| el.child(div().size(px(6.0)).rounded(px(999.0)).bg(gpui::rgba(0xef4444ff))))
+                .child(icon_svg("audio-lines", 12.5, p_fg))
+                .when(!hide_badge_text, |el| {
+                    el.child(div().text_size(px(10.5)).font_weight(FontWeight::SEMIBOLD).text_color(p_fg).child(if clipped { "CLIP" } else { tier_label }))
+                })
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.modal = Some(ModalKind::FidelityLedger);
+                    cx.notify();
+                }))
+        })
+        .into_any_element()
+}

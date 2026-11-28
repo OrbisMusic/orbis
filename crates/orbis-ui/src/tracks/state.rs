@@ -10,7 +10,7 @@ use std::sync::Arc;
 pub type FacetCounts = Vec<(String, usize)>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum TrackSortColumn { Index, Title, Duration, #[default] Artist, Album, Format, Genre }
+pub enum TrackSortColumn { Index, Title, Duration, #[default] Artist, Album, Format, Genre, Rating }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrackFilterColumn { Title, Artist, Album }
@@ -22,10 +22,10 @@ pub enum TracksPopover { PlayMenu, Columns }
 pub enum TrackDetailTab { #[default] Tracks, Credits }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TrackColumnVisibility { pub index: bool, pub length: bool, pub artist: bool, pub album: bool, pub format: bool, pub genre: bool }
+pub struct TrackColumnVisibility { pub index: bool, pub length: bool, pub artist: bool, pub album: bool, pub format: bool, pub genre: bool, pub rating: bool }
 
 impl Default for TrackColumnVisibility {
-    fn default() -> Self { Self { index: true, length: true, artist: true, album: true, format: true, genre: false } }
+    fn default() -> Self { Self { index: true, length: true, artist: true, album: true, format: true, genre: false, rating: true } }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -49,6 +49,8 @@ pub struct TracksViewState {
     pub favorites_only: bool,
     pub focus_format: Option<String>,
     pub focus_genre: Option<String>,
+    /// Hide tracks rated below this (0 = any).
+    pub min_rating: u8,
     pub title_query: String,
     pub artist_query: String,
     pub album_query: String,
@@ -65,7 +67,7 @@ impl Default for TracksViewState {
     fn default() -> Self {
         Self {
             sort_col: TrackSortColumn::Artist, sort_asc: true, focus_open: false, favorites_only: false,
-            focus_format: None, focus_genre: None,
+            focus_format: None, focus_genre: None, min_rating: 0,
             title_query: String::new(), artist_query: String::new(), album_query: String::new(),
             active_search: None, popover: None, columns: TrackColumnVisibility::default(),
             selected_track: None, detail_tab: TrackDetailTab::Tracks, detail_return_nav: None,
@@ -100,7 +102,7 @@ impl TracksViewState {
     }
 
     pub fn has_active_filters(&self) -> bool {
-        self.favorites_only || self.focus_format.is_some() || self.focus_genre.is_some()
+        self.favorites_only || self.focus_format.is_some() || self.focus_genre.is_some() || self.min_rating > 0
             || !self.title_query.trim().is_empty()
             || !self.artist_query.trim().is_empty()
             || !self.album_query.trim().is_empty()
@@ -110,6 +112,7 @@ impl TracksViewState {
         self.favorites_only = false;
         self.focus_format = None;
         self.focus_genre = None;
+        self.min_rating = 0;
         self.title_query.clear();
         self.artist_query.clear();
         self.album_query.clear();

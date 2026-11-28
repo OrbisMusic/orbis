@@ -2,12 +2,13 @@ use super::state::artist_key;
 use crate::cover::{corner_mask, render_cover_fill};
 use crate::i18n::tf;
 use crate::play_morph::play_pause_icon;
+use crate::rating::render_stars;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     SharedString, StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient,
-    px, rgba,
+    prelude::*, px, rgba,
 };
 use orbis_types::LocaleId;
 use std::path::{Path as FsPath, PathBuf};
@@ -20,6 +21,7 @@ pub(crate) struct ArtistCardData {
     pub track_count: usize,
     pub lead_id: String,
     pub cover_path: Option<PathBuf>,
+    pub rating: u8,
 }
 
 /// Renders a crisp circular artist avatar using cached artwork when available or a
@@ -115,6 +117,7 @@ pub(crate) fn render_artist_card(
         )
         .child(div().mt(px(12.0)).max_w_full().text_size(px(13.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).text_center().truncate().child(card.name.clone()))
         .child(div().mt(px(2.0)).max_w_full().text_size(px(11.8)).text_color(p.muted).text_center().truncate().child(meta))
+        .when(card.rating > 0, |el| el.child(div().mt(px(3.0)).child(render_stars(card.rating, 10.0, p))))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.artists_view.filter_active = false;
             this.artists_view.selected_artist = Some(key.clone());

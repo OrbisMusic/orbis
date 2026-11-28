@@ -1,3 +1,4 @@
+use crate::rating::{Ratings, rating_in, sort_by_rating, track_key};
 use orbis_types::{Track, format_clock};
 use std::collections::HashSet;
 
@@ -8,6 +9,7 @@ pub enum PlaylistSort {
     Title,
     Artist,
     Duration,
+    Rating,
 }
 
 impl PlaylistSort {
@@ -16,7 +18,8 @@ impl PlaylistSort {
             Self::Custom => Self::Title,
             Self::Title => Self::Artist,
             Self::Artist => Self::Duration,
-            Self::Duration => Self::Custom,
+            Self::Duration => Self::Rating,
+            Self::Rating => Self::Custom,
         }
     }
 
@@ -26,6 +29,7 @@ impl PlaylistSort {
             Self::Title => "playlist.sort_title",
             Self::Artist => "playlist.sort_artist",
             Self::Duration => "playlist.sort_duration",
+            Self::Rating => "playlist.sort_rating",
         }
     }
 }
@@ -78,6 +82,7 @@ pub fn resolve_playlist_rows<'a>(
     song_ids: &[String],
     sort: PlaylistSort,
     query: &str,
+    ratings: &Ratings,
     lookup: impl Fn(&str) -> Option<&'a Track>,
 ) -> Vec<(usize, &'a Track)> {
     let q = query.trim().to_lowercase();
@@ -95,6 +100,7 @@ pub fn resolve_playlist_rows<'a>(
 
     match sort {
         PlaylistSort::Custom => {}
+        PlaylistSort::Rating => sort_by_rating(&mut rows, |(_, tr)| rating_in(ratings, &track_key(&tr.id))),
         PlaylistSort::Title => rows.sort_by(|(ia, a), (ib, b)| {
             a.title.to_lowercase().cmp(&b.title.to_lowercase()).then_with(|| ia.cmp(ib))
         }),
@@ -154,12 +160,17 @@ mod tests {
         let tracks = vec![mk("1", "So What", "Miles", 240.0), mk("2", "Blue", "Bill", 180.0), mk("3", "Autumn", "Chet", 200.0)];
         let ids = vec!["1".into(), "2".into()];
         let lookup = |id: &str| tracks.iter().find(|t| t.id == id);
+        let none = Ratings::new();
 
-        let custom = resolve_playlist_rows(&ids, PlaylistSort::Custom, "", lookup);
+        let custom = resolve_playlist_rows(&ids, PlaylistSort::Custom, "", &none, lookup);
         assert_eq!(custom.iter().map(|(_, t)| t.id.as_str()).collect::<Vec<_>>(), vec!["1", "2"]);
-        let by_title = resolve_playlist_rows(&ids, PlaylistSort::Title, "", lookup);
+        let by_title = resolve_playlist_rows(&ids, PlaylistSort::Title, "", &none, lookup);
         assert_eq!(by_title.iter().map(|(_, t)| t.id.as_str()).collect::<Vec<_>>(), vec!["2", "1"]);
-        let filtered = resolve_playlist_rows(&ids, PlaylistSort::Custom, "miles", lookup);
+        let filtered = resolve_playlist_rows(&ids, PlaylistSort::Custom, "miles", &none, lookup);
+        let rated: Ratings = [(track_key("1"), 2), (track_key("3"), 5)].into_iter().collect();
+        let ids3 = vec!["1".into(), "2".into(), "3".into()];
+        let by_rating = resolve_playlist_rows(&ids3, PlaylistSort::Rating, "", &rated, lookup);
+        assert_eq!(by_rating.iter().map(|(_, t)| t.id.as_str()).collect::<Vec<_>>(), vec!["3", "1", "2"]);
         assert_eq!(filtered.len(), 1);
 
         let cands = filter_add_candidates(&tracks, &ids, "", 8);
@@ -172,7 +183,7 @@ mod tests {
     fn all_playlist_locale_keys_resolve_across_locales() {
         let keys = [
             "playlist.badge", "playlist.sort_custom", "playlist.sort_title",
-            "playlist.sort_artist", "playlist.sort_duration", "playlist.add_tracks",
+            "playlist.sort_artist", "playlist.sort_duration", "playlist.sort_rating", "playlist.add_tracks",
             "playlist.add_placeholder", "playlist.add_btn", "playlist.added_btn",
             "playlist.done_adding", "playlist.rename", "playlist.rename_hint",
             "playlist.duplicate", "playlist.remove_dupes", "playlist.delete",

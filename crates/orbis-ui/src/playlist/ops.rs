@@ -22,6 +22,7 @@ impl OrbisApp {
             &pl.songs,
             self.playlist_view.sort,
             &self.playlist_view.filter,
+            &self.session.ratings,
             |id| self.track_by_id(id),
         )
         .into_iter()

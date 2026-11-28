@@ -138,7 +138,7 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, p: Pal
             let mut items: Vec<AnyElement> = chunk
                 .iter()
                 .enumerate()
-                .map(|(c_idx, card)| render_album_card((r_idx, c_idx), card_h, card, cur_id, is_live, p, cx))
+                .map(|(c_idx, card)| render_album_card((r_idx, c_idx), card_h, card, (cur_id, is_live), app.rating(&crate::rating::album_key(&card.key)), p, cx))
                 .collect();
             items.resize_with(cols, || div().flex_1().min_w(px(0.0)).into_any_element());
             div().w_full().flex().gap(px(gap)).children(items).into_any_element()

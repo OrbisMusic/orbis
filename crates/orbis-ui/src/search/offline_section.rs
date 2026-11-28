@@ -5,6 +5,7 @@ use crate::cover::{corner_mask, render_cover_fill};
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::rating::{render_rating, track_key};
 use crate::tracks::hover_actions::{bind_row_hover, render_row_hover_actions};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -72,7 +73,7 @@ pub fn render_offline_section(
         let card_h = app.layout.album_card_h(cols, gap);
         let shown: Vec<&AlbumCardData> = matches.albums.iter().take(cols).collect();
         let mut cards: Vec<AnyElement> = shown.iter().enumerate()
-            .map(|(i, alb)| render_album_card((99, i), card_h, alb, cur_id, is_live, p, cx))
+            .map(|(i, alb)| render_album_card((99, i), card_h, alb, (cur_id, is_live), app.rating(&crate::rating::album_key(&alb.key)), p, cx))
             .collect();
         cards.resize_with(cols, || div().flex_1().min_w(px(0.0)).into_any_element());
         block = block.child(div().w_full().mb(px(16.0)).flex().gap(px(gap)).children(cards));
@@ -119,6 +120,7 @@ pub fn render_offline_section(
                 )
                 .child(
                     div().flex_shrink_0().flex().items_center().gap(px(10.0))
+                        .when(app.layout.content_w >= 640.0, |el| el.child(render_rating(app, track_key(&tr.id), 11.0, p, cx)))
                         .child(div().px(px(7.0)).py(px(2.0)).rounded(px(6.0)).bg(p.badge_bg).text_size(px(10.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(tr.format.clone()))
                         .child(div().w(px(42.0)).text_size(px(11.8)).text_color(p.muted).child(format_clock(tr.duration)))
                         .child(

@@ -42,6 +42,14 @@ pub fn render_focus_panel(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         })
         .collect();
 
+    let min = app.tracks_view.min_rating;
+    let rating_chips: Vec<AnyElement> = (0..=5u8)
+        .map(|r| {
+            let label = if r == 0 { t(loc, "tracks.rating_any").to_string() } else { format!("★{r}+") };
+            facet_chip(format!("fc-r-{r}"), label, min == r, p, move |a| a.tracks_view.min_rating = r, cx)
+        })
+        .collect();
+
     div()
         .mb(px(16.0)).p(px(14.0)).rounded(px(12.0))
         .bg(p.card).border_1().border_color(p.edge)
@@ -55,6 +63,11 @@ pub fn render_focus_panel(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
             div().flex().items_center().gap(px(8.0)).flex_wrap()
                 .child(div().w(px(64.0)).text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "tracks.col_genre")))
                 .children(gen_chips),
+        )
+        .child(
+            div().flex().items_center().gap(px(8.0)).flex_wrap()
+                .child(div().w(px(64.0)).text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "tracks.col_rating")))
+                .children(rating_chips),
         )
         .into_any_element()
 }

@@ -1,13 +1,15 @@
 use super::state::{TrackSortColumn, TracksViewState};
 use crate::genre_catalog::resolve_track_genre;
 use crate::library_logic::cmp_ci;
+use crate::rating::{Ratings, cmp_rating, rating_in, track_key};
 use orbis_types::Track;
 use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 impl TracksViewState {
-    pub fn visible_indices(&self, tracks: &[Track], liked: &[String]) -> Arc<Vec<usize>> {
+    pub fn visible_indices(&self, tracks: &[Track], liked: &[String], ratings: &Ratings) -> Arc<Vec<usize>> {
+        let uses_rating = self.sort_col == TrackSortColumn::Rating || self.min_rating > 0;
         let mut h = DefaultHasher::new();
         Self::tracks_fingerprint(tracks).hash(&mut h);
         self.sort_col.hash(&mut h);
@@ -16,6 +18,8 @@ impl TracksViewState {
         if self.favorites_only { liked.hash(&mut h); }
         self.focus_format.hash(&mut h);
         self.focus_genre.hash(&mut h);
+        self.min_rating.hash(&mut h);
+        if uses_rating { ratings.hash(&mut h); }
         self.title_query.hash(&mut h);
         self.artist_query.hash(&mut h);
         self.album_query.hash(&mut h);
@@ -38,10 +42,16 @@ impl TracksViewState {
             self.artist_query.trim().to_lowercase(),
             self.album_query.trim().to_lowercase(),
         );
+        let pre_ratings: Vec<u8> = if uses_rating {
+            tracks.iter().map(|tr| rating_in(ratings, &track_key(&tr.id))).collect()
+        } else {
+            Vec::new()
+        };
         let mut indices: Vec<usize> = tracks
             .iter()
             .enumerate()
-            .filter(|(_, tr)| {
+            .filter(|&(i, tr)| {
+                if self.min_rating > 0 && pre_ratings[i] < self.min_rating { return false; }
                 if self.favorites_only && !liked_set.contains(tr.id.as_str()) { return false; }
                 if let Some(fmt) = self.focus_format.as_deref() {
                     let ok = match fmt {
@@ -80,6 +90,8 @@ impl TracksViewState {
                 TrackSortColumn::Album => cmp_ci(&a.album, &b.album).then_with(|| cmp_ci(&a.title, &b.title)),
                 TrackSortColumn::Format => cmp_ci(&a.format, &b.format).then_with(|| b.sample_rate.cmp(&a.sample_rate)).then_with(|| b.bit_depth.cmp(&a.bit_depth)),
                 TrackSortColumn::Genre => cmp_ci(&pre_genres[ia], &pre_genres[ib]).then_with(|| cmp_ci(&a.title, &b.title)),
+                // `sort_asc` (first click) means highest first; unrated stays last either way.
+                TrackSortColumn::Rating => return cmp_rating(pre_ratings[ia], pre_ratings[ib], !self.sort_asc).then_with(|| ia.cmp(&ib)),
             };
             let ordered = if self.sort_asc { ord } else { ord.reverse() };
             ordered.then_with(|| ia.cmp(&ib))
@@ -92,7 +104,7 @@ impl TracksViewState {
         arc
     }
 
-    pub fn filter_and_sort<'a>(&self, tracks: &'a [Track], liked: &[String]) -> Vec<(usize, &'a Track)> {
-        self.visible_indices(tracks, liked).iter().map(|&i| (i, &tracks[i])).collect()
+    pub fn filter_and_sort<'a>(&self, tracks: &'a [Track], liked: &[String], ratings: &Ratings) -> Vec<(usize, &'a Track)> {
+        self.visible_indices(tracks, liked, ratings).iter().map(|&i| (i, &tracks[i])).collect()
     }
 }

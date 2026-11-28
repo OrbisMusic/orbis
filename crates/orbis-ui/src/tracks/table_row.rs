@@ -2,12 +2,13 @@ use super::hover_actions::{bind_row_hover, render_row_hover_actions};
 use super::state::format_spec_label;
 use super::table_header::{
     COL_ALBUM_GROW, COL_ARTIST_GROW, COL_FMT_W, COL_GENRE_W,
-    COL_HEART_W, COL_IDX_W, COL_LEN_W, COL_OPT_W, COL_TRACK_GROW,
+    COL_HEART_W, COL_IDX_W, COL_LEN_W, COL_OPT_W, COL_RATING_W, COL_TRACK_GROW,
 };
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
 use crate::genre_catalog::resolve_track_genre;
 use crate::i18n::t;
+use crate::rating::{render_rating, track_key};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
@@ -152,6 +153,9 @@ pub fn render_track_table_row(
         })
         .when(cols.genre, |el| {
             el.child(div().w(px(COL_GENRE_W)).px(px(10.0)).flex_shrink_0().overflow_hidden().text_size(px(12.2)).text_color(p.subtle).truncate().child(resolve_track_genre(tr)))
+        })
+        .when(cols.rating, |el| {
+            el.child(div().w(px(COL_RATING_W)).px(px(8.0)).flex_shrink_0().child(render_rating(app, track_key(&tr.id), 11.0, p, cx)))
         })
         .child(
             div()

@@ -1,5 +1,6 @@
 use crate::genre_catalog::resolve_track_genre;
 use crate::library_logic::cmp_ci;
+use crate::rating::{self, Ratings, rating_in, sort_by_rating};
 use orbis_types::Track;
 use std::collections::{HashMap, HashSet};
 
@@ -10,6 +11,7 @@ pub enum ArtistSort {
     ByAlbums,
     ByTracks,
     ByFormat,
+    ByRating,
 }
 
 impl ArtistSort {
@@ -18,7 +20,8 @@ impl ArtistSort {
             Self::ByName => Self::ByAlbums,
             Self::ByAlbums => Self::ByTracks,
             Self::ByTracks => Self::ByFormat,
-            Self::ByFormat => Self::ByName,
+            Self::ByFormat => Self::ByRating,
+            Self::ByRating => Self::ByName,
         }
     }
 
@@ -28,6 +31,7 @@ impl ArtistSort {
             Self::ByAlbums => "artists.sort_albums",
             Self::ByTracks => "artists.sort_tracks",
             Self::ByFormat => "artists.sort_format",
+            Self::ByRating => "artists.sort_rating",
         }
     }
 }
@@ -150,8 +154,8 @@ pub fn group_artists(tracks: &[Track]) -> Vec<ArtistGroup<'_>> {
         .collect()
 }
 
-pub fn visible_artist_track_ids(tracks: &[Track], liked: &[String], view: &ArtistsViewState) -> Vec<String> {
-    filter_and_sort_artists(group_artists(tracks), liked, view.fav_only, &view.filter, view.sort)
+pub fn visible_artist_track_ids(tracks: &[Track], liked: &[String], ratings: &Ratings, view: &ArtistsViewState) -> Vec<String> {
+    filter_and_sort_artists(group_artists(tracks), liked, view.fav_only, &view.filter, view.sort, ratings)
         .into_iter()
         .flat_map(|g| g.tracks.into_iter().map(|t| t.id.clone()))
         .collect()
@@ -163,6 +167,7 @@ pub fn filter_and_sort_artists<'a>(
     fav_only: bool,
     query: &str,
     sort: ArtistSort,
+    ratings: &Ratings,
 ) -> Vec<ArtistGroup<'a>> {
     let q = query.trim().to_lowercase();
     let liked_set: HashSet<&str> = if fav_only { liked.iter().map(String::as_str).collect() } else { HashSet::new() };
@@ -179,6 +184,10 @@ pub fn filter_and_sort_artists<'a>(
 
     match sort {
         ArtistSort::ByName => artists.sort_by(|a, b| cmp_ci(&a.name, &b.name)),
+        ArtistSort::ByRating => {
+            artists.sort_by(|a, b| cmp_ci(&a.name, &b.name));
+            sort_by_rating(&mut artists, |g| rating_in(ratings, &rating::artist_key(&g.key)));
+        }
         ArtistSort::ByAlbums => artists.sort_by(|a, b| {
             b.album_count.cmp(&a.album_count).then_with(|| b.tracks.len().cmp(&a.tracks.len())).then_with(|| cmp_ci(&a.name, &b.name))
         }),

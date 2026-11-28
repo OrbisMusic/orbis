@@ -1,4 +1,5 @@
 use super::*;
+use crate::rating::{Ratings, track_key};
 use crate::i18n::t;
 use orbis_types::LocaleId;
 use std::path::PathBuf;
@@ -20,18 +21,39 @@ fn filters_and_sorts_tracks_accurately() {
         mk("3", "Violin Celebration", "Elephant Parade", "Opening", 210.0, "FLAC", false),
     ];
     let liked = vec!["1".into(), "3".into()];
+    let none = Ratings::new();
     let mut st = TracksViewState::default();
-    assert_eq!(st.filter_and_sort(&tracks, &liked).iter().map(|(_, t)| t.id.as_str()).collect::<Vec<_>>(), vec!["1", "2", "3"]);
+    assert_eq!(st.filter_and_sort(&tracks, &liked, &none).iter().map(|(_, t)| t.id.as_str()).collect::<Vec<_>>(), vec!["1", "2", "3"]);
 
     st.favorites_only = true;
     st.focus_format = Some("hires".into());
     st.toggle_sort(TrackSortColumn::Duration);
-    assert_eq!(st.filter_and_sort(&tracks, &liked).iter().map(|(_, t)| t.id.as_str()).collect::<Vec<_>>(), vec!["3", "1"]);
+    assert_eq!(st.filter_and_sort(&tracks, &liked, &none).iter().map(|(_, t)| t.id.as_str()).collect::<Vec<_>>(), vec!["3", "1"]);
 
     st.title_query = "vic".into();
-    let narrowed = st.filter_and_sort(&tracks, &liked);
+    let narrowed = st.filter_and_sort(&tracks, &liked, &none);
     assert_eq!(narrowed.len(), 1);
     assert_eq!(narrowed[0].1.id, "1");
+}
+
+#[test]
+fn sorts_and_filters_by_rating_and_refreshes_after_rating_change() {
+    let tracks: Vec<Track> = ["1", "2", "3", "4"].iter().map(|id| mk(id, id, "A", "B", 200.0, "FLAC", false)).collect();
+    let mut ratings: Ratings = [(track_key("2"), 3), (track_key("3"), 5), (track_key("4"), 3)].into_iter().collect();
+    let ids = |st: &TracksViewState, r: &Ratings| st.visible_indices(&tracks, &[], r).iter().map(|&i| tracks[i].id.clone()).collect::<Vec<_>>();
+    let mut st = TracksViewState::default();
+    st.toggle_sort(TrackSortColumn::Rating);
+    assert_eq!(ids(&st, &ratings), ["3", "2", "4", "1"]);
+    st.toggle_sort(TrackSortColumn::Rating);
+    assert_eq!(ids(&st, &ratings), ["2", "4", "3", "1"], "ascending keeps unrated last");
+
+    st.min_rating = 4;
+    assert_eq!(ids(&st, &ratings), ["3"]);
+    ratings.insert(track_key("1"), 4);
+    assert_eq!(ids(&st, &ratings), ["1", "3"], "rating change must invalidate the cached list");
+    st.min_rating = 0;
+    st.toggle_sort(TrackSortColumn::Rating);
+    assert_eq!(ids(&st, &ratings), ["3", "1", "2", "4"]);
 }
 
 #[test]
@@ -74,7 +96,7 @@ fn all_tracks_locale_keys_resolve_across_locales() {
         "tracks.col_album", "tracks.col_format", "tracks.col_genre",
         "tracks.filter_placeholder", "tracks.shuffle_all", "tracks.add_all_queue",
         "tracks.orbit_radio", "tracks.reset_columns", "tracks.queued_all",
-        "tracks.empty_library", "tracks.empty_filtered",
+        "tracks.empty_library", "tracks.empty_filtered", "tracks.col_rating", "tracks.rating_any",
     ];
     for loc in [LocaleId::En, LocaleId::Vi, LocaleId::Ja] {
         for key in keys {

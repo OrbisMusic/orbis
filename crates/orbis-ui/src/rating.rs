@@ -2,17 +2,41 @@
 use crate::assets::icon_svg;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, px};
+use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, Svg, div, prelude::*, px};
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
+
+pub type Ratings = BTreeMap<String, u8>;
 
 pub fn track_key(id: &str) -> String { format!("t:{id}") }
 pub fn album_key(key: &str) -> String { format!("al:{key}") }
 pub fn artist_key(key: &str) -> String { format!("ar:{key}") }
 
+pub fn rating_in(ratings: &Ratings, key: &str) -> u8 { ratings.get(key).copied().unwrap_or(0) }
+
+/// Highest first with unrated (0) always last; `reverse` flips only the rated part.
+pub fn cmp_rating(a: u8, b: u8, reverse: bool) -> Ordering {
+    match (a, b) {
+        (0, 0) => Ordering::Equal,
+        (0, _) => Ordering::Greater,
+        (_, 0) => Ordering::Less,
+        _ if reverse => a.cmp(&b),
+        _ => b.cmp(&a),
+    }
+}
+
+/// Stable sort by `cmp_rating` (ties keep their current order); each rating is looked up once.
+pub fn sort_by_rating<T>(items: &mut Vec<T>, rating_of: impl Fn(&T) -> u8) {
+    let mut keyed: Vec<(u8, T)> = items.drain(..).map(|it| (rating_of(&it), it)).collect();
+    keyed.sort_by(|a, b| cmp_rating(a.0, b.0, false));
+    items.extend(keyed.into_iter().map(|(_, it)| it));
+}
+
 /// Clicking the current value clears it; anything else sets it.
 fn next_rating(current: u8, clicked: u8) -> u8 { if current == clicked { 0 } else { clicked.min(5) } }
 
 impl OrbisApp {
-    pub fn rating(&self, key: &str) -> u8 { self.session.ratings.get(key).copied().unwrap_or(0) }
+    pub fn rating(&self, key: &str) -> u8 { rating_in(&self.session.ratings, key) }
 
     pub fn rate(&mut self, key: &str, clicked: u8) {
         match next_rating(self.rating(key), clicked) {
@@ -34,7 +58,7 @@ pub fn render_rating(app: &OrbisApp, key: String, size: f32, p: Palette, cx: &mu
         div()
             .id(SharedString::from(format!("rate-{key}-{i}")))
             .p(px(2.0)).cursor_pointer()
-            .child(icon_svg(if on { "star-fill" } else { "star" }, size, if on { p.accent } else { p.muted }))
+            .child(star(on, size, p))
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                 if *hovered {
                     this.rating_hover = Some((k_hover.clone(), i));
@@ -52,9 +76,18 @@ pub fn render_rating(app: &OrbisApp, key: String, size: f32, p: Palette, cx: &mu
     div().flex().items_center().opacity(if preview.is_some() || value > 0 { 1.0 } else { 0.7 }).children(stars).into_any_element()
 }
 
+fn star(on: bool, size: f32, p: Palette) -> Svg {
+    icon_svg(if on { "star-fill" } else { "star" }, size, if on { p.accent } else { p.muted })
+}
+
+/// Read-only compact stars for list cards; renders nothing when unrated.
+pub fn render_stars(value: u8, size: f32, p: Palette) -> AnyElement {
+    div().flex().items_center().gap(px(1.0)).when(value > 0, |el| el.children((1..=5u8).map(|i| star(i <= value, size, p)))).into_any_element()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::next_rating;
+    use super::{cmp_rating, next_rating, sort_by_rating};
 
     #[test]
     fn click_sets_and_same_click_clears() {
@@ -62,5 +95,14 @@ mod tests {
         assert_eq!(next_rating(4, 2), 2);
         assert_eq!(next_rating(3, 3), 0);
         assert_eq!(next_rating(0, 9), 5);
+    }
+
+    #[test]
+    fn rating_order_is_desc_with_unrated_last_and_stable() {
+        let mut v = vec![("a", 0), ("b", 3), ("c", 5), ("d", 3), ("e", 0), ("f", 1)];
+        sort_by_rating(&mut v, |x| x.1);
+        assert_eq!(v.iter().map(|x| x.0).collect::<String>(), "cbdfae");
+        assert_eq!(cmp_rating(2, 4, true), std::cmp::Ordering::Less);
+        assert_eq!(cmp_rating(0, 4, true), std::cmp::Ordering::Greater);
     }
 }

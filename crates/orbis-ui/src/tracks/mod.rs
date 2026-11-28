@@ -27,7 +27,7 @@ use table_row::{render_empty_state, render_track_table_row};
 impl OrbisApp {
     pub fn visible_track_ids(&self) -> Vec<String> {
         self.tracks_view
-            .filter_and_sort(&self.tracks, &self.session.liked)
+            .filter_and_sort(&self.tracks, &self.session.liked, &self.session.ratings)
             .into_iter()
             .map(|(_, tr)| tr.id.clone())
             .collect()
@@ -85,7 +85,7 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     {
         return detail::render_track_detail(app, tr, p, cx);
     }
-    let visible = app.tracks_view.visible_indices(&app.tracks, &app.session.liked);
+    let visible = app.tracks_view.visible_indices(&app.tracks, &app.session.liked, &app.session.ratings);
     let visible_len = visible.len();
     let has_popover = app.tracks_view.popover.is_some();
 

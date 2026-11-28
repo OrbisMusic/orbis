@@ -4,6 +4,7 @@ use crate::album_logic::filter_and_sort_grouped;
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::library_logic::group_albums;
+use crate::rating::album_key;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
@@ -22,7 +23,7 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 
     let loc = app.session.locale;
     let total_n = all_albums.len();
-    let albums = filter_and_sort_grouped(all_albums, &app.session.liked, app.album_fav_only, &app.album_filter, app.album_sort);
+    let albums = filter_and_sort_grouped(all_albums, &app.session.liked, app.album_fav_only, &app.album_filter, app.album_sort, &app.session.ratings);
     let visible_ids: Vec<String> = albums.iter().flat_map(|g| g.tracks.iter().map(|t| t.id.clone())).collect();
     let visible_ids_shuf = visible_ids.clone();
     let count_arg = if albums.len() == total_n { total_n.to_string() } else { format!("{} / {}", albums.len(), total_n) };
@@ -180,7 +181,7 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                     let end = (start + cols).min(cards.len());
                     let mut row_cards: Vec<AnyElement> = (start..end)
                         .enumerate()
-                        .map(|(col_idx, i)| render_album_card((row_idx, col_idx), card_h, &cards[i], cur_id, is_live, p, cx))
+                        .map(|(col_idx, i)| render_album_card((row_idx, col_idx), card_h, &cards[i], (cur_id, is_live), this.rating(&album_key(&cards[i].key)), p, cx))
                         .collect();
                     row_cards.resize_with(cols, || div().flex_1().min_w(px(0.0)).into_any_element());
                     rows.push(

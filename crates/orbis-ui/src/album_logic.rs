@@ -1,4 +1,5 @@
 use crate::library_logic::{AlbumGroup, cmp_ci, group_albums};
+use crate::rating::{Ratings, album_key, rating_in, sort_by_rating};
 use orbis_types::Track;
 use std::collections::HashSet;
 
@@ -9,6 +10,7 @@ pub enum AlbumSort {
     ByTitle,
     ByTracks,
     ByFormat,
+    ByRating,
 }
 
 impl AlbumSort {
@@ -17,7 +19,8 @@ impl AlbumSort {
             Self::ByArtist => Self::ByTitle,
             Self::ByTitle => Self::ByTracks,
             Self::ByTracks => Self::ByFormat,
-            Self::ByFormat => Self::ByArtist,
+            Self::ByFormat => Self::ByRating,
+            Self::ByRating => Self::ByArtist,
         }
     }
 
@@ -27,6 +30,7 @@ impl AlbumSort {
             Self::ByTitle => "albums.sort_title",
             Self::ByTracks => "albums.sort_tracks",
             Self::ByFormat => "albums.sort_format",
+            Self::ByRating => "albums.sort_rating",
         }
     }
 }
@@ -37,8 +41,9 @@ pub fn filter_and_sort_albums<'a>(
     fav_only: bool,
     query: &str,
     sort: AlbumSort,
+    ratings: &Ratings,
 ) -> Vec<AlbumGroup<'a>> {
-    filter_and_sort_grouped(group_albums(tracks), liked, fav_only, query, sort)
+    filter_and_sort_grouped(group_albums(tracks), liked, fav_only, query, sort, ratings)
 }
 
 pub fn filter_and_sort_grouped<'a>(
@@ -47,6 +52,7 @@ pub fn filter_and_sort_grouped<'a>(
     fav_only: bool,
     query: &str,
     sort: AlbumSort,
+    ratings: &Ratings,
 ) -> Vec<AlbumGroup<'a>> {
     let q = query.trim().to_lowercase();
     let liked_set: HashSet<&str> = if fav_only {
@@ -79,6 +85,10 @@ pub fn filter_and_sort_grouped<'a>(
             cmp_ci(&a.lead.artist, &b.lead.artist)
                 .then_with(|| cmp_ci(&a.lead.album, &b.lead.album))
         }),
+        AlbumSort::ByRating => {
+            albums.sort_by(|a, b| cmp_ci(&a.lead.album, &b.lead.album));
+            sort_by_rating(&mut albums, |g| rating_in(ratings, &album_key(&g.key)));
+        }
         AlbumSort::ByTitle => albums.sort_by(|a, b| {
             cmp_ci(&a.lead.album, &b.lead.album)
                 .then_with(|| cmp_ci(&a.lead.artist, &b.lead.artist))
@@ -128,16 +138,26 @@ mod tests {
             mk("2", "Blue Hour", "Alpha", 96_000, false),
             mk("3", "Blue Hour", "Alpha", 96_000, false),
         ];
-        let by_artist = filter_and_sort_albums(&tracks, &[], false, "", AlbumSort::ByArtist);
+        let by_artist = filter_and_sort_albums(&tracks, &[], false, "", AlbumSort::ByArtist, &Ratings::new());
         assert_eq!(by_artist.len(), 2);
         assert_eq!(by_artist[0].lead.artist, "Alpha");
-        let by_fmt = filter_and_sort_albums(&tracks, &[], false, "", AlbumSort::ByFormat);
+        let by_fmt = filter_and_sort_albums(&tracks, &[], false, "", AlbumSort::ByFormat, &Ratings::new());
         assert_eq!(by_fmt[0].lead.album, "Blue Hour");
-        let fav = filter_and_sort_albums(&tracks, &["1".into()], true, "", AlbumSort::ByTitle);
+        let fav = filter_and_sort_albums(&tracks, &["1".into()], true, "", AlbumSort::ByTitle, &Ratings::new());
         assert_eq!(fav.len(), 1);
         assert_eq!(fav[0].lead.album, "Solaris");
-        let q = filter_and_sort_albums(&tracks, &[], false, "alpha", AlbumSort::ByTracks);
+        let q = filter_and_sort_albums(&tracks, &[], false, "alpha", AlbumSort::ByTracks, &Ratings::new());
         assert_eq!(q.len(), 1);
         assert_eq!(q[0].tracks.len(), 2);
+    }
+
+    #[test]
+    fn sorts_albums_by_explicit_rating_with_unrated_last() {
+        let tracks = vec![mk("1", "Solaris", "Zeta", 44_100, true), mk("2", "Blue Hour", "Alpha", 96_000, false), mk("3", "Comet", "Beta", 96_000, false)];
+        let key = |album: &str| album_key(&group_albums(&tracks).into_iter().find(|g| g.lead.album == album).unwrap().key);
+        let ratings: Ratings = [(key("Solaris"), 2), (key("Comet"), 4)].into_iter().collect();
+        let sorted = filter_and_sort_albums(&tracks, &[], false, "", AlbumSort::ByRating, &ratings);
+        assert_eq!(sorted.iter().map(|g| g.lead.album.as_str()).collect::<Vec<_>>(), ["Comet", "Solaris", "Blue Hour"]);
+        assert_eq!(AlbumSort::ByFormat.next(), AlbumSort::ByRating);
     }
 }

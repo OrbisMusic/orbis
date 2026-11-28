@@ -25,7 +25,7 @@ pub fn render_playlist_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Cont
         return div().into_any_element();
     };
     let all_songs: Vec<_> = pl.songs.iter().filter_map(|id| app.track_by_id(id)).collect();
-    let visible = resolve_playlist_rows(&pl.songs, app.playlist_view.sort, &app.playlist_view.filter, |id| app.track_by_id(id));
+    let visible = resolve_playlist_rows(&pl.songs, app.playlist_view.sort, &app.playlist_view.filter, &app.session.ratings, |id| app.track_by_id(id));
     let cur_id = app.current_track().map(|tr| tr.id.as_str()).unwrap_or("");
     let is_live = app.is_playing();
     let liked_set: HashSet<&str> = app.session.liked.iter().map(String::as_str).collect();

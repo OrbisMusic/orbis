@@ -38,6 +38,7 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
         app.artists_view.fav_only,
         &app.artists_view.filter,
         app.artists_view.sort,
+        &app.session.ratings,
     );
     let can_play = !artists.is_empty();
     let count_arg = if artists.len() == total_n { total_n.to_string() } else { format!("{} / {}", artists.len(), total_n) };
@@ -53,7 +54,7 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                 .child(icon_svg("play-fill", 13.5, p.primary_ink))
                 .child(div().text_size(px(13.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.primary_ink).child(t(loc, "hero.play")))
                 .on_click(cx.listener(|this, _, _, cx| {
-                    let ids = visible_artist_track_ids(&this.tracks, &this.session.liked, &this.artists_view);
+                    let ids = visible_artist_track_ids(&this.tracks, &this.session.liked, &this.session.ratings, &this.artists_view);
                     if !ids.is_empty() {
                         this.start_queue(ids, 0, t(this.session.locale, "artists.title"), None);
                         cx.notify();
@@ -67,7 +68,7 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                 .h_full().pl(px(11.0)).pr(px(14.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.opacity(0.85))
                 .child(icon_svg("shuffle", 13.5, p.primary_ink))
                 .on_click(cx.listener(|this, _, _, cx| {
-                    let ids = visible_artist_track_ids(&this.tracks, &this.session.liked, &this.artists_view);
+                    let ids = visible_artist_track_ids(&this.tracks, &this.session.liked, &this.session.ratings, &this.artists_view);
                     if !ids.is_empty() {
                         this.start_shuffled_queue(ids, t(this.session.locale, "artists.title"), None);
                         cx.notify();
@@ -166,6 +167,7 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
             artists
                 .into_iter()
                 .map(|g| ArtistCardData {
+                    rating: app.rating(&crate::rating::artist_key(&g.key)),
                     key: g.key,
                     name: g.name,
                     monogram: g.monogram,

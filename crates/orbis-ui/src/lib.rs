@@ -50,6 +50,7 @@ pub mod peq_canvas;
 pub mod peq_controls;
 pub mod play_morph;
 pub mod player_bar;
+pub mod player_bar_right;
 pub mod playlist;
 pub mod queue;
 pub mod rating;

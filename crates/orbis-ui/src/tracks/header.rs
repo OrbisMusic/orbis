@@ -74,15 +74,18 @@ pub fn render_tracks_header(
                 .child(div().text_size(px(32.0)).line_height(px(36.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child("."))
                 .child(div().ml(px(12.0)).pb(px(4.5)).text_size(px(13.5)).line_height(px(16.0)).text_color(p.muted).child(count_label)),
         )
-        .child(split_play)
+        .child(
+            div().flex().items_center().gap(px(10.0))
+                .child(focus_toggle(app, p, cx))
+                .child(fav_filter(app, p, cx))
+                .child(split_play),
+        )
         .into_any_element()
 }
 
 pub fn render_tracks_toolbar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.tracks_view;
-    let focus_active = st.focus_open || st.focus_format.is_some() || st.focus_genre.is_some();
-
     let mut pills: Vec<AnyElement> = Vec::new();
     if let Some(fmt) = st.focus_format.as_deref() {
         let lbl = match fmt {
@@ -95,6 +98,9 @@ pub fn render_tracks_toolbar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
     if let Some(genre) = st.focus_genre.as_deref() {
         pills.push(filter_pill("pill-genre", genre.to_string(), p, |a| a.tracks_view.focus_genre = None, cx));
     }
+    if st.min_rating > 0 {
+        pills.push(filter_pill("pill-rating", format!("★{}+", st.min_rating), p, |a| a.tracks_view.min_rating = 0, cx));
+    }
     if !st.title_query.trim().is_empty() {
         pills.push(filter_pill("pill-title", format!("{}: {}", t(loc, "tracks.col_track"), st.title_query.trim()), p, |a| a.tracks_view.title_query.clear(), cx));
     }
@@ -105,42 +111,12 @@ pub fn render_tracks_toolbar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
         pills.push(filter_pill("pill-album", format!("{}: {}", t(loc, "tracks.col_album"), st.album_query.trim()), p, |a| a.tracks_view.album_query.clear(), cx));
     }
 
+    if pills.is_empty() {
+        return div().into_any_element();
+    }
     div()
-        .mb(px(14.0)).min_h(px(34.0))
+        .mb(px(14.0))
         .flex().flex_wrap().items_center().gap(px(10.0))
-        .child(
-            div()
-                .id("tracks-focus-toggle")
-                .h(px(32.0)).px(px(11.0)).rounded(px(999.0))
-                .flex().items_center().gap(px(5.0)).cursor_pointer()
-                .bg(if st.focus_open { p.active_glass } else { rgba(0x00000000) })
-                .border_1().border_color(if focus_active { p.badge_border } else { rgba(0x00000000) })
-                .text_color(if focus_active { p.accent } else { p.subtle })
-                .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                .child(icon_svg(if st.focus_open { "chevron-down" } else { "chevron-right" }, 14.0, if focus_active { p.accent } else { p.muted }))
-                .child(div().text_size(px(13.2)).font_weight(FontWeight::MEDIUM).child(t(loc, "tracks.focus")))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.tracks_view.focus_open = !this.tracks_view.focus_open;
-                    this.tracks_view.close_popovers();
-                    this.tracks_view.active_search = None;
-                    cx.notify();
-                })),
-        )
-        .child(
-            div()
-                .id("tracks-fav-filter")
-                .size(px(32.0)).rounded(px(999.0))
-                .bg(if st.favorites_only { p.active_glass } else { rgba(0x00000000) })
-                .border_1().border_color(if st.favorites_only { p.accent } else { p.edge })
-                .flex().items_center().justify_center().cursor_pointer()
-                .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                .child(icon_svg(if st.favorites_only { "heart-fill" } else { "heart" }, 15.0, if st.favorites_only { p.accent } else { p.subtle }))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.tracks_view.favorites_only = !this.tracks_view.favorites_only;
-                    this.tracks_view.close_popovers();
-                    cx.notify();
-                })),
-        )
         .children(pills)
         .when(st.has_active_filters(), |el| {
             el.child(
@@ -177,6 +153,46 @@ fn filter_pill(
         .child(icon_svg("x", 11.5, p.accent))
         .on_click(cx.listener(move |this, _, _, cx| {
             on_clear(this);
+            cx.notify();
+        }))
+        .into_any_element()
+}
+
+fn focus_toggle(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let (loc, st) = (app.session.locale, &app.tracks_view);
+    let focus_active = st.focus_open || st.focus_format.is_some() || st.focus_genre.is_some() || st.min_rating > 0;
+    div()
+        .id("tracks-focus-toggle")
+        .h(px(32.0)).px(px(11.0)).rounded(px(999.0))
+        .flex().items_center().gap(px(5.0)).cursor_pointer()
+        .bg(if st.focus_open { p.active_glass } else { rgba(0x00000000) })
+        .border_1().border_color(if focus_active { p.badge_border } else { rgba(0x00000000) })
+        .text_color(if focus_active { p.accent } else { p.subtle })
+        .hover(|s| s.bg(p.active_glass).text_color(p.ink))
+        .child(icon_svg(if st.focus_open { "chevron-down" } else { "chevron-right" }, 14.0, if focus_active { p.accent } else { p.muted }))
+        .child(div().text_size(px(13.2)).font_weight(FontWeight::MEDIUM).child(t(loc, "tracks.focus")))
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.tracks_view.focus_open = !this.tracks_view.focus_open;
+            this.tracks_view.close_popovers();
+            this.tracks_view.active_search = None;
+            cx.notify();
+        }))
+        .into_any_element()
+}
+
+fn fav_filter(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let st = &app.tracks_view;
+    div()
+        .id("tracks-fav-filter")
+        .size(px(32.0)).rounded(px(999.0))
+        .bg(if st.favorites_only { p.active_glass } else { rgba(0x00000000) })
+        .border_1().border_color(if st.favorites_only { p.accent } else { p.edge })
+        .flex().items_center().justify_center().cursor_pointer()
+        .hover(|s| s.bg(p.active_glass).border_color(p.accent))
+        .child(icon_svg(if st.favorites_only { "heart-fill" } else { "heart" }, 15.0, if st.favorites_only { p.accent } else { p.subtle }))
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.tracks_view.favorites_only = !this.tracks_view.favorites_only;
+            this.tracks_view.close_popovers();
             cx.notify();
         }))
         .into_any_element()

@@ -2,6 +2,7 @@ use super::state::PlaylistSort;
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
 use crate::i18n::t;
+use crate::rating::{render_rating, track_key};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tracks::hover_actions::{bind_row_hover, render_row_hover_actions};
@@ -16,6 +17,8 @@ const COL_IDX_W: f32 = 46.0;
 const COL_HEART_W: f32 = 40.0;
 const COL_LEN_W: f32 = 76.0;
 const COL_OPT_W: f32 = 42.0;
+const COL_RATING_W: f32 = 96.0;
+const SHOW_RATING_W: f32 = 760.0;
 
 pub fn render_playlist_table_header(app: &OrbisApp, p: Palette) -> AnyElement {
     let loc = app.session.locale;
@@ -38,6 +41,7 @@ pub fn render_playlist_table_header(app: &OrbisApp, p: Palette) -> AnyElement {
         .child(div().w(px(COL_LEN_W)).px(px(10.0)).flex_shrink_0().text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child(t(loc, "tracks.col_length")))
         .when(show_artist, |el| el.child(art_hdr))
         .when(show_album, |el| el.child(alb_hdr))
+        .when(app.layout.content_w >= SHOW_RATING_W, |el| el.child(div().w(px(COL_RATING_W)).px(px(10.0)).flex_shrink_0().text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child(t(loc, "tracks.col_rating"))))
         .child(div().w(px(COL_OPT_W)).flex_shrink_0())
         .into_any_element()
 }
@@ -113,6 +117,7 @@ pub fn render_playlist_row(
         .child(div().w(px(COL_LEN_W)).px(px(10.0)).flex_shrink_0().text_size(px(12.2)).text_color(p.subtle).child(format_clock(tr.duration)))
         .when(show_artist, |el| el.child(artist_cell))
         .when(show_album, |el| el.child(album_cell))
+        .when(app.layout.content_w >= SHOW_RATING_W, |el| el.child(div().w(px(COL_RATING_W)).px(px(8.0)).flex_shrink_0().child(render_rating(app, track_key(&tr.id), 11.0, p, cx))))
         .child(
             div().relative().w(px(COL_OPT_W)).flex_shrink_0().flex().items_center().justify_center()
                 .child(

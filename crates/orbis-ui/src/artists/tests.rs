@@ -2,6 +2,7 @@ use super::state::{
     ArtistSort, ArtistsViewState, artist_monogram, filter_and_sort_artists, group_artists,
     visible_artist_track_ids,
 };
+use crate::rating::Ratings;
 use orbis_types::Track;
 use std::path::PathBuf;
 
@@ -50,27 +51,27 @@ fn groups_filters_and_sorts_artists_deterministically() {
     let grouped = group_artists(&tracks);
     assert_eq!(grouped.len(), 3);
 
-    let by_name = filter_and_sort_artists(grouped, &[], false, "", ArtistSort::ByName);
+    let by_name = filter_and_sort_artists(grouped, &[], false, "", ArtistSort::ByName, &Ratings::new());
     assert_eq!(by_name[0].name, "Alpha Ensemble");
     assert_eq!(by_name[0].album_count, 2);
     assert_eq!(by_name[0].tracks.len(), 3);
 
-    let by_albums = filter_and_sort_artists(group_artists(&tracks), &[], false, "", ArtistSort::ByAlbums);
+    let by_albums = filter_and_sort_artists(group_artists(&tracks), &[], false, "", ArtistSort::ByAlbums, &Ratings::new());
     assert_eq!(by_albums[0].name, "Beta Band");
     assert_eq!(by_albums[1].name, "Alpha Ensemble");
 
-    let by_tracks = filter_and_sort_artists(group_artists(&tracks), &[], false, "", ArtistSort::ByTracks);
+    let by_tracks = filter_and_sort_artists(group_artists(&tracks), &[], false, "", ArtistSort::ByTracks, &Ratings::new());
     assert_eq!(by_tracks[0].name, "Beta Band");
     assert_eq!(by_tracks[1].name, "Alpha Ensemble");
 
-    let fav = filter_and_sort_artists(group_artists(&tracks), &["1".into()], true, "", ArtistSort::ByName);
+    let fav = filter_and_sort_artists(group_artists(&tracks), &["1".into()], true, "", ArtistSort::ByName, &Ratings::new());
     assert_eq!(fav.len(), 1);
     assert_eq!(fav[0].name, "Zeta Trio");
 
-    let by_fmt = filter_and_sort_artists(group_artists(&tracks), &[], false, "", ArtistSort::ByFormat);
+    let by_fmt = filter_and_sort_artists(group_artists(&tracks), &[], false, "", ArtistSort::ByFormat, &Ratings::new());
     assert_eq!(by_fmt[0].name, "Alpha Ensemble");
 
-    let query = filter_and_sort_artists(group_artists(&tracks), &[], false, "dawn", ArtistSort::ByTracks);
+    let query = filter_and_sort_artists(group_artists(&tracks), &[], false, "dawn", ArtistSort::ByTracks, &Ratings::new());
     assert_eq!(query.len(), 1);
     assert_eq!(query[0].name, "Zeta Trio");
 }
@@ -93,11 +94,19 @@ fn merges_empty_artists_matches_fifth_genre_and_collects_visible_ids() {
     assert_eq!(unknown.name, "Unknown Artist");
     assert_eq!(unknown.tracks.len(), 3);
 
-    let fifth = filter_and_sort_artists(grouped, &[], false, "ambient", ArtistSort::ByName);
+    let fifth = filter_and_sort_artists(grouped, &[], false, "ambient", ArtistSort::ByName, &Ratings::new());
     assert_eq!(fifth.len(), 1);
     assert_eq!(fifth[0].name, "Polyglot");
     assert_eq!(fifth[0].best_quality, (true, 192_000, 24));
 
     let view = ArtistsViewState { filter: "ambient".into(), ..Default::default() };
-    assert_eq!(visible_artist_track_ids(&tracks, &[], &view), vec!["4", "5", "6", "7", "8"]);
+    assert_eq!(visible_artist_track_ids(&tracks, &[], &Ratings::new(), &view), vec!["4", "5", "6", "7", "8"]);
+}
+
+#[test]
+fn sorts_artists_by_rating_with_unrated_last() {
+    let tracks = vec![mk("1", "Alpha", "A", "Jazz", 44_100, true), mk("2", "Beta", "B", "Jazz", 44_100, true), mk("3", "Gamma", "C", "Jazz", 44_100, true)];
+    let ratings: Ratings = [(crate::rating::artist_key("gamma"), 4), (crate::rating::artist_key("beta"), 1)].into_iter().collect();
+    let sorted = filter_and_sort_artists(group_artists(&tracks), &[], false, "", ArtistSort::ByRating, &ratings);
+    assert_eq!(sorted.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["Gamma", "Beta", "Alpha"]);
 }

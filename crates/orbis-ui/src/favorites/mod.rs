@@ -54,6 +54,7 @@ impl OrbisApp {
             &self.session.liked,
             &self.favorites_view.filter,
             self.favorites_view.sort,
+            &self.session.ratings,
         )
         .into_iter()
         .map(|tr| tr.id.clone())
@@ -89,11 +90,11 @@ pub fn render_favorites_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
     let st = &app.favorites_view;
     let q = st.filter.trim().to_lowercase();
 
-    let all_fav_tracks = collect_favorite_tracks(&app.tracks, &app.track_index, &app.session.liked, "", st.sort);
+    let all_fav_tracks = collect_favorite_tracks(&app.tracks, &app.track_index, &app.session.liked, "", st.sort, &app.session.ratings);
     let filtered_tracks_owned = if q.is_empty() {
         None
     } else {
-        Some(collect_favorite_tracks(&app.tracks, &app.track_index, &app.session.liked, &st.filter, st.sort))
+        Some(collect_favorite_tracks(&app.tracks, &app.track_index, &app.session.liked, &st.filter, st.sort, &app.session.ratings))
     };
     let fav_tracks: &[&orbis_types::Track] = filtered_tracks_owned.as_deref().unwrap_or(&all_fav_tracks);
     let all_fav_albums = collect_favorite_albums(&all_fav_tracks);

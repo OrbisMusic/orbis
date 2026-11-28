@@ -17,6 +17,7 @@ pub const COL_ARTIST_GROW: f32 = 1.1;
 pub const COL_ALBUM_GROW: f32 = 1.25;
 pub const COL_FMT_W: f32 = 136.0;
 pub const COL_GENRE_W: f32 = 124.0;
+pub const COL_RATING_W: f32 = 100.0;
 pub const COL_OPT_W: f32 = 74.0;
 
 pub fn render_table_header(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -69,6 +70,9 @@ pub fn render_table_header(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                 simple_sort_header("hdr-genre", t(loc, "tracks.col_genre"), TrackSortColumn::Genre, st, p, cx)
                     .w(px(COL_GENRE_W)).flex_shrink_0(),
             )
+        })
+        .when(cols.rating, |el| {
+            el.child(simple_sort_header("hdr-rating", t(loc, "tracks.col_rating"), TrackSortColumn::Rating, st, p, cx).w(px(COL_RATING_W)).flex_shrink_0())
         })
         .child(
             div()

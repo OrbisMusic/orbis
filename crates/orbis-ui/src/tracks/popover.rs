@@ -28,13 +28,14 @@ pub fn render_columns_popover(app: &OrbisApp, p: Palette, cx: &mut Context<Orbis
     let loc = app.session.locale;
     let cols = app.tracks_view.columns;
     type ColumnToggle = (&'static str, &'static str, bool, fn(&mut TrackColumnVisibility));
-    let entries: [ColumnToggle; 6] = [
+    let entries: [ColumnToggle; 7] = [
         ("col-idx", "#", cols.index, |c| c.index = !c.index),
         ("col-len", t(loc, "tracks.col_length"), cols.length, |c| c.length = !c.length),
         ("col-art", t(loc, "tracks.col_artist"), cols.artist, |c| c.artist = !c.artist),
         ("col-alb", t(loc, "tracks.col_album"), cols.album, |c| c.album = !c.album),
         ("col-fmt", t(loc, "tracks.col_format"), cols.format, |c| c.format = !c.format),
         ("col-gen", t(loc, "tracks.col_genre"), cols.genre, |c| c.genre = !c.genre),
+        ("col-rat", t(loc, "tracks.col_rating"), cols.rating, |c| c.rating = !c.rating),
     ];
 
     let mut items: Vec<AnyElement> = entries

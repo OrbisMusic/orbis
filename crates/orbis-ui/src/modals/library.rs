@@ -3,6 +3,7 @@ use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
 use crate::i18n::t;
 use crate::library_logic::tracks_in_album;
+use crate::rating::{render_rating, track_key};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
@@ -142,6 +143,11 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
     let body = div()
         .flex().flex_col().gap(px(4.0))
         .child(div().mb(px(8.0)).text_size(px(13.0)).text_color(p.subtle).child(format!("{} · {}", tr.artist, tr.album)))
+        .child(
+            div().mb(px(6.0)).flex().items_center().gap(px(10.0))
+                .child(div().text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child(t(loc, "tracks.col_rating")))
+                .child(render_rating(app, track_key(&tr.id), 15.0, p, cx)),
+        )
         .child(choice_btn("opt-ai-meta", "sparkles", "AI Metadata & Lyrics", p, move |this, cx| {
             if this.engine_ui.meta.track_meta.contains_key(&id7) {
                 this.open_track_metadata(&id7, cx);

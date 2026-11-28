@@ -5,6 +5,7 @@ use crate::i18n::{t, tf};
 use crate::play_morph::play_pause_icon;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::rating::{render_rating, track_key};
 use crate::tracks::hover_actions::{bind_row_hover, render_row_hover_actions};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -220,6 +221,7 @@ pub fn render_fav_track_row(
                     .text_size(px(10.2)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(spec),
             )
         })
+        .when(show_album, |el| el.child(div().flex_shrink_0().child(render_rating(app, track_key(&tr.id), 11.0, p, cx))))
         .child(div().w(px(42.0)).flex_shrink_0().text_size(px(11.5)).text_color(p.muted).child(format_clock(tr.duration)))
         .child(
             div().id(SharedString::from(format!("fav-tr-like-{idx}"))).size(px(30.0)).rounded(px(999.0)).flex_shrink_0()

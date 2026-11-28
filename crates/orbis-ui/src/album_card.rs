@@ -2,6 +2,7 @@ use crate::assets::icon_svg;
 use crate::cover::{corner_mask, render_cover_fill};
 use crate::i18n::t;
 use crate::play_morph::play_pause_icon;
+use crate::rating::render_stars;
 use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
@@ -24,8 +25,8 @@ pub(crate) fn render_album_card(
     (row_idx, col_idx): (usize, usize),
     card_h: f32,
     card: &AlbumCardData,
-    cur_id: &str,
-    is_live: bool,
+    (cur_id, is_live): (&str, bool),
+    rating: u8,
     p: Palette,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
@@ -59,6 +60,7 @@ pub(crate) fn render_album_card(
         )
         .child(div().mt(px(9.0)).text_size(px(13.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(card.album.clone()))
         .child(div().mt(px(2.0)).text_size(px(12.2)).text_color(p.muted).truncate().child(card.artist.clone()))
+        .when(rating > 0, |el| el.child(div().mt(px(3.0)).child(render_stars(rating, 10.0, p))))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.album_filter_active = false;
             this.nav = ActiveNav::Albums;
