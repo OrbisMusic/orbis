@@ -54,9 +54,8 @@ pub fn render_waveform_seekbar(
                         let sample_idx = (i * wave_bars.len()) / cols;
                         let norm = f32::from(wave_bars[sample_idx]) / max_v;
                         let is_head = i == head && progress > 0.0;
-                        let mut bar_h = (norm.powf(1.25) * (h - 2.0)).max(3.0);
-                        let mut bw = bar_w;
-                        if is_head { bar_h = h; bw = bar_w + 1.0; }
+                        let bar_h = (norm.powf(1.25) * (h - 2.0)).max(3.0);
+                        let bw = bar_w;
                         let x = f32::from(bounds.origin.x) + (i as f32 + 0.5) * step - bw * 0.5;
                         let y = f32::from(bounds.origin.y) + (h - bar_h) * 0.5;
                         let color = if is_head { p.ink } else if i < head { p.accent } else { p.wave_idle };
