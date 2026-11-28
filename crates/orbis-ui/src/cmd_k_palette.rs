@@ -184,7 +184,6 @@ impl OrbisApp {
             "/theme" | "/themes" | "/mods" => { self.open_settings_tab(SettingsTab::ThemesMods); return; }
             "/mode" => { self.toggle_color_mode(); self.close_modal(); return; }
             "/lang" => { let next = self.session.locale.next(); self.set_locale(next, cx); self.close_modal(); return; }
-            "/vu" => { self.session.slots.show_vu_strip = !self.session.slots.show_vu_strip; self.persist(); self.close_modal(); return; }
             "/mini" => { self.close_modal(); self.toggle_mini_player(); return; }
             "/import" => { self.import_default_music_folder(cx); self.close_modal(); return; }
             "/genres" => { self.open_genres(); return; }

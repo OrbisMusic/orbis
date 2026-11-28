@@ -76,7 +76,6 @@ impl LayoutMetrics {
 
     pub fn player_compact(&self) -> bool { self.win_w < 900.0 }
     pub fn player_hide_badge_text(&self) -> bool { self.win_w < 780.0 }
-    pub fn show_vu_in_titlebar(&self) -> bool { self.win_w >= 960.0 }
 
     pub fn shelf_cols(&self) -> usize {
         if self.content_w >= 980.0 { 5 }

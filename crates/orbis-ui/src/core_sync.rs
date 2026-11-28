@@ -102,7 +102,7 @@ impl OrbisApp {
         let batch = self.remote_bridge.drain_events();
         if let Some(m) = batch.meter {
             self.audio.last_meter = m;
-            if self.session.slots.show_vu_strip || self.mini_player.active {
+            if self.mini_player.active {
                 dirty = true;
             }
         }
@@ -154,8 +154,6 @@ impl OrbisApp {
         }
         if self.audio.is_playing() {
             self.session.elapsed = self.audio.elapsed();
-            dirty = true;
-        } else if self.audio.preview_active && self.session.slots.show_vu_strip {
             dirty = true;
         }
         if let Some(cur_id) = self.current_track().map(|t| t.id.clone())

@@ -58,7 +58,6 @@ impl OrbisApp {
             playing: self.is_playing() || self.audio.preview_active,
             meter_visible: native_meter
                 || self.shell.tree_meters
-                || self.session.slots.show_vu_strip
                 || self.mini_player.active
                 || self.karaoke_open,
             native_anim: self.shell.tree_anims,

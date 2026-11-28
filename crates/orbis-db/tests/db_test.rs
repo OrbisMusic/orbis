@@ -33,7 +33,7 @@ fn sqlite_session_roundtrips_and_sanitizes_partial_json() {
     assert_eq!(loaded.ai.api_provider, AiApiProvider::DeepSeek);
     assert_eq!(loaded.liked, vec!["solaris".to_string()]);
 
-    // Legacy JSON missing sidebar_blur and ai still deserializes with safe defaults.
+    // Legacy JSON missing sidebar_blur and ai (and carrying the removed show_vu_strip) still deserializes.
     let legacy: PersistedSession = serde_json::from_str(
         r#"{"volume":61,"slots":{"show_sidebar":true,"show_hero":false,"show_shelf":true,"show_up_next":true,"show_vu_strip":true}}"#,
     )
@@ -42,7 +42,6 @@ fn sqlite_session_roundtrips_and_sanitizes_partial_json() {
     assert!(legacy.slots.sidebar_blur);
     assert!(legacy.slots.show_menubar_marquee);
     assert!(!legacy.slots.show_hero);
-    assert!(legacy.slots.show_vu_strip);
     assert_eq!(legacy.ai, AiEngineConfig::default());
 
     // Stale queue IDs are filtered cleanly and valid ones preserved.

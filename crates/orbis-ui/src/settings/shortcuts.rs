@@ -50,7 +50,7 @@ pub fn render_about_tab(app: &OrbisApp, p: Palette) -> AnyElement {
         })
         .collect();
 
-    let cmds = ["/peq warm", "/peq bypass", "/theme", "/mode", "/lang", "/vu", "/mini", "/import", "/settings"];
+    let cmds = ["/peq warm", "/peq bypass", "/theme", "/mode", "/lang", "/mini", "/import", "/settings"];
     let cmd_chips = cmds.into_iter().map(|c| {
         div()
             .px(p.px(9.0))

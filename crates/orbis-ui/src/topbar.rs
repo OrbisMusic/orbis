@@ -6,7 +6,7 @@ use crate::volume_morph::render_volume_morph;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
     ParentElement, Rgba, StatefulInteractiveElement, Styled, WindowControlArea, div,
-    linear_color_stop, linear_gradient, prelude::*, rgb, rgba,
+    linear_color_stop, linear_gradient, prelude::*, rgba,
 };
 use orbis_mcp::updater::UpdateStatus;
 use orbis_types::LocaleId;
@@ -20,7 +20,6 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
     let show_sidebar = layout.sidebar_pinned();
     let compact_toggle = layout.is_compact_window();
     let drawer_open = layout.sidebar_overlay();
-    let show_vu = app.session.slots.show_vu_strip && layout.show_vu_in_titlebar();
     div()
         .id("orbis-titlebar")
         .absolute().top_0().left(p.px(76.0)).right_0().h(p.px(42.0))
@@ -115,8 +114,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                     div()
                         .flex_1().min_w(p.px(0.0)).overflow_hidden()
                         .flex().items_center().gap(p.px(14.0))
-                        .child(render_nav_cluster(app, p, cx))
-                        .when(show_vu, |el| el.child(render_vu_strip(app, p))),
+                        .child(render_nav_cluster(app, p, cx)),
                 )
                 .child(
                     div()
@@ -219,28 +217,6 @@ pub fn render_topbar(p: Palette, loc: LocaleId) -> AnyElement {
                 .child(div().text_size(p.text(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "topbar.title")))
                 .child(div().text_size(p.text(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
         )
-        .into_any_element()
-}
-
-pub fn render_vu_strip(app: &OrbisApp, p: Palette) -> AnyElement {
-    let [pl, pr] = if app.is_playing() || app.audio.preview_active { app.audio.peaks() } else { [0.02, 0.02] };
-    let meter_row = |ch: &'static str, peak: f32| {
-        let lit = ((peak.sqrt() * 28.0).round() as usize).clamp(1, 28);
-        div()
-            .flex().items_center().gap(p.px(6.0))
-            .child(div().w(p.px(16.0)).text_size(p.text(10.5)).font_weight(FontWeight::BOLD).text_color(p.muted).child(ch))
-            .child(div().flex().items_center().gap(p.px(3.0)).children((0..28).map(|i| {
-                let col = if i >= lit { p.edge } else if i > 23 { rgb(0xf87171) } else { p.accent };
-                div().w(p.px(7.0)).h(p.px(9.0)).rounded(p.r(2.0)).bg(col)
-            })))
-    };
-
-    div()
-        .flex()
-        .items_center()
-        .gap(p.px(20.0))
-        .child(meter_row("L", pl))
-        .child(meter_row("R", pr))
         .into_any_element()
 }
 

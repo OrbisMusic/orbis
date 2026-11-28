@@ -200,7 +200,6 @@ impl CoreAudioFacade {
         self.core.meter_snapshot_fast().unwrap_or_else(|| self.last_meter.clone())
     }
 
-    pub fn peaks(&self) -> [f32; 2] { self.meter_snapshot().peak_linear }
 
     pub fn build_ledger(&self, track: &Track, dsp: &DspConfig, vol_mode: VolumeMode, vol: u8) -> FidelityLedger {
         if let Some(ref l) = self.last_ledger {

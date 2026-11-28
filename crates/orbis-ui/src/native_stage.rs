@@ -8,12 +8,10 @@ use crate::subpage_stage::render_subpage_stage;
 use crate::theme::Palette;
 use crate::topbar::render_topbar;
 use crate::track_list::render_up_next;
-use crate::vu_spectrum_canvas::render_spectrum_canvas;
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::*,
+    StatefulInteractiveElement, Styled, div,
 };
-use orbis_deck::SlotKind;
 use orbis_types::MeterTapSnapshot;
 
 /// Renders the stage for the current `app.nav`.
@@ -48,14 +46,6 @@ fn render_home(
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     let slots = app.session.slots;
-    let mut legacy = Vec::new();
-    app.engine_ui
-        .deck_bundle
-        .layout
-        .root
-        .collect_visible_slots(&mut legacy);
-    let extra_spec =
-        (slots.show_vu_strip && !legacy.contains(&SlotKind::Spectrum)).then(|| live_meter.clone());
     let mut stack = Vec::new();
     if slots.show_hero {
         stack.push(render_hero(app, p, cx));
@@ -78,13 +68,6 @@ fn render_home(
         .flex()
         .flex_col()
         .child(render_topbar(p, app.session.locale))
-        .when_some(extra_spec, |el, snap| {
-            el.child(
-                div()
-                    .mb(p.px(14.0))
-                    .child(render_spectrum_canvas(snap, 48, p)),
-            )
-        })
         .children(render_deck_stage_widgets(app, live_meter, p, cx))
         .child(
             div()
