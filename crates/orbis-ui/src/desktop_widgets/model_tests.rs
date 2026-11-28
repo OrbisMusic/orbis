@@ -100,6 +100,17 @@ fn missing_display_falls_back_without_rewriting() {
 }
 
 #[test]
+fn skin_tokens_distinct() {
+    use super::skin::{MeterStyle, skin_tokens};
+    assert_eq!(skin_tokens(WidgetSkin::Glass).radius, 22.0);
+    assert_eq!(skin_tokens(WidgetSkin::Analog).radius, 10.0);
+    assert_eq!(skin_tokens(WidgetSkin::Neon).radius, 18.0);
+    assert_eq!(skin_tokens(WidgetSkin::Analog).meter, MeterStyle::Needle);
+    assert_eq!(skin_tokens(WidgetSkin::Neon).meter, MeterStyle::NeonBars);
+    assert!(skin_tokens(WidgetSkin::Neon).mono && !skin_tokens(WidgetSkin::Glass).mono);
+}
+
+#[test]
 fn quit_policy_table() {
     use super::lifecycle::{CloseAction, quit_policy};
     assert_eq!(quit_policy(true, 0), CloseAction::Quit);

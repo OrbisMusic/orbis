@@ -1,0 +1,48 @@
+//! Widget bodies. Each kind draws from a read-only `OrbisApp` and acts through the app entity.
+
+use super::model::{WidgetKind, WidgetSkin, WidgetSpec, WidgetSize};
+use super::skin::Ink;
+use crate::state::OrbisApp;
+use crate::theme::Palette;
+use gpui::{AnyElement, App, ClickEvent, Entity, IntoElement, ParentElement, Styled, Window, div};
+use orbis_types::MeterTapSnapshot;
+
+pub struct WidgetCtx<'a> {
+    pub app: &'a OrbisApp,
+    pub handle: Entity<OrbisApp>,
+    pub spec: &'a WidgetSpec,
+    pub skin: WidgetSkin,
+    pub p: Palette,
+    pub ink: Ink,
+    pub light: bool,
+    pub meter: MeterTapSnapshot,
+    pub hovered: bool,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl WidgetCtx<'_> {
+    pub fn size(&self) -> WidgetSize { self.spec.size }
+    pub fn opt(&self, key: &str) -> Option<&str> { self.spec.opts.get(key).map(String::as_str) }
+
+    /// Click handler that runs `f` on the app and repaints every window.
+    pub fn act(&self, f: impl Fn(&mut OrbisApp) + 'static) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+        let h = self.handle.clone();
+        move |_, _, cx| h.update(cx, |app, cx| {
+            f(app);
+            if std::mem::take(&mut app.desktop_widgets.resync) { app.sync_desktop_widgets(cx); }
+            cx.notify();
+        })
+    }
+}
+
+pub fn render(ctx: &WidgetCtx) -> AnyElement {
+    match ctx.spec.kind {
+        k => div().size_full().flex().items_center().justify_center().text_color(ctx.ink.ink).child(k.slug()).into_any_element(),
+    }
+}
+
+/// Only meter kinds repaint every frame, and only while audio plays and the widget can be seen.
+pub fn widget_wants_frame(kind: WidgetKind, playing: bool, occluded: bool, transient: bool) -> bool {
+    transient || (playing && kind.is_meter() && !occluded)
+}

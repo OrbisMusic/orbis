@@ -27,6 +27,12 @@ pub struct DesktopWidgets {
     placed: Vec<(String, WidgetSpec)>,
     pub main_window: Option<AnyWindowHandle>,
     pub edit: Option<super::edit_mode::EditState>,
+    /// Theme pack's suggested skin (lowest-priority user-visible choice).
+    pub theme_skin: Option<super::model::WidgetSkin>,
+    /// Set by in-widget actions; the click handler re-syncs windows afterwards.
+    pub resync: bool,
+    /// Grid of the main display, refreshed on every sync.
+    pub main_grid: (u16, u16),
     next_id: u64,
 }
 
@@ -119,6 +125,19 @@ impl DesktopWidgets {
 }
 
 impl OrbisApp {
+    pub fn request_widget_sync(&mut self) { self.desktop_widgets.resync = true; }
+
+    /// Changes a widget's size, sliding it to the nearest free cell if it would overlap.
+    pub fn resize_widget(&mut self, id: &str, size: WidgetSize) {
+        let (cols, rows) = self.desktop_widgets.main_grid;
+        let Some((disp, _)) = self.desktop_widgets.file.displays.iter().find(|(_, v)| v.iter().any(|s| s.id == id)).map(|(d, v)| (d.clone(), v.len())) else { return };
+        let others: Vec<WidgetSpec> = self.desktop_widgets.file.displays[&disp].iter().filter(|s| s.id != id).cloned().collect();
+        let Some(cur) = self.desktop_widgets.file.find_mut(id).map(|s| (s.col, s.row)) else { return };
+        let slot = super::grid::nearest_free(&others, size, cur.0, cur.1, cols, rows);
+        self.desktop_widgets.update(id, |s| { s.size = size; if let Some((c, r)) = slot { (s.col, s.row) = (c, r); } });
+        self.request_widget_sync();
+    }
+
     fn widgets_path(&self) -> Option<PathBuf> {
         self.shell.home.as_ref().map(|h| h.paths().root.join("widgets.json"))
     }
@@ -133,6 +152,7 @@ impl OrbisApp {
         let Some((main, _, mw, mh)) = displays.first().cloned() else { return };
         let live: Vec<String> = displays.iter().map(|d| d.0.clone()).collect();
         let (cols, rows) = grid_dims(mw, mh - TOP_INSET);
+        self.desktop_widgets.main_grid = (cols, rows);
         let placed = store::placement(&self.desktop_widgets.file, &live, &main, cols, rows);
 
         let keep: Vec<String> = placed.iter().map(|(_, s)| s.id.clone()).collect();
