@@ -774,5 +774,21 @@
   "settings.tm_reset": "Khôi phục Studio Reference",
   "settings.tm_reset_desc": "Cất giao diện, bố cục và phím tắt riêng sang một bên và trả về giao diện mặc định.",
   "settings.tm_reset_btn": "Khôi phục",
-  "toast.rescued_edits": "Orbis đã cập nhật tệp mặc định và giữ bản sửa của bạn tại: {files}"
+  "toast.rescued_edits": "Orbis đã cập nhật tệp mặc định và giữ bản sửa của bạn tại: {files}",
+  "home.recent_title": "Nghe tiếp",
+  "home.artists_title": "Nghệ sĩ của bạn",
+  "home.rated_title": "Đánh giá cao nhất",
+  "home.stats_title": "Thư viện của bạn",
+  "home.artist_plays": "{n} lượt nghe",
+  "home.stat_tracks": "Bài hát",
+  "home.stat_albums": "Album",
+  "home.stat_artists": "Nghệ sĩ",
+  "home.stat_hours": "Giờ nhạc",
+  "home.stat_hires": "Hi-Res lossless",
+  "home.stat_favorites": "Yêu thích",
+  "settings.sec.home": "Module trang chủ",
+  "settings.home_recent_desc": "Các bài vừa nghe, bấm một lần để phát lại",
+  "settings.home_artists_desc": "Những nghệ sĩ bạn nghe nhiều nhất",
+  "settings.home_rated_desc": "Các bài bạn chấm từ 4 sao trở lên",
+  "settings.home_stats_desc": "Quy mô thư viện, số giờ nhạc và tỷ lệ Hi-Res"
 }

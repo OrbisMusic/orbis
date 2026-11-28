@@ -774,5 +774,21 @@
   "settings.tm_reset": "Reset to Studio Reference",
   "settings.tm_reset_desc": "Sets your personal theme, layout and keys aside and restores the default look.",
   "settings.tm_reset_btn": "Reset",
-  "toast.rescued_edits": "Orbis updated its shipped files and kept your edits as: {files}"
+  "toast.rescued_edits": "Orbis updated its shipped files and kept your edits as: {files}",
+  "home.recent_title": "Jump Back In",
+  "home.artists_title": "Your Artists",
+  "home.rated_title": "Top Rated",
+  "home.stats_title": "Your Library",
+  "home.artist_plays": "{n} plays",
+  "home.stat_tracks": "Tracks",
+  "home.stat_albums": "Albums",
+  "home.stat_artists": "Artists",
+  "home.stat_hours": "Hours of music",
+  "home.stat_hires": "Hi-Res lossless",
+  "home.stat_favorites": "Favorites",
+  "settings.sec.home": "Home Modules",
+  "settings.home_recent_desc": "Recently played tracks, one click to resume",
+  "settings.home_artists_desc": "Your most played artists",
+  "settings.home_rated_desc": "Tracks you rated 4 stars or more",
+  "settings.home_stats_desc": "Library size, listening hours and Hi-Res share"
 }

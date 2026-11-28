@@ -66,6 +66,7 @@ fn render_home(
     if slots.show_up_next {
         stack.push(render_up_next(app, p, cx));
     }
+    stack.extend(crate::home_modules::render_home_modules(app, p, cx));
     div()
         .id("main-scroll")
         .flex_1()
@@ -90,7 +91,7 @@ fn render_home(
                 .flex()
                 .flex_col()
                 .gap(p.px(14.0))
-                .children(stack),
+                .children(stack.into_iter().map(|el| div().w_full().flex_shrink_0().child(el))),
         )
         .into_any_element()
 }

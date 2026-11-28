@@ -18,7 +18,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
     let menu_open = app.avatar_menu_open;
     let layout = app.layout;
     let show_sidebar = layout.sidebar_pinned();
-    let compact_toggle = layout.is_compact_window() && app.session.slots.show_sidebar;
+    let compact_toggle = layout.is_compact_window();
     let drawer_open = layout.sidebar_overlay();
     let show_vu = app.session.slots.show_vu_strip && layout.show_vu_in_titlebar();
     div()

@@ -774,5 +774,21 @@
   "settings.tm_reset": "Studio Reference に戻す",
   "settings.tm_reset_desc": "個人用のテーマ・レイアウト・キー設定を退避し、既定の外観に戻します。",
   "settings.tm_reset_btn": "リセット",
-  "toast.rescued_edits": "同梱ファイルを更新し、あなたの編集を次の名前で保存しました: {files}"
+  "toast.rescued_edits": "同梱ファイルを更新し、あなたの編集を次の名前で保存しました: {files}",
+  "home.recent_title": "最近再生した曲",
+  "home.artists_title": "あなたのアーティスト",
+  "home.rated_title": "高評価",
+  "home.stats_title": "ライブラリ",
+  "home.artist_plays": "{n} 回再生",
+  "home.stat_tracks": "曲",
+  "home.stat_albums": "アルバム",
+  "home.stat_artists": "アーティスト",
+  "home.stat_hours": "再生時間",
+  "home.stat_hires": "ハイレゾ ロスレス",
+  "home.stat_favorites": "お気に入り",
+  "settings.sec.home": "ホームモジュール",
+  "settings.home_recent_desc": "最近再生した曲をワンクリックで再開",
+  "settings.home_artists_desc": "よく聴くアーティスト",
+  "settings.home_rated_desc": "星4つ以上を付けた曲",
+  "settings.home_stats_desc": "ライブラリの規模、再生時間、ハイレゾの割合"
 }

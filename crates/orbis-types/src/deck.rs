@@ -87,6 +87,7 @@ impl DeckThemeId {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct LayoutSlots {
+    /// Legacy: the sidebar can no longer be hidden; kept so old sessions still deserialize.
     pub show_sidebar: bool,
     pub sidebar_blur: bool,
     pub show_hero: bool,
@@ -95,6 +96,10 @@ pub struct LayoutSlots {
     pub show_vu_strip: bool,
     pub show_menubar_marquee: bool,
     pub logo_pulse: bool,
+    pub home_recent: bool,
+    pub home_artists: bool,
+    pub home_rated: bool,
+    pub home_stats: bool,
 }
 
 impl Default for LayoutSlots {
@@ -108,6 +113,10 @@ impl Default for LayoutSlots {
             show_vu_strip: false,
             show_menubar_marquee: true,
             logo_pulse: true,
+            home_recent: true,
+            home_artists: true,
+            home_rated: true,
+            home_stats: true,
         }
     }
 }
