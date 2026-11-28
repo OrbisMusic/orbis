@@ -185,3 +185,27 @@ fn widget_commands_are_in_catalog() {
     assert!(orbis_deck::validate_command_call("widgets.skin", &json!({ "skin": "neon" })).is_ok());
     assert!(orbis_deck::validate_command_call("widgets.nope", &json!({})).is_err());
 }
+
+#[test]
+fn tile_press_without_movement_is_a_click() {
+    use super::edit_mode::is_click;
+    assert!(is_click((500.0, 820.0), (500.0, 820.0)));
+    assert!(is_click((500.0, 820.0), (502.0, 821.0)));
+    assert!(!is_click((500.0, 820.0), (540.0, 600.0)));
+}
+
+#[test]
+fn fallback_on_full_grid_stays_on_screen() {
+    let mut f = WidgetsFile::default();
+    // Main grid 4x2 is filled by one M widget; a widget from a big external display saved at (30, 12).
+    f.displays.insert("MAIN".into(), vec![spec("m", WidgetSize::M, 0, 0)]);
+    f.displays.insert("GONE".into(), vec![spec("g", WidgetSize::S, 30, 12)]);
+    let placed = placement(&f, &["MAIN".to_string()], "MAIN", 4, 2);
+    let g = &placed.iter().find(|(_, s)| s.id == "g").unwrap().1;
+    assert!(g.col + 2 <= 4 && g.row + 2 <= 2, "fallback left the screen: ({}, {})", g.col, g.row);
+    // A widget on a live display that shrank is pulled back inside too.
+    let mut f2 = WidgetsFile::default();
+    f2.displays.insert("MAIN".into(), vec![spec("x", WidgetSize::L, 20, 10)]);
+    let p2 = placement(&f2, &["MAIN".to_string()], "MAIN", 15, 9);
+    assert_eq!((p2[0].1.col, p2[0].1.row), (11, 5));
+}

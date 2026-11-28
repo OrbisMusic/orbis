@@ -23,10 +23,21 @@ pub fn save(path: &Path, file: &WidgetsFile) -> anyhow::Result<()> {
 /// Where each widget shows right now. Widgets of displays that are not connected go to `main`,
 /// re-packed into free cells; the saved layout keeps them keyed to their own display.
 pub fn placement(file: &WidgetsFile, live: &[String], main: &str, cols: u16, rows: u16) -> Vec<(String, WidgetSpec)> {
+    // Keep a widget fully inside the main grid (resolution change, or no free cell left).
+    let clamp = |s: &mut WidgetSpec| {
+        let (cw, ch) = s.size.cells();
+        s.col = s.col.min(cols.saturating_sub(cw as u16));
+        s.row = s.row.min(rows.saturating_sub(ch as u16));
+    };
     let mut out: Vec<(String, WidgetSpec)> = Vec::new();
     for (disp, specs) in &file.displays {
         if live.iter().any(|d| d == disp) {
-            out.extend(specs.iter().map(|s| (disp.clone(), s.clone())));
+            out.extend(specs.iter().map(|s| {
+                let mut s = s.clone();
+                // shortcut: only the main display's grid is known here; other live displays keep saved cells.
+                if disp == main { clamp(&mut s); }
+                (disp.clone(), s)
+            }));
         }
     }
     for (disp, specs) in &file.displays {
@@ -34,11 +45,11 @@ pub fn placement(file: &WidgetsFile, live: &[String], main: &str, cols: u16, row
         for s in specs {
             let on_main: Vec<WidgetSpec> = out.iter().filter(|(d, _)| d == main).map(|(_, s)| s.clone()).collect();
             let mut moved = s.clone();
-            if let Some((c, r)) = first_free(&on_main, s.size, cols, rows) {
-                (moved.col, moved.row) = (c, r);
+            match first_free(&on_main, s.size, cols, rows) {
+                Some((c, r)) => (moved.col, moved.row) = (c, r),
+                // Full grid: overlap rather than vanish off-screen.
+                None => clamp(&mut moved),
             }
-            // shortcut: a full main grid stacks fallbacks at their saved cell; upgrade if users hit it.
-            let _ = disp;
             out.push((main.to_string(), moved));
         }
     }

@@ -14,6 +14,8 @@ use gpui::{
 };
 use std::time::Duration;
 
+const MIN_REPAINT: Duration = Duration::from_millis(100);
+
 pub struct WidgetHost {
     pub app: Entity<OrbisApp>,
     pub id: String,
@@ -21,12 +23,27 @@ pub struct WidgetHost {
     pub flipped: bool,
     vu_db: [f32; 2],
     last_frame: Option<std::time::Instant>,
+    repaint_queued: bool,
 }
 
 impl WidgetHost {
     pub fn new(app: Entity<OrbisApp>, id: String, cx: &mut Context<Self>) -> Self {
-        cx.observe(&app, |_, _, cx| cx.notify()).detach();
-        Self { app, id, hovered: false, flipped: false, vu_db: [-60.0; 2], last_frame: None }
+        // OrbisApp notifies every frame while the main window animates; repaint state-driven widgets at
+        // most every MIN_REPAINT (meter widgets drive their own frames via request_animation_frame).
+        cx.observe(&app, |this, _, cx| {
+            if this.repaint_queued { return; }
+            let since = this.last_frame.map_or(MIN_REPAINT, |t| t.elapsed());
+            if since >= MIN_REPAINT { cx.notify(); return; }
+            this.repaint_queued = true;
+            let wait = MIN_REPAINT - since;
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(wait).await;
+                let _ = this.update(cx, |this, cx| { this.repaint_queued = false; cx.notify(); });
+            })
+            .detach();
+        })
+        .detach();
+        Self { app, id, hovered: false, flipped: false, vu_db: [-60.0; 2], last_frame: None, repaint_queued: false }
     }
 }
 
@@ -87,19 +104,39 @@ impl Render for WidgetHost {
                     let disp = display.clone();
                     h_down.update(cx, |a, cx| { a.begin_widget_drag(src, disp, size, (lx, ly), (origin.0 + lx, origin.1 + ly)); cx.notify(); });
                 })
-                .on_mouse_move(move |ev: &gpui::MouseMoveEvent, _, cx| {
-                    if ev.pressed_button == Some(MouseButton::Left) {
-                        let p = (origin.0 + f32::from(ev.position.x), origin.1 + f32::from(ev.position.y));
-                        h_move.update(cx, |a, cx| { a.move_widget_drag(p); cx.notify(); });
-                    }
-                })
-                .on_mouse_up(MouseButton::Left, move |_, _, cx| {
-                    h_up.update(cx, |a, cx| {
+                // Quick press-release lands before the drag listeners below exist; finishing twice is a no-op.
+                .on_mouse_up(MouseButton::Left, {
+                    let h_up = h_up.clone();
+                    move |_, _, cx| h_up.update(cx, |a, cx| {
                         a.finish_widget_drag();
                         if std::mem::take(&mut a.desktop_widgets.resync) { a.sync_desktop_widgets(cx); }
                         cx.notify();
-                    });
+                    })
                 })
+                // AppKit keeps sending drag events to this window after the pointer leaves it, but div
+                // listeners are hover-gated, so track the drag with window-level listeners instead.
+                .when(dragging_me, |el| el.child(
+                    gpui::canvas(|_, _, _| {}, move |_, _, window, _| {
+                        let h_move = h_move.clone();
+                        window.on_mouse_event(move |ev: &gpui::MouseMoveEvent, phase, _, cx| {
+                            if phase == gpui::DispatchPhase::Bubble && ev.pressed_button == Some(MouseButton::Left) {
+                                let p = (origin.0 + f32::from(ev.position.x), origin.1 + f32::from(ev.position.y));
+                                h_move.update(cx, |a, cx| { a.move_widget_drag(p); cx.notify(); });
+                            }
+                        });
+                        let h_up = h_up.clone();
+                        window.on_mouse_event(move |ev: &gpui::MouseUpEvent, phase, _, cx| {
+                            if phase == gpui::DispatchPhase::Bubble && ev.button == MouseButton::Left {
+                                h_up.update(cx, |a, cx| {
+                                    a.finish_widget_drag();
+                                    if std::mem::take(&mut a.desktop_widgets.resync) { a.sync_desktop_widgets(cx); }
+                                    cx.notify();
+                                });
+                            }
+                        });
+                    })
+                    .absolute().size_full(),
+                ))
                 .child(
                     div().id("widget-remove").absolute().top(px(6.0)).left(px(6.0)).size(px(22.0)).rounded(px(11.0))
                         .bg(rgb(0x3a3a3c)).border_1().border_color(rgba(0xffffff40)).flex().items_center().justify_center()

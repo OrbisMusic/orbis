@@ -33,6 +33,11 @@ pub fn drop_cell(x: f32, y: f32, size: WidgetSize, screen: (f32, f32), others: &
 // shortcut: fixed Dock clearance, read NSScreen.visibleFrame if users with large/side Docks report overlap.
 const DRAWER_BOTTOM: f32 = 96.0;
 
+/// A press that moved less than a few points is a click, not a drag.
+pub fn is_click(start: (f32, f32), pos: (f32, f32)) -> bool {
+    (pos.0 - start.0).hypot(pos.1 - start.1) < 4.0
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum DragSource { New(WidgetKind), Existing(String) }
 
@@ -45,6 +50,8 @@ pub struct DragState {
     /// Pointer offset from the dragged card's top-left.
     pub grab: (f32, f32),
     pub pos: (f32, f32),
+    /// Where the press started (display-local), to tell clicks from drags.
+    pub start: (f32, f32),
 }
 
 pub struct EditState {
@@ -70,7 +77,7 @@ impl OrbisApp {
     pub fn apply_widget_edit(&mut self, cx: &mut Context<Self>) {
         if std::mem::take(&mut self.desktop_widgets.exit_requested) {
             if let Some(edit) = self.desktop_widgets.edit.take() {
-                for h in edit.overlays { let _ = h.update(cx, |_, w, _| w.remove_window()); }
+                for h in edit.overlays { super::manager::close_deferred(h.into(), cx); }
                 if edit.main_was_visible && let Some(main) = self.desktop_widgets.main_window {
                     super::lifecycle::show_main(main, cx);
                 }
@@ -93,7 +100,7 @@ impl OrbisApp {
     }
 
     pub fn begin_widget_drag(&mut self, source: DragSource, display: String, size: WidgetSize, grab: (f32, f32), pos: (f32, f32)) {
-        if let Some(e) = self.desktop_widgets.edit.as_mut() { e.drag = Some(DragState { source, display, size, grab, pos }); }
+        if let Some(e) = self.desktop_widgets.edit.as_mut() { e.drag = Some(DragState { source, display, size, grab, pos, start: pos }); }
     }
 
     pub fn move_widget_drag(&mut self, pos: (f32, f32)) {
@@ -295,11 +302,7 @@ impl Render for EditOverlay {
 fn finish_drag_or_quick_add(app: &Entity<OrbisApp>, cx: &mut App) {
     app.update(cx, |a, cx| {
         let quick = a.desktop_widgets.edit.as_ref().and_then(|e| e.drag.as_ref()).and_then(|d| match &d.source {
-            DragSource::New(k) => {
-                let (cw, ch) = size_px(d.size);
-                let still = (d.pos.0 - d.grab.0 - cw * 0.5).abs() < 0.5 && (d.pos.1 - d.grab.1 - ch * 0.5).abs() < 0.5;
-                still.then_some(*k)
-            }
+            DragSource::New(k) => is_click(d.start, d.pos).then_some(*k),
             _ => None,
         });
         if let Some(k) = quick {

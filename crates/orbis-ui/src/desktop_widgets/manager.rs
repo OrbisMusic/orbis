@@ -174,7 +174,7 @@ impl OrbisApp {
         let stale: Vec<String> = self.desktop_widgets.windows.keys().filter(|id| !keep.contains(id)).cloned().collect();
         for id in stale {
             if let Some((h, _)) = self.desktop_widgets.windows.remove(&id) {
-                let _ = h.update(cx, |_, window, _| window.remove_window());
+                close_deferred(h.into(), cx);
             }
         }
 
@@ -185,7 +185,7 @@ impl OrbisApp {
                 if *have == want { continue; }
                 // shortcut: gpui 0.2 has no public set_bounds, so a moved/resized widget reopens; fine for edit-time moves.
                 let h = *h;
-                let _ = h.update(cx, |_, window, _| window.remove_window());
+                close_deferred(h.into(), cx);
                 self.desktop_widgets.windows.remove(&spec.id);
             }
             let Some(&(_, display_id, _, _)) = displays.iter().find(|d| &d.0 == disp) else { continue };
@@ -206,6 +206,12 @@ impl OrbisApp {
             });
         });
     }
+}
+
+/// Closes a window after the current event finishes. gpui takes a window out of the app while
+/// it handles its own input, so closing it from inside that handler would silently fail.
+pub fn close_deferred(h: AnyWindowHandle, cx: &mut App) {
+    cx.defer(move |cx| { let _ = h.update(cx, |_, w, _| w.remove_window()); });
 }
 
 fn open_widget_window(app: Entity<OrbisApp>, spec: &WidgetSpec, display: DisplayId, cx: &mut App) -> Option<WindowHandle<WidgetHost>> {
