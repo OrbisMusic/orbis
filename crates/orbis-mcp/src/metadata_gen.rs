@@ -6,7 +6,7 @@ use crate::ai_engine::{
 use crate::ai_runtime::extract_provider_text;
 use crate::lyrics_fetch::fetch_lrclib_lyrics;
 use crate::metadata_online::{OnlineRelease, OnlineTrack, download_image, lookup_artist, lookup_release, lookup_track, match_tracks};
-use crate::metadata_parse::{fallback_album_metadata, fallback_track_metadata, finalize_track_meta};
+use crate::metadata_parse::{clean_json_slice, fallback_album_metadata, fallback_track_metadata, finalize_track_meta};
 pub use crate::metadata_parse::{
     fast_metadata_cli_pref, parse_album_bundle_json, parse_album_metadata_json, parse_artist_metadata_json,
     parse_track_metadata_json,
@@ -191,10 +191,7 @@ pub async fn generate_track_metadata(
     };
     let online_fut = async {
         let (ot, rel) = lookup_track(&track.artist, &track.title).await?;
-        let cover = match rel.cover_url.as_deref() {
-            Some(url) if track.cover_path.is_none() => download_image(url, &media_dir.join("covers")).await,
-            _ => None,
-        };
+        let cover = fetch_cover(&rel, track, &media_dir.join("covers")).await;
         Some((ot, rel, cover))
     };
     let (real_lyrics, online) = tokio::join!(lyrics_fut, online_fut);
@@ -203,11 +200,13 @@ pub async fn generate_track_metadata(
     } else { "Set \"lyrics_lrc\": null (verified lyrics already attached)." };
     let system = "You are a concise audiophile musicologist and lyric archivist. Return ONLY one valid JSON object in English (keep original language for lyrics_lrc) with no prose outside JSON. Answer directly without calling any external tools, web search, file reads, or MCP servers.";
     let prompt = format!(
-        "Title: {}\nArtist: {}\nAlbum: {}\nGenre: {}\nDuration: {} ({:.0}s)\nFormat: {} {}-bit/{:.1}kHz\n{lyrics_hint}\n\nReturn STRICT JSON:\n{{\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":118.0,\"musical_key\":\"A minor\",\"energy\":65,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[\"...\"],\"lyricists\":[\"...\"],\"producers\":[\"...\"],\"performers\":[{{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}}],\"instrumentation\":[\"...\"],\"time_signature\":\"4/4\",\"lyrical_themes\":[],\"featured_artists\":[],\"arrangers\":[],\"original_artist\":null,\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}}",
+        "Title: {}\nArtist: {}\nAlbum: {}\nGenre: {}\nDuration: {} ({:.0}s)\nFormat: {} {}-bit/{:.1}kHz\n{lyrics_hint}\nTags on rips often hold an uploader name or \"Artist - Title\" in the title: in \"identified\", give the real recording artist, song title and its original album as you know them, or null.\n\nReturn STRICT JSON:\n{{\"identified\":{{\"artist\":\"...\",\"title\":\"...\",\"album\":\"...\"}},\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":118.0,\"musical_key\":\"A minor\",\"energy\":65,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[\"...\"],\"lyricists\":[\"...\"],\"producers\":[\"...\"],\"performers\":[{{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}}],\"instrumentation\":[\"...\"],\"time_signature\":\"4/4\",\"lyrical_themes\":[],\"featured_artists\":[],\"arrangers\":[],\"original_artist\":null,\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}}",
         track.title, track.artist, track.album, track.genre, format_clock(track.duration), track.duration, track.format, track.bit_depth, f64::from(track.sample_rate) / 1000.0
     );
+    let mut ident = None;
     let meta = match run_json_llm(cfg, clis, system, &prompt).await {
         Some((backend, Ok(raw))) => {
+            ident = ai_identity(&raw);
             let mut parsed = parse_track_metadata_json(&raw).map_err(|e| format!("Failed to parse track metadata JSON from {backend}: {e}"))?;
             parsed.generated_by = backend;
             parsed
@@ -216,6 +215,29 @@ pub async fn generate_track_metadata(
         None => fallback_track_metadata(track, if real_lyrics.is_some() { "Local + LRCLIB" } else if online.is_some() { "Online catalog" } else { "Local Audio Inspector" }),
     };
     let mut meta = finalize_track_meta(meta, track, real_lyrics, now_unix());
+    let covers = media_dir.join("covers");
+    let mut online = online;
+    // Raw tags missed: retry the catalog with the recording the AI recognised.
+    if online.is_none()
+        && let Some((a, t, _)) = &ident
+        && !(a.eq_ignore_ascii_case(&track.artist) && t.eq_ignore_ascii_case(&track.title))
+        && let Some((ot, rel)) = lookup_track(a, t).await
+    {
+        let cover = fetch_cover(&rel, track, &covers).await;
+        online = Some((ot, rel, cover));
+    }
+    if track.cover_path.is_none() && online.as_ref().is_none_or(|o| o.2.is_none()) {
+        let mut albums: Vec<(String, String)> = Vec::new();
+        if let Some((_, rel, _)) = &online { albums.push((rel.artist.clone(), rel.album_title.clone())); }
+        if let Some((a, _, Some(al))) = &ident { albums.push((a.clone(), al.clone())); }
+        albums.push((track.artist.clone(), track.album.clone()));
+        let rescued = find_album_cover(&albums, &covers).await;
+        match (&mut online, rescued) {
+            (Some(o), Some(c)) => o.2 = Some(c),
+            (None, Some(c)) => meta.cover_path = Some(c.to_string_lossy().into_owned()),
+            _ => {}
+        }
+    }
     if let Some((ot, rel, cover)) = online {
         let info = OnlineTrackInfo { track_id: track.id.clone(), title: ot.title.clone(), track_number: ot.track_number, disc_number: ot.disc_number, isrc: ot.isrc.clone() };
         apply_online_track(&mut meta, &info, Some(rel.source));
@@ -224,6 +246,37 @@ pub async fn generate_track_metadata(
         meta.cover_path = cover.map(|p| p.to_string_lossy().into_owned());
     }
     Ok(meta)
+}
+
+/// The recording the AI recognised: (artist, title, album). Rip tags are often uploader names.
+fn ai_identity(raw: &str) -> Option<(String, String, Option<String>)> {
+    let v: Value = serde_json::from_str(clean_json_slice(raw)).ok()?;
+    let field = |k: &str| v.pointer(&format!("/identified/{k}")).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty() && *s != "...").map(str::to_string);
+    Some((field("artist")?, field("title")?, field("album")))
+}
+
+/// Downloads the release cover unless the file already carries embedded art.
+async fn fetch_cover(rel: &OnlineRelease, track: &Track, dir: &Path) -> Option<std::path::PathBuf> {
+    match rel.cover_url.as_deref() {
+        Some(url) if track.cover_path.is_none() => download_image(url, dir).await,
+        _ => None,
+    }
+}
+
+/// First cover found across candidate (artist, album) releases, skipping blanks and repeats.
+async fn find_album_cover(candidates: &[(String, String)], dir: &Path) -> Option<std::path::PathBuf> {
+    let mut seen = std::collections::HashSet::new();
+    for (artist, album) in candidates {
+        if album.trim().is_empty() || !seen.insert((artist.to_lowercase(), album.to_lowercase())) {
+            continue;
+        }
+        if let Some(url) = lookup_release(artist, album).await.and_then(|r| r.cover_url)
+            && let Some(p) = download_image(&url, dir).await
+        {
+            return Some(p);
+        }
+    }
+    None
 }
 
 /// What the library knows about an artist, used to ground the AI profile.
@@ -335,6 +388,17 @@ pub fn apply_online_track(meta: &mut TrackMetadata, info: &OnlineTrackInfo, sour
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ai_identity_reads_recognised_recording_and_skips_placeholders() {
+        let raw = r#"```json
+{"identified":{"artist":"Bond","title":"Viva!","album":"Born"},"release_year":2000}
+```"#;
+        assert_eq!(ai_identity(raw), Some(("Bond".into(), "Viva!".into(), Some("Born".into()))));
+        assert_eq!(ai_identity(r#"{"identified":{"artist":"Bond","title":"Viva!","album":null}}"#), Some(("Bond".into(), "Viva!".into(), None)));
+        assert_eq!(ai_identity(r#"{"identified":{"artist":"...","title":"Viva!"}}"#), None);
+        assert_eq!(ai_identity(r#"{"release_year":2000}"#), None);
+    }
 
     #[tokio::test]
     async fn builtin_provider_rejects_foreign_host() {

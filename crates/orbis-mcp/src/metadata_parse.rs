@@ -29,7 +29,7 @@ pub fn fast_metadata_cli_pref(kind: AiCliKind, pref: Option<&AiCliModelPref>) ->
     Some(p)
 }
 
-fn clean_json_slice(raw: &str) -> &str {
+pub(crate) fn clean_json_slice(raw: &str) -> &str {
     let s = raw.trim();
     let unfenced = s
         .strip_prefix("```json")

@@ -291,8 +291,29 @@ async fn mb_release(artist: &str, album: &str) -> Option<OnlineRelease> {
     })
 }
 
-/// Single-track lookup (when there is no album context): iTunes song search, then MusicBrainz recording search.
+/// Tag pairs to try: the tags as-is, then "Artist - Title" (and the reverse) split out of a ripped title
+/// whose artist tag is only the uploader, e.g. title "Bond - viva!", artist "BONDshineOficial".
+fn track_query_candidates(artist: &str, title: &str) -> Vec<(String, String)> {
+    let mut out = vec![(artist.to_string(), title.to_string())];
+    if let Some((l, r)) = title.split_once(" - ").map(|(l, r)| (l.trim(), r.trim())) && !l.is_empty() && !r.is_empty() {
+        out.push((l.to_string(), r.to_string()));
+        out.push((r.to_string(), l.to_string()));
+    }
+    out
+}
+
+/// Single-track lookup (when there is no album context), trying each candidate tag pair in order.
 pub async fn lookup_track(artist: &str, title: &str) -> Option<(OnlineTrack, OnlineRelease)> {
+    for (a, t) in track_query_candidates(artist, title) {
+        if let Some(found) = lookup_track_once(&a, &t).await {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// iTunes song search, then MusicBrainz recording search.
+async fn lookup_track_once(artist: &str, title: &str) -> Option<(OnlineTrack, OnlineRelease)> {
     if artist.trim().is_empty() || title.trim().is_empty() {
         return None;
     }
@@ -529,6 +550,14 @@ mod tests {
         // Placeholder title with a wrong duration and no position hint stays unmatched.
         let lone = [tr("Track 09", 100.0)];
         assert_eq!(match_tracks(&lone, &online), vec![None]);
+    }
+
+    #[test]
+    fn ripped_artist_title_is_split_into_query_candidates() {
+        let c = super::track_query_candidates("BONDshineOficial", "Bond - viva!");
+        assert_eq!(c[1], ("Bond".to_string(), "viva!".to_string()));
+        assert_eq!(c[2], ("viva!".to_string(), "Bond".to_string()));
+        assert_eq!(super::track_query_candidates("Radiohead", "Karma Police").len(), 1);
     }
 
     #[test]
