@@ -54,6 +54,12 @@ pub fn first_free(occupied: &[WidgetSpec], size: WidgetSize, cols: u16, rows: u1
         .find(|&(c, r)| !occupied.iter().any(|o| overlaps(o, &probe(c, r))))
 }
 
+/// Where a widget resized to `size` lands on a `screen` (w, h in points): its cell if free, else the nearest free one.
+pub fn resize_slot(others: &[WidgetSpec], size: WidgetSize, cur: (u16, u16), screen: (f32, f32)) -> Option<(u16, u16)> {
+    let (cols, rows) = grid_dims(screen.0, screen.1 - TOP_INSET);
+    nearest_free(others, size, cur.0, cur.1, cols, rows)
+}
+
 /// Free slot closest to `(col, row)`; used when a drop lands on another widget.
 pub fn nearest_free(occupied: &[WidgetSpec], size: WidgetSize, col: u16, row: u16, cols: u16, rows: u16) -> Option<(u16, u16)> {
     let (cw, ch) = size.cells();

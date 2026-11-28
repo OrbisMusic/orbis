@@ -107,7 +107,6 @@ fn skin_tokens_distinct() {
     assert_eq!(skin_tokens(WidgetSkin::Neon).radius, 18.0);
     assert_eq!(skin_tokens(WidgetSkin::Analog).meter, MeterStyle::Needle);
     assert_eq!(skin_tokens(WidgetSkin::Neon).meter, MeterStyle::NeonBars);
-    assert!(skin_tokens(WidgetSkin::Neon).mono && !skin_tokens(WidgetSkin::Glass).mono);
 }
 
 #[test]
@@ -132,10 +131,8 @@ fn needle_angle_maps_vu_range() {
 #[test]
 fn quit_policy_table() {
     use super::lifecycle::{CloseAction, quit_policy};
-    assert_eq!(quit_policy(true, 0), CloseAction::Quit);
-    assert_eq!(quit_policy(true, 3), CloseAction::HideMain);
-    assert_eq!(quit_policy(false, 0), CloseAction::Nothing);
-    assert_eq!(quit_policy(false, 2), CloseAction::Nothing);
+    assert_eq!(quit_policy(0), CloseAction::Quit);
+    assert_eq!(quit_policy(3), CloseAction::HideMain);
 }
 
 #[test]
@@ -208,4 +205,15 @@ fn fallback_on_full_grid_stays_on_screen() {
     f2.displays.insert("MAIN".into(), vec![spec("x", WidgetSize::L, 20, 10)]);
     let p2 = placement(&f2, &["MAIN".to_string()], "MAIN", 15, 9);
     assert_eq!((p2[0].1.col, p2[0].1.row), (11, 5));
+}
+
+#[test]
+fn resize_on_wide_screen_keeps_its_place() {
+    use super::grid::resize_slot;
+    // Column 20 only exists on the wide external screen; a 15-column laptop grid would pull it left.
+    assert_eq!(resize_slot(&[], WidgetSize::L, (20, 1), (2560.0, 1440.0)), Some((20, 1)));
+    // A neighbour in the way still pushes it to the nearest free cell on that screen.
+    let others = vec![spec("n", WidgetSize::S, 24, 1)];
+    let (c, _) = resize_slot(&others, WidgetSize::L, (22, 1), (2560.0, 1440.0)).unwrap();
+    assert!(c + 4 <= 24 || c >= 26, "overlaps neighbour at col {c}");
 }

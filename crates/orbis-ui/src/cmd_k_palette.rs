@@ -181,7 +181,7 @@ impl OrbisApp {
         if let Some(kind) = cmd.strip_prefix("/widgets add ").and_then(|k| crate::desktop_widgets::model::WidgetKind::from_slug(k.trim())) {
             self.close_modal();
             self.add_widget_quick(kind);
-            if std::mem::take(&mut self.desktop_widgets.resync) { self.sync_desktop_widgets(cx); }
+            self.flush_widget_sync(cx);
             return;
         }
         match cmd.as_str() {

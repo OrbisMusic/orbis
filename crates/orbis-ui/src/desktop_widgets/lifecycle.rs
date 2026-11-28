@@ -5,15 +5,11 @@ use crate::state::OrbisApp;
 use gpui::{AnyWindowHandle, App, WindowHandle};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CloseAction { Quit, HideMain, Nothing }
+pub enum CloseAction { Quit, HideMain }
 
 /// Closing the main window quits only when no widget would be left behind.
-pub fn quit_policy(closed_is_main: bool, widget_count: usize) -> CloseAction {
-    match (closed_is_main, widget_count) {
-        (false, _) => CloseAction::Nothing,
-        (true, 0) => CloseAction::Quit,
-        (true, _) => CloseAction::HideMain,
-    }
+pub fn quit_policy(widget_count: usize) -> CloseAction {
+    if widget_count == 0 { CloseAction::Quit } else { CloseAction::HideMain }
 }
 
 /// Wires main-window close, app quit and Dock reopen for a session that may keep widgets alive.
@@ -22,9 +18,9 @@ pub fn install(main: WindowHandle<OrbisApp>, cx: &mut App) {
     let _ = main.update(cx, |_, window, cx| {
         let app = cx.entity();
         window.on_window_should_close(cx, move |window, cx| {
-            match quit_policy(true, app.read(cx).desktop_widgets.count()) {
+            match quit_policy(app.read(cx).desktop_widgets.count()) {
                 CloseAction::HideMain => { window_ctl::order_out(window); false }
-                _ => true,
+                CloseAction::Quit => true,
             }
         });
     });

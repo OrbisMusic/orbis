@@ -17,8 +17,7 @@ impl OrbisApp {
             crate::app_menus::set_localized_menus(cx, self.session.locale);
         }
         if cmd.starts_with("widgets.") {
-            if std::mem::take(&mut self.desktop_widgets.resync) { self.sync_desktop_widgets(cx); }
-            self.apply_widget_edit(cx);
+            self.flush_widget_sync(cx);
         }
         cx.notify();
         match out {

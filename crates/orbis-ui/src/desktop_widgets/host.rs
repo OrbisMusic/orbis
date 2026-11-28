@@ -109,7 +109,7 @@ impl Render for WidgetHost {
                     let h_up = h_up.clone();
                     move |_, _, cx| h_up.update(cx, |a, cx| {
                         a.finish_widget_drag();
-                        if std::mem::take(&mut a.desktop_widgets.resync) { a.sync_desktop_widgets(cx); }
+                        a.flush_widget_sync(cx);
                         cx.notify();
                     })
                 })
@@ -129,7 +129,7 @@ impl Render for WidgetHost {
                             if phase == gpui::DispatchPhase::Bubble && ev.button == MouseButton::Left {
                                 h_up.update(cx, |a, cx| {
                                     a.finish_widget_drag();
-                                    if std::mem::take(&mut a.desktop_widgets.resync) { a.sync_desktop_widgets(cx); }
+                                    a.flush_widget_sync(cx);
                                     cx.notify();
                                 });
                             }

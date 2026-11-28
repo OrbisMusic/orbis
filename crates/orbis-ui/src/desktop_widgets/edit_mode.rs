@@ -311,7 +311,7 @@ fn finish_drag_or_quick_add(app: &Entity<OrbisApp>, cx: &mut App) {
         } else {
             a.finish_widget_drag();
         }
-        if std::mem::take(&mut a.desktop_widgets.resync) { a.sync_desktop_widgets(cx); }
+        a.flush_widget_sync(cx);
         cx.notify();
     });
 }

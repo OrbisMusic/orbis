@@ -131,23 +131,27 @@ impl DesktopWidgets {
         }
     }
 
-    pub fn window_for(&self, id: &str) -> Option<WindowHandle<WidgetHost>> { self.windows.get(id).map(|(h, _)| *h) }
-
-    pub fn widget_windows(&self) -> impl Iterator<Item = (&String, &WindowHandle<WidgetHost>)> {
-        self.windows.iter().map(|(id, (h, _))| (id, h))
-    }
 }
 
 impl OrbisApp {
     pub fn request_widget_sync(&mut self) { self.desktop_widgets.resync = true; }
 
+    /// Applies what widget actions queued: reopen moved/added/removed windows, open or close edit mode.
+    pub fn flush_widget_sync(&mut self, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.desktop_widgets.resync) { self.sync_desktop_widgets(cx); }
+        self.apply_widget_edit(cx);
+    }
+
     /// Changes a widget's size, sliding it to the nearest free cell if it would overlap.
     pub fn resize_widget(&mut self, id: &str, size: WidgetSize) {
-        let (cols, rows) = self.desktop_widgets.main_grid;
-        let Some((disp, _)) = self.desktop_widgets.file.displays.iter().find(|(_, v)| v.iter().any(|s| s.id == id)).map(|(d, v)| (d.clone(), v.len())) else { return };
-        let others: Vec<WidgetSpec> = self.desktop_widgets.file.displays[&disp].iter().filter(|s| s.id != id).cloned().collect();
-        let Some(cur) = self.desktop_widgets.file.find_mut(id).map(|s| (s.col, s.row)) else { return };
-        let slot = super::grid::nearest_free(&others, size, cur.0, cur.1, cols, rows);
+        let dw = &self.desktop_widgets;
+        let Some(disp) = dw.file.displays.iter().find(|(_, v)| v.iter().any(|s| s.id == id)).map(|(d, _)| d.clone()) else { return };
+        let others: Vec<WidgetSpec> = dw.file.displays[&disp].iter().filter(|s| s.id != id).cloned().collect();
+        let Some(cur) = dw.file.displays[&disp].iter().find(|s| s.id == id).map(|s| (s.col, s.row)) else { return };
+        // Grid of the widget's own screen; the main screen when that one is unplugged.
+        let screen = dw.display_sizes.iter().find(|d| d.0 == disp).or(dw.display_sizes.first()).map(|d| (d.2, d.3));
+        let Some(screen) = screen else { return };
+        let slot = super::grid::resize_slot(&others, size, cur, screen);
         self.desktop_widgets.update(id, |s| { s.size = size; if let Some((c, r)) = slot { (s.col, s.row) = (c, r); } });
         self.request_widget_sync();
     }
@@ -192,6 +196,7 @@ impl OrbisApp {
             to_open.push((spec.clone(), display_id, want));
         }
         self.desktop_widgets.placed = placed;
+        self.sync_menubar();
         cx.notify();
         if to_open.is_empty() { return; }
         // A new window renders synchronously and reads OrbisApp, so open outside this update.

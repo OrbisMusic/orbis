@@ -10,15 +10,14 @@ pub enum MeterStyle { Bars, Needle, NeonBars }
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SkinTokens {
     pub radius: f32,
-    pub mono: bool,
     pub meter: MeterStyle,
 }
 
 pub fn skin_tokens(skin: WidgetSkin) -> SkinTokens {
     match skin {
-        WidgetSkin::Glass => SkinTokens { radius: 22.0, mono: false, meter: MeterStyle::Bars },
-        WidgetSkin::Analog => SkinTokens { radius: 10.0, mono: false, meter: MeterStyle::Needle },
-        WidgetSkin::Neon => SkinTokens { radius: 18.0, mono: true, meter: MeterStyle::NeonBars },
+        WidgetSkin::Glass => SkinTokens { radius: 22.0, meter: MeterStyle::Bars },
+        WidgetSkin::Analog => SkinTokens { radius: 10.0, meter: MeterStyle::Needle },
+        WidgetSkin::Neon => SkinTokens { radius: 18.0, meter: MeterStyle::NeonBars },
     }
 }
 
