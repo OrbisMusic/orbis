@@ -17,10 +17,11 @@ for arg in "$@"; do
   esac
 done
 
-BIN_PATH="$ROOT_DIR/target/release/$BIN_NAME"
+PROFILE="${ORBIS_PROFILE:-release}" # CI sets ORBIS_PROFILE=dist for the smallest binary
+BIN_PATH="$ROOT_DIR/target/$PROFILE/$BIN_NAME"
 # Always build (no-op when up to date) so the binary matches the Info.plist version.
 echo "Building release binary..."
-cargo build --release -p orbis-cli --manifest-path "$ROOT_DIR/Cargo.toml"
+cargo build --profile "$PROFILE" -p orbis-cli --manifest-path "$ROOT_DIR/Cargo.toml"
 
 OUT_DIR="$ROOT_DIR/target/release/bundle"
 APP_DIR="$OUT_DIR/$APP_NAME.app"

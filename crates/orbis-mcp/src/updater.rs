@@ -11,7 +11,7 @@ const GITHUB_LATEST_RELEASE_API: &str = "https://api.github.com/repos/vunamhung/
 const REPO_RELEASES_WEB: &str = "https://github.com/vunamhung/orbis-music/releases";
 const MAX_ASSET_BYTES: usize = 256 * 1024 * 1024;
 /// Maintainer: paste your minisign public key (base64 `RW...` line of `minisign.pub`); empty = updates are never auto-installed.
-const UPDATE_PUBLIC_KEY: &str = "";
+const UPDATE_PUBLIC_KEY: &str = "RWS4D7x7zNLplkPJtYEBkDc+vV+abOuhubHHJFchvFXHP12q0NjAFW+D";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateInfo {
