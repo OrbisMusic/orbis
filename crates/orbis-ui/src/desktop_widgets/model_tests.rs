@@ -1,0 +1,100 @@
+use super::grid::{first_free, snap};
+use super::model::{WidgetKind, WidgetSize, WidgetSkin, WidgetSpec, WidgetsFile, resolve_skin};
+use super::store::{load, placement, save};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+fn spec(id: &str, size: WidgetSize, col: u16, row: u16) -> WidgetSpec {
+    WidgetSpec { id: id.into(), kind: WidgetKind::NowPlaying, size, col, row, skin: None, opts: BTreeMap::new() }
+}
+
+fn tmp_dir(tag: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("orbis-widgets-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+#[test]
+fn resolve_skin_precedence() {
+    use WidgetSkin::*;
+    assert_eq!(resolve_skin(Some(Neon), Some(Analog), Some(Glass)), Neon);
+    assert_eq!(resolve_skin(None, Some(Analog), Some(Neon)), Analog);
+    assert_eq!(resolve_skin(None, None, Some(Neon)), Neon);
+    assert_eq!(resolve_skin(None, None, None), Glass);
+}
+
+#[test]
+fn size_cells() {
+    assert_eq!(WidgetSize::S.cells(), (2, 2));
+    assert_eq!(WidgetSize::M.cells(), (4, 2));
+    assert_eq!(WidgetSize::L.cells(), (4, 4));
+}
+
+#[test]
+fn snap_clamps_to_screen() {
+    let (col, row) = snap(5000.0, 5000.0, WidgetSize::L, 1440.0, 900.0);
+    let (x, y, w, h) = super::grid::cell_rect(col, row, WidgetSize::L);
+    assert!(x + w <= 1440.0 && y + h <= 900.0, "({x},{y},{w},{h}) leaves the screen");
+    assert_eq!(snap(-50.0, -50.0, WidgetSize::S, 1440.0, 900.0), (0, 0));
+}
+
+#[test]
+fn first_free_skips_occupied() {
+    let taken = vec![spec("a", WidgetSize::M, 0, 0)];
+    let (col, row) = first_free(&taken, WidgetSize::S, 16, 9).unwrap();
+    assert!(col >= 4 || row >= 2, "landed on occupied cell ({col},{row})");
+    assert!(first_free(&[spec("big", WidgetSize::L, 0, 0)], WidgetSize::L, 4, 4).is_none());
+}
+
+#[test]
+fn roundtrip_json() {
+    let mut s = spec("w1", WidgetSize::M, 3, 1);
+    s.kind = WidgetKind::Spectrum;
+    s.skin = Some(WidgetSkin::Neon);
+    s.opts.insert("mode".into(), "waveform".into());
+    let mut f = WidgetsFile::default();
+    f.displays.insert("disp-A".into(), vec![s.clone()]);
+    let back: WidgetsFile = serde_json::from_str(&serde_json::to_string(&f).unwrap()).unwrap();
+    assert_eq!(back.displays["disp-A"][0], s);
+    assert_eq!(back.version, 1);
+}
+
+#[test]
+fn load_corrupt_file_keeps_backup() {
+    let d = tmp_dir("corrupt");
+    let path = d.join("widgets.json");
+    std::fs::write(&path, "{nope").unwrap();
+    let f = load(&path);
+    assert!(f.displays.is_empty());
+    assert!(d.join("widgets.json.bad").exists());
+}
+
+#[test]
+fn load_save_roundtrip_and_future_version() {
+    let d = tmp_dir("roundtrip");
+    let path = d.join("widgets.json");
+    assert!(load(&path).displays.is_empty(), "missing file is an empty layout");
+    let mut f = WidgetsFile::default();
+    f.displays.insert("A".into(), vec![spec("w", WidgetSize::S, 1, 1)]);
+    save(&path, &f).unwrap();
+    assert_eq!(load(&path), f);
+    std::fs::write(&path, r#"{"version":9,"displays":{}}"#).unwrap();
+    assert!(load(&path).displays.is_empty());
+    assert!(d.join("widgets.json.bad").exists());
+}
+
+#[test]
+fn missing_display_falls_back_without_rewriting() {
+    let mut f = WidgetsFile::default();
+    f.displays.insert("MAIN".into(), vec![spec("m", WidgetSize::M, 0, 0)]);
+    f.displays.insert("GONE".into(), vec![spec("g", WidgetSize::M, 0, 0)]);
+    let before = f.clone();
+    let placed = placement(&f, &["MAIN".to_string()], "MAIN", 16, 9);
+    assert_eq!(f, before, "placement must not mutate the saved layout");
+    assert_eq!(placed.len(), 2);
+    assert!(placed.iter().all(|(d, _)| d == "MAIN"));
+    let g = &placed.iter().find(|(_, s)| s.id == "g").unwrap().1;
+    let m = &placed.iter().find(|(_, s)| s.id == "m").unwrap().1;
+    assert!(!super::grid::overlaps(g, m), "fallback widget must not cover a native one");
+}
