@@ -26,7 +26,13 @@ impl OrbisApp {
     /// Workspace palette when a user config home is active, else the legacy deck palette.
     pub(crate) fn shell_palette(&self) -> Palette {
         if self.shell.home.is_some() {
-            return Palette::from_resolved(&self.shell.workspace.theme);
+            let resolved = Palette::from_resolved(&self.shell.workspace.theme);
+            // The default look is coloured by the user's palette pick (avatar ▸ Theme / Settings); skins with
+            // their own look (e.g. classic-amp) keep their pack colours. Sizes/fonts always come from the pack.
+            if self.shell.workspace.theme.id == "studio-reference" {
+                return Palette { m: resolved.m, ..Palette::from_theme(self.session.theme, self.session.color_mode) };
+            }
+            return resolved;
         }
         let base = Palette::from_theme(self.session.theme, self.session.color_mode);
         let light = self.session.color_mode.is_light();

@@ -162,7 +162,7 @@ impl ThemePack {
     pub fn studio_reference() -> Self {
         Self {
             id: "studio-reference".into(),
-            name: "Studio Reference".into(),
+            name: "Default".into(),
             author: "Orbis".into(),
             version: "1.0.0".into(),
             preview: None,

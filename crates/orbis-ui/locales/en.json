@@ -18,6 +18,7 @@
   "topbar.search_placeholder": "Search tracks, artists...",
   "topbar.decks": "Decks",
   "menu.theme": "Theme",
+  "menu.layout": "Layout",
   "menu.ui_surface": "UI Surface",
   "hero.badge": "FEATURED MIX",
   "hero.tracks_lossless": "{n} tracks · Lossless FLAC",

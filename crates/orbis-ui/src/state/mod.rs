@@ -69,6 +69,7 @@ pub enum SettingsTab {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AvatarSubmenu {
     Theme,
+    Layout,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
