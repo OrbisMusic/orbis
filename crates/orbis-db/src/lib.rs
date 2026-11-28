@@ -1,6 +1,5 @@
 pub mod bookmarks_and_profiles;
 pub mod catalog_graph;
-mod cue_scan;
 pub mod editions;
 mod graph_queries;
 pub mod lens;
@@ -113,6 +112,16 @@ pub struct OrbisStore {
     app_dir: PathBuf,
 }
 
+/// 64-bit FNV-1a; stable across releases because track/work ids are derived from it.
+pub fn fnv1a(bytes: &[u8]) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325_u64;
+    for b in bytes {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    h
+}
+
 pub fn restrict_private_dir(path: &Path) { restrict_mode(path, 0o700); }
 pub fn restrict_private_file(path: &Path) { restrict_mode(path, 0o600); }
 
@@ -141,14 +150,8 @@ impl OrbisStore {
     }
 
     pub fn open(db_path: &Path, app_dir: PathBuf) -> Result<Self> {
-        let conn = Connection::open(db_path)?;
+        let conn = writer_ops::open_rw_connection(db_path)?;
         restrict_private_file(db_path);
-        conn.execute_batch(
-            "PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA mmap_size = 67108864;",
-        )?;
-        conn.execute_batch(include_str!("../sql/0001_init.sql"))?;
-        conn.execute_batch(include_str!("../sql/0002_graph_and_outbox.sql"))?;
-        bookmarks_and_profiles::ensure_v3_schema(&conn)?;
         Ok(Self { conn, app_dir })
     }
 
@@ -221,7 +224,11 @@ impl OrbisStore {
             .query_row("SELECT val FROM kv_state WHERE key = 'session_v1'", [], |r| r.get(0))
             .ok();
         let Some(json) = raw else { return PersistedSession::default_for(track_ids); };
-        let Ok(mut s) = serde_json::from_str::<PersistedSession>(&json) else { return PersistedSession::default_for(track_ids); };
+        let Ok(mut s) = serde_json::from_str::<PersistedSession>(&json) else {
+            // Keep the unreadable blob so the next save_session cannot destroy it irrecoverably.
+            let _ = self.conn.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1_bad', ?1)", params![json]);
+            return PersistedSession::default_for(track_ids);
+        };
         let valid: HashSet<&str> = track_ids.iter().map(String::as_str).collect();
         s.queue.retain(|id| valid.contains(id.as_str()));
         s.base_queue.retain(|id| valid.contains(id.as_str()));

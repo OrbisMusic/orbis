@@ -141,7 +141,7 @@ impl Palette {
                 a: 0.88,
             },
             active_glass: Rgba { a: 0.16, ..accent_rgb },
-            card_glass: Rgba { a: 0.30, ..rgb(card) },
+            card_glass: Rgba { r: rail_rgb.r * 0.96, g: rail_rgb.g * 0.96, b: rail_rgb.b * 0.96, a: 0.22 },
             nav_ink: rgb(subtle),
             player: rgb(player),
             card: rgb(card),

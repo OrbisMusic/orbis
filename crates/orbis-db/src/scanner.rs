@@ -1,4 +1,3 @@
-use crate::cue_scan::parse_cue_tracks;
 use lofty::config::ParseOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::mp4::{Mp4Codec, Mp4File};
@@ -11,7 +10,10 @@ use std::path::Path;
 
 pub(crate) const SUPPORTED_EXTS: &[&str] = &["flac", "wav", "aiff", "aif", "m4a", "mp3", "ogg", "caf", "dsf", "dff"];
 
-/// Scans up to `max_files` audio tracks recursively without following symlinks (including `.dsf`/`.dff`/`.cue`).
+/// Default cap for UI library imports; callers can detect truncation via `len() >= cap`.
+pub const MAX_SCAN_FILES: usize = 1_000_000;
+
+/// Scans up to `max_files` audio tracks recursively without following symlinks (including `.dsf`/`.dff`).
 pub fn scan_music_folder(root: &Path, max_files: usize) -> Vec<Track> {
     let mut found = Vec::new();
     let mut stack = vec![root.to_path_buf()];
@@ -33,15 +35,6 @@ pub fn scan_music_folder(root: &Path, max_files: usize) -> Vec<Track> {
             let Some(ext) = path.extension().and_then(|e| e.to_str()).map(str::to_lowercase) else {
                 continue;
             };
-            if ext == "cue" {
-                let remaining = max_files.saturating_sub(found.len());
-                for t in parse_cue_tracks(&path, remaining) {
-                    if found.len() < max_files {
-                        found.push(t);
-                    }
-                }
-                continue;
-            }
             if !SUPPORTED_EXTS.contains(&ext.as_str()) {
                 continue;
             }
@@ -155,12 +148,7 @@ pub(crate) fn find_folder_cover(dir: Option<&Path>) -> Option<std::path::PathBuf
 }
 
 pub(crate) fn fnv1a_path(path: &Path) -> u64 {
-    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-    for b in path.to_string_lossy().as_bytes() {
-        hash ^= u64::from(*b);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    hash
+    crate::fnv1a(path.to_string_lossy().as_bytes())
 }
 
 pub(crate) fn pseudo_waveform_from_file(path: &Path) -> Vec<u8> {

@@ -18,16 +18,6 @@ impl GearProfileStore {
         Self { profiles: builtin_gear_profiles() }
     }
 
-    pub fn load_with_db(db: &OrbisDb) -> Self {
-        let mut store = Self::new();
-        if let Ok(saved) = db.list_gear_profiles() {
-            for p in saved {
-                store.upsert(p);
-            }
-        }
-        store
-    }
-
     pub fn list(&self) -> &[GearProfile] {
         &self.profiles
     }

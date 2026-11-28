@@ -118,21 +118,16 @@ pub async fn call_api_stream(
         let detail = serde_json::from_str::<Value>(&raw).ok().and_then(|v| v.pointer("/error/message").and_then(Value::as_str).map(str::to_string)).unwrap_or_else(|| "request rejected".into());
         return Err(format!("{} HTTP {}: {detail}", provider.label(), status.as_u16()));
     }
-    let (mut buf, mut acc, mut raw_all, mut total_bytes) = (String::new(), String::new(), String::new(), 0_usize);
+    let (mut buf, mut acc, mut raw_all, mut total_bytes) = (Vec::new(), String::new(), Vec::new(), 0_usize);
     while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Stream error: {e}"))? {
         total_bytes = total_bytes.saturating_add(chunk.len());
         if total_bytes > MAX_STREAM_BYTES {
             break;
         }
-        let s = String::from_utf8_lossy(&chunk);
-        if acc.is_empty() && raw_all.len() + s.len() <= MAX_STREAM_BYTES {
-            raw_all.push_str(&s);
-        }
-        buf.push_str(&s);
-        while let Some(pos) = buf.find('\n') {
-            let line = buf[..pos].trim().to_string();
-            buf.drain(..=pos);
-            if let Some(data) = line.strip_prefix("data:")
+        if acc.is_empty() { raw_all.extend_from_slice(&chunk); }
+        buf.extend_from_slice(&chunk);
+        while let Some(line) = take_line(&mut buf) {
+            if let Some(data) = line.trim().strip_prefix("data:")
                 && let Some(delta) = extract_sse_delta(data, is_anthropic)
             {
                 acc.push_str(&delta);
@@ -141,8 +136,31 @@ pub async fn call_api_stream(
         }
     }
     if !acc.trim().is_empty() { return Ok(acc.trim().to_string()); }
-    let val: Value = serde_json::from_str(&raw_all).map_err(|e| format!("Invalid API response: {e}"))?;
+    let val: Value = serde_json::from_slice(&raw_all).map_err(|e| format!("Invalid API response: {e}"))?;
     let text = extract_provider_text(&val, is_anthropic).ok_or_else(|| format!("{} returned empty text", provider.label()))?;
     on_delta(&text);
     Ok(text)
+}
+
+/// Pops one complete `\n`-terminated line, decoding only whole lines so multibyte chars split across chunks survive.
+fn take_line(buf: &mut Vec<u8>) -> Option<String> {
+    let pos = buf.iter().position(|&b| b == b'\n')?;
+    let line: Vec<u8> = buf.drain(..=pos).collect();
+    Some(String::from_utf8_lossy(&line[..pos]).into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::take_line;
+
+    #[test]
+    fn multibyte_split_across_chunks_survives() {
+        let bytes = "data: Việt\n".as_bytes();
+        let split = bytes.iter().position(|&b| b == 0xE1).unwrap() + 1; // inside 'ệ'
+        let mut buf = bytes[..split].to_vec();
+        assert_eq!(take_line(&mut buf), None);
+        buf.extend_from_slice(&bytes[split..]);
+        assert_eq!(take_line(&mut buf).as_deref(), Some("data: Việt"));
+        assert!(buf.is_empty());
+    }
 }

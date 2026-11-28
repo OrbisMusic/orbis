@@ -97,12 +97,7 @@ fn split_people(raw: &str) -> Vec<String> {
 }
 
 fn fnv1a_pair(a: &str, b: &str) -> u64 {
-    let mut h = 0xcbf2_9ce4_8422_2325_u64;
-    for byte in a.to_ascii_lowercase().as_bytes().iter().chain(b"::").chain(b.to_ascii_lowercase().as_bytes()) {
-        h ^= u64::from(*byte);
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    h
+    crate::fnv1a(format!("{}::{}", a.to_ascii_lowercase(), b.to_ascii_lowercase()).as_bytes())
 }
 
 #[cfg(test)]

@@ -4,7 +4,7 @@ use crate::toast::ToastKind;
 use gpui::Context;
 use orbis_control::enforce_safe_headroom;
 use orbis_db::OrbisStore;
-use orbis_db::scanner::scan_music_folder;
+use orbis_db::scanner::{MAX_SCAN_FILES, scan_music_folder};
 use orbis_types::{ColorMode, DeckThemeId, DspConfig, LayoutSlots, OrbisCommand};
 use std::collections::HashSet;
 use std::time::Instant;
@@ -131,7 +131,10 @@ impl OrbisApp {
             let (found, saved_ok) = cx
                 .background_executor()
                 .spawn(async move {
-                    let list = scan_music_folder(&music_dir, 50_000);
+                    let list = scan_music_folder(&music_dir, MAX_SCAN_FILES);
+                    if list.len() >= MAX_SCAN_FILES {
+                        eprintln!("orbis: music scan stopped at {MAX_SCAN_FILES} files; library truncated");
+                    }
                     let ok = if list.is_empty() {
                         true
                     } else {

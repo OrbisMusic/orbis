@@ -29,17 +29,8 @@ const COVER_GRADIENTS: &[(u32, u32)] = &[
 const ANGLES: &[f32] = &[125.0, 135.0, 145.0, 160.0];
 const ARC_SEGMENTS: usize = 12;
 
-fn hash_seed(seed: &str) -> u64 {
-    let mut h = 0xcbf2_9ce4_8422_2325_u64;
-    for b in seed.as_bytes() {
-        h ^= u64::from(*b);
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    h
-}
-
 pub fn cover_palette(seed: &str) -> (u32, u32, f32) {
-    let h = hash_seed(seed);
+    let h = orbis_db::fnv1a(seed.as_bytes());
     let (c1, c2) = COVER_GRADIENTS[(h as usize) % COVER_GRADIENTS.len()];
     let angle = ANGLES[((h >> 16) as usize) % ANGLES.len()];
     (c1, c2, angle)

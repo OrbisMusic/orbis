@@ -1,6 +1,7 @@
 use crate::ai_cli_runner::call_cli_text;
 use crate::ai_engine::{
-    ActiveBackend, DetectedCli, resolve_active_backend, resolve_provider_key, validate_api_endpoint,
+    ActiveBackend, DetectedCli, resolve_active_backend, resolve_provider_key,
+    validate_api_endpoint_for_provider,
 };
 use crate::ai_runtime::extract_provider_text;
 use crate::lyrics_fetch::fetch_lrclib_lyrics;
@@ -40,7 +41,7 @@ async fn call_metadata_api(
     provider: AiApiProvider, endpoint: &str, model: &str, api_key: Option<&str>,
     system: &str, user_prompt: &str, timeout: Duration,
 ) -> Result<String, String> {
-    let url = validate_api_endpoint(endpoint)?;
+    let url = validate_api_endpoint_for_provider(provider, endpoint)?;
     let is_anthropic = provider == AiApiProvider::Anthropic || url.path().trim_end_matches('/').ends_with("/messages");
     let mut req = META_API_CLIENT.post(url).timeout(timeout);
     if is_anthropic {
@@ -58,7 +59,7 @@ async fn call_metadata_api(
     }
     let resp = req.send().await.map_err(|e| format!("Network error: {e}"))?;
     let status = resp.status();
-    let raw = resp.text().await.unwrap_or_default();
+    let raw = crate::ai_http::read_response_bounded(resp, 512 * 1024).await?;
     if !status.is_success() {
         let detail = serde_json::from_str::<Value>(&raw).ok()
             .and_then(|v| v.pointer("/error/message").and_then(Value::as_str).map(str::to_string))
@@ -181,4 +182,15 @@ pub async fn generate_track_metadata(
         None => fallback_track_metadata(track, if real_lyrics.is_some() { "Local + LRCLIB" } else { "Local Audio Inspector" }),
     };
     Ok(finalize_track_meta(meta, track, real_lyrics, now_unix()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn builtin_provider_rejects_foreign_host() {
+        let res = call_metadata_api(AiApiProvider::OpenAi, "https://evil.example.com/v1/chat/completions", "m", Some("sk-secret"), "s", "u", Duration::from_secs(1)).await;
+        assert!(res.is_err_and(|e| e.contains("api.openai.com")));
+    }
 }

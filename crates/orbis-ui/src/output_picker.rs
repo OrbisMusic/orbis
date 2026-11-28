@@ -151,7 +151,7 @@ pub fn render_output_picker(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
         .id("output-morph-card")
         .absolute().left(px(14.0)).bottom(px(app.layout.player_h + 14.0)).w(px(card_w))
         .rounded(px(12.0 + 2.0 * t_anim)).overflow_hidden()
-        .bg(lerp_rgba(rest_bg, p.modal, t_anim))
+        .bg(lerp_rgba(rest_bg, if app.session.slots.sidebar_blur { Rgba { a: 0.90, ..p.rail_glass } } else { p.modal }, t_anim))
         .border_1().border_color(lerp_rgba(p.edge, p.badge_border, t_anim))
         .flex().flex_col()
         .when(!expanded, |el| el.hover(|s| s.bg(p.active_glass).border_color(p.accent)))
