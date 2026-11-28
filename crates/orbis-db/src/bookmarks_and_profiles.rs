@@ -18,6 +18,12 @@ pub fn ensure_v3_schema(conn: &Connection) -> Result<()> {
     if !has_dr {
         conn.execute("ALTER TABLE tracks ADD COLUMN dr_score REAL", [])?;
     }
+    let mut stmt = conn.prepare("PRAGMA table_info(credits)")?;
+    let has_from_tags = stmt.query_map([], |r| r.get::<_, String>(1))?.flatten().any(|col| col == "from_tags");
+    if !has_from_tags {
+        // Existing rows default to 0 (treated as hand-entered) so no credit is ever lost by the upgrade.
+        conn.execute("ALTER TABLE credits ADD COLUMN from_tags INTEGER NOT NULL DEFAULT 0", [])?;
+    }
     Ok(())
 }
 

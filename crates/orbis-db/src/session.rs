@@ -84,7 +84,7 @@ impl OrbisStore {
         let valid: HashSet<&str> = track_ids.iter().map(String::as_str).collect();
         s.queue.retain(|id| valid.contains(id.as_str()));
         s.base_queue.retain(|id| valid.contains(id.as_str()));
-        s.play_history.retain(|h| valid.contains(h.track_id.as_str()));
+        // play_history keeps entries for offline volumes (unmounted NAS); readers skip unknown IDs.
         if s.queue.is_empty() {
             s.queue = track_ids.to_vec();
             s.base_queue = track_ids.to_vec();
