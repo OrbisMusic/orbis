@@ -5,7 +5,7 @@ pub use crate::shell_logic::{
     clamp_divider, persist_divider_size, settings_as_modal, tree_has_slot,
 };
 use crate::shell_materializer::{MatCtx, materialize_ui_node};
-use crate::shell_overlays::{render_docks, render_floating};
+use crate::shell_overlays::{render_docks, render_floating, render_mod_overlays};
 use crate::shell_state::{DividerDrag, block_key};
 use crate::shell_style::{apply_node_box, color, flex_weight};
 use crate::state::OrbisApp;
@@ -43,6 +43,7 @@ pub fn render_shell_window(
         .child(main);
     render_docks(&h, main, cx)
         .children(render_floating(&h, cx))
+        .children(render_mod_overlays(&h, cx))
         .into_any_element()
 }
 

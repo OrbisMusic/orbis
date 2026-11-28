@@ -128,6 +128,14 @@ impl HomeHotWatcher {
     /// # Errors
     /// Returns an error if initializing the `notify` watcher or registering the watch root fails.
     pub fn start(home: &OrbisHome) -> Result<Self> {
+        Self::start_with_wake(home, || {})
+    }
+
+    /// Like [`Self::start`], but calls `wake` on every raw event so an event loop can sleep at 0Hz.
+    ///
+    /// # Errors
+    /// Returns an error if initializing the `notify` watcher or registering the watch root fails.
+    pub fn start_with_wake(home: &OrbisHome, wake: impl Fn() + Send + 'static) -> Result<Self> {
         let root = home.paths().root.clone();
         let canonical_root = fs::canonicalize(&root).ok();
         let watch_target = canonical_root.as_deref().unwrap_or(&root);
@@ -140,6 +148,7 @@ impl HomeHotWatcher {
                 for p in ev.paths {
                     let _ = tx.send(p);
                 }
+                wake();
             }
         })?;
         watcher.watch(watch_target, RecursiveMode::Recursive)?;

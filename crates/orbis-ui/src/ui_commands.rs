@@ -1,0 +1,131 @@
+//! `OrbisApp::execute_ui_command`: the single entry for keys.json, mod `run()`, and `ui.sock`.
+
+use crate::state::{ActiveNav, ModalKind, OrbisApp};
+use crate::theme_metrics::ThemeMetrics;
+use crate::workspace_sync;
+use gpui::Context;
+use orbis_control::GearProfileStore;
+use orbis_deck::validate_command_call;
+use serde_json::{Value, json};
+
+impl OrbisApp {
+    /// Validates and runs a catalog command; returns `{ok, result}` or `{ok: false, error}`.
+    pub fn execute_ui_command(&mut self, cmd: &str, args: Value, cx: &mut Context<Self>) -> Value {
+        let out = validate_command_call(cmd, &args).and_then(|()| self.run_command(cmd, &args));
+        cx.notify();
+        match out {
+            Ok(result) => json!({ "ok": true, "result": result }),
+            Err(error) => json!({ "ok": false, "error": error }),
+        }
+    }
+
+    fn run_command(&mut self, cmd: &str, a: &Value) -> Result<Value, String> {
+        let snap = self.shell_snapshot();
+        if let Some(out) = self.shell.run_workspace_command(cmd, a, &snap) {
+            self.sync_theme_metrics();
+            return out;
+        }
+        let num = |k: &str| a.get(k).and_then(Value::as_f64);
+        let text = |k: &str| a.get(k).and_then(Value::as_str).map(str::to_string);
+        match cmd {
+            "app.settings" => {
+                if self.nav == ActiveNav::Settings && text("tab").is_none() {
+                    self.go_home();
+                } else {
+                    self.open_settings();
+                }
+            }
+            "app.palette" => {
+                self.close_avatar_menu();
+                self.input_text = text("query").unwrap_or_default();
+                self.modal = Some(ModalKind::Search);
+                self.refresh_search();
+            }
+            "app.reset" => return Ok(json!({ "moved": self.reset_workspace_safe() })),
+            "playback.play" | "playback.pause" | "playback.toggle" => {
+                let want = match cmd {
+                    "playback.play" => true,
+                    "playback.pause" => false,
+                    _ => !self.is_playing(),
+                };
+                if want != self.is_playing() {
+                    self.toggle_play();
+                }
+            }
+            "playback.next" => self.move_track(1, false),
+            "playback.prev" => self.move_track(-1, false),
+            "playback.seek" => {
+                let to =
+                    num("seconds").unwrap_or(self.session.elapsed) + num("delta").unwrap_or(0.0);
+                self.seek_to(to.max(0.0));
+            }
+            "playback.volume" => self.set_volume(num("volume").unwrap_or(0.0) as u8),
+            "playback.mute" => match a.get("muted").and_then(Value::as_bool) {
+                Some(m) => self.set_muted(m),
+                None => self.toggle_mute(),
+            },
+            "queue.play_track" => {
+                let id = text("track_id").unwrap_or_default();
+                self.start_queue(vec![id], 0, "Up Next", None);
+            }
+            "queue.enqueue" => {
+                let id = text("track_id").unwrap_or_default();
+                if a.get("position").and_then(Value::as_str) == Some("next") {
+                    self.play_track_next(&id);
+                } else {
+                    self.enqueue(&id);
+                }
+            }
+            "queue.orbit_radio" => {
+                let seed = text("seed_track_id")
+                    .or_else(|| self.current_track().map(|t| t.id.clone()))
+                    .ok_or("queue.orbit_radio: nothing is playing")?;
+                self.start_orbit_radio_from(&seed);
+            }
+            "dsp.apply_profile" => {
+                let id = text("profile_id").unwrap_or_default();
+                let store = GearProfileStore::new();
+                let gp = store
+                    .get(&id)
+                    .ok_or(format!("dsp.apply_profile: unknown profile {id:?}"))?;
+                self.apply_dsp(gp.dsp.clone());
+            }
+            "dsp.toggle_crossfeed" => {
+                let mut cfg = self.session.dsp.clone();
+                cfg.crossfeed_enabled = a
+                    .get("enabled")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(!cfg.crossfeed_enabled);
+                self.apply_dsp_silent(cfg);
+            }
+            _ => return Err(format!("unknown command: {cmd}")),
+        }
+        Ok(Value::Null)
+    }
+
+    /// Escape Hatch (`cmd-shift-r` / `ctrl-alt-shift-escape`): sets the personal theme, layout,
+    /// and keys aside and restores `studio-reference`; also resets the legacy deck session.
+    pub fn reset_workspace_safe(&mut self) -> Vec<String> {
+        let mut moved = Vec::new();
+        if let Some(home) = self.shell.home.clone() {
+            let slug = self.shell.workspace.layout_state_slug.clone();
+            match workspace_sync::reset_workspace_safe(&home, &slug) {
+                Ok(paths) => moved = paths.iter().map(|p| p.display().to_string()).collect(),
+                Err(e) => self.toast_error(format!("Workspace reset failed: {e:#}")),
+            }
+            self.shell.overlays.clear();
+            let snap = self.shell_snapshot();
+            self.shell.reload(&snap);
+            self.sync_theme_metrics();
+        }
+        self.reset_deck_safe();
+        moved
+    }
+
+    pub(crate) fn sync_theme_metrics(&mut self) {
+        if self.shell.home.is_some() {
+            self.engine_ui.theme_metrics =
+                ThemeMetrics::from_resolved(&self.shell.workspace.theme, self.shell.zoom);
+        }
+    }
+}

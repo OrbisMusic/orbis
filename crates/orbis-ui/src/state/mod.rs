@@ -129,7 +129,8 @@ pub struct OrbisApp {
     pub layout: LayoutMetrics,
     pub(crate) applied_blur: bool,
     pub importing: bool,
-    pub(crate) tick_counter: u8,
+    /// Wakes the demand-driven event loop (core events, config watcher).
+    pub wake_tx: async_channel::Sender<()>,
     pub(crate) persist_dirty: bool,
     pub(crate) last_persist: Instant,
 }

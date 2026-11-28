@@ -119,6 +119,32 @@ pub(crate) fn render_floating(h: &HostCtx, cx: &mut Context<OrbisApp>) -> Vec<An
     out
 }
 
+/// Mods opened with `mod.open` / `openOverlay`, stacked as centered cards.
+pub(crate) fn render_mod_overlays(h: &HostCtx, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
+    let overlays = &h.app.shell.overlays;
+    let mut out = Vec::new();
+    for (id, name, props) in overlays {
+        let content = BlockContent::Mod {
+            mod_name: name.clone(),
+            props: props.clone(),
+        };
+        if let Some(body) = render_content(h, &content, &format!("overlay:{id}"), cx) {
+            let card = div()
+                .max_w(gpui::relative(0.9))
+                .max_h(gpui::relative(0.9))
+                .child(body);
+            let layer = div()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center();
+            out.push(layer.child(card).into_any_element());
+        }
+    }
+    out
+}
+
 /// Settings in a native modal for layouts that mount neither `stage` nor `settings`.
 pub fn render_settings_modal(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     div()

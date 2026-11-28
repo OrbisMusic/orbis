@@ -3,6 +3,7 @@
 use crate::cover::render_cover_fill;
 use crate::native_slots::{render_native_slot, render_waveform};
 use crate::peq_canvas::render_peq_canvas;
+use crate::shell_input::render_input;
 use crate::shell_style::{apply_anims, apply_style};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -45,6 +46,15 @@ pub fn materialize_ui_node(
     }
     let (text_frame, rotation) = apply_anims(&mut el, &node.anims, c.app.shell.elapsed_ms(), p);
     el = wire_events(el, node, c.key, cx);
+    if path == "0" {
+        let key = c.key.to_string();
+        el = el.on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _: &MouseDownEvent, _, _| {
+                this.shell.focused_mod = Some(key.clone());
+            }),
+        );
+    }
 
     let leaf: Option<AnyElement> = match &node.kind {
         UiNodeKind::Div | UiNodeKind::VFlex => None,
@@ -69,16 +79,23 @@ pub fn materialize_ui_node(
                 .object_fit(ObjectFit::Cover)
                 .into_any_element(),
         ),
-        // shortcut: inputs render read-only until a focusable text field lands (plan Task 3 keymap).
         UiNodeKind::Input {
-            placeholder, value, ..
-        } => Some(match value.as_deref().filter(|v| !v.is_empty()) {
-            Some(v) => div().child(v.to_string()).into_any_element(),
-            None => div()
-                .text_color(p.muted)
-                .child(placeholder.clone().unwrap_or_default())
-                .into_any_element(),
-        }),
+            state_id,
+            placeholder,
+            value,
+        } => {
+            let (next, leaf) = render_input(
+                el,
+                c,
+                state_id,
+                placeholder,
+                value,
+                node.events.key_down,
+                cx,
+            );
+            el = next;
+            Some(leaf)
+        }
         UiNodeKind::Button { label } => {
             el = el.cursor(CursorStyle::PointingHand);
             label.clone().map(|l| {
@@ -157,7 +174,7 @@ fn wire_events(
     if let Some(id) = ev.click {
         let key = key.to_string();
         el = el.on_click(cx.listener(move |this, _, _, cx| {
-            this.shell_dispatch(&key, id, json!({}));
+            this.shell_dispatch(&key, id, json!({}), cx);
             cx.notify();
         }));
     }
@@ -165,7 +182,7 @@ fn wire_events(
         let key = key.to_string();
         let listener = cx.listener(move |this, e: &MouseDownEvent, _, cx| {
             let pos = json!({ "x": f32::from(e.position.x), "y": f32::from(e.position.y) });
-            this.shell_dispatch(&key, id, pos);
+            this.shell_dispatch(&key, id, pos, cx);
             cx.notify();
         });
         el = el.on_mouse_down(MouseButton::Left, listener);
@@ -173,7 +190,7 @@ fn wire_events(
     if let Some(id) = ev.hover {
         let key = key.to_string();
         el = el.on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-            this.shell_dispatch(&key, id, json!({ "hovered": *hovered }));
+            this.shell_dispatch(&key, id, json!({ "hovered": *hovered }), cx);
             cx.notify();
         }));
     }
@@ -182,11 +199,11 @@ fn wire_events(
         el = el.on_scroll_wheel(cx.listener(move |this, e: &ScrollWheelEvent, _, cx| {
             let d = e.delta.pixel_delta(gpui::px(16.0));
             let delta = json!({ "dx": f32::from(d.x), "dy": f32::from(d.y) });
-            this.shell_dispatch(&key, id, delta);
+            this.shell_dispatch(&key, id, delta, cx);
             cx.notify();
         }));
     }
-    // shortcut: key_down / window_mouse_* / size_change need focus + window hooks (plan Task 3).
+    // key_down / window_mouse_* / size_change are window-level: see `shell_input`.
     el
 }
 

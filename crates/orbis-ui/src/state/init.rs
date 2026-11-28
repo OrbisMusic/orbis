@@ -15,11 +15,13 @@ use crate::queue::QueueUiState;
 use crate::remote_bridge::{RemoteBridge, RemoteConnectSession};
 use crate::responsive::LayoutMetrics;
 use crate::settings::ai_state::AiEngineUiState;
+use crate::shell_state::ShellHostState;
 use crate::toast::{ToastKind, ToastQueue};
 use crate::tracks::TracksViewState;
-use gpui::{Context, Timer};
+use gpui::Context;
 use orbis_control::OrbisCore;
 use orbis_db::{OrbisDb, OrbisStore};
+use orbis_deck::HomeHotWatcher;
 use orbis_remote::PairingManager;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -95,16 +97,9 @@ impl OrbisApp {
         }
         let remote_db = OrbisDb::open(&app_dir.join("orbis.sqlite")).ok();
 
-        cx.spawn(async move |this, cx| {
-            loop {
-                let delay = match this.update(cx, |app, cx| app.on_tick(cx)) {
-                    Ok(d) => d,
-                    Err(_) => break,
-                };
-                Timer::after(delay).await;
-            }
-        })
-        .detach();
+        let (wake_tx, wake_rx) = async_channel::bounded(1);
+        let core_events = remote_bridge.core_handle().subscribe_events();
+        crate::frame_loop::spawn_event_loop(cx, core_events, wake_tx.clone(), wake_rx);
 
         cx.spawn(async move |this, cx| {
             let _ = this.update(cx, |app, cx| app.scan_ai_engines(false, cx));
@@ -112,7 +107,15 @@ impl OrbisApp {
         .detach();
 
         let mut engine_ui = EngineUiState::init(&store);
-        let shell = crate::shell_state::ShellHostState::load(session.color_mode.is_light());
+        let home = crate::workspace_sync::startup_sync(&format!("{:?}", session.theme));
+        let mut shell = ShellHostState::open(home, session.color_mode.is_light());
+        let wake = wake_tx.clone();
+        shell.watcher = shell.home.as_ref().and_then(|h| {
+            HomeHotWatcher::start_with_wake(h, move || {
+                let _ = wake.try_send(());
+            })
+            .ok()
+        });
         if shell.home.is_some() {
             engine_ui.theme_metrics = crate::theme_metrics::ThemeMetrics::from_resolved(
                 &shell.workspace.theme,
@@ -173,7 +176,7 @@ impl OrbisApp {
             layout: LayoutMetrics::default(),
             applied_blur: true,
             importing: false,
-            tick_counter: 0,
+            wake_tx,
             persist_dirty: false,
             last_persist: Instant::now(),
         };

@@ -1,16 +1,15 @@
 //! Retained Layout v2 workspace + `ShellRuntime` mounts owned by `OrbisApp`.
 
+use crate::frame_loop::tree_motion;
 use gpui::ScrollHandle;
-use orbis_control::TokioRuntimeHost;
 use orbis_deck::{
-    BlockContent, ComposedWorkspace, LayoutNodeV2, ModManifest, OrbisHome, UserSettings,
-    load_mod_manifest, load_settings_or_last_good, resolve_home_dir, resolve_workspace,
+    BlockContent, ComposedWorkspace, HomeChangeKind, HomeHotWatcher, KeymapConfig, LayoutNodeV2,
+    ModManifest, OrbisHome, UserSettings, load_mod_manifest,
 };
-use orbis_shell::{CapabilityEnforcer, ModMountSpec, OrbisHostSnapshot, ShellRuntime, UiNodeSpec};
+use orbis_shell::{ModMountSpec, OrbisHostSnapshot, ShellRuntime, UiNodeSpec};
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
 use std::time::Instant;
 
 /// Mount key of the optional Mini Player replacement mod.
@@ -27,14 +26,40 @@ pub struct DividerDrag {
     pub invert: bool,
 }
 
+/// Mod text input currently receiving keystrokes (the root view keeps GPUI focus).
+#[derive(Debug, Clone)]
+pub struct FocusedInput {
+    pub key: String,
+    pub state_id: String,
+    pub buf: String,
+    pub key_down: Option<u32>,
+}
+
+/// Window-level mod listener: (mount key, event name, handler id).
+pub type WindowListener = (String, &'static str, u32);
+
 pub struct ShellHostState {
     pub workspace: ComposedWorkspace,
-    /// `Some` only when the user has a config home with `settings.json`.
+    /// `Some` once the config home is opened (startup sync creates `settings.json`).
     pub home: Option<OrbisHome>,
     pub zoom: f32,
-    runtime: Option<ShellRuntime>,
-    keys: Vec<String>,
+    pub settings: UserSettings,
+    pub keymap: KeymapConfig,
+    pub is_light: bool,
+    pub(crate) runtime: Option<ShellRuntime>,
+    pub(crate) mounts: Vec<ModMountSpec>,
+    /// Mods opened via `mod.open` / `openOverlay`: (overlay id, mod name, props).
+    pub overlays: Vec<(String, String, Value)>,
     pub trees: HashMap<String, UiNodeSpec>,
+    pub listeners: Vec<WindowListener>,
+    pub tree_anims: bool,
+    pub tree_meters: bool,
+    pub input: Option<FocusedInput>,
+    pub focused_mod: Option<String>,
+    pub viewport: (f32, f32),
+    pub(crate) watcher: Option<HomeHotWatcher>,
+    pub(crate) pending: Vec<HomeChangeKind>,
+    pub(crate) reload_due: Option<Instant>,
     pub scroll: RefCell<HashMap<String, ScrollHandle>>,
     pub started: Instant,
     pub drag: Option<DividerDrag>,
@@ -43,40 +68,31 @@ pub struct ShellHostState {
 }
 
 impl ShellHostState {
-    /// One-shot load of the user workspace; built-in `studio-reference` when no `settings.json`.
-    pub fn load(is_light: bool) -> Self {
-        let root = resolve_home_dir();
-        let home = root
-            .join("settings.json")
-            .is_file()
-            .then(|| OrbisHome::open(root).ok())
-            .flatten();
-        let Some(home) = home else {
-            return Self::with(ComposedWorkspace::studio_reference(is_light), None, 1.0);
-        };
-        let settings = load_settings_or_last_good(&home, &UserSettings::default());
-        let ws = resolve_workspace(&home, &settings, is_light, &installed_mods(&home), None);
-        let mut st = Self::with(ws, Some(home.clone()), settings.zoom);
-        let specs = mount_specs(&st.workspace);
-        if !specs.is_empty() {
-            let enforcer = Arc::new(CapabilityEnforcer::new(home.clone()));
-            let tokio = TokioRuntimeHost::start().ok().map(Arc::new);
-            let mut rt = ShellRuntime::with_tokio(home, enforcer, tokio, settings);
-            rt.sync_mounts(&specs, &OrbisHostSnapshot::default());
-            st.keys = specs.into_iter().map(|m| m.mount_key).collect();
-            st.runtime = Some(rt);
-        }
-        st
-    }
-
-    fn with(workspace: ComposedWorkspace, home: Option<OrbisHome>, zoom: f32) -> Self {
+    pub(crate) fn with(
+        workspace: ComposedWorkspace,
+        home: Option<OrbisHome>,
+        is_light: bool,
+    ) -> Self {
         Self {
             workspace,
             home,
-            zoom,
+            zoom: 1.0,
+            settings: UserSettings::default(),
+            keymap: KeymapConfig::default(),
+            is_light,
             runtime: None,
-            keys: Vec::new(),
+            mounts: Vec::new(),
+            overlays: Vec::new(),
             trees: HashMap::new(),
+            listeners: Vec::new(),
+            tree_anims: false,
+            tree_meters: false,
+            input: None,
+            focused_mod: None,
+            viewport: (0.0, 0.0),
+            watcher: None,
+            pending: Vec::new(),
+            reload_due: None,
             scroll: RefCell::new(HashMap::new()),
             started: Instant::now(),
             drag: None,
@@ -90,10 +106,30 @@ impl ShellHostState {
         let Some(rt) = self.runtime.as_mut() else {
             return;
         };
-        for key in &self.keys {
-            self.trees
-                .insert(key.clone(), rt.render_block(key, snap).clone());
+        self.listeners.clear();
+        (self.tree_anims, self.tree_meters) = (false, false);
+        for m in &self.mounts {
+            let tree = rt.render_block(&m.mount_key, snap).clone();
+            let (anims, meters) = tree_motion(&tree);
+            self.tree_anims |= anims;
+            self.tree_meters |= meters;
+            collect_listeners(&m.mount_key, &tree, &mut self.listeners);
+            self.trees.insert(m.mount_key.clone(), tree);
         }
+    }
+
+    /// Mod name mounted at `key`, if any.
+    pub fn mod_name_of(&self, key: &str) -> Option<&str> {
+        self.mounts
+            .iter()
+            .find(|m| m.mount_key == key)
+            .map(|m| m.mod_name.as_str())
+    }
+
+    pub fn has_pending_work(&self) -> bool {
+        self.runtime
+            .as_ref()
+            .is_some_and(ShellRuntime::has_pending_work)
     }
 
     pub(crate) fn runtime_mut(&mut self) -> Option<&mut ShellRuntime> {
@@ -102,12 +138,6 @@ impl ShellHostState {
 
     pub fn mount_error(&self, key: &str) -> Option<&str> {
         self.runtime.as_ref().and_then(|rt| rt.mount_error(key))
-    }
-
-    pub fn has_live_motion(&self) -> bool {
-        self.runtime
-            .as_ref()
-            .is_some_and(ShellRuntime::has_live_motion)
     }
 
     pub fn elapsed_ms(&self) -> u64 {
@@ -178,7 +208,24 @@ pub fn visit_nodes<'a>(node: &'a LayoutNodeV2, f: &mut impl FnMut(&'a LayoutNode
     }
 }
 
-fn installed_mods(home: &OrbisHome) -> BTreeMap<String, ModManifest> {
+fn collect_listeners(key: &str, node: &UiNodeSpec, out: &mut Vec<WindowListener>) {
+    let ev = &node.events;
+    for (name, id) in [
+        ("window_mouse_move", ev.window_mouse_move),
+        ("window_mouse_up", ev.window_mouse_up),
+        ("size_change", ev.size_change),
+        ("key_down", ev.key_down),
+    ] {
+        if let Some(id) = id {
+            out.push((key.to_string(), name, id));
+        }
+    }
+    node.children
+        .iter()
+        .for_each(|c| collect_listeners(key, c, out));
+}
+
+pub(crate) fn installed_mods(home: &OrbisHome) -> BTreeMap<String, ModManifest> {
     let Ok(dir) = std::fs::read_dir(&home.paths().mods) else {
         return BTreeMap::new();
     };

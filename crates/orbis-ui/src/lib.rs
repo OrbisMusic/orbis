@@ -14,6 +14,7 @@ pub mod cover;
 pub mod deck_materializer;
 pub mod device_actions;
 pub mod favorites;
+pub mod frame_loop;
 pub mod genre_art;
 pub mod genre_catalog;
 pub mod genre_data;
@@ -52,6 +53,7 @@ pub mod settings;
 pub mod shelf;
 mod shell_actions;
 pub mod shell_host;
+mod shell_input;
 mod shell_logic;
 pub mod shell_materializer;
 mod shell_overlays;
@@ -67,9 +69,12 @@ pub mod toast;
 pub mod topbar;
 pub mod track_list;
 pub mod tracks;
+mod ui_commands;
+mod ui_commands_ws;
 pub mod voice_actions;
 pub mod vu_spectrum_canvas;
 pub mod wave_canvas;
+pub mod workspace_sync;
 
 pub use app_launch::{run_orbis_gui, run_orbis_gui_remote};
 pub use remote_bridge::RemoteConnectSession;
@@ -92,6 +97,9 @@ use toast::render_toaster;
 use topbar::render_titlebar;
 
 fn finish_drag(this: &mut OrbisApp, cx: &mut Context<OrbisApp>) {
+    if !this.shell.listeners.is_empty() {
+        this.shell_window_event(None, "window_mouse_up", serde_json::json!({}), cx);
+    }
     if this.shell.finish_divider() {
         cx.notify();
     }
@@ -113,7 +121,7 @@ impl Focusable for OrbisApp {
 
 impl Render for OrbisApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if !self.focus_handle.is_focused(window) {
+        if window.focused(cx).is_none() {
             window.focus(&self.focus_handle);
         }
         let metrics = self.engine_ui.theme_metrics.clone();
@@ -125,7 +133,7 @@ impl Render for OrbisApp {
         if vw / zoom >= SIDEBAR_COLLAPSE_W && self.compact_sidebar_open {
             self.compact_sidebar_open = false;
         }
-        let frame = self.prepare_shell_frame(window);
+        let frame = self.prepare_shell_frame(window, cx);
         self.layout = LayoutMetrics::compute_zoomed(
             vw,
             vh,
@@ -144,11 +152,9 @@ impl Render for OrbisApp {
                 WindowBackgroundAppearance::Opaque
             });
         }
-        if self.output_picker.step().1 {
-            window.request_animation_frame();
-        }
         let now = Instant::now();
-        if self.toasts.step(now) {
+        let transient = self.output_picker.step().1 | self.toasts.step(now);
+        if frame_loop::should_request_next_frame(self.frame_demand(transient)) {
             window.request_animation_frame();
         }
 
@@ -161,7 +167,15 @@ impl Render for OrbisApp {
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::handle_key_down))
             .when_some(self.resize_cursor(), |el, c| el.cursor(c))
+            .capture_any_mouse_down(cx.listener(|this, _, _, _| {
+                this.shell.input = None;
+                this.shell.focused_mod = None;
+            }))
             .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, _, cx| {
+                if !this.shell.listeners.is_empty() {
+                    let pos = serde_json::json!({ "x": f32::from(ev.position.x), "y": f32::from(ev.position.y) });
+                    this.shell_window_event(None, "window_mouse_move", pos, cx);
+                }
                 if this
                     .shell
                     .drag_divider_to(f32::from(ev.position.x), f32::from(ev.position.y))

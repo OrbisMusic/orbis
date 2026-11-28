@@ -1,8 +1,9 @@
 mod text_input;
 
+pub use crate::shell_input::keystroke_chord;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use gpui::{Context, KeyDownEvent, Window};
-use text_input::apply_text_key;
+pub(crate) use text_input::apply_text_key;
 
 impl OrbisApp {
     pub(crate) fn handle_key_down(
@@ -14,12 +15,23 @@ impl OrbisApp {
         let key = ev.keystroke.key.as_str();
         let mods = &ev.keystroke.modifiers;
 
+        if orbis_deck::is_escape_hatch(&keystroke_chord(&ev.keystroke)) {
+            self.reset_workspace_safe();
+            cx.notify();
+            return;
+        }
         if mods.platform && mods.shift && key.eq_ignore_ascii_case("m") {
             self.toggle_mini_player();
             cx.notify();
             return;
         }
+        if self.handle_mod_input_key(ev, cx) {
+            return;
+        }
         if self.mini_player.active {
+            if self.dispatch_bound_key(ev, true, cx) {
+                return;
+            }
             if !mods.platform && !mods.control && !mods.alt {
                 match key {
                     "space" => {
@@ -74,11 +86,6 @@ impl OrbisApp {
             cx.notify();
             return;
         }
-        if mods.platform && mods.shift && key.eq_ignore_ascii_case("r") {
-            self.reset_deck_safe();
-            cx.notify();
-            return;
-        }
         if key == "escape" && self.handle_escape_key() {
             cx.notify();
             return;
@@ -117,7 +124,7 @@ impl OrbisApp {
                 return;
             }
         }
-        if mods.platform || mods.control || mods.alt {
+        if self.dispatch_bound_key(ev, false, cx) || mods.platform || mods.control || mods.alt {
             return;
         }
         match key {

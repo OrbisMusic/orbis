@@ -153,7 +153,7 @@ impl RemoteBridge {
     }
 
     pub fn is_booting(&self) -> bool {
-        self.boot_rx.is_some()
+        self.boot_rx.is_some() || self.uds_rx.is_some()
     }
 
     pub fn send_async(&self, cmd: OrbisCommand) {

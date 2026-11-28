@@ -6,7 +6,7 @@ use crate::shell_host::{settings_as_modal, tree_has_slot};
 use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
 use crate::toast::ToastKind;
-use gpui::{CursorStyle, Window};
+use gpui::{Context, CursorStyle, Window};
 use orbis_deck::{NativeSlot, TitlebarMode};
 use orbis_shell::{ModActionRequest, OrbisHostSnapshot};
 use serde_json::{Value, json};
@@ -36,7 +36,11 @@ impl OrbisApp {
     }
 
     /// Syncs traffic lights, re-renders dirty mod trees, and keeps frames coming while animating.
-    pub(crate) fn prepare_shell_frame(&mut self, window: &mut Window) -> ShellFrame {
+    pub(crate) fn prepare_shell_frame(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> ShellFrame {
         let tree = &self.shell.workspace.layout;
         let frame = ShellFrame {
             has_sidebar: tree_has_slot(&tree.root, NativeSlot::Sidebar),
@@ -48,10 +52,19 @@ impl OrbisApp {
             self.shell.traffic_lights = Some(lights);
             set_traffic_lights_visible(lights);
         }
+        if self.audio.is_playing() {
+            self.session.elapsed = self.audio.elapsed();
+        }
         let snap = self.shell_snapshot();
         self.shell.render_trees(&snap);
-        if self.shell.has_live_motion() {
-            window.request_animation_frame();
+        let vp = window.viewport_size();
+        let size = (f32::from(vp.width), f32::from(vp.height));
+        if self.shell.viewport != size {
+            self.shell.viewport = size;
+            let zoom = self.shell.zoom.max(0.1);
+            let payload = json!({ "w": size.0 / zoom, "h": size.1 / zoom });
+            // shortcut: size_change fires on window resize, not per-element bounds changes.
+            self.shell_window_event(None, "size_change", payload, cx);
         }
         frame
     }
@@ -91,27 +104,38 @@ impl OrbisApp {
         snap
     }
 
-    pub(crate) fn shell_dispatch(&mut self, key: &str, handler: u32, payload: Value) {
+    pub(crate) fn shell_dispatch(
+        &mut self,
+        key: &str,
+        handler: u32,
+        payload: Value,
+        cx: &mut Context<Self>,
+    ) {
         let actions = match self.shell.runtime_mut() {
             Some(rt) => rt.dispatch_event(key, handler, payload),
             None => return,
         };
-        self.apply_mod_actions(actions);
+        self.apply_mod_actions(actions, cx);
     }
 
     /// Fires mod timers and settles async I/O; returns `true` when a redraw is needed.
-    pub(crate) fn pump_shell(&mut self) -> bool {
+    pub(crate) fn pump_shell(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(rt) = self.shell.runtime_mut() else {
             return false;
         };
         let mut actions = rt.tick_timers(Instant::now());
         actions.extend(rt.poll_async());
         actions.extend(rt.drain_actions());
-        !actions.is_empty() && self.apply_mod_actions(actions)
+        !actions.is_empty() && self.apply_mod_actions(actions, cx)
     }
 
-    fn apply_mod_actions(&mut self, actions: Vec<ModActionRequest>) -> bool {
-        for action in &actions {
+    fn apply_mod_actions(
+        &mut self,
+        actions: Vec<ModActionRequest>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let dirty = !actions.is_empty();
+        for action in actions {
             match action {
                 ModActionRequest::Notify { title, body, level } => {
                     let kind = if level == "error" {
@@ -124,13 +148,24 @@ impl OrbisApp {
                         .map_or(title.clone(), |b| format!("{title}: {b}"));
                     self.toasts.push(kind, msg);
                 }
-                ModActionRequest::RunCommand { name, .. } if name == "app.settings" => {
-                    self.open_settings();
+                ModActionRequest::RunCommand { name, args } => {
+                    let out = self.execute_ui_command(&name, args, cx);
+                    if out["ok"] == false {
+                        self.toasts
+                            .push(ToastKind::Error, format!("{name}: {}", out["error"]));
+                    }
                 }
-                // shortcut: other commands/overlays need `execute_ui_command` (plan Task 3).
-                _ => {}
+                ModActionRequest::OpenOverlay { mod_name, props } => {
+                    let args = json!({ "name": mod_name, "props": props });
+                    self.execute_ui_command("mod.open", args, cx);
+                }
+                ModActionRequest::CloseOverlay { id } => {
+                    let args = id.map_or_else(|| json!({}), |id| json!({ "id": id }));
+                    self.execute_ui_command("overlay.close", args, cx);
+                }
+                ModActionRequest::SetShared { .. } | ModActionRequest::NotifyRedraw => {}
             }
         }
-        !actions.is_empty()
+        dirty
     }
 }

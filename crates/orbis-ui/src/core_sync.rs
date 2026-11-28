@@ -83,9 +83,9 @@ impl EngineUiState {
 }
 
 impl OrbisApp {
-    pub(crate) fn on_tick(&mut self, cx: &mut Context<Self>) -> Duration {
+    /// Host bookkeeping on every wake; returns the next timer deadline (`None` = sleep until event).
+    pub(crate) fn on_tick(&mut self, cx: &mut Context<Self>) -> Option<Duration> {
         let mut dirty = false;
-        self.tick_counter = self.tick_counter.wrapping_add(1);
         if let Some(port_opt) = self.remote_bridge.poll_server_ready() {
             if let Some(port) = port_opt {
                 self.remote_port = port;
@@ -139,13 +139,7 @@ impl OrbisApp {
         }
         if self.audio.is_playing() {
             self.session.elapsed = self.audio.elapsed();
-            if self.karaoke_open
-                || self.session.slots.show_vu_strip
-                || self.mini_player.active
-                || self.tick_counter.is_multiple_of(5)
-            {
-                dirty = true;
-            }
+            dirty = true;
         }
         if let Some(cur_id) = self.current_track().map(|t| t.id.clone())
             && !self.engine_ui.meta.local_lyrics.contains_key(&cur_id)
@@ -165,22 +159,36 @@ impl OrbisApp {
             dirty = true;
         }
         let now = Instant::now();
+        dirty |= self.poll_home_changes(now);
         self.flush_persist_if_due(now, false);
-        if self.toasts.tick(now) || self.mini_player.tick_hud(now) || self.pump_shell() {
+        if self.toasts.tick(now) || self.mini_player.tick_hud(now) || self.pump_shell(cx) {
             dirty = true;
         }
         self.sync_menubar();
         if dirty {
             cx.notify();
         }
-        let fast = self.is_playing()
-            || self.mini_player.active
-            || !self.toasts.is_empty()
-            || self.output_picker.open
-            || self.remote_bridge.is_booting()
-            || self.persist_dirty
-            || self.wave_dragging;
-        Duration::from_millis(if fast { 33 } else { 200 })
+        self.next_tick_delay()
+    }
+
+    /// Debounces config-home file events (~80ms) and hot-reloads keeping last good versions.
+    fn poll_home_changes(&mut self, now: Instant) -> bool {
+        if let Some(w) = &self.shell.watcher {
+            let changes = w.drain_classified();
+            if !changes.is_empty() {
+                self.shell.pending.extend(changes);
+                self.shell.reload_due = Some(now + Duration::from_millis(80));
+            }
+        }
+        if self.shell.reload_due.is_none_or(|due| now < due) {
+            return false;
+        }
+        self.shell.reload_due = None;
+        let changes = std::mem::take(&mut self.shell.pending);
+        let snap = self.shell_snapshot();
+        self.shell.apply_changes(&changes, &snap);
+        self.sync_theme_metrics();
+        true
     }
 
     pub fn load_deck_bundle(&mut self, deck_id: &str) {

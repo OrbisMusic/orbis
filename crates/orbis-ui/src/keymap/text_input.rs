@@ -142,7 +142,7 @@ impl OrbisApp {
     }
 }
 
-pub(super) fn apply_text_key(buf: &mut String, ev: &KeyDownEvent) -> bool {
+pub(crate) fn apply_text_key(buf: &mut String, ev: &KeyDownEvent) -> bool {
     let key = ev.keystroke.key.as_str();
     let mods = &ev.keystroke.modifiers;
     if key == "backspace" {

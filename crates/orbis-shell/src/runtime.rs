@@ -191,6 +191,15 @@ impl ShellRuntime {
         })
     }
 
+    /// `true` while any mounted VM has live timers or in-flight async calls (host must keep ticking).
+    #[must_use]
+    pub fn has_pending_work(&self) -> bool {
+        self.mounts.values().any(|e| {
+            e.vm.as_ref()
+                .is_some_and(|vm| vm.active_timer_count() + vm.pending_async_count() > 0)
+        })
+    }
+
     /// Updates an active `InputState` value inside `mount_key`.
     pub fn set_input_value(&mut self, mount_key: &str, state_id: &str, value: &str) {
         if let Some(entry) = self.mounts.get_mut(mount_key)
