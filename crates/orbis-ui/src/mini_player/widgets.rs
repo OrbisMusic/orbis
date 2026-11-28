@@ -8,7 +8,6 @@ use gpui::{
     WindowControlArea, canvas, div, fill, linear_color_stop, linear_gradient, point, prelude::*, px,
     rgb, rgba, size,
 };
-use orbis_types::MeterTapSnapshot;
 
 const TITLE_INK: u32 = 0x3d3f43;
 
@@ -79,11 +78,10 @@ pub fn render_mini_titlebar(
         .into_any_element()
 }
 
-/// Waveform strip on a faint accent band, played part bright, with a rounded playhead box. Click/drag scrubs.
+/// Bare waveform: played part in full ink, the rest faded. Click/drag scrubs.
 pub fn render_lcd_wave(
     wave: Vec<u8>,
     progress: f32,
-    dragging: bool,
     ink: Rgba,
     p: Palette,
     cx: &mut Context<OrbisApp>,
@@ -91,8 +89,7 @@ pub fn render_lcd_wave(
     let entity = cx.entity().downgrade();
     div()
         .id("mini-lcd-wave")
-        .w_full().h(p.px(22.0)).cursor_pointer()
-        .bg(Rgba { a: 0.16, ..ink })
+        .w_full().h(p.px(32.0)).flex_shrink_0().cursor_pointer()
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|this, ev: &MouseDownEvent, _, cx| {
@@ -114,8 +111,8 @@ pub fn render_lcd_wave(
                     let mid = y0 + h * 0.5;
                     let norm = if progress.is_finite() { progress.clamp(0.0, 1.0) } else { 0.0 };
                     let head_x = x0 + w * norm;
-                    let lit = Rgba { a: 0.75, ..ink };
-                    let idle = Rgba { a: 0.22, ..ink };
+                    let lit = ink;
+                    let idle = Rgba { a: 0.28, ..ink };
                     let cols = (w / 1.5) as usize;
                     let max_v = f32::from(*wave.iter().max().unwrap_or(&1).max(&1));
                     for i in 0..cols {
@@ -126,44 +123,6 @@ pub fn render_lcd_wave(
                             Bounds { origin: point(px(x), px(mid - bh * 0.5)), size: size(px(1.0), px(bh)) },
                             if x < head_x { lit } else { idle },
                         ));
-                    }
-                    let box_w = if dragging { 8.0 } else { 7.0 };
-                    let bx = (head_x - box_w * 0.5).clamp(x0, x0 + w - box_w);
-                    window.paint_quad(
-                        fill(Bounds { origin: point(px(bx), px(y0 + 1.0)), size: size(px(box_w), px(h - 2.0)) }, Rgba { a: 0.0, ..ink })
-                            .border_widths(px(1.5)).border_color(ink).corner_radii(px(2.5)),
-                    );
-                },
-            )
-            .size_full(),
-        )
-        .into_any_element()
-}
-
-/// Two rows of thin vertical bars (L/R peak), -48..0 dBFS.
-pub fn render_vu_meter(snap: MeterTapSnapshot, ink: Rgba, p: Palette) -> AnyElement {
-    div()
-        .flex_1().min_w(p.px(0.0)).h(p.px(18.0))
-        .child(
-            canvas(
-                |_, _, _| {},
-                move |bounds, _, window, _| {
-                    let (w, h) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
-                    if !w.is_finite() || w <= 4.0 { return; }
-                    let (x0, y0) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
-                    let row_h = (h - 2.0) * 0.5;
-                    let segs = (w / 3.2) as usize;
-                    let unlit = Rgba { a: 0.16, ..ink };
-                    for (ch, db) in snap.peak_db.iter().enumerate() {
-                        let level = if db.is_finite() { ((db + 48.0) / 48.0).clamp(0.0, 1.0) } else { 0.0 };
-                        let lit_n = (level * segs as f32).round() as usize;
-                        let y = y0 + ch as f32 * (row_h + 2.0);
-                        for i in 0..segs {
-                            window.paint_quad(fill(
-                                Bounds { origin: point(px(x0 + i as f32 * 3.2), px(y)), size: size(px(2.0), px(row_h)) },
-                                if i < lit_n { ink } else { unlit },
-                            ));
-                        }
                     }
                 },
             )
@@ -178,6 +137,9 @@ pub fn render_volume_knob(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     let turn = (-135.0 + 270.0 * app.mini_player.knob_vis / 100.0).to_radians(); // spring-smoothed position
     let grabbed = app.mini_player.knob_drag.is_some();
     let entity = cx.entity().downgrade();
+    let readout_alpha = app.mini_player.knob_label_alpha(std::time::Instant::now());
+    // Rolls with the spring-smoothed knob, so the digits count up/down as it turns.
+    let readout = if app.session.muted { "MUTE".to_string() } else { format!("{}", app.mini_player.knob_vis.round().clamp(0.0, 100.0) as u8) };
     let side = 120.0 * p.m.zoom;
     let layer = |name: &'static str, col: Rgba| {
         div().absolute().inset_0().child(icon_svg(name, side, col).with_transformation(Transformation::rotate(radians(turn))))
@@ -198,6 +160,15 @@ pub fn render_volume_knob(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .child(layer("mini-knob-knurl", rgba(0xffffff2e)))
         .child(layer("mini-knob-pointer", rgb(0xe9eef4)))
         .child(layer("mini-knob-tip", rgb(0x8fc4ee)))
+        .when(readout_alpha > 0.0, |el| {
+            el.child(
+                div().absolute().inset_0().flex().items_center().justify_center()
+                    .text_size(p.text(13.0)).font_weight(FontWeight::BOLD)
+                    // Fixed dim grey, part of the metal knob rather than the themed LCD.
+                    .text_color(Rgba { r: 0.72, g: 0.73, b: 0.75, a: 0.5 * readout_alpha })
+                    .child(readout),
+            )
+        })
         .child(
             canvas(
                 move |bounds, _, cx| {

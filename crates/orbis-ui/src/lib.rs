@@ -158,7 +158,7 @@ impl Render for OrbisApp {
         }
         let now = Instant::now();
         let vol_moving = self.vol_ui.step(if self.session.muted { 0 } else { self.session.volume });
-        let transient = self.output_picker.step().1 | self.toasts.step(now) | vol_moving | self.ui_spinners_active() | self.step_mini_knob(now);
+        let transient = self.output_picker.step().1 | self.toasts.step(now) | vol_moving | self.ui_spinners_active() | self.step_mini_knob(now) | self.tick_mini_marquee(now);
         if frame_loop::should_request_next_frame(self.frame_demand(transient)) { window.request_animation_frame(); }
 
         let here = self.current_location();

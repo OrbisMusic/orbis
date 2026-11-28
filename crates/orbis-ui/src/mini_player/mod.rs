@@ -8,17 +8,17 @@ pub use state::{MINI_HEIGHT, MINI_WIDTH, MiniPlayerState};
 pub use window_ctl::{resize_main_window, set_traffic_lights_visible};
 
 use crate::assets::icon_svg;
-use crate::i18n::{t, tf};
+use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
     Pixels, Rgba, ScrollWheelEvent, StatefulInteractiveElement, Styled, div, linear_color_stop,
-    linear_gradient, prelude::*, px, relative, rgb, rgba,
+    canvas, linear_gradient, prelude::*, px, relative, rgb, rgba,
 };
 use orbis_types::{DspConfig, RepeatMode, Track, format_clock};
 use std::time::Instant;
-use widgets::{render_lcd_wave, render_mini_titlebar, render_volume_knob, render_vu_meter};
+use widgets::{render_lcd_wave, render_mini_titlebar, render_volume_knob};
 
 impl OrbisApp {
     pub fn enter_mini_player(&mut self) {
@@ -62,21 +62,13 @@ impl OrbisApp {
 
     pub fn adjust_mini_volume(&mut self, delta: i16) {
         self.mini_player.dim_restore = None;
-        let n = self.nudge_volume(delta).to_string();
-        let msg = tf(self.session.locale, "mini.vol_pct", &[("n", &n)]);
-        self.mini_player.show_hud(msg, Instant::now());
+        self.nudge_volume(delta);
+        self.mini_player.flash_knob_value(Instant::now());
     }
 
     pub fn toggle_mini_mute(&mut self) {
         self.toggle_mute();
-        let loc = self.session.locale;
-        let msg = if self.session.muted || self.session.volume == 0 {
-            t(loc, "mini.muted").to_string()
-        } else {
-            let n = self.session.volume.to_string();
-            tf(loc, "mini.vol_pct", &[("n", &n)])
-        };
-        self.mini_player.show_hud(msg, Instant::now());
+        self.mini_player.flash_knob_value(Instant::now());
     }
 
     /// DIM drops the level to ~30% and restores it on the next press (any manual volume change cancels it).
@@ -90,8 +82,7 @@ impl OrbisApp {
             }
         };
         self.set_volume(next);
-        let msg = tf(self.session.locale, "mini.vol_pct", &[("n", &self.session.volume.to_string())]);
-        self.mini_player.show_hud(msg, Instant::now());
+        self.mini_player.flash_knob_value(Instant::now());
     }
 
     /// Grabs the knob: remembers the pointer angle so turning is relative, like a real knob (no jump on press).
@@ -108,6 +99,7 @@ impl OrbisApp {
         let (Some((cx0, cy0)), Some((last, acc))) = (self.mini_player.knob_center, self.mini_player.knob_drag) else { return };
         let (dx, dy) = (x - cx0, y - cy0);
         if dx.hypot(dy) < 6.0 { return; } // angle is meaningless right at the centre
+        self.mini_player.flash_knob_value(Instant::now());
         let (deg, next) = knob_turn(last, acc, pointer_deg(dx, dy));
         self.mini_player.knob_drag = Some((deg, next));
         let now = Instant::now();
@@ -122,8 +114,7 @@ impl OrbisApp {
         let vol = next.round() as u8;
         if vol != self.session.volume || self.session.muted {
             self.set_volume(vol);
-            let msg = tf(self.session.locale, "mini.vol_pct", &[("n", &vol.to_string())]);
-            self.mini_player.show_hud(msg, Instant::now());
+            self.mini_player.flash_knob_value(Instant::now());
         }
     }
 
@@ -152,8 +143,7 @@ impl OrbisApp {
             if v != self.session.volume || self.session.muted {
                 self.set_volume(v);
                 if self.session.volume != v { self.mini_player.knob_fling_vel = 0.0; } // volume locked (DoP)
-                let msg = tf(self.session.locale, "mini.vol_pct", &[("n", &v.to_string())]);
-                self.mini_player.show_hud(msg, now);
+                self.mini_player.flash_knob_value(now);
             }
         }
         let target = if self.session.muted { 0.0 } else { f32::from(self.session.volume) };
@@ -161,7 +151,22 @@ impl OrbisApp {
         let (x, v) = spring_step(mp.knob_vis, mp.knob_vis_vel, target, dt);
         mp.knob_vis = x;
         mp.knob_vis_vel = v;
-        mp.knob_drag.is_some() || mp.knob_fling_vel != 0.0 || (target - x).abs() > 0.05 || v.abs() > 0.5
+        // Readout keeps frames coming through its fade, plus one frame after it ends to clear it.
+        let readout = mp.knob_label_until.is_some_and(|t| now < t + std::time::Duration::from_millis(50));
+        mp.knob_drag.is_some() || mp.knob_fling_vel != 0.0 || (target - x).abs() > 0.05 || v.abs() > 0.5 || readout
+    }
+
+    /// Restarts the title marquee on track change; true while it needs frames.
+    pub fn tick_mini_marquee(&mut self, now: Instant) -> bool {
+        if !self.mini_player.active { return false; }
+        let id = self.current_track().map(|t| t.id.clone()).unwrap_or_default();
+        let mp = &mut self.mini_player;
+        if mp.marquee_key != id {
+            mp.marquee_key = id;
+            mp.marquee_t0 = Some(now);
+            mp.title_w = 0.0;
+        }
+        mp.title_w > mp.title_view_w + 0.5 && mp.title_view_w > 0.0
     }
 
     pub fn handle_mini_scroll(&mut self, ev: &ScrollWheelEvent) {
@@ -205,7 +210,7 @@ pub fn render_mini_player(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Con
                 .w_full().h(p.px(DISPLAY_H)).flex_shrink_0().flex()
                 .bg(linear_gradient(180.0, linear_color_stop(rgb(0x05070a), 0.0), linear_color_stop(rgb(0x000000), 1.0)))
                 .child(
-                    div().flex_1().min_w(p.px(0.0)).pl(p.px(14.0)).pr(p.px(8.0)).pt(p.px(8.0)).pb(p.px(6.0))
+                    div().flex_1().min_w(p.px(0.0)).pl(p.px(14.0)).pr(p.px(8.0)).py(p.px(6.0))
                         .child(match cur.as_ref() {
                             Some(tr) => render_lcd(app, tr, p, cx),
                             None => render_empty_mini(app, p, cx),
@@ -221,35 +226,77 @@ pub fn render_mini_player(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Con
         .into_any_element()
 }
 
+/// Screen colour at the title's height, for the marquee's soft edges.
+const LCD_EDGE: Rgba = Rgba { r: 0.016, g: 0.022, b: 0.03, a: 1.0 };
 pub(crate) const TITLE_H: f32 = 24.0;
 const DISPLAY_H: f32 = 78.0;
 const ROW_H: f32 = 25.0;
 const INFO_W: f32 = 100.0;
-const KNOB_GAP_W: f32 = 142.0;
+const KNOB_GAP_W: f32 = 128.0;
 
 /// LCD text/wave colour: the theme accent lifted toward white so it reads on the black screen.
-fn lcd_ink(a: Rgba) -> Rgba {
+pub(super) fn lcd_ink(a: Rgba) -> Rgba {
     Rgba { r: a.r + (1.0 - a.r) * 0.35, g: a.g + (1.0 - a.g) * 0.35, b: a.b + (1.0 - a.b) * 0.35, a: 1.0 }
 }
 
 fn render_lcd(app: &OrbisApp, cur: &Track, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let ink = lcd_ink(p.accent);
     let progress = (app.session.elapsed / cur.duration.max(0.1)).clamp(0.0, 1.0) as f32;
-    let remaining = format!("-{}", format_clock((cur.duration - app.session.elapsed).max(0.0)));
     div()
-        .size_full().flex().flex_col().justify_between()
+        .size_full().flex().flex_col().justify_center().gap(p.px(8.0))
+        .child(render_title_marquee(app, cur, ink, p, cx))
+        .child(render_lcd_wave(cur.wave.clone(), progress, ink, p, cx))
+        .into_any_element()
+}
+
+const MARQUEE_GAP: f32 = 48.0;
+const MARQUEE_PAUSE_SECS: f32 = 1.6;
+const MARQUEE_PT_PER_SEC: f32 = 28.0;
+
+/// Scroll offset for a title `text_w` wide in a `view_w` viewport: rest at the start, then glide one full
+/// cycle (text + gap) so the trailing copy lands exactly where the first began, and repeat.
+pub(crate) fn marquee_offset(secs: f32, text_w: f32, view_w: f32) -> f32 {
+    if text_w <= view_w + 0.5 || !secs.is_finite() { return 0.0; }
+    let cycle = text_w + MARQUEE_GAP;
+    let t = secs % (MARQUEE_PAUSE_SECS + cycle / MARQUEE_PT_PER_SEC);
+    if t < MARQUEE_PAUSE_SECS { 0.0 } else { ((t - MARQUEE_PAUSE_SECS) * MARQUEE_PT_PER_SEC).min(cycle) }
+}
+
+/// "Artist • Title" that marquees when it doesn't fit. Widths are measured on paint and used next frame.
+fn render_title_marquee(app: &OrbisApp, cur: &Track, ink: Rgba, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let mp = &app.mini_player;
+    let scrolling = mp.title_w > mp.title_view_w + 0.5 && mp.title_view_w > 0.0;
+    let secs = mp.marquee_t0.map_or(0.0, |t| t.elapsed().as_secs_f32());
+    let offset = marquee_offset(secs, mp.title_w, mp.title_view_w);
+    let line = |measure: bool, cx: &mut Context<OrbisApp>| {
+        let entity = cx.entity().downgrade();
+        div().relative().flex_shrink_0().flex().items_baseline().gap(p.px(6.0)).whitespace_nowrap()
+            .child(div().font_weight(FontWeight::BOLD).child(cur.artist.clone()))
+            .child(div().child("•"))
+            .child(div().child(cur.title.clone()))
+            .when(measure, |el| {
+                el.child(canvas(move |b, _, cx| {
+                    let w = f32::from(b.size.width);
+                    let _ = entity.update(cx, |app, _| app.mini_player.title_w = w);
+                }, |_, _, _, _| {}).absolute().inset_0())
+            })
+    };
+    let view_entity = cx.entity().downgrade();
+    let fade = |angle: f32| linear_gradient(angle, linear_color_stop(LCD_EDGE, 0.0), linear_color_stop(Rgba { a: 0.0, ..LCD_EDGE }, 1.0));
+    div()
+        .relative().w_full().h(p.px(22.0)).flex_shrink_0().overflow_hidden()
+        .text_size(p.text(17.0)).text_color(ink)
+        .child(canvas(move |b, _, cx| {
+            let w = f32::from(b.size.width);
+            let _ = view_entity.update(cx, |app, _| app.mini_player.title_view_w = w);
+        }, |_, _, _, _| {}).absolute().inset_0())
         .child(
-            div().w_full().flex().items_baseline().gap(p.px(6.0)).text_size(p.text(17.0)).text_color(ink).overflow_hidden()
-                .child(div().flex_shrink_0().font_weight(FontWeight::BOLD).child(cur.artist.clone()))
-                .child(div().flex_shrink_0().child("•"))
-                .child(div().min_w(p.px(0.0)).truncate().child(cur.title.clone())),
+            div().absolute().top_0().bottom_0().left(p.px(-offset)).flex().items_center().gap(p.px(MARQUEE_GAP))
+                .child(line(true, cx))
+                .when(scrolling, |el| el.child(line(false, cx))),
         )
-        .child(div().w_full().pr(p.px(40.0)).child(render_lcd_wave(cur.wave.clone(), progress, app.wave_dragging, ink, p, cx)))
-        .child(
-            div().w_full().flex().items_end().gap(p.px(8.0))
-                .child(render_vu_meter(app.audio.meter_snapshot(), ink, p))
-                .child(div().w(p.px(38.0)).flex_shrink_0().text_size(p.text(14.0)).text_color(ink).child(remaining)),
-        )
+        .when(scrolling && offset > 0.0, |el| el.child(div().absolute().top_0().bottom_0().left_0().w(p.px(14.0)).bg(fade(90.0))))
+        .when(scrolling, |el| el.child(div().absolute().top_0().bottom_0().right_0().w(p.px(14.0)).bg(fade(270.0))))
         .into_any_element()
 }
 
@@ -287,7 +334,11 @@ const STRIP_SHEEN: &[(f32, u32)] = &[
     (0.53, 0xefefef), (0.59, 0xd2d2d2), (0.67, 0xc3c3c3), (0.76, 0xa6a6a6), (0.86, 0x8e8984), (1.00, 0x837b73),
 ];
 /// Dim gunmetal rail under the effect row, lit just left of centre.
-const RAIL_SHEEN: &[(f32, u32)] = &[(0.00, 0x19191a), (0.25, 0x262628), (0.46, 0x3c3c3e), (0.70, 0x2a2a2c), (1.00, 0x18181a)];
+const RAIL_SHEEN: &[(f32, u32)] = &[(0.00, 0x17181a), (0.30, 0x222326), (0.50, 0x2e2f32), (0.62, 0x2b2c2f), (0.85, 0x1f2023), (1.00, 0x141517)];
+/// Thin lit edge where the effect row meets the base.
+const EDGE_SHEEN: &[(f32, u32)] = &[(0.00, 0x232427), (0.50, 0x3d3e42), (1.00, 0x1e1f22)];
+/// Bright lip under the rail.
+const LIP_SHEEN: &[(f32, u32)] = &[(0.00, 0x2a2b2e), (0.30, 0x3e3f43), (0.52, 0x5a5b60), (0.75, 0x404145), (1.00, 0x232427)];
 
 /// Absolute horizontal-gradient slices that together make a multi-stop sheen (gpui gradients have two stops).
 fn sheen(stops: &'static [(f32, u32)]) -> impl Iterator<Item = gpui::Div> {
@@ -320,11 +371,10 @@ fn render_transport_row(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
             a.mark_persist_dirty();
             a.notify_toast(crate::i18n::repeat_toast(a.session.locale, a.session.repeat));
         }))
-        .child(div().flex_1())
         .child(seg_btn("mini-prev", Glyph::Icon("mini-prev"), false, 58.0, p, cx, |a| a.move_track(-1, false)))
         .child(seg_btn("mini-play", Glyph::Play(app.is_playing()), false, 58.0, p, cx, |a| a.toggle_play()))
         .child(seg_btn("mini-next", Glyph::Icon("mini-next"), false, 58.0, p, cx, |a| a.move_track(1, false)))
-        .child(div().w(p.px(174.0)).h_full().flex_shrink_0().border_l(p.bw()).border_color(rgba(0xffffff40)))
+        .child(div().flex_1().h_full().border_l(p.bw()).border_color(rgba(0xffffff40)))
         .child(seg_btn("mini-dim", Glyph::Text("DIM"), dimmed, 50.0, p, cx, |a| a.toggle_mini_dim()))
         .child(seg_btn("mini-mute", Glyph::Text("MUTE"), muted, 50.0, p, cx, |a| a.toggle_mini_mute()))
         .into_any_element()
@@ -369,13 +419,14 @@ fn seg_btn(
         .on_click(cx.listener(move |this, _, _, cx| { on_press(this); cx.notify(); }))
 }
 
-/// Effect strip: real DSP switches (crossfeed, 24-bit dither), EQ preset, Library, output device.
+/// Effect strip: real DSP switches (crossfeed, 24-bit dither) and the EQ preset.
 fn render_fx_row(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let dsp = &app.session.dsp;
     let on_ink = rgb(0xe8edf3);
     let off_ink = rgb(0x5a6068);
-    let slot = |id: &'static str, w: f32| {
-        div().id(id).w(p.px(w)).h_full().flex_shrink_0().px(p.px(10.0))
+    // Crossfeed and Dither hug their labels; EQ takes the rest.
+    let slot = |id: &'static str| {
+        div().id(id).flex_none().h_full().px(p.px(10.0))
             .flex().items_center().gap(p.px(6.0)).overflow_hidden()
             .border_r(p.bw()).border_color(rgb(0x2a2f38))
             .text_size(p.text(13.0)).font_weight(FontWeight::BOLD)
@@ -383,9 +434,9 @@ fn render_fx_row(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyE
     };
     let fx = |id: &'static str, label: String, on: bool, toggle: fn(&mut DspConfig), cx: &mut Context<OrbisApp>| {
         let ink = if on { on_ink } else { off_ink };
-        slot(id, 150.0).cursor_pointer().text_color(ink)
+        slot(id).cursor_pointer().text_color(ink)
             .child(icon_svg("power", 13.0 * p.m.zoom, ink))
-            .child(div().flex_1().min_w(p.px(0.0)).truncate().child(label))
+            .child(div().whitespace_nowrap().child(label))
             .child(div().text_size(p.text(11.0)).child("▼"))
             .on_click(cx.listener(move |this, _, _, cx| {
                 let mut cfg = this.session.dsp.clone();
@@ -402,42 +453,28 @@ fn render_fx_row(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyE
         .child(fx("mini-fx-crossfeed", "Crossfeed".into(), dsp.crossfeed_enabled, |c| c.crossfeed_enabled = !c.crossfeed_enabled, cx))
         .child(fx("mini-fx-dither", "Dither 24-bit".into(), dsp.dither_24bit, |c| c.dither_24bit = !c.dither_24bit, cx))
         .child(
-            slot("mini-fx-eq", 150.0).text_color(if eq_on { on_ink } else { off_ink })
+            slot("mini-fx-eq").flex_1().min_w(p.px(0.0)).border_r_0().text_color(if eq_on { on_ink } else { off_ink })
                 .child(icon_svg("power", 13.0 * p.m.zoom, if eq_on { on_ink } else { off_ink }))
                 .child(div().flex_1().min_w(p.px(0.0)).truncate().child(eq_label))
                 .child(div().text_size(p.text(11.0)).child("▼")),
         )
-        .child(
-            slot("mini-fx-library", 84.0).cursor_pointer().text_color(on_ink)
-                .child(icon_svg("panel-left", 13.0 * p.m.zoom, on_ink))
-                .child(t(app.session.locale, "mini.library"))
-                .on_click(cx.listener(|this, _, _, cx| { this.exit_mini_player(); cx.notify(); })),
-        )
-        .child(
-            slot("mini-fx-output", 130.0).cursor_pointer().text_color(on_ink)
-                .child(div().flex_1().min_w(p.px(0.0)).truncate().child(app.audio.device_name.clone()))
-                .child(div().text_size(p.text(11.0)).child("▼"))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.exit_mini_player();
-                    this.toggle_output_picker();
-                    cx.notify();
-                })),
-        )
         .into_any_element()
 }
 
-/// Bottom of the case: black seam, gunmetal rail with a soft highlight, black seam, then the foot fading to black.
+/// Bottom of the case, top to bottom: lit top edge, black seam, gunmetal rail, bright lip, dark seam, black foot.
+/// Every metal layer peaks a little right of centre, like the strip above it.
 fn render_base_strip(p: Palette) -> AnyElement {
+    let band = |h: f32, stops: &'static [(f32, u32)], top: u32, bottom: u32| {
+        div().relative().w_full().h(p.px(h)).flex_shrink_0().children(sheen(stops)).child(falloff(top, bottom))
+    };
     div()
         .w_full().flex_1().flex().flex_col()
-        .child(div().w_full().h(p.px(2.0)).bg(rgb(0x030303)))
-        .child(
-            div().relative().w_full().h(p.px(11.0)).flex_shrink_0()
-                .children(sheen(RAIL_SHEEN))
-                .child(falloff(0x0000004d, 0xffffff0d)),
-        )
-        .child(div().w_full().h(p.px(1.0)).bg(rgb(0x000000)))
-        .child(div().w_full().flex_1().bg(linear_gradient(180.0, linear_color_stop(rgb(0x141414), 0.0), linear_color_stop(rgb(0x000000), 1.0))))
+        .child(band(1.0, EDGE_SHEEN, 0x00000000, 0x00000000))
+        .child(div().w_full().h(p.px(1.5)).flex_shrink_0().bg(rgb(0x020202)))
+        .child(band(8.0, RAIL_SHEEN, 0x00000040, 0xffffff0a))
+        .child(band(1.0, LIP_SHEEN, 0x00000000, 0x00000000))
+        .child(div().w_full().h(p.px(1.5)).flex_shrink_0().bg(rgb(0x0b0b0c)))
+        .child(div().w_full().flex_1().bg(linear_gradient(180.0, linear_color_stop(rgb(0x0e0e0f), 0.0), linear_color_stop(rgb(0x000000), 1.0))))
         .into_any_element()
 }
 
@@ -509,6 +546,17 @@ mod knob_tests {
         assert!((v - 50.0 - 20.0 * 100.0 / 270.0).abs() < 1e-3);
         assert_eq!(knob_turn(0.0, 99.0, 90.0).1, 100.0); // clamps
         assert_eq!(knob_turn(0.0, 1.0, -90.0).1, 0.0);
+    }
+
+    #[test]
+    fn marquee_rests_then_glides_one_cycle() {
+        use super::{MARQUEE_GAP, MARQUEE_PAUSE_SECS, MARQUEE_PT_PER_SEC, marquee_offset};
+        assert_eq!(marquee_offset(5.0, 100.0, 200.0), 0.0); // fits: never moves
+        assert_eq!(marquee_offset(1.0, 300.0, 200.0), 0.0); // still resting
+        let x = marquee_offset(MARQUEE_PAUSE_SECS + 1.0, 300.0, 200.0);
+        assert!((x - MARQUEE_PT_PER_SEC).abs() < 1e-3);
+        let cycle_secs = MARQUEE_PAUSE_SECS + (300.0 + MARQUEE_GAP) / MARQUEE_PT_PER_SEC;
+        assert!(marquee_offset(cycle_secs + 0.5, 300.0, 200.0) < 1e-3); // looped back to rest
     }
 
     #[test]
