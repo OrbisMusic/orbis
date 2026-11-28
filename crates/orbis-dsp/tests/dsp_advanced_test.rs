@@ -10,7 +10,12 @@ use std::f64::consts::PI;
 fn biquad_slewing_has_no_step_discontinuity_and_curve_matches_peak() {
     let mut dsp = DspProcessor::new(48_000, &DspConfig::default(), 1.0);
     let mut boost = DspConfig::default();
-    boost.bands[2] = PeqBand { freq_hz: 1_000.0, gain_db: 9.0, q: 1.0, enabled: true };
+    boost.bands[2] = PeqBand {
+        freq_hz: 1_000.0,
+        gain_db: 9.0,
+        q: 1.0,
+        enabled: true,
+    };
     dsp.update_params_lockfree(boost.clone(), 1.0, 0.0);
 
     let mut buf = vec![0.0_f32; 4_800];
@@ -19,13 +24,28 @@ fn biquad_slewing_has_no_step_discontinuity_and_curve_matches_peak() {
         *frame = [s, s];
     }
     dsp.process_stereo_f32(&mut buf);
-    let max_step = buf.as_chunks::<2>().0.windows(2).map(|w| (w[1][0] - w[0][0]).abs()).fold(0.0_f32, f32::max);
-    assert!(max_step < 0.25, "slewed transition should avoid zipper clicks, got max_step={max_step}");
+    let max_step = buf
+        .as_chunks::<2>()
+        .0
+        .windows(2)
+        .map(|w| (w[1][0] - w[0][0]).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(
+        max_step < 0.25,
+        "slewed transition should avoid zipper clicks, got max_step={max_step}"
+    );
 
     let curve = magnitude_response_curve(&boost.bands, 48_000, 64);
     assert_eq!(curve.len(), 64);
-    let near_1k = curve.iter().min_by(|a, b| (a.0 - 1_000.0).abs().total_cmp(&(b.0 - 1_000.0).abs())).unwrap();
-    assert!((near_1k.1 - 9.0).abs() < 0.8, "expected ~+9dB at 1kHz, got {:?}", near_1k);
+    let near_1k = curve
+        .iter()
+        .min_by(|a, b| (a.0 - 1_000.0).abs().total_cmp(&(b.0 - 1_000.0).abs()))
+        .unwrap();
+    assert!(
+        (near_1k.1 - 9.0).abs() < 0.8,
+        "expected ~+9dB at 1kHz, got {:?}",
+        near_1k
+    );
 }
 
 #[test]
@@ -56,7 +76,10 @@ fn bs2b_crossfeed_bleeds_low_frequency_across_channels() {
             r_energy += out[1] * out[1];
         }
     }
-    assert!(r_energy > 1.0, "low-freq left signal should feed right ear via BS2B, got {r_energy}");
+    assert!(
+        r_energy > 1.0,
+        "low-freq left signal should feed right ear via BS2B, got {r_energy}"
+    );
 }
 
 #[test]
@@ -75,7 +98,10 @@ fn partitioned_convolution_identity_and_ir_crossfade() {
     }
     for i in latency..input.len() {
         let err = (output[i] - input[i - latency]).abs();
-        assert!(err < 1e-6, "identity convolution mismatch at {i}: err={err}");
+        assert!(
+            err < 1e-6,
+            "identity convolution mismatch at {i}: err={err}"
+        );
     }
 
     let mut half_ir = vec![0.0_f64; 512];
@@ -95,7 +121,10 @@ fn dop_packer_alternates_markers_and_emits_0x69_silence() {
     assert_eq!(words.len(), 4);
     assert_eq!((words[0][0] >> 16) as u8, DOP_MARKER_EVEN);
     assert_eq!((words[1][0] >> 16) as u8, DOP_MARKER_ODD);
-    assert_eq!((words[0][0] & 0xFFFF) as u16, u16::from_be_bytes([DSD_SILENCE_BYTE; 2]));
+    assert_eq!(
+        (words[0][0] & 0xFFFF) as u16,
+        u16::from_be_bytes([DSD_SILENCE_BYTE; 2])
+    );
     assert_eq!((words[3][1] >> 16) as u8, DOP_MARKER_ODD);
 
     let mut dec = DsdToPcm64::new(false, 4);
@@ -112,10 +141,12 @@ fn dop_packer_alternates_markers_and_emits_0x69_silence() {
 fn sinc_resampler_rejects_ultrasonic_aliasing_and_meter_tap_populates_spectrum() {
     let mut rs = SincResampler::new(96_000, 48_000);
     let mk_tone = |freq: f64| -> Vec<[f32; 2]> {
-        (0..4_096).map(|i| {
-            let s = (2.0 * PI * freq * i as f64 / 96_000.0).sin() as f32 * 0.5;
-            [s, s]
-        }).collect()
+        (0..4_096)
+            .map(|i| {
+                let s = (2.0 * PI * freq * i as f64 / 96_000.0).sin() as f32 * 0.5;
+                [s, s]
+            })
+            .collect()
     };
     let mut out_in = Vec::new();
     rs.process_stereo_f32(&mk_tone(1_000.0), &mut out_in);
@@ -124,10 +155,17 @@ fn sinc_resampler_rejects_ultrasonic_aliasing_and_meter_tap_populates_spectrum()
     rs.process_stereo_f32(&mk_tone(40_000.0), &mut out_ultra);
 
     let rms = |v: &[[f32; 2]]| -> f64 {
-        let s: f64 = v.iter().skip(64).map(|f| f64::from(f[0]) * f64::from(f[0])).sum();
+        let s: f64 = v
+            .iter()
+            .skip(64)
+            .map(|f| f64::from(f[0]) * f64::from(f[0]))
+            .sum();
         (s / (v.len().saturating_sub(64).max(1) as f64)).sqrt()
     };
-    assert!(rms(&out_ultra) < rms(&out_in) * 0.05, "expected strong stopband attenuation");
+    assert!(
+        rms(&out_ultra) < rms(&out_in) * 0.05,
+        "expected strong stopband attenuation"
+    );
 
     let mut dsp = DspProcessor::new(48_000, &DspConfig::default(), 1.0);
     let tap = dsp.meter_tap();
@@ -140,5 +178,8 @@ fn sinc_resampler_rejects_ultrasonic_aliasing_and_meter_tap_populates_spectrum()
     let snap = tap.snapshot();
     assert_eq!(snap.spectrum_64.len(), 64);
     assert!(snap.peak_db[0] > -10.0);
-    assert!(snap.spectrum_64.iter().any(|&b| b > 80), "1kHz tone should light up spectrum bins");
+    assert!(
+        snap.spectrum_64.iter().any(|&b| b > 80),
+        "1kHz tone should light up spectrum bins"
+    );
 }

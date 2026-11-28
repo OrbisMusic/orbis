@@ -6,7 +6,11 @@ use std::collections::BTreeMap;
 const TARGET_LUFS: f64 = -18.0;
 
 /// Computes EBU R128 normalization gain (dB) for a track or its album cluster (`-18.0 LUFS` target).
-pub(crate) fn query_track_loudness_db(conn: &Connection, track_id: &str, mode: LoudnessNormMode) -> Option<f64> {
+pub(crate) fn query_track_loudness_db(
+    conn: &Connection,
+    track_id: &str,
+    mode: LoudnessNormMode,
+) -> Option<f64> {
     let lufs: Option<f64> = match mode {
         LoudnessNormMode::Off => return None,
         LoudnessNormMode::Track => conn
@@ -27,17 +31,26 @@ pub(crate) fn query_track_loudness_db(conn: &Connection, track_id: &str, mode: L
 }
 
 /// Fetches Classical Works, Movements, and Credits attached to any track in `track_ids`.
-pub(crate) fn query_album_graph(conn: &Connection, track_ids: &[String]) -> Result<AlbumGraphDetails> {
+pub(crate) fn query_album_graph(
+    conn: &Connection,
+    track_ids: &[String],
+) -> Result<AlbumGraphDetails> {
     if track_ids.is_empty() {
         return Ok(AlbumGraphDetails::default());
     }
-    let placeholders = (1..=track_ids.len()).map(|i| format!("?{i}")).collect::<Vec<_>>().join(",");
+    let placeholders = (1..=track_ids.len())
+        .map(|i| format!("?{i}"))
+        .collect::<Vec<_>>()
+        .join(",");
 
     let cred_sql = format!(
         "SELECT track_id, person, role FROM credits WHERE track_id IN ({placeholders}) ORDER BY role ASC, person ASC"
     );
     let mut cstmt = conn.prepare(&cred_sql)?;
-    let params_ref: Vec<&dyn rusqlite::ToSql> = track_ids.iter().map(|s| s as &dyn rusqlite::ToSql).collect();
+    let params_ref: Vec<&dyn rusqlite::ToSql> = track_ids
+        .iter()
+        .map(|s| s as &dyn rusqlite::ToSql)
+        .collect();
     let credits: Vec<Credit> = cstmt
         .query_map(params_ref.as_slice(), |r| {
             Ok(Credit {
@@ -74,7 +87,11 @@ pub(crate) fn query_album_graph(conn: &Connection, track_ids: &[String]) -> Resu
         ))
     })?;
     for row in rows.flatten() {
-        grouped.entry(row.0.id.clone()).or_insert_with(|| (row.0, Vec::new())).1.push(row.1);
+        grouped
+            .entry(row.0.id.clone())
+            .or_insert_with(|| (row.0, Vec::new()))
+            .1
+            .push(row.1);
     }
 
     Ok(AlbumGraphDetails {

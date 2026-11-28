@@ -66,7 +66,9 @@ impl MarqueeState {
         if self.is_scrolling() {
             MAX_ITEM_WIDTH
         } else {
-            (ICON_ZONE_W + self.text_width + RIGHT_PAD).ceil().clamp(44.0, MAX_ITEM_WIDTH)
+            (ICON_ZONE_W + self.text_width + RIGHT_PAD)
+                .ceil()
+                .clamp(44.0, MAX_ITEM_WIDTH)
         }
     }
 
@@ -75,7 +77,10 @@ impl MarqueeState {
     }
 
     pub fn advance(&mut self, now: Instant) -> f64 {
-        let dt = now.saturating_duration_since(self.last_tick).as_secs_f64().min(0.25);
+        let dt = now
+            .saturating_duration_since(self.last_tick)
+            .as_secs_f64()
+            .min(0.25);
         self.last_tick = now;
         if !self.is_scrolling() {
             return 0.0;
@@ -104,7 +109,12 @@ pub fn apply_edge_fade_strided(
     clip_right_px: usize,
     fade_px: usize,
 ) {
-    if fade_px == 0 || px_w == 0 || px_h == 0 || row_stride < px_w * 4 || clip_right_px <= clip_left_px {
+    if fade_px == 0
+        || px_w == 0
+        || px_h == 0
+        || row_stride < px_w * 4
+        || clip_right_px <= clip_left_px
+    {
         return;
     }
     let left = clip_left_px.min(px_w);
@@ -140,7 +150,10 @@ mod tests {
 
     #[test]
     fn formats_now_playing_cleanly() {
-        assert_eq!(format_now_playing("Blue Hour", "Ryuichi"), "Blue Hour — Ryuichi");
+        assert_eq!(
+            format_now_playing("Blue Hour", "Ryuichi"),
+            "Blue Hour — Ryuichi"
+        );
         assert_eq!(format_now_playing("Solo Track", "  "), "Solo Track");
         assert_eq!(format_now_playing("", "Artist"), "Artist");
     }
@@ -153,7 +166,11 @@ mod tests {
         assert!(!m.is_scrolling());
         assert_eq!(m.advance(t0 + Duration::from_secs(3)), 0.0);
 
-        m.set_text("Very Long Audiophile Track Title — Artist".into(), 260.0, t0);
+        m.set_text(
+            "Very Long Audiophile Track Title — Artist".into(),
+            260.0,
+            t0,
+        );
         assert!(m.is_scrolling());
         assert_eq!(m.item_width(), MAX_ITEM_WIDTH);
         // Dwell inside first 1.4s stays at 0.0.

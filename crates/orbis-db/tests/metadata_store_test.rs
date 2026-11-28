@@ -25,7 +25,9 @@ fn persists_and_reloads_rich_album_and_track_metadata() {
         album: "Solaris".into(),
         bpm: Some(112.0),
         musical_key: Some("C minor".into()),
-        lyrics_lrc: Some("[00:02.00] Beneath the amber dusk\n[00:06.50] Signals drift across the dunes\n".into()),
+        lyrics_lrc: Some(
+            "[00:02.00] Beneath the amber dusk\n[00:06.50] Signals drift across the dunes\n".into(),
+        ),
         lyrics_source: Some("LRCLIB Synced".into()),
         generated_by: "Test".into(),
         ..Default::default()

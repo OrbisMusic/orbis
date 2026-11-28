@@ -1,0 +1,187 @@
+mod server;
+
+use async_channel::Receiver;
+use orbis_control::{CoreHandle, TokioRuntimeHost, UdsDaemon, default_socket_path};
+use orbis_remote::RemoteServer;
+use orbis_types::{CoreEvent, CoreSnapshot, FidelityLedger, MeterTapSnapshot, OrbisCommand};
+
+pub struct RemoteConnectSession {
+    pub endpoint: String,
+    pub rt: TokioRuntimeHost,
+    pub handle: CoreHandle,
+}
+
+#[derive(Default)]
+pub struct CoreEventBatch {
+    pub snapshot: Option<CoreSnapshot>,
+    pub ledger: Option<FidelityLedger>,
+    pub meter: Option<MeterTapSnapshot>,
+    pub deck_changed: Option<String>,
+    pub load_failed: Option<String>,
+    pub track_ended: bool,
+    pub toasts: Vec<String>,
+}
+
+enum ServerBootMsg {
+    Ready {
+        rt: TokioRuntimeHost,
+        server: RemoteServer,
+        host: String,
+        port: u16,
+    },
+    Failed(String),
+}
+
+pub struct RemoteBridge {
+    rt: Option<TokioRuntimeHost>,
+    uds_rt: Option<TokioRuntimeHost>,
+    _uds: Option<UdsDaemon>,
+    uds_rx: Option<Receiver<(TokioRuntimeHost, UdsDaemon)>>,
+    server: Option<RemoteServer>,
+    boot_rx: Option<Receiver<ServerBootMsg>>,
+    core: CoreHandle,
+    is_remote: bool,
+    events_rx: Receiver<CoreEvent>,
+    pub endpoint: Option<String>,
+    pub remote_playing: bool,
+    pub listen_host: String,
+    pub listen_port: Option<u16>,
+    pub server_error: Option<String>,
+}
+
+impl RemoteBridge {
+    pub fn local(core: CoreHandle) -> Self {
+        let events_rx = core.subscribe_events();
+        Self {
+            rt: None,
+            uds_rt: None,
+            _uds: None,
+            uds_rx: None,
+            server: None,
+            boot_rx: None,
+            core,
+            is_remote: false,
+            events_rx,
+            endpoint: None,
+            remote_playing: false,
+            listen_host: "orbis.local".into(),
+            listen_port: None,
+            server_error: None,
+        }
+    }
+
+    pub fn from_remote(session: RemoteConnectSession) -> Self {
+        let events_rx = session.handle.subscribe_events();
+        let h = session.handle.clone();
+        session.rt.spawn(async move {
+            let _ = h.send(OrbisCommand::GetSnapshot).await;
+        });
+        Self {
+            rt: Some(session.rt),
+            uds_rt: None,
+            _uds: None,
+            uds_rx: None,
+            server: None,
+            boot_rx: None,
+            core: session.handle,
+            is_remote: true,
+            events_rx,
+            endpoint: Some(session.endpoint),
+            remote_playing: false,
+            listen_host: "orbis.local".into(),
+            listen_port: None,
+            server_error: None,
+        }
+    }
+
+    /// Starts the owner-only `0600` Unix Domain Socket listener on a background thread
+    /// so `orbis ctl` and `orbis mcp` can attach to the live GUI without blocking startup.
+    pub fn start_local_uds(&mut self) {
+        if self.is_remote || self._uds.is_some() || self.uds_rx.is_some() {
+            return;
+        }
+        let core = self.core.clone();
+        let (tx, rx) = async_channel::bounded(1);
+        self.uds_rx = Some(rx);
+        std::thread::Builder::new()
+            .name("orbis-uds-boot".into())
+            .spawn(move || {
+                let sock = default_socket_path();
+                #[cfg(unix)]
+                if std::os::unix::net::UnixStream::connect(&sock).is_ok() {
+                    return;
+                }
+                if let Ok(rt) = TokioRuntimeHost::start()
+                    && let Ok(uds) = UdsDaemon::start(&rt, core, &sock)
+                {
+                    let _ = tx.send_blocking((rt, uds));
+                }
+            })
+            .ok();
+    }
+
+    pub fn uds_active(&self) -> bool {
+        self._uds.is_some()
+    }
+
+    pub fn core_handle(&self) -> CoreHandle {
+        self.core.clone()
+    }
+
+    pub fn tokio_host(&self) -> Option<&TokioRuntimeHost> {
+        self.rt.as_ref().or(self.uds_rt.as_ref())
+    }
+
+    /// Runs an async background future on the shared Tokio runtime, falling back to a detached thread if not yet booted.
+    pub fn spawn_bg<F>(&self, fut: F)
+    where
+        F: std::future::Future<Output = ()> + Send + 'static,
+    {
+        if let Some(rt) = self.tokio_host() {
+            rt.spawn(fut);
+        } else {
+            std::thread::spawn(move || {
+                if let Ok(rt) = TokioRuntimeHost::start() {
+                    rt.block_on(fut);
+                }
+            });
+        }
+    }
+
+    pub fn is_remote_client(&self) -> bool {
+        self.is_remote
+    }
+
+    pub fn is_booting(&self) -> bool {
+        self.boot_rx.is_some()
+    }
+
+    pub fn send_async(&self, cmd: OrbisCommand) {
+        if let Some(ref rt) = self.rt {
+            let h = self.core.clone();
+            rt.spawn(async move {
+                let _ = h.send(cmd).await;
+            });
+        }
+    }
+
+    pub fn drain_events(&mut self) -> CoreEventBatch {
+        let mut batch = CoreEventBatch::default();
+        while let Ok(ev) = self.events_rx.try_recv() {
+            match ev {
+                CoreEvent::StateChanged(snap) => {
+                    self.remote_playing = snap.playing;
+                    batch.snapshot = Some(snap);
+                }
+                CoreEvent::LedgerUpdated(l) => batch.ledger = Some(l),
+                CoreEvent::MeterUpdated(m) => batch.meter = Some(m),
+                CoreEvent::DeckChanged { deck_id } => batch.deck_changed = Some(deck_id),
+                CoreEvent::LoadFailed { message } => batch.load_failed = Some(message),
+                CoreEvent::TrackEnded => batch.track_ended = true,
+                CoreEvent::Toast { message } => batch.toasts.push(message),
+                CoreEvent::LibraryUpdated { .. } => {}
+            }
+        }
+        batch
+    }
+}

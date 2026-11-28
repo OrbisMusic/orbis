@@ -20,7 +20,11 @@ impl SincResampler {
         let sr = src_rate.clamp(8_000, 768_000);
         let or = out_rate.clamp(8_000, 768_000);
         let ratio = f64::from(sr) / f64::from(or);
-        let cutoff = if sr > or { 0.45 * f64::from(or) / f64::from(sr) } else { 0.48 };
+        let cutoff = if sr > or {
+            0.45 * f64::from(or) / f64::from(sr)
+        } else {
+            0.48
+        };
         let mut table = [[0.0_f64; TAPS]; PHASES];
         let beta = 6.5_f64;
         let i0_beta = bessel_i0(beta);
@@ -78,8 +82,16 @@ impl SincResampler {
             while self.hist_len < TAPS && consumed < input.len() {
                 let f = input[consumed];
                 self.history[self.hist_len] = [
-                    if f[0].is_finite() { f64::from(f[0]) } else { 0.0 },
-                    if f[1].is_finite() { f64::from(f[1]) } else { 0.0 },
+                    if f[0].is_finite() {
+                        f64::from(f[0])
+                    } else {
+                        0.0
+                    },
+                    if f[1].is_finite() {
+                        f64::from(f[1])
+                    } else {
+                        0.0
+                    },
                 ];
                 self.hist_len += 1;
                 consumed += 1;

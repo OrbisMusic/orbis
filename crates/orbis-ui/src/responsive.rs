@@ -24,6 +24,28 @@ impl Default for LayoutMetrics {
 }
 
 impl LayoutMetrics {
+    pub fn compute_zoomed(
+        win_w: f32,
+        win_h: f32,
+        zoom: f32,
+        want_sidebar: bool,
+        raw_sidebar_w: f32,
+        drawer_open: bool,
+    ) -> Self {
+        let zoom = if zoom.is_finite() {
+            zoom.clamp(0.5, 2.5)
+        } else {
+            1.0
+        };
+        Self::compute(
+            win_w / zoom,
+            win_h / zoom,
+            want_sidebar,
+            raw_sidebar_w,
+            drawer_open,
+        )
+    }
+
     pub fn compute(
         win_w: f32,
         win_h: f32,
@@ -64,28 +86,39 @@ impl LayoutMetrics {
         }
     }
 
-    pub fn is_compact_window(&self) -> bool { self.win_w < SIDEBAR_COLLAPSE_W }
-    pub fn sidebar_pinned(&self) -> bool { self.want_sidebar && !self.is_compact_window() }
-    pub fn sidebar_overlay(&self) -> bool { self.drawer_open }
-    pub fn sidebar_shown(&self) -> bool { self.sidebar_pinned() || self.sidebar_overlay() }
+    pub fn is_compact_window(&self) -> bool {
+        self.win_w < SIDEBAR_COLLAPSE_W
+    }
+    pub fn sidebar_pinned(&self) -> bool {
+        self.want_sidebar && !self.is_compact_window()
+    }
+    pub fn sidebar_overlay(&self) -> bool {
+        self.drawer_open
+    }
+    pub fn sidebar_shown(&self) -> bool {
+        self.sidebar_pinned() || self.sidebar_overlay()
+    }
 
-    pub fn player_compact(&self) -> bool { self.win_w < 900.0 }
-    pub fn player_hide_badge_text(&self) -> bool { self.win_w < 780.0 }
-    pub fn show_vu_in_titlebar(&self) -> bool { self.win_w >= 960.0 }
+    pub fn player_compact(&self) -> bool {
+        self.win_w < 900.0
+    }
+    pub fn player_hide_badge_text(&self) -> bool {
+        self.win_w < 780.0
+    }
+    pub fn show_vu_in_titlebar(&self) -> bool {
+        self.win_w >= 960.0
+    }
 
     pub fn shelf_cols(&self) -> usize {
-        if self.content_w >= 980.0 { 5 }
-        else if self.content_w >= 740.0 { 4 }
-        else if self.content_w >= 500.0 { 3 }
-        else { 2 }
+        pick_tier(self.content_w, &[(980.0, 5), (740.0, 4), (500.0, 3)], 2)
     }
 
     pub fn album_cols(&self) -> usize {
-        if self.content_w >= 1220.0 { 6 }
-        else if self.content_w >= 960.0 { 5 }
-        else if self.content_w >= 720.0 { 4 }
-        else if self.content_w >= 480.0 { 3 }
-        else { 2 }
+        pick_tier(
+            self.content_w,
+            &[(1220.0, 6), (960.0, 5), (720.0, 4), (480.0, 3)],
+            2,
+        )
     }
 
     pub fn album_card_h(&self, cols: usize, gap: f32) -> f32 {
@@ -94,25 +127,32 @@ impl LayoutMetrics {
     }
 
     pub fn genre_cols(&self) -> usize {
-        if self.content_w >= 760.0 { 3 }
-        else if self.content_w >= 460.0 { 2 }
-        else { 1 }
+        pick_tier(self.content_w, &[(760.0, 3), (460.0, 2)], 1)
     }
 
     pub fn genre_detail_cols(&self) -> usize {
-        if self.content_w >= 960.0 { 6 }
-        else if self.content_w >= 780.0 { 5 }
-        else if self.content_w >= 580.0 { 4 }
-        else if self.content_w >= 400.0 { 3 }
-        else { 2 }
+        pick_tier(
+            self.content_w,
+            &[(960.0, 6), (780.0, 5), (580.0, 4), (400.0, 3)],
+            2,
+        )
     }
 
-    pub fn settings_stacked(&self) -> bool { self.content_w < 700.0 }
-    pub fn album_detail_stacked(&self) -> bool { self.content_w < 640.0 }
-    pub fn show_track_row_album(&self) -> bool { self.content_w >= 580.0 }
+    pub fn settings_stacked(&self) -> bool {
+        self.content_w < 700.0
+    }
+    pub fn album_detail_stacked(&self) -> bool {
+        self.content_w < 640.0
+    }
+    pub fn show_track_row_album(&self) -> bool {
+        self.content_w >= 580.0
+    }
 
     pub fn modal_size(&self) -> (f32, f32) {
-        ((self.win_w - 32.0).clamp(300.0, 508.0), (self.win_h - 48.0).clamp(280.0, 640.0))
+        (
+            (self.win_w - 32.0).clamp(300.0, 508.0),
+            (self.win_h - 48.0).clamp(280.0, 640.0),
+        )
     }
 
     pub fn tracks_visible_cols(&self, user: TrackColumnVisibility) -> TrackColumnVisibility {
@@ -138,6 +178,13 @@ impl LayoutMetrics {
     }
 }
 
+fn pick_tier(w: f32, tiers: &[(f32, usize)], fallback: usize) -> usize {
+    tiers
+        .iter()
+        .find(|(min, _)| w >= *min)
+        .map_or(fallback, |(_, n)| *n)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,7 +206,14 @@ mod tests {
         assert_eq!(narrow.album_cols(), 4);
         assert_eq!(narrow.genre_cols(), 2);
 
-        let all_cols = TrackColumnVisibility { index: true, length: true, artist: true, album: true, format: true, genre: true };
+        let all_cols = TrackColumnVisibility {
+            index: true,
+            length: true,
+            artist: true,
+            album: true,
+            format: true,
+            genre: true,
+        };
         let eff = narrow.tracks_visible_cols(all_cols);
         assert!(!eff.genre && !eff.format && eff.album && eff.artist);
 

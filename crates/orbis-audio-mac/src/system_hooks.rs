@@ -45,17 +45,35 @@ impl SleepAssertion {
         const KIND: &[u8] = b"PreventUserIdleSystemSleep";
         let reason_bytes = reason.as_bytes();
         unsafe {
-            let cf_type = CFStringCreateWithBytes(std::ptr::null(), KIND.as_ptr(), KIND.len() as isize, UTF8, 0);
-            let cf_name = CFStringCreateWithBytes(std::ptr::null(), reason_bytes.as_ptr(), reason_bytes.len() as isize, UTF8, 0);
+            let cf_type = CFStringCreateWithBytes(
+                std::ptr::null(),
+                KIND.as_ptr(),
+                KIND.len() as isize,
+                UTF8,
+                0,
+            );
+            let cf_name = CFStringCreateWithBytes(
+                std::ptr::null(),
+                reason_bytes.as_ptr(),
+                reason_bytes.len() as isize,
+                UTF8,
+                0,
+            );
             let mut id = 0_u32;
             let ok = if !cf_type.is_null() && !cf_name.is_null() {
                 IOPMAssertionCreateWithName(cf_type, 255, cf_name, &mut id) == 0
             } else {
                 false
             };
-            if !cf_type.is_null() { CFRelease(cf_type); }
-            if !cf_name.is_null() { CFRelease(cf_name); }
-            Self { assertion_id: ok.then_some(id) }
+            if !cf_type.is_null() {
+                CFRelease(cf_type);
+            }
+            if !cf_name.is_null() {
+                CFRelease(cf_name);
+            }
+            Self {
+                assertion_id: ok.then_some(id),
+            }
         }
     }
 
@@ -66,9 +84,13 @@ impl SleepAssertion {
 
     pub fn is_active(&self) -> bool {
         #[cfg(target_os = "macos")]
-        { self.assertion_id.is_some() }
+        {
+            self.assertion_id.is_some()
+        }
         #[cfg(not(target_os = "macos"))]
-        { false }
+        {
+            false
+        }
     }
 }
 
@@ -80,7 +102,9 @@ impl Drop for SleepAssertion {
             unsafe extern "C" {
                 fn IOPMAssertionRelease(assertion_id: u32) -> i32;
             }
-            unsafe { let _ = IOPMAssertionRelease(id); }
+            unsafe {
+                let _ = IOPMAssertionRelease(id);
+            }
         }
     }
 }
@@ -108,11 +132,21 @@ pub fn update_now_playing(meta: &NowPlayingMetadata) {
     #[link(name = "MediaPlayer", kind = "framework")]
     unsafe extern "C" {}
 
-    let Some(center_cls) = Class::get("MPNowPlayingInfoCenter") else { return };
-    let Some(dict_cls) = Class::get("NSMutableDictionary") else { return };
-    let Some(str_cls) = Class::get("NSString") else { return };
-    let Some(num_cls) = Class::get("NSNumber") else { return };
-    let Some(pool_cls) = Class::get("NSAutoreleasePool") else { return };
+    let Some(center_cls) = Class::get("MPNowPlayingInfoCenter") else {
+        return;
+    };
+    let Some(dict_cls) = Class::get("NSMutableDictionary") else {
+        return;
+    };
+    let Some(str_cls) = Class::get("NSString") else {
+        return;
+    };
+    let Some(num_cls) = Class::get("NSNumber") else {
+        return;
+    };
+    let Some(pool_cls) = Class::get("NSAutoreleasePool") else {
+        return;
+    };
 
     unsafe {
         let pool: *mut Object = msg_send![pool_cls, new];
@@ -132,7 +166,8 @@ pub fn update_now_playing(meta: &NowPlayingMetadata) {
         set_obj("albumTitle", ns_str(&meta.album));
         let dur: *mut Object = msg_send![num_cls, numberWithDouble: meta.duration_secs.max(0.0)];
         let elap: *mut Object = msg_send![num_cls, numberWithDouble: meta.elapsed_secs.max(0.0)];
-        let rate: *mut Object = msg_send![num_cls, numberWithDouble: if meta.playing { 1.0_f64 } else { 0.0_f64 }];
+        let rate: *mut Object =
+            msg_send![num_cls, numberWithDouble: if meta.playing { 1.0_f64 } else { 0.0_f64 }];
         set_obj("playbackDuration", dur);
         set_obj("MPNowPlayingInfoPropertyElapsedPlaybackTime", elap);
         set_obj("MPNowPlayingInfoPropertyPlaybackRate", rate);

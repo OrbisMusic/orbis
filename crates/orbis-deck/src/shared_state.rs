@@ -20,18 +20,30 @@ impl SharedStore {
         let bytes = match fs::read(path) {
             Ok(bytes) => bytes,
             Err(err) if err.kind() == ErrorKind::NotFound => {
-                return Self { path: path.to_path_buf(), data: BTreeMap::new() };
+                return Self {
+                    path: path.to_path_buf(),
+                    data: BTreeMap::new(),
+                };
             }
             Err(_) => {
-                return Self { path: path.to_path_buf(), data: BTreeMap::new() };
+                return Self {
+                    path: path.to_path_buf(),
+                    data: BTreeMap::new(),
+                };
             }
         };
 
         match serde_json::from_slice::<BTreeMap<String, Value>>(&bytes) {
-            Ok(data) => Self { path: path.to_path_buf(), data },
+            Ok(data) => Self {
+                path: path.to_path_buf(),
+                data,
+            },
             Err(_) => {
                 backup_corrupt_file(path);
-                Self { path: path.to_path_buf(), data: BTreeMap::new() }
+                Self {
+                    path: path.to_path_buf(),
+                    data: BTreeMap::new(),
+                }
             }
         }
     }

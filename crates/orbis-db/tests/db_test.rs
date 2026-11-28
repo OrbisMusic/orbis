@@ -78,7 +78,9 @@ fn save_user_tracks_batches_in_transaction_and_reloads() {
         cover_path: None,
         audio_path: audio,
     };
-    let saved = store.save_user_tracks(std::slice::from_ref(&tr)).expect("save tracks");
+    let saved = store
+        .save_user_tracks(std::slice::from_ref(&tr))
+        .expect("save tracks");
     assert_eq!(saved, 1);
 
     let (loaded, _) = store.load_catalog();

@@ -7,7 +7,9 @@ type Dict = HashMap<String, String>;
 
 fn load_bundle(code: &str, embedded: &str) -> Dict {
     let mut map: Dict = serde_json::from_str(embedded).unwrap_or_default();
-    let custom = OrbisStore::app_support_dir().join("locales").join(format!("{code}.json"));
+    let custom = OrbisStore::app_support_dir()
+        .join("locales")
+        .join(format!("{code}.json"));
     if let Ok(raw) = std::fs::read_to_string(custom)
         && let Ok(overrides) = serde_json::from_str::<Dict>(&raw)
     {
@@ -97,17 +99,40 @@ mod tests {
         assert_eq!(t(LocaleId::En, "topbar.title"), "Listening Room");
         assert_ne!(t(LocaleId::Vi, "topbar.title"), "Listening Room");
         assert_ne!(t(LocaleId::Ja, "topbar.title"), "Listening Room");
-        assert_eq!(t(LocaleId::Vi, "missing.fallback.key"), "missing.fallback.key");
-        assert_eq!(tf(LocaleId::En, "shelf.albums_count", &[("n", "72")]), "72 albums");
-        assert_eq!(tier_badge(LocaleId::En, IntegrityTier::LossyDecoded), "STANDARD");
-        assert_ne!(tier_badge(LocaleId::Vi, IntegrityTier::LossyDecoded), "STANDARD");
-        assert_ne!(tier_badge(LocaleId::Ja, IntegrityTier::LossyDecoded), "STANDARD");
-        assert_ne!(tier_subtitle(LocaleId::Ja, IntegrityTier::LossyDecoded), "Perceptual Lossy Source");
-        assert_ne!(localize_dsp_preset(LocaleId::Ja, "Bypass (Bit-Exact)"), "Bypass (Bit-Exact)");
+        assert_eq!(
+            t(LocaleId::Vi, "missing.fallback.key"),
+            "missing.fallback.key"
+        );
+        assert_eq!(
+            tf(LocaleId::En, "shelf.albums_count", &[("n", "72")]),
+            "72 albums"
+        );
+        assert_eq!(
+            tier_badge(LocaleId::En, IntegrityTier::LossyDecoded),
+            "STANDARD"
+        );
+        assert_ne!(
+            tier_badge(LocaleId::Vi, IntegrityTier::LossyDecoded),
+            "STANDARD"
+        );
+        assert_ne!(
+            tier_badge(LocaleId::Ja, IntegrityTier::LossyDecoded),
+            "STANDARD"
+        );
+        assert_ne!(
+            tier_subtitle(LocaleId::Ja, IntegrityTier::LossyDecoded),
+            "Perceptual Lossy Source"
+        );
+        assert_ne!(
+            localize_dsp_preset(LocaleId::Ja, "Bypass (Bit-Exact)"),
+            "Bypass (Bit-Exact)"
+        );
     }
 
     fn count_json_key_lines(raw: &str) -> usize {
-        raw.lines().filter(|l| l.trim_start().starts_with('"') && l.contains("\":")).count()
+        raw.lines()
+            .filter(|l| l.trim_start().starts_with('"') && l.contains("\":"))
+            .count()
     }
 
     fn extract_placeholders(s: &str) -> BTreeSet<String> {
@@ -119,7 +144,8 @@ mod tests {
                 && let Some(rel) = s[i + 1..].find('}')
             {
                 let name = &s[i + 1..i + 1 + rel];
-                if !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+                if !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                {
                     out.insert(name.to_string());
                 }
                 i += rel + 2;
@@ -138,9 +164,21 @@ mod tests {
         let en: Dict = serde_json::from_str(en_raw).expect("en.json");
         let vi: Dict = serde_json::from_str(vi_raw).expect("vi.json");
         let ja: Dict = serde_json::from_str(ja_raw).expect("ja.json");
-        assert_eq!(count_json_key_lines(en_raw), en.len(), "en.json has duplicate keys");
-        assert_eq!(count_json_key_lines(vi_raw), vi.len(), "vi.json has duplicate keys");
-        assert_eq!(count_json_key_lines(ja_raw), ja.len(), "ja.json has duplicate keys");
+        assert_eq!(
+            count_json_key_lines(en_raw),
+            en.len(),
+            "en.json has duplicate keys"
+        );
+        assert_eq!(
+            count_json_key_lines(vi_raw),
+            vi.len(),
+            "vi.json has duplicate keys"
+        );
+        assert_eq!(
+            count_json_key_lines(ja_raw),
+            ja.len(),
+            "ja.json has duplicate keys"
+        );
         let en_keys: BTreeSet<&str> = en.keys().map(String::as_str).collect();
         let vi_keys: BTreeSet<&str> = vi.keys().map(String::as_str).collect();
         let ja_keys: BTreeSet<&str> = ja.keys().map(String::as_str).collect();
@@ -148,8 +186,16 @@ mod tests {
         assert_eq!(en_keys, ja_keys, "ja.json key mismatch vs en.json");
         for (key, en_val) in &en {
             let expected = extract_placeholders(en_val);
-            assert_eq!(extract_placeholders(&vi[key]), expected, "vi.json placeholder mismatch for {key}");
-            assert_eq!(extract_placeholders(&ja[key]), expected, "ja.json placeholder mismatch for {key}");
+            assert_eq!(
+                extract_placeholders(&vi[key]),
+                expected,
+                "vi.json placeholder mismatch for {key}"
+            );
+            assert_eq!(
+                extract_placeholders(&ja[key]),
+                expected,
+                "ja.json placeholder mismatch for {key}"
+            );
             assert!(!vi[key].trim().is_empty(), "vi.json empty value for {key}");
             assert!(!ja[key].trim().is_empty(), "ja.json empty value for {key}");
         }

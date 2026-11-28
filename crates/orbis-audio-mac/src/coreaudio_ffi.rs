@@ -15,32 +15,40 @@ pub type AudioObjectPropertyElement = u32;
 #[cfg(target_os = "macos")]
 pub const K_AUDIO_OBJECT_SYSTEM_OBJECT: AudioObjectID = 1;
 #[cfg(target_os = "macos")]
-pub const K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL: AudioObjectPropertyScope = u32::from_be_bytes(*b"glob");
+pub const K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL: AudioObjectPropertyScope =
+    u32::from_be_bytes(*b"glob");
 #[cfg(target_os = "macos")]
-pub const K_AUDIO_OBJECT_PROPERTY_SCOPE_OUTPUT: AudioObjectPropertyScope = u32::from_be_bytes(*b"outp");
+pub const K_AUDIO_OBJECT_PROPERTY_SCOPE_OUTPUT: AudioObjectPropertyScope =
+    u32::from_be_bytes(*b"outp");
 #[cfg(target_os = "macos")]
 pub const K_AUDIO_OBJECT_PROPERTY_ELEMENT_MAIN: AudioObjectPropertyElement = 0;
 
 #[cfg(target_os = "macos")]
 pub const K_AUDIO_HARDWARE_PROP_DEVICES: AudioObjectPropertySelector = u32::from_be_bytes(*b"dev#");
 #[cfg(target_os = "macos")]
-pub const K_AUDIO_HARDWARE_PROP_DEFAULT_OUTPUT: AudioObjectPropertySelector = u32::from_be_bytes(*b"dOut");
+pub const K_AUDIO_HARDWARE_PROP_DEFAULT_OUTPUT: AudioObjectPropertySelector =
+    u32::from_be_bytes(*b"dOut");
 #[cfg(target_os = "macos")]
 pub const K_AUDIO_OBJECT_PROP_NAME: AudioObjectPropertySelector = u32::from_be_bytes(*b"lnam");
 #[cfg(target_os = "macos")]
 pub const K_AUDIO_DEVICE_PROP_STREAMS: AudioObjectPropertySelector = u32::from_be_bytes(*b"stm#");
 #[cfg(target_os = "macos")]
-pub const K_AUDIO_DEVICE_PROP_NOMINAL_RATE: AudioObjectPropertySelector = u32::from_be_bytes(*b"nsrt");
+pub const K_AUDIO_DEVICE_PROP_NOMINAL_RATE: AudioObjectPropertySelector =
+    u32::from_be_bytes(*b"nsrt");
 #[cfg(target_os = "macos")]
-pub const K_AUDIO_DEVICE_PROP_AVAIL_RATES: AudioObjectPropertySelector = u32::from_be_bytes(*b"nsr#");
+pub const K_AUDIO_DEVICE_PROP_AVAIL_RATES: AudioObjectPropertySelector =
+    u32::from_be_bytes(*b"nsr#");
 #[cfg(target_os = "macos")]
 pub const K_AUDIO_DEVICE_PROP_HOG_MODE: AudioObjectPropertySelector = u32::from_be_bytes(*b"oink");
 #[cfg(target_os = "macos")]
-pub const K_AUDIO_STREAM_PROP_AVAIL_PHYS_FORMATS: AudioObjectPropertySelector = u32::from_be_bytes(*b"pfta");
+pub const K_AUDIO_STREAM_PROP_AVAIL_PHYS_FORMATS: AudioObjectPropertySelector =
+    u32::from_be_bytes(*b"pfta");
 #[cfg(target_os = "macos")]
-pub const K_AUDIO_STREAM_PROP_PHYS_FORMAT: AudioObjectPropertySelector = u32::from_be_bytes(*b"pft ");
+pub const K_AUDIO_STREAM_PROP_PHYS_FORMAT: AudioObjectPropertySelector =
+    u32::from_be_bytes(*b"pft ");
 #[cfg(target_os = "macos")]
-pub const K_AUDIO_STREAM_PROP_VIRTUAL_FORMAT: AudioObjectPropertySelector = u32::from_be_bytes(*b"sfmt");
+pub const K_AUDIO_STREAM_PROP_VIRTUAL_FORMAT: AudioObjectPropertySelector =
+    u32::from_be_bytes(*b"sfmt");
 
 #[cfg(target_os = "macos")]
 pub const K_AUDIO_FORMAT_LINEAR_PCM: u32 = u32::from_be_bytes(*b"lpcm");
@@ -162,17 +170,25 @@ unsafe extern "C" {
     ) -> OSStatus;
     pub fn AudioDeviceStart(in_device: AudioObjectID, in_proc_id: AudioDeviceIOProcID) -> OSStatus;
     pub fn AudioDeviceStop(in_device: AudioObjectID, in_proc_id: AudioDeviceIOProcID) -> OSStatus;
-    pub fn AudioDeviceDestroyIOProcID(in_device: AudioObjectID, in_proc_id: AudioDeviceIOProcID) -> OSStatus;
+    pub fn AudioDeviceDestroyIOProcID(
+        in_device: AudioObjectID,
+        in_proc_id: AudioDeviceIOProcID,
+    ) -> OSStatus;
 }
 
 #[cfg(target_os = "macos")]
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
-    pub fn CFStringGetCString(s: *const c_void, buf: *mut u8, buf_size: isize, encoding: u32) -> u8;
+    pub fn CFStringGetCString(s: *const c_void, buf: *mut u8, buf_size: isize, encoding: u32)
+    -> u8;
     pub fn CFRelease(cf: *const c_void);
 }
 
 #[cfg(target_os = "macos")]
 pub fn addr(selector: u32, scope: u32) -> AudioObjectPropertyAddress {
-    AudioObjectPropertyAddress { selector, scope, element: K_AUDIO_OBJECT_PROPERTY_ELEMENT_MAIN }
+    AudioObjectPropertyAddress {
+        selector,
+        scope,
+        element: K_AUDIO_OBJECT_PROPERTY_ELEMENT_MAIN,
+    }
 }

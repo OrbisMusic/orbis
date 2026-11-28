@@ -27,18 +27,38 @@ pub fn studio_reference_layout() -> DeckLayout {
                     side: DockSide::Left,
                     size_px: 248.0,
                     visible: true,
-                    child: Box::new(LayoutNode::Slot { id: "sidebar".into(), slot: SlotKind::Sidebar, visible: true }),
+                    child: Box::new(LayoutNode::Slot {
+                        id: "sidebar".into(),
+                        slot: SlotKind::Sidebar,
+                        visible: true,
+                    }),
                 },
                 LayoutNode::Stack {
                     id: "main-stage".into(),
                     visible: true,
                     children: vec![
-                        LayoutNode::Slot { id: "hero".into(), slot: SlotKind::Hero, visible: true },
-                        LayoutNode::Slot { id: "shelf".into(), slot: SlotKind::Shelf, visible: true },
-                        LayoutNode::Slot { id: "up-next".into(), slot: SlotKind::UpNext, visible: true },
+                        LayoutNode::Slot {
+                            id: "hero".into(),
+                            slot: SlotKind::Hero,
+                            visible: true,
+                        },
+                        LayoutNode::Slot {
+                            id: "shelf".into(),
+                            slot: SlotKind::Shelf,
+                            visible: true,
+                        },
+                        LayoutNode::Slot {
+                            id: "up-next".into(),
+                            slot: SlotKind::UpNext,
+                            visible: true,
+                        },
                     ],
                 },
-                LayoutNode::Slot { id: "player-bar".into(), slot: SlotKind::PlayerBar, visible: true },
+                LayoutNode::Slot {
+                    id: "player-bar".into(),
+                    slot: SlotKind::PlayerBar,
+                    visible: true,
+                },
             ],
         },
     }
@@ -48,8 +68,18 @@ pub fn builtin_decks() -> Vec<DeckBundle> {
     let mut vu_layout = studio_reference_layout();
     vu_layout.id = "analog-vu-rack".into();
     vu_layout.name = "Analog VU Rack".into();
-    if let LayoutNode::Split { ref mut children, .. } = vu_layout.root {
-        children.insert(1, LayoutNode::Slot { id: "vu-rack".into(), slot: SlotKind::VuRack, visible: true });
+    if let LayoutNode::Split {
+        ref mut children, ..
+    } = vu_layout.root
+    {
+        children.insert(
+            1,
+            LayoutNode::Slot {
+                id: "vu-rack".into(),
+                slot: SlotKind::VuRack,
+                visible: true,
+            },
+        );
     }
 
     let compact_layout = DeckLayout {
@@ -60,8 +90,16 @@ pub fn builtin_decks() -> Vec<DeckBundle> {
             id: "compact-root".into(),
             visible: true,
             children: vec![
-                LayoutNode::Slot { id: "player-bar".into(), slot: SlotKind::PlayerBar, visible: true },
-                LayoutNode::Slot { id: "vu-strip".into(), slot: SlotKind::VuRack, visible: true },
+                LayoutNode::Slot {
+                    id: "player-bar".into(),
+                    slot: SlotKind::PlayerBar,
+                    visible: true,
+                },
+                LayoutNode::Slot {
+                    id: "vu-strip".into(),
+                    slot: SlotKind::VuRack,
+                    visible: true,
+                },
             ],
         },
     };
@@ -69,12 +107,26 @@ pub fn builtin_decks() -> Vec<DeckBundle> {
     let mut retro_layout = vu_layout.clone();
     retro_layout.id = "retro-rack".into();
     retro_layout.name = "Retro Phosphor Rack".into();
-    if let LayoutNode::Split { ref mut children, .. } = retro_layout.root {
-        children.insert(2, LayoutNode::Slot { id: "spectrum".into(), slot: SlotKind::Spectrum, visible: true });
+    if let LayoutNode::Split {
+        ref mut children, ..
+    } = retro_layout.root
+    {
+        children.insert(
+            2,
+            LayoutNode::Slot {
+                id: "spectrum".into(),
+                slot: SlotKind::Spectrum,
+                visible: true,
+            },
+        );
     }
 
     vec![
-        DeckBundle { layout: studio_reference_layout(), theme: DeckTheme::default(), widget_js: None },
+        DeckBundle {
+            layout: studio_reference_layout(),
+            theme: DeckTheme::default(),
+            widget_js: None,
+        },
         DeckBundle {
             layout: vu_layout,
             theme: DeckTheme {
@@ -123,7 +175,9 @@ pub struct DeckStore {
 impl DeckStore {
     pub fn open(root_dir: &Path) -> Result<Self> {
         fs::create_dir_all(root_dir.join("personal"))?;
-        Ok(Self { root_dir: root_dir.to_path_buf() })
+        Ok(Self {
+            root_dir: root_dir.to_path_buf(),
+        })
     }
 
     pub fn root_dir(&self) -> &Path {
@@ -155,7 +209,11 @@ impl DeckStore {
             .map(|s| DeckTheme::from_json_or_default(&s))
             .unwrap_or_default();
         let widget_js = fs::read_to_string(dir.join("main.js")).ok();
-        DeckBundle { layout, theme, widget_js }
+        DeckBundle {
+            layout,
+            theme,
+            widget_js,
+        }
     }
 
     /// Saves a personal deck — never mutates shipped built-in presets (auto-clones into `personal/<slug>`).
@@ -176,8 +234,14 @@ impl DeckStore {
 
         let dir = self.root_dir.join("personal").join(&clean);
         fs::create_dir_all(&dir)?;
-        fs::write(dir.join("layout.json"), serde_json::to_string_pretty(&layout)?)?;
-        fs::write(dir.join("theme.json"), serde_json::to_string_pretty(&theme)?)?;
+        fs::write(
+            dir.join("layout.json"),
+            serde_json::to_string_pretty(&layout)?,
+        )?;
+        fs::write(
+            dir.join("theme.json"),
+            serde_json::to_string_pretty(&theme)?,
+        )?;
         if let Some(js) = widget_js {
             fs::write(dir.join("main.js"), js)?;
         }

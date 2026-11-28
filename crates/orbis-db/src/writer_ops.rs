@@ -95,7 +95,11 @@ pub(crate) fn exec_save_analysis(conn: &Connection, an: &TrackAnalysis) -> Resul
     Ok(())
 }
 
-pub(crate) fn exec_save_work(conn: &mut Connection, w: &Work, movements: &[Movement]) -> Result<u64> {
+pub(crate) fn exec_save_work(
+    conn: &mut Connection,
+    w: &Work,
+    movements: &[Movement],
+) -> Result<u64> {
     let tx = conn.transaction()?;
     tx.execute(
         "INSERT OR REPLACE INTO works (id, title, composer, catalog_no) VALUES (?1, ?2, ?3, ?4)",
@@ -107,7 +111,12 @@ pub(crate) fn exec_save_work(conn: &mut Connection, w: &Work, movements: &[Movem
             params![mv.work_id, mv.index, mv.title, mv.track_id],
         )?;
     }
-    let body = format!("{} {} {}", w.title, w.composer, w.catalog_no.as_deref().unwrap_or(""));
+    let body = format!(
+        "{} {} {}",
+        w.title,
+        w.composer,
+        w.catalog_no.as_deref().unwrap_or("")
+    );
     tx.execute(
         "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('work', ?1, ?2, ?3, ?4)",
         params![w.id, w.title, w.composer, body],

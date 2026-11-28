@@ -17,19 +17,35 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResu
         cond = cond.add(Expr::col(Alias::new("curation_state")).eq(cur.as_str()));
     }
     if !criteria.include_genres.is_empty() {
-        let vals: Vec<Value> = criteria.include_genres.iter().map(|g| Value::from(g.clone())).collect();
+        let vals: Vec<Value> = criteria
+            .include_genres
+            .iter()
+            .map(|g| Value::from(g.clone()))
+            .collect();
         cond = cond.add(Expr::col(Alias::new("genre")).is_in(vals));
     }
     if !criteria.exclude_genres.is_empty() {
-        let vals: Vec<Value> = criteria.exclude_genres.iter().map(|g| Value::from(g.clone())).collect();
+        let vals: Vec<Value> = criteria
+            .exclude_genres
+            .iter()
+            .map(|g| Value::from(g.clone()))
+            .collect();
         cond = cond.add(Expr::col(Alias::new("genre")).is_not_in(vals));
     }
     if !criteria.include_formats.is_empty() {
-        let vals: Vec<Value> = criteria.include_formats.iter().map(|f| Value::from(f.to_uppercase())).collect();
+        let vals: Vec<Value> = criteria
+            .include_formats
+            .iter()
+            .map(|f| Value::from(f.to_uppercase()))
+            .collect();
         cond = cond.add(Expr::col(Alias::new("format")).is_in(vals));
     }
     if !criteria.exclude_formats.is_empty() {
-        let vals: Vec<Value> = criteria.exclude_formats.iter().map(|f| Value::from(f.to_uppercase())).collect();
+        let vals: Vec<Value> = criteria
+            .exclude_formats
+            .iter()
+            .map(|f| Value::from(f.to_uppercase()))
+            .collect();
         cond = cond.add(Expr::col(Alias::new("format")).is_not_in(vals));
     }
     if let Some(min_lra) = criteria.min_lra {
@@ -38,10 +54,14 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResu
     if let Some(min_sr) = criteria.min_sample_rate {
         cond = cond.add(Expr::col(Alias::new("sample_rate")).gte(i64::from(min_sr)));
     }
-    if let Some(ref lbl) = criteria.label && !lbl.trim().is_empty() {
+    if let Some(ref lbl) = criteria.label
+        && !lbl.trim().is_empty()
+    {
         cond = cond.add(Expr::col(Alias::new("label")).eq(lbl.trim()));
     }
-    if let Some(ref q) = criteria.query && !q.trim().is_empty() {
+    if let Some(ref q) = criteria.query
+        && !q.trim().is_empty()
+    {
         let pat = format!("%{}%", q.trim());
         cond = cond.add(
             Cond::any()
@@ -64,10 +84,8 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResu
         .order_by(Alias::new("id"), Order::Asc)
         .build(SqliteQueryBuilder);
 
-    let rusqlite_params: Vec<rusqlite::types::Value> = sea_values
-        .into_iter()
-        .map(sea_to_rusqlite_value)
-        .collect();
+    let rusqlite_params: Vec<rusqlite::types::Value> =
+        sea_values.into_iter().map(sea_to_rusqlite_value).collect();
 
     let mut stmt = conn.prepare(&sql)?;
     let rows = stmt.query_map(rusqlite::params_from_iter(rusqlite_params.iter()), |r| {

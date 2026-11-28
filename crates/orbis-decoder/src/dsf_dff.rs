@@ -79,10 +79,16 @@ impl DsdStream {
     }
 
     pub fn seek(&mut self, seconds: f64) -> bool {
-        let safe = if seconds.is_finite() { seconds.clamp(0.0, 86_400.0 * 7.0) } else { 0.0 };
+        let safe = if seconds.is_finite() {
+            seconds.clamp(0.0, 86_400.0 * 7.0)
+        } else {
+            0.0
+        };
         let ch = u64::from(self.meta.channels.max(1));
         let unit = match self.meta.container {
-            DsdContainer::Dsf => (self.meta.block_per_ch.max(1) as u64).saturating_mul(ch).max(1),
+            DsdContainer::Dsf => (self.meta.block_per_ch.max(1) as u64)
+                .saturating_mul(ch)
+                .max(1),
             DsdContainer::Dff => ch,
         };
         let bytes_per_ch = (safe * f64::from(self.meta.dsd_rate) / 8.0) as u64;
@@ -187,7 +193,8 @@ impl DsdStream {
                 let mut f64_out = Vec::new();
                 self.decimator.decimate_stereo(&l, &r, &mut f64_out);
                 self.pcm_queue.clear();
-                self.pcm_queue.extend(f64_out.into_iter().map(|[a, b]| [a as f32, b as f32]));
+                self.pcm_queue
+                    .extend(f64_out.into_iter().map(|[a, b]| [a as f32, b as f32]));
                 self.pcm_idx = 0;
             }
             *pair = self.pcm_queue[self.pcm_idx];
@@ -200,5 +207,9 @@ impl DsdStream {
 }
 
 fn normalize_bits(bytes: &[u8], lsb_first: bool) -> Vec<u8> {
-    if lsb_first { bytes.iter().map(|b| b.reverse_bits()).collect() } else { bytes.to_vec() }
+    if lsb_first {
+        bytes.iter().map(|b| b.reverse_bits()).collect()
+    } else {
+        bytes.to_vec()
+    }
 }

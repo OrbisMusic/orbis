@@ -6,7 +6,9 @@ pub struct TpdfDither24 {
 
 impl Default for TpdfDither24 {
     fn default() -> Self {
-        Self { state: 0x9E37_79B9_7F4A_7C15 }
+        Self {
+            state: 0x9E37_79B9_7F4A_7C15,
+        }
     }
 }
 

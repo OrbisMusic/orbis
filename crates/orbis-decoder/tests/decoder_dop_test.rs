@@ -108,7 +108,10 @@ FILE "kind_of_blue.flac" WAVE
     let tracks = parse_cue_sheet(cue, Path::new("/music/kob"));
     assert_eq!(tracks.len(), 2);
     assert_eq!(tracks[0].title, "So What");
-    assert_eq!(tracks[0].audio_path, PathBuf::from("/music/kob/kind_of_blue.flac"));
+    assert_eq!(
+        tracks[0].audio_path,
+        PathBuf::from("/music/kob/kind_of_blue.flac")
+    );
     let expected_t2 = 9.0 * 60.0 + 22.0 + 37.0 / 75.0;
     assert!((tracks[0].end_secs.unwrap() - expected_t2).abs() < 1e-6);
     assert!((tracks[1].start_secs - expected_t2).abs() < 1e-6);
@@ -186,7 +189,10 @@ fn malformed_dsf_dff_and_cue_path_traversal_are_rejected_safely() {
     let evil_cue = "FILE \"../../etc/passwd\" WAVE\nTRACK 01 AUDIO\nINDEX 01 00:00:00\nFILE \"C:\\\\Windows\\\\secret.flac\" WAVE\nTRACK 02 AUDIO\nINDEX 01 00:00:00\n";
     let tracks = parse_cue_sheet(evil_cue, Path::new("/music/album"));
     assert_eq!(tracks[0].audio_path, PathBuf::from("/music/album/passwd"));
-    assert_eq!(tracks[1].audio_path, PathBuf::from("/music/album/secret.flac"));
+    assert_eq!(
+        tracks[1].audio_path,
+        PathBuf::from("/music/album/secret.flac")
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }

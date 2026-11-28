@@ -131,14 +131,38 @@ mod tests {
     #[test]
     fn filters_by_kind_and_query_case_insensitively() {
         let items = vec![
-            mk(ListenLaterKind::Track, "t1", "Kind of Blue", "Miles Davis", 100),
+            mk(
+                ListenLaterKind::Track,
+                "t1",
+                "Kind of Blue",
+                "Miles Davis",
+                100,
+            ),
             mk(ListenLaterKind::Album, "a1", "Nocturne", "Nils Frahm", 200),
-            mk(ListenLaterKind::Artist, "miles davis", "Miles Davis", "Jazz", 300),
+            mk(
+                ListenLaterKind::Artist,
+                "miles davis",
+                "Miles Davis",
+                "Jazz",
+                300,
+            ),
         ];
-        assert_eq!(filter_listen_later(&items, ListenLaterFilterKind::All, "").len(), 3);
-        assert_eq!(filter_listen_later(&items, ListenLaterFilterKind::Album, "").len(), 1);
-        assert_eq!(filter_listen_later(&items, ListenLaterFilterKind::All, "miles").len(), 2);
-        assert_eq!(filter_listen_later(&items, ListenLaterFilterKind::Track, "miles").len(), 1);
+        assert_eq!(
+            filter_listen_later(&items, ListenLaterFilterKind::All, "").len(),
+            3
+        );
+        assert_eq!(
+            filter_listen_later(&items, ListenLaterFilterKind::Album, "").len(),
+            1
+        );
+        assert_eq!(
+            filter_listen_later(&items, ListenLaterFilterKind::All, "miles").len(),
+            2
+        );
+        assert_eq!(
+            filter_listen_later(&items, ListenLaterFilterKind::Track, "miles").len(),
+            1
+        );
     }
 
     #[test]

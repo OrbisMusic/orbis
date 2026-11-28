@@ -1,6 +1,8 @@
-use crate::graph::{AlbumEdition, AlbumGraphDetails, CurationState, LensCriteria, LensResult, SearchHit};
-use crate::signal::{DspConfig, FidelityLedger, VolumeMode};
 use crate::Track;
+use crate::graph::{
+    AlbumEdition, AlbumGraphDetails, CurationState, LensCriteria, LensResult, SearchHit,
+};
+use crate::signal::{DspConfig, FidelityLedger, VolumeMode};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -99,25 +101,77 @@ pub enum OrbisCommand {
     TogglePlay,
     Next,
     Prev,
-    Seek { seconds: f64 },
-    SetVolume { volume: u8 },
-    SetVolumeMode { mode: VolumeMode },
-    SetMute { muted: bool },
-    PlayTrack { track_id: String, #[serde(default)] policy: PlaybackPolicy },
-    SetQueue { queue_ids: Vec<String>, slot: usize, autoplay: bool, #[serde(default)] start_sec: f64 },
-    EnqueueTrack { track_id: String },
-    IngestTracks { tracks: Vec<Track> },
-    StartOrbitRadio { seed_track_id: String, #[serde(default)] limit: usize, #[serde(default)] policy: PlaybackPolicy },
-    ApplyDsp { config: DspConfig },
-    LoadIr { path: Option<String> },
-    ApplyGearProfile { profile_id: String },
-    SwitchEdition { cluster_key: String, edition_label: String },
-    ListEditions { cluster_key: Option<String> },
-    GetAlbumGraph { track_ids: Vec<String> },
-    SetCuration { track_id: String, state: CurationState },
-    QueryLens { criteria: LensCriteria },
-    Search { query: String, #[serde(default)] limit: usize },
-    SwitchDeck { deck_id: String },
+    Seek {
+        seconds: f64,
+    },
+    SetVolume {
+        volume: u8,
+    },
+    SetVolumeMode {
+        mode: VolumeMode,
+    },
+    SetMute {
+        muted: bool,
+    },
+    PlayTrack {
+        track_id: String,
+        #[serde(default)]
+        policy: PlaybackPolicy,
+    },
+    SetQueue {
+        queue_ids: Vec<String>,
+        slot: usize,
+        autoplay: bool,
+        #[serde(default)]
+        start_sec: f64,
+    },
+    EnqueueTrack {
+        track_id: String,
+    },
+    IngestTracks {
+        tracks: Vec<Track>,
+    },
+    StartOrbitRadio {
+        seed_track_id: String,
+        #[serde(default)]
+        limit: usize,
+        #[serde(default)]
+        policy: PlaybackPolicy,
+    },
+    ApplyDsp {
+        config: DspConfig,
+    },
+    LoadIr {
+        path: Option<String>,
+    },
+    ApplyGearProfile {
+        profile_id: String,
+    },
+    SwitchEdition {
+        cluster_key: String,
+        edition_label: String,
+    },
+    ListEditions {
+        cluster_key: Option<String>,
+    },
+    GetAlbumGraph {
+        track_ids: Vec<String>,
+    },
+    SetCuration {
+        track_id: String,
+        state: CurationState,
+    },
+    QueryLens {
+        criteria: LensCriteria,
+    },
+    Search {
+        query: String,
+        #[serde(default)]
+        limit: usize,
+    },
+    SwitchDeck {
+        deck_id: String,
+    },
     ListDecks,
     ResetDeckSafe,
     ApplyGeneratedDeck {
@@ -126,9 +180,19 @@ pub enum OrbisCommand {
         theme_json: Option<String>,
         widget_js: Option<String>,
     },
-    StageTagEdits { patches: Vec<TagPatch>, #[serde(default = "default_dry_run")] dry_run: bool },
-    SelectTarget { name: String, exclusive: bool, resync_delay_ms: u16 },
-    SwitchOutput { name: String },
+    StageTagEdits {
+        patches: Vec<TagPatch>,
+        #[serde(default = "default_dry_run")]
+        dry_run: bool,
+    },
+    SelectTarget {
+        name: String,
+        exclusive: bool,
+        resync_delay_ms: u16,
+    },
+    SwitchOutput {
+        name: String,
+    },
     ListTargets,
     GetSnapshot,
     GetLedger,

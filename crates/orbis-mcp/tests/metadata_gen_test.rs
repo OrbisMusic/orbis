@@ -28,7 +28,8 @@ fn lrclib_search_filter_rejects_mismatched_duration_artist_and_instrumental() {
         {"artistName":"Aster Vale","duration":42.0,"instrumental":false,"plainLyrics":"Plain line"},
         {"artistName":"Aster Vale","duration":40.5,"instrumental":false,"syncedLyrics":"[00:01.00]Correct synced line"}
     ]"#;
-    let (lrc, src) = select_lrclib_search_lyrics(payload, "Aster Vale", 40.0).expect("picks synced matching track");
+    let (lrc, src) = select_lrclib_search_lyrics(payload, "Aster Vale", 40.0)
+        .expect("picks synced matching track");
     assert_eq!(src, "LRCLIB Synced");
     assert!(lrc.contains("Correct synced line"));
 

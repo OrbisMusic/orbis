@@ -25,9 +25,17 @@ pub async fn apply_generated_deck_safe(
         if preview.tripped {
             return OrbisResponse::Error {
                 code: "widget_sandbox_rejected".into(),
-                message: preview.error.unwrap_or_else(|| "QuickJS widget tripped sandbox guard".into()),
+                message: preview
+                    .error
+                    .unwrap_or_else(|| "QuickJS widget tripped sandbox guard".into()),
             };
         }
     }
-    core.send(OrbisCommand::ApplyGeneratedDeck { slug, layout_json, theme_json, widget_js }).await
+    core.send(OrbisCommand::ApplyGeneratedDeck {
+        slug,
+        layout_json,
+        theme_json,
+        widget_js,
+    })
+    .await
 }

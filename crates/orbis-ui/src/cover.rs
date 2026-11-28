@@ -104,7 +104,12 @@ pub fn render_genre_cover(
 }
 
 /// Renders either the `vImage`-cached 320px thumbnail or a deterministic gradient cover with the Orbis logo.
-pub fn render_cover_fill(cover_path: Option<&FsPath>, seed: &str, logo_px: f32, radius_px: f32) -> AnyElement {
+pub fn render_cover_fill(
+    cover_path: Option<&FsPath>,
+    seed: &str,
+    logo_px: f32,
+    radius_px: f32,
+) -> AnyElement {
     if let Some(path) = cover_path {
         let thumb = crate::thumb_cache::resolve_thumbnail(path, false);
         return img(Arc::<FsPath>::from(thumb.as_path()))
@@ -115,7 +120,12 @@ pub fn render_cover_fill(cover_path: Option<&FsPath>, seed: &str, logo_px: f32, 
     }
     let (c1, c2, angle) = cover_palette(seed);
     let base = rgb(c1);
-    let logo_tint = Rgba { r: base.r * 0.44, g: base.g * 0.42, b: base.b * 0.48, a: 0.52 };
+    let logo_tint = Rgba {
+        r: base.r * 0.44,
+        g: base.g * 0.42,
+        b: base.b * 0.48,
+        a: 0.52,
+    };
     div()
         .size_full()
         .rounded(px(radius_px))
@@ -132,7 +142,12 @@ pub fn render_cover_fill(cover_path: Option<&FsPath>, seed: &str, logo_px: f32, 
 }
 
 /// Renders a full-bleed hero backdrop using a `vImage`-cached 1024px thumbnail or gradient fallback.
-pub fn render_hero_backdrop(cover_path: Option<&FsPath>, seed: &str, radius_px: f32) -> AnyElement {
+pub fn render_hero_backdrop(
+    cover_path: Option<&FsPath>,
+    seed: &str,
+    radius_px: f32,
+    zoom: f32,
+) -> AnyElement {
     if let Some(path) = cover_path {
         let thumb = crate::thumb_cache::resolve_thumbnail(path, true);
         return img(Arc::<FsPath>::from(thumb.as_path()))
@@ -156,12 +171,12 @@ pub fn render_hero_backdrop(cover_path: Option<&FsPath>, seed: &str, radius_px: 
         .child(
             div()
                 .absolute()
-                .right(px(56.0))
+                .right(px(56.0 * zoom))
                 .top_0()
                 .bottom_0()
                 .flex()
                 .items_center()
-                .child(icon_svg("orbit", 148.0, rgba(0xffffff28))),
+                .child(icon_svg("orbit", 148.0 * zoom, rgba(0xffffff28))),
         )
         .into_any_element()
 }

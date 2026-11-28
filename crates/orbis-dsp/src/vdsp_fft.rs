@@ -41,9 +41,8 @@ pub fn vdsp_fft_inplace(buf: &mut [Complex64], inverse: bool) -> bool {
     }
 
     static FFT_SETUP: OnceLock<usize> = OnceLock::new();
-    let setup_addr = *FFT_SETUP.get_or_init(|| unsafe {
-        vDSP_create_fftsetupD(MAX_LOG2N, K_FFT_RADIX2) as usize
-    });
+    let setup_addr = *FFT_SETUP
+        .get_or_init(|| unsafe { vDSP_create_fftsetupD(MAX_LOG2N, K_FFT_RADIX2) as usize });
     if setup_addr == 0 {
         return false;
     }
@@ -66,8 +65,15 @@ pub fn vdsp_fft_inplace(buf: &mut [Complex64], inverse: bool) -> bool {
         // SAFETY: `FFT_SETUP` is initialized once for `MAX_LOG2N >= log2n` and read-only across calls;
         // `real` and `imag` have at least `n = 1 << log2n` elements.
         unsafe {
-            let split = DspDoubleSplitComplex { realp: real.as_mut_ptr(), imagp: imag.as_mut_ptr() };
-            let dir = if inverse { K_FFT_DIRECTION_INVERSE } else { K_FFT_DIRECTION_FORWARD };
+            let split = DspDoubleSplitComplex {
+                realp: real.as_mut_ptr(),
+                imagp: imag.as_mut_ptr(),
+            };
+            let dir = if inverse {
+                K_FFT_DIRECTION_INVERSE
+            } else {
+                K_FFT_DIRECTION_FORWARD
+            };
             vDSP_fft_zipD(setup_addr as *mut c_void, &split, 1, log2n, dir);
         }
         let scale = if inverse { 1.0 / (n as f64) } else { 1.0 };

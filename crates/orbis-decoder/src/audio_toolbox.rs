@@ -99,13 +99,20 @@ mod mac {
                 (&mut frames as *mut i64).cast(),
             );
             ExtAudioFileDispose(file_ref);
-            if s1 != 0 || !asbd.sample_rate.is_finite() || !(8_000.0..=768_000.0).contains(&asbd.sample_rate) {
+            if s1 != 0
+                || !asbd.sample_rate.is_finite()
+                || !(8_000.0..=768_000.0).contains(&asbd.sample_rate)
+            {
                 return None;
             }
             Some(AudioToolboxInfo {
                 sample_rate: asbd.sample_rate.round() as u32,
                 channels: asbd.channels_per_frame.max(1),
-                bits_per_channel: if asbd.bits_per_channel == 0 { 16 } else { asbd.bits_per_channel },
+                bits_per_channel: if asbd.bits_per_channel == 0 {
+                    16
+                } else {
+                    asbd.bits_per_channel
+                },
                 frame_count: frames.max(0),
             })
         }

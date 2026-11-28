@@ -33,11 +33,16 @@ impl OrbisApp {
         let (tx, rx) = async_channel::bounded(1);
         let dac_name = target.name.clone();
         std::thread::spawn(move || {
-            let outcome = record_isolated_wav(&target, stop, Duration::from_millis(4_500)).map(|(mic, wav)| {
-                let text_res = orbis_control::TokioRuntimeHost::start()
-                    .and_then(|rt| rt.block_on(VoicePttController::default().transcribe_wav_local(wav, &target)));
-                (mic, text_res)
-            });
+            let outcome = record_isolated_wav(&target, stop, Duration::from_millis(4_500)).map(
+                |(mic, wav)| {
+                    let text_res = orbis_control::TokioRuntimeHost::start().and_then(|rt| {
+                        rt.block_on(
+                            VoicePttController::default().transcribe_wav_local(wav, &target),
+                        )
+                    });
+                    (mic, text_res)
+                },
+            );
             let _ = tx.send_blocking(outcome);
         });
         cx.spawn(async move |this, cx| {
@@ -53,7 +58,11 @@ impl OrbisApp {
                             app.run_slash_or_action(&text, cx);
                         }
                         Ok((mic, _)) => {
-                            app.engine_ui.ai_reply = Some(tf(loc, "cmdk.voice_no_whisper", &[("input", &mic), ("dac", &dac_name)]));
+                            app.engine_ui.ai_reply = Some(tf(
+                                loc,
+                                "cmdk.voice_no_whisper",
+                                &[("input", &mic), ("dac", &dac_name)],
+                            ));
                             app.toast_success(t(loc, "cmdk.voice_verified"));
                         }
                         Err(e) => {

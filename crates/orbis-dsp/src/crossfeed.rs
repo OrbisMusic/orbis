@@ -83,7 +83,9 @@ impl Bs2bCrossfeed {
         let mut hi = [0.0; 2];
         let mut lo = [0.0; 2];
         for ch in 0..2 {
-            hi[ch] = self.a0_hi * x[ch] + self.a1_hi * self.hi_prev_in[ch] + self.b1_hi * self.hi_state[ch];
+            hi[ch] = self.a0_hi * x[ch]
+                + self.a1_hi * self.hi_prev_in[ch]
+                + self.b1_hi * self.hi_state[ch];
             self.hi_prev_in[ch] = x[ch];
             self.hi_state[ch] = hi[ch];
 

@@ -84,11 +84,15 @@ pub fn filter_and_sort_grouped<'a>(
                 .then_with(|| cmp_ci(&a.lead.artist, &b.lead.artist))
         }),
         AlbumSort::ByTracks => albums.sort_by(|a, b| {
-            b.tracks.len().cmp(&a.tracks.len())
+            b.tracks
+                .len()
+                .cmp(&a.tracks.len())
                 .then_with(|| cmp_ci(&a.lead.album, &b.lead.album))
         }),
         AlbumSort::ByFormat => albums.sort_by(|a, b| {
-            a.lead.is_lossy.cmp(&b.lead.is_lossy)
+            a.lead
+                .is_lossy
+                .cmp(&b.lead.is_lossy)
                 .then_with(|| b.lead.sample_rate.cmp(&a.lead.sample_rate))
                 .then_with(|| b.lead.bit_depth.cmp(&a.lead.bit_depth))
                 .then_with(|| cmp_ci(&a.lead.album, &b.lead.album))

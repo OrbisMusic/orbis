@@ -41,7 +41,12 @@ impl SearchIndex {
             .reader_builder()
             .reload_policy(ReloadPolicy::Manual)
             .try_into()?;
-        Ok(Self { dir: dir.to_path_buf(), index, reader, fields })
+        Ok(Self {
+            dir: dir.to_path_buf(),
+            index,
+            reader,
+            fields,
+        })
     }
 
     pub fn synced_seq(&self) -> u64 {
@@ -104,7 +109,12 @@ impl SearchIndex {
         let searcher = self.reader.searcher();
         let tokens: Vec<String> = trimmed
             .split_whitespace()
-            .map(|t| t.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>())
+            .map(|t| {
+                t.chars()
+                    .filter(|c| c.is_alphanumeric())
+                    .flat_map(char::to_lowercase)
+                    .collect::<String>()
+            })
             .filter(|t| !t.is_empty())
             .collect();
         if tokens.is_empty() {
@@ -113,10 +123,22 @@ impl SearchIndex {
 
         let mut must_clauses: Vec<(Occur, Box<dyn Query>)> = Vec::with_capacity(tokens.len());
         for tok in tokens {
-            let dist: u8 = if tok.len() >= 6 { 2 } else if tok.len() >= 3 { 1 } else { 0 };
-            let q_title = FuzzyTermQuery::new(Term::from_field_text(self.fields.title, &tok), dist, true);
-            let q_sub = FuzzyTermQuery::new(Term::from_field_text(self.fields.subtitle, &tok), dist, true);
-            let q_body = FuzzyTermQuery::new(Term::from_field_text(self.fields.body, &tok), dist, true);
+            let dist: u8 = if tok.len() >= 6 {
+                2
+            } else if tok.len() >= 3 {
+                1
+            } else {
+                0
+            };
+            let q_title =
+                FuzzyTermQuery::new(Term::from_field_text(self.fields.title, &tok), dist, true);
+            let q_sub = FuzzyTermQuery::new(
+                Term::from_field_text(self.fields.subtitle, &tok),
+                dist,
+                true,
+            );
+            let q_body =
+                FuzzyTermQuery::new(Term::from_field_text(self.fields.body, &tok), dist, true);
             let any_field = BooleanQuery::new(vec![
                 (Occur::Should, Box::new(q_title)),
                 (Occur::Should, Box::new(q_sub)),
@@ -129,10 +151,25 @@ impl SearchIndex {
         let mut hits = Vec::with_capacity(top_docs.len());
         for (score, addr) in top_docs {
             let doc: TantivyDocument = searcher.doc(addr)?;
-            let kind_str = doc.get_first(self.fields.entity_kind).and_then(|v| v.as_str()).unwrap_or("track");
-            let id = doc.get_first(self.fields.entity_id).and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let title = doc.get_first(self.fields.title).and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let subtitle = doc.get_first(self.fields.subtitle).and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let kind_str = doc
+                .get_first(self.fields.entity_kind)
+                .and_then(|v| v.as_str())
+                .unwrap_or("track");
+            let id = doc
+                .get_first(self.fields.entity_id)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let title = doc
+                .get_first(self.fields.title)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let subtitle = doc
+                .get_first(self.fields.subtitle)
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let kind = match kind_str {
                 "work" => SearchHitKind::Work,
                 "credit" => SearchHitKind::Credit,
@@ -140,7 +177,13 @@ impl SearchIndex {
                 "artist" => SearchHitKind::Artist,
                 _ => SearchHitKind::Track,
             };
-            hits.push(SearchHit { kind, id, title, subtitle, score });
+            hits.push(SearchHit {
+                kind,
+                id,
+                title,
+                subtitle,
+                score,
+            });
         }
         Ok(hits)
     }

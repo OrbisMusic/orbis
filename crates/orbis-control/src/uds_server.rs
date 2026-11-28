@@ -53,7 +53,10 @@ impl UdsDaemon {
                 });
             }
         });
-        Ok(Self { sock_path: sock_path.to_path_buf(), task })
+        Ok(Self {
+            sock_path: sock_path.to_path_buf(),
+            task,
+        })
     }
 
     pub fn socket_path(&self) -> &Path {

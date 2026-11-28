@@ -22,7 +22,9 @@ pub use prompts::{McpPromptDef, builtin_prompts, render_prompt_messages};
 pub use resources::{
     URI_ACTIVE_DECK, URI_FIDELITY_LEDGER, URI_NOW_PLAYING, URI_QUEUE, list_resources, read_resource,
 };
-pub use sonic_assistant::{AssistantConfig, AssistantReply, AssistantTier, SonicAssistant, guard_ai_command};
+pub use sonic_assistant::{
+    AssistantConfig, AssistantReply, AssistantTier, SonicAssistant, guard_ai_command,
+};
 pub use voice_ptt::{
     PttBackend, PttIsolationReport, VoicePttController, encode_pcm16_wav, record_isolated_wav,
     select_isolated_input_device, validate_ptt_input_isolation,

@@ -31,7 +31,9 @@ impl OrbisApp {
 
     pub fn play_tracks_view(&mut self, shuffle: bool) {
         let ids = self.visible_track_ids();
-        if ids.is_empty() { return; }
+        if ids.is_empty() {
+            return;
+        }
         let source = t(self.session.locale, "tracks.title").to_string();
         if shuffle {
             self.start_shuffled_queue(ids, source, None);
@@ -53,32 +55,47 @@ impl OrbisApp {
 
     pub fn enqueue_tracks_view(&mut self) {
         let ids = self.visible_track_ids();
-        if ids.is_empty() { return; }
+        if ids.is_empty() {
+            return;
+        }
         let count = ids.len().to_string();
         self.session.queue.extend(ids.iter().cloned());
         self.session.base_queue.extend(ids);
         self.persist();
-        self.toast_success(tf(self.session.locale, "tracks.queued_all", &[("n", &count)]));
+        self.toast_success(tf(
+            self.session.locale,
+            "tracks.queued_all",
+            &[("n", &count)],
+        ));
     }
 }
 
 pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let visible = app.tracks_view.visible_indices(&app.tracks, &app.session.liked);
+    let visible = app
+        .tracks_view
+        .visible_indices(&app.tracks, &app.session.liked);
     let visible_len = visible.len();
     let has_popover = app.tracks_view.popover.is_some();
 
     let backdrop = div()
         .id("tracks-popover-backdrop")
-        .absolute().inset_0()
-        .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
-            this.tracks_view.close_popovers();
-            cx.notify();
-        }));
+        .absolute()
+        .inset_0()
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _, _, cx| {
+                this.tracks_view.close_popovers();
+                cx.notify();
+            }),
+        );
 
     let body = if visible_len == 0 {
         div()
             .id("tracks-empty-scroll")
-            .flex_1().min_h(px(0.0)).w_full().overflow_y_scroll()
+            .flex_1()
+            .min_h(px(0.0))
+            .w_full()
+            .overflow_y_scroll()
             .child(render_empty_state(!app.tracks.is_empty(), p, app, cx))
             .into_any_element()
     } else {
@@ -88,7 +105,8 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
             cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
                 let cur_id = this.current_track().map(|tr| tr.id.as_str()).unwrap_or("");
                 let is_live = this.is_playing();
-                let liked_set: HashSet<&str> = this.session.liked.iter().map(String::as_str).collect();
+                let liked_set: HashSet<&str> =
+                    this.session.liked.iter().map(String::as_str).collect();
                 let mut rows = Vec::with_capacity(range.len());
                 for row_idx in range {
                     if let Some(&tr_idx) = visible.get(row_idx)
@@ -96,24 +114,56 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                     {
                         let is_cur = tr.id == cur_id;
                         let liked = liked_set.contains(tr.id.as_str());
-                        rows.push(render_track_table_row(tr, row_idx + 1, is_cur, is_cur && is_live, liked, this, p, cx));
+                        rows.push(render_track_table_row(
+                            tr,
+                            row_idx + 1,
+                            is_cur,
+                            is_cur && is_live,
+                            liked,
+                            this,
+                            p,
+                            cx,
+                        ));
                     }
                 }
                 rows
             }),
         )
-        .flex_1().min_h(px(0.0)).w_full().pb(px(36.0))
+        .flex_1()
+        .min_h(px(0.0))
+        .w_full()
+        .pb(p.px(36.0))
         .into_any_element()
     };
 
     div()
         .id("tracks-page")
-        .relative().flex_1().min_h(px(0.0)).w_full().overflow_hidden().flex().flex_col()
-        .child(div().flex_shrink_0().child(render_tracks_header(app, visible_len, app.tracks.len(), p, cx)))
-        .child(div().flex_shrink_0().child(render_tracks_toolbar(app, p, cx)))
-        .when(app.tracks_view.focus_open, |el| el.child(div().flex_shrink_0().child(render_focus_panel(app, p, cx))))
+        .relative()
+        .flex_1()
+        .min_h(px(0.0))
+        .w_full()
+        .overflow_hidden()
+        .flex()
+        .flex_col()
+        .child(div().flex_shrink_0().child(render_tracks_header(
+            app,
+            visible_len,
+            app.tracks.len(),
+            p,
+            cx,
+        )))
+        .child(
+            div()
+                .flex_shrink_0()
+                .child(render_tracks_toolbar(app, p, cx)),
+        )
+        .when(app.tracks_view.focus_open, |el| {
+            el.child(div().flex_shrink_0().child(render_focus_panel(app, p, cx)))
+        })
         .child(div().flex_shrink_0().child(render_table_header(app, p, cx)))
         .child(body)
-        .when(has_popover, |el| el.child(deferred(backdrop).with_priority(2)))
+        .when(has_popover, |el| {
+            el.child(deferred(backdrop).with_priority(2))
+        })
         .into_any_element()
 }

@@ -23,8 +23,8 @@ pub use graph::{
     LensResult, Movement, SearchHit, SearchHitKind, TrackAnalysis, Work,
 };
 pub use signal::{
-    ChainStage, DspConfig, FidelityLedger, IntegrityTier, LoudnessNormMode, MAX_PEQ_BANDS,
-    PeqBand, StreamMode, VolumeMode,
+    ChainStage, DspConfig, FidelityLedger, IntegrityTier, LoudnessNormMode, MAX_PEQ_BANDS, PeqBand,
+    StreamMode, VolumeMode,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -127,7 +127,11 @@ impl RepeatMode {
 }
 
 pub fn format_clock(seconds: f64) -> String {
-    let safe = if seconds.is_finite() { seconds.max(0.0) } else { 0.0 };
+    let safe = if seconds.is_finite() {
+        seconds.max(0.0)
+    } else {
+        0.0
+    };
     let total = safe.floor() as u64;
     format!("{}:{:02}", total / 60, total % 60)
 }

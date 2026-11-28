@@ -44,15 +44,24 @@ pub struct ToastQueue {
 }
 
 impl Default for ToastQueue {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl ToastQueue {
     pub fn new() -> Self {
-        Self { items: Vec::new(), next_id: 1, hovered_id: None, last_step: Instant::now() }
+        Self {
+            items: Vec::new(),
+            next_id: 1,
+            hovered_id: None,
+            last_step: Instant::now(),
+        }
     }
 
-    pub fn is_empty(&self) -> bool { self.items.is_empty() }
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
 
     pub fn push(&mut self, kind: ToastKind, msg: impl Into<String>) -> u64 {
         self.push_at(kind, msg, Instant::now())
@@ -64,16 +73,19 @@ impl ToastQueue {
         if self.items.is_empty() {
             self.last_step = now;
         }
-        self.items.insert(0, ToastItem {
-            id,
-            kind,
-            message: msg.into(),
-            created_at: now,
-            icon_at: now,
-            duration: kind.default_duration(),
-            elapsed_live: Duration::ZERO,
-            dismissed_at: None,
-        });
+        self.items.insert(
+            0,
+            ToastItem {
+                id,
+                kind,
+                message: msg.into(),
+                created_at: now,
+                icon_at: now,
+                duration: kind.default_duration(),
+                elapsed_live: Duration::ZERO,
+                dismissed_at: None,
+            },
+        );
         let mut live = 0;
         for item in &mut self.items {
             if item.dismissed_at.is_none() {
@@ -108,7 +120,11 @@ impl ToastQueue {
     }
 
     pub fn dismiss_at(&mut self, id: u64, now: Instant) {
-        if let Some(item) = self.items.iter_mut().find(|t| t.id == id && t.dismissed_at.is_none()) {
+        if let Some(item) = self
+            .items
+            .iter_mut()
+            .find(|t| t.id == id && t.dismissed_at.is_none())
+        {
             item.dismissed_at = Some(now);
         }
         if self.hovered_id == Some(id) {
@@ -130,7 +146,9 @@ impl ToastQueue {
         let mut changed = false;
         if self.hovered_id.is_none() {
             for item in &mut self.items {
-                if item.dismissed_at.is_none() && let Some(dur) = item.duration {
+                if item.dismissed_at.is_none()
+                    && let Some(dur) = item.duration
+                {
                     let step = dt.min(now.saturating_duration_since(item.created_at));
                     item.elapsed_live += step;
                     if item.elapsed_live >= dur {
@@ -142,11 +160,14 @@ impl ToastQueue {
         }
         let before = self.items.len();
         self.items.retain(|t| {
-            t.dismissed_at.is_none_or(|d| now.saturating_duration_since(d).as_secs_f32() < EXIT_SECS)
+            t.dismissed_at
+                .is_none_or(|d| now.saturating_duration_since(d).as_secs_f32() < EXIT_SECS)
         });
         if self.items.len() != before {
             changed = true;
-            if let Some(hid) = self.hovered_id && !self.items.iter().any(|t| t.id == hid) {
+            if let Some(hid) = self.hovered_id
+                && !self.items.iter().any(|t| t.id == hid)
+            {
                 self.hovered_id = None;
             }
         }
@@ -178,7 +199,12 @@ mod tests {
         assert!(q.step(t0 + Duration::from_secs(10)));
         assert_eq!(q.items.len(), 1);
 
-        q.resolve_at(id, ToastKind::Success, "Imported 12 tracks", t0 + Duration::from_secs(10));
+        q.resolve_at(
+            id,
+            ToastKind::Success,
+            "Imported 12 tracks",
+            t0 + Duration::from_secs(10),
+        );
         assert_eq!(q.items[0].kind, ToastKind::Success);
 
         q.set_hovered(id, true);
@@ -192,8 +218,15 @@ mod tests {
         assert!(q.is_empty());
 
         for i in 0..6 {
-            q.push_at(ToastKind::Blank, format!("msg {i}"), t0 + Duration::from_secs(20));
+            q.push_at(
+                ToastKind::Blank,
+                format!("msg {i}"),
+                t0 + Duration::from_secs(20),
+            );
         }
-        assert_eq!(q.items.iter().filter(|t| t.dismissed_at.is_none()).count(), MAX_VISIBLE);
+        assert_eq!(
+            q.items.iter().filter(|t| t.dismissed_at.is_none()).count(),
+            MAX_VISIBLE
+        );
     }
 }

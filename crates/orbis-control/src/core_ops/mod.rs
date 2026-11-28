@@ -1,0 +1,225 @@
+use crate::core_bus::OrbisCore;
+use orbis_analysis::OrbitIndex;
+use orbis_db::IngestTrack;
+use orbis_library::{fingerprint_file, reconcile_online_volumes};
+use orbis_types::{CoreEvent, CurationState, OrbisResponse, PlaybackPolicy, Track, VolumeMode};
+use std::collections::HashSet;
+
+mod deck;
+
+impl OrbisCore {
+    pub(crate) fn is_dop_locked(&self) -> bool {
+        self.current_track().is_some_and(|t| t.is_dsd)
+            && matches!(
+                self.volume_mode,
+                VolumeMode::Fixed | VolumeMode::DeviceHardware
+            )
+    }
+
+    pub(crate) fn dop_locked_error(code: &str, action: &str) -> OrbisResponse {
+        OrbisResponse::Error {
+            code: code.into(),
+            message: format!(
+                "DoP v1.1 interlock: {action} is blocked on BitPerfectDoP; switch to Dsp64Bit"
+            ),
+        }
+    }
+
+    pub(crate) fn handle_set_volume(&mut self, volume: u8) -> OrbisResponse {
+        if self.is_dop_locked() {
+            return Self::dop_locked_error("dop_volume_locked", "software volume");
+        }
+        self.volume = volume.min(100);
+        self.muted = false;
+        self.sync_dsp();
+        self.emit_state_and_ledger();
+        OrbisResponse::Snapshot(self.snapshot())
+    }
+
+    pub(crate) fn step_queue(&mut self, delta: isize) -> OrbisResponse {
+        if self.queue.is_empty() {
+            return OrbisResponse::Snapshot(self.snapshot());
+        }
+        let len = self.queue.len() as isize;
+        self.slot = (self.slot as isize + delta).rem_euclid(len) as usize;
+        if let Some(tr) = self.current_track().cloned() {
+            self.audio.load(tr.audio_path, 0.0, self.playing);
+            self.loaded_track_id = Some(tr.id);
+            self.sync_dsp();
+            self.preload_next_slot();
+        }
+        self.emit_state_and_ledger();
+        OrbisResponse::Snapshot(self.snapshot())
+    }
+    pub(crate) fn bootstrap_graph_and_analysis(&mut self) {
+        let existing_embs = self.db.list_tracks_with_embeddings().unwrap_or_default();
+        if existing_embs.is_empty() && !self.tracks.is_empty() {
+            let items = build_ingest_batch(&self.tracks);
+            let _ = self.db.ingest_batch(items);
+        }
+        let _ = self.search.sync_from_db(&self.db);
+        let analyzed: HashSet<String> = self
+            .db
+            .list_tracks_with_embeddings()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|(_, _, _, mel)| mel.len() == 64)
+            .map(|(id, _, _, _)| id)
+            .collect();
+        for tr in &self.tracks {
+            if !analyzed.contains(&tr.id) && tr.audio_path.exists() {
+                self.analyzer.enqueue(tr.id.clone(), tr.audio_path.clone());
+            }
+        }
+    }
+
+    pub(crate) fn handle_ingest_tracks(&mut self, incoming: Vec<Track>) -> OrbisResponse {
+        let mut seen: HashSet<String> = self.tracks.iter().map(|t| t.id.clone()).collect();
+        let mut fresh = Vec::new();
+        for tr in incoming {
+            if seen.insert(tr.id.clone()) {
+                self.queue.push(tr.id.clone());
+                fresh.push(tr.clone());
+                self.tracks.push(tr);
+            }
+        }
+        if !fresh.is_empty() {
+            let _ = self.db.ingest_batch(build_ingest_batch(&fresh));
+            let _ = self.search.sync_from_db(&self.db);
+            for tr in &fresh {
+                if tr.audio_path.exists() {
+                    self.analyzer.enqueue(tr.id.clone(), tr.audio_path.clone());
+                }
+            }
+            self.emit(CoreEvent::LibraryUpdated {
+                track_count: self.tracks.len(),
+            });
+        }
+        OrbisResponse::Ok {
+            message: format!("ingested {} tracks", fresh.len()),
+        }
+    }
+
+    pub(crate) fn handle_orbit(
+        &mut self,
+        seed: String,
+        limit: usize,
+        policy: PlaybackPolicy,
+    ) -> OrbisResponse {
+        let seed_id = if seed.is_empty() {
+            self.queue.get(self.slot).cloned().unwrap_or_default()
+        } else {
+            seed
+        };
+        let rows = self.db.list_tracks_with_embeddings().unwrap_or_default();
+        let idx = OrbitIndex::build(rows);
+        let cap = if limit == 0 { 15 } else { limit.min(100) };
+        let mut picks: Vec<String> = idx
+            .nearest(&seed_id, cap)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        // Fallback when tracks are still undergoing background analysis: match same genre/different track.
+        if picks.is_empty() {
+            let seed_genre = self
+                .tracks
+                .iter()
+                .find(|t| t.id == seed_id)
+                .map(|t| t.genre.clone())
+                .unwrap_or_default();
+            picks = self
+                .tracks
+                .iter()
+                .filter(|t| {
+                    t.id != seed_id
+                        && (seed_genre.is_empty() || t.genre.eq_ignore_ascii_case(&seed_genre))
+                })
+                .take(cap)
+                .map(|t| t.id.clone())
+                .collect();
+        }
+        if self.playing && policy == PlaybackPolicy::EnqueueNext {
+            let mut at = (self.slot + 1).min(self.queue.len());
+            for id in picks {
+                self.queue.insert(at, id);
+                at += 1;
+            }
+            self.preload_next_slot();
+        } else if !picks.is_empty() {
+            self.queue = picks;
+            self.slot = 0;
+            self.playing = true;
+            if let Some(tr) = self.current_track().cloned() {
+                self.audio.load(tr.audio_path, 0.0, true);
+                self.loaded_track_id = Some(tr.id);
+                self.sync_dsp();
+                self.preload_next_slot();
+            }
+        }
+        self.emit_state_and_ledger();
+        OrbisResponse::Snapshot(self.snapshot())
+    }
+
+    pub(crate) fn apply_tag_patches_in_memory(&mut self, patches: &[orbis_types::TagPatch]) {
+        let mut updated = Vec::new();
+        for patch in patches {
+            if let Some(tr) = self.tracks.iter_mut().find(|t| t.id == patch.track_id) {
+                if let Some(ref v) = patch.title {
+                    tr.title = v.clone();
+                }
+                if let Some(ref v) = patch.artist {
+                    tr.artist = v.clone();
+                }
+                if let Some(ref v) = patch.album {
+                    tr.album = v.clone();
+                }
+                if let Some(ref v) = patch.genre {
+                    tr.genre = v.clone();
+                }
+                updated.push(tr.clone());
+            }
+        }
+        if !updated.is_empty() {
+            let _ = self.db.ingest_batch(build_ingest_batch(&updated));
+            let _ = self.search.sync_from_db(&self.db);
+        }
+    }
+
+    pub(crate) fn poll_watcher(&mut self, force_volume_reconcile: bool) {
+        let Some(ref mut w) = self.watcher else {
+            return;
+        };
+        let changed = w.poll_changed_paths();
+        if changed.is_empty() && !force_volume_reconcile {
+            return;
+        }
+        for path in changed {
+            if path.is_file()
+                && let Ok(fp) = fingerprint_file(&path)
+            {
+                let _ = self.db.relink_by_fingerprint(&fp, &path);
+            }
+        }
+        let _ = reconcile_online_volumes(&self.db, &self.tracks);
+    }
+}
+
+fn build_ingest_batch(tracks: &[Track]) -> Vec<IngestTrack> {
+    tracks
+        .iter()
+        .map(|t| {
+            let fp = if t.audio_path.exists() {
+                fingerprint_file(&t.audio_path).unwrap_or_default()
+            } else {
+                String::new()
+            };
+            IngestTrack {
+                track: t.clone(),
+                label: String::new(),
+                fingerprint_blake3: fp,
+                curation: CurationState::Standard,
+                credits: Vec::new(),
+            }
+        })
+        .collect()
+}

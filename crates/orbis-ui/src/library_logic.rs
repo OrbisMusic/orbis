@@ -7,7 +7,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const DEFAULT_NEW_PLAYLIST_NAME: &str = "New Session";
 
 pub fn cmp_ci(a: &str, b: &str) -> Ordering {
-    a.chars().flat_map(char::to_lowercase).cmp(b.chars().flat_map(char::to_lowercase))
+    a.chars()
+        .flat_map(char::to_lowercase)
+        .cmp(b.chars().flat_map(char::to_lowercase))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -58,14 +60,28 @@ pub fn group_genres(tracks: &[Track], sort: GenreSort, include_all: bool) -> Vec
     let mut out: Vec<GenreGroup<'_>> = groups
         .into_iter()
         .map(|(name, albs, list)| {
-            let lead = list.iter().copied().find(|t| t.cover_path.is_some()).or_else(|| list.first().copied());
-            GenreGroup { name, album_count: albs.len(), lead, tracks: list }
+            let lead = list
+                .iter()
+                .copied()
+                .find(|t| t.cover_path.is_some())
+                .or_else(|| list.first().copied());
+            GenreGroup {
+                name,
+                album_count: albs.len(),
+                lead,
+                tracks: list,
+            }
         })
         .collect();
     if include_all {
         for meta in GENRE_ENCYCLOPEDIA {
             if !idx_by_key.contains_key(&meta.name.to_lowercase()) {
-                out.push(GenreGroup { name: meta.name.into(), album_count: 0, lead: None, tracks: Vec::new() });
+                out.push(GenreGroup {
+                    name: meta.name.into(),
+                    album_count: 0,
+                    lead: None,
+                    tracks: Vec::new(),
+                });
             }
         }
     }
@@ -99,7 +115,11 @@ pub fn group_albums(tracks: &[Track]) -> Vec<AlbumGroup<'_>> {
             groups[idx].tracks.push(track);
         } else {
             index_by_key.insert(key.clone(), groups.len());
-            groups.push(AlbumGroup { key, lead: track, tracks: vec![track] });
+            groups.push(AlbumGroup {
+                key,
+                lead: track,
+                tracks: vec![track],
+            });
         }
     }
     groups
@@ -115,7 +135,11 @@ pub fn group_albums_refs<'a>(tracks: &[&'a Track]) -> Vec<AlbumGroup<'a>> {
             groups[idx].tracks.push(track);
         } else {
             index_by_key.insert(key.clone(), groups.len());
-            groups.push(AlbumGroup { key, lead: track, tracks: vec![track] });
+            groups.push(AlbumGroup {
+                key,
+                lead: track,
+                tracks: vec![track],
+            });
         }
     }
     groups
@@ -127,7 +151,10 @@ pub fn tracks_in_album<'a>(tracks: &'a [Track], seed_track_id: &str) -> Vec<&'a 
         return Vec::new();
     };
     let target_key = seed.cluster_key();
-    tracks.iter().filter(|t| t.cluster_key() == target_key).collect()
+    tracks
+        .iter()
+        .filter(|t| t.cluster_key() == target_key)
+        .collect()
 }
 
 /// Shared search predicate for both preview rows and Enter submission.

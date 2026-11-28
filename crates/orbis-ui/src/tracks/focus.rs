@@ -3,7 +3,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, px,
+    StatefulInteractiveElement, Styled, div,
 };
 
 pub fn render_focus_panel(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -19,16 +19,30 @@ pub fn render_focus_panel(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     ] {
         let on = active_fmt == Some(key);
         let k = key.to_string();
-        fmt_chips.push(facet_chip(format!("fc-fmt-{key}"), label, on, p, move |a| {
-            a.tracks_view.focus_format = if on { None } else { Some(k.clone()) };
-        }, cx));
+        fmt_chips.push(facet_chip(
+            format!("fc-fmt-{key}"),
+            label,
+            on,
+            p,
+            move |a| {
+                a.tracks_view.focus_format = if on { None } else { Some(k.clone()) };
+            },
+            cx,
+        ));
     }
     for (fmt, cnt) in format_counts {
         let on = active_fmt.is_some_and(|v| v.eq_ignore_ascii_case(&fmt));
         let f_val = fmt.clone();
-        fmt_chips.push(facet_chip(format!("fc-f-{fmt}"), format!("{fmt} ({cnt})"), on, p, move |a| {
-            a.tracks_view.focus_format = if on { None } else { Some(f_val.clone()) };
-        }, cx));
+        fmt_chips.push(facet_chip(
+            format!("fc-f-{fmt}"),
+            format!("{fmt} ({cnt})"),
+            on,
+            p,
+            move |a| {
+                a.tracks_view.focus_format = if on { None } else { Some(f_val.clone()) };
+            },
+            cx,
+        ));
     }
 
     let gen_chips: Vec<AnyElement> = sorted_genres
@@ -36,24 +50,59 @@ pub fn render_focus_panel(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .map(|(g, cnt)| {
             let on = active_gen.is_some_and(|v| v.eq_ignore_ascii_case(&g));
             let g_val = g.clone();
-            facet_chip(format!("fc-g-{g}"), format!("{g} ({cnt})"), on, p, move |a| {
-                a.tracks_view.focus_genre = if on { None } else { Some(g_val.clone()) };
-            }, cx)
+            facet_chip(
+                format!("fc-g-{g}"),
+                format!("{g} ({cnt})"),
+                on,
+                p,
+                move |a| {
+                    a.tracks_view.focus_genre = if on { None } else { Some(g_val.clone()) };
+                },
+                cx,
+            )
         })
         .collect();
 
     div()
-        .mb(px(16.0)).p(px(14.0)).rounded(px(12.0))
-        .bg(p.card).border_1().border_color(p.edge)
-        .flex().flex_col().gap(px(10.0))
+        .mb(p.px(16.0))
+        .p(p.px(14.0))
+        .rounded(p.r(12.0))
+        .bg(p.card)
+        .border(p.bw())
+        .border_color(p.edge)
+        .flex()
+        .flex_col()
+        .gap(p.px(10.0))
         .child(
-            div().flex().items_center().gap(px(8.0)).flex_wrap()
-                .child(div().w(px(64.0)).text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "tracks.col_format")))
+            div()
+                .flex()
+                .items_center()
+                .gap(p.px(8.0))
+                .flex_wrap()
+                .child(
+                    div()
+                        .w(p.px(64.0))
+                        .text_size(p.text(11.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.muted)
+                        .child(t(loc, "tracks.col_format")),
+                )
                 .children(fmt_chips),
         )
         .child(
-            div().flex().items_center().gap(px(8.0)).flex_wrap()
-                .child(div().w(px(64.0)).text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "tracks.col_genre")))
+            div()
+                .flex()
+                .items_center()
+                .gap(p.px(8.0))
+                .flex_wrap()
+                .child(
+                    div()
+                        .w(p.px(64.0))
+                        .text_size(p.text(11.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.muted)
+                        .child(t(loc, "tracks.col_genre")),
+                )
                 .children(gen_chips),
         )
         .into_any_element()
@@ -69,11 +118,18 @@ fn facet_chip(
 ) -> AnyElement {
     div()
         .id(SharedString::from(id))
-        .px(px(10.0)).py(px(4.5)).rounded(px(999.0))
+        .px(p.px(10.0))
+        .py(p.px(4.5))
+        .rounded(p.r(999.0))
         .bg(if active { p.active_bg } else { p.canvas })
-        .border_1().border_color(if active { p.accent } else { p.edge })
-        .text_size(px(11.8))
-        .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
+        .border(p.bw())
+        .border_color(if active { p.accent } else { p.edge })
+        .text_size(p.text(11.8))
+        .font_weight(if active {
+            FontWeight::SEMIBOLD
+        } else {
+            FontWeight::MEDIUM
+        })
         .text_color(if active { p.accent } else { p.subtle })
         .cursor_pointer()
         .hover(|s| s.border_color(p.accent).text_color(p.ink))

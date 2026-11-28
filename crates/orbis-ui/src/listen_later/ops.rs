@@ -47,7 +47,9 @@ impl OrbisApp {
     }
 
     pub fn toggle_listen_later_track(&mut self, track_id: &str) {
-        let Some(tr) = self.track_by_id(track_id).cloned() else { return };
+        let Some(tr) = self.track_by_id(track_id).cloned() else {
+            return;
+        };
         let sub = if tr.album.is_empty() {
             tr.artist.clone()
         } else {
@@ -56,8 +58,15 @@ impl OrbisApp {
         self.toggle_listen_later_entry(ListenLaterKind::Track, tr.id, tr.title, sub);
     }
 
-    pub fn toggle_listen_later_album(&mut self, cluster_key: &str, album_title: &str, artist: &str) {
-        if cluster_key.trim().is_empty() { return; }
+    pub fn toggle_listen_later_album(
+        &mut self,
+        cluster_key: &str,
+        album_title: &str,
+        artist: &str,
+    ) {
+        if cluster_key.trim().is_empty() {
+            return;
+        }
         self.toggle_listen_later_entry(
             ListenLaterKind::Album,
             cluster_key.to_string(),
@@ -68,7 +77,9 @@ impl OrbisApp {
 
     pub fn toggle_listen_later_artist(&mut self, artist: &str) {
         let clean = artist.trim();
-        if clean.is_empty() { return; }
+        if clean.is_empty() {
+            return;
+        }
         self.toggle_listen_later_entry(
             ListenLaterKind::Artist,
             clean.to_lowercase(),
@@ -91,7 +102,9 @@ impl OrbisApp {
 
     pub fn clear_listen_later(&mut self) {
         self.listen_later_view.close_menus();
-        if self.session.listen_later.is_empty() { return; }
+        if self.session.listen_later.is_empty() {
+            return;
+        }
         self.session.listen_later.clear();
         self.listen_later_view.clear_filter();
         self.persist();
@@ -144,8 +157,12 @@ impl OrbisApp {
             return;
         };
         let ids = self.resolve_listen_later_tracks(&item);
-        if ids.is_empty() { return; }
-        if self.current_track().is_some_and(|c| ids.first().is_some_and(|id| id == &c.id))
+        if ids.is_empty() {
+            return;
+        }
+        if self
+            .current_track()
+            .is_some_and(|c| ids.first().is_some_and(|id| id == &c.id))
             && self.session.source == item.title
         {
             self.toggle_play();
@@ -157,7 +174,9 @@ impl OrbisApp {
     pub fn play_all_listen_later(&mut self, shuffle: bool) {
         self.listen_later_view.close_menus();
         let ids = self.all_listen_later_track_ids();
-        if ids.is_empty() { return; }
+        if ids.is_empty() {
+            return;
+        }
         let source = t(self.session.locale, "later.title").to_string();
         if shuffle {
             self.start_shuffled_queue(ids, source, None);
@@ -167,7 +186,9 @@ impl OrbisApp {
     }
 
     pub fn enqueue_listen_later_ids(&mut self, ids: Vec<String>) {
-        if ids.is_empty() { return; }
+        if ids.is_empty() {
+            return;
+        }
         let count = ids.len();
         for id in ids {
             self.session.queue.push(id.clone());
@@ -182,11 +203,21 @@ impl OrbisApp {
     pub fn save_listen_later_as_playlist(&mut self) {
         self.listen_later_view.close_menus();
         let ids = self.all_listen_later_track_ids();
-        if ids.is_empty() { return; }
+        if ids.is_empty() {
+            return;
+        }
         let key = next_playlist_key(&self.session.playlists);
         let name = t(self.session.locale, "later.title").to_string();
-        self.session.playlists.push(Playlist { key: key.clone(), name: name.clone(), songs: ids });
+        self.session.playlists.push(Playlist {
+            key: key.clone(),
+            name: name.clone(),
+            songs: ids,
+        });
         self.persist();
-        self.toast_success(tf(self.session.locale, "later.toast_saved_playlist", &[("name", &name)]));
+        self.toast_success(tf(
+            self.session.locale,
+            "later.toast_saved_playlist",
+            &[("name", &name)],
+        ));
     }
 }

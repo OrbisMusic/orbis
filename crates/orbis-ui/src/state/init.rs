@@ -1,0 +1,174 @@
+use super::{ActiveNav, OrbisApp, SIDEBAR_MIN_WIDTH, SettingsTab};
+use crate::album_logic::AlbumSort;
+use crate::core_facade::CoreAudioFacade;
+use crate::core_sync::EngineUiState;
+use crate::favorites::FavoritesViewState;
+use crate::history::HistoryViewState;
+use crate::i18n::{t, tf};
+use crate::library_logic::GenreSort;
+use crate::listen_later::ListenLaterViewState;
+use crate::menubar::MenuBarMarquee;
+use crate::mini_player::MiniPlayerState;
+use crate::output_picker::OutputPickerState;
+use crate::playlist::PlaylistViewState;
+use crate::queue::QueueUiState;
+use crate::remote_bridge::{RemoteBridge, RemoteConnectSession};
+use crate::responsive::LayoutMetrics;
+use crate::settings::ai_state::AiEngineUiState;
+use crate::toast::{ToastKind, ToastQueue};
+use crate::tracks::TracksViewState;
+use gpui::{Context, Timer};
+use orbis_control::OrbisCore;
+use orbis_db::{OrbisDb, OrbisStore};
+use orbis_remote::PairingManager;
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Instant;
+
+impl OrbisApp {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        Self::new_with_remote(cx, None)
+    }
+
+    pub fn new_with_remote(
+        cx: &mut Context<Self>,
+        remote_session: Option<RemoteConnectSession>,
+    ) -> Self {
+        let mut toasts = ToastQueue::new();
+        let mut db_fallback = false;
+        let store = match OrbisStore::open_default() {
+            Ok(s) => s,
+            Err(_) => {
+                db_fallback = true;
+                let fallback = std::env::temp_dir()
+                    .join(format!("orbis-fallback-{}.sqlite", std::process::id()));
+                OrbisStore::open(&fallback, OrbisStore::app_support_dir())
+                    .expect("sqlite fallback must open")
+            }
+        };
+        let (tracks, mixes) = store.load_catalog();
+        let track_index: HashMap<String, usize> = tracks
+            .iter()
+            .enumerate()
+            .map(|(i, t)| (t.id.clone(), i))
+            .collect();
+        let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
+        let session = store.load_session(&ids);
+        if db_fallback {
+            toasts.push(ToastKind::Error, t(session.locale, "toast.db_fallback"));
+        }
+        let history_view = HistoryViewState::from_existing(&session.play_history);
+        crate::theme::sync_native_appearance(session.color_mode);
+
+        let app_dir = OrbisStore::app_support_dir();
+        let is_remote = remote_session.is_some();
+        let remote_bridge = match remote_session {
+            Some(sess) => {
+                toasts.push(
+                    ToastKind::Blank,
+                    tf(
+                        session.locale,
+                        "toast.remote_connected",
+                        &[("endpoint", &sess.endpoint)],
+                    ),
+                );
+                RemoteBridge::from_remote(sess)
+            }
+            None => {
+                let core =
+                    OrbisCore::start(&app_dir, tracks.clone()).expect("OrbisCore must start");
+                RemoteBridge::local(core)
+            }
+        };
+
+        let mut audio = CoreAudioFacade::from_handle(remote_bridge.core_handle(), is_remote);
+        if !is_remote {
+            audio.sync_dsp(
+                session.dsp.clone(),
+                session.volume_mode,
+                session.volume,
+                session.muted,
+            );
+            if !session.queue.is_empty() {
+                audio.set_queue(session.queue.clone(), session.slot, false, session.elapsed);
+            }
+        }
+        let remote_db = OrbisDb::open(&app_dir.join("orbis.sqlite")).ok();
+
+        cx.spawn(async move |this, cx| {
+            loop {
+                let delay = match this.update(cx, |app, cx| app.on_tick(cx)) {
+                    Ok(d) => d,
+                    Err(_) => break,
+                };
+                Timer::after(delay).await;
+            }
+        })
+        .detach();
+
+        cx.spawn(async move |this, cx| {
+            let _ = this.update(cx, |app, cx| app.scan_ai_engines(false, cx));
+        })
+        .detach();
+
+        let engine_ui = EngineUiState::init(&store);
+        let app = Self {
+            focus_handle: cx.focus_handle(),
+            store,
+            audio,
+            tracks,
+            track_index,
+            mixes,
+            session,
+            nav: ActiveNav::Home,
+            settings_tab: SettingsTab::General,
+            genre_sort: GenreSort::ByAlbums,
+            genre_only_library: false,
+            selected_genre: None,
+            genre_bio_expanded: false,
+            album_sort: AlbumSort::ByArtist,
+            album_fav_only: false,
+            album_filter: String::new(),
+            album_filter_active: false,
+            selected_album: None,
+            modal: None,
+            karaoke_open: false,
+            avatar_menu_open: false,
+            avatar_submenu: None,
+            output_picker: OutputPickerState::default(),
+            mini_player: MiniPlayerState::default(),
+            queue_ui: QueueUiState::default(),
+            tracks_view: TracksViewState::default(),
+            favorites_view: FavoritesViewState::default(),
+            history_view,
+            listen_later_view: ListenLaterViewState::default(),
+            playlist_view: PlaylistViewState::default(),
+            ai_ui: AiEngineUiState::default(),
+            engine_ui,
+            input_text: String::new(),
+            lens_filter: String::new(),
+            active_deck_id: "studio-reference".into(),
+            exclusive_mode: false,
+            resync_delay_ms: 50,
+            remote_auth: Arc::new(PairingManager::new(remote_db)),
+            remote_port: 47_675,
+            remote_bridge,
+            shelf_offset: 0,
+            toasts,
+            menubar: MenuBarMarquee::new(),
+            wave_bounds: None,
+            vol_bounds: None,
+            wave_dragging: false,
+            sidebar_width: SIDEBAR_MIN_WIDTH,
+            resizing_sidebar: false,
+            compact_sidebar_open: false,
+            layout: LayoutMetrics::default(),
+            applied_blur: true,
+            importing: false,
+            tick_counter: 0,
+            persist_dirty: false,
+            last_persist: Instant::now(),
+        };
+        app
+    }
+}

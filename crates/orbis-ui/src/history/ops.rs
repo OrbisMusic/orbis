@@ -7,13 +7,19 @@ use std::collections::HashSet;
 
 impl OrbisApp {
     pub fn record_history_start(&mut self) {
-        let Some(cur) = self.current_track().cloned() else { return };
+        let Some(cur) = self.current_track().cloned() else {
+            return;
+        };
         let pct = calc_played_pct(self.session.elapsed, cur.duration);
         let now = now_unix_secs();
 
         if self.history_view.active_track_id.as_deref() == Some(cur.id.as_str())
             && let Some(active_id) = self.history_view.active_entry_id
-            && let Some(entry) = self.session.play_history.iter_mut().find(|e| e.id == active_id)
+            && let Some(entry) = self
+                .session
+                .play_history
+                .iter_mut()
+                .find(|e| e.id == active_id)
         {
             entry.played_at_unix = now;
             entry.played_pct = entry.played_pct.max(pct);
@@ -40,11 +46,21 @@ impl OrbisApp {
     }
 
     pub fn sync_active_history_progress(&mut self, finished: bool) {
-        let Some(cur) = self.current_track().cloned() else { return };
-        let pct = if finished { 100 } else { calc_played_pct(self.session.elapsed, cur.duration) };
+        let Some(cur) = self.current_track().cloned() else {
+            return;
+        };
+        let pct = if finished {
+            100
+        } else {
+            calc_played_pct(self.session.elapsed, cur.duration)
+        };
         if let Some(active_id) = self.history_view.active_entry_id
             && self.history_view.active_track_id.as_deref() == Some(cur.id.as_str())
-            && let Some(entry) = self.session.play_history.iter_mut().find(|e| e.id == active_id)
+            && let Some(entry) = self
+                .session
+                .play_history
+                .iter_mut()
+                .find(|e| e.id == active_id)
         {
             entry.played_pct = entry.played_pct.max(pct);
             entry.duration = cur.duration;
@@ -73,10 +89,18 @@ impl OrbisApp {
 
     pub fn play_from_history(&mut self, entry_id: u64) {
         self.history_view.close_menus();
-        let Some(entry) = self.session.play_history.iter().find(|e| e.id == entry_id).cloned() else {
+        let Some(entry) = self
+            .session
+            .play_history
+            .iter()
+            .find(|e| e.id == entry_id)
+            .cloned()
+        else {
             return;
         };
-        if self.current_track().is_some_and(|cur| cur.id == entry.track_id)
+        if self
+            .current_track()
+            .is_some_and(|cur| cur.id == entry.track_id)
             && self.history_view.active_entry_id == Some(entry_id)
         {
             self.toggle_play();
@@ -91,7 +115,9 @@ impl OrbisApp {
     pub fn play_history_all(&mut self, shuffle: bool) {
         self.history_view.close_menus();
         let ids = self.unique_history_track_ids();
-        if ids.is_empty() { return; }
+        if ids.is_empty() {
+            return;
+        }
         let source = t(self.session.locale, "history.title").to_string();
         if shuffle {
             self.start_shuffled_queue(ids, source, None);
@@ -103,13 +129,23 @@ impl OrbisApp {
     pub fn save_history_as_playlist(&mut self) {
         self.history_view.close_menus();
         let songs = self.unique_history_track_ids();
-        if songs.is_empty() { return; }
+        if songs.is_empty() {
+            return;
+        }
         let idx = self.session.playlists.len() + 1;
         let name = format!("History Mix {idx}");
         let key = next_playlist_key(&self.session.playlists);
-        self.session.playlists.push(Playlist { key, name: name.clone(), songs });
+        self.session.playlists.push(Playlist {
+            key,
+            name: name.clone(),
+            songs,
+        });
         self.persist();
-        self.toast_success(tf(self.session.locale, "history.toast_saved_playlist", &[("name", &name)]));
+        self.toast_success(tf(
+            self.session.locale,
+            "history.toast_saved_playlist",
+            &[("name", &name)],
+        ));
     }
 
     pub fn remove_history_entry(&mut self, entry_id: u64) {
@@ -127,7 +163,9 @@ impl OrbisApp {
 
     pub fn clear_play_history(&mut self) {
         self.history_view.close_menus();
-        if self.session.play_history.is_empty() { return; }
+        if self.session.play_history.is_empty() {
+            return;
+        }
         self.session.play_history.clear();
         self.reset_active_history_session();
         self.persist();

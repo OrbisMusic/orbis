@@ -48,7 +48,11 @@ pub async fn fetch_lrclib_lyrics(
     if duration_sec.is_finite() && duration_sec > 1.0 {
         get_params.push(("duration", format!("{}", duration_sec.round() as u64)));
     }
-    if let Ok(resp) = client.get("https://lrclib.net/api/get").query(&get_params).send().await
+    if let Ok(resp) = client
+        .get("https://lrclib.net/api/get")
+        .query(&get_params)
+        .send()
+        .await
         && resp.status().is_success()
         && let Ok(rec) = resp.json::<LrclibRecord>().await
         && let Some(found) = extract_record_lyrics(&rec)
@@ -61,7 +65,11 @@ pub async fn fetch_lrclib_lyrics(
     if !clean_artist.is_empty() {
         search_params.push(("artist_name", clean_artist.to_string()));
     }
-    if let Ok(resp) = client.get("https://lrclib.net/api/search").query(&search_params).send().await
+    if let Ok(resp) = client
+        .get("https://lrclib.net/api/search")
+        .query(&search_params)
+        .send()
+        .await
         && resp.status().is_success()
         && let Ok(body) = resp.text().await
     {
@@ -72,7 +80,11 @@ pub async fn fetch_lrclib_lyrics(
 }
 
 /// Parses and filters LRCLIB `/api/search` JSON results, preferring synced LRC within `15s` of track duration.
-pub fn select_lrclib_search_lyrics(raw_json: &str, artist: &str, duration_sec: f64) -> Option<(String, String)> {
+pub fn select_lrclib_search_lyrics(
+    raw_json: &str,
+    artist: &str,
+    duration_sec: f64,
+) -> Option<(String, String)> {
     let mut records: Vec<LrclibRecord> = serde_json::from_str(raw_json).ok()?;
     let norm_artist = norm_token(artist);
     records.retain(|rec| {
@@ -86,19 +98,37 @@ pub fn select_lrclib_search_lyrics(raw_json: &str, artist: &str, duration_sec: f
             }
         }
         if !norm_artist.is_empty() {
-            let rec_art = rec.artist_name.as_deref().map(norm_token).unwrap_or_default();
-            if rec_art.is_empty() || (!rec_art.contains(&norm_artist) && !norm_artist.contains(&rec_art)) {
+            let rec_art = rec
+                .artist_name
+                .as_deref()
+                .map(norm_token)
+                .unwrap_or_default();
+            if rec_art.is_empty()
+                || (!rec_art.contains(&norm_artist) && !norm_artist.contains(&rec_art))
+            {
                 return false;
             }
         }
         true
     });
     records.sort_by(|a, b| {
-        let a_sync = a.synced_lyrics.as_deref().is_some_and(|s| !s.trim().is_empty());
-        let b_sync = b.synced_lyrics.as_deref().is_some_and(|s| !s.trim().is_empty());
+        let a_sync = a
+            .synced_lyrics
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty());
+        let b_sync = b
+            .synced_lyrics
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty());
         b_sync.cmp(&a_sync).then_with(|| {
-            let da = a.duration.map(|d| (d - duration_sec).abs()).unwrap_or(9999.0);
-            let db = b.duration.map(|d| (d - duration_sec).abs()).unwrap_or(9999.0);
+            let da = a
+                .duration
+                .map(|d| (d - duration_sec).abs())
+                .unwrap_or(9999.0);
+            let db = b
+                .duration
+                .map(|d| (d - duration_sec).abs())
+                .unwrap_or(9999.0);
             da.total_cmp(&db)
         })
     });
@@ -106,17 +136,30 @@ pub fn select_lrclib_search_lyrics(raw_json: &str, artist: &str, duration_sec: f
 }
 
 fn norm_token(s: &str) -> String {
-    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 fn extract_record_lyrics(rec: &LrclibRecord) -> Option<(String, String)> {
     if rec.instrumental {
         return None;
     }
-    if let Some(synced) = rec.synced_lyrics.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(synced) = rec
+        .synced_lyrics
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         return Some((synced.to_string(), "LRCLIB Synced".into()));
     }
-    if let Some(plain) = rec.plain_lyrics.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(plain) = rec
+        .plain_lyrics
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         return Some((plain.to_string(), "LRCLIB Plain".into()));
     }
     None

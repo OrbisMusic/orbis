@@ -18,15 +18,24 @@ fn layout_presets_auto_clone_and_reset_safe_from_malformed_json() {
     assert!(cloned.root.toggle_node("vu-rack"));
     assert!(cloned.root.resize_node("sidebar-dock", 300.0));
 
-    let saved_id = store.save_personal("My Studio Deck", cloned, DeckTheme::default(), None).unwrap();
+    let saved_id = store
+        .save_personal("My Studio Deck", cloned, DeckTheme::default(), None)
+        .unwrap();
     assert_eq!(saved_id, "personal/my-studio-deck");
-    assert!(store.load("analog-vu-rack").layout.builtin, "shipped preset must stay immutable");
+    assert!(
+        store.load("analog-vu-rack").layout.builtin,
+        "shipped preset must stay immutable"
+    );
 
     let recovered = DeckLayout::from_json_or_safe("{not valid json!!!");
     assert_eq!(recovered.id, "studio-reference");
 
     let dts = export_orbis_deck_dts(&dir).unwrap();
-    assert!(fs::read_to_string(dts).unwrap().contains("interface OrbisWidgetState"));
+    assert!(
+        fs::read_to_string(dts)
+            .unwrap()
+            .contains("interface OrbisWidgetState")
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -37,7 +46,10 @@ fn quickjs_sandbox_stops_infinite_loop_oom_and_materializes_valid_tree() {
 
     let t0 = Instant::now();
     let loop_out = sandbox.render_widget("function render(s){ while(true){} }", state);
-    assert!(loop_out.tripped, "infinite loop must trip interrupt handler");
+    assert!(
+        loop_out.tripped,
+        "infinite loop must trip interrupt handler"
+    );
     assert!(t0.elapsed() < Duration::from_millis(250));
     assert!(matches!(loop_out.node, VirtualNode::ErrorCard { .. }));
 

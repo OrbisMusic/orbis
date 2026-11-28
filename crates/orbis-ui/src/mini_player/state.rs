@@ -53,7 +53,10 @@ mod tests {
         let t0 = Instant::now();
         assert!(st.active_hud(t0).is_none());
         st.show_hud("Vol 76%", t0);
-        assert_eq!(st.active_hud(t0 + Duration::from_millis(500)), Some("Vol 76%"));
+        assert_eq!(
+            st.active_hud(t0 + Duration::from_millis(500)),
+            Some("Vol 76%")
+        );
         assert!(!st.tick_hud(t0 + Duration::from_millis(500)));
         assert!(st.tick_hud(t0 + Duration::from_millis(1500)));
         assert!(st.active_hud(t0 + Duration::from_millis(1500)).is_none());
@@ -70,7 +73,14 @@ mod tests {
             let loaded = OrbisAssets.load(&format!("icons/{icon}.svg")).unwrap();
             assert!(loaded.is_some(), "missing SVG asset icons/{icon}.svg");
         }
-        for key in ["shortcut.mini_player", "mini.pin", "mini.pinned", "mini.toast_pinned", "mini.toast_unpinned", "mini.muted"] {
+        for key in [
+            "shortcut.mini_player",
+            "mini.pin",
+            "mini.pinned",
+            "mini.toast_pinned",
+            "mini.toast_unpinned",
+            "mini.muted",
+        ] {
             assert_ne!(t(LocaleId::En, key), key, "missing i18n key {key}");
         }
     }

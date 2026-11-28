@@ -55,7 +55,11 @@ fn album_and_track_metadata_hold_rich_audiophile_fields() {
         recording_studio: Some("Columbia 30th Street Studio".into()),
         genres: vec!["Jazz".into(), "Modal Jazz".into()],
         moods: vec!["Nocturnal".into(), "Cool".into()],
-        personnel: vec![MetadataCredit { name: "Bill Evans".into(), role: "Performer".into(), instrument: Some("Piano".into()) }],
+        personnel: vec![MetadataCredit {
+            name: "Bill Evans".into(),
+            role: "Performer".into(),
+            instrument: Some("Piano".into()),
+        }],
         review_summary: "Landmark modal jazz masterwork.".into(),
         generated_by: "Claude Code".into(),
         ..Default::default()

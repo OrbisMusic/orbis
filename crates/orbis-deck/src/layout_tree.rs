@@ -78,15 +78,29 @@ impl LayoutNode {
 
     pub fn normalize(&mut self) {
         match self {
-            Self::Split { ratio, children, .. } => {
-                *ratio = if ratio.is_finite() { ratio.clamp(0.1, 0.9) } else { 0.5 };
-                for c in children { c.normalize(); }
+            Self::Split {
+                ratio, children, ..
+            } => {
+                *ratio = if ratio.is_finite() {
+                    ratio.clamp(0.1, 0.9)
+                } else {
+                    0.5
+                };
+                for c in children {
+                    c.normalize();
+                }
             }
             Self::Stack { children, .. } => {
-                for c in children { c.normalize(); }
+                for c in children {
+                    c.normalize();
+                }
             }
             Self::Dock { size_px, child, .. } => {
-                *size_px = if size_px.is_finite() { size_px.clamp(48.0, 640.0) } else { 240.0 };
+                *size_px = if size_px.is_finite() {
+                    size_px.clamp(48.0, 640.0)
+                } else {
+                    240.0
+                };
                 child.normalize();
             }
             Self::Overlay { child, .. } => child.normalize(),
@@ -117,8 +131,14 @@ impl LayoutNode {
     pub fn resize_node(&mut self, target_id: &str, value: f32) -> bool {
         if self.id() == target_id {
             match self {
-                Self::Split { ratio, .. } => { *ratio = value.clamp(0.1, 0.9); return true; }
-                Self::Dock { size_px, .. } => { *size_px = value.clamp(48.0, 640.0); return true; }
+                Self::Split { ratio, .. } => {
+                    *ratio = value.clamp(0.1, 0.9);
+                    return true;
+                }
+                Self::Dock { size_px, .. } => {
+                    *size_px = value.clamp(48.0, 640.0);
+                    return true;
+                }
                 _ => return false,
             }
         }
@@ -126,23 +146,36 @@ impl LayoutNode {
             Self::Split { children, .. } | Self::Stack { children, .. } => {
                 children.iter_mut().any(|c| c.resize_node(target_id, value))
             }
-            Self::Dock { child, .. } | Self::Overlay { child, .. } => child.resize_node(target_id, value),
+            Self::Dock { child, .. } | Self::Overlay { child, .. } => {
+                child.resize_node(target_id, value)
+            }
             Self::Slot { .. } => false,
         }
     }
 
     pub fn collect_visible_slots(&self, out: &mut Vec<SlotKind>) {
         match self {
-            Self::Split { visible, children, .. } | Self::Stack { visible, children, .. } => {
+            Self::Split {
+                visible, children, ..
+            }
+            | Self::Stack {
+                visible, children, ..
+            } => {
                 if *visible {
-                    for c in children { c.collect_visible_slots(out); }
+                    for c in children {
+                        c.collect_visible_slots(out);
+                    }
                 }
             }
             Self::Dock { visible, child, .. } | Self::Overlay { visible, child, .. } => {
-                if *visible { child.collect_visible_slots(out); }
+                if *visible {
+                    child.collect_visible_slots(out);
+                }
             }
             Self::Slot { visible, slot, .. } => {
-                if *visible { out.push(slot.clone()); }
+                if *visible {
+                    out.push(slot.clone());
+                }
             }
         }
     }
@@ -160,7 +193,10 @@ pub struct DeckLayout {
 impl DeckLayout {
     pub fn from_json_or_safe(raw: &str) -> Self {
         serde_json::from_str::<Self>(raw)
-            .map(|mut l| { l.root.normalize(); l })
+            .map(|mut l| {
+                l.root.normalize();
+                l
+            })
             .unwrap_or_else(|_| crate::presets::studio_reference_layout())
     }
 
@@ -180,8 +216,18 @@ impl DeckLayout {
 pub fn sanitize_slug(raw: &str) -> String {
     let s: String = raw
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c.to_ascii_lowercase() } else { '-' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
         .collect();
     let trimmed = s.trim_matches('-');
-    if trimmed.is_empty() { "custom-deck".into() } else { trimmed.to_string() }
+    if trimmed.is_empty() {
+        "custom-deck".into()
+    } else {
+        trimmed.to_string()
+    }
 }

@@ -45,7 +45,9 @@ fn pairing_enforces_ttl_5_attempt_lockout_qr_and_tls_cert() {
     for i in 0..4 {
         assert_eq!(
             auth.pair_with_pin("999999", "Bad"),
-            Err(PairError::InvalidPin { remaining_attempts: 4 - i })
+            Err(PairError::InvalidPin {
+                remaining_attempts: 4 - i
+            })
         );
     }
     let locked = auth.pair_with_pin("999999", "Bad");
@@ -78,7 +80,11 @@ fn mac_to_mac_remote_core_handle_controls_host_and_enforces_dop_interlock() {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
 
-    let core = OrbisCore::start(&dir, vec![mk_track("dsd-1", true), mk_track("pcm-2", false)]).unwrap();
+    let core = OrbisCore::start(
+        &dir,
+        vec![mk_track("dsd-1", true), mk_track("pcm-2", false)],
+    )
+    .unwrap();
     let rt = TokioRuntimeHost::start().unwrap();
     let auth = Arc::new(PairingManager::new(None));
     let pin = auth.current_pin();
@@ -94,7 +100,8 @@ fn mac_to_mac_remote_core_handle_controls_host_and_enforces_dop_interlock() {
             advertise_mdns: false,
             enable_tls: false,
         },
-    ).expect("start remote server");
+    )
+    .expect("start remote server");
 
     // Unauthenticated WebSocket / HTTP rejected with 401.
     let ws_url = format!("ws://127.0.0.1:{}/ws", server.local_addr.port());
@@ -103,16 +110,24 @@ fn mac_to_mac_remote_core_handle_controls_host_and_enforces_dop_interlock() {
     // Wait briefly for WebSocket handshake.
     let mut connected = false;
     for _ in 0..30 {
-        if matches!(remote.send_blocking(OrbisCommand::GetSnapshot), OrbisResponse::Snapshot(_)) {
+        if matches!(
+            remote.send_blocking(OrbisCommand::GetSnapshot),
+            OrbisResponse::Snapshot(_)
+        ) {
             connected = true;
             break;
         }
         std::thread::sleep(Duration::from_millis(25));
     }
-    assert!(connected, "RemoteCoreClient should connect and fetch snapshot");
+    assert!(
+        connected,
+        "RemoteCoreClient should connect and fetch snapshot"
+    );
 
     // Lock volume mode to Fixed on DSD track -> remote SetVolume MUST be blocked by DoP interlock!
-    let _ = remote.send_blocking(OrbisCommand::SetVolumeMode { mode: VolumeMode::Fixed });
+    let _ = remote.send_blocking(OrbisCommand::SetVolumeMode {
+        mode: VolumeMode::Fixed,
+    });
     let blocked = remote.send_blocking(OrbisCommand::SetVolume { volume: 50 });
     assert!(
         matches!(blocked, OrbisResponse::Error { ref code, .. } if code == "dop_volume_locked"),
@@ -124,7 +139,9 @@ fn mac_to_mac_remote_core_handle_controls_host_and_enforces_dop_interlock() {
         track_id: "pcm-2".into(),
         policy: PlaybackPolicy::InterruptCurrent,
     });
-    assert!(matches!(played, OrbisResponse::Snapshot(s) if s.current_track.as_ref().is_some_and(|t| t.id == "pcm-2")));
+    assert!(
+        matches!(played, OrbisResponse::Snapshot(s) if s.current_track.as_ref().is_some_and(|t| t.id == "pcm-2"))
+    );
 
     // Pairing URL uses URL fragment (#pin=...) instead of query string (?pin=...).
     assert!(server.pairing_url("127.0.0.1").contains("/#pin="));
@@ -143,7 +160,10 @@ fn mac_to_mac_remote_core_handle_controls_host_and_enforces_dop_interlock() {
         }
         std::thread::sleep(Duration::from_millis(25));
     }
-    assert!(disconnected, "revoking device must terminate live WebSocket session");
+    assert!(
+        disconnected,
+        "revoking device must terminate live WebSocket session"
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -154,7 +174,11 @@ fn tls_1_3_wss_remote_server_and_client_handshake_and_dispatch() {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
 
-    let core = OrbisCore::start(&dir, vec![mk_track("pcm-1", false), mk_track("pcm-2", false)]).unwrap();
+    let core = OrbisCore::start(
+        &dir,
+        vec![mk_track("pcm-1", false), mk_track("pcm-2", false)],
+    )
+    .unwrap();
     let rt = TokioRuntimeHost::start().unwrap();
     let auth = Arc::new(PairingManager::new(None));
     let pin = auth.current_pin();
@@ -170,7 +194,8 @@ fn tls_1_3_wss_remote_server_and_client_handshake_and_dispatch() {
             advertise_mdns: false,
             enable_tls: true,
         },
-    ).expect("start TLS remote server");
+    )
+    .expect("start TLS remote server");
 
     let wss_url = format!("wss://127.0.0.1:{}/ws", server.local_addr.port());
     let remote = RemoteCoreClient::connect(&rt, &wss_url, &token).expect("connect wss remote");
@@ -179,13 +204,19 @@ fn tls_1_3_wss_remote_server_and_client_handshake_and_dispatch() {
     for _ in 0..40 {
         if let OrbisResponse::Snapshot(s) = remote.send_blocking(OrbisCommand::Play) {
             assert!(s.playing);
-            assert_eq!(s.current_track.as_ref().map(|t| t.id.as_str()), Some("pcm-1"));
+            assert_eq!(
+                s.current_track.as_ref().map(|t| t.id.as_str()),
+                Some("pcm-1")
+            );
             snap_ok = true;
             break;
         }
         std::thread::sleep(Duration::from_millis(25));
     }
-    assert!(snap_ok, "RemoteCoreClient should connect over TLS 1.3 wss:// and execute Play");
+    assert!(
+        snap_ok,
+        "RemoteCoreClient should connect over TLS 1.3 wss:// and execute Play"
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }

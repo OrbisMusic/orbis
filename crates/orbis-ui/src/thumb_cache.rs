@@ -19,7 +19,11 @@ impl ThumbManager {
             let tmp = std::env::temp_dir().join("orbis-thumbs");
             ArtworkStore::new(&tmp).expect("fallback thumb cache")
         });
-        Self { dir, store, resolved: HashMap::new() }
+        Self {
+            dir,
+            store,
+            resolved: HashMap::new(),
+        }
     }
 
     fn resolve(&mut self, src: &Path, hero: bool) -> PathBuf {
@@ -30,7 +34,9 @@ impl ThumbManager {
             return cached.clone();
         }
         let size_px = if hero { 1024 } else { 320 };
-        let Ok(raw) = fs::read(src) else { return src.to_path_buf() };
+        let Ok(raw) = fs::read(src) else {
+            return src.to_path_buf();
+        };
         let hash = blake3_hex(&raw);
         let out_path = self.dir.join(format!("{hash}_{size_px}.png"));
         if out_path.exists() {
@@ -51,12 +57,18 @@ impl ThumbManager {
             return src.to_path_buf();
         }
         let (dw, dh) = fit_square(w, h, size_px);
-        let src_buf = RgbaImage { width: w, height: h, pixels: rgba.into_raw() };
+        let src_buf = RgbaImage {
+            width: w,
+            height: h,
+            pixels: rgba.into_raw(),
+        };
         let Ok(scaled) = scale_rgba_vimage(&src_buf, dw, dh) else {
             return src.to_path_buf();
         };
         if let Some(buf) = image::RgbaImage::from_raw(scaled.width, scaled.height, scaled.pixels)
-            && buf.save_with_format(&out_path, image::ImageFormat::Png).is_ok()
+            && buf
+                .save_with_format(&out_path, image::ImageFormat::Png)
+                .is_ok()
         {
             if let Ok(bytes) = fs::read(&out_path) {
                 self.store.insert_lru(format!("{hash}_{size_px}"), bytes);

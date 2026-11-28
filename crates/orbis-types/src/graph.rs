@@ -136,7 +136,11 @@ pub struct LensCriteria {
 
 impl LensCriteria {
     pub fn bounded_limit(&self) -> usize {
-        if self.limit == 0 { 25 } else { self.limit.min(100) }
+        if self.limit == 0 {
+            25
+        } else {
+            self.limit.min(100)
+        }
     }
 }
 

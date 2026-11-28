@@ -18,7 +18,8 @@ impl OrbisApp {
         }
         self.session.dsp = cfg.clone();
         if self.remote_bridge.is_remote_client() {
-            self.remote_bridge.send_async(OrbisCommand::ApplyDsp { config: cfg });
+            self.remote_bridge
+                .send_async(OrbisCommand::ApplyDsp { config: cfg });
         } else {
             self.sync_audio_dsp();
         }
@@ -43,7 +44,11 @@ impl OrbisApp {
     pub fn toggle_color_mode(&mut self) {
         let next = self.session.color_mode.toggle();
         self.set_color_mode(next);
-        let key = if next.is_light() { "modal.mode_light" } else { "modal.mode_dark" };
+        let key = if next.is_light() {
+            "modal.mode_light"
+        } else {
+            "modal.mode_dark"
+        };
         self.notify_toast(t(self.session.locale, key));
     }
 
@@ -71,7 +76,12 @@ impl OrbisApp {
             .and_then(|id| self.track_index.get(id))
             .and_then(|&i| self.tracks.get(i))
             .map(|t| (t.title.as_str(), t.artist.as_str()));
-        self.menubar.sync(self.session.slots.show_menubar_marquee, playing, track, Instant::now());
+        self.menubar.sync(
+            self.session.slots.show_menubar_marquee,
+            playing,
+            track,
+            Instant::now(),
+        );
     }
 
     pub fn toggle_output_picker(&mut self) {
@@ -92,7 +102,9 @@ impl OrbisApp {
         }
         let loc = self.session.locale;
         if self.remote_bridge.is_remote_client() {
-            self.remote_bridge.send_async(OrbisCommand::SwitchOutput { name: name.to_string() });
+            self.remote_bridge.send_async(OrbisCommand::SwitchOutput {
+                name: name.to_string(),
+            });
             self.toast_success(tf(loc, "toast.output_switched", &[("device", name)]));
             self.close_output_picker();
             return;
@@ -114,9 +126,13 @@ impl OrbisApp {
     }
 
     pub fn import_default_music_folder(&mut self, cx: &mut Context<Self>) {
-        if self.importing { return; }
+        if self.importing {
+            return;
+        }
         let loc = self.session.locale;
-        let Some(music_dir) = dirs::audio_dir().or_else(|| dirs::home_dir().map(|h| h.join("Music"))) else {
+        let Some(music_dir) =
+            dirs::audio_dir().or_else(|| dirs::home_dir().map(|h| h.join("Music")))
+        else {
             self.toast_error(t(loc, "toast.music_dir_missing"));
             return;
         };
@@ -146,13 +162,20 @@ impl OrbisApp {
                     return;
                 }
                 if !saved_ok {
-                    app.resolve_toast(toast_id, ToastKind::Error, t(loc, "toast.save_tracks_failed"));
+                    app.resolve_toast(
+                        toast_id,
+                        ToastKind::Error,
+                        t(loc, "toast.save_tracks_failed"),
+                    );
                     cx.notify();
                     return;
                 }
-                let _ = app.audio.send(OrbisCommand::IngestTracks { tracks: found.clone() });
+                let _ = app.audio.send(OrbisCommand::IngestTracks {
+                    tracks: found.clone(),
+                });
                 let had_current = app.current_track().is_some();
-                let mut existing: HashSet<String> = app.tracks.iter().map(|t| t.id.clone()).collect();
+                let mut existing: HashSet<String> =
+                    app.tracks.iter().map(|t| t.id.clone()).collect();
                 let mut added = 0_usize;
                 for tr in found {
                     if existing.insert(tr.id.clone()) {
@@ -173,7 +196,11 @@ impl OrbisApp {
                     app.persist();
                 }
                 let n = added.to_string();
-                app.resolve_toast(toast_id, ToastKind::Success, tf(loc, "toast.music_imported", &[("n", &n)]));
+                app.resolve_toast(
+                    toast_id,
+                    ToastKind::Success,
+                    tf(loc, "toast.music_imported", &[("n", &n)]),
+                );
                 cx.notify();
             });
         })

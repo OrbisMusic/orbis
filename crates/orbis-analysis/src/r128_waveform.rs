@@ -12,7 +12,10 @@ impl StreamingR128Waveform {
     pub fn new(sample_rate: u32) -> Result<Self> {
         let sr = sample_rate.max(8_000);
         let meter = EbuR128::new(2, sr, Mode::I | Mode::TRUE_PEAK | Mode::LRA)?;
-        Ok(Self { meter, blocks: Vec::new() })
+        Ok(Self {
+            meter,
+            blocks: Vec::new(),
+        })
     }
 
     pub fn push_interleaved(&mut self, interleaved: &[f32]) -> Result<()> {
@@ -100,7 +103,10 @@ fn fold_blocks_to_256(blocks: &[(f32, f32, usize)]) -> Vec<u8> {
 
 /// Computes ITU-R BS.1770-4 / EBU R128 Integrated Loudness (LUFS), True Peak (dBTP),
 /// Loudness Range (LRA in LU), and a 256-band RMS/peak envelope waveform.
-pub fn analyze_r128_and_waveform(interleaved: &[f32], sample_rate: u32) -> Result<(f32, f32, f32, Vec<u8>)> {
+pub fn analyze_r128_and_waveform(
+    interleaved: &[f32],
+    sample_rate: u32,
+) -> Result<(f32, f32, f32, Vec<u8>)> {
     let mut acc = StreamingR128Waveform::new(sample_rate)?;
     acc.push_interleaved(interleaved)?;
     let (lufs, tp, lra, _) = acc.finish();

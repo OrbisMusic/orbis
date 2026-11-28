@@ -25,7 +25,12 @@ fn identity_dsp_preserves_unity_sine_and_reports_headroom() {
 fn positive_boost_without_preamp_counts_clips_cleanly() {
     let cfg = DspConfig {
         preamp_db: 0.0,
-        bands: vec![PeqBand { freq_hz: 1_000.0, gain_db: 12.0, q: 1.0, enabled: true }],
+        bands: vec![PeqBand {
+            freq_hz: 1_000.0,
+            gain_db: 12.0,
+            q: 1.0,
+            enabled: true,
+        }],
         crossfeed_enabled: false,
         dither_24bit: false,
         loudness_norm: Default::default(),
@@ -75,8 +80,21 @@ fn nan_input_never_latches_or_poisons_biquad_state() {
 
 #[test]
 fn more_than_eight_peq_bands_are_applied() {
-    let mut bands = vec![PeqBand { freq_hz: 200.0, gain_db: 0.0, q: 1.0, enabled: false }; 9];
-    bands.push(PeqBand { freq_hz: 1_000.0, gain_db: 6.0, q: 1.0, enabled: true });
+    let mut bands = vec![
+        PeqBand {
+            freq_hz: 200.0,
+            gain_db: 0.0,
+            q: 1.0,
+            enabled: false
+        };
+        9
+    ];
+    bands.push(PeqBand {
+        freq_hz: 1_000.0,
+        gain_db: 6.0,
+        q: 1.0,
+        enabled: true,
+    });
     let cfg = DspConfig {
         preamp_db: 0.0,
         bands,
@@ -94,14 +112,22 @@ fn more_than_eight_peq_bands_are_applied() {
     }
     dsp.process_stereo_f32(&mut buf);
     let max_amp = buf.iter().copied().map(f32::abs).fold(0.0_f32, f32::max);
-    assert!(max_amp > 0.42, "10th band +6dB boost should raise 0.25 peak, got {max_amp}");
+    assert!(
+        max_amp > 0.42,
+        "10th band +6dB boost should raise 0.25 peak, got {max_amp}"
+    );
 }
 
 #[test]
 fn set_sample_rate_recomputes_active_peq_biquad_coefficients() {
     let cfg = DspConfig {
         preamp_db: 0.0,
-        bands: vec![PeqBand { freq_hz: 4_000.0, gain_db: -12.0, q: 4.0, enabled: true }],
+        bands: vec![PeqBand {
+            freq_hz: 4_000.0,
+            gain_db: -12.0,
+            q: 4.0,
+            enabled: true,
+        }],
         crossfeed_enabled: false,
         dither_24bit: false,
         loudness_norm: Default::default(),
@@ -120,6 +146,13 @@ fn set_sample_rate_recomputes_active_peq_biquad_coefficients() {
     let mut b = a.clone();
     switched.process_stereo_f32(&mut a);
     native.process_stereo_f32(&mut b);
-    let diff = a.iter().zip(b.iter()).map(|(x, y)| (x - y).abs()).fold(0.0_f32, f32::max);
-    assert!(diff < 1e-4, "4kHz notch after 48k->96k rate switch must match native 96k DSP, max diff {diff}");
+    let diff = a
+        .iter()
+        .zip(b.iter())
+        .map(|(x, y)| (x - y).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(
+        diff < 1e-4,
+        "4kHz notch after 48k->96k rate switch must match native 96k DSP, max diff {diff}"
+    );
 }

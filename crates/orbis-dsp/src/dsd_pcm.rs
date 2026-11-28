@@ -26,7 +26,11 @@ impl DoPPacker {
 
     #[inline]
     fn next_marker(&mut self) -> u8 {
-        let m = if self.odd_frame { DOP_MARKER_ODD } else { DOP_MARKER_EVEN };
+        let m = if self.odd_frame {
+            DOP_MARKER_ODD
+        } else {
+            DOP_MARKER_EVEN
+        };
         self.odd_frame = !self.odd_frame;
         m
     }

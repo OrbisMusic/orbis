@@ -44,16 +44,23 @@ impl MacAudioHal {
         }
     }
 
-    pub fn select_target(&mut self, name_or_id: &str, exclusive: bool, resync_delay_ms: u16) -> AudioTargetInfo {
+    pub fn select_target(
+        &mut self,
+        name_or_id: &str,
+        exclusive: bool,
+        resync_delay_ms: u16,
+    ) -> AudioTargetInfo {
         let devices = list_output_devices();
-        if let Some(found) = devices.into_iter().find(|d| {
-            d.id == name_or_id || d.name.eq_ignore_ascii_case(name_or_id)
-        }) {
+        if let Some(found) = devices
+            .into_iter()
+            .find(|d| d.id == name_or_id || d.name.eq_ignore_ascii_case(name_or_id))
+        {
             self.target = found;
         }
         self.exclusive_requested = exclusive;
         self.target.resync_delay_ms = resync_delay_ms.min(2_000);
-        self.barrier.set_resync_delay_ms(self.target.resync_delay_ms);
+        self.barrier
+            .set_resync_delay_ms(self.target.resync_delay_ms);
         let dev_id = self.target.id.parse::<u32>().unwrap_or(0);
         self.hog_guard = None;
         let guard = HogGuard::acquire(dev_id, exclusive);
@@ -69,15 +76,13 @@ impl MacAudioHal {
         prev_mode: StreamMode,
         next_mode: StreamMode,
     ) -> usize {
-        let frames = self.barrier.trigger_if_needed(prev_rate, next_rate, prev_mode, next_mode);
+        let frames = self
+            .barrier
+            .trigger_if_needed(prev_rate, next_rate, prev_mode, next_mode);
         let dev_id = self.target.id.parse::<u32>().unwrap_or(0);
         if self.exclusive_requested && dev_id > 0 {
-            self.last_rate_lock = lock_nominal_sample_rate(
-                dev_id,
-                next_rate,
-                &self.target.supported_rates,
-                1_500,
-            );
+            self.last_rate_lock =
+                lock_nominal_sample_rate(dev_id, next_rate, &self.target.supported_rates, 1_500);
             if let RateLockOutcome::LockedNative(r) = self.last_rate_lock {
                 self.target.nominal_rate = r;
             }
@@ -106,7 +111,10 @@ impl MacAudioHal {
         let native_locked = matches!(self.last_rate_lock, RateLockOutcome::LockedNative(_));
         let bit_perfect_out = self.target.exclusive_hog
             && native_locked
-            && matches!(stream_mode, StreamMode::BitPerfectPcm | StreamMode::BitPerfectDoP);
+            && matches!(
+                stream_mode,
+                StreamMode::BitPerfectPcm | StreamMode::BitPerfectDoP
+            );
         let tier = if bit_perfect_out {
             IntegrityTier::BitPerfect
         } else {

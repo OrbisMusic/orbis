@@ -1,0 +1,157 @@
+use crate::i18n::t;
+use crate::state::{ModalKind, OrbisApp};
+use orbis_types::{OrbisCommand, OrbisResponse, TagDiff, TagPatch, Track};
+
+mod render;
+
+pub use render::render_tag_editor_body;
+
+#[derive(Debug, Clone)]
+pub struct TagEditorState {
+    pub track_id: String,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub genre: String,
+    pub active_field: u8,
+    pub preview_diffs: Vec<TagDiff>,
+    pub error: Option<String>,
+}
+
+impl TagEditorState {
+    pub fn from_track(tr: &Track) -> Self {
+        Self {
+            track_id: tr.id.clone(),
+            title: tr.title.clone(),
+            artist: tr.artist.clone(),
+            album: tr.album.clone(),
+            genre: tr.genre.clone(),
+            active_field: 0,
+            preview_diffs: Vec::new(),
+            error: None,
+        }
+    }
+
+    pub fn active_buf_mut(&mut self) -> &mut String {
+        match self.active_field {
+            0 => &mut self.title,
+            1 => &mut self.artist,
+            2 => &mut self.album,
+            _ => &mut self.genre,
+        }
+    }
+
+    pub fn cycle_field(&mut self) {
+        self.active_field = (self.active_field + 1) % 4;
+    }
+
+    pub fn build_patch(&self, orig: &Track) -> Option<TagPatch> {
+        let diff = |cur: &str, was: &str| {
+            let trimmed = cur.trim();
+            (!trimmed.is_empty() && trimmed != was).then(|| trimmed.to_string())
+        };
+        let patch = TagPatch {
+            track_id: self.track_id.clone(),
+            title: diff(&self.title, &orig.title),
+            artist: diff(&self.artist, &orig.artist),
+            album: diff(&self.album, &orig.album),
+            genre: diff(&self.genre, &orig.genre),
+        };
+        if patch.title.is_none()
+            && patch.artist.is_none()
+            && patch.album.is_none()
+            && patch.genre.is_none()
+        {
+            None
+        } else {
+            Some(patch)
+        }
+    }
+}
+
+impl OrbisApp {
+    pub fn open_tag_editor(&mut self, track_id: &str) {
+        if let Some(tr) = self.track_by_id(track_id).cloned() {
+            self.engine_ui.tag_editor = Some(TagEditorState::from_track(&tr));
+            self.modal = Some(ModalKind::TagEditor(tr.id));
+        }
+    }
+
+    pub fn preview_tag_edits(&mut self) {
+        let Some(ref ed) = self.engine_ui.tag_editor else {
+            return;
+        };
+        let Some(orig) = self.track_by_id(&ed.track_id).cloned() else {
+            return;
+        };
+        let Some(patch) = ed.build_patch(&orig) else {
+            if let Some(ref mut e) = self.engine_ui.tag_editor {
+                e.preview_diffs.clear();
+                e.error = None;
+            }
+            return;
+        };
+        let resp = self.audio.send(OrbisCommand::StageTagEdits {
+            patches: vec![patch],
+            dry_run: true,
+        });
+        if let Some(ref mut e) = self.engine_ui.tag_editor {
+            match resp {
+                OrbisResponse::TagPreview { diffs, .. } => {
+                    e.preview_diffs = diffs;
+                    e.error = None;
+                }
+                OrbisResponse::Error { message, .. } => e.error = Some(message),
+                _ => {}
+            }
+        }
+    }
+
+    pub fn apply_tag_edits(&mut self) {
+        let loc = self.session.locale;
+        let Some(ref ed) = self.engine_ui.tag_editor else {
+            return;
+        };
+        let Some(orig) = self.track_by_id(&ed.track_id).cloned() else {
+            return;
+        };
+        let Some(patch) = ed.build_patch(&orig) else {
+            self.notify_toast(t(loc, "tags.no_changes"));
+            return;
+        };
+        match self.audio.send(OrbisCommand::StageTagEdits {
+            patches: vec![patch.clone()],
+            dry_run: false,
+        }) {
+            OrbisResponse::TagPreview { applied: true, .. } => {
+                if let Some(&idx) = self.track_index.get(&patch.track_id)
+                    && let Some(tr) = self.tracks.get_mut(idx)
+                {
+                    if let Some(v) = patch.title {
+                        tr.title = v;
+                    }
+                    if let Some(v) = patch.artist {
+                        tr.artist = v;
+                    }
+                    if let Some(v) = patch.album {
+                        tr.album = v;
+                    }
+                    if let Some(v) = patch.genre {
+                        tr.genre = v;
+                    }
+                    let _ = self.store.save_user_tracks(&[tr.clone()]);
+                }
+                self.engine_ui.tag_editor = None;
+                self.close_modal();
+                self.toast_success(t(loc, "tags.applied_toast"));
+            }
+            OrbisResponse::Error { message, .. } => {
+                if let Some(ref mut e) = self.engine_ui.tag_editor {
+                    e.error = Some(message.clone());
+                }
+                self.toast_error(message);
+            }
+            _ => {}
+        }
+    }
+}

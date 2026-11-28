@@ -55,7 +55,9 @@ pub fn genre_bytes(path: &str) -> Option<&'static [u8]> {
         "genres/new-age.jpg" => Some(include_bytes!("../assets/genres/new-age.jpg")),
         "genres/minimal.jpg" => Some(include_bytes!("../assets/genres/minimal.jpg")),
         "genres/metal.jpg" => Some(include_bytes!("../assets/genres/metal.jpg")),
-        "genres/indie-alternative.jpg" => Some(include_bytes!("../assets/genres/indie-alternative.jpg")),
+        "genres/indie-alternative.jpg" => {
+            Some(include_bytes!("../assets/genres/indie-alternative.jpg"))
+        }
         "genres/dance-house.jpg" => Some(include_bytes!("../assets/genres/dance-house.jpg")),
         "genres/funk-disco.jpg" => Some(include_bytes!("../assets/genres/funk-disco.jpg")),
         "genres/vocal.jpg" => Some(include_bytes!("../assets/genres/vocal.jpg")),
@@ -79,7 +81,10 @@ mod tests {
         for meta in GENRE_ENCYCLOPEDIA {
             let path = genre_asset_path(meta.name).expect("missing asset path");
             let bytes = genre_bytes(path).expect("missing embedded bytes");
-            assert!(bytes.starts_with(&[0xFF, 0xD8, 0xFF]), "invalid JPEG header for {path}");
+            assert!(
+                bytes.starts_with(&[0xFF, 0xD8, 0xFF]),
+                "invalid JPEG header for {path}"
+            );
             assert!(bytes.len() > 4_096, "unexpectedly tiny JPEG for {path}");
         }
         assert!(genre_asset_path("Unlisted Custom Genre").is_none());

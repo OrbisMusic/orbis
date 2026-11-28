@@ -14,7 +14,9 @@ pub struct UdsClient {
 
 impl UdsClient {
     pub fn new(sock_path: &Path) -> Self {
-        Self { sock_path: sock_path.to_path_buf() }
+        Self {
+            sock_path: sock_path.to_path_buf(),
+        }
     }
 
     pub fn send(&self, cmd: &OrbisCommand) -> Result<OrbisResponse> {
@@ -39,7 +41,8 @@ pub fn connect_uds_handle(rt: &TokioRuntimeHost, sock_path: &Path) -> Result<Cor
     let _ = probe.send(&OrbisCommand::GetSnapshot)?;
 
     let (req_tx, req_rx) = async_channel::unbounded::<RpcRequest>();
-    let event_subs: Arc<Mutex<Vec<async_channel::Sender<CoreEvent>>>> = Arc::new(Mutex::new(Vec::new()));
+    let event_subs: Arc<Mutex<Vec<async_channel::Sender<CoreEvent>>>> =
+        Arc::new(Mutex::new(Vec::new()));
     let path = sock_path.to_path_buf();
     rt.spawn(async move {
         while let Ok((cmd, reply_tx)) = req_rx.recv().await {

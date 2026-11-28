@@ -55,12 +55,21 @@ pub enum VirtualNode {
     },
 }
 
-fn default_size() -> f32 { 13.0 }
-fn default_row_h() -> f32 { 32.0 }
-fn default_bins() -> u8 { 32 }
+fn default_size() -> f32 {
+    13.0
+}
+fn default_row_h() -> f32 {
+    32.0
+}
+fn default_bins() -> u8 {
+    32
+}
 
 impl VirtualNode {
     pub fn error_card(title: impl Into<String>, detail: impl Into<String>) -> Self {
-        Self::ErrorCard { title: title.into(), detail: detail.into() }
+        Self::ErrorCard {
+            title: title.into(),
+            detail: detail.into(),
+        }
     }
 }

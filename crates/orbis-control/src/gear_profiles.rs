@@ -14,7 +14,9 @@ impl Default for GearProfileStore {
 
 impl GearProfileStore {
     pub fn new() -> Self {
-        Self { profiles: builtin_gear_profiles() }
+        Self {
+            profiles: builtin_gear_profiles(),
+        }
     }
 
     pub fn load_with_db(db: &OrbisDb) -> Self {
@@ -32,7 +34,9 @@ impl GearProfileStore {
     }
 
     pub fn get(&self, id: &str) -> Option<&GearProfile> {
-        self.profiles.iter().find(|p| p.id.eq_ignore_ascii_case(id) || p.name.eq_ignore_ascii_case(id))
+        self.profiles
+            .iter()
+            .find(|p| p.id.eq_ignore_ascii_case(id) || p.name.eq_ignore_ascii_case(id))
     }
 
     pub fn upsert(&mut self, mut profile: GearProfile) {
@@ -75,10 +79,30 @@ fn builtin_gear_profiles() -> Vec<GearProfile> {
         dsp: DspConfig {
             preamp_db: 0.0,
             bands: vec![
-                PeqBand { freq_hz: 45.0, gain_db: 4.5, q: 0.7, enabled: true },
-                PeqBand { freq_hz: 210.0, gain_db: -1.8, q: 1.1, enabled: true },
-                PeqBand { freq_hz: 3_500.0, gain_db: 1.2, q: 1.8, enabled: true },
-                PeqBand { freq_hz: 8_200.0, gain_db: 2.0, q: 1.4, enabled: true },
+                PeqBand {
+                    freq_hz: 45.0,
+                    gain_db: 4.5,
+                    q: 0.7,
+                    enabled: true,
+                },
+                PeqBand {
+                    freq_hz: 210.0,
+                    gain_db: -1.8,
+                    q: 1.1,
+                    enabled: true,
+                },
+                PeqBand {
+                    freq_hz: 3_500.0,
+                    gain_db: 1.2,
+                    q: 1.8,
+                    enabled: true,
+                },
+                PeqBand {
+                    freq_hz: 8_200.0,
+                    gain_db: 2.0,
+                    q: 1.4,
+                    enabled: true,
+                },
             ],
             crossfeed_enabled: true,
             dither_24bit: true,

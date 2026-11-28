@@ -51,7 +51,9 @@ impl MenuBarMarquee {
         track: Option<(&str, &str)>,
         now: Instant,
     ) {
-        let label = track.map(|(t, a)| format_now_playing(t, a)).unwrap_or_default();
+        let label = track
+            .map(|(t, a)| format_now_playing(t, a))
+            .unwrap_or_default();
         if !enabled || !is_playing || label.is_empty() {
             self.hide();
             return;
@@ -108,7 +110,12 @@ impl MenuBarMarquee {
         let scroll_x = self.state.advance(now);
         if self.needs_paint || (scroll_x - self.last_x).abs() >= 0.45 {
             unsafe {
-                macos::paint_item(self.status_item, &self.state, self.strip_cache.as_ref(), scroll_x);
+                macos::paint_item(
+                    self.status_item,
+                    &self.state,
+                    self.strip_cache.as_ref(),
+                    scroll_x,
+                );
             }
             self.last_x = scroll_x;
             self.needs_paint = false;

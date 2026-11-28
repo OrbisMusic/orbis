@@ -18,7 +18,11 @@ impl Default for OrbitIndex {
 
 impl OrbitIndex {
     pub fn new() -> Self {
-        Self { track_ids: Vec::new(), index_by_id: HashMap::new(), matrix: Vec::new() }
+        Self {
+            track_ids: Vec::new(),
+            index_by_id: HashMap::new(),
+            matrix: Vec::new(),
+        }
     }
 
     /// Builds an index from `(track_id, curation, is_online, mel_64)`, hard-excluding `Hidden` and offline tracks.
@@ -77,7 +81,10 @@ impl OrbitIndex {
         ranked.select_nth_unstable_by(take - 1, |a, b| b.1.total_cmp(&a.1));
         ranked.truncate(take);
         ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
-        ranked.into_iter().map(|(i, s)| (self.track_ids[i].clone(), s)).collect()
+        ranked
+            .into_iter()
+            .map(|(i, s)| (self.track_ids[i].clone(), s))
+            .collect()
     }
 }
 

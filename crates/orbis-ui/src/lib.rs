@@ -4,6 +4,7 @@ pub mod album_card;
 pub mod album_detail;
 pub mod album_logic;
 pub mod albums;
+mod app_launch;
 pub mod assets;
 pub mod avatar_menu;
 pub mod cmd_k_palette;
@@ -52,6 +53,7 @@ pub mod sidebar;
 pub mod state;
 pub mod tag_editor_modal;
 pub mod theme;
+pub mod theme_metrics;
 pub mod thumb_cache;
 pub mod toast;
 pub mod topbar;
@@ -61,22 +63,21 @@ pub mod voice_actions;
 pub mod vu_spectrum_canvas;
 pub mod wave_canvas;
 
+pub use app_launch::{run_orbis_gui, run_orbis_gui_remote};
 pub use remote_bridge::RemoteConnectSession;
 
-use assets::OrbisAssets;
 use avatar_menu::render_avatar_menu;
 use deck_layout_host::{layout_has_sidebar, render_deck_window};
 use deck_materializer::apply_deck_theme;
 use gpui::{
-    App, Application, Bounds, Context, CursorStyle, Focusable, InteractiveElement, IntoElement,
-    MouseButton, MouseMoveEvent, ParentElement, Render, Styled,
-    TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, actions, div,
-    point, prelude::*, px, size,
+    App, Context, CursorStyle, Focusable, InteractiveElement, IntoElement, MouseButton,
+    MouseMoveEvent, ParentElement, Render, Styled, Window, WindowBackgroundAppearance, div,
+    prelude::*,
 };
 use mini_player::render_mini_player;
 use modals::render_modal;
 use output_picker::render_output_picker;
-use responsive::{FULL_WIN_MIN_H, FULL_WIN_MIN_W, LayoutMetrics, SIDEBAR_COLLAPSE_W};
+use responsive::{LayoutMetrics, SIDEBAR_COLLAPSE_W};
 use sidebar::render_sidebar;
 use state::{OrbisApp, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH};
 use std::time::Instant;
@@ -84,31 +85,70 @@ use theme::Palette;
 use toast::render_toaster;
 use topbar::render_titlebar;
 
-actions!(orbis, [Quit]);
+fn finish_drag(this: &mut OrbisApp, cx: &mut Context<OrbisApp>) {
+    if this.resizing_sidebar || this.wave_dragging || this.engine_ui.peq_dragging_band.is_some() {
+        this.resizing_sidebar = false;
+        this.wave_dragging = false;
+        if this.engine_ui.peq_dragging_band.take().is_some() {
+            this.persist();
+        }
+        cx.notify();
+    }
+}
 
 impl Focusable for OrbisApp {
-    fn focus_handle(&self, _cx: &App) -> gpui::FocusHandle { self.focus_handle.clone() }
+    fn focus_handle(&self, _cx: &App) -> gpui::FocusHandle {
+        self.focus_handle.clone()
+    }
 }
 
 impl Render for OrbisApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if !self.focus_handle.is_focused(window) { window.focus(&self.focus_handle); }
+        if !self.focus_handle.is_focused(window) {
+            window.focus(&self.focus_handle);
+        }
+        let metrics = self.engine_ui.theme_metrics.clone();
         let base_p = Palette::from_theme(self.session.theme, self.session.color_mode);
-        let p = apply_deck_theme(base_p, &self.active_deck_id, &self.engine_ui.deck_bundle.theme, self.session.color_mode.is_light());
+        let p = apply_deck_theme(
+            base_p,
+            &self.active_deck_id,
+            &self.engine_ui.deck_bundle.theme,
+            self.session.color_mode.is_light(),
+        )
+        .with_metrics(&metrics);
+        let zoom = p.m.zoom;
         let slots = self.session.slots;
         let vp = window.viewport_size();
         let (vw, vh) = (f32::from(vp.width), f32::from(vp.height));
-        if vw >= SIDEBAR_COLLAPSE_W && self.compact_sidebar_open { self.compact_sidebar_open = false; }
+        if vw / zoom >= SIDEBAR_COLLAPSE_W && self.compact_sidebar_open {
+            self.compact_sidebar_open = false;
+        }
         let deck_sidebar = layout_has_sidebar(&self.engine_ui.deck_bundle.layout);
-        self.layout = LayoutMetrics::compute(vw, vh, slots.show_sidebar && deck_sidebar, self.sidebar_width, self.compact_sidebar_open);
-        let blur_on = self.mini_player.active || (self.layout.sidebar_shown() && slots.sidebar_blur);
+        self.layout = LayoutMetrics::compute_zoomed(
+            vw,
+            vh,
+            zoom,
+            slots.show_sidebar && deck_sidebar,
+            self.sidebar_width,
+            self.compact_sidebar_open,
+        );
+        let blur_on =
+            self.mini_player.active || (self.layout.sidebar_shown() && slots.sidebar_blur);
         if self.applied_blur != blur_on {
             self.applied_blur = blur_on;
-            window.set_background_appearance(if blur_on { WindowBackgroundAppearance::Blurred } else { WindowBackgroundAppearance::Opaque });
+            window.set_background_appearance(if blur_on {
+                WindowBackgroundAppearance::Blurred
+            } else {
+                WindowBackgroundAppearance::Opaque
+            });
         }
-        if self.output_picker.step().1 { window.request_animation_frame(); }
+        if self.output_picker.step().1 {
+            window.request_animation_frame();
+        }
         let now = Instant::now();
-        if self.toasts.step(now) { window.request_animation_frame(); }
+        if self.toasts.step(now) {
+            window.request_animation_frame();
+        }
 
         let active_modal = self.modal.clone();
         let live_meter = self.audio.meter_snapshot();
@@ -119,11 +159,15 @@ impl Render for OrbisApp {
             .id("orbis-root")
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::handle_key_down))
-            .when(self.resizing_sidebar, |el| el.cursor(CursorStyle::ResizeLeftRight))
-            .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| {
+            .when(self.resizing_sidebar, |el| {
+                el.cursor(CursorStyle::ResizeLeftRight)
+            })
+            .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, _, cx| {
                 if this.resizing_sidebar {
-                    let max_w = (this.layout.win_w * 0.34).clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
-                    this.sidebar_width = f32::from(ev.position.x).clamp(SIDEBAR_MIN_WIDTH, max_w);
+                    let max_w =
+                        (this.layout.win_w * 0.34).clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
+                    this.sidebar_width =
+                        (f32::from(ev.position.x) / zoom).clamp(SIDEBAR_MIN_WIDTH, max_w);
                     cx.notify();
                 } else if this.wave_dragging {
                     this.scrub_waveform_at(ev.position.x);
@@ -133,23 +177,21 @@ impl Render for OrbisApp {
                     cx.notify();
                 }
             }))
-            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                if this.resizing_sidebar || this.wave_dragging || this.engine_ui.peq_dragging_band.is_some() {
-                    this.resizing_sidebar = false;
-                    this.wave_dragging = false;
-                    if this.engine_ui.peq_dragging_band.take().is_some() { this.persist(); }
-                    cx.notify();
-                }
-            }))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                if this.resizing_sidebar || this.wave_dragging || this.engine_ui.peq_dragging_band.is_some() {
-                    this.resizing_sidebar = false;
-                    this.wave_dragging = false;
-                    if this.engine_ui.peq_dragging_band.take().is_some() { this.persist(); }
-                    cx.notify();
-                }
-            }))
-            .relative().size_full().text_color(p.ink).flex().flex_col().overflow_hidden();
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| finish_drag(this, cx)),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| finish_drag(this, cx)),
+            )
+            .relative()
+            .size_full()
+            .font_family(metrics.ui_font)
+            .text_color(p.ink)
+            .flex()
+            .flex_col()
+            .overflow_hidden();
 
         if mini_active {
             return root.child(render_mini_player(self, p, now, cx));
@@ -159,55 +201,50 @@ impl Render for OrbisApp {
         let drawer_sidebar = layout.sidebar_overlay().then(|| {
             div()
                 .id("compact-sidebar-backdrop")
-                .absolute().top_0().left_0().right_0().bottom(px(layout.player_h)).bg(p.backdrop)
-                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                    this.compact_sidebar_open = false;
-                    this.close_output_picker();
-                    cx.notify();
-                }))
-                .child(div().h_full().w(px(layout.sidebar_w)).shadow_lg().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(render_sidebar(self, p, cx)))
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .bottom(p.px(layout.player_h))
+                .bg(p.backdrop)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        this.compact_sidebar_open = false;
+                        this.close_output_picker();
+                        cx.notify();
+                    }),
+                )
+                .child(
+                    div()
+                        .h_full()
+                        .w(p.px(layout.sidebar_w))
+                        .shadow_lg()
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .child(render_sidebar(self, p, cx)),
+                )
         });
 
-        root
-            .child(render_deck_window(self, p, &live_meter, meter_snap, cx))
-            .when(self.karaoke_open, |el| el.child(karaoke_view::render_karaoke_overlay(self, p, cx)))
+        root.child(render_deck_window(self, p, &live_meter, meter_snap, cx))
+            .when(self.karaoke_open, |el| {
+                el.child(karaoke_view::render_karaoke_overlay(self, p, cx))
+            })
             .when_some(drawer_sidebar, |el, d| el.child(d))
             .child(render_titlebar(self, p, cx))
-            .when(layout.sidebar_shown() && !self.karaoke_open, |el| el.child(render_output_picker(self, p, cx)))
-            .when(self.avatar_menu_open, |el| el.child(render_avatar_menu(self, p, cx)))
-            .when(self.ai_ui.model_menu.open.is_some(), |el| el.child(settings::render_ai_model_menu(self, p, cx)))
-            .when_some(active_modal, |el, m| el.child(render_modal(self, &m, p, cx)))
-            .when(!self.toasts.is_empty(), |el| el.child(render_toaster(self, p, now, cx)))
+            .when(layout.sidebar_shown() && !self.karaoke_open, |el| {
+                el.child(render_output_picker(self, p, cx))
+            })
+            .when(self.avatar_menu_open, |el| {
+                el.child(render_avatar_menu(self, p, cx))
+            })
+            .when(self.ai_ui.model_menu.open.is_some(), |el| {
+                el.child(settings::render_ai_model_menu(self, p, cx))
+            })
+            .when_some(active_modal, |el, m| {
+                el.child(render_modal(self, &m, p, cx))
+            })
+            .when(!self.toasts.is_empty(), |el| {
+                el.child(render_toaster(self, p, now, cx))
+            })
     }
-}
-
-pub fn run_orbis_gui() { launch_gui(None); }
-pub fn run_orbis_gui_remote(session: RemoteConnectSession) { launch_gui(Some(session)); }
-
-fn launch_gui(remote_session: Option<RemoteConnectSession>) {
-    let mut pending = remote_session;
-    Application::new().with_assets(OrbisAssets).run(move |cx: &mut App| {
-        let bounds = Bounds::centered(None, size(px(1360.0), px(860.0)), cx);
-        let session = pending.take();
-        let titlebar = TitlebarOptions {
-            title: Some("Orbis Music".into()),
-            appears_transparent: true,
-            traffic_light_position: Some(point(px(16.0), px(12.0))),
-        };
-        let opts = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            window_min_size: Some(size(px(FULL_WIN_MIN_W), px(FULL_WIN_MIN_H))),
-            titlebar: Some(titlebar),
-            window_background: WindowBackgroundAppearance::Blurred,
-            focus: true,
-            ..Default::default()
-        };
-        let _ = cx.open_window(opts, |_, cx| {
-            cx.new(|cx| { let mut app = OrbisApp::new_with_remote(cx, session); app.remote_bridge.start_local_uds(); app })
-        });
-        cx.on_window_closed(|cx| cx.quit()).detach();
-        cx.on_action(|_: &Quit, cx| cx.quit());
-        cx.bind_keys([gpui::KeyBinding::new("cmd-q", Quit, None)]);
-        cx.activate(true);
-    });
 }

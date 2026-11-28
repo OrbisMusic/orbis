@@ -11,7 +11,11 @@ use std::path::PathBuf;
 fn vimage_downscales_artwork_and_enforces_lru_cap() {
     let dir = std::env::temp_dir().join(format!("orbis-lib-art-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
-    let src = RgbaImage { width: 640, height: 640, pixels: vec![200_u8; 640 * 640 * 4] };
+    let src = RgbaImage {
+        width: 640,
+        height: 640,
+        pixels: vec![200_u8; 640 * 640 * 4],
+    };
     let scaled = scale_rgba_vimage(&src, 320, 320).expect("vImage scale");
     assert_eq!(scaled.width, 320);
     assert_eq!(scaled.height, 320);
@@ -59,21 +63,32 @@ fn fingerprint_relinks_moved_track_preserves_offline_and_stages_dry_run_tags() {
         fingerprint_blake3: fp.clone(),
         curation: CurationState::Favorite,
         credits: vec![],
-    }]).unwrap();
+    }])
+    .unwrap();
 
     let file_b = dir.join("renamed.flac");
     fs::rename(&file_a, &file_b).unwrap();
     assert_eq!(fingerprint_file(&file_b).unwrap(), fp);
     assert!(db.relink_by_fingerprint(&fp, &file_b).unwrap());
 
-    let offline_track = Track { audio_path: PathBuf::from("/Volumes/UnmountedSSD/missing.flac"), ..tr.clone() };
+    let offline_track = Track {
+        audio_path: PathBuf::from("/Volumes/UnmountedSSD/missing.flac"),
+        ..tr.clone()
+    };
     assert_eq!(reconcile_online_volumes(&db, &[offline_track]).unwrap(), 1);
 
     let diffs = apply_tag_patches(
         &[tr.clone()],
-        &[TagPatch { track_id: "t-move".into(), title: Some("New Title".into()), artist: None, album: None, genre: None }],
+        &[TagPatch {
+            track_id: "t-move".into(),
+            title: Some("New Title".into()),
+            artist: None,
+            album: None,
+            genre: None,
+        }],
         true,
-    ).expect("dry-run tag patch");
+    )
+    .expect("dry-run tag patch");
     assert_eq!(diffs.len(), 1);
     assert_eq!(diffs[0].before, "Old Title");
     assert_eq!(diffs[0].after, "New Title");
@@ -81,13 +96,26 @@ fn fingerprint_relinks_moved_track_preserves_offline_and_stages_dry_run_tags() {
     // Non-dry-run patch on a missing file must propagate an error instead of silently succeeding.
     let missing_err = apply_tag_patches(
         &[tr],
-        &[TagPatch { track_id: "t-move".into(), title: Some("New Title".into()), artist: None, album: None, genre: None }],
+        &[TagPatch {
+            track_id: "t-move".into(),
+            title: Some("New Title".into()),
+            artist: None,
+            album: None,
+            genre: None,
+        }],
         false,
     );
-    assert!(missing_err.is_err(), "non-dry-run tag write on missing file must return Err");
+    assert!(
+        missing_err.is_err(),
+        "non-dry-run tag write on missing file must return Err"
+    );
 
     // vImage scaler rejects overflow / oversized image dimensions cleanly.
-    let huge = RgbaImage { width: 0x8000_0000, height: 0x8000_0000, pixels: vec![0; 16] };
+    let huge = RgbaImage {
+        width: 0x8000_0000,
+        height: 0x8000_0000,
+        pixels: vec![0; 16],
+    };
     assert!(scale_rgba_vimage(&huge, 320, 320).is_err());
 
     let _ = fs::remove_dir_all(&dir);

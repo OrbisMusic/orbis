@@ -3,9 +3,11 @@ mod graph_queries;
 pub mod lens;
 pub mod metadata_store;
 pub mod scanner;
+mod session;
 pub mod writer;
 mod writer_ops;
 
+pub use session::PersistedSession;
 pub use writer::{IngestTrack, OrbisDb, SearchOutboxDoc};
 
 use anyhow::Result;
@@ -17,78 +19,6 @@ use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct PersistedSession {
-    pub queue: Vec<String>,
-    pub base_queue: Vec<String>,
-    pub slot: usize,
-    pub elapsed: f64,
-    pub source: String,
-    pub mix_index: Option<usize>,
-    pub feature_index: usize,
-    pub volume: u8,
-    pub volume_mode: VolumeMode,
-    pub muted: bool,
-    pub shuffle: bool,
-    pub repeat: RepeatMode,
-    pub orbit_radio: bool,
-    pub liked: Vec<String>,
-    pub saved_mixes: Vec<usize>,
-    pub playlists: Vec<Playlist>,
-    pub play_history: Vec<PlayHistoryEntry>,
-    pub listen_later: Vec<ListenLaterItem>,
-    pub theme: DeckThemeId,
-    pub color_mode: ColorMode,
-    pub locale: LocaleId,
-    pub slots: LayoutSlots,
-    pub dsp: DspConfig,
-    pub ai: AiEngineConfig,
-}
-
-impl Default for PersistedSession {
-    fn default() -> Self {
-        Self::default_for(&[])
-    }
-}
-
-impl PersistedSession {
-    pub fn default_for(track_ids: &[String]) -> Self {
-        let pick = |idx: usize| track_ids.get(idx).cloned();
-        let after_dark: Vec<String> = [0, 3, 5].into_iter().filter_map(pick).collect();
-        let deep_focus: Vec<String> = [2, 4].into_iter().filter_map(pick).collect();
-        Self {
-            queue: track_ids.to_vec(),
-            base_queue: track_ids.to_vec(),
-            slot: 0,
-            elapsed: 0.0,
-            source: "Your Shelf".into(),
-            mix_index: None,
-            feature_index: 0,
-            volume: 72,
-            volume_mode: VolumeMode::Dsp64Bit,
-            muted: false,
-            shuffle: false,
-            repeat: RepeatMode::Off,
-            orbit_radio: true,
-            liked: Vec::new(),
-            saved_mixes: Vec::new(),
-            playlists: vec![
-                Playlist { key: "afterdark".into(), name: "After Midnight".into(), songs: after_dark },
-                Playlist { key: "focus".into(), name: "Deep Focus".into(), songs: deep_focus },
-            ],
-            play_history: Vec::new(),
-            listen_later: Vec::new(),
-            theme: DeckThemeId::ObsidianLavender,
-            color_mode: ColorMode::Dark,
-            locale: LocaleId::En,
-            slots: LayoutSlots::default(),
-            dsp: DspConfig::default(),
-            ai: AiEngineConfig::default(),
-        }
-    }
-}
 
 #[derive(Debug, Deserialize)]
 struct SeedFile {
@@ -160,25 +90,43 @@ impl OrbisStore {
                 let wave = if peak <= 255 {
                     st.wave.into_iter().map(|v| v as u8).collect()
                 } else {
-                    st.wave.into_iter().map(|v| ((u32::from(v) * 255) / u32::from(peak)) as u8).collect()
+                    st.wave
+                        .into_iter()
+                        .map(|v| ((u32::from(v) * 255) / u32::from(peak)) as u8)
+                        .collect()
                 };
                 seen_ids.insert(st.id.clone());
                 tracks.push(Track {
-                    id: st.id, title: st.title, album: st.album, artist: st.artist, genre: st.genre,
-                    duration: st.duration, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(),
-                    is_lossy: false, is_dsd: false, wave,
+                    id: st.id,
+                    title: st.title,
+                    album: st.album,
+                    artist: st.artist,
+                    genre: st.genre,
+                    duration: st.duration,
+                    sample_rate: 44_100,
+                    bit_depth: 16,
+                    format: "FLAC".into(),
+                    is_lossy: false,
+                    is_dsd: false,
+                    wave,
                     cover_path: Some(st.cover_path).filter(|p| p.exists()),
                     audio_path: st.audio_path,
                 });
             }
             for sm in seed.mixes {
                 mixes.push(Mix {
-                    first: sm.first, last: sm.last, genre: sm.genre, description: sm.description,
-                    ids: sm.ids, cover_path: Some(sm.cover_path).filter(|p| p.exists()),
+                    first: sm.first,
+                    last: sm.last,
+                    genre: sm.genre,
+                    description: sm.description,
+                    ids: sm.ids,
+                    cover_path: Some(sm.cover_path).filter(|p| p.exists()),
                 });
             }
         }
-        if let Ok(mut stmt) = self.conn.prepare("SELECT payload FROM user_tracks ORDER BY rowid DESC")
+        if let Ok(mut stmt) = self
+            .conn
+            .prepare("SELECT payload FROM user_tracks ORDER BY rowid DESC")
             && let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0))
         {
             for payload in rows.flatten() {
@@ -213,14 +161,23 @@ impl OrbisStore {
     pub fn load_session(&self, track_ids: &[String]) -> PersistedSession {
         let raw: Option<String> = self
             .conn
-            .query_row("SELECT val FROM kv_state WHERE key = 'session_v1'", [], |r| r.get(0))
+            .query_row(
+                "SELECT val FROM kv_state WHERE key = 'session_v1'",
+                [],
+                |r| r.get(0),
+            )
             .ok();
-        let Some(json) = raw else { return PersistedSession::default_for(track_ids); };
-        let Ok(mut s) = serde_json::from_str::<PersistedSession>(&json) else { return PersistedSession::default_for(track_ids); };
+        let Some(json) = raw else {
+            return PersistedSession::default_for(track_ids);
+        };
+        let Ok(mut s) = serde_json::from_str::<PersistedSession>(&json) else {
+            return PersistedSession::default_for(track_ids);
+        };
         let valid: HashSet<&str> = track_ids.iter().map(String::as_str).collect();
         s.queue.retain(|id| valid.contains(id.as_str()));
         s.base_queue.retain(|id| valid.contains(id.as_str()));
-        s.play_history.retain(|h| valid.contains(h.track_id.as_str()));
+        s.play_history
+            .retain(|h| valid.contains(h.track_id.as_str()));
         if s.queue.is_empty() {
             s.queue = track_ids.to_vec();
             s.base_queue = track_ids.to_vec();

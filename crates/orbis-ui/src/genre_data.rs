@@ -13,13 +13,22 @@ pub const GENRE_ENCYCLOPEDIA: &[GenreMeta] = &[
         name: "Electronic",
         summary: "Electronic music centers on synthesizers, drum machines, and digital production, spanning hypnotic club grooves, melodic anthems, and sound-design architecture.",
         detail: "From Detroit techno and analog modular experiments to synthwave and festival anthems, electronic arrangements sculpt rhythm, bass weight, and spatial texture directly in the studio.",
-        traits: &["Synthesizers", "Sound Design", "Modular & Studio", "Spatial FX"],
+        traits: &[
+            "Synthesizers",
+            "Sound Design",
+            "Modular & Studio",
+            "Spatial FX",
+        ],
     },
     GenreMeta {
         name: "Classical",
         summary: "Rooted in centuries of Western art music and orchestral craftsmanship, Classical spans chamber ensembles, solo virtuosity, symphonies, and modern string crossover.",
         detail: "Defined by acoustic timbre, dynamic range, and formal architecture—from Baroque counterpoint and Romantic concertos to contemporary string quartets.",
-        traits: &["Strings & Orchestra", "Acoustic Dynamics", "Chamber & Symphonic"],
+        traits: &[
+            "Strings & Orchestra",
+            "Acoustic Dynamics",
+            "Chamber & Symphonic",
+        ],
     },
     GenreMeta {
         name: "Blues",
@@ -55,7 +64,11 @@ pub const GENRE_ENCYCLOPEDIA: &[GenreMeta] = &[
         name: "International",
         summary: "International music celebrates regional folk traditions, native languages, and national heritage—from Vietnamese Quan Ho and Asian classics to global melodies.",
         detail: "Blending indigenous instruments, vocal ornamentation, and contemporary arrangements, it preserves cultural identity while crossing borders.",
-        traits: &["Cultural Heritage", "Regional Vocals", "Traditional & Modern"],
+        traits: &[
+            "Cultural Heritage",
+            "Regional Vocals",
+            "Traditional & Modern",
+        ],
     },
     GenreMeta {
         name: "Soundtrack",
@@ -139,7 +152,11 @@ pub const GENRE_ENCYCLOPEDIA: &[GenreMeta] = &[
         name: "Vocal",
         summary: "Vocal music places the human voice front and center—celebrating phrasing, breath, intimacy, and timeless standard interpretation.",
         detail: "From Great American Songbook crooners and jazz torch singers to chamber choirs and modern acoustic vocalists, lyric delivery leads every bar.",
-        traits: &["Expressive Phrasing", "Intimate Delivery", "Timeless Standards"],
+        traits: &[
+            "Expressive Phrasing",
+            "Intimate Delivery",
+            "Timeless Standards",
+        ],
     },
     GenreMeta {
         name: "Lo-Fi / Chill",

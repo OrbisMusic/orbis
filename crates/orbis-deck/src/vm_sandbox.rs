@@ -24,20 +24,29 @@ pub struct DeckSandbox {
 
 impl Default for DeckSandbox {
     fn default() -> Self {
-        Self::new(SANDBOX_MEMORY_LIMIT_BYTES, Duration::from_millis(SANDBOX_TIMEOUT_MS))
+        Self::new(
+            SANDBOX_MEMORY_LIMIT_BYTES,
+            Duration::from_millis(SANDBOX_TIMEOUT_MS),
+        )
     }
 }
 
 impl DeckSandbox {
     pub fn new(memory_limit: usize, timeout: Duration) -> Self {
-        Self { memory_limit, timeout }
+        Self {
+            memory_limit,
+            timeout,
+        }
     }
 
     /// Evaluates a widget script exposing `render(state)` -> JSON `VirtualNode`.
     pub fn render_widget(&self, script: &str, state_json: &str) -> SandboxOutput {
         let Ok(rt) = Runtime::new() else {
             return SandboxOutput {
-                node: VirtualNode::error_card("Deck VM Error", "Failed to initialize QuickJS runtime"),
+                node: VirtualNode::error_card(
+                    "Deck VM Error",
+                    "Failed to initialize QuickJS runtime",
+                ),
                 tripped: true,
                 error: Some("runtime init failed".into()),
             };
@@ -82,7 +91,11 @@ impl DeckSandbox {
 
         match result {
             Ok(json) => match serde_json::from_str::<VirtualNode>(&json) {
-                Ok(node) => SandboxOutput { node, tripped: false, error: None },
+                Ok(node) => SandboxOutput {
+                    node,
+                    tripped: false,
+                    error: None,
+                },
                 Err(err) => SandboxOutput {
                     node: VirtualNode::error_card("Invalid Widget Tree", err.to_string()),
                     tripped: true,

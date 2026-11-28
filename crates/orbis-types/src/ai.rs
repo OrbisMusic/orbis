@@ -87,7 +87,9 @@ impl AiApiProvider {
             Self::Anthropic => "https://api.anthropic.com/v1/messages",
             Self::OpenAi => "https://api.openai.com/v1/chat/completions",
             Self::DeepSeek => "https://api.deepseek.com/v1/chat/completions",
-            Self::Gemini => "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+            Self::Gemini => {
+                "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+            }
             Self::Custom => "http://127.0.0.1:11434/v1/chat/completions",
         }
     }
@@ -158,19 +160,42 @@ impl Default for AiEngineConfig {
 impl AiEngineConfig {
     pub fn effective_endpoint(&self) -> &str {
         let trimmed = self.api_endpoint.trim();
-        if trimmed.is_empty() { self.api_provider.default_endpoint() } else { trimmed }
+        if trimmed.is_empty() {
+            self.api_provider.default_endpoint()
+        } else {
+            trimmed
+        }
     }
 
     pub fn effective_model(&self) -> &str {
         let trimmed = self.api_model.trim();
-        if trimmed.is_empty() { self.api_provider.default_model() } else { trimmed }
+        if trimmed.is_empty() {
+            self.api_provider.default_model()
+        } else {
+            trimmed
+        }
     }
 
     pub fn cli_model(&self, kind: AiCliKind) -> Option<&AiCliModelPref> {
-        self.cli_models.get(kind.id()).filter(|m| !m.model_id.trim().is_empty())
+        self.cli_models
+            .get(kind.id())
+            .filter(|m| !m.model_id.trim().is_empty())
     }
 
-    pub fn set_cli_model(&mut self, kind: AiCliKind, model_id: String, display_name: String, effort: Option<String>) {
-        self.cli_models.insert(kind.id().to_string(), AiCliModelPref { model_id, display_name, effort });
+    pub fn set_cli_model(
+        &mut self,
+        kind: AiCliKind,
+        model_id: String,
+        display_name: String,
+        effort: Option<String>,
+    ) {
+        self.cli_models.insert(
+            kind.id().to_string(),
+            AiCliModelPref {
+                model_id,
+                display_name,
+                effort,
+            },
+        );
     }
 }

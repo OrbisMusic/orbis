@@ -133,11 +133,7 @@ impl OrbisHome {
             return None;
         }
         let rel = Path::new(stem);
-        if rel.is_absolute()
-            || !rel
-                .components()
-                .all(|c| matches!(c, Component::Normal(_)))
-        {
+        if rel.is_absolute() || !rel.components().all(|c| matches!(c, Component::Normal(_))) {
             return None;
         }
         Some(self.paths.root.join(format!("{stem}.error")))
@@ -183,7 +179,11 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     if let Err(err) = fs::rename(&tmp_path, path) {
         let _ = fs::remove_file(&tmp_path);
         return Err(err).with_context(|| {
-            format!("rename temp file {} -> {}", tmp_path.display(), path.display())
+            format!(
+                "rename temp file {} -> {}",
+                tmp_path.display(),
+                path.display()
+            )
         });
     }
     Ok(())

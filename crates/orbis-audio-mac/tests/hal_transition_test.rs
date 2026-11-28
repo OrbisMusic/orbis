@@ -20,10 +20,20 @@ fn enumerates_output_devices_and_respects_hog_safety() {
 fn drain_barrier_emits_exact_resync_delay_for_pcm_and_dop() {
     let mut barrier = DrainBarrier::new(50);
     assert_eq!(
-        barrier.trigger_if_needed(44_100, 44_100, StreamMode::BitPerfectPcm, StreamMode::BitPerfectPcm),
+        barrier.trigger_if_needed(
+            44_100,
+            44_100,
+            StreamMode::BitPerfectPcm,
+            StreamMode::BitPerfectPcm
+        ),
         0
     );
-    let scheduled = barrier.trigger_if_needed(44_100, 192_000, StreamMode::BitPerfectPcm, StreamMode::BitPerfectPcm);
+    let scheduled = barrier.trigger_if_needed(
+        44_100,
+        192_000,
+        StreamMode::BitPerfectPcm,
+        StreamMode::BitPerfectPcm,
+    );
     assert_eq!(scheduled, 9_600);
 
     let mut pcm_buf = vec![[1.0_f32; 2]; 1_000];
@@ -32,7 +42,12 @@ fn drain_barrier_emits_exact_resync_delay_for_pcm_and_dop() {
     assert!(pcm_buf.iter().all(|&f| f == [0.0, 0.0]));
     assert_eq!(barrier.remaining_frames(), 8_600);
 
-    let dop_frames = barrier.trigger_if_needed(192_000, 176_400, StreamMode::BitPerfectPcm, StreamMode::BitPerfectDoP);
+    let dop_frames = barrier.trigger_if_needed(
+        192_000,
+        176_400,
+        StreamMode::BitPerfectPcm,
+        StreamMode::BitPerfectDoP,
+    );
     assert_eq!(dop_frames, 8_820);
     let mut packer = DoPPacker::new();
     let mut dop_out = Vec::new();
@@ -40,13 +55,22 @@ fn drain_barrier_emits_exact_resync_delay_for_pcm_and_dop() {
     assert_eq!(got, 4);
     assert_eq!((dop_out[0][0] >> 16) as u8, DOP_MARKER_EVEN);
     assert_eq!((dop_out[1][0] >> 16) as u8, DOP_MARKER_ODD);
-    assert_eq!((dop_out[0][0] & 0xFFFF) as u16, u16::from_be_bytes([DSD_SILENCE_BYTE; 2]));
+    assert_eq!(
+        (dop_out[0][0] & 0xFFFF) as u16,
+        u16::from_be_bytes([DSD_SILENCE_BYTE; 2])
+    );
 }
 
 #[test]
 fn unsupported_rate_falls_back_cleanly_and_hal_reports_ledger_stage() {
     let outcome = lock_nominal_sample_rate(0, 768_000, &[44_100, 48_000], 50);
-    assert!(matches!(outcome, RateLockOutcome::FallbackShared { requested: 768_000, .. }));
+    assert!(matches!(
+        outcome,
+        RateLockOutcome::FallbackShared {
+            requested: 768_000,
+            ..
+        }
+    ));
 
     let mut hal = MacAudioHal::open_default();
     hal.set_playback_active(true);

@@ -2,9 +2,12 @@ use crate::i18n::tf;
 use crate::metadata_actions::MetadataUiState;
 use crate::state::OrbisApp;
 use crate::tag_editor_modal::TagEditorState;
+use crate::theme_metrics::ThemeMetrics;
 use gpui::{Bounds, Context, Pixels};
 use orbis_db::OrbisStore;
-use orbis_deck::{DeckBundle, DeckHotWatcher, DeckStore, export_orbis_deck_dts, register_custom_font};
+use orbis_deck::{
+    DeckBundle, DeckHotWatcher, DeckStore, export_orbis_deck_dts, register_custom_font,
+};
 use orbis_types::{AlbumEdition, LensCriteria, LensResult, OrbisCommand, OrbisResponse, SearchHit};
 use std::path::Path;
 use std::sync::{Arc, atomic::AtomicBool};
@@ -31,6 +34,7 @@ pub struct EngineUiState {
     pub deck_store: Option<DeckStore>,
     pub deck_bundle: DeckBundle,
     pub deck_watcher: Option<DeckHotWatcher>,
+    pub theme_metrics: ThemeMetrics,
 }
 
 impl EngineUiState {
@@ -48,7 +52,12 @@ impl EngineUiState {
             });
         let deck_watcher = DeckHotWatcher::start(&decks_dir).ok();
         Self {
-            lens_criteria: LensCriteria { exclude_hidden: true, online_only: true, limit: 50, ..Default::default() },
+            lens_criteria: LensCriteria {
+                exclude_hidden: true,
+                online_only: true,
+                limit: 50,
+                ..Default::default()
+            },
             lens_result: None,
             search_hits: Vec::new(),
             editions_cache: Vec::new(),
@@ -68,6 +77,7 @@ impl EngineUiState {
             deck_store,
             deck_bundle,
             deck_watcher,
+            theme_metrics: ThemeMetrics::default(),
         }
     }
 }
@@ -129,7 +139,11 @@ impl OrbisApp {
         }
         if self.audio.is_playing() {
             self.session.elapsed = self.audio.elapsed();
-            if self.karaoke_open || self.session.slots.show_vu_strip || self.mini_player.active || self.tick_counter.is_multiple_of(5) {
+            if self.karaoke_open
+                || self.session.slots.show_vu_strip
+                || self.mini_player.active
+                || self.tick_counter.is_multiple_of(5)
+            {
                 dirty = true;
             }
         }
@@ -143,7 +157,11 @@ impl OrbisApp {
         {
             let cur = self.active_deck_id.clone();
             self.load_deck_bundle(&cur);
-            self.notify_toast(tf(self.session.locale, "toast.deck_reloaded", &[("name", &cur)]));
+            self.notify_toast(tf(
+                self.session.locale,
+                "toast.deck_reloaded",
+                &[("name", &cur)],
+            ));
             dirty = true;
         }
         let now = Instant::now();
@@ -152,7 +170,9 @@ impl OrbisApp {
             dirty = true;
         }
         self.sync_menubar();
-        if dirty { cx.notify(); }
+        if dirty {
+            cx.notify();
+        }
         let fast = self.is_playing()
             || self.mini_player.active
             || !self.toasts.is_empty()
@@ -176,13 +196,19 @@ impl OrbisApp {
 
     pub fn switch_deck(&mut self, deck_id: &str) {
         self.load_deck_bundle(deck_id);
-        let cmd = OrbisCommand::SwitchDeck { deck_id: deck_id.to_string() };
+        let cmd = OrbisCommand::SwitchDeck {
+            deck_id: deck_id.to_string(),
+        };
         if self.remote_bridge.is_remote_client() {
             self.remote_bridge.send_async(cmd);
         } else {
             let _ = self.audio.send(cmd);
         }
-        self.toast_success(tf(self.session.locale, "toast.deck_switched", &[("name", deck_id)]));
+        self.toast_success(tf(
+            self.session.locale,
+            "toast.deck_switched",
+            &[("name", deck_id)],
+        ));
     }
 
     pub fn refresh_lens(&mut self) {
@@ -198,13 +224,18 @@ impl OrbisApp {
             self.engine_ui.search_hits.clear();
             return;
         }
-        if let OrbisResponse::Search(hits) = self.audio.send(OrbisCommand::Search { query: q, limit: 12 }) {
+        if let OrbisResponse::Search(hits) = self.audio.send(OrbisCommand::Search {
+            query: q,
+            limit: 12,
+        }) {
             self.engine_ui.search_hits = hits;
         }
     }
 
     pub fn refresh_editions(&mut self, cluster_key: Option<String>) {
-        if let OrbisResponse::Editions(eds) = self.audio.send(OrbisCommand::ListEditions { cluster_key }) {
+        if let OrbisResponse::Editions(eds) =
+            self.audio.send(OrbisCommand::ListEditions { cluster_key })
+        {
             self.engine_ui.editions_cache = eds;
         }
     }

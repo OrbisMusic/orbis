@@ -40,7 +40,10 @@ pub(crate) mod ffi {
     }
 
     pub fn read_device_name(dev_id: AudioObjectID) -> Option<String> {
-        let a = addr(K_AUDIO_OBJECT_PROP_NAME, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
+        let a = addr(
+            K_AUDIO_OBJECT_PROP_NAME,
+            K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL,
+        );
         let mut cf_str: *const c_void = std::ptr::null();
         let mut sz = std::mem::size_of::<*const c_void>() as u32;
         let st = unsafe {
@@ -57,7 +60,9 @@ pub(crate) mod ffi {
             return None;
         }
         let mut buf = [0_u8; 256];
-        let ok = unsafe { CFStringGetCString(cf_str, buf.as_mut_ptr(), buf.len() as isize, 0x0800_0100) };
+        let ok = unsafe {
+            CFStringGetCString(cf_str, buf.as_mut_ptr(), buf.len() as isize, 0x0800_0100)
+        };
         unsafe { CFRelease(cf_str) };
         if ok == 0 {
             return None;
@@ -67,7 +72,10 @@ pub(crate) mod ffi {
     }
 
     pub fn read_nominal_rate(dev_id: AudioObjectID) -> u32 {
-        let a = addr(K_AUDIO_DEVICE_PROP_NOMINAL_RATE, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
+        let a = addr(
+            K_AUDIO_DEVICE_PROP_NOMINAL_RATE,
+            K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL,
+        );
         let mut rate = 48_000.0_f64;
         let mut sz = std::mem::size_of::<f64>() as u32;
         let _ = unsafe {
@@ -84,12 +92,18 @@ pub(crate) mod ffi {
     }
 
     pub fn output_streams(dev_id: AudioObjectID) -> Vec<AudioObjectID> {
-        let a = addr(K_AUDIO_DEVICE_PROP_STREAMS, K_AUDIO_OBJECT_PROPERTY_SCOPE_OUTPUT);
+        let a = addr(
+            K_AUDIO_DEVICE_PROP_STREAMS,
+            K_AUDIO_OBJECT_PROPERTY_SCOPE_OUTPUT,
+        );
         read_prop_vec::<AudioObjectID>(dev_id, &a).unwrap_or_default()
     }
 
     pub fn probe_integer_stream(streams: &[AudioObjectID]) -> bool {
-        let a = addr(K_AUDIO_STREAM_PROP_AVAIL_PHYS_FORMATS, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
+        let a = addr(
+            K_AUDIO_STREAM_PROP_AVAIL_PHYS_FORMATS,
+            K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL,
+        );
         for &sid in streams {
             let Some(descs) = read_prop_vec::<AudioStreamRangedDescription>(sid, &a) else {
                 continue;
@@ -106,11 +120,16 @@ pub(crate) mod ffi {
     }
 
     pub fn read_supported_rates(dev_id: AudioObjectID) -> Vec<u32> {
-        let a = addr(K_AUDIO_DEVICE_PROP_AVAIL_RATES, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
+        let a = addr(
+            K_AUDIO_DEVICE_PROP_AVAIL_RATES,
+            K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL,
+        );
         let Some(ranges) = read_prop_vec::<AudioValueRange>(dev_id, &a) else {
             return vec![44_100, 48_000];
         };
-        let std_rates = [44_100_u32, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000];
+        let std_rates = [
+            44_100_u32, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000,
+        ];
         let mut out: Vec<u32> = std_rates
             .into_iter()
             .filter(|&r| {
@@ -126,7 +145,10 @@ pub(crate) mod ffi {
     }
 
     pub fn default_output_device_id() -> Option<AudioObjectID> {
-        let a = addr(K_AUDIO_HARDWARE_PROP_DEFAULT_OUTPUT, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
+        let a = addr(
+            K_AUDIO_HARDWARE_PROP_DEFAULT_OUTPUT,
+            K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL,
+        );
         let mut id: AudioObjectID = 0;
         let mut sz = std::mem::size_of::<AudioObjectID>() as u32;
         let st = unsafe {
@@ -146,7 +168,10 @@ pub(crate) mod ffi {
 #[cfg(target_os = "macos")]
 pub fn list_output_devices() -> Vec<AudioTargetInfo> {
     use ffi::*;
-    let a = addr(K_AUDIO_HARDWARE_PROP_DEVICES, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
+    let a = addr(
+        K_AUDIO_HARDWARE_PROP_DEVICES,
+        K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL,
+    );
     let Some(dev_ids) = read_prop_vec::<AudioObjectID>(K_AUDIO_OBJECT_SYSTEM_OBJECT, &a) else {
         return vec![AudioTargetInfo::default()];
     };

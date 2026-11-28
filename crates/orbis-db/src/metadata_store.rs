@@ -30,7 +30,10 @@ impl OrbisStore {
 
     pub fn load_all_album_metadata(&self) -> HashMap<String, AlbumMetadata> {
         let mut out = HashMap::new();
-        let Ok(mut stmt) = self.conn.prepare("SELECT val FROM kv_state WHERE key LIKE 'meta:album:%'") else {
+        let Ok(mut stmt) = self
+            .conn
+            .prepare("SELECT val FROM kv_state WHERE key LIKE 'meta:album:%'")
+        else {
             return out;
         };
         if let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0)) {
@@ -45,7 +48,10 @@ impl OrbisStore {
 
     pub fn load_all_track_metadata(&self) -> HashMap<String, TrackMetadata> {
         let mut out = HashMap::new();
-        let Ok(mut stmt) = self.conn.prepare("SELECT val FROM kv_state WHERE key LIKE 'meta:track:%'") else {
+        let Ok(mut stmt) = self
+            .conn
+            .prepare("SELECT val FROM kv_state WHERE key LIKE 'meta:track:%'")
+        else {
             return out;
         };
         if let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0)) {

@@ -35,7 +35,10 @@ impl SymphoniaInner {
         let probed = symphonia::default::get_probe().format(
             &hint,
             mss,
-            &FormatOptions { enable_gapless: true, ..Default::default() },
+            &FormatOptions {
+                enable_gapless: true,
+                ..Default::default()
+            },
             &MetadataOptions::default(),
         )?;
         let reader = probed.format;
@@ -51,7 +54,8 @@ impl SymphoniaInner {
             .or_else(|| probe_native_audio(path).map(|i| i.sample_rate))
             .unwrap_or(44_100)
             .clamp(8_000, 768_000);
-        let decoder = symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default())?;
+        let decoder = symphonia::default::get_codecs()
+            .make(&track.codec_params, &DecoderOptions::default())?;
         Ok((
             Self {
                 reader,
@@ -71,7 +75,10 @@ impl SymphoniaInner {
     pub(crate) fn seek(&mut self, safe: f64) -> bool {
         let whole = safe.floor() as u64;
         let frac = (safe - whole as f64).clamp(0.0, 0.999_999);
-        let target = SeekTo::Time { time: Time::new(whole, frac), track_id: Some(self.track_id) };
+        let target = SeekTo::Time {
+            time: Time::new(whole, frac),
+            track_id: Some(self.track_id),
+        };
         if self.reader.seek(SeekMode::Accurate, target).is_err() {
             return false;
         }
@@ -94,8 +101,14 @@ impl SymphoniaInner {
             };
             match self.decoder.decode(&packet) {
                 Ok(buf) => {
-                    extract_interleaved(&mut self.sample_buf, &mut self.sample_spec, buf, &mut self.raw_frames);
-                    self.resampler.process_stereo_f32(&self.raw_frames, &mut self.out_frames);
+                    extract_interleaved(
+                        &mut self.sample_buf,
+                        &mut self.sample_spec,
+                        buf,
+                        &mut self.raw_frames,
+                    );
+                    self.resampler
+                        .process_stereo_f32(&self.raw_frames, &mut self.out_frames);
                 }
                 Err(SymphoniaError::DecodeError(_)) => continue,
                 Err(_) => return None,

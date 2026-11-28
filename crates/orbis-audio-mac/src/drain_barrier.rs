@@ -43,7 +43,8 @@ impl DrainBarrier {
         }
         let safe_rate = next_rate.clamp(8_000, 768_000);
         let max_frames = 768_000_usize * 2;
-        let frames = (((u64::from(safe_rate) * u64::from(self.resync_delay_ms)) / 1_000) as usize).min(max_frames);
+        let frames = (((u64::from(safe_rate) * u64::from(self.resync_delay_ms)) / 1_000) as usize)
+            .min(max_frames);
         self.pending_silence_frames = frames;
         self.pending_mode = next_mode;
         frames
@@ -64,7 +65,12 @@ impl DrainBarrier {
     }
 
     /// Consumes up to `max_frames` of hardware-safe DoP v1.1 `0x69` silence words.
-    pub fn emit_dop_silence(&mut self, packer: &mut DoPPacker, max_frames: usize, out: &mut Vec<[u32; 2]>) -> usize {
+    pub fn emit_dop_silence(
+        &mut self,
+        packer: &mut DoPPacker,
+        max_frames: usize,
+        out: &mut Vec<[u32; 2]>,
+    ) -> usize {
         let take = self.pending_silence_frames.min(max_frames);
         packer.emit_silence(take, out);
         self.pending_silence_frames -= take;

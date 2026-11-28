@@ -12,10 +12,11 @@ pub fn render_waveform_seekbar(
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     let entity_wave = cx.entity().downgrade();
+    let z = p.m.zoom;
     div()
         .id("wave-seek-hitbox")
         .flex_1()
-        .h(px(21.0))
+        .h(p.px(21.0))
         .cursor_pointer()
         .on_mouse_down(
             MouseButton::Left,
@@ -47,20 +48,23 @@ pub fn render_waveform_seekbar(
                     }
                     let max_v = f32::from(*wave_bars.iter().max().unwrap_or(&1).max(&1));
                     let step = w / cols as f32;
-                    let bar_w = (step * 0.52).max(1.5);
+                    let bar_w = (step * 0.52).max(1.5 * z);
                     for i in 0..cols {
                         let sample_idx = (i * wave_bars.len()) / cols;
                         let norm = f32::from(wave_bars[sample_idx]) / max_v;
-                        let bar_h = (norm.powf(1.25) * (h - 2.0)).max(2.5);
+                        let bar_h = (norm.powf(1.25) * (h - 2.0 * z)).max(2.5 * z);
                         let x = f32::from(bounds.origin.x) + (i as f32 + 0.5) * step - bar_w * 0.5;
                         let y = f32::from(bounds.origin.y) + (h - bar_h) * 0.5;
                         let played = (i as f32 + 0.5) / (cols as f32) <= progress;
                         window.paint_quad(
                             fill(
-                                Bounds { origin: point(px(x), px(y)), size: size(px(bar_w), px(bar_h)) },
+                                Bounds {
+                                    origin: point(px(x), px(y)),
+                                    size: size(px(bar_w), px(bar_h)),
+                                },
                                 if played { p.accent } else { p.wave_idle },
                             )
-                            .corner_radii(px(2.0)),
+                            .corner_radii(p.r(2.0)),
                         );
                     }
                 },
@@ -72,10 +76,11 @@ pub fn render_waveform_seekbar(
 
 pub fn render_volume_bar(eff_vol: u8, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let entity_vol = cx.entity().downgrade();
+    let z = p.m.zoom;
     div()
         .id("vol-hitbox")
-        .w(px(78.0))
-        .h(px(22.0))
+        .w(p.px(78.0))
+        .h(p.px(22.0))
         .flex()
         .items_center()
         .cursor_pointer()
@@ -101,16 +106,30 @@ pub fn render_volume_bar(eff_vol: u8, p: Palette, cx: &mut Context<OrbisApp>) ->
                 },
                 move |bounds, _, window, _| {
                     let w = f32::from(bounds.size.width);
-                    let y = f32::from(bounds.origin.y) + f32::from(bounds.size.height) * 0.5 - 1.5;
+                    let bar_h = 3.0 * z;
+                    let y = f32::from(bounds.origin.y) + f32::from(bounds.size.height) * 0.5
+                        - bar_h * 0.5;
                     let x = f32::from(bounds.origin.x);
                     let fill_w = w * (f32::from(eff_vol) / 100.0);
                     window.paint_quad(
-                        fill(Bounds { origin: point(px(x), px(y)), size: size(px(w), px(3.0)) }, p.vol_track)
-                            .corner_radii(px(2.0)),
+                        fill(
+                            Bounds {
+                                origin: point(px(x), px(y)),
+                                size: size(px(w), px(bar_h)),
+                            },
+                            p.vol_track,
+                        )
+                        .corner_radii(p.r(2.0)),
                     );
                     window.paint_quad(
-                        fill(Bounds { origin: point(px(x), px(y)), size: size(px(fill_w), px(3.0)) }, p.accent)
-                            .corner_radii(px(2.0)),
+                        fill(
+                            Bounds {
+                                origin: point(px(x), px(y)),
+                                size: size(px(fill_w), px(bar_h)),
+                            },
+                            p.accent,
+                        )
+                        .corner_radii(p.r(2.0)),
                     );
                 },
             )

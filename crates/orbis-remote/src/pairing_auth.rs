@@ -82,7 +82,11 @@ impl PairingManager {
         g.expires_at = Instant::now() - Duration::from_secs(1);
     }
 
-    pub fn pair_with_pin(&self, pin: &str, device_name: &str) -> Result<(PairedDevice, String), PairError> {
+    pub fn pair_with_pin(
+        &self,
+        pin: &str,
+        device_name: &str,
+    ) -> Result<(PairedDevice, String), PairError> {
         let mut g = self.pin.lock().unwrap_or_else(|e| e.into_inner());
         if Instant::now() >= g.expires_at {
             return Err(PairError::Expired);

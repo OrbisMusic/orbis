@@ -23,8 +23,20 @@ fn mk_track(id: &str, title: &str, album: &str, artist: &str, genre: &str) -> Tr
 #[test]
 fn groups_multi_track_albums_and_matches_genre_queries() {
     let tracks = vec![
-        mk_track("1", "So What", "Kind of Blue (Remaster)", "Miles Davis", "Jazz"),
-        mk_track("2", "Freddie Freeloader", "Kind of Blue", "Miles Davis", "Jazz"),
+        mk_track(
+            "1",
+            "So What",
+            "Kind of Blue (Remaster)",
+            "Miles Davis",
+            "Jazz",
+        ),
+        mk_track(
+            "2",
+            "Freddie Freeloader",
+            "Kind of Blue",
+            "Miles Davis",
+            "Jazz",
+        ),
         mk_track("3", "Midnight", "Nocturne", "Nils Frahm", "Ambient"),
     ];
     let albums = group_albums(&tracks);

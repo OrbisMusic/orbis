@@ -18,5 +18,15 @@ pub fn build_schema() -> (Schema, SearchFields) {
     let title = b.add_text_field("title", TEXT | STORED);
     let subtitle = b.add_text_field("subtitle", TEXT | STORED);
     let body = b.add_text_field("body", TEXT);
-    (b.build(), SearchFields { doc_key, entity_kind, entity_id, title, subtitle, body })
+    (
+        b.build(),
+        SearchFields {
+            doc_key,
+            entity_kind,
+            entity_id,
+            title,
+            subtitle,
+            body,
+        },
+    )
 }

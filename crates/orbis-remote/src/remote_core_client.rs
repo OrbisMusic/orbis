@@ -65,12 +65,17 @@ fn lan_tls_connector() -> Connector {
 pub struct RemoteCoreClient;
 
 impl RemoteCoreClient {
-    pub fn connect(rt: &TokioRuntimeHost, ws_base_url: &str, bearer_token: &str) -> Result<CoreHandle> {
+    pub fn connect(
+        rt: &TokioRuntimeHost,
+        ws_base_url: &str,
+        bearer_token: &str,
+    ) -> Result<CoreHandle> {
         let sep = if ws_base_url.contains('?') { '&' } else { '?' };
         let full_url = format!("{ws_base_url}{sep}token={bearer_token}");
         let use_tls = ws_base_url.starts_with("wss://");
         let (req_tx, req_rx) = async_channel::unbounded::<RpcRequest>();
-        let event_subs: Arc<Mutex<Vec<async_channel::Sender<CoreEvent>>>> = Arc::new(Mutex::new(Vec::new()));
+        let event_subs: Arc<Mutex<Vec<async_channel::Sender<CoreEvent>>>> =
+            Arc::new(Mutex::new(Vec::new()));
         let subs_bg = Arc::clone(&event_subs);
 
         rt.spawn(async move {

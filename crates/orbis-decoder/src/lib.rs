@@ -39,7 +39,11 @@ pub struct AudioSource {
 
 impl AudioSource {
     pub fn open(path: &Path, out_rate: u32) -> Result<Self> {
-        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
         let out_rate = out_rate.max(8_000);
         if matches!(ext.as_str(), "dsf" | "dff") {
             let stream = DsdStream::open(path)?;
@@ -97,11 +101,21 @@ impl AudioSource {
     }
 
     pub fn seek(&mut self, seconds: f64) -> bool {
-        let safe = if seconds.is_finite() { seconds.max(0.0) } else { 0.0 };
+        let safe = if seconds.is_finite() {
+            seconds.max(0.0)
+        } else {
+            0.0
+        };
         let ok = match &mut self.kind {
             SourceKind::Symphonia(s) => s.seek(safe),
             SourceKind::AudioToolbox(at) => at.seek(safe),
-            SourceKind::Dsd { stream, resampler, out_frames, out_idx, .. } => {
+            SourceKind::Dsd {
+                stream,
+                resampler,
+                out_frames,
+                out_idx,
+                ..
+            } => {
                 resampler.reset();
                 out_frames.clear();
                 *out_idx = 0;
@@ -134,7 +148,8 @@ impl AudioSource {
         if let SourceKind::AudioToolbox(ref mut at) = self.kind {
             let mut max_frames = out.len() / 2;
             if let Some(end) = self.slice_end_secs {
-                let rem = ((end - self.position_secs).max(0.0) * f64::from(self.out_rate)).floor() as usize;
+                let rem = ((end - self.position_secs).max(0.0) * f64::from(self.out_rate)).floor()
+                    as usize;
                 max_frames = max_frames.min(rem);
                 if max_frames == 0 {
                     self.ended = true;
@@ -159,9 +174,13 @@ impl AudioSource {
             let next_frame = match &mut self.kind {
                 SourceKind::Symphonia(s) => s.next_frame(),
                 SourceKind::AudioToolbox(_) => None,
-                SourceKind::Dsd { stream, resampler, scratch, out_frames, out_idx } => {
-                    next_dsd_pcm_frame(stream, resampler, scratch, out_frames, out_idx)
-                }
+                SourceKind::Dsd {
+                    stream,
+                    resampler,
+                    scratch,
+                    out_frames,
+                    out_idx,
+                } => next_dsd_pcm_frame(stream, resampler, scratch, out_frames, out_idx),
             };
             match next_frame {
                 Some(f) => {

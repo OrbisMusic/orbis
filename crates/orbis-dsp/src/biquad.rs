@@ -12,7 +12,13 @@ pub struct BiquadCoeffs {
 
 impl Default for BiquadCoeffs {
     fn default() -> Self {
-        Self { b0: 1.0, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0 }
+        Self {
+            b0: 1.0,
+            b1: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+        }
     }
 }
 
@@ -20,7 +26,11 @@ impl BiquadCoeffs {
     /// Robert Bristow-Johnson Audio-EQ-Cookbook peaking EQ in 64-bit IEEE-754.
     pub fn peaking(band: PeqBand, sample_rate: f64) -> Self {
         let band = band.clamped();
-        let sr = if sample_rate.is_finite() { sample_rate.max(8_000.0) } else { 48_000.0 };
+        let sr = if sample_rate.is_finite() {
+            sample_rate.max(8_000.0)
+        } else {
+            48_000.0
+        };
         if !band.enabled || band.gain_db.abs() < 1e-6 {
             return Self::default();
         }
@@ -42,7 +52,11 @@ impl BiquadCoeffs {
         if !gain_db.is_finite() || gain_db.abs() < 1e-6 {
             return Self::default();
         }
-        let sr = if sample_rate.is_finite() { sample_rate.max(8_000.0) } else { 48_000.0 };
+        let sr = if sample_rate.is_finite() {
+            sample_rate.max(8_000.0)
+        } else {
+            48_000.0
+        };
         let f = if freq_hz.is_finite() { freq_hz } else { 100.0 };
         let qv = if q.is_finite() { q } else { 0.707 };
         let a = 10.0_f64.powf(gain_db.clamp(-15.0, 15.0) / 40.0);
@@ -64,8 +78,16 @@ impl BiquadCoeffs {
         if !gain_db.is_finite() || gain_db.abs() < 1e-6 {
             return Self::default();
         }
-        let sr = if sample_rate.is_finite() { sample_rate.max(8_000.0) } else { 48_000.0 };
-        let f = if freq_hz.is_finite() { freq_hz } else { 8_000.0 };
+        let sr = if sample_rate.is_finite() {
+            sample_rate.max(8_000.0)
+        } else {
+            48_000.0
+        };
+        let f = if freq_hz.is_finite() {
+            freq_hz
+        } else {
+            8_000.0
+        };
         let qv = if q.is_finite() { q } else { 0.707 };
         let a = 10.0_f64.powf(gain_db.clamp(-15.0, 15.0) / 40.0);
         let w0 = 2.0 * PI * f.clamp(20.0, sr * 0.48) / sr;
@@ -109,7 +131,8 @@ impl BiquadCoeffs {
         let num_im = -(self.b1 * sw + self.b2 * s2w);
         let den_re = 1.0 + self.a1 * cw + self.a2 * c2w;
         let den_im = -(self.a1 * sw + self.a2 * s2w);
-        let mag2 = (num_re * num_re + num_im * num_im) / (den_re * den_re + den_im * den_im).max(1e-24);
+        let mag2 =
+            (num_re * num_re + num_im * num_im) / (den_re * den_re + den_im * den_im).max(1e-24);
         10.0 * mag2.max(1e-24).log10()
     }
 }
@@ -130,10 +153,18 @@ impl SlewedSection {
 }
 
 /// Computes log-spaced (freq_hz, gain_db) points from 20 Hz to 20 kHz for UI EQ graphs.
-pub fn magnitude_response_curve(bands: &[PeqBand], sample_rate: u32, points: usize) -> Vec<(f32, f32)> {
+pub fn magnitude_response_curve(
+    bands: &[PeqBand],
+    sample_rate: u32,
+    points: usize,
+) -> Vec<(f32, f32)> {
     let n = points.max(2);
     let sr = f64::from(sample_rate.max(8_000));
-    let coeffs: Vec<BiquadCoeffs> = bands.iter().copied().map(|b| BiquadCoeffs::peaking(b, sr)).collect();
+    let coeffs: Vec<BiquadCoeffs> = bands
+        .iter()
+        .copied()
+        .map(|b| BiquadCoeffs::peaking(b, sr))
+        .collect();
     let f_min = 20.0_f64;
     let f_max = (sr * 0.48).min(20_000.0);
     let log_ratio = (f_max / f_min).ln();
@@ -182,7 +213,15 @@ pub fn parse_autoeq_parametric(name: impl Into<String>, text: &str) -> DspConfig
             }
         }
         if let (Some(f), Some(g), Some(qv)) = (freq_hz, gain_db, q) {
-            bands.push(PeqBand { freq_hz: f, gain_db: g, q: qv, enabled }.clamped());
+            bands.push(
+                PeqBand {
+                    freq_hz: f,
+                    gain_db: g,
+                    q: qv,
+                    enabled,
+                }
+                .clamped(),
+            );
         }
     }
     DspConfig {

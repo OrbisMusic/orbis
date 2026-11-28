@@ -46,7 +46,9 @@ pub struct SonicAssistant {
 
 impl Default for SonicAssistant {
     fn default() -> Self {
-        Self { config: AssistantConfig::default() }
+        Self {
+            config: AssistantConfig::default(),
+        }
     }
 }
 
@@ -92,7 +94,15 @@ impl SonicAssistant {
         }
 
         // Tier-1: Local Ollama/MLX OpenAI-compatible server.
-        if let Ok(cmd) = self.query_llm_for_command(&self.config.local_endpoint, &self.config.local_model, None, trimmed).await {
+        if let Ok(cmd) = self
+            .query_llm_for_command(
+                &self.config.local_endpoint,
+                &self.config.local_model,
+                None,
+                trimmed,
+            )
+            .await
+        {
             let resp = core.send(guard_ai_command(cmd)).await;
             return AssistantReply {
                 tier: AssistantTier::Tier1LocalLlm,
@@ -103,7 +113,14 @@ impl SonicAssistant {
 
         // Tier-2: Cloud BYOK using key stored strictly in macOS Keychain.
         if let Some(key) = keychain::load_api_key(&self.config.cloud_provider)
-            && let Ok(cmd) = self.query_llm_for_command(&self.config.cloud_endpoint, &self.config.cloud_model, Some(&key), trimmed).await
+            && let Ok(cmd) = self
+                .query_llm_for_command(
+                    &self.config.cloud_endpoint,
+                    &self.config.cloud_model,
+                    Some(&key),
+                    trimmed,
+                )
+                .await
         {
             let resp = core.send(guard_ai_command(cmd)).await;
             return AssistantReply {
@@ -114,7 +131,12 @@ impl SonicAssistant {
         }
 
         // Graceful offline fallback: run local fuzzy search across library.
-        let resp = core.send(OrbisCommand::Search { query: trimmed.to_string(), limit: 25 }).await;
+        let resp = core
+            .send(OrbisCommand::Search {
+                query: trimmed.to_string(),
+                limit: 25,
+            })
+            .await;
         AssistantReply {
             tier: AssistantTier::Tier0Slash,
             summary: format!("Local search for \"{trimmed}\""),
@@ -135,7 +157,16 @@ impl SonicAssistant {
         let sys = "Translate the user request into ONE JSON object matching OrbisCommand (e.g. {\"cmd\":\"search\",\"query\":\"jazz\",\"limit\":10} or {\"cmd\":\"apply_gear_profile\",\"profile_id\":\"late-night\"}). Output JSON only.";
         let body = ChatReq {
             model,
-            messages: vec![ChatMsg { role: "system", content: sys }, ChatMsg { role: "user", content: prompt }],
+            messages: vec![
+                ChatMsg {
+                    role: "system",
+                    content: sys,
+                },
+                ChatMsg {
+                    role: "user",
+                    content: prompt,
+                },
+            ],
             temperature: 0.0,
         };
         let mut req = client.post(endpoint).json(&body);
@@ -143,7 +174,11 @@ impl SonicAssistant {
             req = req.bearer_auth(key);
         }
         let resp: ChatResp = req.send().await?.error_for_status()?.json().await?;
-        let raw = resp.choices.first().map(|c| c.message.content.as_str()).unwrap_or("");
+        let raw = resp
+            .choices
+            .first()
+            .map(|c| c.message.content.as_str())
+            .unwrap_or("");
         let json_slice = extract_json_object(raw);
         Ok(serde_json::from_str::<OrbisCommand>(json_slice)?)
     }
@@ -158,20 +193,27 @@ pub fn extract_json_object(raw: &str) -> &str {
 /// Hard safety guard on LLM-emitted commands: never interrupt active playback or write tags without dry_run.
 pub fn guard_ai_command(cmd: OrbisCommand) -> OrbisCommand {
     match cmd {
-        OrbisCommand::PlayTrack { track_id, .. } => {
-            OrbisCommand::PlayTrack { track_id, policy: PlaybackPolicy::EnqueueNext }
-        }
-        OrbisCommand::StartOrbitRadio { seed_track_id, limit, .. } => OrbisCommand::StartOrbitRadio {
+        OrbisCommand::PlayTrack { track_id, .. } => OrbisCommand::PlayTrack {
+            track_id,
+            policy: PlaybackPolicy::EnqueueNext,
+        },
+        OrbisCommand::StartOrbitRadio {
+            seed_track_id,
+            limit,
+            ..
+        } => OrbisCommand::StartOrbitRadio {
             seed_track_id,
             limit: limit.clamp(1, 25),
             policy: PlaybackPolicy::EnqueueNext,
         },
-        OrbisCommand::Search { query, limit } => {
-            OrbisCommand::Search { query, limit: if limit == 0 { 25 } else { limit.min(25) } }
-        }
-        OrbisCommand::StageTagEdits { patches, .. } => {
-            OrbisCommand::StageTagEdits { patches, dry_run: true }
-        }
+        OrbisCommand::Search { query, limit } => OrbisCommand::Search {
+            query,
+            limit: if limit == 0 { 25 } else { limit.min(25) },
+        },
+        OrbisCommand::StageTagEdits { patches, .. } => OrbisCommand::StageTagEdits {
+            patches,
+            dry_run: true,
+        },
         OrbisCommand::ApplyDsp { mut config } => {
             let mut max_boost = 0.0_f64;
             for b in &mut config.bands {
@@ -182,7 +224,11 @@ pub fn guard_ai_command(cmd: OrbisCommand) -> OrbisCommand {
                     max_boost = b.gain_db;
                 }
             }
-            let min_headroom = if max_boost > 0.0 { -(max_boost + 0.5) } else { 0.0 };
+            let min_headroom = if max_boost > 0.0 {
+                -(max_boost + 0.5)
+            } else {
+                0.0
+            };
             config.preamp_db = config.preamp_db.clamp(-24.0, 0.0).min(min_headroom);
             OrbisCommand::ApplyDsp { config }
         }

@@ -2,7 +2,7 @@ use crate::convolution::{Complex64, fft_radix2};
 use orbis_types::MeterTapSnapshot;
 use std::f64::consts::PI;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 const FFT_N: usize = 512;
 
@@ -50,7 +50,11 @@ impl MeterTap {
                 f32::from_bits(self.peak_lin_l.load(Ordering::Relaxed)),
                 f32::from_bits(self.peak_lin_r.load(Ordering::Relaxed)),
             ],
-            spectrum_64: self.bins.iter().map(|b| b.load(Ordering::Relaxed)).collect(),
+            spectrum_64: self
+                .bins
+                .iter()
+                .map(|b| b.load(Ordering::Relaxed))
+                .collect(),
         }
     }
 
@@ -90,7 +94,9 @@ impl MeterWriter {
             let t0 = i as f64 / 64.0;
             let t1 = (i + 1) as f64 / 64.0;
             let b0 = (1.0 * (max_bin as f64).powf(t0)).floor() as usize;
-            let b1 = ((1.0 * (max_bin as f64).powf(t1)).ceil() as usize).max(b0 + 1).min(max_bin);
+            let b1 = ((1.0 * (max_bin as f64).powf(t1)).ceil() as usize)
+                .max(b0 + 1)
+                .min(max_bin);
             *slot = (b0.max(1), b1.max(b0.max(1) + 1).min(max_bin + 1));
         }
         Self {
@@ -132,10 +138,18 @@ impl MeterWriter {
         }
         let rms_l = (sq_l / frames as f64).sqrt() as f32;
         let rms_r = (sq_r / frames as f64).sqrt() as f32;
-        self.tap.rms_l.store(lin_to_db(rms_l).to_bits(), Ordering::Relaxed);
-        self.tap.rms_r.store(lin_to_db(rms_r).to_bits(), Ordering::Relaxed);
-        self.tap.peak_l.store(lin_to_db(pk_l).to_bits(), Ordering::Relaxed);
-        self.tap.peak_r.store(lin_to_db(pk_r).to_bits(), Ordering::Relaxed);
+        self.tap
+            .rms_l
+            .store(lin_to_db(rms_l).to_bits(), Ordering::Relaxed);
+        self.tap
+            .rms_r
+            .store(lin_to_db(rms_r).to_bits(), Ordering::Relaxed);
+        self.tap
+            .peak_l
+            .store(lin_to_db(pk_l).to_bits(), Ordering::Relaxed);
+        self.tap
+            .peak_r
+            .store(lin_to_db(pk_r).to_bits(), Ordering::Relaxed);
         self.tap.peak_lin_l.store(pk_l.to_bits(), Ordering::Relaxed);
         self.tap.peak_lin_r.store(pk_r.to_bits(), Ordering::Relaxed);
     }
@@ -161,5 +175,9 @@ impl MeterWriter {
 
 #[inline]
 fn lin_to_db(v: f32) -> f32 {
-    if v <= 1e-5 { -96.0 } else { (20.0 * v.log10()).clamp(-96.0, 6.0) }
+    if v <= 1e-5 {
+        -96.0
+    } else {
+        (20.0 * v.log10()).clamp(-96.0, 6.0)
+    }
 }

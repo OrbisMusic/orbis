@@ -80,7 +80,10 @@ fn downsampling_attenuates_ultrasonic_aliasing() {
 
     let rms_inband = rms(&wav_lo);
     let rms_ultra = rms(&wav_hi);
-    assert!(rms_ultra < rms_inband * 0.35, "expected ultrasonic attenuation: inband={rms_inband}, ultra={rms_ultra}");
+    assert!(
+        rms_ultra < rms_inband * 0.35,
+        "expected ultrasonic attenuation: inband={rms_inband}, ultra={rms_ultra}"
+    );
 
     let _ = fs::remove_file(&wav_hi);
     let _ = fs::remove_file(&wav_lo);
@@ -103,5 +106,8 @@ fn failed_load_clears_active_stream_and_reports_error() {
     assert!(saw_error, "worker should flag failed load");
     engine.set_playing(true);
     thread::sleep(Duration::from_millis(25));
-    assert!(!engine.is_playing(), "SetPlaying(true) must stay false when no active stream");
+    assert!(
+        !engine.is_playing(),
+        "SetPlaying(true) must stay false when no active stream"
+    );
 }

@@ -43,7 +43,12 @@ pub fn scale_rgba_vimage(src: &RgbaImage, dst_w: u32, dst_h: u32) -> Result<Rgba
 }
 
 #[cfg(target_os = "macos")]
-fn mac_vimage_scale(src: &RgbaImage, dst_w: u32, dst_h: u32, dst_bytes: usize) -> Option<RgbaImage> {
+fn mac_vimage_scale(
+    src: &RgbaImage,
+    dst_w: u32,
+    dst_h: u32,
+    dst_bytes: usize,
+) -> Option<RgbaImage> {
     use std::ffi::c_void;
     #[repr(C)]
     struct VImageBuffer {
@@ -86,7 +91,11 @@ fn mac_vimage_scale(src: &RgbaImage, dst_w: u32, dst_h: u32, dst_bytes: usize) -
         )
     };
     if err == 0 {
-        Some(RgbaImage { width: dst_w, height: dst_h, pixels: dst_pixels })
+        Some(RgbaImage {
+            width: dst_w,
+            height: dst_h,
+            pixels: dst_pixels,
+        })
     } else {
         None
     }
@@ -107,7 +116,11 @@ fn bilinear_scale(src: &RgbaImage, dst_w: u32, dst_h: u32, dst_bytes: usize) -> 
             out[di..di + 4].copy_from_slice(&src.pixels[si..si + 4]);
         }
     }
-    RgbaImage { width: dst_w, height: dst_h, pixels: out }
+    RgbaImage {
+        width: dst_w,
+        height: dst_h,
+        pixels: out,
+    }
 }
 
 /// Manages `320px` & `1024px` disk thumbnails plus a strict `48MB` LRU RAM cache.
@@ -142,8 +155,14 @@ impl ArtworkStore {
         let hash = blake3::hash(&img.pixels).to_hex().to_string();
         let small = scale_rgba_vimage(img, 320, 320)?;
         let large = scale_rgba_vimage(img, 1024, 1024)?;
-        fs::write(self.cache_dir.join(format!("{hash}_320.rgba")), &small.pixels)?;
-        fs::write(self.cache_dir.join(format!("{hash}_1024.rgba")), &large.pixels)?;
+        fs::write(
+            self.cache_dir.join(format!("{hash}_320.rgba")),
+            &small.pixels,
+        )?;
+        fs::write(
+            self.cache_dir.join(format!("{hash}_1024.rgba")),
+            &large.pixels,
+        )?;
         self.insert_lru(format!("{hash}_320"), small.pixels);
         Ok(hash)
     }

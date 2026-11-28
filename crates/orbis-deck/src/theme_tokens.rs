@@ -84,13 +84,21 @@ pub fn register_custom_font(font_path: &Path) -> bool {
     }
     let bytes = font_path.as_os_str().as_bytes();
     unsafe {
-        let url = CFURLCreateFromFileSystemRepresentation(std::ptr::null(), bytes.as_ptr(), bytes.len() as isize, 0);
+        let url = CFURLCreateFromFileSystemRepresentation(
+            std::ptr::null(),
+            bytes.as_ptr(),
+            bytes.len() as isize,
+            0,
+        );
         if url.is_null() {
             return false;
         }
         let mut err: *const c_void = std::ptr::null();
-        let ok = CTFontManagerRegisterFontsForURL(url, K_CT_FONT_MANAGER_SCOPE_PROCESS, &mut err) != 0;
-        if !err.is_null() { CFRelease(err); }
+        let ok =
+            CTFontManagerRegisterFontsForURL(url, K_CT_FONT_MANAGER_SCOPE_PROCESS, &mut err) != 0;
+        if !err.is_null() {
+            CFRelease(err);
+        }
         CFRelease(url);
         ok
     }

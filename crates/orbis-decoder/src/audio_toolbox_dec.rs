@@ -153,12 +153,20 @@ mod mac {
                     ExtAudioFileDispose(file_ref);
                     bail!("ExtAudioFileSetProperty client format failed: OSStatus {s2}");
                 }
-                Ok(Self { file_ref, src_rate, out_rate })
+                Ok(Self {
+                    file_ref,
+                    src_rate,
+                    out_rate,
+                })
             }
         }
 
         pub fn seek(&mut self, seconds: f64) -> bool {
-            let safe = if seconds.is_finite() { seconds.clamp(0.0, 86_400.0 * 7.0) } else { 0.0 };
+            let safe = if seconds.is_finite() {
+                seconds.clamp(0.0, 86_400.0 * 7.0)
+            } else {
+                0.0
+            };
             let frame = (safe * f64::from(self.src_rate)).round() as i64;
             unsafe { ExtAudioFileSeek(self.file_ref, frame) == 0 }
         }
@@ -214,6 +222,10 @@ impl ExtAudioDecoder {
     pub fn open(_path: &Path, _out_rate: u32) -> Result<Self> {
         bail!("AudioToolbox is only available on macOS")
     }
-    pub fn seek(&mut self, _seconds: f64) -> bool { false }
-    pub fn fill_stereo(&mut self, _out: &mut [f32]) -> usize { 0 }
+    pub fn seek(&mut self, _seconds: f64) -> bool {
+        false
+    }
+    pub fn fill_stereo(&mut self, _out: &mut [f32]) -> usize {
+        0
+    }
 }

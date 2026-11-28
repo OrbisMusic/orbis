@@ -1,0 +1,232 @@
+use crate::gear_profiles::GearProfileStore;
+use anyhow::Result;
+use async_channel::Sender;
+use orbis_analysis::AnalysisCoordinator;
+use orbis_audio::AudioEngine;
+use orbis_db::OrbisDb;
+use orbis_deck::DeckStore;
+use orbis_dsp::MeterTap;
+use orbis_library::MacLibraryWatcher;
+use orbis_search::SearchIndex;
+use orbis_types::{CoreEvent, CoreSnapshot, DspConfig, Track, VolumeMode};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+mod handle;
+pub use handle::{CoreHandle, RpcRequest};
+
+pub struct OrbisCore {
+    pub db: OrbisDb,
+    pub search: SearchIndex,
+    pub decks: DeckStore,
+    pub gear: GearProfileStore,
+    pub audio: AudioEngine,
+    pub analyzer: AnalysisCoordinator,
+    pub watcher: Option<MacLibraryWatcher>,
+    pub tracks: Vec<Track>,
+    pub queue: Vec<String>,
+    pub slot: usize,
+    pub volume: u8,
+    pub volume_mode: VolumeMode,
+    pub muted: bool,
+    pub playing: bool,
+    pub loaded_track_id: Option<String>,
+    pub active_deck: String,
+    pub dsp: DspConfig,
+    event_subs: Arc<Mutex<Vec<Sender<CoreEvent>>>>,
+    last_reconcile: Instant,
+}
+
+impl OrbisCore {
+    pub fn start(app_dir: &Path, initial_tracks: Vec<Track>) -> Result<CoreHandle> {
+        let db = OrbisDb::open(&app_dir.join("orbis.sqlite"))?;
+        let search = SearchIndex::open(&app_dir.join("search_idx"))?;
+        let decks = DeckStore::open(&app_dir.join("decks"))?;
+        let gear = GearProfileStore::load_with_db(&db);
+        let (req_tx, req_rx) = async_channel::unbounded::<RpcRequest>();
+        let event_subs = Arc::new(Mutex::new(Vec::new()));
+        let (tap_tx, tap_rx) = std::sync::mpsc::channel::<Arc<MeterTap>>();
+        let subs_bg = Arc::clone(&event_subs);
+
+        thread::Builder::new()
+            .name("orbis-core".into())
+            .spawn(move || {
+                let dsp = DspConfig::default();
+                // Construct AudioEngine inside core thread so non-Send CoreAudio stream stays pinned here.
+                let audio = AudioEngine::start(&dsp, 0.72);
+                let _ = tap_tx.send(audio.meter_tap());
+                let analyzer = AnalysisCoordinator::start(db.clone(), audio.headroom_atomic());
+                let watcher = dirs::audio_dir()
+                    .or_else(|| dirs::home_dir().map(|h| h.join("Music")))
+                    .filter(|p| p.exists())
+                    .and_then(|p| MacLibraryWatcher::start(&p, 800).ok());
+
+                let queue: Vec<String> = initial_tracks.iter().map(|t| t.id.clone()).collect();
+                let mut core = Self {
+                    db,
+                    search,
+                    decks,
+                    gear,
+                    audio,
+                    analyzer,
+                    watcher,
+                    tracks: initial_tracks,
+                    queue,
+                    slot: 0,
+                    volume: 72,
+                    volume_mode: VolumeMode::Dsp64Bit,
+                    muted: false,
+                    playing: false,
+                    loaded_track_id: None,
+                    active_deck: "studio-reference".into(),
+                    dsp,
+                    event_subs: subs_bg,
+                    last_reconcile: Instant::now(),
+                };
+                core.bootstrap_graph_and_analysis();
+                if let Some(first) = core.tracks.first().cloned() {
+                    core.audio.load(first.audio_path, 0.0, false);
+                    core.loaded_track_id = Some(first.id);
+                    core.preload_next_slot();
+                }
+                loop {
+                    match req_rx.try_recv() {
+                        Ok((cmd, reply)) => {
+                            let resp = core.handle_command(cmd);
+                            let _ = reply.send_blocking(resp);
+                        }
+                        Err(async_channel::TryRecvError::Empty) => {
+                            core.poll_background();
+                            thread::sleep(Duration::from_millis(if core.playing {
+                                20
+                            } else {
+                                50
+                            }));
+                        }
+                        Err(async_channel::TryRecvError::Closed) => break,
+                    }
+                }
+            })?;
+
+        let mut handle = CoreHandle::from_channel(req_tx, event_subs);
+        if let Ok(tap) = tap_rx.recv_timeout(Duration::from_secs(3)) {
+            handle = handle.with_meter_tap(tap);
+        }
+        Ok(handle)
+    }
+
+    pub(crate) fn emit(&self, ev: CoreEvent) {
+        if let Ok(mut subs) = self.event_subs.lock() {
+            subs.retain(|s| !s.is_closed());
+            for s in subs.iter() {
+                let _ = s.try_send(ev.clone());
+            }
+        }
+    }
+
+    pub(crate) fn current_track(&self) -> Option<&Track> {
+        let id = self.queue.get(self.slot)?;
+        self.tracks.iter().find(|t| &t.id == id)
+    }
+
+    pub(crate) fn snapshot(&self) -> CoreSnapshot {
+        let cur = self.current_track().cloned();
+        let ledger = cur.as_ref().map(|t| {
+            self.audio
+                .build_ledger(t, &self.dsp, self.volume_mode, self.volume)
+        });
+        CoreSnapshot {
+            playing: self.playing,
+            elapsed: self.audio.elapsed(),
+            volume: self.volume,
+            volume_mode: self.volume_mode,
+            muted: self.muted,
+            current_track: cur,
+            queue_ids: self.queue.clone(),
+            slot: self.slot,
+            active_deck: self.active_deck.clone(),
+            dsp: self.dsp.clone(),
+            ledger,
+            target: self.audio.current_target(),
+        }
+    }
+
+    pub(crate) fn sync_dsp(&self) {
+        let lin = if self.muted {
+            0.0
+        } else if matches!(
+            self.volume_mode,
+            VolumeMode::Fixed | VolumeMode::DeviceHardware
+        ) {
+            1.0
+        } else {
+            f64::from(self.volume) / 100.0
+        };
+        let lufs_db = self
+            .current_track()
+            .and_then(|t| self.db.track_loudness_db(&t.id, self.dsp.loudness_norm))
+            .unwrap_or(0.0);
+        self.audio.update_dsp_full(
+            self.dsp.clone(),
+            lin,
+            lufs_db,
+            self.volume_mode,
+            self.volume,
+        );
+    }
+
+    pub(crate) fn sync_now_playing(&self) {
+        if let Some(cur) = self.current_track() {
+            self.audio
+                .update_now_playing(cur, self.audio.elapsed(), self.playing);
+        }
+    }
+
+    pub(crate) fn emit_state_and_ledger(&self) {
+        self.sync_now_playing();
+        let snap = self.snapshot();
+        if let Some(ref l) = snap.ledger {
+            self.emit(CoreEvent::LedgerUpdated(l.clone()));
+        }
+        self.emit(CoreEvent::StateChanged(snap));
+    }
+
+    pub(crate) fn preload_next_slot(&self) {
+        if let Some(next_id) = self.queue.get(self.slot + 1)
+            && let Some(tr) = self.tracks.iter().find(|t| &t.id == next_id)
+        {
+            self.audio.preload_next(tr.audio_path.clone());
+        }
+    }
+
+    pub(crate) fn poll_background(&mut self) {
+        if self.audio.sync_hal_output() {
+            self.emit_state_and_ledger();
+        }
+        if self.audio.take_load_failed() {
+            self.playing = false;
+            self.emit(CoreEvent::LoadFailed {
+                message: "Could not decode or open audio file".into(),
+            });
+            self.emit_state_and_ledger();
+        }
+        if self.audio.take_gapless_advanced() && self.slot + 1 < self.queue.len() {
+            self.slot += 1;
+            self.loaded_track_id = self.queue.get(self.slot).cloned();
+            self.sync_dsp();
+            self.preload_next_slot();
+            self.emit_state_and_ledger();
+        } else if self.audio.take_ended() {
+            self.playing = false;
+            self.emit(CoreEvent::TrackEnded);
+            self.emit_state_and_ledger();
+        }
+        let disk_ev = self.watcher.as_ref().is_some_and(|w| w.take_volume_event());
+        if disk_ev || self.last_reconcile.elapsed() >= Duration::from_secs(15) {
+            self.last_reconcile = Instant::now();
+            self.poll_watcher(disk_ev);
+        }
+    }
+}

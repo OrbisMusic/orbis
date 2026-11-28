@@ -56,7 +56,11 @@ impl FavoritesViewState {
     }
 
     pub fn visible_cap(&self) -> usize {
-        if self.visible_limit == 0 { 100 } else { self.visible_limit }
+        if self.visible_limit == 0 {
+            100
+        } else {
+            self.visible_limit
+        }
     }
 }
 
@@ -86,9 +90,8 @@ pub fn collect_favorite_tracks<'a>(
     match sort {
         FavoritesSort::Recent => {}
         FavoritesSort::Title => list.sort_by(|a, b| cmp_ci(&a.title, &b.title)),
-        FavoritesSort::Artist => list.sort_by(|a, b| {
-            cmp_ci(&a.artist, &b.artist).then_with(|| cmp_ci(&a.title, &b.title))
-        }),
+        FavoritesSort::Artist => list
+            .sort_by(|a, b| cmp_ci(&a.artist, &b.artist).then_with(|| cmp_ci(&a.title, &b.title))),
         FavoritesSort::Duration => list.sort_by(|a, b| b.duration.total_cmp(&a.duration)),
     }
     list
@@ -161,16 +164,27 @@ mod tests {
             sample_track("t2", "Alpha", "Miles", "Kind of Blue", 180.0),
             sample_track("t3", "Orbit", "Ryuichi", "Async", 320.0),
         ];
-        let idx: HashMap<String, usize> = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
+        let idx: HashMap<String, usize> = tracks
+            .iter()
+            .enumerate()
+            .map(|(i, t)| (t.id.clone(), i))
+            .collect();
         let liked = vec!["t1".into(), "t3".into(), "t2".into()];
 
         let recent = collect_favorite_tracks(&tracks, &idx, &liked, "", FavoritesSort::Recent);
-        assert_eq!(recent.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["t2", "t3", "t1"]);
+        assert_eq!(
+            recent.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+            vec!["t2", "t3", "t1"]
+        );
 
         let by_title = collect_favorite_tracks(&tracks, &idx, &liked, "", FavoritesSort::Title);
-        assert_eq!(by_title.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["t2", "t3", "t1"]);
+        assert_eq!(
+            by_title.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+            vec!["t2", "t3", "t1"]
+        );
 
-        let filtered = collect_favorite_tracks(&tracks, &idx, &liked, "ryuichi", FavoritesSort::Recent);
+        let filtered =
+            collect_favorite_tracks(&tracks, &idx, &liked, "ryuichi", FavoritesSort::Recent);
         assert_eq!(filtered.len(), 1);
         assert_eq!(filtered[0].id, "t3");
 

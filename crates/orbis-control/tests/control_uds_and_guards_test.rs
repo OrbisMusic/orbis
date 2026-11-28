@@ -2,7 +2,9 @@ use orbis_control::{
     GearProfileStore, OrbisCore, TokioRuntimeHost, UdsClient, UdsDaemon, enforce_safe_headroom,
     parse_slash_command,
 };
-use orbis_types::{DspConfig, OrbisCommand, OrbisResponse, PeqBand, PlaybackPolicy, Track, VolumeMode};
+use orbis_types::{
+    DspConfig, OrbisCommand, OrbisResponse, PeqBand, PlaybackPolicy, Track, VolumeMode,
+};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -40,7 +42,10 @@ fn slash_parser_and_gear_anti_clip_work_deterministically() {
     let peq = parse_slash_command("/peq 1000 18 1.5").expect("parse peq");
     match peq {
         OrbisCommand::ApplyDsp { config } => {
-            assert_eq!(config.bands[0].gain_db, 15.0, "must clamp AI/user boost to +15dB");
+            assert_eq!(
+                config.bands[0].gain_db, 15.0,
+                "must clamp AI/user boost to +15dB"
+            );
             assert!(config.preamp_db <= -15.5, "preamp must offset boost");
         }
         other => panic!("unexpected: {other:?}"),
@@ -50,10 +55,16 @@ fn slash_parser_and_gear_anti_clip_work_deterministically() {
     assert!(hd650.dsp.preamp_db <= -5.0);
 
     // Positive / NaN preamp_db must be clamped to <= 0.0 dB even with zero EQ bands.
-    let mut zero_bands_pos = DspConfig { preamp_db: 12.0, ..Default::default() };
+    let mut zero_bands_pos = DspConfig {
+        preamp_db: 12.0,
+        ..Default::default()
+    };
     enforce_safe_headroom(&mut zero_bands_pos);
     assert!(zero_bands_pos.preamp_db <= 0.0);
-    let mut zero_bands_nan = DspConfig { preamp_db: f64::NAN, ..Default::default() };
+    let mut zero_bands_nan = DspConfig {
+        preamp_db: f64::NAN,
+        ..Default::default()
+    };
     enforce_safe_headroom(&mut zero_bands_nan);
     assert!(zero_bands_nan.preamp_db.is_finite() && zero_bands_nan.preamp_db <= 0.0);
 }
@@ -99,13 +110,17 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
 
     let client = UdsClient::new(&sock);
     let play_resp = client.send(&OrbisCommand::Play).expect("play");
-    assert!(matches!(play_resp, OrbisResponse::Snapshot(ref s) if s.playing && s.current_track.as_ref().map(|t| t.id.as_str()) == Some("t1")));
+    assert!(
+        matches!(play_resp, OrbisResponse::Snapshot(ref s) if s.playing && s.current_track.as_ref().map(|t| t.id.as_str()) == Some("t1"))
+    );
 
     // Calling PlayTrack with default EnqueueNext while Playing must NOT interrupt t1.
-    let resp = client.send(&OrbisCommand::PlayTrack {
-        track_id: "t2".into(),
-        policy: PlaybackPolicy::EnqueueNext,
-    }).expect("enqueue next");
+    let resp = client
+        .send(&OrbisCommand::PlayTrack {
+            track_id: "t2".into(),
+            policy: PlaybackPolicy::EnqueueNext,
+        })
+        .expect("enqueue next");
     match resp {
         OrbisResponse::Snapshot(s) => {
             assert_eq!(s.slot, 0, "active playing track must not be interrupted");
@@ -115,16 +130,23 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
     }
 
     // Extreme PEQ boost gets clamped + negative preamp applied automatically.
-    let dsp_resp = client.send(&OrbisCommand::ApplyDsp {
-        config: DspConfig {
-            preamp_db: 0.0,
-            bands: vec![PeqBand { freq_hz: 100.0, gain_db: 99.0, q: 1.0, enabled: true }],
-            crossfeed_enabled: false,
-            dither_24bit: true,
-            loudness_norm: Default::default(),
-            preset_name: "Unsafe".into(),
-        },
-    }).expect("apply dsp");
+    let dsp_resp = client
+        .send(&OrbisCommand::ApplyDsp {
+            config: DspConfig {
+                preamp_db: 0.0,
+                bands: vec![PeqBand {
+                    freq_hz: 100.0,
+                    gain_db: 99.0,
+                    q: 1.0,
+                    enabled: true,
+                }],
+                crossfeed_enabled: false,
+                dither_24bit: true,
+                loudness_norm: Default::default(),
+                preset_name: "Unsafe".into(),
+            },
+        })
+        .expect("apply dsp");
     if let OrbisResponse::Snapshot(s) = dsp_resp {
         assert_eq!(s.dsp.bands[0].gain_db, 15.0);
         assert!(s.dsp.preamp_db <= -15.5);
@@ -136,13 +158,34 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
     let mut dsd_tr = mk_track("dsd-lock");
     dsd_tr.is_dsd = true;
     dsd_tr.format = "DSF".into();
-    let _ = client.send(&OrbisCommand::IngestTracks { tracks: vec![dsd_tr] }).unwrap();
-    let _ = client.send(&OrbisCommand::PlayTrack { track_id: "dsd-lock".into(), policy: PlaybackPolicy::InterruptCurrent }).unwrap();
-    let _ = client.send(&OrbisCommand::SetVolumeMode { mode: VolumeMode::Fixed }).unwrap();
+    let _ = client
+        .send(&OrbisCommand::IngestTracks {
+            tracks: vec![dsd_tr],
+        })
+        .unwrap();
+    let _ = client
+        .send(&OrbisCommand::PlayTrack {
+            track_id: "dsd-lock".into(),
+            policy: PlaybackPolicy::InterruptCurrent,
+        })
+        .unwrap();
+    let _ = client
+        .send(&OrbisCommand::SetVolumeMode {
+            mode: VolumeMode::Fixed,
+        })
+        .unwrap();
     let mute_blocked = client.send(&OrbisCommand::SetMute { muted: true }).unwrap();
-    assert!(matches!(mute_blocked, OrbisResponse::Error { ref code, .. } if code == "dop_volume_locked"));
-    let dsp_blocked = client.send(&OrbisCommand::ApplyDsp { config: DspConfig::warm_late_night() }).unwrap();
-    assert!(matches!(dsp_blocked, OrbisResponse::Error { ref code, .. } if code == "dop_dsp_locked"));
+    assert!(
+        matches!(mute_blocked, OrbisResponse::Error { ref code, .. } if code == "dop_volume_locked")
+    );
+    let dsp_blocked = client
+        .send(&OrbisCommand::ApplyDsp {
+            config: DspConfig::warm_late_night(),
+        })
+        .unwrap();
+    assert!(
+        matches!(dsp_blocked, OrbisResponse::Error { ref code, .. } if code == "dop_dsp_locked")
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }

@@ -1,0 +1,198 @@
+use super::AiInputField;
+use crate::i18n::{t, tf};
+use crate::state::OrbisApp;
+use gpui::Context;
+use orbis_mcp::ai_engine::{
+    ApiKeySource, clear_provider_key, probe_all, resolve_provider_key, save_provider_key,
+    test_connection_sync,
+};
+use orbis_types::{AiCliKind, AiEngineMode};
+
+impl OrbisApp {
+    pub fn flush_ai_config(&mut self) {
+        if self.ai_ui.config_dirty {
+            self.ai_ui.config_dirty = false;
+            self.persist();
+        }
+    }
+
+    pub fn scan_ai_engines(&mut self, show_toast: bool, cx: &mut Context<Self>) {
+        if self.ai_ui.scanning {
+            return;
+        }
+        self.ai_ui.scanning = true;
+        let start_epoch = self.ai_ui.key_epoch;
+        cx.spawn(async move |this, cx| {
+            let snap = cx
+                .background_executor()
+                .spawn(async move { probe_all() })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                let found = snap.clis.iter().filter(|c| c.installed).count();
+                app.ai_ui.clis = snap.clis;
+                if app.ai_ui.key_epoch == start_epoch {
+                    app.ai_ui.api_keys = snap.api_keys;
+                }
+                app.ai_ui.scanning = false;
+                app.ai_ui.scanned_once = true;
+                if show_toast {
+                    let n = found.to_string();
+                    app.toast_success(tf(
+                        app.session.locale,
+                        "settings.ai_toast_detected",
+                        &[("n", &n)],
+                    ));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn test_ai_connection(&mut self, cx: &mut Context<Self>) {
+        if self.ai_ui.testing {
+            return;
+        }
+        self.flush_ai_config();
+        self.ai_ui.testing = true;
+        let cfg = self.session.ai.clone();
+        let clis = self.ai_ui.clis.clone();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { test_connection_sync(&cfg, &clis) })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.ai_ui.testing = false;
+                match &res {
+                    Ok(msg) => app.toast_success(msg.clone()),
+                    Err(err) => app.toast_error(err.clone()),
+                }
+                app.ai_ui.last_test = Some(res);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn save_ai_api_key(&mut self, cx: &mut Context<Self>) {
+        let raw = self.ai_ui.key_draft.trim().to_string();
+        if raw.is_empty() {
+            self.toast_error(t(self.session.locale, "settings.ai_toast_key_empty"));
+            return;
+        }
+        let provider = self.session.ai.api_provider;
+        let expected = raw.clone();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { save_provider_key(provider, &raw) })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                let loc = app.session.locale;
+                match res {
+                    Ok(src) => {
+                        app.ai_ui.key_epoch += 1;
+                        if app.ai_ui.key_draft.trim() == expected {
+                            app.ai_ui.key_draft.clear();
+                            if app.ai_ui.active_field == Some(AiInputField::ApiKey) {
+                                app.ai_ui.active_field = None;
+                            }
+                        }
+                        app.ai_ui.set_key_source(provider, src);
+                        app.ai_ui.last_test = None;
+                        app.toast_success(tf(
+                            loc,
+                            "settings.ai_toast_key_saved",
+                            &[("provider", provider.label())],
+                        ));
+                    }
+                    Err(e) => {
+                        let err = e.to_string();
+                        app.toast_error(tf(
+                            loc,
+                            "settings.ai_toast_keychain_err",
+                            &[("err", &err)],
+                        ));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn clear_ai_api_key(&mut self, cx: &mut Context<Self>) {
+        let provider = self.session.ai.api_provider;
+        cx.spawn(async move |this, cx| {
+            let (deleted, next_src) = cx
+                .background_executor()
+                .spawn(async move {
+                    let deleted = clear_provider_key(provider);
+                    let src = resolve_provider_key(provider)
+                        .map(|(_, s)| s)
+                        .unwrap_or(ApiKeySource::Missing);
+                    (deleted, src)
+                })
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.ai_ui.key_epoch += 1;
+                app.ai_ui.set_key_source(provider, next_src);
+                app.ai_ui.last_test = None;
+                let loc = app.session.locale;
+                if deleted {
+                    app.toast_success(tf(
+                        loc,
+                        "settings.ai_toast_key_removed",
+                        &[("provider", provider.label())],
+                    ));
+                } else {
+                    app.toast_error(tf(
+                        loc,
+                        "settings.ai_toast_key_remove_err",
+                        &[("provider", provider.label())],
+                    ));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn select_ai_cli(&mut self, kind: AiCliKind) {
+        self.flush_ai_config();
+        self.session.ai.preferred_cli = Some(kind);
+        if self.session.ai.mode == AiEngineMode::Api {
+            self.session.ai.mode = AiEngineMode::Cli;
+        }
+        self.ai_ui.last_test = None;
+        self.persist();
+        self.toast_success(tf(
+            self.session.locale,
+            "settings.ai_toast_selected",
+            &[("name", kind.label())],
+        ));
+    }
+
+    pub fn ai_field_mut(&mut self, field: AiInputField) -> &mut String {
+        match field {
+            AiInputField::ApiKey => &mut self.ai_ui.key_draft,
+            AiInputField::Endpoint => &mut self.session.ai.api_endpoint,
+            AiInputField::Model => &mut self.session.ai.api_model,
+        }
+    }
+
+    pub fn paste_into_ai_field(&mut self, field: AiInputField, cx: &mut Context<Self>) {
+        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            let clean: String = text.chars().filter(|c| *c != '\n' && *c != '\r').collect();
+            let clean = clean.trim();
+            if !clean.is_empty() {
+                *self.ai_field_mut(field) = clean.to_string();
+                if field != AiInputField::ApiKey {
+                    self.ai_ui.config_dirty = false;
+                    self.persist();
+                }
+            }
+        }
+    }
+}

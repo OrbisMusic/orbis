@@ -9,7 +9,11 @@ use std::path::{Path, PathBuf};
 
 /// Atomic `lofty` tag editor with `dry_run: true` staging by default so AI/bulk edits
 /// never mutate audio files without explicit confirmation.
-pub fn apply_tag_patches(tracks: &[Track], patches: &[TagPatch], dry_run: bool) -> Result<Vec<TagDiff>> {
+pub fn apply_tag_patches(
+    tracks: &[Track],
+    patches: &[TagPatch],
+    dry_run: bool,
+) -> Result<Vec<TagDiff>> {
     let mut diffs = Vec::new();
     for patch in patches {
         let Some(track) = tracks.iter().find(|t| t.id == patch.track_id) else {
@@ -69,10 +73,18 @@ pub fn apply_tag_patches(tracks: &[Track], patches: &[TagPatch], dry_run: bool) 
                     tagged.primary_tag_mut().expect("inserted tag")
                 }
             };
-            if let Some(ref v) = patch.title { tag.set_title(v.clone()); }
-            if let Some(ref v) = patch.artist { tag.set_artist(v.clone()); }
-            if let Some(ref v) = patch.album { tag.set_album(v.clone()); }
-            if let Some(ref v) = patch.genre { tag.set_genre(v.clone()); }
+            if let Some(ref v) = patch.title {
+                tag.set_title(v.clone());
+            }
+            if let Some(ref v) = patch.artist {
+                tag.set_artist(v.clone());
+            }
+            if let Some(ref v) = patch.album {
+                tag.set_album(v.clone());
+            }
+            if let Some(ref v) = patch.genre {
+                tag.set_genre(v.clone());
+            }
             write_tag_atomically(&track.audio_path, tag)?;
         }
         diffs.extend(local_diffs);

@@ -88,7 +88,10 @@ fn core_facade_drives_queue_editions_lens_search_decks_and_dop_interlock() {
         track_id: "tr-dsd".into(),
         policy: PlaybackPolicy::EnqueueNext,
     }) {
-        assert_eq!(snap.queue_ids, vec!["tr-flac".to_string(), "tr-dsd".to_string()]);
+        assert_eq!(
+            snap.queue_ids,
+            vec!["tr-flac".to_string(), "tr-dsd".to_string()]
+        );
         assert_eq!(snap.slot, 0);
     } else {
         panic!("expected Snapshot response for PlayTrack");
@@ -96,7 +99,9 @@ fn core_facade_drives_queue_editions_lens_search_decks_and_dop_interlock() {
 
     // 2. Hardware-safe DoP interlock blocks software volume & non-identity DSP on DSD Fixed mode.
     facade.set_queue(vec!["tr-dsd".into()], 0, false, 0.0);
-    let _ = facade.send(OrbisCommand::SetVolumeMode { mode: VolumeMode::Fixed });
+    let _ = facade.send(OrbisCommand::SetVolumeMode {
+        mode: VolumeMode::Fixed,
+    });
     assert!(matches!(
         facade.send(OrbisCommand::SetVolume { volume: 40 }),
         OrbisResponse::Error { ref code, .. } if code == "dop_volume_locked"
@@ -108,15 +113,25 @@ fn core_facade_drives_queue_editions_lens_search_decks_and_dop_interlock() {
 
     // 3. SeaQuery Lens & Tantivy Search work through CoreAudioFacade.
     let lens = facade.send(OrbisCommand::QueryLens {
-        criteria: LensCriteria { include_formats: vec!["FLAC".into()], limit: 20, ..Default::default() },
+        criteria: LensCriteria {
+            include_formats: vec!["FLAC".into()],
+            limit: 20,
+            ..Default::default()
+        },
     });
     assert!(matches!(lens, OrbisResponse::Lens(r) if r.total_tracks >= 1));
 
-    let search = facade.send(OrbisCommand::Search { query: "Miles".into(), limit: 10 });
+    let search = facade.send(OrbisCommand::Search {
+        query: "Miles".into(),
+        limit: 10,
+    });
     assert!(matches!(search, OrbisResponse::Search(hits) if !hits.is_empty()));
 
     // 4. Editions listing + Deck switching & safe reset.
-    assert!(matches!(facade.send(OrbisCommand::ListEditions { cluster_key: None }), OrbisResponse::Editions(_)));
+    assert!(matches!(
+        facade.send(OrbisCommand::ListEditions { cluster_key: None }),
+        OrbisResponse::Editions(_)
+    ));
     assert!(matches!(
         facade.send(OrbisCommand::SwitchDeck { deck_id: "analog-vu-rack".into() }),
         OrbisResponse::Snapshot(s) if s.active_deck == "analog-vu-rack"
@@ -140,19 +155,29 @@ fn deck_materializer_theme_sandbox_vimage_and_lru_eviction_work() {
     let bundle = store.load("analog-vu-rack");
     let base = Palette::from_theme(DeckThemeId::ObsidianLavender, ColorMode::Dark);
     let themed = apply_deck_theme(base, "analog-vu-rack", &bundle.theme, false);
-    assert_ne!(themed.accent, base.accent, "deck theme accent must override base palette");
-    let custom = DeckTheme { accent_hex: 0xFF8800, ..Default::default() };
+    assert_ne!(
+        themed.accent, base.accent,
+        "deck theme accent must override base palette"
+    );
+    let custom = DeckTheme {
+        accent_hex: 0xFF8800,
+        ..Default::default()
+    };
     let custom_pal = apply_deck_theme(base, "custom-deck", &custom, false);
     assert!(custom_pal.accent.r > 0.95 && custom_pal.accent.g > 0.5 && custom_pal.accent.b < 0.05);
 
     let js = r#"function render(s) { return { type: "text", value: "Deck: " + s.trackTitle }; }"#;
     let res = DeckSandbox::default().render_widget(js, r#"{"trackTitle":"Blue Hour"}"#);
     assert!(!res.tripped);
-    assert!(matches!(res.node, orbis_deck::VirtualNode::Text { ref value, .. } if value == "Deck: Blue Hour"));
+    assert!(
+        matches!(res.node, orbis_deck::VirtualNode::Text { ref value, .. } if value == "Deck: Blue Hour")
+    );
 
     // 2. vImage-accelerated 320px thumbnail generation + graceful nonexistent fallback.
     let src_png = dir.join("cover_src.png");
-    let img = image::RgbaImage::from_fn(400, 400, |x, y| image::Rgba([(x % 255) as u8, (y % 255) as u8, 180, 255]));
+    let img = image::RgbaImage::from_fn(400, 400, |x, y| {
+        image::Rgba([(x % 255) as u8, (y % 255) as u8, 180, 255])
+    });
     img.save(&src_png).expect("write test png");
     let thumb = resolve_thumbnail(&src_png, false);
     assert!(thumb.exists());
@@ -168,19 +193,27 @@ fn deck_materializer_theme_sandbox_vimage_and_lru_eviction_work() {
     for i in 0..6 {
         art.insert_lru(format!("k{i}"), chunk.clone());
     }
-    assert!(art.used_bytes() <= 48 * 1024 * 1024, "LRU exceeded 48MB cap: {}", art.used_bytes());
+    assert!(
+        art.used_bytes() <= 48 * 1024 * 1024,
+        "LRU exceeded 48MB cap: {}",
+        art.used_bytes()
+    );
 
     // 4. Recursive DeckLayout sidebar detection & TagEditorState diff generation.
     assert!(layout_has_sidebar(&store.load("studio-reference").layout));
     assert!(!layout_has_sidebar(&store.load("compact-bar").layout));
     let right_dock_json = r#"{"id":"personal/right","name":"Right","root":{"kind":"split","id":"r","direction":"vertical","ratio":0.8,"visible":true,"children":[{"kind":"dock","id":"d","side":"right","size_px":240,"visible":true,"child":{"kind":"slot","id":"s","slot":"sidebar","visible":true}}]}}"#;
-    assert!(layout_has_sidebar(&orbis_deck::DeckLayout::from_json_or_safe(right_dock_json)));
+    assert!(layout_has_sidebar(
+        &orbis_deck::DeckLayout::from_json_or_safe(right_dock_json)
+    ));
 
     let sample = sample_tracks(&dir)[0].clone();
     let mut ed = TagEditorState::from_track(&sample);
     assert!(ed.build_patch(&sample).is_none());
     ed.title = "So What (Remastered)".into();
-    let patch = ed.build_patch(&sample).expect("title change produces patch");
+    let patch = ed
+        .build_patch(&sample)
+        .expect("title change produces patch");
     assert_eq!(patch.title.as_deref(), Some("So What (Remastered)"));
     assert!(patch.artist.is_none());
 

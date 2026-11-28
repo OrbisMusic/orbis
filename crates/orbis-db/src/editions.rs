@@ -6,11 +6,21 @@ pub fn edition_label_for(track: &Track) -> String {
     if track.is_dsd {
         format!("DSD{:.0}", f64::from(track.sample_rate) / 44_100.0)
     } else if track.sample_rate >= 88_200 || track.bit_depth >= 24 {
-        format!("Hi-Res {} {}-bit/{:.1}kHz", track.format, track.bit_depth, f64::from(track.sample_rate) / 1000.0)
+        format!(
+            "Hi-Res {} {}-bit/{:.1}kHz",
+            track.format,
+            track.bit_depth,
+            f64::from(track.sample_rate) / 1000.0
+        )
     } else if track.is_lossy {
         format!("Lossy {}", track.format)
     } else {
-        format!("CD {} {}-bit/{:.1}kHz", track.format, track.bit_depth, f64::from(track.sample_rate) / 1000.0)
+        format!(
+            "CD {} {}-bit/{:.1}kHz",
+            track.format,
+            track.bit_depth,
+            f64::from(track.sample_rate) / 1000.0
+        )
     }
 }
 
@@ -70,7 +80,9 @@ pub fn list_album_editions(conn: &Connection) -> anyhow::Result<Vec<AlbumEdition
     let mut out: Vec<AlbumEdition> = groups
         .into_iter()
         .map(|(k, mut ed)| {
-            if let Some((sum, cnt)) = lra_acc.get(&k) && *cnt > 0 {
+            if let Some((sum, cnt)) = lra_acc.get(&k)
+                && *cnt > 0
+            {
                 ed.avg_lra = Some(sum / *cnt as f32);
             }
             ed
@@ -91,7 +103,11 @@ pub fn list_album_editions(conn: &Connection) -> anyhow::Result<Vec<AlbumEdition
     Ok(out)
 }
 
-pub fn set_preferred_edition(conn: &Connection, cluster_key: &str, edition_label: &str) -> anyhow::Result<()> {
+pub fn set_preferred_edition(
+    conn: &Connection,
+    cluster_key: &str,
+    edition_label: &str,
+) -> anyhow::Result<()> {
     conn.execute(
         "INSERT INTO album_clusters (cluster_key, title, artist, preferred_edition) \
          VALUES (?1, '', '', ?2) \

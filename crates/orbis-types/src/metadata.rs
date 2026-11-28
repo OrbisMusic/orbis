@@ -107,6 +107,8 @@ pub struct TrackMetadata {
 
 impl TrackMetadata {
     pub fn has_lyrics(&self) -> bool {
-        self.lyrics_lrc.as_deref().is_some_and(|s| !s.trim().is_empty())
+        self.lyrics_lrc
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty())
     }
 }
