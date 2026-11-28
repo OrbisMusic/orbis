@@ -5,8 +5,8 @@ use crate::capabilities::CapabilityEnforcer;
 use crate::host_bridge::{ModActionRequest, OrbisHostSnapshot};
 use crate::io_backend::AsyncIoBackend;
 use crate::runtime_ops::{
-    MountEnv, MountedMod, persist_shared_actions, record_runtime_trip, reload_mod_impl,
-    shutdown_entry, step_all_vms, sync_mounts_impl,
+    MountEnv, MountedMod, apply_shared_actions, persist_shared_actions, record_runtime_trip,
+    reload_mod_impl, shutdown_entry, step_all_vms, sync_mounts_impl,
 };
 use crate::spec::UiNodeSpec;
 use crate::vm_instance::ModVmInstance;
@@ -211,11 +211,12 @@ impl ShellRuntime {
         persist_shared_actions(self.shared_store.as_mut(), out)
     }
 
-    /// Cleanly shuts down every mounted VM and clears the mount registry.
+    /// Cleanly shuts down every mounted VM, flushes `SetShared` actions, and clears the registry.
     pub fn shutdown_all(&mut self) {
         for (_, entry) in std::mem::take(&mut self.mounts) {
             shutdown_entry(entry, &mut self.queued_actions);
         }
+        apply_shared_actions(self.shared_store.as_mut(), &self.queued_actions);
     }
 
     /// Returns the number of registered mount slots.

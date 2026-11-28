@@ -52,37 +52,37 @@ pub(crate) fn sync_mounts_impl(
         if let Some(old) = mounts.remove(&spec.mount_key) {
             shutdown_entry(old, queued);
         }
-        let entry = match mount_fresh_vm(&env, &spec.mod_name, &spec.props, snap) {
-            Ok((vm, tree)) => {
-                ok_mods.insert(spec.mod_name.clone());
-                MountedMod {
-                    mod_name: spec.mod_name.clone(),
-                    props: spec.props.clone(),
-                    vm: Some(vm),
-                    last_good_tree: tree,
-                    error: None,
+        let (vm, last_good_tree, error) =
+            match mount_fresh_vm(&env, &spec.mod_name, &spec.props, snap) {
+                Ok((vm, tree)) => {
+                    ok_mods.insert(spec.mod_name.clone());
+                    (Some(vm), tree, None)
                 }
-            }
-            Err(err) => {
-                err_mods.insert(spec.mod_name.clone());
-                write_mod_error(env.home, &spec.mod_name, &err);
-                MountedMod {
-                    mod_name: spec.mod_name.clone(),
-                    props: spec.props.clone(),
-                    vm: None,
-                    last_good_tree: UiNodeSpec::error_card(
-                        format!("Mod Error ({})", spec.mod_name),
-                        &err,
-                    ),
-                    error: Some(err),
+                Err(err) => {
+                    err_mods.insert(spec.mod_name.clone());
+                    set_mod_error(env.home, &spec.mod_name, Some(&err));
+                    let card =
+                        UiNodeSpec::error_card(format!("Mod Error ({})", spec.mod_name), &err);
+                    (None, card, Some(err))
                 }
-            }
+            };
+        let entry = MountedMod {
+            mod_name: spec.mod_name.clone(),
+            props: spec.props.clone(),
+            vm,
+            last_good_tree,
+            error,
         };
         mounts.insert(spec.mount_key.clone(), entry);
     }
 
     for name in ok_mods.difference(&err_mods) {
-        clear_mod_error(env.home, name);
+        if !mounts
+            .values()
+            .any(|e| e.mod_name == *name && e.error.is_some())
+        {
+            set_mod_error(env.home, name, None);
+        }
     }
 }
 
@@ -111,7 +111,7 @@ pub(crate) fn reload_mod_impl(
                 for (_, mut staged, _) in prepared {
                     staged.shutdown();
                 }
-                write_mod_error(env.home, mod_name, &err);
+                set_mod_error(env.home, mod_name, Some(&err));
                 return Err(err);
             }
         }
@@ -128,7 +128,7 @@ pub(crate) fn reload_mod_impl(
             entry.error = None;
         }
     }
-    clear_mod_error(env.home, mod_name);
+    set_mod_error(env.home, mod_name, None);
     Ok(())
 }
 
@@ -211,9 +211,22 @@ pub(crate) fn record_runtime_trip(home: &OrbisHome, entry: &mut MountedMod, was_
             .error_message()
             .unwrap_or("mod runtime error")
             .to_string();
-        write_mod_error(home, &entry.mod_name, &msg);
+        set_mod_error(home, &entry.mod_name, Some(&msg));
         entry.last_good_tree = vm.current_tree().clone();
         entry.error = Some(msg);
+    }
+}
+
+pub(crate) fn apply_shared_actions(
+    shared_store: Option<&mut SharedStore>,
+    actions: &[ModActionRequest],
+) {
+    if let Some(store) = shared_store {
+        for act in actions {
+            if let ModActionRequest::SetShared { key, value } = act {
+                let _ = store.set_and_save(key.clone(), value.clone());
+            }
+        }
     }
 }
 
@@ -221,24 +234,17 @@ pub(crate) fn persist_shared_actions(
     shared_store: Option<&mut SharedStore>,
     actions: Vec<ModActionRequest>,
 ) -> Vec<ModActionRequest> {
-    if let Some(store) = shared_store {
-        for act in &actions {
-            if let ModActionRequest::SetShared { key, value } = act {
-                let _ = store.set_and_save(key.clone(), value.clone());
-            }
-        }
-    }
+    apply_shared_actions(shared_store, &actions);
     actions
 }
 
-fn write_mod_error(home: &OrbisHome, mod_name: &str, msg: &str) {
-    if valid_slug(mod_name) {
-        home.write_error_file(&format!("mods/{mod_name}"), msg);
+fn set_mod_error(home: &OrbisHome, mod_name: &str, msg: Option<&str>) {
+    if !valid_slug(mod_name) {
+        return;
     }
-}
-
-fn clear_mod_error(home: &OrbisHome, mod_name: &str) {
-    if valid_slug(mod_name) {
-        home.clear_error_file(&format!("mods/{mod_name}"));
+    let stem = format!("mods/{mod_name}");
+    match msg {
+        Some(text) => home.write_error_file(&stem, text),
+        None => home.clear_error_file(&stem),
     }
 }

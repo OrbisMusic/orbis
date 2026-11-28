@@ -1,5 +1,5 @@
 use orbis_control::TokioRuntimeHost;
-use orbis_deck::{CapabilityGrant, CapabilitySpec, FsAccess, OrbisHome, UserSettings};
+use orbis_deck::{CapabilityGrant, OrbisHome, SharedStore, UserSettings};
 use orbis_shell::{
     CapabilityEnforcer, ModMountSpec, OrbisHostSnapshot, ShellRuntime, UiNodeKind, UiNodeSpec,
     check_path,
@@ -37,36 +37,42 @@ fn find_text<'a>(node: &'a UiNodeSpec, prefix: &str) -> Option<&'a str> {
     node.children.iter().find_map(|c| find_text(c, prefix))
 }
 
+fn mspec(mount_key: &str, mod_name: &str, props: serde_json::Value) -> ModMountSpec {
+    ModMountSpec {
+        mount_key: mount_key.into(),
+        mod_name: mod_name.into(),
+        props,
+    }
+}
+
+fn poll_until(rt: &mut ShellRuntime, key: &str, snap: &OrbisHostSnapshot, want: &str) -> String {
+    let t0 = Instant::now();
+    while t0.elapsed() < Duration::from_secs(1) {
+        let _ = rt.poll_async();
+        let _ = rt.tick_timers(Instant::now() + Duration::from_millis(20));
+        if find_text(rt.render_block(key, snap), "val:") == Some(want) {
+            return want.to_string();
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    find_text(rt.render_block(key, snap), "val:")
+        .unwrap_or("")
+        .to_string()
+}
+
 #[test]
 fn runtime_drives_async_io_timers_input_motion_and_trip_isolation() {
     let (root, home) = fresh_home("async");
     let tokio_rt = Arc::new(TokioRuntimeHost::start().unwrap());
     let data_file = root.join("data/hello.txt");
     fs::write(&data_file, "world").unwrap();
-
-    let reader_js = r#"
-import { View, v_flex, text, input, InputState, div } from "orbis-ui";
-import { readTextFile } from "orbis";
-export default class R extends View {
-  init(p, cx) {
-    this.text = "pending";
-    this.inp = new InputState("init");
-    cx.timer.after(10, () => { this.ticked = true; cx.notify(); });
-    cx.spawn(async () => {
-      try { this.text = await readTextFile(p.file); } catch (e) { this.text = "denied"; }
-      cx.notify();
-    });
-  }
-  render() {
-    return v_flex().children([
-      text(`val:${this.text}|t:${Boolean(this.ticked)}|in:${this.inp.value()}`),
-      input(this.inp),
-      div().spin(800),
-    ]);
-  }
-}"#;
-    let manifest_json = r#"{"name":"reader","capabilities":{"fs":"app_home"}}"#;
-    write_mod(&home, "reader", manifest_json, reader_js);
+    let reader_js = "import { View, v_flex, text, input, InputState, div } from 'orbis-ui'; import { readTextFile } from 'orbis'; export default class R extends View { init(p, cx) { this.text = 'pending'; this.inp = new InputState('init'); cx.timer.after(10, () => { this.ticked = true; cx.notify(); }); cx.spawn(async () => { try { this.text = await readTextFile(p.file); } catch (e) { this.text = 'denied'; } cx.notify(); }); } render() { return v_flex().children([text(`val:${this.text}|t:${Boolean(this.ticked)}|in:${this.inp.value()}`), input(this.inp), div().spin(800)]); } }";
+    write_mod(
+        &home,
+        "reader",
+        r#"{"name":"reader","capabilities":{"fs":"app_home"}}"#,
+        reader_js,
+    );
     write_mod(
         &home,
         "looper",
@@ -84,40 +90,21 @@ export default class R extends View {
     let p_json = json!({ "file": data_file.to_string_lossy() });
     rt.sync_mounts(
         &[
-            ModMountSpec {
-                mount_key: "r".into(),
-                mod_name: "reader".into(),
-                props: p_json.clone(),
-            },
-            ModMountSpec {
-                mount_key: "l".into(),
-                mod_name: "looper".into(),
-                props: json!({}),
-            },
+            mspec("r", "reader", p_json),
+            mspec("l", "looper", json!({})),
         ],
         &snap,
     );
     assert!(rt.has_live_motion());
-
-    let t0 = Instant::now();
-    while t0.elapsed() < Duration::from_secs(1) {
-        let _ = rt.poll_async();
-        let _ = rt.tick_timers(Instant::now() + Duration::from_millis(20));
-        let txt = find_text(rt.render_block("r", &snap), "val:").unwrap_or("");
-        if !txt.starts_with("val:pending") && txt.contains("|t:true|") {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
     assert_eq!(
-        find_text(rt.render_block("r", &snap), "val:"),
-        Some("val:denied|t:true|in:init")
+        poll_until(&mut rt, "r", &snap, "val:denied|t:true|in:init"),
+        "val:denied|t:true|in:init"
     );
 
     let digest = orbis_deck::load_mod_manifest(&home.paths().mods.join("reader"))
         .unwrap()
         .capability_digest();
-    let granted = UserSettings {
+    rt.update_settings(UserSettings {
         capability_grants: BTreeMap::from([(
             "reader".into(),
             CapabilityGrant {
@@ -126,30 +113,24 @@ export default class R extends View {
             },
         )]),
         ..Default::default()
-    };
-    rt.update_settings(granted);
+    });
     rt.sync_mounts(
         &[
-            ModMountSpec {
-                mount_key: "r".into(),
-                mod_name: "reader".into(),
-                props: json!({ "file": data_file.to_string_lossy(), "n": 2 }),
-            },
-            ModMountSpec {
-                mount_key: "l".into(),
-                mod_name: "looper".into(),
-                props: json!({}),
-            },
+            mspec(
+                "r",
+                "reader",
+                json!({ "file": data_file.to_string_lossy(), "n": 2 }),
+            ),
+            mspec("l", "looper", json!({})),
         ],
         &snap,
     );
 
     let r_tree = rt.render_block("r", &snap).clone();
-    let input_id = match &r_tree.children[1].kind {
-        UiNodeKind::Input { state_id, .. } => state_id.clone(),
-        other => panic!("expected input, got {other:?}"),
+    let UiNodeKind::Input { state_id, .. } = &r_tree.children[1].kind else {
+        panic!("expected input");
     };
-    rt.set_input_value("r", &input_id, "typed");
+    rt.set_input_value("r", state_id, "typed");
 
     let click_id = rt.render_block("l", &snap).events.click.unwrap();
     let _ = rt.dispatch_event("l", click_id, json!({}));
@@ -158,19 +139,9 @@ export default class R extends View {
         UiNodeKind::ErrorCard { .. }
     ));
     assert!(root.join("mods/looper.error").is_file());
-
-    let t1 = Instant::now();
-    while t1.elapsed() < Duration::from_secs(1) {
-        let _ = rt.poll_async();
-        let _ = rt.tick_timers(Instant::now() + Duration::from_millis(20));
-        if find_text(rt.render_block("r", &snap), "val:") == Some("val:world|t:true|in:typed") {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
     assert_eq!(
-        find_text(rt.render_block("r", &snap), "val:"),
-        Some("val:world|t:true|in:typed")
+        poll_until(&mut rt, "r", &snap, "val:world|t:true|in:typed"),
+        "val:world|t:true|in:typed"
     );
 
     rt.shutdown_all();
@@ -179,43 +150,80 @@ export default class R extends View {
 }
 
 #[test]
+fn drop_flushes_close_shared_and_multimount_preserves_error_file() {
+    let (root, home) = fresh_home("reg");
+    let js = "import { View, text } from 'orbis-ui'; import { props, setShared } from 'orbis'; export default class M extends View { init() { if (props().fail) throw new Error('bad props'); } render() { return text('ok'); } close() { setShared('on_drop', true); } }";
+    write_mod(&home, "mod_x", r#"{"name":"mod_x"}"#, js);
+
+    let snap = OrbisHostSnapshot::default();
+    let mut rt = ShellRuntime::new(
+        home.clone(),
+        Arc::new(CapabilityEnforcer::new(home.clone())),
+    );
+    rt.set_shared_store(SharedStore::load(&home.paths().shared));
+
+    rt.sync_mounts(&[mspec("a", "mod_x", json!({ "fail": true }))], &snap);
+    assert!(root.join("mods/mod_x.error").is_file());
+
+    rt.sync_mounts(
+        &[
+            mspec("a", "mod_x", json!({ "fail": true })),
+            mspec("b", "mod_x", json!({ "fail": false })),
+        ],
+        &snap,
+    );
+    assert!(
+        root.join("mods/mod_x.error").is_file(),
+        "mount A still failed so .error must remain"
+    );
+
+    drop(rt);
+    assert_eq!(
+        SharedStore::load(&home.paths().shared).get("on_drop"),
+        Some(&json!(true))
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn check_path_handles_external_json_inline_themes_and_invalid_targets() {
     let (root, home) = fresh_home("edges");
-    let ext_theme = root.join("portable-theme.json");
-    fs::write(
-        &ext_theme,
-        r#"{"id":"ext","name":"Ext","layout":{"id":"ext","name":"Ext","root":{"kind":"block","content":{"native":"stage"}}}}"#,
-    )
-    .unwrap();
-    let t_ok = check_path(&home, &ext_theme);
-    assert!(t_ok.ok && t_ok.kind == "theme", "{t_ok:?}");
-
-    let ext_bad_theme = root.join("bad-inline-theme.json");
-    fs::write(
-        &ext_bad_theme,
-        r#"{"id":"ext-bad","layout":{"root":{"kind":"block","content":{"native":"bogus_slot"}}}}"#,
-    )
-    .unwrap();
-    let t_bad = check_path(&home, &ext_bad_theme);
-    assert!(!t_bad.ok && t_bad.kind == "theme" && !t_bad.errors.is_empty());
-
-    let ext_layout = root.join("custom.json");
-    fs::write(
-        &ext_layout,
-        r#"{"id":"custom","root":{"kind":"block","content":{"native":"empty"}}}"#,
-    )
-    .unwrap();
-    let l_ok = check_path(&home, &ext_layout);
-    assert!(l_ok.ok && l_ok.kind == "layout", "{l_ok:?}");
-
-    let ext_bad_layout = root.join("bad-custom.json");
-    fs::write(
-        &ext_bad_layout,
-        r#"{"id":"bad","root":{"kind":"block","content":{"native":"nope"}}}"#,
-    )
-    .unwrap();
-    let l_bad = check_path(&home, &ext_bad_layout);
-    assert!(!l_bad.ok && l_bad.kind == "layout" && !l_bad.errors.is_empty());
+    let cases = [
+        (
+            "portable-theme.json",
+            r#"{"id":"ext","name":"Ext","layout":{"id":"ext","name":"Ext","root":{"kind":"block","content":{"native":"stage"}}}}"#,
+            true,
+            "theme",
+        ),
+        (
+            "bad-inline-theme.json",
+            r#"{"id":"ext-bad","layout":{"root":{"kind":"block","content":{"native":"bogus_slot"}}}}"#,
+            false,
+            "theme",
+        ),
+        (
+            "custom.json",
+            r#"{"id":"custom","root":{"kind":"block","content":{"native":"empty"}}}"#,
+            true,
+            "layout",
+        ),
+        (
+            "bad-custom.json",
+            r#"{"id":"bad","root":{"kind":"block","content":{"native":"nope"}}}"#,
+            false,
+            "layout",
+        ),
+    ];
+    for (file, body, want_ok, want_kind) in cases {
+        let p = root.join(file);
+        fs::write(&p, body).unwrap();
+        let rep = check_path(&home, &p);
+        assert_eq!(
+            (rep.ok, rep.kind.as_str(), rep.errors.is_empty()),
+            (want_ok, want_kind, want_ok),
+            "{file}: {rep:?}"
+        );
+    }
 
     let missing = check_path(&home, &root.join("does-not-exist"));
     assert!(!missing.ok && missing.kind == "unknown" && !missing.errors.is_empty());
@@ -225,7 +233,5 @@ fn check_path_handles_external_json_inline_themes_and_invalid_targets() {
     let m_bad = check_path(&home, &empty_mod);
     assert!(!m_bad.ok && m_bad.kind == "mod" && !m_bad.errors.is_empty());
 
-    let _ = CapabilitySpec::default();
-    let _ = FsAccess::AppHome;
     let _ = fs::remove_dir_all(&root);
 }
