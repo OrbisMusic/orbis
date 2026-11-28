@@ -4,7 +4,7 @@ use crate::shell_state::{ShellHostState, installed_mods, mount_specs};
 use anyhow::Result;
 use orbis_control::TokioRuntimeHost;
 use orbis_deck::{
-    ComposedWorkspace, HomeChangeKind, OrbisHome, SharedStore, UserSettings,
+    ComposedWorkspace, HomeChangeKind, OrbisHome, SHIPPED_ASSETS, SharedStore, UserSettings,
     load_keymap_or_last_good, load_settings_or_last_good, migrate_legacy_theme_id,
     register_custom_font, resolve_home_dir, resolve_workspace, save_settings_atomic,
     sync_shipped_workspace, write_agent_docs,
@@ -17,14 +17,18 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Startup: open the home, sync shipped files, regenerate agent docs, register fonts, migrate theme.
-pub fn startup_sync(legacy_theme: &str) -> Option<OrbisHome> {
-    let home = OrbisHome::open(resolve_home_dir()).ok()?;
-    // shortcut: no embedded defaults yet; Task 5's shipped catalog supplies the asset list.
-    let _ = sync_shipped_workspace(&home, &[]);
+/// Returns the home plus the paths of user edits rescued to `<name>-edited`.
+pub fn startup_sync(legacy_theme: &str) -> (Option<OrbisHome>, Vec<String>) {
+    let Ok(home) = OrbisHome::open(resolve_home_dir()) else {
+        return (None, Vec::new());
+    };
+    let rescued = sync_shipped_workspace(&home, SHIPPED_ASSETS)
+        .map(|r| r.rescued)
+        .unwrap_or_default();
     let _ = write_agent_docs(&home);
     migrate_session_theme(&home, legacy_theme);
     register_bundled_fonts(&home);
-    Some(home)
+    (Some(home), rescued)
 }
 
 /// One-time move of the SQLite `session.theme` into a fresh `settings.json` (never overwrites).

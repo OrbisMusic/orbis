@@ -1,0 +1,19 @@
+{
+  "id": "minimal-glass",
+  "name": "Minimal Glass",
+  "titlebar": "none",
+  "window_blur": true,
+  "root": {
+    "kind": "column",
+    "id": "root",
+    "padding": [8, 12],
+    "gap": 8,
+    "children": [
+      { "kind": "block", "id": "stage", "size": { "weight": 1 }, "radius": 16, "window_drag": true, "content": { "native": "stage" } },
+      { "kind": "block", "id": "player-bar", "size": { "px": 76 }, "radius": 16, "content": { "native": "player_bar" } }
+    ]
+  },
+  "floating": [
+    { "id": "sidebar-drawer", "edge": "left", "align": "center", "peek": 6, "content": { "native": "sidebar" } }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "studio-reference",
+  "name": "Studio Reference",
+  "root": {
+    "kind": "column",
+    "id": "root",
+    "children": [
+      { "kind": "block", "id": "titlebar", "size": { "px": 38 }, "content": { "native": "titlebar" } },
+      {
+        "kind": "row",
+        "id": "workspace",
+        "size": { "weight": 1 },
+        "children": [
+          { "kind": "block", "id": "sidebar", "size": { "px": 248 }, "content": { "native": "sidebar" } },
+          { "kind": "block", "id": "stage", "size": { "weight": 1 }, "content": { "native": "stage" } }
+        ]
+      },
+      { "kind": "block", "id": "player-bar", "size": { "px": 84 }, "content": { "native": "player_bar" } }
+    ]
+  }
+}
