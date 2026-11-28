@@ -88,6 +88,9 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
             cx,
         ));
 
+    // Both clocks get a fixed width sized to the duration label, so the waveform never shifts as time ticks.
+    let dur_label = format_clock(cur.duration);
+    let clock_w = dur_label.len().max(4) as f32 * 7.0;
     let seek_row = div()
         .flex_1()
         .min_w(px(0.0))
@@ -96,9 +99,9 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         .flex()
         .items_center()
         .gap(px(8.0))
-        .child(div().flex_shrink_0().text_size(px(10.8)).text_color(p.muted).child(format_clock(app.session.elapsed)))
+        .child(div().w(px(clock_w)).flex_shrink_0().flex().justify_end().text_size(px(10.8)).text_color(p.muted).child(format_clock(app.session.elapsed)))
         .child(render_waveform_seekbar(cur.wave, progress, p, cx))
-        .child(div().flex_shrink_0().text_size(px(10.8)).text_color(p.muted).child(format_clock(cur.duration)));
+        .child(div().w(px(clock_w)).flex_shrink_0().text_size(px(10.8)).text_color(p.muted).child(dur_label));
 
     let left_max: f32 = if layout.win_w >= 1120.0 { 268.0 } else if layout.win_w >= 860.0 { 216.0 } else { 184.0 };
     let text_max = (left_max - if compact { 82.0 } else { 104.0 }).max(74.0);
