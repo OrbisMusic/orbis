@@ -81,7 +81,9 @@ pub fn render_tracks_tab(
 ) -> AnyElement {
     let sib_indices = app.tracks_view.sibling_indices(&app.tracks, &selected.id);
     let count_s = sib_indices.len().to_string();
-    let heading = format!("{} · {}", selected.album, tf(app.session.locale, "modal.tracks_count", &[("n", &count_s)]));
+    // Untagged singles list only themselves; their placeholder album name would mislead.
+    let group_name = if selected.has_album() { &selected.album } else { &selected.artist };
+    let heading = format!("{} · {}", group_name, tf(app.session.locale, "modal.tracks_count", &[("n", &count_s)]));
 
     let rows: Vec<AnyElement> = sib_indices
         .iter()

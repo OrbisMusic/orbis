@@ -93,11 +93,11 @@ pub struct AlbumGroup<'a> {
     pub tracks: Vec<&'a Track>,
 }
 
-/// Groups tracks into unique album editions preserving first-seen order.
+/// Groups tracks into unique album editions preserving first-seen order; untagged singles are left out.
 pub fn group_albums(tracks: &[Track]) -> Vec<AlbumGroup<'_>> {
     let mut index_by_key: HashMap<String, usize> = HashMap::new();
     let mut groups: Vec<AlbumGroup<'_>> = Vec::new();
-    for track in tracks {
+    for track in tracks.iter().filter(|t| t.has_album()) {
         let key = track.cluster_key();
         if let Some(&idx) = index_by_key.get(&key) {
             groups[idx].tracks.push(track);
@@ -113,7 +113,7 @@ pub fn group_albums(tracks: &[Track]) -> Vec<AlbumGroup<'_>> {
 pub fn group_albums_refs<'a>(tracks: &[&'a Track]) -> Vec<AlbumGroup<'a>> {
     let mut index_by_key: HashMap<String, usize> = HashMap::new();
     let mut groups: Vec<AlbumGroup<'a>> = Vec::new();
-    for &track in tracks {
+    for &track in tracks.iter().filter(|t| t.has_album()) {
         let key = track.cluster_key();
         if let Some(&idx) = index_by_key.get(&key) {
             groups[idx].tracks.push(track);

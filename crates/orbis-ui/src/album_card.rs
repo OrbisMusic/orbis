@@ -37,7 +37,7 @@ pub(crate) fn render_album_card(
 
     div()
         .id(SharedString::from(format!("alb-card-{row_idx}-{col_idx}")))
-        .flex_1().min_w(p.px(0.0)).flex().flex_col().cursor_pointer()
+        .group("alb-card").flex_1().min_w(p.px(0.0)).flex().flex_col().cursor_pointer()
         .child(
             div()
                 .relative().w_full().h(p.px(card_h)).rounded(p.r(10.0)).overflow_hidden().bg(p.card)
@@ -48,6 +48,7 @@ pub(crate) fn render_album_card(
                         .id(SharedString::from(format!("alb-play-{row_idx}-{col_idx}")))
                         .absolute().right(p.px(10.0)).bottom(p.px(10.0)).size(p.px(34.0)).rounded(p.r(999.0))
                         .bg(p.accent).flex().items_center().justify_center().hover(|s| s.opacity(0.9))
+                        .when(!playing, |el| el.opacity(0.0).group_hover("alb-card", |s| s.opacity(1.0)))
                         .child(play_pause_icon(SharedString::from(format!("alb-morph-{row_idx}-{col_idx}")), playing, 15.5, p.primary_ink))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();

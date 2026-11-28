@@ -84,6 +84,13 @@ pub struct NavHistory {
 }
 
 impl NavHistory {
+    /// Points entries for a renamed album / artist at its new key, so Back never opens a page that is gone.
+    pub fn rename_detail(&mut self, nav: &ActiveNav, old: &str, new: &str) {
+        for l in self.stack.iter_mut().filter(|l| l.nav == *nav && l.detail.as_deref() == Some(old)) {
+            l.detail = Some(new.to_string());
+        }
+    }
+
     pub fn record(&mut self, loc: NavLocation) {
         if self.stack.get(self.idx) == Some(&loc) {
             return;

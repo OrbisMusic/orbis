@@ -5,9 +5,10 @@ use orbis_db::OrbisStore;
 use orbis_library::read_local_lyrics;
 use orbis_mcp::metadata_gen::{ArtistContext, generate_album_bundle, generate_artist_metadata, generate_track_metadata};
 use orbis_types::{
-    AlbumMetadata, ArtistMetadata, OrbisCommand, OrbisResponse, ParsedLyrics, TagPatch, Track, TrackMetadata,
+    AlbumMetadata, ArtistMetadata, ListenLaterKind, OrbisCommand, OrbisResponse, ParsedLyrics, TagPatch, Track, TrackMetadata,
     parse_lrc,
 };
+use crate::artists::state::artist_key;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -54,24 +55,36 @@ impl MetadataUiState {
     }
 }
 
+/// An album or artist whose key changed because of an in-app rename, with its new display names.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct KeyMove { pub old: String, pub new: String, pub title: String, pub subtitle: String }
+
+/// Keys moved by one overlay pass (a placeholder album can split into several real albums).
+#[derive(Debug, Default)]
+pub(crate) struct Renames { pub albums: HashSet<KeyMove>, pub artists: HashSet<KeyMove> }
+
 /// In-app overlay of verified online data: canonical titles and downloaded covers replace what the
 /// files say, without touching the files (re-applied on every launch, since a rescan restores file tags).
-/// Covers only fill tracks that have none of their own. Returns whether anything changed.
+/// Covers only fill tracks that have none of their own. Verified names also rename the album (placeholder
+/// tags like "Local Library") and the artist (uploader names like "BONDshineOficial" -> "Bond"); every
+/// key that changes is recorded in `renames`. Returns whether anything changed.
 pub(crate) fn apply_online_overlay(
     tracks: &mut [Track],
     albums: &HashMap<String, AlbumMetadata>,
     track_meta: &HashMap<String, TrackMetadata>,
+    artists: &HashMap<String, ArtistMetadata>,
+    renames: &mut Renames,
 ) -> bool {
+    let clean = |s: Option<&str>| s.map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
     let mut changed = false;
     for tr in tracks.iter_mut() {
+        let old_ck = tr.cluster_key();
         let tm = track_meta.get(&tr.id);
-        let album = albums.get(&tr.cluster_key());
-        let title = tm.and_then(|m| m.canonical_title.as_deref())
-            .or_else(|| album.and_then(|a| a.online_tracks.iter().find(|o| o.track_id == tr.id)).map(|o| o.title.as_str()))
-            .map(str::trim)
-            .filter(|t| !t.is_empty());
+        let album = albums.get(&old_ck);
+        let online_tr = album.and_then(|a| a.online_tracks.iter().find(|o| o.track_id == tr.id));
+        let title = clean(tm.and_then(|m| m.canonical_title.as_deref()).or(online_tr.map(|o| o.title.as_str())));
         if let Some(t) = title && tr.title != t {
-            tr.title = t.to_string();
+            tr.title = t;
             changed = true;
         }
         if tr.cover_path.as_ref().is_none_or(|p| !p.exists()) {
@@ -85,17 +98,101 @@ pub(crate) fn apply_online_overlay(
                 changed = true;
             }
         }
+        // Only placeholder albums ("Local Library") are renamed: catalog searches ignore the album tag
+        // and often return a compilation, which would split a correctly tagged album apart.
+        // The track's own verified release wins; the album's only covers tracks on its tracklist.
+        let album_name = clean(tm.and_then(|m| m.canonical_album.as_deref()))
+            .or_else(|| clean(online_tr.and(album).and_then(|a| a.canonical_title.as_deref())));
+        if !tr.has_album() && let Some(a) = album_name && tr.album != a {
+            tr.album = a;
+            changed = true;
+        }
+        let old_artist = tr.artist.clone();
+        if let Some(c) = clean(artists.get(&artist_key(&tr.artist)).and_then(|m| m.canonical_name.as_deref())) && tr.artist != c {
+            tr.artist = c;
+            changed = true;
+            let (old, new) = (artist_key(&old_artist), artist_key(&tr.artist));
+            if old != new { renames.artists.insert(KeyMove { old, new, title: tr.artist.clone(), subtitle: String::new() }); }
+        }
+        let new_ck = tr.cluster_key();
+        if new_ck != old_ck {
+            renames.albums.insert(KeyMove { old: old_ck, new: new_ck, title: tr.album.clone(), subtitle: tr.artist.clone() });
+        }
     }
     changed
+}
+
+/// Everything keyed by a renamed album or artist follows it: dossiers, ratings, Listen Later and
+/// bookmarks. What the new key already has always wins. Returns the album dossiers to save and whether
+/// the session changed.
+pub(crate) fn carry_renamed_keys(
+    r: &Renames, album_meta: &mut HashMap<String, AlbumMetadata>, session: &mut orbis_db::PersistedSession,
+) -> (Vec<AlbumMetadata>, bool) {
+    let mut to_save = Vec::new();
+    let mut dirty = false;
+    let mut moves: Vec<(&KeyMove, ListenLaterKind, &str, fn(&str) -> String)> = Vec::new();
+    moves.extend(r.albums.iter().map(|m| (m, ListenLaterKind::Album, "albums", crate::rating::album_key as fn(&str) -> String)));
+    moves.extend(r.artists.iter().map(|m| (m, ListenLaterKind::Artist, "artists", crate::rating::artist_key as fn(&str) -> String)));
+    for (m, kind, route, rating_key) in moves {
+        if kind == ListenLaterKind::Album
+            && !album_meta.contains_key(&m.new)
+            && let Some(mut meta) = album_meta.get(&m.old).cloned()
+        {
+            meta.cluster_key = m.new.clone();
+            to_save.push(meta.clone());
+            album_meta.insert(m.new.clone(), meta);
+        }
+        // Copied, not moved: a placeholder album that splits gives each real album the same stars.
+        let (ro, rn) = (rating_key(&m.old), rating_key(&m.new));
+        if !session.ratings.contains_key(&rn) && let Some(v) = session.ratings.get(&ro).copied() {
+            session.ratings.insert(rn, v);
+            dirty = true;
+        }
+        let has_new = session.listen_later.iter().any(|i| i.kind == kind && i.key == m.new);
+        let before = session.listen_later.len();
+        session.listen_later.retain(|i| !(has_new && i.kind == kind && i.key == m.old));
+        dirty |= session.listen_later.len() != before;
+        for item in session.listen_later.iter_mut().filter(|i| i.kind == kind && i.key == m.old) {
+            item.key = m.new.clone();
+            item.title = m.title.clone();
+            if kind == ListenLaterKind::Album { item.subtitle = m.subtitle.clone(); }
+            dirty = true;
+        }
+        let (old_route, new_route) = (format!("{route}/{}", m.old), format!("{route}/{}", m.new));
+        for b in session.bookmarks.iter_mut().filter(|b| b.route == old_route) {
+            b.route = new_route.clone();
+            b.title = m.title.clone();
+            dirty = true;
+        }
+    }
+    (to_save, dirty)
 }
 
 impl OrbisApp {
     /// Re-applies the overlay after new metadata arrives and refreshes every view that caches tracks.
     fn refresh_online_overlay(&mut self) {
-        if apply_online_overlay(&mut self.tracks, &self.engine_ui.meta.album_meta, &self.engine_ui.meta.track_meta) {
+        let mut renames = Renames::default();
+        let meta = &self.engine_ui.meta;
+        if apply_online_overlay(&mut self.tracks, &meta.album_meta, &meta.track_meta, &meta.artist_meta, &mut renames) {
+            self.carry_renamed(&renames);
             self.tracks_rev = self.tracks_rev.wrapping_add(1);
             self.tracks_view.invalidate_cache();
         }
+    }
+
+    /// Persists what [`carry_renamed_keys`] moved and keeps an open album/artist page on its new key.
+    pub(crate) fn carry_renamed(&mut self, r: &Renames) {
+        let (to_save, dirty) = carry_renamed_keys(r, &mut self.engine_ui.meta.album_meta, &mut self.session);
+        for m in &to_save { let _ = self.store.save_album_metadata(m); }
+        if let Some(m) = r.albums.iter().find(|m| self.selected_album.as_deref() == Some(m.old.as_str())) {
+            self.selected_album = Some(m.new.clone());
+        }
+        if let Some(m) = r.artists.iter().find(|m| self.artists_view.selected_artist.as_deref() == Some(m.old.as_str())) {
+            self.artists_view.selected_artist = Some(m.new.clone());
+        }
+        for m in &r.albums { self.nav_history.rename_detail(&crate::state::ActiveNav::Albums, &m.old, &m.new); }
+        for m in &r.artists { self.nav_history.rename_detail(&crate::state::ActiveNav::Artists, &m.old, &m.new); }
+        if dirty { self.persist(); }
     }
 }
 
@@ -126,8 +223,20 @@ impl OrbisApp {
                 match outcome {
                     Ok(Ok(meta)) => {
                         let by = meta.generated_by.clone();
-                        let saved = app.store.save_artist_metadata(&meta).is_ok();
+                        let mut saved = app.store.save_artist_metadata(&meta).is_ok();
+                        // Verified new name: the profile also lives under the merged artist's key, and the
+                        // raw-key copy stays as the alias that renames the tracks on every launch.
+                        let renamed = meta.canonical_name.as_deref().map(|c| (c.trim().to_string(), artist_key(c))).filter(|(_, k)| *k != key);
+                        if let Some((_, new_key)) = &renamed {
+                            let copy = ArtistMetadata { artist_key: new_key.clone(), ..meta.clone() };
+                            saved &= app.store.save_artist_metadata(&copy).is_ok();
+                            app.engine_ui.meta.artist_meta.insert(new_key.clone(), copy);
+                        }
                         app.engine_ui.meta.artist_meta.insert(key.clone(), meta);
+                        app.refresh_online_overlay();
+                        if let Some((name, _)) = renamed {
+                            app.toast_success(format!("Artist renamed to \"{name}\""));
+                        }
                         if saved {
                             app.resolve_toast(toast_id, ToastKind::Success, format!("Artist profile ready via {by}"));
                         } else {
@@ -332,8 +441,8 @@ impl OrbisApp {
 
 #[cfg(test)]
 mod overlay_tests {
-    use super::apply_online_overlay;
-    use orbis_types::{AlbumMetadata, OnlineTrackInfo, Track, TrackMetadata};
+    use super::{KeyMove, Renames, apply_online_overlay, carry_renamed_keys};
+    use orbis_types::{AlbumMetadata, ArtistMetadata, Bookmark, ListenLaterItem, ListenLaterKind, OnlineTrackInfo, Track, TrackMetadata};
     use std::collections::HashMap;
     use std::path::PathBuf;
 
@@ -365,13 +474,72 @@ mod overlay_tests {
         let albums = HashMap::from([(ck, album)]);
         let metas = HashMap::from([("b".to_string(), tm)]);
 
-        assert!(apply_online_overlay(&mut tracks, &albums, &metas));
+        let none = HashMap::new();
+        assert!(apply_online_overlay(&mut tracks, &albums, &metas, &none, &mut Renames::default()));
         assert_eq!(tracks[0].title, "So What", "album tracklist gives the canonical title");
         assert_eq!(tracks[1].title, "Blue in Green", "track metadata gives the canonical title");
         assert_eq!(tracks[2].title, "Flamenco", "unmatched track keeps its own title");
         assert_eq!(tracks[0].cover_path.as_ref(), Some(&online_cover));
         assert_eq!(tracks[1].cover_path.as_ref(), Some(&own_cover), "never replaces the user's own cover");
-        assert!(!apply_online_overlay(&mut tracks, &albums, &metas), "second pass changes nothing");
+        assert!(!apply_online_overlay(&mut tracks, &albums, &metas, &none, &mut Renames::default()), "second pass changes nothing");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn verified_names_rename_album_and_artist_and_report_moved_keys() {
+        let mut tracks = vec![track("a", "Viva!", None), track("b", "Other", None)];
+        for t in &mut tracks { t.artist = "BONDshineOficial".into(); t.album = "Local Library".into(); }
+        let old_ck = tracks[0].cluster_key();
+        // Only track "a" is on the verified tracklist, so only it moves to the real album.
+        let album = AlbumMetadata {
+            cluster_key: old_ck.clone(),
+            canonical_title: Some("Born".into()),
+            online_tracks: vec![OnlineTrackInfo { track_id: "a".into(), title: "Viva!".into(), ..Default::default() }],
+            ..Default::default()
+        };
+        let alias = ArtistMetadata { artist_key: "bondshineoficial".into(), canonical_name: Some("Bond".into()), ..Default::default() };
+        let (albums, artists) = (HashMap::from([(old_ck.clone(), album)]), HashMap::from([("bondshineoficial".to_string(), alias)]));
+        let mut r = Renames::default();
+        assert!(apply_online_overlay(&mut tracks, &albums, &HashMap::new(), &artists, &mut r));
+        assert_eq!((tracks[0].artist.as_str(), tracks[0].album.as_str()), ("Bond", "Born"));
+        assert_eq!(tracks[1].album, "Local Library", "unmatched track keeps its album");
+        assert!(r.albums.iter().any(|m| m.old == old_ck && m.new == tracks[0].cluster_key() && m.title == "Born"));
+        assert!(r.artists.iter().any(|m| m.old == "bondshineoficial" && m.new == "bond"));
+        assert!(!apply_online_overlay(&mut tracks, &albums, &HashMap::new(), &artists, &mut Renames::default()), "idempotent");
+
+        // A real album tag is kept even when the catalog hit names a compilation.
+        let mut tagged = vec![track("c", "Viva!", None)];
+        tagged[0].album = "Born".into();
+        let tm = TrackMetadata { track_id: "c".into(), canonical_album: Some("Explosive: The Best of Bond".into()), ..Default::default() };
+        apply_online_overlay(&mut tagged, &HashMap::new(), &HashMap::from([("c".to_string(), tm)]), &HashMap::new(), &mut Renames::default());
+        assert_eq!(tagged[0].album, "Born");
+    }
+
+    #[test]
+    fn carry_moves_keyed_data_without_overwriting_the_target() {
+        let mv = |old: &str, new: &str| KeyMove { old: old.into(), new: new.into(), title: "Born".into(), subtitle: "Bond".into() };
+        let r = Renames { albums: [mv("x::local", "bond::born"), mv("x::other", "bond::taken")].into(), artists: [mv("x", "bond")].into() };
+        let mut metas = HashMap::from([
+            ("x::local".to_string(), AlbumMetadata { cluster_key: "x::local".into(), review_summary: "old".into(), ..Default::default() }),
+            ("x::other".to_string(), AlbumMetadata { cluster_key: "x::other".into(), review_summary: "old".into(), ..Default::default() }),
+            ("bond::taken".to_string(), AlbumMetadata { cluster_key: "bond::taken".into(), review_summary: "mine".into(), ..Default::default() }),
+        ]);
+        let mut s = orbis_db::PersistedSession::default();
+        s.ratings.insert("al:x::local".into(), 4);
+        s.ratings.insert("al:x::other".into(), 2);
+        s.ratings.insert("al:bond::taken".into(), 5);
+        s.listen_later.push(ListenLaterItem { kind: ListenLaterKind::Album, key: "x::local".into(), title: "Local Library".into(), subtitle: "x".into(), added_at_unix: 1 });
+        s.bookmarks.push(Bookmark { route: "artists/x".into(), title: "x".into(), subtitle: String::new(), added_at_unix: 1 });
+
+        let (saved, dirty) = carry_renamed_keys(&r, &mut metas, &mut s);
+        assert!(dirty);
+        assert_eq!(saved.len(), 1, "only the album without a dossier gets one");
+        assert_eq!(metas["bond::born"].cluster_key, "bond::born");
+        assert_eq!(metas["bond::taken"].review_summary, "mine", "target's own dossier wins");
+        assert_eq!(s.ratings.get("al:bond::born"), Some(&4));
+        assert_eq!(s.ratings.get("al:bond::taken"), Some(&5), "target's own rating wins");
+        assert_eq!((s.listen_later[0].key.as_str(), s.listen_later[0].title.as_str()), ("bond::born", "Born"));
+        assert_eq!(s.bookmarks[0].route, "artists/bond");
+        assert!(!carry_renamed_keys(&r, &mut metas, &mut s).1, "second pass changes nothing");
     }
 }

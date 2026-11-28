@@ -68,7 +68,7 @@ fn render_recent(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Opti
         let live = cur == Some(tr.id.as_str());
         div()
             .id(SharedString::from(format!("home-recent-{}", tr.id)))
-            .flex_1().min_w(px(RECENT_CARD_MIN_W)).h(px(64.0)).p(px(7.0)).pr(px(12.0))
+            .group("home-recent").flex_1().min_w(px(RECENT_CARD_MIN_W)).h(px(64.0)).p(px(7.0)).pr(px(12.0))
             .rounded(px(12.0)).bg(if live { p.active_glass } else { p.card }).border_1().border_color(if live { p.accent } else { p.edge })
             .flex().items_center().gap(px(11.0)).cursor_pointer()
             .hover(|s| s.bg(p.active_glass).border_color(p.accent))
@@ -78,7 +78,11 @@ fn render_recent(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Opti
                     .child(div().text_size(px(13.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(tr.title.clone()))
                     .child(div().text_size(px(11.8)).text_color(p.muted).truncate().child(tr.artist.clone())),
             )
-            .child(icon_svg(if live { "audio-lines" } else { "play-fill" }, 13.0, p.accent))
+            .child(
+                div().flex_shrink_0()
+                    .when(!live, |el| el.opacity(0.0).group_hover("home-recent", |s| s.opacity(1.0)))
+                    .child(icon_svg(if live { "audio-lines" } else { "play-fill" }, 13.0, p.accent)),
+            )
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.start_queue(ids.clone(), i, t(this.session.locale, "home.recent_title"), None);
                 cx.notify();

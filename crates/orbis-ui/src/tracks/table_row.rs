@@ -108,10 +108,7 @@ pub fn render_track_table_row(
         .when(cols.index, |el| {
             el.child(
                 div()
-                    .relative().w(p.px(COL_IDX_W)).flex_shrink_0().flex().items_center().justify_center()
-                    .when(is_current, |cell| {
-                        cell.child(div().absolute().left(p.px(4.0)).w(p.px(8.0)).h(p.px(3.0)).rounded(p.r(2.0)).bg(p.accent))
-                    })
+                    .w(p.px(COL_IDX_W)).flex_shrink_0().flex().items_center().justify_center()
                     .child(if is_playing {
                         icon_svg("audio-lines", 13.5 * p.m.zoom, p.accent).into_any_element()
                     } else {

@@ -5,7 +5,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Bounds, BoxShadow, Context, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement, Pixels, Rgba, ScrollWheelEvent, StatefulInteractiveElement, Styled, canvas,
+    MouseDownEvent, ParentElement, Pixels, Rgba, StatefulInteractiveElement, Styled, canvas,
     div, fill, point, prelude::*, px, size,
 };
 use std::time::{Duration, Instant};
@@ -16,7 +16,6 @@ const PEEK: Duration = Duration::from_millis(1400);
 const LEAVE_GRACE: Duration = Duration::from_millis(280);
 const FLASH_SECS: f32 = 0.7;
 /// Keeps the pill open briefly after a wheel step so it can't collapse under the pointer mid-scroll.
-const SCROLL_HOLD: Duration = Duration::from_millis(700);
 
 #[derive(Default, Clone, Copy)]
 struct Spring { x: f32, v: f32 }
@@ -46,14 +45,13 @@ pub struct VolumeMorph {
     flash_at: Option<Instant>,
     last_target: Option<u8>,
     last_step: Instant,
-    scroll_accum: f32,
 }
 
 impl Default for VolumeMorph {
     fn default() -> Self {
         Self {
             open: Spring::default(), vol: Spring::default(), hovered: false, dragging: false,
-            left_at: None, peek_until: None, flash_at: None, last_target: None, last_step: Instant::now(), scroll_accum: 0.0,
+            left_at: None, peek_until: None, flash_at: None, last_target: None, last_step: Instant::now(),
         }
     }
 }
@@ -105,14 +103,6 @@ impl OrbisApp {
     }
 
     pub(crate) fn drag_volume_at(&mut self, x: Pixels) { self.set_volume_at_x(x); }
-
-    /// Wheel over the open pill: scroll up = louder. Always swallowed so the page underneath never scrolls.
-    fn scroll_volume(&mut self, ev: &ScrollWheelEvent) {
-        if !(self.vol_ui.hovered || self.vol_ui.open.x > 0.5) { return; }
-        let steps = crate::volume_actions::wheel_steps(ev.delta, &mut self.vol_ui.scroll_accum);
-        if steps != 0 { self.nudge_volume(steps); }
-        self.vol_ui.peek_until = Some(Instant::now() + SCROLL_HOLD);
-    }
 }
 
 pub fn render_volume_morph(app: &OrbisApp, eff_vol: u8, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -150,11 +140,6 @@ pub fn render_volume_morph(app: &OrbisApp, eff_vol: u8, p: Palette, cx: &mut Con
         .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
             this.vol_ui.hovered = *hovered;
             this.vol_ui.left_at = (!*hovered).then(Instant::now);
-            cx.notify();
-        }))
-        .on_scroll_wheel(cx.listener(|this, ev: &ScrollWheelEvent, _, cx| {
-            this.scroll_volume(ev);
-            cx.stop_propagation();
             cx.notify();
         }))
         .child(

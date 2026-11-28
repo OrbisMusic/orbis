@@ -148,6 +148,8 @@ pub struct TrackMetadata {
     pub original_artist: Option<String>,
     // --- Verified online data; shown in-app only ---
     pub canonical_title: Option<String>,
+    /// Real release the recording belongs to (replaces placeholder album tags such as "Local Library").
+    pub canonical_album: Option<String>,
     pub track_number: Option<u16>,
     pub disc_number: Option<u16>,
     pub isrc: Option<String>,
@@ -184,6 +186,9 @@ pub struct ArtistMetadata {
     pub active_until: Option<String>,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     pub members: Vec<String>,
+    /// AI-known group lineup with each member's role/instrument (members above are the verified names).
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub lineup: Vec<MetadataCredit>,
     /// Wikipedia lead paragraph(s).
     pub wiki_extract: Option<String>,
     pub wiki_url: Option<String>,

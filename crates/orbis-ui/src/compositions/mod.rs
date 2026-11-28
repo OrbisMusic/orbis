@@ -76,7 +76,7 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                     .w_full().flex().flex_col().border_b(p.bw()).border_color(p.row_border)
                     .child(
                         div()
-                            .id(SharedString::from(format!("compo-row-{idx}")))
+                            .id(SharedString::from(format!("compo-row-{idx}"))).group("compo-row")
                             .min_h(p.px(60.0)).py(p.px(8.0)).px(p.px(8.0)).rounded(p.r(10.0))
                             .flex().items_center().gap(p.px(12.0)).cursor_pointer().hover(|s| s.bg(p.active_glass))
                             .child(
@@ -93,7 +93,7 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                             .child(
                                 div().id(SharedString::from(format!("compo-play-{idx}")))
                                     .size(p.px(30.0)).rounded(p.r(999.0)).bg(p.active_glass).flex().items_center().justify_center().cursor_pointer()
-                                    .hover(|s| s.opacity(0.85))
+                                    .hover(|s| s.opacity(0.85)).opacity(0.0).group_hover("compo-row", |s| s.opacity(1.0))
                                     .child(icon_svg("play-fill", 12.0 * p.m.zoom, p.accent))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         cx.stop_propagation();

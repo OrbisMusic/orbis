@@ -1,4 +1,3 @@
-use super::card::render_artist_avatar;
 use super::state::ArtistGroup;
 use crate::album_card::{AlbumCardData, render_album_card};
 use crate::cover::render_hero_backdrop;
@@ -9,8 +8,8 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::*, rgb, rgba,
+    AnyElement, BoxShadow, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
+    StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, point, prelude::*, rgb, rgba,
 };
 use orbis_types::format_clock;
 
@@ -62,95 +61,92 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
     };
     let req = std::cell::RefCell::new(Some(gen_req()));
 
-    let genre_pills: Vec<AnyElement> = genres.iter().take(5).map(|g| {
-        div()
-            .px(p.px(10.0)).py(p.px(3.5)).rounded(p.r(999.0)).bg(rgba(0xffffff1f)).border(p.bw()).border_color(rgba(0xffffff33))
-            .text_size(p.text(11.2)).font_weight(FontWeight::MEDIUM).text_color(rgb(0xf4f1fa)).child(g.clone())
-            .into_any_element()
-    }).collect();
-
     let stacked = app.layout.album_detail_stacked();
-    let avatar_sz = if stacked { 112.0 } else { 168.0 };
-    let hero_h = if stacked { 300.0 } else { 340.0 };
-    let glass_btn = |id: &'static str, icon: &'static str, label: &str| {
-        div()
-            .id(id)
-            .h(p.px(40.0)).px(p.px(16.0)).rounded(p.r(999.0)).bg(rgba(0xffffff1a)).border(p.bw()).border_color(rgba(0xffffff40))
-            .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.bg(rgba(0xffffff33)))
-            .child(icon_svg(icon, 13.5 * p.m.zoom, rgb(0xffffff)))
-            .child(div().text_size(p.text(12.8)).font_weight(FontWeight::MEDIUM).text_color(rgb(0xffffff)).child(label.to_string()))
-    };
+    let hero_h = if stacked { 300.0 } else { 380.0 };
+    let white = rgb(0xffffff);
+    let verified = meta.is_some_and(|m| m.musicbrainz_id.is_some());
     let profile_lbl = t(loc, if busy { "artists.profile_busy" } else if meta.is_some() { "artists.profile_refresh" } else { "artists.profile_build" });
 
     let header_card = div()
-        .relative().w_full().min_h(p.px(hero_h)).rounded(p.r(16.0)).overflow_hidden().bg(rgb(0x17151f))
-        .child(render_hero_backdrop(backdrop.as_deref(), &grp.key, p.r(16.0)))
-        .child(div().absolute().inset_0().rounded(p.r(16.0)).bg(linear_gradient(
-            if stacked { 180.0 } else { 90.0 },
-            linear_color_stop(rgba(0x0b0a14eb), 0.0),
-            linear_color_stop(rgba(0x0b0a1452), 1.0),
+        .relative().w_full().h(p.px(hero_h)).rounded(p.r(18.0)).overflow_hidden().bg(rgb(0x17151f))
+        .child(render_hero_backdrop(backdrop.as_deref(), &grp.key, p.r(18.0)))
+        // Bottom-heavy scrim so the name reads over any photo.
+        .child(div().absolute().inset_0().rounded(p.r(18.0)).bg(linear_gradient(
+            180.0,
+            linear_color_stop(rgba(0x0b0a1414), 0.0),
+            linear_color_stop(rgba(0x0b0a14eb), 1.0),
         )))
-        .child(div().absolute().inset_0().rounded(p.r(16.0)).border(p.bw()).border_color(rgba(0xffffff1a)))
+        .child(div().absolute().inset_0().rounded(p.r(18.0)).border(p.bw()).border_color(rgba(0xffffff1a)))
         .child(
+            // In normal flow (not absolute): gpui gives absolutely placed text no width, so it ellipsizes to "…".
             div()
-                .relative().w_full().min_h(p.px(hero_h)).p(p.px(if stacked { 20.0 } else { 32.0 })).pt(p.px(56.0))
-                .flex()
-                .when(stacked, |el| el.flex_col().items_start().justify_end().gap(p.px(16.0)))
-                .when(!stacked, |el| el.items_center().gap(p.px(28.0)))
+                .relative().size_full().px(p.px(if stacked { 20.0 } else { 36.0 })).pb(p.px(if stacked { 20.0 } else { 30.0 }))
+                .flex().flex_col().justify_end().gap(p.px(6.0))
                 .child(
-                    div().rounded(p.r(999.0)).border(p.px(3.0)).border_color(rgba(0xffffff4d)).shadow_lg().flex_shrink_0()
-                        .child(render_artist_avatar(&grp.monogram, &grp.lead.id, portrait.as_deref().or(grp.lead.cover_path.as_deref()), avatar_sz, p)),
+                    div().flex().items_center().gap(p.px(7.0))
+                        .when(verified, |el| el.child(
+                            div().size(p.px(18.0)).rounded(p.r(999.0)).bg(rgb(0x3d91ff)).flex().items_center().justify_center()
+                                .child(icon_svg("check", 11.0 * p.m.zoom, white)),
+                        ))
+                        .child(div().text_size(p.text(11.5)).font_weight(FontWeight::BOLD).text_color(white).child(kind_line)),
                 )
                 .child(
-                    div()
-                        .flex_1().min_w(p.px(0.0)).w_full().flex().flex_col().gap(p.px(8.0))
-                        .child(div().text_size(p.text(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xc9bff0)).child(kind_line))
-                        .child(div().text_size(p.text(if stacked { 30.0 } else { 46.0 })).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xffffff)).truncate().child(display_name))
-                        .when_some(tagline, |el, tl| el.child(div().max_w(p.px(640.0)).text_size(p.text(14.4)).italic().text_color(rgb(0xe6e1f2)).child(tl)))
-                        .child(div().text_size(p.text(12.6)).text_color(rgb(0xc4bdd2)).child(meta_line))
-                        .when(!genre_pills.is_empty(), |el| el.child(div().flex().flex_wrap().gap(p.px(7.0)).children(genre_pills)))
-                        .child(
-                            div().mt(p.px(8.0)).flex().flex_wrap().items_center().gap(p.px(10.0))
-                                .child(
-                                    div()
-                                        .id("art-detail-play")
-                                        .h(p.px(40.0)).px(p.px(20.0)).rounded(p.r(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
-                                        .flex().items_center().gap(p.px(8.0)).cursor_pointer().hover(|s| s.opacity(0.9))
-                                        .child(icon_svg("play-fill", 13.5 * p.m.zoom, p.primary_ink))
-                                        .child(div().text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "artists.play_artist")))
-                                        .on_click(cx.listener(move |this, _, _, cx| { this.start_queue(track_ids.clone(), 0, play_lbl.clone(), None); cx.notify(); })),
-                                )
-                                .child(glass_btn("art-detail-shuffle", "shuffle", t(loc, "genres.shuffle"))
-                                    .on_click(cx.listener(move |this, _, _, cx| { this.start_shuffled_queue(track_ids_shuf.clone(), shuf_lbl.clone(), None); cx.notify(); })))
-                                .child(glass_btn("art-detail-radio", "radio", t(loc, "queue.radio_title"))
-                                    .on_click(cx.listener(move |this, _, _, cx| { this.start_orbit_radio_from(&seed_id); cx.notify(); })))
-                                .child(div().ml(p.px(4.0)).child(crate::rating::render_rating(app, crate::rating::artist_key(&grp.key), 16.0, p, cx))),
-                        ),
+                    div().w_full().text_size(p.text(if stacked { 36.0 } else { 76.0 })).line_height(p.px(if stacked { 42.0 } else { 84.0 }))
+                        .font_weight(FontWeight::EXTRA_BOLD).text_color(white).line_clamp(2).child(display_name),
+                )
+                .when_some(tagline, |el, tl| el.child(div().w_full().max_w(p.px(720.0)).text_size(p.text(14.0)).text_color(rgba(0xffffffd9)).line_clamp(1).child(tl)))
+                .child(
+                    div().flex().flex_wrap().items_center().gap(p.px(10.0))
+                        .child(div().text_size(p.text(12.8)).text_color(rgba(0xffffffb3)).child(meta_line))
+                        .children(genres.iter().take(3).map(|g| {
+                            div().px(p.px(9.0)).py(p.px(2.5)).rounded(p.r(999.0)).bg(rgba(0xffffff1f))
+                                .text_size(p.text(11.0)).font_weight(FontWeight::MEDIUM).text_color(white).child(g.clone())
+                        })),
                 ),
         )
         .when_some(photo_credit, |el, credit| {
             el.child(div().absolute().bottom(p.px(10.0)).right(p.px(14.0)).text_size(p.text(10.0)).text_color(rgba(0xffffff8c))
                 .child(tf(loc, "artists.photo_credit", &[("credit", &credit)])))
         })
-        // AI action sits beside Back (same layout as album detail); the rating stays last in the action row.
         .child(
             div()
+                .id("art-detail-ai-bio")
                 .absolute().top(p.px(16.0)).right(p.px(if stacked { 16.0 } else { 20.0 }))
-                .flex().items_center().gap(p.px(8.0))
-                .child(
-                    div()
-                        .id("art-detail-ai-bio")
-                        .h(p.px(30.0)).px(p.px(12.0)).rounded(p.r(999.0)).bg(rgba(0x0b0a1466)).border(p.bw()).border_color(rgba(0xffffff33))
-                        .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.bg(rgba(0x0b0a14a6)))
-                        .when(busy, |el| el.opacity(0.6))
-                        .child(icon_svg("sparkles", 13.5 * p.m.zoom, rgb(0xffffff)))
-                        .child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xffffff)).child(profile_lbl))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(r) = req.borrow_mut().take() { this.generate_artist_metadata_ai(r, cx); }
-                            cx.notify();
-                        })),
-                ),
+                .h(p.px(30.0)).px(p.px(12.0)).rounded(p.r(999.0)).bg(rgba(0x0b0a1466)).border(p.bw()).border_color(rgba(0xffffff33))
+                .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.bg(rgba(0x0b0a14a6)))
+                .when(busy, |el| el.opacity(0.6))
+                .child(icon_svg("sparkles", 13.5 * p.m.zoom, white))
+                .child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child(profile_lbl))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(r) = req.borrow_mut().take() { this.generate_artist_metadata_ai(r, cx); }
+                    cx.notify();
+                })),
         );
+
+    // Same action bar as the album page: one big play, then borderless icon actions.
+    let icon_btn = |id: &'static str, icon: &'static str| {
+        div()
+            .id(id)
+            .size(p.px(40.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
+            .hover(|s| s.bg(p.active_glass))
+            .child(icon_svg(icon, 20.0 * p.m.zoom, p.subtle))
+    };
+    let action_bar = div()
+        .w_full().px(p.px(8.0)).flex().flex_wrap().items_center().gap(p.px(12.0))
+        .child(
+            div()
+                .id("art-detail-play")
+                .size(p.px(56.0)).rounded(p.r(999.0)).bg(p.primary_btn).flex().items_center().justify_center().cursor_pointer()
+                .shadow(vec![BoxShadow { color: Rgba { a: 0.45, ..p.primary_btn }.into(), offset: point(p.px(0.0), p.px(8.0)), blur_radius: p.px(22.0), spread_radius: p.px(-6.0) }])
+                .hover(|s| s.opacity(0.92))
+                .child(icon_svg("play-fill", 22.0 * p.m.zoom, p.primary_ink))
+                .on_click(cx.listener(move |this, _, _, cx| { this.start_queue(track_ids.clone(), 0, play_lbl.clone(), None); cx.notify(); })),
+        )
+        .child(icon_btn("art-detail-shuffle", "shuffle")
+            .on_click(cx.listener(move |this, _, _, cx| { this.start_shuffled_queue(track_ids_shuf.clone(), shuf_lbl.clone(), None); cx.notify(); })))
+        .child(icon_btn("art-detail-radio", "radio")
+            .on_click(cx.listener(move |this, _, _, cx| { this.start_orbit_radio_from(&seed_id); cx.notify(); })))
+        .child(div().ml_auto().child(crate::rating::render_rating(app, crate::rating::artist_key(&grp.key), 16.0, p, cx)));
 
     let profile_section = match meta {
         Some(m) => super::profile::render_profile(app, m, all, p, cx),
@@ -196,21 +192,27 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
         .map(|(idx, tr)| render_track_row(app, tr, &format!("art-pg-tr-{idx}-{}", tr.id), None, show_album_col, p, cx))
         .collect();
 
+    let heading = |text: &str| div().text_size(p.text(22.0)).font_weight(FontWeight::BOLD).text_color(p.ink).child(text.to_string());
+    // Spotify / Apple Music order: hero, actions, popular tracks, discography, then the long-form about.
     div()
-        .w_full().min_w(p.px(0.0)).pb(p.px(36.0)).flex().flex_col().gap(p.px(24.0))
-        .child(div().mt(p.px(48.0)).pt(p.px(6.0)).child(header_card))
-        .child(profile_section)
+        .w_full().min_w(p.px(0.0)).pb(p.px(36.0)).flex().flex_col().gap(p.px(28.0))
+        .child(div().mt(p.px(48.0)).pt(p.px(6.0)).flex().flex_col().gap(p.px(18.0)).child(header_card).child(action_bar))
+        .child(
+            div().w_full().flex().flex_col().gap(p.px(10.0))
+                .child(heading(t(loc, "nav.tracks")))
+                .child(div().w_full().children(track_rows)),
+        )
         .when(!albums.is_empty(), |el| {
             el.child(
-                div().w_full().flex().flex_col().gap(p.px(12.0))
-                    .child(div().text_size(p.text(18.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "artists.albums_section")))
+                div().w_full().flex().flex_col().gap(p.px(14.0))
+                    .child(heading(t(loc, "artists.albums_section")))
                     .child(div().w_full().flex().flex_col().gap(p.px(18.0)).children(album_rows)),
             )
         })
         .child(
-            div().w_full().flex().flex_col().gap(p.px(10.0))
-                .child(div().text_size(p.text(18.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "nav.tracks")))
-                .child(div().w_full().border_t(p.bw()).border_color(p.edge).children(track_rows)),
+            div().w_full().flex().flex_col().gap(p.px(14.0))
+                .child(heading(t(loc, "artists.about")))
+                .child(profile_section),
         )
         .into_any_element()
 }

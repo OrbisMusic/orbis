@@ -99,7 +99,7 @@ fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                 let tr_n = tag.track_ids.len().to_string();
                 cards.push(
                     div()
-                        .id(SharedString::from(format!("utag-card-{r_idx}-{c_idx}")))
+                        .id(SharedString::from(format!("utag-card-{r_idx}-{c_idx}"))).group("utag-card")
                         .flex_1().min_w(p.px(0.0)).p(p.px(16.0)).rounded(p.r(12.0))
                         .bg(p.card).border(p.bw()).border_color(p.edge)
                         .flex().items_center().gap(p.px(12.0)).cursor_pointer()
@@ -118,7 +118,7 @@ fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                             el.child(
                                 div().id(SharedString::from(format!("utag-cplay-{r_idx}-{c_idx}")))
                                     .size(p.px(30.0)).rounded(p.r(999.0)).bg(p.active_glass)
-                                    .flex().items_center().justify_center().cursor_pointer().hover(|s| s.opacity(0.85))
+                                    .flex().items_center().justify_center().cursor_pointer().hover(|s| s.opacity(0.85)).opacity(0.0).group_hover("utag-card", |s| s.opacity(1.0))
                                     .child(icon_svg("play-fill", 11.5 * p.m.zoom, p.accent))
                                     .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.play_user_tag(&tid_play, false); cx.notify(); })),
                             )

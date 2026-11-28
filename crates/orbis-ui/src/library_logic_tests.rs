@@ -67,3 +67,19 @@ fn shuffle_keeps_anchor_first_and_permutes_remaining_tracks() {
     reversed_rest.reverse();
     assert_ne!(&shuffled[1..], reversed_rest.as_slice());
 }
+
+#[test]
+fn untagged_files_stay_singles_instead_of_one_local_library_album() {
+    let tracks = vec![
+        mk_track("a", "Astronomia", "Local Library", "Unknown Artist", "Electronic"),
+        mk_track("b", "Tonight", "local library ", "Unknown Artist", "Electronic"),
+        mk_track("c", "Untitled", "", "Unknown Artist", ""),
+        mk_track("d", "So What", "Kind of Blue", "Miles Davis", "Jazz"),
+    ];
+    assert!(!tracks[0].has_album() && !tracks[2].has_album() && tracks[3].has_album());
+    assert_ne!(tracks[0].cluster_key(), tracks[1].cluster_key());
+    assert_eq!(tracks_in_album(&tracks, "a").len(), 1, "a single's album view is just itself");
+    let albums = group_albums(&tracks);
+    assert_eq!(albums.len(), 1, "only the tagged album is listed");
+    assert_eq!(albums[0].lead.id, "d");
+}

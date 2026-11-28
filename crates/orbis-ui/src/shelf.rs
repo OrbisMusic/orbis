@@ -7,7 +7,7 @@ use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, rgb, rgba,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, rgb, rgba,
 };
 
 pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -30,6 +30,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
 
         cards.push(
             div()
+                .group("shelf-card")
                 .flex_1()
                 .min_w(p.px(0.0))
                 .flex()
@@ -59,6 +60,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                                 .items_center()
                                 .justify_center()
                                 .hover(|s| s.opacity(0.9))
+                                .when(!playing, |el| el.opacity(0.0).group_hover("shelf-card", |s| s.opacity(1.0)))
                                 .child(play_pause_icon(SharedString::from(format!("shelf-play-morph-{tid}")), playing, 16.5, p.primary_ink))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     cx.stop_propagation();

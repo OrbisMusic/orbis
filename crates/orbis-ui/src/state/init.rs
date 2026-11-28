@@ -48,7 +48,8 @@ impl OrbisApp {
             }
         };
         let (mut tracks, mixes) = store.load_catalog();
-        crate::metadata_actions::apply_online_overlay(&mut tracks, &store.load_all_album_metadata(), &store.load_all_track_metadata());
+        let mut renames = crate::metadata_actions::Renames::default();
+        crate::metadata_actions::apply_online_overlay(&mut tracks, &store.load_all_album_metadata(), &store.load_all_track_metadata(), &store.load_all_artist_metadata(), &mut renames);
         let track_index: HashMap<String, usize> = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
         let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
         let session = store.load_session(&ids);
@@ -138,6 +139,8 @@ impl OrbisApp {
             persist_dirty: false, last_persist: Instant::now(),
         };
         app.start_ui_socket(cx);
+        // Renames from profiles saved before this launch: idempotent, the new key's own data wins.
+        app.carry_renamed(&renames);
         app
     }
 }

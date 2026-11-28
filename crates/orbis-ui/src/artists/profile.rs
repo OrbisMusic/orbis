@@ -1,6 +1,6 @@
 //! Saved artist dossier (verified facts + AI profile) rendered under the artist hero.
 
-use super::state::{ArtistGroup, artist_key};
+use super::state::{ArtistGroup, artist_key, artist_monogram};
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
@@ -111,35 +111,106 @@ pub(crate) fn render_profile_cta(busy: bool, loc: LocaleId, p: Palette) -> AnyEl
         .into_any_element()
 }
 
-/// Two-column dossier: story on the left (bio, signature, timeline, listening notes), facts and
-/// connections on the right. Collapses to one column on narrow windows.
+/// One band member: monogram, name, role/instrument; opens the member's page when they are in the library.
+fn member_row(i: usize, name: &str, detail: Option<String>, all: &[ArtistGroup<'_>], p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let key = artist_key(name);
+    let in_library = all.iter().any(|g| g.key == key);
+    let row = div()
+        .id(gpui::ElementId::Name(format!("art-member-{i}").into()))
+        .w_full().flex().items_center().gap(p.px(12.0)).p(p.px(6.0)).rounded(p.r(10.0))
+        .child(
+            div().size(p.px(38.0)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
+                .flex().items_center().justify_center().flex_shrink_0()
+                .text_size(p.text(12.5)).font_weight(FontWeight::BOLD).text_color(p.accent).child(artist_monogram(name)),
+        )
+        .child(
+            div().flex_1().min_w(p.px(0.0)).flex().flex_col()
+                .child(div().truncate().text_size(p.text(13.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(name.to_string()))
+                .when_some(detail, |el, d| el.child(div().truncate().text_size(p.text(11.8)).text_color(p.subtle).child(d))),
+        );
+    if in_library {
+        row.cursor_pointer().hover(|s| s.bg(p.active_glass))
+            .on_click(cx.listener(move |this, _, _, cx| { this.artists_view.selected_artist = Some(key.clone()); cx.notify(); }))
+            .into_any_element()
+    } else {
+        row.into_any_element()
+    }
+}
+
+fn small_label(text: impl Into<SharedString>, p: Palette) -> AnyElement {
+    div().text_size(p.text(10.8)).font_weight(FontWeight::BOLD).text_color(p.muted).child(text.into()).into_any_element()
+}
+
+/// About section, Spotify / Apple Music style: one wide "About" card (story left, facts and lineup right),
+/// a two-up "Sound" row, the era timeline, then a grid of compact connection cards.
 pub(crate) fn render_profile(app: &OrbisApp, meta: &ArtistMetadata, all: &[ArtistGroup<'_>], p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let narrow = app.layout.content_w < 900.0;
 
-    let mut story: Vec<AnyElement> = Vec::new();
+    // --- About card ---
     let bio = if meta.biography.trim().is_empty() { meta.wiki_extract.clone().unwrap_or_default() } else { meta.biography.clone() };
-    if !bio.trim().is_empty() || meta.wiki_extract.is_some() {
-        let mut c = card(p).child(section_title(t(loc, "artists.bio"), "mic-vocal", p));
-        if !bio.trim().is_empty() {
-            c = c.child(prose(&bio, p));
-        }
-        // Wikipedia's own words, quoted, when the AI bio is the main text.
-        if let Some(extract) = meta.wiki_extract.as_deref().filter(|e| *e != bio) {
-            c = c.child(
-                div().pl(p.px(14.0)).border_l(p.px(3.0)).border_color(p.accent)
-                    .text_size(p.text(12.6)).line_height(p.px(19.0)).italic().text_color(p.subtle).child(extract.to_string()),
-            );
-        }
-        if let Some(url) = meta.wiki_url.clone() {
-            c = c.child(div().flex().child(link_btn("art-wiki", t(loc, "artists.wikipedia"), url, "globe", p, cx)));
-        }
-        story.push(c.into_any_element());
+    let mut story = div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(14.0));
+    if !meta.tagline.trim().is_empty() {
+        story = story.child(div().text_size(p.text(19.0)).line_height(p.px(27.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(meta.tagline.trim().to_string()));
     }
-    if !meta.musical_signature.trim().is_empty() {
-        story.push(card(p).child(section_title(t(loc, "artists.signature"), "audio-lines", p)).child(prose(&meta.musical_signature, p)).into_any_element());
+    if !bio.trim().is_empty() {
+        story = story.child(prose(&bio, p));
     }
-    if !meta.eras.is_empty() {
+    // Wikipedia's own words, quoted, when the AI bio is the main text.
+    if let Some(extract) = meta.wiki_extract.as_deref().filter(|e| *e != bio) {
+        story = story.child(
+            div().pl(p.px(14.0)).border_l(p.px(3.0)).border_color(p.accent)
+                .text_size(p.text(12.6)).line_height(p.px(19.0)).italic().text_color(p.subtle).child(extract.to_string()),
+        );
+    }
+    let links: Vec<AnyElement> = [
+        meta.wiki_url.clone().map(|u| link_btn("art-wiki", t(loc, "artists.wikipedia"), u, "globe", p, cx)),
+        meta.official_url.clone().map(|u| link_btn("art-site", t(loc, "artists.official_site"), u, "globe", p, cx)),
+    ].into_iter().flatten().collect();
+    if !links.is_empty() {
+        story = story.child(div().flex().flex_wrap().gap(p.px(8.0)).children(links));
+    }
+
+    let mut facts: Vec<AnyElement> = Vec::new();
+    let mut fact = |key: &'static str, v: Option<String>| if let Some(v) = v.filter(|v| !v.trim().is_empty()) { facts.push(fact_row(t(loc, key).to_string(), v, p)); };
+    fact("artists.fact_type", meta.artist_type.clone());
+    fact("artists.fact_origin", meta.origin.clone());
+    fact("artists.fact_country", meta.country.clone());
+    fact("artists.fact_active", active_span(meta, loc));
+    // AI lineup carries roles; verified names fill in anyone it missed.
+    let mut lineup: Vec<(String, Option<String>)> = meta.lineup.iter().map(|c| {
+        let detail = [Some(c.role.trim()).filter(|r| !r.is_empty()), c.instrument.as_deref().map(str::trim).filter(|i| !i.is_empty())]
+            .into_iter().flatten().collect::<Vec<_>>().join(" · ");
+        (c.name.trim().to_string(), Some(detail).filter(|d| !d.is_empty()))
+    }).collect();
+    for m in &meta.members {
+        if !lineup.iter().any(|(n, _)| n.eq_ignore_ascii_case(m)) { lineup.push((m.clone(), None)); }
+    }
+    let mut side = div().when(!narrow, |el| el.w(p.px(300.0)).flex_shrink_0()).when(narrow, |el| el.w_full()).flex().flex_col().gap(p.px(18.0));
+    if !facts.is_empty() {
+        side = side.child(div().flex().flex_col().child(small_label(t(loc, "artists.facts").to_uppercase(), p)).children(facts));
+    }
+    if !lineup.is_empty() {
+        side = side.child(
+            div().flex().flex_col().gap(p.px(4.0))
+                .child(small_label(t(loc, "artists.lineup").to_uppercase(), p))
+                .children(lineup.into_iter().take(12).enumerate().map(|(i, (n, d))| member_row(i, &n, d, all, p, cx))),
+        );
+    }
+    let about = div()
+        .w_full().p(p.px(if narrow { 18.0 } else { 26.0 })).rounded(p.r(18.0)).bg(p.card).border(p.bw()).border_color(p.edge)
+        .flex().gap(p.px(32.0)).when(narrow, |el| el.flex_col().gap(p.px(20.0))).items_start()
+        .child(story).child(side);
+
+    // --- Sound: signature + listening notes side by side ---
+    let sound: Vec<AnyElement> = [("artists.signature", "audio-lines", &meta.musical_signature), ("artists.listening", "headphones", &meta.listening_notes)]
+        .into_iter()
+        .filter(|(_, _, text)| !text.trim().is_empty())
+        .map(|(key, icon, text)| card(p).flex_1().min_w(p.px(300.0)).child(section_title(t(loc, key), icon, p)).child(prose(text, p)).into_any_element())
+        .collect();
+
+    // --- Era timeline ---
+    let eras = (!meta.eras.is_empty()).then(|| {
         let n = meta.eras.len();
         let rows = meta.eras.iter().enumerate().map(|(i, era)| {
             div().flex().gap(p.px(14.0))
@@ -152,39 +223,18 @@ pub(crate) fn render_profile(app: &OrbisApp, meta: &ArtistMetadata, all: &[Artis
                         .child(div().text_size(p.text(13.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(era.title.clone())))
                     .child(div().text_size(p.text(12.6)).line_height(p.px(19.0)).text_color(p.subtle).child(era.summary.clone())))
         });
-        story.push(card(p).child(section_title(t(loc, "artists.eras"), "history", p)).child(div().flex().flex_col().children(rows)).into_any_element());
-    }
-    if !meta.listening_notes.trim().is_empty() {
-        story.push(card(p).child(section_title(t(loc, "artists.listening"), "headphones", p)).child(prose(&meta.listening_notes, p)).into_any_element());
-    }
+        card(p).child(section_title(t(loc, "artists.eras"), "history", p)).child(div().flex().flex_col().children(rows))
+    });
 
-    let mut side: Vec<AnyElement> = Vec::new();
-    let mut facts: Vec<AnyElement> = Vec::new();
-    let mut fact = |key: &'static str, v: Option<String>| if let Some(v) = v.filter(|v| !v.trim().is_empty()) { facts.push(fact_row(t(loc, key).to_string(), v, p)); };
-    fact("artists.fact_type", meta.artist_type.clone());
-    fact("artists.fact_origin", meta.origin.clone());
-    fact("artists.fact_country", meta.country.clone());
-    fact("artists.fact_active", active_span(meta, loc));
-    let has_facts = !facts.is_empty() || !meta.members.is_empty() || meta.official_url.is_some();
-    if has_facts {
-        let mut c = card(p).child(section_title(t(loc, "artists.facts"), "info", p)).child(div().flex().flex_col().children(facts));
-        if !meta.members.is_empty() {
-            c = c.child(div().flex().flex_col().gap(p.px(8.0))
-                .child(div().text_size(p.text(11.8)).text_color(p.subtle).child(t(loc, "artists.fact_members")))
-                .child(artist_chips("art-mem", &meta.members, all, p, cx)));
-        }
-        if let Some(url) = meta.official_url.clone() {
-            c = c.child(div().flex().child(link_btn("art-site", t(loc, "artists.official_site"), url, "globe", p, cx)));
-        }
-        side.push(c.into_any_element());
-    }
+    // --- Connections grid ---
+    let mut grid: Vec<AnyElement> = Vec::new();
     for (key, icon, names, prefix) in [
         ("artists.similar", "radio", &meta.similar_artists, "art-sim"),
         ("artists.influences", "arrow-down", &meta.key_influences, "art-inf"),
         ("artists.influenced", "arrow-up", &meta.influenced, "art-infd"),
     ] {
         if !names.is_empty() {
-            side.push(card(p).child(section_title(t(loc, key), icon, p)).child(artist_chips(prefix, names, all, p, cx)).into_any_element());
+            grid.push(card(p).flex_1().min_w(p.px(280.0)).child(section_title(t(loc, key), icon, p)).child(artist_chips(prefix, names, all, p, cx)).into_any_element());
         }
     }
     for (key, icon, items) in [
@@ -193,7 +243,7 @@ pub(crate) fn render_profile(app: &OrbisApp, meta: &ArtistMetadata, all: &[Artis
         ("artists.fun_facts", "sparkles", &meta.fun_facts),
     ] {
         if !items.is_empty() {
-            side.push(card(p).child(section_title(t(loc, key), icon, p)).child(bullet_list(items, p)).into_any_element());
+            grid.push(card(p).flex_1().min_w(p.px(280.0)).child(section_title(t(loc, key), icon, p)).child(bullet_list(items, p)).into_any_element());
         }
     }
 
@@ -202,12 +252,12 @@ pub(crate) fn render_profile(app: &OrbisApp, meta: &ArtistMetadata, all: &[Artis
         div().text_size(p.text(11.0)).text_color(p.muted).child(tf(loc, "artists.sources", &[("sources", &sources.join(" · "))]))
     });
 
-    let story_col = div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(16.0)).children(story);
-    let side_col = div().when(!narrow, |el| el.w(p.px(320.0)).flex_shrink_0()).when(narrow, |el| el.w_full())
-        .flex().flex_col().gap(p.px(16.0)).children(side);
     div()
-        .w_full().flex().flex_col().gap(p.px(10.0))
-        .child(div().w_full().flex().gap(p.px(16.0)).when(narrow, |el| el.flex_col()).items_start().child(story_col).child(side_col))
+        .w_full().flex().flex_col().gap(p.px(16.0))
+        .child(about)
+        .when(!sound.is_empty(), |el| el.child(div().w_full().flex().flex_wrap().gap(p.px(16.0)).items_start().children(sound)))
+        .children(eras)
+        .when(!grid.is_empty(), |el| el.child(div().w_full().flex().flex_wrap().gap(p.px(16.0)).items_start().children(grid)))
         .children(footer)
         .into_any_element()
 }

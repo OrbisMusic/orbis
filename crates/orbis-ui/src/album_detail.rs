@@ -1,13 +1,13 @@
 use crate::assets::{icon_svg, render_spinner};
-use crate::cover::render_cover_fill;
+use crate::cover::{render_cover_fill, render_hero_backdrop};
 use crate::i18n::{t, tf};
 use crate::library_logic::AlbumGroup;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    StatefulInteractiveElement, Styled, div, prelude::*, rgba,
+    AnyElement, BoxShadow, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
+    StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, point, prelude::*, rgb, rgba,
 };
 use orbis_types::{ListenLaterKind, OrbisCommand, format_clock};
 
@@ -57,11 +57,11 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
             div()
                 .id(("alb-ed", i))
                 .px(p.px(9.0)).py(p.px(3.0)).rounded(p.r(999.0))
-                .bg(if ed.preferred { p.active_bg } else { p.canvas })
-                .border(p.bw()).border_color(if ed.preferred { p.accent } else { p.edge })
-                .text_size(p.text(10.6)).font_weight(FontWeight::MEDIUM)
-                .text_color(if ed.preferred { p.accent } else { p.subtle })
-                .cursor_pointer().hover(|s| s.border_color(p.accent))
+                .bg(if ed.preferred { rgba(0xffffff33) } else { rgba(0xffffff0f) })
+                .border(p.bw()).border_color(if ed.preferred { rgba(0xffffff8c) } else { rgba(0xffffff26) })
+                .text_size(p.text(10.6)).font_weight(FontWeight::SEMIBOLD)
+                .text_color(if ed.preferred { rgb(0xffffff) } else { rgba(0xffffffb3) })
+                .cursor_pointer().hover(|s| s.border_color(rgba(0xffffffcc)))
                 .child(format!("{}{dr}", ed.edition_label))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let _ = this.audio.send(OrbisCommand::SwitchEdition { cluster_key: ck.clone(), edition_label: lbl.clone() });
@@ -75,162 +75,149 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
 
     let show_album_col = app.layout.show_track_row_album();
     let stacked = app.layout.album_detail_stacked();
-    let cover_sz = if stacked { 132.0 } else { 176.0 };
+    let cover_sz = if stacked { 148.0 } else { 220.0 };
     let mut rows = Vec::with_capacity(grp.tracks.len());
     for (idx, tr) in grp.tracks.iter().enumerate() {
         rows.push(render_track_row(app, tr, &format!("alb-pg-tr-{idx}-{}", tr.id), None, show_album_col, p, cx));
     }
 
-    let header_card = div()
-        .relative()
-        .w_full().p(p.px(if stacked { 16.0 } else { 22.0 })).rounded(p.r(14.0)).bg(p.card).border(p.bw()).border_color(p.edge)
-        .flex()
-        .when(stacked, |el| el.flex_col().items_start().gap(p.px(16.0)))
-        .when(!stacked, |el| el.items_center().gap(p.px(24.0)))
+    let white = rgb(0xffffff);
+    // Translucent pill that reads on the dark hero in both themes.
+    let glass_pill = |id: &'static str| {
+        div()
+            .id(id)
+            .h(p.px(30.0)).px(p.px(12.0)).rounded(p.r(999.0)).bg(rgba(0x0b0a1466)).border(p.bw()).border_color(rgba(0xffffff33))
+            .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.bg(rgba(0x0b0a14a6)))
+    };
+    // Borderless round icon button for the action bar (Spotify-style).
+    let icon_btn = |id: &'static str, icon: &'static str, on: bool| {
+        div()
+            .id(id)
+            .size(p.px(40.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
+            .hover(|s| s.bg(p.active_glass))
+            .child(icon_svg(icon, 20.0 * p.m.zoom, if on { p.accent } else { p.subtle }))
+    };
+
+    let hero = div()
+        .relative().w_full().rounded(p.r(18.0)).overflow_hidden().bg(rgb(0x17151f))
+        .child(render_hero_backdrop(lead.cover_path.as_deref(), &lead.id, p.r(18.0)))
+        .child(div().absolute().inset_0().rounded(p.r(18.0)).bg(linear_gradient(
+            180.0,
+            linear_color_stop(rgba(0x0b0a1459), 0.0),
+            linear_color_stop(rgba(0x0b0a14f0), 1.0),
+        )))
+        .child(div().absolute().inset_0().rounded(p.r(18.0)).border(p.bw()).border_color(rgba(0xffffff1a)))
         .child(
             div()
-                .relative().size(p.px(cover_sz)).rounded(p.r(10.0)).overflow_hidden().bg(p.canvas).flex_shrink_0()
-                .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 66.0, p.r(10.0)))
-                .child(div().absolute().inset_0().rounded(p.r(10.0)).border(p.bw()).border_color(rgba(0xffffff18))),
-        )
-        .child(
-            div()
-                .flex_1().min_w(p.px(0.0)).w_full().flex().flex_col().gap(p.px(10.0))
+                .relative().w_full().px(p.px(if stacked { 20.0 } else { 32.0 })).pt(p.px(64.0)).pb(p.px(if stacked { 20.0 } else { 30.0 }))
+                .flex()
+                .when(stacked, |el| el.flex_col().items_start().gap(p.px(18.0)))
+                .when(!stacked, |el| el.items_end().gap(p.px(30.0)))
                 .child(
-                    div().flex().flex_wrap().items_center().gap(p.px(8.0)).when(!stacked, |el| el.pr(p.px(260.0)))
-                        .child(div().text_size(p.text(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "modal.album_edition")))
-                        .child(
-                            div()
-                                .px(p.px(8.0)).py(p.px(2.5)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
-                                .text_size(p.text(10.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
-                                .child(spec_pill),
-                        )
-                        .children(edition_pills),
-                )
-                .child(div().text_size(p.text(if stacked { 22.0 } else { 28.0 })).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone()))
-                .child(
-                    div().flex().flex_wrap().items_center().gap(p.px(6.0)).text_size(p.text(13.2)).text_color(p.subtle)
-                        .child(
-                            div()
-                                .id("alb-detail-artist-link")
-                                .font_weight(FontWeight::MEDIUM).text_color(p.ink).cursor_pointer()
-                                .hover(|s| s.text_color(p.accent).underline())
-                                .child(lead.artist.clone())
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.open_artist_detail(&artist_link_name);
-                                    cx.notify();
-                                })),
-                        )
-                        .child(div().truncate().child(meta_rest)),
+                    div()
+                        .relative().size(p.px(cover_sz)).rounded(p.r(8.0)).overflow_hidden().flex_shrink_0()
+                        .shadow(vec![BoxShadow { color: rgba(0x00000099).into(), offset: point(p.px(0.0), p.px(18.0)), blur_radius: p.px(48.0), spread_radius: p.px(-6.0) }])
+                        .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 66.0, p.r(8.0))),
                 )
                 .child(
-                    div().mt(p.px(4.0)).flex().flex_wrap().items_center().gap(p.px(10.0))
+                    div()
+                        .flex_1().min_w(p.px(0.0)).w_full().flex().flex_col().gap(p.px(10.0))
                         .child(
-                            div()
-                                .id("alb-detail-play")
-                                .h(p.px(38.0)).px(p.px(18.0)).rounded(p.r(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
-                                .flex().items_center().gap(p.px(8.0)).cursor_pointer().hover(|s| s.opacity(0.9))
-                                .child(icon_svg("play-fill", 13.5 * p.m.zoom, p.primary_ink))
-                                .child(div().text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "modal.play_album")))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.start_queue(album_ids.clone(), 0, alb_play.clone(), None);
-                                    cx.notify();
-                                })),
+                            div().flex().flex_wrap().items_center().gap(p.px(8.0))
+                                .child(div().text_size(p.text(11.0)).font_weight(FontWeight::BOLD).text_color(white).child(t(loc, "modal.album_edition")))
+                                .child(
+                                    div().px(p.px(8.0)).py(p.px(2.5)).rounded(p.r(999.0)).bg(rgba(0xffffff1f))
+                                        .text_size(p.text(10.4)).font_weight(FontWeight::SEMIBOLD).text_color(white).child(spec_pill),
+                                )
+                                .children(edition_pills),
                         )
                         .child(
-                            div()
-                                .id("alb-detail-shuffle")
-                                .h(p.px(38.0)).px(p.px(15.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
-                                .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .child(icon_svg("shuffle", 13.5 * p.m.zoom, p.ink))
-                                .child(div().text_size(p.text(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "genres.shuffle")))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.start_shuffled_queue(album_ids_shuf.clone(), alb_shuf.clone(), None);
-                                    cx.notify();
-                                })),
+                            div().text_size(p.text(if stacked { 32.0 } else { 64.0 })).line_height(p.px(if stacked { 38.0 } else { 70.0 }))
+                                .font_weight(FontWeight::EXTRA_BOLD).text_color(white).line_clamp(2).child(lead.album.clone()),
                         )
                         .child(
-                            div()
-                                .id("alb-detail-like")
-                                .size(p.px(38.0)).rounded(p.r(999.0)).border(p.bw())
-                                .bg(if liked { p.active_glass } else { rgba(0x00000000) })
-                                .border_color(if liked { p.accent } else { p.edge })
-                                .flex().items_center().justify_center().cursor_pointer()
-                                .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.0 * p.m.zoom, if liked { p.accent } else { p.subtle }))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.toggle_like(&lead_id_like);
-                                    cx.notify();
-                                })),
-                        )
-                        .child(
-                            div()
-                                .id("alb-detail-later")
-                                .size(p.px(38.0)).rounded(p.r(999.0)).border(p.bw())
-                                .bg(if in_later { p.active_glass } else { rgba(0x00000000) })
-                                .border_color(if in_later { p.accent } else { p.edge })
-                                .flex().items_center().justify_center().cursor_pointer()
-                                .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .child(icon_svg("clock-check", 15.5 * p.m.zoom, if in_later { p.accent } else { p.subtle }))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.toggle_listen_later_album(&later_key, &later_alb, &later_art);
-                                    cx.notify();
-                                })),
-                        )
-                        .child(
-                            div()
-                                .id("alb-detail-pl")
-                                .h(p.px(38.0)).px(p.px(15.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
-                                .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .child(icon_svg("plus", 13.5 * p.m.zoom, p.ink))
-                                .child(div().text_size(p.text(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "modal.add_to_playlist")))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.modal = Some(ModalKind::AddToPlaylist(lead_id_pl.clone()));
-                                    cx.notify();
-                                })),
-                        )
-                        .child(div().ml(p.px(4.0)).child(crate::rating::render_rating(app, crate::rating::album_key(&grp.key), 16.0, p, cx))),
+                            div().flex().flex_wrap().items_center().gap(p.px(6.0)).text_size(p.text(13.6)).text_color(rgba(0xffffffb3))
+                                .child(
+                                    div()
+                                        .id("alb-detail-artist-link")
+                                        .font_weight(FontWeight::BOLD).text_color(white).cursor_pointer()
+                                        .hover(|s| s.underline())
+                                        .child(lead.artist.clone())
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.open_artist_detail(&artist_link_name);
+                                            cx.notify();
+                                        })),
+                                )
+                                .child(div().truncate().child(meta_rest)),
+                        ),
                 ),
         )
         .child(
             div()
-                .absolute().top(p.px(if stacked { 16.0 } else { 18.0 })).right(p.px(if stacked { 16.0 } else { 20.0 }))
-                .flex().items_center().gap(p.px(8.0))
+                .absolute().top(p.px(16.0)).left(p.px(if stacked { 16.0 } else { 20.0 })).right(p.px(if stacked { 16.0 } else { 20.0 }))
+                .flex().items_center().justify_end().gap(p.px(8.0))
                 .child(
-                    div()
-                        .id("alb-detail-ai-curate")
-                        .h(p.px(30.0)).px(p.px(if stacked { 8.0 } else { 12.0 })).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
-                        .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-                        .child(icon_svg("sparkles", 13.5 * p.m.zoom, p.accent))
-                        .when(!stacked, |el| el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("AI Curate")))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.ask_ai_with_prompt(ai_curate_prompt.clone(), true, cx);
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    div()
-                        .id("alb-detail-ai-meta")
-                        .h(p.px(30.0)).px(p.px(if stacked { 8.0 } else { 12.0 })).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
-                        .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-                        .child(if ai_meta_busy { render_spinner(13.5, app.engine_ui.anim_epoch.elapsed().as_secs_f32(), Rgba { a: 0.25, ..p.accent }, p.accent) } else { icon_svg("sparkles", 13.5 * p.m.zoom, p.accent).into_any_element() })
-                        .when(!stacked, |el| el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(if ai_meta_busy { "Generating..." } else { "AI Metadata" })))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.generate_album_metadata_ai(cluster_key_ai.clone(), cx);
-                            cx.notify();
-                        })),
+                    div().flex().items_center().gap(p.px(8.0))
+                        .child(
+                            glass_pill("alb-detail-ai-curate")
+                                .child(icon_svg("sparkles", 13.5 * p.m.zoom, white))
+                                .when(!stacked, |el| el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child("AI Curate")))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.ask_ai_with_prompt(ai_curate_prompt.clone(), true, cx);
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            glass_pill("alb-detail-ai-meta")
+                                .child(if ai_meta_busy { render_spinner(13.5, app.engine_ui.anim_epoch.elapsed().as_secs_f32(), rgba(0xffffff40), white) } else { icon_svg("sparkles", 13.5 * p.m.zoom, white).into_any_element() })
+                                .when(!stacked, |el| el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child(if ai_meta_busy { "Generating..." } else { "AI Metadata" })))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.generate_album_metadata_ai(cluster_key_ai.clone(), cx);
+                                    cx.notify();
+                                })),
+                        ),
                 ),
         );
 
-    div()
-        .w_full().pb(p.px(36.0)).flex().flex_col().gap(p.px(22.0))
-        .child(div().mt(p.px(48.0)).pt(p.px(6.0)).child(header_card))
-        .when_some(ai_meta_section, |el, sec| el.child(sec))
-        .when_some(graph_section, |el, sec| el.child(sec))
+    let action_bar = div()
+        .w_full().px(p.px(8.0)).flex().flex_wrap().items_center().gap(p.px(12.0))
         .child(
-            div().flex().flex_col().gap(p.px(10.0))
-                .child(div().text_size(p.text(18.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "nav.tracks")))
-                .child(div().border_t(p.bw()).border_color(p.edge).children(rows)),
+            div()
+                .id("alb-detail-play")
+                .size(p.px(56.0)).rounded(p.r(999.0)).bg(p.primary_btn).flex().items_center().justify_center().cursor_pointer()
+                .shadow(vec![BoxShadow { color: Rgba { a: 0.45, ..p.primary_btn }.into(), offset: point(p.px(0.0), p.px(8.0)), blur_radius: p.px(22.0), spread_radius: p.px(-6.0) }])
+                .hover(|s| s.opacity(0.92))
+                .child(icon_svg("play-fill", 22.0 * p.m.zoom, p.primary_ink))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.start_queue(album_ids.clone(), 0, alb_play.clone(), None);
+                    cx.notify();
+                })),
         )
+        .child(icon_btn("alb-detail-shuffle", "shuffle", false).on_click(cx.listener(move |this, _, _, cx| {
+            this.start_shuffled_queue(album_ids_shuf.clone(), alb_shuf.clone(), None);
+            cx.notify();
+        })))
+        .child(icon_btn("alb-detail-like", if liked { "heart-fill" } else { "heart" }, liked).on_click(cx.listener(move |this, _, _, cx| {
+            this.toggle_like(&lead_id_like);
+            cx.notify();
+        })))
+        .child(icon_btn("alb-detail-later", "clock-check", in_later).on_click(cx.listener(move |this, _, _, cx| {
+            this.toggle_listen_later_album(&later_key, &later_alb, &later_art);
+            cx.notify();
+        })))
+        .child(icon_btn("alb-detail-pl", "plus", false).on_click(cx.listener(move |this, _, _, cx| {
+            this.modal = Some(ModalKind::AddToPlaylist(lead_id_pl.clone()));
+            cx.notify();
+        })))
+        .child(div().ml_auto().child(crate::rating::render_rating(app, crate::rating::album_key(&grp.key), 16.0, p, cx)));
+
+    // Spotify order: hero, actions, tracks, then the long-form dossier and credits.
+    div()
+        .w_full().pb(p.px(36.0)).flex().flex_col().gap(p.px(20.0))
+        .child(div().mt(p.px(48.0)).pt(p.px(6.0)).child(hero))
+        .child(action_bar)
+        .child(div().border_t(p.bw()).border_color(p.edge).children(rows))
+        .when_some(ai_meta_section, |el, sec| el.child(div().mt(p.px(12.0)).child(sec)))
+        .when_some(graph_section, |el, sec| el.child(sec))
         .into_any_element()
 }

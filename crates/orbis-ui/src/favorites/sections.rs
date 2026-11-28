@@ -38,7 +38,7 @@ pub fn render_mixes_section(
                 let src = title.clone();
                 div()
                     .id(SharedString::from(format!("fav-mix-card-{mix_idx}")))
-                    .flex_1().min_w(p.px(0.0)).p(p.px(12.0)).rounded(p.r(12.0))
+                    .group("fav-mix-card").flex_1().min_w(p.px(0.0)).p(p.px(12.0)).rounded(p.r(12.0))
                     .bg(p.card).border(p.bw()).border_color(if playing { p.accent } else { p.edge })
                     .flex().items_center().gap(p.px(12.0)).cursor_pointer()
                     .hover(|s| s.border_color(p.accent))
@@ -57,6 +57,7 @@ pub fn render_mixes_section(
                             .id(SharedString::from(format!("fav-mix-play-{mix_idx}")))
                             .size(p.px(32.0)).rounded(p.r(999.0)).bg(p.primary_btn).flex_shrink_0()
                             .flex().items_center().justify_center().cursor_pointer().hover(|s| s.opacity(0.9))
+                            .when(!playing, |el| el.opacity(0.0).group_hover("fav-mix-card", |s| s.opacity(1.0)))
                             .child(play_pause_icon(SharedString::from(format!("fav-mix-morph-{mix_idx}")), playing, 14.5, p.primary_ink))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
@@ -125,7 +126,7 @@ pub fn render_albums_section(app: &OrbisApp, albums: &[FavoriteAlbum<'_>], p: Pa
                     let playing = is_live && alb.track_ids.iter().any(|id| id == cur_id);
                     div()
                         .id(SharedString::from(format!("fav-alb-{r_idx}-{c_idx}")))
-                        .flex_1().min_w(p.px(0.0)).flex().flex_col().cursor_pointer()
+                        .group("fav-alb-card").flex_1().min_w(p.px(0.0)).flex().flex_col().cursor_pointer()
                         .child(
                             div()
                                 .relative().w_full().h(p.px(card_h)).rounded(p.r(10.0)).overflow_hidden().bg(p.card)
@@ -144,6 +145,7 @@ pub fn render_albums_section(app: &OrbisApp, albums: &[FavoriteAlbum<'_>], p: Pa
                                         .id(SharedString::from(format!("fav-alb-play-{r_idx}-{c_idx}")))
                                         .absolute().right(p.px(10.0)).bottom(p.px(10.0)).size(p.px(34.0)).rounded(p.r(999.0))
                                         .bg(p.accent).flex().items_center().justify_center().hover(|s| s.opacity(0.9))
+                                        .when(!playing, |el| el.opacity(0.0).group_hover("fav-alb-card", |s| s.opacity(1.0)))
                                         .child(play_pause_icon(SharedString::from(format!("fav-alb-morph-{r_idx}-{c_idx}")), playing, 15.0, p.primary_ink))
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             cx.stop_propagation();

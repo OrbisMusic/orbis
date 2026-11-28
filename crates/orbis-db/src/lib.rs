@@ -142,7 +142,7 @@ impl OrbisStore {
             }
         }
         // Titles already stored before capitalization existed get it on load too.
-        for t in &mut tracks { scanner::capitalize_first(&mut t.title); }
+        for t in &mut tracks { scanner::capitalize_words(&mut t.title); }
         (tracks, mixes)
     }
 

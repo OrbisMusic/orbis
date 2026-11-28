@@ -68,12 +68,25 @@ fn classify_m4a(path: &Path) -> (String, bool) {
 }
 
 /// Reads metadata and audio properties for a single supported local audio file.
-/// Uppercases the first letter of a title ("vô hình" -> "Vô hình"); Unicode-aware, leaves the rest untouched.
-pub fn capitalize_first(s: &mut String) {
-    let Some(c) = s.chars().next() else { return };
-    if c.is_uppercase() { return; }
-    let up: String = c.to_uppercase().collect();
-    s.replace_range(..c.len_utf8(), &up);
+/// Uppercases the first letter of every word ("vô hình (remix)" -> "Vô Hình (Remix)").
+/// Unicode-aware; the rest of each word is left as-is so "DJ" or "iPhone"-style casing survives.
+pub fn capitalize_words(s: &mut String) {
+    let mut out = String::with_capacity(s.len());
+    let mut at_word_start = true;
+    for c in s.chars() {
+        if c.is_whitespace() {
+            at_word_start = true;
+            out.push(c);
+        } else if at_word_start && c.is_alphanumeric() {
+            out.extend(c.to_uppercase());
+            at_word_start = false;
+        } else {
+            // Leading punctuation like "(" or "\"" keeps us waiting for the word's first letter.
+            if c.is_alphanumeric() { at_word_start = false; }
+            out.push(c);
+        }
+    }
+    *s = out;
 }
 
 pub fn read_track_from_path(path: &Path) -> Option<Track> {
@@ -129,7 +142,7 @@ fn read_track_metadata(path: &Path, ext: &str) -> Option<Track> {
         }
     }
 
-    capitalize_first(&mut title);
+    capitalize_words(&mut title);
     let id = format!("local-{:x}", fnv1a_path(path));
     Some(Track {
         id,
@@ -191,7 +204,7 @@ fn read_dsd_metadata(path: &Path, ext: &str) -> Option<Track> {
     let file_bytes = f.metadata().ok().map(|m| m.len()).unwrap_or(0);
     let dur = (file_bytes as f64 / ((f64::from(dsd_rate.max(1)) / 8.0) * 2.0)).max(1.0);
     let mut title = path.file_stem()?.to_string_lossy().to_string();
-    capitalize_first(&mut title);
+    capitalize_words(&mut title);
     let album = path.parent().and_then(|p| p.file_name()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "DSD Album".into());
     Some(Track {
         id: format!("local-{:x}", fnv1a_path(path)),
@@ -213,13 +226,21 @@ fn read_dsd_metadata(path: &Path, ext: &str) -> Option<Track> {
 
 #[cfg(test)]
 mod tests {
-    use super::capitalize_first;
+    use super::capitalize_words;
 
     #[test]
-    fn capitalize_first_handles_unicode() {
-        for (i, o) in [("vô hình", "Vô hình"), ("ánh", "Ánh"), ("Đã", "Đã"), ("", ""), ("1 love", "1 love"), ("ßa", "SSa")] {
+    fn capitalize_words_handles_unicode_and_punctuation() {
+        for (i, o) in [
+            ("vô hình", "Vô Hình"),
+            ("ánh  trăng", "Ánh  Trăng"),
+            ("đã (remix)", "Đã (Remix)"),
+            ("DJ mix", "DJ Mix"),
+            ("1 love", "1 Love"),
+            ("rock-n-roll", "Rock-n-roll"),
+            ("", ""),
+        ] {
             let mut s = i.to_string();
-            capitalize_first(&mut s);
+            capitalize_words(&mut s);
             assert_eq!(s, o);
         }
     }

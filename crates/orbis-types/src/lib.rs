@@ -52,7 +52,17 @@ pub struct Track {
     pub audio_path: PathBuf,
 }
 
+/// Album names the scanner (or taggers) use when a file has no real album tag.
+const PLACEHOLDER_ALBUMS: [&str; 3] = ["local library", "unknown album", "unknown"];
+
 impl Track {
+    /// False for untagged files (scanner placeholder "Local Library"); those are singles, not one giant album.
+    pub fn has_album(&self) -> bool {
+        let a = self.album.trim();
+        !a.is_empty() && !PLACEHOLDER_ALBUMS.iter().any(|p| a.eq_ignore_ascii_case(p))
+    }
+
+    /// Album identity. Tracks without a real album get a key of their own, so they never cluster together.
     pub fn cluster_key(&self) -> String {
         let norm = |s: &str| {
             let base = s.split(['(', '[']).next().unwrap_or(s);
@@ -61,6 +71,9 @@ impl Track {
                 .flat_map(char::to_lowercase)
                 .collect::<String>()
         };
+        if !self.has_album() {
+            return format!("{}::#{}", norm(&self.artist), self.id);
+        }
         format!("{}::{}", norm(&self.artist), norm(&self.album))
     }
 }

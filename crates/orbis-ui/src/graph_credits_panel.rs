@@ -49,14 +49,14 @@ pub fn render_album_graph_details(
                     let active = playing && mv.track_id == cur_id;
                     let tid = mv.track_id.clone();
                     div()
-                        .id(("alb-mv", wi * 128 + mi))
+                        .id(("alb-mv", wi * 128 + mi)).group("alb-mv")
                         .w_full().px(p.px(10.0)).py(p.px(6.0)).rounded(p.r(7.0))
                         .flex().items_center().gap(p.px(10.0)).cursor_pointer()
                         .when(active, |el| el.bg(p.active_glass))
                         .hover(|s| s.bg(p.active_bg))
                         .child(div().w(p.px(22.0)).text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(if active { p.accent } else { p.muted }).child(format!("{}.", mv.index)))
                         .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.8)).text_color(if active { p.accent } else { p.ink }).truncate().child(mv.title.clone()))
-                        .child(icon_svg("play-fill", 10.0 * p.m.zoom, if active { p.accent } else { p.muted }))
+                        .child(div().flex_shrink_0().when(!active, |el| el.opacity(0.0).group_hover("alb-mv", |s| s.opacity(1.0))).child(icon_svg("play-fill", 10.0 * p.m.zoom, if active { p.accent } else { p.muted })))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.start_track_from_shelf(&tid);
                             cx.notify();

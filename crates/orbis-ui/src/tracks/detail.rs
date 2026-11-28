@@ -21,6 +21,7 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
     let in_later = app.is_in_listen_later(ListenLaterKind::Track, &tr.id);
     let stacked = app.layout.album_detail_stacked();
     let cover_sz = if stacked { 132.0 } else { 176.0 };
+    let has_album = tr.has_album();
     let active_tab = app.tracks_view.detail_tab;
     let meta = app.engine_ui.meta.track_meta.get(&tr.id);
 
@@ -75,16 +76,17 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
                 .child(
                     div().flex().flex_wrap().items_center().gap(p.px(6.0)).text_size(p.text(13.4)).text_color(p.subtle)
                         .child(tr.artist.clone())
-                        .child(div().text_color(p.muted).child("·"))
-                        .child(
-                            div().id("trd-open-album").text_color(p.accent).cursor_pointer().hover(|s| s.opacity(0.75))
-                                .child(tr.album.clone())
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.open_albums();
-                                    this.selected_album = Some(alb_key.clone());
-                                    cx.notify();
-                                })),
-                        ),
+                        .when(has_album, |el| {
+                            el.child(div().text_color(p.muted).child("·")).child(
+                                div().id("trd-open-album").text_color(p.accent).cursor_pointer().hover(|s| s.opacity(0.75))
+                                    .child(tr.album.clone())
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.open_albums();
+                                        this.selected_album = Some(alb_key.clone());
+                                        cx.notify();
+                                    })),
+                            )
+                        }),
                 )
                 .child(
                     div().mt(p.px(4.0)).flex().flex_wrap().items_center().gap(p.px(8.0))

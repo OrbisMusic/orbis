@@ -111,13 +111,13 @@ pub async fn generate_album_bundle(
         .map(|(i, t)| format!("{}. [id={}] {} ({}, {} {}-bit/{:.1}kHz)", i + 1, t.id, t.title, format_clock(t.duration), t.format, t.bit_depth, f64::from(t.sample_rate) / 1000.0))
         .collect::<Vec<_>>().join("\n");
     let system = "You are a concise audiophile musicologist. Return ONLY one valid JSON object in English with no prose outside JSON. Answer directly from your knowledge without calling any external tools, web search, file reads, or MCP servers. Do not invent false facts for obscure releases; describe sonic qualities thoughtfully.";
-    let album_schema = "{\"release_date\":\"YYYY\",\"record_label\":\"...\",\"catalog_number\":null,\"country\":\"...\",\"recording_studio\":null,\"edition_notes\":\"...\",\"genres\":[\"...\"],\"styles\":[\"...\"],\"moods\":[\"...\"],\"producers\":[\"...\"],\"engineers\":[\"...\"],\"personnel\":[{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}],\"review_summary\":\"Concise 1-paragraph review.\",\"production_notes\":\"Concise 2-sentence mastering & sonic notes.\",\"highlights\":[\"Concise highlight 1\",\"Concise highlight 2\",\"Concise highlight 3\"],\"similar_artists\":[\"Artist 1\",\"Artist 2\",\"Artist 3\"],\"release_type\":\"Album|EP|Single|Live|Compilation|Soundtrack\",\"recording_period\":null,\"awards\":[],\"chart_peaks\":[],\"cultural_context\":\"Concise 1-2 sentences on the album's place in the artist's career and its era, or null.\"}";
-    let header = format!("Album: {}\nArtist: {}\nGenre: {}\nFormat: {} {}-bit/{:.1}kHz\nTracks:\n{tracklist}", lead.album, lead.artist, lead.genre, lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0);
+    let album_schema = "{\"identified\":{\"artist\":\"...\",\"album\":\"...\"},\"release_date\":\"YYYY\",\"record_label\":\"...\",\"catalog_number\":null,\"country\":\"...\",\"recording_studio\":null,\"edition_notes\":\"...\",\"genres\":[\"...\"],\"styles\":[\"...\"],\"moods\":[\"...\"],\"producers\":[\"...\"],\"engineers\":[\"...\"],\"personnel\":[{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}],\"review_summary\":\"Concise 1-paragraph review.\",\"production_notes\":\"Concise 2-sentence mastering & sonic notes.\",\"highlights\":[\"Concise highlight 1\",\"Concise highlight 2\",\"Concise highlight 3\"],\"similar_artists\":[\"Artist 1\",\"Artist 2\",\"Artist 3\"],\"release_type\":\"Album|EP|Single|Live|Compilation|Soundtrack\",\"recording_period\":null,\"awards\":[],\"chart_peaks\":[],\"cultural_context\":\"Concise 1-2 sentences on the album's place in the artist's career and its era, or null.\"}";
+    let header = format!("Album: {}\nArtist: {}\nGenre: {}\nFormat: {} {}-bit/{:.1}kHz\nTracks:\n{tracklist}\n\nTags on rips often hold a placeholder album (\"Local Library\", \"Unknown Album\", a folder name) or an uploader name: in \"identified\", give the real artist and the official release these tracks come from, or null if unsure or if they come from different releases. Write the dossier about that release.", lead.album, lead.artist, lead.genre, lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0);
     let prompt = if tracks_needing_meta.is_empty() {
         format!("{header}\n\nReturn STRICT JSON:\n{album_schema}")
     } else {
         let ids: Vec<&str> = tracks_needing_meta.iter().map(|t| t.id.as_str()).collect();
-        format!("{header}\n\nReturn STRICT JSON with \"album\" and \"tracks\" (one entry per track id in {ids:?}, set lyrics_lrc to null):\n{{\"album\":{album_schema},\"tracks\":[{{\"track_id\":\"...\",\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":110.0,\"musical_key\":\"A minor\",\"energy\":60,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[],\"producers\":[],\"instrumentation\":[\"...\"],\"time_signature\":\"4/4\",\"lyrical_themes\":[],\"featured_artists\":[],\"arrangers\":[],\"original_artist\":null,\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}}]}}")
+        format!("{header}\n\nReturn STRICT JSON with \"album\" and \"tracks\" (one entry per track id in {ids:?}, set lyrics_lrc to null). If the artist is a group, list every member in the album \"personnel\" and in each track's \"performers\" with role and instrument:\n{{\"album\":{album_schema},\"tracks\":[{{\"track_id\":\"...\",\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":110.0,\"musical_key\":\"A minor\",\"energy\":60,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[],\"producers\":[],\"performers\":[{{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}}],\"instrumentation\":[\"...\"],\"time_signature\":\"4/4\",\"lyrical_themes\":[],\"featured_artists\":[],\"arrangers\":[],\"original_artist\":null,\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}}]}}")
     };
     let lyrics_fut = join_all(tracks_needing_meta.iter().map(|tr| async move {
         match local_lyrics.get(&tr.id) {
@@ -134,6 +134,23 @@ pub async fn generate_album_bundle(
         Some((rel, cover))
     };
     let (llm_res, lyrics_vec, online) = tokio::join!(run_json_llm(cfg, clis, system, &prompt), lyrics_fut, online_fut);
+    // Tags missed the catalog: retry with the release the AI recognised, accepted only if its
+    // tracklist matches at least one of our tracks (a catalog hit is what renames the album).
+    let online = match (online, llm_res.as_ref().and_then(|(_, r)| r.as_ref().ok()).and_then(|raw| ai_identified_release(raw))) {
+        (None, Some((artist, album))) if !(artist.eq_ignore_ascii_case(&lead.artist) && album.eq_ignore_ascii_case(&lead.album)) => {
+            match lookup_release(&artist, &album).await {
+                Some(rel) if match_tracks(tracks, &rel.tracks).iter().any(Option::is_some) => {
+                    let cover = match rel.cover_url.as_deref() {
+                        Some(url) => download_image(url, &media_dir.join("covers")).await,
+                        None => None,
+                    };
+                    Some((rel, cover))
+                }
+                _ => None,
+            }
+        }
+        (found, _) => found,
+    };
     let mut lyrics_map: HashMap<String, (String, String)> = lyrics_vec.into_iter().filter_map(|(id, v)| v.map(|x| (id, x))).collect();
     let ts = now_unix();
     let (mut album, raw_tracks, backend) = match llm_res {
@@ -166,6 +183,7 @@ pub async fn generate_album_bundle(
         };
         if let Some(o) = online_tr {
             apply_online_track(&mut tm, o, album.online_source.as_deref());
+            tm.canonical_album.clone_from(&album.canonical_title);
         }
         tm.cover_path = tm.cover_path.or_else(|| album.cover_path.clone());
         out_tracks.push(tm);
@@ -200,7 +218,7 @@ pub async fn generate_track_metadata(
     } else { "Set \"lyrics_lrc\": null (verified lyrics already attached)." };
     let system = "You are a concise audiophile musicologist and lyric archivist. Return ONLY one valid JSON object in English (keep original language for lyrics_lrc) with no prose outside JSON. Answer directly without calling any external tools, web search, file reads, or MCP servers.";
     let prompt = format!(
-        "Title: {}\nArtist: {}\nAlbum: {}\nGenre: {}\nDuration: {} ({:.0}s)\nFormat: {} {}-bit/{:.1}kHz\n{lyrics_hint}\nTags on rips often hold an uploader name or \"Artist - Title\" in the title: in \"identified\", give the real recording artist, song title and its original album as you know them, or null.\n\nReturn STRICT JSON:\n{{\"identified\":{{\"artist\":\"...\",\"title\":\"...\",\"album\":\"...\"}},\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":118.0,\"musical_key\":\"A minor\",\"energy\":65,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[\"...\"],\"lyricists\":[\"...\"],\"producers\":[\"...\"],\"performers\":[{{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}}],\"instrumentation\":[\"...\"],\"time_signature\":\"4/4\",\"lyrical_themes\":[],\"featured_artists\":[],\"arrangers\":[],\"original_artist\":null,\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}}",
+        "Title: {}\nArtist: {}\nAlbum: {}\nGenre: {}\nDuration: {} ({:.0}s)\nFormat: {} {}-bit/{:.1}kHz\n{lyrics_hint}\nTags on rips often hold an uploader name or \"Artist - Title\" in the title: in \"identified\", give the real recording artist, song title and its original album as you know them, or null. If the artist is a group, list every member who plays on it in \"performers\" with their role and instrument.\n\nReturn STRICT JSON:\n{{\"identified\":{{\"artist\":\"...\",\"title\":\"...\",\"album\":\"...\"}},\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":118.0,\"musical_key\":\"A minor\",\"energy\":65,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[\"...\"],\"lyricists\":[\"...\"],\"producers\":[\"...\"],\"performers\":[{{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}}],\"instrumentation\":[\"...\"],\"time_signature\":\"4/4\",\"lyrical_themes\":[],\"featured_artists\":[],\"arrangers\":[],\"original_artist\":null,\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}}",
         track.title, track.artist, track.album, track.genre, format_clock(track.duration), track.duration, track.format, track.bit_depth, f64::from(track.sample_rate) / 1000.0
     );
     let mut ident = None;
@@ -241,6 +259,7 @@ pub async fn generate_track_metadata(
     if let Some((ot, rel, cover)) = online {
         let info = OnlineTrackInfo { track_id: track.id.clone(), title: ot.title.clone(), track_number: ot.track_number, disc_number: ot.disc_number, isrc: ot.isrc.clone() };
         apply_online_track(&mut meta, &info, Some(rel.source));
+        meta.canonical_album = Some(rel.album_title.clone());
         meta.release_year = rel.release_date.as_deref().and_then(year_of).or(meta.release_year);
         if meta.genre.is_none() { meta.genre = rel.genre.clone(); }
         meta.cover_path = cover.map(|p| p.to_string_lossy().into_owned());
@@ -293,25 +312,26 @@ pub struct ArtistContext<'a> {
 pub async fn generate_artist_metadata(
     cfg: &AiEngineConfig, clis: &[DetectedCli], ctx: &ArtistContext<'_>, media_dir: &Path,
 ) -> Result<ArtistMetadata, String> {
-    let system = "You are an expert music journalist and audiophile musicologist. Return ONLY one valid JSON object in English with no prose outside JSON. Answer directly from your knowledge without calling any external tools, web search, file reads, or MCP servers. Never invent biography facts: if you do not reliably know this artist, say so plainly in \"biography\", describe only what the library data shows, and leave the factual lists empty.";
+    let system = "You are an expert music journalist and audiophile musicologist. Return ONLY one valid JSON object in English with no prose outside JSON. Answer directly from your knowledge without calling any external tools, web search, file reads, or MCP servers. Library tags often hold an uploader or channel name (\"XyzOfficial\", \"Xyz VEVO\", \"XyzTV\") instead of the real artist: use the name, albums and track titles to recognise who it really is, and write the whole profile about that artist. Never invent biography facts: if you cannot recognise the artist, say so plainly in \"biography\", describe only what the library data shows, and leave the factual lists empty.";
     let albums = ctx.albums.iter().take(30).cloned().collect::<Vec<_>>().join("; ");
     let titles = ctx.track_titles.iter().take(40).cloned().collect::<Vec<_>>().join("; ");
     let prompt = format!(
-        "Artist: {}\nGenres in library: {}\nAlbums in library: {albums}\nTracks in library: {titles}\n\nReturn STRICT JSON:\n{{\"tagline\":\"One evocative sentence.\",\"biography\":\"2-3 paragraphs separated by \\n\\n.\",\"musical_signature\":\"2-3 sentences on sound, production and performance style.\",\"genres\":[\"...\"],\"eras\":[{{\"period\":\"1959-1964\",\"title\":\"...\",\"summary\":\"1-2 sentences.\"}}],\"key_influences\":[\"...\"],\"influenced\":[\"...\"],\"essential_albums\":[\"...\"],\"signature_tracks\":[\"...\"],\"similar_artists\":[\"...\"],\"fun_facts\":[\"...\"],\"listening_notes\":\"2-3 sentences: which recordings/masterings to seek out and what to listen for on a revealing system.\"}}",
+        "Artist: {}\nGenres in library: {}\nAlbums in library: {albums}\nTracks in library: {titles}\n\nIn \"identified_name\" give the artist's official name as you recognise it (e.g. \"Bond\" for \"BONDshineOficial\"), or null if unsure. If it is a group, list each member in \"lineup\" (role such as \"Lead vocals\", instrument or null).\n\nReturn STRICT JSON:\n{{\"identified_name\":\"...\",\"artist_type\":\"Person|Group|Orchestra|Choir|Other\",\"lineup\":[{{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}}],\"tagline\":\"One evocative sentence.\",\"biography\":\"2-3 paragraphs separated by \\n\\n.\",\"musical_signature\":\"2-3 sentences on sound, production and performance style.\",\"genres\":[\"...\"],\"eras\":[{{\"period\":\"1959-1964\",\"title\":\"...\",\"summary\":\"1-2 sentences.\"}}],\"key_influences\":[\"...\"],\"influenced\":[\"...\"],\"essential_albums\":[\"...\"],\"signature_tracks\":[\"...\"],\"similar_artists\":[\"...\"],\"fun_facts\":[\"...\"],\"listening_notes\":\"2-3 sentences: which recordings/masterings to seek out and what to listen for on a revealing system.\"}}",
         ctx.name, ctx.genres.join(", "),
     );
-    let online_fut = async {
-        let a = lookup_artist(ctx.name).await?;
-        let img = match a.image_url.as_deref() {
-            Some(url) => download_image(url, &media_dir.join("artists")).await,
-            None => None,
-        };
-        Some((a, img))
+    let (llm, online) = tokio::join!(run_json_llm(cfg, clis, system, &prompt), online_artist(ctx.name, media_dir));
+    let identified = match &llm { Some((_, Ok(raw))) => ai_identified_name(raw), _ => None };
+    // Raw tag missed the catalog: retry with the name the AI recognised. Only a catalog hit renames the artist.
+    let online = match (online, identified) {
+        (None, Some(name)) if !name.eq_ignore_ascii_case(ctx.name) => online_artist(&name, media_dir).await,
+        (found, _) => found,
     };
-    let (llm, online) = tokio::join!(run_json_llm(cfg, clis, system, &prompt), online_fut);
     let mut meta = match llm {
         Some((backend, Ok(raw))) => {
             let mut m = crate::metadata_parse::parse_artist_metadata_json(&raw).map_err(|e| format!("Failed to parse artist JSON from {backend}: {e}"))?;
+            // Drop schema placeholders the model may echo back.
+            m.lineup.retain(|c| !c.name.trim().is_empty() && c.name != "...");
+            if m.artist_type.as_deref().is_some_and(|t| t.contains('|') || t.trim().is_empty()) { m.artist_type = None; }
             m.generated_by = backend;
             m
         }
@@ -328,7 +348,7 @@ pub async fn generate_artist_metadata(
         meta.origin = a.origin;
         meta.active_from = a.active_from;
         meta.active_until = a.active_until;
-        meta.members = a.members;
+        if !a.members.is_empty() { meta.members = a.members; }
         meta.online_genres = a.genres;
         meta.official_url = a.official_url;
         meta.musicbrainz_id = Some(a.mb_id);
@@ -340,6 +360,30 @@ pub async fn generate_artist_metadata(
         meta.online_source = Some("MusicBrainz · Wikidata · Wikipedia".into());
     }
     Ok(meta)
+}
+
+/// The release the AI recognised for an album bundle: (artist, album).
+fn ai_identified_release(raw: &str) -> Option<(String, String)> {
+    let v: Value = serde_json::from_str(clean_json_slice(raw)).ok()?;
+    let field = |k: &str| v.pointer(&format!("/album/identified/{k}")).or_else(|| v.pointer(&format!("/identified/{k}")))
+        .and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty() && *s != "...").map(str::to_string);
+    Some((field("artist")?, field("album")?))
+}
+
+/// Verified catalog artist plus a downloaded portrait.
+async fn online_artist(name: &str, media_dir: &Path) -> Option<(crate::metadata_online::OnlineArtist, Option<std::path::PathBuf>)> {
+    let a = lookup_artist(name).await?;
+    let img = match a.image_url.as_deref() {
+        Some(url) => download_image(url, &media_dir.join("artists")).await,
+        None => None,
+    };
+    Some((a, img))
+}
+
+/// The artist's official name as the AI recognised it ("Bond" for "BONDshineOficial").
+fn ai_identified_name(raw: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(clean_json_slice(raw)).ok()?;
+    v.get("identified_name").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty() && *s != "...").map(str::to_string)
 }
 
 fn year_of(date: &str) -> Option<u16> {
@@ -397,6 +441,11 @@ mod tests {
         assert_eq!(ai_identity(raw), Some(("Bond".into(), "Viva!".into(), Some("Born".into()))));
         assert_eq!(ai_identity(r#"{"identified":{"artist":"Bond","title":"Viva!","album":null}}"#), Some(("Bond".into(), "Viva!".into(), None)));
         assert_eq!(ai_identity(r#"{"identified":{"artist":"...","title":"Viva!"}}"#), None);
+        assert_eq!(ai_identified_name(r#"{"identified_name":"Bond","tagline":"x"}"#), Some("Bond".into()));
+        assert_eq!(ai_identified_name(r#"{"identified_name":null}"#), None);
+        assert_eq!(ai_identified_name(r#"{"identified_name":"..."}"#), None);
+        assert_eq!(ai_identified_release(r#"{"album":{"identified":{"artist":"Bond","album":"Explosive: The Best of Bond"}},"tracks":[]}"#), Some(("Bond".into(), "Explosive: The Best of Bond".into())));
+        assert_eq!(ai_identified_release(r#"{"identified":{"artist":"Bond","album":null}}"#), None);
         assert_eq!(ai_identity(r#"{"release_year":2000}"#), None);
     }
 
