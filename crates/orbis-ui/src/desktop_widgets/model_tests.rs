@@ -147,3 +147,18 @@ fn menubar_label_when_forced() {
     assert_eq!(status_label(false, false, String::new(), true), Some("Orbis".to_string()));
     assert_eq!(status_label(false, false, String::new(), false), None);
 }
+
+#[test]
+fn upcoming_slots_after_current() {
+    use super::kinds::up_next::upcoming_slots;
+    assert_eq!(upcoming_slots(10, 2, 3), vec![3, 4, 5]);
+    assert_eq!(upcoming_slots(4, 2, 7), vec![3]);
+    assert!(upcoming_slots(3, 2, 3).is_empty());
+}
+
+#[test]
+fn album_keys_dedupe_in_order() {
+    use super::kinds::album_wall::distinct_keys;
+    assert_eq!(distinct_keys(["b", "a", "b", "c", "a"], 9), vec!["b", "a", "c"]);
+    assert_eq!(distinct_keys(["b", "a", "c"], 2), vec!["b", "a"]);
+}

@@ -1,15 +1,19 @@
 //! Widget bodies. Each kind draws from a read-only `OrbisApp` and acts through the app entity.
 
+pub mod album_wall;
+pub mod fidelity;
 pub mod lyrics;
 pub mod now_playing;
+pub mod orbit_radio;
 pub mod spectrum;
+pub mod up_next;
 pub mod vu;
 
 use super::model::{WidgetKind, WidgetSkin, WidgetSpec, WidgetSize};
 use super::skin::Ink;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use gpui::{AnyElement, App, ClickEvent, Entity, IntoElement, ParentElement, Styled, Window, div};
+use gpui::{AnyElement, App, ClickEvent, Entity, Window};
 use orbis_types::MeterTapSnapshot;
 
 pub struct WidgetCtx<'a> {
@@ -49,7 +53,10 @@ pub fn render(ctx: &WidgetCtx) -> AnyElement {
         WidgetKind::Vu => vu::render(ctx),
         WidgetKind::Spectrum => spectrum::render(ctx),
         WidgetKind::Lyrics => lyrics::render(ctx),
-        k => div().size_full().flex().items_center().justify_center().text_color(ctx.ink.ink).child(k.slug()).into_any_element(),
+        WidgetKind::UpNext => up_next::render(ctx),
+        WidgetKind::Fidelity => fidelity::render(ctx),
+        WidgetKind::OrbitRadio => orbit_radio::render(ctx),
+        WidgetKind::AlbumWall => album_wall::render(ctx),
     }
 }
 
