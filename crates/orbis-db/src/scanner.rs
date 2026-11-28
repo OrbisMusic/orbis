@@ -68,6 +68,14 @@ fn classify_m4a(path: &Path) -> (String, bool) {
 }
 
 /// Reads metadata and audio properties for a single supported local audio file.
+/// Uppercases the first letter of a title ("vô hình" -> "Vô hình"); Unicode-aware, leaves the rest untouched.
+pub fn capitalize_first(s: &mut String) {
+    let Some(c) = s.chars().next() else { return };
+    if c.is_uppercase() { return; }
+    let up: String = c.to_uppercase().collect();
+    s.replace_range(..c.len_utf8(), &up);
+}
+
 pub fn read_track_from_path(path: &Path) -> Option<Track> {
     let ext = path.extension()?.to_str()?.to_ascii_lowercase();
     if !SUPPORTED_EXTS.contains(&ext.as_str()) { return None; }
@@ -121,6 +129,7 @@ fn read_track_metadata(path: &Path, ext: &str) -> Option<Track> {
         }
     }
 
+    capitalize_first(&mut title);
     let id = format!("local-{:x}", fnv1a_path(path));
     Some(Track {
         id,
@@ -181,7 +190,8 @@ fn read_dsd_metadata(path: &Path, ext: &str) -> Option<Track> {
     let mult = (dsd_rate / 44_100).max(64);
     let file_bytes = f.metadata().ok().map(|m| m.len()).unwrap_or(0);
     let dur = (file_bytes as f64 / ((f64::from(dsd_rate.max(1)) / 8.0) * 2.0)).max(1.0);
-    let title = path.file_stem()?.to_string_lossy().to_string();
+    let mut title = path.file_stem()?.to_string_lossy().to_string();
+    capitalize_first(&mut title);
     let album = path.parent().and_then(|p| p.file_name()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "DSD Album".into());
     Some(Track {
         id: format!("local-{:x}", fnv1a_path(path)),
@@ -199,4 +209,18 @@ fn read_dsd_metadata(path: &Path, ext: &str) -> Option<Track> {
         cover_path: find_folder_cover(path.parent()),
         audio_path: path.to_path_buf(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::capitalize_first;
+
+    #[test]
+    fn capitalize_first_handles_unicode() {
+        for (i, o) in [("vô hình", "Vô hình"), ("ánh", "Ánh"), ("Đã", "Đã"), ("", ""), ("1 love", "1 love"), ("ßa", "SSa")] {
+            let mut s = i.to_string();
+            capitalize_first(&mut s);
+            assert_eq!(s, o);
+        }
+    }
 }
