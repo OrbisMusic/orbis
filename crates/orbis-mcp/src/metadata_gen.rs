@@ -8,7 +8,7 @@ use crate::lyrics_fetch::fetch_lrclib_lyrics;
 use crate::metadata_online::{OnlineRelease, OnlineTrack, download_image, lookup_artist, lookup_release, lookup_release_with_credits, lookup_track, match_tracks};
 use crate::metadata_parse::{clean_json_slice, fallback_album_metadata, fallback_track_metadata, finalize_track_meta};
 pub use crate::metadata_parse::{
-    fast_metadata_cli_pref, parse_album_bundle_json, parse_album_metadata_json, parse_artist_metadata_json,
+    fast_metadata_cli_pref, parse_album_bundle_json, parse_album_metadata_json, parse_album_tracks_json, parse_artist_metadata_json,
     parse_track_metadata_json,
 };
 use futures_util::future::join_all;
@@ -28,6 +28,10 @@ static META_API_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
         .build()
         .unwrap_or_else(|_| reqwest::Client::new())
 });
+
+/// One track's JSON in album prompts (no lyrics: those come from LRCLIB or local files).
+const TRACK_SCHEMA: &str = "{\"track_id\":\"...\",\"canonical_title\":\"Official song title in its original language with correct diacritics, no track number\",\"track_number\":1,\"disc_number\":1,\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":110.0,\"musical_key\":\"A minor\",\"energy\":60,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[],\"lyricists\":[],\"producers\":[],\"performers\":[{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}],\"instrumentation\":[\"...\"],\"time_signature\":\"4/4\",\"lyrical_themes\":[],\"featured_artists\":[],\"arrangers\":[],\"original_artist\":null,\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}";
+const META_SYSTEM: &str = "You are a concise audiophile musicologist. Return ONLY one valid JSON object in English with no prose outside JSON. Answer directly from your knowledge without calling any external tools, web search, file reads, or MCP servers. Do not invent false facts for obscure releases; describe sonic qualities thoughtfully.";
 
 #[derive(Debug, Clone)]
 pub struct AlbumMetadataBundle {
@@ -51,13 +55,13 @@ async fn call_metadata_api(
     if is_anthropic {
         let key = api_key.ok_or_else(|| "Missing Anthropic API key".to_string())?;
         req = req.header("x-api-key", key).header("anthropic-version", "2023-06-01").json(&json!({
-            "model": model, "max_tokens": 3072, "system": system,
+            "model": model, "max_tokens": 4096, "system": system,
             "messages": [{ "role": "user", "content": user_prompt }]
         }));
     } else {
         if let Some(key) = api_key { req = req.bearer_auth(key); }
         req = req.json(&json!({
-            "model": model, "temperature": 0.25, "max_tokens": 3072,
+            "model": model, "temperature": 0.25, "max_tokens": 4096,
             "messages": [{ "role": "system", "content": system }, { "role": "user", "content": user_prompt }]
         }));
     }
@@ -112,14 +116,14 @@ pub async fn generate_album_bundle(
     let tracklist = tracks.iter().enumerate()
         .map(|(i, t)| format!("{}. [id={}] {} ({}, {} {}-bit/{:.1}kHz)", i + 1, t.id, t.title, format_clock(t.duration), t.format, t.bit_depth, f64::from(t.sample_rate) / 1000.0))
         .collect::<Vec<_>>().join("\n");
-    let system = "You are a concise audiophile musicologist. Return ONLY one valid JSON object in English with no prose outside JSON. Answer directly from your knowledge without calling any external tools, web search, file reads, or MCP servers. Do not invent false facts for obscure releases; describe sonic qualities thoughtfully.";
+    let system = META_SYSTEM;
     let album_schema = "{\"identified\":{\"artist\":\"...\",\"album\":\"...\"},\"release_date\":\"YYYY\",\"record_label\":\"...\",\"catalog_number\":null,\"country\":\"...\",\"recording_studio\":null,\"edition_notes\":\"...\",\"genres\":[\"...\"],\"styles\":[\"...\"],\"moods\":[\"...\"],\"producers\":[\"...\"],\"engineers\":[\"...\"],\"personnel\":[{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}],\"review_summary\":\"Concise 1-paragraph review.\",\"production_notes\":\"Concise 2-sentence mastering & sonic notes.\",\"highlights\":[\"Concise highlight 1\",\"Concise highlight 2\",\"Concise highlight 3\"],\"similar_artists\":[\"Artist 1\",\"Artist 2\",\"Artist 3\"],\"release_type\":\"Album|EP|Single|Live|Compilation|Soundtrack\",\"recording_period\":null,\"awards\":[],\"chart_peaks\":[],\"cultural_context\":\"Concise 1-2 sentences on the album's place in the artist's career and its era, or null.\",\"tracklist\":[{\"track_number\":1,\"disc_number\":1,\"title\":\"...\"}]}";
     let header = format!("Album: {}\nArtist: {}\nGenre: {}\nFormat: {} {}-bit/{:.1}kHz\nTracks:\n{tracklist}\n\nTags on rips often hold a placeholder album (\"Local Library\", \"Unknown Album\", a folder name) or an uploader name: in \"identified\", give the real artist and the official release these tracks come from, or null if unsure or if they come from different releases. Write the dossier about that release. In \"tracklist\" list EVERY track of that release in official order (not only the ones above), or [] if unsure.", lead.album, lead.artist, lead.genre, lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0);
     let prompt = if tracks_needing_meta.is_empty() {
         format!("{header}\n\nReturn STRICT JSON:\n{album_schema}")
     } else {
         let ids: Vec<&str> = tracks_needing_meta.iter().map(|t| t.id.as_str()).collect();
-        format!("{header}\n\nReturn STRICT JSON with \"album\" and \"tracks\" (one entry per track id in {ids:?}, set lyrics_lrc to null; track_number/disc_number are its position on that release, null if unsure). If the artist is a group, list every member in the album \"personnel\" and in each track's \"performers\" with role and instrument:\n{{\"album\":{album_schema},\"tracks\":[{{\"track_id\":\"...\",\"track_number\":1,\"disc_number\":1,\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":110.0,\"musical_key\":\"A minor\",\"energy\":60,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[],\"producers\":[],\"performers\":[{{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}}],\"instrumentation\":[\"...\"],\"time_signature\":\"4/4\",\"lyrical_themes\":[],\"featured_artists\":[],\"arrangers\":[],\"original_artist\":null,\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}}]}}")
+        format!("{header}\n\nReturn STRICT JSON with \"album\" and \"tracks\" (one entry per track id in {ids:?}, set lyrics_lrc to null; track_number/disc_number are its position on that release, null if unsure). If the artist is a group, list every member in the album \"personnel\" and in each track's \"performers\" with role and instrument:\n{{\"album\":{album_schema},\"tracks\":[{TRACK_SCHEMA}]}}")
     };
     let lyrics_fut = join_all(tracks_needing_meta.iter().map(|tr| async move {
         match local_lyrics.get(&tr.id) {
@@ -153,7 +157,7 @@ pub async fn generate_album_bundle(
         }
         (found, _) => found,
     };
-    let mut lyrics_map: HashMap<String, (String, String)> = lyrics_vec.into_iter().filter_map(|(id, v)| v.map(|x| (id, x))).collect();
+    let lyrics_map: HashMap<String, (String, String)> = lyrics_vec.into_iter().filter_map(|(id, v)| v.map(|x| (id, x))).collect();
     let ts = now_unix();
     let (mut album, raw_tracks, backend) = match llm_res {
         Some((backend, Ok(raw))) => {
@@ -172,13 +176,53 @@ pub async fn generate_album_bundle(
         link_ai_tracklist(&mut album, tracks);
     }
     if album.genres.is_empty() && !lead.genre.trim().is_empty() { album.genres.push(lead.genre.clone()); }
+    let out_tracks = assemble_tracks(&album, raw_tracks, tracks_needing_meta, lyrics_map, &backend, ts);
+    let credits = online.as_ref().map(|(rel, _)| catalog_credits(rel, tracks)).unwrap_or_default();
+    Ok(AlbumMetadataBundle { album, tracks: out_tracks, credits })
+}
+
+/// Metadata for more of an album's tracks after [`generate_album_bundle`] made `album`: the prompt carries
+/// only these tracks and no dossier, and the catalog is not queried again (numbers come from `album`).
+pub async fn generate_album_tracks(
+    cfg: &AiEngineConfig, clis: &[DetectedCli], album: &AlbumMetadata, batch: &[Track],
+    local_lyrics: &HashMap<String, (String, String)>,
+) -> Result<Vec<TrackMetadata>, String> {
+    let lines = batch.iter()
+        .map(|t| format!("[id={}] {} ({})", t.id, t.title, format_clock(t.duration)))
+        .collect::<Vec<_>>().join("\n");
+    let title = album.canonical_title.as_deref().unwrap_or(&album.album_title);
+    let artist = album.canonical_artist.as_deref().unwrap_or(&album.artist);
+    let year = album.release_date.as_deref().unwrap_or("unknown");
+    let prompt = format!("Album: {title}\nArtist: {artist}\nReleased: {year}\nTracks:\n{lines}\n\nReturn STRICT JSON {{\"tracks\":[...]}} with one entry per track id above (track_number/disc_number are its position on this album, null if unsure; set lyrics_lrc to null). If the artist is a group, list every member in \"performers\" with role and instrument. Entry shape:\n{TRACK_SCHEMA}");
+    let lyrics_fut = join_all(batch.iter().map(|tr| async move {
+        match local_lyrics.get(&tr.id) {
+            Some(found) => (tr.id.clone(), Some(found.clone())),
+            None => (tr.id.clone(), fetch_lrclib_lyrics(&tr.artist, &tr.title, &tr.album, tr.duration).await),
+        }
+    }));
+    let (llm_res, lyrics_vec) = tokio::join!(run_json_llm(cfg, clis, META_SYSTEM, &prompt), lyrics_fut);
+    let lyrics_map: HashMap<String, (String, String)> = lyrics_vec.into_iter().filter_map(|(id, v)| v.map(|x| (id, x))).collect();
+    let (raw_tracks, backend) = match llm_res {
+        Some((backend, Ok(raw))) => (parse_album_tracks_json(&raw).map_err(|e| format!("Failed to parse track metadata JSON from {backend}: {e}"))?, backend),
+        Some((backend, Err(err))) => return Err(format!("{backend}: {err}")),
+        None => (Vec::new(), "Local + LRCLIB".to_string()),
+    };
+    Ok(assemble_tracks(album, raw_tracks, batch, lyrics_map, &backend, now_unix()))
+}
+
+/// Finishes the AI's track entries: verified catalog numbers and names, lyrics, album cover.
+/// Tracks the AI skipped get a fallback only when lyrics or catalog data exist for them.
+fn assemble_tracks(
+    album: &AlbumMetadata, raw_tracks: Vec<TrackMetadata>, tracks_needing_meta: &[Track],
+    mut lyrics_map: HashMap<String, (String, String)>, backend: &str, ts: u64,
+) -> Vec<TrackMetadata> {
     let mut by_id: HashMap<String, TrackMetadata> = raw_tracks.into_iter().map(|m| (m.track_id.clone(), m)).collect();
     let mut out_tracks = Vec::with_capacity(tracks_needing_meta.len());
     for tr in tracks_needing_meta {
         let lyr = lyrics_map.remove(&tr.id);
         let online_tr = album.online_tracks.iter().find(|o| o.track_id == tr.id);
         let mut tm = if let Some(mut tm) = by_id.remove(&tr.id) {
-            tm.generated_by = backend.clone();
+            tm.generated_by = backend.to_string();
             finalize_track_meta(tm, tr, lyr, ts)
         } else if lyr.is_some() || online_tr.is_some() {
             finalize_track_meta(fallback_track_metadata(tr, if lyr.is_some() { "Local + LRCLIB" } else { "Online catalog" }), tr, lyr, ts)
@@ -192,11 +236,12 @@ pub async fn generate_album_bundle(
             tm.track_number = tm.track_number.or(e.track_number);
             tm.disc_number = tm.disc_number.or(e.disc_number);
         }
+        // The file's own number is the user's edition; catalog and AI numbers may be another pressing.
+        if let Some((disc, n)) = tr.file_position() { (tm.track_number, tm.disc_number) = (Some(n), disc.or(tm.disc_number)); }
         tm.cover_path = tm.cover_path.or_else(|| album.cover_path.clone());
         out_tracks.push(tm);
     }
-    let credits = online.as_ref().map(|(rel, _)| catalog_credits(rel, tracks)).unwrap_or_default();
-    Ok(AlbumMetadataBundle { album, tracks: out_tracks, credits })
+    out_tracks
 }
 
 pub async fn generate_album_metadata(
@@ -275,7 +320,10 @@ pub async fn generate_track_metadata(
         meta.release_year = rel.release_date.as_deref().and_then(year_of).or(meta.release_year);
         if meta.genre.is_none() { meta.genre = rel.genre.clone(); }
         meta.cover_path = cover.map(|p| p.to_string_lossy().into_owned());
+    } else if let Some((_, title, _)) = &ident {
+        meta.canonical_title = Some(title.clone());
     }
+    if let Some((disc, n)) = track.file_position() { (meta.track_number, meta.disc_number) = (Some(n), disc.or(meta.disc_number)); }
     Ok(meta)
 }
 
