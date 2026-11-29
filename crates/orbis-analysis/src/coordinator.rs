@@ -1,6 +1,6 @@
 use crate::mel_vector::StreamingMel64;
 use crate::r128_waveform::StreamingR128Waveform;
-use crate::tempo_key::{TEMPO_RATE, tempo_key_chroma};
+use crate::tempo_key::{TEMPO_RATE, TEMPO_SECONDS, tempo_key_chroma};
 use anyhow::Result;
 use orbis_db::OrbisDb;
 use orbis_decoder::AudioSource;
@@ -16,7 +16,7 @@ const ANALYSIS_RATE: u32 = 44_100;
 const MAX_ANALYSIS_SECONDS: usize = 300;
 
 /// Streams a file chunk-by-chunk and computes real EBU R128 loudness, 256-band waveform, BPM/key and the
-/// Mel + chroma embedding; only the first 120 s are kept (22.05 kHz mono, ~10 MB) for tempo/key.
+/// 83-D Orbit features; tempo/key see only the 30 s ending at 120 s (22.05 kHz mono, at most ~5 MB held).
 pub fn analyze_track_file(track_id: &str, path: &Path) -> Result<TrackAnalysis> {
     analyze_capped(track_id, path, ANALYSIS_RATE as usize * 2 * MAX_ANALYSIS_SECONDS)
 }
@@ -28,7 +28,8 @@ fn analyze_capped(track_id: &str, path: &Path, max_samples: usize) -> Result<Tra
     let mut mel = StreamingMel64::new(ANALYSIS_RATE);
     let mut chunk = vec![0.0_f32; 8_192];
     let mut processed = 0_usize;
-    let tempo_cap = TEMPO_RATE as usize * 120;
+    let (tempo_cap, tempo_keep) = (TEMPO_RATE as usize * 120, TEMPO_RATE as usize * TEMPO_SECONDS);
+    let mut tempo_seen = 0_usize;
     let mut tempo: Vec<f32> = Vec::new();
     while !src.ended {
         let frames = src.fill_stereo(&mut chunk);
@@ -39,8 +40,13 @@ fn analyze_capped(track_id: &str, path: &Path, max_samples: usize) -> Result<Tra
         r128.push_interleaved(head)?;
         mel.push_interleaved(head);
         // 44.1k stereo -> 22.05k mono: averaging 4 samples (2 frames) doubles as a cheap anti-alias filter.
-        let room = tempo_cap - tempo.len();
-        tempo.extend(head.as_chunks::<4>().0.iter().take(room).map(|q| 0.25 * (q[0] + q[1] + q[2] + q[3])));
+        let take = head.as_chunks::<4>().0.len().min(tempo_cap - tempo_seen);
+        tempo_seen += take;
+        tempo.extend(head.as_chunks::<4>().0[..take].iter().map(|q| 0.25 * (q[0] + q[1] + q[2] + q[3])));
+        // Only the last 30 s are analysed: trim in batches so RAM stays at <= 2x that window.
+        if tempo.len() >= 2 * tempo_keep {
+            tempo.drain(..tempo.len() - tempo_keep);
+        }
         r128.push_waveform_only(tail);
         processed += head.len();
     }

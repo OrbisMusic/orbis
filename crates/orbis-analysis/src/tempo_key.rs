@@ -7,7 +7,7 @@ use stratum_dsp::{AnalysisConfig, Key, analyze_audio};
 pub const TEMPO_RATE: u32 = 22_050;
 /// Seconds analysed for BPM/key/chroma (the end of the first 120 s, past a typical intro). 30 s keeps 23/24 BPM
 /// agreement with a 90 s run at a third of the cost.
-const TEMPO_SECONDS: usize = 30;
+pub const TEMPO_SECONDS: usize = 30;
 const NOTES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 /// Track-level rhythm and harmony, measured once per analysis.
@@ -23,7 +23,7 @@ pub struct TempoKey {
     pub chroma: [f32; 12],
 }
 
-/// Runs stratum-dsp on the last 90 s of `mono` (22.05 kHz). Its `bpm_confidence` reads 0 even on a clean click
+/// Runs stratum-dsp on the last 30 s of `mono` (22.05 kHz). Its `bpm_confidence` reads 0 even on a clean click
 /// track, so tempo is gated on range only; key is gated on tonal clarity.
 pub fn tempo_key_chroma(mono: &[f32]) -> TempoKey {
     let seg = &mono[mono.len().saturating_sub(TEMPO_SECONDS * TEMPO_RATE as usize)..];
@@ -54,7 +54,7 @@ pub fn tempo_key_chroma(mono: &[f32]) -> TempoKey {
             Key::Minor(n) => format!("{} minor", NOTES[n as usize % 12]),
         });
     }
-    // Non-overlapping 4096 frames: ~480 FFTs for 90 s, enough for a track-level average.
+    // Non-overlapping 4096 frames: ~160 FFTs for 30 s, enough for a track-level average.
     for v in extract_chroma(seg, TEMPO_RATE, 4096, 4096).unwrap_or_default() {
         for (c, x) in out.chroma.iter_mut().zip(v) {
             *c += x;

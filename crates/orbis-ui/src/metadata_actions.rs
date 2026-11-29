@@ -29,15 +29,29 @@ pub struct MetadataUiState {
     pub measured: HashMap<String, (Option<f32>, Option<String>)>,
 }
 
+/// Measured BPM wins over the AI guess; the measured key (less stable than BPM) only fills a missing one.
+fn apply_measured(measured: &HashMap<String, (Option<f32>, Option<String>)>, id: &str, m: &mut TrackMetadata) {
+    if let Some((bpm, key)) = measured.get(id) {
+        m.bpm = bpm.or(m.bpm);
+        if m.musical_key.as_deref().is_none_or(|k| k.trim().is_empty()) {
+            m.musical_key = key.clone();
+        }
+    }
+}
+
 impl MetadataUiState {
+    /// Stores freshly generated metadata for display, with the same measured overlay as at launch.
+    pub fn insert_track_meta(&mut self, mut m: TrackMetadata) {
+        let id = m.track_id.clone();
+        apply_measured(&self.measured, &id, &mut m);
+        self.track_meta.insert(id, m);
+    }
+
     pub fn load_from_store(store: &OrbisStore) -> Self {
         let measured = store.load_measured_tempo_key();
         let mut track_meta = store.load_all_track_metadata();
-        for (id, (bpm, key)) in &measured {
-            if let Some(m) = track_meta.get_mut(id) {
-                m.bpm = bpm.or(m.bpm);
-                m.musical_key = key.clone().or(m.musical_key.take());
-            }
+        for (id, m) in &mut track_meta {
+            apply_measured(&measured, id, m);
         }
         let mut parsed_lyrics = HashMap::new();
         for (id, tm) in &track_meta {
@@ -471,7 +485,7 @@ impl OrbisApp {
                             if app.store.save_track_metadata(&tm).is_err() { save_err = true; }
                             let id = tm.track_id.clone();
                             app.engine_ui.meta.busy_tracks.remove(&id);
-                            app.engine_ui.meta.track_meta.insert(id.clone(), tm);
+                            app.engine_ui.meta.insert_track_meta(tm);
                             app.engine_ui.meta.refresh_parsed_lyrics(&id);
                         }
                         // Additive (INSERT OR REPLACE): file-tag credits stay; graph panel and Facet Lens pick these up.
@@ -533,7 +547,7 @@ impl OrbisApp {
                     Ok(Ok(meta)) => {
                         let (has_lrc, src, by) = (meta.has_lyrics(), meta.lyrics_source.clone().unwrap_or_default(), meta.generated_by.clone());
                         let saved = app.store.save_track_metadata(&meta).is_ok();
-                        app.engine_ui.meta.track_meta.insert(track_id.clone(), meta);
+                        app.engine_ui.meta.insert_track_meta(meta);
                         app.engine_ui.meta.refresh_parsed_lyrics(&track_id);
                         app.refresh_online_overlay();
                         if !saved {
@@ -582,7 +596,19 @@ impl OrbisApp {
 
 #[cfg(test)]
 mod overlay_tests {
-    use super::{KeyMove, Renames, apply_online_overlay, carry_renamed_keys, keep_known_lyrics};
+    use super::{KeyMove, MetadataUiState, Renames, apply_online_overlay, carry_renamed_keys, keep_known_lyrics};
+
+    #[test]
+    fn measured_bpm_wins_but_ai_key_stays() {
+        let mut st = MetadataUiState::default();
+        st.measured.insert("a".into(), (Some(128.0), Some("A minor".into())));
+        st.measured.insert("b".into(), (None, Some("D major".into())));
+        let ai = |id: &str, key: Option<&str>| TrackMetadata { track_id: id.into(), bpm: Some(120.0), musical_key: key.map(Into::into), ..Default::default() };
+        st.insert_track_meta(ai("a", Some("C major")));
+        st.insert_track_meta(ai("b", None));
+        assert_eq!((st.track_meta["a"].bpm, st.track_meta["a"].musical_key.as_deref()), (Some(128.0), Some("C major")));
+        assert_eq!((st.track_meta["b"].bpm, st.track_meta["b"].musical_key.as_deref()), (Some(120.0), Some("D major")));
+    }
     use orbis_types::{AlbumMetadata, ArtistMetadata, Bookmark, ListenLaterItem, ListenLaterKind, OnlineTrackInfo, Track, TrackMetadata};
     use std::collections::HashMap;
     use std::path::PathBuf;

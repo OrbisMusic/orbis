@@ -9,8 +9,8 @@ use std::collections::HashMap;
 pub const EMBEDDING_DIM: usize = 83;
 const LEGACY_DIM: usize = 64;
 const GROUPS: [(usize, usize); 5] = [(0, 64), (64, 72), (72, 74), (74, 80), (80, 83)];
-/// Raw zero means "not measured" for these dims (tempo, DR), so they never pull tracks together.
-const MISSING_IF_ZERO: [usize; 2] = [72, 82];
+/// Raw zero means "not measured" for these dims (tempo, beat stability, DR), so they never pull tracks together.
+const MISSING_IF_ZERO: [usize; 3] = [72, 73, 82];
 const HARMONY: (usize, usize) = GROUPS[3];
 /// Prior group weights (timbre, spectral, rhythm, harmony, dynamics); listening history adjusts them.
 pub const DEFAULT_WEIGHTS: [f32; 5] = [0.35, 0.20, 0.15, 0.15, 0.15];
