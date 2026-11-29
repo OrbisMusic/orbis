@@ -18,6 +18,7 @@ pub mod core_facade;
 pub mod versions_lab;
 pub mod core_sync;
 pub mod cover;
+pub mod desktop_widgets;
 pub mod deck_materializer;
 pub mod device_actions;
 pub mod favorites;

@@ -22,6 +22,8 @@ pub struct ResolvedTheme {
     pub chrome: ThemeChrome,
     pub takeover: bool,
     pub mini_player: Option<MiniPlayerOverride>,
+    #[serde(default)]
+    pub widgets_skin: Option<String>,
 }
 
 /// Complete composed workspace state produced from settings, active theme, layout, `.state/`, and mods.
@@ -59,6 +61,7 @@ impl ComposedWorkspace {
                 chrome: theme.chrome,
                 takeover: false,
                 mini_player: None,
+                widgets_skin: None,
             },
             has_stage_or_settings: layout.has_stage_or_settings(),
             layout_state_slug: layout.id.clone(),
@@ -136,6 +139,7 @@ pub fn resolve_workspace(
     }
 
     let mini_player = resolve_mini_player(&theme, &layout, &user_disabled);
+    let widgets_skin = theme.widgets.skin.clone();
     let mounted = layout.mounted_mod_names();
     let auto_docked = if theme.takeover {
         Vec::new()
@@ -164,6 +168,7 @@ pub fn resolve_workspace(
             chrome,
             takeover: theme.takeover,
             mini_player,
+            widgets_skin,
         },
         layout,
         enabled_mods,

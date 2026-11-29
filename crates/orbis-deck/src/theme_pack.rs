@@ -133,6 +133,13 @@ pub struct ThemeModsSpec {
     pub config: BTreeMap<String, Value>,
 }
 
+/// Desktop-widget preferences a theme can suggest (`"widgets": { "skin": "analog" }`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ThemeWidgets {
+    pub skin: Option<String>,
+}
+
 /// Complete theme bundle loaded from `themes/<name>.json`.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct ThemePack {
@@ -148,6 +155,7 @@ pub struct ThemePack {
     pub chrome: ThemeChrome,
     pub layout: ThemeLayoutRef,
     pub mini_player: Option<MiniPlayerOverride>,
+    pub widgets: ThemeWidgets,
     pub mods: ThemeModsSpec,
 }
 
@@ -176,6 +184,7 @@ impl ThemePack {
             chrome: ThemeChrome::default(),
             layout: ThemeLayoutRef::Named("studio-reference".into()),
             mini_player: None,
+            widgets: ThemeWidgets::default(),
             mods: ThemeModsSpec::default(),
         }
     }

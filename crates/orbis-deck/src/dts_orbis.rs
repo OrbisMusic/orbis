@@ -13,7 +13,8 @@ declare module "orbis" {
     | "mod.disable" | "mod.open" | "mod.clone" | "mod.reload"
     | "overlay.close" | "window.reload" | "window.resize" | "queue.shuffle"
     | "queue.repeat" | "dsp.set_band" | "dsp.set_preamp" | "app.settings"
-    | "app.palette" | "app.reset" | "app.zoom_in" | "app.zoom_out"
+    | "app.palette" | "app.reset" | "widgets.edit" | "widgets.add"
+    | "widgets.remove" | "widgets.skin" | "app.zoom_in" | "app.zoom_out"
     | "app.zoom_reset";
 
   export interface PlaybackState {

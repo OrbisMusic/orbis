@@ -25,6 +25,17 @@ fn is_main_thread() -> bool {
     ok != NO
 }
 
+/// Text for the status item, or `None` to hide it.
+pub fn status_label(enabled: bool, is_playing: bool, label: String, force: bool) -> Option<String> {
+    let has_track = is_playing && !label.is_empty();
+    match (enabled && has_track, force) {
+        (true, _) => Some(label),
+        (false, true) if has_track => Some(label),
+        (false, true) => Some("Orbis".to_string()),
+        (false, false) => None,
+    }
+}
+
 pub struct MenuBarMarquee {
     state: MarqueeState,
     active: bool,
@@ -60,18 +71,20 @@ impl MenuBarMarquee {
         }
     }
 
+    /// `force` keeps the item up (as "Orbis" when idle) so desktop widgets always have a way back to the app.
     pub fn sync(
         &mut self,
         enabled: bool,
         is_playing: bool,
         track: Option<(&str, &str)>,
+        force: bool,
         now: Instant,
     ) {
         let label = track.map(|(t, a)| format_now_playing(t, a)).unwrap_or_default();
-        if !enabled || !is_playing || label.is_empty() {
+        let Some(label) = status_label(enabled, is_playing, label, force) else {
             self.hide();
             return;
-        }
+        };
         #[cfg(target_os = "macos")]
         self.sync_macos(label, now);
         #[cfg(not(target_os = "macos"))]

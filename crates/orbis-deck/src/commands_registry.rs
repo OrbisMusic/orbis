@@ -53,6 +53,13 @@ pub fn validate_command_call(name: &str, args: &Value) -> Result<(), String> {
             }
             Ok(())
         }
+        "widgets.edit" => Ok(()),
+        "widgets.add" => req_slug(obj, name, "kind"),
+        "widgets.remove" => req_str(obj, name, "id"),
+        "widgets.skin" => match obj.get("skin").and_then(Value::as_str) {
+            Some("glass" | "analog" | "neon" | "default") => Ok(()),
+            _ => Err("widgets.skin: 'skin' must be glass, analog, neon or default".into()),
+        },
         "dsp.apply_profile" => req_str(obj, name, "profile_id"),
         "dsp.toggle_crossfeed" => opt_bool(obj, name, "enabled"),
         "theme.switch" => req_slug(obj, name, "id"),

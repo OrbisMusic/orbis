@@ -16,6 +16,9 @@ impl OrbisApp {
             // Keep the View ▸ Layout tick in sync however the theme changed.
             crate::app_menus::set_localized_menus(cx, self.session.locale);
         }
+        if cmd.starts_with("widgets.") {
+            self.flush_widget_sync(cx);
+        }
         cx.notify();
         match out {
             Ok(result) => json!({ "ok": true, "result": result }),
@@ -48,6 +51,17 @@ impl OrbisApp {
                 self.refresh_search();
             }
             "app.reset" => return Ok(json!({ "moved": self.reset_workspace_safe() })),
+            "widgets.edit" => self.enter_widget_edit(),
+            "widgets.add" => {
+                let kind = text("kind").and_then(|k| crate::desktop_widgets::model::WidgetKind::from_slug(&k)).ok_or("unknown widget kind")?;
+                self.add_widget_quick(kind);
+            }
+            "widgets.remove" => { self.desktop_widgets.remove(&text("id").unwrap_or_default()); self.request_widget_sync(); }
+            "widgets.skin" => {
+                let s = text("skin").unwrap_or_default();
+                self.desktop_widgets.file.skin = crate::desktop_widgets::model::WidgetSkin::from_slug(&s);
+                self.desktop_widgets.save();
+            }
             "playback.play" | "playback.pause" | "playback.toggle" => {
                 let want = match cmd {
                     "playback.play" => true,
