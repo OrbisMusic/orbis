@@ -131,7 +131,7 @@ pub fn render_native_slot(
                 a.modal = Some(ModalKind::FacetLens);
             },
         )),
-        NativeSlot::FidelityPill => Some(pill("slot-fidelity", "Fidelity", p, cx, |a| {
+        NativeSlot::FidelityPill => Some(pill("slot-fidelity", t(app.session.locale, "widgets.kind_fidelity"), p, cx, |a| {
             a.modal = Some(ModalKind::FidelityLedger)
         })),
         NativeSlot::MiniPlayer => Some(render_mini_player(app, p, Instant::now(), cx)),

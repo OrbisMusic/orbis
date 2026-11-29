@@ -18,11 +18,11 @@ pub(super) fn render_studio_dsp_cards(app: &OrbisApp, p: Palette, cx: &mut Conte
     let filter = app.engine_ui.hp_form_filter;
     let forms: [(Option<HeadphoneForm>, &str); 6] = [
         (None, t(loc, "settings.hp_all")),
-        (Some(HeadphoneForm::OpenBack), "Open-Back"),
-        (Some(HeadphoneForm::Planar), "Planar"),
-        (Some(HeadphoneForm::ClosedBack), "Closed"),
+        (Some(HeadphoneForm::OpenBack), t(loc, "settings.hp_open_back")),
+        (Some(HeadphoneForm::Planar), t(loc, "settings.hp_planar")),
+        (Some(HeadphoneForm::ClosedBack), t(loc, "settings.hp_closed")),
         (Some(HeadphoneForm::Iem), "IEM"),
-        (Some(HeadphoneForm::Wireless), "Wireless"),
+        (Some(HeadphoneForm::Wireless), t(loc, "settings.hp_wireless")),
     ];
     let filter_chips: Vec<AnyElement> = forms
         .into_iter()

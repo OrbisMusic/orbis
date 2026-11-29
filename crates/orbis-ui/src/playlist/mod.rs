@@ -71,11 +71,7 @@ fn render_playlist_toolbar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
             .bg(p.card).border(p.bw()).border_color(if st.filter_active { p.accent } else { p.edge })
             .flex().items_center().gap(p.px(7.0)).cursor_pointer()
             .child(icon_svg("search", 13.0 * p.m.zoom, if st.filter_active { p.accent } else { p.muted }))
-            .child(
-                div().flex_1().min_w(p.px(0.0)).flex().items_center().overflow_hidden()
-                    .child(div().text_size(p.text(12.2)).text_color(if st.filter.is_empty() { p.muted } else { p.ink }).truncate().child(if st.filter.is_empty() { t(loc, "tracks.filter_placeholder").to_string() } else { st.filter.clone() }))
-                    .when(st.filter_active, |el| el.child(div().ml(p.px(1.0)).w(p.px(1.5)).h(p.px(13.0)).bg(p.accent).flex_shrink_0())),
-            )
+            .child(crate::text_field::field_text(&st.filter, t(loc, "tracks.filter_placeholder"), st.filter_active, 13.0, p).text_size(p.text(12.2)))
             .child(
                 div().id("pl-filter-clear").size(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
                     .child(icon_svg("x", 11.5 * p.m.zoom, p.muted))

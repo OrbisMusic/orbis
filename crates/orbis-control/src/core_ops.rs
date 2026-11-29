@@ -43,7 +43,7 @@ impl OrbisCore {
             .list_tracks_with_embeddings()
             .unwrap_or_default()
             .into_iter()
-            .filter(|(_, _, _, mel)| mel.len() == 64)
+            .filter(|(_, _, _, mel)| mel.len() == orbis_analysis::EMBEDDING_DIM)
             .map(|(id, _, _, _)| id)
             .collect();
         for tr in &self.tracks {

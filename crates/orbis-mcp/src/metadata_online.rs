@@ -16,7 +16,7 @@ const MB_INTERVAL: Duration = Duration::from_millis(1_050);
 
 fn host_allowed(host: &str) -> bool {
     let h = host.to_ascii_lowercase();
-    let exact = ["itunes.apple.com", "musicbrainz.org", "coverartarchive.org", "archive.org", "www.wikidata.org"];
+    let exact = ["itunes.apple.com", "musicbrainz.org", "coverartarchive.org", "archive.org", "www.wikidata.org", "api.acoustid.org"];
     exact.contains(&h.as_str()) || [".mzstatic.com", ".archive.org", ".wikipedia.org", ".wikimedia.org"].iter().any(|s| h.ends_with(s))
 }
 
@@ -430,6 +430,35 @@ async fn lookup_track_once(artist: &str, title: &str) -> Option<(OnlineTrack, On
         .filter(|(a, b, _)| *a > 0 && *b > 0)
         .max_by_key(|(a, b, _)| a * 2 + b)?
         .2;
+    mb_recording(r)
+}
+
+/// Identifies the file by its sound: Chromaprint -> AcoustID -> MusicBrainz recording. Opt-in: only runs when
+/// `ORBIS_ACOUSTID_KEY` (an AcoustID application key) is set, since it sends the fingerprint to api.acoustid.org.
+pub async fn lookup_track_acoustic(path: &Path, duration_secs: f64) -> Option<(OnlineTrack, OnlineRelease)> {
+    let key = std::env::var("ORBIS_ACOUSTID_KEY").ok().filter(|k| !k.trim().is_empty())?;
+    let p = path.to_path_buf();
+    let fp = tokio::task::spawn_blocking(move || orbis_analysis::chromaprint_base64(&p)).await.ok()??;
+    let dur = format!("{:.0}", duration_secs.max(1.0));
+    let found = get_json("https://api.acoustid.org/v2/lookup", &[("client", key.trim()), ("meta", "recordingids"), ("duration", &dur), ("fingerprint", &fp)]).await?;
+    let id = acoustid_best_recording(&found)?;
+    let r = get_json(&format!("https://musicbrainz.org/ws/2/recording/{id}"), &[("inc", "releases+artist-credits+isrcs"), ("fmt", "json")]).await?;
+    mb_recording(&r)
+}
+
+/// Recording id of the best AcoustID match; weak matches (< 0.8) are ignored so a wrong song never wins.
+fn acoustid_best_recording(found: &Value) -> Option<String> {
+    found.get("results")?.as_array()?.iter()
+        .filter(|r| r.get("score").and_then(Value::as_f64).unwrap_or(0.0) >= 0.8)
+        .max_by(|a, b| a["score"].as_f64().unwrap_or(0.0).total_cmp(&b["score"].as_f64().unwrap_or(0.0)))
+        .and_then(|r| str_at(r, "/recordings/0/id"))
+        // MBIDs are UUIDs; anything else must not be spliced into the next URL.
+        .filter(|id| id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-'))
+        .map(str::to_string)
+}
+
+/// One MusicBrainz recording (search hit or direct lookup) as track + its first release.
+fn mb_recording(r: &Value) -> Option<(OnlineTrack, OnlineRelease)> {
     let rel_id = str_at(r, "/releases/0/id");
     Some((
         OnlineTrack {
@@ -592,6 +621,22 @@ pub async fn lookup_artist(name: &str) -> Option<OnlineArtist> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn acoustid_picks_best_confident_uuid() {
+        let good = "b1a9c0e9-d987-4042-ae91-78d6a3267d69";
+        let found = serde_json::json!({"status": "ok", "results": [
+            {"score": 0.95, "recordings": [{"id": good}]},
+            {"score": 0.99, "recordings": [{"id": "../../evil?x=1"}]},
+            {"score": 0.97},
+            {"score": 0.5, "recordings": [{"id": "c1a9c0e9-d987-4042-ae91-78d6a3267d69"}]},
+        ]});
+        // Highest score has a non-UUID id -> rejected rather than falling back to a weaker match.
+        assert_eq!(acoustid_best_recording(&found), None);
+        let found = serde_json::json!({"results": [{"score": 0.95, "recordings": [{"id": good}]}, {"score": 0.4, "recordings": [{"id": good}]}]});
+        assert_eq!(acoustid_best_recording(&found).as_deref(), Some(good));
+        assert_eq!(acoustid_best_recording(&serde_json::json!({"status": "error"})), None);
+    }
 
     #[test]
     fn mb_relation_credits_maps_roles_and_dedupes() {

@@ -117,7 +117,7 @@ pub(super) fn render_mini_override(
                 .flex()
                 .flex_col()
                 .gap(p.px(8.0))
-                .child(render_error_card("Mini Player mod failed", &detail, p))
+                .child(render_error_card(crate::i18n::t(app.session.locale, "mini.mod_failed"), &detail, p))
                 .child(
                     div()
                         .id("mini-native-fallback")
@@ -129,7 +129,7 @@ pub(super) fn render_mini_override(
                         .text_size(p.text(11.5))
                         .font_weight(FontWeight::SEMIBOLD)
                         .cursor_pointer()
-                        .child("Use native capsule")
+                        .child(crate::i18n::t(app.session.locale, "mini.use_native"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.use_native_mini();
                             cx.notify();

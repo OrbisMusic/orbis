@@ -1,4 +1,3 @@
-use crate::keymap::apply_text_key;
 use crate::radio::RadioAddField;
 use crate::search::input_box::handle_search_key_down;
 use crate::state::{ActiveNav, OrbisApp};
@@ -58,7 +57,6 @@ impl OrbisApp {
 
     pub(crate) fn handle_extra_view_text_field(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
         let key = ev.keystroke.key.as_str();
-        let mods = &ev.keystroke.modifiers;
 
         if self.nav == ActiveNav::Search && self.search_view.input_focused {
             return handle_search_key_down(self, ev, cx);
@@ -66,16 +64,6 @@ impl OrbisApp {
 
         if self.nav == ActiveNav::LiveRadio {
             if let Some(field) = self.radio_view.active_field {
-                if mods.platform && key.eq_ignore_ascii_case("v") {
-                    if let Some(item) = cx.read_from_clipboard()
-                        && let Some(text) = item.text()
-                    {
-                        let cleaned = text.replace(['\r', '\n'], "");
-                        self.radio_view.field_mut(field).push_str(cleaned.trim());
-                        cx.notify();
-                    }
-                    return true;
-                }
                 if key == "tab" {
                     self.radio_view.active_field = Some(match field {
                         RadioAddField::Name => RadioAddField::Url,
@@ -88,41 +76,33 @@ impl OrbisApp {
                 if key == "enter" {
                     self.submit_custom_radio_station();
                     cx.notify();
-                } else if apply_text_key(self.radio_view.field_mut(field), ev) {
-                    cx.notify();
                 }
                 return true;
             }
             if self.radio_view.filter_active {
                 if key == "enter" { self.radio_view.filter_active = false; cx.notify(); }
-                else if apply_text_key(&mut self.radio_view.filter, ev) { cx.notify(); }
                 return true;
             }
         }
         if self.nav == ActiveNav::Composers && self.composers_view.filter_active {
             if key == "enter" { self.composers_view.filter_active = false; cx.notify(); }
-            else if apply_text_key(&mut self.composers_view.filter, ev) { cx.notify(); }
             return true;
         }
         if self.nav == ActiveNav::Compositions && self.compositions_view.filter_active {
             if key == "enter" { self.compositions_view.filter_active = false; cx.notify(); }
-            else if apply_text_key(&mut self.compositions_view.filter, ev) { cx.notify(); }
             return true;
         }
         if self.nav == ActiveNav::Tags {
             if self.user_tags_view.creating {
                 if key == "enter" { self.create_user_tag_from_draft(); cx.notify(); }
-                else if apply_text_key(&mut self.user_tags_view.draft_name, ev) { cx.notify(); }
                 return true;
             }
             if self.user_tags_view.adding_tracks {
                 if key == "enter" { self.user_tags_view.adding_tracks = false; self.user_tags_view.picker_query.clear(); cx.notify(); }
-                else if apply_text_key(&mut self.user_tags_view.picker_query, ev) { cx.notify(); }
                 return true;
             }
             if self.user_tags_view.filter_active {
                 if key == "enter" { self.user_tags_view.filter_active = false; cx.notify(); }
-                else if apply_text_key(&mut self.user_tags_view.filter, ev) { cx.notify(); }
                 return true;
             }
         }

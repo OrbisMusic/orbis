@@ -1,5 +1,6 @@
 use super::ai_model_state::AiModelMenuTarget;
 use crate::assets::icon_svg;
+use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -11,9 +12,10 @@ use orbis_mcp::ai_models::format_effort_label;
 pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let Some(target) = app.ai_ui.model_menu.open else { return div().into_any_element(); };
     let entries = app.ai_ui.model_menu.current_entries();
+    let loc = app.session.locale;
     let title = match target {
-        AiModelMenuTarget::Cli(k) => format!("Model · {}", k.label()),
-        AiModelMenuTarget::Api(prov) => format!("Model · {}", prov.label()),
+        AiModelMenuTarget::Cli(k) => format!("{} · {}", t(loc, "settings.ai_model_short"), k.label()),
+        AiModelMenuTarget::Api(prov) => format!("{} · {}", t(loc, "settings.ai_model_short"), prov.label()),
     };
     let (active_model_id, active_effort, active_family): (String, Option<String>, Option<String>) = match target {
         AiModelMenuTarget::Cli(k) => app.session.ai.cli_model(k)
@@ -99,7 +101,7 @@ pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
                 .child(
                     div().id("ai-mm-refresh").px(p.px(7.0)).py(p.px(2.0)).rounded(p.r(6.0)).border(p.bw()).border_color(p.edge)
                         .text_size(p.text(10.8)).text_color(p.subtle).cursor_pointer().hover(|s| s.border_color(p.accent).text_color(p.ink))
-                        .child(if app.ai_ui.model_menu.loading { "Loading..." } else { "Refresh" })
+                        .child(if app.ai_ui.model_menu.loading { t(loc, "settings.ai_models_loading") } else { t(loc, "settings.ai_models_refresh") })
                         .on_click(cx.listener(move |this, _, _, cx| {
                             match target {
                                 AiModelMenuTarget::Cli(k) => this.open_cli_model_menu(k, true, cx),
@@ -111,7 +113,7 @@ pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
         )
         .child(
             div().id("ai-mm-scroll").max_h(p.px(scroll_max_h)).overflow_y_scroll().flex().flex_col().gap(p.px(2.0))
-                .when(app.ai_ui.model_menu.loading && rows.is_empty(), |el| el.child(div().px(p.px(10.0)).py(p.px(14.0)).text_size(p.text(12.2)).text_color(p.muted).child("Fetching real models...")))
+                .when(app.ai_ui.model_menu.loading && rows.is_empty(), |el| el.child(div().px(p.px(10.0)).py(p.px(14.0)).text_size(p.text(12.2)).text_color(p.muted).child(t(loc, "settings.ai_models_fetching"))))
                 .when_some(app.ai_ui.model_menu.error.clone(), |el, err| el.child(div().px(p.px(10.0)).py(p.px(10.0)).text_size(p.text(12.0)).text_color(p.muted).child(err)))
                 .children(rows),
         );
@@ -144,7 +146,7 @@ pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
             .p(p.px(8.0)).flex().flex_col().gap(p.px(2.0))
             .on_click(cx.listener(|_, _, _, cx| cx.stop_propagation()))
             .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
-            .child(div().px(p.px(10.0)).py(p.px(5.0)).text_size(p.text(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child("Thinking effort"))
+            .child(div().px(p.px(10.0)).py(p.px(5.0)).text_size(p.text(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child(t(loc, "settings.ai_thinking_effort")))
             .children(eff_rows)
     });
 

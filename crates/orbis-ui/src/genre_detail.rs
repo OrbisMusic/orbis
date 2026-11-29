@@ -35,9 +35,9 @@ pub fn render_genre_detail(
 
     let genre_meta = lookup_genre_meta(&group.name);
     let summary = genre_meta
-        .map(|m| m.summary.to_string())
+        .map(|m| t(loc, m.summary).to_string())
         .unwrap_or_else(|| tf(loc, "genres.fallback_bio", &[("name", &group.name)]));
-    let detail = genre_meta.map(|m| m.detail);
+    let detail = genre_meta.map(|m| t(loc, m.detail));
     let traits = genre_meta.map(|m| m.traits).unwrap_or(&[]);
     let expanded = !has_tracks || app.genre_bio_expanded;
 
@@ -88,7 +88,7 @@ pub fn render_genre_detail(
             el.when_some(detail, |el, txt| el.child(div().text_size(p.text(13.5)).text_color(p.muted).child(txt)))
                 .when(!traits.is_empty(), |el| {
                     el.child(div().flex().flex_wrap().gap(p.px(8.0)).children(traits.iter().map(|tag| {
-                        div().px(p.px(10.0)).py(p.px(4.0)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border).text_size(p.text(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(*tag)
+                        div().px(p.px(10.0)).py(p.px(4.0)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border).text_size(p.text(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(t(loc, *tag))
                     })))
                 })
         })

@@ -3,14 +3,14 @@ mod schema;
 use anyhow::Result;
 use orbis_db::OrbisDb;
 use orbis_types::{SearchHit, SearchHitKind};
-use schema::{SearchFields, build_schema};
+use schema::{FOLD_TOKENIZER, SearchFields, build_schema, fold_analyzer, fold_tokens};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tantivy::collector::TopDocs;
 use tantivy::query::{BooleanQuery, FuzzyTermQuery, Occur, Query, TermQuery};
-use tantivy::schema::{IndexRecordOption, Schema, TantivyDocument, Value};
+use tantivy::schema::{IndexRecordOption, TantivyDocument, Value};
 use tantivy::{Index, IndexReader, IndexWriter, ReloadPolicy, TantivyError, Term, doc};
 
 const MAX_QUERY_BYTES: usize = 256;
@@ -27,17 +27,6 @@ pub struct SearchIndex {
     fields: SearchFields,
     /// Set when `open` had to wipe/recreate the index; the next sync re-enqueues every DB row.
     recreated: AtomicBool,
-}
-
-fn resolve_existing_fields(schema: &Schema) -> Option<SearchFields> {
-    Some(SearchFields {
-        doc_key: schema.get_field("doc_key").ok()?,
-        entity_kind: schema.get_field("entity_kind").ok()?,
-        entity_id: schema.get_field("entity_id").ok()?,
-        title: schema.get_field("title").ok()?,
-        subtitle: schema.get_field("subtitle").ok()?,
-        body: schema.get_field("body").ok()?,
-    })
 }
 
 fn is_rebuildable_error(err: &TantivyError) -> bool {
@@ -57,9 +46,10 @@ impl SearchIndex {
         let (index, fields) = if dir.join("meta.json").exists() {
             match Index::open_in_dir(dir) {
                 Ok(existing) => {
-                    if let Some(f) = resolve_existing_fields(&existing.schema()) {
+                    // Any schema drift (e.g. the pre-fold `default` tokenizer) means rebuild from the DB.
+                    if existing.schema() == schema {
                         recreated = false;
-                        (existing, f)
+                        (existing, default_fields)
                     } else {
                         fs::remove_dir_all(dir)?;
                         fs::create_dir_all(dir)?;
@@ -79,6 +69,8 @@ impl SearchIndex {
             let _ = fs::remove_file(dir.join("search_seq.txt"));
             (Index::create_in_dir(dir, schema)?, default_fields)
         };
+        // Tokenizers are not persisted in the index; register before any writer or query uses them.
+        index.tokenizers().register(FOLD_TOKENIZER, fold_analyzer());
         let reader = index
             .reader_builder()
             .reload_policy(ReloadPolicy::Manual)
@@ -175,14 +167,11 @@ impl SearchIndex {
 
         let mut seen = HashSet::new();
         let mut tokens: Vec<String> = Vec::new();
-        // Split like the index tokenizer does (on every non-alphanumeric char), so "AC/DC" -> "ac" + "dc".
-        for part in trimmed.split(|c: char| !c.is_alphanumeric()) {
-            let tok: String = part
-                .chars()
-                .flat_map(char::to_lowercase)
-                .take(MAX_TOKEN_CHARS)
-                .collect();
-            if !tok.is_empty() && seen.insert(tok.clone()) {
+        // Same pipeline as the index, so "Sơn Tùng", "son tung" and NFD input all hit the same terms.
+        let mut analyzer = self.index.tokenizer_for_field(self.fields.title)?;
+        for tok in fold_tokens(&mut analyzer, trimmed) {
+            let tok: String = tok.chars().take(MAX_TOKEN_CHARS).collect();
+            if seen.insert(tok.clone()) {
                 tokens.push(tok);
                 if tokens.len() >= MAX_SEARCH_TOKENS {
                     break;

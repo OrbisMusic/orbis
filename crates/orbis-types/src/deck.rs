@@ -110,7 +110,7 @@ impl Default for LayoutSlots {
             show_shelf: true,
             show_up_next: true,
             show_menubar_marquee: true,
-            logo_pulse: true,
+            logo_pulse: false,
             home_recent: true,
             home_artists: true,
             home_rated: true,

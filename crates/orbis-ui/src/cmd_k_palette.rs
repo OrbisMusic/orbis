@@ -63,7 +63,7 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         .bg(p.primary_btn).text_color(p.primary_ink).opacity(if busy { 0.86 } else { 1.0 })
         .flex().items_center().gap(p.px(6.0)).cursor_pointer().text_size(p.text(11.8)).font_weight(FontWeight::SEMIBOLD)
         .child(if busy { render_spinner(12.5, anim_secs, Rgba { a: 0.30, ..p.primary_ink }, p.primary_ink) } else { icon_svg("sparkles", 12.5 * p.m.zoom, p.primary_ink).into_any_element() })
-        .child(if busy { "Thinking..." } else { i18n::t(loc, "cmdk.ask_ai") })
+        .child(if busy { i18n::t(loc, "cmdk.thinking") } else { i18n::t(loc, "cmdk.ask_ai") })
         .on_click(cx.listener(|this, _, _, cx| { let prompt = this.input_text.clone(); this.dispatch_ai_prompt(prompt, cx); }));
 
     let listening = app.engine_ui.voice_listening;
@@ -109,10 +109,10 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     let ai_card = (busy || app.engine_ui.ai_reply.is_some()).then(|| {
         let lbl = app.engine_ui.ai_stream_backend.clone().unwrap_or_else(|| app.active_ai_label());
         let elapsed_s = app.engine_ui.ai_started_at.map(|t| t.elapsed().as_secs()).unwrap_or(0);
-        let status = if app.engine_ui.ai_actions_pending { format!("{lbl} · Applying actions...") }
-            else if app.engine_ui.ai_reply.is_some() { format!("{lbl} · Streaming...") }
-            else if elapsed_s > 0 { format!("{lbl} · Thinking... ({elapsed_s}s)") }
-            else { format!("{lbl} · Thinking...") };
+        let status = if app.engine_ui.ai_actions_pending { format!("{lbl} · {}", i18n::t(loc, "cmdk.applying_actions")) }
+            else if app.engine_ui.ai_reply.is_some() { format!("{lbl} · {}", i18n::t(loc, "cmdk.streaming")) }
+            else if elapsed_s > 0 { format!("{lbl} · {} ({elapsed_s}s)", i18n::t(loc, "cmdk.thinking")) }
+            else { format!("{lbl} · {}", i18n::t(loc, "cmdk.thinking")) };
         div()
             .w_full().min_w(p.px(0.0)).px(p.px(14.0)).py(p.px(12.0)).rounded(p.r(12.0))
             .bg(p.active_bg).border(p.bw()).border_color(if busy { p.accent } else { p.badge_border })
@@ -153,7 +153,7 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         .child(
             div().w_full().px(p.px(12.0)).py(p.px(9.0)).rounded(p.r(10.0)).bg(p.canvas).border(p.bw()).border_color(p.accent).overflow_hidden()
                 .flex().items_center().justify_between().gap(p.px(8.0))
-                .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(13.8)).text_color(if app.input_text.is_empty() { p.muted } else { p.ink }).truncate().child(if app.input_text.is_empty() { i18n::t(loc, "modal.search_input").into() } else { app.input_text.clone() }))
+                .child(crate::text_field::field_text(&app.input_text, i18n::t(loc, "modal.search_input"), true, 15.0, p).text_size(p.text(13.8)))
                 .child(div().flex_shrink_0().flex().items_center().gap(p.px(6.0)).child(full_search_btn).child(voice_btn).child(ask_ai_btn)),
         )
         .child(
@@ -165,7 +165,7 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         .when(!prev_turns.is_empty(), |el| {
             el.child(
                 div().w_full().min_w(p.px(0.0)).flex().flex_col().gap(p.px(5.0))
-                    .child(div().text_size(p.text(10.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child("RECENT"))
+                    .child(div().text_size(p.text(10.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(i18n::t(loc, "cmdk.recent")))
                     .children(prev_turns),
             )
         })

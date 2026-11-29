@@ -8,6 +8,7 @@ mod row;
 pub use logic::QueueUiState;
 
 use crate::assets::icon_svg;
+use crate::popover_menu::ellipsis_btn;
 use crate::i18n::{repeat_toast, t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -86,7 +87,7 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     let radio_ready = count_orbit_radio_candidates(&app.tracks, seed.map(|t| t.id.as_str()), 8);
     let radio_hint = (app.session.orbit_radio && radio_ready > 0).then(|| {
         let n = radio_ready.to_string();
-        let genre = seed.map(|t| t.genre.as_str()).filter(|g| !g.is_empty()).unwrap_or("Library");
+        let genre = seed.map(|t| t.genre.as_str()).filter(|g| !g.is_empty()).unwrap_or(t(loc, "widgets.cat_library"));
         tf(loc, "queue.radio_seed_hint", &[("genre", genre), ("n", &n)])
     });
 
@@ -137,7 +138,7 @@ fn render_header(
     let loc = app.session.locale;
     let menu_open = app.queue_ui.header_menu_open;
     let compact = app.layout.content_w < 620.0;
-    let mut bar = div()
+    let bar = div()
         .relative()
         .mt(p.px(42.0)).min_h(p.px(58.0)).pt(p.px(8.0)).mb(p.px(14.0))
         .pb(p.px(14.0)).border_b(p.bw()).border_color(p.row_border)
@@ -194,24 +195,19 @@ fn render_header(
                 ))
                 .child(toolbar_icon_btn("q-btn-shuffle", "shuffle", app.session.shuffle, p, OrbisApp::toggle_shuffle, cx))
                 .child(
-                    div()
-                        .id("q-btn-more")
-                        .size(p.px(32.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
-                        .when(menu_open, |el| el.bg(p.active_glass)).hover(|s| s.bg(p.active_glass))
-                        .child(icon_svg("ellipsis", 16.0 * p.m.zoom, if menu_open { p.accent } else { p.subtle }))
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.queue_ui.row_menu_slot = None;
-                            this.queue_ui.radio_menu_open = false;
-                            this.queue_ui.header_menu_open = !this.queue_ui.header_menu_open;
-                            cx.notify();
-                        })),
+                    div().relative()
+                        .child(
+                            ellipsis_btn("q-btn-more", 32.0, false, menu_open, p)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.queue_ui.row_menu_slot = None;
+                                    this.queue_ui.radio_menu_open = false;
+                                    this.queue_ui.header_menu_open = !this.queue_ui.header_menu_open;
+                                    cx.notify();
+                                })),
+                        )
+                        .when(menu_open, |el| el.child(render_header_popover(app, history_count, p, cx))),
                 ),
         );
-
-    if menu_open {
-        bar = bar.child(render_header_popover(app, history_count, p, cx));
-    }
     bar.into_any_element()
 }
 

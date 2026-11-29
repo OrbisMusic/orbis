@@ -158,7 +158,7 @@ impl OrbisApp {
         self.playlist_view.close_menus();
         let Some(src) = self.session.playlists.iter().find(|p| p.key == key).cloned() else { return };
         let new_key = next_playlist_key(&self.session.playlists);
-        let new_name = format!("{} (Copy)", src.name);
+        let new_name = tf(self.session.locale, "playlist.copy_name", &[("name", &src.name)]);
         self.session.playlists.push(Playlist { key: new_key.clone(), name: new_name.clone(), songs: src.songs });
         self.persist();
         self.open_playlist(new_key);

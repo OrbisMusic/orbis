@@ -206,6 +206,19 @@ impl OrbisDb {
         })
     }
 
+    /// Play history from the persisted UI session (`[]` when missing or unreadable).
+    pub fn play_history(&self) -> Result<Vec<orbis_types::PlayHistoryEntry>> {
+        #[derive(serde::Deserialize)]
+        struct History {
+            #[serde(default)]
+            play_history: Vec<orbis_types::PlayHistoryEntry>,
+        }
+        self.with_reader(|conn| {
+            let json: Option<String> = conn.query_row("SELECT val FROM kv_state WHERE key = 'session_v1'", [], |r| r.get(0)).ok();
+            Ok(json.and_then(|j| serde_json::from_str::<History>(&j).ok()).map(|h| h.play_history).unwrap_or_default())
+        })
+    }
+
     pub fn list_remote_devices(&self) -> Result<Vec<(PairedDevice, String)>> {
         self.with_reader(|conn| {
             let mut stmt = conn.prepare("SELECT id, name, created_at, revoked, token_hash FROM remote_devices ORDER BY created_at DESC")?;

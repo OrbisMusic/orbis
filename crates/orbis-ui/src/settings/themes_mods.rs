@@ -230,7 +230,7 @@ impl OrbisApp {
         let path = home.paths().themes.join(format!("{slug}.json"));
         if let Ok(mut v) = serde_json::from_slice::<Value>(&fs::read(&path).unwrap_or_default()) {
             v["id"] = json!(slug);
-            v["name"] = json!(format!("{} (Personal)", v["name"].as_str().unwrap_or(id)));
+            v["name"] = json!(crate::i18n::tf(self.session.locale, "settings.theme_personal_name", &[("name", v["name"].as_str().unwrap_or(id))]));
             let _ =
                 orbis_deck::write_atomic(&path, &serde_json::to_vec_pretty(&v).unwrap_or_default());
         }

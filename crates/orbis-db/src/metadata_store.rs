@@ -56,6 +56,16 @@ impl OrbisStore {
         self.load_meta(TRACK_PREFIX, |m: &TrackMetadata| m.track_id.clone())
     }
 
+    /// BPM/key measured from the audio by the analyzer, keyed by track id (preferred over the AI guess).
+    pub fn load_measured_tempo_key(&self) -> HashMap<String, (Option<f32>, Option<String>)> {
+        let Ok(mut stmt) = self.conn.prepare("SELECT id, bpm, musical_key FROM tracks WHERE bpm IS NOT NULL OR musical_key IS NOT NULL") else {
+            return HashMap::new();
+        };
+        stmt.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))
+            .map(|rows| rows.flatten().collect())
+            .unwrap_or_default()
+    }
+
     pub fn load_all_artist_metadata(&self) -> HashMap<String, ArtistMetadata> {
         self.load_meta(ARTIST_PREFIX, |m: &ArtistMetadata| m.artist_key.clone())
     }

@@ -21,6 +21,23 @@ pub fn render_track_row(
     p: Palette,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
+    render_track_row_with(app, t, row_key, slot, show_album, None, p, cx)
+}
+
+/// `trailing`: an extra button after the options menu, inside the row (and its hover background).
+#[allow(clippy::too_many_arguments)]
+pub fn render_track_row_with(
+    app: &OrbisApp,
+    t: &Track,
+    row_key: &str,
+    slot: Option<usize>,
+    show_album: bool,
+    trailing: Option<AnyElement>,
+    p: Palette,
+    cx: &mut Context<OrbisApp>,
+) -> AnyElement {
+    // Keep the AI + options buttons uncovered by the hover action bar.
+    let hover_right = if trailing.is_some() { 118.0 } else { 78.0 };
     let is_playing = app.is_playing() && app.current_track().is_some_and(|c| c.id == t.id);
     let (tid_play, tid_detail, tid_ai, tid_opt) = (t.id.clone(), t.id.clone(), t.id.clone(), t.id.clone());
     let full_key = format!("tr-row-{row_key}");
@@ -100,26 +117,12 @@ pub fn render_track_row(
                     cx.notify();
                 })),
         )
-        .child(
-            div()
-                .id(SharedString::from(format!("row-opt-{row_key}")))
-                .size(p.px(30.0))
-                .rounded(p.r(999.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .hover(|s| s.bg(p.active_bg))
-                .child(icon_svg("ellipsis", 16.0 * p.m.zoom, p.subtle))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.modal = Some(ModalKind::TrackOptions(tid_opt.clone()));
-                    cx.notify();
-                })),
-        )
+        .child(crate::popover_menu::ellipsis_btn(format!("row-opt-{row_key}"), 30.0, false, false, p)
+                .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })))
+        .children(trailing)
         .when(is_hovered, |el| {
             el.child(render_row_hover_actions(
-                &full_key, &t.id, is_playing, 78.0,
+                &full_key, &t.id, is_playing, hover_right,
                 move |this| {
                     if let Some(s) = slot {
                         this.jump_to_queue_slot(s);
@@ -176,7 +179,7 @@ pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .items_center()
                         .gap(p.px(12.0))
                         .child(div().text_size(p.text(23.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "upnext.title")))
-                        .child(div().text_size(p.text(12.5)).text_color(p.muted).child(app.session.source.clone())),
+                        .child(div().text_size(p.text(12.5)).text_color(p.muted).child(crate::i18n::localize_queue_source(loc, &app.session.source).to_string())),
                 )
                 .child(
                     div()

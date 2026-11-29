@@ -194,7 +194,7 @@ impl OrbisApp {
                 Some(ActiveNav::Home) => t(loc, "nav.home").into(),
                 Some(ActiveNav::Bookmarks) => t(loc, "nav.bookmarks").into(),
                 Some(ActiveNav::Playlist(key)) => self.session.playlists.iter().find(|pl| pl.key == *key)
-                    .map(|pl| pl.name.clone()).unwrap_or_else(|| "Playlist".into()),
+                    .map(|pl| pl.name.clone()).unwrap_or_else(|| t(loc, "bookmarks.kind_playlist").into()),
                 _ => t(loc, "tracks.title").into(),
             },
             _ => return None,

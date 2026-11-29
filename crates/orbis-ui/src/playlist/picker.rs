@@ -64,11 +64,7 @@ pub fn render_add_tracks_panel(app: &OrbisApp, pl: &Playlist, p: Palette, cx: &m
                         .bg(p.canvas).border(p.bw()).border_color(p.accent)
                         .flex().items_center().gap(p.px(8.0))
                         .child(icon_svg("search", 13.5 * p.m.zoom, p.accent))
-                        .child(
-                            div().flex_1().min_w(p.px(0.0)).flex().items_center().overflow_hidden()
-                                .child(div().text_size(p.text(12.6)).text_color(if q.is_empty() { p.muted } else { p.ink }).truncate().child(if q.is_empty() { t(loc, "playlist.add_placeholder").to_string() } else { q.clone() }))
-                                .child(div().ml(p.px(1.0)).w(p.px(1.5)).h(p.px(13.0)).bg(p.accent).flex_shrink_0()),
-                        )
+                        .child(crate::text_field::field_text(q, t(loc, "playlist.add_placeholder"), true, 13.0, p).text_size(p.text(12.6)))
                         .when(!q.is_empty(), |el| {
                             el.child(
                                 div().id("pl-add-q-clr").size(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))

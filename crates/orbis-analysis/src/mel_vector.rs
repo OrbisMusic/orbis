@@ -4,6 +4,8 @@ use std::f64::consts::PI;
 const FFT_SIZE: usize = 512;
 const HOP_SIZE: usize = 512;
 const MEL_BANDS: usize = 32;
+/// Spectral centroid (kHz), 85% rolloff (kHz), flatness (0..1), zero-crossing rate (per sample).
+pub const SPECTRAL_FEATURES: usize = 4;
 
 /// Streaming Welford accumulator for 64-D Log-Mel embeddings (`[32 mean + 32 stddev]`),
 /// processing decoded chunks in O(1) RAM without buffering the whole track.
@@ -15,6 +17,9 @@ pub struct StreamingMel64 {
     mono_buf: Vec<f64>,
     mean: [f64; MEL_BANDS],
     m2: [f64; MEL_BANDS],
+    spec_mean: [f64; SPECTRAL_FEATURES],
+    spec_m2: [f64; SPECTRAL_FEATURES],
+    bin_khz: f64,
     window_index: usize,
     n_windows: u64,
 }
@@ -34,6 +39,9 @@ impl StreamingMel64 {
             mono_buf: Vec::with_capacity(FFT_SIZE * 2),
             mean: [0.0; MEL_BANDS],
             m2: [0.0; MEL_BANDS],
+            spec_mean: [0.0; SPECTRAL_FEATURES],
+            spec_m2: [0.0; SPECTRAL_FEATURES],
+            bin_khz: sr / FFT_SIZE as f64 / 1000.0,
             window_index: 0,
             n_windows: 0,
         }
@@ -63,6 +71,12 @@ impl StreamingMel64 {
         }
         self.n_windows += 1;
         let n_f = self.n_windows as f64;
+        let spec = self.spectral_shape();
+        for (i, val) in spec.into_iter().enumerate() {
+            let delta = val - self.spec_mean[i];
+            self.spec_mean[i] += delta / n_f;
+            self.spec_m2[i] += delta * (val - self.spec_mean[i]);
+        }
         for b in 0..MEL_BANDS {
             let mut energy = 1e-10_f64;
             for &(bin, weight) in &self.filters[b] {
@@ -75,9 +89,31 @@ impl StreamingMel64 {
         }
     }
 
+    /// Centroid, rolloff, flatness from this window's power spectrum; ZCR from the raw (unwindowed) samples.
+    fn spectral_shape(&self) -> [f64; SPECTRAL_FEATURES] {
+        let total: f64 = self.mag_sq.iter().sum();
+        if total < 1e-12 {
+            return [0.0; SPECTRAL_FEATURES];
+        }
+        let centroid = self.mag_sq.iter().enumerate().map(|(k, p)| k as f64 * p).sum::<f64>() / total * self.bin_khz;
+        let mut acc = 0.0;
+        let rolloff_bin = self.mag_sq.iter().position(|p| { acc += p; acc >= 0.85 * total }).unwrap_or(0);
+        let log_mean = self.mag_sq.iter().map(|p| (p + 1e-12).ln()).sum::<f64>() / self.mag_sq.len() as f64;
+        let flatness = (log_mean.exp() / (total / self.mag_sq.len() as f64)).clamp(0.0, 1.0);
+        let w = &self.mono_buf[..FFT_SIZE];
+        let zcr = w.windows(2).filter(|p| (p[0] >= 0.0) != (p[1] >= 0.0)).count() as f64 / (FFT_SIZE - 1) as f64;
+        [centroid, rolloff_bin as f64 * self.bin_khz, flatness, zcr]
+    }
+
     pub fn finish(self) -> Vec<f32> {
+        self.finish_full().0
+    }
+
+    /// L2-normalized 64-D Mel vector plus spectral `[mean; 4] ++ [std; 4]` (raw units, standardized later per library).
+    pub fn finish_full(self) -> (Vec<f32>, [f32; SPECTRAL_FEATURES * 2]) {
+        let mut spectral = [0.0_f32; SPECTRAL_FEATURES * 2];
         if self.n_windows == 0 {
-            return vec![0.0; MEL_BANDS * 2];
+            return (vec![0.0; MEL_BANDS * 2], spectral);
         }
         let mut vec64 = vec![0.0_f32; MEL_BANDS * 2];
         let denom = self.n_windows as f64;
@@ -93,7 +129,11 @@ impl StreamingMel64 {
         for v in &mut vec64 {
             *v /= norm;
         }
-        vec64
+        for i in 0..SPECTRAL_FEATURES {
+            spectral[i] = self.spec_mean[i] as f32;
+            spectral[SPECTRAL_FEATURES + i] = (self.spec_m2[i] / denom).max(0.0).sqrt() as f32;
+        }
+        (vec64, spectral)
     }
 }
 
@@ -154,4 +194,26 @@ fn build_mel_filterbank(sr: f64, fft_size: usize, bands: usize) -> Vec<Vec<(usiz
         filters.push(weights);
     }
     filters
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spectral_of(mut samples: impl FnMut(usize) -> f32) -> [f32; 8] {
+        let mut acc = StreamingMel64::new(44_100);
+        let pcm: Vec<f32> = (0..44_100).flat_map(|i| { let x = samples(i); [x, x] }).collect();
+        acc.push_interleaved(&pcm);
+        acc.finish_full().1
+    }
+
+    #[test]
+    fn spectral_shape_tracks_tone_and_noise() {
+        let tone = spectral_of(|i| (2.0 * std::f32::consts::PI * 2_000.0 * i as f32 / 44_100.0).sin());
+        assert!((tone[0] - 2.0).abs() < 0.3, "centroid of a 2 kHz tone ~2 kHz: {}", tone[0]);
+        let mut s = 1_u32;
+        let noise = spectral_of(|_| { s = s.wrapping_mul(1_664_525).wrapping_add(1_013_904_223); (s >> 8) as f32 / 8_388_608.0 - 1.0 });
+        assert!(noise[2] > 0.3 && tone[2] < 0.05, "flatness noise {} vs tone {}", noise[2], tone[2]);
+        assert!(noise[3] > tone[3], "noise crosses zero more often");
+    }
 }

@@ -47,6 +47,16 @@ pub fn tf(locale: LocaleId, key: &'static str, vars: &[(&str, &str)]) -> String 
     out
 }
 
+/// Built-in queue source names are stored in English (also the orbis-db default); user names pass through.
+pub fn localize_queue_source(locale: LocaleId, source: &str) -> &str {
+    match source {
+        "Your Shelf" => t(locale, "shelf.title"),
+        "Up Next" => t(locale, "upnext.title"),
+        "Orbit Radio" => t(locale, "queue.radio_title"),
+        _ => source,
+    }
+}
+
 pub fn locale_name(locale: LocaleId) -> &'static str {
     t(locale, "locale.name")
 }

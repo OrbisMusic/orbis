@@ -38,6 +38,9 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
         if let Some(bpm) = m.bpm { strip_items.push(format!("{bpm:.0} BPM")); }
         if let Some(ref k) = m.musical_key && !k.trim().is_empty() { strip_items.push(k.clone()); }
         if let Some(yr) = m.release_year { strip_items.push(yr.to_string()); }
+    } else if let Some((bpm, key)) = app.engine_ui.meta.measured.get(&tr.id) {
+        // No AI metadata yet: the analyzer's own BPM/key still show.
+        strip_items.extend(bpm.map(|b| format!("{b:.0} BPM")).into_iter().chain(key.clone()));
     }
 
     let action_pill = |id: &'static str, ico: &'static str, lbl: &'static str, act: fn(&mut OrbisApp, &str), cx: &mut Context<OrbisApp>| {
@@ -66,7 +69,7 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
             div().flex_1().min_w(p.px(0.0)).w_full().flex().flex_col().gap(p.px(9.0))
                 .child(
                     div().flex().flex_wrap().items_center().gap(p.px(8.0))
-                        .child(div().text_size(p.text(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("TRACK"))
+                        .child(div().text_size(p.text(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "cmdk.badge_track")))
                         .child(
                             div().px(p.px(8.0)).py(p.px(2.5)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
                                 .text_size(p.text(10.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(spec_line),
@@ -97,9 +100,9 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
                                 .child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).child(if is_tr_playing { t(loc, "hero.pause") } else { t(loc, "hero.play") }))
                                 .on_click(cx.listener(move |this, _, _, cx| { this.play_track_in_album(&tid_play); cx.notify(); })),
                         )
-                        .child(action_pill("trd-next", "list-music", "Add Next", OrbisApp::play_track_next, cx))
-                        .child(action_pill("trd-queue", "plus", "Queue", OrbisApp::enqueue, cx))
-                        .child(action_pill("trd-radio", "radio", "Start Radio", OrbisApp::start_orbit_radio_from, cx))
+                        .child(action_pill("trd-next", "list-music", t(loc, "track.add_next"), OrbisApp::play_track_next, cx))
+                        .child(action_pill("trd-queue", "plus", t(loc, "nav.queue"), OrbisApp::enqueue, cx))
+                        .child(action_pill("trd-radio", "radio", t(loc, "track.start_radio"), OrbisApp::start_orbit_radio_from, cx))
                         .child(
                             div().id("trd-like").size(p.px(36.0)).rounded(p.r(999.0)).border(p.bw())
                                 .bg(if liked { p.active_glass } else { rgba(0x00000000) }).border_color(if liked { p.accent } else { p.edge })
@@ -114,12 +117,8 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
                                 .child(icon_svg("clock-check", 15.0 * p.m.zoom, if in_later { p.accent } else { p.subtle }))
                                 .on_click(cx.listener(move |this, _, _, cx| { this.toggle_listen_later_track(&tid_later); cx.notify(); })),
                         )
-                        .child(
-                            div().id("trd-opt").size(p.px(36.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
-                                .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .child(icon_svg("ellipsis", 15.5 * p.m.zoom, p.subtle))
-                                .on_click(cx.listener(move |this, _, _, cx| { this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })),
-                        )
+                        .child(crate::popover_menu::ellipsis_btn("trd-opt", 36.0, true, false, p)
+                .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })))
                         .child(div().ml(p.px(4.0)).child(crate::rating::render_rating(app, crate::rating::track_key(&tr.id), 16.0, p, cx))),
                 ),
         );
@@ -147,8 +146,8 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
         .child(div().w_full().flex().flex_wrap().items_center().justify_center().gap(p.px(10.0)).text_size(p.text(12.2)).text_color(p.muted).child(strip_items.join("  ·  ")))
         .child(
             div().w_full().border_b(p.bw()).border_color(p.edge).flex().items_center().justify_center().gap(p.px(12.0))
-                .child(tab_btn("trd-tab-tracks", "TRACKS", TrackDetailTab::Tracks, cx))
-                .child(tab_btn("trd-tab-credits", "CREDITS", TrackDetailTab::Credits, cx)),
+                .child(tab_btn("trd-tab-tracks", t(loc, "track.tab_tracks"), TrackDetailTab::Tracks, cx))
+                .child(tab_btn("trd-tab-credits", t(loc, "track.tab_credits"), TrackDetailTab::Credits, cx)),
         )
         .child(tab_body)
         .into_any_element()

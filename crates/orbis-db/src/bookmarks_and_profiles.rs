@@ -7,7 +7,7 @@ fn now_unix() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
-/// Applies v3 tables (`lens_bookmarks`, `track_tags`, `device_profiles`) and idempotently adds `tracks.dr_score`.
+/// Applies v3 tables (`lens_bookmarks`, `track_tags`, `device_profiles`) and idempotently adds `tracks.dr_score`, `year`, `bpm`, `musical_key`.
 pub fn ensure_v3_schema(conn: &Connection) -> Result<()> {
     conn.execute_batch(include_str!("../sql/0003_audiophile_and_bookmarks.sql"))?;
     let mut stmt = conn.prepare("PRAGMA table_info(tracks)")?;
@@ -17,6 +17,9 @@ pub fn ensure_v3_schema(conn: &Connection) -> Result<()> {
     }
     if !cols.iter().any(|c| c == "year") {
         conn.execute("ALTER TABLE tracks ADD COLUMN year INTEGER", [])?;
+    }
+    if !cols.iter().any(|c| c == "bpm") {
+        conn.execute_batch("ALTER TABLE tracks ADD COLUMN bpm REAL; ALTER TABLE tracks ADD COLUMN musical_key TEXT;")?;
     }
     let mut stmt = conn.prepare("PRAGMA table_info(credits)")?;
     let has_from_tags = stmt.query_map([], |r| r.get::<_, String>(1))?.flatten().any(|col| col == "from_tags");

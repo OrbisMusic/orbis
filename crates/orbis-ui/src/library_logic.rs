@@ -4,7 +4,8 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const DEFAULT_NEW_PLAYLIST_NAME: &str = "New Session";
+/// Locale key for the name given to a playlist created with an empty name field.
+pub const DEFAULT_NEW_PLAYLIST_NAME: &str = "playlist.default_name";
 
 pub fn is_hires_track(t: &Track) -> bool {
     t.is_dsd || t.bit_depth >= 24 || t.sample_rate > 48_000

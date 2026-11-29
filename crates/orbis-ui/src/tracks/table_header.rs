@@ -19,6 +19,8 @@ pub const COL_FMT_W: f32 = 136.0;
 pub const COL_GENRE_W: f32 = 124.0;
 pub const COL_RATING_W: f32 = 100.0;
 pub const COL_OPT_W: f32 = 74.0;
+/// Header hover group: per-column search buttons only show while the header is hovered.
+const HDR_GROUP: &str = "tracks-hdr";
 
 pub fn render_table_header(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
@@ -40,7 +42,17 @@ pub fn render_table_header(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
         TrackSortColumn::Album, TrackFilterColumn::Album, album_min, COL_ALBUM_GROW, p, cx,
     );
 
+    // Title + heart share one column (one divider). flex_basis = heart width so it splits free space exactly like the rows.
+    let mut title_group = div()
+        .flex_1().flex_basis(p.px(COL_HEART_W)).min_w(p.px(track_min + COL_HEART_W)).h(p.px(28.0))
+        .border_r(p.bw()).border_color(p.row_border)
+        .flex().items_center()
+        .child(track_hdr.border_r_0())
+        .child(div().w(p.px(COL_HEART_W)).flex_shrink_0());
+    title_group.style().flex_grow = Some(COL_TRACK_GROW);
+
     div()
+        .id("tracks-hdr").group(HDR_GROUP)
         .w_full().h(p.px(40.0)).border_b(p.bw()).border_color(p.edge)
         .flex().items_center()
         .when(cols.index, |el| {
@@ -49,8 +61,7 @@ pub fn render_table_header(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                     .w(p.px(COL_IDX_W)).flex_shrink_0().justify_center(),
             )
         })
-        .child(track_hdr)
-        .child(div().w(p.px(COL_HEART_W)).flex_shrink_0())
+        .child(title_group)
         .when(cols.length, |el| {
             el.child(
                 simple_sort_header("hdr-len", t(loc, "tracks.col_length"), TrackSortColumn::Duration, st, p, cx)
@@ -158,18 +169,7 @@ fn filterable_header(
                     .flex().items_center().gap(p.px(6.0))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(icon_svg("search", 13.0 * p.m.zoom, p.accent))
-                    .child(
-                        div()
-                            .flex_1().min_w(p.px(0.0)).flex().items_center().overflow_hidden()
-                            .child(
-                                div()
-                                    .text_size(p.text(12.2))
-                                    .text_color(if query.is_empty() { p.muted } else { p.ink })
-                                    .truncate()
-                                    .child(if query.is_empty() { placeholder.to_string() } else { query.to_string() }),
-                            )
-                            .child(div().ml(p.px(1.0)).w(p.px(1.5)).h(p.px(13.0)).bg(p.accent).flex_shrink_0()),
-                    )
+                    .child(crate::text_field::field_text(query, placeholder, true, 13.0, p).text_size(p.text(12.2)))
                     .child(
                         div()
                             .id(SharedString::from(format!("{id}-clr")))
@@ -216,6 +216,8 @@ fn filterable_header(
                     .bg(if has_query { p.active_glass } else { rgba(0x00000000) })
                     .flex().items_center().justify_center().cursor_pointer()
                     .hover(|s| s.bg(p.active_glass))
+                    // Slot stays reserved (opacity, not removal) so showing it never shifts the header.
+                    .when(!has_query, |el| el.opacity(0.0).group_hover(HDR_GROUP, |s| s.opacity(1.0)))
                     .child(icon_svg("search", 13.5 * p.m.zoom, if has_query { p.accent } else { p.subtle }))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();

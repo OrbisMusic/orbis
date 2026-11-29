@@ -1,3 +1,4 @@
+use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use gpui::Context;
 use orbis_mcp::ai_models::{
@@ -54,7 +55,7 @@ impl OrbisApp {
         }
         let Some(bin) = self.ai_ui.clis.iter().find(|c| c.kind == kind).and_then(|c| c.binary_path.clone()) else {
             self.ai_ui.model_menu.loading = false;
-            self.ai_ui.model_menu.error = Some(format!("{} binary not found", kind.label()));
+            self.ai_ui.model_menu.error = Some(tf(self.session.locale, "settings.ai_cli_binary_missing", &[("name", kind.label())]));
             return;
         };
         self.ai_ui.model_menu.loading = true;
@@ -63,7 +64,7 @@ impl OrbisApp {
             let _ = this.update(cx, |app, cx| {
                 app.ai_ui.model_menu.loading = false;
                 if list.is_empty() {
-                    app.ai_ui.model_menu.error = Some(format!("No models returned by {}", kind.label()));
+                    app.ai_ui.model_menu.error = Some(tf(app.session.locale, "settings.ai_no_models", &[("name", kind.label())]));
                 } else {
                     app.ai_ui.model_menu.cli_models.insert(kind, list);
                 }
@@ -121,6 +122,6 @@ impl OrbisApp {
         self.ai_ui.last_test = None;
         self.ai_ui.model_menu.close();
         self.persist();
-        self.toast_success(format!("Model: {model_id}"));
+        self.toast_success(format!("{}: {model_id}", t(self.session.locale, "settings.ai_model_short")));
     }
 }

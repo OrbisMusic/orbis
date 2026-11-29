@@ -1,4 +1,5 @@
 use crate::assets::icon_svg;
+use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -31,16 +32,16 @@ pub fn remaining_queue_secs(app: &OrbisApp) -> f64 {
     remaining_duration_secs(&durations, app.session.slot, app.session.elapsed)
 }
 
-pub fn queue_action_label(rem_secs: f64, show_time: bool) -> String {
+pub fn queue_action_label(base: &str, rem_secs: f64, show_time: bool) -> String {
     if show_time && rem_secs >= 1.0 {
-        format!("Queue ({})", format_clock(rem_secs))
+        format!("{base} ({})", format_clock(rem_secs))
     } else {
-        "Queue".into()
+        base.into()
     }
 }
 
 /// Shared inline quick-action bar revealed when hovering a track row:
-/// Play Now, Add Next, Queue, and Start Radio.
+/// Play Now, Add Next, Queue, and Start Radio. Pinned `right_offset` from the row's right edge.
 #[allow(clippy::too_many_arguments)]
 pub fn render_row_hover_actions(
     row_key: &str,
@@ -52,9 +53,23 @@ pub fn render_row_hover_actions(
     p: Palette,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
+    row_hover_bar(row_key, track_id, is_playing, on_play, app, p, cx).right(p.px(right_offset)).into_any_element()
+}
+
+/// The quick-action bar, absolutely positioned on the row's full height; the caller sets left/right.
+pub fn row_hover_bar(
+    row_key: &str,
+    track_id: &str,
+    is_playing: bool,
+    on_play: impl Fn(&mut OrbisApp) + 'static,
+    app: &OrbisApp,
+    p: Palette,
+    cx: &mut Context<OrbisApp>,
+) -> gpui::Stateful<gpui::Div> {
     let compact = app.modal.is_some() || app.layout.content_w < 780.0;
     let wide = !compact && app.layout.content_w >= 960.0;
     let rem_secs = remaining_queue_secs(app);
+    let loc = app.session.locale;
 
     let play_btn = div()
         .id(SharedString::from(format!("hact-play-{row_key}")))
@@ -76,7 +91,7 @@ pub fn render_row_hover_actions(
                 div()
                     .text_size(p.text(11.6))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(if is_playing { "Pause" } else if wide { "Play Now" } else { "Play" }),
+                    .child(if is_playing { t(loc, "hero.pause") } else if wide { t(loc, "queue.play_now") } else { t(loc, "track.play") }),
             )
         })
         .on_click(cx.listener(move |this, _, _, cx| {
@@ -118,7 +133,6 @@ pub fn render_row_hover_actions(
     div()
         .id(SharedString::from(format!("hact-bar-{row_key}")))
         .absolute()
-        .right(p.px(right_offset))
         .top_0()
         .bottom_0()
         .flex()
@@ -138,17 +152,16 @@ pub fn render_row_hover_actions(
                 .items_center()
                 .gap(p.px(3.0))
                 .child(play_btn)
-                .child(sec_btn("next", "list-music", "Add Next".into(), OrbisApp::play_track_next, cx))
-                .child(sec_btn("q", "plus", queue_action_label(rem_secs, wide), OrbisApp::enqueue, cx))
+                .child(sec_btn("next", "list-music", t(loc, "track.add_next").into(), OrbisApp::play_track_next, cx))
+                .child(sec_btn("q", "plus", queue_action_label(t(loc, "nav.queue"), rem_secs, wide), OrbisApp::enqueue, cx))
                 .child(sec_btn(
                     "rad",
                     "radio",
-                    if wide { "Start Radio".into() } else { "Radio".into() },
+                    if wide { t(loc, "track.start_radio").into() } else { t(loc, "track.radio").into() },
                     OrbisApp::start_orbit_radio_from,
                     cx,
                 )),
         )
-        .into_any_element()
 }
 
 /// Reusable `.on_hover` handler factory to bind any track row to `OrbisApp::hovered_track_row`.
@@ -166,6 +179,10 @@ pub fn bind_row_hover(
             this.hovered_track_row = None;
             cx.notify();
         }
+        if !*hovered && this.tracks_view.actions_row.as_deref() == Some(row_key.as_str()) {
+            this.tracks_view.actions_row = None;
+            cx.notify();
+        }
     })
 }
 
@@ -175,9 +192,9 @@ mod tests {
 
     #[test]
     fn formats_queue_action_label_with_and_without_remaining_time() {
-        assert_eq!(queue_action_label(0.0, true), "Queue");
-        assert_eq!(queue_action_label(81.0, true), "Queue (1:21)");
-        assert_eq!(queue_action_label(81.0, false), "Queue");
+        assert_eq!(queue_action_label("Queue", 0.0, true), "Queue");
+        assert_eq!(queue_action_label("Queue", 81.0, true), "Queue (1:21)");
+        assert_eq!(queue_action_label("Queue", 81.0, false), "Queue");
     }
 
     #[test]

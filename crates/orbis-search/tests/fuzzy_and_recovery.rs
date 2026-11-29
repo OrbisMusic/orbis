@@ -142,3 +142,39 @@ fn slash_names_match_and_reingest_drops_stale_credit_docs() {
     assert!(index.unified_search("highway", 10).unwrap().iter().any(|h| h.kind == SearchHitKind::Track), "track doc survives credit_clear");
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn vietnamese_search_ignores_diacritics_both_ways() {
+    let dir = std::env::temp_dir().join(format!("orbis-search-vi-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let db = OrbisDb::open(&dir.join("db.sqlite")).expect("open db");
+    let mk = |id: &str, title: &str, artist: &str| IngestTrack {
+        track: Track {
+            id: id.into(), title: title.into(), album: "Album".into(), artist: artist.into(), genre: "V-Pop".into(),
+            duration: 200.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false,
+            wave: vec![1; 4], cover_path: None, audio_path: PathBuf::from(format!("/tmp/{id}.flac")),
+        },
+        label: String::new(),
+        fingerprint_blake3: format!("fp-{id}"),
+        curation: CurationState::Favorite,
+        credits: vec![],
+        year: None,
+    };
+    db.ingest_batch(vec![
+        mk("vi-1", "Chúng Ta Của Hiện Tại", "Sơn Tùng M-TP"),
+        // NFD tag, as written from macOS filenames.
+        mk("vi-2", "Bài Này Chill Phết", "\u{110}en Va\u{302}u"),
+    ]).unwrap();
+    let index = SearchIndex::open(&dir.join("tantivy")).expect("open tantivy");
+    index.sync_from_db(&db).expect("sync");
+
+    let has = |q: &str, id: &str| index.unified_search(q, 10).unwrap().iter().any(|h| h.id == id);
+    for q in ["son tung", "Sơn Tùng", "SON TUNG", "chung ta cua hien tai", "hiện tại"] {
+        assert!(has(q, "vi-1"), "query {q:?} should find vi-1");
+    }
+    for q in ["den vau", "Đen Vâu", "bai nay chill phet"] {
+        assert!(has(q, "vi-2"), "query {q:?} should find NFD-tagged vi-2");
+    }
+    let _ = fs::remove_dir_all(&dir);
+}

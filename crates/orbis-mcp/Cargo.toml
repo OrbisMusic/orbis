@@ -12,6 +12,7 @@ cpal.workspace = true
 futures-util.workspace = true
 minisign-verify.workspace = true
 getrandom.workspace = true
+orbis-analysis = { path = "../orbis-analysis" }
 orbis-control = { path = "../orbis-control" }
 orbis-deck = { path = "../orbis-deck" }
 orbis-types = { path = "../orbis-types" }

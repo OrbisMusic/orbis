@@ -1,6 +1,7 @@
 use super::logic::{PlayedMeta, format_relative_ago};
 use super::menu::render_row_popover;
 use crate::assets::icon_svg;
+use crate::popover_menu::ellipsis_btn;
 use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
@@ -77,17 +78,17 @@ pub fn render_queue_row(
 
     let fmt_badge = (!tr.is_lossy && tr.bit_depth >= 16)
         .then(|| format!("{} {}/{:.0}", tr.format, tr.bit_depth, f64::from(tr.sample_rate) / 1000.0));
-    let active_tint = Rgba { a: if app.session.color_mode.is_light() { 0.11 } else { 0.14 }, ..p.accent };
-    let row_bg = if is_current { active_tint } else { Rgba { a: 0.0, ..p.card } };
+    // Same flat full-width rows as History: tinted when current, accent hover, bottom rule only.
+    let row_bg = if is_current { Rgba { a: 0.11, ..p.accent } } else { Rgba { a: 0.0, ..p.card } };
+    let hover_bg = Rgba { a: 0.07, ..p.accent };
 
     let mut row = div()
         .id(SharedString::from(format!("queue-row-{slot}")))
         .relative().w_full()
         .min_h(p.px(if is_current { 74.0 } else { 62.0 }))
         .px(p.px(14.0)).py(p.px(if is_current { 11.0 } else { 8.0 }))
-        .rounded(p.r(10.0)).bg(row_bg)
-        .when(is_current, |el| el.border(p.bw()).border_color(Rgba { a: 0.25, ..p.accent }))
-        .when(!is_current, |el| el.border_b(p.bw()).border_color(p.row_border).hover(|s| s.bg(p.active_glass)))
+        .bg(row_bg).border_b(p.bw()).border_color(p.row_border)
+        .when(!is_current, |el| el.hover(move |s| s.bg(hover_bg)))
         .when(is_history, |el| el.opacity(0.74))
         .flex().items_center().gap(p.px(12.0));
 
@@ -172,18 +173,17 @@ pub fn render_queue_row(
                 .on_click(cx.listener(move |this, _, _, cx| { this.toggle_like(&tid_like); cx.notify(); })),
         )
         .child(
-            div()
-                .id(SharedString::from(format!("q-opt-{slot}")))
-                .size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0().flex().items_center().justify_center().cursor_pointer()
-                .when(menu_open, |el| el.bg(p.active_glass)).hover(|s| s.bg(p.active_glass))
-                .child(icon_svg("ellipsis", 15.5 * p.m.zoom, if menu_open { p.accent } else { p.subtle }))
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.queue_ui.header_menu_open = false;
-                    this.queue_ui.radio_menu_open = false;
-                    this.queue_ui.row_menu_slot = if this.queue_ui.row_menu_slot == Some(slot) { None } else { Some(slot) };
-                    cx.notify();
-                })),
+            div().relative().flex_shrink_0()
+                .child(
+                    ellipsis_btn(format!("q-opt-{slot}"), 30.0, false, menu_open, p)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.queue_ui.header_menu_open = false;
+                            this.queue_ui.radio_menu_open = false;
+                            this.queue_ui.row_menu_slot = if this.queue_ui.row_menu_slot == Some(slot) { None } else { Some(slot) };
+                            cx.notify();
+                        })),
+                )
+                .when(menu_open, |el| el.child(render_row_popover(app, &tr.id, slot, role, is_live, p, cx))),
         )
         .child(
             div()
@@ -193,8 +193,5 @@ pub fn render_queue_row(
                 .child(icon_svg("grip-vertical", 15.0 * p.m.zoom, if is_upcoming { p.accent } else { p.muted })),
         );
 
-    if menu_open {
-        row = row.child(render_row_popover(app, &tr.id, slot, role, is_live, p, cx));
-    }
     row.into_any_element()
 }

@@ -2,7 +2,7 @@ use super::hover_actions::{bind_row_hover, render_row_hover_actions};
 use super::state::{TrackDetailTab, TracksViewState};
 use crate::assets::icon_svg;
 use crate::graph_credits_panel::render_album_graph_details;
-use crate::i18n::tf;
+use crate::i18n::{t, tf};
 use crate::metadata_modal::{
     MetaActionHost, render_empty_prompt, render_lyrics_preview, render_rich_details,
     render_track_meta_actions,
@@ -95,9 +95,10 @@ pub fn render_tracks_tab(
             let is_playing = is_live && tr.id == cur_id;
             let is_hovered = app.hovered_track_row.as_deref() == Some(row_key.as_str());
             let liked = app.session.liked.contains(&tr.id);
-            let (tid_open, tid_play, tid_play2, tid_like, tid_opt) = (
-                tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(),
+            let (tid_open, tid_play, tid_play2, tid_like, tid_opt, tid_ai) = (
+                tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(),
             );
+            let ai_busy = app.engine_ui.meta.busy_tracks.contains(&tr.id);
             let row_bg = if is_sel { Rgba { a: 0.13, ..p.accent } } else { rgba(0x00000000) };
 
             div()
@@ -128,21 +129,35 @@ pub fn render_tracks_tab(
                         .text_color(if is_sel || is_playing { p.accent } else { p.ink })
                         .truncate().child(tr.title.clone()),
                 )
+                .when(app.layout.content_w >= 720.0, |el| el.child(div().flex_shrink_0().child(crate::rating::render_rating(app, crate::rating::track_key(&tr.id), 12.0, p, cx))))
                 .child(div().w(p.px(44.0)).flex_shrink_0().text_size(p.text(12.2)).text_color(p.muted).child(format_clock(tr.duration)))
+                .child(
+                    div().id(SharedString::from(format!("trd-sib-ai-{i}"))).size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0()
+                        .flex().items_center().justify_center()
+                        .when(ai_busy, |el| el.opacity(0.45))
+                        .when(!ai_busy, |el| el.cursor_pointer().hover(|s| s.bg(p.active_glass)))
+                        .child(icon_svg("sparkles", 14.5 * p.m.zoom, p.accent))
+                        // Toast-only: progress and result are reported via the toaster, no modal.
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            if this.engine_ui.meta.busy_tracks.contains(&tid_ai) {
+                                this.notify_toast(t(this.session.locale, "meta.already_generating"));
+                            } else {
+                                this.generate_track_metadata_ai(tid_ai.clone(), false, cx);
+                            }
+                            cx.notify();
+                        })),
+                )
                 .child(
                     div().id(SharedString::from(format!("trd-sib-lk-{i}"))).size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0()
                         .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
                         .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 14.5 * p.m.zoom, if liked { p.accent } else { p.subtle }))
                         .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.toggle_like(&tid_like); cx.notify(); })),
                 )
-                .child(
-                    div().id(SharedString::from(format!("trd-sib-opt-{i}"))).size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0()
-                        .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
-                        .child(icon_svg("ellipsis", 15.5 * p.m.zoom, p.subtle))
-                        .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })),
-                )
+                .child(crate::popover_menu::ellipsis_btn(format!("trd-sib-opt-{i}"), 30.0, false, false, p)
+                .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })))
                 .when(is_hovered, |el| {
-                    el.child(render_row_hover_actions(&row_key, &tr.id, is_playing, 88.0, move |a| a.play_track_in_album(&tid_play2), app, p, cx))
+                    el.child(render_row_hover_actions(&row_key, &tr.id, is_playing, 130.0, move |a| a.play_track_in_album(&tid_play2), app, p, cx))
                 })
                 .on_click(cx.listener(move |this, _, _, cx| { this.open_track_detail(&tid_open, cx); cx.notify(); }))
                 .into_any_element()
@@ -157,6 +172,7 @@ pub fn render_tracks_tab(
 }
 
 pub fn render_credits_tab(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let loc = app.session.locale;
     let busy = app.engine_ui.meta.busy_tracks.contains(&tr.id);
     let anim_secs = app.engine_ui.anim_epoch.elapsed().as_secs_f32();
     let meta = app.engine_ui.meta.track_meta.get(&tr.id);
@@ -171,12 +187,12 @@ pub fn render_credits_tab(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Conte
 
     let controls = div()
         .flex().flex_wrap().items_center().justify_between().gap(p.px(10.0))
-        .child(div().text_size(p.text(14.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(format!("Credited on \"{}\"", tr.title)))
+        .child(div().text_size(p.text(14.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(tf(loc, "meta.credited_on", &[("title", &tr.title)])))
         .child(render_track_meta_actions(app, tr, MetaActionHost::Detail, p, cx));
 
     let details = match meta {
-        Some(m) => render_rich_details(m, p, cx),
-        None => render_empty_prompt(tr, busy, anim_secs, p),
+        Some(m) => render_rich_details(m, loc, p, cx),
+        None => render_empty_prompt(tr, busy, anim_secs, loc, p),
     };
 
     div()
@@ -184,6 +200,6 @@ pub fn render_credits_tab(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Conte
         .child(controls)
         .when_some(graph_section, |el, sec| el.child(sec))
         .child(details)
-        .when_some(parsed_lyrics, |el, (src, parsed)| el.child(render_lyrics_preview(parsed, src, p)))
+        .when_some(parsed_lyrics, |el, (src, parsed)| el.child(render_lyrics_preview(parsed, src, loc, p)))
         .into_any_element()
 }

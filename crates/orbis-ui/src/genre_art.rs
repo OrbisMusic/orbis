@@ -84,4 +84,13 @@ mod tests {
         }
         assert!(genre_asset_path("Unlisted Custom Genre").is_none());
     }
+
+    #[test]
+    fn every_genre_text_key_resolves_in_english() {
+        for meta in GENRE_ENCYCLOPEDIA {
+            for &k in [meta.summary, meta.detail].iter().chain(meta.traits) {
+                assert_ne!(crate::i18n::t(orbis_types::LocaleId::En, k), k, "missing locale key {k}");
+            }
+        }
+    }
 }

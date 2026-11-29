@@ -4,7 +4,8 @@ pub(super) const ENTER_SECS: f32 = 0.35;
 pub(super) const EXIT_SECS: f32 = 0.34;
 pub(super) const ICON_DELAY_SECS: f32 = 0.09;
 pub(super) const ICON_POP_SECS: f32 = 0.28;
-const MAX_VISIBLE: usize = 4;
+/// More live toasts than this collapse into a stack until the toaster is hovered.
+pub(super) const STACK_AFTER: usize = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToastKind {
@@ -41,7 +42,8 @@ pub struct ToastItem {
 pub struct ToastQueue {
     pub items: Vec<ToastItem>,
     next_id: u64,
-    hovered_id: Option<u64>,
+    /// Pointer is over the toaster: stack is expanded and timers pause.
+    pub expanded: bool,
     last_step: Instant,
 }
 
@@ -51,10 +53,12 @@ impl Default for ToastQueue {
 
 impl ToastQueue {
     pub fn new() -> Self {
-        Self { items: Vec::new(), next_id: 1, hovered_id: None, last_step: Instant::now() }
+        Self { items: Vec::new(), next_id: 1, expanded: false, last_step: Instant::now() }
     }
 
     pub fn is_empty(&self) -> bool { self.items.is_empty() }
+
+    pub fn live_count(&self) -> usize { self.items.iter().filter(|t| t.dismissed_at.is_none()).count() }
 
     pub fn push(&mut self, kind: ToastKind, msg: impl Into<String>) -> u64 {
         self.push_at(kind, msg, Instant::now())
@@ -78,15 +82,6 @@ impl ToastQueue {
             dismissed_at: None,
             closable,
         });
-        let mut live = 0;
-        for item in &mut self.items {
-            if item.dismissed_at.is_none() && !item.closable {
-                live += 1;
-                if live > MAX_VISIBLE {
-                    item.dismissed_at = Some(now);
-                }
-            }
-        }
         id
     }
 
@@ -120,24 +115,13 @@ impl ToastQueue {
         if let Some(item) = self.items.iter_mut().find(|t| t.id == id && t.dismissed_at.is_none()) {
             item.dismissed_at = Some(now);
         }
-        if self.hovered_id == Some(id) {
-            self.hovered_id = None;
-        }
-    }
-
-    pub fn set_hovered(&mut self, id: u64, hovered: bool) {
-        if hovered {
-            self.hovered_id = Some(id);
-        } else if self.hovered_id == Some(id) {
-            self.hovered_id = None;
-        }
     }
 
     pub fn tick(&mut self, now: Instant) -> bool {
         let dt = now.saturating_duration_since(self.last_step);
         self.last_step = now;
         let mut changed = false;
-        if self.hovered_id.is_none() {
+        if !self.expanded {
             for item in &mut self.items {
                 if item.dismissed_at.is_none() && let Some(dur) = item.duration {
                     let step = dt.min(now.saturating_duration_since(item.created_at));
@@ -153,11 +137,11 @@ impl ToastQueue {
         self.items.retain(|t| {
             t.dismissed_at.is_none_or(|d| now.saturating_duration_since(d).as_secs_f32() < EXIT_SECS)
         });
+        if self.items.is_empty() {
+            self.expanded = false;
+        }
         if self.items.len() != before {
             changed = true;
-            if let Some(hid) = self.hovered_id && !self.items.iter().any(|t| t.id == hid) {
-                self.hovered_id = None;
-            }
         }
         changed
     }
@@ -190,11 +174,11 @@ mod tests {
         q.resolve_at(id, ToastKind::Success, "Imported 12 tracks", t0 + Duration::from_secs(10));
         assert_eq!(q.items[0].kind, ToastKind::Success);
 
-        q.set_hovered(id, true);
+        q.expanded = true;
         assert!(!q.tick(t0 + Duration::from_secs(15)));
         assert!(q.items[0].dismissed_at.is_none());
 
-        q.set_hovered(id, false);
+        q.expanded = false;
         assert!(q.tick(t0 + Duration::from_secs(18)));
         assert!(q.items[0].dismissed_at.is_some());
         assert!(q.tick(t0 + Duration::from_secs(19)));
@@ -203,7 +187,12 @@ mod tests {
         for i in 0..6 {
             q.push_at(ToastKind::Blank, format!("msg {i}"), t0 + Duration::from_secs(20));
         }
-        assert_eq!(q.items.iter().filter(|t| t.dismissed_at.is_none()).count(), MAX_VISIBLE);
+        // No cap: every toast stays alive (the renderer stacks them past STACK_AFTER).
+        assert_eq!(q.live_count(), 6);
+        q.expanded = true;
+        assert!(!q.tick(t0 + Duration::from_secs(29)));
+        assert_eq!(q.live_count(), 6);
+        q.expanded = false;
 
         // Persistent update toast stays alive indefinitely even after transient toasts expire & exit.
         let upd_id = q.push_at(ToastKind::Update, "Update v0.2.0 available", t0 + Duration::from_secs(30));

@@ -446,7 +446,7 @@ fn render_fx_row(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyE
             }))
     };
     let eq_on = dsp.bands.iter().any(|b| b.gain_db.abs() > 0.01);
-    let eq_label = if dsp.preset_name.is_empty() { "EQ".to_string() } else { format!("EQ: {}", dsp.preset_name) };
+    let eq_label = if dsp.preset_name.is_empty() { "EQ".to_string() } else { format!("EQ: {}", crate::i18n::localize_dsp_preset(app.session.locale, &dsp.preset_name)) };
     div()
         .w_full().h(p.px(26.0)).flex_shrink_0().flex()
         .bg(linear_gradient(180.0, linear_color_stop(rgb(0x0e1117), 0.0), linear_color_stop(rgb(0x07090c), 1.0)))

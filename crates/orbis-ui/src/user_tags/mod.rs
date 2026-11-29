@@ -50,8 +50,7 @@ fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
             .child(
                 div().flex_1().min_w(p.px(200.0)).h(p.px(34.0)).px(p.px(11.0)).rounded(p.r(8.0))
                     .bg(p.canvas).border(p.bw()).border_color(p.accent).flex().items_center().overflow_hidden()
-                    .child(div().text_size(p.text(12.8)).text_color(if st.draft_name.is_empty() { p.muted } else { p.ink }).truncate().child(if st.draft_name.is_empty() { t(loc, "mytags.name_placeholder").to_string() } else { st.draft_name.clone() }))
-                    .child(div().ml(p.px(1.5)).w(p.px(1.5)).h(p.px(14.0)).bg(p.accent).flex_shrink_0()),
+                    .child(crate::text_field::field_text(&st.draft_name, t(loc, "mytags.name_placeholder"), true, 14.0, p).text_size(p.text(12.8))),
             )
             .child(div().flex().items_center().gap(p.px(6.0)).children(swatches))
             .child(

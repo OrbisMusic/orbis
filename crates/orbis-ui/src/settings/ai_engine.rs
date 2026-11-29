@@ -30,15 +30,16 @@ fn pill_btn(id: &'static str, label: String, primary: bool, p: Palette, on_press
 
 #[allow(clippy::too_many_arguments)] // GPUI render fn: view state passed explicitly
 fn editable_input(id: &'static str, field: AiInputField, value: String, placeholder: String, active: bool, masked: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let shown = if value.is_empty() { placeholder } else if masked { "•".repeat(value.chars().count().min(28)) } else { value.clone() };
+    let shown = if masked { "•".repeat(value.chars().count().min(28)) } else { value.clone() };
     div()
         .id(id)
         .w(p.px(236.0)).h(p.px(32.0)).px(p.px(10.0)).rounded(p.r(8.0))
         .bg(p.canvas).border(p.bw()).border_color(if active { p.accent } else { p.edge })
         .flex().items_center().overflow_hidden().cursor_pointer()
         .hover(|s| s.border_color(p.accent))
-        .child(div().text_size(p.text(12.2)).text_color(if value.is_empty() { p.muted } else { p.ink }).truncate().child(shown))
-        .when(active, |el| el.child(div().ml(p.px(1.5)).w(p.px(1.5)).h(p.px(13.0)).bg(p.accent).flex_shrink_0()))
+        // Masked: dots don't map to the key's byte offsets, so show them with a plain end caret (editing still works).
+        .child(crate::text_field::field_text(&shown, &placeholder, active && (!masked || value.is_empty()), 13.0, p).text_size(p.text(12.2)))
+        .when(active && masked && !value.is_empty(), |el| el.child(div().ml(p.px(1.0)).w(p.px(1.5)).h(p.px(13.0)).bg(p.accent).flex_shrink_0()))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.flush_ai_config();
             this.ai_ui.active_field = Some(field);
@@ -133,7 +134,7 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
         let chosen_model_lbl = cfg.cli_model(kind).map(|m| match m.effort.as_deref() {
             Some(e) if !e.is_empty() => format!("{} · {}", m.display_name, format_effort_label(e)),
             _ => m.display_name.clone(),
-        }).unwrap_or_else(|| "Model".into());
+        }).unwrap_or_else(|| t(loc, "settings.ai_model_short").into());
         let right_actions = div().flex_shrink_0().flex().flex_wrap().items_center().gap(p.px(6.0))
             .when(cli.installed, |el| el.child(
                 div().id(SharedString::from(format!("set-ai-mod-{}", kind.id())))
@@ -237,7 +238,7 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
     let cur_prov = cfg.api_provider;
     let model_ctrl = div().flex().flex_wrap().items_center().gap(p.px(6.0))
         .child(editable_input("set-ai-model-input", AiInputField::Model, cfg.api_model.clone(), cur_prov.default_model().into(), app.ai_ui.active_field == Some(AiInputField::Model), false, p, cx))
-        .child(pill_btn("set-ai-api-models", "Models".into(), false, p, move |a, cx| a.open_api_model_menu(cur_prov, false, cx), cx))
+        .child(pill_btn("set-ai-api-models", t(loc, "settings.ai_models").into(), false, p, move |a, cx| a.open_api_model_menu(cur_prov, false, cx), cx))
         .into_any_element();
     let model_row = setting_row(t(loc, "settings.ai_model"), t(loc, "settings.ai_model_desc"), model_ctrl, true, p);
 
