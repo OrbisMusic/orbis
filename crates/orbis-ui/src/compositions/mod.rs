@@ -49,7 +49,7 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                             .bg(p.primary_btn).text_color(p.primary_ink)
                             .flex().items_center().cursor_pointer().hover(|s| s.opacity(0.92))
                             .text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "composers.add_music"))
-                            .on_click(cx.listener(|this, _, _, cx| { this.import_default_music_folder(cx); })),
+                            .on_click(cx.listener(|this, _, _, cx| { this.import_library_folders(cx); })),
                     ),
             )
             .into_any_element()

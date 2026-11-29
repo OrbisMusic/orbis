@@ -74,6 +74,13 @@ impl OrbisCore {
                 OrbisResponse::Snapshot(self.snapshot())
             }
             OrbisCommand::IngestTracks { tracks, append_to_queue } => self.handle_ingest_tracks(tracks, append_to_queue),
+            OrbisCommand::WatchFolders { paths } => {
+                let roots: Vec<PathBuf> = paths.into_iter().map(Into::into).collect();
+                match orbis_library::MacLibraryWatcher::start(&roots, 800) {
+                    Ok(w) => { self.watcher = Some(w); OrbisResponse::Ok { message: format!("watching {} folders", roots.len()) } }
+                    Err(e) => OrbisResponse::Error { code: "watch_failed".into(), message: e.to_string() },
+                }
+            }
             OrbisCommand::PreviewFile { path } => self.handle_preview_file(path),
             OrbisCommand::StopPreview => self.handle_stop_preview(),
             OrbisCommand::StartOrbitRadio { seed_track_id, limit, policy } => self.handle_orbit(seed_track_id, limit, policy),

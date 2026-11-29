@@ -123,6 +123,8 @@ pub enum OrbisCommand {
     SetQueue { queue_ids: Vec<String>, slot: usize, autoplay: bool, #[serde(default)] start_sec: f64 },
     EnqueueTrack { track_id: String },
     IngestTracks { tracks: Vec<Track>, #[serde(default = "default_true")] append_to_queue: bool },
+    /// Replaces the set of library folders the core watches for file changes.
+    WatchFolders { paths: Vec<String> },
     PreviewFile { path: String },
     StopPreview,
     StartOrbitRadio { seed_track_id: String, #[serde(default)] limit: usize, #[serde(default)] policy: PlaybackPolicy },

@@ -21,7 +21,8 @@ pub struct MacLibraryWatcher {
 }
 
 impl MacLibraryWatcher {
-    pub fn start(root: &Path, debounce_ms: u64) -> Result<Self> {
+    /// Watches every root that exists; missing roots (e.g. an unplugged drive) are skipped.
+    pub fn start(roots: &[PathBuf], debounce_ms: u64) -> Result<Self> {
         let (tx, rx) = mpsc::channel();
         let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
             if let Ok(ev) = res {
@@ -30,7 +31,9 @@ impl MacLibraryWatcher {
                 }
             }
         })?;
-        watcher.watch(root, RecursiveMode::Recursive)?;
+        for root in roots.iter().filter(|r| r.exists()) {
+            watcher.watch(root, RecursiveMode::Recursive)?;
+        }
         Ok(Self {
             _watcher: watcher,
             disk_arb: DiskVolumeWatcher::start(),

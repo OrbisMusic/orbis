@@ -202,7 +202,7 @@ pub fn install_app_menus(cx: &mut App, handle: WindowHandle<OrbisApp>, loc: Loca
     on_app!(AppAbout, |app, _w, _cx| { app.open_about_modal(); });
     on_app!(CheckUpdates, |app, _w, cx| { app.check_for_updates(true, cx); });
     on_app!(OpenSettings, |app, _w, _cx| { if app.nav == ActiveNav::Settings { app.go_home(); } else { app.open_settings(); } });
-    on_app!(ImportMusicMenu, |app, _w, cx| { app.import_default_music_folder(cx); });
+    on_app!(ImportMusicMenu, |app, _w, cx| { app.import_library_folders(cx); });
     on_app!(NewPlaylistMenu, |app, _w, _cx| { app.input_text.clear(); app.modal = Some(ModalKind::NewPlaylist(None)); });
     on_app!(OpenCommandPalette, |app, _w, _cx| { app.open_command_palette(); });
     on_app!(OpenSearchPage, |app, _w, cx| { app.open_search(None, cx); });

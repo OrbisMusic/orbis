@@ -43,6 +43,13 @@ pub struct PersistedSession {
     pub ratings: std::collections::BTreeMap<String, u8>,
     #[serde(default)]
     pub bookmarks: Vec<orbis_types::Bookmark>,
+    /// Folders scanned on import and watched for changes. Sessions saved before this field get ~/Music.
+    pub library_folders: Vec<std::path::PathBuf>,
+}
+
+/// The OS music folder (~/Music), the first entry of a fresh library.
+pub fn default_music_dir() -> Option<std::path::PathBuf> {
+    dirs::audio_dir().or_else(|| dirs::home_dir().map(|h| h.join("Music")))
 }
 
 impl Default for PersistedSession { fn default() -> Self { Self::default_for(&[]) } }
@@ -65,6 +72,7 @@ impl PersistedSession {
             theme: DeckThemeId::ObsidianLavender, color_mode: ColorMode::Dark,
             locale: LocaleId::En, slots: LayoutSlots::default(), dsp: DspConfig::default(),
             ai: AiEngineConfig::default(), recent_searches: Vec::new(), ratings: Default::default(), bookmarks: Vec::new(),
+            library_folders: default_music_dir().into_iter().collect(),
         }
     }
 }

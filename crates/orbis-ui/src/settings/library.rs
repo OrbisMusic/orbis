@@ -40,11 +40,6 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .child(stat_tile("settings.stat_playlists", playlist_count))
         .child(stat_tile("nav.favorites", fav_count));
 
-    let music_dir = dirs::audio_dir()
-        .or_else(|| dirs::home_dir().map(|h| h.join("Music")))
-        .map(|d| d.display().to_string())
-        .unwrap_or_else(|| "~/Music".into());
-
     let scan_btn = div()
         .id("set-scan-music")
         .h(p.px(34.0))
@@ -61,38 +56,82 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .child(icon_svg("folder", 14.0 * p.m.zoom, p.primary_ink))
         .child(div().text_size(p.text(12.5)).font_weight(FontWeight::SEMIBOLD).child(t(loc, if app.importing { "settings.scanning" } else { "settings.scan_now" })))
         .on_click(cx.listener(|this, _, _, cx| {
-            this.import_default_music_folder(cx);
+            this.import_library_folders(cx);
             cx.notify();
         }));
 
-    let watched_row = div()
-        .w_full()
-        .px(p.px(16.0))
-        .py(p.px(14.0))
+    let add_btn = div()
+        .id("set-add-folder")
+        .h(p.px(34.0))
+        .px(p.px(15.0))
+        .rounded(p.r(999.0))
+        .border(p.bw())
+        .border_color(p.edge)
+        .text_color(p.ink)
         .flex()
         .items_center()
-        .justify_between()
-        .gap(p.px(14.0))
-        .child(
-            div()
-                .flex_1()
-                .min_w(p.px(0.0))
-                .flex()
-                .items_center()
-                .gap(p.px(12.0))
-                .child(div().size(p.px(36.0)).rounded(p.r(10.0)).bg(Rgba { a: 0.14, ..p.accent }).flex().items_center().justify_center().flex_shrink_0().child(icon_svg("folder", 18.0 * p.m.zoom, p.accent)))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(p.px(0.0))
-                        .flex()
-                        .flex_col()
-                        .child(div().text_size(p.text(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.watched_folder")))
-                        .child(div().mt(p.px(2.0)).text_size(p.text(12.0)).text_color(p.muted).truncate().child(music_dir)),
-                ),
-        )
-        .child(scan_btn)
-        .into_any_element();
+        .gap(p.px(7.0))
+        .cursor_pointer()
+        .hover(|s| s.border_color(p.accent))
+        .child(icon_svg("plus", 14.0 * p.m.zoom, p.ink))
+        .child(div().text_size(p.text(12.5)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "settings.add_folder")))
+        .on_click(cx.listener(|this, _, _, cx| this.add_library_folders(cx)));
+
+    let folder_row = |idx: usize, path: &std::path::Path| {
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
+        div()
+            .w_full()
+            .px(p.px(16.0))
+            .py(p.px(12.0))
+            .flex()
+            .items_center()
+            .gap(p.px(12.0))
+            .border_b(p.bw())
+            .border_color(p.row_border)
+            .child(div().size(p.px(36.0)).rounded(p.r(10.0)).bg(Rgba { a: 0.14, ..p.accent }).flex().items_center().justify_center().flex_shrink_0().child(icon_svg("folder", 18.0 * p.m.zoom, p.accent)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(p.px(0.0))
+                    .flex()
+                    .flex_col()
+                    .child(div().text_size(p.text(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(name))
+                    .child(div().mt(p.px(2.0)).text_size(p.text(12.0)).text_color(p.muted).truncate().child(path.display().to_string())),
+            )
+            .child(
+                div()
+                    .id(("set-rm-folder", idx))
+                    .size(p.px(28.0))
+                    .rounded(p.r(8.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .flex_shrink_0()
+                    .cursor_pointer()
+                    .hover(|s| s.bg(p.canvas))
+                    .child(icon_svg("x", 13.0 * p.m.zoom, p.subtle))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.remove_library_folder(idx);
+                        cx.notify();
+                    })),
+            )
+            .into_any_element()
+    };
+
+    let mut folder_rows: Vec<AnyElement> = app.session.library_folders.iter().enumerate().map(|(i, f)| folder_row(i, f)).collect();
+    if folder_rows.is_empty() {
+        folder_rows.push(
+            div().w_full().px(p.px(16.0)).py(p.px(14.0)).border_b(p.bw()).border_color(p.row_border)
+                .text_size(p.text(12.5)).text_color(p.muted).child(t(loc, "settings.no_folders"))
+                .into_any_element(),
+        );
+    }
+    folder_rows.push(
+        div().w_full().px(p.px(16.0)).py(p.px(12.0)).flex().justify_end().gap(p.px(10.0))
+            .child(add_btn)
+            .child(scan_btn)
+            .into_any_element(),
+    );
 
     let support_dir = OrbisStore::app_support_dir();
     let db_path = support_dir.join("orbis.sqlite").display().to_string();
@@ -130,7 +169,7 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .flex_col()
         .gap(p.px(20.0))
         .child(stats_strip)
-        .child(section_card(t(loc, "settings.sec.watched"), vec![watched_row], p))
+        .child(section_card(t(loc, "settings.sec.watched"), folder_rows, p))
         .child(storage_card)
         .into_any_element()
 }
