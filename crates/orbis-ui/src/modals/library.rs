@@ -3,7 +3,6 @@ use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
 use crate::i18n::t;
 use crate::library_logic::tracks_in_album;
-use crate::rating::{render_rating, track_key};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
@@ -142,11 +141,11 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
 
     let body = div()
         .flex().flex_col().gap(p.px(4.0))
-        .child(div().mb(p.px(8.0)).text_size(p.text(13.0)).text_color(p.subtle).child(format!("{} · {}", tr.artist, tr.album)))
         .child(
-            div().mb(p.px(6.0)).flex().items_center().gap(p.px(10.0))
-                .child(div().text_size(p.text(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child(t(loc, "tracks.col_rating")))
-                .child(render_rating(app, track_key(&tr.id), 15.0, p, cx)),
+            // Same 12px inset + icon column as the choice_btn rows below.
+            div().mb(p.px(6.0)).px(p.px(12.0)).flex().flex_wrap().items_center().gap_x(p.px(16.0)).gap_y(p.px(4.0)).text_size(p.text(13.0)).text_color(p.subtle)
+                .child(div().flex().items_center().gap(p.px(8.0)).child(icon_svg("users", 15.0 * p.m.zoom, p.accent)).child(tr.artist.clone()))
+                .child(div().flex().items_center().gap(p.px(8.0)).child(icon_svg("disc-3", 15.0 * p.m.zoom, p.accent)).child(tr.album.clone())),
         )
         .child(choice_btn("opt-ai-meta", "sparkles", "AI Metadata & Lyrics", p, move |this, cx| {
             if this.engine_ui.meta.track_meta.contains_key(&id7) {

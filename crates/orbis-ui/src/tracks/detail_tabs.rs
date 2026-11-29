@@ -95,9 +95,10 @@ pub fn render_tracks_tab(
             let is_playing = is_live && tr.id == cur_id;
             let is_hovered = app.hovered_track_row.as_deref() == Some(row_key.as_str());
             let liked = app.session.liked.contains(&tr.id);
-            let (tid_open, tid_play, tid_play2, tid_like, tid_opt) = (
-                tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(),
+            let (tid_open, tid_play, tid_play2, tid_like, tid_opt, tid_ai) = (
+                tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(),
             );
+            let ai_busy = app.engine_ui.meta.busy_tracks.contains(&tr.id);
             let row_bg = if is_sel { Rgba { a: 0.13, ..p.accent } } else { rgba(0x00000000) };
 
             div()
@@ -128,7 +129,25 @@ pub fn render_tracks_tab(
                         .text_color(if is_sel || is_playing { p.accent } else { p.ink })
                         .truncate().child(tr.title.clone()),
                 )
+                .when(app.layout.content_w >= 720.0, |el| el.child(div().flex_shrink_0().child(crate::rating::render_rating(app, crate::rating::track_key(&tr.id), 12.0, p, cx))))
                 .child(div().w(p.px(44.0)).flex_shrink_0().text_size(p.text(12.2)).text_color(p.muted).child(format_clock(tr.duration)))
+                .child(
+                    div().id(SharedString::from(format!("trd-sib-ai-{i}"))).size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0()
+                        .flex().items_center().justify_center()
+                        .when(ai_busy, |el| el.opacity(0.45))
+                        .when(!ai_busy, |el| el.cursor_pointer().hover(|s| s.bg(p.active_glass)))
+                        .child(icon_svg("sparkles", 14.5 * p.m.zoom, p.accent))
+                        // Toast-only: progress and result are reported via the toaster, no modal.
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            if this.engine_ui.meta.busy_tracks.contains(&tid_ai) {
+                                this.notify_toast("Already generating metadata for this track");
+                            } else {
+                                this.generate_track_metadata_ai(tid_ai.clone(), false, cx);
+                            }
+                            cx.notify();
+                        })),
+                )
                 .child(
                     div().id(SharedString::from(format!("trd-sib-lk-{i}"))).size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0()
                         .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
@@ -142,7 +161,7 @@ pub fn render_tracks_tab(
                         .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })),
                 )
                 .when(is_hovered, |el| {
-                    el.child(render_row_hover_actions(&row_key, &tr.id, is_playing, 88.0, move |a| a.play_track_in_album(&tid_play2), app, p, cx))
+                    el.child(render_row_hover_actions(&row_key, &tr.id, is_playing, 130.0, move |a| a.play_track_in_album(&tid_play2), app, p, cx))
                 })
                 .on_click(cx.listener(move |this, _, _, cx| { this.open_track_detail(&tid_open, cx); cx.notify(); }))
                 .into_any_element()

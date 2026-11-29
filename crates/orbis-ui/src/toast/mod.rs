@@ -12,7 +12,7 @@ use gpui::{
     AnyElement, BoxShadow, Context, InteractiveElement, IntoElement, MouseButton, ParentElement,
     Rgba, StatefulInteractiveElement, Styled, div, point, prelude::*, px, rgb, rgba,
 };
-use queue::{ENTER_SECS, EXIT_SECS, ICON_DELAY_SECS, ICON_POP_SECS};
+use queue::{ENTER_SECS, EXIT_SECS, ICON_DELAY_SECS, ICON_POP_SECS, STACK_AFTER};
 use std::time::Instant;
 
 fn cubic_bezier(x1: f32, y1: f32, x2: f32, y2: f32, t: f32) -> f32 {
@@ -82,7 +82,16 @@ pub fn render_toaster(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context
     let border = if is_light { rgba(0x0000000f) } else { rgba(0xffffff1a) };
     let (sh_a, sh_b) = if is_light { (0.10_f32, 0.05_f32) } else { (0.34_f32, 0.18_f32) };
 
-    let cards = app.toasts.items.iter().map(|t| {
+    let live = app.toasts.live_count();
+    let stacked = live > STACK_AFTER && !app.toasts.expanded;
+    // Collapsed: cards up to and including the newest live one, so exiting cards above it still fade out.
+    let shown: Vec<_> = if stacked {
+        let front = app.toasts.items.iter().position(|t| t.dismissed_at.is_none()).unwrap_or(0);
+        app.toasts.items.iter().take(front + 1).collect()
+    } else {
+        app.toasts.items.iter().collect()
+    };
+    let cards = shown.into_iter().map(|t| {
         let id = t.id;
         let (mt, mb, opacity) = if let Some(dis) = t.dismissed_at {
             let rx = (now.saturating_duration_since(dis).as_secs_f32() / EXIT_SECS).clamp(0.0, 1.0);
@@ -154,22 +163,39 @@ pub fn render_toaster(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context
                 )
             })
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                this.toasts.set_hovered(id, *hovered);
-                cx.notify();
-            }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.toasts.dismiss(id);
                 cx.notify();
             }))
     });
 
-    div()
+    let peeks = (1..live.min(STACK_AFTER)).map(|k| {
+        let k = k as f32;
+        div()
+            .w(gpui::relative(1.0 - 0.06 * k)).h(p.px(7.0)).mt(p.px(if k == 1.0 { -8.0 } else { -1.0 }))
+            .rounded_b(p.r(8.0)).bg(p.toast_bg).border(p.bw()).border_t_0().border_color(border)
+            .opacity(1.0 - 0.3 * k)
+    });
+
+    let toaster = div()
         .id("orbis-toaster")
         .absolute().top(p.px(52.0)).right(p.px(16.0))
         .flex().flex_col().items_end()
-        .children(cards)
-        .into_any_element()
+        .when(app.toasts.expanded, |el| el.max_h(p.px((app.layout.win_h - 80.0).max(120.0))).overflow_y_scroll())
+        .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+            this.toasts.expanded = *hovered;
+            cx.notify();
+        }));
+    if stacked {
+        toaster.child(
+            div().id("orbis-toast-stack").flex().flex_col().items_center()
+                .children(cards)
+                .children(peeks)
+                .child(div().mt(p.px(4.0)).px(p.px(8.0)).py(p.px(2.0)).rounded(p.r(999.0)).bg(p.toast_bg).text_size(p.text(11.0)).text_color(p.muted).child(format!("+{}", live - 1))),
+        ).into_any_element()
+    } else {
+        toaster.children(cards).into_any_element()
+    }
 }
 
 #[cfg(test)]
