@@ -140,7 +140,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
         .child(
             div()
                 .id("brand-home")
-                .mt(p.px(42.0)).pt(p.px(10.0)).pb(p.px(12.0)).px(p.px(24.0))
+                .mt(p.px(40.0)).pb(p.px(12.0)).px(p.px(24.0))
                 .flex().items_center().gap(p.px(10.0)).cursor_pointer()
                 .child(render_logo(app, p))
                 .child(div().text_size(p.text(19.5)).font_weight(FontWeight::BOLD).text_color(p.ink).child("O R B I S"))
@@ -149,93 +149,99 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                     cx.notify();
                 })),
         )
-        .child({
-            let search_active = app.nav == ActiveNav::Search && app.modal.is_none();
-            div()
-                .id("sidebar-search")
-                .mx(p.px(14.0)).mb(p.px(8.0)).h(p.px(32.0)).px(p.px(10.0)).rounded(p.r(9.0))
-                .bg(if search_active { p.active_glass } else { card_bg })
-                .border(p.bw()).border_color(if search_active { p.accent } else { p.edge })
-                .flex().items_center().gap(p.px(8.0)).cursor_pointer()
-                .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                .child(icon_svg("search", 13.5 * p.m.zoom, if search_active { p.accent } else { p.muted }))
-                .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.2)).text_color(if search_active { p.ink } else { p.muted }).truncate().child(t(loc, "topbar.search_placeholder")))
-                .child(div().px(p.px(5.0)).py(p.px(1.0)).rounded(p.r(4.0)).border(p.bw()).border_color(p.edge).flex_shrink_0().text_size(p.text(10.0)).text_color(p.subtle).child("⌘ F"))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.open_search(None, cx);
-                    cx.notify();
-                }))
-        })
         .child(
             div()
                 .id("sidebar-nav")
                 .flex_1()
+                .min_h(p.px(0.0))
                 .overflow_y_scroll()
-                .px(p.px(14.0))
-                .py(p.px(8.0))
                 .flex()
                 .flex_col()
-                .gap(p.px(22.0))
+                .child({
+                    let search_active = app.nav == ActiveNav::Search && app.modal.is_none();
+                    div()
+                        .id("sidebar-search")
+                        .mx(p.px(14.0)).mb(p.px(8.0)).h(p.px(32.0)).px(p.px(10.0)).rounded(p.r(9.0))
+                        .bg(if search_active { p.active_glass } else { card_bg })
+                        .border(p.bw()).border_color(if search_active { p.accent } else { p.edge })
+                        .flex().items_center().gap(p.px(8.0)).cursor_pointer()
+                        .hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                        .child(icon_svg("search", 13.5 * p.m.zoom, if search_active { p.accent } else { p.muted }))
+                        .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.2)).text_color(if search_active { p.ink } else { p.muted }).truncate().child(t(loc, "topbar.search_placeholder")))
+                        .child(div().px(p.px(5.0)).py(p.px(1.0)).rounded(p.r(4.0)).border(p.bw()).border_color(p.edge).flex_shrink_0().text_size(p.text(10.0)).text_color(p.subtle).child("⌘ F"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.open_search(None, cx);
+                            cx.notify();
+                        }))
+                })
                 .child(
                     div()
-                        .flex()
-                        .flex_col()
-                        .gap(p.px(2.0))
-                        .child(section_label(t(loc, "nav.discover")))
-                        .child(page_btn("nav-home", ActiveNav::Home, cx))
-                        .child(page_btn("nav-genres", ActiveNav::Genres, cx))
-                        .child(page_btn("nav-listen-later", ActiveNav::ListenLater, cx))
-                        .child(page_btn("nav-bookmarks", ActiveNav::Bookmarks, cx))
-                        .child(page_btn("nav-tags", ActiveNav::Tags, cx))
-                        .child(page_btn("nav-queue", ActiveNav::Queue, cx))
-                        .child(page_btn("nav-history", ActiveNav::History, cx)),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(p.px(2.0))
-                        .child(section_label(t(loc, "nav.library")))
-                        .child(page_btn("nav-albums", ActiveNav::Albums, cx))
-                        .child(page_btn("nav-artists", ActiveNav::Artists, cx))
-                        .child(page_btn("nav-tracks", ActiveNav::Tracks, cx))
-                        .child(page_btn("nav-favs", ActiveNav::Favorites, cx))
-                        .child(page_btn("nav-composers", ActiveNav::Composers, cx))
-                        .child(page_btn("nav-compositions", ActiveNav::Compositions, cx))
-                        .child(page_btn("nav-live-radio", ActiveNav::LiveRadio, cx)),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(p.px(4.0))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .pr(p.px(8.0))
-                                .child(section_label(t(loc, "nav.playlists")))
-                                .child(
-                                    div()
-                                        .id("btn-new-playlist")
-                                        .icon_tip(t(loc, "modal.create_playlist_title"), p)
-                                        .size(p.px(24.0))
-                                        .rounded(p.r(6.0))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .cursor_pointer()
-                                        .hover(|s| s.bg(p.active_glass))
-                                        .child(icon_svg("plus", 14.0 * p.m.zoom, p.muted))
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.input_text.clear();
-                                            this.modal = Some(ModalKind::NewPlaylist(None));
-                                            cx.notify();
-                                        })),
-                                ),
-                        )
-                        .children(playlists_ui),
+                    .px(p.px(14.0))
+                    .py(p.px(8.0))
+                    .flex()
+                    .flex_col()
+                    .gap(p.px(22.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(p.px(2.0))
+                            .child(section_label(t(loc, "nav.discover")))
+                            .child(page_btn("nav-home", ActiveNav::Home, cx))
+                            .child(page_btn("nav-genres", ActiveNav::Genres, cx))
+                            .child(page_btn("nav-listen-later", ActiveNav::ListenLater, cx))
+                            .child(page_btn("nav-bookmarks", ActiveNav::Bookmarks, cx))
+                            .child(page_btn("nav-tags", ActiveNav::Tags, cx))
+                            .child(page_btn("nav-queue", ActiveNav::Queue, cx))
+                            .child(page_btn("nav-history", ActiveNav::History, cx)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(p.px(2.0))
+                            .child(section_label(t(loc, "nav.library")))
+                            .child(page_btn("nav-albums", ActiveNav::Albums, cx))
+                            .child(page_btn("nav-artists", ActiveNav::Artists, cx))
+                            .child(page_btn("nav-tracks", ActiveNav::Tracks, cx))
+                            .child(page_btn("nav-favs", ActiveNav::Favorites, cx))
+                            .child(page_btn("nav-composers", ActiveNav::Composers, cx))
+                            .child(page_btn("nav-compositions", ActiveNav::Compositions, cx))
+                            .child(page_btn("nav-live-radio", ActiveNav::LiveRadio, cx)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(p.px(4.0))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .pr(p.px(8.0))
+                                    .child(section_label(t(loc, "nav.playlists")))
+                                    .child(
+                                        div()
+                                            .id("btn-new-playlist")
+                                            .icon_tip(t(loc, "modal.create_playlist_title"), p)
+                                            .size(p.px(24.0))
+                                            .rounded(p.r(6.0))
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .cursor_pointer()
+                                            .hover(|s| s.bg(p.active_glass))
+                                            .child(icon_svg("plus", 14.0 * p.m.zoom, p.muted))
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.input_text.clear();
+                                                this.modal = Some(ModalKind::NewPlaylist(None));
+                                                cx.notify();
+                                            })),
+                                    ),
+                            )
+                            .children(playlists_ui),
+                    ),
                 ),
         )
         .child(div().h(p.px(70.0)).flex_shrink_0())

@@ -55,7 +55,7 @@ impl OrbisApp {
                 else if key == "enter" { self.preview_tag_edits(); cx.notify(); }
                 return;
             }
-            if matches!(modal, ModalKind::Search | ModalKind::NewPlaylist(_)) {
+            if matches!(modal, ModalKind::Search | ModalKind::NewPlaylist(_) | ModalKind::NewTag) {
                 if key == "enter" {
                     self.submit_modal_input(modal, cx);
                     cx.notify();
@@ -184,6 +184,7 @@ impl OrbisApp {
                 let name = if self.input_text.trim().is_empty() { crate::i18n::t(self.session.locale, DEFAULT_NEW_PLAYLIST_NAME).into() } else { self.input_text.clone() };
                 self.create_playlist(&name, tid);
             }
+            ModalKind::NewTag => self.create_user_tag_from_draft(),
             ModalKind::Search => {
                 let input = self.input_text.clone();
                 self.run_slash_or_action(&input, cx);
@@ -201,6 +202,7 @@ impl OrbisApp {
         match &self.modal {
             Some(ModalKind::TagEditor(_)) => return self.engine_ui.tag_editor.as_mut().map(|ed| ed.active_buf_mut()),
             Some(ModalKind::Search | ModalKind::NewPlaylist(_)) => return Some(&mut self.input_text),
+            Some(ModalKind::NewTag) => return Some(&mut self.user_tags_view.draft_name),
             Some(_) => return None,
             None => {}
         }
@@ -222,7 +224,6 @@ impl OrbisApp {
             },
             ActiveNav::Composers if self.composers_view.filter_active => Some(&mut self.composers_view.filter),
             ActiveNav::Compositions if self.compositions_view.filter_active => Some(&mut self.compositions_view.filter),
-            ActiveNav::Tags if self.user_tags_view.creating => Some(&mut self.user_tags_view.draft_name),
             ActiveNav::Tags if self.user_tags_view.adding_tracks => Some(&mut self.user_tags_view.picker_query),
             ActiveNav::Tags if self.user_tags_view.filter_active => Some(&mut self.user_tags_view.filter),
             _ => None,

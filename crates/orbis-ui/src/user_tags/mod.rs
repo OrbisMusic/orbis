@@ -32,42 +32,6 @@ fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
     let visible = filter_and_sort_tags(&st.tags, st.sort, &st.filter);
     let cols = app.layout.album_cols().clamp(2, 4);
 
-    let creator = st.creating.then(|| {
-        let mut swatches = Vec::with_capacity(TAG_SWATCHES.len());
-        for (idx, &hex) in TAG_SWATCHES.iter().enumerate() {
-            let active = st.draft_color_idx % TAG_SWATCHES.len() == idx;
-            swatches.push(
-                div()
-                    .id(SharedString::from(format!("tag-swatch-{idx}")))
-                    .size(p.px(22.0)).rounded(p.r(999.0)).bg(rgb(hex)).cursor_pointer()
-                    .border_2().border_color(if active { p.ink } else { rgba(0x00000000) })
-                    .on_click(cx.listener(move |this, _, _, cx| { this.user_tags_view.draft_color_idx = idx; cx.notify(); }))
-                    .into_any_element(),
-            );
-        }
-        div()
-            .w_full().mb(p.px(16.0)).p(p.px(16.0)).rounded(p.r(12.0)).bg(p.card).border(p.bw()).border_color(p.edge)
-            .flex().flex_wrap().items_center().gap(p.px(12.0))
-            .child(
-                div().flex_1().min_w(p.px(200.0)).h(p.px(34.0)).px(p.px(11.0)).rounded(p.r(8.0))
-                    .bg(p.canvas).border(p.bw()).border_color(p.accent).flex().items_center().overflow_hidden()
-                    .child(crate::text_field::field_text(&st.draft_name, t(loc, "mytags.name_placeholder"), true, 14.0, p).text_size(p.text(12.8))),
-            )
-            .child(div().flex().items_center().gap(p.px(6.0)).children(swatches))
-            .child(
-                div().id("tag-create-ok").h(p.px(32.0)).px(p.px(15.0)).rounded(p.r(999.0))
-                    .bg(p.primary_btn).text_color(p.primary_ink).flex().items_center().cursor_pointer()
-                    .text_size(p.text(12.4)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "mytags.create_btn"))
-                    .on_click(cx.listener(|this, _, _, cx| { this.create_user_tag_from_draft(); cx.notify(); })),
-            )
-            .child(
-                div().id("tag-create-cancel").h(p.px(32.0)).px(p.px(12.0)).rounded(p.r(999.0))
-                    .border(p.bw()).border_color(p.edge).flex().items_center().cursor_pointer()
-                    .text_size(p.text(12.4)).text_color(p.subtle).child(t(loc, "common.cancel"))
-                    .on_click(cx.listener(|this, _, _, cx| { this.user_tags_view.close_creator(); cx.notify(); })),
-            )
-    });
-
     let body = if st.tags.is_empty() {
         div()
             .w_full().py(p.px(72.0)).flex().justify_center()
@@ -82,7 +46,7 @@ fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                             .cursor_pointer().hover(|s| s.opacity(0.92))
                             .child(icon_svg("plus", 13.5 * p.m.zoom, p.primary_ink))
                             .child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "mytags.new_tag")))
-                            .on_click(cx.listener(|this, _, _, cx| { this.user_tags_view.filter_active = false; this.user_tags_view.creating = true; cx.notify(); })),
+                            .on_click(cx.listener(|this, _, _, cx| { this.open_new_tag_modal(); cx.notify(); })),
                     ),
             )
             .into_any_element()
@@ -139,44 +103,63 @@ fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
     div()
         .id("my-tags-page").w_full().pb(p.px(40.0)).flex().flex_col()
         .child(
-            div().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(18.0)).flex().flex_col().gap(p.px(12.0))
+            div().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(18.0)).flex().flex_wrap().items_center().justify_between().gap(p.px(12.0))
                 .child(
                     div().flex().items_baseline()
                         .child(div().text_size(p.text(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "mytags.title")))
                         .child(div().text_size(p.text(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
                 )
                 .child(
-                    div().flex().flex_wrap().items_center().justify_between().gap(p.px(12.0))
+                    div().flex().items_center().gap(p.px(8.0))
+                        .child(render_inline_filter_box(
+                            "tag", &st.filter, st.filter_active, 196.0, p, loc,
+                            |a| a.user_tags_view.filter_active = true,
+                            |a| a.user_tags_view.clear_filter(),
+                            cx,
+                        ))
+                        .child(crate::view_controls::render_sort_select("tag-sort", st.sort, crate::user_tags::state::UserTagSort::toggle, crate::user_tags::state::UserTagSort::label_key, |a, v| a.user_tags_view.sort = v, 30.0, app, p, cx))
                         .child(
-                            div().flex().items_center().gap(p.px(10.0))
-                                .child(div().text_size(p.text(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.subtle).child(t(loc, "mytags.title")))
-                                .child(
-                                    div().id("tag-new-btn").h(p.px(30.0)).px(p.px(11.0)).rounded(p.r(8.0))
-                                        .flex().items_center().gap(p.px(6.0)).cursor_pointer()
-                                        .text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
-                                        .hover(|s| s.bg(p.active_glass))
-                                        .child(icon_svg("plus", 13.5 * p.m.zoom, p.accent))
-                                        .child(t(loc, "mytags.new_tag"))
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.user_tags_view.filter_active = false;
-                                            this.user_tags_view.creating = !this.user_tags_view.creating;
-                                            cx.notify();
-                                        })),
-                                ),
-                        )
-                        .child(
-                            div().flex().items_center().gap(p.px(8.0))
-                                .child(render_inline_filter_box(
-                                    "tag", &st.filter, st.filter_active, 196.0, p, loc,
-                                    |a| { a.user_tags_view.creating = false; a.user_tags_view.filter_active = true; },
-                                    |a| a.user_tags_view.clear_filter(),
-                                    cx,
-                                ))
-                                .child(crate::view_controls::render_sort_select("tag-sort", st.sort, crate::user_tags::state::UserTagSort::toggle, crate::user_tags::state::UserTagSort::label_key, |a, v| a.user_tags_view.sort = v, 30.0, app, p, cx)),
+                            div().id("tag-new-btn").h(p.px(30.0)).px(p.px(14.0)).rounded(p.r(999.0))
+                                .bg(p.primary_btn).text_color(p.primary_ink).flex().items_center().gap(p.px(6.0))
+                                .cursor_pointer().hover(|s| s.opacity(0.92))
+                                .child(icon_svg("plus", 13.5 * p.m.zoom, p.primary_ink))
+                                .child(div().text_size(p.text(12.6)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "mytags.new_tag")))
+                                .on_click(cx.listener(|this, _, _, cx| { this.open_new_tag_modal(); cx.notify(); })),
                         ),
                 ),
         )
-        .when_some(creator, |el, c| el.child(c))
         .child(body)
         .into_any_element()
+}
+
+pub fn render_new_tag_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+    let loc = app.session.locale;
+    let st = &app.user_tags_view;
+    let mut swatches = Vec::with_capacity(TAG_SWATCHES.len());
+    for (idx, &hex) in TAG_SWATCHES.iter().enumerate() {
+        let active = st.draft_color_idx % TAG_SWATCHES.len() == idx;
+        swatches.push(
+            div()
+                .id(SharedString::from(format!("tag-swatch-{idx}")))
+                .size(p.px(24.0)).rounded(p.r(999.0)).bg(rgb(hex)).cursor_pointer()
+                .border_2().border_color(if active { p.ink } else { rgba(0x00000000) })
+                .on_click(cx.listener(move |this, _, _, cx| { this.user_tags_view.draft_color_idx = idx; cx.notify(); }))
+                .into_any_element(),
+        );
+    }
+    let body = div()
+        .flex().flex_col().gap(p.px(14.0))
+        .child(
+            div().w_full().px(p.px(12.0)).py(p.px(10.0)).rounded(p.r(8.0)).bg(p.canvas).border(p.bw()).border_color(p.accent).text_size(p.text(14.0)).flex()
+                .child(crate::text_field::field_text(&st.draft_name, t(loc, "mytags.name_placeholder"), true, 16.0, p)),
+        )
+        .child(div().flex().items_center().gap(p.px(8.0)).children(swatches))
+        .child(
+            div().id("tag-create-ok").w(p.px(156.0)).h(p.px(38.0)).rounded(p.r(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
+                .flex().items_center().justify_center().cursor_pointer().font_weight(FontWeight::SEMIBOLD).text_size(p.text(13.2))
+                .child(t(loc, "mytags.create_btn"))
+                .on_click(cx.listener(|this, _, _, cx| { this.create_user_tag_from_draft(); cx.notify(); })),
+        )
+        .into_any_element();
+    (t(loc, "mytags.new_tag").into(), body)
 }

@@ -31,7 +31,6 @@ pub struct UserTagsViewState {
     pub sort: UserTagSort,
     pub filter: String,
     pub filter_active: bool,
-    pub creating: bool,
     pub draft_name: String,
     pub draft_color_idx: usize,
     pub selected_tag_id: Option<String>,
@@ -45,14 +44,8 @@ impl UserTagsViewState {
         self.filter_active = false;
     }
 
-    pub fn close_creator(&mut self) {
-        self.creating = false;
-        self.draft_name.clear();
-    }
-
     pub fn reset_transient(&mut self) {
         self.filter_active = false;
-        self.creating = false;
         self.adding_tracks = false;
     }
 

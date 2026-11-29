@@ -82,6 +82,7 @@ pub enum ModalKind {
     TrackMetadata(String),
     TagEditor(String),
     NewPlaylist(Option<String>),
+    NewTag,
     AddToPlaylist(String),
     FidelityLedger,
     FacetLens,

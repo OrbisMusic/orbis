@@ -13,6 +13,12 @@ impl OrbisApp {
         }
     }
 
+    pub fn open_new_tag_modal(&mut self) {
+        self.user_tags_view.filter_active = false;
+        self.user_tags_view.draft_name.clear();
+        self.modal = Some(crate::state::ModalKind::NewTag);
+    }
+
     pub fn create_user_tag_from_draft(&mut self) {
         let loc = self.session.locale;
         let name = self.user_tags_view.draft_name.trim().to_string();
@@ -22,7 +28,8 @@ impl OrbisApp {
         let color_hex = self.user_tags_view.active_color();
         match self.store.create_user_tag(&name, color_hex) {
             Ok(true) => {
-                self.user_tags_view.close_creator();
+                self.user_tags_view.draft_name.clear();
+                self.close_modal();
                 self.user_tags_view.draft_color_idx =
                     (self.user_tags_view.draft_color_idx + 1) % super::state::TAG_SWATCHES.len();
                 self.refresh_user_tags();

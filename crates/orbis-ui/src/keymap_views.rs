@@ -34,10 +34,6 @@ impl OrbisApp {
                 self.compositions_view.clear_filter();
                 true
             }
-            ActiveNav::Tags if self.user_tags_view.creating => {
-                self.user_tags_view.close_creator();
-                true
-            }
             ActiveNav::Tags if self.user_tags_view.adding_tracks => {
                 self.user_tags_view.adding_tracks = false;
                 self.user_tags_view.picker_query.clear();
@@ -93,10 +89,6 @@ impl OrbisApp {
             return true;
         }
         if self.nav == ActiveNav::Tags {
-            if self.user_tags_view.creating {
-                if key == "enter" { self.create_user_tag_from_draft(); cx.notify(); }
-                return true;
-            }
             if self.user_tags_view.adding_tracks {
                 if key == "enter" { self.user_tags_view.adding_tracks = false; self.user_tags_view.picker_query.clear(); cx.notify(); }
                 return true;

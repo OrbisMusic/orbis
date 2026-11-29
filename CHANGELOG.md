@@ -3,17 +3,25 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
-## [0.9.4] - 2026-11-29
+## [0.9.4] - 2026-11-30
 
 ### Added
 - Tooltips on icon-only buttons across the app.
 - Favorites songs use the same table as Tracks: click a column to sort, search by title, artist or album, pick columns, and get the quick-action bar after resting on a title. `#` sorts by when you liked a track, newest first.
+- Artist, album, genre and playlist pages use the same Tracks table; type in a column to search it. Album dates sort.
+- Listen Later track rows: click opens track detail, the playing track is highlighted, and the quick-action bar plays it.
 
 ### Changed
 - Every list and detail page with play + shuffle uses one "Play Now | shuffle" split button.
 - Karaoke: "Refresh Sync" for unsynced lyrics sits in the title bar next to the close button.
 - The back arrow and avatar in the title bar line up with the page edges.
 - About 105 MB less memory on a Retina window.
+- Listen Later: the item count sits beside the title; the "LISTEN LATER" label above it is gone.
+- Sidebar: the logo stays pinned at the top while the search box scrolls with the menu.
+- New tags are created in a dialog instead of an inline field.
+
+### Fixed
+- Track tables on tall pages span the full width.
 
 ## [0.9.3] - 2026-11-29
 
