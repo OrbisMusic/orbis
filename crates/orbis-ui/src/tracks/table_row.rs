@@ -221,7 +221,7 @@ pub fn render_empty_state(has_tracks: bool, p: Palette, app: &OrbisApp, cx: &mut
                 .flex().items_center().cursor_pointer()
                 .text_size(p.text(12.6)).font_weight(FontWeight::SEMIBOLD).child(btn_lbl)
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if has_tracks { this.tracks_view.clear_filters(); } else { this.import_default_music_folder(cx); }
+                    if has_tracks { this.tracks_view.clear_filters(); } else { this.import_library_folders(cx); }
                     cx.notify();
                 })),
         )

@@ -12,6 +12,9 @@ pub fn target_hw_rate(src_rate: u32, is_dsd: bool, mode: StreamMode) -> u32 {
     }
 }
 
+/// DoP packs 16 DSD bits per PCM word, so DSD above 16 x 768 kHz (DSD512+) has no valid DoP carrier.
+pub fn dop_carrier_fits(dsd_rate: u32) -> bool { dsd_rate / 16 <= 768_000 }
+
 pub fn target_hw_rate_with_upsample(src_rate: u32, is_dsd: bool, mode: StreamMode, upsample: UpsampleMode, supported: &[u32]) -> u32 {
     let base = target_hw_rate(src_rate, is_dsd, mode);
     if is_dsd || upsample != UpsampleMode::MaxPcmPow2 || base == 0 {

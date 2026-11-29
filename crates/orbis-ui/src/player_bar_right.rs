@@ -1,4 +1,4 @@
-//! Right cluster of the player bar: karaoke toggle, queue shortcut and fidelity pill.
+//! Right cluster of the player bar: queue shortcut, karaoke toggle and fidelity pill.
 use crate::assets::icon_svg;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::theme::Palette;
@@ -22,22 +22,6 @@ pub fn render_player_bar_right(
         .items_center()
         .justify_end()
         .gap(p.px(8.0))
-        .when(has_lyrics, |el| {
-            let kar_on = app.karaoke_open;
-            el.child(
-                div()
-                    .id("btn-player-karaoke")
-                    .h(p.px(30.0)).px(p.px(if hide_badge_text { 8.0 } else { 10.0 })).rounded(p.r(999.0))
-                    .bg(if kar_on { p.active_glass } else { p.badge_bg })
-                    .border(p.bw()).border_color(if kar_on { p.accent } else { p.badge_border })
-                    .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-                    .child(icon_svg("mic-vocal", 13.5 * p.m.zoom, p.accent))
-                    .when(!hide_badge_text, |el| {
-                        el.child(div().text_size(p.text(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("KARAOKE"))
-                    })
-                    .on_click(cx.listener(|this, _, _, cx| { this.toggle_karaoke(cx); cx.notify(); })),
-            )
-        })
         .child(
             div()
                 .id("btn-player-queue")
@@ -55,6 +39,19 @@ pub fn render_player_bar_right(
                     cx.notify();
                 })),
         )
+        .when(has_lyrics, |el| {
+            let kar_on = app.karaoke_open;
+            el.child(
+                div()
+                    .id("btn-player-karaoke")
+                    .size(p.px(31.0)).rounded(p.r(999.0))
+                    .flex().items_center().justify_center().cursor_pointer()
+                    .bg(if kar_on { p.active_glass } else { gpui::rgba(0x00000000) })
+                    .hover(|s| s.bg(p.active_glass))
+                    .child(icon_svg("mic-vocal", 15.5 * p.m.zoom, if kar_on { p.accent } else { p.subtle }))
+                    .on_click(cx.listener(|this, _, _, cx| { this.toggle_karaoke(cx); cx.notify(); })),
+            )
+        })
         .child({
             let (p_bg, p_bd, p_fg) = if clipped {
                 (gpui::rgba(0xef444424), gpui::rgba(0xef4444cc), gpui::rgba(0xf87171ff))

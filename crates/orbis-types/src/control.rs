@@ -102,6 +102,9 @@ pub struct DeviceAudioProfile {
     pub volume_mode: VolumeMode,
     #[serde(default)]
     pub dsp: Option<DspConfig>,
+    /// Last volume (0–100) used on this device; `None` for profiles saved before it was tracked.
+    #[serde(default)]
+    pub volume: Option<u8>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -120,6 +123,8 @@ pub enum OrbisCommand {
     SetQueue { queue_ids: Vec<String>, slot: usize, autoplay: bool, #[serde(default)] start_sec: f64 },
     EnqueueTrack { track_id: String },
     IngestTracks { tracks: Vec<Track>, #[serde(default = "default_true")] append_to_queue: bool },
+    /// Replaces the set of library folders the core watches for file changes.
+    WatchFolders { paths: Vec<String> },
     PreviewFile { path: String },
     StopPreview,
     StartOrbitRadio { seed_track_id: String, #[serde(default)] limit: usize, #[serde(default)] policy: PlaybackPolicy },

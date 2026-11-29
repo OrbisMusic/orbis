@@ -83,6 +83,11 @@ fn cmd_daemon(args: &[String]) -> ExitCode {
         None => "0.0.0.0:47675".parse().unwrap(),
     };
     let enable_tls = !args.iter().any(|a| a == "--no-tls");
+    if !enable_tls && !bind.ip().is_loopback() {
+        // Cleartext would hand the pairing PIN and the never-expiring device token to anyone on the network.
+        eprintln!("orbis daemon: --no-tls is only allowed with a loopback --bind (e.g. --bind 127.0.0.1:47675)");
+        return ExitCode::FAILURE;
+    }
     let app_dir = OrbisStore::app_support_dir();
     let tracks = OrbisStore::open_default().map(|s| s.load_catalog().0).unwrap_or_default();
     let Ok(core) = OrbisCore::start(&app_dir, tracks) else {

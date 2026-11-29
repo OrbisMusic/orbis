@@ -1,7 +1,7 @@
 use crate::i18n::{localize_dsp_preset, t, tf};
 use crate::state::OrbisApp;
 use crate::toast::ToastKind;
-use gpui::Context;
+use gpui::{Context, PathPromptOptions};
 use orbis_control::enforce_safe_headroom;
 use orbis_db::OrbisStore;
 use orbis_db::scanner::{MAX_SCAN_FILES, scan_music_folder};
@@ -146,20 +146,72 @@ impl OrbisApp {
         self.close_output_picker();
     }
 
-    pub fn import_default_music_folder(&mut self, cx: &mut Context<Self>) {
+    /// Opens a folder picker, adds the chosen folders to the library, then rescans.
+    pub fn add_library_folders(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: true,
+            prompt: Some(t(self.session.locale, "settings.add_folder").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = rx.await else { return };
+            let _ = this.update(cx, |app, cx| {
+                let before = app.session.library_folders.len();
+                for p in paths {
+                    if !app.session.library_folders.contains(&p) { app.session.library_folders.push(p); }
+                }
+                if app.session.library_folders.len() == before { return; }
+                app.library_folders_changed();
+                app.import_library_folders(cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Stops watching a folder. Tracks already imported from it stay in the library.
+    pub fn remove_library_folder(&mut self, idx: usize) {
+        if idx < self.session.library_folders.len() {
+            self.session.library_folders.remove(idx);
+            self.library_folders_changed();
+        }
+    }
+
+    fn library_folders_changed(&mut self) {
+        self.persist();
+        self.sync_library_watcher();
+    }
+
+    /// Points the core's file watcher at the session's folder list.
+    pub fn sync_library_watcher(&mut self) {
+        if self.remote_bridge.is_remote_client() { return; }
+        let paths = self.session.library_folders.iter().map(|p| p.display().to_string()).collect();
+        let _ = self.audio.send(OrbisCommand::WatchFolders { paths });
+    }
+
+    pub fn import_library_folders(&mut self, cx: &mut Context<Self>) {
         if self.importing { return; }
         let loc = self.session.locale;
-        let Some(music_dir) = dirs::audio_dir().or_else(|| dirs::home_dir().map(|h| h.join("Music"))) else {
+        let folders = self.session.library_folders.clone();
+        if folders.is_empty() {
             self.toast_error(t(loc, "toast.music_dir_missing"));
             return;
-        };
+        }
         self.importing = true;
         let toast_id = self.toast_loading(t(loc, "toast.scanning_music"));
         cx.spawn(async move |this, cx| {
             let (found, saved_ok) = cx
                 .background_executor()
                 .spawn(async move {
-                    let list = scan_music_folder(&music_dir, MAX_SCAN_FILES);
+                    let mut list = Vec::new();
+                    let mut seen = HashSet::new();
+                    for dir in &folders {
+                        let left = MAX_SCAN_FILES.saturating_sub(list.len());
+                        if left == 0 { break; }
+                        // Nested or overlapping folders would otherwise import the same file twice.
+                        list.extend(scan_music_folder(dir, left).into_iter().filter(|t| seen.insert(t.id.clone())));
+                    }
                     if list.len() >= MAX_SCAN_FILES {
                         eprintln!("orbis: music scan stopped at {MAX_SCAN_FILES} files; library truncated");
                     }

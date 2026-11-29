@@ -12,6 +12,9 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
+/// Largest UI tree a mod render may return.
+const MAX_UI_NODES: usize = 4_096;
+
 /// Strict `32 MiB` QuickJS heap limit per mounted mod VM.
 pub const SHELL_HEAP_LIMIT_BYTES: usize = 32 * 1024 * 1024;
 /// Synchronous execution budget (`16ms`) for `mount`/`init`, `render`, events, and timers.
@@ -174,7 +177,13 @@ impl ModVmInstance {
         });
         self.bridge.borrow_mut().in_render = false;
 
-        match res.and_then(|j| serde_json::from_str::<UiNodeSpec>(&j).map_err(|e| e.to_string())) {
+        let parsed = res.and_then(|j| serde_json::from_str::<UiNodeSpec>(&j).map_err(|e| e.to_string()));
+        // The tree is rebuilt natively every frame, outside the JS time budget.
+        let parsed = parsed.and_then(|t| match t.node_count() {
+            n if n > MAX_UI_NODES => Err(format!("render returned {n} nodes (max {MAX_UI_NODES})")),
+            _ => Ok(t),
+        });
+        match parsed {
             Ok(tree) => {
                 self.last_tree = tree;
                 self.last_rendered_revision = Some(host_snap.revision);
@@ -192,7 +201,9 @@ impl ModVmInstance {
 
     /// Drains and returns all queued [`ModActionRequest`] items.
     pub fn drain_actions(&mut self) -> Vec<ModActionRequest> {
-        std::mem::take(&mut self.bridge.borrow_mut().pending_actions)
+        let mut bridge = self.bridge.borrow_mut();
+        bridge.storage.flush_if_dirty();
+        std::mem::take(&mut bridge.pending_actions)
     }
 
     #[must_use]

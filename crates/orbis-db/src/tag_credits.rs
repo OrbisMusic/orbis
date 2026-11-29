@@ -111,8 +111,10 @@ pub fn extract_file_tag_graph(track_id: &str, artist: &str, title: &str, path: &
     out
 }
 
+/// Splits on `;` and on a spaced ` / `; a bare `/` stays inside names like "AC/DC".
 fn split_people(raw: &str) -> Vec<String> {
-    raw.split([';', '/'])
+    raw.split(';')
+        .flat_map(|s| s.split(" / "))
         .map(str::trim)
         .filter(|s| !s.is_empty() && s.len() <= 96)
         .map(str::to_string)
@@ -181,5 +183,6 @@ mod tests {
             split_people("Teo Macero ; Fred Plaut / Rudy Van Gelder"),
             vec!["Teo Macero", "Fred Plaut", "Rudy Van Gelder"]
         );
+        assert_eq!(split_people("AC/DC; Brian Johnson"), vec!["AC/DC", "Brian Johnson"]);
     }
 }

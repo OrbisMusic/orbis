@@ -5,6 +5,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+/// Most live timers one mod may hold.
+const MAX_TIMERS: usize = 256;
+
 pub(crate) fn register_host_bindings<'js>(
     ctx: &Ctx<'js>,
     bridge: &Rc<RefCell<HostBridgeState>>,
@@ -103,6 +106,8 @@ fn bind_storage_and_timers<'js>(
         "timerSchedule",
         Function::new(ctx.clone(), move |ms: u64, repeat: bool| -> u64 {
             let mut st = b.borrow_mut();
+            // Timers live outside the QuickJS memory cap and are scanned every tick; 0 = not scheduled.
+            if st.timers.len() >= MAX_TIMERS { return 0; }
             let id = st.next_timer_id;
             st.next_timer_id += 1;
             let delay = Duration::from_millis(if repeat { ms.max(1) } else { ms });

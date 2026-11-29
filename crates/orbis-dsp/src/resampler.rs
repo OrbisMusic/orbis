@@ -67,6 +67,13 @@ impl SincResampler {
         self.hist_len = HALF_TAPS;
     }
 
+    /// Pushes the filter's tail at end of stream: the last ~`HALF_TAPS` input frames only reach the
+    /// output once zeros follow them. Call once when the source ends.
+    pub fn flush(&mut self, out: &mut Vec<[f32; 2]>) -> usize {
+        if self.is_passthrough() { return 0; }
+        self.process_stereo_f32(&[[0.0; 2]; HALF_TAPS], out)
+    }
+
     /// Resamples stereo input frames into `out`, returning the number of output frames pushed.
     pub fn process_stereo_f32(&mut self, input: &[[f32; 2]], out: &mut Vec<[f32; 2]>) -> usize {
         if self.is_passthrough() {
@@ -130,4 +137,23 @@ fn bessel_i0(x: f64) -> f64 {
         }
     }
     sum
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SincResampler;
+
+    #[test]
+    fn flush_emits_the_tail_so_output_length_matches_the_ratio() {
+        let mut rs = SincResampler::new(44_100, 48_000);
+        let input = vec![[0.5_f32; 2]; 4_410];
+        let mut out = Vec::new();
+        rs.process_stereo_f32(&input, &mut out);
+        let before = out.len();
+        rs.flush(&mut out);
+        let want = 4_800_i64;
+        assert!((out.len() as i64 - want).abs() <= 2, "got {} frames (before flush {before}), want ~{want}", out.len());
+        // The last real input frame (DC 0.5) is still audible near the end, not cut off.
+        assert!(out[out.len() - 6][0] > 0.2, "tail lost: {:?}", &out[out.len() - 8..]);
+    }
 }
