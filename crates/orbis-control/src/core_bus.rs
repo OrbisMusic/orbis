@@ -104,7 +104,7 @@ impl OrbisCore {
             let _ = tap_tx.send(audio.meter_tap());
             let analyzer = AnalysisCoordinator::start(db.clone(), audio.headroom_atomic());
             // The UI replaces this with the user's folder list via WatchFolders.
-            let default_roots: Vec<PathBuf> = dirs::audio_dir().or_else(|| dirs::home_dir().map(|h| h.join("Music"))).into_iter().collect();
+            let default_roots: Vec<PathBuf> = orbis_db::default_music_dir().into_iter().collect();
             let watcher = MacLibraryWatcher::start(&default_roots, 800).ok();
 
             let queue: Vec<String> = initial_tracks.iter().map(|t| t.id.clone()).collect();

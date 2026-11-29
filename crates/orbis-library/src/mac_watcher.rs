@@ -32,7 +32,10 @@ impl MacLibraryWatcher {
             }
         })?;
         for root in roots.iter().filter(|r| r.exists()) {
-            watcher.watch(root, RecursiveMode::Recursive)?;
+            // One unwatchable folder must not leave the others unwatched.
+            if let Err(e) = watcher.watch(root, RecursiveMode::Recursive) {
+                eprintln!("orbis: cannot watch {}: {e}", root.display());
+            }
         }
         Ok(Self {
             _watcher: watcher,
