@@ -21,7 +21,6 @@ const MAX_SSE_CONNECTIONS: usize = 16;
 struct HttpMcpState {
     server: OrbisMcpServer,
     token: Arc<String>,
-    loopback_only: bool,
     sse_slots: Arc<Semaphore>,
 }
 
@@ -46,10 +45,11 @@ pub async fn serve_http_mcp_with_token(
     bind_addr: SocketAddr,
     bearer_token: String,
 ) -> Result<SocketAddr> {
+    // Plain HTTP with a bearer token: on a LAN address anyone sniffing one request gets full control.
+    anyhow::ensure!(bind_addr.ip().is_loopback(), "MCP HTTP transport only binds to loopback, got {bind_addr}");
     let state = HttpMcpState {
         server,
         token: Arc::new(bearer_token),
-        loopback_only: bind_addr.ip().is_loopback(),
         sse_slots: Arc::new(Semaphore::new(MAX_SSE_CONNECTIONS)),
     };
     let app = Router::new()
@@ -78,25 +78,23 @@ async fn http_guard_middleware(
 }
 
 fn verify_http_guards(st: &HttpMcpState, headers: &HeaderMap) -> Result<(), (StatusCode, Json<Value>)> {
-    if st.loopback_only {
-        if headers.get_all(header::HOST).iter().count() != 1 {
-            return Err((StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden host header" }))));
-        }
-        let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
-        if !is_loopback_host(host) {
-            return Err((StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden host header" }))));
-        }
-        let origin_count = headers.get_all(header::ORIGIN).iter().count();
-        if origin_count > 1 {
+    if headers.get_all(header::HOST).iter().count() != 1 {
+        return Err((StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden host header" }))));
+    }
+    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
+    if !is_loopback_host(host) {
+        return Err((StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden host header" }))));
+    }
+    let origin_count = headers.get_all(header::ORIGIN).iter().count();
+    if origin_count > 1 {
+        return Err((StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden origin header" }))));
+    }
+    if let Some(raw_origin) = headers.get(header::ORIGIN) {
+        let Ok(origin) = raw_origin.to_str() else {
             return Err((StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden origin header" }))));
-        }
-        if let Some(raw_origin) = headers.get(header::ORIGIN) {
-            let Ok(origin) = raw_origin.to_str() else {
-                return Err((StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden origin header" }))));
-            };
-            if !is_loopback_origin(origin) {
-                return Err((StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden origin header" }))));
-            }
+        };
+        if !is_loopback_origin(origin) {
+            return Err((StatusCode::FORBIDDEN, Json(json!({ "error": "forbidden origin header" }))));
         }
     }
     if headers.get_all(header::AUTHORIZATION).iter().count() != 1 {

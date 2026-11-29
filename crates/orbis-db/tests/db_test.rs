@@ -151,3 +151,11 @@ fn relink_ignores_copies_and_volume_reconcile_is_per_prefix() {
     assert_eq!(db.set_volumes_online(vec![("Ext_1".into(), false)]).unwrap(), 0, "no-op when unchanged");
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn session_without_library_folders_defaults_to_music_dir() {
+    let s: PersistedSession = serde_json::from_str(r#"{"volume": 50}"#).unwrap();
+    assert_eq!(s.library_folders, orbis_db::default_music_dir().into_iter().collect::<Vec<_>>());
+    let cleared: PersistedSession = serde_json::from_str(r#"{"library_folders": []}"#).unwrap();
+    assert!(cleared.library_folders.is_empty(), "a user who removed every folder must stay at zero");
+}

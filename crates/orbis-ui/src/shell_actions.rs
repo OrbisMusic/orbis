@@ -133,6 +133,9 @@ impl OrbisApp {
                         .map_or(title.clone(), |b| format!("{title}: {b}"));
                     self.toasts.push(kind, msg);
                 }
+                ModActionRequest::RunCommand { name, .. } if mod_may_not_run(&name) => {
+                    self.toasts.push(ToastKind::Error, format!("{name}: not available to mods"));
+                }
                 ModActionRequest::RunCommand { name, args } => {
                     let out = self.execute_ui_command(&name, args, cx);
                     if out["ok"] == false {
@@ -156,4 +159,10 @@ impl OrbisApp {
         }
         dirty
     }
+}
+
+/// Commands that change which mods run or wipe the user's setup; only the user may trigger them.
+fn mod_may_not_run(cmd: &str) -> bool {
+    matches!(cmd, "app.reset" | "window.reload" | "theme.clone" | "layout.clone")
+        || (cmd.starts_with("mod.") && cmd != "mod.open")
 }

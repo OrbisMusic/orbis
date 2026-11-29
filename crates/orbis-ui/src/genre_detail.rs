@@ -162,7 +162,7 @@ pub fn render_genre_detail(
                         .hover(|s| s.border_color(p.accent))
                         .child(icon_svg("folder", 14.0 * p.m.zoom, p.accent))
                         .child(div().text_size(p.text(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "genres.import_cta")))
-                        .on_click(cx.listener(|this, _, _, cx| { this.import_default_music_folder(cx); })),
+                        .on_click(cx.listener(|this, _, _, cx| { this.import_library_folders(cx); })),
                 ),
         );
     }

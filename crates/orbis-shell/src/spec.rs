@@ -107,6 +107,13 @@ pub struct UiNodeSpec {
     pub children: Vec<UiNodeSpec>,
 }
 
+impl UiNodeSpec {
+    /// Nodes in this subtree, including itself.
+    pub fn node_count(&self) -> usize {
+        1 + self.children.iter().map(Self::node_count).sum::<usize>()
+    }
+}
+
 impl Default for UiNodeSpec {
     fn default() -> Self {
         Self::new(UiNodeKind::Div)

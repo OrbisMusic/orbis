@@ -12,14 +12,14 @@ impl WorkerState {
             AudioCmd::Load { path, start_sec, duration_secs, autoplay } => {
                 self.stream_gen = tel.active_gen.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
                 self.dsp.reset_stream_state();
-                self.preloaded = None; self.preloaded_duration = 0.0; self.preloaded_same_album = false;
+                self.preloaded = None; self.pending_preload = None; self.preloaded_duration = 0.0; self.preloaded_same_album = false;
                 self.active_duration = if duration_secs.is_finite() { duration_secs.max(0.0) } else { 0.0 };
                 self.crossfade.reset(); self.direct_hal = None; self.eof_pending = false;
                 tel.hal_direct_active.store(false, Ordering::Release); tel.sdm_active.store(false, Ordering::Release);
                 tel.clipped_samples.store(0, Ordering::Relaxed); tel.peak_l_bits.store(0, Ordering::Relaxed); tel.peak_r_bits.store(0, Ordering::Relaxed);
                 match DecodedStream::open(&path, self.device_rate) {
                     Ok(mut dec) => {
-                        let next_mode = self.resolve_mode(dec.is_dsd);
+                        let next_mode = self.resolve_mode(dec.is_dsd, dec.src_rate);
                         let (supported, can_dop) = self.hal.read().map(|h| (h.target.supported_rates.clone(), h.exclusive_requested && h.target.dop_capable)).unwrap_or_default();
                         let (hw_rate, pcm_to_dop) = resolve_dsp_hw_rate(dec.src_rate, dec.is_dsd, next_mode, &self.dsp_cfg, &supported, can_dop);
                         let hw_mode = if pcm_to_dop { StreamMode::BitPerfectDoP } else { next_mode };
@@ -52,7 +52,11 @@ impl WorkerState {
                 }
             }
             AudioCmd::PreloadNext { path, duration_secs, same_album } => {
-                self.preloaded = DecodedStream::open(&path, self.device_rate).ok();
+                self.preloaded = None;
+                let (tx, rx) = std::sync::mpsc::channel();
+                let rate = self.device_rate;
+                std::thread::spawn(move || { let _ = tx.send(DecodedStream::open(&path, rate).ok()); });
+                self.pending_preload = Some(rx);
                 self.preloaded_duration = if duration_secs.is_finite() { duration_secs.max(0.0) } else { 0.0 };
                 self.preloaded_same_album = same_album;
             }
@@ -66,6 +70,8 @@ impl WorkerState {
                     self.stream_gen = tel.active_gen.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
                     self.dsp.reset_stream_state();
                     if let Some(ref mut direct) = self.direct_hal && let Some(ref mut sdm) = direct.sdm { sdm.reset(); }
+                    // A cancelled fade already read into the next track; rewind it so it starts from its first sample.
+                    if self.crossfade.active && let Some(ref mut next) = self.preloaded { next.seek(0.0); }
                     self.crossfade.reset();
                     self.eof_pending = false;
                     dec.seek(sec);
@@ -77,7 +83,7 @@ impl WorkerState {
                 // A new preamp invalidates the old clip count, so the CLIP badge clears once the fix lands.
                 let preamp_changed = self.dsp_cfg.preamp_db != cfg.preamp_db;
                 (self.dsp_cfg, self.vol_mode, self.vol_pct) = (cfg.clone(), vol_mode, vol_pct);
-                if let Some(ref dec) = self.active && dec.is_dsd && self.resolve_mode(true) != StreamMode::BitPerfectDoP
+                if let Some(ref dec) = self.active && dec.is_dsd && self.resolve_mode(true, dec.src_rate) != StreamMode::BitPerfectDoP
                     && self.direct_hal.as_ref().is_some_and(|h| h.is_dop && h.sdm.is_none())
                 {
                     self.direct_hal = None;
@@ -91,10 +97,11 @@ impl WorkerState {
                 if let Some((l, r)) = load_ir_channels(&path, self.device_rate) {
                     self.dsp.load_impulse_response(&l, &r);
                     self.ir_path = Some(path);
+                    tel.convolver_active.store(true, Ordering::Release);
                     if self.direct_hal.as_ref().is_some_and(|h| h.is_dop && h.sdm.is_none()) { self.direct_hal = None; self.sync_direct_flag(tel); }
                 }
             }
-            AudioCmd::ClearIr => { self.dsp.clear_impulse_response(); self.ir_path = None; }
+            AudioCmd::ClearIr => { self.dsp.clear_impulse_response(); self.ir_path = None; tel.convolver_active.store(false, Ordering::Release); }
             AudioCmd::ConfigureHal { device_rate } => {
                 self.direct_hal = None; self.crossfade.reset();
                 self.set_device_rate(device_rate, tel);

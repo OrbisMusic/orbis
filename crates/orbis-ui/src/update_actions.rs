@@ -29,6 +29,7 @@ impl OrbisApp {
     }
 
     pub fn spawn_startup_tasks(&mut self, cx: &mut Context<Self>) {
+        self.sync_library_watcher();
         self.scan_ai_engines(false, cx);
         self.check_for_updates(false, cx);
     }

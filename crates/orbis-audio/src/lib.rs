@@ -244,6 +244,7 @@ impl AudioEngine {
         let guard = self.hal_state.read().ok();
         let direct = self.telemetry.hal_direct_active.load(Ordering::Acquire);
         let sdm = self.telemetry.sdm_active.load(Ordering::Acquire);
-        build_fidelity_ledger(guard.as_deref(), direct, sdm, &self.device_name, self.live_device_rate(), self.headroom_x(), self.telemetry.clipped_samples.load(Ordering::Relaxed), track, dsp, vol_mode, vol)
+        let conv = self.telemetry.convolver_active.load(Ordering::Acquire);
+        build_fidelity_ledger(guard.as_deref(), direct, sdm, conv, &self.device_name, self.live_device_rate(), self.headroom_x(), self.telemetry.clipped_samples.load(Ordering::Relaxed), track, dsp, vol_mode, vol)
     }
 }

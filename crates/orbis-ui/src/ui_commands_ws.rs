@@ -116,6 +116,9 @@ impl ShellHostState {
             }
             "mod.open" => {
                 let name = arg(a, "name").to_string();
+                if self.settings.mods.disable.iter().any(|d| *d == name) {
+                    return Err(format!("mod.open: {name} is disabled"));
+                }
                 self.overlays.retain(|(id, _, _)| *id != name);
                 let props = a.get("props").cloned().unwrap_or_else(|| json!({}));
                 self.overlays.push((name.clone(), name.clone(), props));

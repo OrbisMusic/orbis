@@ -185,6 +185,12 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
     };
     assert_eq!(after.queue_ids, before.queue_ids, "append_to_queue=false must not mutate active queue");
 
+    // WatchFolders tolerates missing folders (unplugged drives) and an empty list.
+    let watch = client.send(&OrbisCommand::WatchFolders { paths: vec![dir.display().to_string(), "/no/such/orbis-dir".into()] }).unwrap();
+    assert!(matches!(watch, OrbisResponse::Ok { .. }), "unexpected: {watch:?}");
+    let none = client.send(&OrbisCommand::WatchFolders { paths: Vec::new() }).unwrap();
+    assert!(matches!(none, OrbisResponse::Ok { .. }), "unexpected: {none:?}");
+
     let _ = fs::remove_dir_all(&dir);
 }
 

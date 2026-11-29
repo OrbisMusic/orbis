@@ -190,6 +190,7 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
         resync_delay_ms: 150,
         volume_mode: orbis_types::VolumeMode::Fixed,
         dsp: Some(orbis_types::DspConfig::default()),
+        volume: Some(40),
     };
     db.save_device_profile(dev_prof.clone()).unwrap();
     assert_eq!(db.get_device_profile("chord mojo 2").unwrap(), Some(dev_prof));
@@ -230,5 +231,43 @@ fn multi_value_genres_filter_with_and_and_query_terms_and_together() {
     let all = db.query_lens(&LensCriteria { online_only: false, ..Default::default() }).expect("lens");
     let count = |g: &str| all.genres.iter().find(|b| b.label == g).map(|b| b.count);
     assert_eq!((count("Jazz"), count("Bossa Nova"), count("Rock")), (Some(2), Some(1), Some(1)), "each genre counted");
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn reingest_replaces_tag_credits_keeps_manual_ones_and_drops_stale_loudness() {
+    let dir = std::env::temp_dir().join(format!("orbis-reingest-test-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let db = OrbisDb::open(&dir.join("graph.sqlite")).expect("open OrbisDb");
+    let tr = mk_track("rt", "Album", "Artist", "Classical", "FLAC", 96_000, 24, false);
+    let credit = |person: &str, role| Credit { track_id: "rt".into(), person: person.into(), role };
+    let ingest = |fp: &str, credits: Vec<Credit>| {
+        db.ingest_batch(vec![IngestTrack {
+            track: tr.clone(), label: String::new(), fingerprint_blake3: fp.into(),
+            curation: CurationState::Standard, credits, year: None,
+        }]).expect("ingest");
+    };
+
+    ingest("fp-1", vec![credit("Wrong Composer", CreditRole::Composer)]);
+    db.save_credits_batch(vec![credit("Hand Entered", CreditRole::Conductor)]).unwrap();
+    db.save_analysis(TrackAnalysis {
+        track_id: "rt".into(), integrated_lufs: -20.0, true_peak_dbtp: -3.0, loudness_range_lu: 9.0,
+        dr_score: Some(12.0), waveform_256: vec![1; 256], mel_64: vec![0.1; 64],
+    }).unwrap();
+
+    // Same file content, fixed COMPOSER tag: old tag credit gone, manual credit and analysis kept.
+    ingest("fp-1", vec![credit("Right Composer", CreditRole::Composer)]);
+    let people: Vec<String> = db.album_graph(&["rt".into()]).unwrap().credits.into_iter().map(|c| c.person).collect();
+    assert!(people.contains(&"Right Composer".to_string()), "{people:?}");
+    assert!(people.contains(&"Hand Entered".to_string()), "{people:?}");
+    assert!(!people.contains(&"Wrong Composer".to_string()), "{people:?}");
+    assert!(db.track_loudness_db("rt", LoudnessNormMode::Track).is_some(), "unchanged file keeps its analysis");
+
+    // File replaced (new fingerprint): stale loudness must not drive gain any more.
+    ingest("fp-2", vec![credit("Right Composer", CreditRole::Composer)]);
+    assert_eq!(db.track_loudness_db("rt", LoudnessNormMode::Track), None);
+
     let _ = fs::remove_dir_all(&dir);
 }

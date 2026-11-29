@@ -81,6 +81,7 @@ fn patch_one(track: &Track, patch: &TagPatch, dry_run: bool) -> Result<Vec<TagDi
         if !fs::symlink_metadata(&track.audio_path).is_ok_and(|m| m.file_type().is_file()) {
             bail!("audio file must be an existing regular file: {}", track.audio_path.display());
         }
+        let before = file_stamp(&track.audio_path)?;
         let mut tagged = Probe::open(&track.audio_path)?.read()?;
         let tag_type = tagged.primary_tag_type();
         if tagged.primary_tag().is_none() {
@@ -94,20 +95,29 @@ fn patch_one(track: &Track, patch: &TagPatch, dry_run: bool) -> Result<Vec<TagDi
         if let Some(ref v) = patch.artist { tag.set_artist(v.clone()); }
         if let Some(ref v) = patch.album { tag.set_album(v.clone()); }
         if let Some(ref v) = patch.genre { tag.set_genre(v.clone()); }
-        write_tag_atomically(&track.audio_path, tag)?;
+        write_tag_atomically(&track.audio_path, tag, before)?;
     }
     Ok(local_diffs)
 }
 
-fn write_tag_atomically(dest: &Path, tag: &Tag) -> Result<()> {
-    let (tmp, mut tmp_file) = create_exclusive_sibling(dest)?;
+/// Size and modification time, used to detect another app rewriting the file mid-edit.
+fn file_stamp(path: &Path) -> Result<(u64, SystemTime)> {
+    let m = fs::metadata(path)?;
+    Ok((m.len(), m.modified()?))
+}
+
+fn write_tag_atomically(dest: &Path, tag: &Tag, before: (u64, SystemTime)) -> Result<()> {
+    // Reserve a unique name, then free it so fs::copy can clone into it (clonefile needs a new path).
+    let (tmp, tmp_file) = create_exclusive_sibling(dest)?;
+    drop(tmp_file);
+    let _ = fs::remove_file(&tmp);
+    // fs::copy uses clonefile/fcopyfile on macOS: keeps xattrs (Finder tags) and ACLs, and is a
+    // near-instant copy-on-write clone on APFS instead of rewriting a 2 GB file.
     let copy_res = (|| -> Result<()> {
-        let mut src = File::open(dest)?;
-        io::copy(&mut src, &mut tmp_file)?;
-        tmp_file.sync_all()?;
+        fs::copy(dest, &tmp)?;
+        File::open(&tmp)?.sync_all()?;
         Ok(())
     })();
-    drop(tmp_file);
     if let Err(err) = copy_res {
         let _ = fs::remove_file(&tmp);
         return Err(err);
@@ -123,6 +133,10 @@ fn write_tag_atomically(dest: &Path, tag: &Tag) -> Result<()> {
     if let Err(err) = fs::metadata(dest).and_then(|m| fs::set_permissions(&tmp, m.permissions())) {
         let _ = fs::remove_file(&tmp);
         return Err(err.into());
+    }
+    if file_stamp(dest).ok() != Some(before) {
+        let _ = fs::remove_file(&tmp);
+        bail!("{} changed on disk while tagging; not overwriting it", dest.display());
     }
     if let Err(err) = fs::rename(&tmp, dest) {
         let _ = fs::remove_file(&tmp);

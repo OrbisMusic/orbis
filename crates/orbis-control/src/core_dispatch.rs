@@ -74,6 +74,13 @@ impl OrbisCore {
                 OrbisResponse::Snapshot(self.snapshot())
             }
             OrbisCommand::IngestTracks { tracks, append_to_queue } => self.handle_ingest_tracks(tracks, append_to_queue),
+            OrbisCommand::WatchFolders { paths } => {
+                let roots: Vec<PathBuf> = paths.into_iter().map(Into::into).collect();
+                match orbis_library::MacLibraryWatcher::start(&roots, 800) {
+                    Ok(w) => { self.watcher = Some(w); OrbisResponse::Ok { message: format!("watching {} folders", roots.len()) } }
+                    Err(e) => OrbisResponse::Error { code: "watch_failed".into(), message: e.to_string() },
+                }
+            }
             OrbisCommand::PreviewFile { path } => self.handle_preview_file(path),
             OrbisCommand::StopPreview => self.handle_stop_preview(),
             OrbisCommand::StartOrbitRadio { seed_track_id, limit, policy } => self.handle_orbit(seed_track_id, limit, policy),
@@ -188,6 +195,8 @@ impl OrbisCore {
                 if !name.eq_ignore_ascii_case(&self.audio.device_name) {
                     self.save_active_device_profile();
                     let _ = self.audio.switch_output(&name);
+                    let prof = self.db.get_device_profile(&name).ok().flatten();
+                    self.adopt_device_volume(prof.as_ref());
                 }
                 let info = self.audio.select_target(&name, exclusive, resync_delay_ms);
                 self.save_active_device_profile();
