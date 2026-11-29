@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 pub(crate) const SUPPORTED_EXTS: &[&str] = &["flac", "wav", "aiff", "aif", "m4a", "mp3", "ogg", "caf", "dsf", "dff"];
 
@@ -15,8 +16,9 @@ pub(crate) const SUPPORTED_EXTS: &[&str] = &["flac", "wav", "aiff", "aif", "m4a"
 pub const MAX_SCAN_FILES: usize = 1_000_000;
 
 /// Scans up to `max_files` new audio tracks recursively without following symlinks (including `.dsf`/`.dff`).
-/// Files whose track id is in `known` are skipped without reading their tags; the rest are parsed in parallel.
-pub fn scan_music_folder(root: &Path, max_files: usize, known: &HashSet<String>) -> Vec<Track> {
+/// Files whose track id is in `known` and that were not modified since `unchanged_since` are skipped without
+/// reading their tags; the rest are parsed in parallel.
+pub fn scan_music_folder(root: &Path, max_files: usize, known: &HashSet<String>, unchanged_since: SystemTime) -> Vec<Track> {
     let mut todo: Vec<(PathBuf, String)> = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     'walk: while let Some(dir) = stack.pop() {
@@ -41,7 +43,12 @@ pub fn scan_music_folder(root: &Path, max_files: usize, known: &HashSet<String>)
             let Some(ext) = path.extension().and_then(|e| e.to_str()).map(str::to_lowercase) else {
                 continue;
             };
-            if !SUPPORTED_EXTS.contains(&ext.as_str()) || known.contains(&format!("local-{:x}", fnv1a_path(&path))) {
+            if !SUPPORTED_EXTS.contains(&ext.as_str()) {
+                continue;
+            }
+            if known.contains(&format!("local-{:x}", fnv1a_path(&path)))
+                && entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < unchanged_since)
+            {
                 continue;
             }
             todo.push((path, ext));
@@ -52,7 +59,7 @@ pub fn scan_music_folder(root: &Path, max_files: usize, known: &HashSet<String>)
     std::thread::scope(|s| {
         let handles: Vec<_> = todo
             .chunks(chunk)
-            .map(|part| s.spawn(move || part.iter().filter_map(|(p, e)| read_track_metadata(p, e)).collect::<Vec<_>>()))
+            .map(|part| s.spawn(move || part.iter().filter_map(|(p, e)| read_track_guarded(p, e)).collect::<Vec<_>>()))
             .collect();
         handles.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect()
     })
@@ -104,6 +111,11 @@ fn join_genres<'a>(values: impl Iterator<Item = &'a str>) -> String {
         if !out.iter().any(|o| o.eq_ignore_ascii_case(g)) { out.push(g); }
     }
     out.join("; ")
+}
+
+/// A tag-parser panic on one corrupt file must only drop that file, not its whole scan chunk.
+fn read_track_guarded(path: &Path, ext: &str) -> Option<Track> {
+    std::panic::catch_unwind(|| read_track_metadata(path, ext)).ok().flatten()
 }
 
 pub fn read_track_from_path(path: &Path) -> Option<Track> {

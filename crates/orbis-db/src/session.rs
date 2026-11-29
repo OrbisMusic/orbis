@@ -45,6 +45,9 @@ pub struct PersistedSession {
     pub bookmarks: Vec<orbis_types::Bookmark>,
     /// Folders scanned on import and watched for changes. Sessions saved before this field get ~/Music.
     pub library_folders: Vec<std::path::PathBuf>,
+    /// Unix seconds when the last import scan started; files unchanged since then are not re-read.
+    #[serde(default)]
+    pub last_library_scan_unix: u64,
 }
 
 /// The OS music folder (~/Music), the first entry of a fresh library.
@@ -73,6 +76,7 @@ impl PersistedSession {
             locale: LocaleId::En, slots: LayoutSlots::default(), dsp: DspConfig::default(),
             ai: AiEngineConfig::default(), recent_searches: Vec::new(), ratings: Default::default(), bookmarks: Vec::new(),
             library_folders: default_music_dir().into_iter().collect(),
+            last_library_scan_unix: 0,
         }
     }
 }

@@ -151,12 +151,33 @@ impl SearchIndex {
         Ok(last_seq)
     }
 
+    /// Query words through the index pipeline ("Sơn Tùng", "son tung" and NFD input all hit the same terms),
+    /// bounded in bytes, count and length so fuzzy/regex automata stay small.
+    fn query_tokens(&self, query: &str) -> Result<Vec<String>> {
+        let raw = query.trim();
+        let mut end = raw.len().min(MAX_QUERY_BYTES);
+        while end > 0 && !raw.is_char_boundary(end) {
+            end -= 1;
+        }
+        let mut analyzer = self.index.tokenizer_for_field(self.fields.title)?;
+        let mut seen = HashSet::new();
+        let mut tokens = Vec::new();
+        for tok in fold_tokens(&mut analyzer, &raw[..end]) {
+            let tok: String = tok.chars().take(MAX_TOKEN_CHARS).collect();
+            if seen.insert(tok.clone()) {
+                tokens.push(tok);
+                if tokens.len() >= MAX_SEARCH_TOKENS {
+                    break;
+                }
+            }
+        }
+        Ok(tokens)
+    }
+
     /// Every track whose title/artist/album/genre/label has a word starting with each query word
     /// (accent-folded, "miles kin" = Miles Davis AND Kind of Blue). `None` when the query has no words.
     pub fn track_ids_matching(&self, query: &str) -> Result<Option<Vec<String>>> {
-        let mut analyzer = self.index.tokenizer_for_field(self.fields.body)?;
-        let mut tokens = fold_tokens(&mut analyzer, query.get(..query.len().min(MAX_QUERY_BYTES)).unwrap_or(query));
-        tokens.truncate(MAX_SEARCH_TOKENS);
+        let tokens = self.query_tokens(query)?;
         if tokens.is_empty() {
             return Ok(None);
         }
@@ -165,7 +186,6 @@ impl SearchIndex {
             Box::new(TermQuery::new(Term::from_field_text(self.fields.entity_kind, "track"), IndexRecordOption::Basic)),
         )];
         for tok in tokens {
-            let tok: String = tok.chars().take(MAX_TOKEN_CHARS).collect();
             // Tokens are alphanumeric only (SimpleTokenizer), so they are literal in the regex.
             clauses.push((Occur::Must, Box::new(RegexQuery::from_pattern(&format!("{tok}.*"), self.fields.body)?)));
         }
@@ -190,34 +210,12 @@ impl SearchIndex {
 
     /// Typo-tolerant multi-entity fuzzy search (`limit <= 100`, bounded tokens/length to prevent DFA OOM).
     pub fn unified_search(&self, query: &str, limit: usize) -> Result<Vec<SearchHit>> {
-        let raw = query.trim();
-        if raw.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut end = raw.len().min(MAX_QUERY_BYTES);
-        while end > 0 && !raw.is_char_boundary(end) {
-            end -= 1;
-        }
-        let trimmed = &raw[..end];
-        let cap = if limit == 0 { 25 } else { limit.min(100) };
-        let searcher = self.reader.searcher();
-
-        let mut seen = HashSet::new();
-        let mut tokens: Vec<String> = Vec::new();
-        // Same pipeline as the index, so "Sơn Tùng", "son tung" and NFD input all hit the same terms.
-        let mut analyzer = self.index.tokenizer_for_field(self.fields.title)?;
-        for tok in fold_tokens(&mut analyzer, trimmed) {
-            let tok: String = tok.chars().take(MAX_TOKEN_CHARS).collect();
-            if seen.insert(tok.clone()) {
-                tokens.push(tok);
-                if tokens.len() >= MAX_SEARCH_TOKENS {
-                    break;
-                }
-            }
-        }
+        let tokens = self.query_tokens(query)?;
         if tokens.is_empty() {
             return Ok(Vec::new());
         }
+        let cap = if limit == 0 { 25 } else { limit.min(100) };
+        let searcher = self.reader.searcher();
 
         let mut must_clauses: Vec<(Occur, Box<dyn Query>)> = Vec::with_capacity(tokens.len());
         for tok in tokens {

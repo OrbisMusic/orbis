@@ -200,19 +200,21 @@ impl OrbisApp {
             return;
         }
         self.importing = true;
-        // Already-imported files are skipped by the scanner; tag edits on them arrive via the library watcher.
+        // Already-imported files untouched since the last scan are skipped; edited ones are re-read.
         let mut seen: HashSet<String> = self.tracks.iter().map(|t| t.id.clone()).collect();
         let had_local = seen.iter().any(|id| id.starts_with("local-"));
+        let unchanged_since = std::time::UNIX_EPOCH + std::time::Duration::from_secs(self.session.last_library_scan_unix);
         let toast_id = self.toast_loading(t(loc, "toast.scanning_music"));
         cx.spawn(async move |this, cx| {
-            let (found, saved_ok) = cx
+            let (found, saved_ok, scan_started) = cx
                 .background_executor()
                 .spawn(async move {
+                    let scan_started = std::time::SystemTime::now();
                     let mut list = Vec::new();
                     for dir in &folders {
                         let left = MAX_SCAN_FILES.saturating_sub(list.len());
                         if left == 0 { break; }
-                        let found = scan_music_folder(dir, left, &seen);
+                        let found = scan_music_folder(dir, left, &seen, unchanged_since);
                         // Nested or overlapping folders would otherwise import the same file twice.
                         list.extend(found.into_iter().filter(|t| seen.insert(t.id.clone())));
                     }
@@ -226,11 +228,16 @@ impl OrbisApp {
                             .and_then(|st| st.save_user_tracks(&list))
                             .is_ok()
                     };
-                    (list, ok)
+                    (list, ok, scan_started)
                 })
                 .await;
             let _ = this.update(cx, |app, cx| {
                 app.importing = false;
+                if saved_ok {
+                    app.session.last_library_scan_unix =
+                        scan_started.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                    app.persist();
+                }
                 let loc = app.session.locale;
                 if found.is_empty() && !had_local {
                     app.resolve_toast(toast_id, ToastKind::Blank, t(loc, "toast.music_empty"));

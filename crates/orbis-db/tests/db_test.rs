@@ -114,11 +114,13 @@ fn scanner_skips_symlink_loops_and_unsupported_dsd_extensions() {
     fs::write(dir.join("skip.dsf"), b"DSD ").expect("write dsf");
     symlink(&dir, sub.join("loop-back")).expect("create symlink loop");
 
-    let tracks = scan_music_folder(&dir, 50, &Default::default());
+    let tracks = scan_music_folder(&dir, 50, &Default::default(), std::time::UNIX_EPOCH);
     assert_eq!(tracks.len(), 1);
     assert_eq!(tracks[0].format, "WAV");
     let known = std::collections::HashSet::from([tracks[0].id.clone()]);
-    assert!(scan_music_folder(&dir, 50, &known).is_empty(), "known files are not re-read");
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    assert!(scan_music_folder(&dir, 50, &known, later).is_empty(), "known unchanged files are not re-read");
+    assert_eq!(scan_music_folder(&dir, 50, &known, std::time::UNIX_EPOCH).len(), 1, "known files modified since the last scan are re-read");
 
     let _ = fs::remove_dir_all(&dir);
 }

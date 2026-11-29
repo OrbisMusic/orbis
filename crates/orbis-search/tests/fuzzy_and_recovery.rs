@@ -211,5 +211,10 @@ fn lens_text_query_uses_index_prefixes_and_keeps_other_filters() {
     let lens = db.query_lens_in(&criteria, &ids("miles")).unwrap();
     assert_eq!(lens.track_ids, ["a"], "index hits still pass through SQL facet filters");
     assert_eq!(lens.total_tracks, 1);
+    // Over 5000 ids switches from primary-key lookups to a hash filter over the scan; same answer.
+    let mut many: Vec<String> = (0..5_001).map(|i| format!("missing-{i}")).collect();
+    many.extend(ids("miles"));
+    let lens = db.query_lens_in(&criteria, &many).unwrap();
+    assert_eq!((lens.track_ids, lens.total_tracks), (vec!["a".to_string()], 1));
     let _ = fs::remove_dir_all(&dir);
 }
