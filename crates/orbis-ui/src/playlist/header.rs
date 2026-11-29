@@ -143,7 +143,7 @@ pub fn render_playlist_hero(
                                 .child(div().text_size(p.text(12.8)).font_weight(FontWeight::MEDIUM).text_color(if st.add_drawer_open { p.accent } else { p.ink }).child(t(loc, if st.add_drawer_open { "playlist.done_adding" } else { "playlist.add_tracks" })))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.playlist_view.close_menus();
-                                    this.playlist_view.filter_active = false;
+                                    this.playlist_table.active_search = None;
                                     this.playlist_view.add_drawer_open = !this.playlist_view.add_drawer_open;
                                     if !this.playlist_view.add_drawer_open { this.playlist_view.add_query.clear(); }
                                     cx.notify();

@@ -10,7 +10,10 @@ impl OrbisApp {
         let changing = self.nav != ActiveNav::Playlist(key.clone());
         self.reset_overlays();
         if changing {
-            self.playlist_view.reset_for_playlist();
+            self.playlist_view.reset_transient();
+            self.playlist_table.reset_page_transient();
+            self.playlist_table.sort_col = crate::tracks::TrackSortColumn::Index;
+            self.playlist_table.sort_asc = true;
         }
         self.nav = ActiveNav::Playlist(key);
     }
@@ -18,13 +21,7 @@ impl OrbisApp {
     pub fn play_playlist(&mut self, key: &str, start_track_id: Option<&str>, shuffle: bool) {
         self.playlist_view.close_menus();
         let Some(pl) = self.session.playlists.iter().find(|p| p.key == key).cloned() else { return };
-        let ids: Vec<String> = resolve_playlist_rows(
-            &pl.songs,
-            self.playlist_view.sort,
-            &self.playlist_view.filter,
-            &self.session.ratings,
-            |id| self.track_by_id(id),
-        )
+        let ids: Vec<String> = resolve_playlist_rows(&pl.songs, &self.playlist_table, &self.session.ratings, |id| self.track_by_id(id))
         .into_iter()
         .map(|(_, tr)| tr.id.clone())
         .collect();
@@ -131,7 +128,7 @@ impl OrbisApp {
 
     pub fn begin_playlist_rename(&mut self, key: &str) {
         self.playlist_view.close_menus();
-        self.playlist_view.filter_active = false;
+        self.playlist_table.active_search = None;
         self.playlist_view.add_drawer_open = false;
         if let Some(pl) = self.session.playlists.iter().find(|p| p.key == key) {
             self.playlist_view.rename_buf = pl.name.clone();

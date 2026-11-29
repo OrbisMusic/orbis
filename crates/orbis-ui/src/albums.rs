@@ -25,7 +25,7 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 
     let loc = app.session.locale;
     let total_n = all_albums.len();
-    let albums = filter_and_sort_grouped(all_albums, &app.session.liked, app.album_fav_only, &app.album_filter, app.album_sort, &app.session.ratings);
+    let albums = filter_and_sort_grouped(all_albums, &app.session.liked, app.album_fav_only, &app.album_filter, app.album_sort, &app.session.ratings, &app.album_dates);
     let visible_ids: Vec<String> = albums.iter().flat_map(|g| g.tracks.iter().map(|t| t.id.clone())).collect();
     let visible_ids_shuf = visible_ids.clone();
     let count_arg = if albums.len() == total_n { total_n.to_string() } else { format!("{} / {}", albums.len(), total_n) };

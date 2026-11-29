@@ -150,7 +150,7 @@ impl CropCache {
 /// GPUI 0.2 rounds the *scaled* image rect, so a cover image that overflows its box loses its
 /// corners (the old fix painted the page colour over them, which broke on gradients). Here the
 /// pixels are cropped to the box's aspect ratio and painted exactly into the box instead.
-fn rounded_cover(src: CoverSrc, radii: Corners<Pixels>) -> Canvas<()> {
+fn rounded_cover(src: CoverSrc, radii: Corners<Pixels>, grayscale: bool) -> Canvas<()> {
     canvas(
         |_, _, _| {},
         move |bounds: Bounds<Pixels>, _, window, cx| {
@@ -160,7 +160,7 @@ fn rounded_cover(src: CoverSrc, radii: Corners<Pixels>) -> Canvas<()> {
             }
             let Some(img) = CROPS.with(|c| c.borrow_mut().get(&src, w / h, window, cx)) else { return };
             let radii = radii.clamp_radii_for_quad_size(bounds.size);
-            let _ = window.paint_image(bounds, radii, img, 0, false);
+            let _ = window.paint_image(bounds, radii, img, 0, grayscale);
         },
     )
 }
@@ -185,9 +185,10 @@ fn gradient_cover(seed: &str, logo_px: f32, radii: Corners<Pixels>) -> gpui::Div
 /// Renders editorial photography for a known music genre, falling back to track artwork or gradient cover.
 pub fn render_genre_cover(genre_name: &str, fallback_cover: Option<&FsPath>, seed: &str, logo_px: f32, radius: Pixels) -> AnyElement {
     if let Some(asset_path) = crate::genre_art::genre_asset_path(genre_name) {
-        return rounded_cover(CoverSrc::Asset(asset_path), Corners::all(radius)).size_full().into_any_element();
+        return rounded_cover(CoverSrc::Asset(asset_path), Corners::all(radius), false).size_full().into_any_element();
     }
-    render_cover_fill(fallback_cover, seed, logo_px, radius)
+    // Album-art fallback is desaturated to match the black-and-white genre photography.
+    cover_fill(fallback_cover, seed, logo_px, Corners::all(radius), true)
 }
 
 /// Renders either the `vImage`-cached 320px thumbnail or a deterministic gradient cover with the Orbis logo.
@@ -197,10 +198,14 @@ pub fn render_cover_fill(cover_path: Option<&FsPath>, seed: &str, logo_px: f32, 
 
 /// Same as [`render_cover_fill`] with per-corner radii (mosaic tiles round only their outer corner).
 pub fn render_cover_fill_corners(cover_path: Option<&FsPath>, seed: &str, logo_px: f32, radii: Corners<Pixels>) -> AnyElement {
+    cover_fill(cover_path, seed, logo_px, radii, false)
+}
+
+fn cover_fill(cover_path: Option<&FsPath>, seed: &str, logo_px: f32, radii: Corners<Pixels>, grayscale: bool) -> AnyElement {
     match cover_path {
         Some(path) => {
             let thumb = crate::thumb_cache::resolve_thumbnail(path, false);
-            rounded_cover(CoverSrc::File(thumb), radii).size_full().into_any_element()
+            rounded_cover(CoverSrc::File(thumb), radii, grayscale).size_full().into_any_element()
         }
         None => gradient_cover(seed, logo_px, radii).into_any_element(),
     }
@@ -208,14 +213,14 @@ pub fn render_cover_fill_corners(cover_path: Option<&FsPath>, seed: &str, logo_p
 
 /// A mod `image` node: cover-fit with the node's own corner radius.
 pub fn render_cover_image(path: PathBuf, radius: Pixels) -> AnyElement {
-    rounded_cover(CoverSrc::File(path), Corners::all(radius)).size_full().into_any_element()
+    rounded_cover(CoverSrc::File(path), Corners::all(radius), false).size_full().into_any_element()
 }
 
 /// Renders a full-bleed hero backdrop using a `vImage`-cached 1024px thumbnail or gradient fallback.
 pub fn render_hero_backdrop(cover_path: Option<&FsPath>, seed: &str, radius: Pixels) -> AnyElement {
     if let Some(path) = cover_path {
         let thumb = crate::thumb_cache::resolve_thumbnail(path, true);
-        return rounded_cover(CoverSrc::File(thumb), Corners::all(radius)).absolute().inset_0().into_any_element();
+        return rounded_cover(CoverSrc::File(thumb), Corners::all(radius), false).absolute().inset_0().into_any_element();
     }
     let (c1, c2, angle) = cover_palette(seed);
     div()

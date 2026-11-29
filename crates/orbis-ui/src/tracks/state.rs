@@ -20,7 +20,7 @@ pub enum TracksPopover { PlayMenu, Columns }
 
 /// Which tracks table the shared header, rows and popovers drive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TableScope { Library, Favorites }
+pub enum TableScope { Library, Favorites, Artist, Album, Genre, Playlist }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TrackDetailTab { #[default] Tracks, Credits }
@@ -53,6 +53,12 @@ pub struct TracksViewState {
     pub favorites_only: bool,
     /// The Favorites page table: only liked tracks (not a clearable filter), and `#` sorts newest-liked first.
     pub liked_table: bool,
+    /// The artist page table: only this artist's tracks (`artists::artist_key`), not a clearable filter.
+    pub only_artist: Option<String>,
+    /// The album page table: only this album's tracks (`Track::cluster_key`).
+    pub only_album: Option<String>,
+    /// Mirror `group_genres`: once local tracks exist, ignore the rest (so counts match the genre hero).
+    pub local_only: bool,
     pub focus_format: Option<String>,
     pub focus_genre: Option<String>,
     /// Hide tracks rated below this (0 = any).
@@ -78,10 +84,32 @@ pub struct TracksViewState {
     pub(super) cache: RefCell<TracksCache>,
 }
 
+impl TracksViewState {
+    /// Album pages read in disc order (library order) with no redundant Album column.
+    pub fn album_page() -> Self {
+        Self { sort_col: TrackSortColumn::Index, columns: TrackColumnVisibility { album: false, ..Default::default() }, ..Default::default() }
+    }
+
+    /// Playlist pages: `#` is the playlist's own (drag-reorderable) order.
+    pub fn playlist_page() -> Self {
+        Self { sort_col: TrackSortColumn::Index, ..Default::default() }
+    }
+
+    /// Rows are in the playlist's own order with nothing hidden, so dragging a row maps to a real move.
+    pub fn custom_order(&self) -> bool {
+        self.sort_col == TrackSortColumn::Index && self.sort_asc
+            && self.title_query.trim().is_empty() && self.artist_query.trim().is_empty() && self.album_query.trim().is_empty()
+    }
+
+    pub fn genre_page() -> Self {
+        Self { local_only: true, ..Default::default() }
+    }
+}
+
 impl Default for TracksViewState {
     fn default() -> Self {
         Self {
-            sort_col: TrackSortColumn::Artist, sort_asc: true, focus_open: false, favorites_only: false, liked_table: false,
+            sort_col: TrackSortColumn::Artist, sort_asc: true, focus_open: false, favorites_only: false, liked_table: false, only_artist: None, only_album: None, local_only: false,
             focus_format: None, focus_genre: None, min_rating: 0,
             title_query: String::new(), artist_query: String::new(), album_query: String::new(),
             active_search: None, popover: None, columns: TrackColumnVisibility::default(),
@@ -103,6 +131,14 @@ impl TracksViewState {
     }
 
     pub fn close_popovers(&mut self) { self.popover = None; }
+    /// Page tables (artist / album / genre) are shared across pages: drop what was typed or opened for the last one.
+    pub fn reset_page_transient(&mut self) {
+        self.popover = None;
+        self.active_search = None;
+        self.title_query.clear();
+        self.artist_query.clear();
+        self.album_query.clear();
+    }
     pub fn toggle_popover(&mut self, kind: TracksPopover) { self.popover = if self.popover == Some(kind) { None } else { Some(kind) }; }
     pub fn invalidate_cache(&self) { *self.cache.borrow_mut() = TracksCache::default(); }
 

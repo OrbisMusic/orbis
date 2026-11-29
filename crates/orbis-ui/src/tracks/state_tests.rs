@@ -118,3 +118,28 @@ fn liked_table_keeps_only_liked_newest_first_and_survives_clear_filters() {
     st.clear_filters();
     assert_eq!(ids(&st), ["3", "1"], "clearing column filters never shows unliked tracks");
 }
+
+#[test]
+fn page_tables_scope_to_album_artist_and_local_tracks() {
+    let tracks = vec![
+        mk("local-1", "A", "Bond", "Born", 200.0, "FLAC", false),
+        mk("local-2", "B", "Bond", "Shine", 200.0, "FLAC", false),
+        mk("demo-3", "C", "Bond", "Born", 200.0, "FLAC", false),
+    ];
+    let ids = |st: &TracksViewState| st.filter_and_sort(&tracks, &[], &Ratings::new()).iter().map(|(_, t)| t.id.clone()).collect::<Vec<_>>();
+    let mut st = TracksViewState::album_page();
+    st.only_album = Some(tracks[0].cluster_key());
+    assert_eq!(ids(&st), ["local-1", "demo-3"]);
+    // Switching album must not serve the cached list of the previous one.
+    st.only_album = Some(tracks[1].cluster_key());
+    assert_eq!(ids(&st), ["local-2"]);
+
+    let mut st = TracksViewState::default();
+    st.only_artist = Some(crate::artists::state::artist_key("Bond"));
+    assert_eq!(ids(&st).len(), 3);
+    st.only_artist = Some(crate::artists::state::artist_key("Nobody"));
+    assert!(ids(&st).is_empty());
+
+    let st = TracksViewState::genre_page();
+    assert_eq!(ids(&st), ["local-1", "local-2"]);
+}

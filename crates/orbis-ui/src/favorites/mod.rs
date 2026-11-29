@@ -144,7 +144,7 @@ pub fn render_favorites_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
             .enumerate()
             .map(|(n, tr)| {
                 let is_cur = tr.id == cur_id;
-                render_track_table_row(TableScope::Favorites, tr, n + 1, is_cur, is_cur && is_live, true, app, p, cx)
+                render_track_table_row(TableScope::Favorites, tr, n + 1, None, is_cur, is_cur && is_live, true, app, p, cx)
             })
             .collect();
         div()

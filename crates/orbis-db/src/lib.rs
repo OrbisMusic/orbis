@@ -166,6 +166,14 @@ impl OrbisStore {
         serde_json::from_str::<Vec<u8>>(&json).ok().filter(|w| !w.is_empty())
     }
 
+    /// Per track id: (scan order, release year). `tracks.rowid` is fixed at first ingest (upserts keep it), so it orders "date added".
+    pub fn track_added_and_year(&self) -> HashMap<String, (i64, Option<u16>)> {
+        let Ok(mut stmt) = self.conn.prepare("SELECT id, rowid, year FROM tracks") else { return HashMap::new() };
+        stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)?, r.get::<_, Option<u16>>(2)?))))
+            .map(|rows| rows.flatten().collect())
+            .unwrap_or_default()
+    }
+
     pub fn save_user_tracks(&self, tracks: &[Track]) -> Result<usize> {
         let tx = self.conn.unchecked_transaction()?;
         let mut count = 0;

@@ -48,6 +48,7 @@ impl OrbisApp {
             }
         };
         let (mut tracks, mixes) = store.load_catalog();
+        let album_dates = store.track_added_and_year();
         let mut renames = crate::metadata_actions::Renames::default();
         crate::metadata_actions::apply_online_overlay(&mut tracks, &store.load_all_album_metadata(), &store.load_all_track_metadata(), &store.load_all_artist_metadata(), &mut renames);
         let track_index: HashMap<String, usize> = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
@@ -114,11 +115,14 @@ impl OrbisApp {
             store, audio, tracks, track_index, classical_graph, tracks_rev: 0, liked_rev: 0, mixes, session,
             nav: ActiveNav::Home, settings_tab: SettingsTab::General,
             genre_sort: GenreSort::ByAlbums, genre_only_library: false, selected_genre: None, genre_bio_expanded: false,
-            album_sort: AlbumSort::ByArtist, album_fav_only: false, album_filter: String::new(), album_filter_active: false, selected_album: None, nav_history: Default::default(), page_info_cache: Default::default(),
+            album_sort: AlbumSort::ByAdded, shelf_sort: AlbumSort::ByAdded, album_dates, album_fav_only: false, album_filter: String::new(), album_filter_active: false, selected_album: None, nav_history: Default::default(), page_info_cache: Default::default(),
             artists_view: ArtistsViewState::default(),
             modal: None, karaoke_open: false, karaoke_glide_at: None, wave_probe: None, avatar_menu_open: false, avatar_submenu: None, open_select: None, select_hot: false,
             output_picker: OutputPickerState::default(), vol_ui: Default::default(), rating_hover: None, mini_player: MiniPlayerState::default(), desktop_widgets: Default::default(),
             queue_ui: QueueUiState::default(), tracks_view: TracksViewState::default(),
+            album_table: TracksViewState::album_page(),
+            genre_table: TracksViewState::genre_page(),
+            playlist_table: TracksViewState::playlist_page(),
             hovered_track_row: None,
             favorites_view: FavoritesViewState::default(), history_view,
             listen_later_view: ListenLaterViewState::default(),

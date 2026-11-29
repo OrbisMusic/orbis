@@ -9,10 +9,10 @@ pub mod state;
 pub(crate) mod table_header;
 pub(crate) mod table_row;
 
-pub use state::{TableScope, TrackDetailTab, TrackFilterColumn, TracksPopover, TracksViewState};
+pub use state::{TableScope, TrackDetailTab, TrackFilterColumn, TrackSortColumn, TracksPopover, TracksViewState};
 
 use crate::i18n::{t, tf};
-use crate::state::OrbisApp;
+use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
 use focus::render_focus_panel;
 use gpui::{
@@ -29,6 +29,10 @@ impl OrbisApp {
         match scope {
             TableScope::Library => &self.tracks_view,
             TableScope::Favorites => &self.favorites_view.table,
+            TableScope::Artist => &self.artists_view.table,
+            TableScope::Album => &self.album_table,
+            TableScope::Genre => &self.genre_table,
+            TableScope::Playlist => &self.playlist_table,
         }
     }
 
@@ -36,7 +40,25 @@ impl OrbisApp {
         match scope {
             TableScope::Library => &mut self.tracks_view,
             TableScope::Favorites => &mut self.favorites_view.table,
+            TableScope::Artist => &mut self.artists_view.table,
+            TableScope::Album => &mut self.album_table,
+            TableScope::Genre => &mut self.genre_table,
+            TableScope::Playlist => &mut self.playlist_table,
         }
+    }
+
+    /// The tracks table on the page being shown (column search typing, Esc), if it has one.
+    pub fn page_table_mut(&mut self) -> Option<&mut TracksViewState> {
+        let scope = match self.nav {
+            ActiveNav::Tracks => TableScope::Library,
+            ActiveNav::Favorites => TableScope::Favorites,
+            ActiveNav::Artists if self.artists_view.selected_artist.is_some() => TableScope::Artist,
+            ActiveNav::Albums if self.selected_album.is_some() => TableScope::Album,
+            ActiveNav::Genres if self.selected_genre.is_some() => TableScope::Genre,
+            ActiveNav::Playlist(_) => TableScope::Playlist,
+            _ => return None,
+        };
+        Some(self.table_view_mut(scope))
     }
 
     pub fn visible_track_ids(&self) -> Vec<String> {
@@ -66,6 +88,29 @@ impl OrbisApp {
         let ids = self.visible_track_ids();
         let pos = ids.iter().position(|id| id == track_id).unwrap_or(0);
         let source = t(self.session.locale, "tracks.title").to_string();
+        self.start_queue(ids, pos, source, None);
+    }
+
+    /// Plays `track_id` within the artist/album page table's current sort and column filters.
+    pub fn play_from_page_table(&mut self, scope: TableScope, track_id: &str) {
+        if self.current_track().is_some_and(|cur| cur.id == track_id) {
+            self.toggle_play();
+            return;
+        }
+        let ids: Vec<String> = self
+            .table_view(scope)
+            .filter_and_sort(&self.tracks, &self.session.liked, &self.session.ratings)
+            .into_iter()
+            .map(|(_, tr)| tr.id.clone())
+            .collect();
+        let pos = ids.iter().position(|id| id == track_id).unwrap_or(0);
+        let tr = self.track_by_id(track_id);
+        let source = match scope {
+            TableScope::Genre => self.selected_genre.clone(),
+            TableScope::Album => tr.map(|t| t.album.clone()),
+            _ => tr.map(|t| t.artist.clone()),
+        }
+        .unwrap_or_default();
         self.start_queue(ids, pos, source, None);
     }
 
@@ -132,7 +177,7 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                     {
                         let is_cur = tr.id == cur_id;
                         let liked = liked_set.contains(tr.id.as_str());
-                        rows.push(render_track_table_row(TableScope::Library, tr, row_idx + 1, is_cur, is_cur && is_live, liked, this, p, cx));
+                        rows.push(render_track_table_row(TableScope::Library, tr, row_idx + 1, None, is_cur, is_cur && is_live, liked, this, p, cx));
                     }
                 }
                 rows

@@ -43,6 +43,8 @@ pub struct ArtistsViewState {
     pub filter: String,
     pub filter_active: bool,
     pub selected_artist: Option<String>,
+    /// The artist page's tracks table (same as the Tracks page); `only_artist` follows `selected_artist`.
+    pub table: crate::tracks::TracksViewState,
 }
 
 impl ArtistsViewState {

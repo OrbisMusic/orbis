@@ -49,15 +49,14 @@ pub fn group_genres(tracks: &[Track], sort: GenreSort, include_all: bool) -> Vec
         }
         let display = resolve_track_genre(track);
         let key = display.to_lowercase();
-        let alb = track.cluster_key();
+        // Placeholder albums ("Local Library") are not albums, matching `group_albums_refs`.
+        let alb = track.has_album().then(|| track.cluster_key());
         if let Some(&idx) = idx_by_key.get(&key) {
-            groups[idx].1.insert(alb);
+            groups[idx].1.extend(alb);
             groups[idx].2.push(track);
         } else {
             idx_by_key.insert(key, groups.len());
-            let mut albs = HashSet::new();
-            albs.insert(alb);
-            groups.push((display, albs, vec![track]));
+            groups.push((display, alb.into_iter().collect(), vec![track]));
         }
     }
     let mut out: Vec<GenreGroup<'_>> = groups
