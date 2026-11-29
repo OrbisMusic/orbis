@@ -99,8 +99,8 @@ impl OrbisApp {
             id: next_custom_station_id(&self.session.radio_stations, &name),
             name,
             stream_url: url,
-            genre: if genre.is_empty() { "Live Radio".into() } else { genre },
-            location: "Custom Stream".into(),
+            genre: if genre.is_empty() { t(self.session.locale, "radio.default_genre").into() } else { genre },
+            location: t(self.session.locale, "radio.custom_location").into(),
             codec: "Stream".into(),
         };
         self.radio_view.close_add_form();

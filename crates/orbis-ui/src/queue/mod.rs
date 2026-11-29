@@ -86,7 +86,7 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     let radio_ready = count_orbit_radio_candidates(&app.tracks, seed.map(|t| t.id.as_str()), 8);
     let radio_hint = (app.session.orbit_radio && radio_ready > 0).then(|| {
         let n = radio_ready.to_string();
-        let genre = seed.map(|t| t.genre.as_str()).filter(|g| !g.is_empty()).unwrap_or("Library");
+        let genre = seed.map(|t| t.genre.as_str()).filter(|g| !g.is_empty()).unwrap_or(t(loc, "widgets.cat_library"));
         tf(loc, "queue.radio_seed_hint", &[("genre", genre), ("n", &n)])
     });
 

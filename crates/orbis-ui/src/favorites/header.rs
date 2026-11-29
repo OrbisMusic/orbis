@@ -131,8 +131,8 @@ pub fn render_favorites_collage(app: &OrbisApp, all_fav_tracks: &[&Track], p: Pa
                         .child(div().text_size(p.text(12.6)).text_color(p.subtle).truncate().child(featuring))
                         .child(
                             div().flex().flex_wrap().items_center().gap(p.px(6.0))
-                                .when(lossless_n > 0, |el| el.child(badge_pill(format!("{lossless_n} Lossless"))))
-                                .when(hires_n > 0, |el| el.child(badge_pill(format!("{hires_n} Hi-Res")))),
+                                .when(lossless_n > 0, |el| el.child(badge_pill(format!("{lossless_n} {}", t(loc, "tracks.focus_lossless")))))
+                                .when(hires_n > 0, |el| el.child(badge_pill(format!("{hires_n} {}", t(loc, "tracks.focus_hires"))))),
                         ),
                 ),
         )

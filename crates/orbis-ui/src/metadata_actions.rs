@@ -1,4 +1,5 @@
 use crate::state::{ModalKind, OrbisApp};
+use crate::i18n::{t, tf};
 use crate::toast::ToastKind;
 use gpui::Context;
 use orbis_db::OrbisStore;
@@ -274,7 +275,7 @@ pub struct ArtistGenRequest {
 impl OrbisApp {
     pub fn generate_artist_metadata_ai(&mut self, req: ArtistGenRequest, cx: &mut Context<Self>) {
         if !self.engine_ui.meta.busy_artists.insert(req.key.clone()) { return; }
-        let toast_id = self.toast_loading(format!("Building artist profile for \"{}\"... ", req.name));
+        let toast_id = self.toast_loading(tf(self.session.locale, "toast.meta_artist_building", &[("name", &req.name)]));
         let (cfg, clis) = (self.session.ai.clone(), self.ai_ui.clis.clone());
         let (tx, rx) = async_channel::bounded::<Result<ArtistMetadata, String>>(1);
         let key = req.key.clone();
@@ -301,16 +302,16 @@ impl OrbisApp {
                         app.engine_ui.meta.artist_meta.insert(key.clone(), meta);
                         app.refresh_online_overlay();
                         if let Some((name, _)) = renamed {
-                            app.toast_success(format!("Artist renamed to \"{name}\""));
+                            app.toast_success(tf(app.session.locale, "toast.meta_artist_renamed", &[("name", &name)]));
                         }
                         if saved {
-                            app.resolve_toast(toast_id, ToastKind::Success, format!("Artist profile ready via {by}"));
+                            app.resolve_toast(toast_id, ToastKind::Success, tf(app.session.locale, "toast.meta_artist_ready", &[("by", &by)]));
                         } else {
-                            app.resolve_toast(toast_id, ToastKind::Error, "Built artist profile, but failed to save to SQLite");
+                            app.resolve_toast(toast_id, ToastKind::Error, t(app.session.locale, "toast.meta_artist_save_failed"));
                         }
                     }
                     Ok(Err(err)) => app.resolve_toast(toast_id, ToastKind::Error, err),
-                    Err(_) => app.resolve_toast(toast_id, ToastKind::Error, "Background metadata worker stopped unexpectedly"),
+                    Err(_) => app.resolve_toast(toast_id, ToastKind::Error, t(app.session.locale, "toast.meta_worker_stopped")),
                 }
                 cx.notify();
             });
@@ -398,7 +399,7 @@ impl OrbisApp {
             .cloned().collect();
         let busy_ids: Vec<String> = tracks_needing_meta.iter().map(|t| t.id.clone()).collect();
         self.engine_ui.meta.busy_tracks.extend(busy_ids.iter().cloned());
-        let toast_id = self.toast_loading(format!("Generating AI metadata for \"{}\" ({} tracks)... ", album_tracks[0].album, tracks_needing_meta.len()));
+        let toast_id = self.toast_loading(tf(self.session.locale, "toast.meta_album_generating", &[("album", &album_tracks[0].album), ("n", &tracks_needing_meta.len().to_string())]));
 
         let (cfg, clis, ck_bg) = (self.session.ai.clone(), self.ai_ui.clis.clone(), cluster_key.clone());
         let (tx, rx) = async_channel::unbounded::<AlbumGenEvent>();
@@ -482,15 +483,15 @@ impl OrbisApp {
                 if let Some(err) = album_err {
                     app.resolve_toast(toast_id, ToastKind::Error, err);
                 } else if !album_ok {
-                    app.resolve_toast(toast_id, ToastKind::Error, "Background metadata worker stopped unexpectedly");
+                    app.resolve_toast(toast_id, ToastKind::Error, t(app.session.locale, "toast.meta_worker_stopped"));
                 } else if save_err {
-                    app.resolve_toast(toast_id, ToastKind::Error, "Generated metadata, but failed to save to SQLite");
+                    app.resolve_toast(toast_id, ToastKind::Error, t(app.session.locale, "toast.meta_save_failed"));
                 } else if !batch_errs.is_empty() {
-                    app.resolve_toast(toast_id, ToastKind::Error, format!("Album metadata ready, but {} failed: {}", batch_errs.len(), batch_errs.join("; ")));
+                    app.resolve_toast(toast_id, ToastKind::Error, tf(app.session.locale, "toast.meta_album_partial", &[("n", &batch_errs.len().to_string()), ("errors", &batch_errs.join("; "))]));
                 } else if lyric_hits > 0 {
-                    app.resolve_toast(toast_id, ToastKind::Success, format!("Album metadata ready via {backend} ({lyric_hits} track lyrics synced)"));
+                    app.resolve_toast(toast_id, ToastKind::Success, tf(app.session.locale, "toast.meta_album_ready_lyrics", &[("by", &backend), ("n", &lyric_hits.to_string())]));
                 } else {
-                    app.resolve_toast(toast_id, ToastKind::Success, format!("Album metadata ready via {backend}"));
+                    app.resolve_toast(toast_id, ToastKind::Success, tf(app.session.locale, "toast.meta_album_ready", &[("by", &backend)]));
                 }
                 cx.notify();
             });
@@ -505,7 +506,7 @@ impl OrbisApp {
             self.engine_ui.meta.busy_tracks.remove(&track_id);
             return;
         };
-        let toast_id = self.toast_loading(format!("Generating metadata & lyrics for \"{}\"... ", track.title));
+        let toast_id = self.toast_loading(tf(self.session.locale, "toast.meta_track_generating", &[("title", &track.title)]));
         let (cfg, clis) = (self.session.ai.clone(), self.ai_ui.clis.clone());
         let (tx, rx) = async_channel::bounded::<Result<TrackMetadata, String>>(1);
 
@@ -526,15 +527,15 @@ impl OrbisApp {
                         app.engine_ui.meta.refresh_parsed_lyrics(&track_id);
                         app.refresh_online_overlay();
                         if !saved {
-                            app.resolve_toast(toast_id, ToastKind::Error, "Generated metadata, but failed to save to SQLite");
+                            app.resolve_toast(toast_id, ToastKind::Error, t(app.session.locale, "toast.meta_save_failed"));
                         } else if has_lrc {
-                            app.resolve_toast(toast_id, ToastKind::Success, format!("Metadata & lyrics ({src}) ready via {by}"));
+                            app.resolve_toast(toast_id, ToastKind::Success, tf(app.session.locale, "toast.meta_track_ready_lyrics", &[("src", &src), ("by", &by)]));
                         } else {
-                            app.resolve_toast(toast_id, ToastKind::Success, format!("Track metadata ready via {by}"));
+                            app.resolve_toast(toast_id, ToastKind::Success, tf(app.session.locale, "toast.meta_track_ready", &[("by", &by)]));
                         }
                     }
                     Ok(Err(err)) => app.resolve_toast(toast_id, ToastKind::Error, err),
-                    Err(_) => app.resolve_toast(toast_id, ToastKind::Error, "Background metadata worker stopped unexpectedly"),
+                    Err(_) => app.resolve_toast(toast_id, ToastKind::Error, t(app.session.locale, "toast.meta_worker_stopped")),
                 }
                 cx.notify();
             });
@@ -546,7 +547,7 @@ impl OrbisApp {
         let Some(meta) = self.engine_ui.meta.track_meta.get(track_id).cloned() else { return };
         let Some(orig) = self.track_by_id(track_id).cloned() else { return };
         let Some(genre) = meta.genre.as_deref().map(str::trim).filter(|g| !g.is_empty() && *g != orig.genre) else {
-            self.notify_toast("Track tags are already up to date");
+            self.notify_toast(t(self.session.locale, "toast.meta_tags_up_to_date"));
             return;
         };
         let patch = TagPatch { track_id: orig.id.clone(), title: None, artist: None, album: None, genre: Some(genre.to_string()) };
@@ -555,13 +556,13 @@ impl OrbisApp {
                 if let Some(&idx) = self.track_index.get(track_id) && let Some(tr) = self.tracks.get_mut(idx) {
                     tr.genre = genre.to_string();
                     if self.store.save_user_tracks(std::slice::from_ref(tr)).is_err() {
-                        self.toast_error("Updated audio tag, but failed to persist track in SQLite");
+                        self.toast_error(t(self.session.locale, "toast.meta_tag_persist_failed"));
                         return;
                     }
                 }
                 self.tracks_rev = self.tracks_rev.wrapping_add(1);
                 self.tracks_view.invalidate_cache();
-                self.toast_success(format!("Applied genre tag \"{genre}\""));
+                self.toast_success(tf(self.session.locale, "toast.meta_genre_applied", &[("genre", genre)]));
             }
             OrbisResponse::Error { message, .. } => self.toast_error(message),
             _ => {}

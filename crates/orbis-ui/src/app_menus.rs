@@ -125,7 +125,7 @@ pub fn set_localized_menus(cx: &mut App, loc: LocaleId) {
         Menu {
             name: "Window".into(),
             items: vec![
-                layout_menu::layout_submenu(),
+                layout_menu::layout_submenu(loc),
                 MenuItem::separator(),
                 MenuItem::action(t(loc, "menu.bar.minimize"), WindowMinimize),
                 MenuItem::action(t(loc, "menu.bar.zoom"), WindowZoom),

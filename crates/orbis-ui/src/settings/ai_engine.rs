@@ -133,7 +133,7 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
         let chosen_model_lbl = cfg.cli_model(kind).map(|m| match m.effort.as_deref() {
             Some(e) if !e.is_empty() => format!("{} · {}", m.display_name, format_effort_label(e)),
             _ => m.display_name.clone(),
-        }).unwrap_or_else(|| "Model".into());
+        }).unwrap_or_else(|| t(loc, "settings.ai_model_short").into());
         let right_actions = div().flex_shrink_0().flex().flex_wrap().items_center().gap(p.px(6.0))
             .when(cli.installed, |el| el.child(
                 div().id(SharedString::from(format!("set-ai-mod-{}", kind.id())))
@@ -237,7 +237,7 @@ pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> 
     let cur_prov = cfg.api_provider;
     let model_ctrl = div().flex().flex_wrap().items_center().gap(p.px(6.0))
         .child(editable_input("set-ai-model-input", AiInputField::Model, cfg.api_model.clone(), cur_prov.default_model().into(), app.ai_ui.active_field == Some(AiInputField::Model), false, p, cx))
-        .child(pill_btn("set-ai-api-models", "Models".into(), false, p, move |a, cx| a.open_api_model_menu(cur_prov, false, cx), cx))
+        .child(pill_btn("set-ai-api-models", t(loc, "settings.ai_models").into(), false, p, move |a, cx| a.open_api_model_menu(cur_prov, false, cx), cx))
         .into_any_element();
     let model_row = setting_row(t(loc, "settings.ai_model"), t(loc, "settings.ai_model_desc"), model_ctrl, true, p);
 

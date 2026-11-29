@@ -176,7 +176,7 @@ pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .items_center()
                         .gap(p.px(12.0))
                         .child(div().text_size(p.text(23.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "upnext.title")))
-                        .child(div().text_size(p.text(12.5)).text_color(p.muted).child(app.session.source.clone())),
+                        .child(div().text_size(p.text(12.5)).text_color(p.muted).child(crate::i18n::localize_queue_source(loc, &app.session.source).to_string())),
                 )
                 .child(
                     div()

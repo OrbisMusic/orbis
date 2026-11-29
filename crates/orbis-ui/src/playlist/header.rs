@@ -113,8 +113,8 @@ pub fn render_playlist_hero(
                 .child(
                     div().flex().flex_wrap().items_center().gap(p.px(7.0))
                         .child(div().text_size(p.text(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "playlist.badge")))
-                        .when(lossless_n > 0, |el| el.child(badge_pill(format!("{lossless_n} Lossless"))))
-                        .when(hires_n > 0, |el| el.child(badge_pill(format!("{hires_n} Hi-Res")))),
+                        .when(lossless_n > 0, |el| el.child(badge_pill(format!("{lossless_n} {}", t(loc, "tracks.focus_lossless")))))
+                        .when(hires_n > 0, |el| el.child(badge_pill(format!("{hires_n} {}", t(loc, "tracks.focus_hires"))))),
                 )
                 .child(title_block)
                 .child(div().text_size(p.text(13.0)).text_color(p.subtle).truncate().child(meta_line))

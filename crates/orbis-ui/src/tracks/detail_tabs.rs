@@ -2,7 +2,7 @@ use super::hover_actions::{bind_row_hover, render_row_hover_actions};
 use super::state::{TrackDetailTab, TracksViewState};
 use crate::assets::icon_svg;
 use crate::graph_credits_panel::render_album_graph_details;
-use crate::i18n::tf;
+use crate::i18n::{t, tf};
 use crate::metadata_modal::{
     MetaActionHost, render_empty_prompt, render_lyrics_preview, render_rich_details,
     render_track_meta_actions,
@@ -141,7 +141,7 @@ pub fn render_tracks_tab(
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             if this.engine_ui.meta.busy_tracks.contains(&tid_ai) {
-                                this.notify_toast("Already generating metadata for this track");
+                                this.notify_toast(t(this.session.locale, "meta.already_generating"));
                             } else {
                                 this.generate_track_metadata_ai(tid_ai.clone(), false, cx);
                             }
@@ -176,6 +176,7 @@ pub fn render_tracks_tab(
 }
 
 pub fn render_credits_tab(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let loc = app.session.locale;
     let busy = app.engine_ui.meta.busy_tracks.contains(&tr.id);
     let anim_secs = app.engine_ui.anim_epoch.elapsed().as_secs_f32();
     let meta = app.engine_ui.meta.track_meta.get(&tr.id);
@@ -190,12 +191,12 @@ pub fn render_credits_tab(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Conte
 
     let controls = div()
         .flex().flex_wrap().items_center().justify_between().gap(p.px(10.0))
-        .child(div().text_size(p.text(14.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(format!("Credited on \"{}\"", tr.title)))
+        .child(div().text_size(p.text(14.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(tf(loc, "meta.credited_on", &[("title", &tr.title)])))
         .child(render_track_meta_actions(app, tr, MetaActionHost::Detail, p, cx));
 
     let details = match meta {
-        Some(m) => render_rich_details(m, p, cx),
-        None => render_empty_prompt(tr, busy, anim_secs, p),
+        Some(m) => render_rich_details(m, loc, p, cx),
+        None => render_empty_prompt(tr, busy, anim_secs, loc, p),
     };
 
     div()
@@ -203,6 +204,6 @@ pub fn render_credits_tab(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Conte
         .child(controls)
         .when_some(graph_section, |el, sec| el.child(sec))
         .child(details)
-        .when_some(parsed_lyrics, |el, (src, parsed)| el.child(render_lyrics_preview(parsed, src, p)))
+        .when_some(parsed_lyrics, |el, (src, parsed)| el.child(render_lyrics_preview(parsed, src, loc, p)))
         .into_any_element()
 }

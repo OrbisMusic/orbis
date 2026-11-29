@@ -137,8 +137,8 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
 
     let ai_eq_chips: Vec<AnyElement> = [
         ("set-ai-eq-hd650", "HD 650 Harman", "Calibrate 5-band 64-bit PEQ for Sennheiser HD 650 to Harman target with safe anti-clip preamp and apply_dsp"),
-        ("set-ai-eq-warm", "Warm Late-Night", "Calibrate a warm, intimate late-night 5-band PEQ with gentle bass warmth, smooth 3.6kHz presence, crossfeed on, and safe negative preamp via apply_dsp"),
-        ("set-ai-eq-vocal", "Vocal Clarity", "Calibrate a 5-band PEQ emphasizing midrange vocal clarity and acoustic air with safe negative preamp via apply_dsp"),
+        ("set-ai-eq-warm", t(loc, "settings.ai_eq_warm"), "Calibrate a warm, intimate late-night 5-band PEQ with gentle bass warmth, smooth 3.6kHz presence, crossfeed on, and safe negative preamp via apply_dsp"),
+        ("set-ai-eq-vocal", t(loc, "settings.ai_eq_vocal"), "Calibrate a 5-band PEQ emphasizing midrange vocal clarity and acoustic air with safe negative preamp via apply_dsp"),
     ]
     .into_iter()
     .map(|(id, label, prompt)| {
@@ -162,7 +162,7 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
         t(loc, "settings.sec.dsp"),
         vec![
             setting_row(t(loc, "settings.dsp_preset"), tf(loc, "settings.dsp_active_preset", &[("name", localize_dsp_preset(loc, &dsp.preset_name))]), preset_ctrl, false, p),
-            setting_row("AI Acoustic Calibrator", format!("Generate safe 64-bit PEQ via {}", app.active_ai_label()), ai_eq_ctrl, false, p),
+            setting_row(t(loc, "settings.ai_eq_title"), tf(loc, "settings.ai_eq_desc", &[("engine", &app.active_ai_label())]), ai_eq_ctrl, false, p),
             setting_row(t(loc, "settings.preamp"), t(loc, "settings.preamp_desc"), preamp_ctrl, false, p),
             setting_row(t(loc, "settings.r128"), t(loc, "settings.r128_desc"), r128_ctrl, false, p),
             setting_row(t(loc, "settings.crossfeed"), t(loc, "settings.crossfeed_desc"), xfeed_sw, false, p),

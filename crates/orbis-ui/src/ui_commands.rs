@@ -156,7 +156,7 @@ impl OrbisApp {
             let slug = self.shell.workspace.layout_state_slug.clone();
             match workspace_sync::reset_workspace_safe(&home, &slug) {
                 Ok(paths) => moved = paths.iter().map(|p| p.display().to_string()).collect(),
-                Err(e) => self.toast_error(format!("Workspace reset failed: {e:#}")),
+                Err(e) => self.toast_error(crate::i18n::tf(self.session.locale, "toast.workspace_reset_failed", &[("error", &format!("{e:#}"))])),
             }
             self.shell.overlays.clear();
             let snap = self.shell_snapshot();

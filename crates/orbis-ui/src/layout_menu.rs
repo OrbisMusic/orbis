@@ -1,6 +1,8 @@
 //! View ▸ Layout submenu: every theme in the config home (active one ticked) plus Next Layout.
 
+use crate::i18n::t;
 use crate::state::OrbisApp;
+use orbis_types::LocaleId;
 use gpui::{Context, Menu, MenuItem};
 use orbis_deck::{OrbisHome, UserSettings, load_settings_or_last_good, resolve_home_dir};
 use serde_json::json;
@@ -30,9 +32,9 @@ fn theme_ids() -> (Vec<String>, String) {
 }
 
 /// Menu label: the theme's own `name`, "Default" for studio-reference, else a title-cased id.
-fn display_name(id: &str) -> String {
+fn display_name(id: &str, loc: LocaleId) -> String {
     if id == "studio-reference" {
-        return "Default".into();
+        return t(loc, "menu.layout_default").into();
     }
     let path = resolve_home_dir().join("themes").join(format!("{id}.json"));
     let named = std::fs::read(path)
@@ -51,13 +53,13 @@ fn display_name(id: &str) -> String {
     })
 }
 
-pub fn layout_submenu() -> MenuItem {
+pub fn layout_submenu(loc: LocaleId) -> MenuItem {
     let (ids, active) = theme_ids();
     // gpui 0.2.2 menus have no checked state, so the tick is part of the label.
     let mut items: Vec<MenuItem> = ids
         .into_iter()
         .map(|id| {
-            let name = display_name(&id);
+            let name = display_name(&id, loc);
             let label = if id == active {
                 format!("✓ {name}")
             } else {
@@ -67,9 +69,9 @@ pub fn layout_submenu() -> MenuItem {
         })
         .collect();
     items.push(MenuItem::separator());
-    items.push(MenuItem::action("Next Layout", NextLayoutMenu));
+    items.push(MenuItem::action(t(loc, "menu.layout_next"), NextLayoutMenu));
     MenuItem::submenu(Menu {
-        name: "Layout".into(),
+        name: t(loc, "menu.layout").into(),
         items,
     })
 }

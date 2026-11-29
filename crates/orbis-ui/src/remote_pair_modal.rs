@@ -99,8 +99,7 @@ pub fn render_remote_pair_body(app: &OrbisApp, p: Palette, cx: &mut Context<Orbi
                             match this.remote_auth.revoke_device(&id_copy) {
                                 Ok(true) => this.notify_toast(t(this.session.locale, "remote.toast_revoked")),
                                 Ok(false) => return,
-                                // shortcut: untranslated error text, add a locale key when locales are free to edit.
-                                Err(e) => this.notify_toast(format!("Revoke failed: {e}")),
+                                Err(e) => this.notify_toast(tf(this.session.locale, "remote.toast_revoke_failed", &[("error", &e.to_string())])),
                             }
                             cx.notify();
                         })),

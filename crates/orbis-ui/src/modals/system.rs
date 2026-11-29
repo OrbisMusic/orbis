@@ -22,7 +22,7 @@ pub fn render_new_playlist_body(app: &OrbisApp, track_id: Option<String>, p: Pal
                 .child(t(loc, "modal.create_playlist_btn"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let name = if this.input_text.trim().is_empty() {
-                        DEFAULT_NEW_PLAYLIST_NAME.into()
+                        t(this.session.locale, DEFAULT_NEW_PLAYLIST_NAME).into()
                     } else {
                         this.input_text.clone()
                     };

@@ -197,7 +197,7 @@ impl OrbisApp {
     fn submit_modal_input(&mut self, modal: ModalKind, cx: &mut Context<Self>) {
         match modal {
             ModalKind::NewPlaylist(tid) => {
-                let name = if self.input_text.trim().is_empty() { DEFAULT_NEW_PLAYLIST_NAME.into() } else { self.input_text.clone() };
+                let name = if self.input_text.trim().is_empty() { crate::i18n::t(self.session.locale, DEFAULT_NEW_PLAYLIST_NAME).into() } else { self.input_text.clone() };
                 self.create_playlist(&name, tid);
             }
             ModalKind::Search => {

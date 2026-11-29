@@ -181,7 +181,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                         .child(
                             glass_pill("alb-detail-ai-curate")
                                 .child(icon_svg("sparkles", 13.5 * p.m.zoom, white))
-                                .when(!stacked, |el| el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child("AI Curate")))
+                                .when(!stacked, |el| el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child(t(loc, "album.ai_curate"))))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.ask_ai_with_prompt(ai_curate_prompt.clone(), true, cx);
                                     cx.notify();
@@ -190,7 +190,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                         .child(
                             glass_pill("alb-detail-ai-meta")
                                 .child(if ai_meta_busy { render_spinner(13.5, app.engine_ui.anim_epoch.elapsed().as_secs_f32(), rgba(0xffffff40), white) } else { icon_svg("sparkles", 13.5 * p.m.zoom, white).into_any_element() })
-                                .when(!stacked, |el| el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child(if ai_meta_busy { "Generating..." } else { "AI Metadata" })))
+                                .when(!stacked, |el| el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child(if ai_meta_busy { t(loc, "meta.generating") } else { t(loc, "album.ai_metadata") })))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.generate_album_metadata_ai(cluster_key_ai.clone(), cx);
                                     cx.notify();
@@ -199,7 +199,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                         .when(!ai_meta_busy, |el| el.child(
                             glass_pill("alb-detail-ai-all-tracks")
                                 .child(icon_svg("sparkles", 13.5 * p.m.zoom, white))
-                                .when(!stacked, |el| el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child("AI All Tracks")))
+                                .when(!stacked, |el| el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child(t(loc, "album.ai_all_tracks"))))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.generate_album_tracks_ai(cluster_key_all.clone(), cx);
                                     cx.notify();
