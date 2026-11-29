@@ -36,6 +36,8 @@ pub struct PersistedSession {
     pub slots: LayoutSlots,
     pub dsp: DspConfig,
     pub ai: AiEngineConfig,
+    /// Audio Unit effect chain, with each plugin's saved parameter state.
+    pub au_chain: orbis_types::AuChainConfig,
     #[serde(default)]
     pub recent_searches: Vec<String>,
     /// "t:<track id>" / "al:<album key>" / "ar:<artist key>" -> 1..=5 stars.
@@ -74,7 +76,7 @@ impl PersistedSession {
             play_history: Vec::new(), listen_later: Vec::new(), radio_stations: Vec::new(),
             theme: DeckThemeId::ObsidianLavender, color_mode: ColorMode::Dark,
             locale: LocaleId::En, slots: LayoutSlots::default(), dsp: DspConfig::default(),
-            ai: AiEngineConfig::default(), recent_searches: Vec::new(), ratings: Default::default(), bookmarks: Vec::new(),
+            ai: AiEngineConfig::default(), au_chain: Default::default(), recent_searches: Vec::new(), ratings: Default::default(), bookmarks: Vec::new(),
             library_folders: default_music_dir().into_iter().collect(),
             last_library_scan_unix: 0,
         }

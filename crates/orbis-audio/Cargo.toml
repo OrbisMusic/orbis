@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+base64.workspace = true
 cpal.workspace = true
 orbis-audio-mac = { path = "../orbis-audio-mac" }
 orbis-decoder = { path = "../orbis-decoder" }

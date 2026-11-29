@@ -1,3 +1,6 @@
+#[path = "au_plugins.rs"]
+mod au_plugins;
+
 use super::audio_hal::render_output_and_gear_cards;
 use super::{section_card, segment_btn, segment_group, setting_row, toggle_switch};
 use crate::assets::icon_svg;
@@ -195,7 +198,7 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
     let (hp_card, speaker_card) = super::audio_studio::render_studio_dsp_cards(app, p, cx);
     div()
         .w_full().min_w(p.px(0.0)).flex().flex_col().gap(p.px(20.0))
-        .child(output_card).child(gear_card).child(hp_card).child(super::headspace::render_headspace_card(app, p, cx)).child(dsp_card).child(speaker_card).child(playback_card)
+        .child(output_card).child(gear_card).child(hp_card).child(super::headspace::render_headspace_card(app, p, cx)).child(au_plugins::render_au_card(app, p, cx)).child(dsp_card).child(speaker_card).child(playback_card)
         .into_any_element()
 }
 

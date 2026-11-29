@@ -4025,6 +4025,7 @@ dependencies = [
 name = "orbis-audio"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "cpal",
  "orbis-audio-mac",
  "orbis-decoder",
@@ -4037,6 +4038,7 @@ dependencies = [
 name = "orbis-audio-mac"
 version = "0.1.0"
 dependencies = [
+ "cocoa",
  "objc",
  "orbis-dsp",
  "orbis-types",

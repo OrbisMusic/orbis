@@ -1,4 +1,5 @@
 pub mod ai;
+pub mod au;
 pub mod control;
 pub mod deck;
 pub mod graph;
@@ -29,6 +30,7 @@ pub use signal::{
     ChainStage, DspConfig, FidelityLedger, IntegrityTier, LoudnessNormMode, MAX_PEQ_BANDS,
     PeqBand, PeqFilterKind, StreamMode, UpsampleMode, VolumeMode,
 };
+pub use au::{AuChainConfig, AuPluginId, AuPluginInfo, AuSlotConfig, AuSlotStatus, MAX_AU_SLOTS};
 pub use headspace::{DitherBits, DitherConfig, HeadSpaceConfig, NoiseShaping};
 pub use speaker::{DsdModulatorMode, SpeakerSetupConfig};
 pub use version::{

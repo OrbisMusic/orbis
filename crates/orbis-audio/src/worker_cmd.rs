@@ -12,6 +12,7 @@ impl WorkerState {
             AudioCmd::Load { path, start_sec, duration_secs, autoplay } => {
                 self.stream_gen = tel.active_gen.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
                 self.dsp.reset_stream_state();
+                self.au.reset();
                 self.preloaded = None; self.pending_preload = None; self.preloaded_duration = 0.0; self.preloaded_same_album = false;
                 self.active_duration = if duration_secs.is_finite() { duration_secs.max(0.0) } else { 0.0 };
                 self.crossfade.reset(); self.direct_hal = None; self.eof_pending = false;
@@ -69,6 +70,7 @@ impl WorkerState {
                 if let Some(ref mut dec) = self.active {
                     self.stream_gen = tel.active_gen.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
                     self.dsp.reset_stream_state();
+                    self.au.reset();
                     if let Some(ref mut direct) = self.direct_hal && let Some(ref mut sdm) = direct.sdm { sdm.reset(); }
                     // A cancelled fade already read into the next track; rewind it so it starts from its first sample.
                     if self.crossfade.active && let Some(ref mut next) = self.preloaded { next.seek(0.0); }
@@ -106,6 +108,12 @@ impl WorkerState {
                 self.direct_hal = None; self.crossfade.reset();
                 self.set_device_rate(device_rate, tel);
                 self.sync_direct_flag(tel);
+            }
+            AudioCmd::SetAuChain { entries } => {
+                self.au.set_chain(entries, self.device_rate);
+                tel.au_active.store(self.au.is_active(), Ordering::Release);
+                // Bit-perfect DoP cannot carry processed audio; fall back to the PCM path.
+                if self.au.is_active() && self.direct_hal.as_ref().is_some_and(|h| h.is_dop && h.sdm.is_none()) { self.direct_hal = None; self.sync_direct_flag(tel); }
             }
             AudioCmd::SwapOutput { .. } => {}
         }

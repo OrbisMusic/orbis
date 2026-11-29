@@ -129,15 +129,25 @@ impl DspProcessor {
         self.last_bands = capped;
     }
 
-    fn is_unity_bypass(&self) -> bool {
-        !self.crossfeed_enabled && !self.dither_24bit && self.convolver.is_none()
+    fn is_unity_bypass(&self) -> bool { !self.dither_24bit && self.is_core_identity() }
+
+    /// Every stage before the clip guard / dither is a settled no-op.
+    fn is_core_identity(&self) -> bool {
+        !self.crossfeed_enabled && self.convolver.is_none()
             && self.speaker.is_settled_identity()
             && (self.cur_gain - 1.0).abs() < 1e-9 && (self.target_gain - 1.0).abs() < 1e-9
             && self.sections.iter().all(SlewedSection::is_settled_identity)
     }
 
     #[inline]
-    fn process_frame_f64(&mut self, mut x: [f64; 2]) -> [f64; 2] {
+    fn process_frame_f64(&mut self, x: [f64; 2]) -> [f64; 2] {
+        let y = self.core_frame(x);
+        self.finalize_frame(y)
+    }
+
+    /// Gain, PEQ, convolution, HeadSpace and speaker alignment; output is not clipped.
+    #[inline]
+    fn core_frame(&mut self, mut x: [f64; 2]) -> [f64; 2] {
         if !self.cur_gain.is_finite() {
             self.cur_gain = if self.target_gain.is_finite() { self.target_gain } else { 1.0 };
         }
@@ -161,6 +171,12 @@ impl DspProcessor {
         if let Some(ref mut conv) = self.convolver { x = conv.process_frame(x); }
         if self.crossfeed_enabled { x = self.headspace.process_frame(x); }
         if !self.speaker.is_settled_identity() { x = self.speaker.process_frame(x); }
+        x
+    }
+
+    /// Clip guard then requantisation: always the last thing that touches a sample.
+    #[inline]
+    fn finalize_frame(&mut self, mut x: [f64; 2]) -> [f64; 2] {
         for (ch, s) in x.iter_mut().enumerate() {
             if !s.is_finite() { *s = 0.0; } else if s.abs() > 1.0 {
                 self.clipped_samples = self.clipped_samples.saturating_add(1);
@@ -192,6 +208,32 @@ impl DspProcessor {
                 peak[1] = peak[1].max(frame[1].abs());
             }
         }
+        self.finish_block(interleaved, peak, started);
+    }
+
+    /// Like [`Self::process_stereo_f32`], with `insert` (an external plugin chain) run on the
+    /// unclipped signal between the core stages and the clip guard + dither.
+    pub fn process_stereo_f32_with(&mut self, interleaved: &mut [f32], insert: &mut dyn FnMut(&mut [f32])) {
+        if interleaved.len() < 2 { return; }
+        let started = Instant::now();
+        if !self.is_core_identity() {
+            for frame in interleaved.as_chunks_mut::<2>().0 {
+                let y = self.core_frame([f64::from(frame[0]), f64::from(frame[1])]);
+                (frame[0], frame[1]) = (y[0] as f32, y[1] as f32);
+            }
+        }
+        insert(interleaved);
+        let mut peak = [0.0_f32; 2];
+        for frame in interleaved.as_chunks_mut::<2>().0 {
+            let y = self.finalize_frame([f64::from(frame[0]), f64::from(frame[1])]);
+            (frame[0], frame[1]) = (y[0] as f32, y[1] as f32);
+            peak[0] = peak[0].max(frame[0].abs());
+            peak[1] = peak[1].max(frame[1].abs());
+        }
+        self.finish_block(interleaved, peak, started);
+    }
+
+    fn finish_block(&mut self, interleaved: &[f32], peak: [f32; 2], started: Instant) {
         self.peak_lr = peak;
         self.meter.ingest_stereo_f32(interleaved);
         let audio_secs = (interleaved.len() / 2) as f64 / self.sample_rate;

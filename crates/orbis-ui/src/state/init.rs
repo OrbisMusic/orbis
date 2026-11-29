@@ -76,6 +76,8 @@ impl OrbisApp {
         let mut audio = CoreAudioFacade::from_handle(remote_bridge.core_handle(), is_remote);
         if !is_remote {
             audio.sync_dsp(session.dsp.clone(), session.volume_mode, session.volume, session.muted);
+            // Nothing is queued yet, so the DoP interlock cannot refuse the saved chain here.
+            if !session.au_chain.slots.is_empty() { let _ = audio.set_au_chain(session.au_chain.clone()); }
             if !session.queue.is_empty() {
                 audio.set_queue(session.queue.clone(), session.slot, false, session.elapsed);
             }
@@ -85,6 +87,7 @@ impl OrbisApp {
         let (wake_tx, wake_rx) = async_channel::bounded(1);
         let core_events = remote_bridge.core_handle().subscribe_events();
         crate::frame_loop::spawn_event_loop(cx, core_events, wake_tx.clone(), wake_rx);
+        if !is_remote && !session.au_chain.slots.is_empty() { OrbisApp::poll_au_status(cx); }
 
         cx.spawn(async move |this, cx| {
             let _ = this.update(cx, |app, cx| app.spawn_startup_tasks(cx));

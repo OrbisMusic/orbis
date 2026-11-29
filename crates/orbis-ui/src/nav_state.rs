@@ -143,6 +143,14 @@ impl OrbisApp {
 
     pub fn persist(&mut self) {
         self.persist_dirty = false;
+        // Plugin parameters change inside their own editor windows; snapshot them on every save.
+        if !self.session.au_chain.slots.is_empty() && !self.remote_bridge.is_remote_client()
+            && let Some((chain, status)) = self.audio.capture_au_chain(false)
+            && chain.slots.len() == self.session.au_chain.slots.len()
+        {
+            self.session.au_chain = chain;
+            self.engine_ui.au_status = status;
+        }
         self.last_persist = Instant::now();
         if self.store.save_session(&self.session).is_err() {
             self.toast_error(t(self.session.locale, "toast.save_session_failed"));

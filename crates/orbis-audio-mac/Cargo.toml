@@ -11,3 +11,4 @@ rtrb.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc = "0.2"
+cocoa = "0.26"

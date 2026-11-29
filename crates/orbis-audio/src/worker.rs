@@ -1,7 +1,8 @@
 use crate::crossfade::{CrossfadeState, finish_crossfade, maybe_mix_smart_crossfade};
 use crate::decoder::DecodedStream;
 pub use crate::worker_helpers::{AudioCmd, RingFrame, SharedTelemetry, WorkerInit};
-use crate::worker_helpers::{DirectHalChannel, DirectPump, DirectPumpCtx, can_gapless_swap, load_ir_channels, pump_direct_hal, update_telemetry};
+use crate::au_rack::AuRack;
+use crate::worker_helpers::{DirectHalChannel, DirectPump, DirectPumpCtx, can_gapless_swap, load_ir_channels, process_block, pump_direct_hal, update_telemetry};
 use orbis_audio_mac::MacAudioHal;
 use orbis_dsp::{DspProcessor, MeterTap};
 use orbis_types::{DspConfig, StreamMode, VolumeMode};
@@ -37,12 +38,13 @@ struct WorkerState {
     eof_pending: bool,
     device_rate: u32,
     ir_path: Option<PathBuf>,
+    au: AuRack,
 }
 
 impl WorkerState {
     fn resolve_mode(&self, is_dsd: bool, src_rate: u32) -> StreamMode {
         let muted = self.vol_pct == 0 && self.vol_mode == VolumeMode::Dsp64Bit;
-        let mode = self.dsp_cfg.resolve_stream_mode_checked(is_dsd, self.vol_mode, self.vol_pct, muted, self.dsp.has_impulse_response());
+        let mode = self.dsp_cfg.resolve_stream_mode_checked(is_dsd, self.vol_mode, self.vol_pct, muted, self.dsp.has_impulse_response() || self.au.is_active());
         if mode == StreamMode::BitPerfectDoP && !crate::rate_plan::dop_carrier_fits(src_rate) { StreamMode::ActiveDspF64 } else { mode }
     }
 
@@ -52,6 +54,7 @@ impl WorkerState {
         self.device_rate = rate;
         tel.device_rate.store(rate, Ordering::Release);
         self.dsp.set_sample_rate(rate);
+        self.au.set_rate(rate);
         if let Some(ref p) = self.ir_path && let Some((l, r)) = load_ir_channels(p, rate) {
             self.dsp.clear_impulse_response();
             self.dsp.load_impulse_response(&l, &r);
@@ -92,7 +95,7 @@ pub fn spawn_audio_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFra
             dsp, dsp_cfg: init_cfg, vol_mode: VolumeMode::Dsp64Bit, vol_pct: 72,
             hal, direct_hal: None, active: None, preloaded: None, pending_preload: None, active_duration: 0.0, preloaded_duration: 0.0,
             preloaded_same_album: false, crossfade: CrossfadeState::default(),
-            prev_rate: device_rate, prev_mode: StreamMode::BitPerfectPcm, stream_gen: 0, eof_pending: false, device_rate, ir_path: None,
+            prev_rate: device_rate, prev_mode: StreamMode::BitPerfectPcm, stream_gen: 0, eof_pending: false, device_rate, ir_path: None, au: AuRack::default(),
         };
         let (mut scratch, mut xfade_scratch, mut silence, mut dop_buf) = (vec![0.0_f32; 1_024], Vec::new(), vec![[0.0_f32; 2]; 256], Vec::with_capacity(2_048));
         let mut dop_gen = st.stream_gen;
@@ -120,7 +123,7 @@ pub fn spawn_audio_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFra
                     active_duration: &mut st.active_duration, preloaded_duration: &mut st.preloaded_duration,
                     cf: &mut st.crossfade, xfade_scratch: &mut xfade_scratch,
                 };
-                match pump_direct_hal(direct, &st.hal, &mut st.dsp, &mut st.active, &mut st.eof_pending, st.stream_gen, st.device_rate, &tel, &mut scratch, &mut silence, &mut dop_buf, xf) {
+                match pump_direct_hal(direct, &st.hal, &mut st.dsp, &mut st.active, &mut st.eof_pending, st.stream_gen, st.device_rate, &tel, &mut scratch, &mut silence, &mut dop_buf, xf, &mut st.au) {
                     DirectPump::Busy => continue,
                     DirectPump::Ended => { if !st.try_gapless_swap(&tel) { st.eof_pending = true; } continue; }
                     DirectPump::Idle => { thread::sleep(Duration::from_millis(4)); continue; }
@@ -147,7 +150,7 @@ pub fn spawn_audio_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFra
                         &mut st.active, &mut st.preloaded, st.preloaded_same_album, st.dsp_cfg.crossfade_secs,
                         &mut st.active_duration, &mut st.preloaded_duration, st.device_rate, &mut st.crossfade, &mut xfade_scratch, &mut scratch[..frames * 2], frames,
                     );
-                    st.dsp.process_stereo_f32(&mut scratch[..frames * 2]);
+                    process_block(&mut st.dsp, &mut st.au, &mut scratch[..frames * 2]);
                     for pair in scratch[..frames * 2].as_chunks::<2>().0 { let _ = producer.push((st.stream_gen, *pair)); }
                     let pos = st.active.as_ref().map(|d| d.position_secs).unwrap_or(0.0);
                     let q_s = (ring_cap.saturating_sub(producer.slots()) as f64) / f64::from(st.device_rate.max(8_000));

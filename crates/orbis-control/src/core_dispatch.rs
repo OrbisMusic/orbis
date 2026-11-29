@@ -101,6 +101,7 @@ impl OrbisCore {
                 OrbisResponse::Snapshot(self.snapshot())
             }
             OrbisCommand::LoadIr { path } => self.handle_load_ir(path),
+            cmd @ (OrbisCommand::ListAuPlugins | OrbisCommand::SetAuChain { .. } | OrbisCommand::CaptureAuChain { .. } | OrbisCommand::OpenAuEditor { .. }) => self.handle_au_command(cmd),
             OrbisCommand::ApplyGearProfile { profile_id } => {
                 let Some(mut gp) = self.gear.get(&profile_id).cloned() else {
                     return OrbisResponse::Error { code: "not_found".into(), message: format!("unknown gear profile: {profile_id}") };

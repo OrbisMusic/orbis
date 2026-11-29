@@ -24,6 +24,7 @@ pub enum AudioCmd {
     ClearIr,
     ConfigureHal { device_rate: u32 },
     SwapOutput { producer: Producer<RingFrame>, device_rate: u32, has_output: bool },
+    SetAuChain { entries: Vec<crate::au_rack::RackEntry> },
 }
 
 pub struct SharedTelemetry {
@@ -42,6 +43,7 @@ pub struct SharedTelemetry {
     pub peak_l_bits: AtomicU32,
     pub peak_r_bits: AtomicU32,
     pub convolver_active: AtomicBool,
+    pub au_active: AtomicBool,
 }
 
 impl Default for SharedTelemetry {
@@ -52,7 +54,7 @@ impl Default for SharedTelemetry {
             hal_direct_active: AtomicBool::new(false), sdm_active: AtomicBool::new(false), hal_changed: AtomicBool::new(false),
             device_rate: AtomicU32::new(48_000), active_gen: Arc::new(AtomicU32::new(0)),
             elapsed_bits: AtomicU64::new(0.0_f64.to_bits()), headroom_bits: Arc::new(AtomicU32::new(120.0_f32.to_bits())),
-            clipped_samples: AtomicU64::new(0), peak_l_bits: AtomicU32::new(0), peak_r_bits: AtomicU32::new(0), convolver_active: AtomicBool::new(false),
+            clipped_samples: AtomicU64::new(0), peak_l_bits: AtomicU32::new(0), peak_r_bits: AtomicU32::new(0), convolver_active: AtomicBool::new(false), au_active: AtomicBool::new(false),
         }
     }
 }
@@ -161,7 +163,7 @@ pub fn pump_direct_hal(
     direct: &mut DirectHalChannel, hal_lock: &RwLock<MacAudioHal>, dsp: &mut DspProcessor,
     active: &mut Option<DecodedStream>, eof_pending: &mut bool, stream_gen: u32, device_rate: u32,
     tel: &SharedTelemetry, scratch: &mut [f32], silence: &mut [[f32; 2]], dop_buf: &mut Vec<[u32; 2]>,
-    xf: DirectPumpCtx<'_>,
+    xf: DirectPumpCtx<'_>, rack: &mut crate::au_rack::AuRack,
 ) -> DirectPump {
     if hal_lock.read().map(|h| h.barrier.remaining_frames()).unwrap_or(0) > 0 && direct.producer.slots() >= 256 {
         if let Ok(mut hal) = hal_lock.write() {
@@ -201,7 +203,7 @@ pub fn pump_direct_hal(
                 active, xf.preloaded, xf.same_album, xf.crossfade_secs, xf.active_duration, xf.preloaded_duration,
                 device_rate, xf.cf, xf.xfade_scratch, &mut scratch[..frames * 2], frames,
             );
-            dsp.process_stereo_f32(&mut scratch[..frames * 2]);
+            process_block(dsp, rack, &mut scratch[..frames * 2]);
             if let Some(ref mut sdm) = direct.sdm {
                 sdm.modulate_stereo_f32_to_dop(&scratch[..frames * 2], &mut direct.packer, dop_buf);
                 direct.push_dop_words(stream_gen, dop_buf);
@@ -216,6 +218,11 @@ pub fn pump_direct_hal(
         } else if dec.ended { return DirectPump::Ended; }
     }
     DirectPump::Idle
+}
+
+/// DSP for one block, routing through the Audio Unit rack when it is active.
+pub fn process_block(dsp: &mut DspProcessor, rack: &mut crate::au_rack::AuRack, buf: &mut [f32]) {
+    if rack.is_active() { dsp.process_stereo_f32_with(buf, &mut |b| rack.process(b)); } else { dsp.process_stereo_f32(buf); }
 }
 
 #[cfg(test)]

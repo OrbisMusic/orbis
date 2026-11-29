@@ -1,3 +1,5 @@
+mod au_chain;
+mod au_rack;
 mod crossfade;
 pub mod decoder;
 mod ledger;
@@ -6,6 +8,7 @@ mod worker;
 mod worker_helpers;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+pub use au_chain::AuChainManager;
 use ledger::build_fidelity_ledger;
 pub use orbis_audio_mac::{AudioDeviceWatcher, default_output_target};
 use orbis_audio_mac::{MacAudioHal, NowPlayingMetadata, list_output_devices, update_now_playing};
@@ -30,6 +33,7 @@ pub struct AudioEngine {
     stream_paused: bool,
     pub device_name: String,
     pub device_rate: u32,
+    au: AuChainManager,
 }
 
 impl Drop for AudioEngine {
@@ -108,7 +112,7 @@ impl AudioEngine {
             has_output,
             hal: Arc::clone(&hal_state),
         });
-        Self { _stream: cpal_stream, tx: Some(tx), worker_handle: Some(worker_handle), telemetry, meter_tap, hal_state, stream_paused: false, device_name, device_rate }
+        Self { _stream: cpal_stream, tx: Some(tx), worker_handle: Some(worker_handle), telemetry, meter_tap, hal_state, stream_paused: false, device_name, device_rate, au: AuChainManager::default() }
     }
 
     /// Starts a headless engine without opening a local CoreAudio output stream (for `orbis --connect` Remote GPUI Client mode).
@@ -126,7 +130,7 @@ impl AudioEngine {
             has_output: false,
             hal: Arc::clone(&hal_state),
         });
-        Self { _stream: None, tx: Some(tx), worker_handle: Some(worker_handle), telemetry, meter_tap, hal_state, stream_paused: false, device_name: "Remote Host".into(), device_rate }
+        Self { _stream: None, tx: Some(tx), worker_handle: Some(worker_handle), telemetry, meter_tap, hal_state, stream_paused: false, device_name: "Remote Host".into(), device_rate, au: AuChainManager::default() }
     }
 
     fn send_cmd(&self, cmd: AudioCmd) { if let Some(ref tx) = self.tx { let _ = tx.send(cmd); } }
@@ -139,6 +143,10 @@ impl AudioEngine {
     pub fn preload_next(&self, path: PathBuf, duration_secs: f64, same_album: bool) { self.send_cmd(AudioCmd::PreloadNext { path, duration_secs, same_album }); }
     pub fn load_ir(&self, path: PathBuf) { self.send_cmd(AudioCmd::LoadIr { path }); }
     pub fn clear_ir(&self) { self.send_cmd(AudioCmd::ClearIr); }
+    pub fn list_au_plugins(&self) -> Vec<orbis_types::AuPluginInfo> { AuChainManager::list_plugins() }
+    pub fn set_au_chain(&self, chain: orbis_types::AuChainConfig) { self.au.set_chain(chain, self.live_device_rate(), self.tx.clone()); }
+    pub fn capture_au_chain(&self, with_state: bool) -> (orbis_types::AuChainConfig, Vec<orbis_types::AuSlotStatus>) { self.au.capture(with_state) }
+    pub fn open_au_editor(&self, slot_id: u64) -> bool { self.au.open_editor(slot_id) }
     pub fn set_playing(&self, playing: bool) {
         if !playing { self.telemetry.playing.store(false, Ordering::Relaxed); }
         self.send_cmd(AudioCmd::SetPlaying(playing));
@@ -244,7 +252,18 @@ impl AudioEngine {
         let guard = self.hal_state.read().ok();
         let direct = self.telemetry.hal_direct_active.load(Ordering::Acquire);
         let sdm = self.telemetry.sdm_active.load(Ordering::Acquire);
-        let conv = self.telemetry.convolver_active.load(Ordering::Acquire);
-        build_fidelity_ledger(guard.as_deref(), direct, sdm, conv, &self.device_name, self.live_device_rate(), self.headroom_x(), self.telemetry.clipped_samples.load(Ordering::Relaxed), track, dsp, vol_mode, vol)
+        let au_live = self.telemetry.au_active.load(Ordering::Acquire);
+        let conv = self.telemetry.convolver_active.load(Ordering::Acquire) || au_live;
+        let mut ledger = build_fidelity_ledger(guard.as_deref(), direct, sdm, conv, &self.device_name, self.live_device_rate(), self.headroom_x(), self.telemetry.clipped_samples.load(Ordering::Relaxed), track, dsp, vol_mode, vol);
+        if au_live && let Some((names, latency_ms)) = self.au.active_summary() {
+            let at = ledger.stages.iter().position(|s| s.title.starts_with("64-Bit Matrix DSP")).map_or(ledger.stages.len(), |i| i + 1);
+            ledger.stages.insert(at, orbis_types::ChainStage {
+                icon: "audio-lines".into(),
+                title: "Audio Unit Chain".into(),
+                detail: format!("{} · {:.1} ms latency · 32-bit float", names.join(" → "), latency_ms),
+                tier: orbis_types::IntegrityTier::StudioDsp64,
+            });
+        }
+        ledger
     }
 }

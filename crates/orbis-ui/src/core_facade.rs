@@ -135,6 +135,29 @@ impl CoreAudioFacade {
         }
     }
 
+    /// Installed Audio Unit effects; empty in remote mode (plugins run on the host).
+    pub fn au_plugins(&self) -> Vec<orbis_types::AuPluginInfo> {
+        match self.send(OrbisCommand::ListAuPlugins) { OrbisResponse::AuPlugins(list) => list, _ => Vec::new() }
+    }
+
+    /// Applies the chain; `Err` carries the engine's refusal (e.g. the DoP interlock).
+    pub fn set_au_chain(&self, chain: orbis_types::AuChainConfig) -> Result<Vec<orbis_types::AuSlotStatus>, String> {
+        match self.send(OrbisCommand::SetAuChain { chain }) {
+            OrbisResponse::AuChain { slots, .. } => Ok(slots),
+            OrbisResponse::Error { message, .. } => Err(message),
+            _ => Ok(Vec::new()),
+        }
+    }
+
+    /// The live chain (with fresh plugin state unless `status_only`) and per-slot status.
+    pub fn capture_au_chain(&self, status_only: bool) -> Option<(orbis_types::AuChainConfig, Vec<orbis_types::AuSlotStatus>)> {
+        match self.send(OrbisCommand::CaptureAuChain { status_only }) { OrbisResponse::AuChain { chain, slots } => Some((chain, slots)), _ => None }
+    }
+
+    pub fn open_au_editor(&self, slot_id: u64) -> bool {
+        !matches!(self.send(OrbisCommand::OpenAuEditor { slot_id }), OrbisResponse::Error { .. })
+    }
+
     pub fn load_ir(&mut self, path: Option<PathBuf>) -> bool {
         let path_str = path.map(|p| p.to_string_lossy().into_owned());
         let ok = !matches!(self.send(OrbisCommand::LoadIr { path: path_str.clone() }), OrbisResponse::Error { .. });

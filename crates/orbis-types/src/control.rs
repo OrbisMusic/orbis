@@ -130,6 +130,17 @@ pub enum OrbisCommand {
     StartOrbitRadio { seed_track_id: String, #[serde(default)] limit: usize, #[serde(default)] policy: PlaybackPolicy },
     ApplyDsp { config: DspConfig },
     LoadIr { path: Option<String> },
+    /// Installed Audio Unit effects (`aufx` / `aumf`).
+    ListAuPlugins,
+    /// Replace the Audio Unit chain; instances whose `slot_id` survives stay live.
+    SetAuChain { chain: crate::AuChainConfig },
+    /// The chain and slot status; `status_only` skips serialising every plugin's parameters.
+    CaptureAuChain {
+        #[serde(default)]
+        status_only: bool,
+    },
+    /// Open the plugin's editor window on the host Mac.
+    OpenAuEditor { slot_id: u64 },
     ApplyGearProfile { profile_id: String },
     SwitchEdition { cluster_key: String, edition_label: String },
     ListEditions { cluster_key: Option<String> },
@@ -206,6 +217,8 @@ pub enum OrbisResponse {
     Tags(Vec<FacetBucket>),
     TrackTags(Vec<String>),
     TagPreview { applied: bool, diffs: Vec<TagDiff> },
+    AuPlugins(Vec<crate::AuPluginInfo>),
+    AuChain { chain: crate::AuChainConfig, slots: Vec<crate::AuSlotStatus> },
     Error { code: String, message: String },
 }
 

@@ -36,6 +36,10 @@ pub struct EngineUiState {
     /// Active HeadSpace drag: parameter and whether it started on the speaker stage.
     pub hs_drag: Option<(crate::settings::headspace::HsParam, bool)>,
     pub hs_bands_open: bool,
+    /// Installed AU effects (scanned on first view), live slot status, and the add-plugin picker.
+    pub au_plugins: Option<Vec<orbis_types::AuPluginInfo>>,
+    pub au_status: Vec<orbis_types::AuSlotStatus>,
+    pub au_picker_open: bool,
     pub deck_store: Option<DeckStore>,
     pub deck_bundle: DeckBundle,
     pub deck_watcher: Option<DeckHotWatcher>,
@@ -83,6 +87,9 @@ impl EngineUiState {
             peq_bounds: None,
             hs_drag: None,
             hs_bands_open: false,
+            au_plugins: None,
+            au_status: Vec::new(),
+            au_picker_open: false,
             deck_store,
             deck_bundle,
             deck_watcher,
