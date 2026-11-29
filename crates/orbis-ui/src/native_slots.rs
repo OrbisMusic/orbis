@@ -82,7 +82,12 @@ pub fn render_native_slot(
     cx: &mut Context<OrbisApp>,
 ) -> Option<AnyElement> {
     let slots = app.session.slots;
-    match classify_slot(slot) {
+    let surface = classify_slot(slot);
+    // Karaoke covers the stage: don't rebuild the hidden page (album grid, track table) every frame.
+    if app.karaoke_open && matches!(surface, SlotSurface::Stage | SlotSurface::Page(_) | SlotSurface::Playlist) {
+        return Some(div().flex_1().size_full().into_any_element());
+    }
+    match surface {
         SlotSurface::Overlay | SlotSurface::Empty => return None,
         SlotSurface::Stage => return Some(render_stage(app, p, live_meter, cx)),
         SlotSurface::Page(nav) => return Some(render_page(app, &nav, p, live_meter, cx)),

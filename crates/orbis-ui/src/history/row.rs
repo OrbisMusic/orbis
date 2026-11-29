@@ -51,7 +51,7 @@ pub fn render_history_table_header(app: &OrbisApp, p: Palette) -> AnyElement {
     div()
         .w_full().h(p.px(36.0)).border_b(p.bw()).border_color(p.edge)
         .flex().items_center()
-        .child(div().w(p.px(played_w)).pr(p.px(10.0)).flex_shrink_0().overflow_hidden().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.muted).truncate().child(t(loc, "history.col_played")))
+        .child(div().w(p.px(played_w)).pl(p.px(14.0)).pr(p.px(10.0)).flex_shrink_0().overflow_hidden().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.muted).truncate().child(t(loc, "history.col_played")))
         .child(track_hdr)
         .child(div().w(p.px(prog_w)).flex_shrink_0())
         .when(show_artist, |el| el.child(artist_hdr))
@@ -156,7 +156,7 @@ pub fn render_history_row(
         .hover(move |s| s.bg(hover_bg))
         .child(
             div()
-                .w(p.px(played_w)).pr(p.px(10.0)).flex_shrink_0().overflow_hidden()
+                .w(p.px(played_w)).pl(p.px(14.0)).pr(p.px(10.0)).flex_shrink_0().overflow_hidden()
                 .flex().items_center().gap(p.px(6.0))
                 .when(is_live_playing, |el| el.child(icon_svg("audio-lines", 13.0 * p.m.zoom, p.accent)))
                 .child(div().min_w(p.px(0.0)).text_size(p.text(12.2)).text_color(if is_live_playing { p.accent } else { p.muted }).truncate().child(played_label)),

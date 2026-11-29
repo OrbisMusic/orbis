@@ -118,6 +118,8 @@ pub struct OrbisApp {
     pub artists_view: ArtistsViewState,
     pub modal: Option<ModalKind>,
     pub karaoke_open: bool,
+    /// Time of the last karaoke glide step, for a frame-rate independent glide.
+    pub karaoke_glide_at: Option<std::time::Instant>,
     /// Track id and time of the last DB look-up for its analysed waveform (the scanner's placeholder is shown until then).
     pub wave_probe: Option<(String, std::time::Instant)>,
     pub avatar_menu_open: bool,
