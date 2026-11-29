@@ -4,7 +4,7 @@ use crate::i18n::{t, tf};
 use crate::library_logic::track_matches_query;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use crate::track_list::render_track_row;
+use crate::track_list::render_track_row_with;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::*, rgb, rgba,
@@ -79,18 +79,13 @@ pub fn render_tag_detail(app: &OrbisApp, tag: &UserTag, p: Palette, cx: &mut Con
     let mut rows = Vec::with_capacity(tagged.len());
     for (idx, tr) in tagged.iter().enumerate() {
         let (tgid, tid) = (tag.id.clone(), tr.id.clone());
-        rows.push(
-            div().w_full().flex().items_center().gap(p.px(6.0))
-                .child(div().flex_1().min_w(p.px(0.0)).child(render_track_row(app, tr, &format!("utag-{idx}-{}", tr.id), None, true, p, cx)))
-                .child(
-                    div().id(SharedString::from(format!("utag-rm-{idx}")))
-                        .size(p.px(28.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
-                        .hover(|s| s.bg(p.active_glass))
-                        .child(icon_svg("x", 13.0 * p.m.zoom, p.muted))
-                        .on_click(cx.listener(move |this, _, _, cx| { this.toggle_track_in_user_tag(&tgid, &tid); cx.notify(); })),
-                )
-                .into_any_element(),
-        );
+        let remove = div().id(SharedString::from(format!("utag-rm-{idx}")))
+            .size(p.px(28.0)).rounded(p.r(999.0)).flex_shrink_0().flex().items_center().justify_center().cursor_pointer()
+            .hover(|s| s.bg(p.active_glass))
+            .child(icon_svg("x", 13.0 * p.m.zoom, p.muted))
+            .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.toggle_track_in_user_tag(&tgid, &tid); cx.notify(); }))
+            .into_any_element();
+        rows.push(render_track_row_with(app, tr, &format!("utag-{idx}-{}", tr.id), None, true, Some(remove), p, cx));
     }
 
     div().w_full().pb(p.px(40.0)).flex().flex_col().gap(p.px(18.0))
@@ -105,9 +100,11 @@ pub fn render_tag_detail(app: &OrbisApp, tag: &UserTag, p: Palette, cx: &mut Con
                         )
                         .child(
                             div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(8.0))
-                                .child(div().text_size(p.text(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "mytags.badge")))
-                                .child(div().text_size(p.text(28.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(tag.name.clone()))
-                                .child(div().text_size(p.text(12.8)).text_color(p.muted).child(tf(loc, "modal.tracks_count", &[("n", &tr_n)])))
+                                .child(
+                                    div().flex().items_baseline().gap(p.px(10.0))
+                                        .child(div().min_w(p.px(0.0)).text_size(p.text(28.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(tag.name.clone()))
+                                        .child(div().flex_shrink_0().text_size(p.text(12.8)).text_color(p.muted).child(tf(loc, "modal.tracks_count", &[("n", &tr_n)]))),
+                                )
                                 .child(
                                     div().mt(p.px(4.0)).flex().flex_wrap().items_center().gap(p.px(8.0))
                                         .child(div().id("tag-d-play").h(p.px(36.0)).px(p.px(16.0)).rounded(p.r(999.0)).bg(p.primary_btn).text_color(p.primary_ink).opacity(if can_play { 1.0 } else { 0.45 }).flex().items_center().gap(p.px(7.0)).cursor_pointer().child(icon_svg("play-fill", 13.0 * p.m.zoom, p.primary_ink)).child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "hero.play"))).on_click(cx.listener(move |this, _, _, cx| { this.play_user_tag(&id_play, false); cx.notify(); })))

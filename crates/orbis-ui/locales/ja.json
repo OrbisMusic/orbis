@@ -655,7 +655,6 @@
   "compositions.sort_performances": "録音数順",
   "compositions.recordings_count": "{n} 録音",
   "compositions.empty_title": "ライブラリに楽曲がありません",
-  "mytags.badge": "タグ",
   "mytags.title": "マイタグ",
   "mytags.new_tag": "新規タグ",
   "mytags.name_placeholder": "タグ名（例: 深夜・レコード）...",

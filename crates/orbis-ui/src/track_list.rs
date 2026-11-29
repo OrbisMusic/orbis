@@ -21,6 +21,23 @@ pub fn render_track_row(
     p: Palette,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
+    render_track_row_with(app, t, row_key, slot, show_album, None, p, cx)
+}
+
+/// `trailing`: an extra button after the options menu, inside the row (and its hover background).
+#[allow(clippy::too_many_arguments)]
+pub fn render_track_row_with(
+    app: &OrbisApp,
+    t: &Track,
+    row_key: &str,
+    slot: Option<usize>,
+    show_album: bool,
+    trailing: Option<AnyElement>,
+    p: Palette,
+    cx: &mut Context<OrbisApp>,
+) -> AnyElement {
+    // Keep the AI + options buttons uncovered by the hover action bar.
+    let hover_right = if trailing.is_some() { 118.0 } else { 78.0 };
     let is_playing = app.is_playing() && app.current_track().is_some_and(|c| c.id == t.id);
     let (tid_play, tid_detail, tid_ai, tid_opt) = (t.id.clone(), t.id.clone(), t.id.clone(), t.id.clone());
     let full_key = format!("tr-row-{row_key}");
@@ -117,9 +134,10 @@ pub fn render_track_row(
                     cx.notify();
                 })),
         )
+        .children(trailing)
         .when(is_hovered, |el| {
             el.child(render_row_hover_actions(
-                &full_key, &t.id, is_playing, 78.0,
+                &full_key, &t.id, is_playing, hover_right,
                 move |this| {
                     if let Some(s) = slot {
                         this.jump_to_queue_slot(s);

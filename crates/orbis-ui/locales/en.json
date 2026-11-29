@@ -655,7 +655,6 @@
   "compositions.sort_performances": "By recordings",
   "compositions.recordings_count": "{n} rec",
   "compositions.empty_title": "You don't have any compositions in your library",
-  "mytags.badge": "TAG",
   "mytags.title": "My Tags",
   "mytags.new_tag": "New tag",
   "mytags.name_placeholder": "Tag name (e.g. Late Night, Vinyl Rip)...",
