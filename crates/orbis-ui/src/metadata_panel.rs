@@ -125,6 +125,18 @@ fn render_dossier_card(
     for eng in &m.engineers { credits.push(meta_credit_pill(credits.len(), "ENGINEER", eng, None, p, cx)); }
     for per in &m.personnel { credits.push(meta_credit_pill(credits.len(), &per.role.to_uppercase(), &per.name, per.instrument.as_deref(), p, cx)); }
 
+    let multi_disc = m.tracklist.iter().any(|e| e.disc_number.is_some_and(|d| d > 1));
+    let tracklist: Vec<AnyElement> = m.tracklist.iter().enumerate().map(|(i, e)| {
+        let n = e.track_number.map_or_else(|| (i + 1).to_string(), |n| n.to_string());
+        let pos = match e.disc_number { Some(d) if multi_disc => format!("{d}-{n}"), _ => n };
+        let owned = !e.track_id.is_empty();
+        div().w_full().min_w(p.px(0.0)).flex().items_center().gap(p.px(10.0)).py(p.px(3.0))
+            .child(div().w(p.px(34.0)).flex_shrink_0().text_size(p.text(11.6)).text_color(p.muted).child(pos))
+            .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.4)).text_color(if owned { p.ink } else { p.muted }).child(e.title.clone()))
+            .when(owned, |el| el.child(div().flex_shrink_0().text_size(p.text(10.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("IN LIBRARY")))
+            .into_any_element()
+    }).collect();
+
     let highlights: Vec<AnyElement> = m.highlights.iter().map(|h| {
         div().w_full().min_w(p.px(0.0)).flex().items_start().gap(p.px(8.0))
             .child(div().mt(p.px(6.0)).size(p.px(5.0)).rounded(p.r(999.0)).bg(p.accent).flex_shrink_0())
@@ -205,6 +217,13 @@ fn render_dossier_card(
                 div().w_full().min_w(p.px(0.0)).flex().flex_col().gap(p.px(6.0))
                     .child(div().text_size(p.text(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child("LISTENING HIGHLIGHTS"))
                     .children(highlights),
+            )
+        })
+        .when(!tracklist.is_empty(), |el| {
+            el.child(
+                div().w_full().min_w(p.px(0.0)).flex().flex_col().gap(p.px(4.0))
+                    .child(div().text_size(p.text(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child("TRACKLIST"))
+                    .children(tracklist),
             )
         })
         .when(!credits.is_empty(), |el| {

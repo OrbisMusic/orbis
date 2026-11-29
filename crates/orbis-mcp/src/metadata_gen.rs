@@ -113,13 +113,13 @@ pub async fn generate_album_bundle(
         .map(|(i, t)| format!("{}. [id={}] {} ({}, {} {}-bit/{:.1}kHz)", i + 1, t.id, t.title, format_clock(t.duration), t.format, t.bit_depth, f64::from(t.sample_rate) / 1000.0))
         .collect::<Vec<_>>().join("\n");
     let system = "You are a concise audiophile musicologist. Return ONLY one valid JSON object in English with no prose outside JSON. Answer directly from your knowledge without calling any external tools, web search, file reads, or MCP servers. Do not invent false facts for obscure releases; describe sonic qualities thoughtfully.";
-    let album_schema = "{\"identified\":{\"artist\":\"...\",\"album\":\"...\"},\"release_date\":\"YYYY\",\"record_label\":\"...\",\"catalog_number\":null,\"country\":\"...\",\"recording_studio\":null,\"edition_notes\":\"...\",\"genres\":[\"...\"],\"styles\":[\"...\"],\"moods\":[\"...\"],\"producers\":[\"...\"],\"engineers\":[\"...\"],\"personnel\":[{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}],\"review_summary\":\"Concise 1-paragraph review.\",\"production_notes\":\"Concise 2-sentence mastering & sonic notes.\",\"highlights\":[\"Concise highlight 1\",\"Concise highlight 2\",\"Concise highlight 3\"],\"similar_artists\":[\"Artist 1\",\"Artist 2\",\"Artist 3\"],\"release_type\":\"Album|EP|Single|Live|Compilation|Soundtrack\",\"recording_period\":null,\"awards\":[],\"chart_peaks\":[],\"cultural_context\":\"Concise 1-2 sentences on the album's place in the artist's career and its era, or null.\"}";
-    let header = format!("Album: {}\nArtist: {}\nGenre: {}\nFormat: {} {}-bit/{:.1}kHz\nTracks:\n{tracklist}\n\nTags on rips often hold a placeholder album (\"Local Library\", \"Unknown Album\", a folder name) or an uploader name: in \"identified\", give the real artist and the official release these tracks come from, or null if unsure or if they come from different releases. Write the dossier about that release.", lead.album, lead.artist, lead.genre, lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0);
+    let album_schema = "{\"identified\":{\"artist\":\"...\",\"album\":\"...\"},\"release_date\":\"YYYY\",\"record_label\":\"...\",\"catalog_number\":null,\"country\":\"...\",\"recording_studio\":null,\"edition_notes\":\"...\",\"genres\":[\"...\"],\"styles\":[\"...\"],\"moods\":[\"...\"],\"producers\":[\"...\"],\"engineers\":[\"...\"],\"personnel\":[{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}],\"review_summary\":\"Concise 1-paragraph review.\",\"production_notes\":\"Concise 2-sentence mastering & sonic notes.\",\"highlights\":[\"Concise highlight 1\",\"Concise highlight 2\",\"Concise highlight 3\"],\"similar_artists\":[\"Artist 1\",\"Artist 2\",\"Artist 3\"],\"release_type\":\"Album|EP|Single|Live|Compilation|Soundtrack\",\"recording_period\":null,\"awards\":[],\"chart_peaks\":[],\"cultural_context\":\"Concise 1-2 sentences on the album's place in the artist's career and its era, or null.\",\"tracklist\":[{\"track_number\":1,\"disc_number\":1,\"title\":\"...\"}]}";
+    let header = format!("Album: {}\nArtist: {}\nGenre: {}\nFormat: {} {}-bit/{:.1}kHz\nTracks:\n{tracklist}\n\nTags on rips often hold a placeholder album (\"Local Library\", \"Unknown Album\", a folder name) or an uploader name: in \"identified\", give the real artist and the official release these tracks come from, or null if unsure or if they come from different releases. Write the dossier about that release. In \"tracklist\" list EVERY track of that release in official order (not only the ones above), or [] if unsure.", lead.album, lead.artist, lead.genre, lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0);
     let prompt = if tracks_needing_meta.is_empty() {
         format!("{header}\n\nReturn STRICT JSON:\n{album_schema}")
     } else {
         let ids: Vec<&str> = tracks_needing_meta.iter().map(|t| t.id.as_str()).collect();
-        format!("{header}\n\nReturn STRICT JSON with \"album\" and \"tracks\" (one entry per track id in {ids:?}, set lyrics_lrc to null). If the artist is a group, list every member in the album \"personnel\" and in each track's \"performers\" with role and instrument:\n{{\"album\":{album_schema},\"tracks\":[{{\"track_id\":\"...\",\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":110.0,\"musical_key\":\"A minor\",\"energy\":60,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[],\"producers\":[],\"performers\":[{{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}}],\"instrumentation\":[\"...\"],\"time_signature\":\"4/4\",\"lyrical_themes\":[],\"featured_artists\":[],\"arrangers\":[],\"original_artist\":null,\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}}]}}")
+        format!("{header}\n\nReturn STRICT JSON with \"album\" and \"tracks\" (one entry per track id in {ids:?}, set lyrics_lrc to null; track_number/disc_number are its position on that release, null if unsure). If the artist is a group, list every member in the album \"personnel\" and in each track's \"performers\" with role and instrument:\n{{\"album\":{album_schema},\"tracks\":[{{\"track_id\":\"...\",\"track_number\":1,\"disc_number\":1,\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":110.0,\"musical_key\":\"A minor\",\"energy\":60,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[],\"producers\":[],\"performers\":[{{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}}],\"instrumentation\":[\"...\"],\"time_signature\":\"4/4\",\"lyrical_themes\":[],\"featured_artists\":[],\"arrangers\":[],\"original_artist\":null,\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}}]}}")
     };
     let lyrics_fut = join_all(tracks_needing_meta.iter().map(|tr| async move {
         match local_lyrics.get(&tr.id) {
@@ -168,6 +168,8 @@ pub async fn generate_album_bundle(
     (album.cluster_key, album.album_title, album.artist, album.updated_at_unix) = (cluster_key.to_string(), lead.album.clone(), lead.artist.clone(), ts);
     if let Some((rel, cover)) = &online {
         apply_release(&mut album, rel, cover.as_deref(), tracks);
+    } else {
+        link_ai_tracklist(&mut album, tracks);
     }
     if album.genres.is_empty() && !lead.genre.trim().is_empty() { album.genres.push(lead.genre.clone()); }
     let mut by_id: HashMap<String, TrackMetadata> = raw_tracks.into_iter().map(|m| (m.track_id.clone(), m)).collect();
@@ -186,6 +188,9 @@ pub async fn generate_album_bundle(
         if let Some(o) = online_tr {
             apply_online_track(&mut tm, o, album.online_source.as_deref());
             tm.canonical_album.clone_from(&album.canonical_title);
+        } else if let Some(e) = album.tracklist.iter().find(|e| e.track_id == tr.id) {
+            tm.track_number = tm.track_number.or(e.track_number);
+            tm.disc_number = tm.disc_number.or(e.disc_number);
         }
         tm.cover_path = tm.cover_path.or_else(|| album.cover_path.clone());
         out_tracks.push(tm);
@@ -221,7 +226,7 @@ pub async fn generate_track_metadata(
     } else { "Set \"lyrics_lrc\": null (verified lyrics already attached)." };
     let system = "You are a concise audiophile musicologist and lyric archivist. Return ONLY one valid JSON object in English (keep original language for lyrics_lrc) with no prose outside JSON. Answer directly without calling any external tools, web search, file reads, or MCP servers.";
     let prompt = format!(
-        "Title: {}\nArtist: {}\nAlbum: {}\nGenre: {}\nDuration: {} ({:.0}s)\nFormat: {} {}-bit/{:.1}kHz\n{lyrics_hint}\nTags on rips often hold an uploader name or \"Artist - Title\" in the title: in \"identified\", give the real recording artist, song title and its original album as you know them, or null. If the artist is a group, list every member who plays on it in \"performers\" with their role and instrument.\n\nReturn STRICT JSON:\n{{\"identified\":{{\"artist\":\"...\",\"title\":\"...\",\"album\":\"...\"}},\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":118.0,\"musical_key\":\"A minor\",\"energy\":65,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[\"...\"],\"lyricists\":[\"...\"],\"producers\":[\"...\"],\"performers\":[{{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}}],\"instrumentation\":[\"...\"],\"time_signature\":\"4/4\",\"lyrical_themes\":[],\"featured_artists\":[],\"arrangers\":[],\"original_artist\":null,\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}}",
+        "Title: {}\nArtist: {}\nAlbum: {}\nGenre: {}\nDuration: {} ({:.0}s)\nFormat: {} {}-bit/{:.1}kHz\n{lyrics_hint}\nTags on rips often hold an uploader name or \"Artist - Title\" in the title: in \"identified\", give the real recording artist, song title and its original album as you know them, or null. Set \"track_number\"/\"disc_number\" to its position on that album, or null if unsure. If the artist is a group, list every member who plays on it in \"performers\" with their role and instrument.\n\nReturn STRICT JSON:\n{{\"identified\":{{\"artist\":\"...\",\"title\":\"...\",\"album\":\"...\"}},\"track_number\":1,\"disc_number\":1,\"release_year\":2024,\"genre\":\"...\",\"subgenres\":[\"...\"],\"moods\":[\"...\"],\"bpm\":118.0,\"musical_key\":\"A minor\",\"energy\":65,\"language\":\"English\",\"is_instrumental\":false,\"composers\":[\"...\"],\"lyricists\":[\"...\"],\"producers\":[\"...\"],\"performers\":[{{\"name\":\"...\",\"role\":\"...\",\"instrument\":null}}],\"instrumentation\":[\"...\"],\"time_signature\":\"4/4\",\"lyrical_themes\":[],\"featured_artists\":[],\"arrangers\":[],\"original_artist\":null,\"sonic_profile\":\"Concise 1-2 sentence sonic profile.\",\"liner_notes\":\"Concise 1-2 sentence liner notes.\",\"lyrics_lrc\":null}}",
         track.title, track.artist, track.album, track.genre, format_clock(track.duration), track.duration, track.format, track.bit_depth, f64::from(track.sample_rate) / 1000.0
     );
     let mut ident = None;
@@ -236,6 +241,10 @@ pub async fn generate_track_metadata(
         None => fallback_track_metadata(track, if real_lyrics.is_some() { "Local + LRCLIB" } else if online.is_some() { "Online catalog" } else { "Local Audio Inspector" }),
     };
     let mut meta = finalize_track_meta(meta, track, real_lyrics, now_unix());
+    // The AI numbers the track on the album it recognised: keep that only when it is this file's album.
+    if !ident.as_ref().and_then(|i| i.2.as_deref()).is_some_and(|a| a.trim().to_lowercase() == track.album.trim().to_lowercase()) {
+        (meta.track_number, meta.disc_number) = (None, None);
+    }
     let covers = media_dir.join("covers");
     let mut online = online;
     // Raw tags missed: retry the catalog with the recording the AI recognised.
@@ -425,12 +434,31 @@ fn apply_release(album: &mut AlbumMetadata, rel: &OnlineRelease, cover: Option<&
             album.personnel.push(c.clone());
         }
     }
-    album.online_tracks = tracks.iter().zip(match_tracks(tracks, &rel.tracks))
-        .filter_map(|(t, m)| {
-            let o: &OnlineTrack = &rel.tracks[m?];
-            Some(OnlineTrackInfo { track_id: t.id.clone(), title: o.title.clone(), track_number: o.track_number, disc_number: o.disc_number, isrc: o.isrc.clone() })
-        })
+    if rel.tracks.is_empty() {
+        // The catalog found the release but not its songs (second lookup failed): keep the AI's tracklist.
+        link_ai_tracklist(album, tracks);
+        album.online_tracks.clear();
+        return;
+    }
+    album.tracklist = rel.tracks.iter()
+        .map(|o| OnlineTrackInfo { track_id: String::new(), title: o.title.clone(), track_number: o.track_number, disc_number: o.disc_number, isrc: o.isrc.clone() })
         .collect();
+    for (t, m) in tracks.iter().zip(match_tracks(tracks, &rel.tracks)) {
+        if let Some(i) = m { album.tracklist[i].track_id = t.id.clone(); }
+    }
+    album.online_tracks = album.tracklist.iter().filter(|e| !e.track_id.is_empty()).cloned().collect();
+}
+
+/// Cleans the AI's tracklist (drops echoed placeholders) and pins library track ids onto the entries they match.
+fn link_ai_tracklist(album: &mut AlbumMetadata, tracks: &[Track]) {
+    album.tracklist.retain(|e| !e.title.trim().is_empty() && e.title != "...");
+    let as_online: Vec<OnlineTrack> = album.tracklist.iter()
+        .map(|e| OnlineTrack { title: e.title.clone(), track_number: e.track_number, disc_number: e.disc_number, ..Default::default() })
+        .collect();
+    for e in &mut album.tracklist { e.track_id.clear(); }
+    for (t, m) in tracks.iter().zip(match_tracks(tracks, &as_online)) {
+        if let Some(i) = m { album.tracklist[i].track_id = t.id.clone(); }
+    }
 }
 
 /// MusicBrainz relationship type -> graph role; `None` for types the graph doesn't track (photography, liner notes…).
@@ -462,8 +490,8 @@ fn catalog_credits(rel: &OnlineRelease, tracks: &[Track]) -> Vec<Credit> {
 
 pub fn apply_online_track(meta: &mut TrackMetadata, info: &OnlineTrackInfo, source: Option<&str>) {
     meta.canonical_title = Some(info.title.clone());
-    meta.track_number = info.track_number;
-    meta.disc_number = info.disc_number;
+    meta.track_number = info.track_number.or(meta.track_number);
+    meta.disc_number = info.disc_number.or(meta.disc_number);
     if info.isrc.is_some() { meta.isrc.clone_from(&info.isrc); }
     meta.online_source = source.map(str::to_string);
 }
@@ -508,6 +536,24 @@ mod tests {
         assert!(has("So What", "Fred Plaut", CreditRole::Engineer) && !has("Blue in Green", "Fred Plaut", CreditRole::Engineer));
         assert!(has("Blue in Green", "Bill Evans", CreditRole::Soloist) && !has("So What", "Bill Evans", CreditRole::Soloist));
         assert!(!got.iter().any(|c| c.person == "Someone"));
+    }
+
+    #[test]
+    fn ai_tracklist_drops_placeholders_and_pins_library_tracks() {
+        let tr = |id: &str, title: &str| Track {
+            id: id.into(), title: title.into(), album: String::new(), artist: String::new(), genre: String::new(),
+            duration: 300.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false,
+            wave: vec![], cover_path: None, audio_path: std::path::PathBuf::new(),
+        };
+        let e = |n: u16, title: &str| OnlineTrackInfo { track_id: "bogus".into(), title: title.into(), track_number: Some(n), disc_number: Some(1), isrc: None };
+        let mut album = AlbumMetadata { tracklist: vec![e(1, "..."), e(1, "Giấc Mơ Có Thật"), e(8, "Quên Một Cuộc Tình")], ..Default::default() };
+        link_ai_tracklist(&mut album, &[tr("q", "Quên Một Cuộc Tình")]);
+        let got: Vec<(&str, &str)> = album.tracklist.iter().map(|e| (e.title.as_str(), e.track_id.as_str())).collect();
+        assert_eq!(got, [("Giấc Mơ Có Thật", ""), ("Quên Một Cuộc Tình", "q")]);
+
+        // A catalog hit whose song lookup failed keeps the AI tracklist instead of wiping it.
+        apply_release(&mut album, &OnlineRelease::default(), None, &[tr("q", "Quên Một Cuộc Tình")]);
+        assert_eq!(album.tracklist.len(), 2);
     }
 
     #[tokio::test]
