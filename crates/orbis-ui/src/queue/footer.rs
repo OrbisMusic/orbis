@@ -1,11 +1,11 @@
-use super::menu::queue_menu_item;
+use crate::popover_menu::{anchored_menu, ellipsis_btn, menu_card, menu_item};
 use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    StatefulInteractiveElement, Styled, deferred, div, prelude::*,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, div, prelude::*,
 };
 
 pub(crate) fn render_empty_state(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -53,7 +53,7 @@ pub(crate) fn render_orbit_radio_footer(
     let loc = app.session.locale;
     let on = app.session.orbit_radio;
     let menu_open = app.queue_ui.radio_menu_open;
-    let mut footer = div()
+    let footer = div()
         .relative()
         .w_full().pt(p.px(20.0)).pb(p.px(28.0)).border_t(p.bw()).border_color(p.edge)
         .flex().items_center().justify_between().gap(p.px(16.0))
@@ -98,35 +98,25 @@ pub(crate) fn render_orbit_radio_footer(
                     )
                 })
                 .child(
-                    div()
-                        .id("q-radio-more")
-                        .size(p.px(32.0)).rounded(p.r(999.0))
-                        .flex().items_center().justify_center().cursor_pointer()
-                        .when(menu_open, |el| el.bg(p.active_glass))
-                        .hover(|s| s.bg(p.active_glass))
-                        .child(icon_svg("ellipsis", 16.0 * p.m.zoom, if menu_open { p.accent } else { p.subtle }))
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.queue_ui.header_menu_open = false;
-                            this.queue_ui.row_menu_slot = None;
-                            this.queue_ui.radio_menu_open = !this.queue_ui.radio_menu_open;
-                            cx.notify();
-                        })),
+                    div().relative()
+                        .child(
+                            ellipsis_btn("q-radio-more", 32.0, false, menu_open, p)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.queue_ui.header_menu_open = false;
+                                    this.queue_ui.row_menu_slot = None;
+                                    this.queue_ui.radio_menu_open = !this.queue_ui.radio_menu_open;
+                                    cx.notify();
+                                })),
+                        )
+                        .when(menu_open, |el| {
+                            let seed_id = app.current_track().map(|t| t.id.clone()).unwrap_or_default();
+                            let pop = menu_card("q-radio-popover", p)
+                                .child(menu_item("qr-add-5", "radio", t(loc, "queue.radio_queue_5"), false, p, |this, _| this.queue_orbit_radio_batch(5), cx))
+                                .child(menu_item("qr-seed", "orbit", t(loc, "queue.radio_seed_cur"), false, p, move |this, _| { this.queue_ui.close_menus(); this.start_orbit_radio_from(&seed_id); }, cx))
+                                .child(menu_item("qr-lens", "compass", t(loc, "queue.open_lens"), false, p, |this, _| { this.queue_ui.close_menus(); this.modal = Some(ModalKind::FacetLens); }, cx));
+                            el.child(anchored_menu(32.0, pop, p))
+                        }),
                 ),
         );
-
-    if menu_open {
-        let seed_id = app.current_track().map(|t| t.id.clone()).unwrap_or_default();
-        let pop = div()
-            .id("q-radio-popover")
-            .absolute().bottom(p.px(64.0)).right_0().w(p.px(220.0)).p(p.px(6.0))
-            .rounded(p.r(12.0)).bg(p.modal).border(p.bw()).border_color(p.edge).shadow_lg()
-            .flex().flex_col().gap(p.px(2.0))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(queue_menu_item("qr-add-5", "radio", t(loc, "queue.radio_queue_5"), false, p, |this, _| this.queue_orbit_radio_batch(5), cx))
-            .child(queue_menu_item("qr-seed", "orbit", t(loc, "queue.radio_seed_cur"), false, p, move |this, _| { this.queue_ui.close_menus(); this.start_orbit_radio_from(&seed_id); }, cx))
-            .child(queue_menu_item("qr-lens", "compass", t(loc, "queue.open_lens"), false, p, |this, _| { this.queue_ui.close_menus(); this.modal = Some(ModalKind::FacetLens); }, cx));
-        footer = footer.child(deferred(pop).with_priority(3));
-    }
     footer.into_any_element()
 }

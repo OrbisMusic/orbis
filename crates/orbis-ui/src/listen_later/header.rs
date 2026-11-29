@@ -1,12 +1,13 @@
 use super::state::ListenLaterFilterKind;
 use crate::assets::icon_svg;
+use crate::popover_menu::{anchored_menu, ellipsis_btn, menu_card, menu_item, menu_sep};
 use crate::cover::{render_cover_fill, render_cover_fill_corners};
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    StatefulInteractiveElement, Styled, deferred, div, linear_color_stop, linear_gradient,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient,
     Corners, prelude::*, px, rgba,
 };
 use std::collections::HashSet;
@@ -180,27 +181,11 @@ pub fn render_listen_later_toolbar(
             .into_any_element()
     };
 
-    let menu_item = |id: &'static str, icon: &'static str, label: &'static str, danger: bool, action: fn(&mut OrbisApp), cx: &mut Context<OrbisApp>| {
-        div()
-            .id(id).h(p.px(32.0)).px(p.px(10.0)).rounded(p.r(7.0))
-            .flex().items_center().gap(p.px(9.0)).cursor_pointer()
-            .hover(|s| s.bg(p.active_glass))
-            .child(icon_svg(icon, 13.5 * p.m.zoom, if danger { p.accent } else { p.subtle }))
-            .child(div().text_size(p.text(12.4)).text_color(if danger { p.accent } else { p.ink }).child(label))
-            .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); action(this); cx.notify(); }))
-    };
-
     let menu_open = st.header_menu_open;
     let menu_btn = div()
         .relative()
         .child(
-            div()
-                .id("later-menu-btn").size(p.px(30.0)).rounded(p.r(8.0))
-                .bg(if menu_open { p.active_glass } else { rgba(0x00000000) })
-                .flex().items_center().justify_center().cursor_pointer()
-                .hover(|s| s.bg(p.active_glass))
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(icon_svg("ellipsis", 16.0 * p.m.zoom, if menu_open { p.ink } else { p.subtle }))
+            ellipsis_btn("later-menu-btn", 30.0, false, menu_open, p)
                 .on_click(cx.listener(|this, _, _, cx| {
                     cx.stop_propagation();
                     this.listen_later_view.header_menu_open = !this.listen_later_view.header_menu_open;
@@ -208,19 +193,14 @@ pub fn render_listen_later_toolbar(
                 })),
         )
         .when(menu_open, |el| {
-            let pop = div()
-                .id("later-header-popover")
-                .absolute().top(p.px(34.0)).right_0().w(p.px(210.0)).p(p.px(5.0)).rounded(p.r(10.0))
-                .bg(p.modal).border(p.bw()).border_color(p.edge).shadow_lg()
-                .flex().flex_col().gap(p.px(2.0))
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(menu_item("later-m-play", "play-fill", t(loc, "hero.play"), false, |this| this.play_all_listen_later(false), cx))
-                .child(menu_item("later-m-shuf", "shuffle", t(loc, "genres.shuffle"), false, |this| this.play_all_listen_later(true), cx))
-                .child(menu_item("later-m-q", "list-music", t(loc, "tracks.add_all_queue"), false, |this| { let ids = this.all_listen_later_track_ids(); this.enqueue_listen_later_ids(ids); this.listen_later_view.close_menus(); }, cx))
-                .child(menu_item("later-m-pl", "plus", t(loc, "later.save_playlist"), false, |this| this.save_listen_later_as_playlist(), cx))
-                .child(div().my(p.px(3.0)).h(p.px(1.0)).w_full().bg(p.edge))
-                .child(menu_item("later-m-clear", "trash-2", t(loc, "later.clear_all"), true, |this| this.clear_listen_later(), cx));
-            el.child(deferred(pop).with_priority(3))
+            let pop = menu_card("later-header-popover", p)
+                .child(menu_item("later-m-play", "play-fill", t(loc, "hero.play"), false, p, |this, _| this.play_all_listen_later(false), cx))
+                .child(menu_item("later-m-shuf", "shuffle", t(loc, "genres.shuffle"), false, p, |this, _| this.play_all_listen_later(true), cx))
+                .child(menu_item("later-m-q", "list-music", t(loc, "tracks.add_all_queue"), false, p, |this, _| { let ids = this.all_listen_later_track_ids(); this.enqueue_listen_later_ids(ids); this.listen_later_view.close_menus(); }, cx))
+                .child(menu_item("later-m-pl", "plus", t(loc, "later.save_playlist"), false, p, |this, _| this.save_listen_later_as_playlist(), cx))
+                .child(menu_sep(p))
+                .child(menu_item("later-m-clear", "trash-2", t(loc, "later.clear_all"), true, p, |this, _| this.clear_listen_later(), cx));
+            el.child(anchored_menu(30.0, pop, p))
         });
 
     div()

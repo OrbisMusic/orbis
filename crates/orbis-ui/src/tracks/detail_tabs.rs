@@ -154,12 +154,8 @@ pub fn render_tracks_tab(
                         .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 14.5 * p.m.zoom, if liked { p.accent } else { p.subtle }))
                         .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.toggle_like(&tid_like); cx.notify(); })),
                 )
-                .child(
-                    div().id(SharedString::from(format!("trd-sib-opt-{i}"))).size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0()
-                        .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
-                        .child(icon_svg("ellipsis", 15.5 * p.m.zoom, p.subtle))
-                        .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })),
-                )
+                .child(crate::popover_menu::ellipsis_btn(format!("trd-sib-opt-{i}"), 30.0, false, false, p)
+                .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })))
                 .when(is_hovered, |el| {
                     el.child(render_row_hover_actions(&row_key, &tr.id, is_playing, 130.0, move |a| a.play_track_in_album(&tid_play2), app, p, cx))
                 })

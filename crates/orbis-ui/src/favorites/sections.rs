@@ -229,12 +229,8 @@ pub fn render_fav_track_row(
                 .child(icon_svg("heart-fill", 15.0 * p.m.zoom, p.accent))
                 .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.toggle_like(&tid_like); cx.notify(); })),
         )
-        .child(
-            div().id(SharedString::from(format!("fav-tr-opt-{idx}"))).size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0()
-                .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_bg))
-                .child(icon_svg("ellipsis", 15.5 * p.m.zoom, p.subtle))
-                .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })),
-        )
+        .child(crate::popover_menu::ellipsis_btn(format!("fav-tr-opt-{idx}"), 30.0, false, false, p)
+                .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })))
         .when(is_hovered, |el| {
             el.child(render_row_hover_actions(&row_key, &tr.id, is_playing, 82.0, move |a| a.play_from_favorites(&tid_play), app, p, cx))
         })

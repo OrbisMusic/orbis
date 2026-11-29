@@ -117,23 +117,8 @@ pub fn render_track_row_with(
                     cx.notify();
                 })),
         )
-        .child(
-            div()
-                .id(SharedString::from(format!("row-opt-{row_key}")))
-                .size(p.px(30.0))
-                .rounded(p.r(999.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .hover(|s| s.bg(p.active_bg))
-                .child(icon_svg("ellipsis", 16.0 * p.m.zoom, p.subtle))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.modal = Some(ModalKind::TrackOptions(tid_opt.clone()));
-                    cx.notify();
-                })),
-        )
+        .child(crate::popover_menu::ellipsis_btn(format!("row-opt-{row_key}"), 30.0, false, false, p)
+                .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })))
         .children(trailing)
         .when(is_hovered, |el| {
             el.child(render_row_hover_actions(

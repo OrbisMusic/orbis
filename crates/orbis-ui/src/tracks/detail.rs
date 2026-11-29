@@ -117,12 +117,8 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
                                 .child(icon_svg("clock-check", 15.0 * p.m.zoom, if in_later { p.accent } else { p.subtle }))
                                 .on_click(cx.listener(move |this, _, _, cx| { this.toggle_listen_later_track(&tid_later); cx.notify(); })),
                         )
-                        .child(
-                            div().id("trd-opt").size(p.px(36.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
-                                .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .child(icon_svg("ellipsis", 15.5 * p.m.zoom, p.subtle))
-                                .on_click(cx.listener(move |this, _, _, cx| { this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })),
-                        )
+                        .child(crate::popover_menu::ellipsis_btn("trd-opt", 36.0, true, false, p)
+                .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })))
                         .child(div().ml(p.px(4.0)).child(crate::rating::render_rating(app, crate::rating::track_key(&tr.id), 16.0, p, cx))),
                 ),
         );
