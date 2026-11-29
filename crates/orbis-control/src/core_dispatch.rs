@@ -140,7 +140,7 @@ impl OrbisCore {
                 Ok(()) => OrbisResponse::Ok { message: format!("{track_id} marked {}", state.as_str()) },
                 Err(e) => OrbisResponse::Error { code: "db_error".into(), message: e.to_string() },
             },
-            OrbisCommand::QueryLens { criteria } => match self.db.query_lens(&criteria) {
+            OrbisCommand::QueryLens { criteria } => match self.lens_with_index(&criteria) {
                 Ok(res) => OrbisResponse::Lens(res),
                 Err(e) => OrbisResponse::Error { code: "lens_error".into(), message: e.to_string() },
             },
@@ -230,6 +230,19 @@ impl OrbisCore {
             },
             OrbisCommand::GetMeter => OrbisResponse::Meter(self.audio.meter_snapshot()),
         }
+    }
+
+    /// Lens text query goes through the tantivy index; falls back to the SQL `LIKE` scan if the index fails.
+    fn lens_with_index(&self, criteria: &orbis_types::LensCriteria) -> anyhow::Result<orbis_types::LensResult> {
+        if let Some(q) = criteria.query.as_deref().filter(|q| !q.trim().is_empty()) {
+            let _ = self.search.sync_from_db(&self.db);
+            match self.search.track_ids_matching(q) {
+                Ok(Some(ids)) => return self.db.query_lens_in(criteria, &ids),
+                Ok(None) => {}
+                Err(e) => eprintln!("orbis: lens search index failed, using SQL scan: {e}"),
+            }
+        }
+        self.db.query_lens(criteria)
     }
 
     fn handle_load_ir(&mut self, path: Option<String>) -> OrbisResponse {

@@ -178,3 +178,38 @@ fn vietnamese_search_ignores_diacritics_both_ways() {
     }
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn lens_text_query_uses_index_prefixes_and_keeps_other_filters() {
+    let dir = std::env::temp_dir().join(format!("orbis-lens-idx-test-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let db = OrbisDb::open(&dir.join("db.sqlite")).expect("open db");
+    let mk = |id: &str, title: &str, artist: &str, format: &str| IngestTrack {
+        track: Track {
+            id: id.into(), title: title.into(), album: "Kind of Blue".into(), artist: artist.into(), genre: "Jazz".into(),
+            duration: 300.0, sample_rate: 44_100, bit_depth: 16, format: format.into(), is_lossy: format == "MP3", is_dsd: false,
+            wave: vec![80; 16], cover_path: None, audio_path: PathBuf::from(format!("/tmp/{id}.flac")),
+        },
+        label: "Columbia".into(), fingerprint_blake3: format!("fp-{id}"), curation: CurationState::Standard, credits: vec![], year: None,
+    };
+    db.ingest_batch(vec![
+        mk("a", "So What", "Miles Davis", "FLAC"),
+        mk("b", "Blue in Green", "Miles Davis", "MP3"),
+        mk("c", "Người Lạ Ơi", "Karik", "FLAC"),
+    ]).unwrap();
+    let index = SearchIndex::open(&dir.join("tantivy")).expect("open tantivy");
+    index.sync_from_db(&db).expect("sync");
+
+    let ids = |q: &str| { let mut v = index.track_ids_matching(q).unwrap().unwrap(); v.sort(); v };
+    assert_eq!(ids("mil kin"), ["a", "b"], "every word is a prefix match, AND across words");
+    assert_eq!(ids("nguoi la"), ["c"], "accent-folded");
+    assert!(ids("zzz").is_empty());
+    assert!(index.track_ids_matching("  ").unwrap().is_none());
+
+    let criteria = orbis_types::LensCriteria { query: Some("miles".into()), exclude_formats: vec!["MP3".into()], online_only: false, ..Default::default() };
+    let lens = db.query_lens_in(&criteria, &ids("miles")).unwrap();
+    assert_eq!(lens.track_ids, ["a"], "index hits still pass through SQL facet filters");
+    assert_eq!(lens.total_tracks, 1);
+    let _ = fs::remove_dir_all(&dir);
+}

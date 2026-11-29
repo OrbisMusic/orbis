@@ -4,12 +4,12 @@ use anyhow::Result;
 use orbis_db::OrbisDb;
 use orbis_types::{SearchHit, SearchHitKind};
 use schema::{FOLD_TOKENIZER, SearchFields, build_schema, fold_analyzer, fold_tokens};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use tantivy::collector::TopDocs;
-use tantivy::query::{BooleanQuery, FuzzyTermQuery, Occur, Query, TermQuery};
+use tantivy::collector::{DocSetCollector, TopDocs};
+use tantivy::query::{BooleanQuery, FuzzyTermQuery, Occur, Query, RegexQuery, TermQuery};
 use tantivy::schema::{IndexRecordOption, TantivyDocument, Value};
 use tantivy::{Index, IndexReader, IndexWriter, ReloadPolicy, TantivyError, Term, doc};
 
@@ -149,6 +149,43 @@ impl SearchIndex {
         let _ = db.prune_outbox_up_to(last_seq);
         self.reader.reload()?;
         Ok(last_seq)
+    }
+
+    /// Every track whose title/artist/album/genre/label has a word starting with each query word
+    /// (accent-folded, "miles kin" = Miles Davis AND Kind of Blue). `None` when the query has no words.
+    pub fn track_ids_matching(&self, query: &str) -> Result<Option<Vec<String>>> {
+        let mut analyzer = self.index.tokenizer_for_field(self.fields.body)?;
+        let mut tokens = fold_tokens(&mut analyzer, query.get(..query.len().min(MAX_QUERY_BYTES)).unwrap_or(query));
+        tokens.truncate(MAX_SEARCH_TOKENS);
+        if tokens.is_empty() {
+            return Ok(None);
+        }
+        let mut clauses: Vec<(Occur, Box<dyn Query>)> = vec![(
+            Occur::Must,
+            Box::new(TermQuery::new(Term::from_field_text(self.fields.entity_kind, "track"), IndexRecordOption::Basic)),
+        )];
+        for tok in tokens {
+            let tok: String = tok.chars().take(MAX_TOKEN_CHARS).collect();
+            // Tokens are alphanumeric only (SimpleTokenizer), so they are literal in the regex.
+            clauses.push((Occur::Must, Box::new(RegexQuery::from_pattern(&format!("{tok}.*"), self.fields.body)?)));
+        }
+        let searcher = self.reader.searcher();
+        let docs = searcher.search(&BooleanQuery::new(clauses), &DocSetCollector)?;
+        // Fast-field ords resolved in one sorted pass per segment: stored-doc or per-ord lookups cost
+        // 0.5-1.3s when a broad query hits 300K tracks.
+        let mut per_segment: HashMap<u32, Vec<u32>> = HashMap::new();
+        for addr in docs {
+            per_segment.entry(addr.segment_ord).or_default().push(addr.doc_id);
+        }
+        let mut ids = Vec::new();
+        for (seg, doc_ids) in per_segment {
+            let Some(col) = searcher.segment_reader(seg).fast_fields().str("entity_id")? else { continue };
+            let mut ords: Vec<u64> = doc_ids.into_iter().filter_map(|d| col.term_ords(d).next()).collect();
+            ords.sort_unstable();
+            ords.dedup();
+            col.dictionary().sorted_ords_to_term_cb(&ords, |b| ids.push(String::from_utf8_lossy(b).into_owned()))?;
+        }
+        Ok(Some(ids))
     }
 
     /// Typo-tolerant multi-entity fuzzy search (`limit <= 100`, bounded tokens/length to prevent DFA OOM).

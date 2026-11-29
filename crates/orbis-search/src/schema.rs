@@ -1,4 +1,4 @@
-use tantivy::schema::{Field, IndexRecordOption, STORED, STRING, Schema, TextFieldIndexing, TextOptions};
+use tantivy::schema::{FAST, Field, IndexRecordOption, STORED, STRING, Schema, TextFieldIndexing, TextOptions};
 use tantivy::tokenizer::{
     AsciiFoldingFilter, LowerCaser, RemoveLongFilter, SimpleTokenizer, TextAnalyzer, Token, TokenStream, Tokenizer,
 };
@@ -24,7 +24,7 @@ pub fn build_schema() -> (Schema, SearchFields) {
     let mut b = Schema::builder();
     let doc_key = b.add_text_field("doc_key", STRING);
     let entity_kind = b.add_text_field("entity_kind", STRING | STORED);
-    let entity_id = b.add_text_field("entity_id", STRING | STORED);
+    let entity_id = b.add_text_field("entity_id", STRING | STORED | FAST);
     let title = b.add_text_field("title", text.clone().set_stored());
     let subtitle = b.add_text_field("subtitle", text.clone().set_stored());
     let body = b.add_text_field("body", text);

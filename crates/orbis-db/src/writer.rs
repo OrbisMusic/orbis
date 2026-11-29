@@ -156,7 +156,11 @@ impl OrbisDb {
     pub fn revoke_remote_device(&self, id: &str) -> Result<()> { self.send_op(|tx| WriteOp::RevokeRemoteDevice(id.into(), tx)) }
     pub fn prune_outbox_up_to(&self, seq: u64) -> Result<()> { self.send_op(|tx| WriteOp::PruneOutbox(seq, tx)) }
 
-    pub fn query_lens(&self, criteria: &LensCriteria) -> Result<LensResult> { self.with_reader(|c| query_lens(c, criteria)) }
+    pub fn query_lens(&self, criteria: &LensCriteria) -> Result<LensResult> { self.with_reader(|c| query_lens(c, criteria, None)) }
+    /// Lens restricted to `ids` (text matches already resolved by the search index); `criteria.query` is ignored.
+    pub fn query_lens_in(&self, criteria: &LensCriteria, ids: &[String]) -> Result<LensResult> {
+        self.with_reader(|c| query_lens(c, criteria, Some(ids)))
+    }
     pub fn list_album_editions(&self) -> Result<Vec<AlbumEdition>> { self.with_reader(list_album_editions) }
     pub fn track_loudness_db(&self, track_id: &str, mode: LoudnessNormMode) -> Option<f64> {
         self.with_reader(|c| Ok(query_track_loudness_db(c, track_id, mode))).ok().flatten()

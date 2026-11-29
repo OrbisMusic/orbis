@@ -2,10 +2,11 @@ use anyhow::Result;
 use orbis_types::{FacetBucket, LensCriteria, LensResult};
 use rusqlite::Connection;
 use sea_query::{Alias, Cond, Expr, ExprTrait, LikeExpr, Order, Query, SqliteQueryBuilder, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 const MAX_FACET_FILTERS: usize = 64;
 const MAX_QUERY_CHARS: usize = 256;
+const MAX_ID_LOOKUPS: usize = 5_000;
 
 fn escape_like_literal(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 8);
@@ -19,7 +20,8 @@ fn escape_like_literal(s: &str) -> String {
 }
 
 /// `< 5ms` dynamic Facet Lens query and multi-dimensional histogram builder powered by `SeaQuery`.
-pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResult> {
+/// `only_ids` (from the tantivy index) replaces the SQL `LIKE` scan for `criteria.query`.
+pub fn query_lens(conn: &Connection, criteria: &LensCriteria, only_ids: Option<&[String]>) -> Result<LensResult> {
     let mut cond = Cond::all();
     if criteria.online_only {
         cond = cond.add(Expr::col(Alias::new("is_online")).eq(1_i64));
@@ -92,8 +94,13 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResu
         let trimmed: String = lbl.trim().chars().take(MAX_QUERY_CHARS).collect();
         cond = cond.add(Expr::col(Alias::new("label")).eq(trimmed));
     }
+    // Small id sets use primary-key lookups; big ones are cheaper as a hash filter over the covering-index scan.
+    let id_filter: Option<HashSet<&str>> = only_ids.filter(|ids| ids.len() > MAX_ID_LOOKUPS).map(|ids| ids.iter().map(String::as_str).collect());
+    if let Some(ids) = only_ids.filter(|ids| ids.len() <= MAX_ID_LOOKUPS) {
+        cond = cond.add(Expr::cust_with_values("id IN (SELECT value FROM json_each(?))", [Value::from(serde_json::to_string(ids)?)]));
+    }
     // Every word must match some field ("miles kind" = Miles Davis AND Kind of Blue).
-    for term in criteria.query.iter().flat_map(|q| q.split_whitespace()).take(8) {
+    for term in criteria.query.iter().filter(|_| only_ids.is_none()).flat_map(|q| q.split_whitespace()).take(8) {
         let pat = format!("%{}%", escape_like_literal(term));
         let mut any = Cond::any();
         for col in ["title", "artist", "album", "genre"] {
@@ -144,6 +151,9 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResu
         ) else {
             continue;
         };
+        if id_filter.as_ref().is_some_and(|f| !f.contains(id)) {
+            continue;
+        }
         total += 1;
         if track_ids.len() < limit {
             track_ids.push(id.to_string());
