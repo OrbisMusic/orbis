@@ -3,6 +3,39 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.3] - 2026-11-29
+
+### Added
+- Desktop widgets: Now Playing, VU, spectrum/waveform, lyrics, Up Next, fidelity, Orbit Radio and album wall, in Glass/Analog/Neon skins. Edit mode with a gallery drawer, drag and grid snap; widgets.* commands, /widgets and a View menu item. Orbis stays in the menu bar while widgets are open.
+- Fidelia-style mini player: brushed-metal faceplate, LCD with a title marquee and waveform scrubber, and a chrome volume knob you turn by hand.
+- Versions lab: compare every edition of an album (DR, LUFS, true peak) and A/B the same song between versions at the same moment.
+- Orbit Radio v2: recommendations from timbre, spectral shape, tempo, key-invariant harmony and loudness, tuned from what you keep or skip. BPM and key are measured from the audio and beat AI guesses.
+- Optional AcoustID fingerprint lookup (set ORBIS_ACOUSTID_KEY) to identify untagged files.
+- AI metadata returns track numbers, the full tracklist and official titles with diacritics; albums play in release order. "AI All Tracks" regenerates a whole album and keeps existing lyrics.
+- MusicBrainz credits are saved automatically; conductor, orchestra, soloist and arranger credits show on classical recordings.
+- Year filter (`year:1955-1965`, `year>=1970`) and several watched music folders.
+- Karaoke: centred lyrics with instrumental breaks, tap a line to seek, close button in the title bar.
+- Bit-perfect verdict in the signal path; plugging in a DAC with a saved profile restores its EQ and volume.
+- Tracks: rating column and an AI button in the track detail list; quick actions appear after resting 1 s on a title.
+- Vietnamese and Japanese translations for the remaining hard-coded UI text.
+
+### Changed
+- Every text field now edits like a real input: Vietnamese typing (Telex/VNI) through the macOS input method, caret movement, Shift/Alt/Cmd selection, click and drag selection, and Cmd+A/C/X/V.
+- Search ignores accents: "son tung" finds "Sơn Tùng".
+- Toasts are never dropped; more than three stack up and expand on hover.
+- One shared "⋯" menu style; menus open upwards near the window edge.
+- Drag or swipe the home hero and album shelf.
+- Loudness normalization never pushes a track past −1 dBTP; album gain uses an energy mean; each device remembers its volume, and new devices start at most at 50%.
+- The sidebar logo animation is off by default and much lighter when on.
+
+### Fixed
+- The seek bar shows the analysed waveform instead of a flat line.
+- 16/24-bit audio reaches integer output bit-exactly; DSD over DoP plays gaplessly, and DSD512 is converted instead of playing at the wrong speed.
+- Play history is kept for tracks on unplugged drives; retagged files refresh, and tag writes never overwrite a file that changed meanwhile.
+- "AC/DC" and similar names match in search.
+- The daemon and MCP server refuse cleartext connections from other machines.
+- Mods can no longer flood commands, timers, storage or the UI tree, or run admin commands.
+
 ## [0.9.2] - 2026-11-29
 
 ### Added
