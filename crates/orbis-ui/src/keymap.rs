@@ -121,6 +121,9 @@ impl OrbisApp {
         } else if self.nav == ActiveNav::Tracks && (self.tracks_view.popover.is_some() || self.tracks_view.active_search.is_some()) {
             self.tracks_view.close_popovers();
             self.tracks_view.active_search = None;
+        } else if self.nav == ActiveNav::Favorites && (self.favorites_view.table.popover.is_some() || self.favorites_view.table.active_search.is_some()) {
+            self.favorites_view.table.close_popovers();
+            self.favorites_view.table.active_search = None;
         } else if self.nav == ActiveNav::Tracks && self.tracks_view.selected_track.is_some() {
             self.close_track_detail();
         } else if self.nav == ActiveNav::History && self.history_view.filter_active { self.history_view.clear_filter();
@@ -142,9 +145,11 @@ impl OrbisApp {
     fn handle_active_text_field(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
         if self.modal.is_some() { return false; }
         let key = ev.keystroke.key.as_str();
-        if self.nav == ActiveNav::Tracks && self.tracks_view.active_search.is_some() {
-            if key == "enter" { self.tracks_view.active_search = None; cx.notify(); }
-            return true;
+        for (nav, tv) in [(ActiveNav::Tracks, &mut self.tracks_view), (ActiveNav::Favorites, &mut self.favorites_view.table)] {
+            if self.nav == nav && tv.active_search.is_some() {
+                if key == "enter" { tv.active_search = None; cx.notify(); }
+                return true;
+            }
         }
         let simple_filter = match self.nav {
             ActiveNav::Albums if self.album_filter_active => Some(&mut self.album_filter_active),
@@ -214,6 +219,7 @@ impl OrbisApp {
             ActiveNav::Tracks => self.tracks_view.active_search.map(|col| self.tracks_view.query_mut(col)),
             ActiveNav::Albums if self.album_filter_active => Some(&mut self.album_filter),
             ActiveNav::Artists if self.artists_view.filter_active => Some(&mut self.artists_view.filter),
+            ActiveNav::Favorites if let Some(col) = self.favorites_view.table.active_search => Some(self.favorites_view.table.query_mut(col)),
             ActiveNav::Favorites if self.favorites_view.filter_active => Some(&mut self.favorites_view.filter),
             ActiveNav::History if self.history_view.filter_active => Some(&mut self.history_view.filter),
             ActiveNav::ListenLater if self.listen_later_view.filter_active => Some(&mut self.listen_later_view.filter),

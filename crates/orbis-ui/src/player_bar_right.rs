@@ -2,6 +2,8 @@
 use crate::assets::icon_svg;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::i18n::t;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::*,
@@ -22,9 +24,10 @@ pub fn render_player_bar_right(
         .items_center()
         .justify_end()
         .gap(p.px(8.0))
-        .child(
+        .child(div().flex().items_center().gap(p.px(2.0)).child(
             div()
                 .id("btn-player-queue")
+                .icon_tip(t(app.session.locale, "nav.queue"), p)
                 .size(p.px(31.0))
                 .rounded(p.r(999.0))
                 .flex()
@@ -44,6 +47,7 @@ pub fn render_player_bar_right(
             el.child(
                 div()
                     .id("btn-player-karaoke")
+                    .icon_tip(t(app.session.locale, "tip.karaoke"), p)
                     .size(p.px(31.0)).rounded(p.r(999.0))
                     .flex().items_center().justify_center().cursor_pointer()
                     .bg(if kar_on { p.active_glass } else { gpui::rgba(0x00000000) })
@@ -51,7 +55,7 @@ pub fn render_player_bar_right(
                     .child(icon_svg("mic-vocal", 15.5 * p.m.zoom, if kar_on { p.accent } else { p.subtle }))
                     .on_click(cx.listener(|this, _, _, cx| { this.toggle_karaoke(cx); cx.notify(); })),
             )
-        })
+        }))
         .child({
             let (p_bg, p_bd, p_fg) = if clipped {
                 (gpui::rgba(0xef444424), gpui::rgba(0xef4444cc), gpui::rgba(0xf87171ff))

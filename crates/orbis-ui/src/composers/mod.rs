@@ -135,7 +135,7 @@ fn render_composers_grid(
                                     cx,
                                 ))
                         .child(render_play_shuffle_pill(
-                            "comp-all", None, t(loc, "hero.play"), can_play, p,
+                            "comp-all", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), can_play, p,
                             move |this| this.start_queue(all_ids.clone(), 0, t(this.session.locale, "nav.composers"), None),
                             move |this| this.start_shuffled_queue(all_ids_shuf.clone(), t(this.session.locale, "nav.composers"), None),
                             cx,
@@ -152,19 +152,13 @@ fn render_composers_grid(
                         ))))
                         .child(
                             div().flex().items_center().gap(p.px(8.0))
-                                .child(
-                                    div().id("comp-sort-btn").h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(8.0)).flex().items_center().gap(p.px(5.0))
-                                        .cursor_pointer().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
-                                        .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                                        .child(t(loc, st.sort.label_key())).child(icon_svg("chevron-down", 13.0 * p.m.zoom, p.muted))
-                                        .on_click(cx.listener(|this, _, _, cx| { this.composers_view.sort = this.composers_view.sort.toggle(); cx.notify(); })),
-                                )
                                 .child(render_inline_filter_box(
                                     "comp", &st.filter, st.filter_active, 196.0, p, loc,
                                     |a| a.composers_view.filter_active = true,
                                     |a| a.composers_view.clear_filter(),
                                     cx,
-                                )),
+                                ))
+                                .child(crate::view_controls::render_sort_select("comp-sort", st.sort, crate::composers::logic::ComposerSort::toggle, crate::composers::logic::ComposerSort::label_key, |a, v| a.composers_view.sort = v, 30.0, app, p, cx)),
                         ),
                 ),
         )

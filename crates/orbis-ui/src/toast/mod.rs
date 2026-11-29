@@ -8,6 +8,7 @@ use clamped_text::{ClampedToastText, normalize_toast_text};
 use crate::assets::{icon_svg, render_spinner};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, BoxShadow, Context, InteractiveElement, IntoElement, MouseButton, ParentElement,
     Rgba, StatefulInteractiveElement, Styled, div, point, prelude::*, px, rgb, rgba,
@@ -149,6 +150,7 @@ pub fn render_toaster(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context
                 el.child(
                     div()
                         .id(("hot-toast-close", id))
+                        .icon_tip(crate::i18n::t(app.session.locale, "tip.close"), p)
                         .absolute().top(p.px(5.0)).right(p.px(5.0))
                         .size(p.px(20.0)).rounded(p.r(999.0))
                         .flex().items_center().justify_center().cursor_pointer()

@@ -4,6 +4,7 @@ use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
@@ -36,7 +37,7 @@ pub fn render_favorites_header(
     };
 
     let split_play = render_play_shuffle_pill(
-        "favs", None, t(loc, "hero.play"), can_play, p,
+        "favs", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), can_play, p,
         move |this| this.start_queue(visible_ids.clone(), 0, t(this.session.locale, "nav.favorites"), None),
         move |this| this.start_shuffled_queue(ids_shuf.clone(), t(this.session.locale, "nav.favorites"), None),
         cx,
@@ -145,7 +146,9 @@ pub fn render_favorites_toolbar(
             .when_some(badge, |el, n| el.child(div().text_size(p.text(10.8)).text_color(if active { p.accent } else { p.muted }).child(n.to_string())))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.favorites_view.tab = tab;
-                this.favorites_view.filter_active = false;
+                this.favorites_view.clear_filter();
+                this.favorites_view.table.close_popovers();
+                this.favorites_view.table.active_search = None;
                 cx.notify();
             }))
     };
@@ -160,7 +163,7 @@ pub fn render_favorites_toolbar(
             .child(icon_svg("search", 13.0 * p.m.zoom, if st.filter_active { p.accent } else { p.muted }))
             .child(crate::text_field::field_text(&st.filter, t(loc, "favs.filter_placeholder"), st.filter_active, 13.0, p).text_size(p.text(12.2)))
             .child(
-                div().id("favs-filter-clear").size(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
+                div().id("favs-filter-clear").icon_tip(t(loc, "tip.clear_filter"), p).size(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
                     .child(icon_svg("x", 11.5 * p.m.zoom, p.muted))
                     .on_click(cx.listener(|this, _, _, cx| { cx.stop_propagation(); this.favorites_view.clear_filter(); cx.notify(); })),
             )
@@ -189,18 +192,8 @@ pub fn render_favorites_toolbar(
         )
         .child(
             div().flex().flex_wrap().items_center().gap(p.px(8.0))
-                .when(matches!(st.tab, FavoritesTab::All | FavoritesTab::Tracks), |el| {
-                    el.child(
-                        div()
-                            .id("favs-sort-btn")
-                            .h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(8.0)).flex().items_center().gap(p.px(5.0))
-                            .cursor_pointer().text_size(p.text(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
-                            .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                            .child(t(loc, st.sort.label_key())).child(icon_svg("chevron-down", 13.0 * p.m.zoom, p.muted))
-                            .on_click(cx.listener(|this, _, _, cx| { this.favorites_view.sort = this.favorites_view.sort.next(); cx.notify(); })),
-                    )
-                })
-                .child(filter_el),
+                // Tracks sort and search in the table header, like the Tracks page.
+                .when(matches!(st.tab, FavoritesTab::Albums | FavoritesTab::Mixes), |el| el.child(filter_el)),
         )
         .into_any_element()
 }

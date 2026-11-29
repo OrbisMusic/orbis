@@ -4,6 +4,7 @@ use crate::i18n::t;
 use crate::library_logic::group_albums;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     StatefulInteractiveElement, Styled, div,
@@ -101,6 +102,7 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
             .child(
                 div()
                     .id(("set-rm-folder", idx))
+                    .icon_tip(t(app.session.locale, "widgets.remove"), p)
                     .size(p.px(28.0))
                     .rounded(p.r(8.0))
                     .flex()

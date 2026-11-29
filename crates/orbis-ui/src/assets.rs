@@ -1,11 +1,13 @@
 use anyhow::Result;
-use gpui::{AnyElement, AssetSource, Hsla, SharedString, Svg, px, svg};
+use gpui::{AnyElement, App, AssetSource, Bounds, Hsla, Pixels, Point, SharedString, Svg, TransformationMatrix, Window, point, px, radians, size, svg};
 use std::borrow::Cow;
 
 pub struct OrbisAssets;
 
 fn icon_bytes(path: &str) -> Option<&'static [u8]> {
     match path {
+        // Tapered VU needle pointing up from the centre; see `paint_needle`.
+        "icons/vu-needle.svg" => Some(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="black"><path d="M97.6 100L102.4 100L100 0Z"/></svg>"#),
         "icons/orbit.svg" => Some(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 47 37" fill="none"><g transform="rotate(-33 23.5 18.5)" stroke="black" stroke-width="2.2"><ellipse cx="23.5" cy="18.5" rx="20.5" ry="11.5"/><ellipse cx="23.5" cy="18.5" rx="15.2" ry="11.5"/><ellipse cx="23.5" cy="18.5" rx="9.2" ry="11.5"/></g></svg>"#),
         "icons/house.svg" => Some(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>"#),
         "icons/compass.svg" => Some(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/></svg>"#),
@@ -38,6 +40,7 @@ fn icon_bytes(path: &str) -> Option<&'static [u8]> {
         "icons/volume-1.svg" => Some(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/></svg>"#),
         "icons/volume-2.svg" => Some(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg>"#),
         "icons/x.svg" => Some(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.75" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>"#),
+        "icons/tip-arrow.svg" => Some(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 5" fill="black"><path d="M0 5 L5 0 L10 5Z"/></svg>"#),
         "icons/ellipsis.svg" => Some(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="black"><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/><circle cx="5" cy="12" r="1.6"/></svg>"#),
         "icons/check.svg" => Some(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>"#),
         "icons/sliders.svg" => Some(br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.75" stroke-linecap="round"><line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/></svg>"#),
@@ -110,6 +113,9 @@ impl AssetSource for OrbisAssets {
             }
             return Ok(crate::genre_art::genre_bytes(path).map(Cow::Borrowed));
         }
+        if let Some(svg) = crate::play_morph::morph_frame_svg(path) {
+            return Ok(Some(Cow::Owned(svg)));
+        }
         Ok(icon_bytes(path).map(Cow::Borrowed))
     }
 
@@ -140,4 +146,17 @@ pub fn render_spinner(size_px: f32, secs: f32, track: impl Into<Hsla>, head: imp
                 .child(icon_svg("loader-arc", size_px, head).with_transformation(Transformation::rotate(radians(angle)))),
         )
         .into_any_element()
+}
+
+/// Paints a meter needle from `pivot`, `len` px long, at `angle` (radians, screen coords: 0 = right,
+/// -PI/2 = up). A rotated SVG sprite, not `paint_path`: any path in a frame makes GPUI allocate
+/// full-window MSAA textures (~105 MB, see the orbis patch in vendor/gpui metal_renderer.rs).
+pub fn paint_needle(window: &mut Window, cx: &App, pivot: Point<Pixels>, len: f32, angle: f32, color: impl Into<Hsla>) {
+    let bounds = Bounds::centered_at(pivot, size(px(len * 2.0), px(len * 2.0)));
+    let sf = window.scale_factor();
+    let m = TransformationMatrix::unit()
+        .translate(pivot.scale(sf))
+        .rotate(radians(angle + std::f32::consts::FRAC_PI_2))
+        .translate(point(-pivot.x, -pivot.y).scale(sf));
+    let _ = window.paint_svg(bounds, "icons/vu-needle.svg".into(), m, color.into(), cx);
 }

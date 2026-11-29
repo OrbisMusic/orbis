@@ -6,6 +6,7 @@ use crate::i18n::t;
 use crate::rating::{render_rating, track_key};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use crate::tracks::hover_actions::{bind_row_hover, render_row_hover_actions};
 use gpui::{
     AnyElement, Context, CursorStyle, DragMoveEvent, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Rgba, SharedString, StatefulInteractiveElement, Styled,
@@ -90,13 +91,14 @@ pub fn render_playlist_row(
 ) -> AnyElement {
     let show_album = app.layout.content_w >= 660.0;
     let show_artist = app.layout.content_w >= 500.0;
+    let loc = app.session.locale;
     let menu_open = app.playlist_view.row_menu_idx == Some(song_idx);
     let (pl_key, tid_play, tid_detail, tid_like) = (pl.key.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone());
     let row_key = format!("pl-row-{song_idx}-{}", tr.id);
     let is_hovered = app.hovered_track_row.as_deref() == Some(row_key.as_str());
     let (artist_q, album_key) = (tr.artist.clone(), tr.cluster_key());
-    let row_bg = if is_current { Rgba { a: 0.12, ..p.accent } } else { rgba(0x00000000) };
-    let hover_bg = Rgba { a: 0.07, ..p.accent };
+    let row_bg = if is_current { Rgba { a: 0.13, ..p.accent } } else { rgba(0x00000000) };
+    let hover_bg = Rgba { a: 0.08, ..p.accent };
     let can_reorder = app.playlist_view.sort == PlaylistSort::Custom && app.playlist_view.filter.trim().is_empty();
     let drag = app.playlist_view.drag.filter(|_| cx.has_active_drag());
     let is_drag_src = drag.is_some_and(|(from, _)| from == song_idx);
@@ -197,7 +199,7 @@ pub fn render_playlist_row(
         .child(
             div().w(p.px(COL_HEART_W)).flex_shrink_0().flex().items_center().justify_center()
                 .child(
-                    div().id(SharedString::from(format!("pl-lk-{song_idx}-{}", tr.id))).size(p.px(30.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
+                    div().id(SharedString::from(format!("pl-lk-{song_idx}-{}", tr.id))).icon_tip(t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }), p).size(p.px(30.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
                         .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.0 * p.m.zoom, if liked { p.accent } else { Rgba { a: 0.48, ..p.accent } }))
                         .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.toggle_like(&tid_like); cx.notify(); })),
                 ),
@@ -210,6 +212,7 @@ pub fn render_playlist_row(
             div().relative().w(p.px(COL_OPT_W)).flex_shrink_0().flex().items_center().justify_center()
                 .child(
                     ellipsis_btn(format!("pl-opt-{song_idx}-{}", tr.id), 30.0, false, menu_open, p)
+                        .icon_tip(t(loc, "tip.more"), p)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.playlist_view.header_menu_open = false;

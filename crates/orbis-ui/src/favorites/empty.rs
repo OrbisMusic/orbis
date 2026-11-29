@@ -46,7 +46,7 @@ pub(super) fn render_empty_filtered(app: &OrbisApp, p: Palette, cx: &mut Context
                 .flex().items_center().cursor_pointer().text_size(p.text(12.2)).text_color(p.ink)
                 .hover(|s| s.border_color(p.accent).bg(p.active_glass))
                 .child(t(loc, "albums.clear_filters"))
-                .on_click(cx.listener(|this, _, _, cx| { this.favorites_view.clear_filter(); cx.notify(); })),
+                .on_click(cx.listener(|this, _, _, cx| { this.favorites_view.clear_filter(); this.favorites_view.table.clear_filters(); cx.notify(); })),
         )
         .into_any_element()
 }

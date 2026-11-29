@@ -5,6 +5,7 @@ use crate::i18n::{t, tf};
 use crate::library_logic::group_albums_refs;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use crate::track_list::render_track_row;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
@@ -63,8 +64,8 @@ pub fn render_composer_detail(
             let n = recs.len().to_string();
             let (wid_c, title_c) = (wid.clone(), wtitle.clone());
             div().id(SharedString::from(format!("comp-work-{wid}")))
-                .py(p.px(9.0)).px(p.px(8.0)).rounded(p.r(8.0)).border_b(p.bw()).border_color(p.row_border)
-                .flex().items_center().gap(p.px(10.0)).cursor_pointer().hover(|s| s.bg(p.active_glass))
+                .py(p.px(9.0)).px(p.px(8.0)).border_b(p.bw()).border_color(p.row_border)
+                .flex().items_center().gap(p.px(10.0)).cursor_pointer().hover(|s| s.bg(gpui::Rgba { a: 0.08, ..p.accent }))
                 .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(13.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(wtitle))
                 .child(div().text_size(p.text(11.4)).text_color(p.accent).child(tf(loc, "compositions.recordings_count", &[("n", &n)])))
                 .on_click(cx.listener(move |this, _, _, cx| { this.open_composition(&wid_c, &title_c); cx.notify(); }))
@@ -86,8 +87,8 @@ pub fn render_composer_detail(
                                 .child(div().text_size(p.text(12.8)).text_color(p.muted).child(meta))
                                 .child(
                                     div().mt(p.px(4.0)).flex().items_center().gap(p.px(10.0))
-                                        .child(render_play_shuffle_pill("comp-d", None, t(loc, "hero.play"), true, p, move |this| this.start_queue(ids.clone(), 0, name_p.clone(), None), move |this| this.start_shuffled_queue(ids_s.clone(), name_s.clone(), None), cx))
-                                        .child(div().id("comp-d-later").size(p.px(36.0)).rounded(p.r(999.0)).border(p.bw()).bg(if in_later { p.active_glass } else { rgba(0x00000000) }).border_color(if in_later { p.accent } else { p.edge }).flex().items_center().justify_center().cursor_pointer().hover(|s| s.border_color(p.accent)).child(icon_svg("clock-check", 15.0 * p.m.zoom, if in_later { p.accent } else { p.subtle })).on_click(cx.listener(move |this, _, _, cx| { this.toggle_listen_later_artist(&name_l); cx.notify(); }))),
+                                        .child(render_play_shuffle_pill("comp-d", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), true, p, move |this| this.start_queue(ids.clone(), 0, name_p.clone(), None), move |this| this.start_shuffled_queue(ids_s.clone(), name_s.clone(), None), cx))
+                                        .child(div().id("comp-d-later").icon_tip(t(loc, if in_later { "later.remove_artist" } else { "later.add_artist" }), p).size(p.px(36.0)).rounded(p.r(999.0)).border(p.bw()).bg(if in_later { p.active_glass } else { rgba(0x00000000) }).border_color(if in_later { p.accent } else { p.edge }).flex().items_center().justify_center().cursor_pointer().hover(|s| s.border_color(p.accent)).child(icon_svg("clock-check", 15.0 * p.m.zoom, if in_later { p.accent } else { p.subtle })).on_click(cx.listener(move |this, _, _, cx| { this.toggle_listen_later_artist(&name_l); cx.notify(); }))),
                                 ),
                         ),
                 ),

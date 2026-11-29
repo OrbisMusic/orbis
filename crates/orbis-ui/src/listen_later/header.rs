@@ -5,6 +5,7 @@ use crate::cover::{render_cover_fill, render_cover_fill_corners};
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
@@ -96,7 +97,7 @@ pub fn render_listen_later_hero(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                     el.child(
                         div().mt(p.px(4.0)).flex().flex_wrap().items_center().gap(p.px(10.0))
                             .child(render_play_shuffle_pill(
-                                "later", None, t(loc, "hero.play"), true, p,
+                                "later", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), true, p,
                                 |this| this.play_all_listen_later(false),
                                 |this| this.play_all_listen_later(true),
                                 cx,
@@ -152,7 +153,7 @@ pub fn render_listen_later_toolbar(
             .child(icon_svg("search", 13.0 * p.m.zoom, if st.filter_active { p.accent } else { p.muted }))
             .child(crate::text_field::field_text(&st.filter, t(loc, "later.filter_placeholder"), st.filter_active, 13.0, p).text_size(p.text(12.2)))
             .child(
-                div().id("later-filter-clear").size(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
+                div().id("later-filter-clear").icon_tip(t(loc, "tip.clear_filter"), p).size(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
                     .child(icon_svg("x", 11.5 * p.m.zoom, p.muted))
                     .on_click(cx.listener(|this, _, _, cx| { cx.stop_propagation(); this.listen_later_view.clear_filter(); cx.notify(); })),
             )
@@ -175,6 +176,7 @@ pub fn render_listen_later_toolbar(
         .relative()
         .child(
             ellipsis_btn("later-menu-btn", 30.0, false, menu_open, p)
+                .icon_tip(t(loc, "tip.more"), p)
                 .on_click(cx.listener(|this, _, _, cx| {
                     cx.stop_propagation();
                     this.listen_later_view.header_menu_open = !this.listen_later_view.header_menu_open;

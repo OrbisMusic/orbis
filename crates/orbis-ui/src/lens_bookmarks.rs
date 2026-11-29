@@ -3,6 +3,7 @@ use crate::core_facade::CoreAudioFacade;
 use crate::i18n::{t, tf};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::*,
@@ -136,6 +137,7 @@ pub fn render_bookmarks_and_tags_section(app: &OrbisApp, p: Palette, cx: &mut Co
                 .child(
                     div()
                         .id(("lens-bm-del", i))
+                        .icon_tip(t(loc, "widgets.remove"), p)
                         .size(p.px(16.0)).rounded(p.r(999.0)).flex().items_center().justify_center()
                         .cursor_pointer().hover(|s| s.bg(p.active_glass))
                         .child(icon_svg("x", 10.0 * p.m.zoom, p.muted))

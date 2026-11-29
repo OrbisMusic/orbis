@@ -43,6 +43,8 @@ impl OrbisApp {
         self.album_filter_active = false;
         self.artists_view.reset_transient();
         self.favorites_view.filter_active = false;
+        self.favorites_view.table.close_popovers();
+        self.favorites_view.table.active_search = None;
         self.history_view.close_menus();
         self.history_view.filter_active = false;
         self.listen_later_view.reset_transient();

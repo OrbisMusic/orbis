@@ -4,6 +4,7 @@ use crate::i18n::t;
 use crate::rating::{render_rating, track_key};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use crate::tracks::hover_actions::{bind_row_hover, render_row_hover_actions};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
@@ -49,7 +50,6 @@ pub fn render_track_row_with(
         .min_h(p.px(56.0))
         .py(p.px(7.0))
         .px(p.px(6.0))
-        .rounded(p.r(7.0))
         .border_b(p.bw())
         .border_color(p.row_border)
         .flex()
@@ -99,6 +99,7 @@ pub fn render_track_row_with(
         .child(
             div()
                 .id(SharedString::from(format!("row-ai-meta-{row_key}")))
+                .icon_tip(crate::i18n::t(app.session.locale, "meta.ai_track_option"), p)
                 .size(p.px(28.0))
                 .rounded(p.r(999.0))
                 .flex()
@@ -118,6 +119,7 @@ pub fn render_track_row_with(
                 })),
         )
         .child(crate::popover_menu::ellipsis_btn(format!("row-opt-{row_key}"), 30.0, false, false, p)
+                .icon_tip(crate::i18n::t(app.session.locale, "tip.more"), p)
                 .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })))
         .children(trailing)
         .when(is_hovered, |el| {

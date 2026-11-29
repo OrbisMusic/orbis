@@ -6,6 +6,7 @@ use crate::library_logic::group_albums;
 use crate::play_morph::play_pause_icon;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, ScrollWheelEvent, SharedString,
     StatefulInteractiveElement, Styled, canvas, div, prelude::FluentBuilder, relative, rgb, rgba,
@@ -64,6 +65,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                         .child(
                             div()
                                 .id(SharedString::from(format!("card-play-{tid}")))
+                                .icon_tip(t(app.session.locale, if playing { "hero.pause" } else { "track.play" }), p)
                                 .absolute()
                                 .right(p.px(10.0))
                                 .bottom(p.px(10.0))
@@ -130,6 +132,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                         .child(
                             div()
                                 .id("shelf-prev")
+                                .icon_tip(t(loc, "tip.previous"), p)
                                 .size(p.px(29.0))
                                 .rounded(p.r(999.0))
                                 .bg(rgba(0x00000000))
@@ -150,6 +153,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                         .child(
                             div()
                                 .id("shelf-next")
+                                .icon_tip(t(loc, "tip.next"), p)
                                 .size(p.px(29.0))
                                 .rounded(p.r(999.0))
                                 .bg(rgba(0x00000000))

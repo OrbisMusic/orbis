@@ -6,6 +6,7 @@ use crate::peq_canvas::render_peq_canvas;
 use crate::peq_controls::render_peq_controls;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     PathPromptOptions, StatefulInteractiveElement, Styled, div,
@@ -31,9 +32,9 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
 
     let preamp_ctrl = div()
         .flex().items_center().gap(p.px(8.0))
-        .child(stepper_btn("set-pre-dec", "minus", p, |a| nudge_preamp(a, -0.5), cx))
+        .child(stepper_btn("set-pre-dec", "minus", t(loc, "tip.decrease"), p, |a| nudge_preamp(a, -0.5), cx))
         .child(div().w(p.px(66.0)).flex().justify_center().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(format!("{:+.1} dB", dsp.preamp_db)))
-        .child(stepper_btn("set-pre-inc", "plus", p, |a| nudge_preamp(a, 0.5), cx))
+        .child(stepper_btn("set-pre-inc", "plus", t(loc, "tip.increase"), p, |a| nudge_preamp(a, 0.5), cx))
         .into_any_element();
 
     let xfeed_sw = toggle_switch("set-xfeed", dsp.crossfeed_enabled, p, |a, _| {
@@ -211,9 +212,9 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
         .into_any_element()
 }
 
-fn stepper_btn(id: &'static str, ico: &'static str, p: Palette, on_press: fn(&mut OrbisApp), cx: &mut Context<OrbisApp>) -> AnyElement {
+fn stepper_btn(id: &'static str, ico: &'static str, tip: &'static str, p: Palette, on_press: fn(&mut OrbisApp), cx: &mut Context<OrbisApp>) -> AnyElement {
     div()
-        .id(id).size(p.px(28.0)).rounded(p.r(8.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
+        .id(id).icon_tip(tip, p).size(p.px(28.0)).rounded(p.r(8.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
         .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
         .child(icon_svg(ico, 13.0 * p.m.zoom, p.ink))
         .on_click(cx.listener(move |this, _, _, cx| { on_press(this); cx.notify(); }))

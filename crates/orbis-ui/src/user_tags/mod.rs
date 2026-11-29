@@ -8,6 +8,7 @@ use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use crate::view_controls::render_inline_filter_box;
 use detail::render_tag_detail;
 use gpui::{
@@ -116,6 +117,7 @@ fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                         .when(!tag.track_ids.is_empty(), |el| {
                             el.child(
                                 div().id(SharedString::from(format!("utag-cplay-{r_idx}-{c_idx}")))
+                                    .icon_tip(t(loc, "hero.play"), p)
                                     .size(p.px(30.0)).rounded(p.r(999.0)).bg(p.active_glass)
                                     .flex().items_center().justify_center().cursor_pointer().hover(|s| s.opacity(0.85)).opacity(0.0).group_hover("utag-card", |s| s.opacity(1.0))
                                     .child(icon_svg("play-fill", 11.5 * p.m.zoom, p.accent))
@@ -164,19 +166,13 @@ fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                         )
                         .child(
                             div().flex().items_center().gap(p.px(8.0))
-                                .child(
-                                    div().id("tag-sort-btn").h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(8.0)).flex().items_center().gap(p.px(5.0))
-                                        .cursor_pointer().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
-                                        .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                                        .child(t(loc, st.sort.label_key())).child(icon_svg("chevron-down", 13.0 * p.m.zoom, p.muted))
-                                        .on_click(cx.listener(|this, _, _, cx| { this.user_tags_view.sort = this.user_tags_view.sort.toggle(); cx.notify(); })),
-                                )
                                 .child(render_inline_filter_box(
                                     "tag", &st.filter, st.filter_active, 196.0, p, loc,
                                     |a| { a.user_tags_view.creating = false; a.user_tags_view.filter_active = true; },
                                     |a| a.user_tags_view.clear_filter(),
                                     cx,
-                                )),
+                                ))
+                                .child(crate::view_controls::render_sort_select("tag-sort", st.sort, crate::user_tags::state::UserTagSort::toggle, crate::user_tags::state::UserTagSort::label_key, |a, v| a.user_tags_view.sort = v, 30.0, app, p, cx)),
                         ),
                 ),
         )

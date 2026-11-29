@@ -139,9 +139,9 @@ fn render_top_rated(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> O
         let stars = (1..=5u8).map(|k| icon_svg(if k <= *r { "star-fill" } else { "star" }, 11.5, if k <= *r { p.accent } else { p.muted }).into_any_element());
         div()
             .id(SharedString::from(format!("home-rated-{}", tr.id)))
-            .w_full().h(px(52.0)).px(px(10.0)).rounded(px(10.0))
+            .w_full().h(px(52.0)).px(px(10.0))
             .flex().items_center().gap(px(12.0)).cursor_pointer()
-            .hover(|s| s.bg(p.active_glass))
+            .hover(|s| s.bg(gpui::Rgba { a: 0.08, ..p.accent }))
             .child(div().w(px(18.0)).text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(format!("{}", i + 1)))
             .child(div().size(px(38.0)).rounded(px(6.0)).overflow_hidden().flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 16.0, p.r(6.0))))
             .child(

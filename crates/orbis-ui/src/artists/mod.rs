@@ -9,13 +9,13 @@ pub use state::ArtistsViewState;
 
 use self::card::{ArtistCardData, render_artist_card};
 use self::detail::render_artist_detail;
-use self::state::{artist_key, filter_and_sort_artists, group_artists, visible_artist_track_ids};
+use self::state::{ArtistSort, artist_key, filter_and_sort_artists, group_artists, visible_artist_track_ids};
 use crate::album_card::{FilterControlSpec, render_filter_control};
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
-use crate::view_controls::{render_focus_fav_controls, render_play_shuffle_pill};
+use crate::view_controls::{render_focus_fav_controls, render_play_shuffle_pill, render_sort_select};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::*, uniform_list,
@@ -48,50 +48,38 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
 
     let artist_ids = |this: &OrbisApp| visible_artist_track_ids(&this.tracks, &this.session.liked, &this.session.ratings, &this.artists_view);
     let play_pill = render_play_shuffle_pill(
-        "artists", None, t(loc, "hero.play"), can_play, p,
+        "artists", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), can_play, p,
         move |this| { let ids = artist_ids(this); if !ids.is_empty() { this.start_queue(ids, 0, t(this.session.locale, "artists.title"), None); } },
         move |this| { let ids = artist_ids(this); if !ids.is_empty() { this.start_shuffled_queue(ids, t(this.session.locale, "artists.title"), None); } },
         cx,
     );
 
     let fav_on = app.artists_view.fav_only;
-    let header_actions = div().flex().items_center().gap(p.px(10.0))
-                .child(render_focus_fav_controls(
-                    "artists", false, fav_on, p, loc,
-                    |a| { a.artists_view.filter_active = false; a.refresh_lens(); a.modal = Some(ModalKind::FacetLens); },
-                    |a| a.artists_view.fav_only = !a.artists_view.fav_only,
-                    cx,
-                ))
+    let header_actions = div().flex().flex_wrap().items_center().justify_end().gap(p.px(8.0))
+        .child(render_filter_control(
+            app,
+            FilterControlSpec {
+                id_prefix: "artists",
+                placeholder_key: "artists.filter_placeholder",
+                active: app.artists_view.filter_active,
+                query: &app.artists_view.filter,
+                on_activate: |this| this.artists_view.filter_active = true,
+                on_clear: |this| this.artists_view.clear_filter(),
+            },
+            p,
+            cx,
+        ))
+        .child(render_sort_select(
+            "artists-sort", app.artists_view.sort, ArtistSort::next, ArtistSort::label_key,
+            |a, v| a.artists_view.sort = v, 36.0, app, p, cx,
+        ))
+        .child(render_focus_fav_controls(
+            "artists", false, fav_on, p, loc,
+            |a| { a.artists_view.filter_active = false; a.refresh_lens(); a.modal = Some(ModalKind::FacetLens); },
+            |a| a.artists_view.fav_only = !a.artists_view.fav_only,
+            cx,
+        ))
         .child(play_pill);
-    let toolbar = div()
-        .w_full().mb(p.px(20.0)).pb(p.px(12.0)).border_b(p.bw()).border_color(p.row_border)
-        .flex().flex_wrap().items_center().justify_end().gap(p.px(10.0))
-        .child(
-            div().flex().items_center().gap(p.px(8.0))
-                .child(
-                    div()
-                        .id("artists-sort-btn")
-                        .h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(8.0)).flex().items_center().gap(p.px(5.0))
-                        .cursor_pointer().text_size(p.text(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
-                        .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                        .child(t(loc, app.artists_view.sort.label_key()))
-                        .child(icon_svg("chevron-down", 13.5 * p.m.zoom, p.muted))
-                        .on_click(cx.listener(|this, _, _, cx| { this.artists_view.sort = this.artists_view.sort.next(); cx.notify(); })),
-                )
-                .child(render_filter_control(
-                    app,
-                    FilterControlSpec {
-                        id_prefix: "artists",
-                        placeholder_key: "artists.filter_placeholder",
-                        active: app.artists_view.filter_active,
-                        query: &app.artists_view.filter,
-                        on_activate: |this| this.artists_view.filter_active = true,
-                        on_clear: |this| this.artists_view.clear_filter(),
-                    },
-                    p,
-                    cx,
-                )),
-        );
 
     let grid_body: AnyElement = if artists.is_empty() {
         div()
@@ -175,7 +163,6 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                 )
                 .child(header_actions),
         )
-        .child(div().flex_shrink_0().child(toolbar))
         .child(grid_body)
         .into_any_element()
 }

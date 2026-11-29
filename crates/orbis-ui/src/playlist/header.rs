@@ -6,6 +6,7 @@ use crate::i18n::{t, tf};
 use crate::play_morph::play_pause_icon;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
@@ -65,6 +66,7 @@ pub fn render_playlist_hero(
             .child(
                 div()
                     .id("pl-rename-ok")
+                    .icon_tip(t(loc, "settings.ai_save"), p)
                     .size(p.px(32.0)).rounded(p.r(999.0)).bg(p.primary_btn).flex().items_center().justify_center().cursor_pointer()
                     .hover(|s| s.opacity(0.9))
                     .child(icon_svg("check", 15.0 * p.m.zoom, p.primary_ink))
@@ -73,6 +75,7 @@ pub fn render_playlist_hero(
             .child(
                 div()
                     .id("pl-rename-cancel")
+                    .icon_tip(t(loc, "common.cancel"), p)
                     .size(p.px(32.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge).flex().items_center().justify_center().cursor_pointer()
                     .hover(|s| s.bg(p.active_glass))
                     .child(icon_svg("x", 14.0 * p.m.zoom, p.subtle))
@@ -86,6 +89,7 @@ pub fn render_playlist_hero(
             .child(
                 div()
                     .id("pl-rename-inline")
+                    .icon_tip(t(loc, "playlist.rename"), p)
                     .size(p.px(26.0)).rounded(p.r(999.0)).flex_shrink_0()
                     .flex().items_center().justify_center().cursor_pointer()
                     .opacity(0.6).hover(|s| s.opacity(1.0).bg(p.active_glass))
@@ -123,7 +127,7 @@ pub fn render_playlist_hero(
                     div().mt(p.px(4.0)).flex().flex_wrap().items_center().gap(p.px(10.0))
                         .child(render_play_shuffle_pill(
                             "pl", Some(play_pause_icon("pl-hero-morph", is_live, 15.5, p.primary_ink).into_any_element()),
-                            t(loc, if is_live { "hero.pause" } else { "hero.play" }), can_play, p,
+                            t(loc, if is_live { "hero.pause" } else { "hero.play" }), t(loc, "genres.shuffle"), can_play, p,
                             move |this| this.play_playlist(&key_play, None, false),
                             move |this| this.play_playlist(&key_shuf, None, true),
                             cx,
@@ -199,6 +203,7 @@ fn render_playlist_menu_btn(app: &OrbisApp, key: &str, p: Palette, cx: &mut Cont
         .relative()
         .child(
             ellipsis_btn("pl-header-menu-btn", 38.0, true, open, p)
+                .icon_tip(t(loc, "tip.more"), p)
                 .on_click(cx.listener(|this, _, _, cx| {
                     cx.stop_propagation();
                     this.playlist_view.row_menu_idx = None;

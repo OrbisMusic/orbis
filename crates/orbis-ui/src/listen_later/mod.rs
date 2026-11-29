@@ -9,6 +9,7 @@ use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, deferred, div, prelude::*,
@@ -85,10 +86,10 @@ fn render_item_row(
 
     div()
         .id(SharedString::from(format!("later-row-{idx}")))
-        .min_h(p.px(62.0)).py(p.px(8.0)).px(p.px(8.0)).rounded(p.r(10.0))
+        .min_h(p.px(62.0)).py(p.px(8.0)).px(p.px(8.0))
         .border_b(p.bw()).border_color(p.row_border)
         .flex().items_center().gap(p.px(12.0))
-        .hover(|s| s.bg(p.active_glass))
+        .hover(|s| s.bg(gpui::Rgba { a: 0.08, ..p.accent }))
         .child(
             div()
                 .id(SharedString::from(format!("later-main-{idx}")))
@@ -126,6 +127,7 @@ fn render_item_row(
             el.child(
                 div()
                     .id(SharedString::from(format!("later-open-alb-{idx}")))
+                    .icon_tip(t(loc, "modal.view_album"), p)
                     .size(p.px(30.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
                     .hover(|s| s.bg(p.active_bg))
                     .child(icon_svg("disc-3", 14.5 * p.m.zoom, p.subtle))
@@ -139,6 +141,7 @@ fn render_item_row(
         .child(
             div()
                 .id(SharedString::from(format!("later-q-{idx}")))
+                .icon_tip(t(loc, "modal.add_to_queue"), p)
                 .size(p.px(30.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
                 .hover(|s| s.bg(p.active_bg))
                 .child(icon_svg("list-music", 14.5 * p.m.zoom, p.subtle))
@@ -150,6 +153,7 @@ fn render_item_row(
         .child(
             div()
                 .id(SharedString::from(format!("later-done-{idx}")))
+                .icon_tip(t(loc, "later.remove_track"), p)
                 .size(p.px(30.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
                 .hover(|s| s.bg(p.active_bg))
                 .child(icon_svg("check", 14.5 * p.m.zoom, p.accent))

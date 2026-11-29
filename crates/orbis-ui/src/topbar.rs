@@ -2,6 +2,7 @@ use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use crate::volume_morph::render_volume_morph;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
@@ -46,6 +47,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                             el.child(
                                 div()
                                     .id("topbar-drawer-toggle")
+                                    .icon_tip(t(loc, "tip.sidebar"), p)
                                     .size(p.px(28.0)).rounded(p.r(999.0))
                                     .when(drawer_open, |s| s.bg(p.active_glass))
                                     .flex().items_center().justify_center().cursor_pointer()
@@ -61,6 +63,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                         .child(
                             div()
                                 .id("topbar-mode")
+                                .icon_tip(t(loc, if is_light { "modal.mode_dark" } else { "modal.mode_light" }), p)
                                 .size(p.px(28.0)).rounded(p.r(999.0))
                                 .flex().items_center().justify_center().cursor_pointer()
                                 .hover(|s| s.bg(p.active_glass))
@@ -87,6 +90,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                         .child(
                             div()
                                 .id("topbar-mini")
+                                .icon_tip(t(loc, "shortcut.mini_player"), p)
                                 .size(p.px(28.0)).rounded(p.r(999.0))
                                 .flex().items_center().justify_center().cursor_pointer()
                                 .hover(|s| s.bg(p.active_glass))
@@ -120,7 +124,8 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                     div()
                         .flex_shrink_0().flex().items_center().gap(p.px(8.0))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(if app.karaoke_open { render_karaoke_close_btn(p, cx) } else { render_bookmark_btn(app, p, cx) })
+                        .when(app.karaoke_open, |el| el.children(crate::karaoke_view::render_refresh_sync_btn(app, p, cx)))
+                        .child(if app.karaoke_open { render_karaoke_close_btn(p, loc, cx) } else { render_bookmark_btn(app, p, cx) })
                         .child(div().pr(p.px(4.0)).child(render_volume_morph(app, eff_vol, p, cx)))
                         .when_some(render_update_badge(app, p, cx), |el, badge| el.child(badge))
                         .child(
@@ -149,9 +154,11 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
 fn render_nav_cluster(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     const BTN: f32 = 28.0;
     const ICON: f32 = 15.0;
+    let loc = app.session.locale;
     let arrow = |id: &'static str, icon: &'static str, enabled: bool, back: bool, cx: &mut Context<OrbisApp>| {
         div()
             .id(id)
+            .icon_tip(t(loc, if back { "menu.bar.back" } else { "menu.bar.forward" }), p)
             .size(p.px(BTN)).rounded(p.r(999.0)).flex_shrink_0()
             .flex().items_center().justify_center()
             .child(icon_svg(icon, ICON * p.m.zoom, if enabled { p.ink } else { Rgba { a: 0.28, ..p.muted } }))
@@ -193,9 +200,10 @@ fn render_nav_cluster(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
 }
 
 /// Karaoke covers the page, so the page bookmark makes way for closing karaoke.
-fn render_karaoke_close_btn(p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_karaoke_close_btn(p: Palette, loc: LocaleId, cx: &mut Context<OrbisApp>) -> AnyElement {
     div()
         .id("karaoke-close")
+        .icon_tip(t(loc, "tip.close"), p)
         .size(p.px(28.0)).rounded(p.r(999.0)).flex_shrink_0()
         .flex().items_center().justify_center().cursor_pointer()
         .hover(|s| s.bg(p.active_glass))
@@ -212,6 +220,7 @@ fn render_bookmark_btn(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
     let saved = enabled && app.is_bookmarked(&here.route());
     div()
         .id("topbar-bookmark")
+        .icon_tip(t(app.session.locale, "menu.bar.bookmark_page"), p)
         .size(p.px(28.0)).rounded(p.r(999.0)).flex_shrink_0()
         .flex().items_center().justify_center()
         .when(saved, |el| el.bg(p.active_glass))

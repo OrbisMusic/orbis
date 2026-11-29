@@ -4,6 +4,7 @@ use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use crate::view_controls::render_focus_fav_controls;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
@@ -51,6 +52,7 @@ pub fn render_tracks_header(
                 .child(
                     div()
                         .id("tracks-play-menu-btn")
+                        .icon_tip(t(loc, "tip.play_options"), p)
                         .w(p.px(34.0)).h_full().flex().items_center().justify_center().cursor_pointer()
                         .when(menu_open, |el| el.bg(Rgba { a: 0.14, ..p.primary_ink }))
                         .hover(|s| s.bg(Rgba { a: 0.12, ..p.primary_ink }))

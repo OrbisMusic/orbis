@@ -5,6 +5,7 @@ use crate::i18n::{t, tf};
 use crate::library_logic::{GenreGroup, group_albums_refs};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use crate::track_list::render_track_row;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
@@ -46,7 +47,7 @@ pub fn render_genre_detail(
         div()
             .flex().flex_wrap().items_center().gap(p.px(10.0))
             .child(render_play_shuffle_pill(
-                "genre", None, t(loc, "hero.play"), true, p,
+                "genre", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), true, p,
                 move |this| this.start_queue(ids.clone(), 0, genre_play.clone(), None),
                 move |this| this.start_shuffled_queue(ids_shuf.clone(), genre_shuf.clone(), None),
                 cx,
@@ -84,7 +85,7 @@ pub fn render_genre_detail(
         .when(has_tracks && detail.is_some(), |el| {
             el.child(
                 div().w_full().flex().justify_center().child(
-                    div().id("genre-bio-toggle").size(p.px(28.0)).rounded(p.r(999.0)).flex().items_center().justify_center()
+                    div().id("genre-bio-toggle").icon_tip(t(loc, if expanded { "tip.show_less" } else { "tip.show_more" }), p).size(p.px(28.0)).rounded(p.r(999.0)).flex().items_center().justify_center()
                         .cursor_pointer().hover(|s| s.bg(p.active_glass))
                         .child(icon_svg(if expanded { "chevron-up" } else { "chevron-down" }, 15.0 * p.m.zoom, p.muted))
                         .on_click(cx.listener(|this, _, _, cx| { this.genre_bio_expanded = !this.genre_bio_expanded; cx.notify(); })),

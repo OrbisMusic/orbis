@@ -83,6 +83,7 @@ pub mod state;
 pub mod subpage_stage;
 pub mod tag_editor_modal;
 pub mod theme;
+pub mod tooltip;
 pub mod text_field;
 pub mod theme_metrics;
 pub mod thumb_cache;
