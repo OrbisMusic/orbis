@@ -3,7 +3,8 @@ use crate::toast::ToastKind;
 use gpui::Context;
 use orbis_db::OrbisStore;
 use orbis_library::read_local_lyrics;
-use orbis_mcp::metadata_gen::{ArtistContext, generate_album_bundle, generate_artist_metadata, generate_track_metadata};
+use futures_util::StreamExt;
+use orbis_mcp::metadata_gen::{ArtistContext, generate_album_bundle, generate_album_tracks, generate_artist_metadata, generate_track_metadata};
 use orbis_types::{
     AlbumMetadata, ArtistMetadata, Credit, ListenLaterKind, OrbisCommand, OrbisResponse, ParsedLyrics, TagPatch, Track, TrackMetadata,
     parse_lrc,
@@ -77,18 +78,20 @@ pub(crate) fn apply_online_overlay(
 ) -> bool {
     let clean = |s: Option<&str>| s.map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
     let mut changed = false;
-    let mut release_pos: HashMap<String, (u16, u16)> = HashMap::new();
+    let mut release_pos: HashMap<String, (Option<u16>, u16)> = HashMap::new();
     for tr in tracks.iter_mut() {
         let old_ck = tr.cluster_key();
         let tm = track_meta.get(&tr.id);
         let album = albums.get(&old_ck);
         let online_tr = album.and_then(|a| a.online_tracks.iter().find(|o| o.track_id == tr.id));
         let listed = album.and_then(|a| a.tracklist.iter().find(|e| e.track_id == tr.id));
-        // This album's own tracklist first: a track's metadata may number it on another release (a compilation).
-        let numbered = online_tr.or(listed).map(|o| (o.disc_number, o.track_number)).filter(|(_, n)| n.is_some())
+        // The file's own number first (the user's edition), then this album's tracklist: a track's
+        // metadata may number it on another release (a compilation).
+        let numbered = tr.file_position().map(|(disc, n)| (disc.or(tm.and_then(|m| m.disc_number)), Some(n)))
+            .or_else(|| online_tr.or(listed).map(|o| (o.disc_number, o.track_number)).filter(|(_, n)| n.is_some()))
             .or_else(|| tm.filter(|m| m.track_number.is_some() && m.canonical_album.as_deref().is_none_or(|a| squash(a) == squash(&tr.album)))
                 .map(|m| (m.disc_number, m.track_number)));
-        if let Some((disc, Some(n))) = numbered { release_pos.insert(tr.id.clone(), (disc.unwrap_or(1), n)); }
+        if let Some((disc, Some(n))) = numbered { release_pos.insert(tr.id.clone(), (disc, n)); }
         // The user's own tags win: a tagged file only takes catalog names when its title is a placeholder
         // (file name, "Track 01") or differs by case alone. Untagged rips (no real album) take everything.
         let tagged = tr.has_album();
@@ -136,7 +139,8 @@ pub(crate) fn apply_online_overlay(
 
 /// Puts each album's tracks in release order (disc, then track number). Tracks only swap among their own
 /// album's slots, so the library order around them stays; unnumbered tracks keep their order after the numbered.
-fn order_albums_by_release(tracks: &mut [Track], release_pos: &HashMap<String, (u16, u16)>) -> bool {
+/// With no known disc, a track's folder stands in for it, so "CD1/01" and "CD2/01" don't interleave.
+fn order_albums_by_release(tracks: &mut [Track], release_pos: &HashMap<String, (Option<u16>, u16)>) -> bool {
     if release_pos.is_empty() { return false; }
     let mut slots_by_album: HashMap<String, Vec<usize>> = HashMap::new();
     for (i, t) in tracks.iter().enumerate().filter(|(_, t)| t.has_album()) {
@@ -144,8 +148,16 @@ fn order_albums_by_release(tracks: &mut [Track], release_pos: &HashMap<String, (
     }
     let mut moved = false;
     for slots in slots_by_album.values().filter(|s| s.len() > 1) {
+        let folder = |j: usize| tracks[slots[j]].audio_path.parent().map(std::path::Path::to_path_buf);
+        let mut folders: Vec<_> = (0..slots.len()).map(folder).collect();
+        folders.sort();
+        folders.dedup();
+        let folder_disc = |j: usize| folders.binary_search(&folder(j)).map_or(0, |i| u16::try_from(i + 1).unwrap_or(u16::MAX));
         let mut order: Vec<usize> = (0..slots.len()).collect();
-        order.sort_by_key(|&j| release_pos.get(&tracks[slots[j]].id).copied().unwrap_or((u16::MAX, u16::MAX)));
+        order.sort_by_key(|&j| match release_pos.get(&tracks[slots[j]].id) {
+            Some(&(disc, n)) => (disc.unwrap_or_else(|| folder_disc(j)), n),
+            None => (u16::MAX, u16::MAX),
+        });
         // cur[j]: which original album position sits in slots[j] right now.
         let mut cur: Vec<usize> = (0..slots.len()).collect();
         for (j, want) in order.into_iter().enumerate() {
@@ -307,7 +319,18 @@ impl OrbisApp {
     }
 }
 
-enum AlbumGenEvent { Album(Result<AlbumMetadata, String>), Track(TrackMetadata), Credits(Vec<Credit>) }
+enum AlbumGenEvent { Album(Result<AlbumMetadata, String>), Track(TrackMetadata), Credits(Vec<Credit>), BatchFailed(String) }
+
+/// A rerun that found no lyrics keeps the ones the track had: album prompts never ask the AI for lyrics,
+/// so AI lyrics from a single-track run would otherwise be wiped. Same for lyricists, which album runs often miss.
+fn keep_known_lyrics(new: &mut TrackMetadata, old: Option<&TrackMetadata>) {
+    let Some(old) = old else { return };
+    if !new.has_lyrics() && old.has_lyrics() {
+        new.lyrics_lrc.clone_from(&old.lyrics_lrc);
+        new.lyrics_source.clone_from(&old.lyrics_source);
+    }
+    if new.lyricists.is_empty() { new.lyricists.clone_from(&old.lyricists); }
+}
 
 impl OrbisApp {
     pub fn open_track_metadata(&mut self, track_id: &str, cx: &mut Context<Self>) {
@@ -350,33 +373,67 @@ impl OrbisApp {
         self.karaoke_open = true;
     }
 
+    /// Album dossier plus metadata for the album's tracks that have none yet.
     pub fn generate_album_metadata_ai(&mut self, cluster_key: String, cx: &mut Context<Self>) {
+        self.run_album_generation(cluster_key, false, cx);
+    }
+
+    /// Album dossier plus fresh metadata for every track of the album, replacing what they had.
+    pub fn generate_album_tracks_ai(&mut self, cluster_key: String, cx: &mut Context<Self>) {
+        self.run_album_generation(cluster_key, true, cx);
+    }
+
+    fn run_album_generation(&mut self, cluster_key: String, every_track: bool, cx: &mut Context<Self>) {
+        // Tracks per LLM call (more overflows the output budget) and tracks-only calls in flight at once.
+        const BATCH: usize = 8;
+        const PARALLEL: usize = 3;
         if !self.engine_ui.meta.busy_albums.insert(cluster_key.clone()) { return; }
         let album_tracks: Vec<Track> = self.tracks.iter().filter(|t| t.cluster_key() == cluster_key).cloned().collect();
         if album_tracks.is_empty() { self.engine_ui.meta.busy_albums.remove(&cluster_key); return; }
+        // Tracks already being generated on their own are left to that run.
         let tracks_needing_meta: Vec<Track> = album_tracks.iter()
-            .filter(|t| !self.engine_ui.meta.track_meta.contains_key(&t.id)).take(8).cloned().collect();
-        let toast_id = self.toast_loading(format!("Generating AI metadata for \"{}\"... ", album_tracks[0].album));
+            .filter(|t| (every_track || !self.engine_ui.meta.track_meta.contains_key(&t.id)) && !self.engine_ui.meta.busy_tracks.contains(&t.id))
+            // The dossier buttons stay one LLM call; only "AI All Tracks" runs every batch.
+            .take(if every_track { usize::MAX } else { BATCH })
+            .cloned().collect();
+        let busy_ids: Vec<String> = tracks_needing_meta.iter().map(|t| t.id.clone()).collect();
+        self.engine_ui.meta.busy_tracks.extend(busy_ids.iter().cloned());
+        let toast_id = self.toast_loading(format!("Generating AI metadata for \"{}\" ({} tracks)... ", album_tracks[0].album, tracks_needing_meta.len()));
 
         let (cfg, clis, ck_bg) = (self.session.ai.clone(), self.ai_ui.clis.clone(), cluster_key.clone());
         let (tx, rx) = async_channel::unbounded::<AlbumGenEvent>();
         self.remote_bridge.spawn_bg(async move {
-            let local_map: HashMap<String, (String, String)> = tracks_needing_meta
-                .iter()
-                .filter_map(|t| read_local_lyrics(&t.audio_path).map(|l| (t.id.clone(), l)))
-                .collect();
-            match generate_album_bundle(&cfg, &clis, &ck_bg, &album_tracks, &tracks_needing_meta, &local_map, &OrbisStore::app_support_dir()).await {
+            fn lyrics_of(batch: &[Track]) -> HashMap<String, (String, String)> {
+                batch.iter().filter_map(|t| read_local_lyrics(&t.audio_path).map(|l| (t.id.clone(), l))).collect()
+            }
+            // First batch: dossier + catalog lookup + its tracks, in one call (an empty batch makes the dossier alone).
+            let mut batches = tracks_needing_meta.chunks(BATCH);
+            let first = batches.next().unwrap_or(&[]);
+            let album = match generate_album_bundle(&cfg, &clis, &ck_bg, &album_tracks, first, &lyrics_of(first), &OrbisStore::app_support_dir()).await {
                 Ok(bundle) => {
-                    let _ = tx.send(AlbumGenEvent::Album(Ok(bundle.album))).await;
-                    for tm in bundle.tracks {
-                        let _ = tx.send(AlbumGenEvent::Track(tm)).await;
-                    }
-                    if !bundle.credits.is_empty() {
-                        let _ = tx.send(AlbumGenEvent::Credits(bundle.credits)).await;
-                    }
+                    let _ = tx.send(AlbumGenEvent::Album(Ok(bundle.album.clone()))).await;
+                    if !bundle.credits.is_empty() { let _ = tx.send(AlbumGenEvent::Credits(bundle.credits)).await; }
+                    for tm in bundle.tracks { let _ = tx.send(AlbumGenEvent::Track(tm)).await; }
+                    bundle.album
                 }
                 Err(err) => {
                     let _ = tx.send(AlbumGenEvent::Album(Err(err))).await;
+                    return;
+                }
+            };
+            // The rest: tracks-only prompts that reuse that dossier, a few in flight at once.
+            // Owned batches: borrowed chunks trip the Send check of the spawned future.
+            let rest: Vec<Vec<Track>> = batches.map(<[Track]>::to_vec).collect();
+            let mut rest = futures_util::stream::iter(rest.into_iter().enumerate())
+                .map(|(i, batch)| {
+                    let (cfg, clis, album) = (&cfg, &clis, &album);
+                    async move { (i + 2, generate_album_tracks(cfg, clis, album, &batch, &lyrics_of(&batch)).await) }
+                })
+                .buffer_unordered(PARALLEL);
+            while let Some((n, res)) = rest.next().await {
+                match res {
+                    Ok(tms) => for tm in tms { let _ = tx.send(AlbumGenEvent::Track(tm)).await; },
+                    Err(err) => { let _ = tx.send(AlbumGenEvent::BatchFailed(format!("batch {n}: {err}"))).await; }
                 }
             }
         });
@@ -384,6 +441,7 @@ impl OrbisApp {
         cx.spawn(async move |this, cx| {
             let (mut album_ok, mut album_err, mut save_err, mut backend, mut lyric_hits) =
                 (false, None::<String>, false, String::new(), 0_usize);
+            let mut batch_errs: Vec<String> = Vec::new();
             while let Ok(ev) = rx.recv().await {
                 let _ = this.update(cx, |app, cx| {
                     match ev {
@@ -394,10 +452,14 @@ impl OrbisApp {
                             album_ok = true;
                         }
                         AlbumGenEvent::Album(Err(e)) => album_err = Some(e),
-                        AlbumGenEvent::Track(tm) => {
+                        AlbumGenEvent::BatchFailed(e) => batch_errs.push(e),
+                        AlbumGenEvent::Track(mut tm) => {
+                            let old = app.engine_ui.meta.track_meta.get(&tm.track_id).cloned();
+                            keep_known_lyrics(&mut tm, old.as_ref());
                             if tm.has_lyrics() { lyric_hits += 1; }
                             if app.store.save_track_metadata(&tm).is_err() { save_err = true; }
                             let id = tm.track_id.clone();
+                            app.engine_ui.meta.busy_tracks.remove(&id);
                             app.engine_ui.meta.track_meta.insert(id.clone(), tm);
                             app.engine_ui.meta.refresh_parsed_lyrics(&id);
                         }
@@ -415,6 +477,7 @@ impl OrbisApp {
             }
             let _ = this.update(cx, |app, cx| {
                 app.engine_ui.meta.busy_albums.remove(&cluster_key);
+                for id in &busy_ids { app.engine_ui.meta.busy_tracks.remove(id); }
                 app.refresh_online_overlay();
                 if let Some(err) = album_err {
                     app.resolve_toast(toast_id, ToastKind::Error, err);
@@ -422,6 +485,8 @@ impl OrbisApp {
                     app.resolve_toast(toast_id, ToastKind::Error, "Background metadata worker stopped unexpectedly");
                 } else if save_err {
                     app.resolve_toast(toast_id, ToastKind::Error, "Generated metadata, but failed to save to SQLite");
+                } else if !batch_errs.is_empty() {
+                    app.resolve_toast(toast_id, ToastKind::Error, format!("Album metadata ready, but {} failed: {}", batch_errs.len(), batch_errs.join("; ")));
                 } else if lyric_hits > 0 {
                     app.resolve_toast(toast_id, ToastKind::Success, format!("Album metadata ready via {backend} ({lyric_hits} track lyrics synced)"));
                 } else {
@@ -506,7 +571,7 @@ impl OrbisApp {
 
 #[cfg(test)]
 mod overlay_tests {
-    use super::{KeyMove, Renames, apply_online_overlay, carry_renamed_keys};
+    use super::{KeyMove, Renames, apply_online_overlay, carry_renamed_keys, keep_known_lyrics};
     use orbis_types::{AlbumMetadata, ArtistMetadata, Bookmark, ListenLaterItem, ListenLaterKind, OnlineTrackInfo, Track, TrackMetadata};
     use std::collections::HashMap;
     use std::path::PathBuf;
@@ -548,6 +613,54 @@ mod overlay_tests {
         assert_eq!(tracks[1].cover_path.as_ref(), Some(&own_cover), "never replaces the user's own cover");
         assert!(!apply_online_overlay(&mut tracks, &albums, &metas, &none, &mut Renames::default()), "second pass changes nothing");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn file_numbers_beat_another_pressing_and_placeholder_titles_take_the_official_one() {
+        // Real case: a 12-track CD rip named "NN - Title.wav"; the catalog matched a 10-track pressing in another order.
+        let file = |id: &str, stem: &str| {
+            let mut t = track(id, stem, None);
+            t.audio_path = PathBuf::from(format!("/m/[2004] Giac Mo Co That/{stem}.wav"));
+            t
+        };
+        let mut tracks = vec![file("q", "08 - Quen Mot Cuoc Tinh"), file("t", "03 - Tim Em La Cua Anh"), file("g", "01 - Giac Mo Co That"), file("c", "02 - Trang Chieu")];
+        tracks[2].title = "Giấc Mơ Có Thật".into();
+        let ck = tracks[0].cluster_key();
+        let online = |id: &str, title: &str, n| OnlineTrackInfo { track_id: id.into(), title: title.into(), track_number: Some(n), ..Default::default() };
+        let album = AlbumMetadata { online_tracks: vec![online("q", "Quên Một Cuộc Tình", 5), online("c", "Trăng Chiều", 9), online("g", "Giấc Mơ Có Thật", 2)], ..Default::default() };
+        let ai_title = ("t".to_string(), TrackMetadata { track_id: "t".into(), canonical_title: Some("Tìm Em Là Của Anh".into()), ..Default::default() });
+        let albums = HashMap::from([(ck, album)]);
+        let metas = HashMap::from([ai_title]);
+        let none = HashMap::new();
+        assert!(apply_online_overlay(&mut tracks, &albums, &metas, &none, &mut Renames::default()));
+        let got: Vec<&str> = tracks.iter().map(|t| t.title.as_str()).collect();
+        assert_eq!(got, ["Giấc Mơ Có Thật", "Trăng Chiều", "Tìm Em Là Của Anh", "Quên Một Cuộc Tình"]);
+    }
+
+    #[test]
+    fn two_disc_folders_and_apple_disc_names_do_not_interleave() {
+        let at = |id: &str, path: &str| { let mut t = track(id, id, None); t.audio_path = PathBuf::from(path); t };
+        let mut tracks = vec![at("b1", "/m/Album/CD2/01 - x.flac"), at("a2", "/m/Album/CD1/02 - y.flac"), at("b2", "/m/Album/CD2/02 - z.flac"), at("a1", "/m/Album/CD1/01 - w.flac")];
+        apply_online_overlay(&mut tracks, &HashMap::new(), &HashMap::new(), &HashMap::new(), &mut Renames::default());
+        let ids: Vec<&str> = tracks.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, ["a1", "a2", "b1", "b2"]);
+
+        let mut apple = vec![at("d2t1", "/m/A/2-01 x.m4a"), at("d1t2", "/m/A/1-02 y.m4a"), at("d1t1", "/m/A/1-01 z.m4a")];
+        apply_online_overlay(&mut apple, &HashMap::new(), &HashMap::new(), &HashMap::new(), &mut Renames::default());
+        let ids: Vec<&str> = apple.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, ["d1t1", "d1t2", "d2t1"]);
+    }
+
+    #[test]
+    fn rerun_without_lyrics_keeps_the_known_ones() {
+        let old = TrackMetadata { lyrics_lrc: Some("[00:01.00] Quên".into()), lyrics_source: Some("AI Synced LRC".into()), lyricists: vec!["Phạm Duy".into()], ..Default::default() };
+        let mut fresh = TrackMetadata::default();
+        keep_known_lyrics(&mut fresh, Some(&old));
+        assert_eq!((fresh.lyrics_lrc.as_deref(), fresh.lyrics_source.as_deref()), (Some("[00:01.00] Quên"), Some("AI Synced LRC")));
+        assert_eq!(fresh.lyricists, ["Phạm Duy"]);
+        let mut found = TrackMetadata { lyrics_lrc: Some("[00:01.00] LRCLIB".into()), ..Default::default() };
+        keep_known_lyrics(&mut found, Some(&old));
+        assert_eq!(found.lyrics_lrc.as_deref(), Some("[00:01.00] LRCLIB"), "new lyrics win");
     }
 
     #[test]

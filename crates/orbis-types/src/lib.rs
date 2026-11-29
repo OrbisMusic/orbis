@@ -62,6 +62,26 @@ impl Track {
         !a.is_empty() && !PLACEHOLDER_ALBUMS.iter().any(|p| a.eq_ignore_ascii_case(p))
     }
 
+    /// (disc, track) the file name starts with: "03 - Title.wav", "7. Title", "12_Title", or Apple Music's
+    /// multi-disc "1-03 Title" (disc 1, track 3). That is the order of the user's own edition. A bare leading
+    /// number needs a zero ("07 Title") so "7 Years" is not read as track 7.
+    pub fn file_position(&self) -> Option<(Option<u16>, u16)> {
+        let lead = |s: &str| s.chars().take_while(char::is_ascii_digit).count();
+        let stem = self.audio_path.file_stem()?.to_str()?.trim_start();
+        let digits = lead(stem);
+        if !(1..=3).contains(&digits) { return None; }
+        let first: u16 = stem[..digits].parse().ok()?;
+        if let Some(after) = stem[digits..].strip_prefix('-') {
+            let d2 = lead(after);
+            if (1..=3).contains(&d2) && after[d2..].starts_with(' ') {
+                return after[..d2].parse().ok().filter(|&n| n > 0).map(|n| (Some(first), n));
+            }
+        }
+        let rest = stem[digits..].trim_start();
+        let separated = rest.starts_with(['-', '.', '_', ')']) || (stem.starts_with('0') && digits > 1 && !rest.is_empty());
+        (separated && first > 0).then_some((None, first))
+    }
+
     /// First of a multi-value genre ("Jazz; Bossa Nova" -> "Jazz").
     pub fn primary_genre(&self) -> &str {
         self.genre.split(';').next().unwrap_or("").trim()
@@ -182,4 +202,28 @@ pub fn format_clock(seconds: f64) -> String {
     let safe = if seconds.is_finite() { seconds.max(0.0) } else { 0.0 };
     let total = safe.floor() as u64;
     format!("{}:{:02}", total / 60, total % 60)
+}
+
+#[cfg(test)]
+mod file_number_tests {
+    use super::Track;
+
+    #[test]
+    fn reads_the_number_a_file_name_starts_with() {
+        let n = |name: &str| Track {
+            id: String::new(), title: String::new(), album: String::new(), artist: String::new(), genre: String::new(),
+            duration: 1.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false,
+            wave: vec![], cover_path: None, audio_path: name.into(),
+        }.file_position();
+        assert_eq!(n("/a/03 - Tim Em La Cua Anh.wav"), Some((None, 3)));
+        assert_eq!(n("/a/7. Title.flac"), Some((None, 7)));
+        assert_eq!(n("/a/12_Title.flac"), Some((None, 12)));
+        assert_eq!(n("/a/07 Title.flac"), Some((None, 7)));
+        assert_eq!(n("/a/1-03 Title.m4a"), Some((Some(1), 3)), "Apple Music multi-disc name");
+        assert_eq!(n("/a/2-01 Title.m4a"), Some((Some(2), 1)));
+        assert_eq!(n("/a/03-Title.flac"), Some((None, 3)));
+        assert_eq!(n("/a/7 Years.flac"), None, "a bare number without zero is part of the title");
+        assert_eq!(n("/a/1999 - Remaster.flac"), None, "a year is not a track number");
+        assert_eq!(n("/a/Title.flac"), None);
+    }
 }

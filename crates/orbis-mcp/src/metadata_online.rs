@@ -96,6 +96,7 @@ async fn get_json(base: &str, query: &[(&str, &str)]) -> Option<Value> {
 
 /// Lower-case alphanumerics with bracketed parts and " - Remastered"-style suffixes removed.
 pub fn norm(s: &str) -> String {
+    let s = strip_track_prefix(s);
     let base = s.split(" - ").next().unwrap_or(s);
     let mut out = String::new();
     let mut depth = 0_i32;
@@ -103,11 +104,34 @@ pub fn norm(s: &str) -> String {
         match c {
             '(' | '[' => depth += 1,
             ')' | ']' => depth = (depth - 1).max(0),
-            _ if depth == 0 && c.is_alphanumeric() => out.extend(c.to_lowercase()),
+            _ if depth == 0 && c.is_alphanumeric() => out.extend(c.to_lowercase().map(fold_accent)),
             _ => {}
         }
     }
     out
+}
+
+/// "03 - Title" / "1-03 Title" -> "Title": a track number, not "Title - 2011 Remaster", so it goes before the suffix cut.
+fn strip_track_prefix(s: &str) -> &str {
+    let lead = |x: &str| x.chars().take_while(char::is_ascii_digit).count();
+    let t = s.trim_start();
+    let digits = lead(t);
+    if !(1..=3).contains(&digits) { return s; }
+    if let Some(after) = t[digits..].strip_prefix('-') {
+        let d2 = lead(after);
+        if (1..=3).contains(&d2) && after[d2..].starts_with(' ') { return after[d2..].trim_start(); }
+    }
+    t[digits..].trim_start().strip_prefix(['-', '.', '_']).map_or(s, str::trim_start)
+}
+
+/// Base letter of an accented lowercase letter, so "Tìm Em Là Của Anh" matches an unaccented "Tim Em La Cua Anh".
+fn fold_accent(c: char) -> char {
+    const GROUPS: [(&str, char); 8] = [
+        ("àáạảãâầấậẩẫăằắặẳẵäåā", 'a'), ("èéẹẻẽêềếệểễëē", 'e'), ("ìíịỉĩïîī", 'i'),
+        ("òóọỏõôồốộổỗơờớợởỡöøō", 'o'), ("ùúụủũưừứựửữüûū", 'u'), ("ỳýỵỷỹÿ", 'y'), ("đ", 'd'), ("ñ", 'n'),
+    ];
+    if c.is_ascii() { return c; }
+    GROUPS.iter().find(|(set, _)| set.contains(c)).map_or(c, |&(_, base)| base)
 }
 
 /// 2 = same, 1 = one contains the other, 0 = different.
@@ -603,7 +627,11 @@ mod tests {
     fn norm_ignores_case_brackets_and_remaster_suffix() {
         assert_eq!(norm("So What (Remastered 2009)"), "sowhat");
         assert_eq!(norm("So What - 2011 Remaster"), "sowhat");
-        assert_eq!(norm("Hạ Trắng [Live]"), "hạtrắng");
+        assert_eq!(norm("Hạ Trắng [Live]"), "hatrang");
+        assert_eq!(norm("03 - Tim Em La Cua Anh"), norm("Tìm Em Là Của Anh"));
+        assert_eq!(norm("09 - Thu Xa (Song Ca Voi Tuong Van)"), "thuxa");
+        assert_eq!(norm("1999 - Remaster"), "1999", "a year is not a track number");
+        assert_eq!(norm("1-03 So What"), "sowhat");
         assert_eq!(similarity("Kind of Blue (Legacy Edition)", "kind of blue"), 2);
         assert_eq!(similarity("Blue", "Kind of Blue"), 1);
         assert_eq!(similarity("Fire", "Water"), 0);
