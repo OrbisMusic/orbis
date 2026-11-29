@@ -114,9 +114,11 @@ fn scanner_skips_symlink_loops_and_unsupported_dsd_extensions() {
     fs::write(dir.join("skip.dsf"), b"DSD ").expect("write dsf");
     symlink(&dir, sub.join("loop-back")).expect("create symlink loop");
 
-    let tracks = scan_music_folder(&dir, 50);
+    let tracks = scan_music_folder(&dir, 50, &Default::default());
     assert_eq!(tracks.len(), 1);
     assert_eq!(tracks[0].format, "WAV");
+    let known = std::collections::HashSet::from([tracks[0].id.clone()]);
+    assert!(scan_music_folder(&dir, 50, &known).is_empty(), "known files are not re-read");
 
     let _ = fs::remove_dir_all(&dir);
 }

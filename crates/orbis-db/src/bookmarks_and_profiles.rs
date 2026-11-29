@@ -27,6 +27,10 @@ pub fn ensure_v3_schema(conn: &Connection) -> Result<()> {
         // Existing rows default to 0 (treated as hand-entered) so no credit is ever lost by the upgrade.
         conn.execute("ALTER TABLE credits ADD COLUMN from_tags INTEGER NOT NULL DEFAULT 0", [])?;
     }
+    // Covering index for `query_lens`: facet scans read these narrow columns in id order instead of wide track rows.
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_tracks_lens ON tracks(id, genre, format, sample_rate, lra, dr_score, curation_state, is_online);",
+    )?;
     Ok(())
 }
 

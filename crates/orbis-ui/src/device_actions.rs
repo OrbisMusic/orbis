@@ -200,18 +200,21 @@ impl OrbisApp {
             return;
         }
         self.importing = true;
+        // Already-imported files are skipped by the scanner; tag edits on them arrive via the library watcher.
+        let mut seen: HashSet<String> = self.tracks.iter().map(|t| t.id.clone()).collect();
+        let had_local = seen.iter().any(|id| id.starts_with("local-"));
         let toast_id = self.toast_loading(t(loc, "toast.scanning_music"));
         cx.spawn(async move |this, cx| {
             let (found, saved_ok) = cx
                 .background_executor()
                 .spawn(async move {
                     let mut list = Vec::new();
-                    let mut seen = HashSet::new();
                     for dir in &folders {
                         let left = MAX_SCAN_FILES.saturating_sub(list.len());
                         if left == 0 { break; }
+                        let found = scan_music_folder(dir, left, &seen);
                         // Nested or overlapping folders would otherwise import the same file twice.
-                        list.extend(scan_music_folder(dir, left).into_iter().filter(|t| seen.insert(t.id.clone())));
+                        list.extend(found.into_iter().filter(|t| seen.insert(t.id.clone())));
                     }
                     if list.len() >= MAX_SCAN_FILES {
                         eprintln!("orbis: music scan stopped at {MAX_SCAN_FILES} files; library truncated");
@@ -229,7 +232,7 @@ impl OrbisApp {
             let _ = this.update(cx, |app, cx| {
                 app.importing = false;
                 let loc = app.session.locale;
-                if found.is_empty() {
+                if found.is_empty() && !had_local {
                     app.resolve_toast(toast_id, ToastKind::Blank, t(loc, "toast.music_empty"));
                     cx.notify();
                     return;
@@ -239,7 +242,9 @@ impl OrbisApp {
                     cx.notify();
                     return;
                 }
-                let _ = app.audio.send(OrbisCommand::IngestTracks { tracks: found.clone(), append_to_queue: true });
+                if !found.is_empty() {
+                    let _ = app.audio.send(OrbisCommand::IngestTracks { tracks: found.clone(), append_to_queue: true });
+                }
                 let had_current = app.current_track().is_some();
                 let mut existing: HashSet<String> = app.tracks.iter().map(|t| t.id.clone()).collect();
                 let mut added = 0_usize;

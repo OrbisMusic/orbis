@@ -122,45 +122,48 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResu
         .collect();
 
     let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(rusqlite::params_from_iter(rusqlite_params.iter()), |r| {
-        Ok((
-            r.get::<_, String>(0)?,
-            r.get::<_, String>(1)?,
-            r.get::<_, String>(2)?,
-            r.get::<_, u32>(3)?,
-            r.get::<_, Option<f32>>(4)?,
-            r.get::<_, Option<f32>>(5)?,
-        ))
-    })?;
+    let mut rows = stmt.query(rusqlite::params_from_iter(rusqlite_params.iter()))?;
 
     let mut track_ids = Vec::new();
     let mut genres = BTreeMap::<String, u64>::new();
     let mut formats = BTreeMap::<String, u64>::new();
-    let mut sample_rates = BTreeMap::<String, u64>::new();
-    let mut lra_buckets = BTreeMap::<String, u64>::new();
+    let mut sample_rates = BTreeMap::<u32, u64>::new();
+    let mut lra_buckets = BTreeMap::<&'static str, u64>::new();
     let mut total = 0_u64;
     let limit = criteria.bounded_limit();
 
-    for row in rows.flatten() {
-        let (id, genre, format, sr, lra, dr) = row;
+    // Borrowed column reads + keyed counters: this loop runs once per matching track (300K+ on big libraries).
+    while let Some(r) = rows.next()? {
+        let (Ok(id), Ok(genre), Ok(format), Ok(sr), Ok(lra), Ok(dr)) = (
+            r.get_ref(0).and_then(|v| Ok(v.as_str()?)),
+            r.get_ref(1).and_then(|v| Ok(v.as_str()?)),
+            r.get_ref(2).and_then(|v| Ok(v.as_str()?)),
+            r.get::<_, u32>(3),
+            r.get::<_, Option<f32>>(4),
+            r.get::<_, Option<f32>>(5),
+        ) else {
+            continue;
+        };
         total += 1;
         if track_ids.len() < limit {
-            track_ids.push(id);
+            track_ids.push(id.to_string());
         }
         for g in genre.split(';').map(str::trim) {
-            *genres.entry(g.to_string()).or_insert(0) += 1;
+            bump(&mut genres, g);
         }
-        *formats.entry(format).or_insert(0) += 1;
-        let sr_lbl = format!("{:.1} kHz", f64::from(sr) / 1000.0);
-        *sample_rates.entry(sr_lbl).or_insert(0) += 1;
+        bump(&mut formats, format);
+        *sample_rates.entry(sr).or_insert(0) += 1;
         let dr_lbl = match dr.or(lra) {
             Some(v) if v >= 12.0 => "DR 12+ (Audiophile)",
             Some(v) if v >= 8.0 => "DR 8–12 (Dynamic)",
             Some(_) => "DR <8 (Loud)",
             None => "Unanalyzed",
         };
-        *lra_buckets.entry(dr_lbl.to_string()).or_insert(0) += 1;
+        *lra_buckets.entry(dr_lbl).or_insert(0) += 1;
     }
+    let sample_rates: BTreeMap<String, u64> =
+        sample_rates.into_iter().map(|(sr, n)| (format!("{:.1} kHz", f64::from(sr) / 1000.0), n)).collect();
+    let lra_buckets: BTreeMap<String, u64> = lra_buckets.into_iter().map(|(k, n)| (k.to_string(), n)).collect();
 
     Ok(LensResult {
         total_tracks: total,
@@ -170,6 +173,13 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResu
         sample_rates: sorted_buckets(sample_rates),
         lra_buckets: sorted_buckets(lra_buckets),
     })
+}
+
+fn bump(map: &mut BTreeMap<String, u64>, key: &str) {
+    match map.get_mut(key) {
+        Some(n) => *n += 1,
+        None => { map.insert(key.to_string(), 1); }
+    }
 }
 
 fn sorted_buckets(map: BTreeMap<String, u64>) -> Vec<FacetBucket> {

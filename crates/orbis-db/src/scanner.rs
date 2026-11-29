@@ -4,24 +4,26 @@ use lofty::mp4::{Mp4Codec, Mp4File};
 use lofty::probe::Probe;
 use lofty::tag::{Accessor, ItemKey};
 use orbis_types::Track;
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub(crate) const SUPPORTED_EXTS: &[&str] = &["flac", "wav", "aiff", "aif", "m4a", "mp3", "ogg", "caf", "dsf", "dff"];
 
 /// Default cap for UI library imports; callers can detect truncation via `len() >= cap`.
 pub const MAX_SCAN_FILES: usize = 1_000_000;
 
-/// Scans up to `max_files` audio tracks recursively without following symlinks (including `.dsf`/`.dff`).
-pub fn scan_music_folder(root: &Path, max_files: usize) -> Vec<Track> {
-    let mut found = Vec::new();
+/// Scans up to `max_files` new audio tracks recursively without following symlinks (including `.dsf`/`.dff`).
+/// Files whose track id is in `known` are skipped without reading their tags; the rest are parsed in parallel.
+pub fn scan_music_folder(root: &Path, max_files: usize, known: &HashSet<String>) -> Vec<Track> {
+    let mut todo: Vec<(PathBuf, String)> = Vec::new();
     let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
+    'walk: while let Some(dir) = stack.pop() {
         let Ok(entries) = fs::read_dir(&dir) else { continue };
         for entry in entries.flatten() {
-            if found.len() >= max_files {
-                return found;
+            if todo.len() >= max_files {
+                break 'walk;
             }
             // Skip dotfiles: macOS `._` AppleDouble sidecars on exFAT and our own `.orbis-tmp-*` tag-edit files.
             if entry.file_name().to_string_lossy().starts_with('.') {
@@ -39,15 +41,21 @@ pub fn scan_music_folder(root: &Path, max_files: usize) -> Vec<Track> {
             let Some(ext) = path.extension().and_then(|e| e.to_str()).map(str::to_lowercase) else {
                 continue;
             };
-            if !SUPPORTED_EXTS.contains(&ext.as_str()) {
+            if !SUPPORTED_EXTS.contains(&ext.as_str()) || known.contains(&format!("local-{:x}", fnv1a_path(&path))) {
                 continue;
             }
-            if let Some(track) = read_track_metadata(&path, &ext) {
-                found.push(track);
-            }
+            todo.push((path, ext));
         }
     }
-    found
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let chunk = todo.len().div_ceil(threads).max(1);
+    std::thread::scope(|s| {
+        let handles: Vec<_> = todo
+            .chunks(chunk)
+            .map(|part| s.spawn(move || part.iter().filter_map(|(p, e)| read_track_metadata(p, e)).collect::<Vec<_>>()))
+            .collect();
+        handles.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect()
+    })
 }
 
 fn classify_m4a(path: &Path) -> (String, bool) {
