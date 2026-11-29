@@ -1,7 +1,7 @@
 mod action_btn;
 mod cache;
 mod header;
-mod ime;
+pub(crate) mod ime;
 pub(crate) mod input_box;
 mod offline_section;
 mod online_section;
@@ -11,7 +11,7 @@ mod row;
 pub mod state;
 #[cfg(test)]
 mod state_tests;
-mod text_edit;
+pub(crate) mod text_edit;
 mod transfers;
 
 pub use state::{PreviewStatus, SearchScope, SearchViewState, SourceFilter};

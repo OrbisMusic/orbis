@@ -36,6 +36,16 @@ impl OrbisApp {
             cx.notify();
             return;
         }
+        // Every plain text field: editing keys here, typed text through the IME (see text_field). Enter/Tab stay per-field below.
+        if let Some(buf) = self.active_text_buf() {
+            if !matches!(key, "enter" | "tab") {
+                if crate::text_field::apply_text_key(buf, ev, cx) { self.on_text_field_edited(); }
+                if !crate::text_field::passes_to_ime(ev) { cx.stop_propagation(); }
+                cx.notify();
+                return;
+            }
+            cx.stop_propagation(); // or the IME would also insert "\n" / "\t"
+        }
         if self.handle_active_text_field(ev, cx) {
             return;
         }
@@ -43,15 +53,11 @@ impl OrbisApp {
             if matches!(modal, ModalKind::TagEditor(_)) {
                 if key == "tab" { if let Some(ref mut ed) = self.engine_ui.tag_editor { ed.cycle_field(); cx.notify(); } }
                 else if key == "enter" { self.preview_tag_edits(); cx.notify(); }
-                else if let Some(ref mut ed) = self.engine_ui.tag_editor && apply_text_key(ed.active_buf_mut(), ev) { ed.preview_diffs.clear(); cx.notify(); }
                 return;
             }
             if matches!(modal, ModalKind::Search | ModalKind::NewPlaylist(_)) {
                 if key == "enter" {
                     self.submit_modal_input(modal, cx);
-                    cx.notify();
-                } else if apply_text_key(&mut self.input_text, ev) {
-                    if matches!(modal, ModalKind::Search) { self.refresh_search(); }
                     cx.notify();
                 }
                 return;
@@ -136,57 +142,41 @@ impl OrbisApp {
     fn handle_active_text_field(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
         if self.modal.is_some() { return false; }
         let key = ev.keystroke.key.as_str();
-        let mods = &ev.keystroke.modifiers;
-        if self.nav == ActiveNav::Tracks && let Some(col) = self.tracks_view.active_search {
+        if self.nav == ActiveNav::Tracks && self.tracks_view.active_search.is_some() {
             if key == "enter" { self.tracks_view.active_search = None; cx.notify(); }
-            else if apply_text_key(self.tracks_view.query_mut(col), ev) { cx.notify(); }
             return true;
         }
         let simple_filter = match self.nav {
-            ActiveNav::Albums if self.album_filter_active => Some((&mut self.album_filter, &mut self.album_filter_active)),
-            ActiveNav::Artists if self.artists_view.filter_active => Some((&mut self.artists_view.filter, &mut self.artists_view.filter_active)),
-            ActiveNav::Favorites if self.favorites_view.filter_active => Some((&mut self.favorites_view.filter, &mut self.favorites_view.filter_active)),
-            ActiveNav::History if self.history_view.filter_active => Some((&mut self.history_view.filter, &mut self.history_view.filter_active)),
-            ActiveNav::ListenLater if self.listen_later_view.filter_active => Some((&mut self.listen_later_view.filter, &mut self.listen_later_view.filter_active)),
+            ActiveNav::Albums if self.album_filter_active => Some(&mut self.album_filter_active),
+            ActiveNav::Artists if self.artists_view.filter_active => Some(&mut self.artists_view.filter_active),
+            ActiveNav::Favorites if self.favorites_view.filter_active => Some(&mut self.favorites_view.filter_active),
+            ActiveNav::History if self.history_view.filter_active => Some(&mut self.history_view.filter_active),
+            ActiveNav::ListenLater if self.listen_later_view.filter_active => Some(&mut self.listen_later_view.filter_active),
             _ => None,
         };
-        if let Some((buf, active)) = simple_filter {
+        if let Some(active) = simple_filter {
             if key == "enter" { *active = false; cx.notify(); }
-            else if apply_text_key(buf, ev) { cx.notify(); }
             return true;
         }
         if let ActiveNav::Playlist(pl_key) = self.nav.clone() {
             if self.playlist_view.renaming {
                 if key == "enter" { self.commit_playlist_rename(&pl_key); cx.notify(); }
-                else if apply_text_key(&mut self.playlist_view.rename_buf, ev) { cx.notify(); }
                 return true;
             }
             if self.playlist_view.add_drawer_open {
                 if key == "enter" { self.playlist_view.add_drawer_open = false; self.playlist_view.add_query.clear(); cx.notify(); }
-                else if apply_text_key(&mut self.playlist_view.add_query, ev) { cx.notify(); }
                 return true;
             }
             if self.playlist_view.filter_active {
                 if key == "enter" { self.playlist_view.filter_active = false; cx.notify(); }
-                else if apply_text_key(&mut self.playlist_view.filter, ev) { cx.notify(); }
                 return true;
             }
         }
         if self.nav == ActiveNav::Settings && self.settings_tab == SettingsTab::AiEngine
             && let Some(field) = self.ai_ui.active_field
         {
-            if mods.platform && key.eq_ignore_ascii_case("v") {
-                self.paste_into_ai_field(field, cx);
-                cx.notify();
-            } else if mods.platform && key == "backspace" {
-                self.ai_field_mut(field).clear();
-                if field != AiInputField::ApiKey { self.ai_ui.config_dirty = true; }
-                cx.notify();
-            } else if key == "enter" {
+            if key == "enter" {
                 if field == AiInputField::ApiKey { self.save_ai_api_key(cx); } else { self.flush_ai_config(); self.ai_ui.active_field = None; }
-                cx.notify();
-            } else if apply_text_key(self.ai_field_mut(field), ev) {
-                if field != AiInputField::ApiKey { self.ai_ui.config_dirty = true; }
                 cx.notify();
             }
             return true;
@@ -209,13 +199,52 @@ impl OrbisApp {
     }
 }
 
-pub(crate) fn apply_text_key(buf: &mut String, ev: &KeyDownEvent) -> bool {
-    let key = ev.keystroke.key.as_str();
-    let mods = &ev.keystroke.modifiers;
-    if key == "backspace" { buf.pop(); return true; }
-    if mods.platform || mods.control || mods.alt { return false; }
-    if key == "space" { buf.push(' '); true }
-    else if let Some(ch) = ev.keystroke.key_char.as_deref() && !ch.is_empty() { buf.push_str(ch); true }
-    else if key.len() == 1 { buf.push_str(key); true }
-    else { false }
+impl OrbisApp {
+    /// The plain text field taking keys right now — the single source for key editing and the IME.
+    /// Mirrors the routing in `handle_active_text_field` / `handle_extra_view_text_field` (which keep Enter/Tab).
+    /// Not the Search page input (own editor) nor mod inputs (shell_input).
+    pub(crate) fn active_text_buf(&mut self) -> Option<&mut String> {
+        match &self.modal {
+            Some(ModalKind::TagEditor(_)) => return self.engine_ui.tag_editor.as_mut().map(|ed| ed.active_buf_mut()),
+            Some(ModalKind::Search | ModalKind::NewPlaylist(_)) => return Some(&mut self.input_text),
+            Some(_) => return None,
+            None => {}
+        }
+        match self.nav {
+            ActiveNav::Tracks => self.tracks_view.active_search.map(|col| self.tracks_view.query_mut(col)),
+            ActiveNav::Albums if self.album_filter_active => Some(&mut self.album_filter),
+            ActiveNav::Artists if self.artists_view.filter_active => Some(&mut self.artists_view.filter),
+            ActiveNav::Favorites if self.favorites_view.filter_active => Some(&mut self.favorites_view.filter),
+            ActiveNav::History if self.history_view.filter_active => Some(&mut self.history_view.filter),
+            ActiveNav::ListenLater if self.listen_later_view.filter_active => Some(&mut self.listen_later_view.filter),
+            ActiveNav::Playlist(_) if self.playlist_view.renaming => Some(&mut self.playlist_view.rename_buf),
+            ActiveNav::Playlist(_) if self.playlist_view.add_drawer_open => Some(&mut self.playlist_view.add_query),
+            ActiveNav::Playlist(_) if self.playlist_view.filter_active => Some(&mut self.playlist_view.filter),
+            ActiveNav::Settings if self.settings_tab == SettingsTab::AiEngine => self.ai_ui.active_field.map(|f| self.ai_field_mut(f)),
+            ActiveNav::LiveRadio => match self.radio_view.active_field {
+                Some(f) => Some(self.radio_view.field_mut(f)),
+                None => self.radio_view.filter_active.then_some(&mut self.radio_view.filter),
+            },
+            ActiveNav::Composers if self.composers_view.filter_active => Some(&mut self.composers_view.filter),
+            ActiveNav::Compositions if self.compositions_view.filter_active => Some(&mut self.compositions_view.filter),
+            ActiveNav::Tags if self.user_tags_view.creating => Some(&mut self.user_tags_view.draft_name),
+            ActiveNav::Tags if self.user_tags_view.adding_tracks => Some(&mut self.user_tags_view.picker_query),
+            ActiveNav::Tags if self.user_tags_view.filter_active => Some(&mut self.user_tags_view.filter),
+            _ => None,
+        }
+    }
+
+    /// Side effects of editing the active field (keys or IME).
+    pub(crate) fn on_text_field_edited(&mut self) {
+        match self.modal {
+            Some(ModalKind::TagEditor(_)) => { if let Some(ed) = self.engine_ui.tag_editor.as_mut() { ed.preview_diffs.clear(); } }
+            Some(ModalKind::Search) => self.refresh_search(),
+            Some(_) => {}
+            None => {
+                if self.nav == ActiveNav::Settings && self.ai_ui.active_field.is_some_and(|f| f != AiInputField::ApiKey) {
+                    self.ai_ui.config_dirty = true;
+                }
+            }
+        }
+    }
 }

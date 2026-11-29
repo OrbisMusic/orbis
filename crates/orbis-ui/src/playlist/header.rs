@@ -59,8 +59,7 @@ pub fn render_playlist_hero(
                     .flex_1().max_w(p.px(360.0)).h(p.px(38.0)).px(p.px(12.0)).rounded(p.r(9.0))
                     .bg(p.canvas).border(p.bw()).border_color(p.accent)
                     .flex().items_center().overflow_hidden()
-                    .child(div().text_size(p.text(18.0)).font_weight(FontWeight::SEMIBOLD).text_color(if st.rename_buf.is_empty() { p.muted } else { p.ink }).truncate().child(if st.rename_buf.is_empty() { t(loc, "playlist.rename_hint").to_string() } else { st.rename_buf.clone() }))
-                    .child(div().ml(p.px(1.5)).w(p.px(1.5)).h(p.px(18.0)).bg(p.accent).flex_shrink_0()),
+                    .child(crate::text_field::field_text(&st.rename_buf, t(loc, "playlist.rename_hint"), true, 18.0, p).text_size(p.text(18.0)).font_weight(FontWeight::SEMIBOLD)),
             )
             .child(
                 div()

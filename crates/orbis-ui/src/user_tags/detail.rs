@@ -62,8 +62,7 @@ pub fn render_tag_detail(app: &OrbisApp, tag: &UserTag, p: Palette, cx: &mut Con
                         div().flex_1().h(p.px(34.0)).px(p.px(11.0)).rounded(p.r(8.0)).bg(p.canvas).border(p.bw()).border_color(p.accent)
                             .flex().items_center().gap(p.px(7.0)).overflow_hidden()
                             .child(icon_svg("search", 13.0 * p.m.zoom, p.accent))
-                            .child(div().text_size(p.text(12.4)).text_color(if app.user_tags_view.picker_query.is_empty() { p.muted } else { p.ink }).truncate().child(if app.user_tags_view.picker_query.is_empty() { t(loc, "playlist.add_placeholder").to_string() } else { app.user_tags_view.picker_query.clone() }))
-                            .child(div().ml(p.px(1.5)).w(p.px(1.5)).h(p.px(14.0)).bg(p.accent).flex_shrink_0()),
+                            .child(crate::text_field::field_text(&app.user_tags_view.picker_query, t(loc, "playlist.add_placeholder"), true, 14.0, p).text_size(p.text(12.4))),
                     )
                     .child(
                         div().id("tag-pick-done").h(p.px(32.0)).px(p.px(14.0)).rounded(p.r(999.0))

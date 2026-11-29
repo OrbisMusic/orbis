@@ -1,6 +1,6 @@
 //! Keyboard and window-level events for mods: keys.json dispatch, editable inputs, window hooks.
 
-use crate::keymap::apply_text_key;
+use crate::text_field::apply_text_key;
 use crate::shell_state::FocusedInput;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -75,7 +75,7 @@ impl OrbisApp {
             cx.notify();
             return true;
         }
-        if apply_text_key(&mut inp.buf, ev)
+        if apply_text_key(&mut inp.buf, ev, cx)
             && let Some(rt) = self.shell.runtime_mut()
         {
             rt.set_input_value(&inp.key, &inp.state_id, &inp.buf);

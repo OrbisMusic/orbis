@@ -156,8 +156,8 @@ pub fn render_tag_editor_body(app: &OrbisApp, p: Palette, cx: &mut Context<Orbis
                     div()
                         .w_full().px(p.px(12.0)).py(p.px(9.0)).rounded(p.r(8.0)).bg(p.canvas)
                         .border(p.bw()).border_color(if active { p.accent } else { p.edge })
-                        .text_size(p.text(13.2)).text_color(p.ink)
-                        .child(if val.is_empty() { " ".into() } else { val }),
+                        .min_h(p.px(36.0)).flex().items_center().text_size(p.text(13.2))
+                        .child(crate::text_field::field_text(&val, "", active, 15.0, p)),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(ref mut st) = this.engine_ui.tag_editor {

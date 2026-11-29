@@ -60,6 +60,15 @@ pub struct TracksViewState {
     pub selected_track: Option<String>,
     pub detail_tab: TrackDetailTab,
     pub detail_return_nav: Option<ActiveNav>,
+    /// Row whose title column the pointer is on (the 1s reveal timer checks it is still there).
+    pub title_hover: Option<String>,
+    /// Row showing the quick-action bar; it stays until the pointer leaves that row.
+    pub actions_row: Option<String>,
+    /// Measured (title + heart column, row, action bar) widths, to place the bar right after the title
+    /// column yet never past the row's options column.
+    pub title_col_w: std::rc::Rc<std::cell::Cell<f32>>,
+    pub row_w: std::rc::Rc<std::cell::Cell<f32>>,
+    pub bar_w: std::rc::Rc<std::cell::Cell<f32>>,
     pub(super) cache: RefCell<TracksCache>,
 }
 
@@ -71,6 +80,8 @@ impl Default for TracksViewState {
             title_query: String::new(), artist_query: String::new(), album_query: String::new(),
             active_search: None, popover: None, columns: TrackColumnVisibility::default(),
             selected_track: None, detail_tab: TrackDetailTab::Tracks, detail_return_nav: None,
+            title_hover: None, actions_row: None,
+            title_col_w: Default::default(), row_w: Default::default(), bar_w: Default::default(),
             cache: RefCell::new(TracksCache::default()),
         }
     }

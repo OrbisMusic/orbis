@@ -16,7 +16,7 @@ pub fn render_new_playlist_body(app: &OrbisApp, track_id: Option<String>, p: Pal
     let body = div()
         .flex().flex_col().gap(p.px(12.0))
         .child(div().text_size(p.text(13.0)).text_color(p.subtle).child(t(loc, "modal.create_playlist_hint")))
-        .child(div().w_full().px(p.px(12.0)).py(p.px(10.0)).rounded(p.r(8.0)).bg(p.canvas).border(p.bw()).border_color(p.accent).text_size(p.text(14.0)).text_color(if app.input_text.is_empty() { p.muted } else { p.ink }).child(if app.input_text.is_empty() { t(loc, "modal.create_playlist_placeholder").into() } else { app.input_text.clone() }))
+        .child(div().w_full().px(p.px(12.0)).py(p.px(10.0)).rounded(p.r(8.0)).bg(p.canvas).border(p.bw()).border_color(p.accent).text_size(p.text(14.0)).flex().child(crate::text_field::field_text(&app.input_text, t(loc, "modal.create_playlist_placeholder"), true, 16.0, p)))
         .child(
             div().id("confirm-create-pl").w(p.px(156.0)).h(p.px(38.0)).rounded(p.r(999.0)).bg(p.primary_btn).text_color(p.primary_ink).flex().items_center().justify_center().cursor_pointer().font_weight(FontWeight::SEMIBOLD).text_size(p.text(13.2))
                 .child(t(loc, "modal.create_playlist_btn"))

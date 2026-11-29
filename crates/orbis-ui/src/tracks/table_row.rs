@@ -1,4 +1,4 @@
-use super::hover_actions::{bind_row_hover, render_row_hover_actions};
+use super::hover_actions::{bind_row_hover, row_hover_bar};
 use super::state::format_spec_label;
 use super::table_header::{
     COL_ALBUM_GROW, COL_ARTIST_GROW, COL_FMT_W, COL_GENRE_W,
@@ -13,7 +13,7 @@ use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, rgba,
+    SharedString, StatefulInteractiveElement, Styled, canvas, div, prelude::*, rgba,
 };
 use orbis_types::{ListenLaterKind, Track, format_clock};
 
@@ -34,14 +34,14 @@ pub fn render_track_table_row(
         tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(),
     );
     let row_key = format!("tracks-row-{}", tr.id);
-    let is_hovered = app.hovered_track_row.as_deref() == Some(row_key.as_str());
+    let show_actions = app.tracks_view.actions_row.as_deref() == Some(row_key.as_str());
     let in_later = app.is_in_listen_later(ListenLaterKind::Track, &tr.id);
     let (artist_filter, album_key) = (tr.artist.clone(), tr.cluster_key());
     let (fmt_tag, fmt_detail) = format_spec_label(tr);
     let row_bg = if is_current { Rgba { a: 0.13, ..p.accent } } else { rgba(0x00000000) };
     let hover_bg = Rgba { a: 0.08, ..p.accent };
 
-    let mut track_cell = div()
+    let track_cell = div()
         .flex_1().min_w(p.px(track_min)).px(p.px(10.0))
         .flex().items_center().gap(p.px(14.0)).overflow_hidden()
         .child(
@@ -57,7 +57,58 @@ pub fn render_track_table_row(
                 .text_color(if is_current { p.accent } else { p.ink })
                 .child(tr.title.clone()),
         );
-    track_cell.style().flex_grow = Some(COL_TRACK_GROW);
+
+    let heart_cell = div()
+        .w(p.px(COL_HEART_W)).flex_shrink_0().flex().items_center().justify_center()
+        .child(
+            div()
+                .id(SharedString::from(format!("tr-like-{}", tr.id)))
+                .size(p.px(30.0)).rounded(p.r(999.0))
+                .flex().items_center().justify_center().cursor_pointer()
+                .hover(|s| s.bg(p.active_glass))
+                .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.5 * p.m.zoom, if liked { p.accent } else { Rgba { a: 0.48, ..p.accent } }))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.toggle_like(&tid_like);
+                    cx.notify();
+                })),
+        );
+
+    // Title + heart: one column (matches the header). Resting on it for 1s reveals the action bar beside it.
+    let col_w = app.tracks_view.title_col_w.clone();
+    let hover_key = row_key.clone();
+    let mut title_group = div()
+        .id(SharedString::from(format!("tr-title-{}", tr.id)))
+        .relative().flex_1().flex_basis(p.px(COL_HEART_W)).min_w(p.px(track_min + COL_HEART_W)).h_full()
+        .flex().items_center()
+        .child(canvas(move |b, _, _| col_w.set(f32::from(b.size.width)), |_, _, _, _| {}).absolute().size_full())
+        .child(track_cell)
+        .child(heart_cell)
+        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+            if !*hovered {
+                if this.tracks_view.title_hover.as_deref() == Some(hover_key.as_str()) { this.tracks_view.title_hover = None; }
+                return;
+            }
+            this.tracks_view.title_hover = Some(hover_key.clone());
+            let key = hover_key.clone();
+            cx.spawn(async move |this, cx| {
+                gpui::Timer::after(std::time::Duration::from_secs(1)).await;
+                let _ = this.update(cx, |app, cx| {
+                    if app.tracks_view.title_hover.as_deref() == Some(key.as_str()) {
+                        app.tracks_view.actions_row = Some(key);
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }));
+    title_group.style().flex_grow = Some(COL_TRACK_GROW);
+    let tv = &app.tracks_view;
+    let after_title = if cols.index { p.px(COL_IDX_W) } else { gpui::px(0.0) } + gpui::px(tv.title_col_w.get()) + p.px(6.0);
+    // Narrow rows: slide left so the bar ends before the options column (but never past the row start).
+    let max_left = gpui::px(tv.row_w.get() - tv.bar_w.get()) - p.px(COL_OPT_W + 6.0);
+    let bar_left = after_title.min(max_left).max(gpui::px(0.0));
+    let (row_w, bar_w) = (tv.row_w.clone(), tv.bar_w.clone());
 
     let mut artist_cell = div()
         .flex_1().min_w(p.px(artist_min)).px(p.px(10.0)).overflow_hidden()
@@ -102,6 +153,7 @@ pub fn render_track_table_row(
         .flex().items_center().cursor_pointer()
         .hover(move |s| s.bg(hover_bg))
         .on_hover(bind_row_hover(row_key.clone(), cx))
+        .child(canvas(move |b, _, _| row_w.set(f32::from(b.size.width)), |_, _, _, _| {}).absolute().size_full())
         .when(is_current && !cols.index, |el| {
             el.child(div().absolute().left_0().w(p.px(3.0)).h(p.px(28.0)).rounded_r(p.r(3.0)).bg(p.accent))
         })
@@ -116,24 +168,7 @@ pub fn render_track_table_row(
                     }),
             )
         })
-        .child(track_cell)
-        .child(
-            div()
-                .w(p.px(COL_HEART_W)).flex_shrink_0().flex().items_center().justify_center()
-                .child(
-                    div()
-                        .id(SharedString::from(format!("tr-like-{}", tr.id)))
-                        .size(p.px(30.0)).rounded(p.r(999.0))
-                        .flex().items_center().justify_center().cursor_pointer()
-                        .hover(|s| s.bg(p.active_glass))
-                        .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.5 * p.m.zoom, if liked { p.accent } else { Rgba { a: 0.48, ..p.accent } }))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.toggle_like(&tid_like);
-                            cx.notify();
-                        })),
-                ),
-        )
+        .child(title_group)
         .when(cols.length, |el| {
             el.child(div().w(p.px(COL_LEN_W)).px(p.px(10.0)).flex_shrink_0().overflow_hidden().text_size(p.text(12.4)).text_color(p.subtle).truncate().child(format_clock(tr.duration)))
         })
@@ -171,31 +206,22 @@ pub fn render_track_table_row(
                             cx.notify();
                         })),
                 )
-                .child(
-                    div()
-                        .id(SharedString::from(format!("tr-opt-{}", tr.id)))
-                        .size(p.px(30.0)).rounded(p.r(999.0))
-                        .flex().items_center().justify_center().cursor_pointer()
-                        .hover(|s| s.bg(p.active_glass))
-                        .child(icon_svg("ellipsis", 16.0 * p.m.zoom, p.subtle))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.tracks_view.close_popovers();
-                            this.modal = Some(ModalKind::TrackOptions(tid_opt.clone()));
-                            cx.notify();
-                        })),
-                ),
+                .child(crate::popover_menu::ellipsis_btn(format!("tr-opt-{}", tr.id), 30.0, false, false, p)
+                .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.tracks_view.close_popovers(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); }))),
         )
-        .when(is_hovered, |el| {
-            el.child(render_row_hover_actions(
-                &row_key, &tr.id, is_playing, COL_OPT_W + 6.0,
+        .when(show_actions, |el| {
+            el.child(row_hover_bar(
+                &row_key, &tr.id, is_playing,
                 move |a| {
                     a.tracks_view.close_popovers();
                     a.tracks_view.active_search = None;
                     a.play_from_tracks_view(&tid_play);
                 },
                 app, p, cx,
-            ))
+            )
+            .left(bar_left)
+            // First appearance is measured during paint; redraw once so the clamp above uses the real width.
+            .child(canvas(move |b, window, _| { let w = f32::from(b.size.width); if bar_w.replace(w) != w { window.refresh(); } }, |_, _, _, _| {}).absolute().size_full()))
         })
         .on_click(cx.listener(move |this, _, _, cx| {
             this.open_track_detail(&tid_detail, cx);

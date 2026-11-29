@@ -6,7 +6,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::*,
+    StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient,
     rgb, rgba,
 };
 use orbis_types::RadioStation;
@@ -89,8 +89,7 @@ pub fn render_add_station_form(app: &OrbisApp, p: Palette, cx: &mut Context<Orbi
             .id(id).flex_1().min_w(p.px(160.0)).h(p.px(34.0)).px(p.px(11.0)).rounded(p.r(8.0))
             .bg(p.canvas).border(p.bw()).border_color(if active { p.accent } else { p.edge })
             .flex().items_center().overflow_hidden().cursor_pointer()
-            .child(div().text_size(p.text(12.4)).text_color(if val.is_empty() { p.muted } else { p.ink }).truncate().child(if val.is_empty() { ph.to_string() } else { val.to_string() }))
-            .when(active, |el| el.child(div().ml(p.px(1.5)).w(p.px(1.5)).h(p.px(14.0)).bg(p.accent).flex_shrink_0()))
+            .child(crate::text_field::field_text(val, ph, active, 14.0, p).text_size(p.text(12.4)))
             .on_click(cx.listener(move |this, _, _, cx| { this.radio_view.filter_active = false; this.radio_view.active_field = Some(field); cx.notify(); }))
     };
 

@@ -83,6 +83,7 @@ pub mod state;
 pub mod subpage_stage;
 pub mod tag_editor_modal;
 pub mod theme;
+pub mod text_field;
 pub mod theme_metrics;
 pub mod thumb_cache;
 pub mod toast;
@@ -128,6 +129,7 @@ fn finish_drag(this: &mut OrbisApp, cx: &mut Context<OrbisApp>) {
     if this.shell.finish_divider() { cx.notify(); }
     if this.carousel_drag.is_some() { this.finish_carousel_drag(); cx.notify(); }
     if this.mini_player.knob_drag.is_some() { this.release_mini_knob(); cx.notify(); }
+    text_field::end_drag();
     if this.resizing_sidebar || this.wave_dragging || this.vol_ui.dragging || this.engine_ui.peq_dragging_band.is_some() || this.search_view.selecting {
         this.resizing_sidebar = false;
         this.wave_dragging = false;
@@ -163,6 +165,8 @@ impl Render for OrbisApp {
         let vol_moving = self.vol_ui.step(if self.session.muted { 0 } else { self.session.volume });
         let transient = self.output_picker.step().1 | self.toasts.step(now) | vol_moving | self.ui_spinners_active() | self.step_mini_knob(now) | self.tick_mini_marquee(now) | self.step_karaoke_glide(now);
         if frame_loop::should_request_next_frame(self.frame_demand(transient)) { window.request_animation_frame(); }
+        text_field::sync_field(self.active_text_buf().map(|b| &*b));
+        let text_ime = self.active_text_buf().is_some().then(|| (self.focus_handle.clone(), cx.entity()));
 
         let here = self.current_location();
         self.nav_history.record(here);
@@ -219,11 +223,19 @@ impl Render for OrbisApp {
                 } else if this.search_view.selecting {
                     search::input_box::handle_search_mouse_drag(this, ev.position);
                     cx.notify();
+                } else if text_field::drag_to(ev.position.x) {
+                    cx.notify();
                 }
             }))
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| finish_drag(this, cx)))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| finish_drag(this, cx)))
-            .relative().size_full().font_family(metrics.ui_font).text_color(p.ink).flex().flex_col().overflow_hidden();
+            .relative().size_full().font_family(metrics.ui_font).text_color(p.ink).flex().flex_col().overflow_hidden()
+            // A plain text field is active: route the macOS input method (Vietnamese Telex/VNI…) to it.
+            .when_some(text_ime, |el, (focus, entity)| {
+                el.child(gpui::canvas(|_, _, _| {}, move |bounds, _, window, cx| {
+                    window.handle_input(&focus, gpui::ElementInputHandler::new(bounds, entity), cx);
+                }).absolute().size_0())
+            });
 
         if mini_active {
             return root.child(render_mini_player(self, p, now, cx));

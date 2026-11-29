@@ -96,16 +96,7 @@ pub(crate) fn render_filter_control(
             .bg(p.card).border(p.bw()).border_color(if spec.active { p.accent } else { p.edge })
             .flex().items_center().gap(p.px(7.0)).cursor_pointer()
             .child(icon_svg("search", 13.0 * p.m.zoom, if spec.active { p.accent } else { p.muted }))
-            .child(
-                div()
-                    .flex_1().min_w(p.px(0.0)).flex().items_center().overflow_hidden()
-                    .child(
-                        div()
-                            .text_size(p.text(12.2)).text_color(if spec.query.is_empty() { p.muted } else { p.ink }).truncate()
-                            .child(if spec.query.is_empty() { t(loc, spec.placeholder_key).into() } else { spec.query.to_string() }),
-                    )
-                    .when(spec.active, |el| el.child(div().ml(p.px(1.0)).w(p.px(1.5)).h(p.px(13.0)).bg(p.accent).flex_shrink_0())),
-            )
+            .child(crate::text_field::field_text(spec.query, t(loc, spec.placeholder_key), spec.active, 13.0, p).text_size(p.text(12.2)))
             .child(
                 div()
                     .id(SharedString::from(format!("{}-filter-clear", spec.id_prefix)))

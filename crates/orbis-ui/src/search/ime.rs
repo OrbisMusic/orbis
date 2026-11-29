@@ -25,17 +25,17 @@ pub(crate) fn utf8_to_utf16(s: &str, utf8_offset: usize) -> usize {
     s[..boundary].encode_utf16().count()
 }
 
-fn range_utf16_to_utf8(s: &str, range: Range<usize>) -> Range<usize> {
+pub(crate) fn range_utf16_to_utf8(s: &str, range: Range<usize>) -> Range<usize> {
     let start = utf16_to_utf8(s, range.start);
     let end = utf16_to_utf8(s, range.end).max(start);
     start..end
 }
 
-fn range_utf8_to_utf16(s: &str, range: Range<usize>) -> Range<usize> {
+pub(crate) fn range_utf8_to_utf16(s: &str, range: Range<usize>) -> Range<usize> {
     utf8_to_utf16(s, range.start)..utf8_to_utf16(s, range.end)
 }
 
-pub(super) fn valid_utf8_range(s: &str, r: Range<usize>) -> Option<Range<usize>> {
+pub(crate) fn valid_utf8_range(s: &str, r: Range<usize>) -> Option<Range<usize>> {
     (r.start <= r.end && r.end <= s.len() && s.is_char_boundary(r.start) && s.is_char_boundary(r.end)).then_some(r)
 }
 
@@ -94,7 +94,9 @@ impl OrbisApp {
 
 impl EntityInputHandler for OrbisApp {
     fn text_for_range(&mut self, range: Range<usize>, adjusted_range: &mut Option<Range<usize>>, _: &mut Window, _: &mut Context<Self>) -> Option<String> {
-        if !self.search_ime_active() { return None; }
+        if !self.search_ime_active() {
+            return self.active_text_buf().map(|b| crate::text_field::ime_text_for_range(b, range, adjusted_range));
+        }
         let q = &self.search_view.query;
         let utf8 = range_utf16_to_utf8(q, range);
         *adjusted_range = Some(range_utf8_to_utf16(q, utf8.clone()));
@@ -102,24 +104,34 @@ impl EntityInputHandler for OrbisApp {
     }
 
     fn selected_text_range(&mut self, _: bool, _: &mut Window, _: &mut Context<Self>) -> Option<UTF16Selection> {
-        if !self.search_ime_active() { return None; }
+        if !self.search_ime_active() { return self.active_text_buf().map(|b| crate::text_field::ime_selection(b)); }
         let q = &self.search_view.query;
         let sel = clamp_utf8_range(q, self.search_view.selected_range.clone());
         Some(UTF16Selection { range: range_utf8_to_utf16(q, sel), reversed: self.search_view.selection_reversed })
     }
 
     fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
-        if !self.search_ime_active() { return None; }
+        if !self.search_ime_active() {
+            // `&self` here: the field state keeps its own marked range; the buffer is only needed for UTF-16 offsets.
+            return crate::text_field::ime_marked_any();
+        }
         let r = self.search_view.marked_range.as_ref()?;
         Some(range_utf8_to_utf16(&self.search_view.query, r.clone()))
     }
 
     fn unmark_text(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        if self.search_view.marked_range.take().is_some() { cx.notify(); }
+        if self.search_view.marked_range.take().is_some() | crate::text_field::ime_unmark() { cx.notify(); }
     }
 
     fn replace_text_in_range(&mut self, range: Option<Range<usize>>, text: &str, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.search_ime_active() { return; }
+        if !self.search_ime_active() {
+            if let Some(buf) = self.active_text_buf() {
+                crate::text_field::ime_replace(buf, range, text, false);
+                self.on_text_field_edited();
+                cx.notify();
+            }
+            return;
+        }
         apply_ime_replace(
             &mut self.search_view.query,
             &mut self.search_view.selected_range,
@@ -133,7 +145,14 @@ impl EntityInputHandler for OrbisApp {
     }
 
     fn replace_and_mark_text_in_range(&mut self, range: Option<Range<usize>>, new_text: &str, _: Option<Range<usize>>, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.search_ime_active() { return; }
+        if !self.search_ime_active() {
+            if let Some(buf) = self.active_text_buf() {
+                crate::text_field::ime_replace(buf, range, new_text, true);
+                self.on_text_field_edited();
+                cx.notify();
+            }
+            return;
+        }
         apply_ime_mark(
             &mut self.search_view.query,
             &mut self.search_view.selected_range,
@@ -147,11 +166,12 @@ impl EntityInputHandler for OrbisApp {
     }
 
     fn bounds_for_range(&mut self, _: Range<usize>, element_bounds: Bounds<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<Bounds<Pixels>> {
-        Some(element_bounds)
+        // Plain fields register the handler at the window root; place the IME popup at the field itself.
+        Some(if self.search_ime_active() { element_bounds } else { crate::text_field::ime_bounds() })
     }
 
     fn character_index_for_point(&mut self, point: Point<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
-        if !self.search_ime_active() { return None; }
+        if !self.search_ime_active() { return self.active_text_buf().map(|b| crate::text_field::ime_index_for_x(b, point.x)); }
         let idx = index_for_window_x(&self.search_view.input_layout.borrow(), point.x);
         Some(utf8_to_utf16(&self.search_view.query, idx))
     }
