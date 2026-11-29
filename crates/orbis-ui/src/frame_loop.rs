@@ -88,10 +88,9 @@ impl OrbisApp {
         true
     }
 
-    /// Spinners and pulses that animate every frame while their work is in flight.
+    /// Spinners that animate every frame while their work is in flight.
     pub(crate) fn ui_spinners_active(&self) -> bool {
-        (self.session.slots.logo_pulse && self.layout.sidebar_shown() && self.is_playing())
-            || self.engine_ui.ai_busy
+        self.engine_ui.ai_busy
             || self.search_view.has_active_spinners()
             || !self.engine_ui.meta.busy_albums.is_empty()
             || !self.engine_ui.meta.busy_tracks.is_empty()
@@ -110,7 +109,9 @@ impl OrbisApp {
             || self.output_picker.open
             || (playing && self.session.slots.show_menubar_marquee)
             // Karaoke word colours read fine at 30Hz; only the line-to-line glide asks for 120Hz (step_karaoke_glide).
-            || (playing && self.karaoke_open);
+            || (playing && self.karaoke_open)
+            // The logo orbit/ripple is slow; 30Hz ticks suffice. At 120Hz it forced a full-window relayout every vsync.
+            || (playing && self.session.slots.logo_pulse && self.layout.sidebar_shown());
         if busy {
             Some(Duration::from_millis(33))
         } else if playing {
