@@ -71,3 +71,7 @@ strip = "symbols"
 inherits = "release"
 lto = "fat"
 codegen-units = 1
+
+[patch.crates-io]
+# Lazily-allocated path MSAA textures (saves ~105 MB on a retina window); see "orbis patch" in vendor/gpui/src/platform/mac/metal_renderer.rs
+gpui = { path = "vendor/gpui" }
