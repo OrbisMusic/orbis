@@ -4,6 +4,8 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 /// The Dock never draws the icon larger than this.
 const ICON_PX: u32 = 512;
+/// Apple's icon grid: the body fills 824/1024 of the canvas, so the disc sits at the same size as other Dock icons.
+const DISC_PX: u32 = ICON_PX * 824 / 1024;
 
 #[derive(Default)]
 pub struct DockIcon {
@@ -39,11 +41,26 @@ impl DockIcon {
     }
 }
 
-/// Small PNG of the cover, so a 3000px scan costs ~1 MB instead of ~36 MB once decoded.
+/// Small round PNG of the cover, so a 3000px scan costs ~1 MB instead of ~36 MB once decoded.
 fn thumbnail_png(path: &Path) -> Option<Vec<u8>> {
-    let img = image::open(path).ok()?.thumbnail(ICON_PX, ICON_PX);
+    let img = image::open(path).ok()?;
+    let side = img.width().min(img.height());
+    let disc = img
+        .crop_imm((img.width() - side) / 2, (img.height() - side) / 2, side, side)
+        .thumbnail_exact(DISC_PX, DISC_PX)
+        .to_rgba8();
+    let mut canvas = image::RgbaImage::new(ICON_PX, ICON_PX);
+    let (r, pad) = (DISC_PX as f32 / 2.0, (ICON_PX - DISC_PX) / 2);
+    for (x, y, px) in disc.enumerate_pixels() {
+        let d = ((x as f32 + 0.5 - r).powi(2) + (y as f32 + 0.5 - r).powi(2)).sqrt();
+        // 1px anti-aliased edge.
+        let cover = (r - d + 0.5).clamp(0.0, 1.0);
+        let mut p = *px;
+        p[3] = (f32::from(p[3]) * cover).round() as u8;
+        canvas.put_pixel(x + pad, y + pad, p);
+    }
     let mut out = std::io::Cursor::new(Vec::new());
-    img.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    canvas.write_to(&mut out, image::ImageFormat::Png).ok()?;
     Some(out.into_inner())
 }
 
@@ -73,14 +90,17 @@ fn set_icon(_png: Option<&[u8]>) {}
 #[cfg(test)]
 mod tests {
     #[test]
-    fn thumbnail_caps_size_and_rejects_missing_file() {
+    fn thumbnail_is_round_square_icon_and_rejects_missing_file() {
         let dir = std::env::temp_dir().join(format!("orbis-dock-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("cover.png");
-        image::RgbaImage::new(2000, 1000).save(&p).unwrap();
+        image::RgbaImage::from_pixel(2000, 1000, image::Rgba([200, 10, 10, 255])).save(&p).unwrap();
         let png = super::thumbnail_png(&p).unwrap();
-        let t = image::load_from_memory(&png).unwrap();
-        assert_eq!((t.width(), t.height()), (512, 256));
+        let t = image::load_from_memory(&png).unwrap().to_rgba8();
+        assert_eq!(t.dimensions(), (512, 512));
+        assert_eq!(t.get_pixel(256, 256)[3], 255, "centre opaque");
+        assert_eq!(t.get_pixel(60, 60)[3], 0, "outside the disc transparent");
+        assert_eq!(t.get_pixel(256, 51)[3], 255, "top of disc reaches Apple's grid");
         assert!(super::thumbnail_png(&dir.join("missing.jpg")).is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
