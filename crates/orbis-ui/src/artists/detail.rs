@@ -203,9 +203,9 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
         .relative().w_full().min_w(p.px(0.0)).pb(p.px(36.0)).flex().flex_col().gap(p.px(28.0))
         .child(div().mt(p.px(48.0)).pt(p.px(6.0)).flex().flex_col().gap(p.px(18.0)).child(header_card).child(action_bar))
         .child(
-            div().w_full().flex().flex_col().gap(p.px(10.0))
+            div().flex().flex_col().gap(p.px(10.0))
                 .child(heading(t(loc, "nav.tracks")))
-                .child(div().w_full().flex().flex_col().child(render_table_header(TableScope::Artist, app, p, cx)).children(track_rows)),
+                .child(div().flex().flex_col().child(render_table_header(TableScope::Artist, app, p, cx)).children(track_rows)),
         )
         .when(!albums.is_empty(), |el| {
             el.child(
