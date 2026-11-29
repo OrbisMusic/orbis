@@ -97,8 +97,9 @@ impl OrbisApp {
             .queue
             .get(self.session.slot)
             .and_then(|id| self.track_index.get(id))
-            .and_then(|&i| self.tracks.get(i))
-            .map(|t| (t.title.as_str(), t.artist.as_str()));
+            .and_then(|&i| self.tracks.get(i));
+        self.dock_icon.sync(track.filter(|_| playing && self.session.slots.dock_cover_art).and_then(|t| t.cover_path.as_deref()));
+        let track = track.map(|t| (t.title.as_str(), t.artist.as_str()));
         self.menubar.sync(self.session.slots.show_menubar_marquee, playing, track, self.desktop_widgets.count() > 0, Instant::now());
     }
 

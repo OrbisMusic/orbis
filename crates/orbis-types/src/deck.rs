@@ -95,6 +95,8 @@ pub struct LayoutSlots {
     pub show_up_next: bool,
     pub show_menubar_marquee: bool,
     pub logo_pulse: bool,
+    /// Dock icon shows the playing track's cover (macOS).
+    pub dock_cover_art: bool,
     pub home_recent: bool,
     pub home_artists: bool,
     pub home_rated: bool,
@@ -111,6 +113,7 @@ impl Default for LayoutSlots {
             show_up_next: true,
             show_menubar_marquee: true,
             logo_pulse: false,
+            dock_cover_art: false,
             home_recent: true,
             home_artists: true,
             home_rated: true,

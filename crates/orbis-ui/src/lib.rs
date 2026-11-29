@@ -41,6 +41,7 @@ pub mod lens_drawer;
 pub mod library_logic;
 pub mod listen_later;
 pub mod markdown;
+pub mod dock_icon;
 pub mod menubar;
 pub mod metadata_actions;
 pub mod metadata_modal;
