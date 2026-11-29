@@ -139,7 +139,13 @@ pub struct TrackAnalysis {
     #[serde(default)]
     pub dr_score: Option<f32>,
     pub waveform_256: Vec<u8>,
+    /// Raw Orbit Radio features (`orbis_analysis::EMBEDDING_DIM` floats, see `orbit_matrix`; legacy rows hold 64 Log-Mel).
     pub mel_64: Vec<f32>,
+    /// Measured from the audio (stratum-dsp); `None` when not confident.
+    #[serde(default)]
+    pub bpm: Option<f32>,
+    #[serde(default)]
+    pub musical_key: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]

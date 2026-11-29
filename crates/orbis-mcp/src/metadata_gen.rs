@@ -5,7 +5,7 @@ use crate::ai_engine::{
 };
 use crate::ai_runtime::extract_provider_text;
 use crate::lyrics_fetch::fetch_lrclib_lyrics;
-use crate::metadata_online::{OnlineRelease, OnlineTrack, download_image, lookup_artist, lookup_release, lookup_release_with_credits, lookup_track, match_tracks};
+use crate::metadata_online::{OnlineRelease, OnlineTrack, download_image, lookup_artist, lookup_release, lookup_release_with_credits, lookup_track, lookup_track_acoustic, match_tracks};
 use crate::metadata_parse::{clean_json_slice, fallback_album_metadata, fallback_track_metadata, finalize_track_meta};
 pub use crate::metadata_parse::{
     fast_metadata_cli_pref, parse_album_bundle_json, parse_album_metadata_json, parse_album_tracks_json, parse_artist_metadata_json,
@@ -261,7 +261,11 @@ pub async fn generate_track_metadata(
         }
     };
     let online_fut = async {
-        let (ot, rel) = lookup_track(&track.artist, &track.title).await?;
+        // The sound itself beats tags that may be wrong (rips, "Track 01"); tags are the fallback.
+        let (ot, rel) = match lookup_track_acoustic(&track.audio_path, track.duration).await {
+            Some(found) => found,
+            None => lookup_track(&track.artist, &track.title).await?,
+        };
         let cover = fetch_cover(&rel, track, &media_dir.join("covers")).await;
         Some((ot, rel, cover))
     };

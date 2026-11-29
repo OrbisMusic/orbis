@@ -38,6 +38,9 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
         if let Some(bpm) = m.bpm { strip_items.push(format!("{bpm:.0} BPM")); }
         if let Some(ref k) = m.musical_key && !k.trim().is_empty() { strip_items.push(k.clone()); }
         if let Some(yr) = m.release_year { strip_items.push(yr.to_string()); }
+    } else if let Some((bpm, key)) = app.engine_ui.meta.measured.get(&tr.id) {
+        // No AI metadata yet: the analyzer's own BPM/key still show.
+        strip_items.extend(bpm.map(|b| format!("{b:.0} BPM")).into_iter().chain(key.clone()));
     }
 
     let action_pill = |id: &'static str, ico: &'static str, lbl: &'static str, act: fn(&mut OrbisApp, &str), cx: &mut Context<OrbisApp>| {

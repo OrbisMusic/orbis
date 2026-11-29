@@ -25,11 +25,20 @@ pub struct MetadataUiState {
     pub probing_lyrics: HashSet<String>,
     pub busy_albums: HashSet<String>,
     pub busy_tracks: HashSet<String>,
+    /// BPM/key measured by the analyzer (as of launch); wins over the AI guess.
+    pub measured: HashMap<String, (Option<f32>, Option<String>)>,
 }
 
 impl MetadataUiState {
     pub fn load_from_store(store: &OrbisStore) -> Self {
-        let track_meta = store.load_all_track_metadata();
+        let measured = store.load_measured_tempo_key();
+        let mut track_meta = store.load_all_track_metadata();
+        for (id, (bpm, key)) in &measured {
+            if let Some(m) = track_meta.get_mut(id) {
+                m.bpm = bpm.or(m.bpm);
+                m.musical_key = key.clone().or(m.musical_key.take());
+            }
+        }
         let mut parsed_lyrics = HashMap::new();
         for (id, tm) in &track_meta {
             if let Some(ref raw) = tm.lyrics_lrc && !raw.trim().is_empty() {
@@ -42,6 +51,7 @@ impl MetadataUiState {
             artist_meta: store.load_all_artist_metadata(),
             track_meta,
             parsed_lyrics,
+            measured,
             ..Default::default()
         }
     }

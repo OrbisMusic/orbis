@@ -41,7 +41,8 @@ impl OrbisCore {
     pub(crate) fn handle_orbit(&mut self, seed: String, limit: usize, policy: PlaybackPolicy) -> OrbisResponse {
         let seed_id = if seed.is_empty() { self.queue.get(self.slot).cloned().unwrap_or_default() } else { seed };
         let rows = self.db.list_tracks_with_embeddings().unwrap_or_default();
-        let idx = OrbitIndex::build(rows);
+        let pairs = orbis_analysis::orbit_pairs(&self.db.play_history().unwrap_or_default());
+        let idx = OrbitIndex::build_personalized(rows, &pairs);
         let cap = if limit == 0 { 15 } else { limit.min(100) };
         let mut picks: Vec<String> = idx.nearest(&seed_id, cap).into_iter().map(|(id, _)| id).collect();
         // Fallback when tracks are still undergoing background analysis: match same genre/different track.

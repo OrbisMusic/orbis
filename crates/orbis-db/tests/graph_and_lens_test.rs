@@ -86,7 +86,11 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
         dr_score: Some(13.8),
         waveform_256: vec![100; 256],
         mel_64: vec![0.1; 64],
+        bpm: Some(128.0),
+        musical_key: Some("A minor".into()),
     }).unwrap();
+    let measured = orbis_db::OrbisStore::open(&dir.join("graph.sqlite"), dir.clone()).unwrap().load_measured_tempo_key();
+    assert_eq!(measured.get("ed-cd"), Some(&(Some(128.0), Some("A minor".to_string()))));
     db.save_analysis(TrackAnalysis {
         track_id: "mp3-loud".into(),
         integrated_lufs: -7.0,
@@ -95,6 +99,8 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
         dr_score: Some(5.2),
         waveform_256: vec![200; 256],
         mel_64: vec![0.2; 64],
+        bpm: None,
+        musical_key: None,
     }).unwrap();
 
     let editions = db.list_album_editions().expect("list editions");
@@ -254,7 +260,7 @@ fn reingest_replaces_tag_credits_keeps_manual_ones_and_drops_stale_loudness() {
     db.save_credits_batch(vec![credit("Hand Entered", CreditRole::Conductor)]).unwrap();
     db.save_analysis(TrackAnalysis {
         track_id: "rt".into(), integrated_lufs: -20.0, true_peak_dbtp: -3.0, loudness_range_lu: 9.0,
-        dr_score: Some(12.0), waveform_256: vec![1; 256], mel_64: vec![0.1; 64],
+        dr_score: Some(12.0), waveform_256: vec![1; 256], mel_64: vec![0.1; 64], bpm: None, musical_key: None,
     }).unwrap();
 
     // Same file content, fixed COMPOSER tag: old tag credit gone, manual credit and analysis kept.
