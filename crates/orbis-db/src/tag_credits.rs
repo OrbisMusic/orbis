@@ -10,6 +10,15 @@ pub struct ExtractedTagGraph {
     pub label: String,
     pub credits: Vec<Credit>,
     pub work: Option<(Work, Movement)>,
+    pub year: Option<u16>,
+}
+
+/// First plausible 4-digit year in a date tag ("1959", "1959-08-17", "17/08/1959").
+fn parse_year(s: &str) -> Option<u16> {
+    s.as_bytes().windows(4).find_map(|w| {
+        let y: u16 = std::str::from_utf8(w).ok()?.parse().ok()?;
+        w.iter().all(u8::is_ascii_digit).then_some(y).filter(|y| (1000..=2999).contains(y))
+    })
 }
 
 /// Extracts real embedded `COMPOSER`, `CONDUCTOR`, `PRODUCER`, `ENGINEER`, `MASTERING`, `SOLOIST`, `LABEL`, and `WORK`/`MOVEMENT` tags via `lofty`.
@@ -35,6 +44,10 @@ pub fn extract_file_tag_graph(track_id: &str, artist: &str, title: &str, path: &
         }
     };
 
+    out.year = [ItemKey::OriginalReleaseDate, ItemKey::RecordingDate, ItemKey::Year, ItemKey::ReleaseDate]
+        .iter()
+        .find_map(|k| tag.get_string(k).and_then(parse_year));
+
     push_role(ItemKey::Composer, CreditRole::Composer);
     push_role(ItemKey::Conductor, CreditRole::Conductor);
     push_role(ItemKey::Producer, CreditRole::Producer);
@@ -45,6 +58,11 @@ pub fn extract_file_tag_graph(track_id: &str, artist: &str, title: &str, path: &
         push_role(ItemKey::Unknown(key.to_string()), CreditRole::Mastering);
     }
     push_role(ItemKey::Unknown("SOLOIST".to_string()), CreditRole::Soloist);
+    for key in ["ORCHESTRA", "ENSEMBLE"] {
+        push_role(ItemKey::Unknown(key.to_string()), CreditRole::Orchestra);
+    }
+    push_role(ItemKey::Performer, CreditRole::Performer);
+    push_role(ItemKey::Arranger, CreditRole::Arranger);
 
     if let Some(lbl) = tag
         .get_string(&ItemKey::Label)
@@ -93,8 +111,10 @@ pub fn extract_file_tag_graph(track_id: &str, artist: &str, title: &str, path: &
     out
 }
 
+/// Splits on `;` and on a spaced ` / `; a bare `/` stays inside names like "AC/DC".
 fn split_people(raw: &str) -> Vec<String> {
-    raw.split([';', '/'])
+    raw.split(';')
+        .flat_map(|s| s.split(" / "))
         .map(str::trim)
         .filter(|s| !s.is_empty() && s.len() <= 96)
         .map(str::to_string)
@@ -107,7 +127,16 @@ fn fnv1a_pair(a: &str, b: &str) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{extract_file_tag_graph, split_people};
+    use super::{extract_file_tag_graph, parse_year, split_people};
+
+    #[test]
+    fn parses_years_from_common_date_shapes() {
+        assert_eq!(parse_year("1959"), Some(1959));
+        assert_eq!(parse_year("1959-08-17"), Some(1959));
+        assert_eq!(parse_year("17/08/1959"), Some(1959));
+        assert_eq!(parse_year("Op. 12"), None);
+        assert_eq!(parse_year("0123"), None);
+    }
     use lofty::config::WriteOptions;
     use lofty::id3::v2::Id3v2Tag;
     use lofty::tag::TagExt;
@@ -138,12 +167,14 @@ mod tests {
         let mut tag = Id3v2Tag::new();
         tag.insert_user_text("MASTERING".into(), "Bob Ludwig".into());
         tag.insert_user_text("SOLOIST".into(), "Hilary Hahn".into());
+        tag.insert_user_text("ORCHESTRA".into(), "Berliner Philharmoniker".into());
         tag.save_to_path(&path, WriteOptions::default()).unwrap();
         let got = extract_file_tag_graph("t1", "Artist", "Title", &path);
         let _ = std::fs::remove_file(&path);
         let has = |name: &str, role: CreditRole| got.credits.iter().any(|c| c.person == name && c.role == role);
         assert!(has("Bob Ludwig", CreditRole::Mastering), "{:?}", got.credits);
         assert!(has("Hilary Hahn", CreditRole::Soloist), "{:?}", got.credits);
+        assert!(has("Berliner Philharmoniker", CreditRole::Orchestra), "{:?}", got.credits);
     }
 
     #[test]
@@ -152,5 +183,6 @@ mod tests {
             split_people("Teo Macero ; Fred Plaut / Rudy Van Gelder"),
             vec!["Teo Macero", "Fred Plaut", "Rudy Van Gelder"]
         );
+        assert_eq!(split_people("AC/DC; Brian Johnson"), vec!["AC/DC", "Brian Johnson"]);
     }
 }

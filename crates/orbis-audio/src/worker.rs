@@ -25,6 +25,8 @@ struct WorkerState {
     direct_hal: Option<DirectHalChannel>,
     active: Option<DecodedStream>,
     preloaded: Option<DecodedStream>,
+    /// Next track being opened off-thread: a slow NAS/spun-down disk must not stall ring refills.
+    pending_preload: Option<std::sync::mpsc::Receiver<Option<DecodedStream>>>,
     active_duration: f64,
     preloaded_duration: f64,
     preloaded_same_album: bool,
@@ -38,9 +40,10 @@ struct WorkerState {
 }
 
 impl WorkerState {
-    fn resolve_mode(&self, is_dsd: bool) -> StreamMode {
+    fn resolve_mode(&self, is_dsd: bool, src_rate: u32) -> StreamMode {
         let muted = self.vol_pct == 0 && self.vol_mode == VolumeMode::Dsp64Bit;
-        self.dsp_cfg.resolve_stream_mode_checked(is_dsd, self.vol_mode, self.vol_pct, muted, self.dsp.has_impulse_response())
+        let mode = self.dsp_cfg.resolve_stream_mode_checked(is_dsd, self.vol_mode, self.vol_pct, muted, self.dsp.has_impulse_response());
+        if mode == StreamMode::BitPerfectDoP && !crate::rate_plan::dop_carrier_fits(src_rate) { StreamMode::ActiveDspF64 } else { mode }
     }
 
     /// Applies a new device rate everywhere, re-resampling the convolution IR from its file at the new rate.
@@ -69,7 +72,7 @@ impl WorkerState {
         let (Some(cur), Some(next)) = (&self.active, &self.preloaded) else { return false };
         let (supported, can_dop) = self.hal.read().map(|h| (h.target.supported_rates.clone(), h.exclusive_requested && h.target.dop_capable)).unwrap_or_default();
         let sdm_on = self.direct_hal.as_ref().is_some_and(|h| h.sdm.is_some());
-        if !can_gapless_swap(cur.src_rate, cur.out_rate, next.src_rate, next.out_rate, next.is_dsd, self.prev_rate, self.prev_mode, self.resolve_mode(next.is_dsd), sdm_on, &self.dsp_cfg, &supported, can_dop) { return false; }
+        if !can_gapless_swap(cur.src_rate, cur.out_rate, next.src_rate, next.out_rate, next.is_dsd, self.prev_rate, self.prev_mode, self.resolve_mode(next.is_dsd, next.src_rate), sdm_on, &self.dsp_cfg, &supported, can_dop) { return false; }
         (self.active, self.active_duration, self.preloaded_duration) = (self.preloaded.take(), self.preloaded_duration, 0.0);
         self.crossfade.reset();
         tel.elapsed_bits.store(0.0_f64.to_bits(), Ordering::Relaxed);
@@ -83,10 +86,11 @@ pub fn spawn_audio_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFra
     let meter_tap = dsp.meter_tap();
     tel.device_rate.store(init.device_rate, Ordering::Release);
     let handle = thread::spawn(move || {
+        set_audio_qos();
         let WorkerInit { device_rate, init_cfg, ring_cap, mut has_output, hal, .. } = init;
         let mut st = WorkerState {
             dsp, dsp_cfg: init_cfg, vol_mode: VolumeMode::Dsp64Bit, vol_pct: 72,
-            hal, direct_hal: None, active: None, preloaded: None, active_duration: 0.0, preloaded_duration: 0.0,
+            hal, direct_hal: None, active: None, preloaded: None, pending_preload: None, active_duration: 0.0, preloaded_duration: 0.0,
             preloaded_same_album: false, crossfade: CrossfadeState::default(),
             prev_rate: device_rate, prev_mode: StreamMode::BitPerfectPcm, stream_gen: 0, eof_pending: false, device_rate, ir_path: None,
         };
@@ -102,6 +106,10 @@ pub fn spawn_audio_worker(rx: Receiver<AudioCmd>, mut producer: Producer<RingFra
                     Err(TryRecvError::Empty) => break,
                     Err(TryRecvError::Disconnected) => return,
                 }
+            }
+            if let Some(rx) = &st.pending_preload && let Ok(next) = rx.try_recv() {
+                st.preloaded = next;
+                st.pending_preload = None;
             }
             if !tel.playing.load(Ordering::Relaxed) { continue; }
             if let Some(ref mut direct) = st.direct_hal {
@@ -168,3 +176,19 @@ fn dispatch_cmd(cmd: AudioCmd, st: &mut WorkerState, tel: &SharedTelemetry, prod
         st.apply_cmd(cmd, tel);
     }
 }
+
+/// Keeps the refill loop out of App Nap timer coalescing so its short sleeps stay short.
+#[cfg(target_os = "macos")]
+fn set_audio_qos() {
+    const QOS_CLASS_USER_INTERACTIVE: u32 = 0x21;
+    unsafe extern "C" {
+        fn pthread_set_qos_class_self_np(qos_class: u32, relative_priority: i32) -> i32;
+    }
+    // SAFETY: only changes the calling thread's QoS class; no pointers involved.
+    unsafe {
+        let _ = pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn set_audio_qos() {}

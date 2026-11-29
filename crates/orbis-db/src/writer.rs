@@ -38,6 +38,7 @@ pub struct IngestTrack {
     pub fingerprint_blake3: String,
     pub curation: CurationState,
     pub credits: Vec<Credit>,
+    pub year: Option<u16>,
 }
 
 enum WriteOp {

@@ -35,6 +35,9 @@ pub enum CreditRole {
     Producer,
     Engineer,
     Label,
+    Orchestra,
+    Performer,
+    Arranger,
 }
 
 impl CreditRole {
@@ -47,6 +50,9 @@ impl CreditRole {
             Self::Producer => "producer",
             Self::Engineer => "engineer",
             Self::Label => "label",
+            Self::Orchestra => "orchestra",
+            Self::Performer => "performer",
+            Self::Arranger => "arranger",
         }
     }
 
@@ -58,6 +64,9 @@ impl CreditRole {
             "mastering" => Self::Mastering,
             "producer" => Self::Producer,
             "label" => Self::Label,
+            "orchestra" => Self::Orchestra,
+            "performer" => Self::Performer,
+            "arranger" => Self::Arranger,
             _ => Self::Engineer,
         }
     }
@@ -134,6 +143,9 @@ pub struct LensCriteria {
     pub min_lra: Option<f32>,
     pub min_dr: Option<f32>,
     pub min_sample_rate: Option<u32>,
+    /// Inclusive release/recording year range from the file's date tags.
+    pub min_year: Option<u16>,
+    pub max_year: Option<u16>,
     pub label: Option<String>,
     pub curation: Option<CurationState>,
     pub exclude_hidden: bool,

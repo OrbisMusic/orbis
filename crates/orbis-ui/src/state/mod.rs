@@ -117,6 +117,8 @@ pub struct OrbisApp {
     pub artists_view: ArtistsViewState,
     pub modal: Option<ModalKind>,
     pub karaoke_open: bool,
+    /// Last manual wheel scroll in the karaoke lyrics; auto-centring pauses for a few seconds after it.
+    pub karaoke_scrolled_at: Option<Instant>,
     pub avatar_menu_open: bool,
     pub avatar_submenu: Option<AvatarSubmenu>,
     pub output_picker: OutputPickerState,

@@ -4,7 +4,7 @@ use orbis_db::IngestTrack;
 use orbis_deck::{DeckLayout, DeckSandbox, DeckTheme};
 use orbis_library::{fingerprint_file, reconcile_online_volumes};
 use orbis_types::{CoreEvent, CurationState, Movement, OrbisResponse, Track, VolumeMode, Work};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 impl OrbisCore {
     pub(crate) fn is_dop_locked(&self) -> bool {
@@ -54,19 +54,28 @@ impl OrbisCore {
     }
 
     pub(crate) fn handle_ingest_tracks(&mut self, incoming: Vec<Track>, append_to_queue: bool) -> OrbisResponse {
-        let mut seen: HashSet<String> = self.tracks.iter().map(|t| t.id.clone()).collect();
-        let mut fresh = Vec::new();
+        let mut index: HashMap<String, usize> = self.tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
+        let (mut fresh, mut retagged) = (Vec::new(), Vec::new());
         for tr in incoming {
-            if seen.insert(tr.id.clone()) {
-                if append_to_queue {
-                    self.queue.push(tr.id.clone());
+            match index.get(&tr.id) {
+                // Same file, new tags (retagged in another app): refresh DB and search, keep queue order.
+                Some(&i) => if self.tracks[i] != tr {
+                    self.tracks[i] = tr.clone();
+                    retagged.push(tr);
+                },
+                None => {
+                    index.insert(tr.id.clone(), self.tracks.len());
+                    if append_to_queue {
+                        self.queue.push(tr.id.clone());
+                    }
+                    fresh.push(tr.clone());
+                    self.tracks.push(tr);
                 }
-                fresh.push(tr.clone());
-                self.tracks.push(tr);
             }
         }
-        if !fresh.is_empty() {
-            let (items, works) = build_ingest_batch(&fresh);
+        if !fresh.is_empty() || !retagged.is_empty() {
+            let all: Vec<Track> = fresh.iter().chain(&retagged).cloned().collect();
+            let (items, works) = build_ingest_batch(&all);
             let _ = self.db.ingest_batch(items);
             for (w, mvs) in works { let _ = self.db.save_work(w, mvs); }
             let _ = self.search.sync_from_db(&self.db);
@@ -77,7 +86,7 @@ impl OrbisCore {
             }
             self.emit(CoreEvent::LibraryUpdated { track_count: self.tracks.len() });
         }
-        OrbisResponse::Ok { message: format!("ingested {} tracks", fresh.len()) }
+        OrbisResponse::Ok { message: format!("ingested {} tracks, refreshed {}", fresh.len(), retagged.len()) }
     }
 
     pub(crate) fn handle_generated_deck(
@@ -170,13 +179,30 @@ impl OrbisCore {
         let changed = w.poll_changed_paths();
         let volumes_changed = w.volumes_changed() | force_volume_reconcile;
         let mut gone = std::collections::HashSet::new();
+        let known: HashSet<&std::path::Path> = self.tracks.iter().map(|t| t.audio_path.as_path()).collect();
+        let (mut retagged, mut unknown) = (Vec::new(), Vec::new());
         for path in changed {
             if path.is_file() {
-                if let Ok(fp) = fingerprint_file(&path) { let _ = self.db.relink_by_fingerprint(&fp, &path); }
+                if known.contains(path.as_path()) {
+                    retagged.extend(orbis_db::scanner::read_track_from_path(&path));
+                } else {
+                    unknown.push(path);
+                }
             } else if !path.exists() {
                 gone.insert(path);
             }
         }
+        drop(known);
+        // A copy of thousands of files must not freeze play/pause: fingerprint moved files off the core thread.
+        if !unknown.is_empty() {
+            let db = self.db.clone();
+            std::thread::spawn(move || {
+                for path in unknown {
+                    if let Ok(fp) = fingerprint_file(&path) { let _ = db.relink_by_fingerprint(&fp, &path); }
+                }
+            });
+        }
+        if !retagged.is_empty() { let _ = self.handle_ingest_tracks(retagged, false); }
         // Deleted files outside /Volumes are not covered by the per-volume reconcile below.
         if !gone.is_empty() {
             for tr in self.tracks.iter().filter(|t| gone.contains(&t.audio_path)) { let _ = self.db.set_online(&tr.id, false); }
@@ -202,7 +228,7 @@ fn build_ingest_batch(tracks: &[Track]) -> (Vec<IngestTrack>, Vec<(Work, Vec<Mov
         }
         items.push(IngestTrack {
             track: t.clone(), label: extracted.label, fingerprint_blake3: fp,
-            curation: CurationState::Standard, credits: extracted.credits,
+            curation: CurationState::Standard, credits: extracted.credits, year: extracted.year,
         });
     }
     (items, works_map.into_values().collect())

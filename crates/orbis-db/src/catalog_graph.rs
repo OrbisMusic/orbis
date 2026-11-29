@@ -14,6 +14,8 @@ pub struct ClassicalGraphIndex {
     pub composers_by_track: HashMap<String, Vec<String>>,
     /// `track_id` -> `(work_id, work_title, work_composer)` from `works` + `movements`.
     pub work_by_track: HashMap<String, (String, String, String)>,
+    /// `track_id` -> who performs it: conductor, then orchestra, soloist, performer credits.
+    pub performers_by_track: HashMap<String, Vec<String>>,
 }
 
 fn default_swatch_for(name: &str) -> u32 {
@@ -116,6 +118,18 @@ impl OrbisStore {
             }
         }
         if let Ok(mut stmt) = self.conn.prepare(
+            "SELECT track_id, person FROM credits WHERE LOWER(role) IN ('conductor', 'orchestra', 'soloist', 'performer') \
+             ORDER BY CASE LOWER(role) WHEN 'conductor' THEN 0 WHEN 'orchestra' THEN 1 WHEN 'soloist' THEN 2 ELSE 3 END, rowid",
+        ) && let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        {
+            for (tid, person) in rows.flatten() {
+                let p = person.trim();
+                if tid.is_empty() || p.is_empty() { continue; }
+                let list = idx.performers_by_track.entry(tid).or_default();
+                if !list.iter().any(|x| x.eq_ignore_ascii_case(p)) { list.push(p.to_string()); }
+            }
+        }
+        if let Ok(mut stmt) = self.conn.prepare(
             "SELECT m.track_id, w.id, w.title, w.composer \
              FROM movements m JOIN works w ON w.id = m.work_id ORDER BY m.idx ASC",
         ) && let Ok(rows) = stmt.query_map([], |r| {
@@ -180,5 +194,6 @@ mod tests {
         let g = st.load_classical_graph();
         assert_eq!(g.composers_by_track.get("t1").unwrap(), &vec!["Ludwig van Beethoven".to_string()]);
         assert_eq!(g.work_by_track.get("t1").unwrap().1, "Symphony No. 9");
+        assert_eq!(g.performers_by_track.get("t1").unwrap(), &vec!["Herbert von Karajan".to_string()]);
     }
 }

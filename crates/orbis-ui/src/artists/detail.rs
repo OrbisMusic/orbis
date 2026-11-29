@@ -39,7 +39,9 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
     // Verified portrait first, else the lead album cover; both are local files.
     let portrait = meta.and_then(|m| m.image_path.as_deref()).map(std::path::PathBuf::from).filter(|p| p.is_file());
     let backdrop = portrait.clone().or_else(|| grp.lead.cover_path.clone());
-    let display_name = meta.and_then(|m| m.canonical_name.clone()).unwrap_or_else(|| grp.name.clone());
+    // The tracks' artist already carries any allowed catalog rename (placeholders only), so the page
+    // agrees with the user's tags instead of showing a catalog name the tracks don't use.
+    let display_name = grp.name.clone();
     let tagline = meta.map(|m| m.tagline.trim().to_string()).filter(|s| !s.is_empty());
     let kind_line = [Some(t(loc, "artists.badge").to_string()), meta.and_then(|m| m.artist_type.clone()).map(|s| s.to_uppercase()), meta.and_then(|m| m.country.clone()).map(|s| s.to_uppercase())]
         .into_iter().flatten().collect::<Vec<_>>().join("  ·  ");

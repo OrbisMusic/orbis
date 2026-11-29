@@ -1,10 +1,10 @@
 use crate::assets::icon_svg;
-use crate::i18n::t;
+use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    PathPromptOptions, StatefulInteractiveElement, Styled, div,
+    PathPromptOptions, StatefulInteractiveElement, Styled, div, prelude::*,
 };
 use orbis_dsp::parse_autoeq_parametric;
 use orbis_types::DspConfig;
@@ -26,6 +26,10 @@ pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
     div()
         .w_full().px(p.px(12.0)).py(p.px(10.0)).rounded(p.r(9.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
         .flex().flex_wrap().items_center().justify_between().gap(p.px(10.0))
+        // EQ is saved per output device and comes back when that DAC is plugged in again.
+        .when(!app.audio.device_name.trim().is_empty(), |el| {
+            el.child(div().w_full().text_size(p.text(10.8)).text_color(p.muted).child(tf(loc, "settings.peq_saved_for", &[("device", &app.audio.device_name)])))
+        })
         .child(
             div().flex().flex_wrap().items_center().gap(p.px(10.0))
                 .child(

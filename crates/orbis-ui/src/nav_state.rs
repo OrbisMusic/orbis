@@ -80,6 +80,13 @@ impl OrbisApp {
         self.artists_view.selected_artist = Some(key);
         self.nav = ActiveNav::Artists;
     }
+    /// Opens Compositions filtered to one work with its recordings expanded.
+    pub fn open_composition(&mut self, work_id: &str, title: &str) {
+        self.reset_overlays();
+        self.compositions_view.filter = title.to_string();
+        self.compositions_view.expanded_key = Some(format!("work:{work_id}"));
+        self.nav = ActiveNav::Compositions;
+    }
     pub fn open_tracks(&mut self) {
         self.reset_overlays();
         self.tracks_view.selected_track = None;

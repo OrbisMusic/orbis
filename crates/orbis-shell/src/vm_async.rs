@@ -66,7 +66,11 @@ struct ExecPayload {
     opts: ExecOptions,
 }
 
+/// Host actions a mod may queue per frame; each one runs on the UI thread (some save settings with fsync).
+const MAX_PENDING_ACTIONS: usize = 64;
+
 pub(crate) fn push_host_action(st: &mut HostBridgeState, kind: &str, payload_json: &str) {
+    if st.pending_actions.len() >= MAX_PENDING_ACTIONS { return; }
     match kind {
         "run" => {
             if let Ok(p) = serde_json::from_str::<RunPayload>(payload_json) {

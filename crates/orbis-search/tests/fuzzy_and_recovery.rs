@@ -35,7 +35,7 @@ fn fuzzy_search_handles_typos_and_recovers_from_crash_outbox() {
         credits: vec![
             Credit { track_id: "rach-2".into(), person: "Valery Gergiev".into(), role: CreditRole::Conductor },
             Credit { track_id: "rach-2".into(), person: "James Mallinson".into(), role: CreditRole::Producer },
-        ],
+        ], year: None,
     }]).unwrap();
     db.save_work(
         Work { id: "work-op27".into(), title: "Symphony No. 2".into(), composer: "Sergei Rachmaninoff".into(), catalog_no: Some("Op. 27".into()) },
@@ -82,7 +82,7 @@ fn recreated_index_reenqueues_all_tracks_after_outbox_prune() {
             wave: vec![], cover_path: None, audio_path: PathBuf::from(format!("/tmp/{id}.flac")),
         },
         label: "".into(), fingerprint_blake3: "".into(), curation: CurationState::Standard,
-        credits: vec![Credit { track_id: id.into(), person: "Bill Evans".into(), role: CreditRole::Soloist }],
+        credits: vec![Credit { track_id: id.into(), person: "Bill Evans".into(), role: CreditRole::Soloist }], year: None,
     };
     db.ingest_batch(vec![mk("t1", "Peace Piece"), mk("t2", "Waltz Debby")]).unwrap();
     let idx_dir = dir.join("tantivy");
@@ -106,5 +106,39 @@ fn recreated_index_reenqueues_all_tracks_after_outbox_prune() {
     let fresh = SearchIndex::open(&idx_dir).expect("open fresh index");
     fresh.sync_from_db(&db).unwrap();
     assert!(fresh.unified_search("peace piece", 5).unwrap().iter().any(|h| h.kind == SearchHitKind::Track), "lost after folder wipe");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn slash_names_match_and_reingest_drops_stale_credit_docs() {
+    let dir = std::env::temp_dir().join(format!("orbis-search-reingest-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let db = OrbisDb::open(&dir.join("db.sqlite")).expect("open db");
+    let track = Track {
+        id: "hb".into(), title: "Highway to Hell".into(), album: "Highway to Hell".into(), artist: "AC/DC".into(),
+        genre: "Rock".into(), duration: 208.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(),
+        is_lossy: false, is_dsd: false, wave: vec![], cover_path: None, audio_path: PathBuf::from("/tmp/hb.flac"),
+    };
+    let ingest = |person: &str| {
+        db.ingest_batch(vec![IngestTrack {
+            track: track.clone(), label: String::new(), fingerprint_blake3: "fp-hb".into(), curation: CurationState::Standard,
+            credits: vec![Credit { track_id: "hb".into(), person: person.into(), role: CreditRole::Producer }], year: None,
+        }]).unwrap();
+    };
+    let index = SearchIndex::open(&dir.join("tantivy")).expect("open tantivy");
+
+    ingest("Mutt Lange");
+    index.sync_from_db(&db).expect("sync");
+    let hits = index.unified_search("AC/DC", 10).expect("slash query");
+    assert!(hits.iter().any(|h| h.kind == SearchHitKind::Track && h.id == "hb"), "{hits:?}");
+
+    ingest("Eddie Kramer");
+    index.sync_from_db(&db).expect("sync");
+    let stale = index.unified_search("Mutt Lange", 10).expect("stale query");
+    assert!(!stale.iter().any(|h| h.kind == SearchHitKind::Credit), "old producer still indexed: {stale:?}");
+    let fresh = index.unified_search("Eddie Kramer", 10).expect("fresh query");
+    assert!(fresh.iter().any(|h| h.kind == SearchHitKind::Credit && h.id == "hb"), "{fresh:?}");
+    assert!(index.unified_search("highway", 10).unwrap().iter().any(|h| h.kind == SearchHitKind::Track), "track doc survives credit_clear");
     let _ = fs::remove_dir_all(&dir);
 }

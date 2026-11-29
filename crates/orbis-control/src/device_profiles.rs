@@ -3,6 +3,9 @@ use crate::gear_profiles::enforce_safe_headroom;
 use orbis_types::{CoreEvent, DeviceAudioProfile};
 use std::collections::HashSet;
 
+/// Highest volume (%) a device without a saved profile starts at.
+const NEW_DEVICE_VOLUME_CAP: u8 = 50;
+
 impl OrbisCore {
     pub(crate) fn save_active_device_profile(&self) {
         let target = self.audio.current_target();
@@ -20,14 +23,18 @@ impl OrbisCore {
             resync_delay_ms: target.resync_delay_ms,
             volume_mode: self.volume_mode,
             dsp: Some(self.dsp.clone()),
+            volume: Some(self.volume),
         };
         let _ = self.db.save_device_profile(profile);
     }
 
     pub(crate) fn restore_device_profile(&mut self, device_name: &str) -> bool {
         let Ok(Some(prof)) = self.db.get_device_profile(device_name) else {
+            self.adopt_device_volume(None);
+            self.sync_dsp();
             return false;
         };
+        self.adopt_device_volume(Some(&prof));
         let _ = self.audio.select_target(device_name, prof.exclusive_hog, prof.resync_delay_ms);
         self.volume_mode = prof.volume_mode;
         if let Some(mut cfg) = prof.dsp {
@@ -38,6 +45,15 @@ impl OrbisCore {
         }
         self.sync_dsp();
         true
+    }
+
+    /// Takes the device's remembered volume; an unknown device (unknown sensitivity) is capped so a
+    /// loud speaker volume never carries into fresh headphones.
+    pub(crate) fn adopt_device_volume(&mut self, prof: Option<&DeviceAudioProfile>) {
+        self.volume = match prof.and_then(|p| p.volume) {
+            Some(v) => v.min(100),
+            None => self.volume.min(NEW_DEVICE_VOLUME_CAP),
+        };
     }
 
     /// Follows the macOS default output (Bluetooth / Sound menu) like Music.app does.
@@ -99,6 +115,29 @@ impl OrbisCore {
             .collect();
         self.known_device_names = live_names;
 
+        // A DAC we already have a profile for was plugged in: move to it and bring back its EQ/volume,
+        // the way the user left it. Unknown devices only get a toast.
+        let active = self.audio.device_name.clone();
+        if let Some(name) = pick_known_plugged(&newly_plugged, |n| self.db.get_device_profile(n).ok().flatten().is_some(), &active) {
+            let was_playing = self.playing;
+            self.playing = false;
+            self.audio.set_playing(false);
+            self.save_active_device_profile();
+            if let Ok(info) = self.audio.switch_output(&name) {
+                self.output_pinned = true;
+                let _ = self.restore_device_profile(&info.name);
+                self.reload_active_audio();
+                self.sync_dsp();
+                let suffix = if was_playing { " — playback paused" } else { "" };
+                self.emit(CoreEvent::Toast { message: format!("Switched to {} — its EQ and volume profile restored{suffix}", info.name) });
+                self.emit_state_and_ledger();
+                return;
+            } else if was_playing {
+                self.playing = true;
+                self.audio.set_playing(true);
+            }
+        }
+
         if !newly_plugged.is_empty() {
             for name in newly_plugged {
                 let has_prof = self.db.get_device_profile(&name).ok().flatten().is_some();
@@ -111,5 +150,24 @@ impl OrbisCore {
             }
             self.emit_state_and_ledger();
         }
+    }
+}
+
+/// First newly plugged device that has a saved profile and is not already the active output.
+fn pick_known_plugged(newly: &[String], has_profile: impl Fn(&str) -> bool, active: &str) -> Option<String> {
+    newly.iter().find(|n| !n.eq_ignore_ascii_case(active) && has_profile(n)).cloned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pick_known_plugged;
+
+    #[test]
+    fn only_a_known_inactive_device_is_picked() {
+        let newly = vec!["Hugo 2".to_string(), "AirPods".to_string()];
+        let known = |n: &str| n == "Hugo 2";
+        assert_eq!(pick_known_plugged(&newly, known, "MacBook Speakers").as_deref(), Some("Hugo 2"));
+        assert_eq!(pick_known_plugged(&newly, |_| false, "MacBook Speakers"), None);
+        assert_eq!(pick_known_plugged(&newly, known, "hugo 2"), None);
     }
 }

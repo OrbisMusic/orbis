@@ -64,6 +64,8 @@ fn localize_stage(loc: LocaleId, st: &ChainStage) -> (String, String) {
         t(loc, "signal.resampler").into()
     } else if st.title == "64-Bit Sigma-Delta Modulator" {
         t(loc, "signal.sdm_stage").into()
+    } else if st.title == "64-Bit Digital Volume" {
+        t(loc, "signal.volume_stage").into()
     } else {
         st.title.clone()
     };
@@ -89,6 +91,11 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
     };
     let ledger = app.audio.build_ledger(cur, &app.session.dsp, app.session.volume_mode, app.session.volume);
     let tier = ledger.derive_tier();
+    let verdict_ok = ledger.bit_perfect_breaker().is_none();
+    let verdict = match ledger.bit_perfect_breaker() {
+        None => t(loc, "signal.verdict_yes").to_string(),
+        Some(st) => tf(loc, "signal.verdict_no", &[("stage", &localize_stage(loc, st).0)]),
+    };
     let explain_prompt = format!(
         "Explain the current Orbis Signal Path for '{}' ({}, {}-bit/{:.1}kHz, tier={}, headroom={:.1}x, clips={}) and recommend if any DSP or bit-perfect setting should change.",
         cur.title, cur.format, cur.bit_depth, f64::from(cur.sample_rate) / 1000.0, tier.badge(), ledger.compute_headroom_x, ledger.clipped_samples
@@ -127,7 +134,11 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
         .mb(p.px(14.0)).px(p.px(12.0)).py(p.px(8.0)).rounded(p.r(10.0)).bg(p.canvas).border(p.bw())
         .border_color(if has_clips { gpui::rgba(0xef4444cc) } else { p.edge })
         .flex().flex_wrap().items_center().justify_between().gap(p.px(10.0))
-        .child(div().text_size(p.text(11.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(format!("{} · {}", tier_badge(loc, tier), tier_subtitle(loc, tier))))
+        .child(
+            div().flex().flex_col().gap(p.px(2.0))
+                .child(div().text_size(p.text(12.4)).font_weight(FontWeight::SEMIBOLD).text_color(if verdict_ok { p.accent } else { p.ink }).child(verdict))
+                .child(div().text_size(p.text(11.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(format!("{} · {}", tier_badge(loc, tier), tier_subtitle(loc, tier)))),
+        )
         .child(
             div().flex().flex_wrap().items_center().gap(p.px(10.0))
                 .child(div().text_size(p.text(11.4)).text_color(if has_clips { gpui::rgba(0xf87171ff) } else { p.subtle }).child(tf(loc, "signal.telemetry", &[("headroom", &headroom), ("clips", &clips)])))

@@ -11,7 +11,7 @@ pub mod writer;
 mod writer_ops;
 
 pub use catalog_graph::ClassicalGraphIndex;
-pub use session::PersistedSession;
+pub use session::{PersistedSession, default_music_dir};
 pub use writer::{EmbeddingRow, IngestTrack, OrbisDb, SearchOutboxDoc};
 
 use anyhow::Result;

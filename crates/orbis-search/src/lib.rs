@@ -9,8 +9,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tantivy::collector::TopDocs;
-use tantivy::query::{BooleanQuery, FuzzyTermQuery, Occur, Query};
-use tantivy::schema::{Schema, TantivyDocument, Value};
+use tantivy::query::{BooleanQuery, FuzzyTermQuery, Occur, Query, TermQuery};
+use tantivy::schema::{IndexRecordOption, Schema, TantivyDocument, Value};
 use tantivy::{Index, IndexReader, IndexWriter, ReloadPolicy, TantivyError, Term, doc};
 
 const MAX_QUERY_BYTES: usize = 256;
@@ -118,6 +118,15 @@ impl SearchIndex {
             }
             any_indexed = true;
             for d in docs {
+                if d.entity_kind == "credit_clear" {
+                    let clear: Box<dyn Query> = Box::new(BooleanQuery::new(vec![
+                        (Occur::Must, Box::new(TermQuery::new(Term::from_field_text(self.fields.entity_kind, "credit"), IndexRecordOption::Basic)) as Box<dyn Query>),
+                        (Occur::Must, Box::new(TermQuery::new(Term::from_field_text(self.fields.entity_id, &d.entity_id), IndexRecordOption::Basic))),
+                    ]));
+                    writer.delete_query(clear)?;
+                    last_seq = last_seq.max(d.seq);
+                    continue;
+                }
                 let doc_key = if d.entity_kind == "credit" {
                     format!("credit:{}:{}:{}", d.entity_id, d.title, d.subtitle)
                 } else {
@@ -166,10 +175,10 @@ impl SearchIndex {
 
         let mut seen = HashSet::new();
         let mut tokens: Vec<String> = Vec::new();
-        for part in trimmed.split_whitespace() {
+        // Split like the index tokenizer does (on every non-alphanumeric char), so "AC/DC" -> "ac" + "dc".
+        for part in trimmed.split(|c: char| !c.is_alphanumeric()) {
             let tok: String = part
                 .chars()
-                .filter(|c| c.is_alphanumeric())
                 .flat_map(char::to_lowercase)
                 .take(MAX_TOKEN_CHARS)
                 .collect();

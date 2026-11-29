@@ -34,10 +34,9 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack]) ->
             ],
         )?;
         let seq = tx.last_insert_rowid().max(0) as u64;
-        last_seq = seq;
         tx.execute(
-            "INSERT INTO tracks (id, title, album, artist, genre, label, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, cluster_key, edition_label, curation_state, is_online, fingerprint_blake3, audio_path, cover_path, waveform_json, search_seq) \
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,1,?16,?17,?18,?19,?20) \
+            "INSERT INTO tracks (id, title, album, artist, genre, label, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, cluster_key, edition_label, curation_state, is_online, fingerprint_blake3, audio_path, cover_path, waveform_json, search_seq, year) \
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,1,?16,?17,?18,?19,?20,?21) \
              ON CONFLICT(id) DO UPDATE SET \
                title = excluded.title, \
                album = excluded.album, \
@@ -57,30 +56,45 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack]) ->
                fingerprint_blake3 = CASE WHEN excluded.fingerprint_blake3 != '' THEN excluded.fingerprint_blake3 ELSE tracks.fingerprint_blake3 END, \
                audio_path = excluded.audio_path, \
                cover_path = COALESCE(excluded.cover_path, tracks.cover_path), \
-               waveform_json = CASE WHEN tracks.lufs IS NOT NULL THEN tracks.waveform_json ELSE excluded.waveform_json END, \
-               search_seq = excluded.search_seq",
+               waveform_json = CASE WHEN tracks.lufs IS NOT NULL AND NOT (excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3) THEN tracks.waveform_json ELSE excluded.waveform_json END, \
+               lufs = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 THEN NULL ELSE tracks.lufs END, \
+               true_peak_dbtp = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 THEN NULL ELSE tracks.true_peak_dbtp END, \
+               lra = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 THEN NULL ELSE tracks.lra END, \
+               dr_score = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 THEN NULL ELSE tracks.dr_score END, \
+               mel_json = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 THEN '[]' ELSE tracks.mel_json END, \
+               search_seq = excluded.search_seq, \
+               year = COALESCE(excluded.year, tracks.year)",
             params![
                 t.id, t.title, t.album, t.artist, t.genre, item.label, t.duration, t.sample_rate, t.bit_depth,
                 t.format.to_uppercase(), i64::from(t.is_lossy), i64::from(t.is_dsd), ck, ed, item.curation.as_str(),
                 item.fingerprint_blake3, t.audio_path.to_string_lossy(),
-                t.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned()), wave_json, seq as i64
+                t.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned()), wave_json, seq as i64, item.year
             ],
         )?;
         tx.execute(
             "INSERT OR IGNORE INTO album_clusters (cluster_key, title, artist, preferred_edition) VALUES (?1, ?2, ?3, ?4)",
             params![ck, t.album, t.artist, ed],
         )?;
+        // Tags are re-read in full on every ingest: drop what the old tags said (hand-entered credits
+        // keep from_tags = 0), then re-index every credit the track still has.
+        tx.execute("DELETE FROM credits WHERE track_id = ?1 AND from_tags = 1", params![t.id])?;
+        tx.execute("DELETE FROM movements WHERE track_id = ?1", params![t.id])?;
         for c in &item.credits {
             tx.execute(
-                "INSERT OR REPLACE INTO credits (track_id, person, role) VALUES (?1, ?2, ?3)",
+                "INSERT INTO credits (track_id, person, role, from_tags) VALUES (?1, ?2, ?3, 1) ON CONFLICT DO NOTHING",
                 params![c.track_id, c.person, c.role.as_str()],
             )?;
-            tx.execute(
-                "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('credit', ?1, ?2, ?3, ?4)",
-                params![c.track_id, c.person, c.role.as_str(), format!("{} {} {}", c.person, c.role.as_str(), t.title)],
-            )?;
-            last_seq = tx.last_insert_rowid().max(0) as u64;
         }
+        tx.execute(
+            "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('credit_clear', ?1, '', '', '')",
+            params![t.id],
+        )?;
+        tx.execute(
+            "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) \
+             SELECT 'credit', track_id, person, role, person || ' ' || role || ' ' || ?2 FROM credits WHERE track_id = ?1",
+            params![t.id, t.title],
+        )?;
+        last_seq = tx.last_insert_rowid().max(0) as u64;
     }
     tx.commit()?;
     Ok(last_seq)

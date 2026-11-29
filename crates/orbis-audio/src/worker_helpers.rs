@@ -41,6 +41,7 @@ pub struct SharedTelemetry {
     pub clipped_samples: AtomicU64,
     pub peak_l_bits: AtomicU32,
     pub peak_r_bits: AtomicU32,
+    pub convolver_active: AtomicBool,
 }
 
 impl Default for SharedTelemetry {
@@ -51,7 +52,7 @@ impl Default for SharedTelemetry {
             hal_direct_active: AtomicBool::new(false), sdm_active: AtomicBool::new(false), hal_changed: AtomicBool::new(false),
             device_rate: AtomicU32::new(48_000), active_gen: Arc::new(AtomicU32::new(0)),
             elapsed_bits: AtomicU64::new(0.0_f64.to_bits()), headroom_bits: Arc::new(AtomicU32::new(120.0_f32.to_bits())),
-            clipped_samples: AtomicU64::new(0), peak_l_bits: AtomicU32::new(0), peak_r_bits: AtomicU32::new(0),
+            clipped_samples: AtomicU64::new(0), peak_l_bits: AtomicU32::new(0), peak_r_bits: AtomicU32::new(0), convolver_active: AtomicBool::new(false),
         }
     }
 }
@@ -131,7 +132,8 @@ fn push_pending_dop(producer: &mut Producer<HalWordFrame>, stream_gen: u32, dop_
 #[inline]
 pub fn f32_to_i32_msb(sample: f32) -> i32 {
     if !sample.is_finite() { return 0; }
-    (f64::from(sample.clamp(-1.0, 1.0)) * 2_147_483_647.0).round() as i32
+    // 2^31 (not 2^31-1) so decoder samples `s / 2^31` map back to `s` exactly; `as` saturates +1.0 to i32::MAX.
+    (f64::from(sample.clamp(-1.0, 1.0)) * 2_147_483_648.0).round() as i32
 }
 
 pub fn update_telemetry(tel: &SharedTelemetry, elapsed: f64, dsp: &DspProcessor) {
@@ -190,7 +192,7 @@ pub fn pump_direct_hal(
                 push_pending_dop(&mut direct.producer, stream_gen, dop_buf);
                 tel.elapsed_bits.store(dec.position_secs.to_bits(), Ordering::Relaxed);
                 return DirectPump::Busy;
-            } else if dec.ended { *eof_pending = true; return DirectPump::Busy; }
+            } else if dec.ended { return DirectPump::Ended; }
         }
     } else if direct.producer.slots() >= scratch.len() / 2 && let Some(dec) = active.as_mut() {
         let frames = dec.fill_stereo(scratch);
@@ -240,6 +242,8 @@ mod tests {
     #[test]
     fn f32_to_i32_msb_scales_and_guards_nan() {
         assert_eq!(f32_to_i32_msb(0.0), 0); assert_eq!(f32_to_i32_msb(1.0), i32::MAX);
-        assert_eq!(f32_to_i32_msb(-1.0), -i32::MAX); assert_eq!(f32_to_i32_msb(f32::NAN), 0);
+        assert_eq!(f32_to_i32_msb(-1.0), i32::MIN);
+        // Every 16-bit code survives the decoder's f32 scaling bit-exactly.
+        for s in i16::MIN..=i16::MAX { assert_eq!(f32_to_i32_msb(f32::from(s) / 32_768.0), i32::from(s) << 16, "sample {s}"); } assert_eq!(f32_to_i32_msb(f32::NAN), 0);
     }
 }

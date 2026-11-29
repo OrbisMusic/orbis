@@ -30,13 +30,14 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResu
     if let Some(cur) = criteria.curation {
         cond = cond.add(Expr::col(Alias::new("curation_state")).eq(cur.as_str()));
     }
-    if !criteria.include_genres.is_empty() {
-        let vals: Vec<Value> = criteria.include_genres.iter().take(MAX_FACET_FILTERS).map(|g| Value::from(g.clone())).collect();
-        cond = cond.add(Expr::col(Alias::new("genre")).is_in(vals));
-    }
-    if !criteria.exclude_genres.is_empty() {
-        let vals: Vec<Value> = criteria.exclude_genres.iter().take(MAX_FACET_FILTERS).map(|g| Value::from(g.clone())).collect();
-        cond = cond.add(Expr::col(Alias::new("genre")).is_not_in(vals));
+    // `genre` holds "A; B"; each included genre must be one of its elements (AND), case-insensitive.
+    for (genres, op) in [(&criteria.include_genres, "LIKE"), (&criteria.exclude_genres, "NOT LIKE")] {
+        for g in genres.iter().take(MAX_FACET_FILTERS).map(|g| g.trim()).filter(|g| !g.is_empty()) {
+            cond = cond.add(Expr::cust_with_values(
+                format!("(';' || REPLACE(genre, '; ', ';') || ';') {op} ? ESCAPE '\\'"),
+                [Value::from(format!("%;{};%", escape_like_literal(g)))],
+            ));
+        }
     }
     if !criteria.include_formats.is_empty() {
         let vals: Vec<Value> = criteria.include_formats.iter().take(MAX_FACET_FILTERS).map(|f| Value::from(f.to_uppercase())).collect();
@@ -78,6 +79,12 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResu
             [Value::from(trimmed.clone()), Value::from(trimmed)],
         ));
     }
+    if let Some(y) = criteria.min_year {
+        cond = cond.add(Expr::col(Alias::new("year")).gte(i64::from(y)));
+    }
+    if let Some(y) = criteria.max_year {
+        cond = cond.add(Expr::col(Alias::new("year")).lte(i64::from(y)));
+    }
     if let Some(min_sr) = criteria.min_sample_rate {
         cond = cond.add(Expr::col(Alias::new("sample_rate")).gte(i64::from(min_sr)));
     }
@@ -85,14 +92,14 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResu
         let trimmed: String = lbl.trim().chars().take(MAX_QUERY_CHARS).collect();
         cond = cond.add(Expr::col(Alias::new("label")).eq(trimmed));
     }
-    if let Some(ref q) = criteria.query && !q.trim().is_empty() {
-        let pat = format!("%{}%", escape_like_literal(q.trim()));
-        cond = cond.add(
-            Cond::any()
-                .add(Expr::col(Alias::new("title")).like(LikeExpr::new(pat.clone()).escape('\\')))
-                .add(Expr::col(Alias::new("artist")).like(LikeExpr::new(pat.clone()).escape('\\')))
-                .add(Expr::col(Alias::new("album")).like(LikeExpr::new(pat).escape('\\'))),
-        );
+    // Every word must match some field ("miles kind" = Miles Davis AND Kind of Blue).
+    for term in criteria.query.iter().flat_map(|q| q.split_whitespace()).take(8) {
+        let pat = format!("%{}%", escape_like_literal(term));
+        let mut any = Cond::any();
+        for col in ["title", "artist", "album", "genre"] {
+            any = any.add(Expr::col(Alias::new(col)).like(LikeExpr::new(pat.clone()).escape('\\')));
+        }
+        cond = cond.add(any);
     }
 
     let (sql, sea_values) = Query::select()
@@ -140,7 +147,9 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria) -> Result<LensResu
         if track_ids.len() < limit {
             track_ids.push(id);
         }
-        *genres.entry(genre).or_insert(0) += 1;
+        for g in genre.split(';').map(str::trim) {
+            *genres.entry(g.to_string()).or_insert(0) += 1;
+        }
         *formats.entry(format).or_insert(0) += 1;
         let sr_lbl = format!("{:.1} kHz", f64::from(sr) / 1000.0);
         *sample_rates.entry(sr_lbl).or_insert(0) += 1;
