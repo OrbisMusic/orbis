@@ -77,6 +77,10 @@ pub struct AlbumMetadata {
     /// Library tracks matched to the verified tracklist (covers every album track, AI metadata or not).
     #[serde(default, deserialize_with = "deserialize_null_default")]
     pub online_tracks: Vec<OnlineTrackInfo>,
+    /// The release's full tracklist in order (catalog when verified, else the AI's); `track_id` is set
+    /// for entries the library holds.
+    #[serde(default, deserialize_with = "deserialize_null_default")]
+    pub tracklist: Vec<OnlineTrackInfo>,
     #[serde(default, deserialize_with = "deserialize_null_default")]
     pub generated_by: String,
     #[serde(default, deserialize_with = "deserialize_null_default")]

@@ -77,11 +77,18 @@ pub(crate) fn apply_online_overlay(
 ) -> bool {
     let clean = |s: Option<&str>| s.map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
     let mut changed = false;
+    let mut release_pos: HashMap<String, (u16, u16)> = HashMap::new();
     for tr in tracks.iter_mut() {
         let old_ck = tr.cluster_key();
         let tm = track_meta.get(&tr.id);
         let album = albums.get(&old_ck);
         let online_tr = album.and_then(|a| a.online_tracks.iter().find(|o| o.track_id == tr.id));
+        let listed = album.and_then(|a| a.tracklist.iter().find(|e| e.track_id == tr.id));
+        // This album's own tracklist first: a track's metadata may number it on another release (a compilation).
+        let numbered = online_tr.or(listed).map(|o| (o.disc_number, o.track_number)).filter(|(_, n)| n.is_some())
+            .or_else(|| tm.filter(|m| m.track_number.is_some() && m.canonical_album.as_deref().is_none_or(|a| squash(a) == squash(&tr.album)))
+                .map(|m| (m.disc_number, m.track_number)));
+        if let Some((disc, Some(n))) = numbered { release_pos.insert(tr.id.clone(), (disc.unwrap_or(1), n)); }
         // The user's own tags win: a tagged file only takes catalog names when its title is a placeholder
         // (file name, "Track 01") or differs by case alone. Untagged rips (no real album) take everything.
         let tagged = tr.has_album();
@@ -124,7 +131,33 @@ pub(crate) fn apply_online_overlay(
             renames.albums.insert(KeyMove { old: old_ck, new: new_ck, title: tr.album.clone(), subtitle: tr.artist.clone() });
         }
     }
-    changed
+    order_albums_by_release(tracks, &release_pos) || changed
+}
+
+/// Puts each album's tracks in release order (disc, then track number). Tracks only swap among their own
+/// album's slots, so the library order around them stays; unnumbered tracks keep their order after the numbered.
+fn order_albums_by_release(tracks: &mut [Track], release_pos: &HashMap<String, (u16, u16)>) -> bool {
+    if release_pos.is_empty() { return false; }
+    let mut slots_by_album: HashMap<String, Vec<usize>> = HashMap::new();
+    for (i, t) in tracks.iter().enumerate().filter(|(_, t)| t.has_album()) {
+        slots_by_album.entry(t.cluster_key()).or_default().push(i);
+    }
+    let mut moved = false;
+    for slots in slots_by_album.values().filter(|s| s.len() > 1) {
+        let mut order: Vec<usize> = (0..slots.len()).collect();
+        order.sort_by_key(|&j| release_pos.get(&tracks[slots[j]].id).copied().unwrap_or((u16::MAX, u16::MAX)));
+        // cur[j]: which original album position sits in slots[j] right now.
+        let mut cur: Vec<usize> = (0..slots.len()).collect();
+        for (j, want) in order.into_iter().enumerate() {
+            let Some(from) = cur.iter().position(|&x| x == want) else { continue };
+            if from != j {
+                tracks.swap(slots[j], slots[from]);
+                cur.swap(j, from);
+                moved = true;
+            }
+        }
+    }
+    moved
 }
 
 /// Lowercase letters and digits only, so "Blue in Green" == "blue in green" and "02 Freddie" == "02_freddie".
@@ -194,6 +227,7 @@ impl OrbisApp {
         let mut renames = Renames::default();
         let meta = &self.engine_ui.meta;
         if apply_online_overlay(&mut self.tracks, &meta.album_meta, &meta.track_meta, &meta.artist_meta, &mut renames) {
+            self.track_index = self.tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
             self.carry_renamed(&renames);
             self.tracks_rev = self.tracks_rev.wrapping_add(1);
             self.tracks_view.invalidate_cache();
@@ -514,6 +548,25 @@ mod overlay_tests {
         assert_eq!(tracks[1].cover_path.as_ref(), Some(&own_cover), "never replaces the user's own cover");
         assert!(!apply_online_overlay(&mut tracks, &albums, &metas, &none, &mut Renames::default()), "second pass changes nothing");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn album_tracks_follow_release_order_without_leaving_their_slots() {
+        let mut tracks = vec![track("c", "C", None), track("x", "Other album", None), track("u", "Unnumbered", None), track("a", "A", None), track("b", "B", None)];
+        tracks[1].album = "Elsewhere".into();
+        let ck = tracks[0].cluster_key();
+        let num = |id: &str, n| (id.to_string(), TrackMetadata { track_id: id.into(), track_number: Some(n), ..Default::default() });
+        // "u" is numbered on another release (a compilation hit): that number must not move it.
+        let compilation = ("u".to_string(), TrackMetadata { track_id: "u".into(), track_number: Some(1), canonical_album: Some("Greatest Hits".into()), ..Default::default() });
+        let metas = HashMap::from([num("c", 3), num("a", 1), compilation]);
+        // "b" has no track metadata: its number comes from the album tracklist.
+        let album = AlbumMetadata { tracklist: vec![OnlineTrackInfo { track_id: "b".into(), title: "B".into(), track_number: Some(2), ..Default::default() }], ..Default::default() };
+        let albums = HashMap::from([(ck, album)]);
+        let none = HashMap::new();
+        assert!(apply_online_overlay(&mut tracks, &albums, &metas, &none, &mut Renames::default()));
+        let ids: Vec<&str> = tracks.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, ["a", "x", "b", "c", "u"], "other album keeps its slot, unnumbered goes last");
+        assert!(!apply_online_overlay(&mut tracks, &albums, &metas, &none, &mut Renames::default()), "idempotent");
     }
 
     #[test]
