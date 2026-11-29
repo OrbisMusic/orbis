@@ -544,7 +544,6 @@
   "toast.unknown_cmd": "不明なコマンド: {cmd}",
   "common.show_more": "さらに表示 (+{n})",
   "modal.track_options": "オプション",
-  "later.badge": "後で聴く",
   "later.title": "後で聴く",
   "later.no_items": "アイテムなし",
   "later.one_item": "1 件",

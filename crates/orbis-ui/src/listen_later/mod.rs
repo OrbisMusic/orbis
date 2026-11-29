@@ -14,6 +14,7 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, deferred, div, prelude::*,
 };
+use crate::tracks::hover_actions::{bind_row_hover, render_row_hover_actions};
 use header::{render_listen_later_hero, render_listen_later_toolbar};
 use orbis_types::{ListenLaterItem, ListenLaterKind};
 use state::{filter_listen_later, format_added_ago, item_uid, now_unix_secs};
@@ -45,8 +46,8 @@ pub fn render_listen_later_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
     div()
         .id("listen-later-page")
         .relative().w_full().pb(p.px(40.0)).flex().flex_col()
-        .child(render_listen_later_hero(app, p, cx))
-        .child(render_listen_later_toolbar(app, total, shown, p, cx))
+        .child(render_listen_later_hero(app, total, shown, p, cx))
+        .child(render_listen_later_toolbar(app, total, p, cx))
         .when(rows.is_empty(), |el| el.child(render_empty_state(total > 0, app, p, cx)))
         .when(!rows.is_empty(), |el| el.child(div().w_full().flex().flex_col().children(rows)))
         .when(has_menu, |el| el.child(deferred(backdrop).with_priority(2)))
@@ -62,11 +63,14 @@ fn render_item_row(
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
+    let has_menu = app.listen_later_view.has_open_menu();
     let resolved = app.resolve_listen_later_tracks(item);
     let lead = resolved.iter().filter_map(|id| app.track_by_id(id)).find(|t| t.cover_path.is_some())
         .or_else(|| resolved.first().and_then(|id| app.track_by_id(id)));
     let cur_id = app.current_track().map(|c| c.id.as_str()).unwrap_or("");
     let is_live = app.is_playing() && resolved.iter().any(|id| id == cur_id);
+    let is_track = item.kind == ListenLaterKind::Track;
+    let is_current = is_track && item.key == cur_id;
 
     let kind_label = match item.kind {
         ListenLaterKind::Track => t(loc, "later.kind_track"),
@@ -83,13 +87,18 @@ fn render_item_row(
     let seed = item_uid(item.kind, &item.key);
     let (kind, k_play, k_alb, k_rem) = (item.kind, item.key.clone(), item.key.clone(), item.key.clone());
     let ids_q = resolved.clone();
+    let row_key = format!("later-row-{idx}");
+    let show_bar = is_track && app.hovered_track_row.as_deref() == Some(row_key.as_str());
+    let k_bar = item.key.clone();
 
     div()
-        .id(SharedString::from(format!("later-row-{idx}")))
-        .min_h(p.px(62.0)).py(p.px(8.0)).px(p.px(8.0))
+        .id(SharedString::from(row_key.clone()))
+        .relative().min_h(p.px(62.0)).py(p.px(8.0)).px(p.px(8.0))
+        .bg(if is_current { gpui::Rgba { a: 0.13, ..p.accent } } else { gpui::rgba(0x00000000) })
         .border_b(p.bw()).border_color(p.row_border)
         .flex().items_center().gap(p.px(12.0))
         .hover(|s| s.bg(gpui::Rgba { a: 0.08, ..p.accent }))
+        .when(is_track, |el| el.on_hover(bind_row_hover(row_key.clone(), cx)))
         .child(
             div()
                 .id(SharedString::from(format!("later-main-{idx}")))
@@ -109,8 +118,9 @@ fn render_item_row(
                         )
                         .child(div().text_size(p.text(12.0)).text_color(p.muted).truncate().child(subtitle)),
                 )
+                // Track rows behave like the Tracks page: click opens detail, playing lives in the hover bar.
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.play_listen_later_item(kind, &k_play);
+                    if kind == ListenLaterKind::Track { this.open_track_detail(&k_play, cx); } else { this.play_listen_later_item(kind, &k_play); }
                     cx.notify();
                 })),
         )
@@ -162,6 +172,14 @@ fn render_item_row(
                     cx.notify();
                 })),
         )
+        // Sits left of the queue + done buttons (2 x 30px + 2 x 12px gap + 8px padding), over the badge/date.
+        .when(show_bar && !has_menu, |el| {
+            el.child(render_row_hover_actions(
+                &row_key, &item.key, is_live, 92.0,
+                move |a| a.play_listen_later_item(ListenLaterKind::Track, &k_bar),
+                app, p, cx,
+            ))
+        })
         .into_any_element()
 }
 

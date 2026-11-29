@@ -14,7 +14,7 @@ use gpui::{
 };
 use std::collections::HashSet;
 
-pub fn render_listen_later_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_listen_later_hero(app: &OrbisApp, total: usize, shown: usize, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let stacked = app.layout.album_detail_stacked();
     let cover_sz = if stacked { 112.0 } else { 138.0 };
@@ -86,11 +86,11 @@ pub fn render_listen_later_hero(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
         .child(
             div()
                 .flex_1().min_w(p.px(0.0)).w_full().flex().flex_col().gap(p.px(8.0))
-                .child(div().text_size(p.text(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "later.badge")))
                 .child(
-                    div().flex().items_baseline()
+                    div().flex().flex_wrap().items_baseline()
                         .child(div().text_size(p.text(if stacked { 26.0 } else { 34.0 })).line_height(p.px(if stacked { 30.0 } else { 38.0 })).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "later.title")))
-                        .child(div().text_size(p.text(if stacked { 26.0 } else { 34.0 })).line_height(p.px(if stacked { 30.0 } else { 38.0 })).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
+                        .child(div().text_size(p.text(if stacked { 26.0 } else { 34.0 })).line_height(p.px(if stacked { 30.0 } else { 38.0 })).font_weight(FontWeight::BOLD).text_color(p.accent).child("."))
+                        .child(div().ml(p.px(14.0)).text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.subtle).child(count_text(app, total, shown))),
                 )
                 .child(div().text_size(p.text(13.0)).text_color(p.subtle).child(t(loc, "later.empty_title")))
                 .when(has_playable, |el| {
@@ -111,23 +111,11 @@ pub fn render_listen_later_hero(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
 pub fn render_listen_later_toolbar(
     app: &OrbisApp,
     total: usize,
-    shown: usize,
     p: Palette,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.listen_later_view;
-    let count_text = if total == 0 {
-        t(loc, "later.no_items").to_string()
-    } else if shown != total {
-        let (s, tot) = (shown.to_string(), total.to_string());
-        tf(loc, "later.filtered_items", &[("shown", &s), ("total", &tot)])
-    } else if total == 1 {
-        t(loc, "later.one_item").to_string()
-    } else {
-        let n = total.to_string();
-        tf(loc, "later.many_items", &[("n", &n)])
-    };
 
     let kind_pill = |id: &'static str, label: &'static str, kind: ListenLaterFilterKind, cx: &mut Context<OrbisApp>| {
         let active = st.kind_filter == kind;
@@ -199,7 +187,6 @@ pub fn render_listen_later_toolbar(
         .flex().flex_wrap().items_center().justify_between().gap(p.px(12.0))
         .child(
             div().flex().flex_wrap().items_center().gap(p.px(10.0))
-                .child(div().text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(count_text))
                 .when(total > 0, |el| {
                     el.child(
                         div().p(p.px(2.0)).rounded(p.r(999.0)).bg(p.card).border(p.bw()).border_color(p.edge)
@@ -213,4 +200,19 @@ pub fn render_listen_later_toolbar(
         )
         .child(div().flex().items_center().gap(p.px(6.0)).child(filter_el).child(menu_btn))
         .into_any_element()
+}
+
+fn count_text(app: &OrbisApp, total: usize, shown: usize) -> String {
+    let loc = app.session.locale;
+    if total == 0 {
+        t(loc, "later.no_items").to_string()
+    } else if shown != total {
+        let (s, tot) = (shown.to_string(), total.to_string());
+        tf(loc, "later.filtered_items", &[("shown", &s), ("total", &tot)])
+    } else if total == 1 {
+        t(loc, "later.one_item").to_string()
+    } else {
+        let n = total.to_string();
+        tf(loc, "later.many_items", &[("n", &n)])
+    }
 }

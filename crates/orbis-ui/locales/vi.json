@@ -544,7 +544,6 @@
   "toast.unknown_cmd": "Lệnh không hợp lệ: {cmd}",
   "common.show_more": "Xem thêm (+{n})",
   "modal.track_options": "Tùy chọn",
-  "later.badge": "NGHE SAU",
   "later.title": "Nghe sau",
   "later.no_items": "Chưa có mục nào",
   "later.one_item": "1 mục",
