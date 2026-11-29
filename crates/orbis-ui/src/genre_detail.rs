@@ -6,6 +6,7 @@ use crate::library_logic::{GenreGroup, group_albums_refs};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
+use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::*,
@@ -44,24 +45,12 @@ pub fn render_genre_detail(
     let hero_actions = if has_tracks {
         div()
             .flex().flex_wrap().items_center().gap(p.px(10.0))
-            .child(
-                div().id("genre-play-all").h(p.px(38.0)).px(p.px(18.0)).rounded(p.r(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
-                    .flex().items_center().gap(p.px(8.0)).cursor_pointer().hover(|s| s.opacity(0.92))
-                    .child(icon_svg("play-fill", 14.0 * p.m.zoom, p.primary_ink))
-                    .child(div().text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "hero.play")))
-                    .on_click(cx.listener(move |this, _, _, cx| { this.start_queue(ids.clone(), 0, genre_play.clone(), None); cx.notify(); })),
-            )
-            .child(
-                div().id("genre-shuffle-all").h(p.px(38.0)).px(p.px(15.0)).rounded(p.r(999.0))
-                    .bg(rgba(0x16141eb8)).border(p.bw()).border_color(rgba(0xffffff38))
-                    .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-                    .child(icon_svg("shuffle", 14.0 * p.m.zoom, rgb(0xf5f2fa)))
-                    .child(div().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(rgb(0xf5f2fa)).child(t(loc, "genres.shuffle")))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.start_shuffled_queue(ids_shuf.clone(), genre_shuf.clone(), None);
-                        cx.notify();
-                    })),
-            )
+            .child(render_play_shuffle_pill(
+                "genre", None, t(loc, "hero.play"), true, p,
+                move |this| this.start_queue(ids.clone(), 0, genre_play.clone(), None),
+                move |this| this.start_shuffled_queue(ids_shuf.clone(), genre_shuf.clone(), None),
+                cx,
+            ))
             .child(div().ml(p.px(6.0)).text_size(p.text(12.4)).text_color(rgba(0xf4f2f8cc)).child(meta_counts))
             .into_any_element()
     } else {

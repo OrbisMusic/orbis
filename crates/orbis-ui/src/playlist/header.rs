@@ -6,6 +6,7 @@ use crate::i18n::{t, tf};
 use crate::play_morph::play_pause_icon;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::*, rgba,
@@ -120,26 +121,13 @@ pub fn render_playlist_hero(
                 .child(div().text_size(p.text(13.0)).text_color(p.subtle).truncate().child(meta_line))
                 .child(
                     div().mt(p.px(4.0)).flex().flex_wrap().items_center().gap(p.px(10.0))
-                        .child(
-                            div()
-                                .id("pl-play-now")
-                                .h(p.px(38.0)).px(p.px(18.0)).rounded(p.r(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
-                                .opacity(if can_play { 1.0 } else { 0.45 })
-                                .flex().items_center().gap(p.px(8.0)).cursor_pointer().hover(|s| s.opacity(0.9))
-                                .child(play_pause_icon("pl-hero-morph", is_live, 15.5, p.primary_ink))
-                                .child(div().text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, if is_live { "hero.pause" } else { "hero.play" })))
-                                .on_click(cx.listener(move |this, _, _, cx| { this.play_playlist(&key_play, None, false); cx.notify(); })),
-                        )
-                        .child(
-                            div()
-                                .id("pl-shuffle-all")
-                                .h(p.px(38.0)).px(p.px(15.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
-                                .opacity(if can_play { 1.0 } else { 0.45 })
-                                .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .child(icon_svg("shuffle", 13.5 * p.m.zoom, p.ink))
-                                .child(div().text_size(p.text(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "genres.shuffle")))
-                                .on_click(cx.listener(move |this, _, _, cx| { this.play_playlist(&key_shuf, None, true); cx.notify(); })),
-                        )
+                        .child(render_play_shuffle_pill(
+                            "pl", Some(play_pause_icon("pl-hero-morph", is_live, 15.5, p.primary_ink).into_any_element()),
+                            t(loc, if is_live { "hero.pause" } else { "hero.play" }), can_play, p,
+                            move |this| this.play_playlist(&key_play, None, false),
+                            move |this| this.play_playlist(&key_shuf, None, true),
+                            cx,
+                        ))
                         .child(
                             div()
                                 .id("pl-add-tracks-btn")

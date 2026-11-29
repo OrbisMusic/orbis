@@ -4,8 +4,9 @@ use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::*, rgba,
 };
 use orbis_types::Track;
@@ -34,37 +35,12 @@ pub fn render_favorites_header(
         format!("{} · {dur}", tf(loc, "modal.tracks_count", &[("n", &tr_n)]))
     };
 
-    let split_play = div()
-        .h(p.px(38.0)).rounded(p.r(999.0)).bg(p.primary_btn).overflow_hidden()
-        .flex().items_center().opacity(if can_play { 1.0 } else { 0.45 })
-        .child(
-            div()
-                .id("favs-play-all")
-                .h_full().pl(p.px(18.0)).pr(p.px(14.0)).flex().items_center().gap(p.px(8.0)).cursor_pointer()
-                .hover(|s| s.opacity(0.88))
-                .child(icon_svg("play-fill", 13.5 * p.m.zoom, p.primary_ink))
-                .child(div().text_size(p.text(13.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.primary_ink).child(t(loc, "hero.play")))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if !visible_ids.is_empty() {
-                        this.start_queue(visible_ids.clone(), 0, t(this.session.locale, "nav.favorites"), None);
-                        cx.notify();
-                    }
-                })),
-        )
-        .child(div().w(p.px(1.0)).h(p.px(18.0)).bg(Rgba { a: 0.25, ..p.primary_ink }))
-        .child(
-            div()
-                .id("favs-shuffle-all")
-                .h_full().pl(p.px(11.0)).pr(p.px(14.0)).flex().items_center().justify_center().cursor_pointer()
-                .hover(|s| s.opacity(0.85))
-                .child(icon_svg("shuffle", 13.5 * p.m.zoom, p.primary_ink))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if !ids_shuf.is_empty() {
-                        this.start_shuffled_queue(ids_shuf.clone(), t(this.session.locale, "nav.favorites"), None);
-                        cx.notify();
-                    }
-                })),
-        );
+    let split_play = render_play_shuffle_pill(
+        "favs", None, t(loc, "hero.play"), can_play, p,
+        move |this| this.start_queue(visible_ids.clone(), 0, t(this.session.locale, "nav.favorites"), None),
+        move |this| this.start_shuffled_queue(ids_shuf.clone(), t(this.session.locale, "nav.favorites"), None),
+        cx,
+    );
 
     div()
         .mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(16.0))

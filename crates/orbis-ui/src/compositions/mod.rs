@@ -8,7 +8,7 @@ use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
-use crate::view_controls::{render_focus_chips, render_focus_fav_controls, render_inline_filter_box};
+use crate::view_controls::{render_focus_chips, render_focus_fav_controls, render_inline_filter_box, render_play_shuffle_pill};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::*,
@@ -172,21 +172,12 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                                     |a| a.compositions_view.fav_only = !a.compositions_view.fav_only,
                                     cx,
                                 ))
-                                .child(
-                                    div().id("compo-play-all").h(p.px(38.0)).px(p.px(18.0)).rounded(p.r(999.0))
-                                        .bg(p.primary_btn).text_color(p.primary_ink).opacity(if can_play { 1.0 } else { 0.45 })
-                                        .flex().items_center().gap(p.px(8.0)).cursor_pointer()
-                                        .child(icon_svg("play-fill", 13.5 * p.m.zoom, p.primary_ink))
-                                        .child(div().text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "hero.play")))
-                                        .on_click(cx.listener(move |this, _, _, cx| { if !all_ids.is_empty() { this.start_queue(all_ids.clone(), 0, t(this.session.locale, "nav.compositions"), None); cx.notify(); } })),
-                                )
-                                .child(
-                                    div().id("compo-shuf-all").size(p.px(38.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
-                                        .opacity(if can_play { 1.0 } else { 0.45 })
-                                        .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                        .child(icon_svg("shuffle", 14.0 * p.m.zoom, p.ink))
-                                        .on_click(cx.listener(move |this, _, _, cx| { if !all_ids_shuf.is_empty() { this.start_shuffled_queue(all_ids_shuf.clone(), t(this.session.locale, "nav.compositions"), None); cx.notify(); } })),
-                                ),
+                                .child(render_play_shuffle_pill(
+                                    "compo-all", None, t(loc, "hero.play"), can_play, p,
+                                    move |this| this.start_queue(all_ids.clone(), 0, t(this.session.locale, "nav.compositions"), None),
+                                    move |this| this.start_shuffled_queue(all_ids_shuf.clone(), t(this.session.locale, "nav.compositions"), None),
+                                    cx,
+                                )),
                         ),
                 )
                 .child(

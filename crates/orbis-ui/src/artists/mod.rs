@@ -15,9 +15,9 @@ use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
-use crate::view_controls::render_focus_fav_controls;
+use crate::view_controls::{render_focus_fav_controls, render_play_shuffle_pill};
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::*, uniform_list,
 };
 use orbis_types::LocaleId;
@@ -46,37 +46,13 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
     let count_arg = if artists.len() == total_n { total_n.to_string() } else { format!("{} / {}", artists.len(), total_n) };
     let count_text = tf(loc, "artists.count", &[("n", &count_arg)]);
 
-    let play_pill = div()
-        .h(p.px(38.0)).rounded(p.r(999.0)).bg(p.primary_btn).overflow_hidden()
-        .flex().items_center().opacity(if can_play { 1.0 } else { 0.45 })
-        .child(
-            div()
-                .id("artists-play-all")
-                .h_full().pl(p.px(18.0)).pr(p.px(14.0)).flex().items_center().gap(p.px(8.0)).cursor_pointer().hover(|s| s.opacity(0.88))
-                .child(icon_svg("play-fill", 13.5 * p.m.zoom, p.primary_ink))
-                .child(div().text_size(p.text(13.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.primary_ink).child(t(loc, "hero.play")))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    let ids = visible_artist_track_ids(&this.tracks, &this.session.liked, &this.session.ratings, &this.artists_view);
-                    if !ids.is_empty() {
-                        this.start_queue(ids, 0, t(this.session.locale, "artists.title"), None);
-                        cx.notify();
-                    }
-                })),
-        )
-        .child(div().w(p.px(1.0)).h(p.px(18.0)).bg(Rgba { a: 0.25, ..p.primary_ink }))
-        .child(
-            div()
-                .id("artists-shuffle-all")
-                .h_full().pl(p.px(11.0)).pr(p.px(14.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.opacity(0.85))
-                .child(icon_svg("shuffle", 13.5 * p.m.zoom, p.primary_ink))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    let ids = visible_artist_track_ids(&this.tracks, &this.session.liked, &this.session.ratings, &this.artists_view);
-                    if !ids.is_empty() {
-                        this.start_shuffled_queue(ids, t(this.session.locale, "artists.title"), None);
-                        cx.notify();
-                    }
-                })),
-        );
+    let artist_ids = |this: &OrbisApp| visible_artist_track_ids(&this.tracks, &this.session.liked, &this.session.ratings, &this.artists_view);
+    let play_pill = render_play_shuffle_pill(
+        "artists", None, t(loc, "hero.play"), can_play, p,
+        move |this| { let ids = artist_ids(this); if !ids.is_empty() { this.start_queue(ids, 0, t(this.session.locale, "artists.title"), None); } },
+        move |this| { let ids = artist_ids(this); if !ids.is_empty() { this.start_shuffled_queue(ids, t(this.session.locale, "artists.title"), None); } },
+        cx,
+    );
 
     let fav_on = app.artists_view.fav_only;
     let header_actions = div().flex().items_center().gap(p.px(10.0))

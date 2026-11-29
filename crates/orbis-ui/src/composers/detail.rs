@@ -6,6 +6,7 @@ use crate::library_logic::group_albums_refs;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::track_list::render_track_row;
+use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::*, rgba,
@@ -85,8 +86,7 @@ pub fn render_composer_detail(
                                 .child(div().text_size(p.text(12.8)).text_color(p.muted).child(meta))
                                 .child(
                                     div().mt(p.px(4.0)).flex().items_center().gap(p.px(10.0))
-                                        .child(div().id("comp-d-play").h(p.px(36.0)).px(p.px(16.0)).rounded(p.r(999.0)).bg(p.primary_btn).text_color(p.primary_ink).flex().items_center().gap(p.px(7.0)).cursor_pointer().child(icon_svg("play-fill", 13.0 * p.m.zoom, p.primary_ink)).child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "hero.play"))).on_click(cx.listener(move |this, _, _, cx| { this.start_queue(ids.clone(), 0, name_p.clone(), None); cx.notify(); })))
-                                        .child(div().id("comp-d-shuf").h(p.px(36.0)).px(p.px(14.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge).flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent)).child(icon_svg("shuffle", 13.0 * p.m.zoom, p.ink)).child(div().text_size(p.text(12.4)).text_color(p.ink).child(t(loc, "genres.shuffle"))).on_click(cx.listener(move |this, _, _, cx| { this.start_shuffled_queue(ids_s.clone(), name_s.clone(), None); cx.notify(); })))
+                                        .child(render_play_shuffle_pill("comp-d", None, t(loc, "hero.play"), true, p, move |this| this.start_queue(ids.clone(), 0, name_p.clone(), None), move |this| this.start_shuffled_queue(ids_s.clone(), name_s.clone(), None), cx))
                                         .child(div().id("comp-d-later").size(p.px(36.0)).rounded(p.r(999.0)).border(p.bw()).bg(if in_later { p.active_glass } else { rgba(0x00000000) }).border_color(if in_later { p.accent } else { p.edge }).flex().items_center().justify_center().cursor_pointer().hover(|s| s.border_color(p.accent)).child(icon_svg("clock-check", 15.0 * p.m.zoom, if in_later { p.accent } else { p.subtle })).on_click(cx.listener(move |this, _, _, cx| { this.toggle_listen_later_artist(&name_l); cx.notify(); }))),
                                 ),
                         ),

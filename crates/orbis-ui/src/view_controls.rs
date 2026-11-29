@@ -3,8 +3,8 @@ use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, rgba,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, rgba,
 };
 use orbis_types::LocaleId;
 
@@ -133,5 +133,43 @@ pub fn render_focus_chips(
         .flex().items_center().gap(p.px(8.0))
         .child(render_focus_chip(SharedString::from(format!("{id_prefix}-f-ll")), t(loc, "tracks.focus_lossless"), focus_lossless, p, on_lossless, cx))
         .child(render_focus_chip(SharedString::from(format!("{id_prefix}-f-hr")), t(loc, "tracks.focus_hires"), focus_hires, p, on_hires, cx))
+        .into_any_element()
+}
+
+/// "▶ Play Now | ⤨" split pill shared by every header that offers play + shuffle.
+/// `play_icon` overrides the default play glyph (e.g. a play/pause morph); `label` is usually `hero.play`.
+#[allow(clippy::too_many_arguments)]
+pub fn render_play_shuffle_pill(
+    id_prefix: &'static str,
+    play_icon: Option<AnyElement>,
+    label: &'static str,
+    enabled: bool,
+    p: Palette,
+    on_play: impl Fn(&mut OrbisApp) + 'static,
+    on_shuffle: impl Fn(&mut OrbisApp) + 'static,
+    cx: &mut Context<OrbisApp>,
+) -> AnyElement {
+    let icon = play_icon.unwrap_or_else(|| icon_svg("play-fill", 13.5 * p.m.zoom, p.primary_ink).into_any_element());
+    div()
+        .h(p.px(38.0)).flex_shrink_0().rounded(p.r(999.0)).bg(p.primary_btn).overflow_hidden()
+        .flex().items_center().opacity(if enabled { 1.0 } else { 0.45 })
+        .child(
+            div()
+                .id(SharedString::from(format!("{id_prefix}-play")))
+                .h_full().pl(p.px(18.0)).pr(p.px(14.0)).flex().items_center().gap(p.px(8.0))
+                .when(enabled, |el| el.cursor_pointer().hover(|s| s.opacity(0.88)))
+                .child(icon)
+                .child(div().text_size(p.text(13.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.primary_ink).child(label))
+                .on_click(cx.listener(move |this, _, _, cx| { if enabled { on_play(this); cx.notify(); } })),
+        )
+        .child(div().w(p.px(1.0)).h(p.px(18.0)).bg(Rgba { a: 0.25, ..p.primary_ink }))
+        .child(
+            div()
+                .id(SharedString::from(format!("{id_prefix}-shuffle")))
+                .h_full().pl(p.px(11.0)).pr(p.px(14.0)).flex().items_center().justify_center()
+                .when(enabled, |el| el.cursor_pointer().hover(|s| s.opacity(0.85)))
+                .child(icon_svg("shuffle", 13.5 * p.m.zoom, p.primary_ink))
+                .on_click(cx.listener(move |this, _, _, cx| { if enabled { on_shuffle(this); cx.notify(); } })),
+        )
         .into_any_element()
 }
