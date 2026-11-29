@@ -14,7 +14,7 @@ Zero WebView in the desktop client, zero managed GC pause, `< 60ms` cold boot, a
    - Listener-synchronized CoreAudio **Hog Mode**, **Integer Stream Negotiation**, and **Nominal Sample Rate Locking** with per-DAC PLL `resync_delay_ms` — zero sample-rate transition clicks.
    - Stage-by-stage **Fidelity Ledger** (`BitPerfect` / `StudioDsp64` / `SystemResampled` / `LossyDecoded`) reporting live compute headroom (`e.g. 72.4x`), hardware-interlocked DoP v1.1, and macOS IOKit/DiskArbitration hooks.
 2. **64-Bit (`f64`) Parametric Matrix DSP (`orbis-dsp`):**
-   - ITU-R BS.1770-4 / EBU R128 Normalization, Preamp Headroom & Clip Telemetry, Polyphase & `Accelerate vDSP` Resampling, Cascaded Biquad Parametric EQ (`10ms` zipper-free slewing + AutoEQ/OPRA profiles), Uniform Partitioned FFT True-Stereo Convolution, BS2B Crossfeed, and TPDF Dithering.
+   - ITU-R BS.1770-4 / EBU R128 Normalization, Preamp Headroom & Clip Telemetry, Mastering-grade Polyphase Sinc Resampling (~140 dB stopband, ratio-scaled anti-alias), Cascaded Biquad Parametric EQ (`10ms` zipper-free slewing + AutoEQ/OPRA profiles), Uniform Partitioned FFT True-Stereo Convolution, **HeadSpace** spherical-head binaural crossfeed (Woodworth ITD, Brown-Duda head shadow, room reflections, per-band LR4 trims), and **Pro Dither** (16/20/24-bit TPDF with psychoacoustic noise shaping).
 3. **Rich Musical Graph, Edition Clustering & `Facet Lens` (`orbis-db` + `orbis-search`):**
    - Models Classical `Works` & `Movements`, `Performances`, `Credits` (Conductor, Soloist, Mastering, Producer), `Labels`, `Favorite / Hidden` states, and automatic **Album Edition Clustering** across CD, Hi-Res, and DSD pressings.
    - Single-writer `rusqlite` (`64MB` `mmap`) + `SeaQuery` `< 5ms` **Facet Lens** histograms paired via a crash-proof outbox with an ephemeral **`tantivy`** fuzzy search index.
@@ -38,7 +38,7 @@ orbis-music/
     ├── orbis-db/          # rusqlite (64MB mmap), Single-Writer Actor, outbox, SeaQuery Facet Lens
     ├── orbis-search/      # Ephemeral-writer `tantivy` typo-tolerant multi-entity search index
     ├── orbis-decoder/     # macOS AudioToolbox + Symphonia + native DSF/DFF + CUE track slicer
-    ├── orbis-dsp/         # 64-bit f64 slewed PEQ, Partitioned vDSP Convolution, BS2B, Dither
+    ├── orbis-dsp/         # 64-bit f64 slewed PEQ, Partitioned vDSP Convolution, HeadSpace, Pro Dither
     ├── orbis-audio-mac/   # CoreAudio Exclusive/Integer HAL, Drain Barrier + Resync Delay, IOKit
     ├── orbis-analysis/    # QoS background worker: Waveform, EBU R128, vDSP Orbit Radio vectors
     ├── orbis-library/     # FSEvents + DiskArbitration watcher, vImage thumbnails, lofty tags
@@ -55,7 +55,7 @@ orbis-music/
 ## Standards & Open Foundations
 
 - **Loudness & DSD:** ITU-R BS.1770-4 / EBU Tech 3341 (`R128`) & DSD over PCM (`DoP`) Open Specification v1.1
-- **DSP Mathematics:** RBJ Audio-EQ-Cookbook (`f64` Biquads), Overlap-Save Partitioned FFT Convolution (`Accelerate vDSP`), Bauer Stereophonic-to-Binaural (`BS2B`), and `TPDF` Dithering
+- **DSP Mathematics:** RBJ Audio-EQ-Cookbook (`f64` Biquads), Overlap-Save Partitioned FFT Convolution (`Accelerate vDSP`), spherical-head HeadSpace crossfeed (Woodworth ITD + Brown-Duda head shadow), and `TPDF` dither with Wannamaker F-weighted noise shaping
 - **Platform, UI & Protocols:** Apple `CoreAudio` / `AudioToolbox` / `vImage`, `GPUI` (Apache-2.0), `rquickjs` (MIT), `Tantivy` (MIT), `mDNS`/RFC 6762, and `MCP`
 
 ## License

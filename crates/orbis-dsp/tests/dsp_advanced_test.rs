@@ -65,7 +65,7 @@ fn bs2b_crossfeed_bleeds_low_frequency_across_channels() {
             r_energy += out[1] * out[1];
         }
     }
-    assert!(r_energy > 1.0, "low-freq left signal should feed right ear via BS2B, got {r_energy}");
+    assert!(r_energy > 1.0, "low-freq left signal should feed right ear via HeadSpace, got {r_energy}");
 }
 
 #[test]

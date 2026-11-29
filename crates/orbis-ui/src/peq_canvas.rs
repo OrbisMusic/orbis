@@ -100,7 +100,7 @@ pub fn render_peq_canvas(
                     }
                 },
             )
-            .size_full(),
+            .absolute().size_full(),
         )
         .child(
             div()

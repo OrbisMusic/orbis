@@ -18,7 +18,7 @@ pub fn builtin_prompts() -> Vec<McpPromptDef> {
     vec![
         McpPromptDef {
             name: "acoustic-gear-calibrator".into(),
-            description: "Calibrate 64-bit Parametric EQ, safe anti-clip preamp headroom, BS2B crossfeed, and per-DAC resync delay for a headphone or speaker model.".into(),
+            description: "Calibrate 64-bit Parametric EQ, safe anti-clip preamp headroom, HeadSpace binaural crossfeed, and per-DAC resync delay for a headphone or speaker model.".into(),
             arguments: vec![
                 McpPromptArg { name: "gear_model".into(), description: "Headphone, IEM, or speaker model (e.g. Sennheiser HD 650)".into(), required: true },
                 McpPromptArg { name: "target_curve".into(), description: "Harman, Diffuse Field, or Warm Late-Night".into(), required: false },

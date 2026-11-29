@@ -2,6 +2,7 @@ pub mod ai;
 pub mod control;
 pub mod deck;
 pub mod graph;
+pub mod headspace;
 pub mod lyrics;
 pub mod metadata;
 pub mod signal;
@@ -28,6 +29,7 @@ pub use signal::{
     ChainStage, DspConfig, FidelityLedger, IntegrityTier, LoudnessNormMode, MAX_PEQ_BANDS,
     PeqBand, PeqFilterKind, StreamMode, UpsampleMode, VolumeMode,
 };
+pub use headspace::{DitherBits, DitherConfig, HeadSpaceConfig, NoiseShaping};
 pub use speaker::{DsdModulatorMode, SpeakerSetupConfig};
 pub use version::{
     APP_VERSION, CHANGELOG_MD, ChangelogEntry, is_newer_version, parse_changelog_entries,

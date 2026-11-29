@@ -37,7 +37,7 @@ pub(crate) fn build_fidelity_ledger(
     }
     if stream_mode == StreamMode::ActiveDspF64 {
         let mut extras = String::new();
-        if dsp.crossfeed_enabled { extras.push_str(" · BS2B"); }
+        if dsp.crossfeed_enabled { extras.push_str(&format!(" · HeadSpace {:.0}°", dsp.headspace.sanitized().angle_deg)); }
         if !dsp.speaker.is_identity() { extras.push_str(" · Speaker Align"); }
         if convolver_active { extras.push_str(" · Convolution IR"); }
         stages.push(ChainStage {
@@ -46,6 +46,14 @@ pub(crate) fn build_fidelity_ledger(
             detail: format!("IEEE-754 f64 · Preamp {:+.1} dB{extras}", dsp.preamp_db),
             tier: IntegrityTier::StudioDsp64,
         });
+        if dsp.dither_24bit {
+            stages.push(ChainStage {
+                icon: "audio-lines".into(),
+                title: "Pro Dither".into(),
+                detail: format!("{} TPDF · {} noise shaping · exact word-length requantisation", dsp.dither.bits.label(), dsp.dither.shaping.label()),
+                tier: IntegrityTier::StudioDsp64,
+            });
+        }
     }
     if vol_mode == VolumeMode::Dsp64Bit && vol < 100 {
         stages.push(ChainStage {
@@ -71,7 +79,7 @@ pub(crate) fn build_fidelity_ledger(
         } else if dsp.upsample_mode == UpsampleMode::MaxPcmPow2 && device_rate > expected_hw_rate {
             "Max Pow2 Upsample · Kaiser FIR"
         } else {
-            "Kaiser FIR"
+            "Kaiser FIR · 140 dB stopband"
         };
         stages.push(ChainStage {
             icon: "audio-lines".into(),

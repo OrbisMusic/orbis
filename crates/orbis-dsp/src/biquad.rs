@@ -51,6 +51,22 @@ impl BiquadCoeffs {
         }
     }
 
+    /// RBJ 2nd-order low-pass (`q` = 1/√2 → Butterworth; two in cascade = Linkwitz-Riley 4).
+    pub fn lowpass(freq_hz: f64, q: f64, sample_rate: f64) -> Self {
+        let w0 = 2.0 * PI * freq_hz.clamp(10.0, sample_rate * 0.49) / sample_rate;
+        let (cos_w0, alpha) = (w0.cos(), w0.sin() / (2.0 * q));
+        let a0 = 1.0 + alpha;
+        Self { b0: (1.0 - cos_w0) / 2.0 / a0, b1: (1.0 - cos_w0) / a0, b2: (1.0 - cos_w0) / 2.0 / a0, a1: -2.0 * cos_w0 / a0, a2: (1.0 - alpha) / a0 }
+    }
+
+    /// RBJ 2nd-order high-pass, complement of [`Self::lowpass`].
+    pub fn highpass(freq_hz: f64, q: f64, sample_rate: f64) -> Self {
+        let w0 = 2.0 * PI * freq_hz.clamp(10.0, sample_rate * 0.49) / sample_rate;
+        let (cos_w0, alpha) = (w0.cos(), w0.sin() / (2.0 * q));
+        let a0 = 1.0 + alpha;
+        Self { b0: (1.0 + cos_w0) / 2.0 / a0, b1: -(1.0 + cos_w0) / a0, b2: (1.0 + cos_w0) / 2.0 / a0, a1: -2.0 * cos_w0 / a0, a2: (1.0 - alpha) / a0 }
+    }
+
     pub fn low_shelf(freq_hz: f64, gain_db: f64, q: f64, sample_rate: f64) -> Self {
         if !gain_db.is_finite() || gain_db.abs() < 1e-6 {
             return Self::default();

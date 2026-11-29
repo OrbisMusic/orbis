@@ -33,6 +33,9 @@ pub struct EngineUiState {
     pub peq_dragging_band: Option<usize>,
     pub peq_selected_band: usize,
     pub peq_bounds: Option<Bounds<Pixels>>,
+    /// Active HeadSpace drag: parameter and whether it started on the speaker stage.
+    pub hs_drag: Option<(crate::settings::headspace::HsParam, bool)>,
+    pub hs_bands_open: bool,
     pub deck_store: Option<DeckStore>,
     pub deck_bundle: DeckBundle,
     pub deck_watcher: Option<DeckHotWatcher>,
@@ -78,6 +81,8 @@ impl EngineUiState {
             peq_dragging_band: None,
             peq_selected_band: 0,
             peq_bounds: None,
+            hs_drag: None,
+            hs_bands_open: false,
             deck_store,
             deck_bundle,
             deck_watcher,

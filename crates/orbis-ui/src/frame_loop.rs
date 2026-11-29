@@ -66,7 +66,8 @@ impl OrbisApp {
                 || self.search_view.selecting
                 || self.resizing_sidebar
                 || self.shell.drag.is_some()
-                || self.engine_ui.peq_dragging_band.is_some(),
+                || self.engine_ui.peq_dragging_band.is_some()
+                || self.engine_ui.hs_drag.is_some(),
         }
     }
 

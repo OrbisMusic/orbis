@@ -37,19 +37,7 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
         .child(stepper_btn("set-pre-inc", "plus", t(loc, "tip.increase"), p, |a| nudge_preamp(a, 0.5), cx))
         .into_any_element();
 
-    let xfeed_sw = toggle_switch("set-xfeed", dsp.crossfeed_enabled, p, |a, _| {
-        let mut cfg = a.session.dsp.clone();
-        cfg.crossfeed_enabled = !cfg.crossfeed_enabled;
-        cfg.preset_name = "Custom Matrix".into();
-        a.apply_dsp_silent(cfg);
-    }, cx);
-
-    let dither_sw = toggle_switch("set-dither", dsp.dither_24bit, p, |a, _| {
-        let mut cfg = a.session.dsp.clone();
-        cfg.dither_24bit = !cfg.dither_24bit;
-        cfg.preset_name = "Custom Matrix".into();
-        a.apply_dsp_silent(cfg);
-    }, cx);
+    let (dither_desc, dither_ctrl) = super::headspace::render_dither_control(app, p, cx);
 
     let sel_band = app.engine_ui.peq_selected_band.min(dsp.bands.len().saturating_sub(1));
     let band_chips: Vec<_> = dsp.bands.iter().enumerate().map(|(i, b)| {
@@ -157,7 +145,7 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
             .into_any_element()
     })
     .collect();
-    let ai_eq_ctrl = div().flex().flex_wrap().items_center().gap(p.px(6.0)).children(ai_eq_chips).into_any_element();
+    let ai_eq_ctrl = div().flex().items_center().gap(p.px(6.0)).children(ai_eq_chips).into_any_element();
 
     let dsp_card = section_card(
         t(loc, "settings.sec.dsp"),
@@ -166,8 +154,7 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
             setting_row(t(loc, "settings.ai_eq_title"), tf(loc, "settings.ai_eq_desc", &[("engine", &app.active_ai_label())]), ai_eq_ctrl, false, p),
             setting_row(t(loc, "settings.preamp"), t(loc, "settings.preamp_desc"), preamp_ctrl, false, p),
             setting_row(t(loc, "settings.r128"), t(loc, "settings.r128_desc"), r128_ctrl, false, p),
-            setting_row(t(loc, "settings.crossfeed"), t(loc, "settings.crossfeed_desc"), xfeed_sw, false, p),
-            setting_row(t(loc, "settings.dither"), t(loc, "settings.dither_desc"), dither_sw, false, p),
+            setting_row(t(loc, "settings.dither"), dither_desc, dither_ctrl, false, p),
             setting_row(t(loc, "settings.conv_ir"), t(loc, "settings.conv_ir_desc"), ir_ctrl, false, p),
             peq_row,
         ],
@@ -208,7 +195,7 @@ pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
     let (hp_card, speaker_card) = super::audio_studio::render_studio_dsp_cards(app, p, cx);
     div()
         .w_full().min_w(p.px(0.0)).flex().flex_col().gap(p.px(20.0))
-        .child(output_card).child(gear_card).child(hp_card).child(dsp_card).child(speaker_card).child(playback_card)
+        .child(output_card).child(gear_card).child(hp_card).child(super::headspace::render_headspace_card(app, p, cx)).child(dsp_card).child(speaker_card).child(playback_card)
         .into_any_element()
 }
 

@@ -72,7 +72,30 @@ pub fn tool_schemas() -> Vec<Value> {
                     "preset_name": { "type": "string" },
                     "preamp_db": { "type": "number" },
                     "crossfeed_enabled": { "type": "boolean" },
-                    "bands": { "type": "array", "items": { "type": "object" } }
+                    "bands": { "type": "array", "items": { "type": "object" } },
+                    "headspace": {
+                        "type": "object",
+                        "description": "HeadSpace spherical-head crossfeed shaping (used when crossfeed_enabled). All fields optional.",
+                        "properties": {
+                            "angle_deg": { "type": "number", "minimum": 10, "maximum": 120, "description": "Speaker spread; 60 = studio triangle" },
+                            "amount": { "type": "number", "minimum": 0, "maximum": 1 },
+                            "reflector": { "type": "number", "minimum": 0, "maximum": 1, "description": "Early room reflection level" },
+                            "band_low": { "type": "number", "minimum": 0, "maximum": 1.5 },
+                            "band_mid": { "type": "number", "minimum": 0, "maximum": 1.5 },
+                            "band_high": { "type": "number", "minimum": 0, "maximum": 1.5 },
+                            "treble_db": { "type": "number", "minimum": -6, "maximum": 6 },
+                            "treble_hz": { "type": "number", "minimum": 2000, "maximum": 16000 },
+                            "bass_db": { "type": "number", "minimum": -6, "maximum": 6 },
+                            "bass_hz": { "type": "number", "minimum": 30, "maximum": 300 }
+                        }
+                    },
+                    "dither": {
+                        "type": "object",
+                        "properties": {
+                            "bits": { "type": "string", "enum": ["bits16", "bits20", "bits24"] },
+                            "shaping": { "type": "string", "enum": ["off", "light", "psychoacoustic"] }
+                        }
+                    }
                 }
             }
         }),
@@ -186,6 +209,8 @@ pub async fn dispatch_tool(core: &CoreHandle, name: &str, args: Value) -> OrbisR
                 crossfeed_enabled: args.get("crossfeed_enabled").and_then(Value::as_bool).unwrap_or(false),
                 dither_24bit: true,
                 preset_name: args.get("preset_name").and_then(Value::as_str).unwrap_or("AI Calibrated PEQ").chars().take(80).collect(),
+                headspace: args.get("headspace").and_then(|v| serde_json::from_value::<orbis_types::HeadSpaceConfig>(v.clone()).ok()).unwrap_or_default().sanitized(),
+                dither: args.get("dither").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
                 ..Default::default()
             };
             core.send(guard_ai_command(OrbisCommand::ApplyDsp { config: cfg })).await

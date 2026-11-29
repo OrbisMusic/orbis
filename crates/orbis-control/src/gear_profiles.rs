@@ -62,7 +62,8 @@ fn peak_boost_db(dsp: &DspConfig) -> f64 {
             peak_eq_db = peak_eq_db.max(total);
         }
     }
-    peak_eq_db + dsp.speaker.sanitized().max_positive_trim_db()
+    let headspace = if dsp.crossfeed_enabled { dsp.headspace.max_boost_db() } else { 0.0 };
+    peak_eq_db + dsp.speaker.sanitized().max_positive_trim_db() + headspace
 }
 
 /// Clamps bands (`<= MAX_PEQ_BANDS`, `-15..=+15 dB`) and enforces peak-curve anti-clip headroom.

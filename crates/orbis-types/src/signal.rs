@@ -164,6 +164,10 @@ pub struct DspConfig {
     pub speaker: SpeakerSetupConfig,
     #[serde(default)]
     pub crossfade_secs: u8,
+    #[serde(default)]
+    pub headspace: crate::HeadSpaceConfig,
+    #[serde(default)]
+    pub dither: crate::DitherConfig,
     pub preset_name: String,
 }
 
@@ -179,6 +183,8 @@ impl Default for DspConfig {
             dsd_modulator: DsdModulatorMode::Off,
             speaker: SpeakerSetupConfig::default(),
             crossfade_secs: 0,
+            headspace: crate::HeadSpaceConfig::default(),
+            dither: crate::DitherConfig::default(),
             preset_name: "Bypass (Bit-Exact)".into(),
         }
     }
@@ -204,6 +210,8 @@ impl DspConfig {
             dsd_modulator: self.dsd_modulator,
             speaker: self.speaker.sanitized(),
             crossfade_secs: self.crossfade_secs.min(10),
+            headspace: self.headspace.sanitized(),
+            dither: self.dither,
             preset_name: self.preset_name.chars().take(128).collect(),
         }
     }
@@ -227,6 +235,8 @@ impl DspConfig {
         preset.speaker = self.speaker;
         preset.loudness_norm = self.loudness_norm;
         preset.crossfade_secs = self.crossfade_secs;
+        preset.headspace = self.headspace;
+        preset.dither = self.dither;
         preset
     }
 

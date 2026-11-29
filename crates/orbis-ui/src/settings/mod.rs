@@ -6,6 +6,7 @@ pub use ai_model_menu::render_ai_model_menu;
 mod audio;
 mod audio_hal;
 mod audio_studio;
+pub(crate) mod headspace;
 pub(crate) mod general;
 mod library;
 mod shortcuts;

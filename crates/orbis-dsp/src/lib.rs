@@ -4,6 +4,7 @@ pub mod crossfeed;
 pub mod dither;
 pub mod dsd_pcm;
 pub mod headphone_catalog;
+pub mod headspace;
 pub mod meter_tap;
 pub mod resampler;
 pub mod sdm;
@@ -13,7 +14,8 @@ mod vdsp_fft;
 pub use biquad::{BiquadCoeffs, SlewedSection, magnitude_response_curve, parse_autoeq_parametric};
 pub use convolution::PartitionedConvolver;
 pub use crossfeed::{Bs2bCrossfeed, Bs2bPreset};
-pub use dither::TpdfDither24;
+pub use dither::{Requantizer, TpdfDither24};
+pub use headspace::{HeadModel, HeadSpace};
 pub use dsd_pcm::{DOP_MARKER_EVEN, DOP_MARKER_ODD, DSD_SILENCE_BYTE, DoPPacker, DsdToPcm64};
 pub use headphone_catalog::{HeadphoneForm, HeadphonePreset, builtin_headphone_catalog, find_headphone_preset};
 pub use meter_tap::{MeterTap, MeterWriter};
@@ -34,11 +36,13 @@ pub struct DspProcessor {
     sections: Vec<SlewedSection>,
     last_bands: Vec<orbis_types::PeqBand>,
     crossfeed_enabled: bool,
-    bs2b: Bs2bCrossfeed,
+    headspace: HeadSpace,
+    headspace_cfg: orbis_types::HeadSpaceConfig,
     speaker: SpeakerSetupProcessor,
     convolver: Option<PartitionedConvolver>,
     dither_24bit: bool,
-    dither: TpdfDither24,
+    dither: Requantizer,
+    dither_cfg: orbis_types::DitherConfig,
     meter: MeterWriter,
     pub clipped_samples: u64,
     pub last_headroom_x: f32,
@@ -55,9 +59,10 @@ impl DspProcessor {
             sample_rate: sr, slew_alpha, cur_gain: 1.0, target_gain: 1.0, loudness_gain_db: 0.0,
             sections: vec![SlewedSection::default(); init_bands.len().clamp(8, MAX_PEQ_BANDS)],
             last_bands: init_bands, crossfeed_enabled: false,
-            bs2b: Bs2bCrossfeed::new(sr, Bs2bPreset::Default),
+            headspace: HeadSpace::new(sr, &cfg.headspace), headspace_cfg: cfg.headspace,
             speaker: SpeakerSetupProcessor::new(sample_rate, cfg.speaker),
-            convolver: None, dither_24bit: false, dither: TpdfDither24::default(),
+            convolver: None, dither_24bit: false,
+            dither: Requantizer::new(cfg.dither, sr), dither_cfg: cfg.dither,
             meter: MeterWriter::new(tap), clipped_samples: 0, last_headroom_x: 120.0, peak_lr: [0.0; 2],
         };
         proc.update_config(cfg, initial_volume);
@@ -65,6 +70,9 @@ impl DspProcessor {
         for sec in &mut proc.sections { sec.cur = sec.target; }
         proc
     }
+
+    /// Noise shaper actually running (Psychoacoustic falls back to Light above 50 kHz).
+    pub fn effective_noise_shaping(&self) -> orbis_types::NoiseShaping { self.dither.effective_shaping() }
 
     pub fn meter_tap(&self) -> Arc<MeterTap> { self.meter.tap() }
 
@@ -76,7 +84,8 @@ impl DspProcessor {
         let sr = f64::from(sample_rate.max(8_000));
         self.sample_rate = sr;
         self.slew_alpha = 1.0 - (-1.0 / (0.010 * sr)).exp();
-        self.bs2b = Bs2bCrossfeed::new(sr, Bs2bPreset::Default);
+        self.headspace = HeadSpace::new(sr, &self.headspace_cfg);
+        self.dither = Requantizer::new(self.dither_cfg, sr);
         self.speaker.set_sample_rate(sample_rate);
         for (i, sec) in self.sections.iter_mut().enumerate() {
             sec.set_target(self.last_bands.get(i).copied().map(|b| BiquadCoeffs::from_band(b, sr)).unwrap_or_default());
@@ -93,7 +102,8 @@ impl DspProcessor {
 
     pub fn reset_stream_state(&mut self) {
         for sec in &mut self.sections { sec.z1 = [0.0; 2]; sec.z2 = [0.0; 2]; }
-        self.bs2b.reset();
+        self.headspace.reset();
+        self.dither.reset();
         self.speaker.reset();
         if let Some(ref mut conv) = self.convolver { conv.reset(); }
         self.clipped_samples = 0; self.peak_lr = [0.0; 2]; self.meter.tap().clear();
@@ -107,6 +117,8 @@ impl DspProcessor {
         if !self.cur_gain.is_finite() { self.cur_gain = self.target_gain; }
         self.crossfeed_enabled = cfg.crossfeed_enabled;
         self.dither_24bit = cfg.dither_24bit;
+        if cfg.headspace != self.headspace_cfg { self.headspace_cfg = cfg.headspace; self.headspace.update(&cfg.headspace); }
+        if cfg.dither != self.dither_cfg { self.dither_cfg = cfg.dither; self.dither = Requantizer::new(cfg.dither, self.sample_rate); }
         self.speaker.update(cfg.speaker);
         let capped: Vec<_> = cfg.bands.iter().take(MAX_PEQ_BANDS).copied().map(orbis_types::PeqBand::clamped).collect();
         if capped.len() > self.sections.len() { self.sections.resize(capped.len().min(MAX_PEQ_BANDS), SlewedSection::default()); }
@@ -147,14 +159,15 @@ impl DspProcessor {
             }
         }
         if let Some(ref mut conv) = self.convolver { x = conv.process_frame(x); }
-        if self.crossfeed_enabled { x = self.bs2b.process_frame(x); }
+        if self.crossfeed_enabled { x = self.headspace.process_frame(x); }
         if !self.speaker.is_settled_identity() { x = self.speaker.process_frame(x); }
-        for s in &mut x {
-            if self.dither_24bit { *s += self.dither.next_sample(); }
+        for (ch, s) in x.iter_mut().enumerate() {
             if !s.is_finite() { *s = 0.0; } else if s.abs() > 1.0 {
                 self.clipped_samples = self.clipped_samples.saturating_add(1);
                 *s = s.clamp(-1.0, 1.0);
             }
+            // Requantise last so the DAC receives exact target-word-length samples.
+            if self.dither_24bit { *s = self.dither.process(*s, ch); }
         }
         x
     }

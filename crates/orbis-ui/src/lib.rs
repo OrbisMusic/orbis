@@ -132,6 +132,7 @@ fn finish_drag(this: &mut OrbisApp, cx: &mut Context<OrbisApp>) {
     if this.carousel_drag.is_some() { this.finish_carousel_drag(); cx.notify(); }
     if this.mini_player.knob_drag.is_some() { this.release_mini_knob(); cx.notify(); }
     text_field::end_drag();
+    if this.engine_ui.hs_drag.take().is_some() { this.persist(); cx.notify(); }
     if this.resizing_sidebar || this.wave_dragging || this.vol_ui.dragging || this.engine_ui.peq_dragging_band.is_some() || this.search_view.selecting {
         this.resizing_sidebar = false;
         this.wave_dragging = false;
@@ -233,6 +234,14 @@ impl Render for OrbisApp {
                     cx.notify();
                 } else if this.engine_ui.peq_dragging_band.is_some() {
                     this.drag_peq_band_at(ev.position);
+                    cx.notify();
+                } else if this.engine_ui.hs_drag.is_some() {
+                    // A child can swallow the mouse-up; never let a HeadSpace slider follow a released mouse.
+                    if ev.pressed_button == Some(MouseButton::Left) {
+                        this.drag_headspace_at(ev.position);
+                    } else if this.engine_ui.hs_drag.take().is_some() {
+                        this.persist();
+                    }
                     cx.notify();
                 } else if this.search_view.selecting {
                     search::input_box::handle_search_mouse_drag(this, ev.position);
