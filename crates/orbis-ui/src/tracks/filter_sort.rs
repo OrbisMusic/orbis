@@ -3,6 +3,7 @@ use crate::genre_catalog::resolve_track_genre;
 use crate::library_logic::cmp_ci;
 use crate::rating::{Ratings, cmp_rating, rating_in, track_key};
 use orbis_types::Track;
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
@@ -81,10 +82,7 @@ impl TracksViewState {
                 {
                     return false;
                 }
-                if !tq.is_empty() && !tr.title.to_lowercase().contains(&tq) { return false; }
-                if !aq.is_empty() && !tr.artist.to_lowercase().contains(&aq) { return false; }
-                if !alq.is_empty() && !tr.album.to_lowercase().contains(&alq) { return false; }
-                true
+                query_hit(tr, &tq, &aq, &alq)
             })
             .map(|(i, _)| i)
             .collect();
@@ -97,20 +95,10 @@ impl TracksViewState {
 
         indices.sort_by(|&ia, &ib| {
             let (a, b) = (&tracks[ia], &tracks[ib]);
-            let ord = match self.sort_col {
-                TrackSortColumn::Index if self.liked_table => like_rank[a.id.as_str()].cmp(&like_rank[b.id.as_str()]),
-                TrackSortColumn::Index => ia.cmp(&ib),
-                TrackSortColumn::Title => cmp_ci(&a.title, &b.title),
-                TrackSortColumn::Duration => a.duration.total_cmp(&b.duration),
-                TrackSortColumn::Artist => cmp_ci(&a.artist, &b.artist).then_with(|| cmp_ci(&a.album, &b.album)).then_with(|| cmp_ci(&a.title, &b.title)),
-                TrackSortColumn::Album => cmp_ci(&a.album, &b.album).then_with(|| cmp_ci(&a.title, &b.title)),
-                TrackSortColumn::Format => cmp_ci(&a.format, &b.format).then_with(|| b.sample_rate.cmp(&a.sample_rate)).then_with(|| b.bit_depth.cmp(&a.bit_depth)),
-                TrackSortColumn::Genre => cmp_ci(&pre_genres[ia], &pre_genres[ib]).then_with(|| cmp_ci(&a.title, &b.title)),
-                // `sort_asc` (first click) means highest first; unrated stays last either way.
-                TrackSortColumn::Rating => return cmp_rating(pre_ratings[ia], pre_ratings[ib], !self.sort_asc).then_with(|| ia.cmp(&ib)),
-            };
-            let ordered = if self.sort_asc { ord } else { ord.reverse() };
-            ordered.then_with(|| ia.cmp(&ib))
+            let index_ord = if self.liked_table { like_rank[a.id.as_str()].cmp(&like_rank[b.id.as_str()]) } else { ia.cmp(&ib) };
+            let genre = |i: usize| pre_genres.get(i).map_or("", String::as_str);
+            let rating = |i: usize| pre_ratings.get(i).copied().unwrap_or(0);
+            self.cmp_rows((ia, a, genre(ia), rating(ia)), (ib, b, genre(ib), rating(ib)), index_ord)
         });
 
         let arc = Arc::new(indices);
@@ -120,7 +108,51 @@ impl TracksViewState {
         arc
     }
 
+    /// Filters and sorts a playlist's rows (`(slot, track)`, slot = position in the playlist) by this table's
+    /// column searches and sort; `#` is playlist order. Duplicates stay separate rows.
+    pub fn sort_slots<'a>(&self, rows: Vec<(usize, &'a Track)>, ratings: &Ratings) -> Vec<(usize, &'a Track)> {
+        let (tq, aq, alq) = (
+            self.title_query.trim().to_lowercase(),
+            self.artist_query.trim().to_lowercase(),
+            self.album_query.trim().to_lowercase(),
+        );
+        let mut keyed: Vec<(usize, &'a Track, String, u8)> = rows
+            .into_iter()
+            .filter(|(_, tr)| query_hit(tr, &tq, &aq, &alq))
+            .map(|(slot, tr)| {
+                let genre = if self.sort_col == TrackSortColumn::Genre { resolve_track_genre(tr) } else { String::new() };
+                (slot, tr, genre, rating_in(ratings, &track_key(&tr.id)))
+            })
+            .collect();
+        keyed.sort_by(|a, b| self.cmp_rows((a.0, a.1, &a.2, a.3), (b.0, b.1, &b.2, b.3), a.0.cmp(&b.0)));
+        keyed.into_iter().map(|(slot, tr, _, _)| (slot, tr)).collect()
+    }
+
+    /// One comparison for every table: `(position, track, resolved genre, rating)`; `index_ord` is the `#` order.
+    fn cmp_rows(&self, (ia, a, ga, ra): (usize, &Track, &str, u8), (ib, b, gb, rb): (usize, &Track, &str, u8), index_ord: Ordering) -> Ordering {
+        let ord = match self.sort_col {
+            TrackSortColumn::Index => index_ord,
+            TrackSortColumn::Title => cmp_ci(&a.title, &b.title),
+            TrackSortColumn::Duration => a.duration.total_cmp(&b.duration),
+            TrackSortColumn::Artist => cmp_ci(&a.artist, &b.artist).then_with(|| cmp_ci(&a.album, &b.album)).then_with(|| cmp_ci(&a.title, &b.title)),
+            TrackSortColumn::Album => cmp_ci(&a.album, &b.album).then_with(|| cmp_ci(&a.title, &b.title)),
+            TrackSortColumn::Format => cmp_ci(&a.format, &b.format).then_with(|| b.sample_rate.cmp(&a.sample_rate)).then_with(|| b.bit_depth.cmp(&a.bit_depth)),
+            TrackSortColumn::Genre => cmp_ci(ga, gb).then_with(|| cmp_ci(&a.title, &b.title)),
+            // `sort_asc` (first click) means highest first; unrated stays last either way.
+            TrackSortColumn::Rating => return cmp_rating(ra, rb, !self.sort_asc).then_with(|| ia.cmp(&ib)),
+        };
+        let ordered = if self.sort_asc { ord } else { ord.reverse() };
+        ordered.then_with(|| ia.cmp(&ib))
+    }
+
     pub fn filter_and_sort<'a>(&self, tracks: &'a [Track], liked: &[String], ratings: &Ratings) -> Vec<(usize, &'a Track)> {
         self.visible_indices(tracks, liked, ratings).iter().map(|&i| (i, &tracks[i])).collect()
     }
+}
+
+/// Column searches (already trimmed + lowercased); empty means no filter.
+fn query_hit(tr: &Track, tq: &str, aq: &str, alq: &str) -> bool {
+    (tq.is_empty() || tr.title.to_lowercase().contains(tq))
+        && (aq.is_empty() || tr.artist.to_lowercase().contains(aq))
+        && (alq.is_empty() || tr.album.to_lowercase().contains(alq))
 }

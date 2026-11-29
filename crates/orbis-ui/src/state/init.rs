@@ -122,6 +122,7 @@ impl OrbisApp {
             queue_ui: QueueUiState::default(), tracks_view: TracksViewState::default(),
             album_table: TracksViewState::album_page(),
             genre_table: TracksViewState::genre_page(),
+            playlist_table: TracksViewState::playlist_page(),
             hovered_track_row: None,
             favorites_view: FavoritesViewState::default(), history_view,
             listen_later_view: ListenLaterViewState::default(),

@@ -9,10 +9,10 @@ pub mod state;
 pub(crate) mod table_header;
 pub(crate) mod table_row;
 
-pub use state::{TableScope, TrackDetailTab, TrackFilterColumn, TracksPopover, TracksViewState};
+pub use state::{TableScope, TrackDetailTab, TrackFilterColumn, TrackSortColumn, TracksPopover, TracksViewState};
 
 use crate::i18n::{t, tf};
-use crate::state::OrbisApp;
+use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
 use focus::render_focus_panel;
 use gpui::{
@@ -32,6 +32,7 @@ impl OrbisApp {
             TableScope::Artist => &self.artists_view.table,
             TableScope::Album => &self.album_table,
             TableScope::Genre => &self.genre_table,
+            TableScope::Playlist => &self.playlist_table,
         }
     }
 
@@ -42,7 +43,22 @@ impl OrbisApp {
             TableScope::Artist => &mut self.artists_view.table,
             TableScope::Album => &mut self.album_table,
             TableScope::Genre => &mut self.genre_table,
+            TableScope::Playlist => &mut self.playlist_table,
         }
+    }
+
+    /// The tracks table on the page being shown (column search typing, Esc), if it has one.
+    pub fn page_table_mut(&mut self) -> Option<&mut TracksViewState> {
+        let scope = match self.nav {
+            ActiveNav::Tracks => TableScope::Library,
+            ActiveNav::Favorites => TableScope::Favorites,
+            ActiveNav::Artists if self.artists_view.selected_artist.is_some() => TableScope::Artist,
+            ActiveNav::Albums if self.selected_album.is_some() => TableScope::Album,
+            ActiveNav::Genres if self.selected_genre.is_some() => TableScope::Genre,
+            ActiveNav::Playlist(_) => TableScope::Playlist,
+            _ => return None,
+        };
+        Some(self.table_view_mut(scope))
     }
 
     pub fn visible_track_ids(&self) -> Vec<String> {
@@ -161,7 +177,7 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                     {
                         let is_cur = tr.id == cur_id;
                         let liked = liked_set.contains(tr.id.as_str());
-                        rows.push(render_track_table_row(TableScope::Library, tr, row_idx + 1, is_cur, is_cur && is_live, liked, this, p, cx));
+                        rows.push(render_track_table_row(TableScope::Library, tr, row_idx + 1, None, is_cur, is_cur && is_live, liked, this, p, cx));
                     }
                 }
                 rows

@@ -141,6 +141,8 @@ pub struct OrbisApp {
     pub album_table: TracksViewState,
     /// The genre page's tracks table; `focus_genre` follows `selected_genre`.
     pub genre_table: TracksViewState,
+    /// The open playlist's tracks table (sort, column search, columns); rows come from the playlist.
+    pub playlist_table: TracksViewState,
     pub hovered_track_row: Option<String>,
     pub favorites_view: FavoritesViewState,
     pub history_view: HistoryViewState,

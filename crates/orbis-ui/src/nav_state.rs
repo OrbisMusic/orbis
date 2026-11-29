@@ -45,7 +45,7 @@ impl OrbisApp {
         self.favorites_view.filter_active = false;
         self.favorites_view.table.close_popovers();
         self.favorites_view.table.active_search = None;
-        for tv in [&mut self.artists_view.table, &mut self.album_table, &mut self.genre_table] {
+        for tv in [&mut self.artists_view.table, &mut self.album_table, &mut self.genre_table, &mut self.playlist_table] {
             tv.close_popovers();
             tv.active_search = None;
         }

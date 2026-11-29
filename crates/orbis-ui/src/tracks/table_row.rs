@@ -5,6 +5,8 @@ use super::table_header::{
     COL_HEART_W, COL_IDX_W, COL_LEN_W, COL_OPT_W, COL_RATING_W, COL_TRACK_GROW,
 };
 use crate::assets::icon_svg;
+use crate::playlist::rows::{DraggedPlaylistRow, bind_playlist_drop, playlist_insert_line, render_row_popover};
+use crate::playlist::state::drop_target;
 use crate::cover::render_cover_fill;
 use crate::genre_catalog::resolve_track_genre;
 use crate::i18n::t;
@@ -13,7 +15,7 @@ use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
+    AnyElement, AppContext, Context, CursorStyle, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     SharedString, StatefulInteractiveElement, Styled, canvas, div, prelude::*, rgba,
 };
 use orbis_types::{ListenLaterKind, Track, format_clock};
@@ -23,6 +25,8 @@ pub fn render_track_table_row(
     scope: TableScope,
     tr: &Track,
     row_num: usize,
+    // Position in the open playlist (Playlist scope only): duplicates get their own row, drag and menu.
+    slot: Option<usize>,
     is_current: bool,
     is_playing: bool,
     liked: bool,
@@ -35,7 +39,18 @@ pub fn render_track_table_row(
     let (tid_play, tid_detail, tid_like, tid_later, tid_opt) = (
         tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(),
     );
-    let row_key = format!("tracks-row-{}", tr.id);
+    let uid = slot.map_or_else(|| tr.id.clone(), |s| format!("{s}-{}", tr.id));
+    let row_key = format!("tracks-row-{uid}");
+    let pl = slot.zip(match &app.nav { crate::state::ActiveNav::Playlist(k) => app.session.playlists.iter().find(|x| &x.key == k), _ => None });
+    let can_reorder = pl.is_some() && app.table_view(scope).custom_order();
+    let drag = app.playlist_view.drag.filter(|_| pl.is_some() && cx.has_active_drag());
+    let is_drag_src = drag.is_some_and(|(from, _)| Some(from) == slot);
+    // Only draw the insertion line where dropping would actually move the row.
+    let line_gap = drag.and_then(|(from, gap)| drop_target(from, gap).map(|_| gap));
+    let (line_top, line_bottom) = pl.map_or((false, false), |(s, pl)| (line_gap == Some(s), s + 1 == pl.songs.len() && line_gap == Some(s + 1)));
+    let row_hovered = app.hovered_track_row.as_deref() == Some(row_key.as_str());
+    let show_grip = can_reorder && if drag.is_some() { is_drag_src } else { row_hovered };
+    let menu_open = slot.is_some() && app.playlist_view.row_menu_idx == slot;
     let show_actions = app.table_view(scope).actions_row.as_deref() == Some(row_key.as_str());
     let in_later = app.is_in_listen_later(ListenLaterKind::Track, &tr.id);
     let (artist_filter, album_key) = (tr.artist.clone(), tr.cluster_key());
@@ -64,7 +79,7 @@ pub fn render_track_table_row(
         .w(p.px(COL_HEART_W)).flex_shrink_0().flex().items_center().justify_center()
         .child(
             div()
-                .id(SharedString::from(format!("tr-like-{}", tr.id)))
+                .id(SharedString::from(format!("tr-like-{uid}")))
                 .icon_tip(t(app.session.locale, "menu.bar.toggle_fav"), p)
                 .size(p.px(30.0)).rounded(p.r(999.0))
                 .flex().items_center().justify_center().cursor_pointer()
@@ -81,7 +96,7 @@ pub fn render_track_table_row(
     let col_w = app.table_view(scope).title_col_w.clone();
     let hover_key = row_key.clone();
     let mut title_group = div()
-        .id(SharedString::from(format!("tr-title-{}", tr.id)))
+        .id(SharedString::from(format!("tr-title-{uid}")))
         .relative().flex_1().flex_basis(p.px(COL_HEART_W)).min_w(p.px(track_min + COL_HEART_W)).h_full()
         .flex().items_center()
         .child(canvas(move |b, _, _| col_w.set(f32::from(b.size.width)), |_, _, _, _| {}).absolute().size_full())
@@ -120,7 +135,7 @@ pub fn render_track_table_row(
         .flex_1().min_w(p.px(artist_min)).px(p.px(10.0)).overflow_hidden()
         .child(
             div()
-                .id(SharedString::from(format!("tr-art-{}", tr.id)))
+                .id(SharedString::from(format!("tr-art-{uid}")))
                 .max_h(p.px(40.0)).overflow_hidden()
                 .text_size(p.text(13.0)).line_height(p.px(18.0)).text_color(p.accent).cursor_pointer()
                 .hover(|s| s.opacity(0.75))
@@ -139,7 +154,7 @@ pub fn render_track_table_row(
         .flex_1().min_w(p.px(album_min)).px(p.px(10.0)).overflow_hidden()
         .child(
             div()
-                .id(SharedString::from(format!("tr-alb-{}", tr.id)))
+                .id(SharedString::from(format!("tr-alb-{uid}")))
                 .max_h(p.px(40.0)).overflow_hidden()
                 .text_size(p.text(13.0)).line_height(p.px(18.0)).text_color(p.accent).cursor_pointer()
                 .hover(|s| s.opacity(0.75))
@@ -158,8 +173,10 @@ pub fn render_track_table_row(
         .relative().w_full().h(p.px(62.0)).py(p.px(8.0))
         .bg(row_bg).border_b(p.bw()).border_color(p.row_border)
         .flex().items_center().cursor_pointer()
-        .hover(move |s| s.bg(hover_bg))
+        .when(drag.is_none(), |el| el.hover(move |s| s.bg(hover_bg)))
+        .when(is_drag_src, |el| el.opacity(0.35))
         .on_hover(bind_row_hover(row_key.clone(), cx))
+        .when_some(pl.filter(|_| can_reorder), |el, (s, pl)| bind_playlist_drop(el, pl.key.clone(), s, cx))
         .child(canvas(move |b, _, _| row_w.set(f32::from(b.size.width)), |_, _, _, _| {}).absolute().size_full())
         .when(is_current && !cols.index, |el| {
             el.child(div().absolute().left_0().w(p.px(3.0)).h(p.px(28.0)).rounded_r(p.r(3.0)).bg(p.accent))
@@ -167,8 +184,18 @@ pub fn render_track_table_row(
         .when(cols.index, |el| {
             el.child(
                 div()
-                    .w(p.px(COL_IDX_W)).flex_shrink_0().flex().items_center().justify_center()
-                    .child(if is_playing {
+                    .id(SharedString::from(format!("tr-idx-{uid}")))
+                    .w(p.px(COL_IDX_W)).h_full().flex_shrink_0().flex().items_center().justify_center()
+                    .when_some(slot.filter(|_| can_reorder), |el, s| {
+                        el.cursor(CursorStyle::OpenHand).on_drag(DraggedPlaylistRow::new(s, tr, p), |d, _, _, cx| cx.new(|_| d.clone()))
+                    })
+                    .child(if show_grip {
+                        div().size(p.px(26.0)).rounded(p.r(7.0)).flex().items_center().justify_center()
+                            .bg(if is_drag_src { p.active_glass } else { rgba(0x00000000) })
+                            .hover(|s| s.bg(p.active_glass))
+                            .child(icon_svg("grip-vertical", 15.0 * p.m.zoom, if is_drag_src { p.accent } else { p.subtle }))
+                            .into_any_element()
+                    } else if is_playing {
                         icon_svg("audio-lines", 13.5 * p.m.zoom, p.accent).into_any_element()
                     } else {
                         div().text_size(p.text(12.4)).text_color(if is_current { p.accent } else { p.muted }).child(row_num.to_string()).into_any_element()
@@ -201,7 +228,7 @@ pub fn render_track_table_row(
                 .w(p.px(COL_OPT_W)).flex_shrink_0().flex().items_center().justify_center().gap(p.px(4.0))
                 .child(
                     div()
-                        .id(SharedString::from(format!("tr-later-{}", tr.id)))
+                        .id(SharedString::from(format!("tr-later-{uid}")))
                         .icon_tip(t(app.session.locale, "nav.listen_later"), p)
                         .size(p.px(30.0)).rounded(p.r(999.0))
                         .bg(if in_later { p.active_glass } else { rgba(0x00000000) })
@@ -214,11 +241,26 @@ pub fn render_track_table_row(
                             cx.notify();
                         })),
                 )
-                .child(crate::popover_menu::ellipsis_btn(format!("tr-opt-{}", tr.id), 30.0, false, false, p)
+                .child(crate::popover_menu::ellipsis_btn(format!("tr-opt-{uid}"), 30.0, false, menu_open, p)
                 .icon_tip(t(app.session.locale, "tip.more"), p)
-                .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.table_view_mut(scope).close_popovers(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); }))),
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.table_view_mut(scope).close_popovers();
+                    match slot {
+                        // Playlist rows keep their own menu (move up/down, remove from playlist).
+                        Some(s) => {
+                            this.playlist_view.header_menu_open = false;
+                            this.playlist_view.row_menu_idx = if menu_open { None } else { Some(s) };
+                        }
+                        None => this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())),
+                    }
+                    cx.notify();
+                })))
+                .when_some(pl.filter(|_| menu_open), |el, (s, pl)| el.relative().child(render_row_popover(app, pl, s, tr, p, cx))),
         )
-        .when(show_actions, |el| {
+        .when(line_top, |el| el.child(playlist_insert_line(true, p)))
+        .when(line_bottom, |el| el.child(playlist_insert_line(false, p)))
+        .when(show_actions && !menu_open && drag.is_none(), |el| {
             el.child(row_hover_bar(
                 &row_key, &tr.id, is_playing,
                 move |a| {
@@ -229,6 +271,9 @@ pub fn render_track_table_row(
                         TableScope::Library => a.play_from_tracks_view(&tid_play),
                         TableScope::Favorites => a.play_from_favorites(&tid_play),
                         TableScope::Artist | TableScope::Album | TableScope::Genre => a.play_from_page_table(scope, &tid_play),
+                        TableScope::Playlist => {
+                            if let crate::state::ActiveNav::Playlist(k) = a.nav.clone() { a.play_playlist(&k, Some(&tid_play), false); }
+                        }
                     }
                 },
                 app, p, cx,

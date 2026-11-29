@@ -40,7 +40,11 @@ pub fn render_genre_detail(
         .unwrap_or_else(|| tf(loc, "genres.fallback_bio", &[("name", &group.name)]));
     let detail = genre_meta.map(|m| t(loc, m.detail));
     let traits = genre_meta.map(|m| m.traits).unwrap_or(&[]);
-    let expanded = !has_tracks || app.genre_bio_expanded;
+    // shortcut: estimates line count from ~0.5em glyph width instead of measuring text; swap for a measured
+    // height if the toggle shows up wrongly on unusual fonts or scripts.
+    let chars_per_line = ((app.layout.content_w - 51.0).min(860.0) / (13.6 * 0.5)).max(1.0) as usize;
+    let can_toggle = has_tracks && detail.is_some_and(|d| d.chars().count() > 2 * chars_per_line);
+    let expanded = !can_toggle || app.genre_bio_expanded;
 
     let hero_actions = if has_tracks {
         div()
@@ -62,7 +66,7 @@ pub fn render_genre_detail(
     // Content stays in flow (like the album hero): an absolute box with left/right insets measured the
     // truncated title at zero width and drew only "…".
     let hero = div()
-        .relative().w_full().mt(p.px(46.0)).when(!compact_hero, |el| el.mx(p.px(-16.0)))
+        .relative().w_full().mt(p.px(46.0))
         .min_h(p.px(if compact_hero { 268.0 } else { 340.0 })).rounded(p.r(14.0)).overflow_hidden().bg(p.card)
         .flex().flex_col().justify_end()
         .child(div().absolute().inset_0().child(render_genre_cover(&group.name, lead_cover, &seed, 96.0, p.r(14.0))))
@@ -79,7 +83,6 @@ pub fn render_genre_detail(
         );
 
     // About card: accent rail, lead summary, collapsible detail and trait chips, text "Show more / less" toggle.
-    let can_toggle = has_tracks && detail.is_some();
     let bio_block = div()
         .w_full().relative().rounded(p.r(14.0)).overflow_hidden().bg(p.card).border(p.bw()).border_color(p.edge)
         .child(div().absolute().top_0().bottom_0().left_0().w(p.px(3.0)).bg(p.accent))
@@ -155,7 +158,7 @@ pub fn render_genre_detail(
             .enumerate()
             .map(|(n, tr)| {
                 let is_cur = tr.id == cur_id;
-                render_track_table_row(TableScope::Genre, tr, n + 1, is_cur, is_cur && is_live, app.session.liked.contains(&tr.id), app, p, cx)
+                render_track_table_row(TableScope::Genre, tr, n + 1, None, is_cur, is_cur && is_live, app.session.liked.contains(&tr.id), app, p, cx)
             })
             .collect();
         page = page.child(

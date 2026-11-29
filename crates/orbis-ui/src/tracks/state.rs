@@ -20,7 +20,7 @@ pub enum TracksPopover { PlayMenu, Columns }
 
 /// Which tracks table the shared header, rows and popovers drive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TableScope { Library, Favorites, Artist, Album, Genre }
+pub enum TableScope { Library, Favorites, Artist, Album, Genre, Playlist }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TrackDetailTab { #[default] Tracks, Credits }
@@ -88,6 +88,17 @@ impl TracksViewState {
     /// Album pages read in disc order (library order) with no redundant Album column.
     pub fn album_page() -> Self {
         Self { sort_col: TrackSortColumn::Index, columns: TrackColumnVisibility { album: false, ..Default::default() }, ..Default::default() }
+    }
+
+    /// Playlist pages: `#` is the playlist's own (drag-reorderable) order.
+    pub fn playlist_page() -> Self {
+        Self { sort_col: TrackSortColumn::Index, ..Default::default() }
+    }
+
+    /// Rows are in the playlist's own order with nothing hidden, so dragging a row maps to a real move.
+    pub fn custom_order(&self) -> bool {
+        self.sort_col == TrackSortColumn::Index && self.sort_asc
+            && self.title_query.trim().is_empty() && self.artist_query.trim().is_empty() && self.album_query.trim().is_empty()
     }
 
     pub fn genre_page() -> Self {

@@ -108,7 +108,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
         .enumerate()
         .map(|(n, tr)| {
             let is_cur = tr.id == cur_id;
-            render_track_table_row(TableScope::Album, tr, n + 1, is_cur, is_cur && is_live, app.session.liked.contains(&tr.id), app, p, cx)
+            render_track_table_row(TableScope::Album, tr, n + 1, None, is_cur, is_cur && is_live, app.session.liked.contains(&tr.id), app, p, cx)
         })
         .collect();
 
