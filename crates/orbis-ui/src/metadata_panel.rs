@@ -38,7 +38,7 @@ pub(crate) fn meta_stat_cell(label: &'static str, value: impl Into<SharedString>
         .bg(p.canvas).border(p.bw()).border_color(p.edge)
         .flex().flex_col().gap(p.px(2.0))
         .child(div().text_size(p.text(9.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(label))
-        .child(div().w_full().min_w(p.px(0.0)).text_size(p.text(12.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(value.into()))
+        .child(div().w_full().min_w(p.px(0.0)).text_size(p.text(12.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(value.into()))
         .into_any_element()
 }
 
