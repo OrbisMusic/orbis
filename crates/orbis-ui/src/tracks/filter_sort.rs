@@ -3,7 +3,7 @@ use crate::genre_catalog::resolve_track_genre;
 use crate::library_logic::cmp_ci;
 use crate::rating::{Ratings, cmp_rating, rating_in, track_key};
 use orbis_types::Track;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
@@ -14,8 +14,10 @@ impl TracksViewState {
         Self::tracks_fingerprint(tracks).hash(&mut h);
         self.sort_col.hash(&mut h);
         self.sort_asc.hash(&mut h);
+        let only_liked = self.favorites_only || self.liked_table;
         self.favorites_only.hash(&mut h);
-        if self.favorites_only { liked.hash(&mut h); }
+        self.liked_table.hash(&mut h);
+        if only_liked { liked.hash(&mut h); }
         self.focus_format.hash(&mut h);
         self.focus_genre.hash(&mut h);
         self.min_rating.hash(&mut h);
@@ -32,10 +34,16 @@ impl TracksViewState {
             }
         }
 
-        let liked_set: HashSet<&str> = if self.favorites_only {
+        let liked_set: HashSet<&str> = if only_liked {
             liked.iter().map(String::as_str).collect()
         } else {
             HashSet::new()
+        };
+        // `liked` is oldest-first; the liked table's `#` order is newest-liked first.
+        let like_rank: HashMap<&str, usize> = if self.liked_table {
+            liked.iter().rev().enumerate().map(|(i, id)| (id.as_str(), i)).collect()
+        } else {
+            HashMap::new()
         };
         let (tq, aq, alq) = (
             self.title_query.trim().to_lowercase(),
@@ -52,7 +60,7 @@ impl TracksViewState {
             .enumerate()
             .filter(|&(i, tr)| {
                 if self.min_rating > 0 && pre_ratings[i] < self.min_rating { return false; }
-                if self.favorites_only && !liked_set.contains(tr.id.as_str()) { return false; }
+                if only_liked && !liked_set.contains(tr.id.as_str()) { return false; }
                 if let Some(fmt) = self.focus_format.as_deref() {
                     let ok = match fmt {
                         "lossless" => !tr.is_lossy,
@@ -83,6 +91,7 @@ impl TracksViewState {
         indices.sort_by(|&ia, &ib| {
             let (a, b) = (&tracks[ia], &tracks[ib]);
             let ord = match self.sort_col {
+                TrackSortColumn::Index if self.liked_table => like_rank[a.id.as_str()].cmp(&like_rank[b.id.as_str()]),
                 TrackSortColumn::Index => ia.cmp(&ib),
                 TrackSortColumn::Title => cmp_ci(&a.title, &b.title),
                 TrackSortColumn::Duration => a.duration.total_cmp(&b.duration),

@@ -11,6 +11,7 @@ use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
     Pixels, Rgba, ScrollWheelEvent, StatefulInteractiveElement, Styled, div, linear_color_stop,
@@ -365,15 +366,16 @@ fn render_transport_row(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
         .border_t(p.bw()).border_b(p.bw()).border_color(rgb(0x141414))
         .children(sheen(STRIP_SHEEN))
         .child(falloff(0xffffff40, 0x00000038))
-        .child(seg_btn("mini-shuffle", Glyph::Icon("mini-shuffle"), s.shuffle, 50.0, p, cx, |a| a.toggle_shuffle()))
+        .child(seg_btn("mini-shuffle", Glyph::Icon("mini-shuffle"), s.shuffle, 50.0, p, cx, |a| a.toggle_shuffle()).icon_tip(t(s.locale, "genres.shuffle"), p))
         .child(seg_btn("mini-repeat", Glyph::Icon(repeat_icon), s.repeat != RepeatMode::Off, 50.0, p, cx, |a| {
             a.session.repeat = a.session.repeat.next();
             a.mark_persist_dirty();
             a.notify_toast(crate::i18n::repeat_toast(a.session.locale, a.session.repeat));
-        }))
-        .child(seg_btn("mini-prev", Glyph::Icon("mini-prev"), false, 58.0, p, cx, |a| a.move_track(-1, false)))
-        .child(seg_btn("mini-play", Glyph::Play(app.is_playing()), false, 58.0, p, cx, |a| a.toggle_play()))
-        .child(seg_btn("mini-next", Glyph::Icon("mini-next"), false, 58.0, p, cx, |a| a.move_track(1, false)))
+        }).icon_tip(t(s.locale, "tip.repeat"), p))
+        .child(seg_btn("mini-prev", Glyph::Icon("mini-prev"), false, 58.0, p, cx, |a| a.move_track(-1, false)).icon_tip(t(s.locale, "tip.previous"), p))
+        .child(seg_btn("mini-play", Glyph::Play(app.is_playing()), false, 58.0, p, cx, |a| a.toggle_play())
+            .icon_tip(t(s.locale, if app.is_playing() { "hero.pause" } else { "track.play" }), p))
+        .child(seg_btn("mini-next", Glyph::Icon("mini-next"), false, 58.0, p, cx, |a| a.move_track(1, false)).icon_tip(t(s.locale, "tip.next"), p))
         .child(div().flex_1().h_full().border_l(p.bw()).border_color(rgba(0xffffff40)))
         .child(seg_btn("mini-dim", Glyph::Text("DIM"), dimmed, 50.0, p, cx, |a| a.toggle_mini_dim()))
         .child(seg_btn("mini-mute", Glyph::Text("MUTE"), muted, 50.0, p, cx, |a| a.toggle_mini_mute()))
@@ -400,7 +402,7 @@ fn seg_btn(
     p: Palette,
     cx: &mut Context<OrbisApp>,
     on_press: fn(&mut OrbisApp),
-) -> impl IntoElement {
+) -> gpui::Stateful<gpui::Div> {
     let col = rgb(if latched { 0x0c0d0f } else { ENGRAVE });
     let content: AnyElement = match glyph {
         Glyph::Icon(ico) => wide_icon(ico, col, p),

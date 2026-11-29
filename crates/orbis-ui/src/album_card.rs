@@ -5,6 +5,7 @@ use crate::play_morph::play_pause_icon;
 use crate::rating::render_stars;
 use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::*, rgba,
@@ -92,7 +93,7 @@ pub(crate) fn render_filter_control(
     if spec.active || !spec.query.is_empty() {
         return div()
             .id(SharedString::from(format!("{}-filter-box", spec.id_prefix)))
-            .w(p.px(filter_w)).h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(999.0))
+            .w(p.px(filter_w)).h(p.px(36.0)).px(p.px(12.0)).rounded(p.r(999.0))
             .bg(p.card).border(p.bw()).border_color(if spec.active { p.accent } else { p.edge })
             .flex().items_center().gap(p.px(7.0)).cursor_pointer()
             .child(icon_svg("search", 13.0 * p.m.zoom, if spec.active { p.accent } else { p.muted }))
@@ -100,6 +101,7 @@ pub(crate) fn render_filter_control(
             .child(
                 div()
                     .id(SharedString::from(format!("{}-filter-clear", spec.id_prefix)))
+                    .icon_tip(t(loc, "tracks.clear_filters"), p)
                     .size(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
                     .hover(|s| s.bg(p.active_glass))
                     .child(icon_svg("x", 11.5 * p.m.zoom, p.muted))
@@ -114,9 +116,10 @@ pub(crate) fn render_filter_control(
     }
     div()
         .id(SharedString::from(format!("{}-filter-btn", spec.id_prefix)))
-        .h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(8.0)).flex().items_center().gap(p.px(6.0))
-        .cursor_pointer().text_size(p.text(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
-        .hover(|s| s.bg(p.active_glass).text_color(p.ink))
+        .h(p.px(36.0)).px(p.px(12.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
+        .flex().items_center().gap(p.px(6.0))
+        .cursor_pointer().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
+        .hover(|s| s.bg(p.active_glass).border_color(p.accent).text_color(p.ink))
         .child(icon_svg("search", 13.5 * p.m.zoom, p.muted))
         .child(t(loc, "albums.filter"))
         .on_click(cx.listener(move |this, _, _, cx| { on_activate(this); cx.notify(); }))

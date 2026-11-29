@@ -4,6 +4,7 @@ use crate::cover::render_cover_fill;
 use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::*, rgba,
@@ -22,9 +23,9 @@ pub fn render_add_tracks_panel(app: &OrbisApp, pl: &Playlist, p: Palette, cx: &m
             let (tid, key_add) = (tr.id.clone(), pl_key.clone());
             div()
                 .id(SharedString::from(format!("pl-cand-{}", tr.id)))
-                .w_full().h(p.px(48.0)).px(p.px(10.0)).rounded(p.r(8.0))
+                .w_full().h(p.px(48.0)).px(p.px(10.0))
                 .flex().items_center().gap(p.px(12.0))
-                .hover(|s| s.bg(p.active_glass))
+                .hover(|s| s.bg(gpui::Rgba { a: 0.08, ..p.accent }))
                 .child(div().size(p.px(34.0)).rounded(p.r(5.0)).overflow_hidden().bg(p.canvas).flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 16.0, p.r(5.0))))
                 .child(
                     div().flex_1().min_w(p.px(0.0)).flex().flex_col()
@@ -67,14 +68,14 @@ pub fn render_add_tracks_panel(app: &OrbisApp, pl: &Playlist, p: Palette, cx: &m
                         .child(crate::text_field::field_text(q, t(loc, "playlist.add_placeholder"), true, 13.0, p).text_size(p.text(12.6)))
                         .when(!q.is_empty(), |el| {
                             el.child(
-                                div().id("pl-add-q-clr").size(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
+                                div().id("pl-add-q-clr").icon_tip(t(loc, "tip.clear"), p).size(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
                                     .child(icon_svg("x", 11.5 * p.m.zoom, p.muted))
                                     .on_click(cx.listener(|this, _, _, cx| { this.playlist_view.add_query.clear(); cx.notify(); })),
                             )
                         }),
                 )
                 .child(
-                    div().id("pl-add-close").size(p.px(30.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
+                    div().id("pl-add-close").icon_tip(t(loc, "tip.close"), p).size(p.px(30.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
                         .child(icon_svg("x", 15.0 * p.m.zoom, p.subtle))
                         .on_click(cx.listener(|this, _, _, cx| { this.playlist_view.add_drawer_open = false; this.playlist_view.add_query.clear(); cx.notify(); })),
                 ),

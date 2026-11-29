@@ -1,5 +1,5 @@
-use crate::library_logic::{cmp_ci, track_matches_query};
-use crate::rating::{Ratings, rating_in, sort_by_rating, track_key};
+use crate::library_logic::track_matches_query;
+use crate::tracks::TracksViewState;
 use orbis_types::Track;
 use std::collections::HashMap;
 
@@ -12,45 +12,27 @@ pub enum FavoritesTab {
     Mixes,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum FavoritesSort {
-    #[default]
-    Recent,
-    Title,
-    Artist,
-    Duration,
-    Rating,
-}
-
-impl FavoritesSort {
-    pub fn next(self) -> Self {
-        match self {
-            Self::Recent => Self::Title,
-            Self::Title => Self::Artist,
-            Self::Artist => Self::Duration,
-            Self::Duration => Self::Rating,
-            Self::Rating => Self::Recent,
-        }
-    }
-
-    pub fn label_key(self) -> &'static str {
-        match self {
-            Self::Recent => "favs.sort_recent",
-            Self::Title => "favs.sort_title",
-            Self::Artist => "favs.sort_artist",
-            Self::Duration => "favs.sort_duration",
-            Self::Rating => "favs.sort_rating",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct FavoritesViewState {
     pub tab: FavoritesTab,
-    pub sort: FavoritesSort,
+    /// Album / mix tabs' text filter; the tracks table filters by column instead.
     pub filter: String,
     pub filter_active: bool,
     pub visible_limit: usize,
+    /// The liked-tracks table: same sort, column search and columns as the Tracks page, own state.
+    pub table: TracksViewState,
+}
+
+impl Default for FavoritesViewState {
+    fn default() -> Self {
+        Self {
+            tab: FavoritesTab::default(),
+            filter: String::new(),
+            filter_active: false,
+            visible_limit: 0,
+            table: TracksViewState::liked_table(),
+        }
+    }
 }
 
 impl FavoritesViewState {
@@ -71,33 +53,20 @@ pub struct FavoriteAlbum<'a> {
     pub track_ids: Vec<String>,
 }
 
-/// Resolves liked tracks in the requested order (newest-liked first for `Recent`) with optional search filtering.
+/// Resolves liked tracks newest-liked first, with optional search filtering.
 pub fn collect_favorite_tracks<'a>(
     tracks: &'a [Track],
     track_index: &HashMap<String, usize>,
     liked_ids: &[String],
     query: &str,
-    sort: FavoritesSort,
-    ratings: &Ratings,
 ) -> Vec<&'a Track> {
     let q = query.trim().to_lowercase();
-    let mut list: Vec<&'a Track> = liked_ids
+    liked_ids
         .iter()
         .rev()
         .filter_map(|id| track_index.get(id).and_then(|&idx| tracks.get(idx)))
         .filter(|tr| q.is_empty() || track_matches_query(tr, &q))
-        .collect();
-
-    match sort {
-        FavoritesSort::Recent => {}
-        FavoritesSort::Rating => sort_by_rating(&mut list, |tr| rating_in(ratings, &track_key(&tr.id))),
-        FavoritesSort::Title => list.sort_by(|a, b| cmp_ci(&a.title, &b.title)),
-        FavoritesSort::Artist => list.sort_by(|a, b| {
-            cmp_ci(&a.artist, &b.artist).then_with(|| cmp_ci(&a.title, &b.title))
-        }),
-        FavoritesSort::Duration => list.sort_by(|a, b| b.duration.total_cmp(&a.duration)),
-    }
-    list
+        .collect()
 }
 
 /// Groups liked tracks into unique albums, preserving first-seen order and counting liked tracks per album.
@@ -161,7 +130,7 @@ mod tests {
     }
 
     #[test]
-    fn collects_sorts_filters_and_groups_favorite_tracks() {
+    fn collects_filters_and_groups_favorite_tracks() {
         let tracks = vec![
             sample_track("t1", "Zeta", "Miles", "Kind of Blue", 240.0),
             sample_track("t2", "Alpha", "Miles", "Kind of Blue", 180.0),
@@ -170,19 +139,12 @@ mod tests {
         let idx: HashMap<String, usize> = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
         let liked = vec!["t1".into(), "t3".into(), "t2".into()];
 
-        let recent = collect_favorite_tracks(&tracks, &idx, &liked, "", FavoritesSort::Recent, &Ratings::new());
+        let recent = collect_favorite_tracks(&tracks, &idx, &liked, "");
         assert_eq!(recent.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["t2", "t3", "t1"]);
 
-        let by_title = collect_favorite_tracks(&tracks, &idx, &liked, "", FavoritesSort::Title, &Ratings::new());
-        assert_eq!(by_title.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["t2", "t3", "t1"]);
-
-        let filtered = collect_favorite_tracks(&tracks, &idx, &liked, "ryuichi", FavoritesSort::Recent, &Ratings::new());
+        let filtered = collect_favorite_tracks(&tracks, &idx, &liked, "ryuichi");
         assert_eq!(filtered.len(), 1);
         assert_eq!(filtered[0].id, "t3");
-
-        let rated: Ratings = [(track_key("t1"), 4), (track_key("t3"), 5)].into_iter().collect();
-        let by_rating = collect_favorite_tracks(&tracks, &idx, &liked, "", FavoritesSort::Rating, &rated);
-        assert_eq!(by_rating.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["t3", "t1", "t2"]);
 
         let albums = collect_favorite_albums(&recent);
         assert_eq!(albums.len(), 2);

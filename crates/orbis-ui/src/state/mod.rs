@@ -124,6 +124,9 @@ pub struct OrbisApp {
     pub wave_probe: Option<(String, std::time::Instant)>,
     pub avatar_menu_open: bool,
     pub avatar_submenu: Option<AvatarSubmenu>,
+    /// Hover-open sort dropdown (its id) and whether the pointer is still over its button or list.
+    pub open_select: Option<&'static str>,
+    pub select_hot: bool,
     pub output_picker: OutputPickerState,
     pub vol_ui: crate::volume_morph::VolumeMorph,
     pub rating_hover: Option<(String, u8)>,

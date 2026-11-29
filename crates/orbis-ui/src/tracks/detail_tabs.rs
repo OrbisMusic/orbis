@@ -9,6 +9,7 @@ use crate::metadata_modal::{
 };
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     SharedString, StatefulInteractiveElement, Styled, div, prelude::*, rgba,
@@ -103,13 +104,13 @@ pub fn render_tracks_tab(
 
             div()
                 .id(SharedString::from(row_key.clone()))
-                .relative().w_full().min_h(p.px(54.0)).px(p.px(12.0)).py(p.px(8.0)).rounded(p.r(8.0))
+                .relative().w_full().min_h(p.px(54.0)).px(p.px(12.0)).py(p.px(8.0))
                 .bg(row_bg).border_b(p.bw()).border_color(p.row_border)
                 .flex().items_center().gap(p.px(12.0)).cursor_pointer()
-                .hover(|s| s.bg(Rgba { a: 0.09, ..p.accent }))
+                .hover(|s| s.bg(Rgba { a: 0.08, ..p.accent }))
                 .on_hover(bind_row_hover(row_key.clone(), cx))
                 .child(
-                    div().id(SharedString::from(format!("trd-sib-play-{i}"))).size(p.px(28.0)).rounded(p.r(999.0))
+                    div().id(SharedString::from(format!("trd-sib-play-{i}"))).icon_tip(t(app.session.locale, if is_playing { "hero.pause" } else { "track.play" }), p).size(p.px(28.0)).rounded(p.r(999.0))
                         .bg(if is_sel || is_playing { p.primary_btn } else { rgba(0x00000000) })
                         .flex().items_center().justify_center().flex_shrink_0().cursor_pointer()
                         .child(if is_sel || is_playing {
@@ -132,7 +133,7 @@ pub fn render_tracks_tab(
                 .when(app.layout.content_w >= 720.0, |el| el.child(div().flex_shrink_0().child(crate::rating::render_rating(app, crate::rating::track_key(&tr.id), 12.0, p, cx))))
                 .child(div().w(p.px(44.0)).flex_shrink_0().text_size(p.text(12.2)).text_color(p.muted).child(format_clock(tr.duration)))
                 .child(
-                    div().id(SharedString::from(format!("trd-sib-ai-{i}"))).size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0()
+                    div().id(SharedString::from(format!("trd-sib-ai-{i}"))).icon_tip(t(app.session.locale, "album.ai_metadata"), p).size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0()
                         .flex().items_center().justify_center()
                         .when(ai_busy, |el| el.opacity(0.45))
                         .when(!ai_busy, |el| el.cursor_pointer().hover(|s| s.bg(p.active_glass)))
@@ -149,12 +150,13 @@ pub fn render_tracks_tab(
                         })),
                 )
                 .child(
-                    div().id(SharedString::from(format!("trd-sib-lk-{i}"))).size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0()
+                    div().id(SharedString::from(format!("trd-sib-lk-{i}"))).icon_tip(t(app.session.locale, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }), p).size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0()
                         .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
                         .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 14.5 * p.m.zoom, if liked { p.accent } else { p.subtle }))
                         .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.toggle_like(&tid_like); cx.notify(); })),
                 )
                 .child(crate::popover_menu::ellipsis_btn(format!("trd-sib-opt-{i}"), 30.0, false, false, p)
+                .icon_tip(t(app.session.locale, "tip.more"), p)
                 .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })))
                 .when(is_hovered, |el| {
                     el.child(render_row_hover_actions(&row_key, &tr.id, is_playing, 130.0, move |a| a.play_track_in_album(&tid_play2), app, p, cx))

@@ -5,6 +5,7 @@ use crate::library_logic::track_matches_query;
 use crate::markdown::render_markdown;
 use crate::state::{ModalKind, OrbisApp, SettingsTab};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use crate::track_list::render_track_row;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
@@ -68,7 +69,7 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
 
     let listening = app.engine_ui.voice_listening;
     let voice_btn = div()
-        .id("cmdk-voice-ptt").h(p.px(30.0)).when(!listening, |el| el.w(p.px(30.0))).when(listening, |el| el.px(p.px(10.0)))
+        .id("cmdk-voice-ptt").when(!listening, |el| el.icon_tip(i18n::t(loc, "cmdk.voice_ptt"), p)).h(p.px(30.0)).when(!listening, |el| el.w(p.px(30.0))).when(listening, |el| el.px(p.px(10.0)))
         .rounded(p.r(999.0)).border(p.bw()).border_color(if listening { p.accent } else { p.edge })
         .bg(if listening { p.active_bg } else { p.canvas }).flex().items_center().justify_center().gap(p.px(5.0))
         .cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass)).text_size(p.text(11.4)).text_color(p.ink)

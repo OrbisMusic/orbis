@@ -9,6 +9,7 @@ use crate::popover_menu::{anchored_menu, ellipsis_btn, menu_card, menu_item, men
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
     StatefulInteractiveElement, Styled, deferred, div, prelude::*, uniform_list,
@@ -117,6 +118,7 @@ fn render_filter_control(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
             .child(
                 div()
                     .id("history-filter-clear")
+                    .icon_tip(t(loc, "tracks.clear_filters"), p)
                     .size(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
                     .hover(|s| s.bg(p.active_glass))
                     .child(icon_svg("x", 11.5 * p.m.zoom, p.muted))
@@ -131,6 +133,7 @@ fn render_filter_control(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     }
     div()
         .id("history-filter-btn")
+        .icon_tip(t(loc, "albums.filter"), p)
         .size(p.px(32.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
         .flex().items_center().justify_center().cursor_pointer()
         .hover(|s| s.bg(p.active_glass).border_color(p.accent))
@@ -160,6 +163,7 @@ fn render_header_menu_btn(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .relative()
         .child(
             ellipsis_btn("history-header-menu-btn", 32.0, true, open, p)
+                .icon_tip(t(loc, "tip.more"), p)
                 .on_click(cx.listener(|this, _, _, cx| {
                     cx.stop_propagation();
                     this.history_view.row_menu_id = None;

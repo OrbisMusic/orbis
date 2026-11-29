@@ -3,6 +3,7 @@
 use crate::assets::icon_svg;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Bounds, BoxShadow, Context, FontWeight, InteractiveElement, IntoElement, MouseButton,
     MouseDownEvent, ParentElement, Pixels, Rgba, StatefulInteractiveElement, Styled, canvas,
@@ -145,6 +146,7 @@ pub fn render_volume_morph(app: &OrbisApp, eff_vol: u8, p: Palette, cx: &mut Con
         .child(
             div()
                 .id("titlebar-mute")
+                .icon_tip(crate::i18n::t(app.session.locale, if eff_vol == 0 { "tip.unmute" } else { "tip.mute" }), p)
                 .size(p.px(BTN - 2.0)).flex_shrink_0().rounded(p.r(999.0))
                 .flex().items_center().justify_center().cursor_pointer()
                 .hover(|s| s.bg(p.active_glass))

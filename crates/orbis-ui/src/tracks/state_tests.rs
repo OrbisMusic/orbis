@@ -104,3 +104,17 @@ fn all_tracks_locale_keys_resolve_across_locales() {
         }
     }
 }
+
+#[test]
+fn liked_table_keeps_only_liked_newest_first_and_survives_clear_filters() {
+    let tracks: Vec<Track> = ["1", "2", "3"].iter().map(|id| mk(id, id, "A", "B", 200.0, "FLAC", false)).collect();
+    let liked: Vec<String> = vec!["3".into(), "1".into()]; // "1" liked last
+    let none = Ratings::new();
+    let ids = |st: &TracksViewState| st.filter_and_sort(&tracks, &liked, &none).iter().map(|(_, t)| t.id.clone()).collect::<Vec<_>>();
+    let mut st = TracksViewState::liked_table();
+    assert_eq!(ids(&st), ["1", "3"]);
+    st.toggle_sort(TrackSortColumn::Index);
+    assert_eq!(ids(&st), ["3", "1"]);
+    st.clear_filters();
+    assert_eq!(ids(&st), ["3", "1"], "clearing column filters never shows unliked tracks");
+}

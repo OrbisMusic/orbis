@@ -6,10 +6,10 @@ mod header;
 pub(crate) mod hover_actions;
 mod popover;
 pub mod state;
-mod table_header;
-mod table_row;
+pub(crate) mod table_header;
+pub(crate) mod table_row;
 
-pub use state::{TrackDetailTab, TrackFilterColumn, TracksPopover, TracksViewState};
+pub use state::{TableScope, TrackDetailTab, TrackFilterColumn, TracksPopover, TracksViewState};
 
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
@@ -25,6 +25,20 @@ use table_header::render_table_header;
 use table_row::{render_empty_state, render_track_table_row};
 
 impl OrbisApp {
+    pub fn table_view(&self, scope: TableScope) -> &TracksViewState {
+        match scope {
+            TableScope::Library => &self.tracks_view,
+            TableScope::Favorites => &self.favorites_view.table,
+        }
+    }
+
+    pub fn table_view_mut(&mut self, scope: TableScope) -> &mut TracksViewState {
+        match scope {
+            TableScope::Library => &mut self.tracks_view,
+            TableScope::Favorites => &mut self.favorites_view.table,
+        }
+    }
+
     pub fn visible_track_ids(&self) -> Vec<String> {
         self.tracks_view
             .filter_and_sort(&self.tracks, &self.session.liked, &self.session.ratings)
@@ -118,7 +132,7 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                     {
                         let is_cur = tr.id == cur_id;
                         let liked = liked_set.contains(tr.id.as_str());
-                        rows.push(render_track_table_row(tr, row_idx + 1, is_cur, is_cur && is_live, liked, this, p, cx));
+                        rows.push(render_track_table_row(TableScope::Library, tr, row_idx + 1, is_cur, is_cur && is_live, liked, this, p, cx));
                     }
                 }
                 rows
@@ -134,7 +148,7 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .child(div().flex_shrink_0().child(render_tracks_header(app, visible_len, app.tracks.len(), p, cx)))
         .child(div().flex_shrink_0().child(render_tracks_toolbar(app, p, cx)))
         .when(app.tracks_view.focus_open, |el| el.child(div().flex_shrink_0().child(render_focus_panel(app, p, cx))))
-        .child(div().flex_shrink_0().child(render_table_header(app, p, cx)))
+        .child(div().flex_shrink_0().child(render_table_header(TableScope::Library, app, p, cx)))
         .child(body)
         .when(has_popover, |el| el.child(deferred(backdrop).with_priority(2)))
         .into_any_element()

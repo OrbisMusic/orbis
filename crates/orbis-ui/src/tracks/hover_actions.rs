@@ -2,6 +2,7 @@ use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
@@ -73,6 +74,7 @@ pub fn row_hover_bar(
 
     let play_btn = div()
         .id(SharedString::from(format!("hact-play-{row_key}")))
+        .when(compact, |el| el.icon_tip(t(loc, if is_playing { "hero.pause" } else { "track.play" }), p))
         .h(p.px(26.0))
         .px(p.px(if compact { 7.0 } else { 10.0 }))
         .rounded(p.r(7.0))
@@ -108,6 +110,7 @@ pub fn row_hover_bar(
         let tid = track_id.to_string();
         div()
             .id(SharedString::from(format!("hact-{suffix}-{row_key}")))
+            .when(compact, |el| el.icon_tip(label.clone(), p))
             .h(p.px(26.0))
             .px(p.px(if compact { 7.0 } else { 9.0 }))
             .rounded(p.r(7.0))
@@ -179,9 +182,11 @@ pub fn bind_row_hover(
             this.hovered_track_row = None;
             cx.notify();
         }
-        if !*hovered && this.tracks_view.actions_row.as_deref() == Some(row_key.as_str()) {
-            this.tracks_view.actions_row = None;
-            cx.notify();
+        for tv in [&mut this.tracks_view, &mut this.favorites_view.table] {
+            if !*hovered && tv.actions_row.as_deref() == Some(row_key.as_str()) {
+                tv.actions_row = None;
+                cx.notify();
+            }
         }
     })
 }

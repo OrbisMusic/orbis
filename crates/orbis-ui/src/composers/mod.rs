@@ -8,7 +8,7 @@ use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use crate::view_controls::{render_focus_chips, render_focus_fav_controls, render_inline_filter_box};
+use crate::view_controls::{render_focus_chips, render_focus_fav_controls, render_inline_filter_box, render_play_shuffle_pill};
 use detail::render_composer_detail;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -134,22 +134,12 @@ fn render_composers_grid(
                                     |a| a.composers_view.fav_only = !a.composers_view.fav_only,
                                     cx,
                                 ))
-                        .child(
-                            div().id("comp-play-all").h(p.px(38.0)).px(p.px(18.0)).rounded(p.r(999.0))
-                                .bg(p.primary_btn).text_color(p.primary_ink).opacity(if can_play { 1.0 } else { 0.45 })
-                                .flex().items_center().gap(p.px(8.0)).cursor_pointer()
-                                .child(icon_svg("play-fill", 13.5 * p.m.zoom, p.primary_ink))
-                                .child(div().text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "hero.play")))
-                                .on_click(cx.listener(move |this, _, _, cx| { if !all_ids.is_empty() { this.start_queue(all_ids.clone(), 0, t(this.session.locale, "nav.composers"), None); cx.notify(); } })),
-                        )
-                        .child(
-                            div().id("comp-shuf-all").h(p.px(38.0)).px(p.px(14.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
-                                .opacity(if can_play { 1.0 } else { 0.45 })
-                                .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .child(icon_svg("shuffle", 13.5 * p.m.zoom, p.ink))
-                                .child(div().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "genres.shuffle")))
-                                .on_click(cx.listener(move |this, _, _, cx| { if !all_ids_shuf.is_empty() { this.start_shuffled_queue(all_ids_shuf.clone(), t(this.session.locale, "nav.composers"), None); cx.notify(); } })),
-                        ),
+                        .child(render_play_shuffle_pill(
+                            "comp-all", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), can_play, p,
+                            move |this| this.start_queue(all_ids.clone(), 0, t(this.session.locale, "nav.composers"), None),
+                            move |this| this.start_shuffled_queue(all_ids_shuf.clone(), t(this.session.locale, "nav.composers"), None),
+                            cx,
+                        )),
                 ),
                 )
                 .child(
@@ -162,19 +152,13 @@ fn render_composers_grid(
                         ))))
                         .child(
                             div().flex().items_center().gap(p.px(8.0))
-                                .child(
-                                    div().id("comp-sort-btn").h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(8.0)).flex().items_center().gap(p.px(5.0))
-                                        .cursor_pointer().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
-                                        .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                                        .child(t(loc, st.sort.label_key())).child(icon_svg("chevron-down", 13.0 * p.m.zoom, p.muted))
-                                        .on_click(cx.listener(|this, _, _, cx| { this.composers_view.sort = this.composers_view.sort.toggle(); cx.notify(); })),
-                                )
                                 .child(render_inline_filter_box(
                                     "comp", &st.filter, st.filter_active, 196.0, p, loc,
                                     |a| a.composers_view.filter_active = true,
                                     |a| a.composers_view.clear_filter(),
                                     cx,
-                                )),
+                                ))
+                                .child(crate::view_controls::render_sort_select("comp-sort", st.sort, crate::composers::logic::ComposerSort::toggle, crate::composers::logic::ComposerSort::label_key, |a, v| a.composers_view.sort = v, 30.0, app, p, cx)),
                         ),
                 ),
         )

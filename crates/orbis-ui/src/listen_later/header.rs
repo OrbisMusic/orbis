@@ -5,6 +5,8 @@ use crate::cover::{render_cover_fill, render_cover_fill_corners};
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
+use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient,
@@ -94,20 +96,12 @@ pub fn render_listen_later_hero(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                 .when(has_playable, |el| {
                     el.child(
                         div().mt(p.px(4.0)).flex().flex_wrap().items_center().gap(p.px(10.0))
-                            .child(
-                                div().id("later-play-all").h(p.px(36.0)).px(p.px(16.0)).rounded(p.r(999.0)).bg(p.primary_btn).text_color(p.primary_ink)
-                                    .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.opacity(0.92))
-                                    .child(icon_svg("play-fill", 13.0 * p.m.zoom, p.primary_ink))
-                                    .child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "hero.play")))
-                                    .on_click(cx.listener(|this, _, _, cx| { this.play_all_listen_later(false); cx.notify(); })),
-                            )
-                            .child(
-                                div().id("later-shuffle-all").h(p.px(36.0)).px(p.px(14.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
-                                    .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                    .child(icon_svg("shuffle", 13.0 * p.m.zoom, p.ink))
-                                    .child(div().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "genres.shuffle")))
-                                    .on_click(cx.listener(|this, _, _, cx| { this.play_all_listen_later(true); cx.notify(); })),
-                            ),
+                            .child(render_play_shuffle_pill(
+                                "later", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), true, p,
+                                |this| this.play_all_listen_later(false),
+                                |this| this.play_all_listen_later(true),
+                                cx,
+                            )),
                     )
                 }),
         )
@@ -159,7 +153,7 @@ pub fn render_listen_later_toolbar(
             .child(icon_svg("search", 13.0 * p.m.zoom, if st.filter_active { p.accent } else { p.muted }))
             .child(crate::text_field::field_text(&st.filter, t(loc, "later.filter_placeholder"), st.filter_active, 13.0, p).text_size(p.text(12.2)))
             .child(
-                div().id("later-filter-clear").size(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
+                div().id("later-filter-clear").icon_tip(t(loc, "tip.clear_filter"), p).size(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
                     .child(icon_svg("x", 11.5 * p.m.zoom, p.muted))
                     .on_click(cx.listener(|this, _, _, cx| { cx.stop_propagation(); this.listen_later_view.clear_filter(); cx.notify(); })),
             )
@@ -182,6 +176,7 @@ pub fn render_listen_later_toolbar(
         .relative()
         .child(
             ellipsis_btn("later-menu-btn", 30.0, false, menu_open, p)
+                .icon_tip(t(loc, "tip.more"), p)
                 .on_click(cx.listener(|this, _, _, cx| {
                     cx.stop_propagation();
                     this.listen_later_view.header_menu_open = !this.listen_later_view.header_menu_open;

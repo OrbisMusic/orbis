@@ -6,6 +6,7 @@ use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, CursorStyle, FontWeight, InteractiveElement, IntoElement, MouseButton,
     ParentElement, Render, Rgba, SharedString, StatefulInteractiveElement, Styled, Window, div,
@@ -79,8 +80,8 @@ pub fn render_queue_row(
     let fmt_badge = (!tr.is_lossy && tr.bit_depth >= 16)
         .then(|| format!("{} {}/{:.0}", tr.format, tr.bit_depth, f64::from(tr.sample_rate) / 1000.0));
     // Same flat full-width rows as History: tinted when current, accent hover, bottom rule only.
-    let row_bg = if is_current { Rgba { a: 0.11, ..p.accent } } else { Rgba { a: 0.0, ..p.card } };
-    let hover_bg = Rgba { a: 0.07, ..p.accent };
+    let row_bg = if is_current { Rgba { a: 0.13, ..p.accent } } else { Rgba { a: 0.0, ..p.card } };
+    let hover_bg = Rgba { a: 0.08, ..p.accent };
 
     let mut row = div()
         .id(SharedString::from(format!("queue-row-{slot}")))
@@ -166,6 +167,7 @@ pub fn render_queue_row(
         .child(
             div()
                 .id(SharedString::from(format!("q-like-{slot}")))
+                .icon_tip(t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }), p)
                 .size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0().flex().items_center().justify_center().cursor_pointer()
                 .hover(|s| s.bg(p.active_glass))
                 .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.0 * p.m.zoom, if liked { p.accent } else { p.subtle }))
@@ -176,6 +178,7 @@ pub fn render_queue_row(
             div().relative().flex_shrink_0()
                 .child(
                     ellipsis_btn(format!("q-opt-{slot}"), 30.0, false, menu_open, p)
+                        .icon_tip(t(loc, "tip.more"), p)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.queue_ui.header_menu_open = false;
                             this.queue_ui.radio_menu_open = false;

@@ -4,6 +4,7 @@ use crate::assets::{icon_svg, render_spinner};
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton,
     MouseDownEvent, ParentElement, Rgba, StatefulInteractiveElement, Styled, div, prelude::*,
@@ -67,6 +68,7 @@ pub fn render_search_header(
             el.child(
                 div()
                     .id("search-page-clear")
+                    .icon_tip(t(loc, "tip.clear"), p)
                     .size(p.px(26.0)).rounded(p.r(999.0))
                     .flex().items_center().justify_center().cursor_pointer()
                     .hover(|s| s.bg(p.active_glass))

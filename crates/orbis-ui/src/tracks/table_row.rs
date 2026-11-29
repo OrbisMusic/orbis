@@ -1,5 +1,5 @@
 use super::hover_actions::{bind_row_hover, row_hover_bar};
-use super::state::format_spec_label;
+use super::state::{TableScope, format_spec_label};
 use super::table_header::{
     COL_ALBUM_GROW, COL_ARTIST_GROW, COL_FMT_W, COL_GENRE_W,
     COL_HEART_W, COL_IDX_W, COL_LEN_W, COL_OPT_W, COL_RATING_W, COL_TRACK_GROW,
@@ -11,6 +11,7 @@ use crate::i18n::t;
 use crate::rating::{render_rating, track_key};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     SharedString, StatefulInteractiveElement, Styled, canvas, div, prelude::*, rgba,
@@ -19,6 +20,7 @@ use orbis_types::{ListenLaterKind, Track, format_clock};
 
 #[allow(clippy::too_many_arguments)]
 pub fn render_track_table_row(
+    scope: TableScope,
     tr: &Track,
     row_num: usize,
     is_current: bool,
@@ -28,13 +30,13 @@ pub fn render_track_table_row(
     p: Palette,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
-    let cols = app.layout.tracks_visible_cols(app.tracks_view.columns);
+    let cols = app.layout.tracks_visible_cols(app.table_view(scope).columns);
     let (track_min, artist_min, album_min) = app.layout.tracks_flex_mins();
     let (tid_play, tid_detail, tid_like, tid_later, tid_opt) = (
         tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(),
     );
     let row_key = format!("tracks-row-{}", tr.id);
-    let show_actions = app.tracks_view.actions_row.as_deref() == Some(row_key.as_str());
+    let show_actions = app.table_view(scope).actions_row.as_deref() == Some(row_key.as_str());
     let in_later = app.is_in_listen_later(ListenLaterKind::Track, &tr.id);
     let (artist_filter, album_key) = (tr.artist.clone(), tr.cluster_key());
     let (fmt_tag, fmt_detail) = format_spec_label(tr);
@@ -63,6 +65,7 @@ pub fn render_track_table_row(
         .child(
             div()
                 .id(SharedString::from(format!("tr-like-{}", tr.id)))
+                .icon_tip(t(app.session.locale, "menu.bar.toggle_fav"), p)
                 .size(p.px(30.0)).rounded(p.r(999.0))
                 .flex().items_center().justify_center().cursor_pointer()
                 .hover(|s| s.bg(p.active_glass))
@@ -75,7 +78,7 @@ pub fn render_track_table_row(
         );
 
     // Title + heart: one column (matches the header). Resting on it for 1s reveals the action bar beside it.
-    let col_w = app.tracks_view.title_col_w.clone();
+    let col_w = app.table_view(scope).title_col_w.clone();
     let hover_key = row_key.clone();
     let mut title_group = div()
         .id(SharedString::from(format!("tr-title-{}", tr.id)))
@@ -86,16 +89,18 @@ pub fn render_track_table_row(
         .child(heart_cell)
         .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
             if !*hovered {
-                if this.tracks_view.title_hover.as_deref() == Some(hover_key.as_str()) { this.tracks_view.title_hover = None; }
+                let tv = this.table_view_mut(scope);
+                if tv.title_hover.as_deref() == Some(hover_key.as_str()) { tv.title_hover = None; }
                 return;
             }
-            this.tracks_view.title_hover = Some(hover_key.clone());
+            this.table_view_mut(scope).title_hover = Some(hover_key.clone());
             let key = hover_key.clone();
             cx.spawn(async move |this, cx| {
                 gpui::Timer::after(std::time::Duration::from_secs(1)).await;
                 let _ = this.update(cx, |app, cx| {
-                    if app.tracks_view.title_hover.as_deref() == Some(key.as_str()) {
-                        app.tracks_view.actions_row = Some(key);
+                    let tv = app.table_view_mut(scope);
+                    if tv.title_hover.as_deref() == Some(key.as_str()) {
+                        tv.actions_row = Some(key);
                         cx.notify();
                     }
                 });
@@ -103,7 +108,7 @@ pub fn render_track_table_row(
             .detach();
         }));
     title_group.style().flex_grow = Some(COL_TRACK_GROW);
-    let tv = &app.tracks_view;
+    let tv = app.table_view(scope);
     let after_title = if cols.index { p.px(COL_IDX_W) } else { gpui::px(0.0) } + gpui::px(tv.title_col_w.get()) + p.px(6.0);
     // Narrow rows: slide left so the bar ends before the options column (but never past the row start).
     let max_left = gpui::px(tv.row_w.get() - tv.bar_w.get()) - p.px(COL_OPT_W + 6.0);
@@ -121,8 +126,9 @@ pub fn render_track_table_row(
                 .child(tr.artist.clone())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
-                    this.tracks_view.artist_query = artist_filter.clone();
-                    this.tracks_view.active_search = None;
+                    let tv = this.table_view_mut(scope);
+                    tv.artist_query = artist_filter.clone();
+                    tv.active_search = None;
                     cx.notify();
                 })),
         );
@@ -195,6 +201,7 @@ pub fn render_track_table_row(
                 .child(
                     div()
                         .id(SharedString::from(format!("tr-later-{}", tr.id)))
+                        .icon_tip(t(app.session.locale, "nav.listen_later"), p)
                         .size(p.px(30.0)).rounded(p.r(999.0))
                         .bg(if in_later { p.active_glass } else { rgba(0x00000000) })
                         .flex().items_center().justify_center().cursor_pointer()
@@ -207,15 +214,20 @@ pub fn render_track_table_row(
                         })),
                 )
                 .child(crate::popover_menu::ellipsis_btn(format!("tr-opt-{}", tr.id), 30.0, false, false, p)
-                .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.tracks_view.close_popovers(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); }))),
+                .icon_tip(t(app.session.locale, "tip.more"), p)
+                .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.table_view_mut(scope).close_popovers(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); }))),
         )
         .when(show_actions, |el| {
             el.child(row_hover_bar(
                 &row_key, &tr.id, is_playing,
                 move |a| {
-                    a.tracks_view.close_popovers();
-                    a.tracks_view.active_search = None;
-                    a.play_from_tracks_view(&tid_play);
+                    let tv = a.table_view_mut(scope);
+                    tv.close_popovers();
+                    tv.active_search = None;
+                    match scope {
+                        TableScope::Library => a.play_from_tracks_view(&tid_play),
+                        TableScope::Favorites => a.play_from_favorites(&tid_play),
+                    }
                 },
                 app, p, cx,
             )

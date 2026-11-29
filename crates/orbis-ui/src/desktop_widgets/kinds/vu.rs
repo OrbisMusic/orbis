@@ -2,7 +2,7 @@
 
 use super::WidgetCtx;
 use crate::desktop_widgets::skin::{MeterStyle, skin_tokens};
-use gpui::{AnyElement, Bounds, FontWeight, IntoElement, ParentElement, Path, Rgba, Styled, canvas, div, fill, point, px, rgb, size};
+use gpui::{AnyElement, Bounds, FontWeight, IntoElement, ParentElement, Rgba, Styled, canvas, div, fill, point, px, rgb, size};
 
 const MIN_DB: f32 = -60.0;
 const MAX_DB: f32 = 3.0;
@@ -19,7 +19,7 @@ pub fn dial(db: f32, label: &'static str, face: Rgba, ink: Rgba, needle: Rgba) -
     div()
         .flex_1().h_full().relative().rounded(px(8.0)).bg(face).overflow_hidden()
         .child(
-            canvas(|_, _, _| {}, move |b, _, window, _| {
+            canvas(|_, _, _| {}, move |b, _, window, app| {
                 let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
                 let cx = f32::from(b.origin.x) + w * 0.5;
                 let cy = f32::from(b.origin.y) + h * 1.02;
@@ -36,13 +36,7 @@ pub fn dial(db: f32, label: &'static str, face: Rgba, ink: Rgba, needle: Rgba) -
                     }
                 }
                 let a = (needle_deg(db) - 90.0).to_radians();
-                let tip = point(px(cx + a.cos() * r * 0.98), px(cy + a.sin() * r * 0.98));
-                let (px_, py_) = (-a.sin() * 1.3, a.cos() * 1.3);
-                let (ba, bb) = (point(px(cx + px_), px(cy + py_)), point(px(cx - px_), px(cy - py_)));
-                let s = point(0.0, 1.0);
-                let mut path = Path::new(ba);
-                path.push_triangle((ba, bb, tip), (s, s, s));
-                window.paint_path(path, needle);
+                crate::assets::paint_needle(window, app, point(px(cx), px(cy)), r * 0.98, a, needle);
             })
             .size_full(),
         )

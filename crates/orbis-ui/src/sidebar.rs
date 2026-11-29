@@ -3,6 +3,7 @@ use crate::i18n::t;
 use crate::sidebar_logo::render_logo;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, CursorStyle, FontWeight, InteractiveElement, IntoElement, MouseButton,
     ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*, rgb,
@@ -46,6 +47,8 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 this.album_filter_active = false;
                 this.artists_view.filter_active = false;
                 this.favorites_view.filter_active = false;
+                this.favorites_view.table.close_popovers();
+                this.favorites_view.table.active_search = None;
                 this.history_view.close_menus();
                 this.history_view.filter_active = false;
                 this.listen_later_view.reset_transient();
@@ -216,6 +219,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                                 .child(
                                     div()
                                         .id("btn-new-playlist")
+                                        .icon_tip(t(loc, "modal.create_playlist_title"), p)
                                         .size(p.px(24.0))
                                         .rounded(p.r(6.0))
                                         .flex()

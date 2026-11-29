@@ -10,6 +10,7 @@ use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
     StatefulInteractiveElement, Styled, deferred, div, prelude::*,
@@ -73,7 +74,7 @@ fn render_playlist_toolbar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
             .child(icon_svg("search", 13.0 * p.m.zoom, if st.filter_active { p.accent } else { p.muted }))
             .child(crate::text_field::field_text(&st.filter, t(loc, "tracks.filter_placeholder"), st.filter_active, 13.0, p).text_size(p.text(12.2)))
             .child(
-                div().id("pl-filter-clear").size(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
+                div().id("pl-filter-clear").icon_tip(t(loc, "tracks.clear_filters"), p).size(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
                     .child(icon_svg("x", 11.5 * p.m.zoom, p.muted))
                     .on_click(cx.listener(|this, _, _, cx| { cx.stop_propagation(); this.playlist_view.clear_filter(); cx.notify(); })),
             )
@@ -93,13 +94,7 @@ fn render_playlist_toolbar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
     div()
         .w_full().mb(p.px(10.0)).flex().flex_wrap().items_center().justify_between().gap(p.px(10.0))
         .child(
-            div()
-                .id("pl-sort-btn")
-                .h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(8.0)).flex().items_center().gap(p.px(5.0))
-                .cursor_pointer().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
-                .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                .child(t(loc, st.sort.label_key())).child(icon_svg("chevron-down", 13.0 * p.m.zoom, p.muted))
-                .on_click(cx.listener(|this, _, _, cx| { this.playlist_view.sort = this.playlist_view.sort.next(); cx.notify(); })),
+            crate::view_controls::render_sort_select("pl-sort", st.sort, crate::playlist::state::PlaylistSort::next, crate::playlist::state::PlaylistSort::label_key, |a, v| a.playlist_view.sort = v, 30.0, app, p, cx),
         )
         .child(filter_el)
         .into_any_element()

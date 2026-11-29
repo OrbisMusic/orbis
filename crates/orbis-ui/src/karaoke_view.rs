@@ -44,7 +44,7 @@ pub fn render_karaoke_overlay(app: &OrbisApp, p: Palette, cx: &mut Context<Orbis
 
     let stage_body = match app.track_parsed_lyrics(&cur.id) {
         Some((_, parsed)) if parsed.synced => render_synced_karaoke(app, parsed, elapsed, cur.duration, p, cx),
-        Some((_, parsed)) => render_plain_lyrics(parsed, &cur.id, busy, app.session.locale, p, cx),
+        Some((_, parsed)) => render_plain_lyrics(parsed, p),
         None => render_no_lyrics(&cur.id, busy, app.session.locale, p, cx),
     };
     let left = if app.layout.sidebar_pinned() { app.layout.sidebar_w } else { 0.0 };
@@ -141,27 +141,34 @@ fn mix(a: Rgba, b: Rgba, t: f32) -> Rgba {
     Rgba { r: l(a.r, b.r), g: l(a.g, b.g), b: l(a.b, b.b), a: l(a.a, b.a) }
 }
 
-fn render_plain_lyrics(parsed: &ParsedLyrics, track_id: &str, busy: bool, loc: LocaleId, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let tid = track_id.to_string();
+fn render_plain_lyrics(parsed: &ParsedLyrics, p: Palette) -> AnyElement {
     let lines: Vec<AnyElement> = parsed.lines.iter().map(|l| {
         div().w_full().text_center().text_size(p.text(20.0)).line_height(p.px(30.0)).text_color(p.ink).child(l.text.clone()).into_any_element()
     }).collect();
     div()
         .id("kar-plain-scroll").w_full().h_full().overflow_y_scroll().pr(p.px(12.0))
         .flex().flex_col().gap(p.px(8.0))
-        .child(
-            div().mb(p.px(8.0)).flex().items_center().justify_between()
-                .child(div().text_size(p.text(12.0)).text_color(p.muted).child(t(loc, "karaoke.plain")))
-                .child(
-                    div().id("kar-sync-ai").h(p.px(28.0)).px(p.px(12.0)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
-                        .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-                        .child(icon_svg("sparkles", 11.5 * p.m.zoom, p.accent))
-                        .child(div().text_size(p.text(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(if busy { t(loc, "karaoke.syncing") } else { t(loc, "karaoke.refresh_sync") }))
-                        .on_click(cx.listener(move |this, _, _, cx| { this.generate_track_metadata_ai(tid.clone(), false, cx); cx.notify(); })),
-                ),
-        )
         .children(lines)
         .into_any_element()
+}
+
+/// Title-bar "Refresh Sync" (left of the karaoke ✕): only while karaoke shows plain, unsynced lyrics.
+pub fn render_refresh_sync_btn(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
+    let cur = app.current_track()?;
+    let (_, parsed) = app.track_parsed_lyrics(&cur.id)?;
+    if parsed.synced { return None; }
+    let loc = app.session.locale;
+    let busy = app.engine_ui.meta.busy_tracks.contains(&cur.id);
+    let tid = cur.id.clone();
+    Some(
+        div().id("kar-sync-ai").h(p.px(28.0)).px(p.px(12.0)).rounded(p.r(999.0)).flex_shrink_0()
+            .bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
+            .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+            .child(icon_svg("sparkles", 11.5 * p.m.zoom, p.accent))
+            .child(div().text_size(p.text(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(if busy { t(loc, "karaoke.syncing") } else { t(loc, "karaoke.refresh_sync") }))
+            .on_click(cx.listener(move |this, _, _, cx| { this.generate_track_metadata_ai(tid.clone(), false, cx); cx.notify(); }))
+            .into_any_element(),
+    )
 }
 
 fn render_no_lyrics(track_id: &str, busy: bool, loc: LocaleId, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {

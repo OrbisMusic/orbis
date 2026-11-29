@@ -4,6 +4,7 @@ use crate::assets::{icon_svg, render_spinner};
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::*, rgb,
@@ -131,6 +132,7 @@ fn render_loaded_tracks(
 
         let prev_btn = div()
             .id(SharedString::from(format!("rel-prev-{parent_idx}-{ti}")))
+            .icon_tip(t(loc, if is_play { "radio.stop" } else { "search.preview" }), p)
             .size(p.px(28.0)).rounded(p.r(999.0))
             .bg(if is_play || is_buf { p.badge_bg } else { p.card })
             .border(p.bw()).border_color(if is_play || is_buf { p.accent } else { p.edge })

@@ -2,6 +2,8 @@ use super::TITLE_H;
 use crate::assets::icon_svg;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::i18n::t;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Bounds, Context, FontWeight, InteractiveElement, IntoElement, Transformation, img, radians,
     MouseButton, MouseDownEvent, ParentElement, Rgba, StatefulInteractiveElement, Styled,
@@ -59,6 +61,7 @@ pub fn render_mini_titlebar(
                 .child(
                     div()
                         .id("mini-sticky-btn")
+                        .icon_tip(t(app.session.locale, if sticky { "mini.pinned" } else { "mini.pin" }), p)
                         .size(p.px(18.0)).rounded(p.r(4.0))
                         .flex().items_center().justify_center().cursor_pointer()
                         .hover(|s| s.bg(rgba(0x0000001a)))
@@ -68,6 +71,7 @@ pub fn render_mini_titlebar(
                 .child(
                     div()
                         .id("mini-expand-btn")
+                        .icon_tip(t(app.session.locale, "mini.return_full"), p)
                         .size(p.px(18.0)).rounded(p.r(4.0))
                         .flex().items_center().justify_center().cursor_pointer()
                         .hover(|s| s.bg(rgba(0x0000001a)))

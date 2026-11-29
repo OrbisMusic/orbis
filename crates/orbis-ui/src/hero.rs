@@ -5,6 +5,7 @@ use crate::i18n::{t, tf};
 use crate::play_morph::play_pause_icon;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::FluentBuilder,
@@ -194,6 +195,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                         .child(
                             div()
                                 .id("hero-save-btn")
+                                .icon_tip(t(loc, if is_saved { "modal.remove_favorite" } else { "modal.add_favorite" }), p)
                                 .size(p.px(41.0))
                                 .rounded(p.r(999.0))
                                 .bg(if is_saved { rgb(0x574767) } else { rgba(0x28233199) })

@@ -5,11 +5,12 @@ use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use crate::rating::{render_rating, track_key};
 use crate::tracks::hover_actions::{bind_row_hover, render_row_hover_actions};
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::*,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString,
+    StatefulInteractiveElement, Styled, div, prelude::*, rgba,
 };
 use orbis_types::{Track, format_clock};
 use std::collections::HashSet;
@@ -95,8 +96,8 @@ pub fn render_offline_section(
 
             div()
                 .id(SharedString::from(row_key.clone()))
-                .relative().w_full().px(p.px(12.0)).py(p.px(8.0)).rounded(p.r(10.0))
-                .bg(if is_cur { p.active_bg } else if hovered { p.card } else { p.canvas })
+                .relative().w_full().px(p.px(12.0)).py(p.px(8.0))
+                .bg(if is_cur { Rgba { a: 0.13, ..p.accent } } else if hovered { Rgba { a: 0.08, ..p.accent } } else { rgba(0x00000000) })
                 .border_b(p.bw()).border_color(p.row_border)
                 .flex().items_center().justify_between().gap(p.px(12.0)).cursor_pointer()
                 .on_hover(bind_row_hover(row_key.clone(), cx))
@@ -123,7 +124,7 @@ pub fn render_offline_section(
                         .child(div().px(p.px(7.0)).py(p.px(2.0)).rounded(p.r(6.0)).bg(p.badge_bg).text_size(p.text(10.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(tr.format.clone()))
                         .child(div().w(p.px(42.0)).text_size(p.text(11.8)).text_color(p.muted).child(format_clock(tr.duration)))
                         .child(
-                            div().id(SharedString::from(format!("srch-like-{i}"))).size(p.px(26.0)).rounded(p.r(999.0))
+                            div().id(SharedString::from(format!("srch-like-{i}"))).icon_tip(t(loc, if is_liked { "modal.remove_favorite" } else { "modal.add_favorite" }), p).size(p.px(26.0)).rounded(p.r(999.0))
                                 .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))
                                 .child(icon_svg(if is_liked { "heart-fill" } else { "heart" }, 13.5 * p.m.zoom, if is_liked { p.accent } else { p.muted }))
                                 .on_click(cx.listener(move |this, _, _, cx| {

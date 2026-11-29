@@ -5,6 +5,7 @@ use crate::cover::render_cover_fill;
 use crate::i18n::t;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     Rgba, SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
@@ -88,8 +89,8 @@ pub fn render_history_row(
     };
     let progress_text = format!("{live_pct}% / {}", format_clock(tr.duration));
     let (artist_filter, album_key) = (tr.artist.clone(), tr.cluster_key());
-    let row_bg = if is_active_entry { Rgba { a: 0.11, ..p.accent } } else { rgba(0x00000000) };
-    let hover_bg = Rgba { a: 0.07, ..p.accent };
+    let row_bg = if is_active_entry { Rgba { a: 0.13, ..p.accent } } else { rgba(0x00000000) };
+    let hover_bg = Rgba { a: 0.08, ..p.accent };
 
     let mut track_cell = div()
         .flex_1().min_w(p.px(track_min)).pr(p.px(10.0)).overflow_hidden()
@@ -176,6 +177,7 @@ pub fn render_history_row(
                 .relative().w(p.px(COL_OPT_W)).flex_shrink_0().flex().items_center().justify_center()
                 .child(
                     ellipsis_btn(format!("hist-opt-{entry_id}"), 30.0, false, menu_open, p)
+                        .icon_tip(t(loc, "tip.more"), p)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.history_view.header_menu_open = false;

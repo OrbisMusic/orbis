@@ -4,9 +4,11 @@ use crate::i18n::{t, tf};
 use crate::library_logic::AlbumGroup;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use crate::track_list::render_track_row;
+use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
-    AnyElement, BoxShadow, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
+    AnyElement, BoxShadow, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, point, prelude::*, rgb, rgba,
 };
 use orbis_types::{ListenLaterKind, OrbisCommand, format_clock};
@@ -180,6 +182,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                     div().flex().items_center().gap(p.px(8.0))
                         .child(
                             glass_pill("alb-detail-ai-curate")
+                                .when(stacked, |el| el.icon_tip(t(loc, "album.ai_curate"), p))
                                 .child(icon_svg("sparkles", 13.5 * p.m.zoom, white))
                                 .when(!stacked, |el| el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child(t(loc, "album.ai_curate"))))
                                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -189,6 +192,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                         )
                         .child(
                             glass_pill("alb-detail-ai-meta")
+                                .when(stacked, |el| el.icon_tip(t(loc, "album.ai_metadata"), p))
                                 .child(if ai_meta_busy { render_spinner(13.5, app.engine_ui.anim_epoch.elapsed().as_secs_f32(), rgba(0xffffff40), white) } else { icon_svg("sparkles", 13.5 * p.m.zoom, white).into_any_element() })
                                 .when(!stacked, |el| el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child(if ai_meta_busy { t(loc, "meta.generating") } else { t(loc, "album.ai_metadata") })))
                                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -198,6 +202,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                         )
                         .when(!ai_meta_busy, |el| el.child(
                             glass_pill("alb-detail-ai-all-tracks")
+                                .when(stacked, |el| el.icon_tip(t(loc, "album.ai_all_tracks"), p))
                                 .child(icon_svg("sparkles", 13.5 * p.m.zoom, white))
                                 .when(!stacked, |el| el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child(t(loc, "album.ai_all_tracks"))))
                                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -210,31 +215,21 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
 
     let action_bar = div()
         .w_full().px(p.px(8.0)).flex().flex_wrap().items_center().gap(p.px(12.0))
-        .child(
-            div()
-                .id("alb-detail-play")
-                .size(p.px(56.0)).rounded(p.r(999.0)).bg(p.primary_btn).flex().items_center().justify_center().cursor_pointer()
-                .shadow(vec![BoxShadow { color: Rgba { a: 0.45, ..p.primary_btn }.into(), offset: point(p.px(0.0), p.px(8.0)), blur_radius: p.px(22.0), spread_radius: p.px(-6.0) }])
-                .hover(|s| s.opacity(0.92))
-                .child(icon_svg("play-fill", 22.0 * p.m.zoom, p.primary_ink))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.start_queue(album_ids.clone(), 0, alb_play.clone(), None);
-                    cx.notify();
-                })),
-        )
-        .child(icon_btn("alb-detail-shuffle", "shuffle", false).on_click(cx.listener(move |this, _, _, cx| {
-            this.start_shuffled_queue(album_ids_shuf.clone(), alb_shuf.clone(), None);
-            cx.notify();
-        })))
-        .child(icon_btn("alb-detail-like", if liked { "heart-fill" } else { "heart" }, liked).on_click(cx.listener(move |this, _, _, cx| {
+        .child(render_play_shuffle_pill(
+            "alb-detail", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), true, p,
+            move |this| this.start_queue(album_ids.clone(), 0, alb_play.clone(), None),
+            move |this| this.start_shuffled_queue(album_ids_shuf.clone(), alb_shuf.clone(), None),
+            cx,
+        ))
+        .child(icon_btn("alb-detail-like", if liked { "heart-fill" } else { "heart" }, liked).icon_tip(t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }), p).on_click(cx.listener(move |this, _, _, cx| {
             this.toggle_like(&lead_id_like);
             cx.notify();
         })))
-        .child(icon_btn("alb-detail-later", "clock-check", in_later).on_click(cx.listener(move |this, _, _, cx| {
+        .child(icon_btn("alb-detail-later", "clock-check", in_later).icon_tip(t(loc, if in_later { "later.remove_track" } else { "later.add_track" }), p).on_click(cx.listener(move |this, _, _, cx| {
             this.toggle_listen_later_album(&later_key, &later_alb, &later_art);
             cx.notify();
         })))
-        .child(icon_btn("alb-detail-pl", "plus", false).on_click(cx.listener(move |this, _, _, cx| {
+        .child(icon_btn("alb-detail-pl", "plus", false).icon_tip(t(loc, "modal.add_to_playlist"), p).on_click(cx.listener(move |this, _, _, cx| {
             this.modal = Some(ModalKind::AddToPlaylist(lead_id_pl.clone()));
             cx.notify();
         })))

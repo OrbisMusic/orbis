@@ -1,4 +1,4 @@
-use super::state::TrackColumnVisibility;
+use super::state::{TableScope, TrackColumnVisibility};
 use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::state::OrbisApp;
@@ -17,16 +17,16 @@ pub fn render_play_menu_popover(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
         .rounded(p.r(12.0)).bg(p.modal).border(p.bw()).border_color(p.edge).shadow_lg()
         .flex().flex_col().gap(p.px(2.0))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .child(pop_action("pm-play", "play-fill", t(loc, "hero.play"), p, |a| a.play_tracks_view(false), cx))
-        .child(pop_action("pm-shuf", "shuffle", t(loc, "tracks.shuffle_all"), p, |a| a.play_tracks_view(true), cx))
-        .child(pop_action("pm-queue", "list-music", t(loc, "tracks.add_all_queue"), p, OrbisApp::enqueue_tracks_view, cx))
-        .child(pop_action("pm-radio", "orbit", t(loc, "tracks.orbit_radio"), p, move |a| a.start_orbit_radio_from(&seed_id), cx));
+        .child(pop_action(TableScope::Library, "pm-play", "play-fill", t(loc, "hero.play"), p, |a| a.play_tracks_view(false), cx))
+        .child(pop_action(TableScope::Library, "pm-shuf", "shuffle", t(loc, "tracks.shuffle_all"), p, |a| a.play_tracks_view(true), cx))
+        .child(pop_action(TableScope::Library, "pm-queue", "list-music", t(loc, "tracks.add_all_queue"), p, OrbisApp::enqueue_tracks_view, cx))
+        .child(pop_action(TableScope::Library, "pm-radio", "orbit", t(loc, "tracks.orbit_radio"), p, move |a| a.start_orbit_radio_from(&seed_id), cx));
     deferred(card).with_priority(3).into_any_element()
 }
 
-pub fn render_columns_popover(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_columns_popover(scope: TableScope, app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
-    let cols = app.tracks_view.columns;
+    let cols = app.table_view(scope).columns;
     type ColumnToggle = (&'static str, &'static str, bool, fn(&mut TrackColumnVisibility));
     let entries: [ColumnToggle; 7] = [
         ("col-idx", "#", cols.index, |c| c.index = !c.index),
@@ -55,15 +55,15 @@ pub fn render_columns_popover(app: &OrbisApp, p: Palette, cx: &mut Context<Orbis
                 .child(div().text_size(p.text(12.8)).text_color(if on { p.ink } else { p.subtle }).child(lbl))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
-                    toggle(&mut this.tracks_view.columns);
+                    toggle(&mut this.table_view_mut(scope).columns);
                     cx.notify();
                 }))
                 .into_any_element()
         })
         .collect();
     items.push(div().h(p.px(1.0)).my(p.px(3.0)).bg(p.edge).into_any_element());
-    items.push(pop_action("col-reset", "repeat", t(loc, "tracks.reset_columns"), p, |a| {
-        a.tracks_view.columns = TrackColumnVisibility::default();
+    items.push(pop_action(scope, "col-reset", "repeat", t(loc, "tracks.reset_columns"), p, move |a| {
+        a.table_view_mut(scope).columns = TrackColumnVisibility::default();
     }, cx));
 
     let card = div()
@@ -77,6 +77,7 @@ pub fn render_columns_popover(app: &OrbisApp, p: Palette, cx: &mut Context<Orbis
 }
 
 fn pop_action(
+    scope: TableScope,
     id: &'static str,
     ico: &'static str,
     label: &'static str,
@@ -94,7 +95,7 @@ fn pop_action(
         .child(div().text_size(p.text(12.8)).text_color(p.ink).child(label))
         .on_click(cx.listener(move |this, _, _, cx| {
             cx.stop_propagation();
-            this.tracks_view.close_popovers();
+            this.table_view_mut(scope).close_popovers();
             action(this);
             cx.notify();
         }))

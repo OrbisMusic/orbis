@@ -12,6 +12,7 @@ use crate::popover_menu::ellipsis_btn;
 use crate::i18n::{repeat_toast, t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use footer::{render_empty_state, render_orbit_radio_footer};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
@@ -169,6 +170,7 @@ fn render_header(
                 .child(
                     div()
                         .id("q-btn-clear-up")
+                        .when(compact, |el| el.icon_tip(t(loc, "queue.clear_upcoming"), p))
                         .h(p.px(30.0)).px(p.px(if compact { 8.0 } else { 11.0 })).rounded(p.r(8.0)).flex().items_center().gap(p.px(6.0))
                         .when(upcoming_count > 0, |el| el.cursor_pointer().hover(|s| s.bg(p.active_glass)))
                         .when(upcoming_count == 0, |el| el.opacity(0.42))
@@ -183,6 +185,7 @@ fn render_header(
                 .child(toolbar_icon_btn(
                     "q-btn-repeat",
                     if app.session.repeat == RepeatMode::One { "repeat-1" } else { "repeat" },
+                    t(app.session.locale, "tip.repeat"),
                     app.session.repeat != RepeatMode::Off,
                     p,
                     |this| {
@@ -193,11 +196,12 @@ fn render_header(
                     },
                     cx,
                 ))
-                .child(toolbar_icon_btn("q-btn-shuffle", "shuffle", app.session.shuffle, p, OrbisApp::toggle_shuffle, cx))
+                .child(toolbar_icon_btn("q-btn-shuffle", "shuffle", t(app.session.locale, "genres.shuffle"), app.session.shuffle, p, OrbisApp::toggle_shuffle, cx))
                 .child(
                     div().relative()
                         .child(
                             ellipsis_btn("q-btn-more", 32.0, false, menu_open, p)
+                                .icon_tip(t(loc, "tip.more"), p)
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.queue_ui.row_menu_slot = None;
                                     this.queue_ui.radio_menu_open = false;

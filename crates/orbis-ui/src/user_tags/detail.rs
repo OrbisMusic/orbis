@@ -4,7 +4,9 @@ use crate::i18n::{t, tf};
 use crate::library_logic::track_matches_query;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use crate::track_list::render_track_row_with;
+use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::*, rgb, rgba,
@@ -78,7 +80,7 @@ pub fn render_tag_detail(app: &OrbisApp, tag: &UserTag, p: Palette, cx: &mut Con
     let mut rows = Vec::with_capacity(tagged.len());
     for (idx, tr) in tagged.iter().enumerate() {
         let (tgid, tid) = (tag.id.clone(), tr.id.clone());
-        let remove = div().id(SharedString::from(format!("utag-rm-{idx}")))
+        let remove = div().id(SharedString::from(format!("utag-rm-{idx}"))).icon_tip(t(loc, "widgets.remove"), p)
             .size(p.px(28.0)).rounded(p.r(999.0)).flex_shrink_0().flex().items_center().justify_center().cursor_pointer()
             .hover(|s| s.bg(p.active_glass))
             .child(icon_svg("x", 13.0 * p.m.zoom, p.muted))
@@ -106,10 +108,9 @@ pub fn render_tag_detail(app: &OrbisApp, tag: &UserTag, p: Palette, cx: &mut Con
                                 )
                                 .child(
                                     div().mt(p.px(4.0)).flex().flex_wrap().items_center().gap(p.px(8.0))
-                                        .child(div().id("tag-d-play").h(p.px(36.0)).px(p.px(16.0)).rounded(p.r(999.0)).bg(p.primary_btn).text_color(p.primary_ink).opacity(if can_play { 1.0 } else { 0.45 }).flex().items_center().gap(p.px(7.0)).cursor_pointer().child(icon_svg("play-fill", 13.0 * p.m.zoom, p.primary_ink)).child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "hero.play"))).on_click(cx.listener(move |this, _, _, cx| { this.play_user_tag(&id_play, false); cx.notify(); })))
-                                        .child(div().id("tag-d-shuf").h(p.px(36.0)).px(p.px(14.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge).opacity(if can_play { 1.0 } else { 0.45 }).flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent)).child(icon_svg("shuffle", 13.0 * p.m.zoom, p.ink)).child(div().text_size(p.text(12.4)).text_color(p.ink).child(t(loc, "genres.shuffle"))).on_click(cx.listener(move |this, _, _, cx| { this.play_user_tag(&id_shuf, true); cx.notify(); })))
+                                        .child(render_play_shuffle_pill("tag-d", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), can_play, p, move |this| this.play_user_tag(&id_play, false), move |this| this.play_user_tag(&id_shuf, true), cx))
                                         .child(div().id("tag-d-add").h(p.px(36.0)).px(p.px(14.0)).rounded(p.r(999.0)).bg(p.active_glass).border(p.bw()).border_color(p.badge_border).flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent)).child(icon_svg("plus", 13.5 * p.m.zoom, p.accent)).child(div().text_size(p.text(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "playlist.add_tracks"))).on_click(cx.listener(|this, _, _, cx| { this.user_tags_view.adding_tracks = !this.user_tags_view.adding_tracks; cx.notify(); })))
-                                        .child(div().id("tag-d-del").size(p.px(36.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge).flex().items_center().justify_center().cursor_pointer().hover(|s| s.border_color(p.accent)).child(icon_svg("trash-2", 14.0 * p.m.zoom, p.muted)).on_click(cx.listener(move |this, _, _, cx| { this.delete_user_tag(&id_del); cx.notify(); }))),
+                                        .child(div().id("tag-d-del").icon_tip(t(loc, "tip.delete_tag"), p).size(p.px(36.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge).flex().items_center().justify_center().cursor_pointer().hover(|s| s.border_color(p.accent)).child(icon_svg("trash-2", 14.0 * p.m.zoom, p.muted)).on_click(cx.listener(move |this, _, _, cx| { this.delete_user_tag(&id_del); cx.notify(); }))),
                                 ),
                         ),
                 ),

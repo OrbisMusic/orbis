@@ -5,6 +5,7 @@ use crate::settings::render_settings_page;
 use crate::shell_host::{HostCtx, render_content};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, Div, InteractiveElement, IntoElement, MouseButton, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, div,
@@ -181,6 +182,7 @@ pub fn render_settings_modal(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
                 .child(
                     div()
                         .id("settings-modal-close")
+                        .icon_tip(crate::i18n::t(app.session.locale, "tip.close"), p)
                         .absolute()
                         .top(p.px(12.0))
                         .right(p.px(12.0))

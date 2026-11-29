@@ -7,10 +7,11 @@ use crate::library_logic::group_albums;
 use crate::rating::album_key;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
-use crate::view_controls::render_focus_fav_controls;
+use crate::view_controls::{render_focus_fav_controls, render_play_shuffle_pill, render_sort_select};
+use crate::album_logic::AlbumSort;
 use gpui::{
-    AnyElement, BoxShadow, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    StatefulInteractiveElement, Styled, div, point, prelude::*, px, uniform_list,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, div, prelude::*, uniform_list,
 };
 use std::sync::Arc;
 
@@ -31,82 +32,41 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     let count_text = tf(loc, "shelf.albums_count", &[("n", &count_arg)]);
 
     let has_items = !visible_ids.is_empty();
-    let glow = |a: f32, blur: f32| vec![BoxShadow { color: Rgba { a, ..p.accent }.into(), offset: point(px(0.0), px(4.0)), blur_radius: px(blur), spread_radius: px(0.0) }];
     let fav = app.album_fav_only;
     let play_actions = div()
-        .flex().items_center().gap(p.px(8.0)).flex_shrink_0()
+        .flex().flex_wrap().items_center().justify_end().gap(p.px(8.0))
+        .child(render_filter_control(
+            app,
+            FilterControlSpec {
+                id_prefix: "albums",
+                placeholder_key: "albums.filter_placeholder",
+                active: app.album_filter_active,
+                query: &app.album_filter,
+                on_activate: |this| this.album_filter_active = true,
+                on_clear: |this| {
+                    this.album_filter.clear();
+                    this.album_filter_active = false;
+                },
+            },
+            p,
+            cx,
+        ))
+        .child(render_sort_select(
+            "albums-sort", app.album_sort, AlbumSort::next, AlbumSort::label_key,
+            |a, v| a.album_sort = v, 36.0, app, p, cx,
+        ))
         .child(render_focus_fav_controls(
             "albums", false, fav, p, loc,
             |a| { a.album_filter_active = false; a.refresh_lens(); a.modal = Some(ModalKind::FacetLens); },
             |a| a.album_fav_only = !a.album_fav_only,
             cx,
         ))
-        .child(
-            div()
-                .id("albums-shuffle-all")
-                .opacity(if has_items { 1.0 } else { 0.45 })
-                .size(p.px(36.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
-                .flex().items_center().justify_center().cursor_pointer()
-                .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                .child(icon_svg("shuffle", 14.0 * p.m.zoom, p.subtle))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if !visible_ids_shuf.is_empty() {
-                        this.start_shuffled_queue(visible_ids_shuf.clone(), t(this.session.locale, "albums.title"), None);
-                        cx.notify();
-                    }
-                })),
-        )
-        .child(
-            div()
-                .id("albums-play-all")
-                .opacity(if has_items { 1.0 } else { 0.45 })
-                .h(p.px(36.0)).pl(p.px(14.0)).pr(p.px(18.0)).rounded(p.r(999.0)).bg(p.primary_btn)
-                .flex().items_center().gap(p.px(8.0)).cursor_pointer()
-                .shadow(glow(0.28, 14.0))
-                .hover(|s| s.shadow(glow(0.5, 22.0)))
-                .child(icon_svg("play-fill", 13.0 * p.m.zoom, p.primary_ink))
-                .child(div().text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.primary_ink).child(t(loc, "hero.play")))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if !visible_ids.is_empty() {
-                        this.start_queue(visible_ids.clone(), 0, t(this.session.locale, "albums.title"), None);
-                        cx.notify();
-                    }
-                })),
-        );
-
-    let toolbar = div()
-        .w_full().mb(p.px(16.0))
-        .flex().flex_wrap().items_center().justify_end().gap(p.px(10.0))
-        .child(
-            div().flex().items_center().gap(p.px(6.0))
-                .child(
-                    div()
-                        .id("albums-sort-btn")
-                        .h(p.px(30.0)).px(p.px(12.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
-                        .flex().items_center().gap(p.px(6.0)).cursor_pointer()
-                        .text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
-                        .hover(|s| s.bg(p.active_glass).border_color(p.accent).text_color(p.ink))
-                        .child(icon_svg("arrow-down", 12.5 * p.m.zoom, p.muted))
-                        .child(t(loc, app.album_sort.label_key()))
-                        .on_click(cx.listener(|this, _, _, cx| { this.album_sort = this.album_sort.next(); cx.notify(); })),
-                )
-                .child(render_filter_control(
-                    app,
-                    FilterControlSpec {
-                        id_prefix: "albums",
-                        placeholder_key: "albums.filter_placeholder",
-                        active: app.album_filter_active,
-                        query: &app.album_filter,
-                        on_activate: |this| this.album_filter_active = true,
-                        on_clear: |this| {
-                            this.album_filter.clear();
-                            this.album_filter_active = false;
-                        },
-                    },
-                    p,
-                    cx,
-                )),
-        );
+        .child(render_play_shuffle_pill(
+            "albums", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), has_items, p,
+            move |this| this.start_queue(visible_ids.clone(), 0, t(this.session.locale, "albums.title"), None),
+            move |this| this.start_shuffled_queue(visible_ids_shuf.clone(), t(this.session.locale, "albums.title"), None),
+            cx,
+        ));
 
     let grid_body: AnyElement = if albums.is_empty() {
         div()
@@ -195,7 +155,6 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 )
                 .child(play_actions),
         )
-        .child(div().flex_shrink_0().child(toolbar))
         .child(grid_body)
         .into_any_element()
 }

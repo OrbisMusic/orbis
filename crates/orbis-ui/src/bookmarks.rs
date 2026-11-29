@@ -7,6 +7,7 @@ use crate::listen_later::state::{format_added_ago, now_unix_secs};
 use crate::nav_history::NavLocation;
 use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     SharedString, StatefulInteractiveElement, Styled, div, prelude::*, rgb,
@@ -224,7 +225,7 @@ fn render_row(app: &OrbisApp, idx: usize, b: &Bookmark, now: u64, p: Palette, cx
         .w_full().min_h(p.px(66.0)).px(p.px(10.0)).py(p.px(10.0))
         .border_b(p.bw()).border_color(p.row_border)
         .flex().items_center().gap(p.px(14.0))
-        .when(available, |el| el.cursor_pointer().hover(|s| s.bg(Rgba { a: 0.07, ..p.accent })))
+        .when(available, |el| el.cursor_pointer().hover(|s| s.bg(Rgba { a: 0.08, ..p.accent })))
         .when(!available, |el| el.opacity(0.6))
         .child(thumb(info.as_ref(), 46.0, p))
         .child(
@@ -238,6 +239,7 @@ fn render_row(app: &OrbisApp, idx: usize, b: &Bookmark, now: u64, p: Palette, cx
         .child(
             div()
                 .id(SharedString::from(format!("bm-rm-{idx}")))
+                .icon_tip(t(loc, "widgets.remove"), p)
                 .size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0().flex().items_center().justify_center().cursor_pointer()
                 .opacity(if available { 0.0 } else { 1.0 })
                 .group_hover(group.clone(), |s| s.opacity(1.0))

@@ -6,6 +6,7 @@ use crate::genre_catalog::resolve_track_genre;
 use crate::i18n::t;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::*, rgba,
@@ -104,20 +105,20 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
                         .child(action_pill("trd-queue", "plus", t(loc, "nav.queue"), OrbisApp::enqueue, cx))
                         .child(action_pill("trd-radio", "radio", t(loc, "track.start_radio"), OrbisApp::start_orbit_radio_from, cx))
                         .child(
-                            div().id("trd-like").size(p.px(36.0)).rounded(p.r(999.0)).border(p.bw())
+                            div().id("trd-like").icon_tip(t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }), p).size(p.px(36.0)).rounded(p.r(999.0)).border(p.bw())
                                 .bg(if liked { p.active_glass } else { rgba(0x00000000) }).border_color(if liked { p.accent } else { p.edge })
                                 .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
                                 .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.0 * p.m.zoom, if liked { p.accent } else { p.subtle }))
                                 .on_click(cx.listener(move |this, _, _, cx| { this.toggle_like(&tid_like); cx.notify(); })),
                         )
                         .child(
-                            div().id("trd-later").size(p.px(36.0)).rounded(p.r(999.0)).border(p.bw())
+                            div().id("trd-later").icon_tip(t(loc, if in_later { "later.remove_track" } else { "later.add_track" }), p).size(p.px(36.0)).rounded(p.r(999.0)).border(p.bw())
                                 .bg(if in_later { p.active_glass } else { rgba(0x00000000) }).border_color(if in_later { p.accent } else { p.edge })
                                 .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
                                 .child(icon_svg("clock-check", 15.0 * p.m.zoom, if in_later { p.accent } else { p.subtle }))
                                 .on_click(cx.listener(move |this, _, _, cx| { this.toggle_listen_later_track(&tid_later); cx.notify(); })),
                         )
-                        .child(crate::popover_menu::ellipsis_btn("trd-opt", 36.0, true, false, p)
+                        .child(crate::popover_menu::ellipsis_btn("trd-opt", 36.0, true, false, p).icon_tip(t(loc, "tip.more"), p)
                 .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })))
                         .child(div().ml(p.px(4.0)).child(crate::rating::render_rating(app, crate::rating::track_key(&tr.id), 16.0, p, cx))),
                 ),

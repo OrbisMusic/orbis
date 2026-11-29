@@ -7,8 +7,9 @@ use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use crate::track_list::render_track_row;
-use crate::view_controls::{render_focus_chips, render_focus_fav_controls, render_inline_filter_box};
+use crate::view_controls::{render_focus_chips, render_focus_fav_controls, render_inline_filter_box, render_play_shuffle_pill};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::*,
@@ -104,8 +105,8 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                     .child(
                         div()
                             .id(SharedString::from(format!("compo-row-{idx}"))).group("compo-row")
-                            .min_h(p.px(60.0)).py(p.px(8.0)).px(p.px(8.0)).rounded(p.r(10.0))
-                            .flex().items_center().gap(p.px(12.0)).cursor_pointer().hover(|s| s.bg(p.active_glass))
+                            .min_h(p.px(60.0)).py(p.px(8.0)).px(p.px(8.0))
+                            .flex().items_center().gap(p.px(12.0)).cursor_pointer().hover(|s| s.bg(gpui::Rgba { a: 0.08, ..p.accent }))
                             .child(
                                 div().size(p.px(40.0)).rounded(p.r(7.0)).overflow_hidden().bg(p.card).flex_shrink_0()
                                     .child(render_cover_fill(lead.and_then(|t| t.cover_path.as_deref()), lead.map(|t| t.id.as_str()).unwrap_or(&g.key), 18.0, p.r(7.0))),
@@ -119,6 +120,7 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                             .child(div().w(p.px(46.0)).text_size(p.text(11.6)).text_color(p.muted).child(format_clock(g.duration)))
                             .child(
                                 div().id(SharedString::from(format!("compo-play-{idx}")))
+                                    .icon_tip(t(loc, "track.play"), p)
                                     .size(p.px(30.0)).rounded(p.r(999.0)).bg(p.active_glass).flex().items_center().justify_center().cursor_pointer()
                                     .hover(|s| s.opacity(0.85)).opacity(0.0).group_hover("compo-row", |s| s.opacity(1.0))
                                     .child(icon_svg("play-fill", 12.0 * p.m.zoom, p.accent))
@@ -172,21 +174,12 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                                     |a| a.compositions_view.fav_only = !a.compositions_view.fav_only,
                                     cx,
                                 ))
-                                .child(
-                                    div().id("compo-play-all").h(p.px(38.0)).px(p.px(18.0)).rounded(p.r(999.0))
-                                        .bg(p.primary_btn).text_color(p.primary_ink).opacity(if can_play { 1.0 } else { 0.45 })
-                                        .flex().items_center().gap(p.px(8.0)).cursor_pointer()
-                                        .child(icon_svg("play-fill", 13.5 * p.m.zoom, p.primary_ink))
-                                        .child(div().text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "hero.play")))
-                                        .on_click(cx.listener(move |this, _, _, cx| { if !all_ids.is_empty() { this.start_queue(all_ids.clone(), 0, t(this.session.locale, "nav.compositions"), None); cx.notify(); } })),
-                                )
-                                .child(
-                                    div().id("compo-shuf-all").size(p.px(38.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
-                                        .opacity(if can_play { 1.0 } else { 0.45 })
-                                        .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                        .child(icon_svg("shuffle", 14.0 * p.m.zoom, p.ink))
-                                        .on_click(cx.listener(move |this, _, _, cx| { if !all_ids_shuf.is_empty() { this.start_shuffled_queue(all_ids_shuf.clone(), t(this.session.locale, "nav.compositions"), None); cx.notify(); } })),
-                                ),
+                                .child(render_play_shuffle_pill(
+                                    "compo-all", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), can_play, p,
+                                    move |this| this.start_queue(all_ids.clone(), 0, t(this.session.locale, "nav.compositions"), None),
+                                    move |this| this.start_shuffled_queue(all_ids_shuf.clone(), t(this.session.locale, "nav.compositions"), None),
+                                    cx,
+                                )),
                         ),
                 )
                 .child(
@@ -199,19 +192,13 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                         ))))
                         .child(
                             div().flex().items_center().gap(p.px(8.0))
-                                .child(
-                                    div().id("compo-sort-btn").h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(8.0)).flex().items_center().gap(p.px(5.0))
-                                        .cursor_pointer().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
-                                        .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                                        .child(t(loc, st.sort.label_key())).child(icon_svg("chevron-down", 13.0 * p.m.zoom, p.muted))
-                                        .on_click(cx.listener(|this, _, _, cx| { this.compositions_view.sort = this.compositions_view.sort.toggle(); cx.notify(); })),
-                                )
                                 .child(render_inline_filter_box(
                                     "compo", &st.filter, st.filter_active, 196.0, p, loc,
                                     |a| a.compositions_view.filter_active = true,
                                     |a| a.compositions_view.clear_filter(),
                                     cx,
-                                )),
+                                ))
+                                .child(crate::view_controls::render_sort_select("compo-sort", st.sort, crate::compositions::logic::CompositionSort::toggle, crate::compositions::logic::CompositionSort::label_key, |a, v| a.compositions_view.sort = v, 30.0, app, p, cx)),
                         ),
                 ),
         )

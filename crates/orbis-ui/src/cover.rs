@@ -42,9 +42,11 @@ enum CoverSrc {
 }
 
 /// Decoded sources are kept briefly so a window resize (new aspect each frame) only re-crops.
-const MAX_SOURCES: usize = 48;
-/// Each crop is a GPU sprite; evicted ones are dropped from the atlas.
-const MAX_CROPS: usize = 192;
+/// Small on purpose: a genre photo is 800×450 (1.4 MB decoded), and a miss only costs a re-decode.
+const MAX_SOURCES: usize = 12;
+/// Byte budget for crops: each is held once in RAM (`RenderImage`) and once in the GPU atlas,
+/// so real cost is ~2x this. Evicted crops are dropped from the atlas.
+const MAX_CROP_BYTES: usize = 64 * 1024 * 1024;
 /// Aspect is bucketed to 1/64 so resizing doesn't make a new crop per pixel; the paint
 /// stretches the crop by < 1%, which is invisible.
 const ASPECT_STEPS: f32 = 64.0;
@@ -56,6 +58,11 @@ struct CropCache {
     tick: u64,
     sources: HashMap<CoverSrc, (Option<Arc<image::RgbaImage>>, u64)>,
     crops: HashMap<(CoverSrc, u32), (Arc<RenderImage>, u64)>,
+    crop_bytes: usize,
+}
+
+fn image_bytes(img: &RenderImage) -> usize {
+    img.as_bytes(0).map_or(0, <[u8]>::len)
 }
 
 thread_local! {
@@ -124,11 +131,16 @@ impl CropCache {
         }?;
         let cropped = crop_to_aspect(&source, bucket as f32 / ASPECT_STEPS);
         let img = Arc::new(RenderImage::new([image::Frame::new(cropped)]));
-        if let Some(old) = evict_oldest(&mut self.crops, MAX_CROPS) {
+        let bytes = image_bytes(&img);
+        while self.crop_bytes + bytes > MAX_CROP_BYTES {
+            // cap 0 = always evict the oldest; None once the map is empty.
+            let Some(old) = evict_oldest(&mut self.crops, 0) else { break };
+            self.crop_bytes -= image_bytes(&old);
             // shortcut: frees the sprite in this window's atlas only; a crop also shown in another
             // window (mini player) stays in that atlas until the window closes.
             let _ = window.drop_image(old);
         }
+        self.crop_bytes += bytes;
         self.crops.insert(key, (Arc::clone(&img), tick));
         Some(img)
     }

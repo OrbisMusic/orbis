@@ -2,6 +2,7 @@ use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     PathPromptOptions, StatefulInteractiveElement, Styled, div, prelude::*,
@@ -59,9 +60,9 @@ pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                             cx.notify();
                         })),
                 )
-                .child(nudge_group("peq-f", &freq_lbl, p, move |a| edit_band(a, idx, |b| b.freq_hz = (b.freq_hz * 0.92).round().clamp(20.0, 20_000.0)), move |a| edit_band(a, idx, |b| b.freq_hz = (b.freq_hz * 1.08).round().clamp(20.0, 20_000.0)), cx))
-                .child(nudge_group("peq-g", &format!("{:+.1} dB", band.gain_db), p, move |a| edit_band(a, idx, |b| { b.enabled = true; b.gain_db = ((b.gain_db - 0.5) * 2.0).round() / 2.0; }), move |a| edit_band(a, idx, |b| { b.enabled = true; b.gain_db = ((b.gain_db + 0.5) * 2.0).round() / 2.0; }), cx))
-                .child(nudge_group("peq-q", &format!("Q {:.2}", band.q), p, move |a| edit_band(a, idx, |b| b.q = ((b.q - 0.15) * 100.0).round() / 100.0), move |a| edit_band(a, idx, |b| b.q = ((b.q + 0.15) * 100.0).round() / 100.0), cx)),
+                .child(nudge_group("peq-f", &freq_lbl, p, loc, move |a| edit_band(a, idx, |b| b.freq_hz = (b.freq_hz * 0.92).round().clamp(20.0, 20_000.0)), move |a| edit_band(a, idx, |b| b.freq_hz = (b.freq_hz * 1.08).round().clamp(20.0, 20_000.0)), cx))
+                .child(nudge_group("peq-g", &format!("{:+.1} dB", band.gain_db), p, loc, move |a| edit_band(a, idx, |b| { b.enabled = true; b.gain_db = ((b.gain_db - 0.5) * 2.0).round() / 2.0; }), move |a| edit_band(a, idx, |b| { b.enabled = true; b.gain_db = ((b.gain_db + 0.5) * 2.0).round() / 2.0; }), cx))
+                .child(nudge_group("peq-q", &format!("Q {:.2}", band.q), p, loc, move |a| edit_band(a, idx, |b| b.q = ((b.q - 0.15) * 100.0).round() / 100.0), move |a| edit_band(a, idx, |b| b.q = ((b.q + 0.15) * 100.0).round() / 100.0), cx)),
         )
         .child(
             div().flex().items_center().gap(p.px(6.0))
@@ -132,27 +133,30 @@ fn nudge_group(
     prefix: &'static str,
     val: &str,
     p: Palette,
+    loc: orbis_types::LocaleId,
     on_dec: impl Fn(&mut OrbisApp) + 'static,
     on_inc: impl Fn(&mut OrbisApp) + 'static,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     div()
         .flex().items_center().gap(p.px(4.0))
-        .child(mini_btn(format!("{prefix}-dec"), "minus", p, on_dec, cx))
+        .child(mini_btn(format!("{prefix}-dec"), "minus", t(loc, "tip.decrease"), p, on_dec, cx))
         .child(div().min_w(p.px(58.0)).flex().justify_center().text_size(p.text(11.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(val.to_string()))
-        .child(mini_btn(format!("{prefix}-inc"), "plus", p, on_inc, cx))
+        .child(mini_btn(format!("{prefix}-inc"), "plus", t(loc, "tip.increase"), p, on_inc, cx))
         .into_any_element()
 }
 
 fn mini_btn(
     id: String,
     ico: &'static str,
+    tip: &'static str,
     p: Palette,
     on_press: impl Fn(&mut OrbisApp) + 'static,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     div()
         .id(gpui::SharedString::from(id))
+        .icon_tip(tip, p)
         .size(p.px(24.0)).rounded(p.r(6.0)).bg(p.card).border(p.bw()).border_color(p.edge)
         .flex().items_center().justify_center().cursor_pointer()
         .hover(|s| s.bg(p.active_glass).border_color(p.accent))

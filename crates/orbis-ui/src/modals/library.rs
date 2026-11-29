@@ -5,6 +5,7 @@ use crate::i18n::t;
 use crate::library_logic::tracks_in_album;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use crate::track_list::render_track_row;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
@@ -63,7 +64,9 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
                 )
                 .child(
                     div()
-                        .id("alb-modal-later").size(p.px(38.0)).rounded(p.r(999.0)).border(p.bw())
+                        .id("alb-modal-later")
+                        .icon_tip(t(loc, if in_later { "later.remove_track" } else { "later.add_track" }), p)
+                        .size(p.px(38.0)).rounded(p.r(999.0)).border(p.bw())
                         .bg(if in_later { p.active_glass } else { rgba(0x00000000) })
                         .border_color(if in_later { p.accent } else { p.edge })
                         .flex().items_center().justify_center().cursor_pointer()

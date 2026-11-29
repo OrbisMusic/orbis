@@ -4,6 +4,7 @@ use crate::cover::cover_palette;
 use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient,
@@ -54,6 +55,7 @@ pub fn render_station_row(
         )
         .child(if is_saved_list {
             div().id(SharedString::from(format!("radio-del-{idx}")))
+                .icon_tip(t(loc, "widgets.remove"), p)
                 .size(p.px(30.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
                 .hover(|s| s.bg(p.active_glass))
                 .child(icon_svg("trash-2", 14.0 * p.m.zoom, p.muted))

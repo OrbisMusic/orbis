@@ -1,7 +1,7 @@
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Bounds, FontWeight, IntoElement, ParentElement, Path, Rgba, Styled, canvas, div,
+    AnyElement, Bounds, FontWeight, IntoElement, ParentElement, Rgba, Styled, canvas, div,
     fill, point, px, rgb, size,
 };
 use orbis_types::MeterTapSnapshot;
@@ -68,7 +68,7 @@ pub fn render_analog_vu_card(label: &str, snap: &MeterTapSnapshot, p: Palette) -
             .child(
                 canvas(
                     |_, _, _| {},
-                    move |bounds, _, window, _| {
+                    move |bounds, _, window, app| {
                         let w = f32::from(bounds.size.width).max(20.0);
                         let h = f32::from(bounds.size.height).max(20.0);
                         let cx = f32::from(bounds.origin.x) + w * 0.5;
@@ -87,18 +87,9 @@ pub fn render_analog_vu_card(label: &str, snap: &MeterTapSnapshot, p: Palette) -
                             window.paint_quad(fill(Bounds { origin: point(px(tx - 1.2), px(ty - 1.2)), size: size(px(2.4), px(2.4)) }, col));
                         }
 
-                        // Ballistic needle drawn as a tapered vector triangle from pivot to scale arc.
                         let ang = -PI * 0.78 + norm * (PI * 0.56);
-                        let tip = point(px(cx + ang.cos() * radius * 0.92), px(cy + ang.sin() * radius * 0.92));
-                        let perp_x = -ang.sin() * 1.8;
-                        let perp_y = ang.cos() * 1.8;
-                        let base_a = point(px(cx + perp_x), px(cy + perp_y));
-                        let base_b = point(px(cx - perp_x), px(cy - perp_y));
-                        let s = point(0.0, 1.0);
-                        let mut needle = Path::new(base_a);
-                        needle.push_triangle((base_a, base_b, tip), (s, s, s));
                         let needle_col = if norm > 0.86 { rgb(0xf87171) } else { p.accent };
-                        window.paint_path(needle, needle_col);
+                        crate::assets::paint_needle(window, app, point(px(cx), px(cy)), radius * 0.92, ang, needle_col);
                         window.paint_quad(
                             fill(Bounds { origin: point(px(cx - 4.0), px(cy - 4.0)), size: size(px(8.0), px(8.0)) }, p.ink)
                                 .corner_radii(p.px(999.0)),

@@ -6,10 +6,12 @@ use crate::i18n::{t, tf};
 use crate::library_logic::group_albums_refs;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use crate::track_list::render_track_row;
+use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
-    AnyElement, BoxShadow, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, point, prelude::*, rgb, rgba,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::*, rgb, rgba,
 };
 use orbis_types::format_clock;
 
@@ -135,18 +137,13 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
     };
     let action_bar = div()
         .w_full().px(p.px(8.0)).flex().flex_wrap().items_center().gap(p.px(12.0))
-        .child(
-            div()
-                .id("art-detail-play")
-                .size(p.px(56.0)).rounded(p.r(999.0)).bg(p.primary_btn).flex().items_center().justify_center().cursor_pointer()
-                .shadow(vec![BoxShadow { color: Rgba { a: 0.45, ..p.primary_btn }.into(), offset: point(p.px(0.0), p.px(8.0)), blur_radius: p.px(22.0), spread_radius: p.px(-6.0) }])
-                .hover(|s| s.opacity(0.92))
-                .child(icon_svg("play-fill", 22.0 * p.m.zoom, p.primary_ink))
-                .on_click(cx.listener(move |this, _, _, cx| { this.start_queue(track_ids.clone(), 0, play_lbl.clone(), None); cx.notify(); })),
-        )
-        .child(icon_btn("art-detail-shuffle", "shuffle")
-            .on_click(cx.listener(move |this, _, _, cx| { this.start_shuffled_queue(track_ids_shuf.clone(), shuf_lbl.clone(), None); cx.notify(); })))
-        .child(icon_btn("art-detail-radio", "radio")
+        .child(render_play_shuffle_pill(
+            "art-detail", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), true, p,
+            move |this| this.start_queue(track_ids.clone(), 0, play_lbl.clone(), None),
+            move |this| this.start_shuffled_queue(track_ids_shuf.clone(), shuf_lbl.clone(), None),
+            cx,
+        ))
+        .child(icon_btn("art-detail-radio", "radio").icon_tip(t(loc, "tracks.orbit_radio"), p)
             .on_click(cx.listener(move |this, _, _, cx| { this.start_orbit_radio_from(&seed_id); cx.notify(); })))
         .child(div().ml_auto().child(crate::rating::render_rating(app, crate::rating::artist_key(&grp.key), 16.0, p, cx)));
 

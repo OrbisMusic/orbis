@@ -3,6 +3,7 @@ use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::*,
@@ -101,6 +102,7 @@ pub(crate) fn render_orbit_radio_footer(
                     div().relative()
                         .child(
                             ellipsis_btn("q-radio-more", 32.0, false, menu_open, p)
+                                .icon_tip(t(loc, "tip.more"), p)
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.queue_ui.header_menu_open = false;
                                     this.queue_ui.row_menu_slot = None;

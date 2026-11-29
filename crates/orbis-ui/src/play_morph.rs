@@ -1,11 +1,16 @@
 use gpui::{
     App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId, IntoElement,
-    LayoutId, Path, Pixels, Point, Style, Window, point, px,
+    LayoutId, Pixels, Style, TransformationMatrix, Window, px,
 };
 use std::time::{Duration, Instant};
 
 const VIEWBOX: f32 = 24.0;
 const MORPH_DURATION: Duration = Duration::from_millis(220);
+/// The morph is drawn as one of these pre-generated SVG frames (each rasterized once into the
+/// sprite atlas), never as a vector path: any `paint_path` makes GPUI allocate full-window MSAA
+/// textures (~105 MB, see the orbis patch in vendor/gpui metal_renderer.rs) mid-animation.
+const MORPH_FRAMES: u32 = 24;
+const FRAME_PREFIX: &str = "icons/morph-";
 
 type Quad = [(f32, f32); 4];
 
@@ -125,11 +130,14 @@ impl Element for PlayPauseIcon {
         progress: &mut Self::RequestLayoutState,
         _: &mut Self::PrepaintState,
         window: &mut Window,
-        _: &mut App,
+        cx: &mut App,
     ) {
-        if f32::from(bounds.size.width) > 0.0 && f32::from(bounds.size.height) > 0.0 {
-            window.paint_path(build_morph_path(bounds, *progress), self.color);
+        if f32::from(bounds.size.width) <= 0.0 || f32::from(bounds.size.height) <= 0.0 {
+            return;
         }
+        let frame = (progress.clamp(0.0, 1.0) * MORPH_FRAMES as f32).round() as u32;
+        let svg = format!("{FRAME_PREFIX}{frame}.svg");
+        let _ = window.paint_svg(bounds, svg.into(), TransformationMatrix::unit(), self.color, cx);
     }
 }
 
@@ -155,43 +163,27 @@ fn morph_quads(t: f32) -> (Quad, Quad) {
     (lerp_quad(PLAY_LEFT, PAUSE_LEFT, t), lerp_quad(PLAY_RIGHT, PAUSE_RIGHT, t))
 }
 
-fn map_pt(bounds: Bounds<Pixels>, (vx, vy): (f32, f32)) -> Point<Pixels> {
-    let sx = f32::from(bounds.size.width) / VIEWBOX;
-    let sy = f32::from(bounds.size.height) / VIEWBOX;
-    point(bounds.origin.x + px(vx * sx), bounds.origin.y + px(vy * sy))
-}
-
-fn push_solid_tri(path: &mut Path<Pixels>, a: Point<Pixels>, b: Point<Pixels>, c: Point<Pixels>) {
-    let s = point(0.0, 1.0);
-    path.push_triangle((a, b, c), (s, s, s));
-}
-
-fn push_quad(path: &mut Path<Pixels>, bounds: Bounds<Pixels>, q: Quad) {
-    let [p0, p1, p2, p3] = q.map(|pt| map_pt(bounds, pt));
-    push_solid_tri(path, p0, p1, p2);
-    push_solid_tri(path, p0, p2, p3);
-}
-
-fn build_morph_path(bounds: Bounds<Pixels>, progress: f32) -> Path<Pixels> {
-    let t = progress.clamp(0.0, 1.0);
-    // At rest in Play, paint a single seamless triangle to avoid any interior MSAA crack.
-    if t <= 0.001 {
-        let (p0, p1, p2) = (map_pt(bounds, PLAY_LEFT[0]), map_pt(bounds, PLAY_RIGHT[1]), map_pt(bounds, PLAY_LEFT[3]));
-        let mut path = Path::new(p0);
-        push_solid_tri(&mut path, p0, p1, p2);
-        return path;
+/// SVG bytes for `icons/morph-<frame>.svg` (frame `0..=MORPH_FRAMES`), served by `OrbisAssets`.
+pub fn morph_frame_svg(asset_path: &str) -> Option<Vec<u8>> {
+    let frame: u32 = asset_path.strip_prefix(FRAME_PREFIX)?.strip_suffix(".svg")?.parse().ok()?;
+    if frame > MORPH_FRAMES {
+        return None;
     }
-    let (left, right) = morph_quads(t);
-    let mut path = Path::new(map_pt(bounds, left[0]));
-    push_quad(&mut path, bounds, left);
-    push_quad(&mut path, bounds, right);
-    path
+    let quad = |q: Quad| format!("M{} {}L{} {}L{} {}L{} {}Z", q[0].0, q[0].1, q[1].0, q[1].1, q[2].0, q[2].1, q[3].0, q[3].1);
+    let d = if frame == 0 {
+        // At rest in Play, one seamless triangle (no seam between the two halves).
+        let (a, b, c) = (PLAY_LEFT[0], PLAY_RIGHT[1], PLAY_LEFT[3]);
+        format!("M{} {}L{} {}L{} {}Z", a.0, a.1, b.0, b.1, c.0, c.1)
+    } else {
+        let (left, right) = morph_quads(frame as f32 / MORPH_FRAMES as f32);
+        format!("{}{}", quad(left), quad(right))
+    };
+    Some(format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {VIEWBOX} {VIEWBOX}" fill="black"><path d="{d}"/></svg>"#).into_bytes())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::size;
 
     #[test]
     fn ease_standard_boundaries_and_monotonicity() {
@@ -236,10 +228,12 @@ mod tests {
     }
 
     #[test]
-    fn build_morph_path_handles_full_range() {
-        let bounds = Bounds { origin: point(px(10.0), px(20.0)), size: size(px(16.0), px(16.0)) };
-        for t in [0.0, 0.0005, 0.25, 0.5, 0.75, 1.0] {
-            let _ = build_morph_path(bounds, t);
+    fn morph_frames_parse_as_svg_and_reject_out_of_range() {
+        for f in 0..=MORPH_FRAMES {
+            let svg = String::from_utf8(morph_frame_svg(&format!("icons/morph-{f}.svg")).expect("frame in range")).unwrap();
+            assert!(svg.starts_with("<svg") && svg.contains(r#"d="M"#) && !svg.contains("NaN"), "{svg}");
         }
+        assert!(morph_frame_svg(&format!("icons/morph-{}.svg", MORPH_FRAMES + 1)).is_none());
+        assert!(morph_frame_svg("icons/morph-x.svg").is_none());
     }
 }

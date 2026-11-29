@@ -4,6 +4,7 @@ use crate::popover_menu::{anchored_menu, menu_card, menu_item, menu_sep};
 use crate::i18n::t;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::*,
@@ -12,6 +13,7 @@ use gpui::{
 pub(crate) fn toolbar_icon_btn(
     id: &'static str,
     ico: &'static str,
+    tip: &'static str,
     active: bool,
     p: Palette,
     on_press: fn(&mut OrbisApp),
@@ -19,6 +21,7 @@ pub(crate) fn toolbar_icon_btn(
 ) -> AnyElement {
     div()
         .id(id)
+        .icon_tip(tip, p)
         .size(p.px(32.0)).rounded(p.r(999.0))
         .flex().items_center().justify_center().cursor_pointer()
         .when(active, |el| el.bg(p.active_glass))

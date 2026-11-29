@@ -18,6 +18,10 @@ pub enum TrackFilterColumn { Title, Artist, Album }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TracksPopover { PlayMenu, Columns }
 
+/// Which tracks table the shared header, rows and popovers drive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableScope { Library, Favorites }
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TrackDetailTab { #[default] Tracks, Credits }
 
@@ -47,6 +51,8 @@ pub struct TracksViewState {
     pub sort_asc: bool,
     pub focus_open: bool,
     pub favorites_only: bool,
+    /// The Favorites page table: only liked tracks (not a clearable filter), and `#` sorts newest-liked first.
+    pub liked_table: bool,
     pub focus_format: Option<String>,
     pub focus_genre: Option<String>,
     /// Hide tracks rated below this (0 = any).
@@ -75,7 +81,7 @@ pub struct TracksViewState {
 impl Default for TracksViewState {
     fn default() -> Self {
         Self {
-            sort_col: TrackSortColumn::Artist, sort_asc: true, focus_open: false, favorites_only: false,
+            sort_col: TrackSortColumn::Artist, sort_asc: true, focus_open: false, favorites_only: false, liked_table: false,
             focus_format: None, focus_genre: None, min_rating: 0,
             title_query: String::new(), artist_query: String::new(), album_query: String::new(),
             active_search: None, popover: None, columns: TrackColumnVisibility::default(),
@@ -88,6 +94,10 @@ impl Default for TracksViewState {
 }
 
 impl TracksViewState {
+    pub fn liked_table() -> Self {
+        Self { sort_col: TrackSortColumn::Index, liked_table: true, ..Self::default() }
+    }
+
     pub fn toggle_sort(&mut self, col: TrackSortColumn) {
         if self.sort_col == col { self.sort_asc = !self.sort_asc; } else { self.sort_col = col; self.sort_asc = true; }
     }

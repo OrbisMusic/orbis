@@ -4,6 +4,7 @@ mod system;
 use crate::assets::icon_svg;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div,
@@ -104,6 +105,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
                         .child(
                             div()
                                 .id("modal-close")
+                                .icon_tip(crate::i18n::t(app.session.locale, "tip.close"), p)
                                 .size(p.px(30.0))
                                 .flex_shrink_0()
                                 .rounded(p.r(999.0))

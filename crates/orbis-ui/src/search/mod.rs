@@ -20,6 +20,7 @@ use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::*,
@@ -94,7 +95,7 @@ fn render_discovery_empty(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
                 .child(icon_svg("history", 12.5 * p.m.zoom, p.muted))
                 .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(term.clone()))
                 .child(
-                    div().id(SharedString::from(format!("srch-rec-rm-{i}"))).size(p.px(18.0)).rounded(p.r(999.0))
+                    div().id(SharedString::from(format!("srch-rec-rm-{i}"))).icon_tip(t(loc, "widgets.remove"), p).size(p.px(18.0)).rounded(p.r(999.0))
                         .flex().items_center().justify_center().hover(|s| s.bg(p.active_bg))
                         .child(icon_svg("x", 10.5 * p.m.zoom, p.muted))
                         .on_click(cx.listener(move |this, _, _, cx| {

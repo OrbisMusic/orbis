@@ -5,6 +5,8 @@ use crate::play_morph::play_pause_icon;
 use crate::player_bar_right::render_player_bar_right;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use crate::i18n::t;
+use crate::tooltip::IconTip;
 use crate::wave_canvas::render_waveform_seekbar;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
@@ -19,6 +21,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         return div().h(p.px(layout.player_h)).bg(p.player).into_any_element();
     };
     let is_live = app.is_playing();
+    let loc = app.session.locale;
     let liked = app.session.liked.contains(&cur.id);
     let has_lyrics = app.current_track_has_lyrics();
     let progress = (app.session.elapsed / cur.duration.max(0.1)).clamp(0.0, 1.0) as f32;
@@ -98,11 +101,12 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         .flex()
         .items_center()
         .gap(p.px(if compact { 8.0 } else { 10.0 }))
-        .child(toggle_btn("btn-shuffle", app.session.shuffle, "shuffle", None, OrbisApp::toggle_shuffle, cx))
-        .child(icon_btn("btn-prev", "prev-fill", false, |a| a.move_track(-1, false), cx))
+        .child(toggle_btn("btn-shuffle", app.session.shuffle, "shuffle", None, OrbisApp::toggle_shuffle, cx).icon_tip(t(loc, "genres.shuffle"), p))
+        .child(icon_btn("btn-prev", "prev-fill", false, |a| a.move_track(-1, false), cx).icon_tip(t(loc, "tip.previous"), p))
         .child(
             div()
                 .id("btn-play-toggle")
+                .icon_tip(t(loc, if is_live { "hero.pause" } else { "track.play" }), p)
                 .size(p.px(if compact { 34.0 } else { 38.0 }))
                 .rounded(p.r(999.0))
                 .bg(p.play_btn_bg)
@@ -117,7 +121,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                     cx.notify();
                 })),
         )
-        .child(icon_btn("btn-next", "next-fill", false, |a| a.move_track(1, false), cx))
+        .child(icon_btn("btn-next", "next-fill", false, |a| a.move_track(1, false), cx).icon_tip(t(loc, "tip.next"), p))
         .child(toggle_btn(
             "btn-repeat",
             repeat != RepeatMode::Off,
@@ -130,7 +134,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                 a.notify_toast(lbl);
             },
             cx,
-        ));
+        ).icon_tip(t(loc, "tip.repeat"), p));
 
     // Both clocks get a fixed width sized to the duration label, so the waveform never shifts as time ticks.
     let dur_label = format_clock(cur.duration);
@@ -206,6 +210,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                 .child(
                     div()
                         .id("now-like-btn")
+                        .icon_tip(t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }), p)
                         .size(p.px(30.0))
                         .rounded(p.r(999.0))
                         .flex_shrink_0()
