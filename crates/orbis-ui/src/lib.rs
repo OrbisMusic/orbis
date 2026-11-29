@@ -169,6 +169,18 @@ impl Render for OrbisApp {
         text_field::sync_field(self.active_text_buf().map(|b| &*b));
         let text_ime = self.active_text_buf().is_some().then(|| (self.focus_handle.clone(), cx.entity()));
 
+        if self.artists_view.table.only_artist != self.artists_view.selected_artist {
+            self.artists_view.table.only_artist = self.artists_view.selected_artist.clone();
+            self.artists_view.table.reset_page_transient();
+        }
+        if self.album_table.only_album != self.selected_album {
+            self.album_table.only_album = self.selected_album.clone();
+            self.album_table.reset_page_transient();
+        }
+        if self.genre_table.focus_genre != self.selected_genre {
+            self.genre_table.focus_genre = self.selected_genre.clone();
+            self.genre_table.reset_page_transient();
+        }
         let here = self.current_location();
         self.nav_history.record(here);
         if self.nav == state::ActiveNav::Search {

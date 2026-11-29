@@ -86,7 +86,8 @@ pub fn render_track_table_row(
         .flex().items_center()
         .child(canvas(move |b, _, _| col_w.set(f32::from(b.size.width)), |_, _, _, _| {}).absolute().size_full())
         .child(track_cell)
-        .child(heart_cell)
+        // Every Favorites row is liked, so the heart says nothing there (unlike stays in the row menu).
+        .when(scope != TableScope::Favorites, |d| d.child(heart_cell))
         .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
             if !*hovered {
                 let tv = this.table_view_mut(scope);
@@ -227,6 +228,7 @@ pub fn render_track_table_row(
                     match scope {
                         TableScope::Library => a.play_from_tracks_view(&tid_play),
                         TableScope::Favorites => a.play_from_favorites(&tid_play),
+                        TableScope::Artist | TableScope::Album | TableScope::Genre => a.play_from_page_table(scope, &tid_play),
                     }
                 },
                 app, p, cx,

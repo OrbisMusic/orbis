@@ -108,6 +108,9 @@ pub struct OrbisApp {
     pub selected_genre: Option<String>,
     pub genre_bio_expanded: bool,
     pub album_sort: AlbumSort,
+    pub shelf_sort: AlbumSort,
+    // shortcut: loaded once at startup; tracks scanned later sort as newest and show no year until restart.
+    pub album_dates: crate::album_logic::AlbumDates,
     pub album_fav_only: bool,
     pub album_filter: String,
     pub album_filter_active: bool,
@@ -134,6 +137,10 @@ pub struct OrbisApp {
     pub desktop_widgets: crate::desktop_widgets::DesktopWidgets,
     pub queue_ui: QueueUiState,
     pub tracks_view: TracksViewState,
+    /// The album page's tracks table; `only_album` follows `selected_album`.
+    pub album_table: TracksViewState,
+    /// The genre page's tracks table; `focus_genre` follows `selected_genre`.
+    pub genre_table: TracksViewState,
     pub hovered_track_row: Option<String>,
     pub favorites_view: FavoritesViewState,
     pub history_view: HistoryViewState,

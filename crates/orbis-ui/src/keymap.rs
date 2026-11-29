@@ -124,6 +124,16 @@ impl OrbisApp {
         } else if self.nav == ActiveNav::Favorites && (self.favorites_view.table.popover.is_some() || self.favorites_view.table.active_search.is_some()) {
             self.favorites_view.table.close_popovers();
             self.favorites_view.table.active_search = None;
+        } else if let Some(tv) = match self.nav {
+            ActiveNav::Artists => Some(&mut self.artists_view.table),
+            ActiveNav::Albums => Some(&mut self.album_table),
+            ActiveNav::Genres => Some(&mut self.genre_table),
+            _ => None,
+        }
+        .filter(|tv| tv.popover.is_some() || tv.active_search.is_some())
+        {
+            tv.close_popovers();
+            tv.active_search = None;
         } else if self.nav == ActiveNav::Tracks && self.tracks_view.selected_track.is_some() {
             self.close_track_detail();
         } else if self.nav == ActiveNav::History && self.history_view.filter_active { self.history_view.clear_filter();

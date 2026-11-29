@@ -217,6 +217,8 @@
   "albums.sort_tracks": "Theo số bài",
   "albums.sort_format": "Theo chất lượng",
   "albums.sort_rating": "Theo đánh giá",
+  "albums.sort_added": "Theo ngày thêm",
+  "albums.sort_release": "Theo ngày phát hành",
   "albums.empty": "Không tìm thấy album phù hợp.",
   "albums.clear_filters": "Xóa bộ lọc",
   "artists.title": "Nghệ sĩ của tôi",

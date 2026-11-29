@@ -115,14 +115,6 @@ impl LayoutMetrics {
         else { 1 }
     }
 
-    pub fn genre_detail_cols(&self) -> usize {
-        if self.content_w >= 960.0 { 6 }
-        else if self.content_w >= 780.0 { 5 }
-        else if self.content_w >= 580.0 { 4 }
-        else if self.content_w >= 400.0 { 3 }
-        else { 2 }
-    }
-
     pub fn settings_stacked(&self) -> bool { self.content_w < 700.0 }
     pub fn album_detail_stacked(&self) -> bool { self.content_w < 640.0 }
     pub fn show_track_row_album(&self) -> bool { self.content_w >= 580.0 }

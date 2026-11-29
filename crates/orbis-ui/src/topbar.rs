@@ -111,7 +111,8 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                     linear_color_stop(p.canvas, 0.0),
                     linear_color_stop(Rgba { a: 0.0, ..p.canvas }, 1.0),
                 ))
-                .when(show_sidebar, |el| el.pl(p.px(layout.main_pad_x)))
+                // Less the chevron's inset so the back glyph (not its hover circle) sits on the content edge.
+                .when(show_sidebar, |el| el.pl(p.px(layout.main_pad_x - NAV_GLYPH_INSET)))
                 .pr(p.px(layout.main_pad_x)) // avatar flush with the content's right edge
                 .flex().items_center().justify_between().gap(p.px(16.0))
                 .child(
@@ -150,18 +151,21 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
         .into_any_element()
 }
 
+const NAV_BTN: f32 = 28.0;
+const NAV_ICON: f32 = 15.0;
+/// Gap from the back button's edge to its chevron: the icon is centred, and the stroke starts ~8/24 into its viewBox.
+const NAV_GLYPH_INSET: f32 = (NAV_BTN - NAV_ICON) / 2.0 + NAV_ICON * 8.0 / 24.0;
+
 /// History arrows + "up to parent" chip, top-left of the content area (Roon / browser style).
 fn render_nav_cluster(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    const BTN: f32 = 28.0;
-    const ICON: f32 = 15.0;
     let loc = app.session.locale;
     let arrow = |id: &'static str, icon: &'static str, enabled: bool, back: bool, cx: &mut Context<OrbisApp>| {
         div()
             .id(id)
             .icon_tip(t(loc, if back { "menu.bar.back" } else { "menu.bar.forward" }), p)
-            .size(p.px(BTN)).rounded(p.r(999.0)).flex_shrink_0()
+            .size(p.px(NAV_BTN)).rounded(p.r(999.0)).flex_shrink_0()
             .flex().items_center().justify_center()
-            .child(icon_svg(icon, ICON * p.m.zoom, if enabled { p.ink } else { Rgba { a: 0.28, ..p.muted } }))
+            .child(icon_svg(icon, NAV_ICON * p.m.zoom, if enabled { p.ink } else { Rgba { a: 0.28, ..p.muted } }))
             .when(enabled, |el| {
                 el.cursor_pointer()
                     .hover(|s| s.bg(p.active_glass))
@@ -174,9 +178,6 @@ fn render_nav_cluster(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
     };
     let parent = app.parent_label();
     div()
-        // Pull left by the chevron's inset in its hit circle so the glyph sits on the content edge;
-        // the chevron-left stroke starts ~8/24 into its viewBox.
-        .when(app.layout.sidebar_pinned(), |el| el.ml(p.px(-((BTN - ICON) / 2.0 + ICON * 8.0 / 24.0))))
         .flex_shrink_0().flex().items_center().gap(p.px(2.0))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(arrow("topbar-nav-back", "chevron-left", app.nav_history.can_back(), true, cx))

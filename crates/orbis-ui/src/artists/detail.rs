@@ -7,11 +7,13 @@ use crate::library_logic::group_albums_refs;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
-use crate::track_list::render_track_row;
+use crate::tracks::TableScope;
+use crate::tracks::table_header::render_table_header;
+use crate::tracks::table_row::render_track_table_row;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::*, rgb, rgba,
+    AnyElement, MouseButton, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, deferred, div, linear_color_stop, linear_gradient, prelude::*, rgb, rgba,
 };
 use orbis_types::format_clock;
 
@@ -183,23 +185,27 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
         })
         .collect();
 
-    let show_album_col = app.layout.show_track_row_album();
-    let track_rows: Vec<AnyElement> = grp
-        .tracks
+    // Same table as the Tracks page (header with sort / column search / columns, rows, hover bar).
+    let table_rows = app.artists_view.table.visible_indices(&app.tracks, &app.session.liked, &app.session.ratings);
+    let track_rows: Vec<AnyElement> = table_rows
         .iter()
+        .filter_map(|&i| app.tracks.get(i))
         .enumerate()
-        .map(|(idx, tr)| render_track_row(app, tr, &format!("art-pg-tr-{idx}-{}", tr.id), None, show_album_col, p, cx))
+        .map(|(n, tr)| {
+            let is_cur = tr.id == cur_id;
+            render_track_table_row(TableScope::Artist, tr, n + 1, is_cur, is_cur && is_live, app.session.liked.contains(&tr.id), app, p, cx)
+        })
         .collect();
 
     let heading = |text: &str| div().text_size(p.text(22.0)).font_weight(FontWeight::BOLD).text_color(p.ink).child(text.to_string());
     // Spotify / Apple Music order: hero, actions, popular tracks, discography, then the long-form about.
     div()
-        .w_full().min_w(p.px(0.0)).pb(p.px(36.0)).flex().flex_col().gap(p.px(28.0))
+        .relative().w_full().min_w(p.px(0.0)).pb(p.px(36.0)).flex().flex_col().gap(p.px(28.0))
         .child(div().mt(p.px(48.0)).pt(p.px(6.0)).flex().flex_col().gap(p.px(18.0)).child(header_card).child(action_bar))
         .child(
             div().w_full().flex().flex_col().gap(p.px(10.0))
                 .child(heading(t(loc, "nav.tracks")))
-                .child(div().w_full().children(track_rows)),
+                .child(div().w_full().flex().flex_col().child(render_table_header(TableScope::Artist, app, p, cx)).children(track_rows)),
         )
         .when(!albums.is_empty(), |el| {
             el.child(
@@ -213,5 +219,11 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
                 .child(heading(t(loc, "artists.about")))
                 .child(profile_section),
         )
+        .when(app.artists_view.table.popover.is_some(), |el| {
+            el.child(deferred(
+                div().id("artist-popover-backdrop").absolute().inset_0()
+                    .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.artists_view.table.close_popovers(); cx.notify(); })),
+            ).with_priority(2))
+        })
         .into_any_element()
 }

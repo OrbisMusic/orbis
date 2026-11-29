@@ -9,7 +9,7 @@ use crate::tooltip::IconTip;
 use crate::track_list::render_track_row;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::*, rgba,
+    StatefulInteractiveElement, Styled, div, rgba,
 };
 use orbis_types::ListenLaterKind;
 
@@ -23,9 +23,7 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
     let album_name = lead.album.clone();
     let tid_pl = lead.id.clone();
     let cluster_key = lead.cluster_key();
-    let cluster_key_ai = cluster_key.clone();
-    let ai_meta_busy = app.engine_ui.meta.busy_albums.contains(&cluster_key);
-    let ai_meta_section = crate::metadata_panel::render_album_metadata_section(app, &cluster_key, p, cx);
+    let album_key = cluster_key.clone();
     let in_later = app.is_in_listen_later(ListenLaterKind::Album, &cluster_key);
     let (later_alb, later_art) = (lead.album.clone(), lead.artist.clone());
     let spec_line = format!("{} {}-bit / {:.1} kHz · {}", lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0, t(loc, "signal.stereo"));
@@ -83,14 +81,16 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
                         .bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
                         .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
                         .child(icon_svg("sparkles", 13.5 * p.m.zoom, p.accent))
-                        .child(div().text_size(p.text(12.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(if ai_meta_busy { t(loc, "meta.generating") } else { t(loc, "album.ai_metadata") }))
+                        .child(div().text_size(p.text(12.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "album.ai_metadata")))
+                        // Full dossier + AI actions live on the album page; the modal stays a track list.
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.generate_album_metadata_ai(cluster_key_ai.clone(), cx);
+                            this.close_modal();
+                            this.open_albums();
+                            this.selected_album = Some(album_key.clone());
                             cx.notify();
                         })),
                 ),
         )
-        .when_some(ai_meta_section, |el, sec| el.child(sec))
         .child(div().w_full().min_w(p.px(0.0)).flex().flex_col().children(rows))
         .child(div().w_full().min_w(p.px(0.0)).text_size(p.text(12.2)).text_color(p.muted).child(spec_line))
         .into_any_element();

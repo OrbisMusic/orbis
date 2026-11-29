@@ -29,6 +29,9 @@ impl OrbisApp {
         match scope {
             TableScope::Library => &self.tracks_view,
             TableScope::Favorites => &self.favorites_view.table,
+            TableScope::Artist => &self.artists_view.table,
+            TableScope::Album => &self.album_table,
+            TableScope::Genre => &self.genre_table,
         }
     }
 
@@ -36,6 +39,9 @@ impl OrbisApp {
         match scope {
             TableScope::Library => &mut self.tracks_view,
             TableScope::Favorites => &mut self.favorites_view.table,
+            TableScope::Artist => &mut self.artists_view.table,
+            TableScope::Album => &mut self.album_table,
+            TableScope::Genre => &mut self.genre_table,
         }
     }
 
@@ -66,6 +72,29 @@ impl OrbisApp {
         let ids = self.visible_track_ids();
         let pos = ids.iter().position(|id| id == track_id).unwrap_or(0);
         let source = t(self.session.locale, "tracks.title").to_string();
+        self.start_queue(ids, pos, source, None);
+    }
+
+    /// Plays `track_id` within the artist/album page table's current sort and column filters.
+    pub fn play_from_page_table(&mut self, scope: TableScope, track_id: &str) {
+        if self.current_track().is_some_and(|cur| cur.id == track_id) {
+            self.toggle_play();
+            return;
+        }
+        let ids: Vec<String> = self
+            .table_view(scope)
+            .filter_and_sort(&self.tracks, &self.session.liked, &self.session.ratings)
+            .into_iter()
+            .map(|(_, tr)| tr.id.clone())
+            .collect();
+        let pos = ids.iter().position(|id| id == track_id).unwrap_or(0);
+        let tr = self.track_by_id(track_id);
+        let source = match scope {
+            TableScope::Genre => self.selected_genre.clone(),
+            TableScope::Album => tr.map(|t| t.album.clone()),
+            _ => tr.map(|t| t.artist.clone()),
+        }
+        .unwrap_or_default();
         self.start_queue(ids, pos, source, None);
     }
 

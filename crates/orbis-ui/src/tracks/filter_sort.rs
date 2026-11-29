@@ -17,6 +17,9 @@ impl TracksViewState {
         let only_liked = self.favorites_only || self.liked_table;
         self.favorites_only.hash(&mut h);
         self.liked_table.hash(&mut h);
+        self.only_artist.hash(&mut h);
+        self.only_album.hash(&mut h);
+        self.local_only.hash(&mut h);
         if only_liked { liked.hash(&mut h); }
         self.focus_format.hash(&mut h);
         self.focus_genre.hash(&mut h);
@@ -55,12 +58,16 @@ impl TracksViewState {
         } else {
             Vec::new()
         };
+        let skip_non_local = self.local_only && tracks.iter().any(|t| t.id.starts_with("local-"));
         let mut indices: Vec<usize> = tracks
             .iter()
             .enumerate()
             .filter(|&(i, tr)| {
                 if self.min_rating > 0 && pre_ratings[i] < self.min_rating { return false; }
                 if only_liked && !liked_set.contains(tr.id.as_str()) { return false; }
+                if self.only_artist.as_ref().is_some_and(|k| crate::artists::state::artist_key(&tr.artist) != *k) { return false; }
+                if self.only_album.as_ref().is_some_and(|k| tr.cluster_key() != *k) { return false; }
+                if skip_non_local && !tr.id.starts_with("local-") { return false; }
                 if let Some(fmt) = self.focus_format.as_deref() {
                     let ok = match fmt {
                         "lossless" => !tr.is_lossy,

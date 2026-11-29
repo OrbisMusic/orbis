@@ -144,9 +144,10 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
     div()
         .w_full().pb(p.px(40.0)).flex().flex_col().gap(p.px(18.0))
         .child(div().mt(p.px(48.0)).pt(p.px(6.0)).child(header_card))
-        .child(div().w_full().flex().flex_wrap().items_center().justify_center().gap(p.px(10.0)).text_size(p.text(12.2)).text_color(p.muted).child(strip_items.join("  ·  ")))
+        // No w_full: a % width here collapsed to content width on the tall Credits tab; column stretch fills instead.
+        .child(div().flex().flex_wrap().items_center().justify_center().gap(p.px(10.0)).text_size(p.text(12.2)).text_color(p.muted).child(strip_items.join("  ·  ")))
         .child(
-            div().w_full().border_b(p.bw()).border_color(p.edge).flex().items_center().justify_center().gap(p.px(12.0))
+            div().border_b(p.bw()).border_color(p.edge).flex().items_center().justify_center().gap(p.px(12.0))
                 .child(tab_btn("trd-tab-tracks", t(loc, "track.tab_tracks"), TrackDetailTab::Tracks, cx))
                 .child(tab_btn("trd-tab-credits", t(loc, "track.tab_credits"), TrackDetailTab::Credits, cx)),
         )

@@ -217,6 +217,8 @@
   "albums.sort_tracks": "曲数順",
   "albums.sort_format": "音質順",
   "albums.sort_rating": "評価順",
+  "albums.sort_added": "追加日順",
+  "albums.sort_release": "リリース日順",
   "albums.empty": "一致するアルバムが見つかりません。",
   "albums.clear_filters": "フィルターをクリア",
   "artists.title": "マイアーティスト",

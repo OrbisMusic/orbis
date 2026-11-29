@@ -2,7 +2,9 @@ use crate::assets::icon_svg;
 use crate::carousel_drag::{CarouselKind, visual_dx};
 use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
+use crate::album_logic::{AlbumSort, filter_and_sort_grouped};
 use crate::library_logic::group_albums;
+use crate::view_controls::render_sort_select;
 use crate::play_morph::play_pause_icon;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
@@ -13,7 +15,7 @@ use gpui::{
 };
 
 pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let albums = group_albums(&app.tracks);
+    let albums = filter_and_sort_grouped(group_albums(&app.tracks), &[], false, "", app.shelf_sort, &app.session.ratings, &app.album_dates);
     let page_size = app.layout.shelf_cols();
     let card_gap = if app.layout.content_w < 640.0 { 12.0 } else { 18.0 };
     let card_h = app.layout.album_card_h(page_size, card_gap);
@@ -129,6 +131,10 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                         .flex()
                         .items_center()
                         .gap(p.px(8.0))
+                        .child(render_sort_select(
+                            "shelf-sort", app.shelf_sort, AlbumSort::next, AlbumSort::label_key,
+                            |a, v| { a.shelf_sort = v; a.shelf_offset = 0; }, 29.0, app, p, cx,
+                        ))
                         .child(
                             div()
                                 .id("shelf-prev")
