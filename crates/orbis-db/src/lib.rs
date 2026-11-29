@@ -18,7 +18,7 @@ use anyhow::Result;
 use orbis_types::{Mix, Track};
 use rusqlite::{Connection, params};
 use serde::Deserialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Deserialize)]
@@ -141,9 +141,29 @@ impl OrbisStore {
                 }
             }
         }
+        // Swap the scanner's header-byte placeholder for the analysed R128 waveform where one exists.
+        if let Ok(mut stmt) = self.conn.prepare("SELECT id, waveform_json FROM tracks WHERE lufs IS NOT NULL")
+            && let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        {
+            let mut waves: HashMap<String, Vec<u8>> = rows
+                .flatten()
+                .filter_map(|(id, json)| serde_json::from_str::<Vec<u8>>(&json).ok().filter(|w| !w.is_empty()).map(|w| (id, w)))
+                .collect();
+            for t in &mut tracks {
+                if let Some(w) = waves.remove(&t.id) { t.wave = w; }
+            }
+        }
         // Titles already stored before capitalization existed get it on load too.
         for t in &mut tracks { scanner::capitalize_words(&mut t.title); }
         (tracks, mixes)
+    }
+
+    /// The analysed 256-band waveform of one track, once the background analysis has saved it.
+    pub fn analysed_waveform(&self, id: &str) -> Option<Vec<u8>> {
+        let json: String = self.conn
+            .query_row("SELECT waveform_json FROM tracks WHERE id = ?1 AND lufs IS NOT NULL", [id], |r| r.get(0))
+            .ok()?;
+        serde_json::from_str::<Vec<u8>>(&json).ok().filter(|w| !w.is_empty())
     }
 
     pub fn save_user_tracks(&self, tracks: &[Track]) -> Result<usize> {

@@ -6,7 +6,6 @@ use gpui::{
     StatefulInteractiveElement, Styled, div,
 };
 use orbis_types::ParsedLyrics;
-use std::time::Instant;
 
 /// Karaoke panel over the main content area (right of the sidebar) above the Player Bar using pre-parsed lyrics (zero per-frame LRC parsing).
 pub fn render_karaoke_overlay(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -29,13 +28,19 @@ pub fn render_karaoke_overlay(app: &OrbisApp, p: Palette, cx: &mut Context<Orbis
         // the root's drag listeners (waveform, volume) while the pointer crosses this panel.
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .absolute().top(p.px(36.0)).left(p.px(left)).right_0().bottom(p.px(app.layout.player_h))
-        .bg(p.canvas).border_l(p.bw()).border_color(p.edge)
+        .bg(p.canvas)
         .flex().flex_col().overflow_hidden()
-        .on_scroll_wheel(cx.listener(|this, _, _, cx| {
-            this.karaoke_scrolled_at = Some(Instant::now());
-            cx.stop_propagation();
-        }))
-        .child(div().flex_1().min_h(p.px(0.0)).w_full().px(p.px(32.0)).py(p.px(20.0)).flex().flex_col().child(stage_body))
+        .on_scroll_wheel(|_, _, cx| cx.stop_propagation()) // lyrics auto-scroll only; keep the grid underneath still
+        .child(div().flex_1().min_h(p.px(0.0)).w_full().px(p.px(32.0)).pt(p.px(48.0)).pb(p.px(20.0)).flex().flex_col().child(stage_body))
+        .child(
+            div()
+                .id("karaoke-close")
+                .absolute().top(p.px(10.0)).right(p.px(10.0))
+                .size(p.px(30.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
+                .hover(|s| s.bg(p.active_glass))
+                .child(icon_svg("x", 14.0 * p.m.zoom, p.subtle))
+                .on_click(cx.listener(|this, _, _, cx| { this.karaoke_open = false; cx.notify(); })),
+        )
         .into_any_element()
 }
 
@@ -53,10 +58,9 @@ fn render_synced_karaoke(
     let has_intro = first_start > 1.0;
     let shift = usize::from(has_intro);
     let scroll = app.shell.scroll_handle("karaoke-lyrics");
-    // Glide the active row to the vertical centre, paused for 3s after a manual scroll. Bounds are from the last frame, fine at 120Hz.
+    // Glide the active row to the vertical centre. Bounds are from the last frame, fine at 120Hz.
     let half_h = scroll.bounds().size.height / 2.0;
-    let user_scrolling = app.karaoke_scrolled_at.is_some_and(|t| t.elapsed().as_secs_f32() < 3.0);
-    if !user_scrolling && let Some(row) = scroll.bounds_for_item(active.map_or(0, |a| a + shift)) {
+    if let Some(row) = scroll.bounds_for_item(active.map_or(0, |a| a + shift)) {
         let mut off = scroll.offset();
         let target = scroll.bounds().center().y - row.center().y;
         off.y += (target - off.y) * 0.12;
@@ -68,14 +72,14 @@ fn render_synced_karaoke(
         let prog = active.is_none().then(|| (elapsed / first_start).clamp(0.0, 1.0) as f32);
         render_music_row(prog, dim, p)
             .id("kar-intro").cursor_pointer()
-            .on_click(cx.listener(|this, _, _, cx| { this.karaoke_scrolled_at = None; this.seek_to(0.0); cx.notify(); }))
+            .on_click(cx.listener(|this, _, _, cx| { this.seek_to(0.0); cx.notify(); }))
             .into_any_element()
     });
 
     let rows = parsed.lines.iter().enumerate().map(|(i, line)| {
         let is_active = active == Some(i);
         let seek_ts = (line.start_sec - parsed.offset_sec).max(0.0);
-        let seek = cx.listener(move |this, _, _, cx| { this.karaoke_scrolled_at = None; this.seek_to(seek_ts); cx.notify(); });
+        let seek = cx.listener(move |this, _, _, cx| { this.seek_to(seek_ts); cx.notify(); });
         let past = active.is_some_and(|a| i < a);
         if line.text.is_empty() {
             let prog = is_active.then(|| parsed.line_progress(i, elapsed, duration));
@@ -102,7 +106,7 @@ fn render_synced_karaoke(
     });
 
     div()
-        .id("kar-lyrics-scroll").size_full().overflow_y_scroll().track_scroll(&scroll)
+        .id("kar-lyrics-scroll").size_full().overflow_hidden().track_scroll(&scroll)
         .pt(half_h).pb(half_h)
         .flex().flex_col().children(intro).children(rows)
         .into_any_element()

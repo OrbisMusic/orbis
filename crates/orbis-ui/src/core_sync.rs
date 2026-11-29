@@ -162,6 +162,7 @@ impl OrbisApp {
         {
             self.probe_local_lyrics_async(cur_id, cx);
         }
+        dirty |= self.refresh_current_waveform();
         if let Some(ref watcher) = self.engine_ui.deck_watcher
             && !watcher.drain_changes().is_empty()
         {
@@ -182,6 +183,19 @@ impl OrbisApp {
         self.sync_menubar();
         if dirty { cx.notify(); }
         self.next_tick_delay()
+    }
+
+    /// Swaps the scanner's placeholder for the analysed waveform once the background analysis lands; re-checks every 5s per track.
+    fn refresh_current_waveform(&mut self) -> bool {
+        let Some(cur) = self.current_track() else { return false };
+        if cur.wave.len() == 256 { return false; }
+        let id = cur.id.clone();
+        if self.wave_probe.as_ref().is_some_and(|(pid, at)| *pid == id && at.elapsed() < Duration::from_secs(5)) { return false; }
+        self.wave_probe = Some((id.clone(), Instant::now()));
+        let Some(wave) = self.store.analysed_waveform(&id) else { return false };
+        let Some(&idx) = self.track_index.get(&id) else { return false };
+        self.tracks[idx].wave = wave;
+        true
     }
 
     pub fn load_deck_bundle(&mut self, deck_id: &str) {

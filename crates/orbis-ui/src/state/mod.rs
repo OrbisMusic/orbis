@@ -118,8 +118,8 @@ pub struct OrbisApp {
     pub artists_view: ArtistsViewState,
     pub modal: Option<ModalKind>,
     pub karaoke_open: bool,
-    /// Last manual wheel scroll in the karaoke lyrics; auto-centring pauses for a few seconds after it.
-    pub karaoke_scrolled_at: Option<Instant>,
+    /// Track id and time of the last DB look-up for its analysed waveform (the scanner's placeholder is shown until then).
+    pub wave_probe: Option<(String, std::time::Instant)>,
     pub avatar_menu_open: bool,
     pub avatar_submenu: Option<AvatarSubmenu>,
     pub output_picker: OutputPickerState,

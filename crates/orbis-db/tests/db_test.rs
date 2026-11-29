@@ -83,6 +83,21 @@ fn save_user_tracks_batches_in_transaction_and_reloads() {
     let (loaded, _) = store.load_catalog();
     assert_eq!(loaded.len(), 1);
     assert_eq!(loaded[0].id, "t-1");
+    assert_eq!(loaded[0].wave, vec![100; 16], "no analysis yet: scanner placeholder stays");
+    assert_eq!(store.analysed_waveform("t-1"), None);
+
+    // Once the background analysis has saved its waveform, it replaces the placeholder.
+    rusqlite::Connection::open(&db_path)
+        .expect("open raw db")
+        .execute(
+            "INSERT INTO tracks (id, title, album, artist, genre, duration, sample_rate, bit_depth, format, cluster_key, edition_label, audio_path, lufs, waveform_json) \
+             VALUES ('t-1', 'Track One', 'Album One', 'Artist', 'Jazz', 120.0, 48000, 24, 'WAV', 'ck', 'ed', 'demo.wav', -12.0, '[1,2,3]')",
+            [],
+        )
+        .expect("insert analysed row");
+    assert_eq!(store.analysed_waveform("t-1"), Some(vec![1, 2, 3]));
+    let (loaded, _) = store.load_catalog();
+    assert_eq!(loaded[0].wave, vec![1, 2, 3]);
 
     let _ = fs::remove_dir_all(&dir);
 }

@@ -132,7 +132,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
         .flex_col()
         .flex_shrink_0()
         .bg(if blur { p.rail_glass } else { p.rail })
-        .border_r(p.bw())
+        .when(!app.karaoke_open, |el| el.border_r(p.bw()))
         .border_color(if blur { p.hairline } else { p.edge })
         .child(
             div()
