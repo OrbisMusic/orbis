@@ -1,119 +1,39 @@
 use crate::assets::icon_svg;
-use crate::cover::render_cover_fill;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::*, relative, rgba,
+    StatefulInteractiveElement, Styled, div,
 };
-use orbis_types::{ParsedLyrics, Track, format_clock};
+use orbis_types::ParsedLyrics;
 
-/// Full-stage live Karaoke overlay above the Player Bar using pre-parsed lyrics (zero per-frame LRC parsing).
+/// Karaoke panel over the main content area (right of the sidebar) above the Player Bar using pre-parsed lyrics (zero per-frame LRC parsing).
 pub fn render_karaoke_overlay(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let Some(cur) = app.current_track().cloned() else {
         return div().into_any_element();
     };
-    let wide = app.layout.win_w >= 860.0;
-    let meta = app.engine_ui.meta.track_meta.get(&cur.id);
     let busy = app.engine_ui.meta.busy_tracks.contains(&cur.id);
     let elapsed = app.audio.elapsed();
 
-    let (source_badge, stage_body) = match app.track_parsed_lyrics(&cur.id) {
-        Some((src, parsed)) => {
-            let badge = if parsed.synced { format!("{src} · Synced") } else { format!("{src} · Plain") };
-            let body = if parsed.synced {
-                render_synced_karaoke(parsed, elapsed, cur.duration, p, cx)
-            } else {
-                render_plain_lyrics(parsed, &cur.id, busy, p, cx)
-            };
-            (badge, body)
-        }
-        None => ("No Lyrics".into(), render_no_lyrics(&cur.id, busy, p, cx)),
+    let stage_body = match app.track_parsed_lyrics(&cur.id) {
+        Some((_, parsed)) if parsed.synced => render_synced_karaoke(app, parsed, elapsed, cur.duration, p, cx),
+        Some((_, parsed)) => render_plain_lyrics(parsed, &cur.id, busy, p, cx),
+        None => render_no_lyrics(&cur.id, busy, p, cx),
     };
-
-    let tid_info = cur.id.clone();
-    let top_bar = div()
-        .w_full().h(p.px(52.0)).px(p.px(24.0)).border_b(p.bw()).border_color(p.edge)
-        .flex().items_center().justify_between().gap(p.px(12.0))
-        .child(
-            div().flex().items_center().gap(p.px(10.0))
-                .child(div().px(p.px(9.0)).py(p.px(3.5)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border).flex().items_center().gap(p.px(5.0)).child(icon_svg("mic-vocal", 12.0 * p.m.zoom, p.accent)).child(div().text_size(p.text(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child("KARAOKE")))
-                .child(div().text_size(p.text(11.8)).text_color(p.muted).child(source_badge)),
-        )
-        .child(
-            div().flex().items_center().gap(p.px(8.0))
-                .child(
-                    div().id("kar-meta-btn").h(p.px(30.0)).px(p.px(12.0)).rounded(p.r(999.0)).bg(p.card).border(p.bw()).border_color(p.edge)
-                        .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-                        .child(icon_svg("sparkles", 12.0 * p.m.zoom, p.accent))
-                        .child(div().text_size(p.text(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child("Track Metadata"))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.open_track_metadata(&tid_info, cx);
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    div().id("kar-close-btn").size(p.px(30.0)).rounded(p.r(999.0)).bg(p.card).border(p.bw()).border_color(p.edge)
-                        .flex().items_center().justify_center().cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
-                        .child(icon_svg("x", 15.0 * p.m.zoom, p.ink))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.karaoke_open = false;
-                            cx.notify();
-                        })),
-                ),
-        );
-
-    let left_col = render_artwork_column(&cur, meta, wide, p);
+    let left = if app.layout.sidebar_pinned() { app.layout.sidebar_w } else { 0.0 };
 
     div()
         .id("karaoke-overlay")
-        .absolute().top(p.px(36.0)).left_0().right_0().bottom(p.px(app.layout.player_h))
-        .bg(p.canvas).border_t(p.bw()).border_color(p.edge)
+        .absolute().top(p.px(36.0)).left(p.px(left)).right_0().bottom(p.px(app.layout.player_h))
+        .bg(p.canvas).border_l(p.bw()).border_color(p.edge)
         .flex().flex_col().overflow_hidden()
         .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
-        .child(top_bar)
-        .child(
-            div()
-                .flex_1().min_h(p.px(0.0)).w_full().px(p.px(if wide { 44.0 } else { 20.0 })).py(p.px(24.0))
-                .flex()
-                .when(wide, |el| el.flex_row().items_center().gap(p.px(44.0)))
-                .when(!wide, |el| el.flex_col().items_center().gap(p.px(18.0)))
-                .child(left_col)
-                .child(div().flex_1().min_w(p.px(0.0)).min_h(p.px(0.0)).w_full().h_full().flex().flex_col().justify_center().child(stage_body)),
-        )
-        .into_any_element()
-}
-
-fn render_artwork_column(cur: &Track, meta: Option<&orbis_types::TrackMetadata>, wide: bool, p: Palette) -> AnyElement {
-    let art_sz = if wide { 240.0 } else { 112.0 };
-    let mut badges: Vec<String> = vec![format!("{} · {}-bit / {:.1} kHz", cur.format, cur.bit_depth, f64::from(cur.sample_rate) / 1000.0)];
-    if let Some(m) = meta {
-        if let Some(bpm) = m.bpm { badges.push(format!("{bpm:.0} BPM")); }
-        if let Some(ref k) = m.musical_key && !k.is_empty() { badges.push(k.clone()); }
-        for mood in m.moods.iter().take(2) { badges.push(mood.clone()); }
-    }
-    div()
-        .when(wide, |el| el.w(p.px(268.0)).flex_shrink_0().flex().flex_col().items_start().gap(p.px(14.0)))
-        .when(!wide, |el| el.w_full().flex_shrink_0().flex().flex_row().items_center().gap(p.px(14.0)))
-        .child(
-            div().relative().size(p.px(art_sz)).rounded(p.r(14.0)).overflow_hidden().bg(p.card).shadow_lg().flex_shrink_0()
-                .child(render_cover_fill(cur.cover_path.as_deref(), &cur.id, art_sz * 0.42, p.r(14.0)))
-                .child(div().absolute().inset_0().rounded(p.r(14.0)).border(p.bw()).border_color(rgba(0xffffff22))),
-        )
-        .child(
-            div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(5.0))
-                .child(div().text_size(p.text(if wide { 22.0 } else { 17.0 })).font_weight(FontWeight::BOLD).text_color(p.ink).truncate().child(cur.title.clone()))
-                .child(div().text_size(p.text(13.8)).text_color(p.subtle).truncate().child(format!("{} · {}", cur.artist, cur.album)))
-                .child(
-                    div().mt(p.px(4.0)).flex().flex_wrap().gap(p.px(5.0)).children(badges.into_iter().map(|b| {
-                        div().px(p.px(8.0)).py(p.px(2.5)).rounded(p.r(999.0)).bg(p.card).border(p.bw()).border_color(p.edge).text_size(p.text(10.5)).text_color(p.muted).child(b)
-                    })),
-                ),
-        )
+        .child(div().flex_1().min_h(p.px(0.0)).w_full().px(p.px(32.0)).py(p.px(20.0)).flex().flex_col().child(stage_body))
         .into_any_element()
 }
 
 fn render_synced_karaoke(
+    app: &OrbisApp,
     parsed: &ParsedLyrics,
     elapsed: f64,
     duration: f64,
@@ -121,90 +41,86 @@ fn render_synced_karaoke(
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     let active = parsed.active_index(elapsed);
-    let focus = active.unwrap_or(0);
-    let start = focus.saturating_sub(2);
-    let end = (focus + 6).min(parsed.lines.len());
-    let mut rows: Vec<AnyElement> = Vec::with_capacity(end - start + 1);
-
-    if active.is_none()
-        && let Some(first) = parsed.lines.first()
-    {
-        let wait = ((first.start_sec - parsed.offset_sec) - elapsed).max(0.0);
-        rows.push(
-            div().mb(p.px(10.0)).px(p.px(14.0)).py(p.px(8.0)).rounded(p.r(10.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
-                .flex().items_center().gap(p.px(8.0))
-                .child(icon_svg("music-2", 14.0 * p.m.zoom, p.accent))
-                .child(div().text_size(p.text(13.2)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(format!("Instrumental intro · vocals in {:.0}s", wait.ceil())))
-                .into_any_element(),
-        );
+    let first_start = parsed.lines.first().map_or(0.0, |l| l.start_sec - parsed.offset_sec);
+    // A music row before the first line when the song opens with an instrumental intro.
+    let has_intro = first_start > 1.0;
+    let shift = usize::from(has_intro);
+    let scroll = app.shell.scroll_handle("karaoke-lyrics");
+    // Glide the active row to the vertical centre; bounds are from the last frame, fine at 120Hz.
+    let half_h = scroll.bounds().size.height / 2.0;
+    if let Some(row) = scroll.bounds_for_item(active.map_or(0, |a| a + shift)) {
+        let mut off = scroll.offset();
+        let target = scroll.bounds().center().y - row.center().y;
+        off.y += (target - off.y) * 0.12;
+        scroll.set_offset(off);
     }
 
-    for i in start..end {
-        let line = &parsed.lines[i];
+    let dim = Rgba { a: 0.5, ..p.ink };
+    let intro = has_intro.then(|| {
+        let prog = active.is_none().then(|| (elapsed / first_start).clamp(0.0, 1.0) as f32);
+        render_music_row("kar-intro", prog, dim, p).into_any_element()
+    });
+
+    let rows = parsed.lines.iter().enumerate().map(|(i, line)| {
         let seek_ts = (line.start_sec - parsed.offset_sec).max(0.0);
-        if active == Some(i) {
-            let words = parsed.karaoke_words(i, elapsed, duration);
-            let prog = parsed.line_progress(i, elapsed, duration);
-            let word_els: Vec<AnyElement> = words.into_iter().enumerate().map(|(wi, (w, fill))| {
-                let (color, bg) = if fill >= 0.99 {
-                    (p.accent, rgba(0x00000000))
-                } else if fill > 0.01 {
-                    (p.accent, p.active_glass)
-                } else {
-                    (Rgba { a: 0.45, ..p.ink }, rgba(0x00000000))
-                };
-                div()
-                    .id(SharedString::from(format!("kar-w-{i}-{wi}")))
-                    .px(p.px(3.5)).py(p.px(1.5)).rounded(p.r(6.0)).bg(bg)
-                    .text_size(p.text(if fill > 0.01 && fill < 0.99 { 27.5 } else { 26.0 }))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(color)
-                    .child(w)
-                    .into_any_element()
-            }).collect();
-
-            rows.push(
-                div()
-                    .id(("kar-line", i))
-                    .w_full().p(p.px(14.0)).rounded(p.r(14.0)).bg(p.card).border(p.bw()).border_color(p.badge_border)
-                    .flex().gap(p.px(12.0)).cursor_pointer()
-                    .child(div().w(p.px(3.5)).rounded(p.r(999.0)).bg(p.accent).flex_shrink_0())
-                    .child(
-                        div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(10.0))
-                            .child(div().flex().flex_wrap().items_baseline().gap_x(p.px(4.0)).gap_y(p.px(2.0)).children(word_els))
-                            .child(div().w_full().h(p.px(3.0)).rounded(p.r(999.0)).bg(p.edge).overflow_hidden().child(div().h_full().w(relative(prog.clamp(0.02, 1.0))).bg(p.accent))),
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| { this.seek_to(seek_ts); cx.notify(); }))
-                    .into_any_element(),
-            );
-        } else {
-            let dist = i.abs_diff(focus);
-            let opacity = if active.is_some_and(|a| i < a) {
-                0.38
-            } else {
-                match dist { 1 => 0.78, 2 => 0.56, 3 => 0.40, _ => 0.28 }
-            };
-            rows.push(
-                div()
-                    .id(("kar-line", i))
-                    .w_full().px(p.px(16.0)).py(p.px(8.0)).rounded(p.r(10.0)).opacity(opacity)
-                    .flex().items_baseline().justify_between().gap(p.px(12.0)).cursor_pointer()
-                    .hover(|s| s.opacity(0.95).bg(p.active_bg))
-                    .child(div().flex_1().text_size(p.text(19.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(line.text.clone()))
-                    .child(div().text_size(p.text(10.8)).text_color(p.muted).child(format_clock(seek_ts)))
-                    .on_click(cx.listener(move |this, _, _, cx| { this.seek_to(seek_ts); cx.notify(); }))
-                    .into_any_element(),
-            );
+        let is_active = active == Some(i);
+        let past = active.is_some_and(|a| i < a);
+        if line.text.is_empty() {
+            let prog = is_active.then(|| parsed.line_progress(i, elapsed, duration));
+            return render_music_row(("kar-line", i), prog, dim, p)
+                .opacity(if past { 0.6 } else { 1.0 })
+                .on_click(cx.listener(move |this, _, _, cx| { this.seek_to(seek_ts); cx.notify(); }))
+                .into_any_element();
         }
-    }
+        let row = div()
+            .id(("kar-line", i))
+            .w_full().py(p.px(8.0)).cursor_pointer()
+            .text_size(p.text(24.0)).line_height(p.px(34.0)).font_weight(FontWeight::MEDIUM)
+            .on_click(cx.listener(move |this, _, _, cx| { this.seek_to(seek_ts); cx.notify(); }));
+        if is_active {
+            // Each word fades from dim to accent as it is sung. Colour is the only effect.
+            let words = parsed.karaoke_words(i, elapsed, duration);
+            row.flex().flex_wrap().gap_x(p.px(7.0))
+                .children(words.into_iter().map(|(w, fill)| div().text_color(mix(dim, p.accent, fill)).child(w)))
+                .into_any_element()
+        } else {
+            row.text_color(Rgba { a: if past { 0.35 } else { 0.6 }, ..p.ink })
+                .hover(|s| s.text_color(p.ink))
+                .child(line.text.clone())
+                .into_any_element()
+        }
+    });
 
-    div().w_full().flex().flex_col().gap(p.px(4.0)).children(rows).into_any_element()
+    div()
+        .id("kar-lyrics-scroll").size_full().overflow_y_scroll().track_scroll(&scroll)
+        .pt(half_h).pb(half_h)
+        .flex().flex_col().children(intro).children(rows)
+        .into_any_element()
+}
+
+/// Instrumental row: a note and three dots that light up in turn while the break plays.
+/// `progress` is `Some(0..1)` only while this break is the active row.
+fn render_music_row(id: impl Into<gpui::ElementId>, progress: Option<f32>, dim: Rgba, p: Palette) -> gpui::Stateful<gpui::Div> {
+    let lit = progress.is_some();
+    div()
+        .id(id).w_full().py(p.px(12.0)).cursor_pointer()
+        .flex().items_center().gap(p.px(10.0))
+        .child(icon_svg("music-2", 20.0 * p.m.zoom, if lit { p.accent } else { dim }))
+        .children((0..3).map(|k| {
+            let fill = progress.map_or(0.0, |t| (t * 3.0 - k as f32).clamp(0.0, 1.0));
+            div().size(p.px(9.0)).rounded(p.r(999.0)).bg(mix(dim, p.accent, fill))
+        }))
+}
+
+fn mix(a: Rgba, b: Rgba, t: f32) -> Rgba {
+    let l = |x: f32, y: f32| x + (y - x) * t;
+    Rgba { r: l(a.r, b.r), g: l(a.g, b.g), b: l(a.b, b.b), a: l(a.a, b.a) }
 }
 
 fn render_plain_lyrics(parsed: &ParsedLyrics, track_id: &str, busy: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let tid = track_id.to_string();
     let lines: Vec<AnyElement> = parsed.lines.iter().map(|l| {
-        div().text_size(p.text(17.5)).line_height(p.px(28.0)).text_color(p.ink).child(l.text.clone()).into_any_element()
+        div().text_size(p.text(20.0)).line_height(p.px(30.0)).text_color(p.ink).child(l.text.clone()).into_any_element()
     }).collect();
     div()
         .id("kar-plain-scroll").w_full().h_full().overflow_y_scroll().pr(p.px(12.0))

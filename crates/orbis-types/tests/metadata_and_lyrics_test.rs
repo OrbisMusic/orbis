@@ -80,3 +80,13 @@ fn album_and_track_metadata_hold_rich_audiophile_fields() {
     track.lyrics_source = Some("Local .lrc".into());
     assert!(track.has_lyrics());
 }
+
+#[test]
+fn keeps_empty_timed_lines_as_instrumental_breaks() {
+    let parsed = parse_lrc("[00:01.00]Verse one\n[00:05.00]\n[00:20.00]Verse two\n");
+    assert_eq!(parsed.lines.len(), 3);
+    assert!(parsed.lines[1].text.is_empty());
+    // The break ends the line before it, so verse one stops lighting up at 0:05.
+    assert_eq!(parsed.lines[0].end_sec, Some(5.0));
+    assert_eq!(parsed.active_index(10.0), Some(1));
+}

@@ -135,10 +135,8 @@ pub fn parse_lrc(raw: &str) -> ParsedLyrics {
         if timed.len() >= MAX_LRC_LINES {
             continue;
         }
+        // An empty timed line is kept: LRC uses it to mark an instrumental break.
         let (clean_text, words) = parse_enhanced_words(body);
-        if clean_text.is_empty() {
-            continue;
-        }
         for ts in stamps {
             if timed.len() >= MAX_LRC_LINES {
                 break;
