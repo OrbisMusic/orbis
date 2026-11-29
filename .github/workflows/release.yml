@@ -32,6 +32,9 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos-dist # same key as cache-warm.yml
+          save-if: ${{ github.ref == 'refs/heads/main' }} # a tag's cache is invisible to the next tag
 
       - name: Install bundling tools
         run: brew install librsvg minisign
