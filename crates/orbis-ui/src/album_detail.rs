@@ -249,7 +249,8 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
         .relative().w_full().pb(p.px(36.0)).flex().flex_col().gap(p.px(20.0))
         .child(div().mt(p.px(48.0)).pt(p.px(6.0)).child(hero))
         .child(action_bar)
-        .child(div().w_full().flex().flex_col().child(render_table_header(TableScope::Album, app, p, cx)).children(rows))
+        // No w_full: a % width collapsed the table to its content width on tall pages; column stretch fills instead.
+        .child(div().flex().flex_col().child(render_table_header(TableScope::Album, app, p, cx)).children(rows))
         .when_some(ai_meta_section, |el, sec| el.child(div().mt(p.px(12.0)).child(sec)))
         .when_some(graph_section, |el, sec| el.child(sec))
         .when(app.album_table.popover.is_some(), |el| {

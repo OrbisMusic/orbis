@@ -162,10 +162,10 @@ pub fn render_genre_detail(
             })
             .collect();
         page = page.child(
-            div().w_full().flex().flex_col().gap(p.px(10.0))
+            div().flex().flex_col().gap(p.px(10.0))
                 .child(heading(t(loc, "nav.tracks")))
                 .child(
-                    div().w_full().flex().flex_col().child(render_table_header(TableScope::Genre, app, p, cx))
+                    div().flex().flex_col().child(render_table_header(TableScope::Genre, app, p, cx))
                         .when(track_rows.is_empty(), |el| {
                             el.child(
                                 div().w_full().py(p.px(36.0)).flex().flex_col().items_center().gap(p.px(10.0))

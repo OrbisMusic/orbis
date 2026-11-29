@@ -59,7 +59,7 @@ pub fn render_playlist_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Cont
         .when(app.playlist_view.add_drawer_open, |el| el.child(render_add_tracks_panel(app, &pl, p, cx)))
         .when(!all_songs.is_empty(), |el| el.child(div().mt(p.px(8.0)).child(render_table_header(TableScope::Playlist, app, p, cx))))
         .when(row_els.is_empty(), |el| el.child(render_empty_state(!all_songs.is_empty(), p, app, cx)))
-        .when(!row_els.is_empty(), |el| el.child(div().w_full().flex().flex_col().children(row_els)))
+        .when(!row_els.is_empty(), |el| el.child(div().flex().flex_col().children(row_els)))
         .when(has_menu, |el| el.child(deferred(backdrop).with_priority(2)))
         .into_any_element()
 }
