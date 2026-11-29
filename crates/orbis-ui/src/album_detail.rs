@@ -44,6 +44,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
     );
     let cluster_key = lead.cluster_key();
     let cluster_key_ai = cluster_key.clone();
+    let cluster_key_all = cluster_key.clone();
     let ai_meta_busy = app.engine_ui.meta.busy_albums.contains(&cluster_key);
     let ai_meta_section = crate::metadata_panel::render_album_metadata_section(app, &cluster_key, p, cx);
     let editions = app.engine_ui.ipc_cache.borrow_mut().album_editions(&app.audio, &cluster_key);
@@ -194,7 +195,16 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                                     this.generate_album_metadata_ai(cluster_key_ai.clone(), cx);
                                     cx.notify();
                                 })),
-                        ),
+                        )
+                        .when(!ai_meta_busy, |el| el.child(
+                            glass_pill("alb-detail-ai-all-tracks")
+                                .child(icon_svg("sparkles", 13.5 * p.m.zoom, white))
+                                .when(!stacked, |el| el.child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child("AI All Tracks")))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.generate_album_tracks_ai(cluster_key_all.clone(), cx);
+                                    cx.notify();
+                                })),
+                        )),
                 ),
         );
 

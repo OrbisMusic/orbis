@@ -5,6 +5,12 @@ use orbis_types::{
 use serde::Deserialize;
 
 #[derive(Deserialize)]
+struct RawTracks {
+    #[serde(default)]
+    tracks: Vec<TrackMetadata>,
+}
+
+#[derive(Deserialize)]
 struct RawAlbumBundle {
     album: AlbumMetadata,
     #[serde(default)]
@@ -61,6 +67,11 @@ pub fn parse_album_bundle_json(raw: &str) -> Result<(AlbumMetadata, Vec<TrackMet
         .map_err(|e| e.to_string())
 }
 
+/// `{"tracks":[...]}` from a tracks-only album batch.
+pub fn parse_album_tracks_json(raw: &str) -> Result<Vec<TrackMetadata>, String> {
+    serde_json::from_str::<RawTracks>(clean_json_slice(raw)).map(|r| r.tracks).map_err(|e| e.to_string())
+}
+
 pub(crate) fn finalize_track_meta(
     mut meta: TrackMetadata,
     track: &Track,
@@ -110,5 +121,17 @@ pub(crate) fn fallback_track_metadata(track: &Track, source: &str) -> TrackMetad
         liner_notes: "Configure an AI Engine in Settings -> AI Engine to generate detailed musicological notes, BPM, key, and credits.".into(),
         generated_by: source.into(),
         ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod album_tracks_tests {
+    use super::parse_album_tracks_json;
+
+    #[test]
+    fn reads_tracks_only_batch() {
+        let got = parse_album_tracks_json("```json\n{\"tracks\":[{\"track_id\":\"q\",\"track_number\":8,\"bpm\":72.0}]}\n```").unwrap();
+        assert_eq!((got[0].track_id.as_str(), got[0].track_number), ("q", Some(8)));
+        assert!(parse_album_tracks_json("{\"tracks\":[]}").unwrap().is_empty());
     }
 }
