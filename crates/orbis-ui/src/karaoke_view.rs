@@ -8,9 +8,34 @@ use gpui::{
 use orbis_types::ParsedLyrics;
 use std::time::Instant;
 
+impl OrbisApp {
+    /// Glides the active lyric row to the vertical centre, time-based so 60Hz and 120Hz screens match.
+    /// Returns `true` while it still moves, so frames keep coming even when playback is paused.
+    pub(crate) fn step_karaoke_glide(&mut self, now: Instant) -> bool {
+        if !self.karaoke_open { self.karaoke_glide_at = None; return false; }
+        let dt = self.karaoke_glide_at.map_or(1.0 / 120.0, |t| now.duration_since(t).as_secs_f32()).min(1.0 / 30.0);
+        self.karaoke_glide_at = Some(now);
+        let Some(cur) = self.current_track() else { return false };
+        let Some((_, parsed)) = self.track_parsed_lyrics(&cur.id) else { return false };
+        if !parsed.synced || parsed.lines.is_empty() { return false; }
+        let active = parsed.active_index(self.audio.elapsed());
+        let has_intro = parsed.lines[0].start_sec - parsed.offset_sec > 1.0;
+        let scroll = self.shell.scroll_handle("karaoke-lyrics");
+        // No bounds yet on the first frame after opening: ask for one more frame to measure.
+        let Some(row) = scroll.bounds_for_item(active.map_or(0, |a| a + usize::from(has_intro))) else { return true };
+        let mut off = scroll.offset();
+        let target = scroll.bounds().center().y - row.center().y;
+        let gap = target - off.y;
+        if f32::from(gap).abs() < 0.5 { return false; }
+        off.y += gap * (1.0 - (-15.0 * dt).exp()); // 15/s ≈ the old 12% per frame at 120Hz
+        scroll.set_offset(off);
+        true
+    }
+}
+
 /// Karaoke panel over the main content area (right of the sidebar) above the Player Bar using pre-parsed lyrics (zero per-frame LRC parsing).
 pub fn render_karaoke_overlay(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let Some(cur) = app.current_track().cloned() else {
+    let Some(cur) = app.current_track() else {
         return div().into_any_element();
     };
     let busy = app.engine_ui.meta.busy_tracks.contains(&cur.id);
@@ -28,14 +53,11 @@ pub fn render_karaoke_overlay(app: &OrbisApp, p: Palette, cx: &mut Context<Orbis
         // Stop clicks reaching the album grid underneath. Not `.occlude()`: that would also starve
         // the root's drag listeners (waveform, volume) while the pointer crosses this panel.
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .absolute().top(p.px(36.0)).left(p.px(left)).right_0().bottom(p.px(app.layout.player_h))
-        .bg(p.canvas).border_l(p.bw()).border_color(p.edge)
+        .absolute().top_0().left(p.px(left)).right_0().bottom(p.px(app.layout.player_h))
+        .bg(p.canvas)
         .flex().flex_col().overflow_hidden()
-        .on_scroll_wheel(cx.listener(|this, _, _, cx| {
-            this.karaoke_scrolled_at = Some(Instant::now());
-            cx.stop_propagation();
-        }))
-        .child(div().flex_1().min_h(p.px(0.0)).w_full().px(p.px(32.0)).py(p.px(20.0)).flex().flex_col().child(stage_body))
+        .on_scroll_wheel(|_, _, cx| cx.stop_propagation()) // lyrics auto-scroll only; keep the grid underneath still
+        .child(div().flex_1().min_h(p.px(0.0)).w_full().px(p.px(32.0)).pt(p.px(56.0)).pb(p.px(20.0)).flex().flex_col().child(stage_body))
         .into_any_element()
 }
 
@@ -51,31 +73,22 @@ fn render_synced_karaoke(
     let first_start = parsed.lines.first().map_or(0.0, |l| l.start_sec - parsed.offset_sec);
     // A music row before the first line when the song opens with an instrumental intro.
     let has_intro = first_start > 1.0;
-    let shift = usize::from(has_intro);
     let scroll = app.shell.scroll_handle("karaoke-lyrics");
-    // Glide the active row to the vertical centre, paused for 3s after a manual scroll. Bounds are from the last frame, fine at 120Hz.
     let half_h = scroll.bounds().size.height / 2.0;
-    let user_scrolling = app.karaoke_scrolled_at.is_some_and(|t| t.elapsed().as_secs_f32() < 3.0);
-    if !user_scrolling && let Some(row) = scroll.bounds_for_item(active.map_or(0, |a| a + shift)) {
-        let mut off = scroll.offset();
-        let target = scroll.bounds().center().y - row.center().y;
-        off.y += (target - off.y) * 0.12;
-        scroll.set_offset(off);
-    }
 
     let dim = Rgba { a: 0.5, ..p.ink };
     let intro = has_intro.then(|| {
         let prog = active.is_none().then(|| (elapsed / first_start).clamp(0.0, 1.0) as f32);
         render_music_row(prog, dim, p)
             .id("kar-intro").cursor_pointer()
-            .on_click(cx.listener(|this, _, _, cx| { this.karaoke_scrolled_at = None; this.seek_to(0.0); cx.notify(); }))
+            .on_click(cx.listener(|this, _, _, cx| { this.seek_to(0.0); cx.notify(); }))
             .into_any_element()
     });
 
     let rows = parsed.lines.iter().enumerate().map(|(i, line)| {
         let is_active = active == Some(i);
         let seek_ts = (line.start_sec - parsed.offset_sec).max(0.0);
-        let seek = cx.listener(move |this, _, _, cx| { this.karaoke_scrolled_at = None; this.seek_to(seek_ts); cx.notify(); });
+        let seek = cx.listener(move |this, _, _, cx| { this.seek_to(seek_ts); cx.notify(); });
         let past = active.is_some_and(|a| i < a);
         if line.text.is_empty() {
             let prog = is_active.then(|| parsed.line_progress(i, elapsed, duration));
@@ -102,7 +115,7 @@ fn render_synced_karaoke(
     });
 
     div()
-        .id("kar-lyrics-scroll").size_full().overflow_y_scroll().track_scroll(&scroll)
+        .id("kar-lyrics-scroll").size_full().overflow_hidden().track_scroll(&scroll)
         .pt(half_h).pb(half_h)
         .flex().flex_col().children(intro).children(rows)
         .into_any_element()

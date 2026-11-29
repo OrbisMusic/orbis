@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct FrameDemand {
     pub playing: bool,
-    /// A 120Hz audio primitive (VU, spectrum, waveform, karaoke, mini player) is on screen.
+    /// A 120Hz audio primitive (VU, spectrum, waveform, mini player) is on screen.
     pub meter_visible: bool,
     /// A mod tree declares a native animation (`.spin()`, frames, loops, transitions).
     pub native_anim: bool,
@@ -58,8 +58,7 @@ impl OrbisApp {
             playing: self.is_playing() || self.audio.preview_active,
             meter_visible: native_meter
                 || self.shell.tree_meters
-                || self.mini_player.active
-                || self.karaoke_open,
+                || self.mini_player.active,
             native_anim: self.shell.tree_anims,
             transient,
             dragging: self.wave_dragging
@@ -109,7 +108,9 @@ impl OrbisApp {
             || !self.toasts.is_empty()
             || self.mini_player.hud_until.is_some()
             || self.output_picker.open
-            || (playing && self.session.slots.show_menubar_marquee);
+            || (playing && self.session.slots.show_menubar_marquee)
+            // Karaoke word colours read fine at 30Hz; only the line-to-line glide asks for 120Hz (step_karaoke_glide).
+            || (playing && self.karaoke_open);
         if busy {
             Some(Duration::from_millis(33))
         } else if playing {

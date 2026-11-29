@@ -116,7 +116,7 @@ impl OrbisApp {
             genre_sort: GenreSort::ByAlbums, genre_only_library: false, selected_genre: None, genre_bio_expanded: false,
             album_sort: AlbumSort::ByArtist, album_fav_only: false, album_filter: String::new(), album_filter_active: false, selected_album: None, nav_history: Default::default(), page_info_cache: Default::default(),
             artists_view: ArtistsViewState::default(),
-            modal: None, karaoke_open: false, karaoke_scrolled_at: None, avatar_menu_open: false, avatar_submenu: None,
+            modal: None, karaoke_open: false, karaoke_glide_at: None, wave_probe: None, avatar_menu_open: false, avatar_submenu: None,
             output_picker: OutputPickerState::default(), vol_ui: Default::default(), rating_hover: None, mini_player: MiniPlayerState::default(), desktop_widgets: Default::default(),
             queue_ui: QueueUiState::default(), tracks_view: TracksViewState::default(),
             hovered_track_row: None,

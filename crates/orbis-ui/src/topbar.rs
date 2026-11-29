@@ -120,7 +120,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                     div()
                         .flex_shrink_0().flex().items_center().gap(p.px(8.0))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(render_bookmark_btn(app, p, cx))
+                        .child(if app.karaoke_open { render_karaoke_close_btn(p, cx) } else { render_bookmark_btn(app, p, cx) })
                         .child(div().pr(p.px(4.0)).child(render_volume_morph(app, eff_vol, p, cx)))
                         .when_some(render_update_badge(app, p, cx), |el, badge| el.child(badge))
                         .child(
@@ -184,6 +184,19 @@ fn render_nav_cluster(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .on_click(cx.listener(|this, _, _, cx| { this.go_parent(); cx.notify(); })),
                 )
         })
+        .into_any_element()
+}
+
+/// Karaoke covers the page, so the page bookmark makes way for closing karaoke.
+fn render_karaoke_close_btn(p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    div()
+        .id("karaoke-close")
+        .size(p.px(28.0)).rounded(p.r(999.0)).flex_shrink_0()
+        .flex().items_center().justify_center().cursor_pointer()
+        .hover(|s| s.bg(p.active_glass))
+        .active(|s| s.opacity(0.7))
+        .child(icon_svg("x", 14.5 * p.m.zoom, p.subtle))
+        .on_click(cx.listener(|this, _, _, cx| { this.karaoke_open = false; cx.notify(); }))
         .into_any_element()
 }
 
