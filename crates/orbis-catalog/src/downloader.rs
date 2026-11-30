@@ -197,6 +197,7 @@ async fn stream_to_part(
         }
     }
     file.flush()?;
+    file.sync_all()?;
     let _ = events.send(TransferEvent::Progress { done, total: total.or(Some(done)) }).await;
     Ok(true)
 }

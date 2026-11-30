@@ -143,3 +143,58 @@ fn tag_batch_continues_past_failures_and_preserves_file_mode() {
     assert_eq!(reread.title, "New");
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// Silent MPEG-1 Layer III 128 kbps 44.1 kHz frames, enough for lofty to probe the file as MP3.
+fn minimal_mp3() -> Vec<u8> {
+    let mut frame = vec![0_u8; 417];
+    frame[..4].copy_from_slice(&[0xFF, 0xFB, 0x90, 0x64]);
+    frame.repeat(8)
+}
+
+#[test]
+fn tag_edit_keeps_frames_the_editor_does_not_touch() {
+    use lofty::config::WriteOptions;
+    use lofty::id3::v2::{BinaryFrame, CommentFrame, Frame, FrameId, Id3v2Tag, PrivateFrame};
+    use lofty::tag::{Accessor, TagExt};
+    use lofty::TextEncoding;
+
+    let dir = std::env::temp_dir().join(format!("orbis-lib-tagframes-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let mp3 = dir.join("song.mp3");
+    fs::write(&mp3, minimal_mp3()).unwrap();
+
+    let chap = [b"ch1\0".as_slice(), &0_u32.to_be_bytes(), &1000_u32.to_be_bytes(), &[0xFF; 8]].concat();
+    let sylt = [&[0_u8][..], b"eng", &[2, 1], b"\0", b"la\0", &500_u32.to_be_bytes()].concat();
+    let mut tag = Id3v2Tag::default();
+    tag.set_title("Old".into());
+    tag.insert(Frame::Binary(BinaryFrame::new(FrameId::new("CHAP").unwrap(), chap.clone())));
+    tag.insert(Frame::Binary(BinaryFrame::new(FrameId::new("SYLT").unwrap(), sylt.clone())));
+    tag.insert(Frame::Private(PrivateFrame::new("com.example".into(), vec![1, 2, 3])));
+    tag.insert(Frame::Comment(CommentFrame::new(TextEncoding::UTF8, *b"deu", "note".into(), "hallo".into())));
+    tag.save_to_path(&mp3, WriteOptions::default()).unwrap();
+
+    let tr = Track {
+        id: "mp3".into(), title: "Old".into(), album: "A".into(), artist: "B".into(), genre: "".into(),
+        duration: 0.2, sample_rate: 44_100, bit_depth: 16, format: "MP3".into(), is_lossy: true, is_dsd: false,
+        wave: vec![], cover_path: None, audio_path: mp3.clone(),
+    };
+    let patch = TagPatch { track_id: "mp3".into(), title: Some("New".into()), artist: None, album: None, genre: None };
+    let (diffs, failures) = apply_tag_patches(&[tr], &[patch], false);
+    assert!(failures.is_empty(), "{failures:?}");
+    assert_eq!(diffs.len(), 1);
+
+    let mut f = fs::File::open(&mp3).unwrap();
+    let file = <lofty::mpeg::MpegFile as lofty::file::AudioFile>::read_from(&mut f, lofty::config::ParseOptions::new()).unwrap();
+    let tag = file.id3v2().expect("id3v2 kept");
+    assert_eq!(tag.title().as_deref(), Some("New"));
+    let binary = |id: &str| match tag.get(&FrameId::new(id).unwrap()) {
+        Some(Frame::Binary(b)) => b.data.clone(),
+        other => panic!("{id} lost: {other:?}"),
+    };
+    assert_eq!(binary("CHAP"), chap);
+    assert_eq!(binary("SYLT"), sylt);
+    assert!(tag.into_iter().any(|fr| matches!(fr, Frame::Private(p) if p.owner == "com.example" && p.private_data == [1, 2, 3])), "PRIV lost");
+    assert!(tag.into_iter().any(|fr| matches!(fr, Frame::Comment(c) if c.language == *b"deu" && c.description == "note")), "COMM language lost");
+    let _ = fs::remove_dir_all(&dir);
+}

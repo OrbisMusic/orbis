@@ -17,7 +17,16 @@ pub(crate) fn place_part(part: &Path, dest: &Path) -> Result<PathBuf> {
     for n in 1..100 {
         let candidate = if n == 1 { dest.to_path_buf() } else { dest.with_file_name(format!("{stem} ({n}){ext}")) };
         // hard_link fails with AlreadyExists instead of overwriting, so concurrent downloads can't race.
-        match fs::hard_link(part, &candidate) {
+        let placed = match fs::hard_link(part, &candidate) {
+            // exFAT/FAT/some SMB shares have no hard links: reserve the name exclusively, then rename over it.
+            Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
+                fs::OpenOptions::new().write(true).create_new(true).open(&candidate).and_then(|_| {
+                    fs::rename(part, &candidate).inspect_err(|_| { let _ = fs::remove_file(&candidate); })
+                })
+            }
+            linked => linked,
+        };
+        match placed {
             Ok(()) => {
                 let _ = fs::remove_file(part);
                 return Ok(candidate);

@@ -94,7 +94,8 @@ impl Track {
     /// Album identity. Tracks without a real album get a key of their own, so they never cluster together.
     pub fn cluster_key(&self) -> String {
         let norm = |s: &str| {
-            let base = s.split(['(', '[']).next().unwrap_or(s);
+            // "(What's the Story) Morning Glory?" has nothing before the bracket: keep the whole title.
+            let base = s.split(['(', '[']).next().filter(|b| b.chars().any(char::is_alphanumeric)).unwrap_or(s);
             base.chars()
                 .filter(|c| c.is_alphanumeric())
                 .flat_map(char::to_lowercase)

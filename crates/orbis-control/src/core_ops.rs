@@ -193,20 +193,22 @@ impl OrbisCore {
             }
         }
         drop(known);
+        // Marked offline before the relink thread below queues its writes, so a move ends up online.
+        let gone_ids: Vec<String> = self.tracks.iter().filter(|t| gone.contains(&t.audio_path)).map(|t| t.id.clone()).collect();
+        for id in &gone_ids { let _ = self.db.set_online(id, false); }
         // A copy of thousands of files must not freeze play/pause: fingerprint moved files off the core thread.
-        if !unknown.is_empty() {
+        if !unknown.is_empty() || !gone_ids.is_empty() {
             let db = self.db.clone();
             std::thread::spawn(move || {
                 for path in unknown {
                     if let Ok(fp) = fingerprint_file(&path) { let _ = db.relink_by_fingerprint(&fp, &path); }
                 }
+                // After relinking so a moved file keeps its row; remove_tracks itself skips unmounted volumes
+                // and files that exist again.
+                if !gone_ids.is_empty() { let _ = db.remove_tracks(gone_ids); }
             });
         }
         if !retagged.is_empty() { let _ = self.handle_ingest_tracks(retagged, false); }
-        // Deleted files outside /Volumes are not covered by the per-volume reconcile below.
-        if !gone.is_empty() {
-            for tr in self.tracks.iter().filter(|t| gone.contains(&t.audio_path)) { let _ = self.db.set_online(&tr.id, false); }
-        }
         if volumes_changed { let _ = reconcile_online_volumes(&self.db, &self.tracks); }
     }
 }

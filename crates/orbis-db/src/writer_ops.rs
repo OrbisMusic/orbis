@@ -2,8 +2,8 @@ use crate::editions::edition_label_for;
 use crate::writer::IngestTrack;
 use anyhow::Result;
 use orbis_types::{Movement, TrackAnalysis, Work};
-use rusqlite::{Connection, params};
-use std::path::{Path, PathBuf};
+use rusqlite::{Connection, OptionalExtension, params};
+use std::path::{Component, Path, PathBuf};
 
 pub(crate) fn open_rw_connection(db_path: &Path) -> Result<Connection> {
     let conn = Connection::open(db_path)?;
@@ -150,6 +150,46 @@ pub(crate) fn exec_relink_path(conn: &Connection, fp: &str, path: &Path) -> Resu
         n += conn.execute("UPDATE tracks SET audio_path = ?1, is_online = 1 WHERE id = ?2", params![new_path, id])?;
     }
     Ok(n > 0)
+}
+
+/// True only when the file's volume is mounted and the file itself is reported as not found
+/// (an unmounted `/Volumes/<name>` or an I/O error is never treated as a deletion).
+pub(crate) fn definitely_missing(path: &Path) -> bool {
+    let mut comps = path.components();
+    if let (Some(Component::RootDir), Some(Component::Normal(v)), Some(Component::Normal(name))) =
+        (comps.next(), comps.next(), comps.next())
+        && v == "Volumes"
+        && std::fs::symlink_metadata(Path::new("/Volumes").join(name)).is_err()
+    {
+        return false;
+    }
+    std::fs::symlink_metadata(path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+}
+
+/// Drops tracks whose files were deleted (DB rows + search docs). Ids whose current `audio_path` is not
+/// [`definitely_missing`] are skipped, so a relinked move or an offline volume never loses its row.
+pub(crate) fn exec_remove_tracks(conn: &mut Connection, ids: &[String]) -> Result<u64> {
+    let tx = conn.transaction()?;
+    let mut removed = 0_u64;
+    for id in ids {
+        let path: Option<String> = tx
+            .query_row("SELECT audio_path FROM tracks WHERE id = ?1", params![id], |r| r.get(0))
+            .optional()?;
+        if !path.is_some_and(|p| definitely_missing(Path::new(&p))) {
+            continue;
+        }
+        removed += tx.execute("DELETE FROM tracks WHERE id = ?1", params![id])? as u64;
+        for table in ["credits", "movements", "track_tags"] {
+            tx.execute(&format!("DELETE FROM {table} WHERE track_id = ?1"), params![id])?;
+        }
+        tx.execute("DELETE FROM user_tracks WHERE id = ?1", params![id])?;
+        tx.execute(
+            "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('credit_clear', ?1, '', '', ''), ('track_remove', ?1, '', '', '')",
+            params![id],
+        )?;
+    }
+    tx.commit()?;
+    Ok(removed)
 }
 
 pub(crate) fn exec_set_volumes_online(conn: &mut Connection, volumes: &[(String, bool)]) -> Result<u64> {

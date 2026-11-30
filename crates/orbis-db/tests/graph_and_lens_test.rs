@@ -277,3 +277,47 @@ fn reingest_replaces_tag_credits_keeps_manual_ones_and_drops_stale_loudness() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn movements_migrate_off_work_idx_key_and_keep_every_recording() {
+    let dir = std::env::temp_dir().join(format!("orbis-movements-mig-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("graph.sqlite");
+    {
+        // Pre-v4 layout: one row per (work_id, idx).
+        let old = rusqlite::Connection::open(&path).unwrap();
+        old.execute_batch(
+            "CREATE TABLE movements (work_id TEXT NOT NULL, idx INTEGER NOT NULL, title TEXT NOT NULL, track_id TEXT NOT NULL, PRIMARY KEY (work_id, idx)); \
+             INSERT INTO movements VALUES ('w9', 1, 'Allegro', 'karajan-1');",
+        ).unwrap();
+    }
+    let db = OrbisDb::open(&path).expect("open migrates");
+    drop(db);
+    let db = OrbisDb::open(&path).expect("reopen is a no-op");
+    let work = Work { id: "w9".into(), title: "Symphony No. 9".into(), composer: "Beethoven".into(), catalog_no: None };
+    let mv = |track: &str| Movement { work_id: "w9".into(), index: 1, title: "Allegro".into(), track_id: track.into() };
+    db.save_work(work, vec![mv("bernstein-1")]).unwrap();
+
+    let graph = db.album_graph(&["karajan-1".into(), "bernstein-1".into()]).unwrap();
+    let tracks: Vec<String> = graph.works.iter().flat_map(|(_, mvs)| mvs.iter().map(|m| m.track_id.clone())).collect();
+    assert!(tracks.contains(&"karajan-1".to_string()) && tracks.contains(&"bernstein-1".to_string()), "{tracks:?}");
+
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    let pk: Vec<String> = conn
+        .prepare("SELECT name FROM pragma_table_info('movements') WHERE pk > 0 ORDER BY pk").unwrap()
+        .query_map([], |r| r.get(0)).unwrap().flatten().collect();
+    assert_eq!(pk, ["work_id", "track_id"]);
+    let has_index: bool = conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'idx_movements_track'", [], |r| r.get::<_, i64>(0)).unwrap() > 0;
+    assert!(has_index);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn albums_starting_with_a_bracket_get_distinct_cluster_keys() {
+    let story = mk_track("s", "(What's the Story) Morning Glory?", "Oasis", "Rock", "FLAC", 44_100, 16, false);
+    let pulse = mk_track("p", "(Pulse)", "Oasis", "Rock", "FLAC", 44_100, 16, false);
+    assert_ne!(story.cluster_key(), pulse.cluster_key());
+    let remaster = mk_track("r", "Definitely Maybe (Remastered)", "Oasis", "Rock", "FLAC", 44_100, 16, false);
+    assert_eq!(remaster.cluster_key(), "oasis::definitelymaybe");
+}

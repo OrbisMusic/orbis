@@ -19,7 +19,7 @@ use orbis_types::{Mix, Track};
 use rusqlite::{Connection, params};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug, Deserialize)]
 struct SeedFile {
@@ -129,12 +129,23 @@ impl OrbisStore {
                 });
             }
         }
+        // One stat per `/Volumes/<name>` root, not per file: a dead NAS would block startup on every track.
+        let mut volume_up: HashMap<PathBuf, bool> = HashMap::new();
+        let mut available = |p: &Path| {
+            let mut comps = p.components();
+            match (comps.next(), comps.next(), comps.next()) {
+                (Some(Component::RootDir), Some(Component::Normal(v)), Some(Component::Normal(name))) if v == "Volumes" => {
+                    *volume_up.entry(Path::new("/Volumes").join(name)).or_insert_with_key(|root| root.exists())
+                }
+                _ => p.exists(),
+            }
+        };
         if let Ok(mut stmt) = self.conn.prepare("SELECT payload FROM user_tracks ORDER BY rowid DESC")
             && let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0))
         {
             for payload in rows.flatten() {
                 if let Ok(t) = serde_json::from_str::<Track>(&payload)
-                    && t.audio_path.exists()
+                    && available(&t.audio_path)
                     && seen_ids.insert(t.id.clone())
                 {
                     tracks.push(t);

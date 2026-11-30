@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS movements (
     idx INTEGER NOT NULL,
     title TEXT NOT NULL,
     track_id TEXT NOT NULL,
-    PRIMARY KEY (work_id, idx)
+    PRIMARY KEY (work_id, track_id)
 );
 
 CREATE TABLE IF NOT EXISTS credits (

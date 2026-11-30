@@ -71,10 +71,13 @@ impl SearchIndex {
         };
         // Tokenizers are not persisted in the index; register before any writer or query uses them.
         index.tokenizers().register(FOLD_TOKENIZER, fold_analyzer());
-        let reader = index
+        let reader: IndexReader = index
             .reader_builder()
             .reload_policy(ReloadPolicy::Manual)
             .try_into()?;
+        // An empty index may be one recreated by a run that crashed before its first sync (the outbox it
+        // needs may be pruned already): refill from the DB. A no-op when the DB has no rows either.
+        let recreated = recreated || reader.searcher().num_docs() == 0;
         Ok(Self { dir: dir.to_path_buf(), index, reader, fields, recreated: AtomicBool::new(recreated) })
     }
 
@@ -116,6 +119,11 @@ impl SearchIndex {
                         (Occur::Must, Box::new(TermQuery::new(Term::from_field_text(self.fields.entity_id, &d.entity_id), IndexRecordOption::Basic))),
                     ]));
                     writer.delete_query(clear)?;
+                    last_seq = last_seq.max(d.seq);
+                    continue;
+                }
+                if d.entity_kind == "track_remove" {
+                    writer.delete_term(Term::from_field_text(self.fields.doc_key, &format!("track:{}", d.entity_id)));
                     last_seq = last_seq.max(d.seq);
                     continue;
                 }

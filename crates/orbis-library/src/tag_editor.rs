@@ -1,6 +1,10 @@
 use anyhow::{Result, bail};
-use lofty::config::WriteOptions;
-use lofty::file::TaggedFileExt;
+use lofty::config::{ParseOptions, WriteOptions};
+use lofty::file::{AudioFile, FileType, TaggedFileExt};
+use lofty::iff::aiff::AiffFile;
+use lofty::iff::wav::WavFile;
+use lofty::mp4::Mp4File;
+use lofty::mpeg::MpegFile;
 use lofty::probe::Probe;
 use lofty::tag::{Accessor, Tag, TagExt};
 use orbis_types::{TagDiff, TagPatch, Track};
@@ -82,22 +86,55 @@ fn patch_one(track: &Track, patch: &TagPatch, dry_run: bool) -> Result<Vec<TagDi
             bail!("audio file must be an existing regular file: {}", track.audio_path.display());
         }
         let before = file_stamp(&track.audio_path)?;
-        let mut tagged = Probe::open(&track.audio_path)?.read()?;
-        let tag_type = tagged.primary_tag_type();
-        if tagged.primary_tag().is_none() {
-            // Seed from e.g. an ID3v1-only MP3 so the new primary tag keeps the other fields.
-            let mut seed = tagged.first_tag().cloned().unwrap_or_else(|| Tag::new(tag_type));
-            seed.re_map(tag_type);
-            tagged.insert_tag(seed);
+        if !write_native_tag(&track.audio_path, patch, before)? {
+            let mut tagged = Probe::open(&track.audio_path)?.read()?;
+            let tag_type = tagged.primary_tag_type();
+            if tagged.primary_tag().is_none() {
+                // Seed from e.g. an ID3v1-only MP3 so the new primary tag keeps the other fields.
+                let mut seed = tagged.first_tag().cloned().unwrap_or_else(|| Tag::new(tag_type));
+                seed.re_map(tag_type);
+                tagged.insert_tag(seed);
+            }
+            let Some(tag) = tagged.primary_tag_mut() else { bail!("no writable tag for {}", track.audio_path.display()) };
+            set_fields(tag, patch);
+            write_tag_atomically(&track.audio_path, before, |tmp| Ok(tag.save_to_path(tmp, WriteOptions::default())?))?;
         }
-        let Some(tag) = tagged.primary_tag_mut() else { bail!("no writable tag for {}", track.audio_path.display()) };
-        if let Some(ref v) = patch.title { tag.set_title(v.clone()); }
-        if let Some(ref v) = patch.artist { tag.set_artist(v.clone()); }
-        if let Some(ref v) = patch.album { tag.set_album(v.clone()); }
-        if let Some(ref v) = patch.genre { tag.set_genre(v.clone()); }
-        write_tag_atomically(&track.audio_path, tag, before)?;
     }
     Ok(local_diffs)
+}
+
+fn set_fields(tag: &mut impl Accessor, patch: &TagPatch) {
+    if let Some(ref v) = patch.title { tag.set_title(v.clone()); }
+    if let Some(ref v) = patch.artist { tag.set_artist(v.clone()); }
+    if let Some(ref v) = patch.album { tag.set_album(v.clone()); }
+    if let Some(ref v) = patch.genre { tag.set_genre(v.clone()); }
+}
+
+/// Edits the file's own ID3v2 / MP4 `ilst` tag. lofty's generic `Tag` rebuilds those from scratch on save,
+/// dropping what it cannot map (CHAP/CTOC, SYLT, GEOB, PRIV, COMM/USLT language, freeform atoms).
+/// `Ok(false)` when there is no such tag yet (nothing to lose): the caller takes the generic path.
+fn write_native_tag(path: &Path, patch: &TagPatch, before: (u64, SystemTime)) -> Result<bool> {
+    let Some(file_type) = Probe::open(path)?.guess_file_type()?.file_type() else { return Ok(false) };
+    let mut f = File::open(path)?;
+    let opts = ParseOptions::new().read_properties(false);
+    match file_type {
+        FileType::Mpeg => save_native(MpegFile::read_from(&mut f, opts)?.id3v2_mut(), path, patch, before),
+        FileType::Wav => save_native(WavFile::read_from(&mut f, opts)?.id3v2_mut(), path, patch, before),
+        FileType::Aiff => save_native(AiffFile::read_from(&mut f, opts)?.id3v2_mut(), path, patch, before),
+        FileType::Mp4 => save_native(Mp4File::read_from(&mut f, opts)?.ilst_mut(), path, patch, before),
+        _ => Ok(false),
+    }
+}
+
+fn save_native<T>(tag: Option<&mut T>, path: &Path, patch: &TagPatch, before: (u64, SystemTime)) -> Result<bool>
+where
+    T: Accessor + TagExt,
+    anyhow::Error: From<T::Err>,
+{
+    let Some(tag) = tag else { return Ok(false) };
+    set_fields(tag, patch);
+    write_tag_atomically(path, before, |tmp| Ok(tag.save_to_path(tmp, WriteOptions::default())?))?;
+    Ok(true)
 }
 
 /// Size and modification time, used to detect another app rewriting the file mid-edit.
@@ -106,7 +143,7 @@ fn file_stamp(path: &Path) -> Result<(u64, SystemTime)> {
     Ok((m.len(), m.modified()?))
 }
 
-fn write_tag_atomically(dest: &Path, tag: &Tag, before: (u64, SystemTime)) -> Result<()> {
+fn write_tag_atomically(dest: &Path, before: (u64, SystemTime), save: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
     // Reserve a unique name, then free it so fs::copy can clone into it (clonefile needs a new path).
     let (tmp, tmp_file) = create_exclusive_sibling(dest)?;
     drop(tmp_file);
@@ -122,9 +159,9 @@ fn write_tag_atomically(dest: &Path, tag: &Tag, before: (u64, SystemTime)) -> Re
         let _ = fs::remove_file(&tmp);
         return Err(err);
     }
-    if let Err(err) = tag.save_to_path(&tmp, WriteOptions::default()) {
+    if let Err(err) = save(&tmp) {
         let _ = fs::remove_file(&tmp);
-        return Err(err.into());
+        return Err(err);
     }
     if let Ok(f) = File::open(&tmp) {
         let _ = f.sync_all();

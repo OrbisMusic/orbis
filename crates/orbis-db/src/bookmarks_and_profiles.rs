@@ -19,7 +19,10 @@ pub fn ensure_v3_schema(conn: &Connection) -> Result<()> {
         conn.execute("ALTER TABLE tracks ADD COLUMN year INTEGER", [])?;
     }
     if !cols.iter().any(|c| c == "bpm") {
-        conn.execute_batch("ALTER TABLE tracks ADD COLUMN bpm REAL; ALTER TABLE tracks ADD COLUMN musical_key TEXT;")?;
+        conn.execute("ALTER TABLE tracks ADD COLUMN bpm REAL", [])?;
+    }
+    if !cols.iter().any(|c| c == "musical_key") {
+        conn.execute("ALTER TABLE tracks ADD COLUMN musical_key TEXT", [])?;
     }
     let mut stmt = conn.prepare("PRAGMA table_info(credits)")?;
     let has_from_tags = stmt.query_map([], |r| r.get::<_, String>(1))?.flatten().any(|col| col == "from_tags");
@@ -27,6 +30,23 @@ pub fn ensure_v3_schema(conn: &Connection) -> Result<()> {
         // Existing rows default to 0 (treated as hand-entered) so no credit is ever lost by the upgrade.
         conn.execute("ALTER TABLE credits ADD COLUMN from_tags INTEGER NOT NULL DEFAULT 0", [])?;
     }
+    // v4: movements were keyed (work_id, idx), so two recordings of one work overwrote each other.
+    let old_movements_pk: bool = conn.query_row(
+        "SELECT COUNT(*) FROM pragma_table_info('movements') WHERE name = 'idx' AND pk > 0",
+        [],
+        |r| r.get::<_, i64>(0),
+    )? > 0;
+    if old_movements_pk {
+        conn.execute_batch(
+            "BEGIN IMMEDIATE; \
+             CREATE TABLE movements_v4 (work_id TEXT NOT NULL, idx INTEGER NOT NULL, title TEXT NOT NULL, track_id TEXT NOT NULL, PRIMARY KEY (work_id, track_id)); \
+             INSERT OR IGNORE INTO movements_v4 (work_id, idx, title, track_id) SELECT work_id, idx, title, track_id FROM movements; \
+             DROP TABLE movements; \
+             ALTER TABLE movements_v4 RENAME TO movements; \
+             COMMIT;",
+        )?;
+    }
+    conn.execute_batch("CREATE INDEX IF NOT EXISTS idx_movements_track ON movements(track_id);")?;
     // Covering index for `query_lens`: facet scans read these narrow columns in id order instead of wide track rows.
     conn.execute_batch(
         "CREATE INDEX IF NOT EXISTS idx_tracks_lens ON tracks(id, genre, format, sample_rate, lra, dr_score, curation_state, is_online);",
@@ -174,7 +194,7 @@ pub(crate) fn exec_save_credits_batch(conn: &mut Connection, credits: &[Credit])
             continue;
         }
         tx.execute(
-            "INSERT OR REPLACE INTO credits (track_id, person, role) VALUES (?1, ?2, ?3)",
+            "INSERT INTO credits (track_id, person, role) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING",
             params![c.track_id, person, c.role.as_str()],
         )?;
         if indexed_people.insert((person.to_ascii_lowercase(), c.role.as_str())) {

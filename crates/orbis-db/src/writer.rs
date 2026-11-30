@@ -6,7 +6,7 @@ use crate::editions::{list_album_editions, set_preferred_edition};
 use crate::graph_queries::{query_album_graph, query_track_loudness_db};
 use crate::lens::query_lens;
 use crate::writer_ops::{
-    exec_ingest_batch, exec_reenqueue_all_search, exec_relink_path, exec_save_analysis, exec_save_work,
+    exec_ingest_batch, exec_reenqueue_all_search, exec_relink_path, exec_remove_tracks, exec_save_analysis, exec_save_work,
     exec_set_volumes_online, open_rw_connection,
 };
 use anyhow::Result;
@@ -48,6 +48,7 @@ enum WriteOp {
     SetCuration(String, CurationState, Sender<Result<()>>),
     SetOnline(String, bool, Sender<Result<()>>),
     RelinkPath(String, PathBuf, Sender<Result<bool>>),
+    RemoveTracks(Vec<String>, Sender<Result<u64>>),
     SetPreferredEdition(String, String, Sender<Result<()>>),
     SetVolumesOnline(Vec<(String, bool)>, Sender<Result<u64>>),
     ReenqueueAllSearch(Sender<Result<u64>>),
@@ -84,7 +85,8 @@ impl OrbisDb {
         let (tx, rx) = mpsc::sync_channel::<WriteOp>(256);
         thread::spawn(move || {
             while let Ok(op) = rx.recv() {
-                match op {
+                // A panicking op drops its reply sender (the caller gets an error); the actor keeps serving.
+                let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match op {
                     WriteOp::IngestBatch(items, r) => { let _ = r.send(exec_ingest_batch(&mut conn, &items)); }
                     WriteOp::SaveAnalysis(an, r) => { let _ = r.send(exec_save_analysis(&conn, &an)); }
                     WriteOp::SaveWork(w, mvs, r) => { let _ = r.send(exec_save_work(&mut conn, &w, &mvs)); }
@@ -97,6 +99,7 @@ impl OrbisDb {
                     WriteOp::RelinkPath(fp, path, r) => {
                         let _ = r.send(exec_relink_path(&conn, &fp, &path));
                     }
+                    WriteOp::RemoveTracks(ids, r) => { let _ = r.send(exec_remove_tracks(&mut conn, &ids)); }
                     WriteOp::SetPreferredEdition(ck, ed, r) => { let _ = r.send(set_preferred_edition(&conn, &ck, &ed)); }
                     WriteOp::SetVolumesOnline(vols, r) => { let _ = r.send(exec_set_volumes_online(&mut conn, &vols)); }
                     WriteOp::ReenqueueAllSearch(r) => { let _ = r.send(exec_reenqueue_all_search(&mut conn)); }
@@ -115,6 +118,9 @@ impl OrbisDb {
                         let capped = max_seq.min(i64::MAX as u64) as i64;
                         let _ = r.send(conn.execute("DELETE FROM search_outbox WHERE seq <= ?1", params![capped]).map(|_| ()).map_err(Into::into));
                     }
+                }));
+                if run.is_err() {
+                    eprintln!("orbis: db writer op panicked; continuing");
                 }
             }
         });
@@ -138,6 +144,9 @@ impl OrbisDb {
     pub fn set_curation(&self, track_id: &str, state: CurationState) -> Result<()> { self.send_op(|tx| WriteOp::SetCuration(track_id.into(), state, tx)) }
     pub fn set_online(&self, track_id: &str, online: bool) -> Result<()> { self.send_op(|tx| WriteOp::SetOnline(track_id.into(), online, tx)) }
     pub fn relink_by_fingerprint(&self, fp: &str, new_path: &Path) -> Result<bool> { self.send_op(|tx| WriteOp::RelinkPath(fp.into(), new_path.to_path_buf(), tx)) }
+    /// Deletes tracks whose files are gone from an online volume (rows + search docs); returns how many.
+    /// Ids whose file still exists or whose volume is unmounted are kept.
+    pub fn remove_tracks(&self, ids: Vec<String>) -> Result<u64> { self.send_op(|tx| WriteOp::RemoveTracks(ids, tx)) }
     pub fn set_preferred_edition(&self, ck: &str, ed: &str) -> Result<()> { self.send_op(|tx| WriteOp::SetPreferredEdition(ck.into(), ed.into(), tx)) }
     /// Marks every track under each `/Volumes/<name>/` prefix online/offline in one transaction.
     pub fn set_volumes_online(&self, volumes: Vec<(String, bool)>) -> Result<u64> { self.send_op(|tx| WriteOp::SetVolumesOnline(volumes, tx)) }
