@@ -1,11 +1,17 @@
 use crate::genre_catalog::{GENRE_ENCYCLOPEDIA, resolve_track_genre};
 use orbis_types::Track;
+use std::borrow::Borrow;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Locale key for the name given to a playlist created with an empty name field.
 pub const DEFAULT_NEW_PLAYLIST_NAME: &str = "playlist.default_name";
+
+/// Lowercase letters and digits only, so "Blue in Green" == "blue in green" and "02 Freddie" == "02_freddie".
+pub fn norm_key(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
 
 pub fn is_hires_track(t: &Track) -> bool {
     t.is_dsd || t.bit_depth >= 24 || t.sample_rate > 48_000
@@ -49,7 +55,7 @@ pub fn group_genres(tracks: &[Track], sort: GenreSort, include_all: bool) -> Vec
         }
         let display = resolve_track_genre(track);
         let key = display.to_lowercase();
-        // Placeholder albums ("Local Library") are not albums, matching `group_albums_refs`.
+        // Placeholder albums ("Local Library") are not albums, matching `group_albums`.
         let alb = track.has_album().then(|| track.cluster_key());
         if let Some(&idx) = idx_by_key.get(&key) {
             groups[idx].1.extend(alb);
@@ -93,36 +99,35 @@ pub struct AlbumGroup<'a> {
     pub tracks: Vec<&'a Track>,
 }
 
-/// Groups tracks into unique album editions preserving first-seen order; untagged singles are left out.
-pub fn group_albums(tracks: &[Track]) -> Vec<AlbumGroup<'_>> {
+/// An album edition as (cluster key, track indices).
+pub type AlbumIndexGroup = (String, Vec<usize>);
+
+/// Groups tracks into unique album editions as indices into `tracks`, first-seen order; untagged singles are left out.
+pub fn album_index_groups<T: Borrow<Track>>(tracks: &[T]) -> Vec<AlbumIndexGroup> {
     let mut index_by_key: HashMap<String, usize> = HashMap::new();
-    let mut groups: Vec<AlbumGroup<'_>> = Vec::new();
-    for track in tracks.iter().filter(|t| t.has_album()) {
-        let key = track.cluster_key();
+    let mut groups: Vec<AlbumIndexGroup> = Vec::new();
+    for (i, track) in tracks.iter().enumerate().filter(|(_, t)| (*t).borrow().has_album()) {
+        let key = track.borrow().cluster_key();
         if let Some(&idx) = index_by_key.get(&key) {
-            groups[idx].tracks.push(track);
+            groups[idx].1.push(i);
         } else {
             index_by_key.insert(key.clone(), groups.len());
-            groups.push(AlbumGroup { key, lead: track, tracks: vec![track] });
+            groups.push((key, vec![i]));
         }
     }
     groups
 }
 
-/// Zero-clone album grouping over borrowed track references.
-pub fn group_albums_refs<'a>(tracks: &[&'a Track]) -> Vec<AlbumGroup<'a>> {
-    let mut index_by_key: HashMap<String, usize> = HashMap::new();
-    let mut groups: Vec<AlbumGroup<'a>> = Vec::new();
-    for &track in tracks.iter().filter(|t| t.has_album()) {
-        let key = track.cluster_key();
-        if let Some(&idx) = index_by_key.get(&key) {
-            groups[idx].tracks.push(track);
-        } else {
-            index_by_key.insert(key.clone(), groups.len());
-            groups.push(AlbumGroup { key, lead: track, tracks: vec![track] });
-        }
+impl<'a> AlbumGroup<'a> {
+    pub fn from_indices<T: Borrow<Track>>(key: String, indices: &[usize], tracks: &'a [T]) -> Self {
+        let refs: Vec<&'a Track> = indices.iter().map(|&i| tracks[i].borrow()).collect();
+        AlbumGroup { key, lead: refs[0], tracks: refs }
     }
-    groups
+}
+
+/// Groups tracks (owned or borrowed) into unique album editions preserving first-seen order.
+pub fn group_albums<T: Borrow<Track>>(tracks: &[T]) -> Vec<AlbumGroup<'_>> {
+    album_index_groups(tracks).into_iter().map(|(key, ix)| AlbumGroup::from_indices(key, &ix, tracks)).collect()
 }
 
 /// Returns all tracks sharing the album cluster of `seed_track_id`.

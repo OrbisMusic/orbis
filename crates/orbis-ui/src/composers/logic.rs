@@ -6,31 +6,32 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+/// Two-way sort shared by Composers (name / track count) and Compositions (title / performances).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ComposerSort {
+pub enum ClassicalSort {
     #[default]
     ByName,
-    ByTracks,
+    ByCount,
 }
 
-impl ComposerSort {
+impl ClassicalSort {
     pub fn toggle(self) -> Self {
         match self {
-            Self::ByName => Self::ByTracks,
-            Self::ByTracks => Self::ByName,
+            Self::ByName => Self::ByCount,
+            Self::ByCount => Self::ByName,
         }
     }
+}
 
-    pub fn label_key(self) -> &'static str {
-        match self {
-            Self::ByName => "composers.sort_name",
-            Self::ByTracks => "composers.sort_tracks",
-        }
+pub fn sort_label_key(sort: ClassicalSort) -> &'static str {
+    match sort {
+        ClassicalSort::ByName => "composers.sort_name",
+        ClassicalSort::ByCount => "composers.sort_tracks",
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct ComposerCacheKey {
+struct ClassicalCacheKey {
     tracks_rev: u64,
     tracks_len: usize,
     liked_rev: u64,
@@ -38,7 +39,7 @@ struct ComposerCacheKey {
     focus_lossless: bool,
     focus_hires: bool,
     fav_only: bool,
-    sort: ComposerSort,
+    sort: ClassicalSort,
     filter: String,
 }
 
@@ -51,21 +52,36 @@ pub struct CachedComposerGroup {
     pub track_indices: Vec<usize>,
 }
 
+/// A Composers or Compositions grid entry, built from the shared filter state.
+pub trait ClassicalGroup: Sized {
+    fn build(tracks: &[Track], liked: &[String], graph: &ClassicalGraphIndex, st: &ClassicalViewState<Self>) -> Vec<Self>;
+}
+
+impl ClassicalGroup for CachedComposerGroup {
+    fn build(tracks: &[Track], liked: &[String], graph: &ClassicalGraphIndex, st: &ClassicalViewState<Self>) -> Vec<Self> {
+        group_composers(tracks, liked, graph, st)
+    }
+}
+
+/// Filter/sort state and grouping cache shared by the Composers and Compositions pages.
 #[derive(Debug)]
-pub struct ComposersViewState {
+pub struct ClassicalViewState<G> {
     pub classical_only: bool,
     pub focus_open: bool,
     pub focus_lossless: bool,
     pub focus_hires: bool,
     pub fav_only: bool,
-    pub sort: ComposerSort,
+    pub sort: ClassicalSort,
     pub filter: String,
     pub filter_active: bool,
+    /// Composers: the open composer. Compositions: the expanded work key.
     pub selected: Option<String>,
-    cache: RefCell<Option<(ComposerCacheKey, Rc<Vec<CachedComposerGroup>>)>>,
+    cache: RefCell<Option<(ClassicalCacheKey, Rc<Vec<G>>)>>,
 }
 
-impl Default for ComposersViewState {
+pub type ComposersViewState = ClassicalViewState<CachedComposerGroup>;
+
+impl<G> Default for ClassicalViewState<G> {
     fn default() -> Self {
         Self {
             classical_only: true,
@@ -73,7 +89,7 @@ impl Default for ComposersViewState {
             focus_lossless: false,
             focus_hires: false,
             fav_only: false,
-            sort: ComposerSort::ByName,
+            sort: ClassicalSort::ByName,
             filter: String::new(),
             filter_active: false,
             selected: None,
@@ -82,7 +98,7 @@ impl Default for ComposersViewState {
     }
 }
 
-impl ComposersViewState {
+impl<G: ClassicalGroup> ClassicalViewState<G> {
     pub fn clear_filter(&mut self) {
         self.filter.clear();
         self.filter_active = false;
@@ -92,7 +108,7 @@ impl ComposersViewState {
         self.filter_active = false;
     }
 
-    /// Returns cached grouped composers in O(1) when tracks/filters/likes have not changed.
+    /// Returns cached groups in O(1) when tracks/filters/likes have not changed.
     pub fn grouped(
         &self,
         tracks: &[Track],
@@ -100,8 +116,8 @@ impl ComposersViewState {
         graph: &ClassicalGraphIndex,
         tracks_rev: u64,
         liked_rev: u64,
-    ) -> Rc<Vec<CachedComposerGroup>> {
-        let key = ComposerCacheKey {
+    ) -> Rc<Vec<G>> {
+        let key = ClassicalCacheKey {
             tracks_rev,
             tracks_len: tracks.len(),
             liked_rev,
@@ -117,7 +133,7 @@ impl ComposersViewState {
         {
             return Rc::clone(groups);
         }
-        let computed = Rc::new(group_composers(tracks, liked, graph, self));
+        let computed = Rc::new(G::build(tracks, liked, graph, self));
         *self.cache.borrow_mut() = Some((key, Rc::clone(&computed)));
         computed
     }
@@ -194,8 +210,8 @@ pub fn group_composers(
         .collect();
 
     match st.sort {
-        ComposerSort::ByName => out.sort_by(|a, b| a.sort_key.cmp(&b.sort_key)),
-        ComposerSort::ByTracks => out.sort_by(|a, b| {
+        ClassicalSort::ByName => out.sort_by(|a, b| a.sort_key.cmp(&b.sort_key)),
+        ClassicalSort::ByCount => out.sort_by(|a, b| {
             b.track_indices.len().cmp(&a.track_indices.len()).then_with(|| a.sort_key.cmp(&b.sort_key))
         }),
     }

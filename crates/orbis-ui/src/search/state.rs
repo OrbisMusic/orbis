@@ -181,7 +181,10 @@ impl SearchViewState {
     }
 
     pub fn sync_caches(&mut self, tracks: &[Track], track_index: &HashMap<String, usize>, tracks_rev: u64) {
-        self.local_index.sync(tracks, tracks_rev);
+        // Only online results are checked against the library; 300K-track maps are not worth building otherwise.
+        if !self.online_items.is_empty() {
+            self.local_index.sync(tracks, tracks_rev);
+        }
         self.offline_cache.sync(tracks, track_index, &self.offline_hits, &self.committed_query, tracks_rev, self.offline_hits_rev);
     }
 

@@ -100,7 +100,7 @@ impl OrbisApp {
     pub fn open_composition(&mut self, work_id: &str, title: &str) {
         self.reset_overlays();
         self.compositions_view.filter = title.to_string();
-        self.compositions_view.expanded_key = Some(format!("work:{work_id}"));
+        self.compositions_view.selected = Some(format!("work:{work_id}"));
         self.nav = ActiveNav::Compositions;
     }
     pub fn open_tracks(&mut self) {

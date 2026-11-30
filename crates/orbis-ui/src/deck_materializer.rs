@@ -7,7 +7,7 @@ use gpui::{
 };
 use orbis_control::parse_slash_command;
 use orbis_deck::{DeckSandbox, DeckTheme, SandboxOutput, ShaderMode, SlotKind, VirtualNode};
-use orbis_types::{DspConfig, MeterTapSnapshot, OrbisCommand};
+use orbis_types::MeterTapSnapshot;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -187,24 +187,11 @@ impl OrbisApp {
     /// Strict sandboxed command dispatcher for QuickJS Deck widgets — never invokes AI, `/remote`, or `/import`.
     pub fn run_widget_command(&mut self, raw: &str, _cx: &mut Context<Self>) {
         if !orbis_deck::is_safe_widget_command(raw) { return; }
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "/peq warm" => { self.apply_dsp(DspConfig::warm_late_night()); return; }
-            "/peq bypass" => { self.apply_dsp(DspConfig::default()); return; }
-            "/lens" => { self.refresh_lens(); self.modal = Some(ModalKind::FacetLens); return; }
-            _ => {}
-        }
-        if let Some(parsed) = parse_slash_command(raw) {
-            match parsed {
-                OrbisCommand::Play => if !self.is_playing() { self.toggle_play(); },
-                OrbisCommand::Pause => if self.is_playing() { self.toggle_play(); },
-                OrbisCommand::TogglePlay => self.toggle_play(),
-                OrbisCommand::Next => self.move_track(1, false),
-                OrbisCommand::Prev => self.move_track(-1, false),
-                OrbisCommand::Seek { seconds } => self.seek_to(seconds),
-                OrbisCommand::SetVolume { volume } => self.set_volume(volume),
-                OrbisCommand::ApplyDsp { config } => self.apply_dsp(config),
-                _ => {}
-            }
+        if raw.trim().eq_ignore_ascii_case("/lens") {
+            self.refresh_lens();
+            self.modal = Some(ModalKind::FacetLens);
+        } else if let Some(parsed) = parse_slash_command(raw) {
+            self.run_slash_command(parsed, true);
         }
     }
 }

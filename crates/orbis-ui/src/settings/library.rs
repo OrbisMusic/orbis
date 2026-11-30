@@ -1,7 +1,6 @@
 use super::{section_card, setting_row};
 use crate::assets::icon_svg;
 use crate::i18n::t;
-use crate::library_logic::group_albums;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -13,7 +12,7 @@ use orbis_db::OrbisStore;
 
 pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
-    let album_count = group_albums(&app.tracks).len();
+    let album_count = app.album_cache.groups(&app.tracks, app.tracks_rev).len();
     let track_count = app.tracks.len();
     let playlist_count = app.session.playlists.len();
     let fav_count = app.session.liked.len();

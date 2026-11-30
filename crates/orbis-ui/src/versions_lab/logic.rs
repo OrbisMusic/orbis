@@ -1,4 +1,5 @@
 use crate::compositions::logic::normalize_composition_title;
+use crate::library_logic::norm_key;
 use std::collections::HashMap;
 
 /// One song across all editions: `cells[e]` is its index in edition `e`'s track list, if that edition has it.
@@ -10,7 +11,7 @@ pub struct VersionRow {
 
 /// "So What (2009 Remaster)" and "so what" are the same song.
 fn song_key(title: &str) -> String {
-    normalize_composition_title(title).chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+    norm_key(&normalize_composition_title(title))
 }
 
 /// Lines up each edition's tracks (given in display order) by song title. Rows follow the first edition's

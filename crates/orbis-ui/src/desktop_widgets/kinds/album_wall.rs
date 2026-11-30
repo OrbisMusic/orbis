@@ -4,7 +4,6 @@ use super::WidgetCtx;
 use crate::cover::render_cover_fill;
 use crate::desktop_widgets::model::WidgetSize;
 use crate::i18n::t;
-use crate::library_logic::group_albums;
 use gpui::{AnyElement, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, px};
 use std::collections::HashSet;
 
@@ -26,7 +25,7 @@ thread_local! {
 }
 
 fn build_tiles(app: &crate::state::OrbisApp, favorites: bool, n: usize) -> Vec<Tile> {
-    let groups = group_albums(&app.tracks);
+    let groups = app.album_cache.groups(&app.tracks, app.tracks_rev);
     let key_of = |id: &str| app.track_by_id(id).map(|t| t.cluster_key());
     let ordered: Vec<String> = if favorites {
         let liked: Vec<String> = app.session.liked.iter().filter_map(|id| key_of(id)).collect();
@@ -37,18 +36,21 @@ fn build_tiles(app: &crate::state::OrbisApp, favorites: bool, n: usize) -> Vec<T
         let keys: Vec<String> = hist.iter().filter_map(|e| key_of(&e.track_id)).collect();
         let mut out = distinct_keys(keys.iter().map(String::as_str), n);
         // Top up with library albums so a fresh install still shows a full wall.
-        for g in &groups {
+        for (key, _) in groups.iter() {
             if out.len() >= n { break; }
-            if !out.contains(&g.key) { out.push(g.key.clone()); }
+            if !out.contains(key) { out.push(key.clone()); }
         }
         out
     };
-    ordered.iter().filter_map(|key| groups.iter().find(|g| &g.key == key)).map(|g| Tile {
-        key: g.key.clone(),
-        lead_id: g.lead.id.clone(),
-        cover: g.lead.cover_path.clone(),
-        album: g.lead.album.clone(),
-        ids: g.tracks.iter().map(|t| t.id.clone()).collect(),
+    ordered.iter().filter_map(|key| groups.iter().find(|(k, _)| k == key)).map(|(key, ix)| {
+        let lead = &app.tracks[ix[0]];
+        Tile {
+            key: key.clone(),
+            lead_id: lead.id.clone(),
+            cover: lead.cover_path.clone(),
+            album: lead.album.clone(),
+            ids: ix.iter().map(|&i| app.tracks[i].id.clone()).collect(),
+        }
     }).collect()
 }
 

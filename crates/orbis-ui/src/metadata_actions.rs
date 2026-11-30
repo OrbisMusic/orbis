@@ -11,6 +11,7 @@ use orbis_types::{
     parse_lrc,
 };
 use crate::artists::state::artist_key;
+use crate::library_logic::norm_key;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -114,19 +115,19 @@ pub(crate) fn apply_online_overlay(
         // metadata may number it on another release (a compilation).
         let numbered = tr.file_position().map(|(disc, n)| (disc.or(tm.and_then(|m| m.disc_number)), Some(n)))
             .or_else(|| online_tr.or(listed).map(|o| (o.disc_number, o.track_number)).filter(|(_, n)| n.is_some()))
-            .or_else(|| tm.filter(|m| m.track_number.is_some() && m.canonical_album.as_deref().is_none_or(|a| squash(a) == squash(&tr.album)))
+            .or_else(|| tm.filter(|m| m.track_number.is_some() && m.canonical_album.as_deref().is_none_or(|a| norm_key(a) == norm_key(&tr.album)))
                 .map(|m| (m.disc_number, m.track_number)));
         if let Some((disc, Some(n))) = numbered { release_pos.insert(tr.id.clone(), (disc, n)); }
         // The user's own tags win: a tagged file only takes catalog names when its title is a placeholder
         // (file name, "Track 01") or differs by case alone. Untagged rips (no real album) take everything.
         let tagged = tr.has_album();
         let title = clean(tm.and_then(|m| m.canonical_title.as_deref()).or(online_tr.map(|o| o.title.as_str())))
-            .filter(|t| !tagged || title_is_placeholder(tr) || squash(t) == squash(&tr.title));
+            .filter(|t| !tagged || title_is_placeholder(tr) || norm_key(t) == norm_key(&tr.title));
         if let Some(t) = title && tr.title != t {
             tr.title = t;
             changed = true;
         }
-        if tr.cover_path.as_ref().is_none_or(|p| !p.exists()) {
+        if tr.cover_path.is_none() {
             let cover = tm.and_then(|m| m.cover_path.as_deref())
                 .into_iter()
                 .chain(album.and_then(|a| a.cover_path.as_deref()))
@@ -197,15 +198,10 @@ fn order_albums_by_release(tracks: &mut [Track], release_pos: &HashMap<String, (
     moved
 }
 
-/// Lowercase letters and digits only, so "Blue in Green" == "blue in green" and "02 Freddie" == "02_freddie".
-fn squash(s: &str) -> String {
-    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
-}
-
 /// True when the title is not a real tag: empty, only digits, "Track 01", or the file name itself.
 fn title_is_placeholder(tr: &Track) -> bool {
-    let t = squash(&tr.title);
-    let stem = tr.audio_path.file_stem().map(|s| squash(&s.to_string_lossy()));
+    let t = norm_key(&tr.title);
+    let stem = tr.audio_path.file_stem().map(|s| norm_key(&s.to_string_lossy()));
     t.is_empty()
         || t.chars().all(|c| c.is_ascii_digit())
         || t.strip_prefix("track").is_some_and(|n| n.chars().all(|c| c.is_ascii_digit()))
@@ -493,6 +489,8 @@ impl OrbisApp {
                             _ => {
                                 app.classical_graph = app.store.load_classical_graph();
                                 app.engine_ui.ipc_cache.borrow_mut().clear();
+                                // Composers / Compositions caches key on tracks_rev.
+                                app.tracks_rev = app.tracks_rev.wrapping_add(1);
                             }
                         },
                     }

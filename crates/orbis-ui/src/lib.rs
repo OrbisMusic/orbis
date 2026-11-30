@@ -187,6 +187,8 @@ impl Render for OrbisApp {
         self.nav_history.record(here);
         if self.nav == state::ActiveNav::Search {
             self.search_view.sync_caches(&self.tracks, &self.track_index, self.tracks_rev);
+        } else {
+            self.search_view.local_index.release();
         }
         let active_modal = self.modal.clone();
         let live_meter = self.audio.meter_snapshot();

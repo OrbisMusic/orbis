@@ -5,7 +5,6 @@ use crate::artists::state::{artist_key, group_artists};
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
-use crate::library_logic::group_albums;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -164,19 +163,32 @@ fn render_top_rated(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> O
     ))
 }
 
+#[derive(Clone, Copy, Default)]
 struct LibraryStats { tracks: usize, albums: usize, artists: usize, hours: f64, hires_pct: u32, favorites: usize }
+
+thread_local! {
+    /// Catalog fingerprint → stats; a full pass over 300K tracks is too slow for every frame.
+    static STATS: std::cell::Cell<(u64, LibraryStats)> = std::cell::Cell::new((0, LibraryStats::default()));
+}
 
 fn library_stats(app: &OrbisApp) -> LibraryStats {
     let tr = &app.tracks;
+    let fp = crate::tracks::state::TracksViewState::tracks_fingerprint(tr, app.tracks_rev).max(1);
+    let (key, cached) = STATS.get();
+    if key == fp {
+        return LibraryStats { favorites: app.session.liked.len(), ..cached };
+    }
     let hires = tr.iter().filter(|t| !t.is_lossy && (t.sample_rate > 48_000 || t.bit_depth > 16)).count();
-    LibraryStats {
+    let stats = LibraryStats {
         tracks: tr.len(),
-        albums: group_albums(tr).len(),
+        albums: app.album_cache.groups(tr, app.tracks_rev).len(),
         artists: tr.iter().map(|t| artist_key(&t.artist)).collect::<HashSet<_>>().len(),
         hours: tr.iter().map(|t| t.duration).sum::<f64>() / 3600.0,
         hires_pct: if tr.is_empty() { 0 } else { (hires * 100 / tr.len()) as u32 },
         favorites: app.session.liked.len(),
-    }
+    };
+    STATS.set((fp, stats));
+    stats
 }
 
 fn render_stats(app: &OrbisApp, p: Palette) -> AnyElement {

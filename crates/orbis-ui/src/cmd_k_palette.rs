@@ -12,7 +12,7 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
 };
 use orbis_control::{GearProfileStore, parse_slash_command};
-use orbis_types::{DspConfig, OrbisCommand, SearchHitKind};
+use orbis_types::{OrbisCommand, SearchHit, SearchHitKind};
 
 /// 3-Tier `Cmd+K` Sonic Assistant + live `Tantivy` fuzzy search + isolated Voice PTT palette.
 pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
@@ -30,7 +30,7 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                 SearchHitKind::Work => i18n::t(loc, "cmdk.badge_work"),
                 SearchHitKind::Credit => i18n::t(loc, "cmdk.badge_credit"),
             };
-            let hit_id = hit.id.clone();
+            let hit_c = hit.clone();
             rows.push(
                 div()
                     .id(SharedString::from(format!("tantivy-hit-{i}")))
@@ -45,14 +45,15 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                     .child(div().px(p.px(7.0)).py(p.px(2.0)).rounded(p.r(999.0)).bg(p.badge_bg).text_size(p.text(10.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(badge))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.close_modal();
-                        this.start_track_from_shelf(&hit_id);
+                        this.open_search_hit(&hit_c);
                         cx.notify();
                     }))
                     .into_any_element(),
             );
         }
-    } else {
-        for t in app.tracks.iter().filter(|t| q.is_empty() || track_matches_query(t, &q)).take(8) {
+    } else if q.is_empty() {
+        // A typed query waits for search hits; scanning 300K tracks per keystroke frame stalls the UI.
+        for t in app.tracks.iter().take(8) {
             rows.push(render_track_row(app, t, &format!("srch-{}", t.id), None, false, p, cx));
         }
     }
@@ -176,6 +177,51 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
 }
 
 impl OrbisApp {
+    /// Track and credit hits carry a track id; work hits a work id. Album/artist docs are not indexed today.
+    fn open_search_hit(&mut self, hit: &SearchHit) {
+        match hit.kind {
+            SearchHitKind::Track | SearchHitKind::Credit => self.start_track_from_shelf(&hit.id),
+            SearchHitKind::Work => self.open_composition(&hit.id, &hit.title),
+            SearchHitKind::Album | SearchHitKind::Artist => {}
+        }
+    }
+
+    /// Runs a parsed slash command for Cmd+K and Deck widgets (callers filter which commands they accept).
+    /// `capped`: volume goes through the core's AI step cap, for commands the user did not type.
+    pub fn run_slash_command(&mut self, parsed: OrbisCommand, capped: bool) {
+        match parsed {
+            OrbisCommand::Play => if !self.is_playing() { self.toggle_play(); },
+            OrbisCommand::Pause => if self.is_playing() { self.toggle_play(); },
+            OrbisCommand::TogglePlay => self.toggle_play(),
+            OrbisCommand::Next => self.move_track(1, false),
+            OrbisCommand::Prev => self.move_track(-1, false),
+            OrbisCommand::Seek { seconds } => self.seek_to(seconds),
+            OrbisCommand::SetVolume { volume } if capped => self.set_volume_capped(volume),
+            OrbisCommand::SetVolume { volume } => self.set_volume(volume),
+            OrbisCommand::SetMute { muted } => self.set_muted(muted),
+            OrbisCommand::ApplyDsp { config } => self.apply_dsp(config),
+            OrbisCommand::ApplyGearProfile { profile_id } => {
+                let loc = self.session.locale;
+                if let Some(gp) = GearProfileStore::new().get(&profile_id) {
+                    self.apply_dsp(gp.dsp.clone());
+                    self.toast_success(i18n::tf(loc, "toast.gear_applied", &[("name", &gp.name)]));
+                } else { self.toast_error(i18n::tf(loc, "toast.unknown_gear", &[("id", &profile_id)])); }
+            }
+            OrbisCommand::QueryLens { criteria } => { self.engine_ui.lens_criteria = criteria; self.refresh_lens(); self.modal = Some(ModalKind::FacetLens); }
+            OrbisCommand::StartOrbitRadio { seed_track_id, .. } => {
+                let seed = if seed_track_id.is_empty() { self.current_track().map(|t| t.id.clone()).unwrap_or_default() } else { seed_track_id };
+                self.start_orbit_radio_from(&seed);
+            }
+            OrbisCommand::SwitchEdition { cluster_key, edition_label } => {
+                let _ = self.audio.send(OrbisCommand::SwitchEdition { cluster_key, edition_label: edition_label.clone() });
+                self.toast_success(i18n::tf(self.session.locale, "toast.edition_switched", &[("name", &edition_label)]));
+            }
+            OrbisCommand::SwitchDeck { deck_id } => self.switch_deck(&deck_id),
+            OrbisCommand::ResetDeckSafe => self.reset_deck_safe(),
+            _ => {}
+        }
+    }
+
     pub fn run_slash_or_action(&mut self, raw: &str, cx: &mut Context<Self>) {
         let cmd = raw.trim().to_lowercase();
         if cmd.is_empty() { return; }
@@ -186,8 +232,6 @@ impl OrbisApp {
             return;
         }
         match cmd.as_str() {
-            "/peq warm" => { self.apply_dsp(DspConfig::warm_late_night()); self.close_modal(); return; }
-            "/peq bypass" => { self.apply_dsp(DspConfig::default()); self.close_modal(); return; }
             "/theme" | "/themes" | "/mods" => { self.open_settings_tab(SettingsTab::ThemesMods); return; }
             "/mode" => { self.toggle_color_mode(); self.close_modal(); return; }
             "/lang" => { let next = self.session.locale.next(); self.set_locale(next, cx); self.close_modal(); return; }
@@ -215,41 +259,12 @@ impl OrbisApp {
             return;
         }
         if let Some(parsed) = parse_slash_command(raw) {
-            match parsed {
-                OrbisCommand::Play => if !self.is_playing() { self.toggle_play(); },
-                OrbisCommand::Pause => if self.is_playing() { self.toggle_play(); },
-                OrbisCommand::TogglePlay => self.toggle_play(),
-                OrbisCommand::Next => self.move_track(1, false),
-                OrbisCommand::Prev => self.move_track(-1, false),
-                OrbisCommand::Seek { seconds } => self.seek_to(seconds),
-                OrbisCommand::SetVolume { volume } => self.set_volume(volume),
-                OrbisCommand::SetMute { muted } => self.set_muted(muted),
-                OrbisCommand::ApplyDsp { config } => self.apply_dsp(config),
-                OrbisCommand::ApplyGearProfile { profile_id } => {
-                    let loc = self.session.locale;
-                    if let Some(gp) = GearProfileStore::new().get(&profile_id) {
-                        self.apply_dsp(gp.dsp.clone());
-                        self.toast_success(i18n::tf(loc, "toast.gear_applied", &[("name", &gp.name)]));
-                    } else { self.toast_error(i18n::tf(loc, "toast.unknown_gear", &[("id", &profile_id)])); }
-                }
-                OrbisCommand::QueryLens { criteria } => { self.engine_ui.lens_criteria = criteria; self.refresh_lens(); self.modal = Some(ModalKind::FacetLens); return; }
-                OrbisCommand::StartOrbitRadio { seed_track_id, .. } => {
-                    let seed = if seed_track_id.is_empty() { self.current_track().map(|t| t.id.clone()).unwrap_or_default() } else { seed_track_id };
-                    self.start_orbit_radio_from(&seed);
-                }
-                OrbisCommand::SwitchEdition { cluster_key, edition_label } => {
-                    let _ = self.audio.send(OrbisCommand::SwitchEdition { cluster_key, edition_label: edition_label.clone() });
-                    self.toast_success(i18n::tf(self.session.locale, "toast.edition_switched", &[("name", &edition_label)]));
-                }
-                OrbisCommand::SwitchDeck { deck_id } => self.switch_deck(&deck_id),
-                OrbisCommand::ResetDeckSafe => self.reset_deck_safe(),
-                _ => {}
-            }
             self.close_modal();
+            self.run_slash_command(parsed, false);
             return;
         }
         if cmd.starts_with('/') { self.toast_error(i18n::tf(self.session.locale, "toast.unknown_cmd", &[("cmd", &cmd)])); }
-        else if let Some(hit) = self.engine_ui.search_hits.first().cloned() { self.close_modal(); self.start_track_from_shelf(&hit.id); }
+        else if let Some(hit) = self.engine_ui.search_hits.first().cloned() { self.close_modal(); self.open_search_hit(&hit); }
         else if let Some(first) = self.tracks.iter().find(|t| track_matches_query(t, &cmd)).map(|t| t.id.clone()) { self.close_modal(); self.start_track_from_shelf(&first); }
         else { self.dispatch_ai_prompt(raw.to_string(), cx); }
     }

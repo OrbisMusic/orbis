@@ -178,7 +178,7 @@ impl TracksViewState {
     }
 
     /// `rev` is `OrbisApp::tracks_rev`, bumped on every catalog edit (len + ends alone miss in-place retags).
-    pub(super) fn tracks_fingerprint(tracks: &[Track], rev: u64) -> u64 {
+    pub(crate) fn tracks_fingerprint(tracks: &[Track], rev: u64) -> u64 {
         let mut h = DefaultHasher::new();
         rev.hash(&mut h);
         tracks.len().hash(&mut h);

@@ -87,7 +87,8 @@ pub fn word_range_at(s: &str, offset: usize) -> Range<usize> {
 }
 
 pub fn prev_word_boundary(s: &str, offset: usize) -> usize {
-    let mut idx = clamp_utf8_offset(s, offset);
+    let start = clamp_utf8_offset(s, offset);
+    let mut idx = start;
     while idx > 0 {
         let prev = prev_char_boundary(s, idx);
         if s[prev..].chars().next().is_some_and(|c| !c.is_whitespace()) {
@@ -103,11 +104,13 @@ pub fn prev_word_boundary(s: &str, offset: usize) -> usize {
             break;
         }
     }
-    idx
+    // Punctuation ("AC/DC"): neither loop moved, so step over one char instead of sticking.
+    if idx == start && idx > 0 { prev_char_boundary(s, idx) } else { idx }
 }
 
 pub fn next_word_boundary(s: &str, offset: usize) -> usize {
-    let mut idx = clamp_utf8_offset(s, offset);
+    let start = clamp_utf8_offset(s, offset);
+    let mut idx = start;
     while idx < s.len() {
         let ch = s[idx..].chars().next().unwrap();
         if !ch.is_whitespace() {
@@ -123,7 +126,10 @@ pub fn next_word_boundary(s: &str, offset: usize) -> usize {
             break;
         }
     }
-    idx
+    match s[idx..].chars().next() {
+        Some(ch) if idx == start => idx + ch.len_utf8(),
+        _ => idx,
+    }
 }
 
 pub fn select_to(sel: &mut Range<usize>, reversed: &mut bool, anchor: usize, head: usize) {
@@ -202,7 +208,7 @@ pub fn index_for_window_x(snap: &InputLayoutSnapshot, x: Pixels) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{delete_backward, move_cursor, word_range_at};
+    use super::{delete_backward, move_cursor, next_word_boundary, prev_word_boundary, word_range_at};
 
     #[test]
     fn double_click_word_selection_handles_vietnamese_and_spaces() {
@@ -226,5 +232,15 @@ mod tests {
         assert!(delete_backward(&mut s, &mut sel, &mut rev));
         assert_eq!(s, "tiếng ");
         assert_eq!(sel, s.len()..s.len());
+    }
+
+    #[test]
+    fn word_jumps_step_over_punctuation() {
+        let s = "AC/DC";
+        assert_eq!(prev_word_boundary(s, 3), 2);
+        assert_eq!(prev_word_boundary(s, 2), 0);
+        assert_eq!(next_word_boundary(s, 2), 3);
+        assert_eq!(next_word_boundary(s, 3), 5);
+        assert_eq!(next_word_boundary(s, 0), 2);
     }
 }

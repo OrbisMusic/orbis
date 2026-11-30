@@ -1,9 +1,8 @@
-use crate::album_card::{AlbumCardData, FilterControlSpec, render_album_card, render_filter_control};
+use crate::album_card::{FilterControlSpec, render_album_card, render_filter_control};
 use crate::album_detail::render_album_detail;
-use crate::album_logic::filter_and_sort_grouped;
+use crate::album_logic::AlbumViewQuery;
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
-use crate::library_logic::group_albums;
 use crate::rating::album_key;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
@@ -16,19 +15,19 @@ use gpui::{
 use std::sync::Arc;
 
 pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let all_albums = group_albums(&app.tracks);
     if let Some(selected_key) = app.selected_album.as_deref()
-        && let Some(grp) = all_albums.iter().find(|g| g.key == selected_key)
+        && let Some(grp) = app.album_cache.find(&app.tracks, app.tracks_rev, selected_key)
     {
-        return render_album_detail(app, grp, p, cx);
+        return render_album_detail(app, &grp, p, cx);
     }
 
     let loc = app.session.locale;
-    let total_n = all_albums.len();
-    let albums = filter_and_sort_grouped(all_albums, &app.session.liked, app.album_fav_only, &app.album_filter, app.album_sort, &app.session.ratings, &app.album_dates);
-    let visible_ids: Vec<String> = albums.iter().flat_map(|g| g.tracks.iter().map(|t| t.id.clone())).collect();
-    let visible_ids_shuf = visible_ids.clone();
-    let count_arg = if albums.len() == total_n { total_n.to_string() } else { format!("{} / {}", albums.len(), total_n) };
+    let total_n = app.album_cache.groups(&app.tracks, app.tracks_rev).len();
+    let q = AlbumViewQuery { liked: &app.session.liked, liked_rev: app.liked_rev, fav_only: app.album_fav_only, query: &app.album_filter, sort: app.album_sort };
+    let view = app.album_cache.view("albums", &app.tracks, app.tracks_rev, &q, &app.session.ratings, &app.album_dates);
+    let (cards, visible_ids) = (Arc::clone(&view.cards), Arc::clone(&view.track_ids));
+    let visible_ids_shuf = Arc::clone(&visible_ids);
+    let count_arg = if cards.len() == total_n { total_n.to_string() } else { format!("{} / {}", cards.len(), total_n) };
     let count_text = tf(loc, "shelf.albums_count", &[("n", &count_arg)]);
 
     let has_items = !visible_ids.is_empty();
@@ -63,12 +62,12 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         ))
         .child(render_play_shuffle_pill(
             "albums", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), has_items, p,
-            move |this| this.start_queue(visible_ids.clone(), 0, t(this.session.locale, "albums.title"), None),
-            move |this| this.start_shuffled_queue(visible_ids_shuf.clone(), t(this.session.locale, "albums.title"), None),
+            move |this| this.start_queue(visible_ids.to_vec(), 0, t(this.session.locale, "albums.title"), None),
+            move |this| this.start_shuffled_queue(visible_ids_shuf.to_vec(), t(this.session.locale, "albums.title"), None),
             cx,
         ));
 
-    let grid_body: AnyElement = if albums.is_empty() {
+    let grid_body: AnyElement = if cards.is_empty() {
         div()
             .w_full().py(p.px(54.0)).rounded(p.r(14.0)).bg(p.card).border(p.bw()).border_color(p.edge)
             .flex().flex_col().items_center().gap(p.px(10.0))
@@ -96,19 +95,6 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         let cols = app.layout.album_cols().max(1);
         let gap = if app.layout.content_w < 640.0 { 12.0 } else { 18.0 };
         let card_h = app.layout.album_card_h(cols, gap);
-        let cards: Arc<Vec<AlbumCardData>> = Arc::new(
-            albums
-                .into_iter()
-                .map(|g| AlbumCardData {
-                    key: g.key,
-                    lead_id: g.lead.id.clone(),
-                    album: g.lead.album.clone(),
-                    artist: g.lead.artist.clone(),
-                    cover_path: g.lead.cover_path.clone(),
-                    track_ids: g.tracks.iter().map(|t| t.id.clone()).collect(),
-                })
-                .collect(),
-        );
         let row_count = cards.len().div_ceil(cols);
         uniform_list(
             "albums-grid-scroll",

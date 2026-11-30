@@ -1,6 +1,5 @@
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
-use crate::library_logic::group_albums;
 use crate::state::{AvatarSubmenu, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
@@ -13,7 +12,7 @@ use orbis_types::DeckThemeId;
 
 pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
-    let n = group_albums(&app.tracks).len().to_string();
+    let n = app.album_cache.groups(&app.tracks, app.tracks_rev).len().to_string();
     let active_sub = app.avatar_submenu;
 
     let submenu_row = |id: &'static str,

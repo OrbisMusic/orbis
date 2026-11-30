@@ -121,6 +121,7 @@ pub struct OrbisApp {
     pub shelf_sort: AlbumSort,
     // shortcut: loaded once at startup; tracks scanned later sort as newest and show no year until restart.
     pub album_dates: crate::album_logic::AlbumDates,
+    pub album_cache: crate::album_logic::AlbumCache,
     pub album_fav_only: bool,
     pub album_filter: String,
     pub album_filter_active: bool,

@@ -2,8 +2,7 @@ use crate::assets::icon_svg;
 use crate::carousel_drag::{CarouselKind, visual_dx};
 use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
-use crate::album_logic::{AlbumSort, filter_and_sort_grouped};
-use crate::library_logic::group_albums;
+use crate::album_logic::{AlbumSort, AlbumViewQuery};
 use crate::view_controls::render_sort_select;
 use crate::play_morph::play_pause_icon;
 use crate::state::{ModalKind, OrbisApp};
@@ -15,7 +14,9 @@ use gpui::{
 };
 
 pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let albums = filter_and_sort_grouped(group_albums(&app.tracks), &[], false, "", app.shelf_sort, &app.session.ratings, &app.album_dates);
+    let q = AlbumViewQuery { liked: &[], liked_rev: 0, fav_only: false, query: "", sort: app.shelf_sort };
+    let view = app.album_cache.view("shelf", &app.tracks, app.tracks_rev, &q, &app.session.ratings, &app.album_dates);
+    let albums = &view.cards;
     let page_size = app.layout.shelf_cols();
     let card_gap = if app.layout.content_w < 640.0 { 12.0 } else { 18.0 };
     let card_h = app.layout.album_card_h(page_size, card_gap);
@@ -37,11 +38,10 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
 
     let mut cards = Vec::with_capacity(page_size + 2);
     for grp in albums.iter().skip(first).take(end.saturating_sub(first)) {
-        let lead = grp.lead;
-        let tid = lead.id.clone();
-        let album_ids: Vec<String> = grp.tracks.iter().map(|t| t.id.clone()).collect();
-        let album_name = lead.album.clone();
-        let playing = is_live && grp.tracks.iter().any(|t| t.id == cur_id);
+        let tid = grp.lead_id.clone();
+        let album_ids = grp.track_ids.clone();
+        let album_name = grp.album.clone();
+        let playing = is_live && grp.track_ids.iter().any(|id| id == cur_id);
 
         cards.push(
             div()
@@ -62,7 +62,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                         .overflow_hidden()
                         .bg(rgb(0x292932))
                         .cursor_pointer()
-                        .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 62.0, p.r(10.0)))
+                        .child(render_cover_fill(grp.cover_path.as_deref(), &grp.lead_id, 62.0, p.r(10.0)))
                         .child(div().absolute().inset_0().rounded(p.r(10.0)).border(p.bw()).border_color(rgba(0xffffff18)))
                         .child(
                             div()
@@ -98,8 +98,8 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                             cx.notify();
                         })),
                 )
-                .child(div().mt(p.px(10.0)).text_size(p.text(14.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone()))
-                .child(div().mt(p.px(2.0)).text_size(p.text(12.6)).text_color(p.muted).truncate().child(lead.artist.clone()))
+                .child(div().mt(p.px(10.0)).text_size(p.text(14.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(grp.album.clone()))
+                .child(div().mt(p.px(2.0)).text_size(p.text(12.6)).text_color(p.muted).truncate().child(grp.artist.clone()))
                 .into_any_element(),
         );
     }

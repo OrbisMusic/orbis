@@ -35,6 +35,8 @@ pub struct MiniPlayerState {
     pub title_view_w: f32,
     pub marquee_key: String,
     pub marquee_t0: Option<Instant>,
+    /// (track id, file size label): stat once per track, not every frame.
+    pub size_label: std::cell::RefCell<(String, String)>,
 }
 
 impl MiniPlayerState {

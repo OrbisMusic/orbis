@@ -3,7 +3,7 @@ use crate::album_card::{AlbumCardData, render_album_card};
 use crate::cover::render_hero_backdrop;
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
-use crate::library_logic::group_albums_refs;
+use crate::library_logic::group_albums;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -154,7 +154,7 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
         None => super::profile::render_profile_cta(busy, loc, p),
     };
 
-    let albums: Vec<AlbumCardData> = group_albums_refs(&grp.tracks)
+    let albums: Vec<AlbumCardData> = group_albums(&grp.tracks)
         .into_iter()
         .map(|g| {
             let lead = g.tracks.iter().copied().find(|t| t.cover_path.is_some()).unwrap_or(g.lead);

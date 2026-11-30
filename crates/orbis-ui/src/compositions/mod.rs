@@ -58,7 +58,7 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
     } else {
         let mut items = Vec::with_capacity(groups.len());
         for (idx, g) in groups.iter().enumerate() {
-            let expanded = st.expanded_key.as_deref() == Some(g.key.as_str());
+            let expanded = st.selected.as_deref() == Some(g.key.as_str());
             let playing = is_live && g.recording_indices.iter().any(|&i| app.tracks.get(i).is_some_and(|t| t.id == cur_id));
             let rec_ids: Vec<String> = g.recording_indices.iter().filter_map(|&i| app.tracks.get(i).map(|t| t.id.clone())).collect();
             let lead = app.tracks.get(g.lead_idx);
@@ -133,10 +133,10 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                             )
                             .child(icon_svg(if expanded { "chevron-up" } else { "chevron-down" }, 14.0 * p.m.zoom, p.muted))
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                if this.compositions_view.expanded_key.as_deref() == Some(k_tog.as_str()) {
-                                    this.compositions_view.expanded_key = None;
+                                if this.compositions_view.selected.as_deref() == Some(k_tog.as_str()) {
+                                    this.compositions_view.selected = None;
                                 } else {
-                                    this.compositions_view.expanded_key = Some(k_tog.clone());
+                                    this.compositions_view.selected = Some(k_tog.clone());
                                 }
                                 cx.notify();
                             })),

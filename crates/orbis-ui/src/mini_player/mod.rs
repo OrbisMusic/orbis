@@ -218,7 +218,7 @@ pub fn render_mini_player(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Con
                         }),
                 )
                 .child(div().w(p.px(KNOB_GAP_W)).flex_shrink_0())
-                .child(render_info_column(cur.as_ref(), p)),
+                .child(render_info_column(cur.as_ref(), &app.mini_player.size_label, p)),
         )
         .child(render_transport_row(app, p, cx))
         .child(render_fx_row(app, p, cx))
@@ -301,16 +301,21 @@ fn render_title_marquee(app: &OrbisApp, cur: &Track, ink: Rgba, p: Palette, cx: 
         .into_any_element()
 }
 
-fn file_size_label(tr: &Track) -> String {
-    match std::fs::metadata(&tr.audio_path) {
-        Ok(m) => format!("{:.1} MB", m.len() as f64 / 1_048_576.0),
-        Err(_) => "—".into(),
+fn file_size_label(tr: &Track, cache: &std::cell::RefCell<(String, String)>) -> String {
+    let mut c = cache.borrow_mut();
+    if c.0 != tr.id {
+        let label = match std::fs::metadata(&tr.audio_path) {
+            Ok(m) => format!("{:.1} MB", m.len() as f64 / 1_048_576.0),
+            Err(_) => "—".into(),
+        };
+        *c = (tr.id.clone(), label);
     }
+    c.1.clone()
 }
 
-fn render_info_column(cur: Option<&Track>, p: Palette) -> AnyElement {
+fn render_info_column(cur: Option<&Track>, size_cache: &std::cell::RefCell<(String, String)>, p: Palette) -> AnyElement {
     let rows: [String; 3] = match cur {
-        Some(tr) => [format_clock(tr.duration), tr.format.to_uppercase(), file_size_label(tr)],
+        Some(tr) => [format_clock(tr.duration), tr.format.to_uppercase(), file_size_label(tr, size_cache)],
         None => ["--:--".into(), "—".into(), "—".into()],
     };
     let mut col = div().w(p.px(INFO_W)).h_full().flex_shrink_0().pl(p.px(6.0)).pr(p.px(10.0)).py(p.px(6.0)).flex().flex_col();

@@ -1,4 +1,5 @@
 use crate::i18n::{t, tf};
+use crate::library_logic::track_matches_query;
 use orbis_types::{LocaleId, PlayHistoryEntry, Track};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -100,15 +101,7 @@ pub fn filter_history<'a>(
     let q = query.trim().to_lowercase();
     entries
         .iter()
-        .filter(|entry| {
-            let Some(tr) = lookup(&entry.track_id) else { return false };
-            if q.is_empty() {
-                return true;
-            }
-            tr.title.to_lowercase().contains(&q)
-                || tr.artist.to_lowercase().contains(&q)
-                || tr.album.to_lowercase().contains(&q)
-        })
+        .filter(|entry| lookup(&entry.track_id).is_some_and(|tr| q.is_empty() || track_matches_query(tr, &q)))
         .collect()
 }
 

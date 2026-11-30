@@ -98,7 +98,7 @@ impl OrbisApp {
 
     pub fn start_track_from_shelf(&mut self, id: &str) {
         // shortcut: queues a 500-track library window around the click; pass the visible list once rows know their source list.
-        let pos = self.track_index.get(id).copied().unwrap_or(0);
+        let Some(&pos) = self.track_index.get(id) else { return };
         let start = pos.saturating_sub(SHELF_WINDOW / 2);
         let ids: Vec<String> = self.tracks.iter().skip(start).take(SHELF_WINDOW).map(|t| t.id.clone()).collect();
         self.start_queue(ids, pos - start, "Your Shelf", None);

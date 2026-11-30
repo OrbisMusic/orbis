@@ -1,45 +1,15 @@
+use crate::composers::logic::{ClassicalGroup, ClassicalSort, ClassicalViewState};
 use crate::genre_catalog::resolve_track_genre;
 use crate::library_logic::is_hires_track;
 use orbis_db::ClassicalGraphIndex;
 use orbis_types::Track;
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum CompositionSort {
-    #[default]
-    ByTitle,
-    ByPerformances,
-}
-
-impl CompositionSort {
-    pub fn toggle(self) -> Self {
-        match self {
-            Self::ByTitle => Self::ByPerformances,
-            Self::ByPerformances => Self::ByTitle,
-        }
+pub fn sort_label_key(sort: ClassicalSort) -> &'static str {
+    match sort {
+        ClassicalSort::ByName => "compositions.sort_title",
+        ClassicalSort::ByCount => "compositions.sort_performances",
     }
-
-    pub fn label_key(self) -> &'static str {
-        match self {
-            Self::ByTitle => "compositions.sort_title",
-            Self::ByPerformances => "compositions.sort_performances",
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct CompositionCacheKey {
-    tracks_rev: u64,
-    tracks_len: usize,
-    liked_rev: u64,
-    classical_only: bool,
-    focus_lossless: bool,
-    focus_hires: bool,
-    fav_only: bool,
-    sort: CompositionSort,
-    filter: String,
 }
 
 #[derive(Debug, Clone)]
@@ -84,75 +54,11 @@ fn group_recordings(tracks: &[Track], list: &[usize], graph: &ClassicalGraphInde
     out
 }
 
-#[derive(Debug)]
-pub struct CompositionsViewState {
-    pub classical_only: bool,
-    pub focus_open: bool,
-    pub focus_lossless: bool,
-    pub focus_hires: bool,
-    pub fav_only: bool,
-    pub sort: CompositionSort,
-    pub filter: String,
-    pub filter_active: bool,
-    pub expanded_key: Option<String>,
-    cache: RefCell<Option<(CompositionCacheKey, Rc<Vec<CachedCompositionGroup>>)>>,
-}
+pub type CompositionsViewState = ClassicalViewState<CachedCompositionGroup>;
 
-impl Default for CompositionsViewState {
-    fn default() -> Self {
-        Self {
-            classical_only: true,
-            focus_open: false,
-            focus_lossless: false,
-            focus_hires: false,
-            fav_only: false,
-            sort: CompositionSort::ByTitle,
-            filter: String::new(),
-            filter_active: false,
-            expanded_key: None,
-            cache: RefCell::new(None),
-        }
-    }
-}
-
-impl CompositionsViewState {
-    pub fn clear_filter(&mut self) {
-        self.filter.clear();
-        self.filter_active = false;
-    }
-
-    pub fn reset_transient(&mut self) {
-        self.filter_active = false;
-    }
-
-    /// Returns cached grouped compositions in O(1) when inputs have not changed.
-    pub fn grouped(
-        &self,
-        tracks: &[Track],
-        liked: &[String],
-        graph: &ClassicalGraphIndex,
-        tracks_rev: u64,
-        liked_rev: u64,
-    ) -> Rc<Vec<CachedCompositionGroup>> {
-        let key = CompositionCacheKey {
-            tracks_rev,
-            tracks_len: tracks.len(),
-            liked_rev,
-            classical_only: self.classical_only,
-            focus_lossless: self.focus_lossless,
-            focus_hires: self.focus_hires,
-            fav_only: self.fav_only,
-            sort: self.sort,
-            filter: self.filter.clone(),
-        };
-        if let Some((ref cached_key, ref groups)) = *self.cache.borrow()
-            && *cached_key == key
-        {
-            return Rc::clone(groups);
-        }
-        let computed = Rc::new(group_compositions(tracks, liked, graph, self));
-        *self.cache.borrow_mut() = Some((key, Rc::clone(&computed)));
-        computed
+impl ClassicalGroup for CachedCompositionGroup {
+    fn build(tracks: &[Track], liked: &[String], graph: &ClassicalGraphIndex, st: &ClassicalViewState<Self>) -> Vec<Self> {
+        group_compositions(tracks, liked, graph, st)
     }
 }
 
@@ -230,8 +136,8 @@ pub fn group_compositions(
         .collect();
 
     match st.sort {
-        CompositionSort::ByTitle => out.sort_by(|a, b| a.sort_key.cmp(&b.sort_key)),
-        CompositionSort::ByPerformances => out.sort_by(|a, b| {
+        ClassicalSort::ByName => out.sort_by(|a, b| a.sort_key.cmp(&b.sort_key)),
+        ClassicalSort::ByCount => out.sort_by(|a, b| {
             b.recordings.len().cmp(&a.recordings.len()).then_with(|| a.sort_key.cmp(&b.sort_key))
         }),
     }
@@ -241,6 +147,7 @@ pub fn group_compositions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::rc::Rc;
     use std::path::PathBuf;
 
     fn mk(id: &str, title: &str, artist: &str, genre: &str) -> Track {
@@ -287,7 +194,8 @@ mod tests {
             tracks.push(t);
         }
         tracks.push(mk("local-x", "Solo piece", "Someone", "Classical"));
-        let st = CompositionsViewState { sort: CompositionSort::ByPerformances, ..Default::default() };
+        let mut st = CompositionsViewState::default();
+        st.sort = ClassicalSort::ByCount;
         let cl = group_compositions(&tracks, &[], &graph, &st);
         let w = &cl[0];
         assert_eq!(w.title, "Symphony No. 5", "2 recordings sort before 1");

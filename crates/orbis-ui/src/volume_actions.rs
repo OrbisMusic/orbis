@@ -1,7 +1,7 @@
 use crate::i18n::t;
 use crate::state::OrbisApp;
 use gpui::{ScrollDelta, px};
-use orbis_types::OrbisCommand;
+use orbis_types::{OrbisCommand, OrbisResponse};
 
 /// Scroll distance for one volume percent. Trackpad events carry only ~1–15 px each, so this must stay small.
 const PX_PER_STEP: f32 = 3.0;
@@ -44,6 +44,18 @@ impl OrbisApp {
             self.sync_audio_dsp();
         }
         self.mark_persist_dirty();
+    }
+
+    /// Volume asked for by a mod or deck widget: the core caps it like an AI request (+10 per command, never unmutes).
+    pub fn set_volume_capped(&mut self, vol: u8) {
+        let cmd = OrbisCommand::AiSetVolume { volume: vol.min(100) };
+        if self.remote_bridge.is_remote_client() {
+            self.remote_bridge.send_async(cmd);
+        } else if let OrbisResponse::Snapshot(snap) = self.audio.send(cmd) {
+            self.session.volume = snap.volume;
+            self.sync_radio_volume();
+            self.mark_persist_dirty();
+        }
     }
 
     pub fn set_muted(&mut self, muted: bool) {

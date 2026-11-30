@@ -125,7 +125,7 @@ impl OrbisApp {
             return;
         }
         self.search_view.confirm_album_id = None;
-        self.search_view.sync_caches(&self.tracks, &self.track_index, self.tracks_rev);
+        self.search_view.local_index.sync(&self.tracks, self.tracks_rev);
         for tr in tracks {
             let already = self
                 .search_view

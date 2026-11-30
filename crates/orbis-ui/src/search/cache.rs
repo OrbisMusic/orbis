@@ -1,5 +1,5 @@
 use crate::album_card::AlbumCardData;
-use crate::library_logic::{group_albums_refs, track_matches_query};
+use crate::library_logic::{group_albums, norm_key, track_matches_query};
 use orbis_catalog::{AudioFormat, build_download_path, default_downloads_dir};
 use orbis_types::{SearchHit, SearchHitKind, Track};
 use std::collections::{HashMap, HashSet};
@@ -64,7 +64,7 @@ impl OfflineCache {
         }
 
         self.track_ids = matched.iter().map(|t| t.id.clone()).collect();
-        self.albums = group_albums_refs(&matched)
+        self.albums = group_albums(&matched)
             .into_iter()
             .take(6)
             .map(|g| AlbumCardData {
@@ -117,6 +117,13 @@ impl LocalLibraryIndex {
         self.rebuild(tracks, tracks_rev);
     }
 
+    /// Frees the maps (and their capacity) once the Search page is left.
+    pub fn release(&mut self) {
+        if self.built {
+            *self = Self::default();
+        }
+    }
+
     fn rebuild(&mut self, tracks: &[Track], tracks_rev: u64) {
         self.by_path.clear();
         self.by_title.clear();
@@ -158,11 +165,4 @@ impl LocalLibraryIndex {
             (n_artist.is_empty() || a == &n_artist).then_some(id.as_str())
         })
     }
-}
-
-pub fn norm_key(s: &str) -> String {
-    s.chars()
-        .filter(|c| c.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect()
 }
