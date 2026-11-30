@@ -1,12 +1,29 @@
-//! Generated artwork for albums without a cover: ten line patterns drawn as SVG in the theme's
-//! accent over a canvas-tinted backdrop, so they follow the theme and ship no image files.
+//! Generated artwork for albums without a cover: ten variations of a stack of soft waves, drawn as SVG
+//! in the theme's accent over a canvas-tinted backdrop, so they follow the theme and ship no image files.
 use crate::theme::{Palette, lerp_rgba};
 use gpui::Rgba;
 use std::cell::Cell;
-use std::f32::consts::PI;
 use std::fmt::Write;
 
 pub const PATTERN_COUNT: u8 = 10;
+
+/// One variation of the wave stack: (lines, freq, amp, slow, swell, drift, rot°, glow centre). Line `k`
+/// follows `amp·sin(freq·x + k·drift) + swell·sin(slow·x + 2.6k·drift)`; the stack is turned by `rot`.
+type Waves = (u8, f32, f32, f32, f32, f32, f32, (f32, f32));
+
+/// 0–4: near-level contour stacks; 5–9: smooth diagonal sweeps (no swell, low drift, so lines never cross).
+const WAVES: [Waves; PATTERN_COUNT as usize] = [
+    (10, 0.07, 3.0, 0.023, 4.0, 0.7, 0.0, (0.3, 0.7)),
+    (9, 0.05, 4.0, 0.03, 3.0, 0.5, -8.0, (0.7, 0.3)),
+    (12, 0.09, 2.0, 0.02, 5.0, 0.45, 6.0, (0.5, 0.8)),
+    (8, 0.06, 5.0, 0.015, 6.0, 0.9, 0.0, (0.2, 0.3)),
+    (11, 0.06, 3.5, 0.04, 2.0, 0.25, -4.0, (0.25, 0.85)),
+    (11, 0.05, 6.0, 0.02, 0.0, 0.22, -28.0, (0.35, 0.3)),
+    (10, 0.04, 8.0, 0.02, 0.0, 0.15, -40.0, (0.6, 0.4)),
+    (12, 0.055, 5.0, 0.02, 0.0, 0.2, 25.0, (0.3, 0.6)),
+    (9, 0.045, 7.0, 0.02, 0.0, 0.3, 38.0, (0.7, 0.7)),
+    (10, 0.06, 5.5, 0.02, 0.0, 0.18, -55.0, (0.5, 0.35)),
+];
 /// Luma gap kept between the lines and the backdrop.
 const MIN_CONTRAST: f32 = 0.3;
 
@@ -67,131 +84,24 @@ pub fn pattern_svg(idx: u8, accent: u32, canvas: u32, side: u32) -> String {
     let hi = format!("#{:06x}", hex(lerp_rgba(acc, edge, if light { 0.35 } else { 0.55 })));
     let a = format!("#{accent:06x}");
     let mut b = String::new();
-    let glow = match idx {
-        0 => (0.55, 0.45),
-        1 => (0.72, 0.28),
-        2 => (0.3, 0.7),
-        3 => (0.5, 0.5),
-        4 => (0.5, 0.5),
-        5 => (0.85, 0.85),
-        6 => (0.5, 0.95),
-        7 => (0.5, 0.5),
-        8 => (0.5, 0.5),
-        _ => (0.35, 0.3),
-    };
-    match idx {
-        // Silk ribbon: a fan of cubics twisting between two rails.
-        0 => {
-            for i in 0..40 {
-                let u = i as f32 / 39.0;
-                let s = (PI * u).sin();
-                let d = format!(
-                    "M-10 {:.1}C{:.1} {:.1} {:.1} {:.1} 112 {:.1}",
-                    15.0 + 70.0 * u,
-                    25.0 + 12.0 * u,
-                    108.0 - 64.0 * u,
-                    62.0 - 18.0 * u,
-                    -6.0 + 44.0 * u + 12.0 * s,
-                    72.0 - 48.0 * u
-                );
-                if i % 7 == 3 { path(&mut b, &d, 0.5, 0.35 + 0.5 * s, &hi) } else { path(&mut b, &d, 0.32, 0.12 + 0.5 * s, &a) }
-            }
-        }
-        // Ripples spreading from the upper right.
-        1 => {
-            for k in 0..30 {
-                let r = 4.0 + 4.4 * k as f32;
-                let op = 0.06 + 0.6 * (1.0 - r / 136.0);
-                let stroke = if k % 6 == 2 { &hi } else { &a };
-                let _ = write!(b, r#"<circle cx="72" cy="28" r="{r:.1}" stroke="{stroke}" stroke-width="0.45" stroke-opacity="{op:.2}"/>"#);
-            }
-        }
-        // Topographic contours.
-        2 => {
-            for k in 0..22 {
-                let kf = k as f32;
-                let d = polyline((0..=36).map(|j| {
-                    let x = -5.0 + j as f32 * 3.2;
-                    (x, 2.0 + 4.8 * kf + (2.5 + 0.3 * kf) * (x * 0.07 + kf * 0.35).sin() + 4.0 * (x * 0.023 + kf * 0.9).sin())
-                }));
-                path(&mut b, &d, 0.4, 0.12 + 0.5 * kf / 21.0, if k % 5 == 4 { &hi } else { &a });
-            }
-        }
-        // Vinyl grooves around a label.
-        3 => {
-            for k in 0..30 {
-                let r = 10.0 + 1.25 * k as f32;
-                let op = if k % 2 == 0 { 0.22 } else { 0.42 };
-                let _ = write!(b, r#"<circle cx="50" cy="50" r="{r:.2}" stroke="{a}" stroke-width="0.28" stroke-opacity="{op}"/>"#);
-            }
-            let _ = write!(b, r##"<circle cx="50" cy="50" r="8.5" fill="{a}" fill-opacity="0.55"/><circle cx="50" cy="50" r="1.3" fill="#{bg1:06x}"/>"##);
-            path(&mut b, "M22 22A40 40 0 0 1 50 10", 1.4, 0.35, &hi);
-        }
-        // Orbits: the Orbis mark, multiplied.
-        4 => {
-            for k in 0..14 {
-                let rot = k as f32 * 180.0 / 14.0;
-                let (stroke, op) = if k == 3 { (&hi, 0.7) } else { (&a, 0.18 + 0.3 * (k as f32 / 13.0)) };
-                let _ = write!(b, r#"<ellipse cx="50" cy="50" rx="44" ry="13" transform="rotate({rot:.1} 50 50)" stroke="{stroke}" stroke-width="0.35" stroke-opacity="{op:.2}"/>"#);
-            }
-        }
-        // Halftone dots growing toward one corner.
-        5 => {
-            for gy in 0..16 {
-                for gx in 0..16 {
-                    let (x, y) = (3.0 + gx as f32 * 6.3, 3.0 + gy as f32 * 6.3);
-                    let d = ((x - 92.0).hypot(y - 92.0) / 120.0).min(1.0);
-                    let r = 2.7 * (1.0 - d);
-                    if r > 0.2 {
-                        let _ = write!(b, r#"<circle cx="{x:.1}" cy="{y:.1}" r="{r:.2}" fill="{a}" fill-opacity="{:.2}"/>"#, 0.25 + 0.55 * (1.0 - d));
-                    }
-                }
-            }
-        }
-        // Equaliser bars.
-        6 => {
-            for i in 0..28 {
-                let fi = i as f32;
-                let h = 10.0 + 58.0 * ((fi * 0.45).sin() * (fi * 0.17 + 0.6).cos()).abs();
-                let x = 3.2 + fi * 3.45;
-                let fill = if i % 9 == 4 { &hi } else { &a };
-                let _ = write!(b, r#"<rect x="{x:.2}" y="{:.1}" width="1.9" height="{h:.1}" rx="0.95" fill="{fill}" fill-opacity="{:.2}"/>"#, 90.0 - h, 0.2 + 0.55 * h / 68.0);
-            }
-        }
-        // Moiré of two ring sets.
-        7 => {
-            for (cx, cy, stroke) in [(38.0, 46.0, &a), (62.0, 54.0, &hi)] {
-                for k in 0..28 {
-                    let r = 3.0 + 3.2 * k as f32;
-                    let _ = write!(b, r#"<circle cx="{cx}" cy="{cy}" r="{r:.1}" stroke="{stroke}" stroke-width="0.3" stroke-opacity="0.38"/>"#);
-                }
-            }
-        }
-        // Twin spirals.
-        8 => {
-            for (phase, stroke, op) in [(0.0, &a, 0.6), (PI, &hi, 0.35)] {
-                let d = polyline((0..=340).map(|j| {
-                    let t = j as f32 * 0.12;
-                    let r = 1.15 * t;
-                    (50.0 + r * (t + phase).cos(), 50.0 + r * (t + phase).sin())
-                }));
-                path(&mut b, &d, 0.45, op, stroke);
-            }
-        }
-        // Aurora: diagonal sine bands.
-        _ => {
-            let _ = write!(b, r#"<g transform="rotate(-28 50 50)">"#);
-            for k in 0..28 {
-                let kf = k as f32;
-                let d = polyline((0..=40).map(|j| {
-                    let x = -30.0 + j as f32 * 4.0;
-                    (x, -20.0 + 5.2 * kf + 6.0 * (x * 0.05 + kf * 0.22).sin())
-                }));
-                path(&mut b, &d, 0.4, 0.08 + 0.5 * (PI * kf / 27.0).sin(), if k % 7 == 5 { &hi } else { &a });
-            }
-            b.push_str("</g>");
-        }
+    let (lines, freq, amp, slow, swell, drift, rot, glow) = WAVES[usize::from(idx % PATTERN_COUNT)];
+    let n = usize::from(lines);
+    // A level stack fills the cover exactly; a turned one is made taller so its corners stay covered.
+    let (top, span) = if rot.abs() < 10.0 { (0.0, 100.0) } else { (-15.0, 130.0) };
+    let gap = span / n as f32;
+    let _ = write!(b, r#"<g transform="rotate({rot} 50 50)">"#);
+    for k in 0..n {
+        let kf = k as f32;
+        let d = polyline((0..=40).map(|j| {
+            let x = -30.0 + j as f32 * 4.0;
+            let y = top + gap * (kf + 0.5) + (amp + 0.3 * kf) * (x * freq + kf * drift).sin() + swell * (x * slow + kf * drift * 2.6).sin();
+            (x, y)
+        }));
+        // Lines darken toward one side of the stack; every fourth one is the brighter highlight.
+        let depth = if idx.is_multiple_of(2) { kf } else { (n - 1 - k) as f32 } / (n - 1) as f32;
+        path(&mut b, &d, 0.7, 0.15 + 0.5 * depth, if k % 4 == 3 { &hi } else { &a });
     }
+    b.push_str("</g>");
     format!(
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{side}" height="{side}" viewBox="0 0 100 100"><defs><linearGradient id="b" x2="1" y2="1"><stop stop-color="#{bg0:06x}"/><stop offset="1" stop-color="#{bg1:06x}"/></linearGradient><radialGradient id="g" cx="{}" cy="{}" r="0.7"><stop stop-color="{a}" stop-opacity="0.4"/><stop offset="1" stop-color="{a}" stop-opacity="0"/></radialGradient></defs><rect width="100" height="100" fill="url(#b)"/><rect width="100" height="100" fill="url(#g)"/><g fill="none" stroke-linecap="round">{b}</g></svg>"##,
         glow.0, glow.1
