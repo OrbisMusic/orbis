@@ -138,6 +138,11 @@ fn extract_interleaved(
     let spec = *buf.spec();
     let channels = spec.channels.count().max(1);
     let frames = buf.frames();
+    out.clear();
+    // Vorbis's first packet decodes to 0 frames; a 0-capacity SampleBuffer panics in copy_interleaved.
+    if frames == 0 {
+        return;
+    }
     let needed = frames as u64;
     if !matches!(*sample_spec, Some((cap, prev)) if cap >= needed && prev == spec) {
         *sample_buf = Some(SampleBuffer::<f32>::new(needed, spec));
@@ -145,7 +150,6 @@ fn extract_interleaved(
     }
     let sb = sample_buf.as_mut().expect("sample_buf initialized");
     sb.copy_interleaved_ref(buf);
-    out.clear();
     out.reserve(frames);
     if channels > 2 {
         let g = downmix_gains(spec.channels);
@@ -195,5 +199,14 @@ mod tests {
         let h = std::f32::consts::FRAC_1_SQRT_2;
         let [l, r] = out[0];
         assert!((l - (0.1 + h * (0.3 + 0.4))).abs() < 1e-6 && (r - (0.2 + h * (0.3 + 0.5))).abs() < 1e-6, "{l} {r}");
+    }
+
+    #[test]
+    fn empty_stereo_packet_yields_no_frames() {
+        // Vorbis's first decoded packet is empty; it must not panic.
+        let buf = AudioBuffer::<f32>::new(0, SignalSpec::new(44_100, Channels::FRONT_LEFT | Channels::FRONT_RIGHT));
+        let mut out = vec![[1.0, 1.0]];
+        extract_interleaved(&mut None, &mut None, AudioBufferRef::F32(std::borrow::Cow::Borrowed(&buf)), &mut out);
+        assert!(out.is_empty());
     }
 }

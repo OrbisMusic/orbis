@@ -50,6 +50,14 @@ pub fn ensure_v3_schema(conn: &Connection) -> Result<()> {
              COMMIT;",
         )?;
     }
+    // v5: Vorbis decoded as silence before the empty-packet fix; drop that analysis once so it reruns (a flag, so truly silent files aren't redone every launch).
+    conn.execute_batch(
+        "BEGIN IMMEDIATE; \
+         UPDATE tracks SET lufs = NULL, mel_json = '[]' WHERE format = 'OGG' AND lufs <= -69.9 AND true_peak_dbtp <= -95.9 \
+           AND NOT EXISTS (SELECT 1 FROM kv_state WHERE key = 'migr_vorbis_silence_v1'); \
+         INSERT OR IGNORE INTO kv_state (key, val) VALUES ('migr_vorbis_silence_v1', '1'); \
+         COMMIT;",
+    )?;
     conn.execute_batch("CREATE INDEX IF NOT EXISTS idx_movements_track ON movements(track_id);")?;
     // Covering index for `query_lens`: facet scans read these narrow columns in id order instead of wide track rows.
     conn.execute_batch(
@@ -211,4 +219,37 @@ pub(crate) fn exec_save_credits_batch(conn: &mut Connection, credits: &[Credit])
     }
     tx.commit()?;
     Ok(last_seq)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ensure_v3_schema;
+    use rusqlite::Connection;
+
+    #[test]
+    fn silent_vorbis_analysis_is_reset_once() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../sql/0001_init.sql")).unwrap();
+        conn.execute_batch(include_str!("../sql/0002_graph_and_outbox.sql")).unwrap();
+        ensure_v3_schema(&conn).unwrap();
+        conn.execute_batch("DELETE FROM kv_state WHERE key = 'migr_vorbis_silence_v1';").unwrap();
+        let insert = |id: &str, format: &str| {
+            conn.execute(
+                "INSERT INTO tracks (id, title, album, artist, genre, duration, sample_rate, bit_depth, format, cluster_key, edition_label, audio_path, lufs, true_peak_dbtp, mel_json) \
+                 VALUES (?1, 't', 'a', 'r', 'g', 1.0, 44100, 16, ?2, 'k', 'e', '/x', -70.0, -96.0, '[1.0]')",
+                [id, format],
+            )
+            .unwrap();
+        };
+        insert("ogg", "OGG");
+        insert("flac", "FLAC");
+        ensure_v3_schema(&conn).unwrap();
+        let state = |id: &str| conn.query_row("SELECT lufs, mel_json FROM tracks WHERE id = ?1", [id], |r| Ok((r.get::<_, Option<f64>>(0)?, r.get::<_, String>(1)?))).unwrap();
+        assert_eq!(state("ogg"), (None, "[]".into()));
+        assert_eq!(state("flac"), (Some(-70.0), "[1.0]".into()));
+        // Runs once: a silent OGG analysed after the fix keeps its analysis on the next launch.
+        conn.execute("UPDATE tracks SET lufs = -70.0, mel_json = '[1.0]' WHERE id = 'ogg'", []).unwrap();
+        ensure_v3_schema(&conn).unwrap();
+        assert_eq!(state("ogg"), (Some(-70.0), "[1.0]".into()));
+    }
 }

@@ -62,7 +62,8 @@ pub fn render_download_action_btn(
                         this.cancel_download(&cancel_id);
                         cx.notify();
                     }))
-                    .child(div().absolute().left_0().top_0().bottom_0().w(relative(pct)).bg(Rgba { a: 0.28, ..p.accent }))
+                    // GPUI's overflow_hidden clips to a rectangle, not the pill, so the fill rounds itself.
+                    .child(div().absolute().left_0().top_0().bottom_0().w(relative(pct)).rounded(p.r(999.0)).bg(Rgba { a: 0.28, ..p.accent }))
                     .child(div().text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(label))
                     .child(icon_svg("x", 11.5 * p.m.zoom, p.subtle))
                     .into_any_element();
