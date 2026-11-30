@@ -53,6 +53,7 @@ impl OrbisApp {
         let next = !self.audio.is_playing();
         self.audio.set_playing(next);
         if next {
+            self.drop_expired_sleep_timer();
             self.stop_live_radio(true);
             self.record_history_start();
         } else {
@@ -132,6 +133,7 @@ impl OrbisApp {
         }
         self.session.slot = next.rem_euclid(len) as usize;
         self.load_current(true, 0.0);
+        if !automatic { self.follow_sleep_timer_track(); }
     }
 
     pub fn seek_to(&mut self, sec: f64) {

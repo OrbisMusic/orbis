@@ -108,6 +108,8 @@ pub fn set_localized_menus(cx: &mut App, loc: LocaleId) {
                 sc(t(loc, "settings.shuffle"), "playback.shuffle"),
                 sc(t(loc, "settings.repeat"), "playback.repeat"),
                 sc(t(loc, "shortcut.mute"), "playback.mute"),
+                MenuItem::separator(),
+                crate::sleep_timer::submenu(loc),
             ],
         },
         Menu {
@@ -175,6 +177,12 @@ pub fn install_app_menus(cx: &mut App, handle: WindowHandle<OrbisApp>, loc: Loca
     on_app!(ResetDeckMenu, |app, _w, _cx| { let _ = app.reset_workspace_safe(); });
     on_app!(WindowMinimize, |_app, win, _cx| { win.minimize_window(); });
     on_app!(WindowZoom, |_app, win, _cx| { win.zoom_window(); });
+    cx.on_action(move |a: &crate::sleep_timer::SetSleepTimer, cx| {
+        let minutes = a.minutes;
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |app, _w, cx| { app.set_sleep_timer(minutes, cx); cx.notify(); });
+        });
+    });
     cx.on_action(move |a: &RunShortcut, cx| {
         let id = a.id.clone();
         cx.defer(move |cx| {

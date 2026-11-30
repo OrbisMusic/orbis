@@ -19,9 +19,12 @@ use std::time::Duration;
 
 const WIN_W: f32 = 680.0;
 // shortcut: fixed-height transparent window (clicks on its empty part close it); resize to content if that bothers.
-const WIN_H: f32 = 560.0;
-const MAX_HITS: usize = 9;
-const STRIP_DELAY_MS: u64 = 3000;
+const WIN_H: f32 = 600.0;
+const MAX_HITS: usize = 50;
+const ROW_H: f32 = 52.0;
+/// Rows shown before the list scrolls.
+const VISIBLE_ROWS: f32 = 8.0;
+const STRIP_DELAY_MS: u64 = 1000;
 const STRIP_SLIDE_MS: u64 = 700;
 const STRIP_HOLD: f32 = STRIP_DELAY_MS as f32 / (STRIP_DELAY_MS + STRIP_SLIDE_MS) as f32;
 
@@ -119,7 +122,7 @@ impl OrbisApp {
 
     fn refresh_spotlight(&mut self) {
         let query = self.spotlight.query.trim().to_string();
-        let OrbisResponse::Search(hits) = self.audio.send(OrbisCommand::Search { query, limit: 24 }) else { return };
+        let OrbisResponse::Search(hits) = self.audio.send(OrbisCommand::Search { query, limit: MAX_HITS * 2 }) else { return };
         let mut seen = std::collections::HashSet::new();
         self.spotlight.hits = hits.into_iter()
             .filter(|h| matches!(h.kind, SearchHitKind::Track | SearchHitKind::Credit))
@@ -160,6 +163,9 @@ pub struct SpotlightView {
     focus: FocusHandle,
     /// ⌘ is down: each hit shows its ⌘1…⌘9 shortcut.
     cmd_held: bool,
+    scroll: gpui::ScrollHandle,
+    /// Selection last scrolled into view (arrow keys move it past the visible rows).
+    shown_sel: usize,
 }
 
 impl SpotlightView {
@@ -182,7 +188,7 @@ impl SpotlightView {
             });
         })
         .detach();
-        Self { app, focus, cmd_held: false }
+        Self { app, focus, cmd_held: false, scroll: gpui::ScrollHandle::new(), shown_sel: 0 }
     }
 }
 
@@ -194,6 +200,7 @@ impl Render for SpotlightView {
         let p = app.render_palette();
         let loc = app.session.locale;
         let s = &app.spotlight;
+        if s.sel != self.shown_sel { self.shown_sel = s.sel; self.scroll.scroll_to_item(s.sel); }
         crate::text_field::sync_field(Some(&s.query));
 
         let act = |f: fn(&mut OrbisApp, &mut Context<OrbisApp>)| {
@@ -203,7 +210,7 @@ impl Render for SpotlightView {
 
         let input = div()
             .h(px(60.0)).px(px(20.0)).flex().items_center().gap(px(14.0))
-            .child(icon_svg("search", 20.0, p.muted))
+            .child(icon_svg("orbit", 24.0, p.accent))
             .child(crate::text_field::field_text(&s.query, t(loc, "spotlight.placeholder"), true, 22.0, p).text_size(px(20.0)))
             // Route the macOS input method (Vietnamese Telex/VNI…) to the query.
             .child({
@@ -220,7 +227,7 @@ impl Render for SpotlightView {
             Some(
                 div()
                     .id(SharedString::from(format!("spot-{i}")))
-                    .h(px(52.0)).px(px(12.0)).mx(px(8.0)).rounded(px(10.0)).flex().items_center().gap(px(12.0)).cursor_pointer()
+                    .h(px(ROW_H)).flex_shrink_0().px(px(12.0)).mx(px(8.0)).rounded(px(10.0)).flex().items_center().gap(px(12.0)).cursor_pointer()
                     .when(i == s.sel, |el| el.bg(Rgba { a: 0.18, ..p.accent }))
                     .hover(|el| el.bg(Rgba { a: 0.10, ..p.accent }))
                     .child(div().size(px(36.0)).flex_shrink_0().child(crate::cover::render_track_cover(tr, px(6.0))))
@@ -243,7 +250,11 @@ impl Render for SpotlightView {
             .flex().flex_col()
             .child(input)
             .when(!rows.is_empty() || no_hits, |el| el.child(div().h(px(1.0)).bg(p.hairline)))
-            .when(!rows.is_empty(), |el| el.child(div().py(px(8.0)).flex().flex_col().children(rows)))
+            // Scrolls past VISIBLE_ROWS; a plain overflow div draws no scrollbar.
+            .when(!rows.is_empty(), |el| el.child(
+                div().id("spot-list").max_h(px(ROW_H * VISIBLE_ROWS + 16.0)).overflow_y_scroll().track_scroll(&self.scroll)
+                    .py(px(8.0)).flex().flex_col().children(rows),
+            ))
             .when(no_hits, |el| {
                 el.child(div().px(px(20.0)).py(px(14.0)).text_size(px(13.0)).text_color(p.muted).child(t(loc, "spotlight.empty")))
             });

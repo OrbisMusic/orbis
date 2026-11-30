@@ -108,7 +108,8 @@ impl EngineUiState {
 impl OrbisApp {
     /// Host bookkeeping on every wake; returns the next timer deadline (`None` = sleep until event).
     pub(crate) fn on_tick(&mut self, cx: &mut Context<Self>) -> Option<Duration> {
-        let mut dirty = false;
+        let mut dirty = self.apply_media_remote();
+        dirty |= self.poll_sleep_timer(cx);
         if self.desktop_widgets.displays_changed(cx) { self.sync_desktop_widgets(cx); }
         if let Some(port_opt) = self.remote_bridge.poll_server_ready() {
             if let Some(port) = port_opt {

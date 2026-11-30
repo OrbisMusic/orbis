@@ -88,6 +88,7 @@ impl OrbisApp {
         let (wake_tx, wake_rx) = async_channel::bounded(1);
         let core_events = remote_bridge.core_handle().subscribe_events();
         crate::frame_loop::spawn_event_loop(cx, core_events, wake_tx.clone(), wake_rx);
+        crate::media_remote::install(wake_tx.clone());
         if !is_remote && !session.au_chain.slots.is_empty() { OrbisApp::poll_au_status(cx); }
 
         cx.spawn(async move |this, cx| {
@@ -144,7 +145,7 @@ impl OrbisApp {
             remote_port: 47_675, remote_bridge, shelf_offset: 0, shelf_wheel_accum: 0.0, carousel_drag: None, mfy_menu: None, detail_menu: None, menu_hot: None, shelf_step_px: 0.0, toasts,
             menubar: MenuBarMarquee::new(), dock_icon: Default::default(), spectro: Default::default(), spectro_drawer: Default::default(), wave_bounds: None, vol_bounds: None, wave_dragging: false,
             sidebar_width: SIDEBAR_MIN_WIDTH, resizing_sidebar: false, compact_sidebar_open: false,
-            layout: LayoutMetrics::default(), applied_blur: true, importing: false, wake_tx, ui_socket: None,
+            layout: LayoutMetrics::default(), applied_blur: true, importing: false, wake_tx, sleep_timer: None, ui_socket: None,
             persist_dirty: false, last_persist: Instant::now(),
             applied_shortcuts: None, shortcut_rec: None, shortcut_rec_error: None, cmd_down_at: None, held_mods: Default::default(),
         };
