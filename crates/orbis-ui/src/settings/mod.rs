@@ -26,8 +26,8 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
     let loc = app.session.locale;
     let active_tab = app.settings_tab;
     let tabs: [(&'static str, &'static str, &'static str, SettingsTab); 6] = [
-        ("set-tab-general", "palette", "settings.tab.general", SettingsTab::General),
-        ("set-tab-themes", "layout", "settings.tab.themes_mods", SettingsTab::ThemesMods),
+        ("set-tab-general", "layout", "settings.tab.general", SettingsTab::General),
+        ("set-tab-themes", "palette", "settings.tab.themes_mods", SettingsTab::ThemesMods),
         ("set-tab-audio", "sliders", "settings.tab.audio", SettingsTab::Audio),
         ("set-tab-ai", "sparkles", "settings.tab.ai", SettingsTab::AiEngine),
         ("set-tab-library", "folder", "settings.tab.library", SettingsTab::Library),
@@ -80,13 +80,14 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
         SettingsTab::About => shortcuts::render_about_tab(app, p),
     };
 
+    // Fixed-height page: only the pane scrolls, so the title and tab nav stay put (GPUI has no `position: sticky`).
     div()
-        .w_full()
-        .pb(p.px(36.0))
+        .size_full()
         .flex()
         .flex_col()
         .child(
             div()
+                .flex_shrink_0()
                 .mt(p.px(42.0))
                 .min_h(p.px(58.0))
                 .pt(p.px(8.0))
@@ -120,17 +121,30 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
         .child(
             div()
                 .w_full()
+                .flex_1()
+                .min_h(p.px(0.0))
                 .flex()
                 .when(stacked, |el| el.flex_col().gap(p.px(16.0)))
                 .when(!stacked, |el| el.items_start().gap(p.px(24.0)))
                 .child(
                     div()
                         .flex()
+                        .flex_shrink_0()
                         .when(stacked, |el| el.w_full().flex_wrap().gap(p.px(6.0)))
-                        .when(!stacked, |el| el.w(p.px(196.0)).flex_shrink_0().flex_col().gap(p.px(4.0)))
+                        .when(!stacked, |el| el.w(p.px(196.0)).flex_col().gap(p.px(4.0)))
                         .children(nav_items),
                 )
-                .child(div().flex_1().min_w(p.px(0.0)).w_full().max_w(p.px(740.0)).flex().flex_col().gap(p.px(20.0)).child(pane)),
+                .child(
+                    div()
+                        .id("settings-pane-scroll")
+                        .flex_1()
+                        .min_w(p.px(0.0))
+                        .min_h(p.px(0.0))
+                        .when(!stacked, |el| el.h_full())
+                        .overflow_y_scroll()
+                        .pb(p.px(36.0))
+                        .child(div().w_full().max_w(p.px(740.0)).flex().flex_col().gap(p.px(20.0)).child(pane)),
+                ),
         )
         .into_any_element()
 }

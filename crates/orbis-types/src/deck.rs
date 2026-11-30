@@ -55,14 +55,22 @@ pub enum DeckThemeId {
     WarmAnalogAmber,
     MidnightCyan,
     GraphiteStudio,
+    EmeraldMoss,
+    RoseQuartz,
+    CoralEmber,
+    SapphireBlue,
 }
 
 impl DeckThemeId {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 8] = [
         Self::ObsidianLavender,
         Self::WarmAnalogAmber,
         Self::MidnightCyan,
         Self::GraphiteStudio,
+        Self::EmeraldMoss,
+        Self::RoseQuartz,
+        Self::CoralEmber,
+        Self::SapphireBlue,
     ];
 
     pub fn name(self) -> &'static str {
@@ -71,15 +79,10 @@ impl DeckThemeId {
             Self::WarmAnalogAmber => "McIntosh Warm Amber",
             Self::MidnightCyan => "Midnight Phosphor Cyan",
             Self::GraphiteStudio => "Minimal Graphite Studio",
-        }
-    }
-
-    pub fn next(self) -> Self {
-        match self {
-            Self::ObsidianLavender => Self::WarmAnalogAmber,
-            Self::WarmAnalogAmber => Self::MidnightCyan,
-            Self::MidnightCyan => Self::GraphiteStudio,
-            Self::GraphiteStudio => Self::ObsidianLavender,
+            Self::EmeraldMoss => "Emerald Moss",
+            Self::RoseQuartz => "Rose Quartz",
+            Self::CoralEmber => "Coral Ember",
+            Self::SapphireBlue => "Sapphire Blue",
         }
     }
 }

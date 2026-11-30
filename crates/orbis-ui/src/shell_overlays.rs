@@ -176,7 +176,9 @@ pub fn render_settings_modal(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
                 .border_color(p.edge)
                 .shadow_lg()
                 .px(p.px(28.0))
-                .overflow_y_scroll()
+                .overflow_hidden()
+                .flex()
+                .flex_col()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(render_settings_page(app, p, cx))
                 .child(
