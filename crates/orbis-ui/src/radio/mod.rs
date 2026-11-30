@@ -11,7 +11,7 @@ use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use crate::view_controls::render_inline_filter_box;
+use crate::album_card::{FilterControlSpec, render_filter_control};
 use catalog::CURATED_RADIO_DIRECTORY;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
@@ -70,41 +70,46 @@ pub fn render_live_radio_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orbis
         .id("live-radio-page")
         .w_full().pb(p.px(40.0)).flex().flex_col()
         .child(
-            div().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(18.0)).flex().flex_col().gap(p.px(12.0))
+            div().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(18.0))
+                .flex().flex_wrap().items_center().justify_between().gap(p.px(12.0))
                 .child(
-                    div().flex().items_baseline()
-                        .child(div().text_size(p.text(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "radio.title")))
-                        .child(div().text_size(p.text(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
+                    div().flex().items_end()
+                        .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "radio.title")))
+                        .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
                 )
                 .child(
-                    div().flex().flex_wrap().items_center().justify_between().gap(p.px(12.0))
-                        .child(
-                            div().flex().flex_wrap().items_center().gap(p.px(10.0))
-                                .child(
-                                    div().id("radio-add-btn").h(p.px(30.0)).px(p.px(11.0)).rounded(p.r(8.0))
-                                        .flex().items_center().gap(p.px(6.0)).cursor_pointer()
-                                        .text_size(p.text(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
-                                        .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                                        .child(icon_svg("plus", 14.0 * p.m.zoom, p.accent))
-                                        .child(t(loc, "radio.add_station"))
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            if this.radio_view.adding { this.radio_view.close_add_form(); } else { this.radio_view.open_add_form(); }
-                                            cx.notify();
-                                        })),
-                                )
-                                .child(
-                                    div().p(p.px(2.5)).rounded(p.r(999.0)).bg(p.card).border(p.bw()).border_color(p.edge)
-                                        .flex().items_center().gap(p.px(2.0))
-                                        .child(tab_pill("radio-tab-mine", t(loc, "radio.tab_mine"), RadioTab::MyStations, cx))
-                                        .child(tab_pill("radio-tab-dir", t(loc, "radio.browse_cta"), RadioTab::Browse, cx)),
-                                ),
-                        )
-                        .child(render_inline_filter_box(
-                            "radio", &st.filter, st.filter_active, 200.0, p, loc,
-                            |a| { a.radio_view.active_field = None; a.radio_view.filter_active = true; },
-                            |a| a.radio_view.clear_filter(),
+                    div().flex().flex_wrap().items_center().justify_end().gap(p.px(8.0))
+                        .child(render_filter_control(
+                            app,
+                            FilterControlSpec {
+                                id_prefix: "radio",
+                                placeholder_key: "tracks.filter_placeholder",
+                                active: st.filter_active,
+                                query: &st.filter,
+                                on_activate: |a| { a.radio_view.active_field = None; a.radio_view.filter_active = true; },
+                                on_clear: |a| a.radio_view.clear_filter(),
+                            },
+                            p,
                             cx,
-                        )),
+                        ))
+                        .child(
+                            div().h(p.px(36.0)).p(p.px(3.0)).rounded(p.r(999.0)).bg(p.card).border(p.bw()).border_color(p.edge)
+                                .flex().items_center().gap(p.px(2.0))
+                                .child(tab_pill("radio-tab-mine", t(loc, "radio.tab_mine"), RadioTab::MyStations, cx))
+                                .child(tab_pill("radio-tab-dir", t(loc, "radio.browse_cta"), RadioTab::Browse, cx)),
+                        )
+                        .child(
+                            div().id("radio-add-btn").h(p.px(36.0)).px(p.px(16.0)).rounded(p.r(999.0))
+                                .bg(p.primary_btn).text_color(p.primary_ink)
+                                .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.opacity(0.92))
+                                .text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD)
+                                .child(icon_svg("plus", 14.0 * p.m.zoom, p.primary_ink))
+                                .child(t(loc, "radio.add_station"))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    if this.radio_view.adding { this.radio_view.close_add_form(); } else { this.radio_view.open_add_form(); }
+                                    cx.notify();
+                                })),
+                        ),
                 ),
         )
         .when_some(on_air_banner, |el, b| el.child(b))

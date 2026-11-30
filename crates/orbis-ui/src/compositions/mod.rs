@@ -9,7 +9,8 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::track_list::render_track_row;
-use crate::view_controls::{render_focus_chips, render_focus_fav_controls, render_inline_filter_box, render_play_shuffle_pill};
+use crate::album_card::{FilterControlSpec, render_filter_control};
+use crate::view_controls::{render_focus_chips, render_focus_fav_controls, render_play_shuffle_pill};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, prelude::*,
@@ -152,22 +153,33 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
         .child(
             div().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(18.0)).flex().flex_col().gap(p.px(12.0))
                 .child(
-                    div().flex().flex_wrap().items_start().justify_between().gap(p.px(12.0))
+                    div().flex().flex_wrap().items_center().justify_between().gap(p.px(12.0))
                         .child(
-                            div().flex().flex_col().gap(p.px(6.0))
+                            div().flex().items_end().flex_wrap()
+                                .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, title_key)))
+                                .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child("."))
                                 .child(
-                                    div().flex().items_baseline()
-                                        .child(div().text_size(p.text(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, title_key)))
-                                        .child(div().text_size(p.text(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
-                                )
-                                .child(
-                                    div().id("compo-scope-link").cursor_pointer().text_size(p.text(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
+                                    div().id("compo-scope-link").ml(p.px(12.0)).pb(p.px(4.5)).cursor_pointer().text_size(p.text(13.5)).line_height(p.px(16.0)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
                                         .hover(|s| s.opacity(0.82)).child(t(loc, toggle_key))
                                         .on_click(cx.listener(|this, _, _, cx| { this.compositions_view.classical_only = !this.compositions_view.classical_only; cx.notify(); })),
                                 ),
                         )
                         .child(
-                            div().mt(p.px(4.0)).flex().items_center().gap(p.px(8.0))
+                            div().flex().flex_wrap().items_center().justify_end().gap(p.px(8.0))
+                                .child(render_filter_control(
+                                    app,
+                                    FilterControlSpec {
+                                        id_prefix: "compo",
+                                        placeholder_key: "tracks.filter_placeholder",
+                                        active: st.filter_active,
+                                        query: &st.filter,
+                                        on_activate: |a| a.compositions_view.filter_active = true,
+                                        on_clear: |a| a.compositions_view.clear_filter(),
+                                    },
+                                    p,
+                                    cx,
+                                ))
+                                .child(crate::view_controls::render_sort_select("compo-sort", st.sort, crate::composers::logic::ClassicalSort::toggle, crate::compositions::logic::sort_label_key, |a, v| a.compositions_view.sort = v, 36.0, app, p, cx))
                                 .child(render_focus_fav_controls(
                                     "compo", st.focus_open, st.fav_only, p, loc,
                                     |a| a.compositions_view.focus_open = !a.compositions_view.focus_open,
@@ -182,25 +194,12 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                                 )),
                         ),
                 )
-                .child(
-                    div().flex().flex_wrap().items_center().justify_between().gap(p.px(10.0))
-                        .child(div().when(st.focus_open, |el| el.child(render_focus_chips(
-                            "compo", st.focus_lossless, st.focus_hires, p, loc,
-                            |a| a.compositions_view.focus_lossless = !a.compositions_view.focus_lossless,
-                            |a| a.compositions_view.focus_hires = !a.compositions_view.focus_hires,
-                            cx,
-                        ))))
-                        .child(
-                            div().flex().items_center().gap(p.px(8.0))
-                                .child(render_inline_filter_box(
-                                    "compo", &st.filter, st.filter_active, 196.0, p, loc,
-                                    |a| a.compositions_view.filter_active = true,
-                                    |a| a.compositions_view.clear_filter(),
-                                    cx,
-                                ))
-                                .child(crate::view_controls::render_sort_select("compo-sort", st.sort, crate::compositions::logic::CompositionSort::toggle, crate::compositions::logic::CompositionSort::label_key, |a, v| a.compositions_view.sort = v, 30.0, app, p, cx)),
-                        ),
-                ),
+                .when(st.focus_open, |el| el.child(render_focus_chips(
+                    "compo", st.focus_lossless, st.focus_hires, p, loc,
+                    |a| a.compositions_view.focus_lossless = !a.compositions_view.focus_lossless,
+                    |a| a.compositions_view.focus_hires = !a.compositions_view.focus_hires,
+                    cx,
+                ))),
         )
         .child(body)
         .into_any_element()

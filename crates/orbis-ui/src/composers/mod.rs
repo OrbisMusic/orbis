@@ -8,7 +8,8 @@ use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use crate::view_controls::{render_focus_chips, render_focus_fav_controls, render_inline_filter_box, render_play_shuffle_pill};
+use crate::album_card::{FilterControlSpec, render_filter_control};
+use crate::view_controls::{render_focus_chips, render_focus_fav_controls, render_play_shuffle_pill};
 use detail::render_composer_detail;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -108,59 +109,54 @@ fn render_composers_grid(
         .child(
             div().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(18.0)).flex().flex_col().gap(p.px(12.0))
                 .child(
-                    div().flex().flex_wrap().items_start().justify_between().gap(p.px(12.0))
-                .child(
-                    div().flex().flex_col().gap(p.px(6.0))
-                .child(
-                    div().flex().items_baseline()
-                        .child(div().text_size(p.text(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, title_key)))
-                        .child(div().text_size(p.text(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
-                )
-                .child(
-                    div().flex().items_center().gap(p.px(14.0))
-                        .child(div().text_size(p.text(12.8)).text_color(p.muted).child(tf(loc, "composers.count", &[("n", &count_n)])))
+                    div().flex().flex_wrap().items_center().justify_between().gap(p.px(12.0))
                         .child(
-                            div().id("comp-scope-link").cursor_pointer().text_size(p.text(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
-                                .hover(|s| s.opacity(0.82)).child(t(loc, toggle_key))
-                                .on_click(cx.listener(|this, _, _, cx| { this.composers_view.classical_only = !this.composers_view.classical_only; cx.notify(); })),
-                        ),
-                ),
-                )
-                .child(
-                    div().mt(p.px(4.0)).flex().items_center().gap(p.px(10.0))
-                        .child(render_focus_fav_controls(
+                            div().flex().items_end().flex_wrap()
+                                .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, title_key)))
+                                .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child("."))
+                                .child(div().ml(p.px(12.0)).pb(p.px(4.5)).text_size(p.text(13.5)).line_height(p.px(16.0)).text_color(p.muted).child(tf(loc, "composers.count", &[("n", &count_n)])))
+                                .child(
+                                    div().id("comp-scope-link").ml(p.px(14.0)).pb(p.px(4.5)).cursor_pointer().text_size(p.text(13.5)).line_height(p.px(16.0)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
+                                        .hover(|s| s.opacity(0.82)).child(t(loc, toggle_key))
+                                        .on_click(cx.listener(|this, _, _, cx| { this.composers_view.classical_only = !this.composers_view.classical_only; cx.notify(); })),
+                                ),
+                        )
+                        .child(
+                            div().flex().flex_wrap().items_center().justify_end().gap(p.px(8.0))
+                                .child(render_filter_control(
+                                    app,
+                                    FilterControlSpec {
+                                        id_prefix: "comp",
+                                        placeholder_key: "tracks.filter_placeholder",
+                                        active: st.filter_active,
+                                        query: &st.filter,
+                                        on_activate: |a| a.composers_view.filter_active = true,
+                                        on_clear: |a| a.composers_view.clear_filter(),
+                                    },
+                                    p,
+                                    cx,
+                                ))
+                                .child(crate::view_controls::render_sort_select("comp-sort", st.sort, crate::composers::logic::ClassicalSort::toggle, crate::composers::logic::sort_label_key, |a, v| a.composers_view.sort = v, 36.0, app, p, cx))
+                                .child(render_focus_fav_controls(
                                     "comp", st.focus_open, st.fav_only, p, loc,
                                     |a| a.composers_view.focus_open = !a.composers_view.focus_open,
                                     |a| a.composers_view.fav_only = !a.composers_view.fav_only,
                                     cx,
                                 ))
-                        .child(render_play_shuffle_pill(
-                            "comp-all", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), can_play, p,
-                            move |this| this.start_queue(all_ids.clone(), 0, t(this.session.locale, "nav.composers"), None),
-                            move |this| this.start_shuffled_queue(all_ids_shuf.clone(), t(this.session.locale, "nav.composers"), None),
-                            cx,
-                        )),
-                ),
-                )
-                .child(
-                    div().flex().flex_wrap().items_center().justify_between().gap(p.px(10.0))
-                        .child(div().when(st.focus_open, |el| el.child(render_focus_chips(
-                            "comp", st.focus_lossless, st.focus_hires, p, loc,
-                            |a| a.composers_view.focus_lossless = !a.composers_view.focus_lossless,
-                            |a| a.composers_view.focus_hires = !a.composers_view.focus_hires,
-                            cx,
-                        ))))
-                        .child(
-                            div().flex().items_center().gap(p.px(8.0))
-                                .child(render_inline_filter_box(
-                                    "comp", &st.filter, st.filter_active, 196.0, p, loc,
-                                    |a| a.composers_view.filter_active = true,
-                                    |a| a.composers_view.clear_filter(),
+                                .child(render_play_shuffle_pill(
+                                    "comp-all", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), can_play, p,
+                                    move |this| this.start_queue(all_ids.clone(), 0, t(this.session.locale, "nav.composers"), None),
+                                    move |this| this.start_shuffled_queue(all_ids_shuf.clone(), t(this.session.locale, "nav.composers"), None),
                                     cx,
-                                ))
-                                .child(crate::view_controls::render_sort_select("comp-sort", st.sort, crate::composers::logic::ComposerSort::toggle, crate::composers::logic::ComposerSort::label_key, |a, v| a.composers_view.sort = v, 30.0, app, p, cx)),
+                                )),
                         ),
-                ),
+                )
+                .when(st.focus_open, |el| el.child(render_focus_chips(
+                    "comp", st.focus_lossless, st.focus_hires, p, loc,
+                    |a| a.composers_view.focus_lossless = !a.composers_view.focus_lossless,
+                    |a| a.composers_view.focus_hires = !a.composers_view.focus_hires,
+                    cx,
+                ))),
         )
         .child(body)
         .into_any_element()
