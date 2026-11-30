@@ -3,6 +3,23 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.10] - 2026-11-30
+
+### Added
+- Albums without artwork get a generated cover: one of ten soft wave patterns tinted by the theme accent, shared by the album card, its hero and every track.
+- Signal Path notes that macOS runs its own EQ and limiter on the built-in MacBook speakers, after Orbis hands over the audio. Use the headphone jack or an external DAC for a path that stays bit-perfect to the end.
+
+### Changed
+- Playback no longer redraws the whole window every frame; the sidebar, page and player bar repaint on their own, which saves CPU and battery.
+- Filter pills and Clear show above every tracks table, not just Tracks.
+- The queue's drag grip sits in the number column and shows on hover, as in playlists.
+- ⋯ menus opened by hover close once the pointer leaves the button and its card.
+
+### Fixed
+- Modals, drawers, karaoke, the visualizer and the spectrogram block hover to what lies beneath; hover menus no longer pop up over them.
+- Mix titles that wrap no longer spill a second line over the description.
+- Custom mod layouts, the sidebar drawer and the mini player animate again.
+
 ## [0.9.9] - 2026-11-30
 
 ### Added
