@@ -33,6 +33,7 @@ pub struct PersistedSession {
     pub play_history: Vec<PlayHistoryEntry>,
     pub listen_later: Vec<ListenLaterItem>,
     pub radio_stations: Vec<RadioStation>,
+    #[serde(deserialize_with = "lenient_theme")]
     pub theme: DeckThemeId,
     pub color_mode: ColorMode,
     pub locale: LocaleId,
@@ -100,6 +101,12 @@ impl PersistedSession {
             removed_tracks: Vec::new(),
         }
     }
+}
+
+/// A theme name from a newer build falls back to the default instead of failing the whole session
+/// (playlists, likes, history all live in the same blob).
+fn lenient_theme<'de, D: serde::Deserializer<'de>>(d: D) -> Result<DeckThemeId, D::Error> {
+    Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).unwrap_or_default())
 }
 
 impl OrbisStore {

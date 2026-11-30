@@ -178,3 +178,14 @@ fn session_without_library_folders_defaults_to_music_dir() {
     let cleared: PersistedSession = serde_json::from_str(r#"{"library_folders": []}"#).unwrap();
     assert!(cleared.library_folders.is_empty(), "a user who removed every folder must stay at zero");
 }
+
+#[test]
+fn unknown_theme_name_keeps_the_rest_of_the_session() {
+    let mut session = PersistedSession::default_for(&["a".to_string()]);
+    session.liked.push("a".into());
+    let mut v = serde_json::to_value(&session).unwrap();
+    v["theme"] = "ThemeFromANewerBuild".into();
+    let loaded: PersistedSession = serde_json::from_value(v).expect("session still parses");
+    assert_eq!(loaded.theme, DeckThemeId::ObsidianLavender);
+    assert_eq!(loaded.liked, vec!["a".to_string()]);
+}
