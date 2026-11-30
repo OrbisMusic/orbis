@@ -52,7 +52,7 @@ impl SpectroState {
         let flag = cancel.clone();
         std::thread::spawn(move || {
             orbis_analysis::set_utility_qos();
-            let _ = tx.send(compute_spectrogram(&path, duration_s, COLS, ROWS, &flag).map_err(|e| e.to_string()));
+            let _ = tx.send(compute_spectrogram(&path, duration_s, COLS, ROWS, &flag, |_, _| {}).map_err(|e| e.to_string()));
             wake();
         });
         self.pending = Some(Job { id: track_id.to_string(), cancel, rx });
@@ -349,7 +349,7 @@ mod tests {
         let mut db = vec![0_u8; 8];
         db[3] = 255; // col 0, row 3 (highest frequency)
         db[7] = 255; // col 1, row 3
-        let s = Spectrogram { sample_rate: 48_000, duration_s: 1.0, cols: 2, rows: 4, db };
+        let s = Spectrogram { sample_rate: 48_000, duration_s: 1.0, cols: 2, rows: 4, db, fits_16bit: false };
         let img = colorize(&s);
         assert_eq!((img.width(), img.height()), (2, 4));
         assert!(img.get_pixel(0, 0)[0] > img.get_pixel(0, 3)[0], "top pixel = highest row, bright");
