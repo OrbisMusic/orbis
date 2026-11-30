@@ -1338,5 +1338,11 @@
   "spectrogram.analysing": "ネイティブのサンプルレートで解析中…",
   "spectrogram.failed": "このファイルを解析できません: {reason}",
   "spectrogram.cd_edge": "22.05 kHz — CD の上限",
-  "spectrogram.dsd_note": "DSD → PCM 88.2 kHz"
+  "spectrogram.dsd_note": "DSD → PCM 88.2 kHz",
+  "spectrogram.analysing_pct": "ネイティブレートで解析中… {pct}%",
+  "spectrogram.verdict.upsampled": "{from} kHz からのアップサンプルの可能性",
+  "spectrogram.verdict.lossy": "非可逆音源の痕跡（MP3/AAC {kbps} kbps）",
+  "spectrogram.verdict.padded16": "偽の 24-bit：実データは 16-bit",
+  "spectrogram.verdict.consistent": "フォーマットと一致",
+  "spectrogram.cutoff": "{khz} kHz でカット"
 }

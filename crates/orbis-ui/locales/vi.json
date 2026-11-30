@@ -1338,5 +1338,11 @@
   "spectrogram.analysing": "Đang phân tích file ở sample rate gốc…",
   "spectrogram.failed": "Không phân tích được file này: {reason}",
   "spectrogram.cd_edge": "22.05 kHz — giới hạn CD",
-  "spectrogram.dsd_note": "DSD → PCM 88.2 kHz"
+  "spectrogram.dsd_note": "DSD → PCM 88.2 kHz",
+  "spectrogram.analysing_pct": "Đang soi ở sample rate gốc… {pct}%",
+  "spectrogram.verdict.upsampled": "Có vẻ upsample từ {from} kHz",
+  "spectrogram.verdict.lossy": "Có dấu hiệu từng là file lossy (MP3/AAC {kbps} kbps)",
+  "spectrogram.verdict.padded16": "24-bit giả: dữ liệu thực chỉ 16-bit",
+  "spectrogram.verdict.consistent": "Khớp với định dạng",
+  "spectrogram.cutoff": "Cắt ở {khz} kHz"
 }

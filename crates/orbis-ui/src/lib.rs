@@ -292,6 +292,7 @@ impl Render for OrbisApp {
         root
             .child(render_shell_window(self, p, &live_meter, cx))
             .when(self.karaoke_open, |el| el.child(karaoke_view::render_karaoke_overlay(self, p, cx)))
+            .when_some((!self.karaoke_open).then(|| spectrogram_view::render_spectro_drawer(self, p, cx)).flatten(), |el, d| el.child(d))
             .when_some(drawer_sidebar, |el, d| el.child(d))
             .when(frame.has_titlebar, |el| el.child(render_titlebar(self, p, cx)))
             .when(layout.sidebar_shown() && !self.karaoke_open, |el| el.child(render_output_picker(self, p, cx)))

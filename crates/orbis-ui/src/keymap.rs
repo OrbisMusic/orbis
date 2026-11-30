@@ -82,6 +82,7 @@ impl OrbisApp {
             || self.notif_open
             || self.ai_ui.model_menu.open.is_some()
             || self.output_picker.open
+            || self.spectro_drawer.open
             || self.compact_sidebar_open
             || self.queue_ui.has_open_menu()
             || self.history_view.has_open_menu()
@@ -102,6 +103,8 @@ impl OrbisApp {
                 self.close_modal();
             } else if self.karaoke_open {
                 self.karaoke_open = false;
+            } else if self.spectro_drawer.open {
+                self.close_spectrogram();
             }
             self.close_avatar_menu();
             self.ai_ui.model_menu.close();

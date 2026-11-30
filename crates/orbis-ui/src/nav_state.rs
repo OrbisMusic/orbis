@@ -11,7 +11,6 @@ impl OrbisApp {
             self.remote_auth.expire_pin_now();
         }
         self.modal = None;
-        self.spectro.cancel();
         if !matches!(
             self.nav,
             ActiveNav::Settings

@@ -2,11 +2,12 @@ use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Bounds, Context, Corners, FontWeight, IntoElement, ParentElement, RenderImage, Rgba, Styled, Window, canvas,
+    AnyElement, Bounds, Context, Corners, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderImage, Rgba,
+    StatefulInteractiveElement, Styled, Window, canvas,
     div, fill, point, prelude::FluentBuilder, px, size,
 };
 use crate::output_picker::reveal_eval;
-use orbis_analysis::spectro_verdict::{Claims, Verdict, assess};
+use orbis_analysis::spectro_verdict::{Claims, Finding, Verdict, assess};
 use orbis_analysis::spectrogram::{Spectrogram, analysis_rate, compute_spectrogram};
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -189,6 +190,16 @@ impl SpectroDrawer {
     }
 }
 
+/// Locale key for a finding's badge.
+pub(crate) fn finding_key(f: &Finding) -> &'static str {
+    match f {
+        Finding::Upsampled { .. } => "spectrogram.verdict.upsampled",
+        Finding::LossyOrigin { .. } => "spectrogram.verdict.lossy",
+        Finding::Padded16Bit => "spectrogram.verdict.padded16",
+        Finding::Consistent => "spectrogram.verdict.consistent",
+    }
+}
+
 /// The 22.05 kHz "upsampled CD" edge only means something for PCM above 44.1 kHz (DSD tops out at 44.1 kHz here).
 pub(crate) fn show_cd_edge(sample_rate: u32, is_dsd: bool) -> bool {
     sample_rate > 44_100 && !is_dsd
@@ -254,65 +265,134 @@ fn mmss(secs: f32) -> String {
 }
 
 impl OrbisApp {
-    /// Opens the spectrogram modal and starts (or reuses) its analysis.
+    /// Opens the drawer for `track_id` and starts (or reuses) its analysis; the same track again closes it.
     pub fn open_spectrogram(&mut self, track_id: &str) {
+        if self.spectro_drawer.open && self.spectro_drawer.track_id.as_deref() == Some(track_id) {
+            self.close_spectrogram();
+            return;
+        }
         let Some(tr) = self.track_by_id(track_id) else { return };
         let (path, dur) = (tr.audio_path.clone(), tr.duration);
         let claims = Claims { sample_rate: tr.sample_rate, bit_depth: tr.bit_depth, is_lossy: tr.is_lossy, is_dsd: tr.is_dsd };
         let wake_tx = self.wake_tx.clone();
         self.spectro.request(track_id, path, dur, claims, move || { let _ = wake_tx.try_send(()); });
-        self.modal = Some(crate::state::ModalKind::Spectrogram(track_id.to_string()));
+        self.modal = None;
+        self.spectro_drawer.track_id = Some(track_id.to_string());
+        self.spectro_drawer.set_open(true);
+    }
+
+    pub fn close_spectrogram(&mut self) {
+        self.spectro_drawer.set_open(false);
+        self.spectro.cancel();
     }
 }
 
-pub fn render_spectrogram_body(app: &OrbisApp, track_id: &str, p: Palette, _cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
-    let loc = app.session.locale;
-    let title = t(loc, "modal.spectrogram_title").to_string();
-    let Some(tr) = app.track_by_id(track_id) else { return (title, div().into_any_element()) };
-    let note = |text: String| div().py(p.px(40.0)).text_size(p.text(13.0)).text_color(p.muted).child(text).into_any_element();
-    let s = match app.spectro.status(track_id) {
-        SpectroStatus::Ready(s, _) => s,
-        SpectroStatus::Failed(reason) => return (title, note(tf(loc, "spectrogram.failed", &[("reason", &reason)]))),
-        SpectroStatus::Pending(_) | SpectroStatus::Missing => return (title, note(t(loc, "spectrogram.analysing").to_string())),
-    };
+const DRAWER_H: f32 = 400.0;
+const PLOT_H: f32 = 252.0;
+const AMBER: u32 = 0xf59e0b;
 
-    let nyquist = s.sample_rate / 2;
-    let plot_h = 320.0;
-    let y_of = |hz: f32| (1.0 - hz / nyquist as f32) * plot_h;
-    let cd_edge = show_cd_edge(s.sample_rate, tr.is_dsd);
-    let playhead = app.current_track().filter(|c| c.id == tr.id).map(|_| (app.session.elapsed as f32 / s.duration_s.max(0.1)).clamp(0.0, 1.0));
-
-    let mut header = format!("{} · {:.1} kHz · {}-bit", tr.format, f64::from(tr.sample_rate) / 1000.0, tr.bit_depth);
-    if tr.is_dsd {
-        header = format!("{header} · {}", t(loc, "spectrogram.dsd_note"));
+fn hline(window: &mut Window, x0: f32, w: f32, y: f32, color: Rgba) {
+    let mut x = x0;
+    while x < x0 + w {
+        window.paint_quad(fill(Bounds { origin: point(px(x), px(y)), size: size(px(6.0), px(1.0)) }, color));
+        x += 10.0;
     }
-    let legend = div()
-        .flex().items_center().gap(p.px(6.0)).text_size(p.text(10.6)).text_color(p.muted)
-        .child("-120 dB")
-        .child(div().flex().children((0..16).map(|i| {
-            let [r, g, b] = lut((i * 17) as u8);
-            div().w(p.px(8.0)).h(p.px(8.0)).bg(Rgba { r: f32::from(r) / 255.0, g: f32::from(g) / 255.0, b: f32::from(b) / 255.0, a: 1.0 })
-        })))
-        .child("0 dB");
+}
 
-    let labels = div().relative().w(p.px(44.0)).h(p.px(plot_h)).flex_shrink_0().text_size(p.text(10.4)).text_color(p.muted)
+fn badge(text: String, color: Rgba, p: Palette) -> gpui::Div {
+    div()
+        .h(p.px(24.0)).px(p.px(10.0)).rounded(p.r(999.0)).flex().items_center().flex_shrink_0()
+        .bg(Rgba { a: 0.14, ..color }).border(p.bw()).border_color(Rgba { a: 0.55, ..color })
+        .text_size(p.text(11.2)).font_weight(FontWeight::SEMIBOLD).text_color(color)
+        .child(text)
+}
+
+/// Sheet that slides up from the player bar (same curve as the output picker); fills in live while analysing.
+pub fn render_spectro_drawer(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
+    let t_anim = app.spectro_drawer.progress;
+    if t_anim < 0.002 {
+        return None;
+    }
+    let tr = app.track_by_id(app.spectro_drawer.track_id.as_deref()?)?;
+    let loc = app.session.locale;
+    let layout = app.layout;
+    let left = if layout.sidebar_shown() && !layout.sidebar_overlay() { layout.sidebar_w } else { 0.0 };
+    let content_alpha = ((t_anim - 0.14) / 0.86).clamp(0.0, 1.0);
+    let amber = gpui::rgb(AMBER);
+
+    let (image, fraction, verdict, failed) = match app.spectro.status(&tr.id) {
+        SpectroStatus::Ready(s, v) => (Some(s), 1.0, Some(v), None),
+        SpectroStatus::Pending(snap) => (snap.as_ref().map(|(s, _)| s.clone()), snap.map_or(0.0, |(_, f)| f), None, None),
+        SpectroStatus::Failed(e) => (None, 0.0, None, Some(e)),
+        SpectroStatus::Missing => (None, 0.0, None, None),
+    };
+    let analysing = verdict.is_none() && failed.is_none();
+    let sample_rate = image.as_ref().map_or(orbis_analysis::spectrogram::analysis_rate(tr.sample_rate, tr.is_dsd), |s| s.sample_rate);
+    let nyquist = sample_rate / 2;
+    let duration = image.as_ref().map_or(tr.duration as f32, |s| s.duration_s);
+    let y_of = |hz: f32| (1.0 - hz / nyquist as f32) * PLOT_H;
+    let cd_edge = show_cd_edge(sample_rate, tr.is_dsd);
+    let cutoff = verdict.as_ref().filter(|v| v.sharp && !v.findings.contains(&Finding::Consistent)).and_then(|v| v.cutoff_hz);
+    let playhead = app.current_track().filter(|c| c.id == tr.id).map(|_| (app.session.elapsed as f32 / duration.max(0.1)).clamp(0.0, 1.0));
+
+    let mut meta = format!("{} · {:.1} kHz · {}-bit", tr.format, f64::from(tr.sample_rate) / 1000.0, tr.bit_depth);
+    if tr.is_dsd {
+        meta = format!("{meta} · {}", t(loc, "spectrogram.dsd_note"));
+    }
+    let header = div().flex().items_center().gap(p.px(10.0))
+        .child(crate::assets::icon_svg("audio-lines", 16.0 * p.m.zoom, p.accent))
+        .child(div().text_size(p.text(14.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "modal.spectrogram_title")))
+        .child(div().flex_1().min_w_0().truncate().text_size(p.text(12.0)).text_color(p.muted).child(format!("{} — {meta}", tr.title)))
+        .child(
+            div().id("spectro-close").size(p.px(26.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
+                .hover(|s| s.bg(p.active_bg))
+                .child(crate::assets::icon_svg("x", 14.0 * p.m.zoom, p.muted))
+                .on_click(cx.listener(|this, _, _, cx| { this.close_spectrogram(); cx.notify(); })),
+        );
+
+    let mut badges = div().flex().flex_wrap().items_center().gap(p.px(8.0));
+    if let Some(e) = &failed {
+        badges = badges.child(badge(tf(loc, "spectrogram.failed", &[("reason", e)]), gpui::rgb(0xf87171), p));
+    } else if analysing {
+        let pct = format!("{}", (fraction * 100.0).round() as u32);
+        badges = badges.child(badge(tf(loc, "spectrogram.analysing_pct", &[("pct", &pct)]), p.accent, p));
+    }
+    for f in verdict.as_ref().map(|v| v.findings.as_slice()).unwrap_or_default() {
+        let text = match f {
+            Finding::Upsampled { from_hz } => tf(loc, finding_key(f), &[("from", &format!("{:.1}", *from_hz as f32 / 1000.0))]),
+            Finding::LossyOrigin { kbps_hint } => tf(loc, finding_key(f), &[("kbps", kbps_hint)]),
+            _ => t(loc, finding_key(f)).to_string(),
+        };
+        badges = badges.child(badge(text, if *f == Finding::Consistent { p.accent } else { amber }, p));
+    }
+
+    let labels = div().relative().w(p.px(44.0)).h(p.px(PLOT_H)).flex_shrink_0().text_size(p.text(10.4)).text_color(p.muted)
         .children(freq_ticks_khz(nyquist).into_iter().map(|k| {
             div().absolute().right(p.px(6.0)).top(p.px((y_of(k as f32 * 1000.0) - 12.0).max(0.0))).child(format!("{k}k"))
         }))
         .child(div().absolute().right(p.px(6.0)).top(p.px(0.0)).text_color(p.ink).child(format!("{:.1}k", nyquist as f32 / 1000.0)));
 
-    let plot_s = s.clone();
-    let plot = div().relative().flex_1().h(p.px(plot_h)).rounded(p.r(6.0)).overflow_hidden().bg(p.canvas)
+    let accent = p.accent;
+    let scan = analysing.then_some(fraction);
+    let plot = div().relative().flex_1().h(p.px(PLOT_H)).rounded(p.r(6.0)).overflow_hidden().bg(gpui::rgb(0x000004))
         .child(canvas(|_, _, _| {}, move |bounds: Bounds<gpui::Pixels>, _, window, _| {
-            let img = sprite(&plot_s, window);
-            let _ = window.paint_image(bounds, Corners::default(), img, 0, false);
+            if let Some(s) = &image {
+                let img = sprite(s, window);
+                let _ = window.paint_image(bounds, Corners::default(), img, 0, false);
+            }
             let (x0, y0, w, h) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y), f32::from(bounds.size.width), f32::from(bounds.size.height));
+            let y_at = |hz: f32| y0 + (1.0 - hz / nyquist as f32) * h;
             if cd_edge {
-                let y = y0 + (1.0 - 22_050.0 / nyquist as f32) * h;
-                let mut x = x0;
-                while x < x0 + w {
-                    window.paint_quad(fill(Bounds { origin: point(px(x), px(y)), size: size(px(6.0), px(1.0)) }, Rgba { r: 1.0, g: 1.0, b: 1.0, a: 0.7 }));
-                    x += 10.0;
+                hline(window, x0, w, y_at(22_050.0), Rgba { r: 1.0, g: 1.0, b: 1.0, a: 0.45 });
+            }
+            if let Some(hz) = cutoff {
+                hline(window, x0, w, y_at(hz as f32), Rgba { a: 0.95, ..gpui::rgb(AMBER) });
+            }
+            if let Some(f) = scan {
+                // Glowing scan line at the analysis front: two soft halos and a bright core.
+                let x = x0 + f * w;
+                for (half, a) in [(14.0, 0.10), (5.0, 0.28), (1.0, 1.0)] {
+                    window.paint_quad(fill(Bounds { origin: point(px(x - half), px(y0)), size: size(px(half * 2.0), px(h)) }, Rgba { a, ..accent }));
                 }
             }
             if let Some(f) = playhead {
@@ -322,18 +402,34 @@ pub fn render_spectrogram_body(app: &OrbisApp, track_id: &str, p: Palette, _cx: 
         .when(cd_edge, |el| el.child(
             div().absolute().left(p.px(8.0)).top(p.px((y_of(22_050.0) - 16.0).max(0.0)))
                 .text_size(p.text(10.4)).text_color(gpui::rgb(0xffffff)).child(t(loc, "spectrogram.cd_edge")),
+        ))
+        .when_some(cutoff, |el, hz| el.child(
+            div().absolute().right(p.px(8.0)).top(p.px((y_of(hz as f32) - 16.0).max(0.0)))
+                .text_size(p.text(10.4)).font_weight(FontWeight::SEMIBOLD).text_color(amber)
+                .child(tf(loc, "spectrogram.cutoff", &[("khz", &format!("{:.1}", hz as f32 / 1000.0))])),
         ));
 
     let times = div().flex().justify_between().ml(p.px(44.0)).text_size(p.text(10.4)).text_color(p.muted)
-        .children((0..5).map(|i| div().child(mmss(s.duration_s * i as f32 / 4.0))));
+        .children((0..5).map(|i| div().child(mmss(duration * i as f32 / 4.0))));
 
-    let body = div().flex().flex_col().gap(p.px(8.0))
-        .child(div().flex().justify_between().items_center()
-            .child(div().text_size(p.text(12.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(header))
-            .child(legend))
-        .child(div().flex().child(labels).child(plot))
-        .child(times);
-    (title, body.into_any_element())
+    let shadow: gpui::Hsla = Rgba { r: 0.0, g: 0.0, b: 0.0, a: 0.34 * t_anim }.into();
+    Some(
+        div()
+            .id("spectro-drawer")
+            .absolute().left(p.px(left)).right_0().bottom(p.px(layout.player_h)).h(p.px(DRAWER_H * t_anim))
+            .overflow_hidden().rounded_t(p.r(14.0)).bg(p.modal).border_t(p.bw()).border_color(p.badge_border)
+            .shadow(vec![gpui::BoxShadow { color: shadow, offset: point(px(0.0), px(-8.0 * t_anim)), blur_radius: px(24.0 * t_anim), spread_radius: px(-2.0) }])
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(
+                div().absolute().left_0().right_0().top_0().h(p.px(DRAWER_H)).px(p.px(18.0)).pt(p.px(14.0 + (1.0 - t_anim) * 8.0))
+                    .opacity(content_alpha).flex().flex_col().gap(p.px(10.0))
+                    .child(header)
+                    .child(badges)
+                    .child(div().flex().child(labels).child(plot))
+                    .child(times),
+            )
+            .into_any_element(),
+    )
 }
 
 #[cfg(test)]
@@ -489,5 +585,13 @@ mod tests {
         let img = colorize(&s);
         assert_eq!((img.width(), img.height()), (2, 4));
         assert!(img.get_pixel(0, 0)[0] > img.get_pixel(0, 3)[0], "top pixel = highest row, bright");
+    }
+
+    #[test]
+    fn finding_label_keys() {
+        assert_eq!(finding_key(&Finding::Upsampled { from_hz: 44_100 }), "spectrogram.verdict.upsampled");
+        assert_eq!(finding_key(&Finding::LossyOrigin { kbps_hint: "~128" }), "spectrogram.verdict.lossy");
+        assert_eq!(finding_key(&Finding::Padded16Bit), "spectrogram.verdict.padded16");
+        assert_eq!(finding_key(&Finding::Consistent), "spectrogram.verdict.consistent");
     }
 }

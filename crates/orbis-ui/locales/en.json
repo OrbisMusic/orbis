@@ -1338,5 +1338,11 @@
   "spectrogram.analysing": "Analysing the file at its native sample rate…",
   "spectrogram.failed": "Couldn't analyse this file: {reason}",
   "spectrogram.cd_edge": "22.05 kHz — CD limit",
-  "spectrogram.dsd_note": "DSD → PCM 88.2 kHz"
+  "spectrogram.dsd_note": "DSD → PCM 88.2 kHz",
+  "spectrogram.analysing_pct": "Scanning at native rate… {pct}%",
+  "spectrogram.verdict.upsampled": "Looks upsampled from {from} kHz",
+  "spectrogram.verdict.lossy": "Signs of a lossy source (MP3/AAC {kbps} kbps)",
+  "spectrogram.verdict.padded16": "Fake 24-bit: the data is really 16-bit",
+  "spectrogram.verdict.consistent": "Matches its format",
+  "spectrogram.cutoff": "Cutoff {khz} kHz"
 }

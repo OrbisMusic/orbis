@@ -50,7 +50,6 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         ModalKind::FacetLens => crate::lens_drawer::render_lens_body(app, p, cx),
         ModalKind::VersionsLab(ck) => crate::versions_lab::render_versions_lab_body(app, ck, p, cx),
         ModalKind::ReleasePicker(ck) => crate::metadata_panel::render_release_picker_body(app, ck, p, cx),
-        ModalKind::Spectrogram(id) => crate::spectrogram_view::render_spectrogram_body(app, id, p, cx),
         ModalKind::RemotePair => crate::remote_pair_modal::render_remote_pair_body(app, p, cx),
         ModalKind::Shortcuts => system::render_shortcuts_body(app, p, cx),
         ModalKind::Confirm(action) => system::render_confirm_body(app, action, p, cx),
@@ -66,7 +65,6 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
             | ModalKind::FidelityLedger
             | ModalKind::VersionsLab(_)
             | ModalKind::ReleasePicker(_)
-            | ModalKind::Spectrogram(_)
             | ModalKind::TagEditor(_)
     );
     let (modal_w, modal_h) = app.layout.modal_size_for(is_wide);
