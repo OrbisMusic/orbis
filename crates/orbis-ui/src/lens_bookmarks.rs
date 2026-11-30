@@ -95,7 +95,7 @@ pub fn suggest_bookmark_name(c: &LensCriteria, loc: orbis_types::LocaleId) -> St
     if let Some(ref person) = c.credit_person { parts.push(person.clone()); }
     for g in c.include_genres.iter().take(2) { parts.push(g.clone()); }
     for tag in c.include_tags.iter().take(2) { parts.push(format!("#{tag}")); }
-    if c.min_sample_rate.is_some_and(|r| r >= 88_200) { parts.push("Hi-Res".into()); }
+    if c.min_sample_rate.is_some_and(|r| r >= 88_200) { parts.push(t(loc, "tracks.focus_hires").into()); }
     if c.min_dr.or(c.min_lra).is_some_and(|d| d >= 12.0) { parts.push("DR12+".into()); }
     if !c.exclude_formats.is_empty() { parts.push(t(loc, "tracks.focus_lossless").into()); }
     if parts.is_empty() { t(loc, "lens.all_online").into() } else { parts.join(" · ") }

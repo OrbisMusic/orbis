@@ -792,6 +792,8 @@
   "menu.bar.prev": "Previous Track",
   "menu.bar.minimize": "Minimize",
   "menu.bar.zoom": "Zoom",
+  "menu.bar.window": "Window",
+  "mini.crossfeed": "Crossfeed",
   "menu.bar.help": "Help",
   "about.modal_title": "About Orbis Music",
   "about.changelog_heading": "CHANGELOG & VERSION HISTORY",

@@ -457,7 +457,7 @@ fn render_fx_row(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyE
     div()
         .w_full().h(p.px(26.0)).flex_shrink_0().flex()
         .bg(linear_gradient(180.0, linear_color_stop(rgb(0x0e1117), 0.0), linear_color_stop(rgb(0x07090c), 1.0)))
-        .child(fx("mini-fx-crossfeed", "Crossfeed".into(), dsp.crossfeed_enabled, |c| c.crossfeed_enabled = !c.crossfeed_enabled, cx))
+        .child(fx("mini-fx-crossfeed", crate::i18n::t(app.session.locale, "mini.crossfeed").into(), dsp.crossfeed_enabled, |c| c.crossfeed_enabled = !c.crossfeed_enabled, cx))
         .child(fx("mini-fx-dither", "Pro Dither".into(), dsp.dither_24bit, |c| c.dither_24bit = !c.dither_24bit, cx))
         .child(
             slot("mini-fx-eq").flex_1().min_w(p.px(0.0)).border_r_0().text_color(if eq_on { on_ink } else { off_ink })

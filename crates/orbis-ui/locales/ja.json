@@ -792,6 +792,8 @@
   "menu.bar.prev": "前の曲",
   "menu.bar.minimize": "しまう",
   "menu.bar.zoom": "拡大 / 縮小",
+  "menu.bar.window": "ウインドウ",
+  "mini.crossfeed": "クロスフィード",
   "menu.bar.help": "ヘルプ",
   "about.modal_title": "Orbis Music について",
   "about.changelog_heading": "変更履歴 & バージョン情報",
