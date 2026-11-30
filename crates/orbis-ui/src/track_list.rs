@@ -37,8 +37,10 @@ pub fn render_track_row_with(
     p: Palette,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
+    // Only Up Next passes a queue slot; its rows drop the AI + options buttons.
+    let row_buttons = slot.is_none();
     // Keep the AI + options buttons uncovered by the hover action bar.
-    let hover_right = if trailing.is_some() { 118.0 } else { 78.0 };
+    let hover_right = if trailing.is_some() { 118.0 } else if row_buttons { 78.0 } else { 6.0 };
     let is_playing = app.is_playing() && app.current_track().is_some_and(|c| c.id == t.id);
     let (tid_play, tid_detail, tid_ai, tid_opt) = (t.id.clone(), t.id.clone(), t.id.clone(), t.id.clone());
     let full_key = format!("tr-row-{row_key}");
@@ -96,7 +98,7 @@ pub fn render_track_row_with(
         })
         .when(app.layout.content_w >= 720.0, |el| el.child(div().flex_shrink_0().child(render_rating(app, track_key(&t.id), 11.0, p, cx))))
         .child(div().w(p.px(44.0)).text_size(p.text(11.5)).text_color(p.muted).child(format_clock(t.duration)))
-        .when(!app.engine_ui.meta.track_meta.contains_key(&t.id), |el| el.child(
+        .when(row_buttons && !app.engine_ui.meta.track_meta.contains_key(&t.id), |el| el.child(
             div()
                 .id(SharedString::from(format!("row-ai-meta-{row_key}")))
                 .icon_tip(crate::i18n::t(app.session.locale, "meta.ai_track_option"), p)
@@ -114,9 +116,9 @@ pub fn render_track_row_with(
                     cx.notify();
                 })),
         ))
-        .child(crate::popover_menu::ellipsis_btn(format!("row-opt-{row_key}"), 30.0, false, false, p)
+        .when(row_buttons, |el| el.child(crate::popover_menu::ellipsis_btn(format!("row-opt-{row_key}"), 30.0, false, false, p)
                 .icon_tip(crate::i18n::t(app.session.locale, "tip.more"), p)
-                .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })))
+                .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); }))))
         .children(trailing)
         .when(is_hovered, |el| {
             el.child(render_row_hover_actions(
