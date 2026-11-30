@@ -525,7 +525,7 @@ mod mac {
     impl Rotation {
         /// New prefs from the UI: load the newly locked preset, unless it is the one already on screen.
         fn on_prefs(&self, old: &Prefs, new: &Prefs, root: &Path) -> Option<Pick> {
-            let lock = new.locked.as_ref().filter(|l| new.locked != old.locked)?;
+            let lock = new.locked.as_ref().filter(|_| new.locked != old.locked)?;
             (self.current.as_ref() != Some(&root.join(lock))).then_some(Pick::Locked)
         }
 
