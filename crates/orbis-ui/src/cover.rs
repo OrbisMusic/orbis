@@ -91,7 +91,8 @@ fn load_source(src: &CoverSrc, cx: &App) -> Option<Arc<image::RgbaImage>> {
     Some(Arc::new(decoded.to_rgba8()))
 }
 
-/// Centre crop of `src` to `aspect` (w/h), in GPUI's BGRA sprite order.
+/// Crop of `src` to `aspect` (w/h), in GPUI's BGRA sprite order. Horizontally centred; vertically it
+/// keeps the top quarter of the cut slack, so a tall photo in a wide hero keeps faces, not chests.
 fn crop_to_aspect(src: &image::RgbaImage, aspect: f32) -> image::RgbaImage {
     let (sw, sh) = src.dimensions();
     let (cw, ch) = if sw as f32 / sh as f32 > aspect {
@@ -99,7 +100,7 @@ fn crop_to_aspect(src: &image::RgbaImage, aspect: f32) -> image::RgbaImage {
     } else {
         (sw, ((sw as f32 / aspect).round() as u32).clamp(1, sh))
     };
-    let mut out = image::imageops::crop_imm(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch).to_image();
+    let mut out = image::imageops::crop_imm(src, (sw - cw) / 2, (sh - ch) / 4, cw, ch).to_image();
     for px in out.pixels_mut() {
         px.0.swap(0, 2);
     }
@@ -232,6 +233,11 @@ pub fn render_mix_backdrop(mix: &orbis_types::Mix, seed: &str, radius: Pixels) -
     }
 }
 
+/// Album and artist heroes share one height so moving between them doesn't jump.
+pub const fn hero_height(stacked: bool) -> f32 {
+    if stacked { 420.0 } else { 440.0 }
+}
+
 /// Renders a full-bleed hero backdrop using a `vImage`-cached 1024px thumbnail or gradient fallback.
 pub fn render_hero_backdrop(cover_path: Option<&FsPath>, seed: &str, radius: Pixels) -> AnyElement {
     if let Some(path) = cover_path {
@@ -274,6 +280,11 @@ mod tests {
         assert_eq!(sq.dimensions(), (200, 200));
         assert_eq!(sq.get_pixel(100, 100).0, [3, 2, 1, 255], "centre kept, swapped to BGRA");
         assert_eq!(crop_to_aspect(&src, 4.0).dimensions(), (400, 100));
+        let mut tall = image::RgbaImage::new(100, 300);
+        tall.put_pixel(50, 62, image::Rgba([9, 0, 0, 255]));
+        let wide = crop_to_aspect(&tall, 2.0);
+        assert_eq!(wide.dimensions(), (100, 50));
+        assert_eq!(wide.get_pixel(50, 0).0, [0, 0, 9, 255], "vertical cut starts at a quarter of the 250px slack");
         assert_eq!(crop_to_aspect(&image::RgbaImage::new(1, 1), 3.0).dimensions(), (1, 1));
     }
 

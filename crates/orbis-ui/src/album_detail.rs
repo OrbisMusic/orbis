@@ -1,5 +1,5 @@
 use crate::assets::{icon_svg, render_spinner};
-use crate::cover::{render_cover_fill, render_hero_backdrop};
+use crate::cover::{hero_height, render_cover_fill, render_hero_backdrop};
 use crate::i18n::{t, tf};
 use crate::library_logic::AlbumGroup;
 use crate::state::{ConfirmAction, ModalKind, OrbisApp};
@@ -122,7 +122,9 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
     };
 
     let hero = div()
-        .relative().w_full().rounded(p.r(18.0)).overflow_hidden().bg(rgb(0x17151f))
+        // min_h, not h: a two-line title in the stacked layout may need a little more.
+        .relative().w_full().min_h(p.px(hero_height(stacked))).flex().flex_col().justify_end()
+        .rounded(p.r(18.0)).overflow_hidden().bg(rgb(0x17151f))
         .child(render_hero_backdrop(lead.cover_path.as_deref(), &lead.id, p.r(18.0)))
         .child(div().absolute().inset_0().rounded(p.r(18.0)).bg(linear_gradient(
             180.0,

@@ -1,6 +1,6 @@
 use super::state::ArtistGroup;
 use crate::album_card::{AlbumCardData, render_album_card};
-use crate::cover::render_hero_backdrop;
+use crate::cover::{hero_height, render_hero_backdrop};
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::library_logic::group_albums;
@@ -68,7 +68,7 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
     let req = std::cell::RefCell::new(Some(gen_req()));
 
     let stacked = app.layout.album_detail_stacked();
-    let hero_h = if stacked { 300.0 } else { 380.0 };
+    let hero_h = hero_height(stacked);
     let white = rgb(0xffffff);
     let verified = meta.is_some_and(|m| m.musicbrainz_id.is_some());
     let profile_lbl = t(loc, if busy { "artists.profile_busy" } else if meta.is_some() { "artists.profile_refresh" } else { "artists.profile_build" });
