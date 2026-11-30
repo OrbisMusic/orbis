@@ -40,7 +40,8 @@ pub struct SpectroState {
 
 impl SpectroState {
     /// Starts computing `track_id` unless it is cached or already running; any other running job is cancelled.
-    pub fn request(&mut self, track_id: &str, path: PathBuf, duration_s: f64) {
+    /// `wake` runs on the worker after the result is sent: an idle UI loop only polls when woken.
+    pub fn request(&mut self, track_id: &str, path: PathBuf, duration_s: f64, wake: impl FnOnce() + Send + 'static) {
         if self.cache.iter().any(|(id, _)| id == track_id) || self.pending.as_ref().is_some_and(|j| j.id == track_id) {
             return;
         }
@@ -52,6 +53,7 @@ impl SpectroState {
         std::thread::spawn(move || {
             orbis_analysis::set_utility_qos();
             let _ = tx.send(compute_spectrogram(&path, duration_s, COLS, ROWS, &flag).map_err(|e| e.to_string()));
+            wake();
         });
         self.pending = Some(Job { id: track_id.to_string(), cancel, rx });
     }
@@ -135,14 +137,14 @@ pub(crate) fn colorize(s: &Spectrogram) -> image::RgbaImage {
 
 thread_local! {
     /// Painted sprites by spectrogram identity; tiny cap because each is ~2.4 MB in RAM and in the atlas.
-    static IMAGES: RefCell<Vec<(usize, Arc<RenderImage>)>> = const { RefCell::new(Vec::new()) };
+    static IMAGES: RefCell<Vec<(Arc<Spectrogram>, Arc<RenderImage>)>> = const { RefCell::new(Vec::new()) };
 }
 
 fn sprite(s: &Arc<Spectrogram>, window: &mut Window) -> Arc<RenderImage> {
-    let key = Arc::as_ptr(s) as usize;
     IMAGES.with(|c| {
         let mut c = c.borrow_mut();
-        if let Some((_, img)) = c.iter().find(|(k, _)| *k == key) {
+        // Holding the Arc keeps its address from being reused by a later spectrogram.
+        if let Some((_, img)) = c.iter().find(|(k, _)| Arc::ptr_eq(k, s)) {
             return img.clone();
         }
         let mut px = colorize(s);
@@ -155,7 +157,7 @@ fn sprite(s: &Arc<Spectrogram>, window: &mut Window) -> Arc<RenderImage> {
             let (_, old) = c.remove(0);
             let _ = window.drop_image(old);
         }
-        c.push((key, img.clone()));
+        c.push((s.clone(), img.clone()));
         img
     })
 }
@@ -170,7 +172,8 @@ impl OrbisApp {
     pub fn open_spectrogram(&mut self, track_id: &str) {
         let Some(tr) = self.track_by_id(track_id) else { return };
         let (path, dur) = (tr.audio_path.clone(), tr.duration);
-        self.spectro.request(track_id, path, dur);
+        let wake_tx = self.wake_tx.clone();
+        self.spectro.request(track_id, path, dur, move || { let _ = wake_tx.try_send(()); });
         self.modal = Some(crate::state::ModalKind::Spectrogram(track_id.to_string()));
     }
 }
@@ -275,7 +278,7 @@ mod tests {
     fn request_then_poll_becomes_ready() {
         let wav = write_wav("ready");
         let mut st = SpectroState::default();
-        st.request("a", wav.clone(), 1.0);
+        st.request("a", wav.clone(), 1.0, || {});
         assert!(matches!(st.status("a"), SpectroStatus::Pending));
         settle(&mut st);
         let _ = std::fs::remove_file(&wav);
@@ -283,9 +286,19 @@ mod tests {
     }
 
     #[test]
+    fn worker_wakes_the_ui_after_finishing() {
+        let woke = Arc::new(AtomicBool::new(false));
+        let flag = woke.clone();
+        let mut st = SpectroState::default();
+        st.request("x", "/nope/missing.flac".into(), 1.0, move || flag.store(true, Ordering::SeqCst));
+        settle(&mut st);
+        assert!(woke.load(Ordering::SeqCst), "the paused UI loop only polls when woken");
+    }
+
+    #[test]
     fn missing_file_fails_not_hangs() {
         let mut st = SpectroState::default();
-        st.request("x", "/nope/missing.flac".into(), 1.0);
+        st.request("x", "/nope/missing.flac".into(), 1.0, || {});
         settle(&mut st);
         assert!(!st.is_pending());
         assert!(matches!(st.status("x"), SpectroStatus::Failed(_)));
@@ -295,8 +308,8 @@ mod tests {
     fn switching_track_discards_stale_job() {
         let wav = write_wav("switch");
         let mut st = SpectroState::default();
-        st.request("a", wav.clone(), 1.0);
-        st.request("b", wav.clone(), 1.0);
+        st.request("a", wav.clone(), 1.0, || {});
+        st.request("b", wav.clone(), 1.0, || {});
         settle(&mut st);
         let _ = std::fs::remove_file(&wav);
         assert!(matches!(st.status("a"), SpectroStatus::Missing));
@@ -308,7 +321,7 @@ mod tests {
         let wav = write_wav("lru");
         let mut st = SpectroState::default();
         for i in 0..9 {
-            st.request(&format!("t{i}"), wav.clone(), 1.0);
+            st.request(&format!("t{i}"), wav.clone(), 1.0, || {});
             settle(&mut st);
         }
         let _ = std::fs::remove_file(&wav);

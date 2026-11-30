@@ -33,6 +33,9 @@ pub fn analysis_rate(src_rate: u32, is_dsd: bool) -> u32 {
 /// mean power per time column, max-folded into `rows`. Memory is O(cols*rows + FFT), not track length.
 pub fn compute_spectrogram(path: &Path, duration_s: f64, cols: usize, rows: usize, cancel: &AtomicBool) -> Result<Spectrogram> {
     let (cols, rows) = (cols.max(1), rows.max(1));
+    if !(duration_s.is_finite() && duration_s > 0.0) {
+        bail!("unknown track duration");
+    }
     let probe = AudioSource::open(path, 44_100)?;
     let rate = analysis_rate(probe.src_rate, probe.is_dsd);
     drop(probe);
@@ -225,6 +228,14 @@ mod tests {
         let r = compute_spectrogram(&wav, 1.0, 200, 64, &AtomicBool::new(true));
         let _ = std::fs::remove_file(&wav);
         assert!(r.is_err());
+    }
+
+    #[test]
+    fn unknown_duration_is_an_error() {
+        let wav = write_wav("nodur", 44_100, 44_100, |_| (0, 0));
+        let r = compute_spectrogram(&wav, 0.0, 200, 64, &AtomicBool::new(false));
+        let _ = std::fs::remove_file(&wav);
+        assert!(r.is_err(), "duration 0 would smear the whole track into one column");
     }
 
     #[test]
