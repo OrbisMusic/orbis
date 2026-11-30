@@ -3,6 +3,26 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.5] - 2026-11-30
+
+### Added
+- Audio Unit plugins: insert up to 8 installed AU effects (AUv2 and AUv3) into playback, with editor windows, bypass, reorder and saved presets. Set it up in Settings > Audio; the Fidelity Ledger shows the chain and its latency.
+- HeadSpace replaces BS2B crossfeed: a head-model binaural stage with a draggable speaker angle, room reflections, presets and live readouts.
+- Pro Dither: 16/20/24-bit TPDF with Flat, Light or Psychoacoustic noise shaping.
+- Optional album art as the Dock icon while playing, as a round cover (Settings > General, "Album Art in Dock").
+
+### Changed
+- Mastering-grade resampler: 256+ taps, alias rejection down to about −148 dB (was about −60 dB).
+- Library rescans skip files already known and read tags on all cores.
+- Lens text search goes through the search index: selective queries on 300K tracks drop from ~110 ms to ~2 ms; facet scans are faster.
+- The English language name no longer says "(Base)".
+
+### Fixed
+- Tags edited while Orbis was closed refresh on the next scan, also on NAS/SMB servers whose clock runs behind.
+- A file whose tags fail to parse no longer drops the files scanned with it.
+- Quick plugin-chain edits apply in order; a plugin that rejects a new sample rate no longer shows as running.
+- The PEQ curve drew at +12 dB on a collapsed canvas; AI calibrator chips overflowed into the preamp row.
+
 ## [0.9.4] - 2026-11-30
 
 ### Added
