@@ -419,7 +419,10 @@ pub fn render_spectro_drawer(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
             .absolute().left(p.px(left)).right_0().bottom(p.px(layout.player_h)).h(p.px(DRAWER_H * t_anim))
             .overflow_hidden().rounded_t(p.r(14.0)).bg(p.modal).border_t(p.bw()).border_color(p.badge_border)
             .shadow(vec![gpui::BoxShadow { color: shadow, offset: point(px(0.0), px(-8.0 * t_anim)), blur_radius: px(24.0 * t_anim), spread_radius: px(-2.0) }])
+            // Like the modal/karaoke overlays: nothing under the sheet scrolls or opens a context menu.
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation())
+            .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
             .child(
                 div().absolute().left_0().right_0().top_0().h(p.px(DRAWER_H)).px(p.px(18.0)).pt(p.px(14.0 + (1.0 - t_anim) * 8.0))
                     .opacity(content_alpha).flex().flex_col().gap(p.px(10.0))

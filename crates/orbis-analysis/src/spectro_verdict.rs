@@ -41,8 +41,9 @@ pub fn assess(s: &Spectrogram, c: &Claims) -> Verdict {
             findings.push(Finding::Upsampled { from_hz: 44_100 });
         } else if c.sample_rate > 48_000 && cut <= 24_600 {
             findings.push(Finding::Upsampled { from_hz: 48_000 });
-        } else if (15_500..=20_500).contains(&cut) {
-            let kbps_hint = if cut < 16_500 { "~128" } else if cut < 19_500 { "~192" } else { "~256–320" };
+        } else if (15_500..=19_600).contains(&cut) {
+            // Stops below ~19.6 kHz: genuine CD masters often wall at ~20 kHz, so 256–320 kbps sources stay unflagged.
+            let kbps_hint = if cut < 16_500 { "~128" } else { "~192" };
             findings.push(Finding::LossyOrigin { kbps_hint });
         }
     }
@@ -122,6 +123,13 @@ mod tests {
     fn lossless_wall_at_19k_hints_192() {
         let v = assess(&mat(44_100, wall(19_000.0)), &pcm(44_100, 16));
         assert_eq!(v.findings, vec![Finding::LossyOrigin { kbps_hint: "~192" }]);
+    }
+
+    #[test]
+    fn cd_master_lowpassed_at_20k_is_not_flagged_lossy() {
+        // Many genuine CD masters brick-wall around 20 kHz (ADC / mastering filters).
+        let v = assess(&mat(44_100, wall(20_000.0)), &pcm(44_100, 16));
+        assert_eq!(v.findings, vec![Finding::Consistent]);
     }
 
     #[test]
