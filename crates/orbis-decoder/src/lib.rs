@@ -1,11 +1,9 @@
-pub mod audio_toolbox;
 mod audio_toolbox_dec;
 mod dsd_parse;
 pub mod dsf_dff;
 mod symphonia_dec;
 
-pub use audio_toolbox::{AudioToolboxInfo, probe_native_audio};
-pub use audio_toolbox_dec::ExtAudioDecoder;
+pub use audio_toolbox_dec::{AudioToolboxInfo, ExtAudioDecoder, probe_native_audio};
 pub use dsf_dff::{DsdContainer, DsdMeta, DsdStream};
 
 use anyhow::Result;
@@ -75,7 +73,7 @@ impl AudioSource {
                     src_rate,
                     out_rate,
                     is_dsd: false,
-                        position_secs: 0.0,
+                    position_secs: 0.0,
                     ended: false,
                 })
             }
@@ -177,8 +175,7 @@ fn next_dsd_pcm_frame(
         if n == 0 {
             return None;
         }
-        let pairs: Vec<[f32; 2]> = scratch[..n * 2].as_chunks::<2>().0.to_vec();
-        resampler.process_stereo_f32(&pairs, out_frames);
+        resampler.process_stereo_f32(scratch[..n * 2].as_chunks::<2>().0, out_frames);
     }
     let f = out_frames[*out_idx];
     *out_idx += 1;

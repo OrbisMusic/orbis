@@ -78,6 +78,9 @@ pub fn load_ir_channels(path: &Path, sample_rate: u32) -> Option<(Vec<f64>, Vec<
         if frames == 0 { break; }
         for pair in chunk[..frames * 2].as_chunks::<2>().0 { ir_l.push(f64::from(pair[0])); ir_r.push(f64::from(pair[1])); }
     }
+    // The resampler keeps DC gain 1 per output sample, so the tap sum grows by out/src; undo that.
+    let k = f64::from(dec.src_rate) / f64::from(dec.out_rate);
+    ir_l.iter_mut().chain(ir_r.iter_mut()).for_each(|s| *s *= k);
     (!ir_l.is_empty()).then_some((ir_l, ir_r))
 }
 
@@ -231,6 +234,26 @@ mod tests {
     use super::{f32_to_i32_msb, push_pending_dop, ring_frames_for};
     use orbis_audio_mac::HalWordFrame;
     use rtrb::RingBuffer;
+
+    #[test]
+    fn ir_tap_sum_does_not_scale_with_resample_ratio() {
+        // 48 kHz stereo 16-bit WAV holding a single full-scale impulse mid-file.
+        let frames = 4_000_u32;
+        let mut wav = Vec::new();
+        for chunk in [&b"RIFF"[..], &(36 + frames * 4).to_le_bytes(), b"WAVEfmt ", &16_u32.to_le_bytes(), &1_u16.to_le_bytes(), &2_u16.to_le_bytes(),
+            &48_000_u32.to_le_bytes(), &(48_000_u32 * 4).to_le_bytes(), &4_u16.to_le_bytes(), &16_u16.to_le_bytes(), b"data", &(frames * 4).to_le_bytes()] {
+            wav.extend_from_slice(chunk);
+        }
+        for i in 0..frames { let s: i16 = if i == 1_000 { i16::MAX } else { 0 }; wav.extend_from_slice(&[s.to_le_bytes(), s.to_le_bytes()].concat()); }
+        let path = std::env::temp_dir().join(format!("orbis-ir-impulse-{}.wav", std::process::id()));
+        std::fs::write(&path, wav).unwrap();
+        for rate in [96_000, 24_000, 48_000] {
+            let (ir_l, ir_r) = super::load_ir_channels(&path, rate).expect("load IR");
+            let (sl, sr): (f64, f64) = (ir_l.iter().sum(), ir_r.iter().sum());
+            assert!((sl - 1.0).abs() < 0.01 && (sr - 1.0).abs() < 0.01, "{rate} Hz: tap sum {sl}/{sr}");
+        }
+        let _ = std::fs::remove_file(&path);
+    }
 
     #[test]
     fn pending_dop_words_survive_a_full_ring() {

@@ -124,16 +124,9 @@ pub fn builtin_headphone_catalog() -> Vec<HeadphonePreset> {
     ]
 }
 
-pub fn find_headphone_preset(id_or_name: &str) -> Option<HeadphonePreset> {
-    let q = id_or_name.trim().to_ascii_lowercase();
-    builtin_headphone_catalog().into_iter().find(|p| {
-        p.id.eq_ignore_ascii_case(&q) || p.display_name().to_ascii_lowercase().contains(&q)
-    })
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{builtin_headphone_catalog, find_headphone_preset};
+    use super::builtin_headphone_catalog;
 
     #[test]
     fn headphone_catalog_presets_have_safe_headroom_and_valid_bands() {
@@ -145,7 +138,5 @@ mod tests {
             assert!(!cfg.bands.is_empty());
             assert!(cfg.bands.iter().all(|b| b.freq_hz >= 20.0 && b.freq_hz <= 20_000.0));
         }
-        assert_eq!(find_headphone_preset("hd800s").unwrap().brand, "Sennheiser");
-        assert_eq!(find_headphone_preset("airpods max").unwrap().id, "airpods-max");
     }
 }

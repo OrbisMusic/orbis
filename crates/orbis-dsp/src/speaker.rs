@@ -1,7 +1,5 @@
 use orbis_types::SpeakerSetupConfig;
 
-const MAX_DELAY_SAMPLES: usize = 20_480; // > 50 ms @ 384 kHz
-
 /// 64-bit IEEE-754 per-channel Speaker Setup processor (slewed L/R trim, fractional acoustic delay, polarity invert, L/R swap).
 pub struct SpeakerSetupProcessor {
     sample_rate: f64,
@@ -96,7 +94,7 @@ impl SpeakerSetupProcessor {
 }
 
 fn delay_buf_len(sr: f64) -> usize {
-    (((SpeakerSetupConfig::MAX_DELAY_MS / 1000.0) * sr).ceil() as usize + 4).clamp(64, MAX_DELAY_SAMPLES)
+    (((SpeakerSetupConfig::MAX_DELAY_MS / 1000.0) * sr).ceil() as usize + 4).max(64)
 }
 
 #[inline]

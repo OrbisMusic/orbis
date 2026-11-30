@@ -197,6 +197,9 @@ impl PartitionedConvolver {
         }
     }
 
+    /// Partition size, which is also the convolver's latency in frames.
+    pub fn block(&self) -> usize { self.block }
+
     pub fn swap_ir(&mut self, ir_l: &[f64], ir_r: &[f64]) {
         let next = [ChannelConvolver::new(ir_l, self.block), ChannelConvolver::new(ir_r, self.block)];
         let prev = std::mem::replace(&mut self.active, next);

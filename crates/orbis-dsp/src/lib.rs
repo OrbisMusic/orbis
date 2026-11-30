@@ -1,6 +1,5 @@
 pub mod biquad;
 pub mod convolution;
-pub mod crossfeed;
 pub mod dither;
 pub mod dsd_pcm;
 pub mod headphone_catalog;
@@ -13,11 +12,10 @@ mod vdsp_fft;
 
 pub use biquad::{BiquadCoeffs, SlewedSection, magnitude_response_curve, parse_autoeq_parametric};
 pub use convolution::PartitionedConvolver;
-pub use crossfeed::{Bs2bCrossfeed, Bs2bPreset};
-pub use dither::{Requantizer, TpdfDither24};
+pub use dither::Requantizer;
 pub use headspace::{HeadModel, HeadSpace};
 pub use dsd_pcm::{DOP_MARKER_EVEN, DOP_MARKER_ODD, DSD_SILENCE_BYTE, DoPPacker, DsdToPcm64};
-pub use headphone_catalog::{HeadphoneForm, HeadphonePreset, builtin_headphone_catalog, find_headphone_preset};
+pub use headphone_catalog::{HeadphoneForm, HeadphonePreset, builtin_headphone_catalog};
 pub use meter_tap::{MeterTap, MeterWriter};
 pub use resampler::SincResampler;
 pub use sdm::StereoSdm;
@@ -94,8 +92,12 @@ impl DspProcessor {
     }
 
     pub fn load_impulse_response(&mut self, ir_l: &[f64], ir_r: &[f64]) {
-        if let Some(ref mut conv) = self.convolver { conv.swap_ir(ir_l, ir_r); }
-        else { self.convolver = Some(PartitionedConvolver::new(ir_l, ir_r, 256, self.sample_rate)); }
+        // Bigger partitions for long IRs: 131072 taps at block 256 would be 512 partitions per block.
+        let block = (ir_l.len().max(ir_r.len()) / 32).next_power_of_two().clamp(256, 4096);
+        match self.convolver {
+            Some(ref mut conv) if conv.block() == block => conv.swap_ir(ir_l, ir_r),
+            _ => self.convolver = Some(PartitionedConvolver::new(ir_l, ir_r, block, self.sample_rate)),
+        }
     }
     pub fn clear_impulse_response(&mut self) { self.convolver = None; }
     pub fn has_impulse_response(&self) -> bool { self.convolver.is_some() }

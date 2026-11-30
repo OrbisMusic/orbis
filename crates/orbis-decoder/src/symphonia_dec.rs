@@ -1,10 +1,10 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use crate::audio_toolbox::probe_native_audio;
+use crate::probe_native_audio;
 use anyhow::{Context, Result};
 use orbis_dsp::SincResampler;
 use std::fs::File;
 use std::path::Path;
-use symphonia::core::audio::{AudioBufferRef, SampleBuffer, SignalSpec};
+use symphonia::core::audio::{AudioBufferRef, Channels, SampleBuffer, SignalSpec};
 use symphonia::core::codecs::{CODEC_TYPE_NULL, Decoder, DecoderOptions};
 use symphonia::core::errors::Error as SymphoniaError;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
@@ -147,8 +147,53 @@ fn extract_interleaved(
     sb.copy_interleaved_ref(buf);
     out.clear();
     out.reserve(frames);
+    if channels > 2 {
+        let g = downmix_gains(spec.channels);
+        for chunk in sb.samples().chunks(channels) {
+            out.push(chunk.iter().zip(&g).fold([0.0, 0.0], |[l, r], (s, [gl, gr])| [l + s * gl, r + s * gr]));
+        }
+        return;
+    }
     for chunk in sb.samples().chunks(channels) {
         let l = chunk.first().copied().unwrap_or(0.0);
         out.push([l, chunk.get(1).copied().unwrap_or(l)]);
+    }
+}
+
+/// (L, R) gain per interleaved channel (Symphonia orders channels by flag bit): L = FL + 0.707·(C + SL/BL),
+/// R = FR + 0.707·(C + SR/BR); LFE and other channels are dropped.
+fn downmix_gains(layout: Channels) -> [[f32; 2]; 32] {
+    const H: f32 = std::f32::consts::FRAC_1_SQRT_2;
+    let mut g = [[0.0; 2]; 32];
+    for (slot, ch) in g.iter_mut().zip(layout.iter()) {
+        *slot = match ch {
+            Channels::FRONT_LEFT => [1.0, 0.0],
+            Channels::FRONT_RIGHT => [0.0, 1.0],
+            Channels::FRONT_CENTRE => [H, H],
+            Channels::SIDE_LEFT | Channels::REAR_LEFT => [H, 0.0],
+            Channels::SIDE_RIGHT | Channels::REAR_RIGHT => [0.0, H],
+            _ => [0.0, 0.0],
+        };
+    }
+    g
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use symphonia::core::audio::{AudioBuffer, Signal};
+
+    #[test]
+    fn five_one_folds_to_stereo_without_lfe() {
+        let layout = Channels::FRONT_LEFT | Channels::FRONT_RIGHT | Channels::FRONT_CENTRE | Channels::LFE1 | Channels::REAR_LEFT | Channels::REAR_RIGHT;
+        let mut buf = AudioBuffer::<f32>::new(1, SignalSpec::new(48_000, layout));
+        buf.render_reserved(Some(1));
+        // FL, FR, C, LFE, BL, BR
+        for (i, v) in [0.1, 0.2, 0.3, 0.9, 0.4, 0.5].into_iter().enumerate() { buf.chan_mut(i)[0] = v; }
+        let mut out = Vec::new();
+        extract_interleaved(&mut None, &mut None, AudioBufferRef::F32(std::borrow::Cow::Borrowed(&buf)), &mut out);
+        let h = std::f32::consts::FRAC_1_SQRT_2;
+        let [l, r] = out[0];
+        assert!((l - (0.1 + h * (0.3 + 0.4))).abs() < 1e-6 && (r - (0.2 + h * (0.3 + 0.5))).abs() < 1e-6, "{l} {r}");
     }
 }

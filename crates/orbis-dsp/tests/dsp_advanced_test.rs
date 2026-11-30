@@ -1,5 +1,5 @@
 use orbis_dsp::{
-    Bs2bCrossfeed, Bs2bPreset, DOP_MARKER_EVEN, DOP_MARKER_ODD, DSD_SILENCE_BYTE, DoPPacker,
+    DOP_MARKER_EVEN, DOP_MARKER_ODD, DSD_SILENCE_BYTE, DoPPacker,
     DsdToPcm64, DspProcessor, PartitionedConvolver, SincResampler, magnitude_response_curve,
     parse_autoeq_parametric,
 };
@@ -52,20 +52,6 @@ Filter 3: ON HSC Fc 6500 Hz Gain 22.0 dB Q 0.01
     let low_db = curve.first().unwrap().1;
     let hi_db = curve.last().unwrap().1;
     assert!(low_db > 5.0 && hi_db.abs() < 0.4, "low shelf should boost bass ({low_db}) and leave treble flat ({hi_db})");
-}
-
-#[test]
-fn bs2b_crossfeed_bleeds_low_frequency_across_channels() {
-    let mut bs2b = Bs2bCrossfeed::new(48_000.0, Bs2bPreset::Default);
-    let mut r_energy = 0.0_f64;
-    for i in 0..2_400 {
-        let l = (2.0 * PI * 200.0 * i as f64 / 48_000.0).sin() * 0.5;
-        let out = bs2b.process_frame([l, 0.0]);
-        if i > 400 {
-            r_energy += out[1] * out[1];
-        }
-    }
-    assert!(r_energy > 1.0, "low-freq left signal should feed right ear via HeadSpace, got {r_energy}");
 }
 
 #[test]

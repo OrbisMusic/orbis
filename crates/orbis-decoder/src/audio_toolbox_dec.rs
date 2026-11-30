@@ -1,10 +1,18 @@
 #[cfg(not(target_os = "macos"))]
 use anyhow::{Result, bail};
-#[cfg(not(target_os = "macos"))]
 use std::path::Path;
+
+#[derive(Debug, Clone)]
+pub struct AudioToolboxInfo {
+    pub sample_rate: u32,
+    pub channels: u32,
+    pub bits_per_channel: u32,
+    pub frame_count: i64,
+}
 
 #[cfg(target_os = "macos")]
 mod mac {
+    use super::AudioToolboxInfo;
     use anyhow::{Result, bail};
     use std::ffi::c_void;
     use std::os::unix::ffi::OsStrExt;
@@ -15,6 +23,7 @@ mod mac {
     type CFURLRef = *const c_void;
 
     const K_EXT_AUDIO_FILE_PROP_FILE_DATA_FORMAT: u32 = u32::from_be_bytes(*b"ffmt");
+    const K_EXT_AUDIO_FILE_PROP_FILE_LENGTH_FRAMES: u32 = u32::from_be_bytes(*b"#frm");
     const K_EXT_AUDIO_FILE_PROP_CLIENT_DATA_FORMAT: u32 = u32::from_be_bytes(*b"cfmt");
     const K_AUDIO_FORMAT_LINEAR_PCM: u32 = u32::from_be_bytes(*b"lpcm");
     const K_AUDIO_FORMAT_FLAG_IS_FLOAT: u32 = 1 << 0;
@@ -85,19 +94,18 @@ mod mac {
     pub struct ExtAudioDecoder {
         file_ref: ExtAudioFileRef,
         pub src_rate: u32,
-        out_rate: u32,
     }
 
     // ExtAudioFileRef is owned exclusively by one audio worker thread.
     unsafe impl Send for ExtAudioDecoder {}
 
     impl ExtAudioDecoder {
-        pub fn open(path: &Path, out_rate: u32) -> Result<Self> {
+        /// Opens the file and reads its native format; `src_rate` is 0 when the file reports no sane rate.
+        fn open_native(path: &Path) -> Result<(Self, AudioStreamBasicDescription)> {
             let bytes = path.as_os_str().as_bytes();
             if bytes.is_empty() {
                 bail!("empty path");
             }
-            let out_rate = out_rate.clamp(8_000, 768_000);
             unsafe {
                 let url = CFURLCreateFromFileSystemRepresentation(
                     std::ptr::null(),
@@ -114,47 +122,75 @@ mod mac {
                 if st != 0 || file_ref.is_null() {
                     bail!("ExtAudioFileOpenURL failed: OSStatus {st}");
                 }
-
-                let mut src_asbd = AudioStreamBasicDescription::default();
+                let mut dec = Self { file_ref, src_rate: 0 };
+                let mut asbd = AudioStreamBasicDescription::default();
                 let mut sz = std::mem::size_of::<AudioStreamBasicDescription>() as u32;
                 let s1 = ExtAudioFileGetProperty(
                     file_ref,
                     K_EXT_AUDIO_FILE_PROP_FILE_DATA_FORMAT,
                     &mut sz,
-                    (&mut src_asbd as *mut AudioStreamBasicDescription).cast(),
+                    (&mut asbd as *mut AudioStreamBasicDescription).cast(),
                 );
-                let src_rate = if s1 == 0
-                    && src_asbd.sample_rate.is_finite()
-                    && (8_000.0..=768_000.0).contains(&src_asbd.sample_rate)
-                {
-                    src_asbd.sample_rate.round() as u32
-                } else {
-                    out_rate
-                };
+                if s1 == 0 && asbd.sample_rate.is_finite() && (8_000.0..=768_000.0).contains(&asbd.sample_rate) {
+                    dec.src_rate = asbd.sample_rate.round() as u32;
+                }
+                Ok((dec, asbd))
+            }
+        }
 
-                let client_asbd = AudioStreamBasicDescription {
-                    sample_rate: f64::from(out_rate),
-                    format_id: K_AUDIO_FORMAT_LINEAR_PCM,
-                    format_flags: K_AUDIO_FORMAT_FLAG_IS_FLOAT | K_AUDIO_FORMAT_FLAG_IS_PACKED,
-                    bytes_per_packet: 8,
-                    frames_per_packet: 1,
-                    bytes_per_frame: 8,
-                    channels_per_frame: 2,
-                    bits_per_channel: 32,
-                    reserved: 0,
-                };
-                let s2 = ExtAudioFileSetProperty(
-                    file_ref,
+        /// Native format of any Apple-supported file (ALAC, AAC, FLAC, WAV, AIFF, CAF, MP3).
+        pub fn probe(path: &Path) -> Option<AudioToolboxInfo> {
+            let (dec, asbd) = Self::open_native(path).ok()?;
+            if dec.src_rate == 0 {
+                return None;
+            }
+            let mut frames = 0_i64;
+            let mut frames_sz = std::mem::size_of::<i64>() as u32;
+            let _ = unsafe {
+                ExtAudioFileGetProperty(
+                    dec.file_ref,
+                    K_EXT_AUDIO_FILE_PROP_FILE_LENGTH_FRAMES,
+                    &mut frames_sz,
+                    (&mut frames as *mut i64).cast(),
+                )
+            };
+            Some(AudioToolboxInfo {
+                sample_rate: dec.src_rate,
+                channels: asbd.channels_per_frame.max(1),
+                bits_per_channel: if asbd.bits_per_channel == 0 { 16 } else { asbd.bits_per_channel },
+                frame_count: frames.max(0),
+            })
+        }
+
+        pub fn open(path: &Path, out_rate: u32) -> Result<Self> {
+            let out_rate = out_rate.clamp(8_000, 768_000);
+            let (mut dec, _) = Self::open_native(path)?;
+            if dec.src_rate == 0 {
+                dec.src_rate = out_rate;
+            }
+            let client_asbd = AudioStreamBasicDescription {
+                sample_rate: f64::from(out_rate),
+                format_id: K_AUDIO_FORMAT_LINEAR_PCM,
+                format_flags: K_AUDIO_FORMAT_FLAG_IS_FLOAT | K_AUDIO_FORMAT_FLAG_IS_PACKED,
+                bytes_per_packet: 8,
+                frames_per_packet: 1,
+                bytes_per_frame: 8,
+                channels_per_frame: 2,
+                bits_per_channel: 32,
+                reserved: 0,
+            };
+            let s2 = unsafe {
+                ExtAudioFileSetProperty(
+                    dec.file_ref,
                     K_EXT_AUDIO_FILE_PROP_CLIENT_DATA_FORMAT,
                     std::mem::size_of::<AudioStreamBasicDescription>() as u32,
                     (&client_asbd as *const AudioStreamBasicDescription).cast(),
-                );
-                if s2 != 0 {
-                    ExtAudioFileDispose(file_ref);
-                    bail!("ExtAudioFileSetProperty client format failed: OSStatus {s2}");
-                }
-                Ok(Self { file_ref, src_rate, out_rate })
+                )
+            };
+            if s2 != 0 {
+                bail!("ExtAudioFileSetProperty client format failed: OSStatus {s2}");
             }
+            Ok(dec)
         }
 
         pub fn seek(&mut self, seconds: f64) -> bool {
@@ -184,7 +220,6 @@ mod mac {
             if st != 0 {
                 return 0;
             }
-            let _ = self.out_rate;
             frames.min(max_frames) as usize
         }
     }
@@ -203,6 +238,16 @@ mod mac {
 
 #[cfg(target_os = "macos")]
 pub use mac::ExtAudioDecoder;
+
+#[cfg(target_os = "macos")]
+pub fn probe_native_audio(path: &Path) -> Option<AudioToolboxInfo> {
+    ExtAudioDecoder::probe(path)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn probe_native_audio(_path: &Path) -> Option<AudioToolboxInfo> {
+    None
+}
 
 #[cfg(not(target_os = "macos"))]
 pub struct ExtAudioDecoder {
