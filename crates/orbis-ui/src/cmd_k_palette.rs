@@ -22,27 +22,35 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
 
     let mut rows: Vec<AnyElement> = Vec::new();
     if !is_slash && !app.engine_ui.search_hits.is_empty() {
-        for (i, hit) in app.engine_ui.search_hits.iter().take(8).enumerate() {
+        // Track and credit hits share the library track row, one row per track; other kinds keep a plain row.
+        let mut seen = std::collections::HashSet::new();
+        for (i, hit) in app.engine_ui.search_hits.iter().enumerate() {
+            if rows.len() == 8 { break; }
+            if matches!(hit.kind, SearchHitKind::Track | SearchHitKind::Credit) {
+                if let Some(t) = app.track_by_id(&hit.id).filter(|t| seen.insert(t.id.clone())) {
+                    rows.push(render_track_row(app, t, &format!("srch-{}", t.id), None, false, p, cx));
+                }
+                continue;
+            }
             let badge = match hit.kind {
-                SearchHitKind::Track => i18n::t(loc, "cmdk.badge_track"),
                 SearchHitKind::Album => i18n::t(loc, "cmdk.badge_album"),
                 SearchHitKind::Artist => i18n::t(loc, "cmdk.badge_artist"),
-                SearchHitKind::Work => i18n::t(loc, "cmdk.badge_work"),
-                SearchHitKind::Credit => i18n::t(loc, "cmdk.badge_credit"),
+                _ => i18n::t(loc, "cmdk.badge_work"),
             };
             let hit_c = hit.clone();
             rows.push(
                 div()
                     .id(SharedString::from(format!("tantivy-hit-{i}")))
-                    .w_full().px(p.px(10.0)).py(p.px(8.0)).rounded(p.r(8.0))
-                    .flex().items_center().justify_between().gap(p.px(10.0))
-                    .cursor_pointer().hover(|s| s.bg(p.active_bg))
+                    .w_full().min_h(p.px(62.0)).px(p.px(8.0)).py(p.px(8.0)).border_b(p.bw()).border_color(p.row_border)
+                    .flex().items_center().gap(p.px(12.0))
+                    .cursor_pointer().hover(|s| s.bg(Rgba { a: 0.08, ..p.accent }))
+                    .child(div().size(p.px(44.0)).rounded(p.r(8.0)).bg(p.active_glass).flex_shrink_0().flex().items_center().justify_center().child(icon_svg("composition", 18.0 * p.m.zoom, p.accent)))
                     .child(
-                        div().flex_1().min_w(p.px(0.0)).flex().flex_col()
-                            .child(div().text_size(p.text(13.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(hit.title.clone()))
-                            .child(div().text_size(p.text(11.4)).text_color(p.muted).truncate().child(hit.subtitle.clone())),
+                        div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(2.0))
+                            .child(div().text_size(p.text(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(hit.title.clone()))
+                            .child(div().text_size(p.text(12.0)).text_color(p.muted).truncate().child(hit.subtitle.clone())),
                     )
-                    .child(div().px(p.px(7.0)).py(p.px(2.0)).rounded(p.r(999.0)).bg(p.badge_bg).text_size(p.text(10.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(badge))
+                    .child(div().px(p.px(8.0)).py(p.px(2.5)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border).text_size(p.text(10.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(badge))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.close_modal();
                         this.open_search_hit(&hit_c);
@@ -137,26 +145,13 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
             .into_any_element()
     });
 
-    let full_search_btn = div()
-        .id("cmdk-full-search").h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(999.0))
-        .bg(p.canvas).border(p.bw()).border_color(p.edge)
-        .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
-        .child(icon_svg("cloud", 12.5 * p.m.zoom, p.accent))
-        .child(div().text_size(p.text(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(i18n::t(loc, "cmdk.open_full_search")))
-        .on_click(cx.listener(|this, _, _, cx| {
-            let q = this.input_text.trim().to_string();
-            let init = (!q.is_empty() && !q.starts_with('/')).then_some(q);
-            this.open_search(init, cx);
-            cx.notify();
-        }));
-
     let body = div()
         .w_full().min_w(p.px(0.0)).flex().flex_col().gap(p.px(10.0))
         .child(
             div().w_full().px(p.px(12.0)).py(p.px(9.0)).rounded(p.r(10.0)).bg(p.canvas).border(p.bw()).border_color(p.accent).overflow_hidden()
                 .flex().items_center().justify_between().gap(p.px(8.0))
                 .child(crate::text_field::field_text(&app.input_text, i18n::t(loc, "modal.search_input"), true, 15.0, p).text_size(p.text(13.8)))
-                .child(div().flex_shrink_0().flex().items_center().gap(p.px(6.0)).child(full_search_btn).child(voice_btn).child(ask_ai_btn)),
+                .child(div().flex_shrink_0().flex().items_center().gap(p.px(6.0)).child(voice_btn).child(ask_ai_btn)),
         )
         .child(
             div().w_full().flex().flex_wrap().items_center().justify_between().gap(p.px(8.0))
@@ -174,6 +169,24 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         .children(rows)
         .into_any_element();
     (i18n::t(loc, "cmdk.title").into(), body)
+}
+
+/// "Full Search" link for the Cmd+K modal header, next to the close button.
+pub fn render_full_search_btn(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let loc = app.session.locale;
+    div()
+        .id("cmdk-full-search").h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(999.0))
+        .bg(p.canvas).border(p.bw()).border_color(p.edge)
+        .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent).bg(p.active_glass))
+        .child(icon_svg("cloud", 12.5 * p.m.zoom, p.accent))
+        .child(div().text_size(p.text(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(i18n::t(loc, "cmdk.open_full_search")))
+        .on_click(cx.listener(|this, _, _, cx| {
+            let q = this.input_text.trim().to_string();
+            let init = (!q.is_empty() && !q.starts_with('/')).then_some(q);
+            this.open_search(init, cx);
+            cx.notify();
+        }))
+        .into_any_element()
 }
 
 impl OrbisApp {

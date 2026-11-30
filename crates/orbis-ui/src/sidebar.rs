@@ -6,13 +6,14 @@ use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, CursorStyle, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*, rgb, rgba,
+    ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::*, rgb, rgba,
 };
 
 pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let blur = app.session.slots.sidebar_blur;
     let card_bg = if blur { p.card_glass } else { p.card };
+    let rail_bg = if blur { p.rail_glass } else { p.rail };
     let nav_btn = |id: &'static str,
                    icon: &'static str,
                    label: &'static str,
@@ -174,14 +175,14 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
         .flex()
         .flex_col()
         .flex_shrink_0()
-        .bg(if blur { p.rail_glass } else { p.rail })
+        .bg(rail_bg)
         .when(!app.karaoke_open, |el| el.border_r(p.bw()))
         .border_color(if blur { p.hairline } else { p.edge })
         .child(
             div()
                 .id("brand-home")
                 .mt(p.px(40.0))
-                .pb(p.px(12.0))
+                .pb(p.px(4.0))
                 .px(p.px(24.0))
                 .flex()
                 .items_center()
@@ -201,10 +202,11 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 })),
         )
         .child(
+            div().relative().flex_1().min_h(p.px(0.0)).child(
             div()
                 .id("sidebar-nav")
-                .flex_1()
-                .min_h(p.px(0.0))
+                .size_full()
+                .pt(p.px(10.0))
                 .overflow_y_scroll()
                 .flex()
                 .flex_col()
@@ -213,10 +215,13 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                     div()
                         .id("sidebar-search")
                         .mx(p.px(14.0))
-                        .mb(p.px(8.0))
+                        .mb(p.px(6.0))
                         .h(p.px(32.0))
-                        .px(p.px(10.0))
-                        .rounded(p.r(9.0))
+                        .flex_shrink_0()
+                        // The nav column overflows and scrolls, so without this flex shrinks the box below its height.
+                        .flex_shrink_0()
+                        .px(p.px(12.0))
+                        .rounded(p.r(10.0))
                         .bg(if search_active {
                             p.active_glass
                         } else {
@@ -231,27 +236,31 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .hover(|s| s.bg(p.active_glass).border_color(p.accent))
                         .child(icon_svg(
                             "search",
-                            13.5 * p.m.zoom,
+                            15.5 * p.m.zoom,
                             if search_active { p.accent } else { p.muted },
                         ))
                         .child(
                             div()
                                 .flex_1()
                                 .min_w(p.px(0.0))
-                                .text_size(p.text(12.2))
+                                .text_size(p.text(13.6))
+                                .line_height(p.px(20.0))
                                 .text_color(if search_active { p.ink } else { p.muted })
                                 .truncate()
                                 .child(t(loc, "topbar.search_placeholder")),
                         )
                         .child(
                             div()
+                                .h(p.px(18.0))
                                 .px(p.px(5.0))
-                                .py(p.px(1.0))
+                                .flex()
+                                .items_center()
                                 .rounded(p.r(4.0))
                                 .border(p.bw())
                                 .border_color(p.edge)
                                 .flex_shrink_0()
-                                .text_size(p.text(10.0))
+                                .text_size(p.text(9.8))
+                                .line_height(p.px(12.0))
                                 .text_color(p.subtle)
                                 .child("⌘ F"),
                         )
@@ -329,6 +338,12 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                                 .children(playlists_ui),
                         ),
                 ),
+            )
+            // Nav scrolls under the sticky logo + search and fades out, like the main titlebar.
+            .child(
+                div().absolute().top_0().left_0().right_0().h(p.px(10.0))
+                    .bg(linear_gradient(180.0, linear_color_stop(rail_bg, 0.0), linear_color_stop(Rgba { a: 0.0, ..rail_bg }, 1.0))),
+            ),
         )
         .child(div().h(p.px(70.0)).flex_shrink_0())
         .child(

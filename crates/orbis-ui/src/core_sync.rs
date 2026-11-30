@@ -15,6 +15,8 @@ pub struct EngineUiState {
     pub lens_criteria: LensCriteria,
     pub lens_result: Option<LensResult>,
     pub search_hits: Vec<SearchHit>,
+    /// Bumped per Cmd+K edit; a debounced search runs only if no newer edit came in.
+    pub search_gen: u64,
     pub editions_cache: Vec<AlbumEdition>,
     pub ai_reply: Option<String>,
     pub ai_stream_backend: Option<String>,
@@ -67,6 +69,7 @@ impl EngineUiState {
             lens_criteria: LensCriteria { exclude_hidden: true, online_only: true, limit: 50, ..Default::default() },
             lens_result: None,
             search_hits: Vec::new(),
+            search_gen: 0,
             editions_cache: Vec::new(),
             ai_reply: None,
             ai_stream_backend: None,
@@ -240,6 +243,27 @@ impl OrbisApp {
         if let OrbisResponse::Lens(res) = self.audio.send(OrbisCommand::QueryLens { criteria }) {
             self.engine_ui.lens_result = Some(res);
         }
+    }
+
+    /// Cmd+K queries the engine after `SEARCH_DEBOUNCE_MS` of quiet typing; clearing the box is immediate.
+    pub fn schedule_search(&mut self, cx: &mut Context<Self>) {
+        self.engine_ui.search_gen = self.engine_ui.search_gen.wrapping_add(1);
+        let q = self.input_text.trim();
+        if q.is_empty() || q.starts_with('/') {
+            self.refresh_search();
+            return;
+        }
+        let search_gen = self.engine_ui.search_gen;
+        cx.spawn(async move |this, cx| {
+            gpui::Timer::after(Duration::from_millis(crate::search::SEARCH_DEBOUNCE_MS)).await;
+            let _ = this.update(cx, |app, cx| {
+                if app.engine_ui.search_gen == search_gen && matches!(app.modal, Some(crate::state::ModalKind::Search)) {
+                    app.refresh_search();
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     pub fn refresh_search(&mut self) {

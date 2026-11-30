@@ -15,6 +15,7 @@ pub(crate) mod text_edit;
 mod transfers;
 
 pub use state::{PreviewStatus, SearchScope, SearchViewState, SourceFilter};
+pub(crate) use ops::SEARCH_DEBOUNCE_MS;
 
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};

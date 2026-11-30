@@ -39,7 +39,7 @@ impl OrbisApp {
         // Every plain text field: editing keys here, typed text through the IME (see text_field). Enter/Tab stay per-field below.
         if let Some(buf) = self.active_text_buf() {
             if !matches!(key, "enter" | "tab") {
-                if crate::text_field::apply_text_key(buf, ev, cx) { self.on_text_field_edited(); }
+                if crate::text_field::apply_text_key(buf, ev, cx) { self.on_text_field_edited(cx); }
                 if !crate::text_field::passes_to_ime(ev) { cx.stop_propagation(); }
                 cx.notify();
                 return;
@@ -231,10 +231,10 @@ impl OrbisApp {
     }
 
     /// Side effects of editing the active field (keys or IME).
-    pub(crate) fn on_text_field_edited(&mut self) {
+    pub(crate) fn on_text_field_edited(&mut self, cx: &mut Context<Self>) {
         match self.modal {
             Some(ModalKind::TagEditor(_)) => { if let Some(ed) = self.engine_ui.tag_editor.as_mut() { ed.preview_diffs.clear(); } }
-            Some(ModalKind::Search) => self.refresh_search(),
+            Some(ModalKind::Search) => self.schedule_search(cx),
             Some(_) => {}
             None => {
                 if self.nav == ActiveNav::Settings && self.ai_ui.active_field.is_some_and(|f| f != AiInputField::ApiKey) {

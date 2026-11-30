@@ -1,10 +1,10 @@
-use crate::assets::icon_svg;
 use crate::cover::render_genre_cover;
 use crate::genre_detail::render_genre_detail;
 use crate::i18n::{t, tf};
 use crate::library_logic::{GenreGroup, GenreSort, group_genres};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::view_controls::render_sort_select;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::*,
@@ -60,10 +60,6 @@ fn render_genres_mosaic(
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
-    let sort_key = match app.genre_sort {
-        GenreSort::ByAlbums => "genres.sort_albums",
-        GenreSort::Alphabetical => "genres.sort_alpha",
-    };
     let count_str = groups.len().to_string();
 
     let cols = app.layout.genre_cols();
@@ -115,7 +111,8 @@ fn render_genres_mosaic(
     }
 
     let scope_bar = div()
-        .p(p.px(2.5))
+        .h(p.px(36.0))
+        .p(p.px(3.0))
         .rounded(p.r(999.0))
         .bg(p.card)
         .border(p.bw())
@@ -129,25 +126,18 @@ fn render_genres_mosaic(
     div()
         .w_full().pb(p.px(36.0)).flex().flex_col()
         .child(
-            div().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(20.0)).flex().flex_col().gap(p.px(10.0))
+            div().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(20.0))
+                .flex().flex_wrap().items_center().justify_between().gap(p.px(12.0))
                 .child(
-                    div().flex().items_baseline()
-                        .child(div().text_size(p.text(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "genres.title")))
-                        .child(div().text_size(p.text(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
+                    div().flex().items_end()
+                        .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "genres.title")))
+                        .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child("."))
+                        .child(div().ml(p.px(12.0)).pb(p.px(4.5)).text_size(p.text(13.5)).line_height(p.px(16.0)).text_color(p.muted).child(tf(loc, "genres.count", &[("n", &count_str)]))),
                 )
                 .child(
-                    div().flex().flex_wrap().items_center().gap(p.px(10.0))
+                    div().flex().flex_wrap().items_center().justify_end().gap(p.px(8.0))
                         .child(scope_bar)
-                        .child(
-                            div()
-                                .id("genres-sort-btn")
-                                .h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(8.0)).flex().items_center().gap(p.px(5.0))
-                                .cursor_pointer().text_size(p.text(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
-                                .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                                .child(t(loc, sort_key)).child(icon_svg("chevron-down", 13.5 * p.m.zoom, p.muted))
-                                .on_click(cx.listener(|this, _, _, cx| { this.genre_sort = this.genre_sort.toggle(); cx.notify(); })),
-                        )
-                        .child(div().text_size(p.text(12.2)).text_color(p.muted).child(tf(loc, "genres.count", &[("n", &count_str)]))),
+                        .child(render_sort_select("genres-sort", app.genre_sort, GenreSort::toggle, GenreSort::label_key, |a, v| a.genre_sort = v, 36.0, app, p, cx)),
                 ),
         )
         .child(div().w_full().flex().flex_col().gap(p.px(14.0)).children(rows))

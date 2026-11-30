@@ -7,7 +7,7 @@ use orbis_db::OrbisStore;
 use orbis_types::{OrbisCommand, OrbisResponse};
 use std::time::Duration;
 
-const SEARCH_DEBOUNCE_MS: u64 = 500;
+pub(crate) const SEARCH_DEBOUNCE_MS: u64 = 500;
 const MAX_RECENT_SEARCHES: usize = 8;
 
 #[allow(clippy::large_enum_variant)] // built once per user click

@@ -127,7 +127,7 @@ impl EntityInputHandler for OrbisApp {
         if !self.search_ime_active() {
             if let Some(buf) = self.active_text_buf() {
                 crate::text_field::ime_replace(buf, range, text, false);
-                self.on_text_field_edited();
+                self.on_text_field_edited(cx);
                 cx.notify();
             }
             return;
@@ -148,7 +148,7 @@ impl EntityInputHandler for OrbisApp {
         if !self.search_ime_active() {
             if let Some(buf) = self.active_text_buf() {
                 crate::text_field::ime_replace(buf, range, new_text, true);
-                self.on_text_field_edited();
+                self.on_text_field_edited(cx);
                 cx.notify();
             }
             return;

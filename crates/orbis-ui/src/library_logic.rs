@@ -35,6 +35,13 @@ impl GenreSort {
             Self::Alphabetical => Self::ByAlbums,
         }
     }
+
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Self::ByAlbums => "genres.sort_albums",
+            Self::Alphabetical => "genres.sort_alpha",
+        }
+    }
 }
 
 pub struct GenreGroup<'a> {

@@ -9,12 +9,14 @@ use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
-use crate::view_controls::render_inline_filter_box;
+use crate::album_card::{FilterControlSpec, render_filter_control};
+use crate::cover::render_cover_fill;
 use detail::render_tag_detail;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::*, rgb, rgba,
+    Rgba, StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::*, rgb, rgba,
 };
+use std::collections::HashSet;
 use state::{TAG_SWATCHES, filter_and_sort_tags};
 
 pub fn render_tags_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -31,6 +33,14 @@ fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
     let st = &app.user_tags_view;
     let visible = filter_and_sort_tags(&st.tags, st.sort, &st.filter);
     let cols = app.layout.album_cols().clamp(2, 4);
+    // First distinct covers among a tag's tracks; drives both the vault mosaic and each card's strip.
+    let covers_of = |ids: &mut dyn Iterator<Item = &String>, max: usize| {
+        let mut seen = HashSet::new();
+        ids.filter_map(|id| app.track_by_id(id))
+            .filter(|tr| seen.insert(tr.cover_path.as_ref().map(|c| c.to_string_lossy().into_owned()).unwrap_or_else(|| tr.id.clone())))
+            .take(max)
+            .collect::<Vec<_>>()
+    };
 
     let body = if st.tags.is_empty() {
         div()
@@ -61,33 +71,54 @@ fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
             for (c_idx, tag) in chunk.iter().enumerate() {
                 let (tid_open, tid_play) = (tag.id.clone(), tag.id.clone());
                 let tr_n = tag.track_ids.len().to_string();
+                let color = rgb(tag.color_hex);
+                let covers = covers_of(&mut tag.track_ids.iter(), 4);
+                let art = if covers.is_empty() {
+                    div().size_full()
+                        .bg(linear_gradient(135.0, linear_color_stop(Rgba { a: 0.30, ..color }, 0.0), linear_color_stop(Rgba { a: 0.08, ..color }, 1.0)))
+                        .flex().items_center().justify_center()
+                        .child(icon_svg("tag-fill", 40.0 * p.m.zoom, Rgba { a: 0.55, ..color }))
+                } else {
+                    div().size_full().flex().children(covers.iter().map(|tr| div().flex_1().h_full().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 22.0, p.r(0.0)))))
+                };
                 cards.push(
                     div()
                         .id(SharedString::from(format!("utag-card-{r_idx}-{c_idx}"))).group("utag-card")
-                        .flex_1().min_w(p.px(0.0)).p(p.px(16.0)).rounded(p.r(12.0))
+                        .flex_1().min_w(p.px(0.0)).rounded(p.r(12.0)).overflow_hidden()
                         .bg(p.card).border(p.bw()).border_color(p.edge)
-                        .flex().items_center().gap(p.px(12.0)).cursor_pointer()
-                        .hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                        .flex().flex_col().cursor_pointer()
+                        .hover(|s| s.border_color(color).shadow_md())
                         .child(
-                            div().size(p.px(44.0)).rounded(p.r(10.0)).bg(rgb(tag.color_hex)).flex_shrink_0()
-                                .flex().items_center().justify_center()
-                                .child(icon_svg("tag-fill", 19.0 * p.m.zoom, rgba(0xffffffea))),
+                            div().relative().w_full().h(p.px(118.0)).overflow_hidden()
+                                .child(art)
+                                // Tag colour washes up from the bottom so every card reads as its tag at a glance.
+                                .child(div().absolute().inset_0().bg(linear_gradient(180.0, linear_color_stop(Rgba { a: 0.0, ..color }, 0.35), linear_color_stop(Rgba { a: 0.75, ..color }, 1.0))))
+                                .child(div().absolute().left_0().right_0().bottom_0().h(p.px(4.0)).bg(color))
+                                .when(!tag.track_ids.is_empty(), |el| {
+                                    el.child(
+                                        div().id(SharedString::from(format!("utag-cplay-{r_idx}-{c_idx}")))
+                                            .icon_tip(t(loc, "hero.play"), p)
+                                            .absolute().right(p.px(10.0)).bottom(p.px(12.0)).size(p.px(36.0)).rounded(p.r(999.0)).bg(p.accent).shadow_md()
+                                            .flex().items_center().justify_center().cursor_pointer()
+                                            .opacity(0.0).group_hover("utag-card", |s| s.opacity(1.0)).hover(|s| s.opacity(0.9))
+                                            .child(icon_svg("play-fill", 13.0 * p.m.zoom, p.primary_ink))
+                                            .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.play_user_tag(&tid_play, false); cx.notify(); })),
+                                    )
+                                }),
                         )
                         .child(
-                            div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(2.0))
-                                .child(div().text_size(p.text(14.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(tag.name.clone()))
-                                .child(div().text_size(p.text(12.0)).text_color(p.muted).child(tf(loc, "modal.tracks_count", &[("n", &tr_n)]))),
+                            div().px(p.px(14.0)).py(p.px(12.0)).flex().items_center().gap(p.px(10.0))
+                                .child(
+                                    div().size(p.px(30.0)).rounded(p.r(8.0)).bg(color).flex_shrink_0()
+                                        .flex().items_center().justify_center()
+                                        .child(icon_svg("tag-fill", 14.0 * p.m.zoom, rgba(0xffffffea))),
+                                )
+                                .child(
+                                    div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(1.0))
+                                        .child(div().text_size(p.text(14.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(tag.name.clone()))
+                                        .child(div().text_size(p.text(11.8)).text_color(p.muted).child(tf(loc, "modal.tracks_count", &[("n", &tr_n)]))),
+                                ),
                         )
-                        .when(!tag.track_ids.is_empty(), |el| {
-                            el.child(
-                                div().id(SharedString::from(format!("utag-cplay-{r_idx}-{c_idx}")))
-                                    .icon_tip(t(loc, "hero.play"), p)
-                                    .size(p.px(30.0)).rounded(p.r(999.0)).bg(p.active_glass)
-                                    .flex().items_center().justify_center().cursor_pointer().hover(|s| s.opacity(0.85)).opacity(0.0).group_hover("utag-card", |s| s.opacity(1.0))
-                                    .child(icon_svg("play-fill", 11.5 * p.m.zoom, p.accent))
-                                    .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.play_user_tag(&tid_play, false); cx.notify(); })),
-                            )
-                        })
                         .on_click(cx.listener(move |this, _, _, cx| { this.user_tags_view.selected_tag_id = Some(tid_open.clone()); cx.notify(); }))
                         .into_any_element(),
                 );
@@ -95,39 +126,81 @@ fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
             for _ in chunk.len()..cols {
                 cards.push(div().flex_1().min_w(p.px(0.0)).into_any_element());
             }
-            rows.push(div().w_full().flex().gap(p.px(14.0)).children(cards).into_any_element());
+            rows.push(div().w_full().flex().gap(p.px(16.0)).children(cards).into_any_element());
         }
-        div().w_full().flex().flex_col().gap(p.px(14.0)).children(rows).into_any_element()
+        div().w_full().flex().flex_col().gap(p.px(16.0)).children(rows).into_any_element()
     };
 
+    // Vault card, same shape as the Favorites / Listen Later summary.
+    let vault = (!st.tags.is_empty()).then(|| {
+        let tagged = st.tags.iter().map(|t| t.track_ids.len()).sum::<usize>().to_string();
+        let covers = covers_of(&mut st.tags.iter().flat_map(|t| t.track_ids.iter()), 4);
+        let mosaic = if covers.len() >= 4 {
+            let cell = |tr: &orbis_types::Track| div().size(p.px(39.0)).rounded(p.r(6.0)).overflow_hidden().bg(p.canvas).child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 16.0, p.r(6.0)));
+            div().size(p.px(82.0)).flex_shrink_0().flex().flex_col().gap(p.px(4.0))
+                .child(div().flex().gap(p.px(4.0)).child(cell(covers[0])).child(cell(covers[1])))
+                .child(div().flex().gap(p.px(4.0)).child(cell(covers[2])).child(cell(covers[3])))
+        } else if let Some(first) = covers.first() {
+            div().size(p.px(82.0)).rounded(p.r(11.0)).overflow_hidden().bg(p.canvas).flex_shrink_0().child(render_cover_fill(first.cover_path.as_deref(), &first.id, 34.0, p.r(11.0)))
+        } else {
+            div().size(p.px(82.0)).rounded(p.r(11.0)).bg(p.active_glass).border(p.bw()).border_color(p.badge_border).flex_shrink_0().flex().items_center().justify_center().child(icon_svg("tag-fill", 30.0 * p.m.zoom, p.accent))
+        };
+        let chips = st.tags.iter().take(6).map(|tag| {
+            div().px(p.px(8.0)).py(p.px(2.5)).rounded(p.r(999.0)).bg(Rgba { a: 0.14, ..rgb(tag.color_hex) }).border(p.bw()).border_color(Rgba { a: 0.35, ..rgb(tag.color_hex) })
+                .flex().items_center().gap(p.px(5.0))
+                .child(div().size(p.px(7.0)).rounded(p.r(999.0)).bg(rgb(tag.color_hex)))
+                .child(div().text_size(p.text(10.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(tag.name.clone()))
+        });
+        div()
+            .w_full().mb(p.px(18.0)).p(p.px(16.0)).rounded(p.r(14.0)).bg(p.card).border(p.bw()).border_color(p.edge)
+            .flex().items_center().gap(p.px(16.0))
+            .child(mosaic)
+            .child(
+                div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(6.0))
+                    .child(div().text_size(p.text(16.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(t(loc, "mytags.vault_title")))
+                    .child(div().text_size(p.text(12.6)).text_color(p.subtle).truncate().child(tf(loc, "mytags.vault_sub", &[("n", &tagged)])))
+                    .child(div().flex().flex_wrap().items_center().gap(p.px(6.0)).children(chips)),
+            )
+    });
+
+    let count_n = st.tags.len().to_string();
     div()
         .id("my-tags-page").w_full().pb(p.px(40.0)).flex().flex_col()
         .child(
-            div().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(18.0)).flex().flex_wrap().items_center().justify_between().gap(p.px(12.0))
+            div().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(16.0)).flex().flex_wrap().items_center().justify_between().gap(p.px(12.0))
                 .child(
-                    div().flex().items_baseline()
-                        .child(div().text_size(p.text(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "mytags.title")))
-                        .child(div().text_size(p.text(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
+                    div().flex().items_end()
+                        .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "mytags.title")))
+                        .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child("."))
+                        .when(!st.tags.is_empty(), |el| el.child(div().ml(p.px(12.0)).pb(p.px(4.5)).text_size(p.text(13.5)).line_height(p.px(16.0)).text_color(p.muted).child(tf(loc, "mytags.count", &[("n", &count_n)])))),
                 )
                 .child(
-                    div().flex().items_center().gap(p.px(8.0))
-                        .child(render_inline_filter_box(
-                            "tag", &st.filter, st.filter_active, 196.0, p, loc,
-                            |a| a.user_tags_view.filter_active = true,
-                            |a| a.user_tags_view.clear_filter(),
+                    div().flex().flex_wrap().items_center().justify_end().gap(p.px(8.0))
+                        .child(render_filter_control(
+                            app,
+                            FilterControlSpec {
+                                id_prefix: "tag",
+                                placeholder_key: "tracks.filter_placeholder",
+                                active: st.filter_active,
+                                query: &st.filter,
+                                on_activate: |a| a.user_tags_view.filter_active = true,
+                                on_clear: |a| a.user_tags_view.clear_filter(),
+                            },
+                            p,
                             cx,
                         ))
-                        .child(crate::view_controls::render_sort_select("tag-sort", st.sort, crate::user_tags::state::UserTagSort::toggle, crate::user_tags::state::UserTagSort::label_key, |a, v| a.user_tags_view.sort = v, 30.0, app, p, cx))
+                        .child(crate::view_controls::render_sort_select("tag-sort", st.sort, crate::user_tags::state::UserTagSort::toggle, crate::user_tags::state::UserTagSort::label_key, |a, v| a.user_tags_view.sort = v, 36.0, app, p, cx))
                         .child(
-                            div().id("tag-new-btn").h(p.px(30.0)).px(p.px(14.0)).rounded(p.r(999.0))
+                            div().id("tag-new-btn").h(p.px(36.0)).px(p.px(16.0)).rounded(p.r(999.0))
                                 .bg(p.primary_btn).text_color(p.primary_ink).flex().items_center().gap(p.px(6.0))
                                 .cursor_pointer().hover(|s| s.opacity(0.92))
-                                .child(icon_svg("plus", 13.5 * p.m.zoom, p.primary_ink))
-                                .child(div().text_size(p.text(12.6)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "mytags.new_tag")))
+                                .child(icon_svg("plus", 14.0 * p.m.zoom, p.primary_ink))
+                                .child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "mytags.new_tag")))
                                 .on_click(cx.listener(|this, _, _, cx| { this.open_new_tag_modal(); cx.notify(); })),
                         ),
                 ),
         )
+        .when_some(vault, |el, v| el.child(v))
         .child(body)
         .into_any_element()
 }

@@ -11,12 +11,13 @@ use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::album_card::{FilterControlSpec, render_filter_control};
-use crate::view_controls::{render_focus_chips, render_focus_fav_controls, render_play_shuffle_pill};
+use crate::view_controls::{PASTEL_INK, PASTEL_TONES, render_empty_hero_panel, render_focus_chips, render_focus_fav_controls, render_hero_btn, render_play_shuffle_pill};
 use detail::render_composer_detail;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, rgba,
+    Animation, AnimationExt, StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::FluentBuilder, rgb, rgba,
 };
+use std::time::Duration;
 use logic::CachedComposerGroup;
 
 pub fn render_composers_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -106,22 +107,11 @@ fn render_composers_grid(
     }
 
     let body = if groups.is_empty() {
-        div()
-            .w_full().py(p.px(64.0)).flex().justify_center()
-            .child(
-                div().w(p.px(330.0)).p(p.px(28.0)).rounded(p.r(14.0)).bg(p.card).border(p.bw()).border_color(p.edge)
-                    .flex().flex_col().items_center().gap(p.px(14.0))
-                    .child(icon_svg("composer", 28.0 * p.m.zoom, p.subtle))
-                    .child(div().text_size(p.text(13.4)).text_color(p.subtle).child(t(loc, "composers.empty_title")))
-                    .child(
-                        div().id("comp-add-music").h(p.px(38.0)).px(p.px(20.0)).rounded(p.r(999.0))
-                            .bg(p.primary_btn).text_color(p.primary_ink)
-                            .flex().items_center().cursor_pointer().hover(|s| s.opacity(0.92))
-                            .text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "composers.add_music"))
-                            .on_click(cx.listener(|this, _, _, cx| { this.import_library_folders(cx); })),
-                    ),
-            )
-            .into_any_element()
+        let mut actions = vec![render_hero_btn("comp-add-music", "plus", t(loc, "composers.add_music"), true, p, |this, cx| this.import_library_folders(cx), cx)];
+        if st.classical_only {
+            actions.push(render_hero_btn("comp-hero-all", "composer", t(loc, "composers.show_all"), false, p, |this, _| this.composers_view.classical_only = false, cx));
+        }
+        render_empty_hero_panel(render_composer_medallions(p), t(loc, "composers.hero_badge"), t(loc, "composers.hero_title"), t(loc, "composers.hero_sub"), actions, p)
     } else {
         div().w_full().flex().flex_col().children(rows).into_any_element()
     };
@@ -181,5 +171,30 @@ fn render_composers_grid(
                 ))),
         )
         .child(body)
+        .into_any_element()
+}
+
+/// Three pastel composer medallions drifting out of phase, so the empty page feels alive.
+fn render_composer_medallions(p: Palette) -> AnyElement {
+    const BOX: f32 = 184.0;
+    // (initials, size, left, top, tone)
+    const MEDALS: [(&str, f32, f32, f32, usize); 3] = [("JSB", 92.0, 8.0, 18.0, 0), ("WAM", 76.0, 100.0, 4.0, 3), ("FC", 70.0, 70.0, 104.0, 5)];
+    let mut art = div().relative().size(p.px(BOX)).flex_shrink_0();
+    for (i, (initials, size, left, top, tone)) in MEDALS.into_iter().enumerate() {
+        let (base, deep) = PASTEL_TONES[tone];
+        let medal = div()
+            .absolute().left(p.px(left)).top(p.px(top)).size(p.px(size)).rounded(p.r(999.0))
+            .bg(linear_gradient(140.0, linear_color_stop(rgb(base), 0.0), linear_color_stop(rgb(deep), 1.0)))
+            .border(p.px(3.0)).border_color(p.card).shadow_md()
+            .flex().items_center().justify_center()
+            .text_size(p.text(size * 0.24)).font_weight(FontWeight::BOLD).text_color(rgb(PASTEL_INK))
+            .child(initials);
+        art = art.child(medal.with_animation(
+            SharedString::from(format!("comp-medal-{i}")),
+            Animation::new(Duration::from_millis(4200)).repeat(),
+            move |el, t| el.top(p.px(top + 6.0 * ((t + i as f32 / 3.0) * std::f32::consts::TAU).sin())),
+        ));
+    }
+    art.child(div().absolute().right(p.px(6.0)).bottom(p.px(10.0)).size(p.px(40.0)).rounded(p.r(999.0)).bg(p.accent).shadow_md().flex().items_center().justify_center().child(icon_svg("composer", 18.0 * p.m.zoom, p.primary_ink)))
         .into_any_element()
 }

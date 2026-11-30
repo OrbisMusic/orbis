@@ -7,7 +7,7 @@ use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
 };
 
 pub(crate) fn choice_btn(
@@ -66,6 +66,9 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
             | ModalKind::TagEditor(_)
     );
     let (modal_w, modal_h) = app.layout.modal_size_for(is_wide);
+    // Cmd+K keeps one height so the card does not jump while results stream in.
+    let is_search = matches!(kind, ModalKind::Search);
+    let header_extra = is_search.then(|| crate::cmd_k_palette::render_full_search_btn(app, p, cx));
     div()
         .id("modal-backdrop")
         .absolute()
@@ -83,7 +86,8 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
             div()
                 .id("modal-card")
                 .w(p.px(modal_w))
-                .max_h(p.px(modal_h))
+                .when(is_search, |el| el.h(p.px(modal_h)))
+                .when(!is_search, |el| el.max_h(p.px(modal_h)))
                 .rounded(p.r(18.0))
                 .bg(p.modal)
                 .border(p.bw())
@@ -104,6 +108,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
                         .justify_between()
                         .gap(p.px(10.0))
                         .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(19.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(title))
+                        .children(header_extra)
                         .child(
                             div()
                                 .id("modal-close")

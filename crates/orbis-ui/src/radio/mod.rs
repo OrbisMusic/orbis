@@ -18,7 +18,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, prelude::*, rgba,
 };
 use state::{filter_directory_stations, filter_saved_stations};
-use widgets::{render_add_station_form, render_station_row};
+use widgets::{render_add_station_form, render_empty_hero, render_station_row};
 
 pub fn render_live_radio_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
@@ -122,22 +122,7 @@ fn render_my_stations(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
     let loc = app.session.locale;
     let saved = filter_saved_stations(&app.session.radio_stations, &app.radio_view.filter);
     if app.session.radio_stations.is_empty() {
-        return div()
-            .w_full().py(p.px(64.0)).flex().justify_center()
-            .child(
-                div().w(p.px(320.0)).p(p.px(28.0)).rounded(p.r(14.0)).bg(p.card).border(p.bw()).border_color(p.edge)
-                    .flex().flex_col().items_center().gap(p.px(14.0))
-                    .child(icon_svg("radio", 28.0 * p.m.zoom, p.subtle))
-                    .child(div().text_size(p.text(13.6)).text_color(p.subtle).child(t(loc, "radio.empty_title")))
-                    .child(
-                        div().id("radio-browse-cta").h(p.px(38.0)).px(p.px(20.0)).rounded(p.r(999.0))
-                            .bg(p.primary_btn).text_color(p.primary_ink)
-                            .flex().items_center().cursor_pointer().hover(|s| s.opacity(0.92))
-                            .text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "radio.browse_cta"))
-                            .on_click(cx.listener(|this, _, _, cx| { this.radio_view.tab = RadioTab::Browse; cx.notify(); })),
-                    ),
-            )
-            .into_any_element();
+        return render_empty_hero(app, p, cx);
     }
     if saved.is_empty() {
         return div().w_full().py(p.px(48.0)).flex().justify_center()

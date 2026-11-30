@@ -1,7 +1,7 @@
 use super::state::ListenLaterFilterKind;
 use crate::assets::icon_svg;
 use crate::popover_menu::{anchored_menu, ellipsis_btn, menu_card, menu_item, menu_sep};
-use crate::cover::{render_cover_fill, render_cover_fill_corners};
+use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::state::{ConfirmAction, ModalKind, OrbisApp};
 use crate::theme::Palette;
@@ -9,103 +9,100 @@ use crate::tooltip::IconTip;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient,
-    Corners, prelude::*, px, rgba,
+    StatefulInteractiveElement, Styled, div, prelude::*, rgba,
 };
+use orbis_types::ListenLaterKind;
 use std::collections::HashSet;
 
 pub fn render_listen_later_hero(app: &OrbisApp, total: usize, shown: usize, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
-    let stacked = app.layout.album_detail_stacked();
-    let cover_sz = if stacked { 112.0 } else { 138.0 };
     let all_ids = app.all_listen_later_track_ids();
     let has_playable = !all_ids.is_empty();
 
     let mut seen_covers = HashSet::new();
+    let mut seen_artists = HashSet::new();
     let mut covers = Vec::new();
+    let mut artists: Vec<&str> = Vec::new();
     for id in &all_ids {
         if let Some(tr) = app.track_by_id(id) {
             let key = tr.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| tr.id.clone());
-            if seen_covers.insert(key) {
+            if covers.len() < 4 && seen_covers.insert(key) {
                 covers.push(tr);
-                if covers.len() == 4 { break; }
+            }
+            if artists.len() < 4 && !tr.artist.is_empty() && seen_artists.insert(tr.artist.to_lowercase()) {
+                artists.push(tr.artist.as_str());
             }
         }
     }
+    let featuring = if artists.is_empty() { t(loc, "later.empty_suffix").to_string() } else { tf(loc, "favs.featuring", &[("artists", &artists.join(", "))]) };
 
-    let artwork = if covers.len() >= 4 {
-        // Each tile rounds only its own outer corner, so the 2x2 grid reads as one rounded cover.
-        let cell = |idx: usize| {
-            let tr = covers[idx];
-            let (r, z) = (p.r(12.0), px(0.0));
-            let radii = match idx {
-                0 => Corners { top_left: r, top_right: z, bottom_right: z, bottom_left: z },
-                1 => Corners { top_left: z, top_right: r, bottom_right: z, bottom_left: z },
-                2 => Corners { top_left: z, top_right: z, bottom_right: z, bottom_left: r },
-                _ => Corners { top_left: z, top_right: z, bottom_right: r, bottom_left: z },
-            };
-            div().flex_1().h_full().child(render_cover_fill_corners(tr.cover_path.as_deref(), &tr.id, 26.0, radii))
-        };
-        div()
-            .relative().size(p.px(cover_sz)).rounded(p.r(12.0)).overflow_hidden().bg(p.card).flex_shrink_0()
-            .flex().flex_col()
-            .child(div().flex_1().w_full().flex().child(cell(0)).child(cell(1)))
-            .child(div().flex_1().w_full().flex().child(cell(2)).child(cell(3)))
-            .child(div().absolute().inset_0().rounded(p.r(12.0)).border(p.bw()).border_color(rgba(0xffffff1c)))
-            .into_any_element()
-    } else if let Some(&lead) = covers.first() {
-        div()
-            .relative().size(p.px(cover_sz)).rounded(p.r(12.0)).overflow_hidden().bg(p.card).flex_shrink_0()
-            .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 54.0, p.r(12.0)))
-            .child(div().absolute().inset_0().rounded(p.r(12.0)).border(p.bw()).border_color(rgba(0xffffff1c)))
-            .into_any_element()
+    let mosaic = if covers.len() >= 4 {
+        let cell = |tr: &orbis_types::Track| div().size(p.px(39.0)).rounded(p.r(6.0)).overflow_hidden().bg(p.canvas).child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 16.0, p.r(6.0)));
+        div().size(p.px(82.0)).rounded(p.r(11.0)).overflow_hidden().flex_shrink_0().flex().flex_col().gap(p.px(4.0))
+            .child(div().flex().gap(p.px(4.0)).child(cell(covers[0])).child(cell(covers[1])))
+            .child(div().flex().gap(p.px(4.0)).child(cell(covers[2])).child(cell(covers[3])))
+    } else if let Some(first) = covers.first() {
+        div().size(p.px(82.0)).rounded(p.r(11.0)).overflow_hidden().bg(p.canvas).flex_shrink_0().child(render_cover_fill(first.cover_path.as_deref(), &first.id, 34.0, p.r(11.0)))
     } else {
-        let disc_sz = cover_sz * 0.56;
-        let hole_sz = cover_sz * 0.16;
-        div()
-            .size(p.px(cover_sz)).rounded(p.r(12.0)).bg(p.canvas).border(p.bw()).border_color(p.edge).flex_shrink_0()
-            .flex().items_center().justify_center()
-            .child(
-                div()
-                    .size(p.px(disc_sz)).rounded(p.r(999.0)).bg(p.active_glass).border(p.bw()).border_color(p.badge_border)
-                    .flex().items_center().justify_center()
-                    .child(div().size(p.px(hole_sz)).rounded(p.r(999.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)),
-            )
-            .into_any_element()
+        div().size(p.px(82.0)).rounded(p.r(11.0)).bg(p.active_glass).border(p.bw()).border_color(p.badge_border).flex_shrink_0().flex().items_center().justify_center().child(icon_svg("clock", 30.0 * p.m.zoom, p.accent))
     };
 
-    div()
+    let kind_n = |k: ListenLaterKind| app.session.listen_later.iter().filter(|i| i.kind == k).count();
+    let badges: Vec<(usize, &'static str)> = [
+        (kind_n(ListenLaterKind::Track), t(loc, "later.kind_track")),
+        (kind_n(ListenLaterKind::Album), t(loc, "later.kind_album")),
+        (kind_n(ListenLaterKind::Artist), t(loc, "later.kind_artist")),
+    ].into_iter().filter(|(n, _)| *n > 0).collect();
+    let badge_pill = |label: String| {
+        div().px(p.px(8.0)).py(p.px(2.5)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
+            .text_size(p.text(10.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(label)
+    };
+    let action_pill = |id: &'static str, ico: &'static str, label: &'static str, on_press: fn(&mut OrbisApp), cx: &mut Context<OrbisApp>| {
+        div().id(id).h(p.px(32.0)).px(p.px(12.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
+            .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
+            .child(icon_svg(ico, 13.5 * p.m.zoom, p.accent))
+            .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(label))
+            .on_click(cx.listener(move |this, _, _, cx| { on_press(this); cx.notify(); }))
+    };
+
+    let title_row = div()
         .mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(16.0))
-        .w_full().p(p.px(if stacked { 16.0 } else { 22.0 })).rounded(p.r(14.0))
-        .border(p.bw()).border_color(p.edge)
-        .bg(linear_gradient(125.0, linear_color_stop(p.active_glass, 0.0), linear_color_stop(p.card, 1.0)))
-        .flex()
-        .when(stacked, |el| el.flex_col().items_start().gap(p.px(14.0)))
-        .when(!stacked, |el| el.items_center().gap(p.px(24.0)))
-        .child(artwork)
+        .flex().flex_wrap().items_center().justify_between().gap(p.px(12.0))
         .child(
-            div()
-                .flex_1().min_w(p.px(0.0)).w_full().flex().flex_col().gap(p.px(8.0))
-                .child(
-                    div().flex().flex_wrap().items_baseline()
-                        .child(div().text_size(p.text(if stacked { 26.0 } else { 34.0 })).line_height(p.px(if stacked { 30.0 } else { 38.0 })).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "later.title")))
-                        .child(div().text_size(p.text(if stacked { 26.0 } else { 34.0 })).line_height(p.px(if stacked { 30.0 } else { 38.0 })).font_weight(FontWeight::BOLD).text_color(p.accent).child("."))
-                        .child(div().ml(p.px(14.0)).text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.subtle).child(count_text(app, total, shown))),
-                )
-                .child(div().text_size(p.text(13.0)).text_color(p.subtle).child(t(loc, "later.empty_title")))
-                .when(has_playable, |el| {
-                    el.child(
-                        div().mt(p.px(4.0)).flex().flex_wrap().items_center().gap(p.px(10.0))
-                            .child(render_play_shuffle_pill(
-                                "later", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), true, p,
-                                |this| this.play_all_listen_later(false),
-                                |this| this.play_all_listen_later(true),
-                                cx,
-                            )),
-                    )
-                }),
+            div().flex().items_end()
+                .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "later.title")))
+                .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child("."))
+                .child(div().ml(p.px(12.0)).pb(p.px(4.5)).text_size(p.text(13.5)).line_height(p.px(16.0)).text_color(p.muted).child(count_text(app, total, shown))),
         )
-        .into_any_element()
+        .child(render_play_shuffle_pill(
+            "later", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), has_playable, p,
+            |this| this.play_all_listen_later(false),
+            |this| this.play_all_listen_later(true),
+            cx,
+        ));
+
+    let summary = div()
+        .w_full().mb(p.px(18.0)).p(p.px(16.0)).rounded(p.r(14.0)).bg(p.card).border(p.bw()).border_color(p.edge)
+        .flex().flex_wrap().items_center().justify_between().gap(p.px(16.0))
+        .child(
+            div().flex_1().min_w(p.px(220.0)).flex().items_center().gap(p.px(16.0))
+                .child(mosaic)
+                .child(
+                    div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(6.0))
+                        .child(div().text_size(p.text(16.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(t(loc, "later.empty_title")))
+                        .child(div().text_size(p.text(12.6)).text_color(p.subtle).truncate().child(featuring))
+                        .child(div().flex().flex_wrap().items_center().gap(p.px(6.0)).children(badges.into_iter().map(|(n, label)| badge_pill(format!("{n} {label}"))))),
+                ),
+        )
+        .when(has_playable, |el| {
+            el.child(
+                div().flex_shrink_0().flex().flex_wrap().items_center().gap(p.px(8.0))
+                    .child(action_pill("later-queue-all", "list-music", t(loc, "favs.queue_all"), |this| { let ids = this.all_listen_later_track_ids(); this.enqueue_listen_later_ids(ids); }, cx))
+                    .child(action_pill("later-save-playlist", "plus", t(loc, "later.save_playlist"), OrbisApp::save_listen_later_as_playlist, cx)),
+            )
+        });
+
+    div().w_full().flex().flex_col().child(title_row).child(summary).into_any_element()
 }
 
 pub fn render_listen_later_toolbar(
@@ -117,18 +114,17 @@ pub fn render_listen_later_toolbar(
     let loc = app.session.locale;
     let st = &app.listen_later_view;
 
-    let kind_pill = |id: &'static str, label: &'static str, kind: ListenLaterFilterKind, cx: &mut Context<OrbisApp>| {
+    let kind_n = |k: ListenLaterKind| app.session.listen_later.iter().filter(|i| i.kind == k).count();
+    let kind_pill = |id: &'static str, label: &'static str, kind: ListenLaterFilterKind, badge: Option<usize>, cx: &mut Context<OrbisApp>| {
         let active = st.kind_filter == kind;
         div()
-            .id(id).h(p.px(25.0)).px(p.px(10.0)).rounded(p.r(999.0))
-            .flex().items_center().cursor_pointer()
-            .text_size(p.text(11.8))
-            .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
-            .text_color(if active { p.ink } else { p.muted })
+            .id(id).h(p.px(27.0)).px(p.px(11.0)).rounded(p.r(999.0))
+            .flex().items_center().gap(p.px(5.0)).cursor_pointer()
             .bg(if active { p.active_glass } else { rgba(0x00000000) })
             .border(p.bw()).border_color(if active { p.badge_border } else { rgba(0x00000000) })
             .hover(|s| s.text_color(p.ink))
-            .child(label)
+            .child(div().text_size(p.text(12.2)).font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM }).text_color(if active { p.ink } else { p.muted }).child(label))
+            .when_some(badge, |el, n| el.child(div().text_size(p.text(10.8)).text_color(if active { p.accent } else { p.muted }).child(n.to_string())))
             .on_click(cx.listener(move |this, _, _, cx| { this.listen_later_view.kind_filter = kind; cx.notify(); }))
     };
 
@@ -183,18 +179,18 @@ pub fn render_listen_later_toolbar(
         });
 
     div()
-        .w_full().mb(p.px(14.0)).pb(p.px(10.0)).border_b(p.bw()).border_color(p.edge)
+        .w_full().mb(p.px(18.0))
         .flex().flex_wrap().items_center().justify_between().gap(p.px(12.0))
         .child(
             div().flex().flex_wrap().items_center().gap(p.px(10.0))
                 .when(total > 0, |el| {
                     el.child(
-                        div().p(p.px(2.0)).rounded(p.r(999.0)).bg(p.card).border(p.bw()).border_color(p.edge)
+                        div().p(p.px(2.5)).rounded(p.r(999.0)).bg(p.card).border(p.bw()).border_color(p.edge)
                             .flex().items_center().gap(p.px(2.0))
-                            .child(kind_pill("later-k-all", t(loc, "genres.scope_all"), ListenLaterFilterKind::All, cx))
-                            .child(kind_pill("later-k-tr", t(loc, "nav.tracks"), ListenLaterFilterKind::Track, cx))
-                            .child(kind_pill("later-k-alb", t(loc, "nav.albums"), ListenLaterFilterKind::Album, cx))
-                            .child(kind_pill("later-k-art", t(loc, "later.kind_artists"), ListenLaterFilterKind::Artist, cx)),
+                            .child(kind_pill("later-k-all", t(loc, "genres.scope_all"), ListenLaterFilterKind::All, None, cx))
+                            .child(kind_pill("later-k-tr", t(loc, "nav.tracks"), ListenLaterFilterKind::Track, Some(kind_n(ListenLaterKind::Track)), cx))
+                            .child(kind_pill("later-k-alb", t(loc, "nav.albums"), ListenLaterFilterKind::Album, Some(kind_n(ListenLaterKind::Album)), cx))
+                            .child(kind_pill("later-k-art", t(loc, "later.kind_artists"), ListenLaterFilterKind::Artist, Some(kind_n(ListenLaterKind::Artist)), cx)),
                     )
                 }),
         )
