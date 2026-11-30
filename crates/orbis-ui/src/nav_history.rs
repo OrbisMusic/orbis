@@ -198,6 +198,8 @@ impl OrbisApp {
                 Some(ActiveNav::Home) => t(loc, "nav.home").into(),
                 Some(ActiveNav::Bookmarks) => t(loc, "nav.bookmarks").into(),
                 Some(ActiveNav::MadeForYou) => t(loc, "nav.made_for_you").into(),
+                Some(ActiveNav::Mix(key)) => self.mixes.iter().find(|m| m.key == *key)
+                    .map(crate::made_for_you::cards::mix_title).unwrap_or_else(|| t(loc, "nav.made_for_you").into()),
                 Some(ActiveNav::Playlist(key)) => self.session.playlists.iter().find(|pl| pl.key == *key)
                     .map(|pl| pl.name.clone()).unwrap_or_else(|| t(loc, "bookmarks.kind_playlist").into()),
                 _ => t(loc, "tracks.title").into(),

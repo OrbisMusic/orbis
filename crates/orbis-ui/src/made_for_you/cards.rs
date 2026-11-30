@@ -29,18 +29,17 @@ const SLOT_TINTS: [(u32, u32); 6] = [
 ];
 
 /// Plays the mix, or toggles play/pause when it is already the playing mix (same as the hero button).
-fn play_listener(idx: usize, cx: &mut Context<OrbisApp>) -> impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static {
+fn play_listener(key: String, cx: &mut Context<OrbisApp>) -> impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static {
     cx.listener(move |this, _, _, cx| {
         cx.stop_propagation();
-        let Some(m) = this.mixes.get(idx).cloned() else { return };
-        if this.session.mix_key.as_deref() == Some(m.key.as_str()) {
-            this.toggle_play();
-        } else {
-            let label = mix_title(&m);
-            this.start_queue(m.ids, 0, label, Some(m.key));
-        }
+        this.play_mix(&key);
         cx.notify();
     })
+}
+
+/// On Repeat is an unshuffled chart and `seed:` demo mixes aren't built by the engine: Refresh can't change them.
+pub(crate) fn can_refresh(key: &str) -> bool {
+    key != "repeat" && !key.starts_with("seed:")
 }
 
 fn open_listener(key: String, cx: &mut Context<OrbisApp>) -> impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static {
@@ -62,12 +61,12 @@ fn mix_menu(app: &OrbisApp, idx: usize, mix: &Mix, group: &'static str, p: Palet
         menu_item(format!("mfy-{id}-{idx}"), ico, t(loc, label), false, p, move |this, _| { this.mfy_menu = None; act(this, &key) }, cx)
     };
     let menu = open.then(|| {
-        let items = vec![
-            item("save", if saved { "bookmark-check" } else { "bookmark" }, if saved { "modal.remove_favorite" } else { "modal.add_favorite" }, OrbisApp::toggle_save_mix, &mix.key, cx),
-            item("refresh", "refresh-cw", "mfy.menu.refresh", OrbisApp::refresh_mix, &mix.key, cx),
-            menu_sep(p),
-            item("hide", "eye-off", "mfy.menu.hide", OrbisApp::hide_mix, &mix.key, cx),
-        ];
+        let mut items = vec![item("save", if saved { "bookmark-check" } else { "bookmark" }, if saved { "modal.remove_favorite" } else { "modal.add_favorite" }, OrbisApp::toggle_save_mix, &mix.key, cx)];
+        if can_refresh(&mix.key) {
+            items.push(item("refresh", "refresh-cw", "mfy.menu.refresh", OrbisApp::refresh_mix, &mix.key, cx));
+        }
+        items.push(menu_sep(p));
+        items.push(item("hide", "eye-off", "mfy.menu.hide", OrbisApp::hide_mix, &mix.key, cx));
         anchored_menu(30.0, menu_card(SharedString::from(format!("mfy-menu-{idx}")), p, cx).children(items), p)
     });
     div()
@@ -135,7 +134,7 @@ pub fn render_mix_card(app: &OrbisApp, idx: usize, mix: &Mix, p: Palette, cx: &m
                         .bg(p.accent).shadow_lg().flex().items_center().justify_center().hover(|s| s.opacity(0.9))
                         .when(!playing, |el| el.opacity(0.0).group_hover("mfy-card", |s| s.opacity(1.0)))
                         .child(play_pause_icon(SharedString::from(format!("mfy-card-morph-{idx}")), playing, 16.0, p.primary_ink))
-                        .on_click(play_listener(idx, cx)),
+                        .on_click(play_listener(mix.key.clone(), cx)),
                 ),
         )
         .child(div().mt(p.px(9.0)).text_size(p.text(13.6)).font_weight(FontWeight::SEMIBOLD).text_color(if playing { p.accent } else { p.ink }).truncate().child(mix_title(mix)))
@@ -200,7 +199,7 @@ pub fn render_daylist_card(app: &OrbisApp, idx: usize, mix: &Mix, p: Palette, cx
                                         .flex().items_center().gap(p.px(8.0)).cursor_pointer().hover(|s| s.opacity(0.92))
                                         .child(play_pause_icon(SharedString::from("mfy-daylist-morph"), playing, 16.0, rgb(c1)))
                                         .child(div().text_size(p.text(13.4)).font_weight(FontWeight::SEMIBOLD).child(t(loc, if playing { "hero.pause" } else { "hero.play" })))
-                                        .on_click(play_listener(idx, cx)),
+                                        .on_click(play_listener(mix.key.clone(), cx)),
                                 )
                                 .child(mix_menu(app, idx, mix, "mfy-daylist", p, cx)),
                         ),

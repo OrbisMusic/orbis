@@ -442,6 +442,12 @@ mod tests {
     }
 
     #[test]
+    fn local_offset_is_a_real_time_zone() {
+        // A wrong `struct tm` layout would read garbage here instead of a zone between UTC−12 and UTC+14.
+        assert!((-12 * 3600..=14 * 3600).contains(&local_utc_offset_secs(NOW)));
+    }
+
+    #[test]
     fn mix_section_mapping() {
         for (k, s) in [
             ("daylist", MixSection::Daylist), ("genre:Jazz", MixSection::Daily), ("repeat", MixSection::Top), ("rediscover", MixSection::Top),

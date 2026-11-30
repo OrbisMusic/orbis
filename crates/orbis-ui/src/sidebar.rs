@@ -83,7 +83,8 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
             id,
             icon,
             t(loc, key),
-            app.nav == *nav && app.modal.is_none(),
+            // A mix's detail page lives under the Made for you hub.
+            (app.nav == *nav || (*nav == ActiveNav::MadeForYou && matches!(app.nav, ActiveNav::Mix(_)))) && app.modal.is_none(),
             nav.clone(),
             id,
             cx,

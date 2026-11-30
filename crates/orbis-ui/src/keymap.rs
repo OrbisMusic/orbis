@@ -129,6 +129,8 @@ impl OrbisApp {
         } else if self.nav == ActiveNav::Settings && self.ai_ui.active_field.is_some() { self.flush_ai_config(); self.ai_ui.active_field = None;
         } else if self.nav == ActiveNav::Genres && self.selected_genre.is_some() { self.selected_genre = None; self.genre_bio_expanded = false;
         } else if self.handle_extra_view_escape() {
+        } else if matches!(self.nav, ActiveNav::Mix(_)) {
+            self.open_made_for_you();
         } else {
             self.go_home();
         }

@@ -2,6 +2,7 @@ use crate::assets::icon_svg;
 use crate::carousel_drag::{CarouselKind, visual_dx};
 use crate::cover::render_mix_backdrop;
 use crate::i18n::{t, tf};
+use crate::made_for_you::cards::mix_title;
 use crate::play_morph::play_pause_icon;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -28,7 +29,8 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
     let count_str = mix.ids.len().to_string();
     let total_secs: f64 = mix.ids.iter().filter_map(|id| app.track_by_id(id)).map(|t| t.duration).sum();
     let dur_str = crate::favorites::format_total_duration(total_secs);
-    let mix_seed = format!("mix-{} {}", mix.first, mix.last);
+    let mix_seed = format!("mix-{}", mix_title(mix));
+    let play_key = mix.key.clone();
 
     let mut dots = Vec::with_capacity(mix_count);
     for i in 0..mix_count {
@@ -86,7 +88,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                     .bottom_0()
                     .w_full()
                     .left(relative(side))
-                    .child(render_mix_backdrop(m, &format!("mix-{} {}", m.first, m.last), p.r(16.0))),
+                    .child(render_mix_backdrop(m, &format!("mix-{}", mix_title(m)), p.r(16.0))),
             )
         });
 
@@ -141,28 +143,26 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                         .child(t(loc, "hero.badge")),
                 )
                 .child(
+                    // One flex box: a nested baseline flex measured as one line and let a wrapped title overlap the text below.
                     div()
+                        .id("hero-title")
                         .mt(p.px(8.0))
                         .flex()
                         .flex_wrap()
                         .items_baseline()
                         .gap_x(p.px(10.0))
                         .text_size(p.text(title_sz))
+                        .line_height(p.px(title_sz * 1.12))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(0xf8f5ff))
-                        .child(
-                            div()
-                                .id("hero-title")
-                                .flex().flex_wrap().items_baseline().gap_x(p.px(10.0))
-                                .cursor_pointer()
-                                .hover(|s| s.opacity(0.85))
-                                .child(mix.first.clone())
-                                .child(div().italic().text_color(rgb(0xe6d9fa)).child(mix.last.clone()))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.open_mix(open_key.clone());
-                                    cx.notify();
-                                })),
-                        ),
+                        .cursor_pointer()
+                        .hover(|s| s.opacity(0.85))
+                        .child(mix.first.clone())
+                        .child(div().italic().text_color(rgb(0xe6d9fa)).child(mix.last.clone()))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.open_mix(open_key.clone());
+                            cx.notify();
+                        })),
                 )
                 .child(div().mt(p.px(6.0)).text_size(p.text(if compact { 13.4 } else { 14.5 })).text_color(rgb(0xe1dceb)).child(mix.description.clone()))
                 .child(
@@ -199,13 +199,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                                 .child(play_pause_icon(SharedString::from(format!("hero-play-morph-{idx}")), is_mix_live, 16.5, p.primary_ink))
                                 .child(div().text_size(p.text(13.6)).font_weight(FontWeight::SEMIBOLD).child(t(loc, if is_mix_live { "hero.pause" } else { "hero.play" })))
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    let Some(m) = this.mixes.get(mix_idx).cloned() else { return };
-                                    if this.session.mix_key.as_deref() == Some(m.key.as_str()) {
-                                        this.toggle_play();
-                                    } else {
-                                        let label = format!("{} {}", m.first, m.last);
-                                        this.start_queue(m.ids, 0, label, Some(m.key));
-                                    }
+                                    this.play_mix(&play_key);
                                     cx.notify();
                                 })),
                         )

@@ -1,5 +1,5 @@
 //! Mix detail page: backdrop hero (play / shuffle / save / refresh) over the mix's track list.
-use super::cards::mix_title;
+use super::cards::{can_refresh, mix_title};
 use crate::assets::icon_svg;
 use crate::cover::render_mix_backdrop;
 use crate::i18n::{t, tf};
@@ -55,7 +55,7 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<O
 
     let hero = div()
         .relative().w_full().mt(p.px(42.0)).mb(p.px(18.0)).rounded(p.r(16.0)).overflow_hidden().bg(rgb(0x242032))
-        .child(render_mix_backdrop(mix, &format!("mix-{} {}", mix.first, mix.last), p.r(16.0)))
+        .child(render_mix_backdrop(mix, &format!("mix-{}", mix_title(mix)), p.r(16.0)))
         .child(div().absolute().inset_0().bg(linear_gradient(90.0, linear_color_stop(rgba(0x0b0a14d8), 0.0), linear_color_stop(rgba(0x0b0a1430), 0.85))))
         .child(
             div()
@@ -83,14 +83,7 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<O
                         .child(render_play_shuffle_pill(
                             "mix", Some(play_pause_icon("mix-hero-morph", is_live, 15.5, p.primary_ink).into_any_element()),
                             t(loc, if is_live { "hero.pause" } else { "hero.play" }), t(loc, "genres.shuffle"), !songs.is_empty(), p,
-                            move |this| {
-                                let Some(m) = this.mixes.iter().find(|m| m.key == k_play).cloned() else { return };
-                                if this.session.mix_key.as_deref() == Some(k_play.as_str()) {
-                                    this.toggle_play();
-                                } else {
-                                    this.start_queue(m.ids.clone(), 0, mix_title(&m), Some(m.key));
-                                }
-                            },
+                            move |this| this.play_mix(&k_play),
                             move |this| {
                                 let Some(m) = this.mixes.iter().find(|m| m.key == k_shuf).cloned() else { return };
                                 this.start_shuffled_queue(m.ids.clone(), mix_title(&m), Some(m.key));
@@ -101,10 +94,10 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<O
                             round_btn("mix-save-btn", if is_saved { "bookmark-check" } else { "bookmark" }, t(loc, if is_saved { "modal.remove_favorite" } else { "modal.add_favorite" }), is_saved)
                                 .on_click(cx.listener(move |this, _, _, cx| { this.toggle_save_mix(&k_save); cx.notify(); })),
                         )
-                        .child(
+                        .when(can_refresh(key), |el| el.child(
                             round_btn("mix-refresh-btn", "refresh-cw", t(loc, "mfy.menu.refresh"), false)
                                 .on_click(cx.listener(move |this, _, _, cx| { this.refresh_mix(&k_ref); cx.notify(); })),
-                        ),
+                        )),
                 ),
         );
 

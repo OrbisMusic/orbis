@@ -211,8 +211,22 @@ impl OrbisApp {
         self.mark_persist_dirty();
     }
 
+    /// Plays a mix from the top, or toggles play/pause when it is already the queued mix.
+    pub fn play_mix(&mut self, key: &str) {
+        if self.session.mix_key.as_deref() == Some(key) {
+            self.toggle_play();
+        } else if let Some(m) = self.mixes.iter().find(|m| m.key == key).cloned() {
+            let title = crate::made_for_you::cards::mix_title(&m);
+            self.start_queue(m.ids, 0, title, Some(m.key));
+        }
+    }
+
     pub fn refresh_mix(&mut self, key: &str) {
         *self.session.mix_nonces.entry(key.to_string()).or_insert(0) += 1;
+        // The queue still holds the old cut; forget it so the next Play loads the new one.
+        if self.session.mix_key.as_deref() == Some(key) {
+            self.session.mix_key = None;
+        }
         self.mixes_stamp = None;
         self.notify_toast(t(self.session.locale, "toast.mix_refreshed"));
         self.mark_persist_dirty();

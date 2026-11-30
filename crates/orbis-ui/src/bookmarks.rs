@@ -71,7 +71,7 @@ impl OrbisApp {
         if let ActiveNav::Mix(key) = &loc.nav {
             let m = self.mixes.iter().find(|m| m.key == *key)?;
             let n = m.ids.len().to_string();
-            return Some(info(format!("{} {}", m.first, m.last), t(l, "nav.made_for_you"), Some(&tf(l, "modal.tracks_count", &[("n", &n)])), "audio-lines", None, None));
+            return Some(info(crate::made_for_you::cards::mix_title(m), t(l, "nav.made_for_you"), Some(&tf(l, "modal.tracks_count", &[("n", &n)])), "audio-lines", None, None));
         }
         let Some(d) = loc.detail.as_deref() else {
             let (icon, key) = list_page(&loc.nav);

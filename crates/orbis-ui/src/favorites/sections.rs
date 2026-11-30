@@ -28,16 +28,14 @@ pub fn render_mixes_section(
         let mut cards: Vec<AnyElement> = chunk
             .iter()
             .map(|&(mix_idx, m)| {
-                let title = format!("{} {}", m.first, m.last);
+                let title = crate::made_for_you::cards::mix_title(m);
                 let seed = format!("mix-{title}");
                 let n = m.ids.len().to_string();
                 let meta = format!("{} · {}", m.genre, tf(loc, "modal.tracks_count", &[("n", &n)]));
                 let playing = is_live && app.session.mix_key.as_deref() == Some(m.key.as_str());
-                let ids = m.ids.clone();
                 let key = m.key.clone();
                 let unsave_key = m.key.clone();
                 let open_key = m.key.clone();
-                let src = title.clone();
                 div()
                     .id(SharedString::from(format!("fav-mix-card-{mix_idx}")))
                     .group("fav-mix-card").flex_1().min_w(p.px(0.0)).p(p.px(12.0)).rounded(p.r(12.0))
@@ -64,11 +62,7 @@ pub fn render_mixes_section(
                             .child(play_pause_icon(SharedString::from(format!("fav-mix-morph-{mix_idx}")), playing, 14.5, p.primary_ink))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
-                                if this.session.mix_key.as_deref() == Some(key.as_str()) {
-                                    this.toggle_play();
-                                } else {
-                                    this.start_queue(ids.clone(), 0, src.clone(), Some(key.clone()));
-                                }
+                                this.play_mix(&key);
                                 cx.notify();
                             })),
                     )
