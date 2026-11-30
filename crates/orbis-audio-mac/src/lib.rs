@@ -15,7 +15,7 @@ pub use device_watcher::AudioDeviceWatcher;
 pub use devices::{default_output_target, list_output_devices};
 pub use disk_arb::DiskVolumeWatcher;
 pub use drain_barrier::DrainBarrier;
-pub use hal_stream::{HalFormatKind, HalOutputStream, HalWordFrame};
+pub use hal_stream::{HalFormatKind, HalOutputStream, HalWordFrame, retry_start};
 pub use hog_and_rate::{HogGuard, HogStatus, RateLockOutcome, lock_nominal_sample_rate};
 pub use system_hooks::{NowPlayingMetadata, SleepAssertion, is_volume_online, update_now_playing};
 
@@ -42,11 +42,16 @@ pub struct MacAudioHal {
     pub barrier: DrainBarrier,
     sleep_assertion: Option<SleepAssertion>,
     pub last_rate_lock: RateLockOutcome,
+    /// Why the last exclusive (direct HAL) stream could not start; shown in the ledger's output stage.
+    pub direct_error: Option<String>,
+    /// `kAudioDevicePropertyTransportType` of `target`, read once per device (the ledger is rebuilt every frame).
+    transport: u32,
 }
 
 impl MacAudioHal {
     pub fn open_default() -> Self {
         let target = default_output_target();
+        let transport = transport_of(&target);
         let rate = target.nominal_rate;
         let delay = target.resync_delay_ms;
         Self {
@@ -60,6 +65,8 @@ impl MacAudioHal {
                 actual: rate,
                 reason: "shared output bus".into(),
             },
+            direct_error: None,
+            transport,
         }
     }
 
@@ -71,6 +78,8 @@ impl MacAudioHal {
             self.target = found;
         }
         self.exclusive_requested = exclusive;
+        self.direct_error = None;
+        self.transport = transport_of(&self.target);
         self.target.resync_delay_ms = resync_delay_ms.min(2_000);
         self.barrier.set_resync_delay_ms(self.target.resync_delay_ms);
         let dev_id = self.target.id.parse::<u32>().unwrap_or(0);
@@ -133,7 +142,7 @@ impl MacAudioHal {
         let bit_perfect_out = self.target.exclusive_hog
             && native_locked
             && matches!(stream_mode, StreamMode::BitPerfectPcm | StreamMode::BitPerfectDoP);
-        let tier = if bit_perfect_out {
+        let mut tier = if bit_perfect_out {
             IntegrityTier::BitPerfect
         } else {
             IntegrityTier::SystemResampled
@@ -150,15 +159,45 @@ impl MacAudioHal {
             "CoreAudio Shared Bus"
         };
         let shown_rate = if active_rate >= 8_000 { active_rate } else { self.target.nominal_rate };
-        ChainStage {
-            icon: "speaker".into(),
-            title: self.target.name.clone(),
-            detail: format!(
-                "{mode_label} · {:.1} kHz · Resync {}ms",
-                f64::from(shown_rate) / 1000.0,
-                self.target.resync_delay_ms
-            ),
-            tier,
+        let mut detail = format!("{mode_label} · {:.1} kHz · Resync {}ms", f64::from(shown_rate) / 1000.0, self.target.resync_delay_ms);
+        if !bit_perfect_out && self.target.exclusive_hog && let Some(err) = &self.direct_error {
+            detail.push_str(&format!(" · Exclusive start failed: {err}"));
         }
+        if let Some((note, wireless_tier)) = wireless_note(self.transport) {
+            detail = format!("{note} · {detail}");
+            tier = tier.max(wireless_tier);
+        }
+        ChainStage { icon: "speaker".into(), title: self.target.name.clone(), detail, tier }
+    }
+}
+
+fn transport_of(target: &AudioTargetInfo) -> u32 {
+    #[cfg(target_os = "macos")]
+    return target.id.parse::<u32>().map_or(0, devices::ffi::read_transport_type);
+    #[cfg(not(target_os = "macos"))]
+    { let _ = target; 0 }
+}
+
+/// Wireless outputs re-encode after CoreAudio, so no setting in Orbis can make them bit-perfect.
+fn wireless_note(transport: u32) -> Option<(&'static str, IntegrityTier)> {
+    match &transport.to_be_bytes() {
+        b"blue" | b"blea" => Some(("Bluetooth: macOS re-encodes to AAC or SBC (lossy, 48 kHz max) before it leaves the Mac", IntegrityTier::LossyDecoded)),
+        b"airp" => Some(("AirPlay: macOS resamples and sends ALAC over the network (typically 44.1 kHz/16-bit); exclusive mode is not possible", IntegrityTier::SystemResampled)),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod wireless_tests {
+    use super::*;
+
+    #[test]
+    fn bluetooth_is_lossy_airplay_is_resampled_usb_is_untouched() {
+        let code = |s: &[u8; 4]| u32::from_be_bytes(*s);
+        assert_eq!(wireless_note(code(b"blue")).unwrap().1, IntegrityTier::LossyDecoded);
+        assert_eq!(wireless_note(code(b"blea")).unwrap().1, IntegrityTier::LossyDecoded);
+        assert_eq!(wireless_note(code(b"airp")).unwrap().1, IntegrityTier::SystemResampled);
+        assert!(wireless_note(code(b"usb ")).is_none());
+        assert!(wireless_note(0).is_none());
     }
 }

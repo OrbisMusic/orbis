@@ -13,6 +13,15 @@ pub enum HalFormatKind {
     Float32,
 }
 
+/// Runs `start` up to four times with a short backoff; true once it succeeds. A device that just changed
+/// rate or was released by another app can refuse its first start (seen on macOS 26) and accept the next.
+pub fn retry_start(mut start: impl FnMut() -> bool) -> bool {
+    [0_u64, 25, 75, 200].into_iter().any(|ms| {
+        if ms > 0 { std::thread::sleep(std::time::Duration::from_millis(ms)); }
+        start()
+    })
+}
+
 #[cfg(target_os = "macos")]
 #[path = "hal_stream_io.rs"]
 mod hal_stream_io;
@@ -87,13 +96,14 @@ mod mac {
                 unsafe { drop(Box::from_raw(ctx_ptr)); }
                 return Err(format!("AudioDeviceCreateIOProcID failed: OSStatus {st}"));
             }
-            let st2 = unsafe { AudioDeviceStart(device_id, proc_id) };
-            if st2 != 0 {
+            let mut st2 = 0;
+            let started = retry_start(|| { st2 = unsafe { AudioDeviceStart(device_id, proc_id) }; st2 == 0 });
+            if !started {
                 unsafe {
                     let dst = AudioDeviceDestroyIOProcID(device_id, proc_id);
                     if safe_to_free_ctx(dst) { drop(Box::from_raw(ctx_ptr)); }
                 }
-                return Err(format!("AudioDeviceStart failed: OSStatus {st2}"));
+                return Err(format!("AudioDeviceStart refused 4 times: OSStatus {st2} ({})", orbis_types::AuPluginId::fourcc(st2 as u32)));
             }
             Ok(Self { device_id, proc_id, ctx_ptr })
         }
@@ -123,5 +133,18 @@ pub struct HalOutputStream;
 impl HalOutputStream {
     pub fn open(_: u32, _: Consumer<HalWordFrame>, _: Arc<AtomicU32>, _: Arc<AtomicBool>, _: bool) -> Result<Self, String> {
         Err("CoreAudio HAL stream is only available on macOS".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn retry_start_stops_on_first_success_and_gives_up_after_four() {
+        let mut calls = 0;
+        assert!(super::retry_start(|| { calls += 1; calls == 2 }));
+        assert_eq!(calls, 2);
+        calls = 0;
+        assert!(!super::retry_start(|| { calls += 1; false }));
+        assert_eq!(calls, 4);
     }
 }

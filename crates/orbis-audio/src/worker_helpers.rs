@@ -94,16 +94,22 @@ pub struct DirectHalChannel {
 }
 
 impl DirectHalChannel {
-    pub fn try_open(hal: &MacAudioHal, active_gen: Arc<AtomicU32>, playing: Arc<AtomicBool>, mode: StreamMode, expected_hw_rate: u32, pcm_to_dop: bool) -> Option<Self> {
+    /// Under the HAL lock: `(device id, is_dop)` when an exclusive stream should open. Clears `direct_error`.
+    pub fn plan(hal: &mut MacAudioHal, mode: StreamMode, expected_hw_rate: u32, pcm_to_dop: bool) -> Option<(u32, bool)> {
+        hal.direct_error = None;
         if !hal.target.exclusive_hog { return None; }
         let is_dop = mode == StreamMode::BitPerfectDoP || pcm_to_dop;
         if is_dop && (!hal.target.dop_capable || !matches!(hal.last_rate_lock, RateLockOutcome::LockedNative(r) if r == expected_hw_rate)) {
             return None;
         }
-        let dev_id = hal.target.id.parse::<u32>().ok()?;
+        Some((hal.target.id.parse::<u32>().ok()?, is_dop))
+    }
+
+    /// Opens the planned stream. Call it with no HAL lock held: a refusing device is retried for up to 0.3 s.
+    pub fn open(dev_id: u32, is_dop: bool, pcm_to_dop: bool, expected_hw_rate: u32, active_gen: Arc<AtomicU32>, playing: Arc<AtomicBool>) -> Result<Self, String> {
         let (producer, consumer) = RingBuffer::<HalWordFrame>::new(ring_frames_for(expected_hw_rate));
-        let stream = HalOutputStream::open(dev_id, consumer, active_gen, playing, is_dop).ok()?;
-        Some(Self { _stream: stream, producer, packer: DoPPacker::new(), sdm: pcm_to_dop.then(StereoSdm::new), is_dop })
+        let stream = HalOutputStream::open(dev_id, consumer, active_gen, playing, is_dop)?;
+        Ok(Self { _stream: stream, producer, packer: DoPPacker::new(), sdm: pcm_to_dop.then(StereoSdm::new), is_dop })
     }
 
     pub fn push_dop_words(&mut self, stream_gen: u32, words: &[[u32; 2]]) -> usize {

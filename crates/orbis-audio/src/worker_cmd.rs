@@ -28,9 +28,20 @@ impl WorkerState {
                         let job = self.hal.write().ok().and_then(|mut hal| hal.begin_stream(self.prev_rate, hw_rate, self.prev_mode, hw_mode));
                         let outcome = job.map(|j| j.run());
                         let mut stream_rate = self.shared_rate;
-                        if let Ok(mut hal) = self.hal.write() {
+                        let plan = self.hal.write().ok().and_then(|mut hal| {
                             hal.finish_stream(hw_rate, outcome);
-                            self.direct_hal = DirectHalChannel::try_open(&hal, Arc::clone(&tel.active_gen), Arc::clone(&tel.playing), next_mode, hw_rate, pcm_to_dop);
+                            DirectHalChannel::plan(&mut hal, next_mode, hw_rate, pcm_to_dop)
+                        });
+                        // Opening retries a refusing device, so it also runs with the HAL lock released.
+                        let opened = plan.map(|(dev_id, is_dop)| {
+                            (dev_id, DirectHalChannel::open(dev_id, is_dop, pcm_to_dop, hw_rate, Arc::clone(&tel.active_gen), Arc::clone(&tel.playing)))
+                        });
+                        if let Ok(mut hal) = self.hal.write() {
+                            self.direct_hal = match opened {
+                                // The user may have switched device meanwhile; a stream on the old one is dropped.
+                                Some((dev_id, res)) if hal.target.id == dev_id.to_string() => res.map_err(|e| hal.direct_error = Some(e)).ok(),
+                                _ => None,
+                            };
                             // Only the Direct HAL stream runs at the device rate; the cpal stream keeps the rate it was built at.
                             if self.direct_hal.is_some() {
                                 stream_rate = match hal.last_rate_lock { RateLockOutcome::LockedNative(r) => r, _ => hal.target.nominal_rate };

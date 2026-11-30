@@ -84,6 +84,15 @@ pub(crate) mod ffi {
         (st == 0 && rate.is_finite() && rate >= 8_000.0).then(|| rate.round() as u32)
     }
 
+    /// `kAudioDevicePropertyTransportType` four-char code (`blue`, `airp`, `usb `…); 0 when unreadable.
+    pub fn read_transport_type(dev_id: AudioObjectID) -> u32 {
+        let a = addr(K_AUDIO_DEVICE_PROP_TRANSPORT_TYPE, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
+        let mut t = 0_u32;
+        let mut sz = std::mem::size_of::<u32>() as u32;
+        let st = unsafe { AudioObjectGetPropertyData(dev_id, &a, 0, std::ptr::null(), &mut sz, (&mut t as *mut u32).cast()) };
+        if st == 0 { t } else { 0 }
+    }
+
     pub fn output_streams(dev_id: AudioObjectID) -> Vec<AudioObjectID> {
         let a = addr(K_AUDIO_DEVICE_PROP_STREAMS, K_AUDIO_OBJECT_PROPERTY_SCOPE_OUTPUT);
         read_prop_vec::<AudioObjectID>(dev_id, &a).unwrap_or_default()

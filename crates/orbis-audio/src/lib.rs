@@ -82,7 +82,8 @@ fn open_cpal_stream(dev: &cpal::Device, tel_cb: Arc<SharedTelemetry>) -> Option<
             None,
         )
         .ok()?;
-    let _ = stream.play();
+    // A stream that never starts would play silence while the UI shows playback; report no output instead.
+    if !orbis_audio_mac::retry_start(|| stream.play().is_ok()) { return None; }
     Some((stream, device_rate, producer))
 }
 
