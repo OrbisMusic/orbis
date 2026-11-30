@@ -81,7 +81,8 @@ pub fn build_mixes(inp: &MixInputs) -> Vec<Mix> {
     // daylist: what you play at this time of day, re-cut every few hours.
     let local = inp.now_unix.saturating_add_signed(inp.utc_offset_secs);
     let slot = day_slot(local);
-    let in_slot: HashSet<&str> = inp.history.iter().filter(|h| day_slot(h.played_at_unix.saturating_add_signed(inp.utc_offset_secs)) == slot).map(|h| h.track_id.as_str()).collect();
+    // shortcut: today's UTC offset is applied to all history, so a DST change can misplace a play by an hour; store the offset per play if it matters.
+    let in_slot: HashSet<&str> = inp.history.iter().filter(|h| h.played_pct >= 30 && day_slot(h.played_at_unix.saturating_add_signed(inp.utc_offset_secs)) == slot).map(|h| h.track_id.as_str()).collect();
     let mut pool: Vec<&Track> = all.iter().copied().filter(|t| in_slot.contains(t.id.as_str())).collect();
     if pool.len() < MIN_TRACKS {
         pool = all.clone();
@@ -378,7 +379,7 @@ mod tests {
         assert_eq!(daily.len(), 6);
         for (i, d) in daily.iter().enumerate() {
             assert_eq!(d.last, (i + 1).to_string());
-            assert_eq!(d.first, t(LocaleId::En, "mix.daily.first"));
+            assert_eq!(d.first, "Daily Mix");
         }
     }
 
@@ -428,7 +429,10 @@ mod tests {
         let tracks: Vec<Track> = (0..20).map(|i| track(i, ["A", "B"][i % 2], "Jazz")).collect();
         let m = mixes(&tracks, &[], &[], NOW, &BTreeMap::new());
         let d = key(&m, "daylist").expect("daylist without history");
-        assert!(!d.first.contains('{') && !d.last.contains('{'));
+        let title = format!("{} {}", d.first, d.last);
+        for bad in ["{", "mix.", "day.", "slot.", "tempo."] {
+            assert!(!title.contains(bad), "{bad} in {title}");
+        }
         assert_eq!(day_slot(4 * 3600), 0);
         assert_eq!(day_slot(5 * 3600), 1);
         assert_eq!(day_slot(23 * 3600), 5);
