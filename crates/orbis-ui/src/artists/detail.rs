@@ -86,7 +86,7 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
         .child(
             // In normal flow (not absolute): gpui gives absolutely placed text no width, so it ellipsizes to "…".
             div()
-                .relative().size_full().px(p.px(if stacked { 20.0 } else { 36.0 })).pb(p.px(if stacked { 52.0 } else { 56.0 }))
+                .relative().size_full().px(p.px(if stacked { 20.0 } else { 36.0 })).pb(p.px(if stacked { 32.0 } else { 40.0 }))
                 .flex().flex_col().justify_end().gap(p.px(6.0))
                 .child(
                     div().flex().items_center().gap(p.px(7.0))
@@ -167,7 +167,7 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
         .pl(p.px(8.0)).flex().items_center().gap(p.px(12.0))
         .child(action_btns.flex_1().min_w(p.px(0.0)))
         .child(div().flex_shrink_0().child(crate::rating::render_rating(app, crate::rating::artist_key(&grp.key), 16.0, p, cx)));
-    let header_card = header_card.child(crate::view_controls::render_hero_tab_notch(
+    let header_card = div().relative().pb(p.px(18.0)).child(header_card).child(crate::view_controls::render_hero_tab_pill(
         "art", [t(loc, "artists.tab_overview"), t(loc, "artists.about")], about_tab, p,
         |this, about| this.artists_view.about_tab = about, cx,
     ));

@@ -271,10 +271,11 @@ pub fn render_hero_btn(
         .into_any_element()
 }
 
-/// Two tabs in a "notch" cut into the bottom-centre of a hero card (Tracks | About).
-/// The notch is painted in the page colour, so the hero looks carved; add it as a child of a
-/// `relative()` hero. `on_pick(app, second)` gets `true` when the second tab is clicked.
-pub fn render_hero_tab_notch(
+/// Two-tab pill (Tracks | About) centred on a hero's bottom border, half over the hero.
+/// Wrap the hero as `div().relative().pb(18px).child(hero).child(this)`: the pill sits at the
+/// wrapper's bottom, so its middle lands on the hero's edge (the hero clips, the wrapper doesn't).
+/// `on_pick(app, second)` gets `true` when the second tab is clicked.
+pub fn render_hero_tab_pill(
     id_prefix: &'static str,
     labels: [&'static str; 2],
     second_on: bool,
@@ -301,9 +302,9 @@ pub fn render_hero_tab_notch(
         .absolute().bottom_0().left_0().right_0().flex().justify_center()
         .child(
             div()
-                .flex().items_center().gap(p.px(2.0)).px(p.px(6.0)).pt(p.px(6.0)).pb(p.px(4.0))
-                .bg(p.canvas).rounded_t(p.r(16.0))
-                .border_t(p.bw()).border_l(p.bw()).border_r(p.bw()).border_color(rgba(0xffffff1a))
+                .h(p.px(36.0)).flex().items_center().gap(p.px(2.0)).px(p.px(3.0))
+                .bg(p.canvas).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
+                .shadow(vec![gpui::BoxShadow { color: rgba(0x00000066).into(), offset: gpui::point(p.px(0.0), p.px(6.0)), blur_radius: p.px(18.0), spread_radius: p.px(0.0) }])
                 .child(tab(0, cx))
                 .child(tab(1, cx)),
         )

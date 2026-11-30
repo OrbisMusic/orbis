@@ -138,7 +138,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
         .child(div().absolute().inset_0().rounded(p.r(18.0)).border(p.bw()).border_color(rgba(0xffffff1a)))
         .child(
             div()
-                .relative().w_full().px(p.px(if stacked { 20.0 } else { 32.0 })).pt(p.px(64.0)).pb(p.px(if stacked { 52.0 } else { 56.0 }))
+                .relative().w_full().px(p.px(if stacked { 20.0 } else { 32.0 })).pt(p.px(64.0)).pb(p.px(if stacked { 32.0 } else { 40.0 }))
                 .flex()
                 .when(stacked, |el| el.flex_col().items_start().gap(p.px(18.0)))
                 .when(!stacked, |el| el.items_end().gap(p.px(30.0)))
@@ -260,7 +260,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
         .pl(p.px(8.0)).flex().items_center().gap(p.px(12.0))
         .child(action_btns.flex_1().min_w(p.px(0.0)))
         .child(div().flex_shrink_0().child(crate::rating::render_rating(app, crate::rating::album_key(&grp.key), 16.0, p, cx)));
-    let hero = hero.when(has_about, |el| el.child(crate::view_controls::render_hero_tab_notch(
+    let hero = div().relative().child(hero).when(has_about, |el| el.pb(p.px(18.0)).child(crate::view_controls::render_hero_tab_pill(
         "alb", [t(loc, "nav.tracks"), t(loc, "artists.about")], about_tab, p,
         move |this, about| this.album_about = about.then(|| about_key.clone()), cx,
     )));
