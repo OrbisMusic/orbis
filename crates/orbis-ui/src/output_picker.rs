@@ -53,16 +53,22 @@ impl OutputPickerState {
     }
 
     fn eval_at(&self, now: Instant) -> (f32, bool) {
-        let target = if self.open { 1.0 } else { 0.0 };
-        let dist = (target - self.from).abs();
-        if dist < 1e-4 {
-            return (target, false);
-        }
-        let dur = ((if self.open { EXPAND_SECS } else { COLLAPSE_SECS }) * dist).max(0.08);
-        let raw = (now.saturating_duration_since(self.started_at).as_secs_f32() / dur).clamp(0.0, 1.0);
-        let eased = if self.open { 1.0 - (1.0 - raw).powi(4) } else { 1.0 - (1.0 - raw).powi(3) };
-        ((self.from + (target - self.from) * eased).clamp(0.0, 1.0), raw < 1.0)
+        reveal_eval(self.open, self.from, self.started_at, now)
     }
+}
+
+/// Shared open/close curve (output picker, spectrogram drawer): ease-out quartic in, cubic out,
+/// duration scaled by the distance left. Returns (progress, still animating).
+pub(crate) fn reveal_eval(open: bool, from: f32, started_at: Instant, now: Instant) -> (f32, bool) {
+    let target = if open { 1.0 } else { 0.0 };
+    let dist = (target - from).abs();
+    if dist < 1e-4 {
+        return (target, false);
+    }
+    let dur = ((if open { EXPAND_SECS } else { COLLAPSE_SECS }) * dist).max(0.08);
+    let raw = (now.saturating_duration_since(started_at).as_secs_f32() / dur).clamp(0.0, 1.0);
+    let eased = if open { 1.0 - (1.0 - raw).powi(4) } else { 1.0 - (1.0 - raw).powi(3) };
+    ((from + (target - from) * eased).clamp(0.0, 1.0), raw < 1.0)
 }
 
 fn lerp_rgba(a: Rgba, b: Rgba, t: f32) -> Rgba {

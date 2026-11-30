@@ -5,35 +5,52 @@ use gpui::{
     AnyElement, Bounds, Context, Corners, FontWeight, IntoElement, ParentElement, RenderImage, Rgba, Styled, Window, canvas,
     div, fill, point, prelude::FluentBuilder, px, size,
 };
-use orbis_analysis::spectrogram::{Spectrogram, compute_spectrogram};
+use crate::output_picker::reveal_eval;
+use orbis_analysis::spectro_verdict::{Claims, Verdict, assess};
+use orbis_analysis::spectrogram::{Spectrogram, analysis_rate, compute_spectrogram};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 const CACHE_CAP: usize = 8;
 const COLS: usize = 1200;
 const ROWS: usize = 512;
+/// Live columns are re-snapshotted at most this often (each snapshot is a 600 KB copy + a new sprite).
+const SNAPSHOT_EVERY: Duration = Duration::from_millis(100);
 
 pub enum SpectroStatus {
     Missing,
-    Pending,
-    Ready(Arc<Spectrogram>),
+    /// Columns finished so far (unfinished ones are black) and the fraction done.
+    Pending(Option<(Arc<Spectrogram>, f32)>),
+    Ready(Arc<Spectrogram>, Arc<Verdict>),
     Failed(String),
+}
+
+type Outcome = Result<(Spectrogram, Verdict), String>;
+
+struct Live {
+    db: Vec<u8>,
+    done: usize,
 }
 
 struct Job {
     id: String,
     cancel: Arc<AtomicBool>,
-    rx: Receiver<Result<Spectrogram, String>>,
+    rx: Receiver<Outcome>,
+    live: Arc<Mutex<Live>>,
+    sample_rate: u32,
+    duration_s: f32,
+    snapshot: Option<(Arc<Spectrogram>, usize, Instant)>,
 }
 
 /// One background spectrogram job at a time plus the last few results; polled from the UI tick.
 #[derive(Default)]
 pub struct SpectroState {
-    cache: VecDeque<(String, Arc<Spectrogram>)>,
+    cache: VecDeque<(String, Arc<Spectrogram>, Arc<Verdict>)>,
     pending: Option<Job>,
     failed: Option<(String, String)>,
 }
@@ -41,21 +58,39 @@ pub struct SpectroState {
 impl SpectroState {
     /// Starts computing `track_id` unless it is cached or already running; any other running job is cancelled.
     /// `wake` runs on the worker after the result is sent: an idle UI loop only polls when woken.
-    pub fn request(&mut self, track_id: &str, path: PathBuf, duration_s: f64, wake: impl FnOnce() + Send + 'static) {
-        if self.cache.iter().any(|(id, _)| id == track_id) || self.pending.as_ref().is_some_and(|j| j.id == track_id) {
+    pub fn request(&mut self, track_id: &str, path: PathBuf, duration_s: f64, claims: Claims, wake: impl FnOnce() + Send + 'static) {
+        if self.cache.iter().any(|(id, ..)| id == track_id) || self.pending.as_ref().is_some_and(|j| j.id == track_id) {
             return;
         }
         self.cancel();
         self.failed = None;
         let cancel = Arc::new(AtomicBool::new(false));
+        let live = Arc::new(Mutex::new(Live { db: vec![0; COLS * ROWS], done: 0 }));
         let (tx, rx) = mpsc::channel();
-        let flag = cancel.clone();
+        let (flag, sink) = (cancel.clone(), live.clone());
         std::thread::spawn(move || {
             orbis_analysis::set_utility_qos();
-            let _ = tx.send(compute_spectrogram(&path, duration_s, COLS, ROWS, &flag, |_, _| {}).map_err(|e| e.to_string()));
+            let on_column = |c: usize, rows: &[u8]| {
+                if let Ok(mut l) = sink.lock() {
+                    l.db[c * ROWS..(c + 1) * ROWS].copy_from_slice(rows);
+                    l.done = c + 1;
+                }
+            };
+            let out = compute_spectrogram(&path, duration_s, COLS, ROWS, &flag, on_column)
+                .map(|s| { let v = assess(&s, &claims); (s, v) })
+                .map_err(|e| e.to_string());
+            let _ = tx.send(out);
             wake();
         });
-        self.pending = Some(Job { id: track_id.to_string(), cancel, rx });
+        self.pending = Some(Job {
+            id: track_id.to_string(),
+            cancel,
+            rx,
+            live,
+            sample_rate: analysis_rate(claims.sample_rate, claims.is_dsd),
+            duration_s: duration_s as f32,
+            snapshot: None,
+        });
     }
 
     pub fn cancel(&mut self) {
@@ -64,21 +99,21 @@ impl SpectroState {
         }
     }
 
-    /// True when a pending job finished (ready or failed).
+    /// True when something visible changed: the job finished, or a fresher live snapshot was taken.
     pub fn poll(&mut self) -> bool {
-        let Some(job) = &self.pending else { return false };
+        let Some(job) = &mut self.pending else { return false };
         let result = match job.rx.try_recv() {
             Ok(r) => r,
-            Err(TryRecvError::Empty) => return false,
+            Err(TryRecvError::Empty) => return job.refresh_snapshot(),
             Err(TryRecvError::Disconnected) => Err("analysis thread stopped".into()),
         };
         let Some(job) = self.pending.take() else { return false };
         match result {
-            Ok(s) => {
+            Ok((s, v)) => {
                 if self.cache.len() == CACHE_CAP {
                     self.cache.pop_front();
                 }
-                self.cache.push_back((job.id, Arc::new(s)));
+                self.cache.push_back((job.id, Arc::new(s), Arc::new(v)));
             }
             Err(e) => self.failed = Some((job.id, e)),
         }
@@ -86,11 +121,11 @@ impl SpectroState {
     }
 
     pub fn status(&self, track_id: &str) -> SpectroStatus {
-        if let Some((_, s)) = self.cache.iter().find(|(id, _)| id == track_id) {
-            return SpectroStatus::Ready(s.clone());
+        if let Some((_, s, v)) = self.cache.iter().find(|(id, ..)| id == track_id) {
+            return SpectroStatus::Ready(s.clone(), v.clone());
         }
-        if self.pending.as_ref().is_some_and(|j| j.id == track_id) {
-            return SpectroStatus::Pending;
+        if let Some(job) = self.pending.as_ref().filter(|j| j.id == track_id) {
+            return SpectroStatus::Pending(job.snapshot.as_ref().map(|(s, done, _)| (s.clone(), *done as f32 / COLS as f32)));
         }
         match &self.failed {
             Some((id, e)) if id == track_id => SpectroStatus::Failed(e.clone()),
@@ -100,6 +135,57 @@ impl SpectroState {
 
     pub fn is_pending(&self) -> bool {
         self.pending.is_some()
+    }
+}
+
+impl Job {
+    fn refresh_snapshot(&mut self) -> bool {
+        if self.snapshot.as_ref().is_some_and(|(_, _, at)| at.elapsed() < SNAPSHOT_EVERY) {
+            return false;
+        }
+        let Ok(live) = self.live.lock() else { return false };
+        let done = live.done;
+        if done == 0 || self.snapshot.as_ref().is_some_and(|(_, d, _)| *d == done) {
+            return false;
+        }
+        let s = Spectrogram { sample_rate: self.sample_rate, duration_s: self.duration_s, cols: COLS, rows: ROWS, db: live.db.clone(), fits_16bit: false };
+        drop(live);
+        self.snapshot = Some((Arc::new(s), done, Instant::now()));
+        true
+    }
+}
+
+/// Bottom drawer motion, same curve as the output picker.
+pub struct SpectroDrawer {
+    pub track_id: Option<String>,
+    pub open: bool,
+    pub progress: f32,
+    from: f32,
+    started_at: Instant,
+}
+
+impl Default for SpectroDrawer {
+    fn default() -> Self {
+        Self { track_id: None, open: false, progress: 0.0, from: 0.0, started_at: Instant::now() }
+    }
+}
+
+impl SpectroDrawer {
+    pub fn set_open(&mut self, open: bool) {
+        if self.open == open {
+            return;
+        }
+        let now = Instant::now();
+        self.from = reveal_eval(self.open, self.from, self.started_at, now).0;
+        self.open = open;
+        self.started_at = now;
+    }
+
+    /// (progress, still animating); call once per frame.
+    pub fn step(&mut self) -> (f32, bool) {
+        let (v, animating) = reveal_eval(self.open, self.from, self.started_at, Instant::now());
+        self.progress = v;
+        (v, animating)
     }
 }
 
@@ -172,8 +258,9 @@ impl OrbisApp {
     pub fn open_spectrogram(&mut self, track_id: &str) {
         let Some(tr) = self.track_by_id(track_id) else { return };
         let (path, dur) = (tr.audio_path.clone(), tr.duration);
+        let claims = Claims { sample_rate: tr.sample_rate, bit_depth: tr.bit_depth, is_lossy: tr.is_lossy, is_dsd: tr.is_dsd };
         let wake_tx = self.wake_tx.clone();
-        self.spectro.request(track_id, path, dur, move || { let _ = wake_tx.try_send(()); });
+        self.spectro.request(track_id, path, dur, claims, move || { let _ = wake_tx.try_send(()); });
         self.modal = Some(crate::state::ModalKind::Spectrogram(track_id.to_string()));
     }
 }
@@ -184,9 +271,9 @@ pub fn render_spectrogram_body(app: &OrbisApp, track_id: &str, p: Palette, _cx: 
     let Some(tr) = app.track_by_id(track_id) else { return (title, div().into_any_element()) };
     let note = |text: String| div().py(p.px(40.0)).text_size(p.text(13.0)).text_color(p.muted).child(text).into_any_element();
     let s = match app.spectro.status(track_id) {
-        SpectroStatus::Ready(s) => s,
+        SpectroStatus::Ready(s, _) => s,
         SpectroStatus::Failed(reason) => return (title, note(tf(loc, "spectrogram.failed", &[("reason", &reason)]))),
-        SpectroStatus::Pending | SpectroStatus::Missing => return (title, note(t(loc, "spectrogram.analysing").to_string())),
+        SpectroStatus::Pending(_) | SpectroStatus::Missing => return (title, note(t(loc, "spectrogram.analysing").to_string())),
     };
 
     let nyquist = s.sample_rate / 2;
@@ -254,8 +341,14 @@ mod tests {
     use super::*;
     use std::time::{Duration, Instant};
 
+    const CLAIMS: Claims = Claims { sample_rate: 44_100, bit_depth: 16, is_lossy: false, is_dsd: false };
+
     fn write_wav(name: &str) -> PathBuf {
-        let (sr, frames) = (44_100_u32, 44_100_u32);
+        write_wav_secs(name, 1)
+    }
+
+    fn write_wav_secs(name: &str, secs: u32) -> PathBuf {
+        let (sr, frames) = (44_100_u32, 44_100_u32 * secs);
         let wav = std::env::temp_dir().join(format!("orbis-spectro-ui-{name}-{}.wav", std::process::id()));
         let mut b = Vec::new();
         for chunk in [&b"RIFF"[..], &(36 + frames * 4).to_le_bytes(), b"WAVEfmt ", &16_u32.to_le_bytes(), &1_u16.to_le_bytes(),
@@ -278,11 +371,11 @@ mod tests {
     fn request_then_poll_becomes_ready() {
         let wav = write_wav("ready");
         let mut st = SpectroState::default();
-        st.request("a", wav.clone(), 1.0, || {});
-        assert!(matches!(st.status("a"), SpectroStatus::Pending));
+        st.request("a", wav.clone(), 1.0, CLAIMS, || {});
+        assert!(matches!(st.status("a"), SpectroStatus::Pending(_)));
         settle(&mut st);
         let _ = std::fs::remove_file(&wav);
-        assert!(matches!(st.status("a"), SpectroStatus::Ready(_)));
+        assert!(matches!(st.status("a"), SpectroStatus::Ready(..)));
     }
 
     #[test]
@@ -290,15 +383,58 @@ mod tests {
         let woke = Arc::new(AtomicBool::new(false));
         let flag = woke.clone();
         let mut st = SpectroState::default();
-        st.request("x", "/nope/missing.flac".into(), 1.0, move || flag.store(true, Ordering::SeqCst));
+        st.request("x", "/nope/missing.flac".into(), 1.0, CLAIMS, move || flag.store(true, Ordering::SeqCst));
         settle(&mut st);
         assert!(woke.load(Ordering::SeqCst), "the paused UI loop only polls when woken");
     }
 
     #[test]
+    fn pending_exposes_partial_columns() {
+        let wav = write_wav_secs("live", 20);
+        let mut st = SpectroState::default();
+        st.request("l", wav.clone(), 20.0, CLAIMS, || {});
+        let mut partials = Vec::new();
+        let t = Instant::now();
+        while st.is_pending() && t.elapsed() < Duration::from_secs(30) {
+            st.poll();
+            if let SpectroStatus::Pending(Some((s, f))) = st.status("l") {
+                assert_eq!((s.cols, s.rows, s.sample_rate), (COLS, ROWS, 44_100));
+                partials.push(f);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let _ = std::fs::remove_file(&wav);
+        assert!(!partials.is_empty(), "a 20 s file must show at least one live snapshot");
+        assert!(partials.windows(2).all(|w| w[0] <= w[1]) && partials.iter().all(|f| *f > 0.0 && *f <= 1.0));
+    }
+
+    #[test]
+    fn ready_carries_verdict() {
+        let wav = write_wav("verdict");
+        let mut st = SpectroState::default();
+        st.request("v", wav.clone(), 1.0, CLAIMS, || {});
+        settle(&mut st);
+        let _ = std::fs::remove_file(&wav);
+        let SpectroStatus::Ready(_, v) = st.status("v") else { panic!("not ready") };
+        assert_eq!(v.findings, vec![orbis_analysis::spectro_verdict::Finding::Consistent], "silence: nothing to flag");
+    }
+
+    #[test]
+    fn drawer_opens_to_one_and_closes_to_zero() {
+        let mut d = SpectroDrawer::default();
+        d.set_open(true);
+        assert!(d.step().1, "animating right after opening");
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(d.step(), (1.0, false));
+        d.set_open(false);
+        std::thread::sleep(Duration::from_millis(250));
+        assert_eq!(d.step(), (0.0, false));
+    }
+
+    #[test]
     fn missing_file_fails_not_hangs() {
         let mut st = SpectroState::default();
-        st.request("x", "/nope/missing.flac".into(), 1.0, || {});
+        st.request("x", "/nope/missing.flac".into(), 1.0, CLAIMS, || {});
         settle(&mut st);
         assert!(!st.is_pending());
         assert!(matches!(st.status("x"), SpectroStatus::Failed(_)));
@@ -308,12 +444,12 @@ mod tests {
     fn switching_track_discards_stale_job() {
         let wav = write_wav("switch");
         let mut st = SpectroState::default();
-        st.request("a", wav.clone(), 1.0, || {});
-        st.request("b", wav.clone(), 1.0, || {});
+        st.request("a", wav.clone(), 1.0, CLAIMS, || {});
+        st.request("b", wav.clone(), 1.0, CLAIMS, || {});
         settle(&mut st);
         let _ = std::fs::remove_file(&wav);
         assert!(matches!(st.status("a"), SpectroStatus::Missing));
-        assert!(matches!(st.status("b"), SpectroStatus::Ready(_)));
+        assert!(matches!(st.status("b"), SpectroStatus::Ready(..)));
     }
 
     #[test]
@@ -321,13 +457,13 @@ mod tests {
         let wav = write_wav("lru");
         let mut st = SpectroState::default();
         for i in 0..9 {
-            st.request(&format!("t{i}"), wav.clone(), 1.0, || {});
+            st.request(&format!("t{i}"), wav.clone(), 1.0, CLAIMS, || {});
             settle(&mut st);
         }
         let _ = std::fs::remove_file(&wav);
         assert!(matches!(st.status("t0"), SpectroStatus::Missing));
-        assert!(matches!(st.status("t1"), SpectroStatus::Ready(_)));
-        assert!(matches!(st.status("t8"), SpectroStatus::Ready(_)));
+        assert!(matches!(st.status("t1"), SpectroStatus::Ready(..)));
+        assert!(matches!(st.status("t8"), SpectroStatus::Ready(..)));
     }
 
     #[test]
