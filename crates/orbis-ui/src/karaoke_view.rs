@@ -10,8 +10,9 @@ use orbis_types::{LocaleId, ParsedLyrics};
 use std::time::Instant;
 
 impl OrbisApp {
-    /// Glides the active lyric row to the vertical centre, time-based so 60Hz and 120Hz screens match.
-    /// Returns `true` while it still moves, so frames keep coming even when playback is paused.
+    /// Scrolls the lyrics in step with playback: in the last moments of a line the view eases toward the
+    /// next one, so the move is as continuous as the word fill. Big jumps (seek, opening) glide in instead.
+    /// Returns `true` while it moves, so frames keep coming at display rate.
     pub(crate) fn step_karaoke_glide(&mut self, now: Instant) -> bool {
         if !self.karaoke_open { self.karaoke_glide_at = None; return false; }
         let dt = self.karaoke_glide_at.map_or(1.0 / 120.0, |t| now.duration_since(t).as_secs_f32()).min(1.0 / 30.0);
@@ -19,19 +20,47 @@ impl OrbisApp {
         let Some(cur) = self.current_track() else { return false };
         let Some((_, parsed)) = self.track_parsed_lyrics(&cur.id) else { return false };
         if !parsed.synced || parsed.lines.is_empty() { return false; }
-        let active = parsed.active_index(self.audio.elapsed());
+        let elapsed = self.audio.elapsed();
+        let active = parsed.active_index(elapsed);
         let has_intro = parsed.lines[0].start_sec - parsed.offset_sec > 1.0;
+        // Elapsed time at which `active_index` flips to line `i` (it adds the offset and a 40ms lead).
+        let flip_at = |i: usize| parsed.lines.get(i).map(|l| l.start_sec - parsed.offset_sec - 0.04);
+        let (cur_row, cur_start, next_start) = match active {
+            Some(a) => (a + usize::from(has_intro), flip_at(a).unwrap_or(0.0), flip_at(a + 1)),
+            None => (0, 0.0, has_intro.then(|| flip_at(0)).flatten()),
+        };
         let scroll = self.shell.scroll_handle("karaoke-lyrics");
         // No bounds yet on the first frame after opening: ask for one more frame to measure.
-        let Some(row) = scroll.bounds_for_item(active.map_or(0, |a| a + usize::from(has_intro))) else { return true };
+        let Some(row) = scroll.bounds_for_item(cur_row) else { return true };
+        let t = next_start.map_or(0.0, |ns| glide_progress(elapsed, cur_start, ns));
+        let mut focus_y = row.center().y;
+        if t > 0.0 && let Some(next) = scroll.bounds_for_item(cur_row + 1) {
+            focus_y += (next.center().y - focus_y) * t;
+        }
+        let target = scroll.bounds().center().y - focus_y;
         let mut off = scroll.offset();
-        let target = scroll.bounds().center().y - row.center().y;
-        let gap = target - off.y;
-        if f32::from(gap).abs() < 0.5 { return false; }
-        off.y += gap * (1.0 - (-15.0 * dt).exp()); // 15/s ≈ the old 12% per frame at 120Hz
+        let gap = f32::from(target - off.y);
+        let in_glide = t > 0.0 && t < 1.0 && self.is_playing();
+        // Only the time-driven glide may set the offset outright; seeks, clicks and resizes catch up softly.
+        if gap.abs() > f32::from(row.size.height) * 1.5 || (!in_glide && gap.abs() >= 0.1) {
+            off.y += (target - off.y) * (1.0 - (-10.0 * dt).exp());
+        } else if in_glide {
+            off.y = target;
+        } else {
+            return in_glide;
+        }
         scroll.set_offset(off);
         true
     }
+}
+
+/// Eased 0..1 share of the move from the current line to the next: it starts `GLIDE_SECS` before the next
+/// line (or half a short line) and ends exactly when that line becomes active.
+fn glide_progress(elapsed: f64, cur_start: f64, next_start: f64) -> f32 {
+    const GLIDE_SECS: f64 = 0.6;
+    let span = GLIDE_SECS.min((next_start - cur_start) * 0.5).max(0.05);
+    let x = ((elapsed - (next_start - span)) / span).clamp(0.0, 1.0) as f32;
+    x * x * (3.0 - 2.0 * x) // smoothstep: no velocity jump at either end
 }
 
 /// Karaoke panel over the main content area (right of the sidebar) above the Player Bar using pre-parsed lyrics (zero per-frame LRC parsing).
@@ -187,4 +216,19 @@ fn render_no_lyrics(track_id: &str, busy: bool, loc: LocaleId, p: Palette, cx: &
                 .on_click(cx.listener(move |this, _, _, cx| { this.generate_track_metadata_ai(tid.clone(), false, cx); cx.notify(); })),
         )
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::glide_progress;
+
+    #[test]
+    fn glide_holds_then_eases_and_lands_on_the_flip() {
+        assert_eq!(glide_progress(5.0, 0.0, 10.0), 0.0); // mid-line: still
+        assert!((glide_progress(9.7, 0.0, 10.0) - 0.5).abs() < 1e-4); // halfway through the 0.6s glide
+        assert_eq!(glide_progress(10.0, 0.0, 10.0), 1.0); // lands as the next line activates
+        // A 0.6s line glides over its second half only.
+        assert_eq!(glide_progress(0.25, 0.0, 0.6), 0.0);
+        assert!(glide_progress(0.45, 0.0, 0.6) > 0.0 && glide_progress(0.45, 0.0, 0.6) < 1.0);
+    }
 }
