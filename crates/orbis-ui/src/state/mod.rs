@@ -150,6 +150,8 @@ pub struct OrbisApp {
     pub karaoke_glide_at: Option<std::time::Instant>,
     /// Track id and time of the last DB look-up for its analysed waveform (the scanner's placeholder is shown until then).
     pub wave_probe: Option<(String, std::time::Instant)>,
+    /// Cached region views (sidebar, stage, player bar); see `slot_view`.
+    pub slot_views: std::cell::RefCell<crate::slot_view::SlotViews>,
     pub avatar_menu_open: bool,
     /// Notification center panel under the titlebar bell.
     pub notif_open: bool,

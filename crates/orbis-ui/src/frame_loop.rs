@@ -71,6 +71,22 @@ impl OrbisApp {
         }
     }
 
+    /// Regions (`slot_view::region`) the next vsync frame must rebuild; 0 = idle (0Hz).
+    pub(crate) fn frame_regions(&self, root_anim: bool, player_anim: bool, stage_anim: bool) -> u8 {
+        use crate::slot_view::region;
+        let d = self.frame_demand(root_anim || player_anim || stage_anim);
+        if !should_request_next_frame(d) { return 0; }
+        if self.resizing_sidebar || self.shell.drag.is_some() { return region::ALL; }
+        let mut r = 0;
+        // Meter slots and mod trees render inline in the root pass, outside the cached regions.
+        if (d.playing && d.meter_visible) || d.native_anim || root_anim { r |= region::ROOT; }
+        if player_anim || self.wave_dragging || self.vol_ui.dragging { r |= region::PLAYER; }
+        if stage_anim || self.search_view.selecting || self.engine_ui.peq_dragging_band.is_some() || self.engine_ui.hs_drag.is_some() {
+            r |= region::STAGE;
+        }
+        if r == 0 { region::ALL } else { r }
+    }
+
     /// Debounces config-home file events (~80ms) and hot-reloads keeping last good versions.
     pub(crate) fn poll_home_changes(&mut self, now: Instant) -> bool {
         if let Some(w) = &self.shell.watcher {

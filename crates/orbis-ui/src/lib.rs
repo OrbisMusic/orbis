@@ -78,6 +78,7 @@ pub mod shelf;
 pub mod spectrogram_view;
 mod shell_actions;
 pub mod shell_host;
+pub mod slot_view;
 mod shell_input;
 pub(crate) mod shortcuts;
 mod shell_logic;
@@ -225,8 +226,13 @@ impl Render for OrbisApp {
         }
         let now = Instant::now();
         let vol_moving = self.vol_ui.step(if self.session.muted { 0 } else { self.session.volume });
-        let transient = self.output_picker.step().1 | self.spectro_drawer.step().1 | self.toasts.step(now) | vol_moving | self.ui_spinners_active() | self.step_mini_knob(now) | self.tick_mini_marquee(now) | self.step_karaoke_glide(now) | self.step_viz_bar(now);
-        if frame_loop::should_request_next_frame(self.frame_demand(transient)) { window.request_animation_frame(); }
+        // Overlays, toasts, the mini player and karaoke draw in the root pass; spinners sit on the stage.
+        let root_anim = self.output_picker.step().1 | self.spectro_drawer.step().1 | self.toasts.step(now) | self.step_mini_knob(now) | self.tick_mini_marquee(now) | self.step_karaoke_glide(now) | self.step_viz_bar(now);
+        let regions = self.frame_regions(root_anim, vol_moving, self.ui_spinners_active());
+        if regions != 0 {
+            let app = cx.entity();
+            window.on_next_frame(move |_, cx| app.update(cx, |app, cx| app.repaint(regions, cx)));
+        }
         text_field::sync_field(self.active_text_buf().map(|b| &*b));
         let text_ime = self.active_text_buf().is_some().then(|| (self.focus_handle.clone(), cx.entity()));
 
@@ -292,6 +298,7 @@ impl Render for OrbisApp {
                 }).absolute().size_0())
             });
 
+        let root = root.child(self.slot_views.borrow_mut().tick_view(cx));
         if mini_active {
             return root.child(render_mini_player(self, p, now, cx));
         }

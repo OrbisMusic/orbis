@@ -5,6 +5,9 @@ use gpui::{
     ParentElement, Styled, canvas, div, fill, point, px, size,
 };
 
+/// Most hairline bars the seek bar draws; the play head moves one bar at a time.
+pub const MAX_WAVE_COLS: usize = 260;
+
 pub fn render_waveform_seekbar(
     wave_bars: Vec<u8>,
     progress: f32,
@@ -45,7 +48,7 @@ pub fn render_waveform_seekbar(
                         return;
                     }
                     // Fine hairline bars: one every ~3.6px, 1.6px wide.
-                    let cols = ((w / 3.6) as usize).clamp(48, 260);
+                    let cols = ((w / 3.6) as usize).clamp(48, MAX_WAVE_COLS);
                     let max_v = f32::from(*wave_bars.iter().max().unwrap_or(&1).max(&1));
                     let step = w / cols as f32;
                     let bar_w = (step * 0.44).clamp(1.2, 2.0);

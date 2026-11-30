@@ -30,6 +30,7 @@ pub fn render_shell_window(
     meter: &MeterTapSnapshot,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
+    app.slot_views.borrow_mut().begin_frame();
     let h = HostCtx { app, p, meter };
     let ws = &app.shell.workspace;
     let main = render_node(&h, &ws.layout.root, None, cx)
@@ -54,7 +55,10 @@ pub(crate) fn render_content(
     cx: &mut Context<OrbisApp>,
 ) -> Option<AnyElement> {
     match content {
-        BlockContent::Native { native } => render_native_slot(h.app, *native, h.p, h.meter, cx),
+        BlockContent::Native { native } => h
+            .app
+            .slot_element(*native, h.p, cx)
+            .or_else(|| render_native_slot(h.app, *native, h.p, h.meter, cx)),
         BlockContent::Mod { .. } => {
             let tree = h.app.shell.trees.get(key)?;
             let mc = MatCtx {
@@ -85,6 +89,7 @@ fn render_node(
                 match classify_slot(*native) {
                     SlotSurface::Overlay => return None,
                     SlotSurface::Chrome => {
+                        if let Some(el) = h.app.slot_element(*native, h.p, cx) { return Some(el); }
                         return render_native_slot(h.app, *native, h.p, h.meter, cx);
                     }
                     _ => {}

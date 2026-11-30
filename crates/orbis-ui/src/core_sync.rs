@@ -1,5 +1,6 @@
 use crate::i18n::tf;
 use crate::metadata_actions::MetadataUiState;
+use crate::slot_view::region;
 use crate::state::OrbisApp;
 use crate::tag_editor_modal::TagEditorState;
 use crate::theme_metrics::ThemeMetrics;
@@ -169,8 +170,16 @@ impl OrbisApp {
             dirty = true;
         }
         if self.audio.is_playing() {
-            self.session.elapsed = self.audio.elapsed();
-            dirty = true;
+            let (old, new) = (self.session.elapsed, self.audio.elapsed());
+            self.session.elapsed = new;
+            // Whole seconds repaint everything (queue/history progress, clocks); finer motion only its own region.
+            dirty |= old.floor() != new.floor();
+            let dur = self.current_track().map_or(0.0, |t| t.duration);
+            let mut regions = 0;
+            if elapsed_moved(old, new, dur) { regions |= region::PLAYER; }
+            if self.karaoke_open || self.spectro_drawer.open { regions |= region::ROOT; }
+            if self.session.slots.logo_pulse && self.layout.sidebar_shown() { regions |= region::SIDEBAR; }
+            if !dirty { self.repaint(regions, cx); }
         }
         if let Some(cur_id) = self.current_track().map(|t| t.id.clone())
             && !self.engine_ui.meta.local_lyrics.contains_key(&cur_id)
@@ -283,5 +292,24 @@ impl OrbisApp {
         if let OrbisResponse::Editions(eds) = self.audio.send(OrbisCommand::ListEditions { cluster_key }) {
             self.engine_ui.editions_cache = eds;
         }
+    }
+}
+
+/// True when the clock's second or the seek-bar head (one of up to `MAX_WAVE_COLS` bars) moved.
+fn elapsed_moved(old: f64, new: f64, duration: f64) -> bool {
+    let step = (duration / crate::wave_canvas::MAX_WAVE_COLS as f64).clamp(0.05, 1.0);
+    (old / step).floor() != (new / step).floor()
+}
+
+#[cfg(test)]
+mod elapsed_moved_tests {
+    use super::elapsed_moved;
+
+    #[test]
+    fn repaints_only_on_visible_steps() {
+        assert!(!elapsed_moved(10.1, 10.9, 600.0)); // long track: same second, same bar
+        assert!(elapsed_moved(10.9, 11.0, 600.0)); // clock ticks
+        assert!(elapsed_moved(1.0, 1.12, 26.0)); // short track: head crosses a 0.1s bar
+        assert!(elapsed_moved(5.0, 2.0, 0.0)); // seek back, unknown duration
     }
 }
