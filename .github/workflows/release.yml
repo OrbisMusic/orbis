@@ -8,13 +8,29 @@ on:
 permissions:
   contents: write
 
+env: # keep identical to cache-warm.yml: rust-cache hashes CARGO_* into the key
+  ORBIS_PROFILE: dist
+  MACOSX_DEPLOYMENT_TARGET: "11.0"
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: "0" # test binaries without debug info link much faster; dist is unaffected
+
+# test and build run in parallel; publish waits for both, so a failing test still blocks the release.
 jobs:
-  macos:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos-dist # same key as cache-warm.yml
+          save-if: false # tag-only workflow: a tag's cache is invisible to the next tag
+      - run: cargo test --workspace
+
+  build:
     runs-on: macos-15 # Apple Silicon; arm64-only keeps the download smallest
-    env:
-      ORBIS_PROFILE: dist
-      MACOSX_DEPLOYMENT_TARGET: "11.0"
-      CARGO_TERM_COLOR: always
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -32,11 +48,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: macos-dist # same key as cache-warm.yml
-          save-if: false # tag-only workflow: a tag's cache is invisible to the next tag
-
-      - name: Test
-        run: cargo test --workspace
+          shared-key: macos-dist
+          save-if: false
 
       - name: Install bundling tools
         run: brew install librsvg minisign
@@ -56,13 +69,30 @@ jobs:
             echo "::warning::MINISIGN_KEY secret not set; publishing without .minisig (in-app updater will refuse it)"
             ditto -c -k --keepParent "target/release/bundle/Orbis Music.app" target/release/bundle/Orbis-Music-macos.zip
           fi
+          mv notes.md target/release/bundle/notes.md
           ls -lh target/release/bundle/
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: |
+            target/release/bundle/Orbis-Music-macos.zip
+            target/release/bundle/Orbis-Music-macos.zip.minisig
+            target/release/bundle/notes.md
+          if-no-files-found: error
+
+  publish:
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          V: ${{ steps.ver.outputs.version }}
+          V: ${{ needs.build.outputs.version }}
         run: |
-          files=(target/release/bundle/Orbis-Music-macos.zip)
-          [ -f target/release/bundle/Orbis-Music-macos.zip.minisig ] && files+=(target/release/bundle/Orbis-Music-macos.zip.minisig)
-          gh release create "v$V" "${files[@]}" --title "Orbis Music $V" --notes-file notes.md --verify-tag
+          files=(Orbis-Music-macos.zip)
+          [ -f Orbis-Music-macos.zip.minisig ] && files+=(Orbis-Music-macos.zip.minisig)
+          gh release create "v$V" "${files[@]}" --repo "$GITHUB_REPOSITORY" --title "Orbis Music $V" --notes-file notes.md --verify-tag
