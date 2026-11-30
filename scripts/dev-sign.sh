@@ -3,12 +3,13 @@ set -euo pipefail
 
 BIN="${1:-target/debug/orbis}"
 DEV_APP="${2:-}"
+ENTITLEMENTS="$(dirname "$0")/orbis.entitlements"
 if [[ ! -f "$BIN" ]]; then
   echo "orbis binary not found at $BIN — build first with: cargo build -p orbis-cli" >&2
   exit 1
 fi
 
-codesign --force --options runtime --sign - --identifier "app.orbis.music" -- "$BIN"
+codesign --force --options runtime --entitlements "$ENTITLEMENTS" --sign - --identifier "app.orbis.music" -- "$BIN"
 echo "Signed $BIN with identifier app.orbis.music"
 
 # Optional minimal dev bundle: a bare executable makes macOS title the app menu "orbis";
@@ -29,6 +30,6 @@ if [[ -n "$DEV_APP" ]]; then
 </dict>
 </plist>
 PLIST
-  codesign --force --options runtime --sign - --identifier "app.orbis.music" -- "$DEV_APP"
+  codesign --force --options runtime --entitlements "$ENTITLEMENTS" --sign - --identifier "app.orbis.music" -- "$DEV_APP"
   echo "Wrapped $BIN in $DEV_APP"
 fi

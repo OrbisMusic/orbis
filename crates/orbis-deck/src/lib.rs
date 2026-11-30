@@ -36,8 +36,8 @@ pub use compose::{ComposedWorkspace, ResolvedTheme, resolve_workspace};
 pub use config_home::{
     HomePaths, OrbisHome, resolve_home_dir, resolve_home_dir_with, valid_slug, write_atomic,
 };
-pub use dts_orbis::{ORBIS_API_DTS, render_orbis_api_dts};
-pub use dts_ui::{ORBIS_UI_DTS, render_orbis_ui_dts};
+pub use dts_orbis::render_orbis_api_dts;
+pub use dts_ui::render_orbis_ui_dts;
 pub use hot_watch::{DeckHotWatcher, HomeChangeKind, HomeHotWatcher, classify_home_path};
 pub use keymap_file::{
     KeyBindingAction, KeyScope, KeymapConfig, is_escape_hatch, load_keymap_or_last_good,

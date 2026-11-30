@@ -280,6 +280,9 @@ package = "gpui_http_client"
 
 [dependencies.image]
 version = "0.25.1"
+default-features = false
+# only the formats platform.rs/img.rs decode (svg goes through resvg)
+features = ["png", "jpeg", "webp", "gif", "bmp", "tiff"]
 
 [dependencies.inventory]
 version = "0.3.19"

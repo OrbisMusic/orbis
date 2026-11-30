@@ -3,8 +3,7 @@ name: Release
 # Push a tag matching the top CHANGELOG.md heading, e.g. `git tag v0.9.2 && git push origin v0.9.2`.
 on:
   push:
-    tags: ["v*"]
-  workflow_dispatch:
+    tags: ["v*"] # tag-only: a manual run could re-sign an existing version with an untested build
 
 permissions:
   contents: write
@@ -24,7 +23,7 @@ jobs:
         run: |
           v=$(sed -n 's/^## \[\([0-9][^]]*\)\].*/\1/p' CHANGELOG.md | head -n1)
           echo "version=$v" >> "$GITHUB_OUTPUT"
-          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$v" ]; then
+          if [ "$GITHUB_REF_NAME" != "v$v" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match CHANGELOG.md version v$v"; exit 1
           fi
           # Release notes = the top version's section.
@@ -34,7 +33,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: macos-dist # same key as cache-warm.yml
-          save-if: ${{ github.ref == 'refs/heads/main' }} # a tag's cache is invisible to the next tag
+          save-if: false # tag-only workflow: a tag's cache is invisible to the next tag
+
+      - name: Test
+        run: cargo test --workspace
 
       - name: Install bundling tools
         run: brew install librsvg minisign
@@ -63,5 +65,4 @@ jobs:
         run: |
           files=(target/release/bundle/Orbis-Music-macos.zip)
           [ -f target/release/bundle/Orbis-Music-macos.zip.minisig ] && files+=(target/release/bundle/Orbis-Music-macos.zip.minisig)
-          gh release create "v$V" "${files[@]}" --title "Orbis Music $V" --notes-file notes.md --verify-tag \
-            || gh release upload "v$V" "${files[@]}" --clobber
+          gh release create "v$V" "${files[@]}" --title "Orbis Music $V" --notes-file notes.md --verify-tag

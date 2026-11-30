@@ -1,14 +1,10 @@
 use crate::NativeSlot;
 
 /// TypeScript declaration file (`orbis-ui.d.ts`) written to `~/.config/orbis-music/orbis-ui.d.ts`.
-pub const ORBIS_UI_DTS: &str = r#"// Auto-generated Orbis Music UI Builder Typings (`orbis-ui` module)
+const ORBIS_UI_DTS: &str = r#"// Auto-generated Orbis Music UI Builder Typings (`orbis-ui` module)
 declare module "orbis-ui" {
   export type NativeSlot =
-    | "titlebar" | "sidebar" | "player_bar" | "stage" | "home"
-    | "hero" | "shelf" | "up_next" | "tracks" | "albums"
-    | "genres" | "queue" | "history" | "favorites" | "listen_later"
-    | "playlist" | "settings" | "vu_rack" | "spectrum" | "waveform"
-    | "peq" | "lens_drawer" | "fidelity_pill" | "mini_player" | "empty";
+{{SLOTS}};
 
   export interface OrbisTimer {
     after(ms: number, fn: () => void): number;
@@ -98,29 +94,17 @@ declare module "orbis-ui" {
 }
 "#;
 
-/// Renders `orbis-ui.d.ts` dynamically keeping `NativeSlot` aligned with `NativeSlot::ALL`.
+/// Renders the `.d.ts`, filling the `NativeSlot` union from `NativeSlot::ALL`.
 pub fn render_orbis_ui_dts() -> String {
-    let mut lines = Vec::new();
-    for chunk in NativeSlot::ALL.chunks(5) {
-        let row = chunk
-            .iter()
-            .map(|s| format!("\"{}\"", s.as_str()))
-            .collect::<Vec<_>>()
-            .join(" | ");
-        lines.push(format!("    | {row}"));
-    }
-    let union_block = format!("  export type NativeSlot =\n{};", lines.join("\n"));
-    let start = ORBIS_UI_DTS
-        .find("  export type NativeSlot =")
-        .expect("NativeSlot header present");
-    let end = ORBIS_UI_DTS[start..]
-        .find(';')
-        .map(|i| start + i + 1)
-        .expect("NativeSlot terminator present");
-    format!(
-        "{}{}{}",
-        &ORBIS_UI_DTS[..start],
-        union_block,
-        &ORBIS_UI_DTS[end..]
-    )
+    let rows = NativeSlot::ALL
+        .chunks(5)
+        .map(|row| {
+            let row = row
+                .iter()
+                .map(|x| format!("\"{}\"", x.as_str()))
+                .collect::<Vec<_>>();
+            format!("    | {}", row.join(" | "))
+        })
+        .collect::<Vec<_>>();
+    ORBIS_UI_DTS.replace("{{SLOTS}}", &rows.join("\n"))
 }

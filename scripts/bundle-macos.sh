@@ -168,7 +168,7 @@ PLIST
 plutil -lint "$CONTENTS/Info.plist" >/dev/null
 
 SIGN_ID="${ORBIS_SIGN_IDENTITY:--}"
-codesign --force --deep --options runtime --sign "$SIGN_ID" --identifier "$BUNDLE_ID" "$APP_DIR"
+codesign --force --deep --options runtime --entitlements "$ROOT_DIR/scripts/orbis.entitlements" --sign "$SIGN_ID" --identifier "$BUNDLE_ID" "$APP_DIR"
 codesign --verify --deep --strict "$APP_DIR"
 
 echo "Built: $APP_DIR ($(du -sh "$APP_DIR" | awk '{print $1}'))"

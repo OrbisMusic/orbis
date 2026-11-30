@@ -25,4 +25,6 @@ jobs:
         with:
           shared-key: macos-dist
       - if: steps.cache.outputs.cache-hit != 'true' # exact hit: nothing new to save
-        run: cargo build --profile dist -p orbis-cli
+        run: |
+          cargo build --profile dist -p orbis-cli
+          cargo test --workspace --no-run # release.yml runs the tests; cache their debug-profile deps too

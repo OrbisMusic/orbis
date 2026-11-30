@@ -1,7 +1,6 @@
 use orbis_deck::{
-    COMMAND_CATALOG, HomeChangeKind, HomeHotWatcher, NativeSlot, ORBIS_API_DTS, ORBIS_UI_DTS,
-    OrbisHome, classify_home_path, render_agents_md, render_orbis_api_dts, render_orbis_ui_dts,
-    write_agent_docs,
+    COMMAND_CATALOG, HomeChangeKind, HomeHotWatcher, NativeSlot, OrbisHome, classify_home_path,
+    render_agents_md, render_orbis_api_dts, render_orbis_ui_dts, write_agent_docs,
 };
 use std::collections::HashSet;
 use std::fs;
@@ -25,13 +24,8 @@ fn fresh_temp_root(tag: &str) -> PathBuf {
 #[test]
 fn agents_md_and_dts_cover_every_command_slot_and_spec_rule() {
     let agents = render_agents_md();
-    assert_eq!(
-        render_orbis_api_dts(),
-        ORBIS_API_DTS,
-        "ORBIS_API_DTS drifted"
-    );
-    assert_eq!(render_orbis_ui_dts(), ORBIS_UI_DTS, "ORBIS_UI_DTS drifted");
-    for dts in [ORBIS_API_DTS, ORBIS_UI_DTS] {
+    let (orbis_dts, ui_dts) = (render_orbis_api_dts(), render_orbis_ui_dts());
+    for dts in [&orbis_dts, &ui_dts] {
         for line in dts.lines() {
             assert!(
                 !line.starts_with("export ") && !line.starts_with("import "),
@@ -44,7 +38,7 @@ fn agents_md_and_dts_cover_every_command_slot_and_spec_rule() {
         assert!(agents.contains(cmd.name), "AGENTS.md missing {}", cmd.name);
         let quoted = format!("\"{}\"", cmd.name);
         assert!(
-            ORBIS_API_DTS.contains(&quoted),
+            orbis_dts.contains(&quoted),
             "ORBIS_API_DTS missing {}",
             cmd.name
         );
@@ -53,10 +47,7 @@ fn agents_md_and_dts_cover_every_command_slot_and_spec_rule() {
         let name = slot.as_str();
         assert!(agents.contains(name), "AGENTS.md missing slot {name}");
         let quoted = format!("\"{name}\"");
-        assert!(
-            ORBIS_UI_DTS.contains(&quoted),
-            "ORBIS_UI_DTS missing {name}"
-        );
+        assert!(ui_dts.contains(&quoted), "ORBIS_UI_DTS missing {name}");
     }
 
     let doc_needles = [
@@ -96,7 +87,7 @@ fn agents_md_and_dts_cover_every_command_slot_and_spec_rule() {
         run< openOverlay( closeOverlay( notify( shared< setShared( fetch( readTextFile( \
         writeTextFile( exec(";
     for sig in api_sigs.split_whitespace() {
-        assert!(ORBIS_API_DTS.contains(sig), "ORBIS_API_DTS missing {sig}");
+        assert!(orbis_dts.contains(sig), "ORBIS_API_DTS missing {sig}");
     }
 
     let ui_sigs = "\
@@ -105,11 +96,11 @@ fn agents_md_and_dts_cover_every_command_slot_and_spec_rule() {
         loop_anim( transition( on_click( on_mouse_down( on_hover( on_key_down( \
         on_scroll_wheel( on_window_mouse_move( on_window_mouse_up( on_size_change( NativeSlot";
     for sig in ui_sigs.split_whitespace() {
-        assert!(ORBIS_UI_DTS.contains(sig), "ORBIS_UI_DTS missing {sig}");
+        assert!(ui_dts.contains(sig), "ORBIS_UI_DTS missing {sig}");
     }
-    assert!(ORBIS_UI_DTS.contains("class View"));
-    assert!(ORBIS_UI_DTS.contains("class InputState"));
-    assert!(ORBIS_UI_DTS.contains("class ScrollHandle"));
+    assert!(ui_dts.contains("class View"));
+    assert!(ui_dts.contains("class InputState"));
+    assert!(ui_dts.contains("class ScrollHandle"));
 }
 
 #[test]
@@ -124,8 +115,14 @@ fn write_agent_docs_writes_three_files_and_never_touches_agents_local() {
         fs::read_to_string(&p.agents_md).unwrap(),
         render_agents_md()
     );
-    assert_eq!(fs::read_to_string(&p.orbis_dts).unwrap(), ORBIS_API_DTS);
-    assert_eq!(fs::read_to_string(&p.orbis_ui_dts).unwrap(), ORBIS_UI_DTS);
+    assert_eq!(
+        fs::read_to_string(&p.orbis_dts).unwrap(),
+        render_orbis_api_dts()
+    );
+    assert_eq!(
+        fs::read_to_string(&p.orbis_ui_dts).unwrap(),
+        render_orbis_ui_dts()
+    );
 
     let local_path = root.join("AGENTS.local.md");
     fs::write(&local_path, "personal notes stay intact").unwrap();

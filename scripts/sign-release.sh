@@ -8,11 +8,14 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$ROOT_DIR/target/release/bundle/Orbis Music.app"
 OUT="$ROOT_DIR/target/release/bundle/Orbis-Music-macos.zip"
+# Same version source as bundle-macos.sh; the updater checks this trusted comment so a signature can't be replayed on another version.
+VERSION="$(sed -n 's/^## \[\{0,1\}v\{0,1\}\([0-9][0-9]*\.[0-9][0-9]*\.[0-9A-Za-z.-]*\)\].*/\1/p; s/^## v\{0,1\}\([0-9][0-9]*\.[0-9][0-9]*\.[0-9A-Za-z.-]*\).*/\1/p' "$ROOT_DIR/CHANGELOG.md" | head -n1)"
+[ -n "$VERSION" ] || { echo "No version heading in CHANGELOG.md" >&2; exit 1; }
 
 command -v minisign >/dev/null || { echo "minisign not found: brew install minisign" >&2; exit 1; }
 [ -d "$APP" ] || { echo "Missing $APP — run: make mac" >&2; exit 1; }
 
 rm -f "$OUT" "$OUT.minisig"
 ditto -c -k --keepParent "$APP" "$OUT"
-minisign -Sm "$OUT"
+minisign -Sm "$OUT" -t "orbis-music $VERSION"
 echo "Upload to the release: $OUT and $OUT.minisig"
