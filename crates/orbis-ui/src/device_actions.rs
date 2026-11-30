@@ -201,9 +201,11 @@ impl OrbisApp {
         }
         self.importing = true;
         // Already-imported files untouched since the last scan are skipped; edited ones are re-read.
-        let mut seen: HashSet<String> = self.tracks.iter().map(|t| t.id.clone()).collect();
+        let seen: HashSet<String> = self.tracks.iter().map(|t| t.id.clone()).collect();
         let had_local = seen.iter().any(|id| id.starts_with("local-"));
-        let unchanged_since = std::time::UNIX_EPOCH + std::time::Duration::from_secs(self.session.last_library_scan_unix);
+        // One hour of slack: NAS/SMB mtimes come from the server clock, which may run behind this Mac.
+        let unchanged_since =
+            std::time::UNIX_EPOCH + std::time::Duration::from_secs(self.session.last_library_scan_unix.saturating_sub(3600));
         let toast_id = self.toast_loading(t(loc, "toast.scanning_music"));
         cx.spawn(async move |this, cx| {
             let (found, saved_ok, scan_started) = cx
@@ -211,12 +213,15 @@ impl OrbisApp {
                 .spawn(async move {
                     let scan_started = std::time::SystemTime::now();
                     let mut list = Vec::new();
+                    // `seen` tells the scanner which files exist already; `picked` only dedupes overlapping folders,
+                    // so re-read (retagged) known tracks still reach the core.
+                    let mut picked = HashSet::new();
                     for dir in &folders {
                         let left = MAX_SCAN_FILES.saturating_sub(list.len());
                         if left == 0 { break; }
                         let found = scan_music_folder(dir, left, &seen, unchanged_since);
                         // Nested or overlapping folders would otherwise import the same file twice.
-                        list.extend(found.into_iter().filter(|t| seen.insert(t.id.clone())));
+                        list.extend(found.into_iter().filter(|t| picked.insert(t.id.clone())));
                     }
                     if list.len() >= MAX_SCAN_FILES {
                         eprintln!("orbis: music scan stopped at {MAX_SCAN_FILES} files; library truncated");
