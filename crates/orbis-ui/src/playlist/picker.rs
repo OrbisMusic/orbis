@@ -1,6 +1,6 @@
 use super::state::filter_add_candidates;
 use crate::assets::icon_svg;
-use crate::cover::render_cover_fill;
+use crate::cover::render_track_cover;
 use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -26,7 +26,7 @@ pub fn render_add_tracks_panel(app: &OrbisApp, pl: &Playlist, p: Palette, cx: &m
                 .w_full().h(p.px(48.0)).px(p.px(10.0))
                 .flex().items_center().gap(p.px(12.0))
                 .hover(|s| s.bg(gpui::Rgba { a: 0.08, ..p.accent }))
-                .child(div().size(p.px(34.0)).rounded(p.r(5.0)).overflow_hidden().bg(p.canvas).flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 16.0, p.r(5.0))))
+                .child(div().size(p.px(34.0)).rounded(p.r(5.0)).overflow_hidden().bg(p.canvas).flex_shrink_0().child(render_track_cover(tr, p.r(5.0))))
                 .child(
                     div().flex_1().min_w(p.px(0.0)).flex().flex_col()
                         .child(div().text_size(p.text(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(tr.title.clone()))

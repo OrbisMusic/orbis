@@ -1,7 +1,7 @@
 use super::state::{calc_played_pct, format_played_ago};
 use crate::assets::icon_svg;
 use crate::popover_menu::{anchored_menu, menu_btn, menu_card, menu_item, menu_sep};
-use crate::cover::render_cover_fill;
+use crate::cover::render_track_cover;
 use crate::i18n::t;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
@@ -103,7 +103,7 @@ pub fn render_history_row(
                 .child(
                     div()
                         .size(p.px(50.0)).rounded(p.r(6.0)).overflow_hidden().bg(p.card).flex_shrink_0()
-                        .child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 22.0, p.r(6.0))),
+                        .child(render_track_cover(tr, p.r(6.0))),
                 ),
         )
         .child(

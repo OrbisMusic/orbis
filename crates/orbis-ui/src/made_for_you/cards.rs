@@ -109,7 +109,7 @@ pub fn render_mix_card(app: &OrbisApp, idx: usize, mix: &Mix, p: Palette, cx: &m
         .child(
             div()
                 .relative().w_full().h(p.px(art_h)).rounded(p.r(12.0)).overflow_hidden().bg(p.card)
-                .child(render_mix_art(mix, &seed, 56.0, p.r(12.0)))
+                .child(render_mix_art(mix, &seed, p.r(12.0)))
                 .child(div().absolute().inset_0().rounded(p.r(12.0)).bg(linear_gradient(
                     180.0,
                     linear_color_stop(rgba(0x0b0a1400), 0.35),
@@ -170,7 +170,7 @@ pub fn render_daylist_card(app: &OrbisApp, idx: usize, mix: &Mix, p: Palette, cx
                 .relative().w_full().p(p.px(if compact { 18.0 } else { 26.0 })).flex().items_center().gap(p.px(if compact { 16.0 } else { 26.0 }))
                 .child(
                     div().relative().size(p.px(art)).flex_shrink_0().rounded(p.r(12.0)).overflow_hidden().shadow_lg()
-                        .child(render_mix_art(mix, &seed, 48.0, p.r(12.0))),
+                        .child(render_mix_art(mix, &seed, p.r(12.0))),
                 )
                 .child(
                     div()

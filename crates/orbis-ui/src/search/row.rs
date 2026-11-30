@@ -125,7 +125,7 @@ pub fn render_online_row(
             div().flex_1().min_w(p.px(220.0)).flex().items_center().gap(p.px(12.0))
                 .child(
                     div().relative().size(p.px(50.0)).rounded(p.r(9.0)).overflow_hidden().bg(p.canvas).flex_shrink_0()
-                        .child(render_cover_fill(thumb_path, &item.id, 22.0, p.r(9.0))),
+                        .child(render_cover_fill(thumb_path, &item.id, p.r(9.0))),
                 )
                 .child(
                     div().flex_1().min_w(p.px(0.0)).flex().flex_col()

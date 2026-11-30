@@ -10,7 +10,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::album_card::{FilterControlSpec, render_filter_control};
-use crate::cover::render_cover_fill;
+use crate::cover::render_track_cover;
 use detail::render_tag_detail;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -79,7 +79,7 @@ fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                         .flex().items_center().justify_center()
                         .child(icon_svg("tag-fill", 40.0 * p.m.zoom, Rgba { a: 0.55, ..color }))
                 } else {
-                    div().size_full().flex().children(covers.iter().map(|tr| div().flex_1().h_full().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 22.0, p.r(0.0)))))
+                    div().size_full().flex().children(covers.iter().map(|tr| div().flex_1().h_full().child(render_track_cover(tr, p.r(0.0)))))
                 };
                 cards.push(
                     div()
@@ -136,12 +136,12 @@ fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
         let tagged = st.tags.iter().map(|t| t.track_ids.len()).sum::<usize>().to_string();
         let covers = covers_of(&mut st.tags.iter().flat_map(|t| t.track_ids.iter()), 4);
         let mosaic = if covers.len() >= 4 {
-            let cell = |tr: &orbis_types::Track| div().size(p.px(39.0)).rounded(p.r(6.0)).overflow_hidden().bg(p.canvas).child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 16.0, p.r(6.0)));
+            let cell = |tr: &orbis_types::Track| div().size(p.px(39.0)).rounded(p.r(6.0)).overflow_hidden().bg(p.canvas).child(render_track_cover(tr, p.r(6.0)));
             div().size(p.px(82.0)).flex_shrink_0().flex().flex_col().gap(p.px(4.0))
                 .child(div().flex().gap(p.px(4.0)).child(cell(covers[0])).child(cell(covers[1])))
                 .child(div().flex().gap(p.px(4.0)).child(cell(covers[2])).child(cell(covers[3])))
         } else if let Some(first) = covers.first() {
-            div().size(p.px(82.0)).rounded(p.r(11.0)).overflow_hidden().bg(p.canvas).flex_shrink_0().child(render_cover_fill(first.cover_path.as_deref(), &first.id, 34.0, p.r(11.0)))
+            div().size(p.px(82.0)).rounded(p.r(11.0)).overflow_hidden().bg(p.canvas).flex_shrink_0().child(render_track_cover(first, p.r(11.0)))
         } else {
             div().size(p.px(82.0)).rounded(p.r(11.0)).bg(p.active_glass).border(p.bw()).border_color(p.badge_border).flex_shrink_0().flex().items_center().justify_center().child(icon_svg("tag-fill", 30.0 * p.m.zoom, p.accent))
         };

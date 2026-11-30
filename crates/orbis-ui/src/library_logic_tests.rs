@@ -83,3 +83,18 @@ fn untagged_files_stay_singles_instead_of_one_local_library_album() {
     assert_eq!(albums.len(), 1, "only the tagged album is listed");
     assert_eq!(albums[0].lead.id, "d");
 }
+
+#[test]
+fn every_track_of_an_album_shares_the_album_cards_cover_seed() {
+    let tracks = vec![
+        mk_track("a1", "One", "Blue Hour", "Vela North", "Ambient"),
+        mk_track("a2", "Two", "Blue Hour", "Vela North", "Ambient"),
+        mk_track("s1", "Single", "Local Library", "Someone", "Pop"),
+    ];
+    let albums = group_albums(&tracks);
+    assert_eq!(albums.len(), 1);
+    for t in &albums[0].tracks {
+        assert_eq!(crate::cover::track_cover_seed(t), albums[0].key, "card and track rows pick the same pattern");
+    }
+    assert_eq!(crate::cover::track_cover_seed(&tracks[2]), "s1", "an untagged single keeps its own pattern");
+}

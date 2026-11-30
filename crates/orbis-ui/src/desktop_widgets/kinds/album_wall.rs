@@ -15,7 +15,7 @@ pub fn distinct_keys<'a>(keys: impl IntoIterator<Item = &'a str>, n: usize) -> V
 
 /// One wall tile, detached from `app.tracks` so it can be cached across frames.
 #[derive(Clone)]
-struct Tile { key: String, lead_id: String, cover: Option<std::path::PathBuf>, album: String, ids: Vec<String> }
+struct Tile { key: String, cover: Option<std::path::PathBuf>, album: String, ids: Vec<String> }
 
 /// Inputs that change which albums the wall shows; the grouping is only redone when they change.
 type Fingerprint = (usize, usize, usize, bool, usize);
@@ -46,7 +46,6 @@ fn build_tiles(app: &crate::state::OrbisApp, favorites: bool, n: usize) -> Vec<T
         let lead = &app.tracks[ix[0]];
         Tile {
             key: key.clone(),
-            lead_id: lead.id.clone(),
             cover: lead.cover_path.clone(),
             album: lead.album.clone(),
             ids: ix.iter().map(|&i| app.tracks[i].id.clone()).collect(),
@@ -84,7 +83,7 @@ pub fn render(ctx: &WidgetCtx) -> AnyElement {
             .when(live, |el| el.border_2().border_color(ctx.ink.accent))
             .hover(|s| s.opacity(0.85))
             .on_click(ctx.act(move |a| a.start_queue(ids.clone(), 0, name.clone(), None)))
-            .child(render_cover_fill(tile.cover.as_deref(), &tile.lead_id, cell * 0.3, px(8.0)))
+            .child(render_cover_fill(tile.cover.as_deref(), &tile.key, px(8.0)))
     });
     div().size_full().p(px(12.0)).flex().flex_wrap().gap(px(gap)).content_start().children(els).into_any_element()
 }

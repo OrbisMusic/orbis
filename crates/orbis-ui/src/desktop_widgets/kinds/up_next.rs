@@ -2,7 +2,7 @@
 
 use super::WidgetCtx;
 use crate::assets::icon_svg;
-use crate::cover::render_cover_fill;
+use crate::cover::render_track_cover;
 use crate::desktop_widgets::model::WidgetSize;
 use crate::i18n::t;
 use gpui::{AnyElement, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, px};
@@ -26,7 +26,7 @@ pub fn row(ctx: &WidgetCtx, slot: usize, w: f32, compact: bool) -> Option<AnyEle
             .w(px(w)).flex().items_center().gap(px(10.0)).p(px(3.0)).rounded(px(8.0)).cursor_pointer()
             .hover(|s| s.bg(k.track))
             .on_click(ctx.act(move |a| a.jump_to_queue_slot(slot)))
-            .child(div().size(px(cover)).rounded(px(6.0)).overflow_hidden().flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 12.0, px(6.0))))
+            .child(div().size(px(cover)).rounded(px(6.0)).overflow_hidden().flex_shrink_0().child(render_track_cover(tr, px(6.0))))
             .child(
                 div().w(px(text_w)).flex().flex_col()
                     .child(div().w(px(text_w)).text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(k.ink).truncate().child(tr.title.clone()))

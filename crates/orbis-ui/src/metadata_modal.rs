@@ -1,5 +1,5 @@
 use crate::assets::{icon_svg, render_spinner};
-use crate::cover::render_cover_fill;
+use crate::cover::render_track_cover;
 use crate::metadata_panel::{display_generator_label, meta_chip, meta_credit_pill, meta_stat_cell};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -109,7 +109,7 @@ pub fn render_track_metadata_body(
 
     let header = div()
         .flex().items_center().gap(p.px(14.0))
-        .child(div().size(p.px(64.0)).rounded(p.r(10.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 30.0, p.r(10.0))))
+        .child(div().size(p.px(64.0)).rounded(p.r(10.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_track_cover(&tr, p.r(10.0))))
         .child(
             div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(3.0))
                 .child(div().text_size(p.text(17.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(tr.title.clone()))

@@ -7,7 +7,7 @@ use super::table_header::{
 use crate::assets::icon_svg;
 use crate::playlist::rows::{DraggedPlaylistRow, bind_playlist_drop, playlist_insert_line, render_row_popover};
 use crate::playlist::state::drop_target;
-use crate::cover::render_cover_fill;
+use crate::cover::render_track_cover;
 use crate::genre_catalog::resolve_track_genre;
 use crate::i18n::t;
 use crate::rating::{render_rating, track_key};
@@ -71,7 +71,7 @@ pub fn render_track_table_row(
         .child(
             div()
                 .size(p.px(44.0)).rounded(p.r(6.0)).overflow_hidden().bg(p.card).flex_shrink_0()
-                .child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 20.0, p.r(6.0))),
+                .child(render_track_cover(tr, p.r(6.0))),
         )
         .child(
             div()

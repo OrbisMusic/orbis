@@ -1,5 +1,5 @@
 use crate::assets::icon_svg;
-use crate::cover::render_cover_fill;
+use crate::cover::render_track_cover;
 use crate::i18n::t;
 use crate::rating::{render_rating, track_key};
 use crate::state::{ModalKind, OrbisApp};
@@ -72,7 +72,7 @@ pub fn render_track_row_with(
                         .overflow_hidden()
                         .bg(p.card)
                         .flex_shrink_0()
-                        .child(render_cover_fill(t.cover_path.as_deref(), &t.id, 20.0, p.r(7.0))),
+                        .child(render_track_cover(t, p.r(7.0))),
                 )
                 .child(
                     div()

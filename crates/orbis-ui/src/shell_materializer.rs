@@ -1,6 +1,6 @@
 //! Materializes `orbis-shell` `UiNodeSpec` trees into native GPUI elements.
 
-use crate::cover::render_cover_fill;
+use crate::cover::{render_cover_fill, render_track_cover};
 use crate::native_slots::{render_native_slot, render_waveform};
 use crate::peq_canvas::render_peq_canvas;
 use crate::shell_input::render_input;
@@ -216,8 +216,8 @@ fn render_cover(c: &MatCtx, track_id: &Option<String>, radius: Option<f32>) -> A
     };
     let r = c.p.r(radius.unwrap_or(8.0));
     match track {
-        Some(t) => render_cover_fill(t.cover_path.as_deref(), &t.id, 28.0, r),
-        None => render_cover_fill(None, "orbis", 28.0, r),
+        Some(t) => render_track_cover(t, r),
+        None => render_cover_fill(None, "orbis", r),
     }
 }
 

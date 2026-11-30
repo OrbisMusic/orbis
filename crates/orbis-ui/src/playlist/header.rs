@@ -1,7 +1,7 @@
 use super::state::format_playlist_duration;
 use crate::assets::icon_svg;
 use crate::popover_menu::{anchored_menu, menu_btn, menu_card, menu_item, menu_sep};
-use crate::cover::render_cover_fill;
+use crate::cover::{render_cover_fill, render_track_cover};
 use crate::i18n::{t, tf};
 use crate::play_morph::play_pause_icon;
 use crate::state::{ConfirmAction, ModalKind, OrbisApp};
@@ -162,7 +162,7 @@ fn render_playlist_mosaic(pl: &Playlist, songs: &[&Track], size_px: f32, p: Pale
         let cell_sz = (size_px - 4.0) * 0.5;
         let cell = |tr: &Track| {
             div().size(p.px(cell_sz)).rounded(p.r(6.0)).overflow_hidden().bg(p.canvas)
-                .child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, cell_sz * 0.36, p.r(6.0)))
+                .child(render_track_cover(tr, p.r(6.0)))
         };
         return div()
             .size(p.px(size_px)).rounded(p.r(10.0)).overflow_hidden().flex_shrink_0()
@@ -178,7 +178,7 @@ fn render_playlist_mosaic(pl: &Playlist, songs: &[&Track], size_px: f32, p: Pale
     };
     div()
         .relative().size(p.px(size_px)).rounded(p.r(10.0)).overflow_hidden().bg(p.canvas).flex_shrink_0()
-        .child(render_cover_fill(cover, seed, size_px * 0.36, p.r(10.0)))
+        .child(render_cover_fill(cover, seed, p.r(10.0)))
         .child(div().absolute().inset_0().rounded(p.r(10.0)).border(p.bw()).border_color(rgba(0xffffff18)))
         .into_any_element()
 }

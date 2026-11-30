@@ -4319,6 +4319,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "usvg",
  "wgpu",
 ]
 

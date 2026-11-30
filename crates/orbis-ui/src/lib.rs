@@ -18,6 +18,7 @@ pub mod core_facade;
 pub mod versions_lab;
 pub mod core_sync;
 pub mod cover;
+pub mod cover_pattern;
 pub mod desktop_widgets;
 pub mod deck_materializer;
 pub mod device_actions;
@@ -209,6 +210,7 @@ impl Render for OrbisApp {
         let metrics = self.engine_ui.theme_metrics.clone();
         let p = self.shell_palette().with_metrics(&metrics);
         let zoom = p.m.zoom;
+        crate::cover_pattern::set_tint(&p);
         let slots = self.session.slots;
         let vp = window.viewport_size();
         let (vw, vh) = (f32::from(vp.width), f32::from(vp.height));

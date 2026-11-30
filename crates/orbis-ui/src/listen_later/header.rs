@@ -1,7 +1,7 @@
 use super::state::ListenLaterFilterKind;
 use crate::assets::icon_svg;
 use crate::popover_menu::{anchored_menu, menu_btn, menu_card, menu_item, menu_sep};
-use crate::cover::render_cover_fill;
+use crate::cover::render_track_cover;
 use crate::i18n::{t, tf};
 use crate::state::{ConfirmAction, ModalKind, OrbisApp};
 use crate::theme::Palette;
@@ -37,12 +37,12 @@ pub fn render_listen_later_hero(app: &OrbisApp, total: usize, shown: usize, p: P
     let featuring = if artists.is_empty() { t(loc, "later.empty_suffix").to_string() } else { tf(loc, "favs.featuring", &[("artists", &artists.join(", "))]) };
 
     let mosaic = if covers.len() >= 4 {
-        let cell = |tr: &orbis_types::Track| div().size(p.px(39.0)).rounded(p.r(6.0)).overflow_hidden().bg(p.canvas).child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 16.0, p.r(6.0)));
+        let cell = |tr: &orbis_types::Track| div().size(p.px(39.0)).rounded(p.r(6.0)).overflow_hidden().bg(p.canvas).child(render_track_cover(tr, p.r(6.0)));
         div().size(p.px(82.0)).rounded(p.r(11.0)).overflow_hidden().flex_shrink_0().flex().flex_col().gap(p.px(4.0))
             .child(div().flex().gap(p.px(4.0)).child(cell(covers[0])).child(cell(covers[1])))
             .child(div().flex().gap(p.px(4.0)).child(cell(covers[2])).child(cell(covers[3])))
     } else if let Some(first) = covers.first() {
-        div().size(p.px(82.0)).rounded(p.r(11.0)).overflow_hidden().bg(p.canvas).flex_shrink_0().child(render_cover_fill(first.cover_path.as_deref(), &first.id, 34.0, p.r(11.0)))
+        div().size(p.px(82.0)).rounded(p.r(11.0)).overflow_hidden().bg(p.canvas).flex_shrink_0().child(render_track_cover(first, p.r(11.0)))
     } else {
         div().size(p.px(82.0)).rounded(p.r(11.0)).bg(p.active_glass).border(p.bw()).border_color(p.badge_border).flex_shrink_0().flex().items_center().justify_center().child(icon_svg("clock", 30.0 * p.m.zoom, p.accent))
     };

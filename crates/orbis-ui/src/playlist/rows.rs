@@ -32,7 +32,7 @@ impl Render for DraggedPlaylistRow {
             .bg(p.modal).border(p.bw()).border_color(Rgba { a: 0.55, ..p.accent }).shadow_lg()
             .flex().items_center().gap(p.px(10.0))
             .child(icon_svg("grip-vertical", 14.0 * p.m.zoom, p.accent))
-            .child(div().size(p.px(36.0)).rounded(p.r(6.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(self.cover.as_deref(), &self.seed, 16.0, p.r(6.0))))
+            .child(div().size(p.px(36.0)).rounded(p.r(6.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(self.cover.as_deref(), &self.seed, p.r(6.0))))
             .child(
                 div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(1.0))
                     .child(div().text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(self.title.clone()))

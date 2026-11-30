@@ -55,7 +55,7 @@ fn page_info(title: String, kind: &str, extra: Option<&str>, icon: &'static str,
 
 fn cover_of(tracks: &[&Track]) -> Option<(Option<PathBuf>, String)> {
     let lead = tracks.iter().find(|t| t.cover_path.is_some()).or(tracks.first())?;
-    Some((lead.cover_path.clone(), lead.id.clone()))
+    Some((lead.cover_path.clone(), crate::cover::track_cover_seed(lead).into_owned()))
 }
 
 impl OrbisApp {
@@ -161,7 +161,7 @@ impl OrbisApp {
 fn thumb(info: Option<&PageInfo>, size: f32, p: Palette) -> AnyElement {
     let base = div().size(p.px(size)).rounded(p.r(9.0)).overflow_hidden().flex_shrink_0().flex().items_center().justify_center();
     match info {
-        Some(PageInfo { cover: Some((path, seed)), .. }) => base.bg(p.card).child(render_cover_fill(path.as_deref(), seed, size * 0.45, p.r(9.0))).into_any_element(),
+        Some(PageInfo { cover: Some((path, seed)), .. }) => base.bg(p.card).child(render_cover_fill(path.as_deref(), seed, p.r(9.0))).into_any_element(),
         Some(PageInfo { tint: Some(hex), icon, .. }) => base.bg(rgb(*hex)).child(icon_svg(icon, size * 0.42 * p.m.zoom, rgb(0xffffff))).into_any_element(),
         Some(PageInfo { icon, .. }) => base.bg(p.badge_bg).border(p.bw()).border_color(p.badge_border).child(icon_svg(icon, size * 0.42 * p.m.zoom, p.accent)).into_any_element(),
         None => base.bg(p.card).border(p.bw()).border_color(p.edge).child(icon_svg("bookmark", size * 0.42 * p.m.zoom, p.muted)).into_any_element(),

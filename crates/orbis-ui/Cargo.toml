@@ -39,3 +39,7 @@ wgpu = { version = "30", default-features = false, features = ["metal", "wgsl", 
 default = ["visualizer"]
 # MilkDrop visualizer overlay (lactea on wgpu/Metal); off drops wgpu from the build.
 visualizer = ["dep:lactea", "dep:wgpu", "dep:reqwest"]
+
+[dev-dependencies]
+# Parses the generated cover patterns in tests with the same SVG parser GPUI uses.
+usvg = { version = "0.45", default-features = false }

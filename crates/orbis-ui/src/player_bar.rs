@@ -1,5 +1,5 @@
 use crate::assets::icon_svg;
-use crate::cover::render_cover_fill;
+use crate::cover::render_track_cover;
 use crate::i18n::{repeat_toast, tier_badge};
 use crate::play_morph::play_pause_icon;
 use crate::player_bar_right::render_player_bar_right;
@@ -31,6 +31,8 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     let cur_id_like = cur.id.clone();
     let cur_id_detail = cur.id.clone();
     let cur_artist = cur.artist.clone();
+    // Built before `cur.wave` moves into the seekbar.
+    let cover = render_track_cover(&cur, p.r(8.0));
 
     let icon_btn = |id: &'static str,
                     ico: &'static str,
@@ -183,7 +185,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
                         .bg(p.card)
                         .cursor_pointer()
                         .flex_shrink_0()
-                        .child(render_cover_fill(cur.cover_path.as_deref(), &cur.id, 24.0, p.r(8.0)))
+                        .child(cover)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.modal = Some(ModalKind::AlbumDetail(cur_id_album.clone()));
                             cx.notify();

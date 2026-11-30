@@ -81,7 +81,7 @@ fn render_genres_mosaic(
                 .id(SharedString::from(format!("genre-card-{row_idx}-{col_idx}")))
                 .relative().flex_1().min_w(p.px(0.0)).h(p.px(card_h)).rounded(p.r(12.0)).overflow_hidden()
                 .bg(p.card).cursor_pointer()
-                .child(render_genre_cover(&g.name, lead_cover, &seed, if is_wide { 74.0 } else { 62.0 }, p.r(12.0)))
+                .child(render_genre_cover(&g.name, lead_cover, &seed, p.r(12.0)))
                 .child(div().absolute().inset_0().rounded(p.r(12.0)).bg(linear_gradient(180.0, linear_color_stop(rgba(0x09080f12), 0.0), linear_color_stop(rgba(0x09080fe2), 1.0))))
                 .child(div().absolute().inset_0().rounded(p.r(12.0)).border(p.bw()).border_color(rgba(0xffffff1c)).hover(|s| s.border_color(p.accent)))
                 .when(has_tracks, |el| {

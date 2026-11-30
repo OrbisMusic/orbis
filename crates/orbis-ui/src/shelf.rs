@@ -63,7 +63,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                             .overflow_hidden()
                             .bg(rgb(0x292932))
                             .cursor_pointer()
-                            .child(render_cover_fill(grp.cover_path.as_deref(), &grp.lead_id, 62.0, p.r(10.0)))
+                            .child(render_cover_fill(grp.cover_path.as_deref(), &grp.key, p.r(10.0)))
                             .child(div().absolute().inset_0().rounded(p.r(10.0)).border(p.bw()).border_color(rgba(0xffffff18)))
                             .child(
                                 div()

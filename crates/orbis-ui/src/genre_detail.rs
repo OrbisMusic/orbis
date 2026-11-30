@@ -69,7 +69,7 @@ pub fn render_genre_detail(
         .relative().w_full().mt(p.px(46.0))
         .min_h(p.px(if compact_hero { 268.0 } else { 340.0 })).rounded(p.r(14.0)).overflow_hidden().bg(p.card)
         .flex().flex_col().justify_end()
-        .child(div().absolute().inset_0().child(render_genre_cover(&group.name, lead_cover, &seed, 96.0, p.r(14.0))))
+        .child(div().absolute().inset_0().child(render_genre_cover(&group.name, lead_cover, &seed, p.r(14.0))))
         .child(div().absolute().inset_0().rounded(p.r(14.0)).bg(linear_gradient(180.0, linear_color_stop(rgba(0x09080f2e), 0.0), linear_color_stop(rgba(0x09080fea), 1.0))))
         .child(div().absolute().inset_0().rounded(p.r(14.0)).border(p.bw()).border_color(rgba(0xffffff1c)))
         .child(

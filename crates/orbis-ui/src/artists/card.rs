@@ -37,7 +37,7 @@ pub(crate) fn render_artist_avatar(
     if let Some(path) = cover_path {
         return div()
             .relative().size(p.px(size_px)).rounded(p.r(radius)).overflow_hidden().bg(p.card).flex_shrink_0()
-            .child(render_cover_fill(Some(path), lead_id, size_px * 0.36, p.r(radius)))
+            .child(render_cover_fill(Some(path), lead_id, p.r(radius)))
             .child(div().absolute().inset_0().rounded(p.r(radius)).border(p.bw()).border_color(rgba(0xffffff22)))
             .into_any_element();
     }

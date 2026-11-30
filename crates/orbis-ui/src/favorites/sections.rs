@@ -1,6 +1,6 @@
 use super::state::FavoriteAlbum;
 use crate::assets::icon_svg;
-use crate::cover::render_cover_fill;
+use crate::cover::render_track_cover;
 use crate::i18n::{t, tf};
 use crate::play_morph::play_pause_icon;
 use crate::state::{ActiveNav, OrbisApp};
@@ -45,7 +45,7 @@ pub fn render_mixes_section(
                     .child(
                         div()
                             .relative().size(p.px(58.0)).rounded(p.r(9.0)).overflow_hidden().bg(p.canvas).flex_shrink_0()
-                            .child(crate::cover::render_mix_art(m, &seed, 26.0, p.r(9.0))),
+                            .child(crate::cover::render_mix_art(m, &seed, p.r(9.0))),
                     )
                     .child(
                         div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(2.5))
@@ -125,7 +125,7 @@ pub fn render_albums_section(app: &OrbisApp, albums: &[FavoriteAlbum<'_>], p: Pa
                         .child(
                             div()
                                 .relative().w_full().h(p.px(card_h)).rounded(p.r(10.0)).overflow_hidden().bg(p.card)
-                                .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 56.0, p.r(10.0)))
+                                .child(render_track_cover(lead, p.r(10.0)))
                                 .child(div().absolute().inset_0().rounded(p.r(10.0)).border(p.bw()).border_color(rgba(0xffffff18)).hover(|s| s.border_color(p.accent)))
                                 .child(
                                     div()

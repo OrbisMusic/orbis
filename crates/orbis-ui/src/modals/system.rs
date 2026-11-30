@@ -1,6 +1,6 @@
 use super::choice_btn;
 use crate::assets::icon_svg;
-use crate::cover::render_cover_fill;
+use crate::cover::render_track_cover;
 use crate::i18n::{localize_dsp_preset, t, tf, tier_badge, tier_subtitle};
 use crate::library_logic::DEFAULT_NEW_PLAYLIST_NAME;
 use crate::state::{ConfirmAction, OrbisApp};
@@ -226,7 +226,7 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
         );
     let header = div()
         .mb(p.px(14.0)).flex().items_center().gap(p.px(16.0))
-        .child(div().size(p.px(82.0)).rounded(p.r(10.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_cover_fill(cur.cover_path.as_deref(), &cur.id, 40.0, p.r(10.0))))
+        .child(div().size(p.px(82.0)).rounded(p.r(10.0)).overflow_hidden().bg(p.card).flex_shrink_0().child(render_track_cover(cur, p.r(10.0))))
         .child(
             div()
                 .flex_1().min_w(p.px(0.0)).flex().flex_col()

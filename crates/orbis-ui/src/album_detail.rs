@@ -1,5 +1,5 @@
 use crate::assets::{icon_svg, render_spinner};
-use crate::cover::{hero_height, render_cover_fill, render_hero_backdrop};
+use crate::cover::{hero_height, render_track_cover, render_hero_backdrop};
 use crate::i18n::{t, tf};
 use crate::library_logic::AlbumGroup;
 use crate::state::{ModalKind, OrbisApp};
@@ -126,7 +126,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
         // min_h, not h: a two-line title in the stacked layout may need a little more.
         .relative().w_full().min_h(p.px(hero_height(stacked))).flex().flex_col().justify_end()
         .rounded(p.r(18.0)).overflow_hidden().bg(rgb(0x17151f))
-        .child(render_hero_backdrop(lead.cover_path.as_deref(), &lead.id, p.r(18.0)))
+        .child(render_hero_backdrop(lead.cover_path.as_deref(), &crate::cover::track_cover_seed(lead), p.r(18.0)))
         .child(div().absolute().inset_0().rounded(p.r(18.0)).bg(linear_gradient(
             180.0,
             linear_color_stop(rgba(0x0b0a1459), 0.0),
@@ -143,7 +143,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                     div()
                         .relative().size(p.px(cover_sz)).rounded(p.r(8.0)).overflow_hidden().flex_shrink_0()
                         .shadow(vec![BoxShadow { color: rgba(0x00000099).into(), offset: point(p.px(0.0), p.px(18.0)), blur_radius: p.px(48.0), spread_radius: p.px(-6.0) }])
-                        .child(render_cover_fill(lead.cover_path.as_deref(), &lead.id, 66.0, p.r(8.0))),
+                        .child(render_track_cover(lead, p.r(8.0))),
                 )
                 .child(
                     div()

@@ -3,7 +3,7 @@
 use crate::artists::card::render_artist_avatar;
 use crate::artists::state::{artist_key, group_artists};
 use crate::assets::icon_svg;
-use crate::cover::render_cover_fill;
+use crate::cover::render_track_cover;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -71,7 +71,7 @@ fn render_recent(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Opti
             .rounded(px(12.0)).bg(if live { p.active_glass } else { p.card }).border_1().border_color(if live { p.accent } else { p.edge })
             .flex().items_center().gap(px(11.0)).cursor_pointer()
             .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-            .child(div().size(px(50.0)).rounded(px(8.0)).overflow_hidden().flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 20.0, p.r(8.0))))
+            .child(div().size(px(50.0)).rounded(px(8.0)).overflow_hidden().flex_shrink_0().child(render_track_cover(tr, p.r(8.0))))
             .child(
                 div().flex_1().min_w(px(0.0)).flex().flex_col().gap(px(2.0))
                     .child(div().text_size(px(13.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(tr.title.clone()))
@@ -142,7 +142,7 @@ fn render_top_rated(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> O
             .flex().items_center().gap(px(12.0)).cursor_pointer()
             .hover(|s| s.bg(gpui::Rgba { a: 0.08, ..p.accent }))
             .child(div().w(px(18.0)).text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(format!("{}", i + 1)))
-            .child(div().size(px(38.0)).rounded(px(6.0)).overflow_hidden().flex_shrink_0().child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, 16.0, p.r(6.0))))
+            .child(div().size(px(38.0)).rounded(px(6.0)).overflow_hidden().flex_shrink_0().child(render_track_cover(tr, p.r(6.0))))
             .child(
                 div().flex_1().min_w(px(0.0)).flex().flex_col()
                     .child(div().text_size(px(13.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(tr.title.clone()))

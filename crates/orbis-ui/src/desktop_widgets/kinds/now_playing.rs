@@ -2,7 +2,7 @@
 
 use super::WidgetCtx;
 use crate::assets::icon_svg;
-use crate::cover::render_cover_fill;
+use crate::cover::render_track_cover;
 use crate::desktop_widgets::model::{WidgetSize, WidgetSkin};
 use crate::i18n::t;
 use crate::play_morph::play_pause_icon;
@@ -24,7 +24,7 @@ fn cover(ctx: &WidgetCtx, tr: &Track, side: f32, radius: f32) -> AnyElement {
         .size(px(side)).flex_shrink_0().rounded(px(radius)).overflow_hidden()
         .when(ctx.skin == WidgetSkin::Analog, |el| el.border_2().border_color(rgb(0xc9a35f)))
         .shadow(vec![BoxShadow { color: glow, offset: point(px(0.0), px(4.0)), blur_radius: px(14.0 + 26.0 * e), spread_radius: px(e * 4.0) }])
-        .child(render_cover_fill(tr.cover_path.as_deref(), &tr.id, side * 0.4, px(radius)))
+        .child(render_track_cover(tr, px(radius)))
         .into_any_element()
 }
 
