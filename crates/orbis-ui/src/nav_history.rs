@@ -29,6 +29,8 @@ fn nav_slug(nav: &ActiveNav) -> &'static str {
         ActiveNav::Compositions => "compositions",
         ActiveNav::LiveRadio => "live-radio",
         ActiveNav::Playlist(_) => "playlist",
+        ActiveNav::MadeForYou => "made-for-you",
+        ActiveNav::Mix(_) => "mix",
         ActiveNav::Settings => "settings",
         ActiveNav::Bookmarks => "bookmarks",
     }
@@ -38,7 +40,7 @@ impl NavLocation {
     /// Stable string form persisted in bookmarks: `slug` or `slug/detail`.
     pub fn route(&self) -> String {
         let detail = match &self.nav {
-            ActiveNav::Playlist(key) => Some(key.as_str()),
+            ActiveNav::Playlist(key) | ActiveNav::Mix(key) => Some(key.as_str()),
             _ => self.detail.as_deref(),
         };
         match detail {
@@ -68,6 +70,8 @@ impl NavLocation {
             "compositions" => ActiveNav::Compositions,
             "live-radio" => ActiveNav::LiveRadio,
             "playlist" => return detail.map(|k| Self { nav: ActiveNav::Playlist(k), detail: None }),
+            "made-for-you" => ActiveNav::MadeForYou,
+            "mix" => return detail.map(|k| Self { nav: ActiveNav::Mix(k), detail: None }),
             "settings" => ActiveNav::Settings,
             "bookmarks" => ActiveNav::Bookmarks,
             _ => return None,
@@ -193,6 +197,7 @@ impl OrbisApp {
                 Some(ActiveNav::Genres) => t(loc, "genres.title").into(),
                 Some(ActiveNav::Home) => t(loc, "nav.home").into(),
                 Some(ActiveNav::Bookmarks) => t(loc, "nav.bookmarks").into(),
+                Some(ActiveNav::MadeForYou) => t(loc, "nav.made_for_you").into(),
                 Some(ActiveNav::Playlist(key)) => self.session.playlists.iter().find(|pl| pl.key == *key)
                     .map(|pl| pl.name.clone()).unwrap_or_else(|| t(loc, "bookmarks.kind_playlist").into()),
                 _ => t(loc, "tracks.title").into(),
@@ -258,18 +263,19 @@ mod tests {
             ActiveNav::Home | ActiveNav::Search | ActiveNav::Genres | ActiveNav::ListenLater | ActiveNav::Tags
             | ActiveNav::Queue | ActiveNav::History | ActiveNav::Albums | ActiveNav::Artists | ActiveNav::Tracks
             | ActiveNav::Favorites | ActiveNav::Composers | ActiveNav::Compositions | ActiveNav::LiveRadio
-            | ActiveNav::Playlist(_) | ActiveNav::Settings | ActiveNav::Bookmarks => (),
+            | ActiveNav::Playlist(_) | ActiveNav::Settings | ActiveNav::Bookmarks | ActiveNav::MadeForYou | ActiveNav::Mix(_) => (),
         };
         let navs = [
             ActiveNav::Home, ActiveNav::Search, ActiveNav::Genres, ActiveNav::ListenLater, ActiveNav::Tags,
             ActiveNav::Queue, ActiveNav::History, ActiveNav::Albums, ActiveNav::Artists, ActiveNav::Tracks,
             ActiveNav::Favorites, ActiveNav::Composers, ActiveNav::Compositions, ActiveNav::LiveRadio,
             ActiveNav::Playlist("afterdark".into()), ActiveNav::Settings, ActiveNav::Bookmarks,
+            ActiveNav::MadeForYou, ActiveNav::Mix("discover".into()),
         ];
-        assert_eq!(navs.len(), 17, "add the new variant to `navs` too");
+        assert_eq!(navs.len(), 19, "add the new variant to `navs` too");
         for n in navs {
             all(&n);
-            let is_pl = matches!(n, ActiveNav::Playlist(_));
+            let is_pl = matches!(n, ActiveNav::Playlist(_) | ActiveNav::Mix(_));
             for d in [None, Some("nara ellis/in bloom")] {
                 let l = NavLocation { nav: n.clone(), detail: if is_pl { None } else { d.map(String::from) } };
                 assert_eq!(NavLocation::parse(&l.route()), Some(l));
@@ -277,5 +283,6 @@ mod tests {
         }
         assert_eq!(NavLocation::parse("nope"), None);
         assert_eq!(NavLocation::parse("playlist"), None);
+        assert_eq!(NavLocation::parse("mix"), None);
     }
 }

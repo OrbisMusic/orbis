@@ -140,7 +140,7 @@ impl OrbisApp {
             input_text: String::new(), lens_filter: String::new(),
             active_deck_id: "studio-reference".into(), exclusive_mode: false, resync_delay_ms: 50,
             remote_auth: Arc::new(PairingManager::new(remote_db)),
-            remote_port: 47_675, remote_bridge, shelf_offset: 0, shelf_wheel_accum: 0.0, carousel_drag: None, shelf_step_px: 0.0, toasts,
+            remote_port: 47_675, remote_bridge, shelf_offset: 0, shelf_wheel_accum: 0.0, carousel_drag: None, mfy_menu: None, shelf_step_px: 0.0, toasts,
             menubar: MenuBarMarquee::new(), dock_icon: Default::default(), spectro: Default::default(), spectro_drawer: Default::default(), wave_bounds: None, vol_bounds: None, wave_dragging: false,
             sidebar_width: SIDEBAR_MIN_WIDTH, resizing_sidebar: false, compact_sidebar_open: false,
             layout: LayoutMetrics::default(), applied_blur: true, importing: false, wake_tx, ui_socket: None,

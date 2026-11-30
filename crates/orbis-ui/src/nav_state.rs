@@ -29,6 +29,8 @@ impl OrbisApp {
                 | ActiveNav::Compositions
                 | ActiveNav::LiveRadio
                 | ActiveNav::Playlist(_)
+                | ActiveNav::MadeForYou
+                | ActiveNav::Mix(_)
         ) {
             self.nav = ActiveNav::Home;
         }
@@ -129,6 +131,8 @@ impl OrbisApp {
         }
     }
     pub fn open_favorites(&mut self) { self.reset_overlays(); self.nav = ActiveNav::Favorites; }
+    pub fn open_made_for_you(&mut self) { self.reset_overlays(); self.nav = ActiveNav::MadeForYou; }
+    pub fn open_mix(&mut self, key: String) { self.reset_overlays(); self.nav = ActiveNav::Mix(key); }
     pub fn open_settings(&mut self) { self.reset_overlays(); self.nav = ActiveNav::Settings; }
 
     pub fn open_settings_tab(&mut self, tab: crate::state::SettingsTab) {

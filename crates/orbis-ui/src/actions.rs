@@ -198,6 +198,38 @@ impl OrbisApp {
         self.mark_persist_dirty();
     }
 
+    pub fn hide_mix(&mut self, key: &str) {
+        if !self.session.hidden_mix_keys.iter().any(|k| k == key) {
+            self.session.hidden_mix_keys.push(key.to_string());
+        }
+        self.notify_toast(t(self.session.locale, "toast.mix_hidden"));
+        self.mark_persist_dirty();
+    }
+
+    pub fn unhide_all_mixes(&mut self) {
+        self.session.hidden_mix_keys.clear();
+        self.mark_persist_dirty();
+    }
+
+    pub fn refresh_mix(&mut self, key: &str) {
+        *self.session.mix_nonces.entry(key.to_string()).or_insert(0) += 1;
+        self.mixes_stamp = None;
+        self.notify_toast(t(self.session.locale, "toast.mix_refreshed"));
+        self.mark_persist_dirty();
+    }
+
+    /// Mixes the hub shows, as (index into `self.mixes`, mix), hidden ones filtered out.
+    pub fn visible_mixes(&self) -> impl Iterator<Item = (usize, &orbis_types::Mix)> {
+        self.mixes.iter().enumerate().filter(|(_, m)| !self.session.hidden_mix_keys.contains(&m.key))
+    }
+
+    /// The Home hero's slides as indices into `self.mixes`: daylist, Daily Mix 1–3, Discover Weekly, On Repeat;
+    /// every visible mix when none of those exist (keeps the bundled demo mixes on a tiny library).
+    pub fn hero_mix_indices(&self) -> Vec<usize> {
+        let visible: Vec<(usize, &orbis_types::Mix)> = self.visible_mixes().collect();
+        hero_picks(&visible)
+    }
+
     pub fn enqueue(&mut self, id: &str) {
         let loc = self.session.locale;
         if let Some(title) = self.track_by_id(id).map(|t| t.title.clone()) {
@@ -219,5 +251,33 @@ impl OrbisApp {
         self.mark_persist_dirty();
         self.open_playlist(key);
         self.toast_success(t(self.session.locale, "toast.playlist_created"));
+    }
+}
+
+fn hero_picks(visible: &[(usize, &orbis_types::Mix)]) -> Vec<usize> {
+    let find = |key: &str| visible.iter().find(|(_, m)| m.key == key).map(|&(i, _)| i);
+    let daily = visible.iter().filter(|(_, m)| m.key.starts_with("genre:")).take(3).map(|&(i, _)| i);
+    let picks: Vec<usize> = find("daylist").into_iter().chain(daily).chain(find("discover")).chain(find("repeat")).collect();
+    if picks.is_empty() { visible.iter().map(|&(i, _)| i).collect() } else { picks }
+}
+
+#[cfg(test)]
+mod hero_tests {
+    use super::hero_picks;
+    use orbis_types::Mix;
+
+    fn mix(key: &str) -> Mix {
+        Mix { key: key.into(), art: 0, first: String::new(), last: String::new(), genre: String::new(), description: String::new(), ids: Vec::new(), cover_path: None }
+    }
+
+    #[test]
+    fn hero_shows_top_picks_in_order_else_everything() {
+        let keys = ["daylist", "genre:A", "genre:B", "genre:C", "genre:D", "repeat", "favorites", "discover", "slow"];
+        let mixes: Vec<Mix> = keys.iter().map(|k| mix(k)).collect();
+        let visible: Vec<(usize, &Mix)> = mixes.iter().enumerate().collect();
+        assert_eq!(hero_picks(&visible), vec![0, 1, 2, 3, 7, 5]);
+        let seeds = [mix("seed:a"), mix("seed:b")];
+        let visible: Vec<(usize, &Mix)> = seeds.iter().enumerate().collect();
+        assert_eq!(hero_picks(&visible), vec![0, 1]);
     }
 }

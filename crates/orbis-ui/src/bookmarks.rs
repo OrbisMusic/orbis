@@ -44,6 +44,7 @@ pub(crate) fn list_page(nav: &ActiveNav) -> (&'static str, &'static str) {
         ActiveNav::Settings => ("settings", "nav.settings"),
         ActiveNav::Bookmarks => ("bookmark", "nav.bookmarks"),
         ActiveNav::Playlist(_) => ("list-music", "nav.playlists"),
+        ActiveNav::MadeForYou | ActiveNav::Mix(_) => ("audio-lines", "nav.made_for_you"),
     }
 }
 
@@ -66,6 +67,11 @@ impl OrbisApp {
             let songs: Vec<&Track> = pl.songs.iter().filter_map(|id| self.track_by_id(id)).collect();
             let n = songs.len().to_string();
             return Some(info(pl.name.clone(), t(l, "bookmarks.kind_playlist"), Some(&tf(l, "modal.tracks_count", &[("n", &n)])), "list-music", cover_of(&songs), None));
+        }
+        if let ActiveNav::Mix(key) = &loc.nav {
+            let m = self.mixes.iter().find(|m| m.key == *key)?;
+            let n = m.ids.len().to_string();
+            return Some(info(format!("{} {}", m.first, m.last), t(l, "nav.made_for_you"), Some(&tf(l, "modal.tracks_count", &[("n", &n)])), "audio-lines", None, None));
         }
         let Some(d) = loc.detail.as_deref() else {
             let (icon, key) = list_page(&loc.nav);

@@ -54,6 +54,8 @@ pub enum ActiveNav {
     Playlist(String),
     Settings,
     Bookmarks,
+    MadeForYou,
+    Mix(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -116,7 +118,7 @@ pub struct OrbisApp {
     pub liked_rev: u64,
     pub mixes: Vec<Mix>,
     /// (tracks_rev, day, locale) the mixes were last built for; see `refresh_mixes`.
-    pub mixes_stamp: Option<(u64, u64, orbis_types::LocaleId)>,
+    pub mixes_stamp: Option<(u64, u64, u8, orbis_types::LocaleId)>,
     pub session: PersistedSession,
     pub nav: ActiveNav,
     pub settings_tab: SettingsTab,
@@ -186,7 +188,7 @@ pub struct OrbisApp {
     pub exclusive_mode: bool,
     pub resync_delay_ms: u16,
     pub remote_auth: Arc<PairingManager>,
-    pub remote_port: u16, pub remote_bridge: RemoteBridge, pub shelf_offset: usize, pub shelf_wheel_accum: f32, pub carousel_drag: Option<crate::carousel_drag::CarouselDrag>, pub shelf_step_px: f32, pub toasts: ToastQueue,
+    pub remote_port: u16, pub remote_bridge: RemoteBridge, pub shelf_offset: usize, pub shelf_wheel_accum: f32, pub carousel_drag: Option<crate::carousel_drag::CarouselDrag>, pub mfy_menu: Option<String>, pub shelf_step_px: f32, pub toasts: ToastQueue,
     pub menubar: MenuBarMarquee, pub dock_icon: crate::dock_icon::DockIcon, pub spectro: crate::spectrogram_view::SpectroState, pub spectro_drawer: crate::spectrogram_view::SpectroDrawer, pub wave_bounds: Option<Bounds<Pixels>>, pub vol_bounds: Option<Bounds<Pixels>>,
     pub wave_dragging: bool, pub sidebar_width: f32, pub resizing_sidebar: bool, pub compact_sidebar_open: bool,
     pub layout: LayoutMetrics, pub(crate) applied_blur: bool, pub importing: bool,

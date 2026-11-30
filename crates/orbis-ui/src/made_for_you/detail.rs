@@ -1,0 +1,114 @@
+//! Mix detail page: backdrop hero (play / shuffle / save / refresh) over the mix's track list.
+use super::cards::mix_title;
+use crate::assets::icon_svg;
+use crate::cover::render_mix_backdrop;
+use crate::i18n::{t, tf};
+use crate::play_morph::play_pause_icon;
+use crate::state::OrbisApp;
+use crate::theme::Palette;
+use crate::tooltip::IconTip;
+use crate::track_list::render_track_row;
+use crate::view_controls::render_play_shuffle_pill;
+use gpui::{
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div,
+    linear_color_stop, linear_gradient, prelude::*, rgb, rgba,
+};
+
+pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let loc = app.session.locale;
+    // A mix can vanish while open (library shrank, decade dropped below the minimum).
+    let Some(mix) = app.mixes.iter().find(|m| m.key == key) else {
+        return div()
+            .w_full().pt(p.px(80.0)).flex().flex_col().items_center().gap(p.px(14.0))
+            .child(div().text_size(p.text(15.0)).text_color(p.subtle).child(t(loc, "mfy.mix_gone")))
+            .child(
+                div()
+                    .id("mix-gone-back")
+                    .px(p.px(16.0)).py(p.px(8.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
+                    .text_size(p.text(12.8)).text_color(p.ink).cursor_pointer()
+                    .hover(|s| s.border_color(p.accent).text_color(p.accent))
+                    .child(t(loc, "mfy.title"))
+                    .on_click(cx.listener(|this, _, _, cx| { this.open_made_for_you(); cx.notify(); })),
+            )
+            .into_any_element();
+    };
+
+    let songs: Vec<_> = mix.ids.iter().filter_map(|id| app.track_by_id(id)).collect();
+    let is_live = app.session.mix_key.as_deref() == Some(key) && app.is_playing();
+    let is_saved = app.session.saved_mix_keys.contains(&mix.key);
+    let n = songs.len().to_string();
+    let dur = crate::favorites::format_total_duration(songs.iter().map(|t| t.duration).sum());
+    let compact = app.layout.content_w < 680.0;
+    let (k_play, k_shuf, k_save, k_ref) = (mix.key.clone(), mix.key.clone(), mix.key.clone(), mix.key.clone());
+
+    let round_btn = |id: &'static str, icon: &'static str, tip: &'static str, on: bool| {
+        div()
+            .id(id)
+            .icon_tip(tip, p)
+            .size(p.px(38.0)).rounded(p.r(999.0))
+            .bg(if on { rgb(0x574767) } else { rgba(0x28233199) })
+            .border(p.bw()).border_color(rgba(0xffffff55))
+            .flex().items_center().justify_center().cursor_pointer()
+            .hover(|s| s.bg(rgb(0x574767)))
+            .child(icon_svg(icon, 15.5 * p.m.zoom, rgb(0xf3eaff)))
+    };
+
+    let hero = div()
+        .relative().w_full().mt(p.px(42.0)).mb(p.px(18.0)).rounded(p.r(16.0)).overflow_hidden().bg(rgb(0x242032))
+        .child(render_mix_backdrop(mix, &format!("mix-{} {}", mix.first, mix.last), p.r(16.0)))
+        .child(div().absolute().inset_0().bg(linear_gradient(90.0, linear_color_stop(rgba(0x0b0a14d8), 0.0), linear_color_stop(rgba(0x0b0a1430), 0.85))))
+        .child(
+            div()
+                .relative().px(p.px(if compact { 22.0 } else { 34.0 })).py(p.px(30.0)).max_w(p.px(640.0))
+                .flex().flex_col().gap(p.px(8.0))
+                .child(
+                    div().flex().items_center().gap(p.px(8.0)).text_size(p.text(11.2)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xdccbf3))
+                        .child(icon_svg("audio-lines", 14.0 * p.m.zoom, p.accent))
+                        .child(t(loc, "hero.badge")),
+                )
+                .child(
+                    div().flex().flex_wrap().items_baseline().gap_x(p.px(10.0))
+                        .text_size(p.text(if compact { 32.0 } else { 46.0 })).font_weight(FontWeight::MEDIUM).text_color(rgb(0xf8f5ff))
+                        .child(mix.first.clone())
+                        .child(div().italic().text_color(rgb(0xe6d9fa)).child(mix.last.clone())),
+                )
+                .child(div().text_size(p.text(14.0)).text_color(rgb(0xe1dceb)).child(mix.description.clone()))
+                .child(
+                    div().flex().flex_wrap().items_center().gap(p.px(8.0)).text_size(p.text(12.0)).text_color(rgb(0xc1b8cb))
+                        .when(!mix.genre.is_empty(), |el| el.child(mix.genre.clone()).child("•"))
+                        .child(tf(loc, "hero.tracks_dur", &[("n", &n), ("dur", &dur)])),
+                )
+                .child(
+                    div().mt(p.px(10.0)).flex().flex_wrap().items_center().gap(p.px(10.0))
+                        .child(render_play_shuffle_pill(
+                            "mix", Some(play_pause_icon("mix-hero-morph", is_live, 15.5, p.primary_ink).into_any_element()),
+                            t(loc, if is_live { "hero.pause" } else { "hero.play" }), t(loc, "genres.shuffle"), !songs.is_empty(), p,
+                            move |this| {
+                                let Some(m) = this.mixes.iter().find(|m| m.key == k_play).cloned() else { return };
+                                if this.session.mix_key.as_deref() == Some(k_play.as_str()) {
+                                    this.toggle_play();
+                                } else {
+                                    this.start_queue(m.ids.clone(), 0, mix_title(&m), Some(m.key));
+                                }
+                            },
+                            move |this| {
+                                let Some(m) = this.mixes.iter().find(|m| m.key == k_shuf).cloned() else { return };
+                                this.start_shuffled_queue(m.ids.clone(), mix_title(&m), Some(m.key));
+                            },
+                            cx,
+                        ))
+                        .child(
+                            round_btn("mix-save-btn", if is_saved { "bookmark-check" } else { "bookmark" }, t(loc, if is_saved { "modal.remove_favorite" } else { "modal.add_favorite" }), is_saved)
+                                .on_click(cx.listener(move |this, _, _, cx| { this.toggle_save_mix(&k_save); cx.notify(); })),
+                        )
+                        .child(
+                            round_btn("mix-refresh-btn", "refresh-cw", t(loc, "mfy.menu.refresh"), false)
+                                .on_click(cx.listener(move |this, _, _, cx| { this.refresh_mix(&k_ref); cx.notify(); })),
+                        ),
+                ),
+        );
+
+    // shortcut: a row's play starts that track alone (shared row), not the mix from there; add a play override to render_track_row_with if users ask.
+    let rows: Vec<AnyElement> = songs.iter().enumerate().map(|(i, tr)| render_track_row(app, tr, &format!("mix-{i}"), None, true, p, cx)).collect();
+    div().id("mix-detail-page").w_full().pb(p.px(40.0)).flex().flex_col().child(hero).children(rows).into_any_element()
+}

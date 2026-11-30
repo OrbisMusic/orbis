@@ -36,6 +36,7 @@ pub fn render_mixes_section(
                 let ids = m.ids.clone();
                 let key = m.key.clone();
                 let unsave_key = m.key.clone();
+                let open_key = m.key.clone();
                 let src = title.clone();
                 div()
                     .id(SharedString::from(format!("fav-mix-card-{mix_idx}")))
@@ -66,7 +67,6 @@ pub fn render_mixes_section(
                                 if this.session.mix_key.as_deref() == Some(key.as_str()) {
                                     this.toggle_play();
                                 } else {
-                                    this.session.feature_index = mix_idx;
                                     this.start_queue(ids.clone(), 0, src.clone(), Some(key.clone()));
                                 }
                                 cx.notify();
@@ -86,9 +86,7 @@ pub fn render_mixes_section(
                             })),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.session.feature_index = mix_idx;
-                        this.go_home();
-                        this.persist();
+                        this.open_mix(open_key.clone());
                         cx.notify();
                     }))
                     .into_any_element()

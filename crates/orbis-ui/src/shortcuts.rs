@@ -45,11 +45,12 @@ pub const DISCOVER_PAGES: [(&str, ActiveNav); 7] = [
     ("nav.queue", ActiveNav::Queue),
     ("nav.history", ActiveNav::History),
 ];
-pub const LIBRARY_PAGES: [(&str, ActiveNav); 7] = [
+pub const LIBRARY_PAGES: [(&str, ActiveNav); 8] = [
     ("nav.albums", ActiveNav::Albums),
     ("nav.artists", ActiveNav::Artists),
     ("nav.tracks", ActiveNav::Tracks),
     ("nav.favorites", ActiveNav::Favorites),
+    ("nav.made_for_you", ActiveNav::MadeForYou),
     ("nav.composers", ActiveNav::Composers),
     ("nav.compositions", ActiveNav::Compositions),
     ("nav.live_radio", ActiveNav::LiveRadio),
@@ -57,7 +58,7 @@ pub const LIBRARY_PAGES: [(&str, ActiveNav); 7] = [
 pub const PLAYLIST_SLOTS: usize = 9;
 
 use Group::{App, Navigate, Playback, Playlists};
-pub static CATALOG: [Shortcut; 47] = [
+pub static CATALOG: [Shortcut; 48] = [
     // Sidebar: ⌘1–7 Discover, ⌥⌘1–7 Library, ⌃⌘1–9 playlists.
     sc("nav.home", "nav.home", "cmd-1", Navigate),
     sc("nav.genres", "nav.genres", "cmd-2", Navigate),
@@ -70,6 +71,7 @@ pub static CATALOG: [Shortcut; 47] = [
     sc("nav.artists", "nav.artists", "alt-cmd-2", Navigate),
     sc("nav.tracks", "nav.tracks", "alt-cmd-3", Navigate),
     sc("nav.favorites", "nav.favorites", "alt-cmd-4", Navigate),
+    sc("nav.made_for_you", "nav.made_for_you", "", Navigate),
     sc("nav.composers", "nav.composers", "alt-cmd-5", Navigate),
     sc("nav.compositions", "nav.compositions", "alt-cmd-6", Navigate),
     sc("nav.live_radio", "nav.live_radio", "alt-cmd-7", Navigate),

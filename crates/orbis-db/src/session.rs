@@ -29,6 +29,12 @@ pub struct PersistedSession {
     pub liked: Vec<String>,
     #[serde(default)]
     pub saved_mix_keys: Vec<String>,
+    /// Mixes the user hid from the hub.
+    #[serde(default)]
+    pub hidden_mix_keys: Vec<String>,
+    /// Mix key -> refresh count; mixed into the mix seed so Refresh reshuffles.
+    #[serde(default)]
+    pub mix_nonces: std::collections::BTreeMap<String, u32>,
     pub playlists: Vec<Playlist>,
     pub play_history: Vec<PlayHistoryEntry>,
     pub listen_later: Vec<ListenLaterItem>,
@@ -99,6 +105,8 @@ impl PersistedSession {
             reference_recordings: Default::default(),
             liked_works: Vec::new(),
             removed_tracks: Vec::new(),
+            hidden_mix_keys: Vec::new(),
+            mix_nonces: Default::default(),
         }
     }
 }
@@ -145,5 +153,16 @@ impl OrbisStore {
             params![json],
         )?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_session_without_mix_fields_loads_empty() {
+        let s: PersistedSession = serde_json::from_str("{}").unwrap();
+        assert!(s.hidden_mix_keys.is_empty() && s.mix_nonces.is_empty());
     }
 }
