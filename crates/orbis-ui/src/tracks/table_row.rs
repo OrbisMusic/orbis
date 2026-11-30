@@ -297,6 +297,7 @@ pub fn render_track_table_row(
                         TableScope::Playlist => {
                             if let crate::state::ActiveNav::Playlist(k) = a.nav.clone() { a.play_playlist(&k, Some(&tid_play), false); }
                         }
+                        TableScope::Mix => a.play_mix_from(&tid_play),
                     }
                 },
                 app, p, cx,

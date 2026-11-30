@@ -20,7 +20,7 @@ pub enum TracksPopover { PlayMenu, Columns }
 
 /// Which tracks table the shared header, rows and popovers drive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TableScope { Library, Favorites, Artist, Album, Genre, Playlist }
+pub enum TableScope { Library, Favorites, Artist, Album, Genre, Playlist, Mix }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum TrackDetailTab { #[default] Tracks, Credits }

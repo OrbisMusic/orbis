@@ -59,7 +59,7 @@ impl OrbisApp {
         self.favorites_view.filter_active = false;
         self.favorites_view.table.close_popovers();
         self.favorites_view.table.active_search = None;
-        for tv in [&mut self.artists_view.table, &mut self.album_table, &mut self.genre_table, &mut self.playlist_table] {
+        for tv in [&mut self.artists_view.table, &mut self.album_table, &mut self.genre_table, &mut self.playlist_table, &mut self.mix_table] {
             tv.close_popovers();
             tv.active_search = None;
         }
@@ -132,7 +132,16 @@ impl OrbisApp {
     }
     pub fn open_favorites(&mut self) { self.reset_overlays(); self.nav = ActiveNav::Favorites; }
     pub fn open_made_for_you(&mut self) { self.reset_overlays(); self.nav = ActiveNav::MadeForYou; }
-    pub fn open_mix(&mut self, key: String) { self.reset_overlays(); self.nav = ActiveNav::Mix(key); }
+    pub fn open_mix(&mut self, key: String) {
+        // Like a playlist: another mix opens in its own order with no column filters.
+        if self.nav != ActiveNav::Mix(key.clone()) {
+            self.mix_table.reset_page_transient();
+            self.mix_table.sort_col = crate::tracks::TrackSortColumn::Index;
+            self.mix_table.sort_asc = true;
+        }
+        self.reset_overlays();
+        self.nav = ActiveNav::Mix(key);
+    }
     pub fn open_settings(&mut self) { self.reset_overlays(); self.nav = ActiveNav::Settings; }
 
     pub fn open_settings_tab(&mut self, tab: crate::state::SettingsTab) {

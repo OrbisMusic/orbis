@@ -33,6 +33,7 @@ impl OrbisApp {
             TableScope::Album => &self.album_table,
             TableScope::Genre => &self.genre_table,
             TableScope::Playlist => &self.playlist_table,
+            TableScope::Mix => &self.mix_table,
         }
     }
 
@@ -44,6 +45,7 @@ impl OrbisApp {
             TableScope::Album => &mut self.album_table,
             TableScope::Genre => &mut self.genre_table,
             TableScope::Playlist => &mut self.playlist_table,
+            TableScope::Mix => &mut self.mix_table,
         }
     }
 
@@ -56,6 +58,7 @@ impl OrbisApp {
             ActiveNav::Albums if self.selected_album.is_some() => TableScope::Album,
             ActiveNav::Genres if self.selected_genre.is_some() => TableScope::Genre,
             ActiveNav::Playlist(_) => TableScope::Playlist,
+            ActiveNav::Mix(_) => TableScope::Mix,
             _ => return None,
         };
         Some(self.table_view_mut(scope))

@@ -182,7 +182,7 @@ pub fn bind_row_hover(
             this.hovered_track_row = None;
             cx.notify();
         }
-        for tv in [&mut this.tracks_view, &mut this.favorites_view.table, &mut this.artists_view.table, &mut this.album_table, &mut this.genre_table, &mut this.playlist_table] {
+        for tv in [&mut this.tracks_view, &mut this.favorites_view.table, &mut this.artists_view.table, &mut this.album_table, &mut this.genre_table, &mut this.playlist_table, &mut this.mix_table] {
             if !*hovered && tv.actions_row.as_deref() == Some(row_key.as_str()) {
                 tv.actions_row = None;
                 cx.notify();
