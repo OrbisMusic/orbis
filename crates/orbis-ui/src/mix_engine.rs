@@ -292,7 +292,8 @@ impl crate::state::OrbisApp {
     // shortcut: rebuilds on the UI thread (tens of ms on a 50k-track library) per library change; move to a background task if imports stutter.
     pub fn refresh_mixes(&mut self) {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let stamp = (self.tracks_rev, now / DAY, self.session.locale);
+        let offset = local_utc_offset_secs(now);
+        let stamp = (self.tracks_rev, now / DAY, day_slot(now.saturating_add_signed(offset)), self.session.locale);
         if self.mixes_stamp == Some(stamp) {
             return;
         }
@@ -300,7 +301,7 @@ impl crate::state::OrbisApp {
         let built = build_mixes(&MixInputs {
             tracks: &self.tracks, liked: &self.session.liked, ratings: &self.session.ratings, history: &self.session.play_history,
             dates: &self.album_dates, measured: &self.engine_ui.meta.measured, now_unix: now,
-            utc_offset_secs: local_utc_offset_secs(now), nonces: &BTreeMap::new(), locale: self.session.locale,
+            utc_offset_secs: offset, nonces: &self.session.mix_nonces, locale: self.session.locale,
         });
         // A library too small for any mix keeps the bundled demo mixes.
         if !built.is_empty() || self.mixes.iter().any(|m| !m.key.starts_with("seed:")) {

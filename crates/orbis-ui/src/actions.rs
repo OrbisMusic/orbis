@@ -198,6 +198,31 @@ impl OrbisApp {
         self.mark_persist_dirty();
     }
 
+    pub fn hide_mix(&mut self, key: &str) {
+        if !self.session.hidden_mix_keys.iter().any(|k| k == key) {
+            self.session.hidden_mix_keys.push(key.to_string());
+        }
+        self.notify_toast(t(self.session.locale, "toast.mix_hidden"));
+        self.mark_persist_dirty();
+    }
+
+    pub fn unhide_all_mixes(&mut self) {
+        self.session.hidden_mix_keys.clear();
+        self.mark_persist_dirty();
+    }
+
+    pub fn refresh_mix(&mut self, key: &str) {
+        *self.session.mix_nonces.entry(key.to_string()).or_insert(0) += 1;
+        self.mixes_stamp = None;
+        self.notify_toast(t(self.session.locale, "toast.mix_refreshed"));
+        self.mark_persist_dirty();
+    }
+
+    /// Mixes the hub shows, as (index into `self.mixes`, mix), hidden ones filtered out.
+    pub fn visible_mixes(&self) -> impl Iterator<Item = (usize, &orbis_types::Mix)> {
+        self.mixes.iter().enumerate().filter(|(_, m)| !self.session.hidden_mix_keys.contains(&m.key))
+    }
+
     pub fn enqueue(&mut self, id: &str) {
         let loc = self.session.locale;
         if let Some(title) = self.track_by_id(id).map(|t| t.title.clone()) {

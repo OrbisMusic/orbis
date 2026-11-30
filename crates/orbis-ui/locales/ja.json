@@ -114,6 +114,8 @@
   "toast.fav_added": "お気に入りに追加しました",
   "toast.fav_removed": "お気に入りから削除しました",
   "toast.mix_saved": "ミックスをお気に入りに保存しました",
+  "toast.mix_refreshed": "ミックスを更新しました",
+  "toast.mix_hidden": "ミックスを非表示にしました",
   "toast.mix_removed": "ミックスの保存を解除しました",
   "toast.queued": "{title} をキューに追加しました",
   "toast.playlist_created": "プレイリストを作成しました",

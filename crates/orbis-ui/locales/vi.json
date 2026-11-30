@@ -114,6 +114,8 @@
   "toast.fav_added": "Đã thêm vào yêu thích",
   "toast.fav_removed": "Đã bỏ khỏi yêu thích",
   "toast.mix_saved": "Đã lưu mix vào yêu thích",
+  "toast.mix_refreshed": "Đã làm mới mix",
+  "toast.mix_hidden": "Đã ẩn mix",
   "toast.mix_removed": "Đã bỏ lưu mix",
   "toast.queued": "Đã thêm {title} vào hàng đợi",
   "toast.playlist_created": "Đã tạo danh sách phát",
