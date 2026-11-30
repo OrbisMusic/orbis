@@ -76,6 +76,7 @@ pub mod search;
 pub mod settings;
 pub mod shelf;
 pub mod spectrogram_view;
+pub mod spotlight;
 mod shell_actions;
 pub mod shell_host;
 pub mod slot_view;

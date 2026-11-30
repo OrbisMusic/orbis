@@ -538,6 +538,8 @@
   "menu.remote_pairing": "Remote Pairing (QR / PIN)",
   "deck.clone_personal": "Clone to Personal Deck",
   "cmdk.title": "Search & Ask AI",
+  "spotlight.placeholder": "Search your music…",
+  "spotlight.empty": "No matches",
   "cmdk.hint": "Type to fuzzy-search (Tantivy), run /slash (/peq, /lens, /orbit, /gear, /deck), or ask AI",
   "cmdk.ask_ai": "Ask AI",
   "cmdk.thinking": "Thinking...",

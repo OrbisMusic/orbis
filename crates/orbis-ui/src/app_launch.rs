@@ -38,6 +38,7 @@ fn launch_gui(remote_session: Option<RemoteConnectSession>) {
                 app.sync_desktop_widgets(cx);
             });
             crate::desktop_widgets::lifecycle::install(win_handle, cx);
+            crate::spotlight::install(win_handle, cx);
         } else {
             cx.on_window_closed(|cx| cx.quit()).detach();
         }

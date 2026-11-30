@@ -163,6 +163,7 @@ pub struct OrbisApp {
     pub vol_ui: crate::volume_morph::VolumeMorph,
     pub rating_hover: Option<(String, u8)>,
     pub mini_player: MiniPlayerState,
+    pub spotlight: crate::spotlight::SpotlightState,
     pub desktop_widgets: crate::desktop_widgets::DesktopWidgets,
     pub queue_ui: QueueUiState,
     pub tracks_view: TracksViewState,

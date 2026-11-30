@@ -212,6 +212,7 @@ impl OrbisApp {
     /// Mirrors the routing in `handle_active_text_field` / `handle_extra_view_text_field` (which keep Enter/Tab).
     /// Not the Search page input (own editor) nor mod inputs (shell_input).
     pub(crate) fn active_text_buf(&mut self) -> Option<&mut String> {
+        if self.spotlight.window.is_some() { return Some(&mut self.spotlight.query); }
         match &self.modal {
             Some(ModalKind::TagEditor(_)) => return self.engine_ui.tag_editor.as_mut().map(|ed| ed.active_buf_mut()),
             Some(ModalKind::Search | ModalKind::NewPlaylist(_)) => return Some(&mut self.input_text),
@@ -246,6 +247,7 @@ impl OrbisApp {
 
     /// Side effects of editing the active field (keys or IME).
     pub(crate) fn on_text_field_edited(&mut self, cx: &mut Context<Self>) {
+        if self.spotlight.window.is_some() { self.schedule_spotlight_search(cx); return; }
         match self.modal {
             Some(ModalKind::TagEditor(_)) => { if let Some(ed) = self.engine_ui.tag_editor.as_mut() { ed.preview_diffs.clear(); } }
             Some(ModalKind::Search) => self.schedule_search(cx),

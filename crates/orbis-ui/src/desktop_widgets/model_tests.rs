@@ -131,8 +131,9 @@ fn needle_angle_maps_vu_range() {
 #[test]
 fn quit_policy_table() {
     use super::lifecycle::{CloseAction, quit_policy};
-    assert_eq!(quit_policy(0), CloseAction::Quit);
-    assert_eq!(quit_policy(3), CloseAction::HideMain);
+    assert_eq!(quit_policy(0, false), CloseAction::Quit);
+    assert_eq!(quit_policy(3, false), CloseAction::HideMain);
+    assert_eq!(quit_policy(0, true), CloseAction::HideMain);
 }
 
 #[test]

@@ -88,7 +88,7 @@ pub(crate) fn apply_ime_mark(
 
 impl OrbisApp {
     fn search_ime_active(&self) -> bool {
-        self.nav == ActiveNav::Search && self.search_view.input_focused && self.modal.is_none()
+        self.nav == ActiveNav::Search && self.search_view.input_focused && self.modal.is_none() && self.spotlight.window.is_none()
     }
 }
 

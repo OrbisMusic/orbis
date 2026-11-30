@@ -539,6 +539,8 @@
   "menu.remote_pairing": "リモートペアリング (QR / PIN)",
   "deck.clone_personal": "個人デッキへ複製",
   "cmdk.title": "検索 & AI に質問",
+  "spotlight.placeholder": "音楽を検索…",
+  "spotlight.empty": "見つかりません",
   "cmdk.hint": "曖昧検索 (Tantivy)、/コマンド (/peq, /lens, /orbit, /gear, /deck)、または AI に質問",
   "cmdk.ask_ai": "AI に聞く",
   "cmdk.thinking": "思考中...",
