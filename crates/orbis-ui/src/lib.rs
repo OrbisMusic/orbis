@@ -130,6 +130,55 @@ use std::time::Instant;
 use toast::render_toaster;
 use topbar::render_titlebar;
 
+/// Root pointer tracking for drags and shell `window_mouse_move`.
+fn root_mouse_move(this: &mut OrbisApp, ev: &MouseMoveEvent, zoom: f32, window: &mut Window, cx: &mut Context<OrbisApp>) {
+    if this.viz_pointer(f32::from(ev.position.y), f32::from(window.viewport_size().height)) { cx.notify(); }
+    if !this.shell.listeners.is_empty() {
+        let pos = serde_json::json!({ "x": f32::from(ev.position.x), "y": f32::from(ev.position.y) });
+        this.shell_window_event(None, "window_mouse_move", pos, cx);
+    }
+    if this.shell.drag_divider_to(f32::from(ev.position.x), f32::from(ev.position.y)) {
+        cx.notify();
+    } else if this.resizing_sidebar {
+        let max_w = (this.layout.win_w * 0.34).clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
+        this.sidebar_width = (f32::from(ev.position.x) / zoom).clamp(SIDEBAR_MIN_WIDTH, max_w);
+        cx.notify();
+    } else if this.mini_player.knob_drag.is_some() {
+        this.drag_mini_knob(f32::from(ev.position.x), f32::from(ev.position.y));
+        cx.notify();
+    } else if this.vol_ui.dragging {
+        this.drag_volume_at(ev.position.x);
+        cx.notify();
+    } else if this.carousel_drag.is_some() {
+        // A child can swallow the mouse-up (e.g. a button's stop_propagation); drop the drag then.
+        if ev.pressed_button == Some(MouseButton::Left) {
+            this.drag_carousel_to(ev.position.x, zoom);
+        } else {
+            this.carousel_drag = None;
+        }
+        cx.notify();
+    } else if this.wave_dragging {
+        this.scrub_waveform_at(ev.position.x);
+        cx.notify();
+    } else if this.engine_ui.peq_dragging_band.is_some() {
+        this.drag_peq_band_at(ev.position);
+        cx.notify();
+    } else if this.engine_ui.hs_drag.is_some() {
+        // A child can swallow the mouse-up; never let a HeadSpace slider follow a released mouse.
+        if ev.pressed_button == Some(MouseButton::Left) {
+            this.drag_headspace_at(ev.position);
+        } else if this.engine_ui.hs_drag.take().is_some() {
+            this.persist();
+        }
+        cx.notify();
+    } else if this.search_view.selecting {
+        search::input_box::handle_search_mouse_drag(this, ev.position);
+        cx.notify();
+    } else if text_field::drag_to(ev.position.x) {
+        cx.notify();
+    }
+}
+
 fn finish_drag(this: &mut OrbisApp, cx: &mut Context<OrbisApp>) {
     if !this.shell.listeners.is_empty() {
         this.shell_window_event(None, "window_mouse_up", serde_json::json!({}), cx);
@@ -211,61 +260,26 @@ impl Render for OrbisApp {
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::handle_key_down))
             .on_modifiers_changed(cx.listener(|this, ev: &gpui::ModifiersChangedEvent, _, cx| this.on_modifiers(ev.modifiers, cx)))
-            // Mouse back / forward side buttons walk page history, like a browser.
-            .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|this, _, _, cx| { this.go_back(cx); cx.notify(); }))
-            .on_mouse_down(MouseButton::Navigate(NavigationDirection::Forward), cx.listener(|this, _, _, cx| { this.go_forward(cx); cx.notify(); }))
             .when_some(self.resize_cursor(), |el, c| el.cursor(c))
-            .capture_any_mouse_down(cx.listener(|this, _, _, _| {
-                this.shell.input = None;
-                this.shell.focused_mod = None;
-            }))
-            .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, window, cx| {
-                if this.viz_pointer(f32::from(ev.position.y), f32::from(window.viewport_size().height)) { cx.notify(); }
-                if !this.shell.listeners.is_empty() {
-                    let pos = serde_json::json!({ "x": f32::from(ev.position.x), "y": f32::from(ev.position.y) });
-                    this.shell_window_event(None, "window_mouse_move", pos, cx);
-                }
-                if this.shell.drag_divider_to(f32::from(ev.position.x), f32::from(ev.position.y)) {
-                    cx.notify();
-                } else if this.resizing_sidebar {
-                    let max_w = (this.layout.win_w * 0.34).clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
-                    this.sidebar_width = (f32::from(ev.position.x) / zoom).clamp(SIDEBAR_MIN_WIDTH, max_w);
-                    cx.notify();
-                } else if this.mini_player.knob_drag.is_some() {
-                    this.drag_mini_knob(f32::from(ev.position.x), f32::from(ev.position.y));
-                    cx.notify();
-                } else if this.vol_ui.dragging {
-                    this.drag_volume_at(ev.position.x);
-                    cx.notify();
-                } else if this.carousel_drag.is_some() {
-                    // A child can swallow the mouse-up (e.g. a button's stop_propagation); drop the drag then.
-                    if ev.pressed_button == Some(MouseButton::Left) {
-                        this.drag_carousel_to(ev.position.x, zoom);
-                    } else {
-                        this.carousel_drag = None;
-                    }
-                    cx.notify();
-                } else if this.wave_dragging {
-                    this.scrub_waveform_at(ev.position.x);
-                    cx.notify();
-                } else if this.engine_ui.peq_dragging_band.is_some() {
-                    this.drag_peq_band_at(ev.position);
-                    cx.notify();
-                } else if this.engine_ui.hs_drag.is_some() {
-                    // A child can swallow the mouse-up; never let a HeadSpace slider follow a released mouse.
-                    if ev.pressed_button == Some(MouseButton::Left) {
-                        this.drag_headspace_at(ev.position);
-                    } else if this.engine_ui.hs_drag.take().is_some() {
-                        this.persist();
-                    }
-                    cx.notify();
-                } else if this.search_view.selecting {
-                    search::input_box::handle_search_mouse_drag(this, ev.position);
-                    cx.notify();
-                } else if text_field::drag_to(ev.position.x) {
-                    cx.notify();
-                }
-            }))
+            // Window-level, not div listeners: those are hover-gated, and overlays `occlude()` the root.
+            .child({
+                let app = cx.entity();
+                gpui::canvas(|_, _, _| {}, move |_, _, window, _| {
+                    let app = app.clone();
+                    let down = app.clone();
+                    window.on_mouse_event(move |ev: &MouseMoveEvent, phase, window, cx| {
+                        if phase == gpui::DispatchPhase::Capture { app.update(cx, |this, cx| root_mouse_move(this, ev, zoom, window, cx)); }
+                    });
+                    window.on_mouse_event(move |ev: &gpui::MouseDownEvent, phase, _, cx| down.update(cx, |this, cx| match (phase, ev.button) {
+                        (gpui::DispatchPhase::Capture, _) => { this.shell.input = None; this.shell.focused_mod = None; }
+                        // Mouse back / forward side buttons walk page history, like a browser.
+                        (gpui::DispatchPhase::Bubble, MouseButton::Navigate(NavigationDirection::Back)) => { this.go_back(cx); cx.notify(); }
+                        (gpui::DispatchPhase::Bubble, MouseButton::Navigate(NavigationDirection::Forward)) => { this.go_forward(cx); cx.notify(); }
+                        _ => {}
+                    }));
+                })
+                .absolute().size_full()
+            })
             .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| finish_drag(this, cx)))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _, _, cx| finish_drag(this, cx)))
             .relative().size_full().font_family(metrics.ui_font).text_color(p.ink).flex().flex_col().overflow_hidden()
@@ -283,7 +297,7 @@ impl Render for OrbisApp {
         let layout = self.layout;
         let drawer_sidebar = layout.sidebar_overlay().then(|| {
             div()
-                .id("compact-sidebar-backdrop")
+                .id("compact-sidebar-backdrop").occlude()
                 .absolute().top_0().left_0().right_0().bottom(p.px(layout.player_h)).bg(p.backdrop)
                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
                     this.compact_sidebar_open = false;

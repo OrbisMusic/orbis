@@ -246,7 +246,7 @@ pub fn render_visualizer_overlay(app: &OrbisApp, p: Palette) -> AnyElement {
     #[cfg(all(target_os = "macos", feature = "visualizer"))]
     let stage = app.visualizer.stage.clone();
     div()
-        .id("visualizer-overlay")
+        .id("visualizer-overlay").occlude()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
         // Up through the titlebar row in both modes; full screen also covers the sidebar and player bar.

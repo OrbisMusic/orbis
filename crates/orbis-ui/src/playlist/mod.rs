@@ -33,7 +33,7 @@ pub fn render_playlist_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Cont
     let rows = (!visible.is_empty()).then(|| render_page_table_rows(TableScope::Playlist, visible.len(), row_at, app, p, cx));
 
     let backdrop = div()
-        .id("pl-popover-backdrop")
+        .id("pl-popover-backdrop").block_mouse_except_scroll()
         .absolute().inset_0()
         .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
             this.playlist_view.close_menus();

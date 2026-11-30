@@ -427,7 +427,7 @@ pub fn render_spectro_drawer(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
     let shadow: gpui::Hsla = Rgba { r: 0.0, g: 0.0, b: 0.0, a: 0.34 * t_anim }.into();
     Some(
         div()
-            .id("spectro-drawer")
+            .id("spectro-drawer").occlude()
             .absolute().left(p.px(left)).right_0().bottom(p.px(layout.player_h)).h(p.px(DRAWER_H * t_anim))
             .overflow_hidden().rounded_t(p.r(14.0)).bg(p.modal).border_t(p.bw()).border_color(p.badge_border)
             .shadow(vec![gpui::BoxShadow { color: shadow, offset: point(px(0.0), px(-8.0 * t_anim)), blur_radius: px(24.0 * t_anim), spread_radius: px(-2.0) }])

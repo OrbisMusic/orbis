@@ -195,7 +195,7 @@ pub fn render_output_picker(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
 
     if open {
         div()
-            .id("output-picker-backdrop")
+            .id("output-picker-backdrop").block_mouse_except_scroll()
             .absolute().inset_0()
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
                 this.close_output_picker();

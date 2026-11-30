@@ -231,7 +231,7 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
         })
         .when(app.artists_view.table.popover.is_some(), |el| {
             el.child(deferred(
-                div().id("artist-popover-backdrop").absolute().inset_0()
+                div().id("artist-popover-backdrop").block_mouse_except_scroll().absolute().inset_0()
                     .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.artists_view.table.close_popovers(); cx.notify(); })),
             ).with_priority(2))
         })

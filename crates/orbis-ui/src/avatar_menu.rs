@@ -107,7 +107,7 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .child(action_row("av-update", "download", t(loc, "menu.bar.check_updates"), |a, cx| a.check_for_updates(true, cx), cx));
 
     div()
-        .id("avatar-menu-backdrop")
+        .id("avatar-menu-backdrop").block_mouse_except_scroll()
         .absolute().inset_0()
         .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
             this.close_avatar_menu();

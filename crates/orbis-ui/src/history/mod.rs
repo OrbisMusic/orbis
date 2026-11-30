@@ -75,7 +75,7 @@ pub fn render_history_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
     };
 
     let backdrop = div()
-        .id("history-popover-backdrop")
+        .id("history-popover-backdrop").block_mouse_except_scroll()
         .absolute().inset_0()
         .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
             this.history_view.close_menus();

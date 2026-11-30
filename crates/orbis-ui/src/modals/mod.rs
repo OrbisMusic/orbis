@@ -73,6 +73,8 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
     let header_extra = is_search.then(|| crate::cmd_k_palette::render_full_search_btn(app, p, cx));
     div()
         .id("modal-backdrop")
+        // Block hover too: hover-opened menus underneath (album sort, ⋯) must not pop over the modal.
+        .occlude()
         .absolute()
         .inset_0()
         .bg(p.backdrop)

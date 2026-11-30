@@ -120,7 +120,7 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<O
         .when(app.mix_table.popover.is_some(), |el| {
             el.child(deferred(
                 div()
-                    .id("mix-popover-backdrop")
+                    .id("mix-popover-backdrop").block_mouse_except_scroll()
                     .absolute().inset_0()
                     .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.mix_table.close_popovers(); cx.notify(); })),
             ).with_priority(2))

@@ -2,7 +2,7 @@ use crate::assets::icon_svg;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Rgba,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
     StatefulInteractiveElement, Styled, div,
 };
 use crate::i18n::t;
@@ -80,9 +80,8 @@ pub fn render_karaoke_overlay(app: &OrbisApp, p: Palette, cx: &mut Context<Orbis
 
     div()
         .id("karaoke-overlay")
-        // Stop clicks reaching the album grid underneath. Not `.occlude()`: that would also starve
-        // the root's drag listeners (waveform, volume) while the pointer crosses this panel.
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        // Nothing underneath gets clicks or hover; root drags track at window level, so they survive this.
+        .occlude()
         .absolute().top_0().left(p.px(left)).right_0().bottom(p.px(app.layout.player_h))
         .bg(p.canvas)
         .flex().flex_col().overflow_hidden()

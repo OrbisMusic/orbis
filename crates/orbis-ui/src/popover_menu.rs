@@ -60,6 +60,7 @@ pub(crate) fn menu_btn(
 pub(crate) fn menu_card(id: impl Into<SharedString>, p: Palette, cx: &mut Context<OrbisApp>) -> Stateful<Div> {
     div()
         .id(id.into())
+        .occlude() // hover must not leak through the card to rows/buttons under it
         .w(p.px(240.0)).p(p.px(6.0))
         .rounded(p.r(12.0)).bg(p.modal).border(p.bw()).border_color(p.edge).shadow_lg()
         .flex().flex_col().gap(p.px(2.0))

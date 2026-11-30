@@ -151,7 +151,7 @@ pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
     });
 
     div()
-        .id("ai-model-menu-backdrop")
+        .id("ai-model-menu-backdrop").occlude()
         .absolute().inset_0().bg(rgba(0x00000044))
         .flex().items_center().justify_center()
         .on_scroll_wheel(|_, _, cx| cx.stop_propagation())

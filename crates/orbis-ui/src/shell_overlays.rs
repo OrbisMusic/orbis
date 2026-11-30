@@ -131,6 +131,7 @@ pub(crate) fn render_mod_overlays(h: &HostCtx, cx: &mut Context<OrbisApp>) -> Ve
         };
         if let Some(body) = render_content(h, &content, &format!("overlay:{id}"), cx) {
             let card = div()
+                .occlude()
                 .max_w(gpui::relative(0.9))
                 .max_h(gpui::relative(0.9))
                 .child(body);
@@ -149,7 +150,7 @@ pub(crate) fn render_mod_overlays(h: &HostCtx, cx: &mut Context<OrbisApp>) -> Ve
 /// Settings in a native modal for layouts that mount neither `stage` nor `settings`.
 pub fn render_settings_modal(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     div()
-        .id("settings-modal-backdrop")
+        .id("settings-modal-backdrop").occlude()
         .absolute()
         .inset_0()
         .bg(p.backdrop)

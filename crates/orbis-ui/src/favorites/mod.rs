@@ -206,7 +206,7 @@ pub fn render_favorites_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
 
     if st.table.popover.is_some() {
         let backdrop = div()
-            .id("favs-popover-backdrop")
+            .id("favs-popover-backdrop").block_mouse_except_scroll()
             .absolute().inset_0()
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
                 this.favorites_view.table.close_popovers();

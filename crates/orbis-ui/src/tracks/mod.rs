@@ -152,7 +152,7 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     let has_popover = app.tracks_view.popover.is_some();
 
     let backdrop = div()
-        .id("tracks-popover-backdrop")
+        .id("tracks-popover-backdrop").block_mouse_except_scroll()
         .absolute().inset_0()
         .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
             this.tracks_view.close_popovers();

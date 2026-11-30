@@ -36,7 +36,7 @@ pub fn render_listen_later_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
     }
 
     let backdrop = div()
-        .id("later-popover-backdrop")
+        .id("later-popover-backdrop").block_mouse_except_scroll()
         .absolute().inset_0()
         .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
             this.listen_later_view.close_menus();

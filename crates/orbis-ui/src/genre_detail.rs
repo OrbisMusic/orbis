@@ -166,7 +166,7 @@ pub fn render_genre_detail(
         );
         if app.genre_table.popover.is_some() {
             let backdrop = div()
-                .id("genre-popover-backdrop")
+                .id("genre-popover-backdrop").block_mouse_except_scroll()
                 .absolute().inset_0()
                 .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.genre_table.close_popovers(); cx.notify(); }));
             page = page.child(deferred(backdrop).with_priority(2));

@@ -250,7 +250,7 @@ pub fn render_notif_panel(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Con
     };
 
     div()
-        .id("notif-backdrop")
+        .id("notif-backdrop").block_mouse_except_scroll()
         .absolute().inset_0()
         .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
             this.close_notif_panel();

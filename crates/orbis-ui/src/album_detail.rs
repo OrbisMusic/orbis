@@ -272,7 +272,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
             .children(sources_footer))
         .when(app.album_table.popover.is_some(), |el| {
             el.child(deferred(
-                div().id("album-popover-backdrop").absolute().inset_0()
+                div().id("album-popover-backdrop").block_mouse_except_scroll().absolute().inset_0()
                     .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| { this.album_table.close_popovers(); cx.notify(); })),
             ).with_priority(2))
         })
