@@ -18,6 +18,11 @@ pub(crate) fn backdrop_tints(p: Palette) -> (Rgba, Rgba) {
     (lerp_rgba(rgb(0xffffff), p.accent, 0.3), lerp_rgba(rgb(0x242032), p.accent, 0.35))
 }
 
+/// Text on the always-dark mix backdrop: near-white leaning to the accent, so it follows the theme in both modes.
+pub(crate) fn backdrop_ink(p: Palette, alpha: f32) -> Rgba {
+    Rgba { a: alpha, ..lerp_rgba(rgb(0xffffff), p.accent, 0.08) }
+}
+
 /// Mix title as one paragraph with an italic tail: a wrapping baseline flex was sized as one line, so a wrapped tail overlapped the text below.
 pub(crate) fn mix_title_text(first: &str, last: &str, tint: Rgba) -> StyledText {
     let title = format!("{first} {last}");
@@ -165,7 +170,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                         .text_size(p.text(title_sz))
                         .line_height(p.px(title_sz * 1.12))
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(rgb(0xf8f5ff))
+                        .text_color(backdrop_ink(p, 1.0))
                         .cursor_pointer()
                         .hover(|s| s.opacity(0.85))
                         .child(mix_title_text(&mix.first, &mix.last, accent_tint))
@@ -174,7 +179,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                             cx.notify();
                         })),
                 )
-                .child(div().mt(p.px(6.0)).text_size(p.text(if compact { 13.4 } else { 14.5 })).text_color(rgb(0xe1dceb)).child(mix.description.clone()))
+                .child(div().mt(p.px(6.0)).text_size(p.text(if compact { 13.4 } else { 14.5 })).text_color(backdrop_ink(p, 0.88)).child(mix.description.clone()))
                 .child(
                     div()
                         .mt(p.px(8.0))
@@ -183,7 +188,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                         .items_center()
                         .gap(p.px(8.0))
                         .text_size(p.text(12.0))
-                        .text_color(rgb(0xc1b8cb))
+                        .text_color(backdrop_ink(p, 0.7))
                         .when(!mix.genre.is_empty(), |el| el.child(mix.genre.clone()).child("•"))
                         .child(tf(loc, "hero.tracks_dur", &[("n", &count_str), ("dur", &dur_str)])),
                 )
@@ -227,7 +232,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                                 .justify_center()
                                 .cursor_pointer()
                                 .hover(move |s| s.bg(accent_dim))
-                                .child(icon_svg(if is_saved { "bookmark-check" } else { "bookmark" }, 16.5 * p.m.zoom, rgb(0xf3eaff)))
+                                .child(icon_svg(if is_saved { "bookmark-check" } else { "bookmark" }, 16.5 * p.m.zoom, backdrop_ink(p, 0.95)))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if let Some(key) = this.mixes.get(mix_idx).map(|m| m.key.clone()) {
                                         this.toggle_save_mix(&key);
@@ -251,9 +256,9 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                                 .hover(move |s| s.bg(accent_dim))
                                 .text_size(p.text(13.0))
                                 .font_weight(FontWeight::MEDIUM)
-                                .text_color(rgb(0xf3eaff))
+                                .text_color(backdrop_ink(p, 0.95))
                                 .child(t(loc, "hero.see_all"))
-                                .child(icon_svg("chevron-right", 14.0 * p.m.zoom, rgb(0xf3eaff)))
+                                .child(icon_svg("chevron-right", 14.0 * p.m.zoom, backdrop_ink(p, 0.95)))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.open_made_for_you();
                                     cx.notify();
@@ -269,7 +274,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                 .flex()
                 .items_center()
                 .gap(p.px(10.0))
-                .child(div().text_size(p.text(11.0)).text_color(rgb(0xf6f0fd)).child(format!("{:02} / {:02}", idx + 1, mix_count)))
+                .child(div().text_size(p.text(11.0)).text_color(backdrop_ink(p, 0.9)).child(format!("{:02} / {:02}", idx + 1, mix_count)))
                 .child(div().flex().items_center().children(dots)),
         )
         .into_any_element()

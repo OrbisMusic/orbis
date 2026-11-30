@@ -42,6 +42,7 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<O
     let n = songs.len().to_string();
     let dur = crate::favorites::format_total_duration(songs.iter().map(|t| t.duration).sum());
     let compact = app.layout.content_w < 680.0;
+    let title_sz = if compact { 32.0 } else { 46.0 };
     let (k_save, k_ref) = (mix.key.clone(), mix.key.clone());
     let visible = app.mix_rows(&mix.ids);
 
@@ -55,7 +56,7 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<O
             .border(p.bw()).border_color(rgba(0xffffff55))
             .flex().items_center().justify_center().cursor_pointer()
             .hover(move |s| s.bg(accent_dim))
-            .child(icon_svg(icon, 15.5 * p.m.zoom, rgb(0xf3eaff)))
+            .child(icon_svg(icon, 15.5 * p.m.zoom, crate::hero::backdrop_ink(p, 0.95)))
     };
 
     let hero = div()
@@ -73,12 +74,13 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<O
                 )
                 .child(
                     div()
-                        .text_size(p.text(if compact { 32.0 } else { 46.0 })).font_weight(FontWeight::MEDIUM).text_color(rgb(0xf8f5ff))
+                        // An explicit line height, as in the home hero: without it a wrapped title was sized as one line and its tail overlapped the description.
+                        .text_size(p.text(title_sz)).line_height(p.px(title_sz * 1.12)).font_weight(FontWeight::MEDIUM).text_color(crate::hero::backdrop_ink(p, 1.0))
                         .child(crate::hero::mix_title_text(&mix.first, &mix.last, accent_tint)),
                 )
-                .child(div().text_size(p.text(14.0)).text_color(rgb(0xe1dceb)).child(mix.description.clone()))
+                .child(div().text_size(p.text(14.0)).text_color(crate::hero::backdrop_ink(p, 0.88)).child(mix.description.clone()))
                 .child(
-                    div().flex().flex_wrap().items_center().gap(p.px(8.0)).text_size(p.text(12.0)).text_color(rgb(0xc1b8cb))
+                    div().flex().flex_wrap().items_center().gap(p.px(8.0)).text_size(p.text(12.0)).text_color(crate::hero::backdrop_ink(p, 0.7))
                         .when(!mix.genre.is_empty(), |el| el.child(mix.genre.clone()).child("•"))
                         .child(tf(loc, "hero.tracks_dur", &[("n", &n), ("dur", &dur)])),
                 )

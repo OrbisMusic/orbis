@@ -86,7 +86,7 @@ pub fn render_mix_card(app: &OrbisApp, idx: usize, mix: &Mix, p: Palette, cx: &m
     let saved = app.session.saved_mix_keys.contains(&mix.key);
     let seed = format!("mix-{}", mix_title(mix));
     let daily = mix_section(&mix.key) == MixSection::Daily;
-    let white = rgb(0xf8f5ff);
+    let white = crate::hero::backdrop_ink(p, 1.0);
 
     let overlay = if daily {
         div()
@@ -182,10 +182,9 @@ pub fn render_daylist_card(app: &OrbisApp, idx: usize, mix: &Mix, p: Palette, cx
                         )
                         .child(
                             div()
-                                .mt(p.px(6.0)).flex().flex_wrap().items_baseline().gap_x(p.px(10.0))
-                                .text_size(p.text(title_sz)).font_weight(FontWeight::MEDIUM).text_color(rgb(0xfffaf4))
-                                .child(mix.first.clone())
-                                .child(div().italic().text_color(rgba(0xfff1e4e6)).child(mix.last.clone())),
+                                .mt(p.px(6.0))
+                                .text_size(p.text(title_sz)).line_height(p.px(title_sz * 1.12)).font_weight(FontWeight::MEDIUM).text_color(rgb(0xfffaf4))
+                                .child(crate::hero::mix_title_text(&mix.first, &mix.last, rgba(0xfff1e4e6))),
                         )
                         .child(div().mt(p.px(4.0)).text_size(p.text(if compact { 13.0 } else { 14.2 })).text_color(rgba(0xfff6eee0)).child(mix.description.clone()))
                         .child(div().mt(p.px(4.0)).text_size(p.text(12.0)).text_color(rgba(0xffffffa8)).truncate().child(mix.genre.clone()))
