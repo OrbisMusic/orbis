@@ -4,7 +4,9 @@ pub mod logic;
 pub use logic::ComposersViewState;
 
 use crate::assets::icon_svg;
-use crate::cover::render_cover_fill;
+use crate::artists::card::render_artist_avatar;
+use crate::artists::state::artist_monogram;
+use crate::play_morph::play_pause_icon;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -50,29 +52,49 @@ fn render_composers_grid(
     let count_n = groups.len().to_string();
     let title_key = if st.classical_only { "composers.title_classical" } else { "composers.title_all" };
     let toggle_key = if st.classical_only { "composers.show_all" } else { "composers.show_classical" };
-    let cols = app.layout.album_cols().clamp(2, 5);
+    let cols = app.layout.artist_cols().max(1);
+    let gap = if app.layout.content_w < 640.0 { 16.0 } else { 24.0 };
+    let avatar_sz = app.layout.artist_avatar_sz(cols, gap);
+    let radius = avatar_sz * 0.5;
+    let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
+    let is_live = app.is_playing();
 
     let mut rows: Vec<AnyElement> = Vec::new();
     for (r_idx, chunk) in groups.chunks(cols).enumerate() {
         let mut cards: Vec<AnyElement> = Vec::with_capacity(cols);
         for (c_idx, g) in chunk.iter().enumerate() {
             let name = g.name.clone();
-            let tr_n = g.track_indices.len().to_string();
-            let cover = app.tracks.get(g.lead_idx).and_then(|t| t.cover_path.as_deref());
+            let queue_name = g.name.clone();
+            let ids: Vec<String> = g.track_indices.iter().filter_map(|&i| app.tracks.get(i).map(|t| t.id.clone())).collect();
+            let playing = is_live && ids.iter().any(|id| id == cur_id);
+            let tr_n = ids.len().to_string();
+            let lead = app.tracks.get(g.lead_idx);
             cards.push(
                 div()
                     .id(SharedString::from(format!("comp-card-{r_idx}-{c_idx}")))
-                    .flex_1().min_w(p.px(0.0)).p(p.px(14.0)).rounded(p.r(12.0))
-                    .bg(p.card).border(p.bw()).border_color(p.edge)
-                    .flex().flex_col().items_center().gap(p.px(10.0)).cursor_pointer()
-                    .hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                    .group("comp-card").flex_1().min_w(p.px(0.0)).flex().flex_col().items_center().cursor_pointer()
                     .child(
-                        div().relative().size(p.px(104.0)).rounded(p.r(999.0)).overflow_hidden().bg(p.canvas)
-                            .child(render_cover_fill(cover, &g.name, 42.0, p.r(52.0)))
-                            .child(div().absolute().inset_0().rounded(p.r(999.0)).border(p.bw()).border_color(rgba(0xffffff20))),
+                        div()
+                            .relative().size(p.px(avatar_sz)).rounded(p.r(radius))
+                            .child(render_artist_avatar(&artist_monogram(&g.name), lead.map_or("", |t| t.id.as_str()), lead.and_then(|t| t.cover_path.as_deref()), avatar_sz, p))
+                            .child(div().absolute().inset_0().rounded(p.r(radius)).border(p.bw()).border_color(rgba(0x00000000)).hover(|s| s.border_color(p.accent)))
+                            .child(
+                                div()
+                                    .id(SharedString::from(format!("comp-play-{r_idx}-{c_idx}")))
+                                    .absolute().right(p.px(6.0)).bottom(p.px(6.0)).size(p.px(34.0)).rounded(p.r(999.0))
+                                    .bg(p.accent).shadow_md().flex().items_center().justify_center()
+                                    .when(!playing, |el| el.opacity(0.0).group_hover("comp-card", |s| s.opacity(1.0)))
+                                    .hover(|s| s.opacity(0.9))
+                                    .child(play_pause_icon(SharedString::from(format!("comp-morph-{r_idx}-{c_idx}")), playing, 15.5, p.primary_ink))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.stop_propagation();
+                                        if this.current_track().is_some_and(|c| ids.contains(&c.id)) { this.toggle_play(); } else if !ids.is_empty() { this.start_queue(ids.clone(), 0, queue_name.clone(), None); }
+                                        cx.notify();
+                                    })),
+                            ),
                     )
-                    .child(div().w_full().flex().justify_center().child(div().text_size(p.text(13.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(name.clone())))
-                    .child(div().text_size(p.text(11.8)).text_color(p.muted).child(tf(loc, "modal.tracks_count", &[("n", &tr_n)])))
+                    .child(div().mt(p.px(12.0)).max_w_full().text_size(p.text(13.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).text_center().truncate().child(name.clone()))
+                    .child(div().mt(p.px(2.0)).max_w_full().text_size(p.text(11.8)).text_color(p.muted).text_center().truncate().child(tf(loc, "modal.tracks_count", &[("n", &tr_n)])))
                     .on_click(cx.listener(move |this, _, _, cx| { this.composers_view.selected = Some(name.clone()); cx.notify(); }))
                     .into_any_element(),
             );
@@ -80,7 +102,7 @@ fn render_composers_grid(
         for _ in chunk.len()..cols {
             cards.push(div().flex_1().min_w(p.px(0.0)).into_any_element());
         }
-        rows.push(div().w_full().flex().gap(p.px(14.0)).children(cards).into_any_element());
+        rows.push(div().w_full().pb(p.px(26.0)).flex().gap(p.px(gap)).children(cards).into_any_element());
     }
 
     let body = if groups.is_empty() {
@@ -101,7 +123,7 @@ fn render_composers_grid(
             )
             .into_any_element()
     } else {
-        div().w_full().flex().flex_col().gap(p.px(14.0)).children(rows).into_any_element()
+        div().w_full().flex().flex_col().children(rows).into_any_element()
     };
 
     div()
