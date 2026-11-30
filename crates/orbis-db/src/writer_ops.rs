@@ -168,14 +168,15 @@ pub(crate) fn definitely_missing(path: &Path) -> bool {
 
 /// Drops tracks whose files were deleted (DB rows + search docs). Ids whose current `audio_path` is not
 /// [`definitely_missing`] are skipped, so a relinked move or an offline volume never loses its row.
-pub(crate) fn exec_remove_tracks(conn: &mut Connection, ids: &[String]) -> Result<u64> {
+/// `force` drops them regardless (the user removed them from the library on purpose).
+pub(crate) fn exec_remove_tracks(conn: &mut Connection, ids: &[String], force: bool) -> Result<u64> {
     let tx = conn.transaction()?;
     let mut removed = 0_u64;
     for id in ids {
         let path: Option<String> = tx
             .query_row("SELECT audio_path FROM tracks WHERE id = ?1", params![id], |r| r.get(0))
             .optional()?;
-        if !path.is_some_and(|p| definitely_missing(Path::new(&p))) {
+        if !path.is_some_and(|p| force || definitely_missing(Path::new(&p))) {
             continue;
         }
         removed += tx.execute("DELETE FROM tracks WHERE id = ?1", params![id])? as u64;

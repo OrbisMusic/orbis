@@ -1,5 +1,5 @@
 mod footer;
-mod logic;
+pub(crate) mod logic;
 mod menu;
 mod ops;
 mod radio_ops;

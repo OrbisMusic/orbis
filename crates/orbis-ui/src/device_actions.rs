@@ -202,6 +202,7 @@ impl OrbisApp {
         self.importing = true;
         // Already-imported files untouched since the last scan are skipped; edited ones are re-read.
         let seen: HashSet<String> = self.tracks.iter().map(|t| t.id.clone()).collect();
+        let removed: HashSet<String> = self.session.removed_tracks.iter().cloned().collect();
         let had_local = seen.iter().any(|id| id.starts_with("local-"));
         // One hour of slack: NAS/SMB mtimes come from the server clock, which may run behind this Mac.
         let prev_scan = self.session.last_library_scan_unix;
@@ -215,7 +216,8 @@ impl OrbisApp {
                     let mut list = Vec::new();
                     // `seen` tells the scanner which files exist already; `picked` only dedupes overlapping folders,
                     // so re-read (retagged) known tracks still reach the core.
-                    let mut picked = HashSet::new();
+                    // Pre-filled with tracks the user removed from the library so they stay out.
+                    let mut picked = removed;
                     for dir in &folders {
                         let left = MAX_SCAN_FILES.saturating_sub(list.len());
                         if left == 0 { break; }

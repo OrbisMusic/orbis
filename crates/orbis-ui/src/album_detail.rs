@@ -2,7 +2,7 @@ use crate::assets::{icon_svg, render_spinner};
 use crate::cover::{render_cover_fill, render_hero_backdrop};
 use crate::i18n::{t, tf};
 use crate::library_logic::AlbumGroup;
-use crate::state::{ModalKind, OrbisApp};
+use crate::state::{ConfirmAction, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::tracks::TableScope;
@@ -20,6 +20,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
     let lead = grp.lead;
     let album_ids: Vec<String> = grp.tracks.iter().map(|t| t.id.clone()).collect();
     let album_ids_shuf = album_ids.clone();
+    let rm_ids = album_ids.clone();
     let graph_section = crate::graph_credits_panel::render_album_graph_section(app, &lead.artist, &lead.album, &album_ids, p, cx);
     let (alb_play, alb_shuf) = (lead.album.clone(), lead.album.clone());
     let lead_id_like = lead.id.clone();
@@ -231,6 +232,10 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
         })))
         .child(icon_btn("alb-detail-pl", "plus", false).icon_tip(t(loc, "modal.add_to_playlist"), p).on_click(cx.listener(move |this, _, _, cx| {
             this.modal = Some(ModalKind::AddToPlaylist(lead_id_pl.clone()));
+            cx.notify();
+        })))
+        .child(icon_btn("alb-detail-rm", "trash-2", false).icon_tip(t(loc, "library.remove_album"), p).on_click(cx.listener(move |this, _, _, cx| {
+            this.modal = Some(ModalKind::Confirm(ConfirmAction::RemoveTracks(rm_ids.clone())));
             cx.notify();
         })))
         .child(div().ml_auto().child(crate::rating::render_rating(app, crate::rating::album_key(&grp.key), 16.0, p, cx)));
