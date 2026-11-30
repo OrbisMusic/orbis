@@ -1,10 +1,9 @@
-use orbis_deck::{OrbisHome, SharedStore, valid_slug, write_atomic};
+use orbis_deck::{BackgroundWriter, OrbisHome, SharedStore, valid_slug};
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 pub(crate) struct LocalStorageState {
-    path: Option<PathBuf>,
+    writer: Option<BackgroundWriter>,
     checking: bool,
     entries: BTreeMap<String, String>,
     /// Unsaved changes; written at most once per host tick instead of once per setItem.
@@ -21,20 +20,23 @@ impl LocalStorageState {
             .map(|h| h.paths().data.join(format!("{mod_name}.json")));
         let mut entries = BTreeMap::new();
         if let Some(ref p) = path {
-            let store = (!checking).then(|| SharedStore::load(p));
-            if let Ok(bytes) = std::fs::read(p)
-                && let Ok(Value::Object(map)) = serde_json::from_slice::<Value>(&bytes)
-            {
-                for (k, v) in map {
-                    let raw = store.as_ref().and_then(|s| s.get(&k)).unwrap_or(&v);
-                    if let Some(val) = decode_storage_val(raw) {
-                        entries.insert(k, val);
-                    }
+            // `orbis check` must not rename a corrupt file aside, so it skips SharedStore::load.
+            let raw: BTreeMap<String, Value> = if checking {
+                std::fs::read(p)
+                    .ok()
+                    .and_then(|b| serde_json::from_slice(&b).ok())
+                    .unwrap_or_default()
+            } else {
+                SharedStore::load(p).entries().clone()
+            };
+            for (k, v) in &raw {
+                if let Some(val) = decode_storage_val(v) {
+                    entries.insert(k.clone(), val);
                 }
             }
         }
         Self {
-            path,
+            writer: path.map(BackgroundWriter::new),
             checking,
             entries,
             dirty: false,
@@ -73,21 +75,16 @@ impl LocalStorageState {
         }
     }
 
-    fn flush(&self) {
+    /// Hands a snapshot to the background writer so serialization and fsync stay off the UI thread.
+    fn flush(&mut self) {
         if self.checking {
             return;
         }
-        let Some(ref path) = self.path else {
+        let Some(ref mut writer) = self.writer else {
             return;
         };
-        let map: serde_json::Map<String, Value> = self
-            .entries
-            .iter()
-            .map(|(k, v)| (k.clone(), Value::String(v.clone())))
-            .collect();
-        if let Ok(bytes) = serde_json::to_vec_pretty(&Value::Object(map)) {
-            let _ = write_atomic(path, &bytes);
-        }
+        let entries = self.entries.clone();
+        writer.submit(move || serde_json::to_vec_pretty(&entries).ok());
     }
 }
 

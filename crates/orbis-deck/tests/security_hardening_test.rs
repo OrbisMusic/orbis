@@ -79,3 +79,47 @@ fn confined_font_rejects_traversal_and_absolute_paths() {
     assert!(resolve_confined_font(&dir, "secret.txt").is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn shared_store_caps_values_and_total_and_flushes_in_background() {
+    use orbis_deck::{MAX_SHARED_TOTAL_BYTES, MAX_SHARED_VALUE_BYTES, SharedStore};
+    use serde_json::json;
+    let dir = std::env::temp_dir().join(format!("orbis-shared-cap-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let path = dir.join("shared.json");
+    let mut store = SharedStore::load(&path);
+    assert!(store.set("big".into(), json!("x".repeat(MAX_SHARED_VALUE_BYTES))).is_err());
+    let chunk = "y".repeat(MAX_SHARED_VALUE_BYTES - 100);
+    let fits = MAX_SHARED_TOTAL_BYTES / MAX_SHARED_VALUE_BYTES;
+    for i in 0..fits {
+        store.set(format!("k{i}"), json!(chunk)).unwrap();
+    }
+    assert!(store.set("overflow".into(), json!(chunk)).is_err());
+    // Replacing an existing key is measured against its old size, so it still fits.
+    store.set("k0".into(), json!("small")).unwrap();
+    store.set("after".into(), json!(1)).unwrap();
+    store.flush();
+    drop(store); // waits for the background write
+    let reloaded = SharedStore::load(&path);
+    assert_eq!(reloaded.get("k0"), Some(&json!("small")));
+    assert_eq!(reloaded.get("after"), Some(&json!(1)));
+    assert!(reloaded.get("overflow").is_none() && reloaded.get("big").is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn widget_escape_duplicate_chords_and_huge_layouts_are_rejected() {
+    let sandbox = DeckSandbox::default();
+    let escape = "})(); globalThis.pwned = 1; (() => {";
+    let out = sandbox.render_widget(escape, "{}");
+    assert!(out.tripped);
+    let dup = r#"{"global": {"cmd+k": "a", "Cmd+K": "b"}}"#;
+    assert!(serde_json::from_str::<orbis_deck::KeymapConfig>(dup).is_err());
+
+    let block = r#"{"kind":"block","content":{"native":"stage"}}"#;
+    let row = |n: usize| format!(r#"{{"id":"x","root":{{"kind":"row","children":[{}]}}}}"#, vec![block; n].join(","));
+    let mut ok: orbis_deck::LayoutTree = serde_json::from_str(&row(10)).unwrap();
+    assert!(ok.validate_and_normalize().is_ok());
+    let mut huge: orbis_deck::LayoutTree = serde_json::from_str(&row(1100)).unwrap();
+    assert!(huge.validate_and_normalize().is_err());
+}

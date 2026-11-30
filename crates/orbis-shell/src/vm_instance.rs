@@ -11,6 +11,7 @@ use rquickjs::{Context, Function, Module, Object, Persistent, Runtime, Value};
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 /// Largest UI tree a mod render may return.
 const MAX_UI_NODES: usize = 4_096;
@@ -22,6 +23,9 @@ pub const SHELL_RENDER_BUDGET_MS: u64 = 16;
 /// Cleanup budget (`250ms`) for optional `View::close(cx)` during shutdown.
 pub const SHELL_CLOSE_BUDGET_MS: u64 = 250;
 const SHELL_STACK_LIMIT_BYTES: usize = 512 * 1024;
+/// Sustained CPU cap: each entry has its own 16ms budget, but render + timers + async + events
+/// together may average at most half of wall time, with this much burst (leaky bucket).
+pub const SHELL_CPU_BURST_MS: u64 = 250;
 
 /// Persistent QuickJS VM hosting one mounted mod `View` instance.
 pub struct ModVmInstance {
@@ -35,6 +39,9 @@ pub struct ModVmInstance {
     pub(crate) tripped: bool,
     pub(crate) shut_down: bool,
     pub(crate) last_error: Option<String>,
+    /// JS time not yet "paid back" at 50% of wall clock; trips past [`SHELL_CPU_BURST_MS`].
+    pub(crate) cpu_debt: Duration,
+    pub(crate) cpu_at: Instant,
 }
 
 impl Drop for ModVmInstance {
@@ -126,6 +133,8 @@ impl ModVmInstance {
             tripped: false,
             shut_down: false,
             last_error: None,
+            cpu_debt: Duration::ZERO,
+            cpu_at: Instant::now(),
         }
     }
 
@@ -133,6 +142,7 @@ impl ModVmInstance {
         let Some(ctx) = self.ctx.clone() else {
             return;
         };
+        let t0 = Instant::now();
         let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
             let b = SHELL_RENDER_BUDGET_MS;
             js_err(c, register_host_bindings(c, &self.bridge), flag, b)?;
@@ -142,6 +152,7 @@ impl ModVmInstance {
             js_err(c, call_view_init(c, &view, &self.bridge), flag, b)?;
             Ok(Persistent::save(c, view))
         });
+        let res = self.charge_cpu(t0, res);
         match res {
             Ok(view) => self.view = Some(view),
             Err(err) => self.trip(&err),
@@ -164,6 +175,7 @@ impl ModVmInstance {
             return &self.last_tree;
         };
         self.bridge.borrow_mut().in_render = true;
+        let t0 = Instant::now();
         let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
             let b = SHELL_RENDER_BUDGET_MS;
             let begin: Function = js_err(c, c.globals().get("__orbis_begin_render"), flag, b)?;
@@ -176,6 +188,7 @@ impl ModVmInstance {
             js_err(c, ser.call::<_, String>((el,)), flag, b)
         });
         self.bridge.borrow_mut().in_render = false;
+        let res = self.charge_cpu(t0, res);
 
         let parsed = res.and_then(|j| serde_json::from_str::<UiNodeSpec>(&j).map_err(|e| e.to_string()));
         // The tree is rebuilt natively every frame, outside the JS time budget.
@@ -199,11 +212,15 @@ impl ModVmInstance {
         self.bridge.borrow_mut().services.settings = settings;
     }
 
-    /// Drains and returns all queued [`ModActionRequest`] items.
+    /// Drains and returns all queued [`ModActionRequest`] items, and saves `localStorage` changes
+    /// (call once per host tick; per-step entry points only queue).
     pub fn drain_actions(&mut self) -> Vec<ModActionRequest> {
-        let mut bridge = self.bridge.borrow_mut();
-        bridge.storage.flush_if_dirty();
-        std::mem::take(&mut bridge.pending_actions)
+        self.bridge.borrow_mut().storage.flush_if_dirty();
+        self.take_actions()
+    }
+
+    pub(crate) fn take_actions(&mut self) -> Vec<ModActionRequest> {
+        std::mem::take(&mut self.bridge.borrow_mut().pending_actions)
     }
 
     #[must_use]
@@ -241,7 +258,23 @@ impl ModVmInstance {
         self.bridge.borrow().timers.len()
     }
 
+    /// Bills JS time spent since `started` and turns `res` into an error once the mod's sustained
+    /// CPU share exceeds the leaky-bucket cap.
+    pub(crate) fn charge_cpu<T>(&mut self, started: Instant, res: Result<T, String>) -> Result<T, String> {
+        let now = Instant::now();
+        let wall = now.saturating_duration_since(self.cpu_at);
+        self.cpu_debt = (self.cpu_debt + now.saturating_duration_since(started)).saturating_sub(wall / 2);
+        self.cpu_at = now;
+        if self.cpu_debt > Duration::from_millis(SHELL_CPU_BURST_MS) {
+            return Err("mod exceeded its CPU budget (more than 50% of wall time sustained)".into());
+        }
+        res
+    }
+
     pub(crate) fn trip(&mut self, msg: &str) {
+        // Error text can come straight from a mod exception; it is stored, rendered and written to `.error`.
+        let msg: String = msg.chars().take(4096).collect();
+        let msg = msg.as_str();
         self.tripped = true;
         self.last_error = Some(msg.to_string());
         self.bridge.borrow_mut().cancel_all_background_work();

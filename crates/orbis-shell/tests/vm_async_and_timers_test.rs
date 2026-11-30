@@ -126,6 +126,7 @@ export default class T extends View {
         ModVmInstance::mount_with_services(&mod_dir, manifest, json!({}), true, &snap, svc);
     let _ = chk_vm.tick_timers(Instant::now() + Duration::from_millis(30));
     chk_vm.shutdown();
+    drop(vm); // localStorage is saved on a background thread; dropping waits for it.
     let disk = fs::read_to_string(home.paths().data.join("timer-mod.json")).unwrap();
     assert!(disk.contains(r#""saved": "2""#));
     let _ = fs::remove_dir_all(&root);
@@ -273,5 +274,58 @@ export default class F extends View {
     let _ = vm.render_if_dirty(&snap);
     assert!(vm.is_tripped(), "a 5000-node tree must be refused");
     vm.shutdown();
+    let _ = fs::remove_dir_all(&root);
+}
+
+fn mount_js(tag: &str, js: &str) -> (PathBuf, ModVmInstance) {
+    let (root, home) = fresh_home(tag);
+    let mod_dir = home.paths().mods.join(tag);
+    fs::create_dir_all(&mod_dir).unwrap();
+    fs::write(mod_dir.join("main.js"), js).unwrap();
+    let manifest = ModManifest { name: tag.into(), ..Default::default() };
+    let svc = ModVmServices { home: Some(home), ..Default::default() };
+    let vm = ModVmInstance::mount_with_services(
+        &mod_dir, manifest, json!({}), false, &OrbisHostSnapshot::default(), svc,
+    );
+    (root, vm)
+}
+
+#[test]
+fn sustained_cpu_under_per_entry_budget_still_trips() {
+    // Each timer tick burns ~10ms (under the 16ms per-entry budget) but back-to-back ticks are ~100% CPU.
+    let (root, mut vm) = mount_js(
+        "cpu-hog",
+        r#"import { View, text } from "orbis-ui";
+export default class H extends View {
+  init(_p, cx) { cx.timer.every(1, () => { const t = Date.now(); while (Date.now() - t < 10) {} }); }
+  render() { return text("hog"); }
+}"#,
+    );
+    assert!(!vm.is_tripped(), "{:?}", vm.error_message());
+    let mut ticks = 0;
+    while !vm.is_tripped() && ticks < 200 {
+        let _ = vm.tick_timers(Instant::now() + Duration::from_secs(1));
+        ticks += 1;
+    }
+    assert!(vm.is_tripped(), "never tripped after {ticks} ticks");
+    assert!(vm.error_message().unwrap().contains("CPU budget"), "{:?}", vm.error_message());
+    assert!(ticks > 10, "tripped too early ({ticks} ticks)");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn set_shared_drops_oversized_values() {
+    let (root, mut vm) = mount_js(
+        "big-shared",
+        r#"import { View, text } from "orbis-ui";
+import { setShared } from "orbis";
+export default class B extends View {
+  init() { setShared("small", 1); setShared("big", "x".repeat(70000)); }
+  render() { return text("b"); }
+}"#,
+    );
+    let acts = vm.drain_actions();
+    assert!(acts.contains(&ModActionRequest::SetShared { key: "small".into(), value: json!(1) }));
+    assert!(!acts.iter().any(|a| matches!(a, ModActionRequest::SetShared { key, .. } if key == "big")));
     let _ = fs::remove_dir_all(&root);
 }

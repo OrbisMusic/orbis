@@ -209,7 +209,8 @@ impl ShellRuntime {
         }
     }
 
-    /// Drains all queued [`ModActionRequest`] items across mounted VMs and recent unmounts.
+    /// Drains all queued [`ModActionRequest`] items across mounted VMs and recent unmounts, then
+    /// saves `localStorage` and `shared.json` changes on background writer threads.
     pub fn drain_actions(&mut self) -> Vec<ModActionRequest> {
         let mut out = std::mem::take(&mut self.queued_actions);
         for entry in self.mounts.values_mut() {
@@ -217,7 +218,12 @@ impl ShellRuntime {
                 out.extend(vm.drain_actions());
             }
         }
-        persist_shared_actions(self.shared_store.as_mut(), out)
+        let out = persist_shared_actions(self.shared_store.as_mut(), out);
+        // The host calls this once per tick, so `shared.json` is written at most that often.
+        if let Some(store) = self.shared_store.as_mut() {
+            store.flush();
+        }
+        out
     }
 
     /// Cleanly shuts down every mounted VM, flushes `SetShared` actions, and clears the registry.
@@ -226,6 +232,9 @@ impl ShellRuntime {
             shutdown_entry(entry, &mut self.queued_actions);
         }
         apply_shared_actions(self.shared_store.as_mut(), &self.queued_actions);
+        if let Some(store) = self.shared_store.as_mut() {
+            store.flush();
+        }
     }
 
     /// Returns the number of registered mount slots.

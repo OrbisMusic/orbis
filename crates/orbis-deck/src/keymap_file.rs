@@ -111,7 +111,12 @@ impl<'de> Deserialize<'de> for KeymapConfig {
                     .ok_or_else(|| serde::de::Error::custom(format!("invalid chord {chord:?}")))?;
                 let action =
                     parse_binding_entry(&chord, entry).map_err(serde::de::Error::custom)?;
-                map.insert(norm, action);
+                // Two spellings of one chord ("cmd+k" / "Cmd+K") would otherwise silently last-win.
+                if map.insert(norm, action).is_some() {
+                    return Err(serde::de::Error::custom(format!(
+                        "duplicate key chord {chord:?} in scope {scope_str:?}"
+                    )));
+                }
             }
         }
         Ok(Self { bindings })

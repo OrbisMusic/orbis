@@ -160,6 +160,8 @@ pub(crate) struct HostBridgeState {
     pub snapshot: OrbisHostSnapshot,
     pub snapshot_json: String,
     pub shared_overrides: BTreeMap<String, Value>,
+    /// Serialized size of `shared_overrides`, capped like `shared.json`.
+    pub shared_override_bytes: usize,
     pub pending_actions: Vec<ModActionRequest>,
     pub dirty: bool,
     pub in_render: bool,
@@ -193,6 +195,7 @@ impl HostBridgeState {
             snapshot,
             snapshot_json,
             shared_overrides: BTreeMap::new(),
+            shared_override_bytes: 0,
             pending_actions: Vec::new(),
             dirty: true,
             in_render: false,
@@ -211,6 +214,7 @@ impl HostBridgeState {
         self.snapshot = next.clone();
         self.snapshot_json = serde_json::to_string(&self.snapshot).unwrap_or_else(|_| "{}".into());
         self.shared_overrides.clear();
+        self.shared_override_bytes = 0;
     }
 
     pub fn mark_dirty(&mut self) {

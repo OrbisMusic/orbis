@@ -1,5 +1,6 @@
 use crate::config_home::{OrbisHome, valid_slug};
 use crate::layout_v2::{BlockContent, LayoutTree, studio_reference_layout_v2};
+use crate::layout_v2_ops::MAX_LAYOUT_BYTES;
 use crate::mod_manifest::{ModManifest, ModPlace, OverlayKind};
 use crate::settings_file::UserSettings;
 use crate::theme_pack::{MiniPlayerOverride, ThemeLayoutRef, ThemePack};
@@ -73,6 +74,12 @@ fn load_named_layout(
             ));
         }
     };
+    if bytes.len() > MAX_LAYOUT_BYTES {
+        return Err((
+            slug.to_string(),
+            anyhow::anyhow!("layout {} exceeds {MAX_LAYOUT_BYTES} bytes", path.display()),
+        ));
+    }
     let mut tree: LayoutTree = serde_json::from_slice(&bytes)
         .with_context(|| format!("parse layout {}", path.display()))
         .map_err(|e| (slug.to_string(), e))?;

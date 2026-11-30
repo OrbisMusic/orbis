@@ -225,3 +225,51 @@ fn exec_async_rejects_hijack_env_vars_and_validates_cwd_via_check_fs() {
     let _ = fs::remove_dir_all(&root);
     let _ = fs::remove_dir_all(&ext);
 }
+
+#[cfg(unix)]
+#[test]
+fn exec_env_is_cleared_to_allowlist_and_timeout_kills_process_group() {
+    let (root, home) = fresh_home("exec-env");
+    let rt = TokioRuntimeHost::start().expect("start tokio");
+    let io = AsyncIoBackend::new(&rt, Arc::new(CapabilityEnforcer::new(home)));
+    let m = cap_mod("envm", &[], None, &["/bin/sh", "/usr/bin/env"]);
+    let cfg = grant_all(&[("envm", &m)]);
+    let run = |bin: &str, args: &[&str], opts| {
+        let args: Vec<String> = args.iter().map(|s| (*s).into()).collect();
+        rt.block_on(io.exec_async("envm", &m, false, &cfg, bin, &args, opts))
+    };
+
+    for key in "GIT_SSH_COMMAND GIT_CONFIG_COUNT NODE_OPTIONS PAGER PYTHONSTARTUP PERL5OPT HOME".split_whitespace() {
+        let opts = ExecOptions {
+            env: BTreeMap::from([(key.into(), "x".into())]),
+            ..Default::default()
+        };
+        assert!(matches!(run("/bin/sh", &["-c", "true"], opts), Err(CapError::IoError(_))), "{key}");
+    }
+
+    let opts = ExecOptions {
+        env: BTreeMap::from([("ORBIS_X".into(), "1".into()), ("LC_ALL".into(), "C".into())]),
+        ..Default::default()
+    };
+    let out = run("/usr/bin/env", &[], opts).unwrap();
+    let allowed = ["HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "TZ", "PATH", "ORBIS_X"];
+    for line in out.stdout.lines() {
+        let key = line.split('=').next().unwrap();
+        assert!(allowed.contains(&key) || key.starts_with("LC_"), "leaked env {key}");
+    }
+    assert!(out.stdout.contains("ORBIS_X=1") && out.stdout.contains("PATH=/opt/homebrew/bin:"));
+
+    // A backgrounded grandchild must die with the group when the timeout fires.
+    let pid_file = root.join("bg.pid");
+    let script = format!("sleep 30 & echo $! > '{}'; wait", pid_file.display());
+    let opts = ExecOptions { timeout_ms: Some(300), ..Default::default() };
+    assert!(matches!(run("/bin/sh", &["-c", &script], opts), Err(CapError::IoError(_))));
+    let pid: i32 = fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    // kill(pid, 0) fails once the process is gone (a zombie is reaped by launchd/init quickly).
+    while unsafe { libc::kill(pid, 0) } == 0 && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_ne!(unsafe { libc::kill(pid, 0) }, 0, "grandchild {pid} survived timeout");
+    let _ = fs::remove_dir_all(&root);
+}

@@ -120,7 +120,11 @@ pub fn resolve_workspace(
     if let Some(clicks) = load_layout_click_state(home, &state_slug) {
         clicks.apply_to_tree(&mut layout, &layout_hash);
     }
-    let _ = layout.validate_and_normalize();
+    // Slot overrides come from the theme pack, so the merged tree must pass validation again.
+    if let Err(err) = layout.validate_and_normalize() {
+        home.write_error_file(&format!("layouts/{state_slug}"), &format!("{err:#}"));
+        return fallback_workspace(prev, settings, effective_light);
+    }
 
     let mut colors = theme.palette.resolve(theme.mode, effective_light);
     colors.apply_overrides(&settings.colors);

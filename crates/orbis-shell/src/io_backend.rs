@@ -81,6 +81,7 @@ impl AsyncIoBackend {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
+            .dns_resolver(crate::capabilities::PublicOnlyResolver)
             .build()
             .map_err(|e| e.to_string());
         Self {
@@ -176,12 +177,13 @@ impl AsyncIoBackend {
             .map_err(|e| CapError::IoError(format!("write task failed: {e}")))?
     }
 
-    /// Spawns an allowlisted subprocess with sanitized `env`, `check_fs`-validated `cwd`,
-    /// bounded timeout, and `1 MiB` output caps.
+    /// Spawns an allowlisted subprocess with a cleared environment (fixed `PATH`, locale, `HOME`,
+    /// plus allowlisted `opts.env` keys), `check_fs`-validated `cwd`, bounded timeout that kills the
+    /// whole process group, and `1 MiB` output caps.
     ///
     /// # Errors
-    /// Returns [`CapError`] if capability enforcement fails, `opts.env` sets a disallowed
-    /// lookup/loader variable, `opts.cwd` fails [`CapabilityEnforcer::check_fs`], or
+    /// Returns [`CapError`] if capability enforcement fails, `opts.env` sets a key outside
+    /// the allowlist (`LANG`, `LC_*`, `TZ`, `TERM`, `NO_COLOR`, `COLUMNS`, `ORBIS_*`), `opts.cwd` fails [`CapabilityEnforcer::check_fs`], or
     /// spawning/timing out fails.
     #[expect(
         clippy::too_many_arguments,
@@ -220,22 +222,28 @@ impl AsyncIoBackend {
     }
 }
 
+/// Fixed `PATH` for mod subprocesses; the app's own `PATH` is never inherited.
+pub(crate) const EXEC_DEFAULT_PATH: &str = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+
+/// Locale/identity variables copied from the app into a mod subprocess; everything else is cleared.
+pub(crate) fn is_inherited_exec_env(key: &str) -> bool {
+    matches!(key, "HOME" | "USER" | "LOGNAME" | "TMPDIR" | "LANG" | "TZ") || key.starts_with("LC_")
+}
+
+/// Keys a mod may set itself: locale/terminal hints plus its own `ORBIS_*` namespace. Tools read
+/// countless hook variables (`GIT_SSH_COMMAND`, `NODE_OPTIONS`, `PAGER`, …), so this is an allowlist.
+fn is_mod_settable_exec_env(key: &str) -> bool {
+    matches!(key, "LANG" | "TZ" | "TERM" | "NO_COLOR" | "COLUMNS")
+        || key.starts_with("LC_")
+        || key.starts_with("ORBIS_")
+}
+
 fn validate_exec_env(env: &BTreeMap<String, String>) -> Result<(), CapError> {
     for (key, val) in env {
-        let trimmed = key.trim();
-        let upper = trimmed.to_ascii_uppercase();
-        let blocked = trimmed.is_empty()
-            || trimmed != key
-            || key.contains('=')
-            || key.contains('\0')
-            || val.contains('\0')
-            || matches!(
-                upper.as_str(),
-                "PATH" | "PATHEXT" | "IFS" | "ENV" | "BASH_ENV"
-            )
-            || upper.starts_with("LD_")
-            || upper.starts_with("DYLD_");
-        if blocked {
+        let well_formed = !key.is_empty()
+            && key.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+            && !val.contains('\0');
+        if !well_formed || !is_mod_settable_exec_env(key) {
             return Err(CapError::IoError(format!(
                 "disallowed exec environment variable: {key}"
             )));

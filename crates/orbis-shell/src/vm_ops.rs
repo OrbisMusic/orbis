@@ -19,6 +19,7 @@ impl ModVmInstance {
             return Vec::new();
         };
         let payload_json = serde_json::to_string(&payload).unwrap_or_else(|_| "{}".into());
+        let t0 = Instant::now();
         let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
             let b = SHELL_RENDER_BUDGET_MS;
             let invoke: Function = js_err(c, c.globals().get("__orbis_invoke_handler"), flag, b)?;
@@ -30,11 +31,12 @@ impl ModVmInstance {
             )?;
             Ok(())
         });
+        let res = self.charge_cpu(t0, res);
         if let Err(err) = res {
             self.trip(&err);
             self.bridge.borrow_mut().mark_dirty();
         }
-        self.drain_actions()
+        self.take_actions()
     }
 
     /// Fires any scheduled `cx.timer` callbacks due at `now` and returns queued actions.
@@ -49,6 +51,7 @@ impl ModVmInstance {
         let Some(ctx) = self.ctx.clone() else {
             return Vec::new();
         };
+        let t0 = Instant::now();
         let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
             let b = SHELL_RENDER_BUDGET_MS;
             let invoke: Function = js_err(c, c.globals().get("__orbis_invoke_timer"), flag, b)?;
@@ -57,11 +60,12 @@ impl ModVmInstance {
             }
             Ok(())
         });
+        let res = self.charge_cpu(t0, res);
         if let Err(err) = res {
             self.trip(&err);
             self.bridge.borrow_mut().mark_dirty();
         }
-        self.drain_actions()
+        self.take_actions()
     }
 
     /// Settles completed Tokio async I/O promises, drives microtasks, and returns queued actions.
@@ -76,6 +80,7 @@ impl ModVmInstance {
         let Some(ctx) = self.ctx.clone() else {
             return Vec::new();
         };
+        let t0 = Instant::now();
         let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
             let b = SHELL_RENDER_BUDGET_MS;
             if !completed.is_empty() {
@@ -90,11 +95,12 @@ impl ModVmInstance {
             }
             Ok(())
         });
+        let res = self.charge_cpu(t0, res);
         if let Err(err) = res {
             self.trip(&err);
             self.bridge.borrow_mut().mark_dirty();
         }
-        self.drain_actions()
+        self.take_actions()
     }
 
     /// Invokes optional `View::close(cx)` under a `250ms` deadline and cancels timers/async work.
@@ -134,11 +140,13 @@ impl ModVmInstance {
         {
             // Budgeted like every other entry: the mod can override `__orbis_set_input`, and an
             // unbudgeted infinite loop here would hang the UI thread on each keystroke.
-            let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
+            let t0 = Instant::now();
+        let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
                 let b = SHELL_RENDER_BUDGET_MS;
                 let f: Function = js_err(c, c.globals().get("__orbis_set_input"), flag, b)?;
                 js_err(c, f.call::<_, ()>((state_id, value)), flag, b)
             });
+            let res = self.charge_cpu(t0, res);
             if let Err(err) = res {
                 self.trip(&err);
                 self.bridge.borrow_mut().mark_dirty();

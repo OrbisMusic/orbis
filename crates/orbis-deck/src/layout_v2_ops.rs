@@ -4,6 +4,11 @@ use crate::layout_v2_types::{BlockContent, NativeSlot, NodeProps, NodeSize, Stac
 use anyhow::{Result, bail};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Largest layout file read from disk (`64 KiB`).
+pub const MAX_LAYOUT_BYTES: usize = 64 * 1024;
+/// Most nodes (tree + floating) one layout may declare; every node is laid out each frame.
+pub const MAX_LAYOUT_NODES: usize = 1024;
+
 pub(crate) fn validate_tree(tree: &mut LayoutTree) -> Result<()> {
     if !tree.id.is_empty() && !valid_slug(&tree.id) {
         bail!("invalid layout id {:?}", tree.id);
@@ -25,7 +30,12 @@ pub(crate) fn validate_tree(tree: &mut LayoutTree) -> Result<()> {
     {
         bail!("invalid mini_player_size [{w}, {h}]");
     }
+    let mut nodes = tree.floating.len();
     walk_mut(&mut tree.root, &mut |node| {
+        nodes += 1;
+        if nodes > MAX_LAYOUT_NODES {
+            bail!("layout has more than {MAX_LAYOUT_NODES} nodes");
+        }
         validate_props(node.props_mut())?;
         if let LayoutNodeV2::Block {
             content: BlockContent::Mod { mod_name, .. },

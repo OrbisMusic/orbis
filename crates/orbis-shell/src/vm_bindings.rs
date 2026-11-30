@@ -165,7 +165,7 @@ fn bind_async_and_diag<'js>(
 }
 
 /// These logs live outside the QuickJS heap limit, so a mod logging in a loop must not grow them forever.
-fn push_capped(log: &mut Vec<String>, msg: String) {
+pub(crate) fn push_capped(log: &mut Vec<String>, msg: String) {
     const MAX_ENTRIES: usize = 64;
     const MAX_CHARS: usize = 4096;
     if log.len() < MAX_ENTRIES {

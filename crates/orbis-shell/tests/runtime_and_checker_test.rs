@@ -110,11 +110,12 @@ fn sync_mounts_retains_unchanged_isolates_failures_and_unmounts() {
         key: "alpha_closed".into(),
         value: json!(true)
     }));
+    rt.shutdown_all();
+    drop(rt); // shared.json is written on a background thread; dropping waits for it.
     assert_eq!(
         SharedStore::load(&home.paths().shared).get("alpha_closed"),
         Some(&json!(true))
     );
-    rt.shutdown_all();
     let _ = fs::remove_dir_all(&root);
 }
 

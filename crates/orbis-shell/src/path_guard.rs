@@ -88,43 +88,100 @@ fn steps_of(path: &Path) -> VecDeque<Step> {
         .collect()
 }
 
-/// Returns `true` when writing `resolved` must be unconditionally denied to prevent self-escalation.
+/// Returns `true` when `mod_name` writing `resolved` must be unconditionally denied to prevent
+/// self-escalation or tampering with host state and other mods' data.
 pub(crate) fn is_protected_write_target(
     resolved: &Path,
     canon_root: &Path,
     paths: &HomePaths,
+    mod_name: &str,
 ) -> Result<bool, CapError> {
-    let canon_settings = resolve_path(canon_root, &paths.settings)?;
-    let canon_installed = resolve_path(canon_root, &paths.installed)?;
+    let mut exact = vec![canon_root.to_path_buf()];
+    for p in [&paths.settings, &paths.installed, &paths.keys, &paths.shared] {
+        exact.push(resolve_path(canon_root, p)?);
+    }
     let canon_mods = resolve_path(canon_root, &paths.mods)?;
-
-    if resolved == canon_root
-        || resolved == canon_settings
-        || resolved == canon_installed
-        || resolved == canon_mods
+    let canon_state = resolve_path(canon_root, &paths.layout_state)?;
+    if exact.iter().any(|p| p == resolved)
         || resolved.starts_with(&canon_mods)
+        || resolved.starts_with(&canon_state)
     {
         return Ok(true);
     }
 
-    // Also guard case-variants under Orbis home on case-insensitive filesystems (macOS APFS / Windows).
-    if cfg!(any(target_os = "macos", target_os = "windows"))
-        && let Ok(rel) = resolved.strip_prefix(canon_root)
-    {
-        let mut comps = rel.components();
-        if let Some(Component::Normal(first)) = comps.next() {
-            let name = first.to_string_lossy();
-            let rest_empty = comps.next().is_none();
-            if name.eq_ignore_ascii_case("mods")
-                || (rest_empty
-                    && (name.eq_ignore_ascii_case("settings.json")
-                        || name.eq_ignore_ascii_case("installed.json")))
-            {
-                return Ok(true);
-            }
+    let Ok(rel) = resolved.strip_prefix(canon_root) else {
+        return Ok(false);
+    };
+    let names: Vec<String> = rel
+        .components()
+        .filter_map(|c| match c {
+            Component::Normal(s) => Some(s.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .collect();
+    let eq = |a: &str, b: &str| {
+        if cfg!(any(target_os = "macos", target_os = "windows")) {
+            a.eq_ignore_ascii_case(b)
+        } else {
+            a == b
         }
+    };
+    match names.as_slice() {
+        // Case-variants of host files on case-insensitive filesystems (macOS APFS / Windows).
+        [first, ..] if eq(first, "mods") => Ok(true),
+        [only] if ["settings.json", "installed.json", "keys.json", "shared.json"]
+            .iter()
+            .any(|f| eq(only, f)) =>
+        {
+            Ok(true)
+        }
+        [layouts, state, ..] if eq(layouts, "layouts") && eq(state, ".state") => Ok(true),
+        // `data/<other>.json` (another mod's localStorage) or `data/<other>/...`.
+        [data, entry, rest @ ..] if eq(data, "data") => {
+            let owner = if rest.is_empty() {
+                entry.strip_suffix(".json").unwrap_or(entry)
+            } else {
+                entry.as_str()
+            };
+            Ok(!eq(owner, mod_name) && valid_slug(owner) && paths.mods.join(owner).is_dir())
+        }
+        _ => Ok(false),
     }
-    Ok(false)
+}
+
+/// Returns `true` for paths under the user's home a granted mod must never touch: on write any
+/// dotfile/dot-dir (`~/.zshrc`, `~/.config`) or `~/Library` (LaunchAgents); on read, credentials.
+pub(crate) fn is_sensitive_user_path(resolved: &Path, user_home: &Path, write: bool) -> bool {
+    let Ok(rel) = resolved.strip_prefix(user_home) else {
+        return false;
+    };
+    let names: Vec<String> = rel
+        .components()
+        .filter_map(|c| match c {
+            Component::Normal(s) => Some(s.to_string_lossy().to_ascii_lowercase()),
+            _ => None,
+        })
+        .collect();
+    let first = names.first().map_or("", String::as_str);
+    if write && (first.is_empty() || first.starts_with('.') || first == "library") {
+        return true;
+    }
+    const SECRETS: &[&[&str]] = &[
+        &[".ssh"],
+        &[".gnupg"],
+        &[".aws"],
+        &[".netrc"],
+        &[".docker"],
+        &[".kube"],
+        &[".git-credentials"],
+        &[".config", "gh"],
+        &[".config", "gcloud"],
+        &["library", "keychains"],
+        &["library", "cookies"],
+    ];
+    SECRETS
+        .iter()
+        .any(|p| names.len() >= p.len() && names.iter().zip(p.iter()).all(|(a, b)| a == b))
 }
 
 /// Verifies `mods/<mod_name>/` against BLAKE3 hashes in `installed.json` with no extra or tampered files.

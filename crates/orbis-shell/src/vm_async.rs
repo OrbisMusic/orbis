@@ -2,7 +2,9 @@ use crate::host_bridge::{
     AsyncCompletion, AsyncOpKind, HostBridgeState, ModActionRequest, PendingAsyncCall,
 };
 use crate::io_backend::{AsyncIoBackend, ExecOptions, FetchOptions};
-use orbis_deck::{ModManifest, UserSettings};
+use orbis_deck::{
+    MAX_SHARED_TOTAL_BYTES, MAX_SHARED_VALUE_BYTES, ModManifest, UserSettings, shared_entry_bytes,
+};
 use serde::Deserialize;
 use serde_json::Value;
 use std::path::Path;
@@ -108,6 +110,15 @@ pub(crate) fn push_host_action(st: &mut HostBridgeState, kind: &str, payload_jso
         }
         "set_shared" => {
             if let Ok(p) = serde_json::from_str::<SharedPayload>(payload_json) {
+                // Overrides live outside the QuickJS heap until the next snapshot; same caps as shared.json.
+                let size = shared_entry_bytes(&p.key, &p.value);
+                let old = st.shared_overrides.get(&p.key).map_or(0, |v| shared_entry_bytes(&p.key, v));
+                if size > MAX_SHARED_VALUE_BYTES
+                    || st.shared_override_bytes - old + size > MAX_SHARED_TOTAL_BYTES
+                {
+                    return;
+                }
+                st.shared_override_bytes = st.shared_override_bytes - old + size;
                 st.shared_overrides.insert(p.key.clone(), p.value.clone());
                 st.pending_actions.push(ModActionRequest::SetShared {
                     key: p.key,
@@ -127,7 +138,7 @@ pub(crate) fn start_host_async(
 ) -> Result<(), String> {
     if st.checking {
         let msg = format!("skipped async '{op}' during orbis check");
-        st.check_warnings.push(msg.clone());
+        crate::vm_bindings::push_capped(&mut st.check_warnings, msg.clone());
         return Err(msg);
     }
     // A `for(;;) fetch()` loop would otherwise spawn tasks until the app runs out of file descriptors,

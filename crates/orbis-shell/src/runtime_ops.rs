@@ -224,7 +224,8 @@ pub(crate) fn apply_shared_actions(
     if let Some(store) = shared_store {
         for act in actions {
             if let ModActionRequest::SetShared { key, value } = act {
-                let _ = store.set_and_save(key.clone(), value.clone());
+                // In memory only (over-cap values are dropped); ShellRuntime flushes once per tick.
+                let _ = store.set(key.clone(), value.clone());
             }
         }
     }
@@ -244,7 +245,10 @@ fn set_mod_error(home: &OrbisHome, mod_name: &str, msg: Option<&str>) {
     }
     let stem = format!("mods/{mod_name}");
     match msg {
-        Some(text) => home.write_error_file(&stem, text),
+        Some(text) => {
+            let capped: String = text.chars().take(8192).collect();
+            home.write_error_file(&stem, &capped);
+        }
         None => home.clear_error_file(&stem),
     }
 }

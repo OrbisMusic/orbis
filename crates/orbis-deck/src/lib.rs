@@ -59,7 +59,9 @@ pub use settings_file::{
     AppearanceMode, CapabilityGrant, ModOverrides, UserSettings, ZOOM_MAX, ZOOM_MIN,
     load_settings_or_last_good, migrate_legacy_theme_id, save_settings_atomic,
 };
-pub use shared_state::SharedStore;
+pub use shared_state::{
+    BackgroundWriter, MAX_SHARED_TOTAL_BYTES, MAX_SHARED_VALUE_BYTES, SharedStore, shared_entry_bytes,
+};
 pub use shipped_catalog::{SHIPPED_ASSETS, SHIPPED_THEMES, shipped_bytes};
 pub use shipped_sync::{ShippedAsset, SyncReport, sync_shipped_workspace};
 pub use theme_pack::{

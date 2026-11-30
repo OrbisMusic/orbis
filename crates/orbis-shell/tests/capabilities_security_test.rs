@@ -241,3 +241,44 @@ fn fs_anti_escalation_blocks_protected_targets_and_fifo_oversized_reads() {
     let _ = fs::remove_dir_all(&root);
     let _ = fs::remove_dir_all(&ext);
 }
+
+#[cfg(unix)]
+#[test]
+fn fs_grants_deny_user_dotfiles_library_and_credentials_and_host_state() {
+    use std::os::unix::fs::symlink;
+    let (root, home) = fresh_home("fs-home");
+    let user_home = std::env::home_dir().expect("HOME");
+    fs::create_dir_all(home.paths().mods.join("other")).unwrap();
+    let enf = CapabilityEnforcer::new(home.clone());
+    let rw = cap_mod("self", &[], Some(FsAccess::ReadWrite), &[]);
+    let cfg = grant("self", &rw, true);
+    let chk = |p: &Path, w| enf.check_fs("self", &rw, false, &cfg, p, w);
+
+    for p in [".zshrc", ".config/fish/config.fish", "Library/LaunchAgents/evil.plist", ".ssh/authorized_keys"] {
+        assert_eq!(chk(&user_home.join(p), true), Err(CapError::ProtectedPath), "write {p}");
+    }
+    for p in [".ssh/id_ed25519", ".gnupg/pubring.kbx", ".aws/credentials", "Library/Keychains/login.keychain-db"] {
+        assert_eq!(chk(&user_home.join(p), false), Err(CapError::ProtectedPath), "read {p}");
+    }
+    assert!(chk(&user_home.join(".zshrc"), false).is_ok());
+    assert!(chk(&user_home.join("Music/orbis-export.txt"), true).is_ok());
+
+    // A symlink outside $HOME that points at ~/.ssh is still resolved and denied.
+    let link = root.join("data/ssh_link");
+    symlink(user_home.join(".ssh"), &link).unwrap();
+    assert_eq!(chk(&link.join("id_rsa"), false), Err(CapError::ProtectedPath));
+
+    for p in [
+        home.paths().keys.clone(),
+        home.paths().shared.clone(),
+        home.paths().layout_state.join("x.json"),
+        root.join("data/other.json"),
+        root.join("data/other/kv.json"),
+    ] {
+        assert_eq!(chk(&p, true), Err(CapError::ProtectedPath), "{}", p.display());
+    }
+    for p in [root.join("data/self.json"), root.join("data/self/kv.json"), root.join("data/notes.txt")] {
+        assert!(chk(&p, true).is_ok(), "{}", p.display());
+    }
+    let _ = fs::remove_dir_all(&root);
+}

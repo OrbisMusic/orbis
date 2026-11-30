@@ -1,19 +1,17 @@
 use crate::config_home::{OrbisHome, valid_slug};
 use anyhow::Result;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
-
-const MAX_WATCHER_QUEUE: usize = 256;
 
 /// Watches `decks/` via macOS `FSEvents` (`notify`) for live hot-reload of layouts, themes, and JS widgets.
 /// Only files under the active deck's directory (see [`DeckHotWatcher::set_active_dir`]) are reported.
 pub struct DeckHotWatcher {
     _watcher: RecommendedWatcher,
-    rx: Receiver<PathBuf>,
+    /// Deduplicated set instead of a bounded channel, so a burst can never drop a reload.
+    pending: Arc<Mutex<BTreeSet<PathBuf>>>,
     active_dir: Arc<Mutex<Option<PathBuf>>>,
 }
 
@@ -24,7 +22,8 @@ fn is_reload_path(p: &Path, active_dir: Option<&Path>) -> bool {
 
 impl DeckHotWatcher {
     pub fn start(decks_dir: &Path) -> Result<Self> {
-        let (tx, rx) = mpsc::sync_channel(MAX_WATCHER_QUEUE);
+        let pending: Arc<Mutex<BTreeSet<PathBuf>>> = Arc::default();
+        let sink = Arc::clone(&pending);
         let active_dir: Arc<Mutex<Option<PathBuf>>> = Arc::default();
         let active = Arc::clone(&active_dir);
         let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
@@ -32,15 +31,17 @@ impl DeckHotWatcher {
                 && matches!(ev.kind, EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_))
                 && let Ok(dir) = active.lock()
             {
-                for p in ev.paths {
-                    if is_reload_path(&p, dir.as_deref()) {
-                        let _ = tx.try_send(p);
-                    }
+                let reload: Vec<PathBuf> =
+                    ev.paths.into_iter().filter(|p| is_reload_path(p, dir.as_deref())).collect();
+                if !reload.is_empty()
+                    && let Ok(mut set) = sink.lock()
+                {
+                    set.extend(reload);
                 }
             }
         })?;
         watcher.watch(decks_dir, RecursiveMode::Recursive)?;
-        Ok(Self { _watcher: watcher, rx, active_dir })
+        Ok(Self { _watcher: watcher, pending, active_dir })
     }
 
     /// Sets the active deck directory (`None` for built-in decks, which have no files to reload).
@@ -53,17 +54,10 @@ impl DeckHotWatcher {
     }
 
     pub fn drain_changes(&self) -> Vec<PathBuf> {
-        let mut seen = HashSet::new();
-        let mut paths = Vec::new();
-        while let Ok(p) = self.rx.try_recv() {
-            if seen.insert(p.clone()) {
-                paths.push(p);
-                if paths.len() >= MAX_WATCHER_QUEUE {
-                    break;
-                }
-            }
-        }
-        paths
+        self.pending
+            .lock()
+            .map(|mut set| std::mem::take(&mut *set).into_iter().collect())
+            .unwrap_or_default()
     }
 }
 
@@ -145,9 +139,8 @@ fn json_slug(file: &str) -> Option<String> {
 /// Watches `~/.config/orbis-music/` recursively and deduplicates classified live-reload events.
 pub struct HomeHotWatcher {
     _watcher: RecommendedWatcher,
-    rx: Receiver<PathBuf>,
-    root: PathBuf,
-    canonical_root: Option<PathBuf>,
+    /// Already classified and deduplicated on the watcher thread.
+    pending: Arc<Mutex<Vec<HomeChangeKind>>>,
 }
 
 impl HomeHotWatcher {
@@ -166,44 +159,47 @@ impl HomeHotWatcher {
     pub fn start_with_wake(home: &OrbisHome, wake: impl Fn() + Send + 'static) -> Result<Self> {
         let root = home.paths().root.clone();
         let canonical_root = fs::canonicalize(&root).ok();
-        let watch_target = canonical_root.as_deref().unwrap_or(&root);
+        let watch_target = canonical_root.clone().unwrap_or_else(|| root.clone());
 
-        let (tx, rx) = mpsc::channel();
+        let pending: Arc<Mutex<Vec<HomeChangeKind>>> = Arc::default();
+        let sink = Arc::clone(&pending);
+        let cb_root = root.clone();
         let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
-            if let Ok(ev) = res
-                && !matches!(ev.kind, EventKind::Access(_))
-            {
-                for p in ev.paths {
-                    let _ = tx.send(p);
+            let Ok(ev) = res else { return };
+            if matches!(ev.kind, EventKind::Access(_)) {
+                return;
+            }
+            let mut fresh = false;
+            for path in ev.paths {
+                // Mods write `data/` and `shared.json` constantly; those must not wake the UI.
+                let kind = classify_home_path(&cb_root, &path).or_else(|| {
+                    canonical_root.as_deref().and_then(|cr| classify_home_path(cr, &path))
+                });
+                if let Some(kind) = kind
+                    && let Ok(mut list) = sink.lock()
+                    && !list.contains(&kind)
+                {
+                    list.push(kind);
+                    fresh = true;
                 }
+            }
+            if fresh {
                 wake();
             }
         })?;
-        watcher.watch(watch_target, RecursiveMode::Recursive)?;
+        watcher.watch(&watch_target, RecursiveMode::Recursive)?;
         Ok(Self {
             _watcher: watcher,
-            rx,
-            root,
-            canonical_root,
+            pending,
         })
     }
 
     /// Drains all pending filesystem events, ignores internal files, and deduplicates changes.
     pub fn drain_classified(&self) -> Vec<HomeChangeKind> {
-        let mut out = Vec::new();
-        while let Ok(path) = self.rx.try_recv() {
-            let classified = classify_home_path(&self.root, &path).or_else(|| {
-                self.canonical_root
-                    .as_deref()
-                    .and_then(|cr| classify_home_path(cr, &path))
-            });
-            if let Some(kind) = classified
-                && !out.contains(&kind)
-            {
-                out.push(kind);
-            }
-        }
-        out
+        self.pending
+            .lock()
+            .map(|mut list| std::mem::take(&mut *list))
+            .unwrap_or_default()
     }
 }
 

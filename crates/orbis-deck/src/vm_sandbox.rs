@@ -82,10 +82,12 @@ impl DeckSandbox {
                 .set("__orbis_state", parsed_state)
                 .map_err(|e| format!("sandbox state bind failed: {e}"))?;
 
+            // The widget is its own script so it cannot close the wrapper and run code outside it.
+            let script_eval = ctx.eval::<(), _>(format!("\"use strict\";\n{script}"));
             let wrapped = format!(
-                "(() => {{\n\"use strict\";\n{script}\nif (typeof render !== 'function') {{ throw new Error('widget must define render(state)'); }}\nconst __out = JSON.stringify(render(globalThis.__orbis_state));\nif (typeof __out !== 'string' || __out.length > {MAX_OUTPUT_JSON_BYTES}) {{ throw new Error('widget output exceeds byte limit'); }}\nreturn __out;\n}})()"
+                "(() => {{\n\"use strict\";\nif (typeof render !== 'function') {{ throw new Error('widget must define render(state)'); }}\nconst __out = JSON.stringify(render(globalThis.__orbis_state));\nif (typeof __out !== 'string' || __out.length > {MAX_OUTPUT_JSON_BYTES}) {{ throw new Error('widget output exceeds byte limit'); }}\nreturn __out;\n}})()"
             );
-            ctx.eval::<String, _>(wrapped).map_err(|err| {
+            script_eval.and_then(|()| ctx.eval::<String, _>(wrapped)).map_err(|err| {
                 if timed_out.load(Ordering::Relaxed) {
                     format!("widget exceeded {}ms execution budget", budget.as_millis())
                 } else {

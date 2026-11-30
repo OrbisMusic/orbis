@@ -1,7 +1,8 @@
 use crate::capabilities::{CapError, check_net_allowlist};
 use crate::io_backend::{
     DEFAULT_IO_TIMEOUT_MS, ExecOptions, ExecResult, FetchOptions, FetchResponse,
-    MAX_EXEC_OUTPUT_BYTES, MAX_FETCH_BODY_BYTES, MAX_IO_TIMEOUT_MS, MAX_TEXT_FILE_BYTES,
+    EXEC_DEFAULT_PATH, MAX_EXEC_OUTPUT_BYTES, MAX_FETCH_BODY_BYTES, MAX_IO_TIMEOUT_MS,
+    MAX_TEXT_FILE_BYTES, is_inherited_exec_env,
 };
 use reqwest::Method;
 use std::collections::BTreeMap;
@@ -150,7 +151,13 @@ pub(crate) async fn run_bounded_exec(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
+        .env_clear()
+        .envs(std::env::vars_os().filter(|(k, _)| k.to_str().is_some_and(is_inherited_exec_env)))
+        .env("PATH", EXEC_DEFAULT_PATH)
         .envs(&opts.env);
+    // Own process group so a timeout/cancel can kill grandchildren (`sh -c 'x &'`), not just the leader.
+    #[cfg(unix)]
+    cmd.process_group(0);
     if let Some(ref cwd) = resolved_cwd {
         if !cwd.is_dir() {
             return Err(CapError::IoError(format!(
@@ -162,6 +169,7 @@ pub(crate) async fn run_bounded_exec(
     }
 
     let mut child = cmd.spawn().map_err(|e| CapError::IoError(e.to_string()))?;
+    let mut group = ProcessGroupKill(child.id());
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
 
@@ -172,6 +180,7 @@ pub(crate) async fn run_bounded_exec(
             read_capped_pipe(stderr)
         );
         let status = status_res.map_err(|e| CapError::IoError(e.to_string()))?;
+        group.0 = None;
         let out = out_res.map_err(|e| CapError::IoError(e.to_string()))?;
         let err = err_res.map_err(|e| CapError::IoError(e.to_string()))?;
         Ok(ExecResult {
@@ -182,6 +191,20 @@ pub(crate) async fn run_bounded_exec(
     })
     .await
     .map_err(|_| CapError::IoError(format!("command timed out after {}ms", timeout.as_millis())))?
+}
+
+/// Kills the child's whole process group on drop unless disarmed (`.0 = None`) after a normal exit.
+struct ProcessGroupKill(Option<u32>);
+
+impl Drop for ProcessGroupKill {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        if let Some(pgid) = self.0.and_then(|p| libc::pid_t::try_from(p).ok()) {
+            // SAFETY: plain syscall. Armed only while the leader is unreaped or group members still run,
+            // so the pgid cannot have been recycled.
+            unsafe { libc::killpg(pgid, libc::SIGKILL) };
+        }
+    }
 }
 
 async fn read_capped_pipe<R: AsyncRead + Unpin>(pipe: Option<R>) -> std::io::Result<Vec<u8>> {
