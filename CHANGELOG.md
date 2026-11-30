@@ -3,6 +3,39 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.6] - 2026-11-30
+
+### Added
+- Notification center: a bell next to the avatar in the title bar keeps errors, finished background jobs and updates. It swings and shows an unread badge (red when an error is unread); the panel groups New and Earlier, folds repeats, and lets you mark all read, clear, dismiss one, or install an update in place.
+- DoP opt-in per DAC in Settings > Audio, with a loud-noise warning. Only DACs you confirm get DoP; others play DSD as PCM.
+- Deleting a tag or playlist and clearing Listen Later ask for confirmation.
+- `orbis daemon --pair [MIN]` opens pairing on a headless daemon for a few minutes.
+
+### Changed
+- Themes & Mods is now Look & Feel; Theme Pack moved there and works without a config folder.
+- Composers, Compositions, Live Radio, Genres, Listen Later and Tags use the same one-row page header as Artists; Composers show round avatar cards.
+- Richer empty states for Live Radio (one-tap curated stations) and Composers.
+- Cmd+K: fixed height, Full Search in the header, results shown as library track rows.
+- Karaoke lyrics glide to the next line as it starts instead of jumping after it.
+- Long pages build only the rows on screen and albums are grouped once per library change, so scrolling and playback use less CPU.
+- AAC/HE-AAC decode through AudioToolbox; 34 fewer dependencies.
+- Mods are sandboxed tighter: clean environment for `exec`, no access to credential folders or dotfiles, private network blocked, and a per-mod CPU budget.
+- A headless daemon starts with pairing closed; a wrong PIN on one LAN host no longer locks pairing for everyone.
+- **Breaking:** `orbis ctl` and `/api/ctl` replies are `{"status": …, "data": …}`; scripts read `.data`.
+
+### Fixed
+- Room IRs no longer get louder on higher DAC rates (+6 dB at 96 kHz, about +12.8 dB at 192 kHz for a 44.1/48 kHz IR); long IRs stay real-time.
+- Surround (5.1) files fold all channels into stereo instead of keeping only front left/right.
+- DSD no longer plays 4× slow when exclusive mode fails; rate changes no longer freeze the UI for up to 1.5 s.
+- `orbis ctl /search`, MCP search and Mac-to-Mac lists work again.
+- Cmd+K opens the hit you picked; an unknown result no longer starts the first track of the library.
+- Tag edits keep ID3/MP4 frames Orbis does not show; two recordings of the same classical work keep their own movements.
+- Search no longer stays empty after a crash before the first index sync; deleted files leave the library; a dead NAS no longer hangs launch.
+- Page tables refresh after metadata edits; tag and playlist errors show instead of a false success.
+- Two covers downloading at once no longer overwrite each other; one bad file no longer stalls audio analysis on every launch.
+- Updates are only accepted with a signature for that exact version.
+- Window menu, mini-player Crossfeed and the Hi-Res lens name are translated.
+
 ## [0.9.5] - 2026-11-30
 
 ### Added
