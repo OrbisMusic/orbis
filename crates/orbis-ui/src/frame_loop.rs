@@ -92,6 +92,7 @@ impl OrbisApp {
     /// Spinners that animate every frame while their work is in flight.
     pub(crate) fn ui_spinners_active(&self) -> bool {
         self.engine_ui.ai_busy
+            || (self.nav == crate::state::ActiveNav::Settings && crate::visualizer::presets_busy())
             || self.search_view.has_active_spinners()
             || !self.engine_ui.meta.busy_albums.is_empty()
             || !self.engine_ui.meta.busy_tracks.is_empty()
@@ -116,7 +117,8 @@ impl OrbisApp {
             || (playing && self.session.slots.logo_pulse && self.layout.sidebar_shown());
         if busy {
             Some(Duration::from_millis(33))
-        } else if playing {
+        } else if playing || self.visualizer.open {
+            // The visualizer rotates presets while paused too; its titlebar label follows at 5Hz.
             Some(Duration::from_millis(200))
         } else {
             None

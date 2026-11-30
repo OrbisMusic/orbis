@@ -59,6 +59,18 @@ pub fn render_shortcuts_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
         let rows = items.into_iter().enumerate().map(|(i, s)| shortcut_row(app, s, i == last, p, cx)).collect();
         col = col.child(section_card(t(loc, group.label_key()), rows, p));
     }
+    if crate::visualizer::VisualizerState::AVAILABLE {
+        let last = crate::visualizer::KEYS.len() - 1;
+        let rows = crate::visualizer::KEYS.iter().enumerate().map(|(i, (k, l))| {
+            div().w_full().px(p.px(16.0)).py(p.px(10.0))
+                .when(i != last, |el| el.border_b(p.bw()).border_color(p.row_border))
+                .flex().items_center().justify_between().gap(p.px(12.0))
+                .child(div().text_size(p.text(13.4)).text_color(p.ink).child(t(loc, l)))
+                .child(keycap(*k, false, p))
+                .into_any_element()
+        }).collect();
+        col = col.child(section_card(t(loc, "viz.keys_section"), rows, p));
+    }
     col.into_any_element()
 }
 

@@ -58,7 +58,7 @@ pub const LIBRARY_PAGES: [(&str, ActiveNav); 8] = [
 pub const PLAYLIST_SLOTS: usize = 9;
 
 use Group::{App, Navigate, Playback, Playlists};
-pub static CATALOG: [Shortcut; 48] = [
+pub static CATALOG: [Shortcut; 49] = [
     // Sidebar: ⌘1–7 Discover, ⌥⌘1–7 Library, ⌃⌘1–9 playlists.
     sc("nav.home", "nav.home", "cmd-1", Navigate),
     sc("nav.genres", "nav.genres", "cmd-2", Navigate),
@@ -99,6 +99,7 @@ pub static CATALOG: [Shortcut; 48] = [
     sc("playback.like", "menu.bar.toggle_fav", "cmd-l", Playback),
     sc("app.command_palette", "shortcut.search", "cmd-k", App),
     sc("app.mini_player", "shortcut.mini_player", "shift-cmd-m", App),
+    sc("app.visualizer", "tip.visualizer", "shift-cmd-v", App),
     sc("app.bookmark", "menu.bar.bookmark_page", "cmd-d", App),
     sc("app.signal_path", "modal.fidelity_title", "cmd-i", App),
     sc("app.new_playlist", "modal.create_playlist_title", "cmd-n", App),
@@ -227,6 +228,7 @@ impl OrbisApp {
             "playback.like" => if let Some(id) = self.current_track().map(|t| t.id.clone()) { self.toggle_like(&id) },
             "app.command_palette" => self.open_command_palette(),
             "app.mini_player" => self.toggle_mini_player(),
+            "app.visualizer" => if crate::visualizer::VisualizerState::AVAILABLE && !self.audio.is_remote() { self.toggle_visualizer() },
             "app.bookmark" => self.toggle_bookmark_current(),
             "app.signal_path" => self.modal = Some(ModalKind::FidelityLedger),
             "app.new_playlist" => { self.input_text.clear(); self.modal = Some(ModalKind::NewPlaylist(None)); }

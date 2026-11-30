@@ -64,6 +64,7 @@ pub enum SettingsTab {
     General,
     ThemesMods,
     Audio,
+    Visualizer,
     AiEngine,
     Library,
     Shortcuts,
@@ -144,6 +145,7 @@ pub struct OrbisApp {
     pub artists_view: ArtistsViewState,
     pub modal: Option<ModalKind>,
     pub karaoke_open: bool,
+    pub visualizer: crate::visualizer::VisualizerState,
     /// Time of the last karaoke glide step, for a frame-rate independent glide.
     pub karaoke_glide_at: Option<std::time::Instant>,
     /// Track id and time of the last DB look-up for its analysed waveform (the scanner's placeholder is shown until then).

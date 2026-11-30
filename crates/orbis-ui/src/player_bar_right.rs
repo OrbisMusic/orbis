@@ -56,6 +56,23 @@ pub fn render_player_bar_right(
                     .on_click(cx.listener(|this, _, _, cx| { this.toggle_karaoke(cx); cx.notify(); })),
             )
         })
+        .when(crate::visualizer::VisualizerState::AVAILABLE && app.session.visualizer_enabled && !app.audio.is_remote(), |el| {
+            let on = app.visualizer.open;
+            el.child(
+                div()
+                    .id("btn-player-visualizer")
+                    .icon_tip(match app.shortcut_chord("app.visualizer") {
+                        Some(c) => format!("{} {}", t(app.session.locale, "tip.visualizer"), crate::shortcuts::display(&c)),
+                        None => t(app.session.locale, "tip.visualizer").to_string(),
+                    }, p)
+                    .size(p.px(31.0)).rounded(p.r(999.0))
+                    .flex().items_center().justify_center().cursor_pointer()
+                    .bg(if on { p.active_glass } else { gpui::rgba(0x00000000) })
+                    .hover(|s| s.bg(p.active_glass))
+                    .child(icon_svg("aperture", 15.5 * p.m.zoom, if on { p.accent } else { p.subtle }))
+                    .on_click(cx.listener(|this, _, _, cx| { this.toggle_visualizer(); cx.notify(); })),
+            )
+        })
         .when(app.session.slots.player_spectrogram, |el| {
             let cur_id = app.current_track().map(|t| t.id.clone());
             let on = app.spectro_drawer.open && cur_id.is_some() && app.spectro_drawer.track_id == cur_id;

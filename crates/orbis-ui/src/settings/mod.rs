@@ -27,10 +27,11 @@ use gpui::{
 pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let active_tab = app.settings_tab;
-    let tabs: [(&'static str, &'static str, &'static str, SettingsTab); 7] = [
+    let tabs: [(&'static str, &'static str, &'static str, SettingsTab); 8] = [
         ("set-tab-general", "layout", "settings.tab.general", SettingsTab::General),
         ("set-tab-themes", "palette", "settings.tab.themes_mods", SettingsTab::ThemesMods),
         ("set-tab-audio", "sliders", "settings.tab.audio", SettingsTab::Audio),
+        ("set-tab-visualizer", "aperture", "settings.tab.visualizer", SettingsTab::Visualizer),
         ("set-tab-ai", "sparkles", "settings.tab.ai", SettingsTab::AiEngine),
         ("set-tab-library", "folder", "settings.tab.library", SettingsTab::Library),
         ("set-tab-shortcuts", "keyboard", "settings.tab.shortcuts", SettingsTab::Shortcuts),
@@ -84,6 +85,7 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
         SettingsTab::General => general::render_general_tab(app, p, cx),
         SettingsTab::ThemesMods => themes_mods::render_themes_mods_tab(app, p, cx),
         SettingsTab::Audio => audio::render_audio_tab(app, p, cx),
+        SettingsTab::Visualizer => crate::visualizer::render_settings_tab(app, p, cx),
         SettingsTab::AiEngine => ai_engine::render_ai_tab(app, p, cx),
         SettingsTab::Library => library::render_library_tab(app, p, cx),
         SettingsTab::Shortcuts => shortcut_editor::render_shortcuts_tab(app, p, cx),

@@ -223,6 +223,8 @@ impl CoreAudioFacade {
         self.core.meter_snapshot_fast().unwrap_or_else(|| self.last_meter.clone())
     }
 
+    pub fn pcm_since(&self, cursor: &mut u64, out: &mut Vec<f32>) { self.core.meter_pcm_since(cursor, out); }
+
 
     pub fn build_ledger(&self, track: &Track, dsp: &DspConfig, vol_mode: VolumeMode, vol: u8) -> FidelityLedger {
         if let Some(ref l) = self.last_ledger {

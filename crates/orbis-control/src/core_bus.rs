@@ -34,6 +34,9 @@ impl CoreHandle {
     }
     pub fn with_meter_tap(mut self, tap: Arc<MeterTap>) -> Self { self.meter_tap = Some(tap); self }
     pub fn meter_snapshot_fast(&self) -> Option<MeterTapSnapshot> { self.meter_tap.as_ref().map(|t| t.snapshot()) }
+    pub fn set_pcm_capture(&self, on: bool) { if let Some(t) = &self.meter_tap { t.set_pcm_capture(on); } }
+    /// Output PCM since `cursor` for the visualizer; nothing for a remote core.
+    pub fn meter_pcm_since(&self, cursor: &mut u64, out: &mut Vec<f32>) { if let Some(t) = &self.meter_tap { t.read_pcm_since(cursor, out); } }
 
     pub async fn send(&self, cmd: OrbisCommand) -> OrbisResponse {
         let (tx, rx) = async_channel::bounded(1);

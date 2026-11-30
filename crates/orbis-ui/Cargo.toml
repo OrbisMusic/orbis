@@ -31,3 +31,11 @@ serde_json.workspace = true
 cocoa = "0.26"
 objc = "0.2"
 raw-window-handle = "0.6"
+lactea = { version = "=0.2.2", optional = true }
+reqwest = { workspace = true, optional = true }
+wgpu = { version = "30", default-features = false, features = ["metal", "wgsl", "std"], optional = true }
+
+[features]
+default = ["visualizer"]
+# MilkDrop visualizer overlay (lactea on wgpu/Metal); off drops wgpu from the build.
+visualizer = ["dep:lactea", "dep:wgpu", "dep:reqwest"]

@@ -467,6 +467,7 @@ impl OrbisApp {
         if let Some(id) = self.current_track().map(|t| t.id.clone()) { self.probe_local_lyrics_async(id, cx); }
         self.close_modal(); self.close_avatar_menu(); self.close_output_picker();
         self.karaoke_open = true;
+        self.visualizer.open = false;
     }
 
     /// Album dossier plus metadata for the album's tracks that have none yet.

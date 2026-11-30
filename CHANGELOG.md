@@ -3,6 +3,24 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.9] - 2026-11-30
+
+### Added
+- Visualizer: full-window MilkDrop scenes that react to what you play, drawn on the GPU in its own thread so the app stays smooth. Off by default; turn it on in Settings ▸ Visualizer, then open it from the aperture button in the player bar or ⇧⌘V.
+- Preset library in Settings ▸ Visualizer: ten style groups from projectM's curated pack (about 9,800 scenes). Pick only the groups you want; they download in the background and the bin removes one. The four lightest groups install the first time you open the visualizer.
+- Browse a group, search by name, play one scene and keep it on screen, or star favourites and rotate through them only; each scene runs 10, 20, 30 or 60 seconds.
+- Keyboard while it is open: ] / [ next and previous scene, L keep the scene, H favourite, F full screen (covers the sidebar too; the player bar rises when the pointer nears the bottom edge), Esc leave. The keys are listed in Settings ▸ Shortcuts and the ⌘/ sheet.
+- Radio: lossless FLAC stations from Radio Paradise; Ogg and FLAC streams play through a native decoder.
+- Album, artist and track pages have a ⋯ menu with Show in Finder and Remove.
+
+### Changed
+- The album hero always offers every AI action; the spectrogram uses the same icon everywhere.
+
+### Fixed
+- Ogg Vorbis tracks play instead of ending at 0:00, and Vorbis tracks measured as silence are analysed again.
+- Wrapped mix and daylist titles no longer overlap the description; text on mix backdrops follows the accent colour.
+- The download progress fill stays inside its pill.
+
 ## [0.9.8] - 2026-11-30
 
 ### Changed

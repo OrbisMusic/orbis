@@ -270,6 +270,9 @@ pub fn render_shortcuts_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
         row(t(loc, "shortcut.close").into(), vec!["Esc".into()]),
         row(t(loc, "shortcut.reset").into(), vec!["⇧".into(), "⌘".into(), "R".into()]),
     ]));
+    if crate::visualizer::VisualizerState::AVAILABLE {
+        sections.push(section("viz.keys_section", crate::visualizer::KEYS.iter().map(|(k, l)| row(t(loc, l).into(), vec![(*k).into()])).collect()));
+    }
     let customize = div()
         .id("sc-customize")
         .h(p.px(34.0)).px(p.px(14.0)).rounded(p.r(999.0))

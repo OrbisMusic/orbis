@@ -67,6 +67,10 @@ impl OrbisApp {
             return;
         }
         match key {
+            "]" | "[" if self.visualizer.open => { self.viz_step(key == "]"); cx.notify(); }
+            "l" | "L" if self.visualizer.open => { self.viz_toggle_lock(); cx.notify(); }
+            "f" | "F" if self.visualizer.open => { self.viz_toggle_fullscreen(); cx.notify(); }
+            "h" | "H" if self.visualizer.open => { self.viz_favorite_current(); cx.notify(); }
             "space" => { self.toggle_play(); cx.notify(); }
             "right" => { self.seek_to(self.session.elapsed + 5.0); cx.notify(); }
             "left" => { self.seek_to(self.session.elapsed - 5.0); cx.notify(); }
@@ -78,6 +82,7 @@ impl OrbisApp {
     fn handle_escape_key(&mut self) -> bool {
         let has_overlay = self.modal.is_some()
             || self.karaoke_open
+            || self.visualizer.open
             || self.avatar_menu_open
             || self.notif_open
             || self.ai_ui.model_menu.open.is_some()
@@ -100,6 +105,10 @@ impl OrbisApp {
                 self.close_modal();
             } else if self.karaoke_open {
                 self.karaoke_open = false;
+            } else if self.visualizer.fullscreen {
+                self.visualizer.fullscreen = false;
+            } else if self.visualizer.open {
+                self.visualizer.open = false;
             } else if self.spectro_drawer.open {
                 self.close_spectrogram();
             }
@@ -222,6 +231,7 @@ impl OrbisApp {
             ActiveNav::Playlist(_) if self.playlist_view.renaming => Some(&mut self.playlist_view.rename_buf),
             ActiveNav::Playlist(_) if self.playlist_view.add_drawer_open => Some(&mut self.playlist_view.add_query),
             ActiveNav::Settings if matches!(self.settings_tab, SettingsTab::AiEngine | SettingsTab::Library) => self.ai_ui.active_field.map(|f| self.ai_field_mut(f)),
+            ActiveNav::Settings if self.settings_tab == SettingsTab::Visualizer && self.visualizer.filter_active => Some(&mut self.visualizer.filter),
             ActiveNav::LiveRadio => match self.radio_view.active_field {
                 Some(f) => Some(self.radio_view.field_mut(f)),
                 None => self.radio_view.filter_active.then_some(&mut self.radio_view.filter),

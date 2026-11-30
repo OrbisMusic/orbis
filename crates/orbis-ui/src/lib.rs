@@ -34,6 +34,7 @@ pub mod home_modules;
 pub mod history;
 pub mod i18n;
 pub mod karaoke_view;
+pub mod visualizer;
 pub mod keymap;
 pub mod keymap_views;
 pub mod lens_bookmarks;
@@ -164,6 +165,7 @@ impl Render for OrbisApp {
         let (vw, vh) = (f32::from(vp.width), f32::from(vp.height));
         if vw / zoom >= SIDEBAR_COLLAPSE_W && self.compact_sidebar_open { self.compact_sidebar_open = false; }
         let frame = self.prepare_shell_frame(window, cx);
+        self.sync_visualizer(window);
         self.layout = LayoutMetrics::compute_zoomed(vw, vh, zoom, frame.has_sidebar, self.sidebar_width, self.compact_sidebar_open);
         let blur_on = self.mini_player.active || (self.layout.sidebar_shown() && slots.sidebar_blur);
         if self.applied_blur != blur_on {
@@ -172,7 +174,7 @@ impl Render for OrbisApp {
         }
         let now = Instant::now();
         let vol_moving = self.vol_ui.step(if self.session.muted { 0 } else { self.session.volume });
-        let transient = self.output_picker.step().1 | self.spectro_drawer.step().1 | self.toasts.step(now) | vol_moving | self.ui_spinners_active() | self.step_mini_knob(now) | self.tick_mini_marquee(now) | self.step_karaoke_glide(now);
+        let transient = self.output_picker.step().1 | self.spectro_drawer.step().1 | self.toasts.step(now) | vol_moving | self.ui_spinners_active() | self.step_mini_knob(now) | self.tick_mini_marquee(now) | self.step_karaoke_glide(now) | self.step_viz_bar(now);
         if frame_loop::should_request_next_frame(self.frame_demand(transient)) { window.request_animation_frame(); }
         text_field::sync_field(self.active_text_buf().map(|b| &*b));
         let text_ime = self.active_text_buf().is_some().then(|| (self.focus_handle.clone(), cx.entity()));
@@ -217,7 +219,8 @@ impl Render for OrbisApp {
                 this.shell.input = None;
                 this.shell.focused_mod = None;
             }))
-            .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, _, cx| {
+            .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, window, cx| {
+                if this.viz_pointer(f32::from(ev.position.y), f32::from(window.viewport_size().height)) { cx.notify(); }
                 if !this.shell.listeners.is_empty() {
                     let pos = serde_json::json!({ "x": f32::from(ev.position.x), "y": f32::from(ev.position.y) });
                     this.shell_window_event(None, "window_mouse_move", pos, cx);
@@ -293,6 +296,7 @@ impl Render for OrbisApp {
         root
             .child(render_shell_window(self, p, &live_meter, cx))
             .when(self.karaoke_open, |el| el.child(karaoke_view::render_karaoke_overlay(self, p, cx)))
+            .when(self.visualizer.open, |el| el.child(visualizer::render_visualizer_overlay(self, p)))
             .when_some((!self.karaoke_open).then(|| spectrogram_view::render_spectro_drawer(self, p, cx)).flatten(), |el, d| el.child(d))
             .when_some(drawer_sidebar, |el, d| el.child(d))
             .when(frame.has_titlebar, |el| el.child(render_titlebar(self, p, cx)))

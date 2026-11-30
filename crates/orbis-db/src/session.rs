@@ -72,6 +72,16 @@ pub struct PersistedSession {
     /// Track ids removed from the library (files kept); folder scans skip them.
     #[serde(default)]
     pub removed_tracks: Vec<String>,
+    /// Seconds each visualizer preset runs before blending into the next.
+    pub visualizer_secs: u16,
+    /// The visualizer feature itself (player-bar button, shortcut). Off until the user turns it on.
+    pub visualizer_enabled: bool,
+    /// Visualizer presets starred by the user, as paths relative to the preset folder (`Group/name.milk`).
+    pub visualizer_favorites: Vec<String>,
+    /// Rotate only through `visualizer_favorites` (all installed presets when it is empty).
+    pub visualizer_favorites_only: bool,
+    /// A preset pinned on screen: no rotation while set.
+    pub visualizer_locked: Option<String>,
 }
 
 /// The OS music folder (~/Music), the first entry of a fresh library.
@@ -107,6 +117,11 @@ impl PersistedSession {
             removed_tracks: Vec::new(),
             hidden_mix_keys: Vec::new(),
             mix_nonces: Default::default(),
+            visualizer_secs: 20,
+            visualizer_enabled: false,
+            visualizer_favorites: Vec::new(),
+            visualizer_favorites_only: false,
+            visualizer_locked: None,
         }
     }
 }

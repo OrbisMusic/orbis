@@ -80,7 +80,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                                 .flex().items_center().gap(p.px(5.0)).cursor_pointer()
                                 .hover(|s| s.bg(p.active_glass))
                                 .child(icon_svg("languages", 14.0 * p.m.zoom, p.accent))
-                                .child(div().text_size(p.text(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(loc.code().to_uppercase()))
+                                .child(div().text_size(p.text(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.nav_ink).child(loc.code().to_uppercase()))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     let next = this.session.locale.next();
                                     this.set_locale(next, cx);
@@ -126,7 +126,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                         .flex_shrink_0().flex().items_center().gap(p.px(8.0))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .when(app.karaoke_open, |el| el.children(crate::karaoke_view::render_refresh_sync_btn(app, p, cx)))
-                        .child(if app.karaoke_open { render_karaoke_close_btn(p, loc, cx) } else { render_bookmark_btn(app, p, cx) })
+                        .child(if app.karaoke_open || app.visualizer.open { render_karaoke_close_btn(p, loc, cx) } else { render_bookmark_btn(app, p, cx) })
                         .child(div().pr(p.px(4.0)).child(render_volume_morph(app, eff_vol, p, cx)))
                         .when_some(render_update_badge(app, p, cx), |el, badge| el.child(badge))
                         .child(crate::toast::render_notif_bell(app, p, std::time::Instant::now(), cx))
@@ -202,7 +202,7 @@ fn render_nav_cluster(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
         .into_any_element()
 }
 
-/// Karaoke covers the page, so the page bookmark makes way for closing karaoke.
+/// Karaoke and the visualizer cover the page, so the page bookmark makes way for closing them.
 fn render_karaoke_close_btn(p: Palette, loc: LocaleId, cx: &mut Context<OrbisApp>) -> AnyElement {
     div()
         .id("karaoke-close")
@@ -212,7 +212,7 @@ fn render_karaoke_close_btn(p: Palette, loc: LocaleId, cx: &mut Context<OrbisApp
         .hover(|s| s.bg(p.active_glass))
         .active(|s| s.opacity(0.7))
         .child(icon_svg("x", 14.5 * p.m.zoom, p.subtle))
-        .on_click(cx.listener(|this, _, _, cx| { this.karaoke_open = false; cx.notify(); }))
+        .on_click(cx.listener(|this, _, _, cx| { this.karaoke_open = false; this.visualizer.open = false; cx.notify(); }))
         .into_any_element()
 }
 

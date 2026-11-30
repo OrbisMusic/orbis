@@ -54,6 +54,7 @@ impl OrbisApp {
         }
         self.modal = None;
         self.karaoke_open = false;
+        self.visualizer.open = false;
         self.album_filter_active = false;
         self.artists_view.reset_transient();
         self.favorites_view.filter_active = false;
