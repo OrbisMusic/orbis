@@ -9,9 +9,9 @@ use crate::i18n::t;
 use crate::play_morph::play_pause_icon;
 use crate::state::OrbisApp;
 use gpui::{
-    AnyWindowHandle, App, AppContext, Bounds, Context, Entity, FocusHandle, FontWeight, InteractiveElement,
+    Animation, AnimationExt, AnyWindowHandle, App, AppContext, Bounds, Context, Entity, FocusHandle, FontWeight, InteractiveElement,
     IntoElement, KeyDownEvent, MouseButton, ParentElement, Render, Rgba, SharedString, StatefulInteractiveElement,
-    Styled, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, div, point,
+    Styled, Window, WindowBackgroundAppearance, ease_out_quint, WindowBounds, WindowHandle, WindowKind, WindowOptions, div, point,
     prelude::FluentBuilder, px, size,
 };
 use orbis_types::{OrbisCommand, OrbisResponse, SearchHitKind};
@@ -20,7 +20,10 @@ use std::time::Duration;
 const WIN_W: f32 = 680.0;
 // shortcut: fixed-height transparent window (clicks on its empty part close it); resize to content if that bothers.
 const WIN_H: f32 = 560.0;
-const MAX_HITS: usize = 8;
+const MAX_HITS: usize = 9;
+const STRIP_DELAY_MS: u64 = 3000;
+const STRIP_SLIDE_MS: u64 = 700;
+const STRIP_HOLD: f32 = STRIP_DELAY_MS as f32 / (STRIP_DELAY_MS + STRIP_SLIDE_MS) as f32;
 
 #[derive(Default)]
 pub struct SpotlightState {
@@ -75,6 +78,14 @@ impl OrbisApp {
 
     fn spotlight_key(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) {
         let s = &mut self.spotlight;
+        // ⌘1…⌘9 plays that hit straight away.
+        let digit = ev.keystroke.key.parse::<usize>().ok().filter(|n| (1..=9).contains(n));
+        if ev.keystroke.modifiers.platform && let Some(n) = digit {
+            if let Some(id) = s.hits.get(n - 1).cloned() { s.sel = n - 1; self.start_track_from_shelf(&id); }
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         match ev.keystroke.key.as_str() {
             "escape" => self.close_spotlight(cx),
             "enter" => if let Some(id) = s.hits.get(s.sel).cloned() { self.start_track_from_shelf(&id); },
@@ -147,6 +158,8 @@ fn open_window(app: Entity<OrbisApp>, cx: &mut App) -> Option<AnyWindowHandle> {
 pub struct SpotlightView {
     app: Entity<OrbisApp>,
     focus: FocusHandle,
+    /// ⌘ is down: each hit shows its ⌘1…⌘9 shortcut.
+    cmd_held: bool,
 }
 
 impl SpotlightView {
@@ -169,13 +182,14 @@ impl SpotlightView {
             });
         })
         .detach();
-        Self { app, focus }
+        Self { app, focus, cmd_held: false }
     }
 }
 
 impl Render for SpotlightView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let handle = self.app.clone();
+        let cmd_held = self.cmd_held;
         let app = self.app.read(cx);
         let p = app.render_palette();
         let loc = app.session.locale;
@@ -212,9 +226,13 @@ impl Render for SpotlightView {
                     .child(div().size(px(36.0)).flex_shrink_0().child(crate::cover::render_track_cover(tr, px(6.0))))
                     .child(
                         div().flex_1().min_w(px(0.0)).flex().flex_col()
-                            .child(div().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(tr.title.clone()))
-                            .child(div().text_size(px(12.0)).text_color(p.muted).truncate().child(format!("{} · {}", tr.artist, tr.album))),
+                            .child(div().w_full().text_size(px(14.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(tr.title.clone()))
+                            .child(div().w_full().text_size(px(12.0)).text_color(p.muted).truncate().child(format!("{} · {}", tr.artist, tr.album))),
                     )
+                    .when(cmd_held, |el| el.child(
+                        div().flex_shrink_0().px(px(7.0)).py(px(2.0)).rounded(px(6.0)).bg(p.badge_bg).border_1().border_color(p.badge_border)
+                            .text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.subtle).child(format!("⌘{}", i + 1)),
+                    ))
                     .on_click(move |_, _, cx| h.update(cx, |a, cx| { a.spotlight.sel = i; a.start_track_from_shelf(&id); cx.notify(); })),
             )
         }).collect();
@@ -237,14 +255,14 @@ impl Render for SpotlightView {
         };
         let strip_shell = |art: gpui::AnyElement, title: String, sub: String| {
             div()
-                .mx(px(36.0)).mt(px(-1.0)).h(px(48.0)).px(px(16.0)).rounded_b(px(14.0))
+                .mx(px(36.0)).h(px(48.0)).px(px(16.0)).rounded_b(px(14.0))
                 .bg(p.surface).border_1().border_t_0().border_color(p.edge)
                 .flex().items_center().gap(px(10.0))
                 .child(div().size(px(28.0)).flex_shrink_0().child(art))
                 .child(
                     div().flex_1().min_w(px(0.0)).flex().items_baseline().gap(px(8.0)).overflow_hidden()
-                        .child(div().flex_shrink_0().max_w(px(300.0)).text_size(px(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(title))
-                        .child(div().min_w(px(0.0)).text_size(px(12.0)).text_color(p.muted).truncate().child(sub)),
+                        .child(div().min_w(px(0.0)).text_size(px(13.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(title))
+                        .child(div().flex_shrink_0().max_w(px(180.0)).text_size(px(12.0)).text_color(p.muted).truncate().child(sub)),
                 )
         };
         let radio = &app.radio_player;
@@ -275,15 +293,22 @@ impl Render for SpotlightView {
             .id("spotlight-root")
             .track_focus(&self.focus)
             .key_context("Spotlight")
+            .on_modifiers_changed(cx.listener(|this, ev: &gpui::ModifiersChangedEvent, _, cx| { this.cmd_held = ev.modifiers.platform; cx.notify(); }))
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| this.app.update(cx, |a, cx| a.spotlight_key(ev, cx))))
             .size_full().p(px(16.0)).font_family(app.engine_ui.theme_metrics.ui_font.clone())
             .flex().flex_col()
             .on_mouse_down(MouseButton::Left, move |_, _, cx| handle.update(cx, |a, cx| a.close_spotlight(cx)))
             .child(
-                div().id("spotlight-card").flex().flex_col()
+                // Reversed so the panel paints last: the strip slides down from underneath it once Spotlight is up.
+                div().id("spotlight-card").flex().flex_col_reverse()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .child(panel)
-                    .when_some(strip, |el, s| el.child(s)),
+                    .when_some(strip, |el, s| el.child(s.with_animation(
+                        "spot-strip-in",
+                        Animation::new(Duration::from_millis(STRIP_DELAY_MS + STRIP_SLIDE_MS)),
+                        // Stays tucked in for STRIP_DELAY_MS, then slides.
+                        |el, t| { let k = ease_out_quint()(((t - STRIP_HOLD) / (1.0 - STRIP_HOLD)).clamp(0.0, 1.0)); el.mt(px(-1.0 - 47.0 * (1.0 - k))).opacity(k) },
+                    )))
+                    .child(panel),
             )
     }
 }
