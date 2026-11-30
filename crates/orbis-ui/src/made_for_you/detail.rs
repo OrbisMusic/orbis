@@ -77,7 +77,7 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<O
                     div()
                         // An explicit line height, as in the home hero: without it a wrapped title was sized as one line and its tail overlapped the description.
                         .text_size(p.text(title_sz)).line_height(p.px(title_sz * 1.12)).font_weight(FontWeight::MEDIUM).text_color(crate::hero::backdrop_ink(p, 1.0))
-                        .child(crate::hero::mix_title_text(&mix.first, &mix.last, accent_tint)),
+                        .child(crate::hero::mix_title_text(&mix.first, &mix.last, app.engine_ui.theme_metrics.ui_font.clone(), crate::hero::backdrop_ink(p, 1.0), accent_tint)),
                 )
                 .child(div().text_size(p.text(14.0)).text_color(crate::hero::backdrop_ink(p, 0.88)).child(mix.description.clone()))
                 .child(

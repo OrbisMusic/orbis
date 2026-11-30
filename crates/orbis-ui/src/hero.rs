@@ -8,9 +8,9 @@ use crate::state::OrbisApp;
 use crate::theme::{Palette, lerp_rgba};
 use crate::tooltip::IconTip;
 use gpui::{
-    AnyElement, Context, FontStyle, FontWeight, HighlightStyle, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement,
+    AnyElement, Context, Font, FontStyle, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, StyledText, div, linear_color_stop, linear_gradient, prelude::FluentBuilder,
-    Rgba, relative, rgb, rgba,
+    Rgba, TextRun, font, relative, rgb, rgba,
 };
 
 /// Accent tints for text/buttons over a mix backdrop: it is a dark photo in every mode, so mix toward white/near-black, not theme ink.
@@ -23,14 +23,24 @@ pub(crate) fn backdrop_ink(p: Palette, alpha: f32) -> Rgba {
     Rgba { a: alpha, ..lerp_rgba(rgb(0xffffff), p.accent, 0.08) }
 }
 
-/// Mix title as one paragraph with an italic tail: a wrapping baseline flex was sized as one line, so a wrapped tail overlapped the text below.
-pub(crate) fn mix_title_text(first: &str, last: &str, tint: Rgba) -> StyledText {
-    let title = format!("{first} {last}");
-    let italic = first.len() + 1..title.len();
-    StyledText::new(title).with_highlights([(
-        italic,
-        HighlightStyle { font_style: Some(FontStyle::Italic), color: Some(tint.into()), ..Default::default() },
-    )])
+/// Bundled for mix title tails (OFL, see assets/fonts/PlayfairDisplay-OFL.txt); registered at launch.
+pub(crate) const MIX_ITALIC_FONT: &str = "Playfair Display";
+
+/// Mix title as one paragraph: `first` in the UI font, then an italic Playfair Display tail. One paragraph, not a
+/// wrapping flex of two texts, so a wrapped tail never overlaps the text below.
+pub(crate) fn mix_title_text(first: &str, last: &str, ui_font: SharedString, ink: Rgba, tint: Rgba) -> StyledText {
+    let head = format!("{first} ");
+    let title = format!("{head}{last}");
+    let run = |len: usize, family: SharedString, style: FontStyle, color: Rgba| TextRun {
+        len,
+        font: Font { family, weight: FontWeight::MEDIUM, style, ..font(MIX_ITALIC_FONT) },
+        color: color.into(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let runs = vec![run(head.len(), ui_font, FontStyle::Normal, ink), run(last.len(), MIX_ITALIC_FONT.into(), FontStyle::Italic, tint)];
+    StyledText::new(title).with_runs(runs)
 }
 
 pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -173,7 +183,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                         .text_color(backdrop_ink(p, 1.0))
                         .cursor_pointer()
                         .hover(|s| s.opacity(0.85))
-                        .child(mix_title_text(&mix.first, &mix.last, accent_tint))
+                        .child(mix_title_text(&mix.first, &mix.last, app.engine_ui.theme_metrics.ui_font.clone(), backdrop_ink(p, 1.0), accent_tint))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.open_mix(open_key.clone());
                             cx.notify();

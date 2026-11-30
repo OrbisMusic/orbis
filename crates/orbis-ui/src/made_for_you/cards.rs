@@ -184,7 +184,7 @@ pub fn render_daylist_card(app: &OrbisApp, idx: usize, mix: &Mix, p: Palette, cx
                             div()
                                 .mt(p.px(6.0))
                                 .text_size(p.text(title_sz)).line_height(p.px(title_sz * 1.12)).font_weight(FontWeight::MEDIUM).text_color(rgb(0xfffaf4))
-                                .child(crate::hero::mix_title_text(&mix.first, &mix.last, rgba(0xfff1e4e6))),
+                                .child(crate::hero::mix_title_text(&mix.first, &mix.last, app.engine_ui.theme_metrics.ui_font.clone(), rgb(0xfffaf4), rgba(0xfff1e4e6))),
                         )
                         .child(div().mt(p.px(4.0)).text_size(p.text(if compact { 13.0 } else { 14.2 })).text_color(rgba(0xfff6eee0)).child(mix.description.clone()))
                         .child(div().mt(p.px(4.0)).text_size(p.text(12.0)).text_color(rgba(0xffffffa8)).truncate().child(mix.genre.clone()))

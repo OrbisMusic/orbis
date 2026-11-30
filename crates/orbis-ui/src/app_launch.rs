@@ -12,6 +12,10 @@ fn launch_gui(remote_session: Option<RemoteConnectSession>) {
     let application = Application::new().with_assets(OrbisAssets);
     application.on_reopen(crate::desktop_widgets::lifecycle::on_reopen);
     application.run(move |cx: &mut App| {
+        let italic = std::borrow::Cow::Borrowed(&include_bytes!("../assets/fonts/PlayfairDisplay-Italic.ttf")[..]);
+        if let Err(e) = cx.text_system().add_fonts(vec![italic]) {
+            eprintln!("[orbis] Playfair Display not loaded, mix titles fall back to the UI font: {e}");
+        }
         let bounds = Bounds::centered(None, size(px(1360.0), px(860.0)), cx);
         let session = pending.take();
         let titlebar = TitlebarOptions {
