@@ -3,6 +3,16 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.8] - 2026-11-30
+
+### Changed
+- Mix pages list their tracks in the Tracks table, with sorting, column search and the hover bar; playing a row continues the mix.
+- Play and Shuffle on a mix page follow the table's filters.
+
+### Fixed
+- Back and forward reopen a playlist or mix in its own order.
+- Karaoke mode keeps the sidebar border and the audio output picker.
+
 ## [0.9.7] - 2026-11-30
 
 ### Added
