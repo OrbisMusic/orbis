@@ -72,6 +72,7 @@ pub mod responsive;
 pub mod search;
 pub mod settings;
 pub mod shelf;
+pub mod spectrogram_view;
 mod shell_actions;
 pub mod shell_host;
 mod shell_input;

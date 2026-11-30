@@ -4010,6 +4010,7 @@ dependencies = [
  "gpui",
  "image",
  "objc",
+ "orbis-analysis",
  "orbis-catalog",
  "orbis-control",
  "orbis-db",

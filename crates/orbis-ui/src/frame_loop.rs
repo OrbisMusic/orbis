@@ -108,6 +108,7 @@ impl OrbisApp {
             || !self.toasts.is_empty()
             || self.mini_player.hud_until.is_some()
             || self.output_picker.open
+            || self.spectro.is_pending()
             || (playing && self.session.slots.show_menubar_marquee)
             // Karaoke word colours read fine at 30Hz; only the line-to-line glide asks for 120Hz (step_karaoke_glide).
             || (playing && self.karaoke_open)

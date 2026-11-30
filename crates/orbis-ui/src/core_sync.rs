@@ -178,6 +178,7 @@ impl OrbisApp {
             self.probe_local_lyrics_async(cur_id, cx);
         }
         dirty |= self.refresh_current_waveform();
+        dirty |= self.spectro.poll();
         if let Some(ref watcher) = self.engine_ui.deck_watcher
             && !watcher.drain_changes().is_empty()
         {
