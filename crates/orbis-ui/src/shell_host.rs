@@ -30,7 +30,6 @@ pub fn render_shell_window(
     meter: &MeterTapSnapshot,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
-    app.slot_views.borrow_mut().begin_frame();
     let h = HostCtx { app, p, meter };
     let ws = &app.shell.workspace;
     let main = render_node(&h, &ws.layout.root, None, cx)

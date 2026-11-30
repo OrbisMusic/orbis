@@ -209,7 +209,7 @@ impl Render for OrbisApp {
         if window.focused(cx).is_none() { window.focus(&self.focus_handle); }
         self.refresh_mixes();
         let metrics = self.engine_ui.theme_metrics.clone();
-        let p = self.shell_palette().with_metrics(&metrics);
+        let p = self.render_palette();
         let zoom = p.m.zoom;
         crate::cover_pattern::set_tint(&p);
         let slots = self.session.slots;
@@ -298,7 +298,12 @@ impl Render for OrbisApp {
                 }).absolute().size_0())
             });
 
-        let root = root.child(self.slot_views.borrow_mut().tick_view(cx));
+        let root = {
+            // Every frame starts here (the mini player returns before the shell), so placements are always this frame's.
+            let mut views = self.slot_views.borrow_mut();
+            views.begin_frame();
+            root.child(views.tick_view(cx))
+        };
         if mini_active {
             return root.child(render_mini_player(self, p, now, cx));
         }

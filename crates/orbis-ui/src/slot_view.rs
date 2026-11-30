@@ -76,23 +76,27 @@ impl SlotViews {
         self.tick.get_or_insert_with(|| cx.new(|_| FrameTick)).clone().into()
     }
 
-    /// Notifies the views covering `mask`; `false` when some requested region has no view (caller repaints all).
+    /// Notifies the views covering `mask`; `false` when some requested region is not on screen as a view (caller repaints all).
     fn notify(&self, mask: u8, cx: &mut App) -> bool {
-        if mask == region::ALL { return false; }
-        let mut covered = 0;
+        if !covered(mask, &self.placed, self.tick.is_some()) { return false; }
         for (slot, view) in &self.views {
-            if let Some(r) = slot_region(*slot).filter(|r| mask & r != 0) {
-                covered |= r;
+            if self.placed.contains(slot) && slot_region(*slot).is_some_and(|r| mask & r != 0) {
                 view.update(cx, |_, cx| cx.notify());
             }
         }
-        if mask & region::ROOT != 0 {
-            let Some(tick) = &self.tick else { return false };
+        if let Some(tick) = self.tick.as_ref().filter(|_| mask & region::ROOT != 0) {
             tick.update(cx, |_, cx| cx.notify());
-            covered |= region::ROOT;
         }
-        covered == mask
+        true
     }
+}
+
+/// Whether the views placed last frame (plus the root tick) can repaint every region in `mask`.
+/// A view from an earlier layout, the mini player or a hidden sidebar does not count: its content now draws inline.
+fn covered(mask: u8, placed: &HashSet<NativeSlot>, has_tick: bool) -> bool {
+    if mask == region::ALL { return false; }
+    let on_screen = placed.iter().filter_map(|s| slot_region(*s)).fold(if has_tick { region::ROOT } else { 0 }, |a, r| a | r);
+    mask & !on_screen == 0
 }
 
 impl OrbisApp {
@@ -150,5 +154,20 @@ mod tests {
         assert_eq!(slot_region(NativeSlot::Albums), Some(region::STAGE));
         assert_eq!(slot_region(NativeSlot::Titlebar), None);
         assert_eq!(slot_region(NativeSlot::VuRack), None);
+    }
+
+    #[test]
+    fn only_placed_views_cover_a_region() {
+        let studio: HashSet<_> = [NativeSlot::Sidebar, NativeSlot::Stage, NativeSlot::PlayerBar].into();
+        assert!(covered(region::PLAYER | region::ROOT, &studio, true));
+        assert!(covered(region::STAGE, &studio, false));
+        assert!(!covered(region::ROOT, &studio, false)); // no tick view yet
+        assert!(!covered(region::ALL, &studio, true));
+        // classic-amp / mini player: nothing placed, the player draws inline in the root pass.
+        assert!(!covered(region::PLAYER, &HashSet::new(), true));
+        assert!(covered(region::ROOT, &HashSet::new(), true));
+        // Sidebar collapsed to the overlay drawer: logo pulse must repaint everything.
+        let no_sidebar: HashSet<_> = [NativeSlot::Stage, NativeSlot::PlayerBar].into();
+        assert!(!covered(region::SIDEBAR, &no_sidebar, true));
     }
 }
