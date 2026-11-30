@@ -3,6 +3,27 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.11] - 2026-11-30
+
+### Added
+- Spotlight: ⌥Space opens a floating search bar over any app. Find a track and play it with ↑/↓ and Enter or a click; a now-playing strip slides down underneath, live radio first. Hold ⌘ to quick-play results with ⌘1–⌘9. Closing the main window only hides it, so Spotlight keeps working.
+- Smart playlists: rules on any field, all/any groups, a limit and a sort; their songs refresh each time you open or play them. Rules can match tracks added in the last N days.
+- A sortable Plays column in every tracks table, counting each listen past 30%.
+- Controls ▸ Sleep Timer pauses after N minutes or at the end of the current track.
+- Media keys, Control Center and AirPods buttons control playback.
+
+### Changed
+- Mix titles end in Playfair Display Italic on the hero, the daylist card and the mix page.
+- Spotlight scrolls through up to 50 results and keeps the selection in view; long titles end in an ellipsis.
+- Up Next rows drop the AI and ⋯ buttons.
+
+### Fixed
+- Wrapped hero titles no longer overlap the description at any window width.
+- Made for you cards are even squares instead of tall slivers, and the page header clears the top bar.
+- The mix hero's shading follows its rounded corners.
+- The Spotlight window no longer shows a shadow around its transparent frame.
+- The remote pairing window no longer sticks on "Starting" with a blank QR code.
+
 ## [0.9.10] - 2026-11-30
 
 ### Added
