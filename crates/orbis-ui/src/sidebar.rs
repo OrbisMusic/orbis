@@ -1,14 +1,13 @@
 use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::shortcuts::{DISCOVER_PAGES, LIBRARY_PAGES};
-use std::time::Duration;
 use crate::sidebar_logo::render_logo;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, CursorStyle, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Rgba, SharedString, Animation, AnimationExt, ease_out_quint, px, StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::*, rgb, rgba,
+    ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::*, rgb, rgba,
 };
 
 pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -19,8 +18,8 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
     // Holding ⌘ shows each item's shortcut at its right edge (Settings ▸ Shortcuts edits them).
     let show_hints = app.cmd_hint_visible();
     let hint = |shortcut_id: &str| -> Option<AnyElement> {
-        let chord = show_hints.then(|| app.shortcut_chord(shortcut_id)).flatten()?;
-        Some(shortcut_badge(&chord, p))
+        let key = show_hints.then(|| app.shortcut_chord(shortcut_id)).flatten().and_then(|c| crate::shortcuts::cmd_only_key(&c))?;
+        Some(shortcut_hint(key, p))
     };
     let nav_btn = |id: &'static str,
                    icon: &'static str,
@@ -350,9 +349,9 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
         .into_any_element()
 }
 
-/// Keycap pill for a chord (`⌥⌘1`), pinned to the right edge of a sidebar row.
-fn shortcut_badge(chord: &str, p: Palette) -> AnyElement {
-    let pill = div()
+/// Faint keycap pill with the key of a `⌘<key>` shortcut (`1`), at the right edge of a sidebar row while ⌘ is held.
+fn shortcut_hint(key: String, p: Palette) -> AnyElement {
+    div()
         .absolute()
         .right(p.px(8.0))
         .top_0()
@@ -361,26 +360,19 @@ fn shortcut_badge(chord: &str, p: Palette) -> AnyElement {
         .items_center()
         .child(
             div()
-                .h(p.px(20.0))
-                .min_w(p.px(20.0))
-                .px(p.px(6.0))
-                .rounded(p.r(6.0))
-                .bg(p.raised)
+                .h(p.px(18.0))
+                .min_w(p.px(18.0))
+                .px(p.px(5.0))
+                .rounded(p.r(5.0))
                 .border(p.bw())
-                .border_color(p.edge)
-                .shadow_sm()
+                .border_color(p.hairline)
                 .flex()
                 .items_center()
                 .justify_center()
                 .text_size(p.text(11.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(p.accent)
-                .child(crate::shortcuts::display(chord)),
-        );
-    pill.with_animation(
-        SharedString::from(format!("sc-badge-{chord}")),
-        Animation::new(Duration::from_millis(160)).with_easing(ease_out_quint()),
-        |el, t| el.opacity(t).mr(px(4.0 * (1.0 - t))),
-    )
-    .into_any_element()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(p.dim)
+                .child(key),
+        )
+        .into_any_element()
 }

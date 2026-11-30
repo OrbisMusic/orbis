@@ -2,10 +2,10 @@
 //! (`shortcuts`), recording from Settings ▸ Shortcuts, and the ⌘-hold hints on the sidebar.
 use crate::i18n::{t, tf};
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
-use gpui::{Context, Keystroke, Timer};
+use gpui::{Context, Keystroke};
 use orbis_deck::{normalize_chord, save_settings_atomic};
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Group { Navigate, Playlists, Playback, App }
@@ -172,6 +172,11 @@ pub fn glyphs(chord: &str) -> Vec<String> {
 
 pub fn display(chord: &str) -> String { glyphs(chord).concat() }
 
+/// The key of a plain `⌘<key>` chord (`cmd-1` → `1`); `None` when other modifiers are involved.
+pub fn cmd_only_key(chord: &str) -> Option<String> {
+    (split(chord).0 == ["cmd"]).then(|| glyphs(chord).pop()).flatten()
+}
+
 /// Why `chord` can't be recorded, as an i18n key; `None` = accepted.
 pub fn reject_reason(chord: &str) -> Option<&'static str> {
     let (mods, key) = split(chord);
@@ -182,8 +187,6 @@ pub fn reject_reason(chord: &str) -> Option<&'static str> {
     if gpui::Keystroke::parse(chord).is_err() { return Some("shortcuts.err_invalid"); }
     None
 }
-
-const HINT_DELAY: Duration = Duration::from_millis(380);
 
 impl OrbisApp {
     pub(crate) fn shortcut_label(&self, s: &Shortcut) -> String {
@@ -334,25 +337,20 @@ impl OrbisApp {
         self.shortcut_rec_error = None;
     }
 
-    /// ⌘ held alone for a beat shows the sidebar's number badges; any key or release hides them.
+    /// ⌘ held alone shows the sidebar's key hints; any key or release hides them.
     pub(crate) fn on_modifiers(&mut self, mods: gpui::Modifiers, cx: &mut Context<Self>) {
         self.held_mods = mods;
-        let cmd = mods.platform;
-        if cmd && self.cmd_down_at.is_none() {
-            let at = Instant::now();
-            self.cmd_down_at = Some(at);
-            cx.spawn(async move |this, cx| {
-                Timer::after(HINT_DELAY).await;
-                let _ = this.update(cx, |app, cx| if app.cmd_down_at == Some(at) { cx.notify() });
-            }).detach();
-        } else if !cmd && self.cmd_down_at.take().is_some() {
+        // ⌘ alone (no ⌥/⌃/⇧): the sidebar shows its ⌘<key> hints at once.
+        let cmd_alone = mods.platform && !mods.alt && !mods.control && !mods.shift;
+        if cmd_alone != self.cmd_down_at.is_some() {
+            self.cmd_down_at = cmd_alone.then(Instant::now);
             cx.notify();
         }
         if self.shortcut_rec.is_some() { cx.notify(); }
     }
 
     pub(crate) fn cmd_hint_visible(&self) -> bool {
-        self.shortcut_rec.is_none() && self.cmd_down_at.is_some_and(|t| t.elapsed() >= HINT_DELAY)
+        self.shortcut_rec.is_none() && self.cmd_down_at.is_some()
     }
 }
 
@@ -390,6 +388,9 @@ mod tests {
         assert_eq!(display("alt-cmd-down"), "⌥⌘↓");
         assert_eq!(display("ctrl-alt-shift-cmd-k"), "⌃⌥⇧⌘K");
         assert_eq!(display("cmd--"), "⌘-");
+        assert_eq!(cmd_only_key("cmd-1").as_deref(), Some("1"));
+        assert_eq!(cmd_only_key("alt-cmd-1"), None);
+        assert_eq!(cmd_only_key("ctrl-k"), None);
     }
 
     #[test]
