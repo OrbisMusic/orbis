@@ -43,6 +43,8 @@ pub struct ArtistsViewState {
     pub filter: String,
     pub filter_active: bool,
     pub selected_artist: Option<String>,
+    /// Artist page shows the About tab instead of tracks + discography.
+    pub about_tab: bool,
     /// The artist page's tracks table (same as the Tracks page); `only_artist` follows `selected_artist`.
     pub table: crate::tracks::TracksViewState,
     pub grid_window: crate::tracks::page_rows::RowWindow,

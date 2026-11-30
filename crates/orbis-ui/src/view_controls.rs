@@ -270,3 +270,42 @@ pub fn render_hero_btn(
         .on_click(cx.listener(move |this, _, _, cx| { on_click(this, cx); cx.notify(); }))
         .into_any_element()
 }
+
+/// Two tabs in a "notch" cut into the bottom-centre of a hero card (Tracks | About).
+/// The notch is painted in the page colour, so the hero looks carved; add it as a child of a
+/// `relative()` hero. `on_pick(app, second)` gets `true` when the second tab is clicked.
+pub fn render_hero_tab_notch(
+    id_prefix: &'static str,
+    labels: [&'static str; 2],
+    second_on: bool,
+    p: Palette,
+    on_pick: impl Fn(&mut OrbisApp, bool) + 'static,
+    cx: &mut Context<OrbisApp>,
+) -> AnyElement {
+    let on_pick = std::rc::Rc::new(on_pick);
+    let tab = |i: usize, cx: &mut Context<OrbisApp>| {
+        let (second, pick) = (i == 1, on_pick.clone());
+        let on = second == second_on;
+        div()
+            .id(SharedString::from(format!("{id_prefix}-tab-{i}")))
+            .h(p.px(30.0)).px(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().gap(p.px(7.0)).cursor_pointer()
+            .text_size(p.text(12.6)).font_weight(if on { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
+            .when(on, |el| el.bg(Rgba { a: 0.16, ..p.accent }).text_color(p.accent))
+            .when(!on, |el| el.text_color(p.subtle).hover(move |s| s.bg(p.active_glass).text_color(p.ink)))
+            // Lit dot marks the open tab; stays in layout so switching doesn't shift the labels.
+            .child(div().size(p.px(5.0)).rounded(p.r(999.0)).bg(if on { p.accent } else { rgba(0x00000000) }))
+            .child(labels[i])
+            .on_click(cx.listener(move |this, _, _, cx| { pick(this, second); cx.notify(); }))
+    };
+    div()
+        .absolute().bottom_0().left_0().right_0().flex().justify_center()
+        .child(
+            div()
+                .flex().items_center().gap(p.px(2.0)).px(p.px(6.0)).pt(p.px(6.0)).pb(p.px(4.0))
+                .bg(p.canvas).rounded_t(p.r(16.0))
+                .border_t(p.bw()).border_l(p.bw()).border_r(p.bw()).border_color(rgba(0xffffff1a))
+                .child(tab(0, cx))
+                .child(tab(1, cx)),
+        )
+        .into_any_element()
+}

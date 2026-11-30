@@ -119,7 +119,7 @@ impl OrbisApp {
             store, audio, tracks, track_index, classical_graph, tracks_rev: 0, liked_rev: 0, mixes, mixes_stamp: None, session,
             nav: ActiveNav::Home, settings_tab: SettingsTab::General,
             genre_sort: GenreSort::ByAlbums, genre_only_library: false, selected_genre: None, genre_bio_expanded: false,
-            album_sort: AlbumSort::ByAdded, shelf_sort: AlbumSort::ByAdded, album_dates, album_cache: Default::default(), album_fav_only: false, album_filter: String::new(), album_filter_active: false, album_grid_window: Default::default(), selected_album: None, nav_history: Default::default(), page_info_cache: Default::default(),
+            album_sort: AlbumSort::ByAdded, shelf_sort: AlbumSort::ByAdded, album_dates, album_cache: Default::default(), album_fav_only: false, album_filter: String::new(), album_filter_active: false, album_grid_window: Default::default(), selected_album: None, album_about: None, nav_history: Default::default(), page_info_cache: Default::default(),
             artists_view: ArtistsViewState::default(),
             modal: None, karaoke_open: false, karaoke_glide_at: None, wave_probe: None, avatar_menu_open: false, notif_open: false, avatar_submenu: None, open_select: None, select_hot: false,
             output_picker: OutputPickerState::default(), vol_ui: Default::default(), rating_hover: None, mini_player: MiniPlayerState::default(), desktop_widgets: Default::default(),

@@ -134,6 +134,8 @@ pub struct OrbisApp {
     pub album_filter_active: bool,
     pub album_grid_window: crate::tracks::page_rows::RowWindow,
     pub selected_album: Option<String>,
+    /// Album key whose page shows the About tab; any other album opens on Tracks.
+    pub album_about: Option<String>,
     pub nav_history: crate::nav_history::NavHistory,
     /// Album / artist / genre page info keyed by route; valid for one (`tracks_rev`, locale) pair.
     pub page_info_cache: std::cell::RefCell<(u64, orbis_types::LocaleId, std::collections::HashMap<String, Option<crate::bookmarks::PageInfo>>)>,

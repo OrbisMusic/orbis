@@ -19,7 +19,7 @@ pub const COL_ALBUM_GROW: f32 = 1.25;
 pub const COL_FMT_W: f32 = 136.0;
 pub const COL_GENRE_W: f32 = 124.0;
 pub const COL_RATING_W: f32 = 100.0;
-pub const COL_OPT_W: f32 = 74.0;
+pub const COL_OPT_W: f32 = 140.0;
 /// Header hover group: per-column search buttons only show while the header is hovered.
 const HDR_GROUP: &str = "tracks-hdr";
 

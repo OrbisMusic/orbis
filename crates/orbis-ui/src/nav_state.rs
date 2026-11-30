@@ -96,6 +96,7 @@ impl OrbisApp {
         }
         self.reset_overlays();
         self.artists_view.selected_artist = Some(key);
+        self.artists_view.about_tab = false;
         self.nav = ActiveNav::Artists;
     }
     /// Opens Compositions filtered to one work with its recordings expanded.

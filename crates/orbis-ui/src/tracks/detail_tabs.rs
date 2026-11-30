@@ -132,7 +132,7 @@ pub fn render_tracks_tab(
                 )
                 .when(app.layout.content_w >= 720.0, |el| el.child(div().flex_shrink_0().child(crate::rating::render_rating(app, crate::rating::track_key(&tr.id), 12.0, p, cx))))
                 .child(div().w(p.px(44.0)).flex_shrink_0().text_size(p.text(12.2)).text_color(p.muted).child(format_clock(tr.duration)))
-                .child(
+                .when(!app.engine_ui.meta.track_meta.contains_key(&tr.id), |el| el.child(
                     div().id(SharedString::from(format!("trd-sib-ai-{i}"))).icon_tip(t(app.session.locale, "album.ai_metadata"), p).size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0()
                         .flex().items_center().justify_center()
                         .when(ai_busy, |el| el.opacity(0.45))
@@ -148,7 +148,7 @@ pub fn render_tracks_tab(
                             }
                             cx.notify();
                         })),
-                )
+                ))
                 .child(
                     div().id(SharedString::from(format!("trd-sib-lk-{i}"))).icon_tip(t(app.session.locale, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }), p).size(p.px(30.0)).rounded(p.r(999.0)).flex_shrink_0()
                         .flex().items_center().justify_center().cursor_pointer().hover(|s| s.bg(p.active_glass))

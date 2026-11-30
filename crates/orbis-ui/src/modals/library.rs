@@ -9,7 +9,7 @@ use crate::tooltip::IconTip;
 use crate::track_list::render_track_row;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, rgba,
+    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, rgba,
 };
 use orbis_types::ListenLaterKind;
 
@@ -165,14 +165,10 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
                 .child(div().flex().items_center().gap(p.px(8.0)).child(icon_svg("users", 15.0 * p.m.zoom, p.accent)).child(tr.artist.clone()))
                 .child(div().flex().items_center().gap(p.px(8.0)).child(icon_svg("disc-3", 15.0 * p.m.zoom, p.accent)).child(tr.album.clone())),
         )
-        .child(choice_btn("opt-ai-meta", "sparkles", t(loc, "meta.ai_track_option"), p, move |this, cx| {
-            if this.engine_ui.meta.track_meta.contains_key(&id7) {
-                this.open_track_metadata(&id7, cx);
-            } else {
-                this.generate_track_metadata_ai(id7.clone(), true, cx);
-            }
+        .when(!app.engine_ui.meta.track_meta.contains_key(&tr.id), |el| el.child(choice_btn("opt-ai-meta", "sparkles", t(loc, "meta.ai_track_option"), p, move |this, cx| {
+            this.generate_track_metadata_ai(id7.clone(), true, cx);
             cx.notify();
-        }, cx))
+        }, cx)))
         .child(choice_btn("opt-q", "list-music", t(loc, "modal.add_to_queue"), p, move |this, cx| { this.enqueue(&id1); this.close_modal(); cx.notify(); }, cx))
         .child(choice_btn("opt-later", "clock-check", t(loc, if in_later { "later.remove_track" } else { "later.add_track" }), p, move |this, cx| { this.toggle_listen_later_track(&id5); this.close_modal(); cx.notify(); }, cx))
         .child(choice_btn("opt-later-art", "clock-check", t(loc, if artist_later { "later.remove_artist" } else { "later.add_artist" }), p, move |this, cx| { this.toggle_listen_later_artist(&artist_name); this.close_modal(); cx.notify(); }, cx))

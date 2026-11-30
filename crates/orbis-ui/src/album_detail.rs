@@ -51,6 +51,9 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
     let cluster_key_ai = cluster_key.clone();
     let cluster_key_all = cluster_key.clone();
     let ai_meta_busy = app.engine_ui.meta.busy_albums.contains(&cluster_key);
+    let meta = &app.engine_ui.meta;
+    let has_album_ai = meta.album_meta.contains_key(&cluster_key);
+    let all_tracks_ai = grp.tracks.iter().all(|t| meta.track_meta.contains_key(&t.id));
     let ai_meta_section = crate::metadata_panel::render_album_metadata_section(app, &cluster_key, p, cx);
     let editions = app.engine_ui.ipc_cache.borrow_mut().album_editions(&app.audio, &cluster_key);
     let compare_ck = (editions.len() >= 2).then(|| cluster_key.clone());
@@ -122,6 +125,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
     };
 
     let hero = div()
+        .group("alb-hero")
         // min_h, not h: a two-line title in the stacked layout may need a little more.
         .relative().w_full().min_h(p.px(hero_height(stacked))).flex().flex_col().justify_end()
         .rounded(p.r(18.0)).overflow_hidden().bg(rgb(0x17151f))
@@ -134,7 +138,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
         .child(div().absolute().inset_0().rounded(p.r(18.0)).border(p.bw()).border_color(rgba(0xffffff1a)))
         .child(
             div()
-                .relative().w_full().px(p.px(if stacked { 20.0 } else { 32.0 })).pt(p.px(64.0)).pb(p.px(if stacked { 20.0 } else { 30.0 }))
+                .relative().w_full().px(p.px(if stacked { 20.0 } else { 32.0 })).pt(p.px(64.0)).pb(p.px(if stacked { 52.0 } else { 56.0 }))
                 .flex()
                 .when(stacked, |el| el.flex_col().items_start().gap(p.px(18.0)))
                 .when(!stacked, |el| el.items_end().gap(p.px(30.0)))
@@ -181,6 +185,8 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
             div()
                 .absolute().top(p.px(16.0)).left(p.px(if stacked { 16.0 } else { 20.0 })).right(p.px(if stacked { 16.0 } else { 20.0 }))
                 .flex().items_center().justify_end().gap(p.px(8.0))
+                // AI actions only appear on hero hover; stay visible while album metadata is generating.
+                .when(!ai_meta_busy, |el| el.opacity(0.0).group_hover("alb-hero", |s| s.opacity(1.0)))
                 .child(
                     div().flex().items_center().gap(p.px(8.0))
                         .child(
@@ -193,7 +199,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                                     cx.notify();
                                 })),
                         )
-                        .child(
+                        .when(!has_album_ai || ai_meta_busy, |el| el.child(
                             glass_pill("alb-detail-ai-meta")
                                 .when(stacked, |el| el.icon_tip(t(loc, "album.ai_metadata"), p))
                                 .child(if ai_meta_busy { render_spinner(13.5, app.engine_ui.anim_epoch.elapsed().as_secs_f32(), rgba(0xffffff40), white) } else { icon_svg("sparkles", 13.5 * p.m.zoom, white).into_any_element() })
@@ -202,8 +208,8 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                                     this.generate_album_metadata_ai(cluster_key_ai.clone(), cx);
                                     cx.notify();
                                 })),
-                        )
-                        .when(!ai_meta_busy, |el| el.child(
+                        ))
+                        .when(!ai_meta_busy && !all_tracks_ai, |el| el.child(
                             glass_pill("alb-detail-ai-all-tracks")
                                 .when(stacked, |el| el.icon_tip(t(loc, "album.ai_all_tracks"), p))
                                 .child(icon_svg("sparkles", 13.5 * p.m.zoom, white))
@@ -216,8 +222,16 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                 ),
         );
 
-    let action_bar = div()
-        .w_full().px(p.px(8.0)).flex().flex_wrap().items_center().gap(p.px(12.0))
+    let has_about = ai_meta_section.is_some() || graph_section.is_some();
+    // Same "Sources: …" footer as the artist About tab.
+    let sources_footer = meta.album_meta.get(&cluster_key).and_then(|m| {
+        let sources: Vec<&str> = [m.online_source.as_deref(), Some(m.generated_by.as_str())].into_iter().flatten().filter(|s| !s.is_empty()).collect();
+        (!sources.is_empty()).then(|| div().text_size(p.text(11.0)).text_color(p.muted).child(tf(loc, "artists.sources", &[("sources", &sources.join(" · "))])))
+    });
+    let about_tab = has_about && app.album_about.as_deref() == Some(grp.key.as_str());
+    let about_key = grp.key.clone();
+    let action_btns = div()
+        .flex().flex_wrap().items_center().gap(p.px(12.0))
         .child(render_play_shuffle_pill(
             "alb-detail", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), true, p,
             move |this| this.start_queue(album_ids.clone(), 0, alb_play.clone(), None),
@@ -240,17 +254,28 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
             this.modal = Some(ModalKind::Confirm(ConfirmAction::RemoveTracks(rm_ids.clone())));
             cx.notify();
         })))
-        .child(div().ml_auto().child(crate::rating::render_rating(app, crate::rating::album_key(&grp.key), 16.0, p, cx)));
+        ;
+    // flex_1 left group instead of ml_auto: auto margins in a wrapping row left the rating short of the edge.
+    let action_bar = div()
+        .pl(p.px(8.0)).flex().items_center().gap(p.px(12.0))
+        .child(action_btns.flex_1().min_w(p.px(0.0)))
+        .child(div().flex_shrink_0().child(crate::rating::render_rating(app, crate::rating::album_key(&grp.key), 16.0, p, cx)));
+    let hero = hero.when(has_about, |el| el.child(crate::view_controls::render_hero_tab_notch(
+        "alb", [t(loc, "nav.tracks"), t(loc, "artists.about")], about_tab, p,
+        move |this, about| this.album_about = about.then(|| about_key.clone()), cx,
+    )));
 
-    // Spotify order: hero, actions, tracks, then the long-form dossier and credits.
+    // Tracks tab: the table; About tab: the long-form dossier and credits.
     div()
         .relative().w_full().pb(p.px(36.0)).flex().flex_col().gap(p.px(20.0))
         .child(div().mt(p.px(48.0)).pt(p.px(6.0)).child(hero))
         .child(action_bar)
         // No w_full: a % width collapsed the table to its content width on tall pages; column stretch fills instead.
-        .child(div().flex().flex_col().child(render_table_header(TableScope::Album, app, p, cx)).child(rows))
-        .when_some(ai_meta_section, |el, sec| el.child(div().mt(p.px(12.0)).child(sec)))
-        .when_some(graph_section, |el, sec| el.child(sec))
+        .when(!about_tab, |el| el.child(div().flex().flex_col().child(render_table_header(TableScope::Album, app, p, cx)).child(rows)))
+        .when(about_tab, |el| el
+            .when_some(ai_meta_section, |el, sec| el.child(sec))
+            .when_some(graph_section, |el, sec| el.child(sec))
+            .children(sources_footer))
         .when(app.album_table.popover.is_some(), |el| {
             el.child(deferred(
                 div().id("album-popover-backdrop").absolute().inset_0()

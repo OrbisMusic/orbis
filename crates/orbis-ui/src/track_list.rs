@@ -96,7 +96,7 @@ pub fn render_track_row_with(
         })
         .when(app.layout.content_w >= 720.0, |el| el.child(div().flex_shrink_0().child(render_rating(app, track_key(&t.id), 11.0, p, cx))))
         .child(div().w(p.px(44.0)).text_size(p.text(11.5)).text_color(p.muted).child(format_clock(t.duration)))
-        .child(
+        .when(!app.engine_ui.meta.track_meta.contains_key(&t.id), |el| el.child(
             div()
                 .id(SharedString::from(format!("row-ai-meta-{row_key}")))
                 .icon_tip(crate::i18n::t(app.session.locale, "meta.ai_track_option"), p)
@@ -110,14 +110,10 @@ pub fn render_track_row_with(
                 .child(icon_svg("sparkles", 14.0 * p.m.zoom, p.accent))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
-                    if this.engine_ui.meta.track_meta.contains_key(&tid_ai) {
-                        this.open_track_metadata(&tid_ai, cx);
-                    } else {
-                        this.generate_track_metadata_ai(tid_ai.clone(), true, cx);
-                    }
+                    this.generate_track_metadata_ai(tid_ai.clone(), true, cx);
                     cx.notify();
                 })),
-        )
+        ))
         .child(crate::popover_menu::ellipsis_btn(format!("row-opt-{row_key}"), 30.0, false, false, p)
                 .icon_tip(crate::i18n::t(app.session.locale, "tip.more"), p)
                 .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); cx.notify(); })))

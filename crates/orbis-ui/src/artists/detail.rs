@@ -4,7 +4,7 @@ use crate::cover::{hero_height, render_hero_backdrop};
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::library_logic::group_albums;
-use crate::state::OrbisApp;
+use crate::state::{ConfirmAction, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::tracks::TableScope;
@@ -15,7 +15,7 @@ use gpui::{
     AnyElement, MouseButton, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, deferred, div, linear_color_stop, linear_gradient, prelude::*, rgb, rgba,
 };
-use orbis_types::format_clock;
+use orbis_types::{ListenLaterKind, format_clock};
 
 pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &[ArtistGroup<'_>], p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
@@ -86,7 +86,7 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
         .child(
             // In normal flow (not absolute): gpui gives absolutely placed text no width, so it ellipsizes to "…".
             div()
-                .relative().size_full().px(p.px(if stacked { 20.0 } else { 36.0 })).pb(p.px(if stacked { 20.0 } else { 30.0 }))
+                .relative().size_full().px(p.px(if stacked { 20.0 } else { 36.0 })).pb(p.px(if stacked { 52.0 } else { 56.0 }))
                 .flex().flex_col().justify_end().gap(p.px(6.0))
                 .child(
                     div().flex().items_center().gap(p.px(7.0))
@@ -130,24 +130,47 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
         );
 
     // Same action bar as the album page: one big play, then borderless icon actions.
-    let icon_btn = |id: &'static str, icon: &'static str| {
+    let icon_btn = |id: &'static str, icon: &'static str, on: bool| {
         div()
             .id(id)
             .size(p.px(40.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
             .hover(|s| s.bg(p.active_glass))
-            .child(icon_svg(icon, 20.0 * p.m.zoom, p.subtle))
+            .child(icon_svg(icon, 20.0 * p.m.zoom, if on { p.accent } else { p.subtle }))
     };
-    let action_bar = div()
-        .w_full().px(p.px(8.0)).flex().flex_wrap().items_center().gap(p.px(12.0))
+    let about_tab = app.artists_view.about_tab;
+    // Same actions as the album page; like / playlist act on the lead track there too.
+    let liked = grp.tracks.iter().any(|t| app.session.liked.contains(&t.id));
+    let in_later = app.is_in_listen_later(ListenLaterKind::Artist, &grp.name.trim().to_lowercase());
+    let (lead_like, lead_pl, later_name) = (grp.lead.id.clone(), grp.lead.id.clone(), grp.name.clone());
+    let rm_ids = track_ids.clone();
+    let action_btns = div()
+        .flex().flex_wrap().items_center().gap(p.px(12.0))
         .child(render_play_shuffle_pill(
             "art-detail", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), true, p,
             move |this| this.start_queue(track_ids.clone(), 0, play_lbl.clone(), None),
             move |this| this.start_shuffled_queue(track_ids_shuf.clone(), shuf_lbl.clone(), None),
             cx,
         ))
-        .child(icon_btn("art-detail-radio", "radio").icon_tip(t(loc, "tracks.orbit_radio"), p)
+        .child(icon_btn("art-detail-like", if liked { "heart-fill" } else { "heart" }, liked).icon_tip(t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }), p)
+            .on_click(cx.listener(move |this, _, _, cx| { this.toggle_like(&lead_like); cx.notify(); })))
+        .child(icon_btn("art-detail-later", "clock-check", in_later).icon_tip(t(loc, if in_later { "later.remove_artist" } else { "later.add_artist" }), p)
+            .on_click(cx.listener(move |this, _, _, cx| { this.toggle_listen_later_artist(&later_name); cx.notify(); })))
+        .child(icon_btn("art-detail-pl", "plus", false).icon_tip(t(loc, "modal.add_to_playlist"), p)
+            .on_click(cx.listener(move |this, _, _, cx| { this.modal = Some(ModalKind::AddToPlaylist(lead_pl.clone())); cx.notify(); })))
+        .child(icon_btn("art-detail-radio", "radio", false).icon_tip(t(loc, "tracks.orbit_radio"), p)
             .on_click(cx.listener(move |this, _, _, cx| { this.start_orbit_radio_from(&seed_id); cx.notify(); })))
-        .child(div().ml_auto().child(crate::rating::render_rating(app, crate::rating::artist_key(&grp.key), 16.0, p, cx)));
+        .child(icon_btn("art-detail-rm", "trash-2", false).icon_tip(t(loc, "library.remove_artist"), p)
+            .on_click(cx.listener(move |this, _, _, cx| { this.modal = Some(ModalKind::Confirm(ConfirmAction::RemoveTracks(rm_ids.clone()))); cx.notify(); })))
+        ;
+    // flex_1 left group instead of ml_auto: auto margins in a wrapping row left the rating short of the edge.
+    let action_bar = div()
+        .pl(p.px(8.0)).flex().items_center().gap(p.px(12.0))
+        .child(action_btns.flex_1().min_w(p.px(0.0)))
+        .child(div().flex_shrink_0().child(crate::rating::render_rating(app, crate::rating::artist_key(&grp.key), 16.0, p, cx)));
+    let header_card = header_card.child(crate::view_controls::render_hero_tab_notch(
+        "art", [t(loc, "artists.tab_overview"), t(loc, "artists.about")], about_tab, p,
+        |this, about| this.artists_view.about_tab = about, cx,
+    ));
 
     let profile_section = match meta {
         Some(m) => super::profile::render_profile(app, m, all, p, cx),
@@ -190,27 +213,23 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
     let track_rows = render_page_table_rows(TableScope::Artist, table_rows.len(), |n| table_rows.get(n).and_then(|&i| app.tracks.get(i)).map(|tr| (tr, None)), app, p, cx);
 
     let heading = |text: &str| div().text_size(p.text(22.0)).font_weight(FontWeight::BOLD).text_color(p.ink).child(text.to_string());
-    // Spotify / Apple Music order: hero, actions, popular tracks, discography, then the long-form about.
+    // Overview tab: tracks then discography; About tab: the long-form profile.
     div()
         .relative().w_full().min_w(p.px(0.0)).pb(p.px(36.0)).flex().flex_col().gap(p.px(28.0))
         .child(div().mt(p.px(48.0)).pt(p.px(6.0)).flex().flex_col().gap(p.px(18.0)).child(header_card).child(action_bar))
-        .child(
+        .when(about_tab, |el| el.child(profile_section))
+        .when(!about_tab, |el| el.child(
             div().flex().flex_col().gap(p.px(10.0))
                 .child(heading(t(loc, "nav.tracks")))
                 .child(div().flex().flex_col().child(render_table_header(TableScope::Artist, app, p, cx)).child(track_rows)),
-        )
-        .when(!albums.is_empty(), |el| {
+        ))
+        .when(!about_tab && !albums.is_empty(), |el| {
             el.child(
                 div().w_full().flex().flex_col().gap(p.px(14.0))
                     .child(heading(t(loc, "artists.albums_section")))
                     .child(div().w_full().flex().flex_col().gap(p.px(18.0)).children(album_rows)),
             )
         })
-        .child(
-            div().w_full().flex().flex_col().gap(p.px(14.0))
-                .child(heading(t(loc, "artists.about")))
-                .child(profile_section),
-        )
         .when(app.artists_view.table.popover.is_some(), |el| {
             el.child(deferred(
                 div().id("artist-popover-backdrop").absolute().inset_0()
