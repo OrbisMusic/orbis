@@ -52,7 +52,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         ModalKind::ReleasePicker(ck) => crate::metadata_panel::render_release_picker_body(app, ck, p, cx),
         ModalKind::Spectrogram(id) => crate::spectrogram_view::render_spectrogram_body(app, id, p, cx),
         ModalKind::RemotePair => crate::remote_pair_modal::render_remote_pair_body(app, p, cx),
-        ModalKind::Shortcuts => system::render_shortcuts_body(app.session.locale, p),
+        ModalKind::Shortcuts => system::render_shortcuts_body(app, p, cx),
         ModalKind::Confirm(action) => system::render_confirm_body(app, action, p, cx),
     };
 

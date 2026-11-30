@@ -47,6 +47,7 @@ impl OrbisApp {
     }
 
     pub(crate) fn reset_overlays(&mut self) {
+        self.shortcut_rec = None;
         if self.modal == Some(ModalKind::RemotePair) {
             self.remote_auth.expire_pin_now();
         }

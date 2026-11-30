@@ -1,12 +1,14 @@
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::shortcuts::{DISCOVER_PAGES, LIBRARY_PAGES};
+use std::time::Duration;
 use crate::sidebar_logo::render_logo;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, CursorStyle, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::*, rgb, rgba,
+    ParentElement, Rgba, SharedString, Animation, AnimationExt, ease_out_quint, px, StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::*, rgb, rgba,
 };
 
 pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -14,11 +16,18 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
     let blur = app.session.slots.sidebar_blur;
     let card_bg = if blur { p.card_glass } else { p.card };
     let rail_bg = if blur { p.rail_glass } else { p.rail };
+    // Holding ⌘ shows each item's shortcut at its right edge (Settings ▸ Shortcuts edits them).
+    let show_hints = app.cmd_hint_visible();
+    let hint = |shortcut_id: &str| -> Option<AnyElement> {
+        let chord = show_hints.then(|| app.shortcut_chord(shortcut_id)).flatten()?;
+        Some(shortcut_badge(&chord, p))
+    };
     let nav_btn = |id: &'static str,
                    icon: &'static str,
                    label: &'static str,
                    active: bool,
                    target_nav: ActiveNav,
+                   shortcut_id: &'static str,
                    cx: &mut Context<OrbisApp>| {
         div()
             .id(id)
@@ -61,46 +70,28 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                     .font_weight(FontWeight::MEDIUM)
                     .child(label),
             )
+            .when_some(hint(shortcut_id), |el, badge| el.child(badge))
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.reset_overlays();
-                this.nav = target_nav.clone();
-                this.search_view.input_focused = target_nav == ActiveNav::Search;
-                if target_nav == ActiveNav::Tracks {
-                    this.tracks_view.selected_track = None;
-                    this.tracks_view.detail_return_nav = None;
-                }
-                if target_nav == ActiveNav::Genres {
-                    this.selected_genre = None;
-                }
-                if target_nav == ActiveNav::Albums {
-                    this.selected_album = None;
-                }
-                if target_nav == ActiveNav::Composers {
-                    this.composers_view.selected = None;
-                }
-                if target_nav == ActiveNav::Tags {
-                    this.user_tags_view.selected_tag_id = None;
-                    this.refresh_user_tags();
-                }
-                if target_nav == ActiveNav::Artists {
-                    this.artists_view.selected_artist = None;
-                }
+                this.open_sidebar_page(target_nav.clone());
                 cx.notify();
             }))
     };
 
     // Icon + label come from the shared page table, so the sidebar and bookmarks never disagree.
-    let page_btn = |id: &'static str, nav: ActiveNav, cx: &mut Context<OrbisApp>| {
-        let (icon, key) = crate::bookmarks::list_page(&nav);
+    let page_btn = |id: &'static str, nav: &ActiveNav, cx: &mut Context<OrbisApp>| {
+        let (icon, key) = crate::bookmarks::list_page(nav);
         nav_btn(
             id,
             icon,
             t(loc, key),
-            app.nav == nav && app.modal.is_none(),
-            nav,
+            app.nav == *nav && app.modal.is_none(),
+            nav.clone(),
+            id,
             cx,
         )
     };
+    let discover: Vec<_> = DISCOVER_PAGES.iter().map(|(id, nav)| page_btn(id, nav, cx)).collect();
+    let library: Vec<_> = LIBRARY_PAGES.iter().map(|(id, nav)| page_btn(id, nav, cx)).collect();
     let section_label = |text: &'static str| {
         div()
             .mx(p.px(13.0))
@@ -160,6 +151,10 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         .border_color(rgb(0x6d5f8d)),
                 )
                 .child(div().text_size(p.text(13.2)).truncate().child(name))
+                .when_some(
+                    (idx < crate::shortcuts::PLAYLIST_SLOTS).then(|| hint(&format!("nav.playlist.{}", idx + 1))).flatten(),
+                    |el, badge| el.child(badge),
+                )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.open_playlist(key.clone());
                     cx.notify();
@@ -249,7 +244,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                                 .truncate()
                                 .child(t(loc, "topbar.search_placeholder")),
                         )
-                        .child(
+                        .when_some(app.shortcut_chord("nav.search"), |el, chord| el.child(
                             div()
                                 .h(p.px(18.0))
                                 .px(p.px(5.0))
@@ -262,8 +257,8 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                                 .text_size(p.text(9.8))
                                 .line_height(p.px(12.0))
                                 .text_color(p.subtle)
-                                .child("⌘ F"),
-                        )
+                                .child(crate::shortcuts::display(&chord)),
+                        ))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.open_search(None, cx);
                             cx.notify();
@@ -282,13 +277,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                                 .flex_col()
                                 .gap(p.px(2.0))
                                 .child(section_label(t(loc, "nav.discover")))
-                                .child(page_btn("nav-home", ActiveNav::Home, cx))
-                                .child(page_btn("nav-genres", ActiveNav::Genres, cx))
-                                .child(page_btn("nav-listen-later", ActiveNav::ListenLater, cx))
-                                .child(page_btn("nav-bookmarks", ActiveNav::Bookmarks, cx))
-                                .child(page_btn("nav-tags", ActiveNav::Tags, cx))
-                                .child(page_btn("nav-queue", ActiveNav::Queue, cx))
-                                .child(page_btn("nav-history", ActiveNav::History, cx)),
+                                .children(discover),
                         )
                         .child(
                             div()
@@ -296,13 +285,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                                 .flex_col()
                                 .gap(p.px(2.0))
                                 .child(section_label(t(loc, "nav.library")))
-                                .child(page_btn("nav-albums", ActiveNav::Albums, cx))
-                                .child(page_btn("nav-artists", ActiveNav::Artists, cx))
-                                .child(page_btn("nav-tracks", ActiveNav::Tracks, cx))
-                                .child(page_btn("nav-favs", ActiveNav::Favorites, cx))
-                                .child(page_btn("nav-composers", ActiveNav::Composers, cx))
-                                .child(page_btn("nav-compositions", ActiveNav::Compositions, cx))
-                                .child(page_btn("nav-live-radio", ActiveNav::LiveRadio, cx)),
+                                .children(library),
                         )
                         .child(
                             div()
@@ -365,4 +348,39 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                 ),
         )
         .into_any_element()
+}
+
+/// Keycap pill for a chord (`⌥⌘1`), pinned to the right edge of a sidebar row.
+fn shortcut_badge(chord: &str, p: Palette) -> AnyElement {
+    let pill = div()
+        .absolute()
+        .right(p.px(8.0))
+        .top_0()
+        .bottom_0()
+        .flex()
+        .items_center()
+        .child(
+            div()
+                .h(p.px(20.0))
+                .min_w(p.px(20.0))
+                .px(p.px(6.0))
+                .rounded(p.r(6.0))
+                .bg(p.raised)
+                .border(p.bw())
+                .border_color(p.edge)
+                .shadow_sm()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(p.text(11.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(p.accent)
+                .child(crate::shortcuts::display(chord)),
+        );
+    pill.with_animation(
+        SharedString::from(format!("sc-badge-{chord}")),
+        Animation::new(Duration::from_millis(160)).with_easing(ease_out_quint()),
+        |el, t| el.opacity(t).mr(px(4.0 * (1.0 - t))),
+    )
+    .into_any_element()
 }

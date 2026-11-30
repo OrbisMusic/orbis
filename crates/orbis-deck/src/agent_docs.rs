@@ -114,5 +114,6 @@ const AGENTS_PRELUDE: &str = r#"# Orbis Music — Customizer & Agent Manual (`AG
 ## Keybindings (`keys.json`) & Escape Hatch
 
 - **Scopes (narrowest wins):** `mod:<name>` > `theme:<name>` > `player` > `global`. Bindings accept `"cmd"` or `{ "command": "...", "args": {...} }`.
+- **App shortcuts (`settings.json` → `shortcuts`):** `{ "<command id>": "<chord>" }` overrides a built-in shortcut (`""` unbinds it), e.g. `"playback.next": "alt-cmd-right"`, `"nav.home": "cmd-1"`. Ids: `nav.<page>`, `nav.playlist.1`–`9`, `playback.*`, `app.*`; edited live in Settings ▸ Shortcuts. Holding ⌘ shows the sidebar's shortcuts.
 - **Un-rebindable escape hatches:** `cmd-shift-r` and `ctrl-alt-shift-escape` always run `app.reset`, setting broken personal layout/theme/keys aside (`*.reset-*`) and restoring `studio-reference`.
 "#;

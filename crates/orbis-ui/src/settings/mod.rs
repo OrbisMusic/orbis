@@ -9,6 +9,8 @@ mod audio_studio;
 pub(crate) mod headspace;
 pub(crate) mod general;
 mod library;
+mod shortcut_editor;
+pub(crate) use shortcut_editor::keycap;
 mod shortcuts;
 mod themes_mods;
 mod themes_mods_rows;
@@ -19,22 +21,29 @@ use crate::state::{OrbisApp, SettingsTab};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::*, rgba,
+    StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
 };
 
 pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let active_tab = app.settings_tab;
-    let tabs: [(&'static str, &'static str, &'static str, SettingsTab); 6] = [
+    let tabs: [(&'static str, &'static str, &'static str, SettingsTab); 7] = [
         ("set-tab-general", "layout", "settings.tab.general", SettingsTab::General),
         ("set-tab-themes", "palette", "settings.tab.themes_mods", SettingsTab::ThemesMods),
         ("set-tab-audio", "sliders", "settings.tab.audio", SettingsTab::Audio),
         ("set-tab-ai", "sparkles", "settings.tab.ai", SettingsTab::AiEngine),
         ("set-tab-library", "folder", "settings.tab.library", SettingsTab::Library),
+        ("set-tab-shortcuts", "keyboard", "settings.tab.shortcuts", SettingsTab::Shortcuts),
         ("set-tab-about", "info", "settings.tab.about", SettingsTab::About),
     ];
 
     let stacked = app.layout.settings_stacked();
+    let page_scroll = app.shell.scroll_handle("settings-pane");
+    // GPUI has no `position: sticky`: the whole page scrolls (title leaves), and the tab column is pushed
+    // down so it never rises above 56px from the viewport top (clear of the title-bar arrows). Its natural
+    // top is the header height: 42 + 58 + 22.
+    let scrolled = -f32::from(page_scroll.offset().y);
+    let nav_pin = if stacked { 0.0 } else { (scrolled - (122.0 - 56.0) * p.m.zoom).max(0.0) };
     let nav_items: Vec<_> = tabs
         .into_iter()
         .map(|(id, ico, key, tab)| {
@@ -77,12 +86,18 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
         SettingsTab::Audio => audio::render_audio_tab(app, p, cx),
         SettingsTab::AiEngine => ai_engine::render_ai_tab(app, p, cx),
         SettingsTab::Library => library::render_library_tab(app, p, cx),
+        SettingsTab::Shortcuts => shortcut_editor::render_shortcuts_tab(app, p, cx),
         SettingsTab::About => shortcuts::render_about_tab(app, p),
     };
 
-    // Fixed-height page: only the pane scrolls, so the title and tab nav stay put (GPUI has no `position: sticky`).
     div()
+        .id("settings-page-scroll")
+        .track_scroll(&page_scroll)
         .size_full()
+        .overflow_y_scroll()
+        // The offset changes on every wheel tick; re-render so the tab column follows.
+        .on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify()))
+        .pb(p.px(36.0))
         .flex()
         .flex_col()
         .child(
@@ -121,8 +136,6 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
         .child(
             div()
                 .w_full()
-                .flex_1()
-                .min_h(p.px(0.0))
                 .flex()
                 .when(stacked, |el| el.flex_col().gap(p.px(16.0)))
                 .when(!stacked, |el| el.items_start().gap(p.px(24.0)))
@@ -131,20 +144,10 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
                         .flex()
                         .flex_shrink_0()
                         .when(stacked, |el| el.w_full().flex_wrap().gap(p.px(6.0)))
-                        .when(!stacked, |el| el.w(p.px(196.0)).flex_col().gap(p.px(4.0)))
+                        .when(!stacked, |el| el.relative().top(px(nav_pin)).w(p.px(196.0)).flex_col().gap(p.px(4.0)))
                         .children(nav_items),
                 )
-                .child(
-                    div()
-                        .id("settings-pane-scroll")
-                        .flex_1()
-                        .min_w(p.px(0.0))
-                        .min_h(p.px(0.0))
-                        .when(!stacked, |el| el.h_full())
-                        .overflow_y_scroll()
-                        .pb(p.px(36.0))
-                        .child(div().w_full().max_w(p.px(740.0)).flex().flex_col().gap(p.px(20.0)).child(pane)),
-                ),
+                .child(div().flex_1().min_w(p.px(0.0)).w_full().max_w(p.px(740.0)).flex().flex_col().gap(p.px(20.0)).child(pane)),
         )
         .into_any_element()
 }

@@ -3,53 +3,10 @@ use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use gpui::{
-    AnyElement, FontWeight, IntoElement, ParentElement, Rgba, Styled, div, prelude::*,
-};
+use gpui::{AnyElement, FontWeight, IntoElement, ParentElement, Rgba, Styled, div};
 
 pub fn render_about_tab(app: &OrbisApp, p: Palette) -> AnyElement {
     let loc = app.session.locale;
-    let shortcuts = [
-        ("shortcut.settings", "⌘ ,"),
-        ("shortcut.search", "⌘ K"),
-        ("shortcut.play", "Space"),
-        ("shortcut.seek", "← / →"),
-        ("shortcut.mute", "M"),
-        ("shortcut.mini_player", "⌘ ⇧ M"),
-        ("shortcut.reset", "⌘ ⇧ R"),
-        ("shortcut.close", "Esc"),
-    ];
-    let last_sc = shortcuts.len() - 1;
-    let sc_rows: Vec<AnyElement> = shortcuts
-        .into_iter()
-        .enumerate()
-        .map(|(i, (key, kbd))| {
-            div()
-                .w_full()
-                .px(p.px(16.0))
-                .py(p.px(11.0))
-                .when(i != last_sc, |el| el.border_b(p.bw()).border_color(p.row_border))
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(div().text_size(p.text(13.4)).text_color(p.ink).child(t(loc, key)))
-                .child(
-                    div()
-                        .px(p.px(8.0))
-                        .py(p.px(3.0))
-                        .rounded(p.r(6.0))
-                        .bg(p.canvas)
-                        .border(p.bw())
-                        .border_color(p.edge)
-                        .text_size(p.text(11.4))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(p.subtle)
-                        .child(kbd),
-                )
-                .into_any_element()
-        })
-        .collect();
-
     let cmds = ["/peq warm", "/peq bypass", "/theme", "/mode", "/lang", "/mini", "/import", "/settings"];
     let cmd_chips = cmds.into_iter().map(|c| {
         div()
@@ -119,7 +76,6 @@ pub fn render_about_tab(app: &OrbisApp, p: Palette) -> AnyElement {
         .flex_col()
         .gap(p.px(20.0))
         .child(section_card(t(loc, "settings.sec.about"), vec![brand_row], p))
-        .child(section_card(t(loc, "settings.sec.shortcuts"), sc_rows, p))
         .child(section_card(t(loc, "settings.sec.commands"), vec![cmd_row], p))
         .into_any_element()
 }

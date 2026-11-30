@@ -64,6 +64,7 @@ pub enum SettingsTab {
     Audio,
     AiEngine,
     Library,
+    Shortcuts,
     About,
 }
 
@@ -193,5 +194,13 @@ pub struct OrbisApp {
     /// Live `ui.sock` control plane; dropping it removes the socket file.
     pub(crate) ui_socket: Option<crate::ui_socket::UiSocketServer>,
     pub(crate) persist_dirty: bool, pub(crate) last_persist: Instant,
+    /// Shortcut overrides last bound to GPUI (`None` until the first frame binds them).
+    pub(crate) applied_shortcuts: Option<std::collections::BTreeMap<String, String>>,
+    /// Settings ▸ Shortcuts row waiting for a chord, and why the last one was refused.
+    pub(crate) shortcut_rec: Option<&'static str>,
+    pub(crate) shortcut_rec_error: Option<String>,
+    /// When ⌘ went down with no key yet (sidebar badges show after a beat); modifiers held now.
+    pub(crate) cmd_down_at: Option<Instant>,
+    pub(crate) held_mods: gpui::Modifiers,
 }
 

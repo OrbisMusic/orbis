@@ -145,6 +145,7 @@ impl OrbisApp {
             sidebar_width: SIDEBAR_MIN_WIDTH, resizing_sidebar: false, compact_sidebar_open: false,
             layout: LayoutMetrics::default(), applied_blur: true, importing: false, wake_tx, ui_socket: None,
             persist_dirty: false, last_persist: Instant::now(),
+            applied_shortcuts: None, shortcut_rec: None, shortcut_rec_error: None, cmd_down_at: None, held_mods: Default::default(),
         };
         app.start_ui_socket(cx);
         // Renames from profiles saved before this launch: idempotent, the new key's own data wins.

@@ -49,6 +49,8 @@ pub struct UserSettings {
     pub locale: String,
     pub show_menubar_marquee: bool,
     pub capability_grants: BTreeMap<String, CapabilityGrant>,
+    /// Shortcut overrides: command id -> normalized chord (`""` = unbound). Missing ids keep their default.
+    pub shortcuts: BTreeMap<String, String>,
 }
 
 impl Default for UserSettings {
@@ -64,6 +66,7 @@ impl Default for UserSettings {
             locale: "en".into(),
             show_menubar_marquee: true,
             capability_grants: BTreeMap::new(),
+            shortcuts: BTreeMap::new(),
         }
     }
 }
@@ -90,6 +93,11 @@ fn validate_settings(s: &UserSettings) -> Result<()> {
     for name in s.mods.enable.iter().chain(s.mods.disable.iter()) {
         if !valid_slug(name) {
             bail!("invalid mod slug {:?} in settings.mods", name);
+        }
+    }
+    for (id, chord) in &s.shortcuts {
+        if !chord.is_empty() && crate::keymap_chord::normalize_chord(chord).is_none() {
+            bail!("invalid chord {chord:?} for shortcut {id:?}");
         }
     }
     for name in s.capability_grants.keys() {

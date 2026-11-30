@@ -40,7 +40,7 @@ impl OrbisApp {
                     self.go_home();
                 } else if let Some(tab) = text("tab").as_deref().and_then(|t| {
                     use crate::state::SettingsTab as T;
-                    Some(match t { "general" => T::General, "themes_mods" => T::ThemesMods, "audio" => T::Audio, "ai" => T::AiEngine, "library" => T::Library, "about" => T::About, _ => return None })
+                    Some(match t { "general" => T::General, "themes_mods" => T::ThemesMods, "audio" => T::Audio, "ai" => T::AiEngine, "library" => T::Library, "shortcuts" => T::Shortcuts, "about" => T::About, _ => return None })
                 }) {
                     self.open_settings_tab(tab);
                 } else {

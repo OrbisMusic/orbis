@@ -13,7 +13,6 @@ pub struct SwitchLayoutMenu {
     pub id: String,
 }
 
-gpui::actions!(orbis, [NextLayoutMenu]);
 
 /// Theme ids found in `themes/*.json`, sorted, plus the active theme id.
 fn theme_ids() -> (Vec<String>, String) {
@@ -69,7 +68,7 @@ pub fn layout_submenu(loc: LocaleId) -> MenuItem {
         })
         .collect();
     items.push(MenuItem::separator());
-    items.push(MenuItem::action(t(loc, "menu.layout_next"), NextLayoutMenu));
+    items.push(MenuItem::action(t(loc, "menu.layout_next"), super::RunShortcut { id: "app.next_layout".into() }));
     MenuItem::submenu(Menu {
         name: t(loc, "menu.layout").into(),
         items,

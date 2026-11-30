@@ -82,10 +82,10 @@ pub fn render_search_header(
                     })),
             )
         })
-        .child(
+        .when_some(app.shortcut_chord("nav.search"), |el, chord| el.child(
             div().px(p.px(7.0)).py(p.px(2.5)).rounded(p.r(6.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
-                .text_size(p.text(10.5)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child("⌘ F"),
-        );
+                .text_size(p.text(10.5)).font_weight(FontWeight::MEDIUM).text_color(p.muted).child(crate::shortcuts::display(&chord)),
+        ));
 
     let scope_pill = |id: &'static str, label: String, active: bool, target: SearchScope, cx: &mut Context<OrbisApp>| {
         div()

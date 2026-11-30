@@ -76,6 +76,7 @@ pub mod spectrogram_view;
 mod shell_actions;
 pub mod shell_host;
 mod shell_input;
+pub(crate) mod shortcuts;
 mod shell_logic;
 pub mod shell_materializer;
 mod shell_overlays;
@@ -198,10 +199,15 @@ impl Render for OrbisApp {
         let live_meter = self.audio.meter_snapshot();
         let mini_active = self.mini_player.active;
 
+        self.sync_key_bindings(cx);
+        // `editing` lets caret/clipboard chords (⌘←, ⌘C…) reach the focused field instead of their shortcut.
+        let editing = text_ime.is_some() || self.search_view.input_focused || self.shell.input.is_some();
         let root = div()
             .id("orbis-root")
+            .key_context(if editing { "Orbis editing" } else { "Orbis" })
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(Self::handle_key_down))
+            .on_modifiers_changed(cx.listener(|this, ev: &gpui::ModifiersChangedEvent, _, cx| this.on_modifiers(ev.modifiers, cx)))
             // Mouse back / forward side buttons walk page history, like a browser.
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|this, _, _, cx| { this.go_back(cx); cx.notify(); }))
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Forward), cx.listener(|this, _, _, cx| { this.go_forward(cx); cx.notify(); }))
