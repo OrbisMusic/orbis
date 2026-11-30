@@ -1,6 +1,6 @@
 use super::state::format_playlist_duration;
 use crate::assets::icon_svg;
-use crate::popover_menu::{anchored_menu, ellipsis_btn, menu_card, menu_item, menu_sep};
+use crate::popover_menu::{anchored_menu, menu_btn, menu_card, menu_item, menu_sep};
 use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::play_morph::play_pause_icon;
@@ -189,7 +189,7 @@ fn render_playlist_menu_btn(app: &OrbisApp, key: &str, p: Palette, cx: &mut Cont
     let (k_q, k_ren, k_dup, k_ded, k_del) = (key.to_string(), key.to_string(), key.to_string(), key.to_string(), key.to_string());
 
     let pop = open.then(|| {
-        let card = menu_card("pl-header-popover", p)
+        let card = menu_card("pl-header-popover", p, cx)
             .child(menu_item("ph-q", "list-music", t(loc, "tracks.add_all_queue"), false, p, move |a, _| a.enqueue_playlist(&k_q), cx))
             .child(menu_item("ph-ren", "pencil", t(loc, "playlist.rename"), false, p, move |a, _| a.begin_playlist_rename(&k_ren), cx))
             .child(menu_item("ph-dup", "copy", t(loc, "playlist.duplicate"), false, p, move |a, _| a.duplicate_playlist(&k_dup), cx))
@@ -202,14 +202,11 @@ fn render_playlist_menu_btn(app: &OrbisApp, key: &str, p: Palette, cx: &mut Cont
     div()
         .relative()
         .child(
-            ellipsis_btn("pl-header-menu-btn", 38.0, true, open, p)
-                .icon_tip(t(loc, "tip.more"), p)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.playlist_view.row_menu_idx = None;
-                    this.playlist_view.header_menu_open = !this.playlist_view.header_menu_open;
-                    cx.notify();
-                })),
+            menu_btn("pl-header-menu-btn", 38.0, true, open, p, cx, |this| {
+                this.playlist_view.row_menu_idx = None;
+                this.playlist_view.header_menu_open = true;
+            })
+            .icon_tip(t(loc, "tip.more"), p),
         )
         .when_some(pop, |el, card| el.child(card))
         .into_any_element()

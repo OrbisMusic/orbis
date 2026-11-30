@@ -8,7 +8,7 @@ mod row;
 pub use logic::QueueUiState;
 
 use crate::assets::icon_svg;
-use crate::popover_menu::ellipsis_btn;
+use crate::popover_menu::menu_btn;
 use crate::i18n::{repeat_toast, t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -200,14 +200,11 @@ fn render_header(
                 .child(
                     div().relative()
                         .child(
-                            ellipsis_btn("q-btn-more", 32.0, false, menu_open, p)
-                                .icon_tip(t(loc, "tip.more"), p)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.queue_ui.row_menu_slot = None;
-                                    this.queue_ui.radio_menu_open = false;
-                                    this.queue_ui.header_menu_open = !this.queue_ui.header_menu_open;
-                                    cx.notify();
-                                })),
+                            menu_btn("q-btn-more", 32.0, false, menu_open, p, cx, |this| {
+                                this.queue_ui.close_menus();
+                                this.queue_ui.header_menu_open = true;
+                            })
+                            .icon_tip(t(loc, "tip.more"), p),
                         )
                         .when(menu_open, |el| el.child(render_header_popover(app, history_count, p, cx))),
                 ),

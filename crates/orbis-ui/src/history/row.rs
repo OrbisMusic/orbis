@@ -1,6 +1,6 @@
 use super::state::{calc_played_pct, format_played_ago};
 use crate::assets::icon_svg;
-use crate::popover_menu::{anchored_menu, ellipsis_btn, menu_card, menu_item, menu_sep};
+use crate::popover_menu::{anchored_menu, menu_btn, menu_card, menu_item, menu_sep};
 use crate::cover::render_cover_fill;
 use crate::i18n::t;
 use crate::state::{ModalKind, OrbisApp};
@@ -63,6 +63,8 @@ pub fn render_history_table_header(app: &OrbisApp, p: Palette) -> AnyElement {
 }
 
 #[allow(clippy::too_many_arguments)]
+pub const HISTORY_ROW_H: f32 = 68.0;
+
 pub fn render_history_row(
     entry: &PlayHistoryEntry,
     tr: &Track,
@@ -152,7 +154,7 @@ pub fn render_history_row(
 
     div()
         .id(SharedString::from(format!("hist-row-{entry_id}")))
-        .relative().w_full().h(p.px(68.0))
+        .relative().w_full().h(p.px(HISTORY_ROW_H))
         .bg(row_bg).border_b(p.bw()).border_color(p.row_border)
         .flex().items_center().cursor_pointer()
         .hover(move |s| s.bg(hover_bg))
@@ -176,14 +178,11 @@ pub fn render_history_row(
             div()
                 .relative().w(p.px(COL_OPT_W)).flex_shrink_0().flex().items_center().justify_center()
                 .child(
-                    ellipsis_btn(format!("hist-opt-{entry_id}"), 30.0, false, menu_open, p)
-                        .icon_tip(t(loc, "tip.more"), p)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.history_view.header_menu_open = false;
-                            this.history_view.row_menu_id = if menu_open { None } else { Some(entry_id) };
-                            cx.notify();
-                        })),
+                    menu_btn(format!("hist-opt-{entry_id}"), 30.0, false, menu_open, p, cx, move |this| {
+                        this.history_view.header_menu_open = false;
+                        this.history_view.row_menu_id = Some(entry_id);
+                    })
+                    .icon_tip(t(loc, "tip.more"), p),
                 )
                 .when(menu_open, |el| el.child(render_row_menu(app, entry_id, tr, p, cx))),
         )
@@ -209,7 +208,7 @@ fn render_row_menu(
         menu_item(id, ico, lbl, danger, p, move |this, _| { this.history_view.close_menus(); on_press(this) }, cx)
     };
 
-    let card = menu_card(format!("hist-row-pop-{entry_id}"), p)
+    let card = menu_card(format!("hist-row-pop-{entry_id}"), p, cx)
         .child(item(format!("hm-play-{entry_id}"), "play-fill", t(loc, "hero.play"), false, Box::new(move |a| a.play_from_history(entry_id)), cx))
         .child(item(format!("hm-q-{entry_id}"), "list-music", t(loc, "modal.add_to_queue"), false, Box::new(move |a| a.enqueue(&id_q)), cx))
         .child(item(format!("hm-like-{entry_id}"), if liked { "heart-fill" } else { "heart" }, t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }), false, Box::new(move |a| a.toggle_like(&id_like)), cx))

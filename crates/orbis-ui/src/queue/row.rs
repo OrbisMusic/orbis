@@ -1,7 +1,7 @@
 use super::logic::{PlayedMeta, format_relative_ago};
 use super::menu::render_row_popover;
 use crate::assets::icon_svg;
-use crate::popover_menu::ellipsis_btn;
+use crate::popover_menu::menu_btn;
 use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
@@ -177,14 +177,11 @@ pub fn render_queue_row(
         .child(
             div().relative().flex_shrink_0()
                 .child(
-                    ellipsis_btn(format!("q-opt-{slot}"), 30.0, false, menu_open, p)
-                        .icon_tip(t(loc, "tip.more"), p)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.queue_ui.header_menu_open = false;
-                            this.queue_ui.radio_menu_open = false;
-                            this.queue_ui.row_menu_slot = if this.queue_ui.row_menu_slot == Some(slot) { None } else { Some(slot) };
-                            cx.notify();
-                        })),
+                    menu_btn(format!("q-opt-{slot}"), 30.0, false, menu_open, p, cx, move |this| {
+                        this.queue_ui.close_menus();
+                        this.queue_ui.row_menu_slot = Some(slot);
+                    })
+                    .icon_tip(t(loc, "tip.more"), p),
                 )
                 .when(menu_open, |el| el.child(render_row_popover(app, &tr.id, slot, role, is_live, p, cx))),
         )

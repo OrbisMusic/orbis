@@ -51,6 +51,11 @@ pub fn render_track_table_row(
     let row_hovered = app.hovered_track_row.as_deref() == Some(row_key.as_str());
     let show_grip = can_reorder && if drag.is_some() { is_drag_src } else { row_hovered };
     let menu_open = slot.is_some() && app.playlist_view.row_menu_idx == slot;
+    let open_row_menu = move |this: &mut OrbisApp, s: usize| {
+        this.table_view_mut(scope).close_popovers();
+        this.playlist_view.header_menu_open = false;
+        this.playlist_view.row_menu_idx = Some(s);
+    };
     let show_actions = app.table_view(scope).actions_row.as_deref() == Some(row_key.as_str());
     let in_later = app.is_in_listen_later(ListenLaterKind::Track, &tr.id);
     let (artist_filter, album_key) = (tr.artist.clone(), tr.cluster_key());
@@ -243,16 +248,19 @@ pub fn render_track_table_row(
                 )
                 .child(crate::popover_menu::ellipsis_btn(format!("tr-opt-{uid}"), 30.0, false, menu_open, p)
                 .icon_tip(t(app.session.locale, "tip.more"), p)
+                .when_some(slot.filter(|_| !menu_open), |el, s| el.on_hover(cx.listener(move |this, h: &bool, _, cx| if *h {
+                    open_row_menu(this, s);
+                    cx.notify();
+                })))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
-                    this.table_view_mut(scope).close_popovers();
                     match slot {
                         // Playlist rows keep their own menu (move up/down, remove from playlist).
-                        Some(s) => {
-                            this.playlist_view.header_menu_open = false;
-                            this.playlist_view.row_menu_idx = if menu_open { None } else { Some(s) };
+                        Some(s) => open_row_menu(this, s),
+                        None => {
+                            this.table_view_mut(scope).close_popovers();
+                            this.modal = Some(ModalKind::TrackOptions(tid_opt.clone()));
                         }
-                        None => this.modal = Some(ModalKind::TrackOptions(tid_opt.clone())),
                     }
                     cx.notify();
                 })))

@@ -14,6 +14,7 @@ pub struct HistoryViewState {
     pub active_entry_id: Option<u64>,
     pub active_track_id: Option<String>,
     pub next_id: u64,
+    pub row_window: crate::tracks::page_rows::RowWindow,
 }
 
 impl Default for HistoryViewState {
@@ -26,6 +27,7 @@ impl Default for HistoryViewState {
             active_entry_id: None,
             active_track_id: None,
             next_id: 1,
+            row_window: Default::default(),
         }
     }
 }

@@ -22,14 +22,48 @@ pub(crate) fn ellipsis_btn(id: impl Into<SharedString>, size: f32, bordered: boo
         .child(icon_svg("ellipsis", 16.0 * p.m.zoom, if open { p.accent } else { p.subtle }))
 }
 
-/// Dropdown card body; place it with `anchored_menu`.
-pub(crate) fn menu_card(id: impl Into<SharedString>, p: Palette) -> Stateful<Div> {
+impl OrbisApp {
+    pub(crate) fn close_popover_menus(&mut self) {
+        self.queue_ui.close_menus();
+        self.history_view.close_menus();
+        self.listen_later_view.close_menus();
+        self.playlist_view.close_menus();
+    }
+
+    pub(crate) fn has_popover_menu(&self) -> bool {
+        self.queue_ui.has_open_menu() || self.history_view.has_open_menu()
+            || self.listen_later_view.has_open_menu() || self.playlist_view.has_open_menu()
+    }
+}
+
+/// "⋯" whose menu opens on hover or click and never toggles shut; outside click (`menu_card`) or Esc closes it.
+pub(crate) fn menu_btn(
+    id: impl Into<SharedString>,
+    size: f32,
+    bordered: bool,
+    open: bool,
+    p: Palette,
+    cx: &mut Context<OrbisApp>,
+    on_open: impl Fn(&mut OrbisApp) + 'static,
+) -> Stateful<Div> {
+    let on_open = std::rc::Rc::new(on_open);
+    let on_hover = on_open.clone();
+    ellipsis_btn(id, size, bordered, open, p)
+        .on_hover(cx.listener(move |this, h: &bool, _, cx| if *h && !open { on_hover(this); cx.notify(); }))
+        .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); on_open(this); cx.notify(); }))
+}
+
+/// Dropdown card body; place it with `anchored_menu`. A mouse-down anywhere outside it closes the row/header menus.
+pub(crate) fn menu_card(id: impl Into<SharedString>, p: Palette, cx: &mut Context<OrbisApp>) -> Stateful<Div> {
     div()
         .id(id.into())
         .w(p.px(240.0)).p(p.px(6.0))
         .rounded(p.r(12.0)).bg(p.modal).border(p.bw()).border_color(p.edge).shadow_lg()
         .flex().flex_col().gap(p.px(2.0))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+            if this.has_popover_menu() { this.close_popover_menus(); cx.notify(); }
+        }))
 }
 
 /// Floats `card` off the enclosing `relative()` box, whose top edge must be the button's top.

@@ -1,5 +1,6 @@
 use crate::album_card::{FilterControlSpec, render_album_card, render_filter_control};
 use crate::album_detail::render_album_detail;
+use crate::tracks::page_rows::windowed_rows;
 use crate::album_logic::AlbumViewQuery;
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
@@ -10,7 +11,7 @@ use crate::view_controls::{render_focus_fav_controls, render_play_shuffle_pill, 
 use crate::album_logic::AlbumSort;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::*, uniform_list,
+    StatefulInteractiveElement, Styled, div, prelude::*,
 };
 use std::sync::Arc;
 
@@ -96,41 +97,31 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         let gap = if app.layout.content_w < 640.0 { 12.0 } else { 18.0 };
         let card_h = app.layout.album_card_h(cols, gap);
         let row_count = cards.len().div_ceil(cols);
-        uniform_list(
-            "albums-grid-scroll",
-            row_count,
-            cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
-                let cur_id = this.current_track().map(|t| t.id.as_str()).unwrap_or("");
-                let is_live = this.is_playing();
-                let mut rows = Vec::with_capacity(range.len());
-                for row_idx in range {
-                    let start = row_idx * cols;
-                    let end = (start + cols).min(cards.len());
-                    let mut row_cards: Vec<AnyElement> = (start..end)
-                        .enumerate()
-                        .map(|(col_idx, i)| render_album_card((row_idx, col_idx), card_h, &cards[i], (cur_id, is_live), this.rating(&album_key(&cards[i].key)), p, cx))
-                        .collect();
-                    row_cards.resize_with(cols, || div().flex_1().min_w(p.px(0.0)).into_any_element());
-                    rows.push(
-                        div()
-                            .w_full().pb(p.px(20.0)).flex().gap(p.px(gap))
-                            .children(row_cards)
-                            .into_any_element(),
-                    );
-                }
-                rows
-            }),
-        )
-        .flex_1().min_h(p.px(0.0)).w_full().pb(p.px(36.0))
+        let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
+        let is_live = app.is_playing();
+        // Cover + margins + stars + 20px gap (px), plus title and artist lines (font-scaled, line-height 1.618);
+        // fixed so the windowed spacers stay exact.
+        let row_h = p.px(card_h + 44.0) + p.text((13.8 + 12.2) * 1.618);
+        windowed_rows(&app.album_grid_window, row_count, row_h, |row_idx| {
+            let start = row_idx * cols;
+            let end = (start + cols).min(cards.len());
+            let mut row_cards: Vec<AnyElement> = (start..end)
+                .enumerate()
+                .map(|(col_idx, i)| render_album_card((row_idx, col_idx), card_h, &cards[i], (cur_id, is_live), app.rating(&album_key(&cards[i].key)), p, cx))
+                .collect();
+            row_cards.resize_with(cols, || div().flex_1().min_w(p.px(0.0)).into_any_element());
+            div().w_full().h(row_h).flex().gap(p.px(gap)).children(row_cards).into_any_element()
+        })
+        .pb(p.px(36.0))
         .into_any_element()
     };
 
     div()
         .id("albums-page")
-        .flex_1().min_h(p.px(0.0)).w_full().overflow_hidden().flex().flex_col()
+        .w_full().flex().flex_col()
         .child(
             div()
-                .flex_shrink_0().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(16.0))
+                .mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(16.0))
                 .flex().flex_wrap().items_center().justify_between().gap(p.px(12.0))
                 // Same header recipe as My Tracks (tracks/header.rs) so the two pages line up.
                 .child(

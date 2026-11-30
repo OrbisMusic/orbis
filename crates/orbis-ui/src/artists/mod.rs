@@ -16,9 +16,10 @@ use crate::i18n::{t, tf};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::view_controls::{render_focus_fav_controls, render_play_shuffle_pill, render_sort_select};
+use crate::tracks::page_rows::windowed_rows;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::*, uniform_list,
+    StatefulInteractiveElement, Styled, div, prelude::*,
 };
 use orbis_types::LocaleId;
 use std::sync::Arc;
@@ -124,36 +125,30 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                 .collect(),
         );
         let row_count = cards.len().div_ceil(cols);
-        uniform_list(
-            "artists-grid-scroll",
-            row_count,
-            cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
-                let cur_artist = this.current_track().map(|t| artist_key(&t.artist)).unwrap_or_default();
-                let is_live = this.is_playing();
-                let loc = this.session.locale;
-                let mut rows = Vec::with_capacity(range.len());
-                for row_idx in range {
-                    let start = row_idx * cols;
-                    let end = (start + cols).min(cards.len());
-                    let mut row_cards: Vec<AnyElement> = (start..end)
-                        .enumerate()
-                        .map(|(col_idx, i)| render_artist_card((row_idx, col_idx), avatar_sz, &cards[i], &cur_artist, is_live, loc, p, cx))
-                        .collect();
-                    row_cards.resize_with(cols, || div().flex_1().min_w(p.px(0.0)).into_any_element());
-                    rows.push(div().w_full().pb(p.px(26.0)).flex().gap(p.px(gap)).children(row_cards).into_any_element());
-                }
-                rows
-            }),
-        )
-        .flex_1().min_h(p.px(0.0)).w_full().pb(p.px(36.0))
+        let cur_artist = app.current_track().map(|t| artist_key(&t.artist)).unwrap_or_default();
+        let is_live = app.is_playing();
+        // Avatar + margins + stars + 26px gap (px), plus name and meta lines (font-scaled, line-height 1.618);
+        // fixed so the windowed spacers stay exact.
+        let row_h = p.px(avatar_sz + 53.0) + p.text((13.8 + 11.8) * 1.618);
+        windowed_rows(&app.artists_view.grid_window, row_count, row_h, |row_idx| {
+            let start = row_idx * cols;
+            let end = (start + cols).min(cards.len());
+            let mut row_cards: Vec<AnyElement> = (start..end)
+                .enumerate()
+                .map(|(col_idx, i)| render_artist_card((row_idx, col_idx), avatar_sz, &cards[i], &cur_artist, is_live, loc, p, cx))
+                .collect();
+            row_cards.resize_with(cols, || div().flex_1().min_w(p.px(0.0)).into_any_element());
+            div().w_full().h(row_h).flex().gap(p.px(gap)).children(row_cards).into_any_element()
+        })
+        .pb(p.px(36.0))
         .into_any_element()
     };
 
     div()
         .id("artists-page")
-        .flex_1().min_h(p.px(0.0)).w_full().overflow_hidden().flex().flex_col()
+        .w_full().flex().flex_col()
         .child(
-            div().flex_shrink_0().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(16.0))
+            div().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(16.0))
                 .flex().flex_wrap().items_center().justify_between().gap(p.px(12.0))
                 .child(
                     div().flex().items_end()

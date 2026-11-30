@@ -15,18 +15,17 @@ use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
 use crate::tracks::render_tracks_page;
 use crate::user_tags::render_tags_page;
-use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div};
+use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div};
 
 pub(crate) fn render_subpage_stage(app: &OrbisApp, nav: &ActiveNav, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let base = div().id("main-scroll").flex_1().min_w(p.px(0.0)).h_full().bg(p.canvas).px(p.px(app.layout.main_pad_x));
+    // One scroll offset per page (and per list vs detail view), so switching pages starts at the top.
+    let detail = app.selected_album.is_some() || app.artists_view.selected_artist.is_some() || app.tracks_view.selected_track.is_some();
+    let base = div().id(SharedString::from(format!("main-scroll-{nav:?}-{detail}"))).flex_1().min_w(p.px(0.0)).h_full().bg(p.canvas).px(p.px(app.layout.main_pad_x));
     match nav {
-        ActiveNav::Tracks if app.tracks_view.selected_track.is_some() => base.overflow_y_scroll().child(render_tracks_page(app, p, cx)).into_any_element(),
-        ActiveNav::Tracks => base.overflow_hidden().flex().flex_col().child(render_tracks_page(app, p, cx)).into_any_element(),
-        ActiveNav::Search => base.overflow_hidden().flex().flex_col().child(render_search_page(app, p, cx)).into_any_element(),
-        ActiveNav::History => base.overflow_hidden().flex().flex_col().child(render_history_page(app, p, cx)).into_any_element(),
-        ActiveNav::Albums if app.selected_album.is_none() => base.overflow_hidden().flex().flex_col().child(render_albums_page(app, p, cx)).into_any_element(),
+        ActiveNav::Tracks => base.overflow_y_scroll().child(render_tracks_page(app, p, cx)).into_any_element(),
+        ActiveNav::Search => base.overflow_y_scroll().child(render_search_page(app, p, cx)).into_any_element(),
+        ActiveNav::History => base.overflow_y_scroll().child(render_history_page(app, p, cx)).into_any_element(),
         ActiveNav::Albums => base.overflow_y_scroll().child(render_albums_page(app, p, cx)).into_any_element(),
-        ActiveNav::Artists if app.artists_view.selected_artist.is_none() => base.overflow_hidden().flex().flex_col().child(render_artists_page(app, p, cx)).into_any_element(),
         ActiveNav::Artists => base.overflow_y_scroll().child(render_artists_page(app, p, cx)).into_any_element(),
         ActiveNav::Settings => base.overflow_hidden().flex().flex_col().child(render_settings_page(app, p, cx)).into_any_element(),
         ActiveNav::Genres => base.overflow_y_scroll().child(render_genres_page(app, p, cx)).into_any_element(),

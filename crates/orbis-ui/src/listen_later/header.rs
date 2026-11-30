@@ -1,6 +1,6 @@
 use super::state::ListenLaterFilterKind;
 use crate::assets::icon_svg;
-use crate::popover_menu::{anchored_menu, ellipsis_btn, menu_card, menu_item, menu_sep};
+use crate::popover_menu::{anchored_menu, menu_btn, menu_card, menu_item, menu_sep};
 use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::state::{ConfirmAction, ModalKind, OrbisApp};
@@ -159,16 +159,11 @@ pub fn render_listen_later_toolbar(
     let menu_btn = div()
         .relative()
         .child(
-            ellipsis_btn("later-menu-btn", 30.0, false, menu_open, p)
-                .icon_tip(t(loc, "tip.more"), p)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.listen_later_view.header_menu_open = !this.listen_later_view.header_menu_open;
-                    cx.notify();
-                })),
+            menu_btn("later-menu-btn", 30.0, false, menu_open, p, cx, |this| this.listen_later_view.header_menu_open = true)
+                .icon_tip(t(loc, "tip.more"), p),
         )
         .when(menu_open, |el| {
-            let pop = menu_card("later-header-popover", p)
+            let pop = menu_card("later-header-popover", p, cx)
                 .child(menu_item("later-m-play", "play-fill", t(loc, "hero.play"), false, p, |this, _| this.play_all_listen_later(false), cx))
                 .child(menu_item("later-m-shuf", "shuffle", t(loc, "genres.shuffle"), false, p, |this, _| this.play_all_listen_later(true), cx))
                 .child(menu_item("later-m-q", "list-music", t(loc, "tracks.add_all_queue"), false, p, |this, _| { let ids = this.all_listen_later_track_ids(); this.enqueue_listen_later_ids(ids); this.listen_later_view.close_menus(); }, cx))

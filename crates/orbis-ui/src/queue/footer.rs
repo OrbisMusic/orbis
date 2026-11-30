@@ -1,4 +1,4 @@
-use crate::popover_menu::{anchored_menu, ellipsis_btn, menu_card, menu_item};
+use crate::popover_menu::{anchored_menu, menu_btn, menu_card, menu_item};
 use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::state::{ModalKind, OrbisApp};
@@ -101,18 +101,15 @@ pub(crate) fn render_orbit_radio_footer(
                 .child(
                     div().relative()
                         .child(
-                            ellipsis_btn("q-radio-more", 32.0, false, menu_open, p)
-                                .icon_tip(t(loc, "tip.more"), p)
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.queue_ui.header_menu_open = false;
-                                    this.queue_ui.row_menu_slot = None;
-                                    this.queue_ui.radio_menu_open = !this.queue_ui.radio_menu_open;
-                                    cx.notify();
-                                })),
+                            menu_btn("q-radio-more", 32.0, false, menu_open, p, cx, |this| {
+                                this.queue_ui.close_menus();
+                                this.queue_ui.radio_menu_open = true;
+                            })
+                            .icon_tip(t(loc, "tip.more"), p),
                         )
                         .when(menu_open, |el| {
                             let seed_id = app.current_track().map(|t| t.id.clone()).unwrap_or_default();
-                            let pop = menu_card("q-radio-popover", p)
+                            let pop = menu_card("q-radio-popover", p, cx)
                                 .child(menu_item("qr-add-5", "radio", t(loc, "queue.radio_queue_5"), false, p, |this, _| this.queue_orbit_radio_batch(5), cx))
                                 .child(menu_item("qr-seed", "orbit", t(loc, "queue.radio_seed_cur"), false, p, move |this, _| { this.queue_ui.close_menus(); this.start_orbit_radio_from(&seed_id); }, cx))
                                 .child(menu_item("qr-lens", "compass", t(loc, "queue.open_lens"), false, p, |this, _| { this.queue_ui.close_menus(); this.modal = Some(ModalKind::FacetLens); }, cx));

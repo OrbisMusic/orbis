@@ -49,7 +49,7 @@ pub(crate) fn render_header_popover(
     items.push(menu_sep(p));
     items.push(menu_item("qh-clr-all", "trash-2", t(loc, "queue.clear_all"), true, p, |this, _| this.clear_all_queue(), cx));
 
-    anchored_menu(32.0, menu_card("q-header-popover", p).children(items), p)
+    anchored_menu(32.0, menu_card("q-header-popover", p, cx).children(items), p)
 }
 
 pub(crate) fn render_row_popover(
@@ -102,5 +102,5 @@ pub(crate) fn render_row_popover(
     items.push(menu_sep(p));
     items.push(menu_item(format!("qm-rm-{slot}"), "trash-2", t(loc, "queue.remove_track"), true, p, move |this, _| this.remove_queue_slot(slot), cx));
 
-    anchored_menu(30.0, menu_card(format!("q-row-pop-{slot}"), p).children(items), p)
+    anchored_menu(30.0, menu_card(format!("q-row-pop-{slot}"), p, cx).children(items), p)
 }

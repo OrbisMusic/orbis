@@ -111,7 +111,7 @@ pub fn render_row_popover(app: &OrbisApp, pl: &Playlist, idx: usize, tr: &Track,
     items.push(menu_sep(p));
     items.push(item(format!("prm-rm-{idx}"), "trash-2", t(loc, "playlist.remove_track"), true, Box::new(move |a| a.remove_track_from_playlist(&k_rm, idx, &t_rm)), cx));
 
-    let card = menu_card(format!("pl-row-pop-{idx}"), p)
+    let card = menu_card(format!("pl-row-pop-{idx}"), p, cx)
         .children(items);
     anchored_menu(30.0, card, p)
 }

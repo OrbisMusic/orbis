@@ -68,9 +68,9 @@ pub fn render_search_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 
     div()
         .id("search-page")
-        .flex_1().min_h(p.px(0.0)).w_full().overflow_hidden().flex().flex_col()
+        .w_full().flex().flex_col()
         .child(render_search_header(app, offline_n, online_n, secs, p, cx))
-        .child(div().id("search-results-scroll").flex_1().min_h(p.px(0.0)).w_full().overflow_y_scroll().child(body))
+        .child(body)
         .into_any_element()
 }
 

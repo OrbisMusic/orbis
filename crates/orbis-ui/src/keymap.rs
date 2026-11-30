@@ -84,10 +84,7 @@ impl OrbisApp {
             || self.output_picker.open
             || self.spectro_drawer.open
             || self.compact_sidebar_open
-            || self.queue_ui.has_open_menu()
-            || self.history_view.has_open_menu()
-            || self.listen_later_view.has_open_menu()
-            || self.playlist_view.has_open_menu();
+            || self.has_popover_menu();
         let on_subpage = matches!(
             self.nav,
             ActiveNav::Settings | ActiveNav::Search | ActiveNav::Genres | ActiveNav::ListenLater | ActiveNav::Tags
@@ -110,10 +107,7 @@ impl OrbisApp {
             self.ai_ui.model_menu.close();
             self.close_output_picker();
             self.compact_sidebar_open = false;
-            self.queue_ui.close_menus();
-            self.history_view.close_menus();
-            self.listen_later_view.close_menus();
-            self.playlist_view.close_menus();
+            self.close_popover_menus();
         } else if matches!(self.nav, ActiveNav::Playlist(_)) && self.playlist_view.renaming {
             self.playlist_view.renaming = false;
             self.playlist_view.rename_buf.clear();

@@ -132,6 +132,7 @@ pub struct OrbisApp {
     pub album_fav_only: bool,
     pub album_filter: String,
     pub album_filter_active: bool,
+    pub album_grid_window: crate::tracks::page_rows::RowWindow,
     pub selected_album: Option<String>,
     pub nav_history: crate::nav_history::NavHistory,
     /// Album / artist / genre page info keyed by route; valid for one (`tracks_rev`, locale) pair.

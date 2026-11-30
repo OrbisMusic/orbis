@@ -18,12 +18,11 @@ use crate::theme::Palette;
 use focus::render_focus_panel;
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Styled,
-    deferred, div, prelude::*, uniform_list,
+    deferred, div, prelude::*,
 };
 use header::{render_tracks_header, render_tracks_toolbar};
-use std::collections::HashSet;
 use table_header::render_table_header;
-use table_row::{render_empty_state, render_track_table_row};
+use table_row::render_empty_state;
 
 impl OrbisApp {
     pub fn table_view(&self, scope: TableScope) -> &TracksViewState {
@@ -158,43 +157,19 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         }));
 
     let body = if visible_len == 0 {
-        div()
-            .id("tracks-empty-scroll")
-            .flex_1().min_h(p.px(0.0)).w_full().overflow_y_scroll()
-            .child(render_empty_state(!app.tracks.is_empty(), p, app, cx))
-            .into_any_element()
+        render_empty_state(!app.tracks.is_empty(), p, app, cx)
     } else {
-        uniform_list(
-            "tracks-rows-scroll",
-            visible_len,
-            cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
-                let cur_id = this.current_track().map(|tr| tr.id.as_str()).unwrap_or("");
-                let is_live = this.is_playing();
-                let liked_set: HashSet<&str> = this.session.liked.iter().map(String::as_str).collect();
-                let mut rows = Vec::with_capacity(range.len());
-                for row_idx in range {
-                    if let Some(&tr_idx) = visible.get(row_idx)
-                        && let Some(tr) = this.tracks.get(tr_idx)
-                    {
-                        let is_cur = tr.id == cur_id;
-                        let liked = liked_set.contains(tr.id.as_str());
-                        rows.push(render_track_table_row(TableScope::Library, tr, row_idx + 1, None, is_cur, is_cur && is_live, liked, this, p, cx));
-                    }
-                }
-                rows
-            }),
-        )
-        .flex_1().min_h(p.px(0.0)).w_full().pb(p.px(36.0))
-        .into_any_element()
+        let row_at = |n: usize| visible.get(n).and_then(|&i| app.tracks.get(i)).map(|tr| (tr, None));
+        page_rows::render_page_table_rows(TableScope::Library, visible_len, row_at, app, p, cx).pb(p.px(36.0)).into_any_element()
     };
 
     div()
         .id("tracks-page")
-        .relative().flex_1().min_h(p.px(0.0)).w_full().overflow_hidden().flex().flex_col()
-        .child(div().flex_shrink_0().child(render_tracks_header(app, visible_len, app.tracks.len(), p, cx)))
-        .child(div().flex_shrink_0().child(render_tracks_toolbar(app, p, cx)))
-        .when(app.tracks_view.focus_open, |el| el.child(div().flex_shrink_0().child(render_focus_panel(app, p, cx))))
-        .child(div().flex_shrink_0().child(render_table_header(TableScope::Library, app, p, cx)))
+        .relative().w_full().flex().flex_col()
+        .child(render_tracks_header(app, visible_len, app.tracks.len(), p, cx))
+        .child(render_tracks_toolbar(app, p, cx))
+        .when(app.tracks_view.focus_open, |el| el.child(render_focus_panel(app, p, cx)))
+        .child(render_table_header(TableScope::Library, app, p, cx))
         .child(body)
         .when(has_popover, |el| el.child(deferred(backdrop).with_priority(2)))
         .into_any_element()

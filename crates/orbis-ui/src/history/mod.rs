@@ -5,16 +5,17 @@ pub mod state;
 pub use state::HistoryViewState;
 
 use crate::assets::icon_svg;
-use crate::popover_menu::{anchored_menu, ellipsis_btn, menu_card, menu_item, menu_sep};
+use crate::popover_menu::{anchored_menu, menu_btn, menu_card, menu_item, menu_sep};
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    StatefulInteractiveElement, Styled, deferred, div, prelude::*, uniform_list,
+    StatefulInteractiveElement, Styled, deferred, div, prelude::*,
 };
-use row::{render_history_row, render_history_table_header};
+use crate::tracks::page_rows::windowed_rows;
+use row::{HISTORY_ROW_H, render_history_row, render_history_table_header};
 use state::{filter_history, now_unix_secs};
 
 pub fn render_history_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -56,33 +57,20 @@ pub fn render_history_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
         });
 
     let body = if shown == 0 {
-        div()
-            .id("history-empty-scroll")
-            .flex_1().min_h(p.px(0.0)).w_full().overflow_y_scroll()
-            .child(render_empty_state(total > 0, p, app, cx))
-            .into_any_element()
+        render_empty_state(total > 0, p, app, cx)
     } else {
-        uniform_list(
-            "history-rows-scroll",
-            shown,
-            cx.processor(move |this, range: std::ops::Range<usize>, _window, cx| {
-                let is_playing = this.is_playing();
-                let active_id = this.history_view.active_entry_id;
-                let mut rows = Vec::with_capacity(range.len());
-                for idx in range {
-                    if let Some(&eid) = visible_ids.get(idx)
-                        && let Some(entry) = this.session.play_history.iter().find(|e| e.id == eid)
-                        && let Some(tr) = this.track_by_id(&entry.track_id)
-                    {
-                        let is_active = active_id == Some(eid)
-                            && this.current_track().is_some_and(|c| c.id == tr.id);
-                        rows.push(render_history_row(entry, tr, is_active, is_active && is_playing, now_unix, this, p, cx));
-                    }
-                }
-                rows
-            }),
-        )
-        .flex_1().min_h(p.px(0.0)).w_full().pb(p.px(36.0))
+        let is_playing = app.is_playing();
+        let active_id = app.history_view.active_entry_id;
+        windowed_rows(&app.history_view.row_window, shown, p.px(HISTORY_ROW_H), |idx| {
+            let found = visible_ids.get(idx).and_then(|&eid| {
+                let entry = app.session.play_history.iter().find(|e| e.id == eid)?;
+                Some((entry, app.track_by_id(&entry.track_id)?))
+            });
+            let Some((entry, tr)) = found else { return div().h(p.px(HISTORY_ROW_H)).into_any_element() };
+            let is_active = active_id == Some(entry.id) && app.current_track().is_some_and(|c| c.id == tr.id);
+            render_history_row(entry, tr, is_active, is_active && is_playing, now_unix, app, p, cx)
+        })
+        .pb(p.px(36.0))
         .into_any_element()
     };
 
@@ -96,9 +84,9 @@ pub fn render_history_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
 
     div()
         .id("history-page")
-        .relative().flex_1().min_h(p.px(0.0)).w_full().overflow_hidden().flex().flex_col()
-        .child(div().flex_shrink_0().child(header))
-        .when(total > 0, |el| el.child(div().flex_shrink_0().child(render_history_table_header(app, p))))
+        .relative().w_full().flex().flex_col()
+        .child(header)
+        .when(total > 0, |el| el.child(render_history_table_header(app, p)))
         .child(body)
         .when(has_menu, |el| el.child(deferred(backdrop).with_priority(2)))
         .into_any_element()
@@ -150,7 +138,7 @@ fn render_header_menu_btn(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     let loc = app.session.locale;
     let open = app.history_view.header_menu_open;
     let popover = open.then(|| {
-        let card = menu_card("history-header-popover", p)
+        let card = menu_card("history-header-popover", p, cx)
             .child(menu_item("hh-play", "play-fill", t(loc, "history.play_recent"), false, p, |a, _| a.play_history_all(false), cx))
             .child(menu_item("hh-shuf", "shuffle", t(loc, "history.shuffle_history"), false, p, |a, _| a.play_history_all(true), cx))
             .child(menu_item("hh-save", "plus", t(loc, "history.save_playlist"), false, p, |a, _| a.save_history_as_playlist(), cx))
@@ -162,14 +150,11 @@ fn render_header_menu_btn(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     div()
         .relative()
         .child(
-            ellipsis_btn("history-header-menu-btn", 32.0, true, open, p)
-                .icon_tip(t(loc, "tip.more"), p)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    cx.stop_propagation();
-                    this.history_view.row_menu_id = None;
-                    this.history_view.header_menu_open = !this.history_view.header_menu_open;
-                    cx.notify();
-                })),
+            menu_btn("history-header-menu-btn", 32.0, true, open, p, cx, |this| {
+                this.history_view.row_menu_id = None;
+                this.history_view.header_menu_open = true;
+            })
+            .icon_tip(t(loc, "tip.more"), p),
         )
         .when_some(popover, |el, pop| el.child(pop))
         .into_any_element()
