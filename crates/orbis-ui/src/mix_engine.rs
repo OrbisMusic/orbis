@@ -41,7 +41,8 @@ struct Stat {
 
 pub fn build_mixes(inp: &MixInputs) -> Vec<Mix> {
     let loc = inp.locale;
-    let day = inp.now_unix / DAY;
+    // Local calendar day, so daily/weekly mixes turn over at local midnight / Monday.
+    let day = inp.now_unix.saturating_add_signed(inp.utc_offset_secs) / DAY;
     let liked: HashSet<&str> = inp.liked.iter().map(String::as_str).collect();
     let mut stats: HashMap<&str, Stat> = HashMap::new();
     for h in inp.history.iter().filter(|h| h.played_pct >= 30) {
@@ -293,7 +294,8 @@ impl crate::state::OrbisApp {
     pub fn refresh_mixes(&mut self) {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let offset = local_utc_offset_secs(now);
-        let stamp = (self.tracks_rev, now / DAY, day_slot(now.saturating_add_signed(offset)), self.session.locale);
+        let local = now.saturating_add_signed(offset);
+        let stamp = (self.tracks_rev, local / DAY, day_slot(local), self.session.locale);
         if self.mixes_stamp == Some(stamp) {
             return;
         }

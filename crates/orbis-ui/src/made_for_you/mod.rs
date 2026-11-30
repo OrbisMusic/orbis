@@ -61,7 +61,8 @@ pub fn render_made_for_you_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
         );
     }
 
-    let hidden = app.session.hidden_mix_keys.len();
+    // Count only hidden keys that still have a mix, so the link never promises mixes that won't reappear.
+    let hidden = app.mixes.iter().filter(|m| app.session.hidden_mix_keys.contains(&m.key)).count();
     page.when(hidden > 0, |el| {
         el.child(div().flex().justify_center().child(
             div()
