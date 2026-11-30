@@ -1,7 +1,7 @@
 use crate::decoder::DecodedStream;
 use std::f32::consts::FRAC_PI_2;
 
-/// Equal-power smart crossfade state that stays strictly gapless (disabled) for consecutive same-album tracks and DSD.
+/// Smart crossfade state that stays strictly gapless (disabled) for consecutive same-album tracks and DSD.
 #[derive(Debug, Default)]
 pub struct CrossfadeState {
     pub active: bool,
@@ -38,7 +38,15 @@ pub fn should_start_crossfade(
     remaining_secs > 0.15 && remaining_secs <= f64::from(crossfade_secs.min(10))
 }
 
-/// Mixes `next` into `cur_interleaved` using an equal-power cosine/sine curve; returns `true` once the crossfade completes.
+/// Cosine/sine fade gains normalised so they sum to 1: two full-scale (correlated) tracks never overshoot
+/// 0 dBFS, which the raw equal-power curve does by +3 dB mid-fade. Uncorrelated material dips ~3 dB instead.
+fn fade_gains(t: f32) -> (f32, f32) {
+    let (out, inn) = ((t * FRAC_PI_2).cos(), (t * FRAC_PI_2).sin());
+    let norm = out + inn;
+    (out / norm, inn / norm)
+}
+
+/// Mixes `next` into `cur_interleaved` along [`fade_gains`]; returns `true` once the crossfade completes.
 pub fn mix_crossfade_chunk(
     cur_interleaved: &mut [f32],
     next: &mut DecodedStream,
@@ -57,8 +65,7 @@ pub fn mix_crossfade_chunk(
     let total = cf.total_frames.max(1) as f32;
     for f in 0..frames {
         let t = ((cf.done_frames + f) as f32 / total).clamp(0.0, 1.0);
-        let fade_out = (t * FRAC_PI_2).cos();
-        let fade_in = (t * FRAC_PI_2).sin();
+        let (fade_out, fade_in) = fade_gains(t);
         let (nl, nr) = if f < next_frames {
             (next_scratch[f * 2], next_scratch[f * 2 + 1])
         } else {
@@ -125,7 +132,7 @@ pub fn finish_crossfade(
 
 #[cfg(test)]
 mod tests {
-    use super::{CrossfadeState, finish_crossfade, should_start_crossfade};
+    use super::{CrossfadeState, fade_gains, finish_crossfade, should_start_crossfade};
     use crate::decoder::DecodedStream;
 
     #[test]
@@ -152,6 +159,17 @@ mod tests {
         assert!(preloaded.is_none() && !cf.active && dur == 7.0);
         assert_eq!(active.unwrap().position_secs, next_pos, "next track continues where the fade left it");
         let _ = std::fs::remove_file(&wav);
+    }
+
+    #[test]
+    fn crossfade_gains_never_overshoot_full_scale() {
+        assert_eq!(fade_gains(0.0), (1.0, 0.0));
+        let (o, i) = fade_gains(1.0);
+        assert!(o.abs() < 1e-6 && (i - 1.0).abs() < 1e-6);
+        for k in 0..=1_000 {
+            let (o, i) = fade_gains(k as f32 / 1_000.0);
+            assert!(o + i <= 1.0 + 1e-6, "full-scale sum overshoots at t={k}");
+        }
     }
 
     #[test]

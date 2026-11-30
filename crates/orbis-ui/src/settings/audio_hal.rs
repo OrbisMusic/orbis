@@ -89,6 +89,22 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
         }
     }, cx);
 
+    // Per-DAC DoP confirmation: a DAC that does not decode DoP turns it into loud noise, so it is opt-in.
+    let dop_sw = toggle_switch("set-dop-confirm", target.dop_capable, p, |a, _| {
+        let dev = a.audio.current_target().name;
+        let want = !a.audio.current_target().dop_capable;
+        let loc = a.session.locale;
+        if orbis_types::dop_consent::set_confirmed(&dev, want).is_err() { return; }
+        // Re-selecting re-reads the confirmation, stops a running DoP stream and reloads at the same position.
+        let name = a.audio.device_name.clone();
+        let info = a.audio.select_target(&name, a.exclusive_mode, a.resync_delay_ms);
+        if info.dop_capable {
+            a.toast_success(t(loc, "settings.toast_dop_on"));
+        } else {
+            a.notify_toast(t(loc, if want { "settings.toast_dop_unsupported" } else { "settings.toast_dop_off" }));
+        }
+    }, cx);
+
     let delay_ms = app.resync_delay_ms;
     let resync_ctrl = segment_group(
         vec![
@@ -118,18 +134,19 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
         p,
     );
 
-    let output_card = section_card(
-        t(loc, "settings.sec.output"),
-        vec![
-            device_row,
-            setting_row(t(loc, "settings.vol_mode"), t(loc, "settings.vol_mode_desc"), vol_ctrl, false, p),
-            setting_row(t(loc, "settings.hog_mode"), t(loc, "settings.hog_mode_desc"), hog_sw, false, p),
-            setting_row(t(loc, "settings.upsample"), t(loc, "settings.upsample_desc"), upsample_ctrl, false, p),
-            setting_row(t(loc, "settings.sdm_mode"), t(loc, "settings.sdm_mode_desc"), sdm_ctrl, false, p),
-            setting_row(t(loc, "settings.resync_delay"), t(loc, "settings.resync_delay_desc"), resync_ctrl, true, p),
-        ],
-        p,
-    );
+    let mut output_rows = vec![
+        device_row,
+        setting_row(t(loc, "settings.vol_mode"), t(loc, "settings.vol_mode_desc"), vol_ctrl, false, p),
+        setting_row(t(loc, "settings.hog_mode"), t(loc, "settings.hog_mode_desc"), hog_sw, false, p),
+        setting_row(t(loc, "settings.upsample"), t(loc, "settings.upsample_desc"), upsample_ctrl, false, p),
+        setting_row(t(loc, "settings.sdm_mode"), t(loc, "settings.sdm_mode_desc"), sdm_ctrl, false, p),
+        setting_row(t(loc, "settings.resync_delay"), t(loc, "settings.resync_delay_desc"), resync_ctrl, true, p),
+    ];
+    // The confirmation is stored on the machine that owns the DAC, so a remote client cannot set it.
+    if !app.remote_bridge.is_remote_client() {
+        output_rows.insert(3, setting_row(t(loc, "settings.dop_confirm"), t(loc, "settings.dop_confirm_desc"), dop_sw, false, p));
+    }
+    let output_card = section_card(t(loc, "settings.sec.output"), output_rows, p);
 
     let gear_store = GearProfileStore::new();
     let gear_btns = gear_store

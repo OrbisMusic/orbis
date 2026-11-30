@@ -21,18 +21,24 @@ impl WorkerState {
                 match DecodedStream::open(&path, self.device_rate) {
                     Ok(mut dec) => {
                         let next_mode = self.resolve_mode(dec.is_dsd, dec.src_rate);
-                        let (supported, can_dop) = self.hal.read().map(|h| (h.target.supported_rates.clone(), h.exclusive_requested && h.target.dop_capable)).unwrap_or_default();
+                        let (supported, can_dop) = self.hal.read().map(|h| (h.target.supported_rates.clone(), h.dop_allowed())).unwrap_or_default();
                         let (hw_rate, pcm_to_dop) = resolve_dsp_hw_rate(dec.src_rate, dec.is_dsd, next_mode, &self.dsp_cfg, &supported, can_dop);
                         let hw_mode = if pcm_to_dop { StreamMode::BitPerfectDoP } else { next_mode };
-                        let mut locked_rate = self.device_rate;
+                        // The rate lock polls for up to 1.5 s, so it runs with the HAL lock released (UI readers stay live).
+                        let job = self.hal.write().ok().and_then(|mut hal| hal.begin_stream(self.prev_rate, hw_rate, self.prev_mode, hw_mode));
+                        let outcome = job.map(|j| j.run());
+                        let mut stream_rate = self.shared_rate;
                         if let Ok(mut hal) = self.hal.write() {
-                            let _ = hal.prepare_stream(self.prev_rate, hw_rate, self.prev_mode, hw_mode);
-                            if let RateLockOutcome::LockedNative(r) = hal.last_rate_lock { locked_rate = r; }
+                            hal.finish_stream(hw_rate, outcome);
                             self.direct_hal = DirectHalChannel::try_open(&hal, Arc::clone(&tel.active_gen), Arc::clone(&tel.playing), next_mode, hw_rate, pcm_to_dop);
+                            // Only the Direct HAL stream runs at the device rate; the cpal stream keeps the rate it was built at.
+                            if self.direct_hal.is_some() {
+                                stream_rate = match hal.last_rate_lock { RateLockOutcome::LockedNative(r) => r, _ => hal.target.nominal_rate };
+                            }
                         }
-                        if locked_rate != self.device_rate {
-                            self.set_device_rate(locked_rate, tel);
-                            if let Ok(exact) = DecodedStream::open(&path, locked_rate) { dec = exact; }
+                        if stream_rate != self.device_rate {
+                            self.set_device_rate(stream_rate, tel);
+                            if let Ok(exact) = DecodedStream::open(&path, stream_rate) { dec = exact; }
                         }
                         (self.prev_rate, self.prev_mode) = (hw_rate, hw_mode);
                         let safe_start = if start_sec.is_finite() { start_sec.max(0.0) } else { 0.0 };
@@ -88,32 +94,34 @@ impl WorkerState {
                 if let Some(ref dec) = self.active && dec.is_dsd && self.resolve_mode(true, dec.src_rate) != StreamMode::BitPerfectDoP
                     && self.direct_hal.as_ref().is_some_and(|h| h.is_dop && h.sdm.is_none())
                 {
-                    self.direct_hal = None;
-                    self.sync_direct_flag(tel);
+                    self.fall_back_to_shared(tel);
                 }
                 self.dsp.set_loudness_gain_db(loudness_db);
                 self.dsp.update_config(&cfg, linear_vol);
                 if preamp_changed { self.dsp.clipped_samples = 0; }
             }
             AudioCmd::LoadIr { path } => {
-                if let Some((l, r)) = load_ir_channels(&path, self.device_rate) {
-                    self.dsp.load_impulse_response(&l, &r);
-                    self.ir_path = Some(path);
-                    tel.convolver_active.store(true, Ordering::Release);
-                    if self.direct_hal.as_ref().is_some_and(|h| h.is_dop && h.sdm.is_none()) { self.direct_hal = None; self.sync_direct_flag(tel); }
+                let rate = self.device_rate;
+                if tel.playing.load(Ordering::Relaxed) {
+                    // Decoding + resampling the IR (possibly off a NAS) here would starve the output ring.
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    std::thread::spawn(move || { let ir = load_ir_channels(&path, rate); let _ = tx.send((path, rate, ir)); });
+                    self.pending_ir = Some(rx);
+                } else if let Some(ir) = load_ir_channels(&path, rate) {
+                    self.pending_ir = None;
+                    self.apply_ir(path, ir, tel);
                 }
             }
-            AudioCmd::ClearIr => { self.dsp.clear_impulse_response(); self.ir_path = None; tel.convolver_active.store(false, Ordering::Release); }
-            AudioCmd::ConfigureHal { device_rate } => {
-                self.direct_hal = None; self.crossfade.reset();
-                self.set_device_rate(device_rate, tel);
-                self.sync_direct_flag(tel);
+            AudioCmd::ClearIr => { self.pending_ir = None; self.dsp.clear_impulse_response(); self.ir_path = None; tel.convolver_active.store(false, Ordering::Release); }
+            AudioCmd::ConfigureHal => {
+                self.crossfade.reset();
+                self.fall_back_to_shared(tel);
             }
             AudioCmd::SetAuChain { entries } => {
                 self.au.set_chain(entries, self.device_rate);
                 tel.au_active.store(self.au.is_active(), Ordering::Release);
                 // Bit-perfect DoP cannot carry processed audio; fall back to the PCM path.
-                if self.au.is_active() && self.direct_hal.as_ref().is_some_and(|h| h.is_dop && h.sdm.is_none()) { self.direct_hal = None; self.sync_direct_flag(tel); }
+                if self.au.is_active() && self.direct_hal.as_ref().is_some_and(|h| h.is_dop && h.sdm.is_none()) { self.fall_back_to_shared(tel); }
             }
             AudioCmd::SwapOutput { .. } => {}
         }

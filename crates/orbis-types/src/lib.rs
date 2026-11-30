@@ -2,6 +2,7 @@ pub mod ai;
 pub mod au;
 pub mod control;
 pub mod deck;
+pub mod dop_consent;
 pub mod graph;
 pub mod headspace;
 pub mod lyrics;

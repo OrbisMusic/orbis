@@ -101,6 +101,18 @@ impl AudioSource {
         ok
     }
 
+    /// Retargets a DSD source's PCM output rate in place (e.g. DoP dropped back to the shared PCM stream).
+    /// Returns `false` for PCM sources, whose decoders fix their output rate at open.
+    pub fn set_out_rate(&mut self, out_rate: u32) -> bool {
+        let out_rate = out_rate.max(8_000);
+        let SourceKind::Dsd { stream, resampler, out_frames, out_idx, .. } = &mut self.kind else { return false };
+        *resampler = SincResampler::new(stream.pcm_output_rate(), out_rate);
+        out_frames.clear();
+        *out_idx = 0;
+        self.out_rate = out_rate;
+        true
+    }
+
     pub fn fill_dop(&mut self, out: &mut Vec<[u32; 2]>, max_bytes_per_ch: usize) -> usize {
         match &mut self.kind {
             SourceKind::Dsd { stream, .. } => {

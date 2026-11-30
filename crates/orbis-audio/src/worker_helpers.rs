@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
-pub const HAL_RING_FRAMES: usize = 16_384;
+/// Rings hold ~400 ms at the stream rate (a fixed frame count is only 46 ms at 352.8 kHz),
+/// covering worker stalls from NAS reads and IR loads.
+pub fn ring_frames_for(rate: u32) -> usize { (rate as usize * 2 / 5).max(16_384) }
 const MAX_IR_FRAMES: usize = 131_072;
 
 pub type RingFrame = (u32, [f32; 2]);
@@ -22,7 +24,7 @@ pub enum AudioCmd {
     UpdateDsp { cfg: DspConfig, linear_vol: f64, loudness_db: f64, vol_mode: VolumeMode, vol_pct: u8 },
     LoadIr { path: PathBuf },
     ClearIr,
-    ConfigureHal { device_rate: u32 },
+    ConfigureHal,
     SwapOutput { producer: Producer<RingFrame>, device_rate: u32, has_output: bool },
     SetAuChain { entries: Vec<crate::au_rack::RackEntry> },
 }
@@ -63,7 +65,6 @@ pub struct WorkerInit {
     pub device_rate: u32,
     pub init_cfg: DspConfig,
     pub initial_vol: f64,
-    pub ring_cap: usize,
     pub has_output: bool,
     pub hal: Arc<RwLock<MacAudioHal>>,
 }
@@ -97,7 +98,7 @@ impl DirectHalChannel {
             return None;
         }
         let dev_id = hal.target.id.parse::<u32>().ok()?;
-        let (producer, consumer) = RingBuffer::<HalWordFrame>::new(HAL_RING_FRAMES);
+        let (producer, consumer) = RingBuffer::<HalWordFrame>::new(ring_frames_for(expected_hw_rate));
         let stream = HalOutputStream::open(dev_id, consumer, active_gen, playing, is_dop).ok()?;
         Some(Self { _stream: stream, producer, packer: DoPPacker::new(), sdm: pcm_to_dop.then(StereoSdm::new), is_dop })
     }
@@ -179,7 +180,7 @@ pub fn pump_direct_hal(
         return DirectPump::Busy;
     }
     if *eof_pending {
-        if direct.producer.slots() >= HAL_RING_FRAMES {
+        if direct.producer.slots() >= direct.producer.buffer().capacity() {
             *eof_pending = false;
             tel.playing.store(false, Ordering::Relaxed);
             if let Ok(mut hal) = hal_lock.write() { hal.set_playback_active(false); }
@@ -211,7 +212,7 @@ pub fn pump_direct_hal(
                 direct.push_pcm_f32(stream_gen, scratch[..frames * 2].as_chunks::<2>().0);
             }
             let pos = active.as_ref().map(|d| d.position_secs).unwrap_or(0.0);
-            let q_s = (HAL_RING_FRAMES.saturating_sub(direct.producer.slots()) as f64) / f64::from(device_rate.max(8_000));
+            let q_s = (direct.producer.buffer().capacity().saturating_sub(direct.producer.slots()) as f64) / f64::from(device_rate.max(8_000));
             update_telemetry(tel, pos - q_s, dsp);
             if promoted { tel.gapless_advanced.store(true, Ordering::Release); }
             return DirectPump::Busy;
@@ -227,7 +228,7 @@ pub fn process_block(dsp: &mut DspProcessor, rack: &mut crate::au_rack::AuRack, 
 
 #[cfg(test)]
 mod tests {
-    use super::{f32_to_i32_msb, push_pending_dop};
+    use super::{f32_to_i32_msb, push_pending_dop, ring_frames_for};
     use orbis_audio_mac::HalWordFrame;
     use rtrb::RingBuffer;
 
@@ -244,6 +245,14 @@ mod tests {
         }
         assert!(got.len() > 2048);
         assert!(got.iter().enumerate().all(|(i, &w)| w == i as u32), "DoP words lost or reordered");
+    }
+
+    #[test]
+    fn rings_hold_about_400ms_at_any_rate() {
+        assert_eq!(ring_frames_for(352_800), 141_120);
+        assert_eq!(ring_frames_for(192_000), 76_800);
+        // Low rates keep the old floor.
+        assert_eq!(ring_frames_for(8_000), 16_384);
     }
 
     #[test]

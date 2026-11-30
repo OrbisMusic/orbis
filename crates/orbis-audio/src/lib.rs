@@ -14,14 +14,13 @@ pub use orbis_audio_mac::{AudioDeviceWatcher, default_output_target};
 use orbis_audio_mac::{MacAudioHal, NowPlayingMetadata, list_output_devices, update_now_playing};
 use orbis_dsp::MeterTap;
 use orbis_types::{AudioTargetInfo, DspConfig, FidelityLedger, MeterTapSnapshot, Track, VolumeMode};
-use rtrb::RingBuffer;
+use rtrb::{Producer, RingBuffer};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, RwLock};
 use worker::{AudioCmd, RingFrame, SharedTelemetry, WorkerInit, spawn_audio_worker};
-
-const RING_CAPACITY_FRAMES: usize = 16_384;
+use worker_helpers::ring_frames_for;
 
 pub struct AudioEngine {
     _stream: Option<cpal::Stream>,
@@ -47,9 +46,11 @@ impl Drop for AudioEngine {
     }
 }
 
-fn open_cpal_stream(dev: &cpal::Device, tel_cb: Arc<SharedTelemetry>, mut consumer: rtrb::Consumer<RingFrame>) -> Option<(cpal::Stream, u32)> {
+/// Opens the shared output at the device default rate with a ring sized for that rate.
+fn open_cpal_stream(dev: &cpal::Device, tel_cb: Arc<SharedTelemetry>) -> Option<(cpal::Stream, u32, Producer<RingFrame>)> {
     let default_cfg = dev.default_output_config().ok()?;
     let device_rate = default_cfg.sample_rate().0;
+    let (producer, mut consumer) = RingBuffer::<RingFrame>::new(ring_frames_for(device_rate));
     let out_channels = usize::from(default_cfg.channels()).max(1);
     let cfg = default_cfg.into();
     let stream = dev
@@ -82,14 +83,13 @@ fn open_cpal_stream(dev: &cpal::Device, tel_cb: Arc<SharedTelemetry>, mut consum
         )
         .ok()?;
     let _ = stream.play();
-    Some((stream, device_rate))
+    Some((stream, device_rate, producer))
 }
 
 impl AudioEngine {
     pub fn start(initial_dsp: &DspConfig, initial_vol: f64) -> Self {
         let telemetry = Arc::new(SharedTelemetry::default());
         let (tx, rx) = mpsc::channel::<AudioCmd>();
-        let (producer, consumer) = RingBuffer::<RingFrame>::new(RING_CAPACITY_FRAMES);
         let hal = MacAudioHal::open_default();
         let host = cpal::default_host();
         let device = host.default_output_device();
@@ -97,10 +97,12 @@ impl AudioEngine {
         let mut device_rate = hal.target.nominal_rate;
         if let Some(ref dev) = device && let Ok(name) = dev.name() { device_name = name; }
 
+        let mut producer = None;
         let cpal_stream = device
             .as_ref()
-            .and_then(|dev| open_cpal_stream(dev, Arc::clone(&telemetry), consumer))
-            .map(|(s, rate)| { device_rate = rate; s });
+            .and_then(|dev| open_cpal_stream(dev, Arc::clone(&telemetry)))
+            .map(|(s, rate, p)| { device_rate = rate; producer = Some(p); s });
+        let producer = producer.unwrap_or_else(|| RingBuffer::<RingFrame>::new(ring_frames_for(device_rate)).0);
 
         let has_output = cpal_stream.is_some();
         let hal_state = Arc::new(RwLock::new(hal));
@@ -108,7 +110,6 @@ impl AudioEngine {
             device_rate,
             init_cfg: initial_dsp.clone(),
             initial_vol,
-            ring_cap: RING_CAPACITY_FRAMES,
             has_output,
             hal: Arc::clone(&hal_state),
         });
@@ -119,14 +120,13 @@ impl AudioEngine {
     pub fn start_headless(initial_dsp: &DspConfig, initial_vol: f64) -> Self {
         let telemetry = Arc::new(SharedTelemetry::default());
         let (tx, rx) = mpsc::channel::<AudioCmd>();
-        let (producer, _consumer) = RingBuffer::<RingFrame>::new(RING_CAPACITY_FRAMES);
         let hal_state = Arc::new(RwLock::new(MacAudioHal::open_default()));
         let device_rate = 48_000;
+        let (producer, _consumer) = RingBuffer::<RingFrame>::new(ring_frames_for(device_rate));
         let (meter_tap, worker_handle) = spawn_audio_worker(rx, producer, Arc::clone(&telemetry), WorkerInit {
             device_rate,
             init_cfg: initial_dsp.clone(),
             initial_vol,
-            ring_cap: RING_CAPACITY_FRAMES,
             has_output: false,
             hal: Arc::clone(&hal_state),
         });
@@ -199,7 +199,7 @@ impl AudioEngine {
             self.stream_paused = false;
         }
         self.device_rate = info.nominal_rate;
-        self.send_cmd(AudioCmd::ConfigureHal { device_rate: info.nominal_rate });
+        self.send_cmd(AudioCmd::ConfigureHal);
         info
     }
 
@@ -212,8 +212,7 @@ impl AudioEngine {
             .or_else(|| devices.iter().find(|d| d.name().ok().is_some_and(|n| n.eq_ignore_ascii_case(target_name))))
             .ok_or_else(|| format!("Output device not found: {target_name}"))?;
         let actual_name = dev.name().unwrap_or_else(|_| target_name.to_string());
-        let (producer, consumer) = RingBuffer::<RingFrame>::new(RING_CAPACITY_FRAMES);
-        let (stream, actual_rate) = open_cpal_stream(dev, Arc::clone(&self.telemetry), consumer)
+        let (stream, actual_rate, producer) = open_cpal_stream(dev, Arc::clone(&self.telemetry))
             .ok_or_else(|| format!("Could not open stream on {actual_name}"))?;
         let (exclusive, resync_delay_ms) = self.hal_state.read().map(|h| (h.target.exclusive_hog, h.target.resync_delay_ms)).unwrap_or((false, 50));
         if exclusive {

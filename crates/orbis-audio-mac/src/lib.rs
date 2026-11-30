@@ -21,6 +21,19 @@ pub use system_hooks::{NowPlayingMetadata, SleepAssertion, is_volume_online, upd
 
 use orbis_types::{AudioTargetInfo, ChainStage, IntegrityTier, StreamMode};
 
+/// A pending nominal-rate lock, run outside the `MacAudioHal` lock so UI readers never wait on its polling.
+pub struct RateLockJob {
+    dev_id: u32,
+    rate: u32,
+    supported: Vec<u32>,
+}
+
+impl RateLockJob {
+    pub fn run(&self) -> (u32, RateLockOutcome) {
+        (self.dev_id, lock_nominal_sample_rate(self.dev_id, self.rate, &self.supported, 1_500))
+    }
+}
+
 /// Coordinates macOS CoreAudio Exclusive/Integer HAL, sample-rate locking, drain barrier, and IOKit sleep assertions.
 pub struct MacAudioHal {
     pub target: AudioTargetInfo,
@@ -68,33 +81,40 @@ impl MacAudioHal {
         self.target.clone()
     }
 
-    pub fn prepare_stream(
+    /// DoP needs the user's per-device confirmation and real hog ownership (DoP must reach the DAC untouched).
+    pub fn dop_allowed(&self) -> bool {
+        self.target.exclusive_hog && self.target.dop_capable
+    }
+
+    /// Arms the drain barrier and returns the rate lock to run with no HAL lock held (it polls up to 1.5 s);
+    /// hand its outcome to [`Self::finish_stream`]. Only an acquired hog may change the device's nominal rate:
+    /// in shared mode that would retune every other app's output.
+    pub fn begin_stream(
         &mut self,
         prev_rate: u32,
         next_rate: u32,
         prev_mode: StreamMode,
         next_mode: StreamMode,
-    ) -> usize {
-        let frames = self.barrier.trigger_if_needed(prev_rate, next_rate, prev_mode, next_mode);
+    ) -> Option<RateLockJob> {
+        self.barrier.trigger_if_needed(prev_rate, next_rate, prev_mode, next_mode);
         let dev_id = self.target.id.parse::<u32>().unwrap_or(0);
-        if self.exclusive_requested && dev_id > 0 {
-            self.last_rate_lock = lock_nominal_sample_rate(
-                dev_id,
-                next_rate,
-                &self.target.supported_rates,
-                1_500,
-            );
-            if let RateLockOutcome::LockedNative(r) = self.last_rate_lock {
-                self.target.nominal_rate = r;
-            }
-        } else {
-            self.last_rate_lock = RateLockOutcome::FallbackShared {
+        (self.target.exclusive_hog && dev_id > 0)
+            .then(|| RateLockJob { dev_id, rate: next_rate, supported: self.target.supported_rates.clone() })
+    }
+
+    pub fn finish_stream(&mut self, next_rate: u32, outcome: Option<(u32, RateLockOutcome)>) {
+        self.last_rate_lock = match outcome {
+            // The device could have changed while the lock ran unlocked; never credit the new one with it.
+            Some((dev_id, out)) if self.target.id == dev_id.to_string() && self.target.exclusive_hog => out,
+            _ => RateLockOutcome::FallbackShared {
                 requested: next_rate,
                 actual: self.target.nominal_rate,
                 reason: "CoreAudio shared bus".into(),
-            };
+            },
+        };
+        if let RateLockOutcome::LockedNative(r) = self.last_rate_lock {
+            self.target.nominal_rate = r;
         }
-        frames
     }
 
     pub fn set_playback_active(&mut self, active: bool) {

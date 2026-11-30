@@ -35,7 +35,8 @@ impl HogGuard {
             let my_pid = std::process::id() as i32;
             if let Some(owner) = read_hog_pid(device_id, &a) {
                 if owner == my_pid {
-                    return Self { device_id, acquired: false, status: HogStatus::Acquired };
+                    // Still ours (e.g. an earlier release failed): report it as held so the rate lock and Direct HAL run.
+                    return Self { device_id, acquired: true, status: HogStatus::Acquired };
                 }
                 if owner != -1 {
                     return Self { device_id, acquired: false, status: HogStatus::Failed(-1) };
@@ -136,7 +137,7 @@ pub fn lock_nominal_sample_rate(
     #[cfg(target_os = "macos")]
     {
         use crate::devices::ffi::*;
-        if read_nominal_rate(device_id) == target_rate {
+        if read_nominal_rate(device_id) == Some(target_rate) {
             try_enable_integer_format(device_id, target_rate);
             return RateLockOutcome::LockedNative(target_rate);
         }
@@ -155,13 +156,13 @@ pub fn lock_nominal_sample_rate(
         if st != 0 {
             return RateLockOutcome::FallbackShared {
                 requested: target_rate,
-                actual: read_nominal_rate(device_id),
+                actual: read_nominal_rate(device_id).unwrap_or(0),
                 reason: format!("CoreAudio rejected rate change (OSStatus {st})"),
             };
         }
         let deadline = Instant::now() + Duration::from_millis(timeout_ms.clamp(10, 1_500));
         while Instant::now() < deadline {
-            if read_nominal_rate(device_id) == target_rate {
+            if read_nominal_rate(device_id) == Some(target_rate) {
                 try_enable_integer_format(device_id, target_rate);
                 return RateLockOutcome::LockedNative(target_rate);
             }
@@ -169,7 +170,7 @@ pub fn lock_nominal_sample_rate(
         }
         RateLockOutcome::FallbackShared {
             requested: target_rate,
-            actual: read_nominal_rate(device_id),
+            actual: read_nominal_rate(device_id).unwrap_or(0),
             reason: format!("CoreAudio rate lock timed out after {timeout_ms}ms"),
         }
     }

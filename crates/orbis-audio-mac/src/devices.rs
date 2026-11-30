@@ -66,11 +66,12 @@ pub(crate) mod ffi {
         Some(String::from_utf8_lossy(&buf[..nul]).into_owned())
     }
 
-    pub fn read_nominal_rate(dev_id: AudioObjectID) -> u32 {
+    /// `None` when CoreAudio refuses the read (unplugged / bad device), never a made-up rate.
+    pub fn read_nominal_rate(dev_id: AudioObjectID) -> Option<u32> {
         let a = addr(K_AUDIO_DEVICE_PROP_NOMINAL_RATE, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
-        let mut rate = 48_000.0_f64;
+        let mut rate = 0.0_f64;
         let mut sz = std::mem::size_of::<f64>() as u32;
-        let _ = unsafe {
+        let st = unsafe {
             AudioObjectGetPropertyData(
                 dev_id,
                 &a,
@@ -80,7 +81,7 @@ pub(crate) mod ffi {
                 (&mut rate as *mut f64).cast(),
             )
         };
-        rate.round().max(8_000.0) as u32
+        (st == 0 && rate.is_finite() && rate >= 8_000.0).then(|| rate.round() as u32)
     }
 
     pub fn output_streams(dev_id: AudioObjectID) -> Vec<AudioObjectID> {
@@ -120,7 +121,7 @@ pub(crate) mod ffi {
             })
             .collect();
         if out.is_empty() {
-            out.push(read_nominal_rate(dev_id));
+            out.push(read_nominal_rate(dev_id).unwrap_or(48_000));
         }
         out
     }
@@ -157,10 +158,11 @@ pub fn list_output_devices() -> Vec<AudioTargetInfo> {
             continue;
         }
         let name = read_device_name(id).unwrap_or_else(|| format!("CoreAudio Device #{id}"));
-        let nominal_rate = read_nominal_rate(id);
+        let Some(nominal_rate) = read_nominal_rate(id) else { continue };
         let supported_rates = read_supported_rates(id);
         let integer_mode = probe_integer_stream(&streams);
-        let dop_capable = supported_rates.contains(&176_400) || supported_rates.contains(&352_800);
+        // DoP only on user confirmation: 176.4 kHz PCM support does not mean the DAC decodes DoP.
+        let dop_capable = orbis_types::dop_consent::dop_allowed(&name, &supported_rates);
         targets.push(AudioTargetInfo {
             id: id.to_string(),
             name,
