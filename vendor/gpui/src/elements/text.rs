@@ -46,10 +46,10 @@ impl Element for &'static str {
         _inspector_id: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         text_layout: &mut Self::RequestLayoutState,
-        _window: &mut Window,
+        window: &mut Window,
         _cx: &mut App,
     ) {
-        text_layout.prepaint(bounds, self)
+        text_layout.prepaint(bounds, self, window)
     }
 
     fn paint(
@@ -112,10 +112,10 @@ impl Element for SharedString {
         _inspector_id: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         text_layout: &mut Self::RequestLayoutState,
-        _window: &mut Window,
+        window: &mut Window,
         _cx: &mut App,
     ) {
-        text_layout.prepaint(bounds, self.as_ref())
+        text_layout.prepaint(bounds, self.as_ref(), window)
     }
 
     fn paint(
@@ -279,10 +279,10 @@ impl Element for StyledText {
         _inspector_id: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _: &mut Self::RequestLayoutState,
-        _window: &mut Window,
+        window: &mut Window,
         _cx: &mut App,
     ) {
-        self.layout.prepaint(bounds, &self.text)
+        self.layout.prepaint(bounds, &self.text, window)
     }
 
     fn paint(
@@ -318,6 +318,34 @@ struct TextLayoutInner {
     wrap_width: Option<Pixels>,
     size: Option<Size<Pixels>>,
     bounds: Option<Bounds<Pixels>>,
+    /// orbis patch: what to re-shape wrapping text with (text, runs, font size, line clamp); `None` when it never wraps.
+    reflow: Option<(SharedString, Vec<TextRun>, Pixels, Option<usize>)>,
+}
+
+impl TextLayoutInner {
+    /// orbis patch: taffy may size the box from a cached measurement while the lines kept are from a later, different
+    /// one; re-wrap at the box's width so the text never breaks earlier than the box (extra lines drew over the
+    /// text below) or runs past it.
+    fn reflow_to(&mut self, width: Pixels, window: &mut Window) {
+        let Some((text, runs, font_size, line_clamp)) = &self.reflow else { return };
+        let laid_w = self.size.map_or(Pixels(0.0), |s| s.width);
+        let overflows = laid_w > width + Pixels(1.0);
+        let broke_early = self.lines.iter().any(|l| !l.wrap_boundaries.is_empty())
+            && self.wrap_width.is_some_and(|w| w < width - Pixels(1.0));
+        if !overflows && !broke_early { return; }
+        // Half a pixel of slack: the box was rounded to device pixels and may be a hair narrower than the text.
+        let wrap = width + Pixels(0.5);
+        let Some(lines) = window.text_system().shape_text(text.clone(), *font_size, runs, Some(wrap), *line_clamp).log_err() else { return };
+        let mut size: Size<Pixels> = Size::default();
+        for line in &lines {
+            let line_size = line.size(self.line_height);
+            size.height += line_size.height;
+            size.width = size.width.max(line_size.width).ceil();
+        }
+        self.lines = lines;
+        self.wrap_width = Some(wrap);
+        self.size = Some(size);
+    }
 }
 
 impl TextLayout {
@@ -389,6 +417,8 @@ impl TextLayout {
                     text.clone()
                 };
                 let len = text.len();
+                let reflow_text = (text_style.white_space == WhiteSpace::Normal && truncate_width.is_none())
+                    .then(|| text.clone());
 
                 let Some(lines) = window
                     .text_system()
@@ -408,6 +438,7 @@ impl TextLayout {
                         wrap_width,
                         size: Some(Size::default()),
                         bounds: None,
+                        reflow: None,
                     });
                     return Size::default();
                 };
@@ -419,6 +450,10 @@ impl TextLayout {
                     size.width = size.width.max(line_size.width).ceil();
                 }
 
+                // Single-line text never re-wraps, so only wrapped text keeps what reflow needs.
+                let reflow = reflow_text
+                    .filter(|_| lines.iter().any(|l| !l.wrap_boundaries.is_empty()))
+                    .map(|text| (text, runs.clone(), font_size, text_style.line_clamp));
                 element_state.0.borrow_mut().replace(TextLayoutInner {
                     lines,
                     len,
@@ -426,6 +461,7 @@ impl TextLayout {
                     wrap_width,
                     size: Some(size),
                     bounds: None,
+                    reflow,
                 });
 
                 size
@@ -433,12 +469,13 @@ impl TextLayout {
         })
     }
 
-    fn prepaint(&self, bounds: Bounds<Pixels>, text: &str) {
+    fn prepaint(&self, bounds: Bounds<Pixels>, text: &str, window: &mut Window) {
         let mut element_state = self.0.borrow_mut();
         let element_state = element_state
             .as_mut()
             .with_context(|| format!("measurement has not been performed on {text}"))
             .unwrap();
+        element_state.reflow_to(bounds.size.width, window);
         element_state.bounds = Some(bounds);
     }
 
