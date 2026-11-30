@@ -141,6 +141,7 @@ impl LayoutMetrics {
             format: user.format && w >= 800.0,
             genre: user.genre && w >= 940.0,
             rating: user.rating && w >= 720.0,
+            plays: user.plays && w >= 760.0,
         }
     }
 
@@ -177,9 +178,9 @@ mod tests {
         assert_eq!(narrow.album_cols(), 4);
         assert_eq!(narrow.genre_cols(), 2);
 
-        let all_cols = TrackColumnVisibility { index: true, length: true, artist: true, album: true, format: true, genre: true, rating: true };
+        let all_cols = TrackColumnVisibility { index: true, length: true, artist: true, album: true, format: true, genre: true, rating: true, plays: true };
         let eff = narrow.tracks_visible_cols(all_cols);
-        assert!(!eff.genre && !eff.format && eff.album && eff.artist);
+        assert!(!eff.genre && !eff.format && !eff.plays && eff.album && eff.artist);
 
         let tiny = LayoutMetrics::compute(500.0, 480.0, true, 300.0, true);
         assert!(tiny.sidebar_overlay());

@@ -138,8 +138,9 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                             .bg(p.accent),
                     )
                 })
-                .child(
-                    div()
+                .child(match &pl.smart {
+                    Some(rules) => crate::smart_playlist::smart_tile(rules, 16.5, p),
+                    None => div()
                         .size(p.px(16.5))
                         .rounded(p.r(4.0))
                         .bg(if idx % 2 == 1 {
@@ -149,7 +150,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                         })
                         .border(p.bw())
                         .border_color(rgb(0x6d5f8d)),
-                )
+                })
                 .child(div().text_size(p.text(13.2)).truncate().child(name))
                 .when_some(
                     (idx < crate::shortcuts::PLAYLIST_SLOTS).then(|| hint(&format!("nav.playlist.{}", idx + 1))).flatten(),
@@ -299,6 +300,24 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                                         .justify_between()
                                         .pr(p.px(8.0))
                                         .child(section_label(t(loc, "nav.playlists")))
+                                        .child(div().flex_1())
+                                        .child(
+                                            div()
+                                                .id("btn-new-smart-playlist")
+                                                .icon_tip(t(loc, "smart.title"), p)
+                                                .size(p.px(24.0))
+                                                .rounded(p.r(6.0))
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .cursor_pointer()
+                                                .hover(|s| s.bg(p.active_glass))
+                                                .child(icon_svg("sparkles", 13.0 * p.m.zoom, p.muted))
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.open_smart_editor(None);
+                                                    cx.notify();
+                                                })),
+                                        )
                                         .child(
                                             div()
                                                 .id("btn-new-playlist")

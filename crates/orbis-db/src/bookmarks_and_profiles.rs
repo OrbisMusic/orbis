@@ -7,6 +7,23 @@ fn now_unix() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
+/// Unix seconds a track joined the library, for tracks scanned before `added_at` existed: the file's
+/// creation time (when it was copied in), else its modified time. Offline files stay NULL until rescanned.
+fn backfill_added_at(conn: &Connection) -> Result<()> {
+    let rows: Vec<(String, String)> = conn
+        .prepare("SELECT id, audio_path FROM tracks WHERE added_at IS NULL")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .flatten()
+        .collect();
+    let mut upd = conn.prepare("UPDATE tracks SET added_at = ?2 WHERE id = ?1")?;
+    for (id, path) in rows {
+        let Ok(meta) = std::fs::metadata(&path) else { continue };
+        let Some(secs) = meta.created().or_else(|_| meta.modified()).ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()) else { continue };
+        upd.execute(params![id, secs.as_secs() as i64])?;
+    }
+    Ok(())
+}
+
 /// Applies v3 tables (`lens_bookmarks`, `track_tags`, `device_profiles`) and idempotently adds `tracks.dr_score`, `year`, `bpm`, `musical_key`.
 pub fn ensure_v3_schema(conn: &Connection) -> Result<()> {
     conn.execute_batch(include_str!("../sql/0003_audiophile_and_bookmarks.sql"))?;
@@ -27,6 +44,10 @@ pub fn ensure_v3_schema(conn: &Connection) -> Result<()> {
     }
     if !cols.iter().any(|c| c == "musical_key") {
         conn.execute("ALTER TABLE tracks ADD COLUMN musical_key TEXT", [])?;
+    }
+    if !cols.iter().any(|c| c == "added_at") {
+        conn.execute("ALTER TABLE tracks ADD COLUMN added_at INTEGER", [])?;
+        backfill_added_at(conn)?;
     }
     let mut stmt = conn.prepare("PRAGMA table_info(credits)")?;
     let has_from_tags = stmt.query_map([], |r| r.get::<_, String>(1))?.flatten().any(|col| col == "from_tags");

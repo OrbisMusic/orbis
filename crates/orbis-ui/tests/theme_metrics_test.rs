@@ -154,6 +154,7 @@ fn layout_metrics_compute_zoomed_matches_logical_viewport() {
         format: true,
         genre: true,
         rating: true,
+        plays: true,
     };
     assert_eq!(zoomed.album_cols(), expected.album_cols());
     assert_eq!(zoomed.shelf_cols(), expected.shelf_cols());

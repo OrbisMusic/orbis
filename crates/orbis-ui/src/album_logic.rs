@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 /// Per track id: (scan order from the DB, release year). See `OrbisStore::track_added_and_year`.
-pub type AlbumDates = HashMap<String, (i64, Option<u16>)>;
+pub type AlbumDates = HashMap<String, (i64, Option<u16>, u64)>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum AlbumSort {
@@ -256,7 +256,7 @@ mod tests {
     #[test]
     fn sorts_by_date_added_and_release_year_newest_first() {
         let tracks = vec![mk("1", "Old", "A", 44_100, false), mk("2", "New", "B", 44_100, false), mk("3", "Fresh", "C", 44_100, false)];
-        let dates: AlbumDates = [("1".into(), (1, Some(1959))), ("2".into(), (2, None))].into();
+        let dates: AlbumDates = [("1".into(), (1, Some(1959), 0)), ("2".into(), (2, None, 0))].into();
         let added = filter_and_sort_albums(&tracks, &[], false, "", AlbumSort::ByAdded, &Ratings::new(), &dates);
         assert_eq!(added.iter().map(|g| g.lead.album.as_str()).collect::<Vec<_>>(), ["Fresh", "New", "Old"]);
         let rel = filter_and_sort_albums(&tracks, &[], false, "", AlbumSort::ByRelease, &Ratings::new(), &dates);

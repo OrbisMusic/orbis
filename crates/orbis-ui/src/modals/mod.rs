@@ -45,6 +45,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         ModalKind::TagEditor(_) => crate::tag_editor_modal::render_tag_editor_body(app, p, cx),
         ModalKind::NewTag => crate::user_tags::render_new_tag_body(app, p, cx),
         ModalKind::NewPlaylist(track_id) => system::render_new_playlist_body(app, track_id.clone(), p, cx),
+        ModalKind::SmartPlaylist(ed) => crate::smart_playlist::render_smart_body(app, ed, p, cx),
         ModalKind::AddToPlaylist(track_id) => system::render_add_to_playlist_body(app, track_id, p, cx),
         ModalKind::FidelityLedger => system::render_fidelity_body(app, p, cx),
         ModalKind::FacetLens => crate::lens_drawer::render_lens_body(app, p, cx),
@@ -66,6 +67,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
             | ModalKind::VersionsLab(_)
             | ModalKind::ReleasePicker(_)
             | ModalKind::TagEditor(_)
+            | ModalKind::SmartPlaylist(_)
     );
     let (modal_w, modal_h) = app.layout.modal_size_for(is_wide);
     // Cmd+K keeps one height so the card does not jump while results stream in.

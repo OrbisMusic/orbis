@@ -339,7 +339,7 @@ mod tests {
         let history: Vec<PlayHistoryEntry> = (0..20)
             .flat_map(|i| (0..3).map(move |k| PlayHistoryEntry { id: i * 3 + k, track_id: format!("t{i}"), played_at_unix: now - 3600 * (k + 1), played_pct: 90, duration: 200.0 }))
             .collect();
-        let dates: AlbumDates = (0..60).map(|i| (format!("t{i}"), (i as i64, Some(1990 + (i as u16 % 2) * 10)))).collect();
+        let dates: AlbumDates = (0..60).map(|i| (format!("t{i}"), (i as i64, Some(1990 + (i as u16 % 2) * 10), 0))).collect();
         let measured = HashMap::new();
         let ratings = BTreeMap::new();
         let inp = MixInputs { tracks: &tracks, liked: &liked, ratings: &ratings, history: &history, dates: &dates, measured: &measured, now_unix: now, utc_offset_secs: 0, nonces: &BTreeMap::new(), locale: LocaleId::En };

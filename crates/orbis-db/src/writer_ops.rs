@@ -5,6 +5,10 @@ use orbis_types::{Movement, TrackAnalysis, Work};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::{Component, Path, PathBuf};
 
+fn now_unix_secs() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+}
+
 pub(crate) fn open_rw_connection(db_path: &Path) -> Result<Connection> {
     let conn = Connection::open(db_path)?;
     conn.execute_batch(
@@ -35,8 +39,8 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack]) ->
         )?;
         let seq = tx.last_insert_rowid().max(0) as u64;
         tx.execute(
-            "INSERT INTO tracks (id, title, album, artist, genre, label, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, cluster_key, edition_label, curation_state, is_online, fingerprint_blake3, audio_path, cover_path, waveform_json, search_seq, year) \
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,1,?16,?17,?18,?19,?20,?21) \
+            "INSERT INTO tracks (id, title, album, artist, genre, label, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, cluster_key, edition_label, curation_state, is_online, fingerprint_blake3, audio_path, cover_path, waveform_json, search_seq, year, added_at) \
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,1,?16,?17,?18,?19,?20,?21,?22) \
              ON CONFLICT(id) DO UPDATE SET \
                title = excluded.title, \
                album = excluded.album, \
@@ -63,12 +67,13 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack]) ->
                dr_score = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 THEN NULL ELSE tracks.dr_score END, \
                mel_json = CASE WHEN excluded.fingerprint_blake3 != '' AND excluded.fingerprint_blake3 != tracks.fingerprint_blake3 THEN '[]' ELSE tracks.mel_json END, \
                search_seq = excluded.search_seq, \
-               year = COALESCE(excluded.year, tracks.year)",
+               year = COALESCE(excluded.year, tracks.year), \
+               added_at = COALESCE(tracks.added_at, excluded.added_at)",
             params![
                 t.id, t.title, t.album, t.artist, t.genre, item.label, t.duration, t.sample_rate, t.bit_depth,
                 t.format.to_uppercase(), i64::from(t.is_lossy), i64::from(t.is_dsd), ck, ed, item.curation.as_str(),
                 item.fingerprint_blake3, t.audio_path.to_string_lossy(),
-                t.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned()), wave_json, seq as i64, item.year
+                t.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned()), wave_json, seq as i64, item.year, now_unix_secs()
             ],
         )?;
         tx.execute(
@@ -235,4 +240,45 @@ pub(crate) fn exec_reenqueue_all_search(conn: &mut Connection) -> Result<u64> {
     let seq: i64 = tx.query_row("SELECT COALESCE(MAX(seq), 0) FROM search_outbox", [], |r| r.get(0))?;
     tx.commit()?;
     Ok(seq.max(0) as u64)
+}
+
+#[cfg(test)]
+mod added_at_tests {
+    use super::exec_ingest_batch;
+    use crate::writer::IngestTrack;
+    use crate::bookmarks_and_profiles::ensure_v3_schema;
+    use rusqlite::Connection;
+
+    fn ingest(conn: &mut Connection, path: &str) {
+        let track = orbis_types::Track {
+            id: "t1".into(), title: "T".into(), album: "A".into(), artist: "R".into(), genre: "G".into(), duration: 1.0,
+            sample_rate: 44_100, bit_depth: 16, format: "flac".into(), is_lossy: false, is_dsd: false, wave: Vec::new(),
+            cover_path: None, audio_path: path.into(),
+        };
+        let item = IngestTrack { track, label: String::new(), fingerprint_blake3: String::new(), curation: Default::default(), credits: Vec::new(), year: None, facts: Default::default() };
+        exec_ingest_batch(conn, &[item]).unwrap();
+    }
+
+    #[test]
+    fn added_at_is_set_once_and_backfilled_from_the_file() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../sql/0001_init.sql")).unwrap();
+        conn.execute_batch(include_str!("../sql/0002_graph_and_outbox.sql")).unwrap();
+        ensure_v3_schema(&conn).unwrap();
+        let added = |c: &Connection| c.query_row("SELECT added_at FROM tracks WHERE id = 't1'", [], |r| r.get::<_, Option<i64>>(0)).unwrap();
+
+        ingest(&mut conn, "/nope.flac");
+        conn.execute("UPDATE tracks SET added_at = 7", []).unwrap();
+        ingest(&mut conn, "/nope.flac");
+        assert_eq!(added(&conn), Some(7), "a rescan keeps the original date");
+
+        // Upgrade path: the column did not exist, so existing rows take the file's date.
+        let file = std::env::temp_dir().join(format!("orbis-added-{}.flac", std::process::id()));
+        std::fs::write(&file, b"x").unwrap();
+        conn.execute_batch("ALTER TABLE tracks DROP COLUMN added_at").unwrap();
+        conn.execute("UPDATE tracks SET audio_path = ?1", [file.to_string_lossy()]).unwrap();
+        ensure_v3_schema(&conn).unwrap();
+        let _ = std::fs::remove_file(&file);
+        assert!(added(&conn).is_some_and(|t| t > 1_600_000_000));
+    }
 }

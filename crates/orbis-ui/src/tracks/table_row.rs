@@ -2,7 +2,7 @@ use super::hover_actions::{bind_row_hover, row_hover_bar};
 use super::state::{TableScope, format_spec_label};
 use super::table_header::{
     COL_ALBUM_GROW, COL_ARTIST_GROW, COL_FMT_W, COL_GENRE_W,
-    COL_HEART_W, COL_IDX_W, COL_LEN_W, COL_OPT_W, COL_RATING_W, COL_TRACK_GROW,
+    COL_HEART_W, COL_IDX_W, COL_LEN_W, COL_OPT_W, COL_PLAYS_W, COL_RATING_W, COL_TRACK_GROW,
 };
 use crate::assets::icon_svg;
 use crate::playlist::rows::{DraggedPlaylistRow, bind_playlist_drop, playlist_insert_line, render_row_popover};
@@ -42,7 +42,7 @@ pub fn render_track_table_row(
     let uid = slot.map_or_else(|| tr.id.clone(), |s| format!("{s}-{}", tr.id));
     let row_key = format!("tracks-row-{uid}");
     let pl = slot.zip(match &app.nav { crate::state::ActiveNav::Playlist(k) => app.session.playlists.iter().find(|x| &x.key == k), _ => None });
-    let can_reorder = pl.is_some() && app.table_view(scope).custom_order();
+    let can_reorder = pl.is_some_and(|(_, pl)| pl.smart.is_none()) && app.table_view(scope).custom_order();
     let drag = app.playlist_view.drag.filter(|_| pl.is_some() && cx.has_active_drag());
     let is_drag_src = drag.is_some_and(|(from, _)| Some(from) == slot);
     // Only draw the insertion line where dropping would actually move the row.
@@ -229,6 +229,14 @@ pub fn render_track_table_row(
         })
         .when(cols.rating, |el| {
             el.child(div().w(p.px(COL_RATING_W)).px(p.px(8.0)).flex_shrink_0().child(render_rating(app, track_key(&tr.id), 11.0, p, cx)))
+        })
+        .when(cols.plays, |el| {
+            let n = crate::tracks::play_count(&app.session.play_counts, tr);
+            el.child(
+                div().w(p.px(COL_PLAYS_W)).px(p.px(10.0)).flex_shrink_0().flex().justify_end()
+                    .text_size(p.text(12.2)).text_color(p.muted)
+                    .when(n > 0, |el| el.child(n.to_string())),
+            )
         })
         .child(
             div()

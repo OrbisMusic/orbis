@@ -55,6 +55,10 @@ impl OrbisApp {
                 else if key == "enter" { self.preview_tag_edits(); cx.notify(); }
                 return;
             }
+            if matches!(modal, ModalKind::SmartPlaylist(_)) {
+                if key == "enter" { self.save_smart_playlist(); cx.notify(); }
+                return;
+            }
             if matches!(modal, ModalKind::Search | ModalKind::NewPlaylist(_) | ModalKind::NewTag) {
                 if key == "enter" {
                     self.submit_modal_input(modal, cx);
@@ -213,6 +217,9 @@ impl OrbisApp {
     /// Not the Search page input (own editor) nor mod inputs (shell_input).
     pub(crate) fn active_text_buf(&mut self) -> Option<&mut String> {
         if self.spotlight.window.is_some() { return Some(&mut self.spotlight.query); }
+        if matches!(self.modal, Some(ModalKind::SmartPlaylist(_))) {
+            return self.smart_editor_mut().map(|ed| ed.active_buf_mut());
+        }
         match &self.modal {
             Some(ModalKind::TagEditor(_)) => return self.engine_ui.tag_editor.as_mut().map(|ed| ed.active_buf_mut()),
             Some(ModalKind::Search | ModalKind::NewPlaylist(_)) => return Some(&mut self.input_text),

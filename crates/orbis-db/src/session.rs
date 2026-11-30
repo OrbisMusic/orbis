@@ -53,6 +53,10 @@ pub struct PersistedSession {
     /// "t:<track id>" / "al:<album key>" / "ar:<artist key>" -> 1..=5 stars.
     #[serde(default)]
     pub ratings: std::collections::BTreeMap<String, u8>,
+    /// Track id -> lifetime plays (listens that reached `COUNTED_PLAY_PCT`). `play_history` is capped, so this
+    /// counts on its own; sessions saved before it existed are seeded once from their history.
+    #[serde(default)]
+    pub play_counts: std::collections::BTreeMap<String, u32>,
     #[serde(default)]
     pub bookmarks: Vec<orbis_types::Bookmark>,
     /// Folders scanned on import and watched for changes. Sessions saved before this field get ~/Music.
@@ -84,6 +88,9 @@ pub struct PersistedSession {
     pub visualizer_locked: Option<String>,
 }
 
+/// A listen counts as a play once this much of the track was heard.
+pub const COUNTED_PLAY_PCT: u8 = 30;
+
 /// The OS music folder (~/Music), the first entry of a fresh library.
 pub fn default_music_dir() -> Option<std::path::PathBuf> {
     dirs::audio_dir().or_else(|| dirs::home_dir().map(|h| h.join("Music")))
@@ -102,13 +109,13 @@ impl PersistedSession {
             volume_mode: VolumeMode::Dsp64Bit, muted: false, shuffle: false, repeat: RepeatMode::Off,
             orbit_radio: true, liked: Vec::new(), saved_mix_keys: Vec::new(),
             playlists: vec![
-                Playlist { key: "afterdark".into(), name: "After Midnight".into(), songs: after_dark },
-                Playlist { key: "focus".into(), name: "Deep Focus".into(), songs: deep_focus },
+                Playlist { key: "afterdark".into(), name: "After Midnight".into(), songs: after_dark, smart: None },
+                Playlist { key: "focus".into(), name: "Deep Focus".into(), songs: deep_focus, smart: None },
             ],
             play_history: Vec::new(), listen_later: Vec::new(), radio_stations: Vec::new(),
             theme: DeckThemeId::ObsidianLavender, color_mode: ColorMode::Dark,
             locale: LocaleId::En, slots: LayoutSlots::default(), dsp: DspConfig::default(),
-            ai: AiEngineConfig::default(), au_chain: Default::default(), recent_searches: Vec::new(), ratings: Default::default(), bookmarks: Vec::new(),
+            ai: AiEngineConfig::default(), au_chain: Default::default(), recent_searches: Vec::new(), ratings: Default::default(), play_counts: Default::default(), bookmarks: Vec::new(),
             library_folders: default_music_dir().into_iter().collect(),
             last_library_scan_unix: 0,
             extra_separators: Vec::new(),
@@ -152,6 +159,11 @@ impl OrbisStore {
             s.queue = track_ids.to_vec();
             s.base_queue = track_ids.to_vec();
         }
+        if s.play_counts.is_empty() {
+            for h in s.play_history.iter().filter(|h| h.played_pct >= COUNTED_PLAY_PCT) {
+                *s.play_counts.entry(h.track_id.clone()).or_default() += 1;
+            }
+        }
         s.slot = s.slot.min(s.queue.len().saturating_sub(1));
         s.volume = s.volume.min(100);
         s.dsp = s.dsp.sanitized();
@@ -179,5 +191,19 @@ mod tests {
     fn old_session_without_mix_fields_loads_empty() {
         let s: PersistedSession = serde_json::from_str("{}").unwrap();
         assert!(s.hidden_mix_keys.is_empty() && s.mix_nonces.is_empty());
+    }
+
+    #[test]
+    fn play_counts_are_seeded_once_from_history() {
+        let dir = std::env::temp_dir().join(format!("orbis-plays-{}", std::process::id()));
+        let st = { std::fs::create_dir_all(&dir).unwrap(); OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap() };
+        let entry = |pct: u8| PlayHistoryEntry { id: 0, track_id: "t".into(), played_at_unix: 1, played_pct: pct, duration: 1.0 };
+        let mut s = PersistedSession { play_history: vec![entry(100), entry(31), entry(10)], ..Default::default() };
+        st.save_session(&s).unwrap();
+        assert_eq!(st.load_session(&[]).play_counts.get("t"), Some(&2), "only listens past the threshold count");
+        s.play_counts.insert("t".into(), 40);
+        st.save_session(&s).unwrap();
+        assert_eq!(st.load_session(&[]).play_counts.get("t"), Some(&40), "existing counts are not re-seeded");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -16,12 +16,15 @@ impl OrbisApp {
             && let Some(entry) = self.session.play_history.iter_mut().find(|e| e.id == active_id)
         {
             entry.played_at_unix = now;
-            entry.played_pct = entry.played_pct.max(pct);
+            let was = entry.played_pct;
+            entry.played_pct = was.max(pct);
             entry.duration = cur.duration;
+            count_play(&mut self.session.play_counts, &cur.id, was, pct);
             return;
         }
 
         let id = self.history_view.alloc_id();
+        count_play(&mut self.session.play_counts, &cur.id, 0, pct);
         self.session.play_history.insert(
             0,
             PlayHistoryEntry {
@@ -46,8 +49,10 @@ impl OrbisApp {
             && self.history_view.active_track_id.as_deref() == Some(cur.id.as_str())
             && let Some(entry) = self.session.play_history.iter_mut().find(|e| e.id == active_id)
         {
-            entry.played_pct = entry.played_pct.max(pct);
+            let was = entry.played_pct;
+            entry.played_pct = was.max(pct);
             entry.duration = cur.duration;
+            count_play(&mut self.session.play_counts, &cur.id, was, pct);
         }
         if finished {
             self.history_view.active_entry_id = None;
@@ -107,7 +112,7 @@ impl OrbisApp {
         let idx = self.session.playlists.len() + 1;
         let name = tf(self.session.locale, "playlist.default_history_mix", &[("n", &idx.to_string())]);
         let key = next_playlist_key(&self.session.playlists);
-        self.session.playlists.push(Playlist { key, name: name.clone(), songs });
+        self.session.playlists.push(Playlist { key, name: name.clone(), songs, smart: None });
         self.persist();
         self.toast_success(tf(self.session.locale, "history.toast_saved_playlist", &[("name", &name)]));
     }
@@ -132,5 +137,24 @@ impl OrbisApp {
         self.reset_active_history_session();
         self.persist();
         self.notify_toast(t(self.session.locale, "history.toast_cleared"));
+    }
+}
+
+/// One more lifetime play for `track_id` when this listen first crosses the counted threshold.
+fn count_play(counts: &mut std::collections::BTreeMap<String, u32>, track_id: &str, was_pct: u8, now_pct: u8) {
+    if was_pct < orbis_db::COUNTED_PLAY_PCT && now_pct >= orbis_db::COUNTED_PLAY_PCT {
+        *counts.entry(track_id.to_string()).or_default() += 1;
+    }
+}
+
+#[cfg(test)]
+mod count_tests {
+    #[test]
+    fn a_listen_counts_once_when_it_crosses_the_threshold() {
+        let mut c = std::collections::BTreeMap::new();
+        for (was, now) in [(0, 10), (10, 35), (35, 80), (0, 100)] {
+            super::count_play(&mut c, "t", was, now);
+        }
+        assert_eq!(c.get("t"), Some(&2));
     }
 }

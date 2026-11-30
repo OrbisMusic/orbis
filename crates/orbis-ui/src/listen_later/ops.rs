@@ -185,7 +185,7 @@ impl OrbisApp {
         if ids.is_empty() { return; }
         let key = next_playlist_key(&self.session.playlists);
         let name = t(self.session.locale, "later.title").to_string();
-        self.session.playlists.push(Playlist { key: key.clone(), name: name.clone(), songs: ids });
+        self.session.playlists.push(Playlist { key: key.clone(), name: name.clone(), songs: ids, smart: None });
         self.mark_persist_dirty();
         self.toast_success(tf(self.session.locale, "later.toast_saved_playlist", &[("name", &name)]));
     }

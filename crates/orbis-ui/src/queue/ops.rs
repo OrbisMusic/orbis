@@ -174,7 +174,7 @@ impl OrbisApp {
         let idx = self.session.playlists.len() + 1;
         let name = tf(self.session.locale, "playlist.default_queue_session", &[("n", &idx.to_string())]);
         let key = next_playlist_key(&self.session.playlists);
-        self.session.playlists.push(Playlist { key, name: name.clone(), songs });
+        self.session.playlists.push(Playlist { key, name: name.clone(), songs, smart: None });
         self.persist();
         self.toast_success(tf(self.session.locale, "queue.toast_saved_playlist", &[("name", &name)]));
     }

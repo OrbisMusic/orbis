@@ -19,6 +19,7 @@ pub const COL_ALBUM_GROW: f32 = 1.25;
 pub const COL_FMT_W: f32 = 136.0;
 pub const COL_GENRE_W: f32 = 124.0;
 pub const COL_RATING_W: f32 = 100.0;
+pub const COL_PLAYS_W: f32 = 64.0;
 pub const COL_OPT_W: f32 = 140.0;
 /// Header hover group: per-column search buttons only show while the header is hovered.
 const HDR_GROUP: &str = "tracks-hdr";
@@ -85,6 +86,9 @@ pub fn render_table_header(scope: TableScope, app: &OrbisApp, p: Palette, cx: &m
         })
         .when(cols.rating, |el| {
             el.child(simple_sort_header(scope, "hdr-rating", t(loc, "tracks.col_rating"), TrackSortColumn::Rating, st, p, cx).w(p.px(COL_RATING_W)).flex_shrink_0())
+        })
+        .when(cols.plays, |el| {
+            el.child(simple_sort_header(scope, "hdr-plays", t(loc, "tracks.col_plays"), TrackSortColumn::Plays, st, p, cx).w(p.px(COL_PLAYS_W)).flex_shrink_0().justify_end())
         })
         .child(
             div()

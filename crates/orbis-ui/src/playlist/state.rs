@@ -46,10 +46,11 @@ pub fn resolve_playlist_rows<'a>(
     song_ids: &[String],
     table: &TracksViewState,
     ratings: &Ratings,
+    plays: &crate::tracks::PlayCounts,
     lookup: impl Fn(&str) -> Option<&'a Track>,
 ) -> Vec<(usize, &'a Track)> {
     let rows = song_ids.iter().enumerate().filter_map(|(idx, id)| lookup(id).map(|tr| (idx, tr))).collect();
-    table.sort_slots(rows, ratings)
+    table.sort_slots(rows, ratings, plays)
 }
 
 pub fn filter_add_candidates<'a>(tracks: &'a [Track], existing: &[String], query: &str, limit: usize) -> Vec<(&'a Track, bool)> {
@@ -114,23 +115,29 @@ mod tests {
 
         // `#` is playlist order and a duplicate stays its own row (own slot).
         let dup_ids = vec!["1".into(), "2".into(), "1".into()];
-        assert_eq!(ids_of(resolve_playlist_rows(&dup_ids, &table, &none, lookup)), vec!["0:1", "1:2", "2:1"]);
+        assert_eq!(ids_of(resolve_playlist_rows(&dup_ids, &table, &none, &Default::default(), lookup)), vec!["0:1", "1:2", "2:1"]);
         assert!(table.custom_order());
 
         table.sort_col = TrackSortColumn::Title;
-        assert_eq!(ids_of(resolve_playlist_rows(&ids, &table, &none, lookup)), vec!["1:2", "0:1"]);
+        assert_eq!(ids_of(resolve_playlist_rows(&ids, &table, &none, &Default::default(), lookup)), vec!["1:2", "0:1"]);
         assert!(!table.custom_order());
 
         table.sort_col = TrackSortColumn::Index;
         table.artist_query = "miles".into();
-        assert_eq!(ids_of(resolve_playlist_rows(&ids, &table, &none, lookup)), vec!["0:1"]);
+        assert_eq!(ids_of(resolve_playlist_rows(&ids, &table, &none, &Default::default(), lookup)), vec!["0:1"]);
         assert!(!table.custom_order());
 
         table.artist_query.clear();
         table.sort_col = TrackSortColumn::Rating;
         let rated: Ratings = [(track_key("1"), 2), (track_key("3"), 5)].into_iter().collect();
         let ids3 = vec!["1".into(), "2".into(), "3".into()];
-        assert_eq!(ids_of(resolve_playlist_rows(&ids3, &table, &rated, lookup)), vec!["2:3", "0:1", "1:2"]);
+        assert_eq!(ids_of(resolve_playlist_rows(&ids3, &table, &rated, &Default::default(), lookup)), vec!["2:3", "0:1", "1:2"]);
+
+        table.sort_col = TrackSortColumn::Plays;
+        let plays: crate::tracks::PlayCounts = [("2".to_string(), 9), ("3".to_string(), 1)].into();
+        assert_eq!(ids_of(resolve_playlist_rows(&ids3, &table, &none, &plays, lookup)), vec!["1:2", "2:3", "0:1"], "first click: most played first");
+        table.toggle_sort(TrackSortColumn::Plays);
+        assert_eq!(ids_of(resolve_playlist_rows(&ids3, &table, &none, &plays, lookup)), vec!["0:1", "2:3", "1:2"]);
 
         let cands = filter_add_candidates(&tracks, &ids, "", 8);
         assert_eq!(cands[0].0.id, "3");

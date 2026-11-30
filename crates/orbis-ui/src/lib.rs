@@ -63,6 +63,7 @@ pub mod play_morph;
 pub mod player_bar;
 pub mod player_bar_right;
 pub mod playlist;
+pub mod smart_playlist;
 pub mod popover_menu;
 pub mod queue;
 pub mod radio;

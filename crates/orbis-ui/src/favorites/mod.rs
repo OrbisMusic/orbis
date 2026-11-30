@@ -55,7 +55,7 @@ impl OrbisApp {
         let ids: Vec<String> = self
             .favorites_view
             .table
-            .filter_and_sort(&self.tracks, self.tracks_rev, &self.session.liked, &self.session.ratings)
+            .filter_and_sort(&self.tracks, self.tracks_rev, &self.session.liked, &self.session.ratings, &self.session.play_counts)
             .into_iter()
             .map(|(_, tr)| tr.id.clone())
             .collect();
@@ -79,7 +79,7 @@ impl OrbisApp {
         }
         let name = format!("{} #{}", t(loc, "nav.favorites"), self.session.playlists.len() + 1);
         let key = next_playlist_key(&self.session.playlists);
-        self.session.playlists.push(orbis_types::Playlist { key, name: name.clone(), songs });
+        self.session.playlists.push(orbis_types::Playlist { key, name: name.clone(), songs, smart: None });
         self.mark_persist_dirty();
         self.toast_success(tf(loc, "queue.toast_saved_playlist", &[("name", &name)]));
     }
@@ -91,7 +91,7 @@ pub fn render_favorites_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
     let q = st.filter.trim().to_lowercase();
 
     let all_fav_tracks = collect_favorite_tracks(&app.tracks, &app.track_index, &app.session.liked, "");
-    let table_rows = st.table.visible_indices(&app.tracks, app.tracks_rev, &app.session.liked, &app.session.ratings);
+    let table_rows = st.table.visible_indices(&app.tracks, app.tracks_rev, &app.session.liked, &app.session.ratings, &app.session.play_counts);
     let all_fav_albums = collect_favorite_albums(&all_fav_tracks);
     let fav_albums = if q.is_empty() {
         None

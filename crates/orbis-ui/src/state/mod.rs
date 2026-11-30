@@ -86,6 +86,7 @@ pub enum ModalKind {
     TrackMetadata(String),
     TagEditor(String),
     NewPlaylist(Option<String>),
+    SmartPlaylist(Box<crate::smart_playlist::SmartEditor>),
     NewTag,
     AddToPlaylist(String),
     FidelityLedger,

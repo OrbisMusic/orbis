@@ -28,7 +28,7 @@ pub fn render_columns_popover(scope: TableScope, app: &OrbisApp, p: Palette, cx:
     let loc = app.session.locale;
     let cols = app.table_view(scope).columns;
     type ColumnToggle = (&'static str, &'static str, bool, fn(&mut TrackColumnVisibility));
-    let entries: [ColumnToggle; 7] = [
+    let entries: [ColumnToggle; 8] = [
         ("col-idx", "#", cols.index, |c| c.index = !c.index),
         ("col-len", t(loc, "tracks.col_length"), cols.length, |c| c.length = !c.length),
         ("col-art", t(loc, "tracks.col_artist"), cols.artist, |c| c.artist = !c.artist),
@@ -36,6 +36,7 @@ pub fn render_columns_popover(scope: TableScope, app: &OrbisApp, p: Palette, cx:
         ("col-fmt", t(loc, "tracks.col_format"), cols.format, |c| c.format = !c.format),
         ("col-gen", t(loc, "tracks.col_genre"), cols.genre, |c| c.genre = !c.genre),
         ("col-rat", t(loc, "tracks.col_rating"), cols.rating, |c| c.rating = !c.rating),
+        ("col-plays", t(loc, "tracks.col_plays"), cols.plays, |c| c.plays = !c.plays),
     ];
 
     let mut items: Vec<AnyElement> = entries

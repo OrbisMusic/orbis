@@ -12,7 +12,7 @@ pub mod writer;
 mod writer_ops;
 
 pub use catalog_graph::ClassicalGraphIndex;
-pub use session::{PersistedSession, default_music_dir};
+pub use session::{COUNTED_PLAY_PCT, PersistedSession, default_music_dir};
 pub use writer::{EmbeddingRow, IngestTrack, OrbisDb, SearchOutboxDoc};
 
 use anyhow::Result;
@@ -179,9 +179,10 @@ impl OrbisStore {
     }
 
     /// Per track id: (scan order, release year). `tracks.rowid` is fixed at first ingest (upserts keep it), so it orders "date added".
-    pub fn track_added_and_year(&self) -> HashMap<String, (i64, Option<u16>)> {
-        let Ok(mut stmt) = self.conn.prepare("SELECT id, rowid, year FROM tracks") else { return HashMap::new() };
-        stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)?, r.get::<_, Option<u16>>(2)?))))
+    /// Per track id: (scan order, release year, unix seconds it joined the library or 0 when unknown).
+    pub fn track_added_and_year(&self) -> HashMap<String, (i64, Option<u16>, u64)> {
+        let Ok(mut stmt) = self.conn.prepare("SELECT id, rowid, year, COALESCE(added_at, 0) FROM tracks") else { return HashMap::new() };
+        stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)?, r.get::<_, Option<u16>>(2)?, r.get::<_, i64>(3)?.max(0) as u64))))
             .map(|rows| rows.flatten().collect())
             .unwrap_or_default()
     }

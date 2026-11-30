@@ -249,7 +249,7 @@ impl OrbisApp {
 
     /// The mix page table's visible rows, as indices into `ids` (mix order unless sorted or filtered).
     pub fn mix_rows(&self, ids: &[String]) -> std::sync::Arc<Vec<usize>> {
-        self.mix_table.playlist_slots(ids, self.tracks_rev, &self.session.ratings, |id| self.track_by_id(id))
+        self.mix_table.playlist_slots(ids, self.tracks_rev, &self.session.ratings, &self.session.play_counts, |id| self.track_by_id(id))
     }
 
     pub fn refresh_mix(&mut self, key: &str) {
@@ -292,7 +292,7 @@ impl OrbisApp {
         if clean.is_empty() { return; }
         let key = next_playlist_key(&self.session.playlists);
         let songs = initial_track.into_iter().collect();
-        self.session.playlists.push(Playlist { key: key.clone(), name: clean.into(), songs });
+        self.session.playlists.push(Playlist { key: key.clone(), name: clean.into(), songs, smart: None });
         self.mark_persist_dirty();
         self.open_playlist(key);
         self.toast_success(t(self.session.locale, "toast.playlist_created"));

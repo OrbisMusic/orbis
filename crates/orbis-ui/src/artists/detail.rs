@@ -209,7 +209,7 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
         .collect();
 
     // Same table as the Tracks page (header with sort / column search / columns, rows, hover bar).
-    let table_rows = app.artists_view.table.visible_indices(&app.tracks, app.tracks_rev, &app.session.liked, &app.session.ratings);
+    let table_rows = app.artists_view.table.visible_indices(&app.tracks, app.tracks_rev, &app.session.liked, &app.session.ratings, &app.session.play_counts);
     let track_rows = render_page_table_rows(TableScope::Artist, table_rows.len(), |n| table_rows.get(n).and_then(|&i| app.tracks.get(i)).map(|tr| (tr, None)), app, p, cx);
 
     let heading = |text: &str| div().text_size(p.text(22.0)).font_weight(FontWeight::BOLD).text_color(p.ink).child(text.to_string());

@@ -22,6 +22,7 @@ use gpui::{
 };
 use header::render_tracks_header;
 pub use header::render_tracks_toolbar;
+pub use filter_sort::{PlayCounts, play_count};
 use table_header::render_table_header;
 use table_row::render_empty_state;
 
@@ -67,7 +68,7 @@ impl OrbisApp {
 
     pub fn visible_track_ids(&self) -> Vec<String> {
         self.tracks_view
-            .filter_and_sort(&self.tracks, self.tracks_rev, &self.session.liked, &self.session.ratings)
+            .filter_and_sort(&self.tracks, self.tracks_rev, &self.session.liked, &self.session.ratings, &self.session.play_counts)
             .into_iter()
             .map(|(_, tr)| tr.id.clone())
             .collect()
@@ -103,7 +104,7 @@ impl OrbisApp {
         }
         let ids: Vec<String> = self
             .table_view(scope)
-            .filter_and_sort(&self.tracks, self.tracks_rev, &self.session.liked, &self.session.ratings)
+            .filter_and_sort(&self.tracks, self.tracks_rev, &self.session.liked, &self.session.ratings, &self.session.play_counts)
             .into_iter()
             .map(|(_, tr)| tr.id.clone())
             .collect();
@@ -148,7 +149,7 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     {
         return detail::render_track_detail(app, tr, p, cx);
     }
-    let visible = app.tracks_view.visible_indices(&app.tracks, app.tracks_rev, &app.session.liked, &app.session.ratings);
+    let visible = app.tracks_view.visible_indices(&app.tracks, app.tracks_rev, &app.session.liked, &app.session.ratings, &app.session.play_counts);
     let visible_len = visible.len();
     let has_popover = app.tracks_view.popover.is_some();
 

@@ -10,7 +10,7 @@ use std::sync::Arc;
 pub type FacetCounts = Vec<(String, usize)>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum TrackSortColumn { Index, Title, Duration, #[default] Artist, Album, Format, Genre, Rating }
+pub enum TrackSortColumn { Index, Title, Duration, #[default] Artist, Album, Format, Genre, Rating, Plays }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrackFilterColumn { Title, Artist, Album }
@@ -26,10 +26,10 @@ pub enum TableScope { Library, Favorites, Artist, Album, Genre, Playlist, Mix }
 pub enum TrackDetailTab { #[default] Tracks, Credits }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TrackColumnVisibility { pub index: bool, pub length: bool, pub artist: bool, pub album: bool, pub format: bool, pub genre: bool, pub rating: bool }
+pub struct TrackColumnVisibility { pub index: bool, pub length: bool, pub artist: bool, pub album: bool, pub format: bool, pub genre: bool, pub rating: bool, pub plays: bool }
 
 impl Default for TrackColumnVisibility {
-    fn default() -> Self { Self { index: true, length: true, artist: true, album: true, format: true, genre: false, rating: true } }
+    fn default() -> Self { Self { index: true, length: true, artist: true, album: true, format: true, genre: false, rating: true, plays: true } }
 }
 
 #[derive(Debug, Clone, Default)]

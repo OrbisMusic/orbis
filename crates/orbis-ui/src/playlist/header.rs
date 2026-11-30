@@ -117,7 +117,7 @@ pub fn render_playlist_hero(
                 .flex_1().min_w(p.px(0.0)).w_full().flex().flex_col().gap(p.px(9.0))
                 .child(
                     div().flex().flex_wrap().items_center().gap(p.px(7.0))
-                        .child(div().text_size(p.text(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "playlist.badge")))
+                        .child(div().text_size(p.text(10.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, if pl.smart.is_some() { "smart.badge" } else { "playlist.badge" })))
                         .when(lossless_n > 0, |el| el.child(badge_pill(format!("{lossless_n} {}", t(loc, "tracks.focus_lossless")))))
                         .when(hires_n > 0, |el| el.child(badge_pill(format!("{hires_n} {}", t(loc, "tracks.focus_hires"))))),
                 )
@@ -132,7 +132,16 @@ pub fn render_playlist_hero(
                             move |this| this.play_playlist(&key_shuf, None, true),
                             cx,
                         ))
-                        .child(
+                        .when_some(pl.smart.as_ref().map(|_| pl.key.clone()), |el, key| el.child(
+                            div()
+                                .id("pl-edit-rules-btn")
+                                .h(p.px(38.0)).px(p.px(15.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
+                                .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.bg(p.active_glass).border_color(p.accent))
+                                .child(icon_svg("sliders", 14.0 * p.m.zoom, p.ink))
+                                .child(div().text_size(p.text(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "smart.edit_rules")))
+                                .on_click(cx.listener(move |this, _, _, cx| { this.open_smart_editor(Some(key.clone())); cx.notify(); })),
+                        ))
+                        .when(pl.smart.is_none(), |el| el.child(
                             div()
                                 .id("pl-add-tracks-btn")
                                 .h(p.px(38.0)).px(p.px(15.0)).rounded(p.r(999.0)).border(p.bw())
@@ -148,8 +157,8 @@ pub fn render_playlist_hero(
                                     if !this.playlist_view.add_drawer_open { this.playlist_view.add_query.clear(); }
                                     cx.notify();
                                 })),
-                        )
-                        .child(render_playlist_menu_btn(app, &pl.key, p, cx)),
+                        ))
+                        .child(render_playlist_menu_btn(app, pl, p, cx)),
                 ),
         )
         .into_any_element()
@@ -183,8 +192,9 @@ fn render_playlist_mosaic(pl: &Playlist, songs: &[&Track], size_px: f32, p: Pale
         .into_any_element()
 }
 
-fn render_playlist_menu_btn(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_playlist_menu_btn(app: &OrbisApp, pl: &Playlist, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
+    let (key, smart) = (pl.key.as_str(), pl.smart.is_some());
     let open = app.playlist_view.header_menu_open;
     let (k_q, k_ren, k_dup, k_ded, k_del) = (key.to_string(), key.to_string(), key.to_string(), key.to_string(), key.to_string());
 
@@ -193,7 +203,7 @@ fn render_playlist_menu_btn(app: &OrbisApp, key: &str, p: Palette, cx: &mut Cont
             .child(menu_item("ph-q", "list-music", t(loc, "tracks.add_all_queue"), false, p, move |a, _| a.enqueue_playlist(&k_q), cx))
             .child(menu_item("ph-ren", "pencil", t(loc, "playlist.rename"), false, p, move |a, _| a.begin_playlist_rename(&k_ren), cx))
             .child(menu_item("ph-dup", "copy", t(loc, "playlist.duplicate"), false, p, move |a, _| a.duplicate_playlist(&k_dup), cx))
-            .child(menu_item("ph-ded", "check", t(loc, "playlist.remove_dupes"), false, p, move |a, _| a.dedupe_playlist(&k_ded), cx))
+            .when(!smart, |el| el.child(menu_item("ph-ded", "check", t(loc, "playlist.remove_dupes"), false, p, move |a, _| a.dedupe_playlist(&k_ded), cx)))
             .child(menu_sep(p))
             .child(menu_item("ph-del", "trash-2", t(loc, "playlist.delete"), true, p, move |a, _| { a.playlist_view.close_menus(); a.modal = Some(ModalKind::Confirm(ConfirmAction::DeletePlaylist(k_del.clone()))) }, cx));
         anchored_menu(38.0, card, p)

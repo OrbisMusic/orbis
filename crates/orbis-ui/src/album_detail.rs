@@ -102,7 +102,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
     let stacked = app.layout.album_detail_stacked();
     let cover_sz = if stacked { 148.0 } else { 220.0 };
     // Same table as the Tracks page (header with sort / column search / columns, rows, hover bar).
-    let visible = app.album_table.visible_indices(&app.tracks, app.tracks_rev, &app.session.liked, &app.session.ratings);
+    let visible = app.album_table.visible_indices(&app.tracks, app.tracks_rev, &app.session.liked, &app.session.ratings, &app.session.play_counts);
     let rows = render_page_table_rows(TableScope::Album, visible.len(), |n| visible.get(n).and_then(|&i| app.tracks.get(i)).map(|tr| (tr, None)), app, p, cx);
 
     let white = rgb(0xffffff);

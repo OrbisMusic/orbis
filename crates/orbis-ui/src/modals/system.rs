@@ -72,7 +72,7 @@ pub fn render_add_to_playlist_body(app: &OrbisApp, track_id: &str, p: Palette, c
     let loc = app.session.locale;
     let tid = track_id.to_string();
     let mut rows = Vec::with_capacity(app.session.playlists.len());
-    for pl in &app.session.playlists {
+    for pl in app.session.playlists.iter().filter(|pl| pl.smart.is_none()) {
         let (key, name, has, t_copy) = (pl.key.clone(), pl.name.clone(), pl.songs.contains(&tid), tid.clone());
         rows.push(choice_btn(format!("add-pl-{key}"), if has { "check" } else { "list-music" }, name.clone(), p, move |this, cx| {
             if let Some(target) = this.session.playlists.iter_mut().find(|x| x.key == key) && !target.songs.contains(&t_copy) {

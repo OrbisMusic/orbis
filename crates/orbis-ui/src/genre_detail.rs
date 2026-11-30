@@ -153,7 +153,7 @@ pub fn render_genre_detail(
         }
 
         // Same table as the Tracks page (header with sort / column search / columns, rows, hover bar).
-        let visible = app.genre_table.visible_indices(&app.tracks, app.tracks_rev, &app.session.liked, &app.session.ratings);
+        let visible = app.genre_table.visible_indices(&app.tracks, app.tracks_rev, &app.session.liked, &app.session.ratings, &app.session.play_counts);
         let no_rows = visible.is_empty();
         let track_rows = render_page_table_rows(TableScope::Genre, visible.len(), |n| visible.get(n).and_then(|&i| app.tracks.get(i)).map(|tr| (tr, None)), app, p, cx);
         page = page.child(
