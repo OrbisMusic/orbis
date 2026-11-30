@@ -41,6 +41,8 @@
   "mfy.show_hidden": "Hiện các mix đã ẩn ({n})",
   "mfy.menu.refresh": "Làm mới mix",
   "mfy.menu.hide": "Ẩn mix",
+  "mfy.mix_gone": "Mix này hiện không còn.",
+  "hero.see_all": "Xem tất cả",
   "nav.import_music": "Nhập ~/Music",
   "nav.playlists": "DANH SÁCH PHÁT",
   "nav.settings": "Cài đặt",

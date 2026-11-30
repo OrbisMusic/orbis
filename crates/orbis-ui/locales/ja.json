@@ -41,6 +41,8 @@
   "mfy.show_hidden": "非表示のミックスを表示 ({n})",
   "mfy.menu.refresh": "ミックスを更新",
   "mfy.menu.hide": "ミックスを非表示",
+  "mfy.mix_gone": "このミックスは現在利用できません。",
+  "hero.see_all": "すべて表示",
   "nav.import_music": "~/Music を読込",
   "nav.playlists": "プレイリスト",
   "nav.settings": "設定",

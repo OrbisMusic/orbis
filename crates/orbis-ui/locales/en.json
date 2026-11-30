@@ -41,6 +41,8 @@
   "mfy.show_hidden": "Show hidden mixes ({n})",
   "mfy.menu.refresh": "Refresh mix",
   "mfy.menu.hide": "Hide mix",
+  "mfy.mix_gone": "This mix isn't available right now.",
+  "hero.see_all": "See all",
   "nav.import_music": "Import ~/Music",
   "nav.playlists": "PLAYLISTS",
   "nav.settings": "Settings",

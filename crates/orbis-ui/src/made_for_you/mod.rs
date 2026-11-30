@@ -1,11 +1,14 @@
-//! "Made for you" hub (daylist card + one shelf per section) and the mix detail page (placeholder until it lands).
+//! "Made for you" hub (daylist card + one shelf per section); the mix detail page lives in `detail`.
 pub mod cards;
+mod detail;
+
+pub use detail::render_mix_page;
 
 use crate::i18n::{t, tf};
 use crate::mix_engine::{MixSection, mix_section};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use cards::{mix_title, render_daylist_card, render_mix_card};
+use cards::{render_daylist_card, render_mix_card};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div,
     prelude::*,
@@ -76,7 +79,3 @@ pub fn render_made_for_you_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
     .into_any_element()
 }
 
-pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, _cx: &mut Context<OrbisApp>) -> AnyElement {
-    let title = app.mixes.iter().find(|m| m.key == key).map(mix_title).unwrap_or_default();
-    div().text_color(p.ink).child(title).into_any_element()
-}
