@@ -153,6 +153,8 @@ impl OrbisApp {
         if let Some(port) = self.remote_bridge.ensure_server(Arc::clone(&self.remote_auth)) {
             self.remote_port = port;
         }
+        // An idle event loop sleeps until woken; wake it so it sees is_booting() and polls the boot result.
+        let _ = self.wake_tx.try_send(());
         self.modal = Some(ModalKind::RemotePair);
     }
 
