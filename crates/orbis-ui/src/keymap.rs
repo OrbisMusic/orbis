@@ -90,7 +90,7 @@ impl OrbisApp {
             ActiveNav::Settings | ActiveNav::Search | ActiveNav::Genres | ActiveNav::ListenLater | ActiveNav::Tags
                 | ActiveNav::Albums | ActiveNav::Artists | ActiveNav::Queue | ActiveNav::History
                 | ActiveNav::Tracks | ActiveNav::Favorites | ActiveNav::Composers
-                | ActiveNav::Compositions | ActiveNav::LiveRadio | ActiveNav::Playlist(_)
+                | ActiveNav::Compositions | ActiveNav::LiveRadio | ActiveNav::Playlist(_) | ActiveNav::MadeForYou | ActiveNav::Mix(_)
         );
         if !has_overlay && !on_subpage {
             return false;

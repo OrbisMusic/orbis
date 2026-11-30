@@ -54,6 +54,8 @@ pub enum ActiveNav {
     Playlist(String),
     Settings,
     Bookmarks,
+    MadeForYou,
+    Mix(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

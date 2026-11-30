@@ -48,6 +48,7 @@ pub mod metadata_actions;
 pub mod metadata_modal;
 pub mod metadata_panel;
 pub mod mini_player;
+pub mod made_for_you;
 pub mod mix_engine;
 pub mod modals;
 pub mod native_slots;

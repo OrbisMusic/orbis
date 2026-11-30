@@ -28,6 +28,7 @@
   "nav.artists": "アーティスト",
   "nav.tracks": "トラック",
   "nav.favorites": "お気に入り",
+  "nav.made_for_you": "あなたへのおすすめ",
   "nav.import_music": "~/Music を読込",
   "nav.playlists": "プレイリスト",
   "nav.settings": "設定",

@@ -37,6 +37,8 @@ pub(crate) fn render_subpage_stage(app: &OrbisApp, nav: &ActiveNav, p: Palette, 
         ActiveNav::Composers => base.overflow_y_scroll().child(render_composers_page(app, p, cx)).into_any_element(),
         ActiveNav::Compositions => base.overflow_y_scroll().child(render_compositions_page(app, p, cx)).into_any_element(),
         ActiveNav::LiveRadio => base.overflow_y_scroll().child(render_live_radio_page(app, p, cx)).into_any_element(),
+        ActiveNav::MadeForYou => base.overflow_y_scroll().child(crate::made_for_you::render_made_for_you_page(app, p, cx)).into_any_element(),
+        ActiveNav::Mix(key) => base.overflow_y_scroll().child(crate::made_for_you::render_mix_page(app, key, p, cx)).into_any_element(),
         ActiveNav::Playlist(key) => base.overflow_y_scroll().child(render_playlist_page(app, key, p, cx)).into_any_element(),
         ActiveNav::Home => base.into_any_element(),
     }
