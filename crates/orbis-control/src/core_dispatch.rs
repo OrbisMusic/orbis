@@ -75,7 +75,6 @@ impl OrbisCore {
                 OrbisResponse::Snapshot(self.snapshot())
             }
             OrbisCommand::IngestTracks { tracks, append_to_queue } => self.handle_ingest_tracks(tracks, append_to_queue),
-            OrbisCommand::RemoveTracks { track_ids } => self.handle_remove_tracks(track_ids),
             OrbisCommand::WatchFolders { paths } => {
                 let roots: Vec<PathBuf> = paths.into_iter().map(Into::into).collect();
                 match orbis_library::MacLibraryWatcher::start(&roots, 800) {

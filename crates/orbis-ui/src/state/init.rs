@@ -116,7 +116,7 @@ impl OrbisApp {
         let user_tags_view = UserTagsViewState { tags: store.load_user_tags(), ..Default::default() };
         let mut app = Self {
             focus_handle: cx.focus_handle(),
-            store, audio, tracks, track_index, classical_graph, tracks_rev: 0, liked_rev: 0, mixes, session,
+            store, audio, tracks, track_index, classical_graph, tracks_rev: 0, liked_rev: 0, mixes, mixes_stamp: None, session,
             nav: ActiveNav::Home, settings_tab: SettingsTab::General,
             genre_sort: GenreSort::ByAlbums, genre_only_library: false, selected_genre: None, genre_bio_expanded: false,
             album_sort: AlbumSort::ByAdded, shelf_sort: AlbumSort::ByAdded, album_dates, album_cache: Default::default(), album_fav_only: false, album_filter: String::new(), album_filter_active: false, selected_album: None, nav_history: Default::default(), page_info_cache: Default::default(),

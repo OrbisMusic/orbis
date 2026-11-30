@@ -68,6 +68,29 @@ pub fn genre_bytes(path: &str) -> Option<&'static [u8]> {
     }
 }
 
+/// Bundled "Made for you" mix backdrops; `Mix::art` picks one (a file of the same name in the app
+/// support `mixes/` folder overrides it).
+pub const MIX_ART: [&str; 10] = [
+    "mixes/mix-0.jpg", "mixes/mix-1.jpg", "mixes/mix-2.jpg", "mixes/mix-3.jpg", "mixes/mix-4.jpg",
+    "mixes/mix-5.jpg", "mixes/mix-6.jpg", "mixes/mix-7.jpg", "mixes/mix-8.jpg", "mixes/mix-9.jpg",
+];
+
+pub fn mix_art_bytes(path: &str) -> Option<&'static [u8]> {
+    match path {
+        "mixes/mix-0.jpg" => Some(include_bytes!("../assets/mixes/mix-0.jpg")),
+        "mixes/mix-1.jpg" => Some(include_bytes!("../assets/mixes/mix-1.jpg")),
+        "mixes/mix-2.jpg" => Some(include_bytes!("../assets/mixes/mix-2.jpg")),
+        "mixes/mix-3.jpg" => Some(include_bytes!("../assets/mixes/mix-3.jpg")),
+        "mixes/mix-4.jpg" => Some(include_bytes!("../assets/mixes/mix-4.jpg")),
+        "mixes/mix-5.jpg" => Some(include_bytes!("../assets/mixes/mix-5.jpg")),
+        "mixes/mix-6.jpg" => Some(include_bytes!("../assets/mixes/mix-6.jpg")),
+        "mixes/mix-7.jpg" => Some(include_bytes!("../assets/mixes/mix-7.jpg")),
+        "mixes/mix-8.jpg" => Some(include_bytes!("../assets/mixes/mix-8.jpg")),
+        "mixes/mix-9.jpg" => Some(include_bytes!("../assets/mixes/mix-9.jpg")),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,6 +106,14 @@ mod tests {
             assert!(bytes.len() > 4_096, "unexpectedly tiny JPEG for {path}");
         }
         assert!(genre_asset_path("Unlisted Custom Genre").is_none());
+    }
+
+    #[test]
+    fn every_mix_art_is_an_embedded_jpeg() {
+        for path in MIX_ART {
+            let bytes = mix_art_bytes(path).expect("missing embedded mix art");
+            assert!(bytes.starts_with(&[0xFF, 0xD8, 0xFF]) && bytes.len() > 4_096, "bad JPEG {path}");
+        }
     }
 
     #[test]

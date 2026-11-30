@@ -61,7 +61,7 @@ impl OrbisApp {
         self.mark_persist_dirty();
     }
 
-    pub fn start_queue(&mut self, ids: Vec<String>, pos: usize, source: impl Into<String>, mix: Option<usize>) {
+    pub fn start_queue(&mut self, ids: Vec<String>, pos: usize, source: impl Into<String>, mix: Option<String>) {
         let valid_ids: Vec<String> = ids.into_iter().filter(|id| self.track_by_id(id).is_some()).collect();
         if valid_ids.is_empty() { return; }
         self.sync_active_history_progress(false);
@@ -76,11 +76,11 @@ impl OrbisApp {
             self.session.slot = clamped_pos;
         }
         self.session.source = source.into();
-        self.session.mix_index = mix;
+        self.session.mix_key = mix;
         self.load_current(true, 0.0);
     }
 
-    pub fn start_shuffled_queue(&mut self, ids: Vec<String>, source: impl Into<String>, mix: Option<usize>) {
+    pub fn start_shuffled_queue(&mut self, ids: Vec<String>, source: impl Into<String>, mix: Option<String>) {
         let valid_ids: Vec<String> = ids.into_iter().filter(|id| self.track_by_id(id).is_some()).collect();
         if valid_ids.is_empty() { return; }
         self.sync_active_history_progress(false);
@@ -92,7 +92,7 @@ impl OrbisApp {
         self.session.queue = build_shuffled_queue(&valid_ids, anchor, seed);
         self.session.slot = 0;
         self.session.source = source.into();
-        self.session.mix_index = mix;
+        self.session.mix_key = mix;
         self.load_current(true, 0.0);
     }
 
@@ -186,13 +186,13 @@ impl OrbisApp {
         self.mark_persist_dirty();
     }
 
-    pub fn toggle_save_mix(&mut self, idx: usize) {
+    pub fn toggle_save_mix(&mut self, key: &str) {
         let loc = self.session.locale;
-        if let Some(pos) = self.session.saved_mixes.iter().position(|&x| x == idx) {
-            self.session.saved_mixes.remove(pos);
+        if let Some(pos) = self.session.saved_mix_keys.iter().position(|k| k == key) {
+            self.session.saved_mix_keys.remove(pos);
             self.notify_toast(t(loc, "toast.mix_removed"));
         } else {
-            self.session.saved_mixes.push(idx);
+            self.session.saved_mix_keys.push(key.to_string());
             self.toast_success(t(loc, "toast.mix_saved"));
         }
         self.mark_persist_dirty();

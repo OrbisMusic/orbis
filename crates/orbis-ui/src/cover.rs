@@ -216,6 +216,22 @@ pub fn render_cover_image(path: PathBuf, radius: Pixels) -> AnyElement {
     rounded_cover(CoverSrc::File(path), Corners::all(radius), false).size_full().into_any_element()
 }
 
+/// A mix's square artwork: its own cover when it has one, else its bundled backdrop.
+pub fn render_mix_art(mix: &orbis_types::Mix, seed: &str, logo_px: f32, radius: Pixels) -> AnyElement {
+    match crate::genre_art::MIX_ART.get(usize::from(mix.art)).filter(|_| mix.cover_path.is_none()) {
+        Some(asset) => rounded_cover(CoverSrc::Asset(asset), Corners::all(radius), false).size_full().into_any_element(),
+        None => render_cover_fill(mix.cover_path.as_deref(), seed, logo_px, radius),
+    }
+}
+
+/// Full-bleed hero backdrop for a mix: its own cover when it has one, else its bundled backdrop.
+pub fn render_mix_backdrop(mix: &orbis_types::Mix, seed: &str, radius: Pixels) -> AnyElement {
+    match crate::genre_art::MIX_ART.get(usize::from(mix.art)).filter(|_| mix.cover_path.is_none()) {
+        Some(asset) => rounded_cover(CoverSrc::Asset(asset), Corners::all(radius), false).absolute().inset_0().into_any_element(),
+        None => render_hero_backdrop(mix.cover_path.as_deref(), seed, radius),
+    }
+}
+
 /// Renders a full-bleed hero backdrop using a `vImage`-cached 1024px thumbnail or gradient fallback.
 pub fn render_hero_backdrop(cover_path: Option<&FsPath>, seed: &str, radius: Pixels) -> AnyElement {
     if let Some(path) = cover_path {

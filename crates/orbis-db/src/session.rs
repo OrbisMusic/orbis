@@ -16,7 +16,9 @@ pub struct PersistedSession {
     pub slot: usize,
     pub elapsed: f64,
     pub source: String,
-    pub mix_index: Option<usize>,
+    /// `Mix::key` of the mix that filled the queue (older sessions stored an index, now ignored).
+    #[serde(default)]
+    pub mix_key: Option<String>,
     pub feature_index: usize,
     pub volume: u8,
     pub volume_mode: VolumeMode,
@@ -25,7 +27,8 @@ pub struct PersistedSession {
     pub repeat: RepeatMode,
     pub orbit_radio: bool,
     pub liked: Vec<String>,
-    pub saved_mixes: Vec<usize>,
+    #[serde(default)]
+    pub saved_mix_keys: Vec<String>,
     pub playlists: Vec<Playlist>,
     pub play_history: Vec<PlayHistoryEntry>,
     pub listen_later: Vec<ListenLaterItem>,
@@ -59,9 +62,6 @@ pub struct PersistedSession {
     /// Compositions: keys of works the user marked as favourites.
     #[serde(default)]
     pub liked_works: Vec<String>,
-    /// Track ids removed from the library (files kept); folder scans skip them.
-    #[serde(default)]
-    pub removed_tracks: Vec<String>,
 }
 
 /// The OS music folder (~/Music), the first entry of a fresh library.
@@ -78,9 +78,9 @@ impl PersistedSession {
         let deep_focus: Vec<String> = [2, 4].into_iter().filter_map(pick).collect();
         Self {
             queue: track_ids.to_vec(), base_queue: track_ids.to_vec(), slot: 0, elapsed: 0.0,
-            source: "Your Shelf".into(), mix_index: None, feature_index: 0, volume: 72,
+            source: "Your Shelf".into(), mix_key: None, feature_index: 0, volume: 72,
             volume_mode: VolumeMode::Dsp64Bit, muted: false, shuffle: false, repeat: RepeatMode::Off,
-            orbit_radio: true, liked: Vec::new(), saved_mixes: Vec::new(),
+            orbit_radio: true, liked: Vec::new(), saved_mix_keys: Vec::new(),
             playlists: vec![
                 Playlist { key: "afterdark".into(), name: "After Midnight".into(), songs: after_dark },
                 Playlist { key: "focus".into(), name: "Deep Focus".into(), songs: deep_focus },
@@ -94,7 +94,6 @@ impl PersistedSession {
             extra_separators: Vec::new(),
             reference_recordings: Default::default(),
             liked_works: Vec::new(),
-            removed_tracks: Vec::new(),
         }
     }
 }

@@ -49,7 +49,7 @@ enum WriteOp {
     SetCuration(String, CurationState, Sender<Result<()>>),
     SetOnline(String, bool, Sender<Result<()>>),
     RelinkPath(String, PathBuf, Sender<Result<bool>>),
-    RemoveTracks(Vec<String>, bool, Sender<Result<u64>>),
+    RemoveTracks(Vec<String>, Sender<Result<u64>>),
     SetPreferredEdition(String, String, Sender<Result<()>>),
     SetVolumesOnline(Vec<(String, bool)>, Sender<Result<u64>>),
     ReenqueueAllSearch(Sender<Result<u64>>),
@@ -106,7 +106,7 @@ impl OrbisDb {
                     WriteOp::RelinkPath(fp, path, r) => {
                         let _ = r.send(exec_relink_path(&conn, &fp, &path));
                     }
-                    WriteOp::RemoveTracks(ids, force, r) => { let _ = r.send(exec_remove_tracks(&mut conn, &ids, force)); }
+                    WriteOp::RemoveTracks(ids, r) => { let _ = r.send(exec_remove_tracks(&mut conn, &ids)); }
                     WriteOp::SetPreferredEdition(ck, ed, r) => { let _ = r.send(set_preferred_edition(&conn, &ck, &ed)); }
                     WriteOp::SetVolumesOnline(vols, r) => { let _ = r.send(exec_set_volumes_online(&mut conn, &vols)); }
                     WriteOp::ReenqueueAllSearch(r) => { let _ = r.send(exec_reenqueue_all_search(&mut conn)); }
@@ -155,9 +155,7 @@ impl OrbisDb {
     pub fn relink_by_fingerprint(&self, fp: &str, new_path: &Path) -> Result<bool> { self.send_op(|tx| WriteOp::RelinkPath(fp.into(), new_path.to_path_buf(), tx)) }
     /// Deletes tracks whose files are gone from an online volume (rows + search docs); returns how many.
     /// Ids whose file still exists or whose volume is unmounted are kept.
-    pub fn remove_tracks(&self, ids: Vec<String>) -> Result<u64> { self.send_op(|tx| WriteOp::RemoveTracks(ids, false, tx)) }
-    /// Like [`Self::remove_tracks`] but also drops tracks whose files still exist.
-    pub fn forget_tracks(&self, ids: Vec<String>) -> Result<u64> { self.send_op(|tx| WriteOp::RemoveTracks(ids, true, tx)) }
+    pub fn remove_tracks(&self, ids: Vec<String>) -> Result<u64> { self.send_op(|tx| WriteOp::RemoveTracks(ids, tx)) }
     pub fn set_preferred_edition(&self, ck: &str, ed: &str) -> Result<()> { self.send_op(|tx| WriteOp::SetPreferredEdition(ck.into(), ed.into(), tx)) }
     /// Marks every track under each `/Volumes/<name>/` prefix online/offline in one transaction.
     pub fn set_volumes_online(&self, volumes: Vec<(String, bool)>) -> Result<u64> { self.send_op(|tx| WriteOp::SetVolumesOnline(volumes, tx)) }

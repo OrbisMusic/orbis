@@ -111,8 +111,15 @@ impl Track {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Mix {
+    /// Stable id ("favorites", "genre:Jazz", …) so saves and the playing mix survive a daily rebuild.
+    #[serde(default)]
+    pub key: String,
+    /// Index of the bundled `mixes/mix-N.jpg` backdrop, used when `cover_path` is `None`.
+    #[serde(default)]
+    pub art: u8,
     pub first: String,
     pub last: String,
+    /// The line under the description: the mix's lead artists.
     pub genre: String,
     pub description: String,
     pub ids: Vec<String>,

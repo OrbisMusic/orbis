@@ -3,7 +3,7 @@ use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
 use crate::i18n::t;
 use crate::library_logic::tracks_in_album;
-use crate::state::{ConfirmAction, ModalKind, OrbisApp};
+use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::track_list::render_track_row;
@@ -20,7 +20,6 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
         return (t(loc, "modal.album_details").into(), div().into_any_element());
     };
     let album_ids: Vec<String> = album_tracks.iter().map(|t| t.id.clone()).collect();
-    let rm_ids = album_ids.clone();
     let album_name = lead.album.clone();
     let tid_pl = lead.id.clone();
     let cluster_key = lead.cluster_key();
@@ -78,19 +77,6 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
                 )
                 .child(
                     div()
-                        .id("alb-modal-rm")
-                        .icon_tip(t(loc, "library.remove_album"), p)
-                        .size(p.px(38.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
-                        .flex().items_center().justify_center().cursor_pointer()
-                        .hover(|s| s.border_color(p.danger))
-                        .child(icon_svg("trash-2", 15.0 * p.m.zoom, p.subtle))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.modal = Some(ModalKind::Confirm(ConfirmAction::RemoveTracks(rm_ids.clone())));
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    div()
                         .id("alb-modal-ai-meta").h(p.px(38.0)).px(p.px(14.0)).rounded(p.r(999.0))
                         .bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
                         .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
@@ -119,8 +105,8 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
     let liked = app.session.liked.contains(&tr.id);
     let in_later = app.is_in_listen_later(ListenLaterKind::Track, &tr.id);
     let artist_later = app.is_in_listen_later(ListenLaterKind::Artist, &tr.artist);
-    let (id1, id2, id3, id4, id5, id6, id7, id8, artist_name) = (
-        tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.artist.clone(),
+    let (id1, id2, id3, id4, id5, id6, id7, artist_name) = (
+        tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.artist.clone(),
     );
     let (attached_tags, existing_tags) = {
         let mut cache = app.engine_ui.ipc_cache.borrow_mut();
@@ -179,7 +165,6 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
         .child(choice_btn("opt-pl", "plus", t(loc, "modal.add_to_playlist"), p, move |this, cx| { this.modal = Some(ModalKind::AddToPlaylist(id3.clone())); cx.notify(); }, cx))
         .child(choice_btn("opt-tags", "tag", t(loc, "tags.edit_action"), p, move |this, cx| { this.open_tag_editor(&id6); cx.notify(); }, cx))
         .child(choice_btn("opt-alb", "disc-3", t(loc, "modal.view_album"), p, move |this, cx| { this.modal = Some(ModalKind::AlbumDetail(id4.clone())); cx.notify(); }, cx))
-        .child(choice_btn("opt-rm", "trash-2", t(loc, "library.remove_track"), p, move |this, cx| { this.modal = Some(ModalKind::Confirm(ConfirmAction::RemoveTracks(vec![id8.clone()]))); cx.notify(); }, cx))
         .child(
             div().mt(p.px(8.0)).pt(p.px(10.0)).border_t(p.bw()).border_color(p.edge).flex().flex_col().gap(p.px(6.0))
                 .child(div().text_size(p.text(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "lens.quick_tags")))

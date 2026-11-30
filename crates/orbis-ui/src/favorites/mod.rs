@@ -3,7 +3,7 @@ mod header;
 mod sections;
 mod state;
 
-pub use state::FavoritesViewState;
+pub use state::{FavoritesViewState, format_total_duration};
 
 use crate::actions::next_playlist_key;
 use crate::i18n::{t, tf};
@@ -100,9 +100,9 @@ pub fn render_favorites_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
     let shown_albums = fav_albums.as_deref().unwrap_or(&all_fav_albums);
     let all_saved_mixes: Vec<(usize, &Mix)> = app
         .session
-        .saved_mixes
+        .saved_mix_keys
         .iter()
-        .filter_map(|&idx| app.mixes.get(idx).map(|m| (idx, m)))
+        .filter_map(|k| app.mixes.iter().enumerate().find(|(_, m)| &m.key == k))
         .collect();
     let saved_mixes: Vec<(usize, &Mix)> = all_saved_mixes
         .iter()

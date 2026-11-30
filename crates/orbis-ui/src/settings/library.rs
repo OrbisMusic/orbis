@@ -1,12 +1,12 @@
 use super::{section_card, setting_row};
 use crate::assets::icon_svg;
-use crate::i18n::{t, tf};
+use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
+    StatefulInteractiveElement, Styled, div,
 };
 use orbis_db::OrbisStore;
 
@@ -56,21 +56,6 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .child(icon_svg("folder", 14.0 * p.m.zoom, p.primary_ink))
         .child(div().text_size(p.text(12.5)).font_weight(FontWeight::SEMIBOLD).child(t(loc, if app.importing { "settings.scanning" } else { "settings.scan_now" })))
         .on_click(cx.listener(|this, _, _, cx| {
-            this.import_library_folders(cx);
-            cx.notify();
-        }));
-
-    // Undo for "Remove from Orbis only": forget the skip list and rescan.
-    let n_removed = app.session.removed_tracks.len().to_string();
-    let restore_btn = div()
-        .id("set-restore-removed")
-        .h(p.px(34.0)).px(p.px(15.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge).text_color(p.ink)
-        .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-        .child(icon_svg("undo-2", 14.0 * p.m.zoom, p.ink))
-        .child(div().text_size(p.text(12.5)).font_weight(FontWeight::SEMIBOLD).child(tf(loc, "library.restore_removed", &[("n", &n_removed)])))
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.session.removed_tracks.clear();
-            this.persist();
             this.import_library_folders(cx);
             cx.notify();
         }));
@@ -144,7 +129,6 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     }
     folder_rows.push(
         div().w_full().px(p.px(16.0)).py(p.px(12.0)).flex().justify_end().gap(p.px(10.0))
-            .when(!app.session.removed_tracks.is_empty() && !app.importing, |el| el.child(restore_btn))
             .child(add_btn)
             .child(scan_btn)
             .into_any_element(),

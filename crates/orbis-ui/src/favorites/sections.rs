@@ -32,8 +32,10 @@ pub fn render_mixes_section(
                 let seed = format!("mix-{title}");
                 let n = m.ids.len().to_string();
                 let meta = format!("{} · {}", m.genre, tf(loc, "modal.tracks_count", &[("n", &n)]));
-                let playing = is_live && app.session.mix_index == Some(mix_idx);
+                let playing = is_live && app.session.mix_key.as_deref() == Some(m.key.as_str());
                 let ids = m.ids.clone();
+                let key = m.key.clone();
+                let unsave_key = m.key.clone();
                 let src = title.clone();
                 div()
                     .id(SharedString::from(format!("fav-mix-card-{mix_idx}")))
@@ -44,7 +46,7 @@ pub fn render_mixes_section(
                     .child(
                         div()
                             .relative().size(p.px(58.0)).rounded(p.r(9.0)).overflow_hidden().bg(p.canvas).flex_shrink_0()
-                            .child(render_cover_fill(m.cover_path.as_deref(), &seed, 26.0, p.r(9.0))),
+                            .child(crate::cover::render_mix_art(m, &seed, 26.0, p.r(9.0))),
                     )
                     .child(
                         div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(2.5))
@@ -61,11 +63,11 @@ pub fn render_mixes_section(
                             .child(play_pause_icon(SharedString::from(format!("fav-mix-morph-{mix_idx}")), playing, 14.5, p.primary_ink))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
-                                if this.session.mix_index == Some(mix_idx) {
+                                if this.session.mix_key.as_deref() == Some(key.as_str()) {
                                     this.toggle_play();
                                 } else {
                                     this.session.feature_index = mix_idx;
-                                    this.start_queue(ids.clone(), 0, src.clone(), Some(mix_idx));
+                                    this.start_queue(ids.clone(), 0, src.clone(), Some(key.clone()));
                                 }
                                 cx.notify();
                             })),
@@ -79,7 +81,7 @@ pub fn render_mixes_section(
                             .child(icon_svg("bookmark-check", 14.5 * p.m.zoom, p.accent))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
-                                this.toggle_save_mix(mix_idx);
+                                this.toggle_save_mix(&unsave_key);
                                 cx.notify();
                             })),
                     )

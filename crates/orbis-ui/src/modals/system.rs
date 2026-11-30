@@ -48,11 +48,7 @@ pub fn render_confirm_body(app: &OrbisApp, action: &ConfirmAction, p: Palette, c
         ConfirmAction::ClearListenLater => {
             (t(loc, "later.clear_all"), tf(loc, "confirm.clear_later_body", &[("n", &app.session.listen_later.len().to_string())]))
         }
-        ConfirmAction::RemoveTracks(ids) => {
-            (t(loc, "library.delete_files"), tf(loc, "confirm.remove_tracks_body", &[("n", &ids.len().to_string())]))
-        }
     };
-    let forget_ids = match action { ConfirmAction::RemoveTracks(ids) => Some(ids.clone()), _ => None };
     let action = action.clone();
     let pill = |id: &'static str| div().id(id).h(p.px(38.0)).px(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().font_weight(FontWeight::SEMIBOLD).text_size(p.text(13.2));
     let body = div()
@@ -61,7 +57,6 @@ pub fn render_confirm_body(app: &OrbisApp, action: &ConfirmAction, p: Palette, c
         .child(
             div().flex().justify_end().gap(p.px(10.0))
                 .child(pill("confirm-cancel").border(p.bw()).border_color(p.edge).text_color(p.ink).hover(|s| s.bg(p.active_bg)).child(t(loc, "common.cancel")).on_click(cx.listener(|this, _, _, cx| { this.close_modal(); cx.notify(); })))
-                .when_some(forget_ids, |el, ids| el.child(pill("confirm-forget").border(p.bw()).border_color(p.edge).text_color(p.ink).hover(|s| s.bg(p.active_bg)).child(t(loc, "library.forget")).on_click(cx.listener(move |this, _, _, cx| { this.close_modal(); this.remove_library_tracks(ids.clone(), false); cx.notify(); }))))
                 .child(pill("confirm-ok").bg(p.danger).text_color(gpui::rgb(0xffffff)).child(title).on_click(cx.listener(move |this, _, _, cx| { this.run_confirmed(action.clone()); cx.notify(); }))),
         )
         .into_any_element();

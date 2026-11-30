@@ -98,8 +98,6 @@ pub enum ConfirmAction {
     DeleteTag(String),
     DeletePlaylist(String),
     ClearListenLater,
-    /// Track ids; the dialog offers library-only removal or deleting the files too.
-    RemoveTracks(Vec<String>),
 }
 
 pub struct OrbisApp {
@@ -114,6 +112,8 @@ pub struct OrbisApp {
     pub mixes: Vec<Mix>,
     pub session: PersistedSession,
     pub nav: ActiveNav,
+    /// (tracks_rev, day, locale) the mixes were last built for; see `refresh_mixes`.
+    pub mixes_stamp: Option<(u64, u64, orbis_types::LocaleId)>,
     pub settings_tab: SettingsTab,
     pub genre_sort: GenreSort,
     pub genre_only_library: bool,

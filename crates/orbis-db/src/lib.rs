@@ -123,9 +123,9 @@ impl OrbisStore {
                     audio_path: st.audio_path,
                 });
             }
-            for sm in seed.mixes {
+            for (i, sm) in seed.mixes.into_iter().enumerate() {
                 mixes.push(Mix {
-                    first: sm.first, last: sm.last, genre: sm.genre, description: sm.description,
+                    key: format!("seed:{i}"), art: (i % 10) as u8, first: sm.first, last: sm.last, genre: sm.genre, description: sm.description,
                     ids: sm.ids, cover_path: Some(sm.cover_path).filter(|p| p.exists()),
                 });
             }

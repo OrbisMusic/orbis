@@ -1,6 +1,6 @@
 use crate::assets::icon_svg;
 use crate::carousel_drag::{CarouselKind, visual_dx};
-use crate::cover::render_hero_backdrop;
+use crate::cover::render_mix_backdrop;
 use crate::i18n::{t, tf};
 use crate::play_morph::play_pause_icon;
 use crate::state::OrbisApp;
@@ -18,10 +18,12 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
     let Some(mix) = app.mixes.get(idx) else {
         return div().into_any_element();
     };
-    let is_saved = app.session.saved_mixes.contains(&idx);
-    let is_mix_live = app.session.mix_index == Some(idx) && app.is_playing();
+    let is_saved = app.session.saved_mix_keys.contains(&mix.key);
+    let is_mix_live = app.session.mix_key.as_deref() == Some(mix.key.as_str()) && app.is_playing();
     let loc = app.session.locale;
     let count_str = mix.ids.len().to_string();
+    let total_secs: f64 = mix.ids.iter().filter_map(|id| app.track_by_id(id)).map(|t| t.duration).sum();
+    let dur_str = crate::favorites::format_total_duration(total_secs);
     let mix_seed = format!("mix-{} {}", mix.first, mix.last);
 
     let mut dots = Vec::with_capacity(mix_count);
@@ -71,7 +73,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
         .bottom_0()
         .w_full()
         .left(p.px(drag_dx))
-        .child(render_hero_backdrop(mix.cover_path.as_deref(), &mix_seed, p.r(16.0)))
+        .child(render_mix_backdrop(mix, &mix_seed, p.r(16.0)))
         .when_some(neighbour, |el, (m, side)| {
             el.child(
                 div()
@@ -80,7 +82,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                     .bottom_0()
                     .w_full()
                     .left(relative(side))
-                    .child(render_hero_backdrop(m.cover_path.as_deref(), &format!("mix-{} {}", m.first, m.last), p.r(16.0))),
+                    .child(render_mix_backdrop(m, &format!("mix-{} {}", m.first, m.last), p.r(16.0))),
             )
         });
 
@@ -157,9 +159,8 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                         .gap(p.px(8.0))
                         .text_size(p.text(12.0))
                         .text_color(rgb(0xc1b8cb))
-                        .child(mix.genre.clone())
-                        .child("•")
-                        .child(tf(loc, "hero.tracks_lossless", &[("n", &count_str)])),
+                        .when(!mix.genre.is_empty(), |el| el.child(mix.genre.clone()).child("•"))
+                        .child(tf(loc, "hero.tracks_dur", &[("n", &count_str), ("dur", &dur_str)])),
                 )
                 .child(
                     div()
@@ -183,11 +184,12 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                                 .child(play_pause_icon(SharedString::from(format!("hero-play-morph-{idx}")), is_mix_live, 16.5, p.primary_ink))
                                 .child(div().text_size(p.text(13.6)).font_weight(FontWeight::SEMIBOLD).child(t(loc, if is_mix_live { "hero.pause" } else { "hero.play" })))
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    if this.session.mix_index == Some(idx) {
+                                    let Some(m) = this.mixes.get(idx).cloned() else { return };
+                                    if this.session.mix_key.as_deref() == Some(m.key.as_str()) {
                                         this.toggle_play();
-                                    } else if let Some(m) = this.mixes.get(idx).cloned() {
+                                    } else {
                                         let label = format!("{} {}", m.first, m.last);
-                                        this.start_queue(m.ids, 0, label, Some(idx));
+                                        this.start_queue(m.ids, 0, label, Some(m.key));
                                     }
                                     cx.notify();
                                 })),
@@ -208,7 +210,9 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                                 .hover(|s| s.bg(rgb(0x574767)))
                                 .child(icon_svg(if is_saved { "bookmark-check" } else { "bookmark" }, 16.5 * p.m.zoom, rgb(0xf3eaff)))
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.toggle_save_mix(idx);
+                                    if let Some(key) = this.mixes.get(idx).map(|m| m.key.clone()) {
+                                        this.toggle_save_mix(&key);
+                                    }
                                     cx.notify();
                                 })),
                         ),

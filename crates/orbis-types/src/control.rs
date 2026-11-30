@@ -125,8 +125,6 @@ pub enum OrbisCommand {
     SetQueue { queue_ids: Vec<String>, slot: usize, autoplay: bool, #[serde(default)] start_sec: f64 },
     EnqueueTrack { track_id: String },
     IngestTracks { tracks: Vec<Track>, #[serde(default = "default_true")] append_to_queue: bool },
-    /// Drops tracks from the library DB and search index; files on disk are left alone.
-    RemoveTracks { track_ids: Vec<String> },
     /// Replaces the set of library folders the core watches for file changes.
     WatchFolders { paths: Vec<String> },
     PreviewFile { path: String },
