@@ -122,6 +122,7 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
     let (id1, id2, id3, id4, id5, id6, id7, id8, artist_name) = (
         tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.artist.clone(),
     );
+    let id9 = tr.id.clone();
     let (attached_tags, existing_tags) = {
         let mut cache = app.engine_ui.ipc_cache.borrow_mut();
         (cache.track_tags(&app.audio, &tr.id), cache.user_tags(&app.audio))
@@ -178,6 +179,7 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
         .child(choice_btn("opt-like", if liked { "heart-fill" } else { "heart" }, t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }), p, move |this, cx| { this.toggle_like(&id2); cx.notify(); }, cx))
         .child(choice_btn("opt-pl", "plus", t(loc, "modal.add_to_playlist"), p, move |this, cx| { this.modal = Some(ModalKind::AddToPlaylist(id3.clone())); cx.notify(); }, cx))
         .child(choice_btn("opt-tags", "tag", t(loc, "tags.edit_action"), p, move |this, cx| { this.open_tag_editor(&id6); cx.notify(); }, cx))
+        .child(choice_btn("opt-spectro", "audio-lines", t(loc, "track.spectrogram"), p, move |this, cx| { this.open_spectrogram(&id9); cx.notify(); }, cx))
         .child(choice_btn("opt-alb", "disc-3", t(loc, "modal.view_album"), p, move |this, cx| { this.modal = Some(ModalKind::AlbumDetail(id4.clone())); cx.notify(); }, cx))
         .child(choice_btn("opt-rm", "trash-2", t(loc, "library.remove_track"), p, move |this, cx| { this.modal = Some(ModalKind::Confirm(ConfirmAction::RemoveTracks(vec![id8.clone()]))); cx.notify(); }, cx))
         .child(

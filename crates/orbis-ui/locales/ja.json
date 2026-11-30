@@ -1311,5 +1311,11 @@
   "mix.energy.first": "High",
   "mix.energy.last": "Voltage",
   "mix.energy.desc": "{bpm} BPM 以上のアップテンポ。",
-  "mix.artists_more": "{names} ほか"
+  "mix.artists_more": "{names} ほか",
+  "modal.spectrogram_title": "スペクトログラム",
+  "track.spectrogram": "スペクトログラム",
+  "spectrogram.analysing": "ネイティブのサンプルレートで解析中…",
+  "spectrogram.failed": "このファイルを解析できません: {reason}",
+  "spectrogram.cd_edge": "22.05 kHz — CD の上限",
+  "spectrogram.dsd_note": "DSD → PCM 88.2 kHz"
 }

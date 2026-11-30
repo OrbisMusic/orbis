@@ -90,6 +90,8 @@ pub enum ModalKind {
     /// "Wrong match?" for an album (cluster key): pick another catalog release and pin it.
     ReleasePicker(String),
     RemotePair,
+    /// Full-track spectrogram of a track id (file at native rate).
+    Spectrogram(String),
     Shortcuts,
     Confirm(ConfirmAction),
 }

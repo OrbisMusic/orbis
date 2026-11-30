@@ -130,6 +130,7 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
         None => t(loc, "signal.verdict_yes").to_string(),
         Some(st) => tf(loc, "signal.verdict_no", &[("stage", &localize_stage(loc, st).0)]),
     };
+    let spectro_id = cur.id.clone();
     let explain_prompt = format!(
         "Explain the current Orbis Signal Path for '{}' ({}, {}-bit/{:.1}kHz, tier={}, headroom={:.1}x, clips={}) and recommend if any DSP or bit-perfect setting should change.",
         cur.title, cur.format, cur.bit_depth, f64::from(cur.sample_rate) / 1000.0, tier.badge(), ledger.compute_headroom_x, ledger.clipped_samples
@@ -196,6 +197,19 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
                             })),
                     )
                 })
+                .child(
+                    div()
+                        .id("fidelity-spectrogram")
+                        .h(p.px(26.0)).px(p.px(10.0)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
+                        .flex().items_center().gap(p.px(5.0)).flex_shrink_0().cursor_pointer().hover(|s| s.border_color(p.accent))
+                        .text_size(p.text(11.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent)
+                        .child(icon_svg("audio-lines", 11.0 * p.m.zoom, p.accent))
+                        .child(t(loc, "track.spectrogram"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.open_spectrogram(&spectro_id);
+                            cx.notify();
+                        })),
+                )
                 .child(
                     div()
                         .id("fidelity-ai-explain")

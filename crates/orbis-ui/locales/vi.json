@@ -1311,5 +1311,11 @@
   "mix.energy.first": "Bùng",
   "mix.energy.last": "Nổ",
   "mix.energy.desc": "Nhịp trên {bpm} BPM để bạn luôn sung sức.",
-  "mix.artists_more": "{names} và nhiều nữa"
+  "mix.artists_more": "{names} và nhiều nữa",
+  "modal.spectrogram_title": "Phổ tần",
+  "track.spectrogram": "Phổ tần",
+  "spectrogram.analysing": "Đang phân tích file ở sample rate gốc…",
+  "spectrogram.failed": "Không phân tích được file này: {reason}",
+  "spectrogram.cd_edge": "22.05 kHz — giới hạn CD",
+  "spectrogram.dsd_note": "DSD → PCM 88.2 kHz"
 }
