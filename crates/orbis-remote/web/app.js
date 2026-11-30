@@ -4,6 +4,70 @@ let ws = null;
 let curDuration = 1;
 let lastTrackId = '';
 let coverBlobUrl = '';
+let queueIds = [];
+let queueSlot = 0;
+let upNextKey = '';
+let searchTimer = 0;
+let isPlaying = false;
+const UP_NEXT = 30;
+
+// Builds one list row from text nodes only (titles come from file tags; never parse them as HTML).
+function row(title, sub, buttons, onTap) {
+  const li = document.createElement('li');
+  const txt = document.createElement('div');
+  txt.className = 'txt';
+  const t = document.createElement('div'); t.className = 't'; t.textContent = title;
+  const s = document.createElement('div'); s.className = 's'; s.textContent = sub;
+  txt.append(t, s);
+  li.append(txt);
+  for (const [label, fn] of buttons) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.onclick = (e) => { e.stopPropagation(); fn(); };
+    li.append(b);
+  }
+  if (onTap) { li.classList.add('tap'); li.onclick = onTap; }
+  return li;
+}
+
+function emptyRow(text) {
+  const li = document.createElement('li');
+  li.className = 'empty';
+  li.textContent = text;
+  return li;
+}
+
+function renderResults(hits) {
+  if (!$('search').value.trim()) return; // a late answer after the box was cleared
+  const tracks = hits.filter((h) => h.kind === 'Track');
+  const list = $('results');
+  list.replaceChildren(...(tracks.length ? tracks.map((h) => row(h.title, h.subtitle, [
+    ['▶', () => send({ cmd: 'play_track', track_id: h.id, policy: 'InterruptCurrent' })],
+    // While paused, play_track would start this track; enqueue_track only adds it.
+    ['+', () => send(isPlaying ? { cmd: 'play_track', track_id: h.id, policy: 'EnqueueNext' } : { cmd: 'enqueue_track', track_id: h.id })],
+  ])) : [emptyRow($('search').value.trim() ? 'No matches' : '')]));
+}
+
+function renderUpNext(tracks) {
+  const byId = new Map(tracks.map((t) => [t.id, t]));
+  const ids = queueIds.slice(queueSlot + 1, queueSlot + 1 + UP_NEXT);
+  const rows = ids.filter((id) => byId.has(id)).map((id) => {
+    const t = byId.get(id);
+    // Jump inside the core's own queue: sending the phone's copy back could undo edits made on the Mac.
+    return row(t.title, t.artist, [], () => send({ cmd: 'play_track', track_id: id, policy: 'InterruptCurrent' }));
+  });
+  $('upnext').replaceChildren(...(rows.length ? rows : [emptyRow('Nothing queued')]));
+}
+
+function refreshUpNext(s) {
+  queueIds = s.queue_ids || [];
+  queueSlot = s.slot || 0;
+  const ids = queueIds.slice(queueSlot + 1, queueSlot + 1 + UP_NEXT);
+  const key = ids.join('\n');
+  if (key === upNextKey) return;
+  upNextKey = key;
+  if (ids.length) send({ cmd: 'get_tracks', track_ids: ids }); else renderUpNext([]);
+}
 
 function consumeUrlPin() {
   const hashParams = new URLSearchParams(location.hash.replace(/^#/, ''));
@@ -65,12 +129,14 @@ function renderSnap(s) {
     lastTrackId = s.current_track.id;
     loadCover(lastTrackId);
   }
+  isPlaying = !!s.playing;
   $('toggle').textContent = s.playing ? 'Pause' : 'Play';
   $('vol').value = s.volume;
   $('vol-v').textContent = `${s.volume}%`;
   curDuration = s.current_track ? Math.max(1, s.current_track.duration) : 1;
   $('seek').value = Math.min(100, Math.round((s.elapsed / curDuration) * 100));
   $('tier').textContent = s.ledger ? s.dsp.preset_name.toUpperCase() : 'CONNECTED';
+  refreshUpNext(s);
 }
 
 async function connect() {
@@ -90,11 +156,14 @@ async function connect() {
   ws.onopen = () => {
     $('pair-view').classList.add('hidden');
     $('ctrl-view').classList.remove('hidden');
+    upNextKey = '';
     send({ cmd: 'get_snapshot' });
   };
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.status === 'snapshot') renderSnap(msg.data);
+    if (msg.status === 'search') renderResults(msg.data);
+    if (msg.status === 'tracks') renderUpNext(msg.data);
     if (msg.event === 'state_changed') renderSnap(msg);
     if (msg.event === 'meter_updated') {
       $('vu-l').style.width = `${Math.min(100, Math.round(Math.sqrt(msg.peak_linear[0]) * 100))}%`;
@@ -118,4 +187,10 @@ $('seek').onchange = (e) => send({ cmd: 'seek', seconds: (Number(e.target.value)
 document.querySelectorAll('[data-dsp]').forEach((b) => {
   b.onclick = () => send({ cmd: 'apply_gear_profile', profile_id: b.dataset.dsp === 'warm' ? 'late-night' : b.dataset.dsp === 'ref' ? 'hd650-harman' : 'bit-perfect-dac' });
 });
+$('search').oninput = (e) => {
+  clearTimeout(searchTimer);
+  const q = e.target.value.trim();
+  if (!q) { $('results').replaceChildren(); return; }
+  searchTimer = setTimeout(() => send({ cmd: 'search', query: q, limit: 20 }), 250);
+};
 if (token) connect();

@@ -13,6 +13,8 @@ const WS_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
 const MAX_REMOTE_QUEUE_IDS: usize = 10_000;
 const MAX_REMOTE_TRACK_ID_BYTES: usize = 1024;
+/// Track names one phone request may read: a queue window, not the whole library.
+const MAX_REMOTE_TRACK_LOOKUP: usize = 200;
 const WS_PING_INTERVAL: Duration = Duration::from_secs(20);
 const WS_DEAD_PEER_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -23,6 +25,7 @@ pub fn is_remote_command_allowed(cmd: &OrbisCommand) -> bool {
     match cmd {
         OrbisCommand::SetQueue { queue_ids, .. } => queue_ids.len() <= MAX_REMOTE_QUEUE_IDS,
         OrbisCommand::GetAlbumGraph { track_ids } => track_ids.len() <= MAX_REMOTE_QUEUE_IDS,
+        OrbisCommand::GetTracks { track_ids } => track_ids.len() <= MAX_REMOTE_TRACK_LOOKUP,
         OrbisCommand::PlayTrack { track_id, .. } | OrbisCommand::EnqueueTrack { track_id } => {
             track_id.len() <= MAX_REMOTE_TRACK_ID_BYTES
         }

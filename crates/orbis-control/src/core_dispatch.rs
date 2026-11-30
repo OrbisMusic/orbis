@@ -156,6 +156,7 @@ impl OrbisCore {
             OrbisCommand::SetTrackTag { track_id, tag, attached } => self.handle_set_track_tag(track_id, tag, attached),
             OrbisCommand::ListTrackTags { track_id } => self.handle_list_track_tags(track_id),
             OrbisCommand::ListUserTags => self.handle_list_user_tags(),
+            OrbisCommand::GetTracks { track_ids } => OrbisResponse::Tracks(track_ids.iter().filter_map(|id| self.track(id).cloned()).collect()),
             OrbisCommand::Search { query, limit } => {
                 let _ = self.search.sync_from_db(&self.db);
                 let cap = if limit == 0 { 25 } else { limit.min(100) };

@@ -91,3 +91,10 @@ fn lockout_survives_pin_rotation_by_ui_redraw() {
     let manual = auth.rotate_pin();
     assert_eq!(auth.pair_with_pin(&manual, "Attacker"), Err(PairError::RateLimited));
 }
+
+#[test]
+fn phone_may_read_track_names_in_bounded_batches() {
+    let ids = |n: usize| (0..n).map(|i| format!("local-{i}")).collect::<Vec<_>>();
+    assert!(is_remote_command_allowed(&OrbisCommand::GetTracks { track_ids: ids(200) }));
+    assert!(!is_remote_command_allowed(&OrbisCommand::GetTracks { track_ids: ids(201) }), "one queue window, not the whole library");
+}

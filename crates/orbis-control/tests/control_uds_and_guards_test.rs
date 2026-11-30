@@ -185,6 +185,12 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
     };
     assert_eq!(after.queue_ids, before.queue_ids, "append_to_queue=false must not mutate active queue");
 
+    // GetTracks returns known tracks in the asked order and skips unknown ids (phone "Up next" list).
+    match client.send(&OrbisCommand::GetTracks { track_ids: vec!["dl-only".into(), "missing".into(), "dsd-lock".into()] }).unwrap() {
+        OrbisResponse::Tracks(ts) => assert_eq!(ts.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["dl-only", "dsd-lock"]),
+        other => panic!("unexpected: {other:?}"),
+    }
+
     // WatchFolders tolerates missing folders (unplugged drives) and an empty list.
     let watch = client.send(&OrbisCommand::WatchFolders { paths: vec![dir.display().to_string(), "/no/such/orbis-dir".into()] }).unwrap();
     assert!(matches!(watch, OrbisResponse::Ok { .. }), "unexpected: {watch:?}");

@@ -159,6 +159,8 @@ pub enum OrbisCommand {
     ListTrackTags { track_id: String },
     ListUserTags,
     Search { query: String, #[serde(default)] limit: usize },
+    /// Library tracks by id, in the order asked; unknown ids are skipped (phone "Up next" list).
+    GetTracks { track_ids: Vec<String> },
     SwitchDeck { deck_id: String },
     ListDecks,
     ResetDeckSafe,
@@ -214,6 +216,7 @@ pub enum OrbisResponse {
     Meter(MeterTapSnapshot),
     Lens(LensResult),
     Search(Vec<SearchHit>),
+    Tracks(Vec<Track>),
     Editions(Vec<AlbumEdition>),
     AlbumGraph(AlbumGraphDetails),
     Decks(Vec<String>),

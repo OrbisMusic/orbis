@@ -46,6 +46,14 @@
         <button data-dsp="warm">Warm Night</button>
         <button data-dsp="ref">Reference</button>
       </div>
+      <div class="card">
+        <input id="search" type="search" placeholder="Search your library" autocomplete="off" autocapitalize="off" enterkeyhint="search" />
+        <ul id="results" class="list"></ul>
+      </div>
+      <div class="card">
+        <div class="sub">Up next</div>
+        <ul id="upnext" class="list"><li class="empty">Nothing queued</li></ul>
+      </div>
     </section>
   </main>
   <script type="module" src="/app.js"></script>
