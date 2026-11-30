@@ -41,7 +41,9 @@ pub fn assess(s: &Spectrogram, c: &Claims) -> Verdict {
             findings.push(Finding::Upsampled { from_hz: 44_100 });
         } else if c.sample_rate > 48_000 && cut <= 24_600 {
             findings.push(Finding::Upsampled { from_hz: 48_000 });
-        } else if (15_500..=19_600).contains(&cut) {
+        }
+        // Separate check: a "hi-res" file built from an MP3 is both upsampled and lossy-sourced.
+        if (15_500..=19_600).contains(&cut) {
             // Stops below ~19.6 kHz: genuine CD masters often wall at ~20 kHz, so 256–320 kbps sources stay unflagged.
             let kbps_hint = if cut < 16_500 { "~128" } else { "~192" };
             findings.push(Finding::LossyOrigin { kbps_hint });
@@ -105,6 +107,12 @@ mod tests {
         assert!(v.sharp);
         assert!(v.cutoff_hz.unwrap().abs_diff(22_000) < 300, "{:?}", v.cutoff_hz);
         assert_eq!(v.findings, vec![Finding::Upsampled { from_hz: 44_100 }]);
+    }
+
+    #[test]
+    fn hires_made_from_mp3_reports_both() {
+        let v = assess(&mat(96_000, wall(16_000.0)), &pcm(96_000, 24));
+        assert_eq!(v.findings, vec![Finding::Upsampled { from_hz: 44_100 }, Finding::LossyOrigin { kbps_hint: "~128" }]);
     }
 
     #[test]

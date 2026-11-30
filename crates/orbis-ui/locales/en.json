@@ -1335,7 +1335,6 @@
   "shortcuts.customize": "Customize…",
   "modal.spectrogram_title": "Spectrogram",
   "track.spectrogram": "Spectrogram",
-  "spectrogram.analysing": "Analysing the file at its native sample rate…",
   "spectrogram.failed": "Couldn't analyse this file: {reason}",
   "spectrogram.cd_edge": "22.05 kHz — CD limit",
   "spectrogram.dsd_note": "DSD → PCM 88.2 kHz",

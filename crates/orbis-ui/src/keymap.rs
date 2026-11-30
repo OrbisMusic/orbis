@@ -82,7 +82,7 @@ impl OrbisApp {
             || self.notif_open
             || self.ai_ui.model_menu.open.is_some()
             || self.output_picker.open
-            || self.spectro_drawer.open
+            || (self.spectro_drawer.open && self.spectro_drawer.track_id.as_deref().is_some_and(|id| self.track_by_id(id).is_some()))
             || self.compact_sidebar_open
             || self.has_popover_menu();
         let on_subpage = matches!(

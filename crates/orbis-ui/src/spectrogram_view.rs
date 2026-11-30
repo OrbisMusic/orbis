@@ -226,8 +226,9 @@ fn lut(v: u8) -> [u8; 3] {
 
 /// RGBA, width = cols, height = rows, highest frequency on the top row.
 pub(crate) fn colorize(s: &Spectrogram) -> image::RgbaImage {
+    let table: [[u8; 3]; 256] = std::array::from_fn(|v| lut(v as u8));
     image::RgbaImage::from_fn(s.cols as u32, s.rows as u32, |x, y| {
-        let [r, g, b] = lut(s.at(x as usize, s.rows - 1 - y as usize));
+        let [r, g, b] = table[usize::from(s.at(x as usize, s.rows - 1 - y as usize))];
         image::Rgba([r, g, b, 255])
     })
 }
@@ -281,9 +282,9 @@ impl OrbisApp {
         self.spectro_drawer.set_open(true);
     }
 
+    /// Hides the drawer; the analysis keeps going (utility QoS) so reopening the same track resumes it.
     pub fn close_spectrogram(&mut self) {
         self.spectro_drawer.set_open(false);
-        self.spectro.cancel();
     }
 }
 
