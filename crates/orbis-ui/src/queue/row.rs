@@ -6,6 +6,7 @@ use crate::cover::render_track_cover;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tracks::hover_actions::bind_row_hover;
 use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, CursorStyle, FontWeight, InteractiveElement, IntoElement, MouseButton,
@@ -83,8 +84,10 @@ pub fn render_queue_row(
     let row_bg = if is_current { Rgba { a: 0.13, ..p.accent } } else { Rgba { a: 0.0, ..p.card } };
     let hover_bg = Rgba { a: 0.08, ..p.accent };
 
+    let row_key = format!("queue-row-{slot}");
     let mut row = div()
-        .id(SharedString::from(format!("queue-row-{slot}")))
+        .id(SharedString::from(row_key.clone()))
+        .on_hover(bind_row_hover(row_key.clone(), cx))
         .relative().w_full()
         .min_h(p.px(if is_current { 74.0 } else { 62.0 }))
         .px(p.px(14.0)).py(p.px(if is_current { 11.0 } else { 8.0 }))
@@ -93,12 +96,31 @@ pub fn render_queue_row(
         .when(is_history, |el| el.opacity(0.74))
         .flex().items_center().gap(p.px(12.0));
 
+    // Upcoming rows: the number turns into the drag grip on hover (not mid-drag), as in playlists.
+    let show_grip = app.hovered_track_row.as_deref() == Some(row_key.as_str()) && !cx.has_active_drag();
+    let mut idx_cell = div()
+        .id(SharedString::from(format!("q-idx-{slot}")))
+        .w(p.px(26.0)).flex_shrink_0().flex().items_center().justify_center()
+        .when(is_current, |el| el.child(div().w(p.px(11.0)).h(p.px(3.5)).rounded(p.r(999.0)).bg(p.accent)))
+        .when(is_upcoming, |el| {
+            el.child(if show_grip {
+                div().size(p.px(26.0)).rounded(p.r(7.0)).flex().items_center().justify_center()
+                    .hover(|s| s.bg(p.active_glass))
+                    .child(icon_svg("grip-vertical", 15.0 * p.m.zoom, p.subtle))
+            } else {
+                div().text_size(p.text(11.0)).text_color(p.muted).child(slot.saturating_sub(app.session.slot).to_string())
+            })
+        })
+        .when(is_history, |el| el.child(div().size(p.px(5.0)).rounded(p.r(999.0)).bg(p.edge)));
+
     if is_upcoming {
         let drag_val = DraggedQueueSlot {
             slot, title: SharedString::from(tr.title.clone()), artist: SharedString::from(tr.artist.clone()), p,
         };
+        idx_cell = idx_cell
+            .cursor(CursorStyle::OpenHand)
+            .on_drag(drag_val, |d, _, _, cx| cx.new(|_| d.clone()));
         row = row
-            .on_drag(drag_val, |d, _, _, cx| cx.new(|_| d.clone()))
             .drag_over::<DraggedQueueSlot>(move |style, dragged, _, _| {
                 if dragged.slot == slot { style } else { style.bg(p.active_glass).border_t_2().border_color(p.accent) }
             })
@@ -109,13 +131,7 @@ pub fn render_queue_row(
     }
 
     row = row
-        .child(
-            div()
-                .w(p.px(18.0)).flex_shrink_0().flex().items_center().justify_center()
-                .when(is_current, |el| el.child(div().w(p.px(11.0)).h(p.px(3.5)).rounded(p.r(999.0)).bg(p.accent)))
-                .when(is_upcoming, |el| el.child(div().text_size(p.text(11.0)).text_color(p.muted).child(slot.saturating_sub(app.session.slot).to_string())))
-                .when(is_history, |el| el.child(div().size(p.px(5.0)).rounded(p.r(999.0)).bg(p.edge))),
-        )
+        .child(idx_cell)
         .child(
             div()
                 .id(SharedString::from(format!("q-main-{slot}")))
@@ -184,13 +200,6 @@ pub fn render_queue_row(
                     .icon_tip(t(loc, "tip.more"), p),
                 )
                 .when(menu_open, |el| el.child(render_row_popover(app, &tr.id, slot, role, is_live, p, cx))),
-        )
-        .child(
-            div()
-                .w(p.px(26.0)).h(p.px(30.0)).rounded(p.r(6.0)).flex_shrink_0().flex().items_center().justify_center()
-                .when(is_upcoming, |el| el.cursor(CursorStyle::OpenHand).hover(|s| s.bg(p.active_glass)))
-                .when(!is_upcoming, |el| el.opacity(0.32))
-                .child(icon_svg("grip-vertical", 15.0 * p.m.zoom, if is_upcoming { p.accent } else { p.muted })),
         );
 
     row.into_any_element()
