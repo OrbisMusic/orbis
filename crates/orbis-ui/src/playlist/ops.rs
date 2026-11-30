@@ -11,9 +11,7 @@ impl OrbisApp {
         self.reset_overlays();
         if changing {
             self.playlist_view.reset_transient();
-            self.playlist_table.reset_page_transient();
-            self.playlist_table.sort_col = crate::tracks::TrackSortColumn::Index;
-            self.playlist_table.sort_asc = true;
+            self.playlist_table.reset_to_own_order();
         }
         self.nav = ActiveNav::Playlist(key);
     }

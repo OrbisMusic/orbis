@@ -221,18 +221,30 @@ impl OrbisApp {
         }
     }
 
-    /// Plays the open mix page's rows (their sort and column filters) starting at `track_id`, like the Tracks page.
-    pub fn play_mix_from(&mut self, track_id: &str) {
-        if self.current_track().is_some_and(|c| c.id == track_id) {
+    /// Plays the open mix page's rows as shown (sort and column filters), like the Tracks page: from `start`,
+    /// from the top, or shuffled. Play on the row or mix that is already playing toggles pause.
+    pub fn play_mix_page(&mut self, start: Option<&str>, shuffle: bool) {
+        let crate::state::ActiveNav::Mix(key) = &self.nav else { return };
+        let Some(m) = self.mixes.iter().find(|m| &m.key == key).cloned() else { return };
+        let playing_this = match start {
+            Some(id) => self.current_track().is_some_and(|c| c.id == id),
+            None => self.session.mix_key.as_deref() == Some(m.key.as_str()),
+        };
+        if playing_this && !shuffle {
             self.toggle_play();
             return;
         }
-        let crate::state::ActiveNav::Mix(key) = &self.nav else { return };
-        let Some(m) = self.mixes.iter().find(|m| &m.key == key).cloned() else { return };
         let ids: Vec<String> = self.mix_rows(&m.ids).iter().map(|&s| m.ids[s].clone()).collect();
-        let pos = ids.iter().position(|id| id == track_id).unwrap_or(0);
+        if ids.is_empty() {
+            return;
+        }
         let title = crate::made_for_you::cards::mix_title(&m);
-        self.start_queue(ids, pos, title, Some(m.key));
+        if shuffle {
+            self.start_shuffled_queue(ids, title, Some(m.key));
+        } else {
+            let pos = start.and_then(|id| ids.iter().position(|x| x == id)).unwrap_or(0);
+            self.start_queue(ids, pos, title, Some(m.key));
+        }
     }
 
     /// The mix page table's visible rows, as indices into `ids` (mix order unless sorted or filtered).

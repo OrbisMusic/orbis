@@ -165,6 +165,14 @@ impl OrbisApp {
             ActiveNav::Tracks => { self.tracks_view.selected_track = None; self.tracks_view.detail_return_nav = None; }
             _ => {}
         }
+        // Back/forward to another playlist or mix: don't carry the previous one's sort and column filters over.
+        if self.nav != loc.nav {
+            match loc.nav {
+                ActiveNav::Playlist(_) => self.playlist_table.reset_to_own_order(),
+                ActiveNav::Mix(_) => self.mix_table.reset_to_own_order(),
+                _ => {}
+            }
+        }
         self.search_view.input_focused = loc.nav == ActiveNav::Search;
         self.nav = loc.nav.clone();
     }

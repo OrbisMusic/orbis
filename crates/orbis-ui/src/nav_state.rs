@@ -133,11 +133,8 @@ impl OrbisApp {
     pub fn open_favorites(&mut self) { self.reset_overlays(); self.nav = ActiveNav::Favorites; }
     pub fn open_made_for_you(&mut self) { self.reset_overlays(); self.nav = ActiveNav::MadeForYou; }
     pub fn open_mix(&mut self, key: String) {
-        // Like a playlist: another mix opens in its own order with no column filters.
         if self.nav != ActiveNav::Mix(key.clone()) {
-            self.mix_table.reset_page_transient();
-            self.mix_table.sort_col = crate::tracks::TrackSortColumn::Index;
-            self.mix_table.sort_asc = true;
+            self.mix_table.reset_to_own_order();
         }
         self.reset_overlays();
         self.nav = ActiveNav::Mix(key);

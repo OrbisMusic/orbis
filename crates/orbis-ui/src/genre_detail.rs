@@ -160,19 +160,7 @@ pub fn render_genre_detail(
                 .child(heading(t(loc, "nav.tracks")))
                 .child(
                     div().flex().flex_col().child(render_table_header(TableScope::Genre, app, p, cx))
-                        .when(no_rows, |el| {
-                            el.child(
-                                div().w_full().py(p.px(36.0)).flex().flex_col().items_center().gap(p.px(10.0))
-                                    .child(div().text_size(p.text(13.6)).text_color(p.muted).child(t(loc, "tracks.empty_filtered")))
-                                    .child(
-                                        div().id("genre-empty-clear").h(p.px(30.0)).px(p.px(12.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
-                                            .flex().items_center().cursor_pointer().text_size(p.text(12.2)).text_color(p.ink)
-                                            .hover(|s| s.border_color(p.accent).bg(p.active_glass))
-                                            .child(t(loc, "albums.clear_filters"))
-                                            .on_click(cx.listener(|this, _, _, cx| { this.genre_table.reset_page_transient(); cx.notify(); })),
-                                    ),
-                            )
-                        })
+                        .when(no_rows, |el| el.child(crate::tracks::table_row::render_filtered_empty(TableScope::Genre, app, p, cx)))
                         .child(track_rows),
                 ),
         );

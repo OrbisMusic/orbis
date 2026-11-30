@@ -297,7 +297,7 @@ pub fn render_track_table_row(
                         TableScope::Playlist => {
                             if let crate::state::ActiveNav::Playlist(k) = a.nav.clone() { a.play_playlist(&k, Some(&tid_play), false); }
                         }
-                        TableScope::Mix => a.play_mix_from(&tid_play),
+                        TableScope::Mix => a.play_mix_page(Some(&tid_play), false),
                     }
                 },
                 app, p, cx,
@@ -333,6 +333,21 @@ pub fn render_empty_state(has_tracks: bool, p: Palette, app: &OrbisApp, cx: &mut
                     if has_tracks { this.tracks_view.clear_filters(); } else { this.import_library_folders(cx); }
                     cx.notify();
                 })),
+        )
+        .into_any_element()
+}
+
+/// "No tracks match" under a page table (Genre, Mix) whose column filters hide every row, with a clear button.
+pub fn render_filtered_empty(scope: TableScope, app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let loc = app.session.locale;
+    div().w_full().py(p.px(36.0)).flex().flex_col().items_center().gap(p.px(10.0))
+        .child(div().text_size(p.text(13.6)).text_color(p.muted).child(t(loc, "tracks.empty_filtered")))
+        .child(
+            div().id(SharedString::from(format!("{scope:?}-empty-clear"))).h(p.px(30.0)).px(p.px(12.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
+                .flex().items_center().cursor_pointer().text_size(p.text(12.2)).text_color(p.ink)
+                .hover(|s| s.border_color(p.accent).bg(p.active_glass))
+                .child(t(loc, "albums.clear_filters"))
+                .on_click(cx.listener(move |this, _, _, cx| { this.table_view_mut(scope).reset_page_transient(); cx.notify(); })),
         )
         .into_any_element()
 }

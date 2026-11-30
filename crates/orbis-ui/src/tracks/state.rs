@@ -134,6 +134,13 @@ impl TracksViewState {
 
     pub fn close_popovers(&mut self) { self.popover = None; }
     /// Page tables (artist / album / genre) are shared across pages: drop what was typed or opened for the last one.
+    /// A playlist or mix opened anew: its own order, no column filters.
+    pub fn reset_to_own_order(&mut self) {
+        self.reset_page_transient();
+        self.sort_col = TrackSortColumn::Index;
+        self.sort_asc = true;
+    }
+
     pub fn reset_page_transient(&mut self) {
         self.popover = None;
         self.active_search = None;

@@ -9,6 +9,7 @@ use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::tracks::TableScope;
 use crate::tracks::page_rows::render_page_table_rows;
+use crate::tracks::table_row::render_filtered_empty;
 use crate::tracks::table_header::render_table_header;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
@@ -41,7 +42,8 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<O
     let n = songs.len().to_string();
     let dur = crate::favorites::format_total_duration(songs.iter().map(|t| t.duration).sum());
     let compact = app.layout.content_w < 680.0;
-    let (k_play, k_shuf, k_save, k_ref) = (mix.key.clone(), mix.key.clone(), mix.key.clone(), mix.key.clone());
+    let (k_save, k_ref) = (mix.key.clone(), mix.key.clone());
+    let visible = app.mix_rows(&mix.ids);
 
     let (accent_tint, accent_dim) = crate::hero::backdrop_tints(p);
     let round_btn = |id: &'static str, icon: &'static str, tip: &'static str, on: bool| {
@@ -84,12 +86,10 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<O
                     div().mt(p.px(10.0)).flex().flex_wrap().items_center().gap(p.px(10.0))
                         .child(render_play_shuffle_pill(
                             "mix", Some(play_pause_icon("mix-hero-morph", is_live, 15.5, p.primary_ink).into_any_element()),
-                            t(loc, if is_live { "hero.pause" } else { "hero.play" }), t(loc, "genres.shuffle"), !songs.is_empty(), p,
-                            move |this| this.play_mix(&k_play),
-                            move |this| {
-                                let Some(m) = this.mixes.iter().find(|m| m.key == k_shuf).cloned() else { return };
-                                this.start_shuffled_queue(m.ids.clone(), mix_title(&m), Some(m.key));
-                            },
+                            t(loc, if is_live { "hero.pause" } else { "hero.play" }), t(loc, "genres.shuffle"), !visible.is_empty(), p,
+                            // Like the Tracks page: Play and Shuffle take the rows the table shows.
+                            |this| this.play_mix_page(None, false),
+                            |this| this.play_mix_page(None, true),
                             cx,
                         ))
                         .child(
@@ -104,7 +104,6 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<O
         );
 
     // Same table as the Tracks page: sort, column search, columns, hover bar; `#` is the mix's own order.
-    let visible = app.mix_rows(&mix.ids);
     let row_at = |n: usize| visible.get(n).and_then(|&s| Some((app.track_by_id(mix.ids.get(s)?)?, None)));
     let rows = (!visible.is_empty()).then(|| render_page_table_rows(TableScope::Mix, visible.len(), row_at, app, p, cx));
     let filtered_out = rows.is_none() && !songs.is_empty();
@@ -114,19 +113,7 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<O
         .relative().w_full().pb(p.px(40.0)).flex().flex_col()
         .child(hero)
         .when(!songs.is_empty(), |el| el.child(render_table_header(TableScope::Mix, app, p, cx)))
-        .when(filtered_out, |el| {
-            el.child(
-                div().w_full().py(p.px(36.0)).flex().flex_col().items_center().gap(p.px(10.0))
-                    .child(div().text_size(p.text(13.6)).text_color(p.muted).child(t(loc, "tracks.empty_filtered")))
-                    .child(
-                        div().id("mix-empty-clear").h(p.px(30.0)).px(p.px(12.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
-                            .flex().items_center().cursor_pointer().text_size(p.text(12.2)).text_color(p.ink)
-                            .hover(|s| s.border_color(p.accent).bg(p.active_glass))
-                            .child(t(loc, "albums.clear_filters"))
-                            .on_click(cx.listener(|this, _, _, cx| { this.mix_table.reset_page_transient(); cx.notify(); })),
-                    ),
-            )
-        })
+        .when(filtered_out, |el| el.child(render_filtered_empty(TableScope::Mix, app, p, cx)))
         .when_some(rows, |el, rows| el.child(rows))
         .when(app.mix_table.popover.is_some(), |el| {
             el.child(deferred(
