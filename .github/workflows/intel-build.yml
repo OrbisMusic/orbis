@@ -1,0 +1,28 @@
+name: Intel build
+
+# Manual x86_64 test build: `gh workflow run intel-build.yml`, then download the artifact. Not a release, not signed for the updater.
+on:
+  workflow_dispatch:
+
+env: # same as release.yml
+  ORBIS_PROFILE: dist
+  MACOSX_DEPLOYMENT_TARGET: "11.0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos-intel-dist
+      - run: brew install librsvg
+      - run: ./scripts/bundle-macos.sh
+      - run: ditto -c -k --keepParent "target/release/bundle/Orbis Music.app" Orbis-Music-macos-intel.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orbis-Music-macos-intel
+          path: Orbis-Music-macos-intel.zip
+          if-no-files-found: error
