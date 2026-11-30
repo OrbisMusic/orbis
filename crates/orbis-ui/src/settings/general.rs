@@ -35,29 +35,10 @@ pub const HOME_MODULE_DEFS: [LayoutSlotDef; 4] = [
     LayoutSlotDef { id_suffix: "home-stats", label_key: "home.stats_title", desc_key: "settings.home_stats_desc", get: |s| s.home_stats, toggle: |s| s.home_stats = !s.home_stats },
 ];
 
-pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+/// Theme Pack row (accent palette + surface tone); lives in Settings → Look & Feel.
+pub(super) fn render_theme_pack_row(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let mode = app.session.color_mode;
-    let slots = app.session.slots;
-
-    let mode_ctrl = segment_group(
-        vec![
-            segment_btn("set-mode-dark", t(loc, "settings.dark"), mode == ColorMode::Dark, p, |a, _| a.set_color_mode(ColorMode::Dark), cx),
-            segment_btn("set-mode-light", t(loc, "settings.light"), mode == ColorMode::Light, p, |a, _| a.set_color_mode(ColorMode::Light), cx),
-        ],
-        p,
-    );
-
-    let lang_items = LocaleId::ALL
-        .into_iter()
-        .map(|l| {
-            segment_btn(format!("set-lang-{}", l.code()), locale_name(l), loc == l, p, move |a, cx| {
-                a.set_locale(l, cx);
-            }, cx)
-        })
-        .collect();
-    let lang_ctrl = segment_group(lang_items, p);
-
     let theme_cards = DeckThemeId::ALL
         .into_iter()
         .enumerate()
@@ -90,29 +71,46 @@ pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         })
         .collect::<Vec<_>>();
 
-    let theme_row = div()
+    div()
         .w_full()
         .px(p.px(16.0))
         .py(p.px(14.0))
         .flex()
         .flex_col()
         .gap(p.px(10.0))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .child(div().text_size(p.text(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.theme_pack")))
-                .child(div().mt(p.px(2.0)).text_size(p.text(12.0)).text_color(p.muted).child(t(loc, "settings.theme_pack_desc"))),
-        )
+        .child(div().text_size(p.text(12.0)).text_color(p.muted).child(t(loc, "settings.theme_pack_desc")))
         .child(div().flex().flex_wrap().gap(p.px(10.0)).children(theme_cards))
-        .into_any_element();
+        .into_any_element()
+}
+
+pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let loc = app.session.locale;
+    let mode = app.session.color_mode;
+    let slots = app.session.slots;
+
+    let mode_ctrl = segment_group(
+        vec![
+            segment_btn("set-mode-dark", t(loc, "settings.dark"), mode == ColorMode::Dark, p, |a, _| a.set_color_mode(ColorMode::Dark), cx),
+            segment_btn("set-mode-light", t(loc, "settings.light"), mode == ColorMode::Light, p, |a, _| a.set_color_mode(ColorMode::Light), cx),
+        ],
+        p,
+    );
+
+    let lang_items = LocaleId::ALL
+        .into_iter()
+        .map(|l| {
+            segment_btn(format!("set-lang-{}", l.code()), locale_name(l), loc == l, p, move |a, cx| {
+                a.set_locale(l, cx);
+            }, cx)
+        })
+        .collect();
+    let lang_ctrl = segment_group(lang_items, p);
 
     let appearance_card = section_card(
         t(loc, "settings.sec.appearance"),
         vec![
             setting_row(t(loc, "settings.color_mode"), t(loc, "settings.color_mode_desc"), mode_ctrl, false, p),
             setting_row(t(loc, "settings.language"), t(loc, "settings.language_desc"), lang_ctrl, false, p),
-            theme_row,
         ],
         p,
     );

@@ -1,4 +1,4 @@
-//! Settings → Themes & Mods: theme cards, mod toggles, capability grants, `.error` banners.
+//! Settings → Look & Feel: theme pack, layout cards, mod toggles, capability grants, `.error` banners.
 
 use super::themes_mods_rows::render_mods_card;
 use super::{section_card, segment_btn, segment_group, setting_row};
@@ -17,8 +17,20 @@ pub(super) fn render_themes_mods_tab(
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
+    // Theme Pack lives in `session`, so it stays usable without a config folder.
+    let colors = section_card(
+        t(loc, "settings.tm_sec_colors"),
+        vec![super::general::render_theme_pack_row(app, p, cx)],
+        p,
+    );
     let Some(home) = app.shell.home.clone() else {
-        return error_banner(t(loc, "settings.tm_no_home").to_string(), p);
+        return div()
+            .flex()
+            .flex_col()
+            .gap(p.px(20.0))
+            .child(colors)
+            .child(error_banner(t(loc, "settings.tm_no_home").to_string(), p))
+            .into_any_element();
     };
     let open = segment_btn(
         "tm-open-home",
@@ -54,6 +66,7 @@ pub(super) fn render_themes_mods_tab(
         .flex()
         .flex_col()
         .gap(p.px(20.0))
+        .child(colors)
         .child(render_themes_card(app, &home, p, cx))
         .child(render_mods_card(app, &home, p, cx))
         .child(section_card(

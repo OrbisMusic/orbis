@@ -27,7 +27,7 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
     let active_tab = app.settings_tab;
     let tabs: [(&'static str, &'static str, &'static str, SettingsTab); 6] = [
         ("set-tab-general", "palette", "settings.tab.general", SettingsTab::General),
-        ("set-tab-themes", "sparkles", "settings.tab.themes_mods", SettingsTab::ThemesMods),
+        ("set-tab-themes", "layout", "settings.tab.themes_mods", SettingsTab::ThemesMods),
         ("set-tab-audio", "sliders", "settings.tab.audio", SettingsTab::Audio),
         ("set-tab-ai", "sparkles", "settings.tab.ai", SettingsTab::AiEngine),
         ("set-tab-library", "folder", "settings.tab.library", SettingsTab::Library),
