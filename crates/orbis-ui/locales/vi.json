@@ -1343,5 +1343,8 @@
   "spectrogram.verdict.lossy": "Có dấu hiệu từng là file lossy (MP3/AAC {kbps} kbps)",
   "spectrogram.verdict.padded16": "24-bit giả: dữ liệu thực chỉ 16-bit",
   "spectrogram.verdict.consistent": "Khớp với định dạng",
-  "spectrogram.cutoff": "Cắt ở {khz} kHz"
+  "spectrogram.cutoff": "Cắt ở {khz} kHz",
+  "tip.spectrogram": "Phổ tần",
+  "modal.slot_player_spectrogram": "Nút phổ tần",
+  "settings.slot_player_spectrogram_desc": "Hiện nút cạnh mic karaoke trên player bar để mở phổ tần của bài đang phát."
 }

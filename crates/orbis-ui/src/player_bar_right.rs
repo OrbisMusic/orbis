@@ -55,6 +55,24 @@ pub fn render_player_bar_right(
                     .child(icon_svg("mic-vocal", 15.5 * p.m.zoom, if kar_on { p.accent } else { p.subtle }))
                     .on_click(cx.listener(|this, _, _, cx| { this.toggle_karaoke(cx); cx.notify(); })),
             )
+        })
+        .when(app.session.slots.player_spectrogram, |el| {
+            let cur_id = app.current_track().map(|t| t.id.clone());
+            let on = app.spectro_drawer.open && cur_id.is_some() && app.spectro_drawer.track_id == cur_id;
+            el.child(
+                div()
+                    .id("btn-player-spectrogram")
+                    .icon_tip(t(app.session.locale, "tip.spectrogram"), p)
+                    .size(p.px(31.0)).rounded(p.r(999.0))
+                    .flex().items_center().justify_center().cursor_pointer()
+                    .bg(if on { p.active_glass } else { gpui::rgba(0x00000000) })
+                    .hover(|s| s.bg(p.active_glass))
+                    .child(icon_svg("activity", 15.5 * p.m.zoom, if on { p.accent } else { p.subtle }))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(id) = &cur_id { this.open_spectrogram(id); }
+                        cx.notify();
+                    })),
+            )
         }))
         .child({
             let (p_bg, p_bd, p_fg) = if clipped {

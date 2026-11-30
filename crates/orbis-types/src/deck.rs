@@ -104,6 +104,8 @@ pub struct LayoutSlots {
     pub home_artists: bool,
     pub home_rated: bool,
     pub home_stats: bool,
+    /// Spectrogram button next to the karaoke mic in the player bar.
+    pub player_spectrogram: bool,
 }
 
 impl Default for LayoutSlots {
@@ -121,6 +123,7 @@ impl Default for LayoutSlots {
             home_artists: true,
             home_rated: true,
             home_stats: true,
+            player_spectrogram: true,
         }
     }
 }

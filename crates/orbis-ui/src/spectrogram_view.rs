@@ -7,6 +7,7 @@ use gpui::{
     div, fill, point, prelude::FluentBuilder, px, size,
 };
 use crate::output_picker::reveal_eval;
+use crate::tooltip::IconTip;
 use orbis_analysis::spectro_verdict::{Claims, Finding, Verdict, assess};
 use orbis_analysis::spectrogram::{Spectrogram, analysis_rate, compute_spectrogram};
 use std::cell::RefCell;
@@ -100,12 +101,22 @@ impl SpectroState {
         }
     }
 
+    /// Analyses `next` in the background once `shown` is ready and nothing else runs; never retries a failed file.
+    pub fn prefetch(&mut self, shown: &str, next: Option<(&str, PathBuf, f64, Claims)>, wake: impl FnOnce() + Send + 'static) {
+        let Some((id, path, dur, claims)) = next else { return };
+        if self.pending.is_some() || !matches!(self.status(shown), SpectroStatus::Ready(..)) || matches!(self.status(id), SpectroStatus::Failed(_)) {
+            return;
+        }
+        self.request(id, path, dur, claims, wake);
+    }
+
     /// True when something visible changed: the job finished, or a fresher live snapshot was taken.
-    pub fn poll(&mut self) -> bool {
+    /// Live snapshots are only taken for `visible` (a prefetch job runs without them).
+    pub fn poll(&mut self, visible: Option<&str>) -> bool {
         let Some(job) = &mut self.pending else { return false };
         let result = match job.rx.try_recv() {
             Ok(r) => r,
-            Err(TryRecvError::Empty) => return job.refresh_snapshot(),
+            Err(TryRecvError::Empty) => return visible == Some(job.id.as_str()) && job.refresh_snapshot(),
             Err(TryRecvError::Disconnected) => Err("analysis thread stopped".into()),
         };
         let Some(job) = self.pending.take() else { return false };
@@ -188,6 +199,16 @@ impl SpectroDrawer {
         self.progress = v;
         (v, animating)
     }
+}
+
+fn claims_of(t: &orbis_types::Track) -> Claims {
+    Claims { sample_rate: t.sample_rate, bit_depth: t.bit_depth, is_lossy: t.is_lossy, is_dsd: t.is_dsd }
+}
+
+/// (previous, next) around `id` in `list`; first occurrence wins.
+pub(crate) fn neighbors(list: &[String], id: &str) -> (Option<String>, Option<String>) {
+    let Some(i) = list.iter().position(|x| x == id) else { return (None, None) };
+    (i.checked_sub(1).map(|j| list[j].clone()), list.get(i + 1).cloned())
 }
 
 /// Locale key for a finding's badge.
@@ -273,13 +294,33 @@ impl OrbisApp {
             return;
         }
         let Some(tr) = self.track_by_id(track_id) else { return };
-        let (path, dur) = (tr.audio_path.clone(), tr.duration);
-        let claims = Claims { sample_rate: tr.sample_rate, bit_depth: tr.bit_depth, is_lossy: tr.is_lossy, is_dsd: tr.is_dsd };
+        let (path, dur, claims) = (tr.audio_path.clone(), tr.duration, claims_of(tr));
         let wake_tx = self.wake_tx.clone();
         self.spectro.request(track_id, path, dur, claims, move || { let _ = wake_tx.try_send(()); });
         self.modal = None;
         self.spectro_drawer.track_id = Some(track_id.to_string());
         self.spectro_drawer.set_open(true);
+    }
+
+    /// (previous, next) for the drawer's ‹ ›: the play queue when the track is in it, else its album.
+    pub(crate) fn spectro_neighbors(&self, id: &str) -> (Option<String>, Option<String>) {
+        if self.session.queue.iter().any(|q| q == id) {
+            return neighbors(&self.session.queue, id);
+        }
+        let Some(album) = self.track_by_id(id).map(|t| t.album.clone()).filter(|a| !a.is_empty()) else { return (None, None) };
+        let list: Vec<String> = self.tracks.iter().filter(|t| t.album == album).map(|t| t.id.clone()).collect();
+        neighbors(&list, id)
+    }
+
+    /// Called every tick: while the drawer is open, analyse the next track once the shown one is done.
+    pub(crate) fn prefetch_spectrogram(&mut self) {
+        let Some(shown) = self.spectro_drawer.track_id.clone().filter(|_| self.spectro_drawer.open) else { return };
+        if self.spectro.is_pending() {
+            return;
+        }
+        let next = self.spectro_neighbors(&shown).1.and_then(|n| self.track_by_id(&n)).map(|t| (t.id.clone(), t.audio_path.clone(), t.duration, claims_of(t)));
+        let wake_tx = self.wake_tx.clone();
+        self.spectro.prefetch(&shown, next.as_ref().map(|(id, p, d, c)| (id.as_str(), p.clone(), *d, *c)), move || { let _ = wake_tx.try_send(()); });
     }
 
     /// Hides the drawer; the analysis keeps going (utility QoS) so reopening the same track resumes it.
@@ -298,6 +339,16 @@ fn hline(window: &mut Window, x0: f32, w: f32, y: f32, color: Rgba) {
         window.paint_quad(fill(Bounds { origin: point(px(x), px(y)), size: size(px(6.0), px(1.0)) }, color));
         x += 10.0;
     }
+}
+
+/// ‹ / › in the drawer header; dimmed and inert at the ends of the list.
+fn nav_btn(id: &'static str, icon: &'static str, tip: String, target: Option<String>, p: Palette, cx: &mut Context<OrbisApp>) -> gpui::Stateful<gpui::Div> {
+    let enabled = target.is_some();
+    div().id(id).size(p.px(26.0)).rounded(p.r(999.0)).flex().items_center().justify_center()
+        .icon_tip(tip, p)
+        .when(enabled, |el| el.cursor_pointer().hover(|s| s.bg(p.active_bg)))
+        .child(crate::assets::icon_svg(icon, 14.0 * p.m.zoom, if enabled { p.ink } else { p.subtle }))
+        .when_some(target, |el, to: String| el.on_click(cx.listener(move |this, _, _, cx| { this.open_spectrogram(&to); cx.notify(); })))
 }
 
 fn badge(text: String, color: Rgba, p: Palette) -> gpui::Div {
@@ -336,6 +387,7 @@ pub fn render_spectro_drawer(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
     let cutoff = verdict.as_ref().filter(|v| v.sharp && !v.findings.contains(&Finding::Consistent)).and_then(|v| v.cutoff_hz);
     let playhead = app.current_track().filter(|c| c.id == tr.id).map(|_| (app.session.elapsed as f32 / duration.max(0.1)).clamp(0.0, 1.0));
 
+    let (prev, next) = app.spectro_neighbors(&tr.id);
     let mut meta = format!("{} · {:.1} kHz · {}-bit", tr.format, f64::from(tr.sample_rate) / 1000.0, tr.bit_depth);
     if tr.is_dsd {
         meta = format!("{meta} · {}", t(loc, "spectrogram.dsd_note"));
@@ -344,6 +396,8 @@ pub fn render_spectro_drawer(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
         .child(crate::assets::icon_svg("audio-lines", 16.0 * p.m.zoom, p.accent))
         .child(div().text_size(p.text(14.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "modal.spectrogram_title")))
         .child(div().flex_1().min_w_0().truncate().text_size(p.text(12.0)).text_color(p.muted).child(format!("{} — {meta}", tr.title)))
+        .child(nav_btn("spectro-prev", "chevron-left", t(loc, "tip.previous").to_string(), prev, p, cx))
+        .child(nav_btn("spectro-next", "chevron-right", t(loc, "tip.next").to_string(), next, p, cx))
         .child(
             div().id("spectro-close").size(p.px(26.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
                 .hover(|s| s.bg(p.active_bg))
@@ -441,6 +495,9 @@ mod tests {
     use super::*;
     use std::time::{Duration, Instant};
 
+    /// No drawer open: these tests only need jobs to finish.
+    const VISIBLE: Option<&str> = None;
+
     const CLAIMS: Claims = Claims { sample_rate: 44_100, bit_depth: 16, is_lossy: false, is_dsd: false };
 
     fn write_wav(name: &str) -> PathBuf {
@@ -462,7 +519,7 @@ mod tests {
     fn settle(st: &mut SpectroState) {
         let t = Instant::now();
         while st.is_pending() && t.elapsed() < Duration::from_secs(10) {
-            st.poll();
+            st.poll(VISIBLE);
             std::thread::sleep(Duration::from_millis(5));
         }
     }
@@ -496,7 +553,7 @@ mod tests {
         let mut partials = Vec::new();
         let t = Instant::now();
         while st.is_pending() && t.elapsed() < Duration::from_secs(30) {
-            st.poll();
+            st.poll(Some("l"));
             if let SpectroStatus::Pending(Some((s, f))) = st.status("l") {
                 assert_eq!((s.cols, s.rows, s.sample_rate), (COLS, ROWS, 44_100));
                 partials.push(f);
@@ -597,5 +654,65 @@ mod tests {
         assert_eq!(finding_key(&Finding::LossyOrigin { kbps_hint: "~128" }), "spectrogram.verdict.lossy");
         assert_eq!(finding_key(&Finding::Padded16Bit), "spectrogram.verdict.padded16");
         assert_eq!(finding_key(&Finding::Consistent), "spectrogram.verdict.consistent");
+    }
+
+    fn ids(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn neighbors_in_list() {
+        let l = ids(&["a", "b", "c"]);
+        assert_eq!(neighbors(&l, "b"), (Some("a".into()), Some("c".into())));
+        assert_eq!(neighbors(&l, "a"), (None, Some("b".into())));
+        assert_eq!(neighbors(&l, "c"), (Some("b".into()), None));
+        assert_eq!(neighbors(&l, "x"), (None, None));
+        assert_eq!(neighbors(&ids(&["a", "b", "a", "c"]), "a"), (None, Some("b".into())));
+    }
+
+    #[test]
+    fn prefetch_job_takes_no_snapshots() {
+        let wav = write_wav_secs("bg", 20);
+        let mut st = SpectroState::default();
+        st.request("bg", wav.clone(), 20.0, CLAIMS, || {});
+        let t = Instant::now();
+        let mut saw = false;
+        while st.is_pending() && t.elapsed() < Duration::from_secs(30) {
+            st.poll(Some("other"));
+            saw |= matches!(st.status("bg"), SpectroStatus::Pending(Some(_)));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let _ = std::fs::remove_file(&wav);
+        assert!(!saw, "no 600 KB snapshots for a job nobody is looking at");
+    }
+
+    #[test]
+    fn prefetch_waits_for_shown_then_runs_once() {
+        let wav = write_wav("pf");
+        let mut st = SpectroState::default();
+        st.request("a", wav.clone(), 1.0, CLAIMS, || {});
+        st.prefetch("a", Some(("b", wav.clone(), 1.0, CLAIMS)), || {});
+        assert!(matches!(st.status("b"), SpectroStatus::Missing), "shown track still analysing");
+        settle(&mut st);
+        st.prefetch("a", Some(("b", wav.clone(), 1.0, CLAIMS)), || {});
+        assert!(matches!(st.status("b"), SpectroStatus::Pending(_)));
+        settle(&mut st);
+        let _ = std::fs::remove_file(&wav);
+        assert!(matches!(st.status("b"), SpectroStatus::Ready(..)));
+        assert!(matches!(st.status("a"), SpectroStatus::Ready(..)));
+    }
+
+    #[test]
+    fn prefetch_does_not_retry_a_failed_file() {
+        let wav = write_wav("pf-fail");
+        let mut st = SpectroState::default();
+        st.request("a", wav.clone(), 1.0, CLAIMS, || {});
+        settle(&mut st);
+        st.prefetch("a", Some(("bad", "/nope/x.flac".into(), 1.0, CLAIMS)), || {});
+        settle(&mut st);
+        assert!(matches!(st.status("bad"), SpectroStatus::Failed(_)));
+        st.prefetch("a", Some(("bad", "/nope/x.flac".into(), 1.0, CLAIMS)), || {});
+        let _ = std::fs::remove_file(&wav);
+        assert!(!st.is_pending(), "a broken next file must not be re-analysed every tick");
     }
 }

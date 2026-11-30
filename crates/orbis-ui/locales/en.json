@@ -1343,5 +1343,8 @@
   "spectrogram.verdict.lossy": "Signs of a lossy source (MP3/AAC {kbps} kbps)",
   "spectrogram.verdict.padded16": "Fake 24-bit: the data is really 16-bit",
   "spectrogram.verdict.consistent": "Matches its format",
-  "spectrogram.cutoff": "Cutoff {khz} kHz"
+  "spectrogram.cutoff": "Cutoff {khz} kHz",
+  "tip.spectrogram": "Spectrogram",
+  "modal.slot_player_spectrogram": "Spectrogram button",
+  "settings.slot_player_spectrogram_desc": "Show a button next to the karaoke mic in the player bar that opens the playing track's spectrogram."
 }

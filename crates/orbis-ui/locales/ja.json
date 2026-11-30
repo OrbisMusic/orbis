@@ -1343,5 +1343,8 @@
   "spectrogram.verdict.lossy": "非可逆音源の痕跡（MP3/AAC {kbps} kbps）",
   "spectrogram.verdict.padded16": "偽の 24-bit：実データは 16-bit",
   "spectrogram.verdict.consistent": "フォーマットと一致",
-  "spectrogram.cutoff": "{khz} kHz でカット"
+  "spectrogram.cutoff": "{khz} kHz でカット",
+  "tip.spectrogram": "スペクトログラム",
+  "modal.slot_player_spectrogram": "スペクトログラムボタン",
+  "settings.slot_player_spectrogram_desc": "プレイヤーバーのカラオケマイクの横に、再生中の曲のスペクトログラムを開くボタンを表示します。"
 }
