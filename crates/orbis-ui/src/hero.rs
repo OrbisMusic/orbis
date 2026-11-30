@@ -5,13 +5,28 @@ use crate::i18n::{t, tf};
 use crate::made_for_you::cards::mix_title;
 use crate::play_morph::play_pause_icon;
 use crate::state::OrbisApp;
-use crate::theme::Palette;
+use crate::theme::{Palette, lerp_rgba};
 use crate::tooltip::IconTip;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::FluentBuilder,
-    relative, rgb, rgba,
+    AnyElement, Context, FontStyle, FontWeight, HighlightStyle, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, StyledText, div, linear_color_stop, linear_gradient, prelude::FluentBuilder,
+    Rgba, relative, rgb, rgba,
 };
+
+/// Accent tints for text/buttons over a mix backdrop: it is a dark photo in every mode, so mix toward white/near-black, not theme ink.
+pub(crate) fn backdrop_tints(p: Palette) -> (Rgba, Rgba) {
+    (lerp_rgba(rgb(0xffffff), p.accent, 0.3), lerp_rgba(rgb(0x242032), p.accent, 0.35))
+}
+
+/// Mix title as one paragraph with an italic tail: a wrapping baseline flex was sized as one line, so a wrapped tail overlapped the text below.
+pub(crate) fn mix_title_text(first: &str, last: &str, tint: Rgba) -> StyledText {
+    let title = format!("{first} {last}");
+    let italic = first.len() + 1..title.len();
+    StyledText::new(title).with_highlights([(
+        italic,
+        HighlightStyle { font_style: Some(FontStyle::Italic), color: Some(tint.into()), ..Default::default() },
+    )])
+}
 
 pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     // `feature_index` is a position in the curated slide list; `mix_idx` indexes `app.mixes`.
@@ -26,6 +41,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
     let is_saved = app.session.saved_mix_keys.contains(&mix.key);
     let is_mix_live = app.session.mix_key.as_deref() == Some(mix.key.as_str()) && app.is_playing();
     let loc = app.session.locale;
+    let (accent_tint, accent_dim) = backdrop_tints(p);
     let count_str = mix.ids.len().to_string();
     let total_secs: f64 = mix.ids.iter().filter_map(|id| app.track_by_id(id)).map(|t| t.duration).sum();
     let dur_str = crate::favorites::format_total_duration(total_secs);
@@ -138,27 +154,21 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                         .gap(p.px(8.0))
                         .text_size(p.text(11.2))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(0xdccbf3))
+                        .text_color(accent_tint)
                         .child(icon_svg("audio-lines", 14.0 * p.m.zoom, p.accent))
                         .child(t(loc, "hero.badge")),
                 )
                 .child(
-                    // One flex box: a nested baseline flex measured as one line and let a wrapped title overlap the text below.
                     div()
                         .id("hero-title")
                         .mt(p.px(8.0))
-                        .flex()
-                        .flex_wrap()
-                        .items_baseline()
-                        .gap_x(p.px(10.0))
                         .text_size(p.text(title_sz))
                         .line_height(p.px(title_sz * 1.12))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(0xf8f5ff))
                         .cursor_pointer()
                         .hover(|s| s.opacity(0.85))
-                        .child(mix.first.clone())
-                        .child(div().italic().text_color(rgb(0xe6d9fa)).child(mix.last.clone()))
+                        .child(mix_title_text(&mix.first, &mix.last, accent_tint))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.open_mix(open_key.clone());
                             cx.notify();
@@ -209,14 +219,14 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                                 .icon_tip(t(loc, if is_saved { "modal.remove_favorite" } else { "modal.add_favorite" }), p)
                                 .size(p.px(41.0))
                                 .rounded(p.r(999.0))
-                                .bg(if is_saved { rgb(0x574767) } else { rgba(0x28233199) })
+                                .bg(if is_saved { accent_dim } else { rgba(0x28233199) })
                                 .border(p.bw())
                                 .border_color(rgba(0xffffff55))
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .cursor_pointer()
-                                .hover(|s| s.bg(rgb(0x574767)))
+                                .hover(move |s| s.bg(accent_dim))
                                 .child(icon_svg(if is_saved { "bookmark-check" } else { "bookmark" }, 16.5 * p.m.zoom, rgb(0xf3eaff)))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if let Some(key) = this.mixes.get(mix_idx).map(|m| m.key.clone()) {
@@ -238,7 +248,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                                 .items_center()
                                 .gap(p.px(6.0))
                                 .cursor_pointer()
-                                .hover(|s| s.bg(rgb(0x574767)))
+                                .hover(move |s| s.bg(accent_dim))
                                 .text_size(p.text(13.0))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(rgb(0xf3eaff))

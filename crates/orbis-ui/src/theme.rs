@@ -233,7 +233,8 @@ impl Palette {
             } else {
                 Rgba { a: 0.30, ..rgb(h[14]) }
             },
-            nav_ink: if is_light { rgb(h[6]) } else { rgb(0xc8c5d4) },
+            // Dark: between ink and subtle so the nav carries the theme's hue (a fixed grey read lavender on every theme).
+            nav_ink: if is_light { rgb(h[6]) } else { lerp_rgba(rgb(h[5]), rgb(h[6]), 0.55) },
             player: rgb(h[2]),
             surface: card_rgb,
             raised: if is_light { rail_rgb } else { active_rgb },
@@ -270,4 +271,8 @@ impl Palette {
             m: ThemeScale::default(),
         }
     }
+}
+
+pub fn lerp_rgba(a: Rgba, b: Rgba, t: f32) -> Rgba {
+    Rgba { r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) * t, b: a.b + (b.b - a.b) * t, a: a.a + (b.a - a.a) * t }
 }

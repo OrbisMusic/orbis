@@ -100,7 +100,7 @@ pub fn render_mix_card(app: &OrbisApp, idx: usize, mix: &Mix, p: Palette, cx: &m
             .line_height(p.px((art_h * 0.13).clamp(16.0, 25.0)))
             .text_color(white)
             .child(div().font_weight(FontWeight::SEMIBOLD).child(mix.first.clone()))
-            .child(div().italic().text_color(rgb(0xe6d9fa)).child(mix.last.clone()))
+            .child(div().italic().text_color(crate::hero::backdrop_tints(p).0).child(mix.last.clone()))
     };
 
     div()

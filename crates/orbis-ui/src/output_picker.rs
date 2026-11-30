@@ -1,7 +1,7 @@
 use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::state::OrbisApp;
-use crate::theme::Palette;
+use crate::theme::{Palette, lerp_rgba};
 use gpui::{
     AnyElement, BoxShadow, Context, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton,
     ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, Transformation, div,
@@ -69,10 +69,6 @@ pub(crate) fn reveal_eval(open: bool, from: f32, started_at: Instant, now: Insta
     let raw = (now.saturating_duration_since(started_at).as_secs_f32() / dur).clamp(0.0, 1.0);
     let eased = if open { 1.0 - (1.0 - raw).powi(4) } else { 1.0 - (1.0 - raw).powi(3) };
     ((from + (target - from) * eased).clamp(0.0, 1.0), raw < 1.0)
-}
-
-fn lerp_rgba(a: Rgba, b: Rgba, t: f32) -> Rgba {
-    Rgba { r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) * t, b: a.b + (b.b - a.b) * t, a: a.a + (b.a - a.a) * t }
 }
 
 pub(crate) fn device_icon(name: &str) -> &'static str {

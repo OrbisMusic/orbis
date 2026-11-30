@@ -3,6 +3,30 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.7] - 2026-11-30
+
+### Added
+- Made for you hub in the sidebar: a daylist that renames itself through the day ("Monday afternoon · Pop / Rock upbeat"), Daily Mix 1–6, On Repeat, Repeat Rewind, Discover Weekly (new every Monday), Release Radar, a Time Capsule mix per decade, and Slow / Energy moods — all built from your own library.
+- Mix pages with Play, Shuffle, Save and Refresh; each mix card has a ⋯ menu to save, reshuffle or hide it, and hidden mixes come back from the bottom of the hub.
+- Spectrogram of any track at its native rate, from the track menu, the Fidelity Ledger, track rows or the player bar (toggle in Settings). It scans live in a drawer above the player and gives a fake-file verdict: upsampled, lossy origin, or padded 24-bit.
+- Remove tracks and albums from Orbis only, or together with their files.
+- Classical: pin a reference recording per work, play or shuffle a whole work, sort its recordings, and search by catalogue number; box-set discs join one recording.
+- Lens filters by measured BPM and key; optional extra tag separators for genres and credits.
+- Metadata identification shows where each field came from and lets you pick the right match; AcoustID key in Settings.
+- Phone remote redesigned as a full-screen player, with search and Up next.
+- Editable keyboard shortcuts (Cmd-first) with faint key hints when you hold ⌘.
+- Four new colour themes.
+
+### Changed
+- Home hero shows your top picks (daylist, Daily Mix 1–3, Discover Weekly, On Repeat) with a See all link; saved mixes in Favorites open their mix page.
+- Your Shelf shows two rows of albums; clicking a cover opens the album page.
+- Album and artist pages: taller shared hero that keeps the top of tall photos, About tabs in a pill on the hero edge, AI buttons hide once generated.
+- ⋯ menus open on hover and close on an outside click; pages scroll as a whole; the Settings nav stays in view.
+
+### Fixed
+- An unknown theme name no longer resets the whole session.
+- A device that refuses to start is retried; the Fidelity Ledger explains failed exclusive mode and wireless outputs.
+
 ## [0.9.6] - 2026-11-30
 
 ### Added

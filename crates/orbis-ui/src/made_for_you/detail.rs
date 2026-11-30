@@ -41,15 +41,16 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<O
     let compact = app.layout.content_w < 680.0;
     let (k_play, k_shuf, k_save, k_ref) = (mix.key.clone(), mix.key.clone(), mix.key.clone(), mix.key.clone());
 
+    let (accent_tint, accent_dim) = crate::hero::backdrop_tints(p);
     let round_btn = |id: &'static str, icon: &'static str, tip: &'static str, on: bool| {
         div()
             .id(id)
             .icon_tip(tip, p)
             .size(p.px(38.0)).rounded(p.r(999.0))
-            .bg(if on { rgb(0x574767) } else { rgba(0x28233199) })
+            .bg(if on { accent_dim } else { rgba(0x28233199) })
             .border(p.bw()).border_color(rgba(0xffffff55))
             .flex().items_center().justify_center().cursor_pointer()
-            .hover(|s| s.bg(rgb(0x574767)))
+            .hover(move |s| s.bg(accent_dim))
             .child(icon_svg(icon, 15.5 * p.m.zoom, rgb(0xf3eaff)))
     };
 
@@ -62,15 +63,14 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<O
                 .relative().px(p.px(if compact { 22.0 } else { 34.0 })).py(p.px(30.0)).max_w(p.px(640.0))
                 .flex().flex_col().gap(p.px(8.0))
                 .child(
-                    div().flex().items_center().gap(p.px(8.0)).text_size(p.text(11.2)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xdccbf3))
+                    div().flex().items_center().gap(p.px(8.0)).text_size(p.text(11.2)).font_weight(FontWeight::SEMIBOLD).text_color(accent_tint)
                         .child(icon_svg("audio-lines", 14.0 * p.m.zoom, p.accent))
                         .child(t(loc, "hero.badge")),
                 )
                 .child(
-                    div().flex().flex_wrap().items_baseline().gap_x(p.px(10.0))
+                    div()
                         .text_size(p.text(if compact { 32.0 } else { 46.0 })).font_weight(FontWeight::MEDIUM).text_color(rgb(0xf8f5ff))
-                        .child(mix.first.clone())
-                        .child(div().italic().text_color(rgb(0xe6d9fa)).child(mix.last.clone())),
+                        .child(crate::hero::mix_title_text(&mix.first, &mix.last, accent_tint)),
                 )
                 .child(div().text_size(p.text(14.0)).text_color(rgb(0xe1dceb)).child(mix.description.clone()))
                 .child(

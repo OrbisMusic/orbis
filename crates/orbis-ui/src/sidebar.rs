@@ -188,7 +188,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                     div()
                         .text_size(p.text(19.5))
                         .font_weight(FontWeight::BOLD)
-                        .text_color(p.ink)
+                        .text_color(crate::theme::lerp_rgba(p.ink, p.accent, 0.2))
                         .child("O R B I S"),
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
