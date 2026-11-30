@@ -114,10 +114,10 @@ pub struct OrbisApp {
     pub tracks_rev: u64,
     pub liked_rev: u64,
     pub mixes: Vec<Mix>,
-    pub session: PersistedSession,
-    pub nav: ActiveNav,
     /// (tracks_rev, day, locale) the mixes were last built for; see `refresh_mixes`.
     pub mixes_stamp: Option<(u64, u64, orbis_types::LocaleId)>,
+    pub session: PersistedSession,
+    pub nav: ActiveNav,
     pub settings_tab: SettingsTab,
     pub genre_sort: GenreSort,
     pub genre_only_library: bool,

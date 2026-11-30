@@ -48,8 +48,8 @@ pub mod metadata_actions;
 pub mod metadata_modal;
 pub mod metadata_panel;
 pub mod mini_player;
-pub mod modals;
 pub mod mix_engine;
+pub mod modals;
 pub mod native_slots;
 pub mod native_stage;
 pub mod nav_state;
@@ -152,8 +152,8 @@ impl Focusable for OrbisApp {
 impl Render for OrbisApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if window.focused(cx).is_none() { window.focus(&self.focus_handle); }
-        let metrics = self.engine_ui.theme_metrics.clone();
         self.refresh_mixes();
+        let metrics = self.engine_ui.theme_metrics.clone();
         let p = self.shell_palette().with_metrics(&metrics);
         let zoom = p.m.zoom;
         let slots = self.session.slots;
