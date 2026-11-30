@@ -212,7 +212,7 @@ pub(crate) fn render_rich_details(m: &TrackMetadata, loc: LocaleId, p: Palette, 
                     .child(div().w_full().min_w(p.px(0.0)).flex().flex_wrap().gap(p.px(6.0)).children(credits)),
             )
         })
-        .child(div().w_full().min_w(p.px(0.0)).text_size(p.text(10.8)).text_color(p.muted).child(match m.online_source.as_deref() {
+        .child(div().w_full().min_w(p.px(0.0)).text_size(p.text(10.8)).text_color(p.muted).child(match m.online_source.as_deref().filter(|_| m.match_confidence.is_some_and(|c| c != orbis_types::MatchConfidence::AiAssisted)) {
             Some(src) => tf(loc, "meta.source_verified", &[("by", &display_generator_label(&m.generated_by)), ("src", src)]),
             None => tf(loc, "meta.source", &[("by", &display_generator_label(&m.generated_by))]),
         }))

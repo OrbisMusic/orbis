@@ -38,7 +38,7 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
     for worker in 0..4 {
         let db_c = db.clone();
         handles.push(thread::spawn(move || {
-            let item = IngestTrack {
+            let item = IngestTrack { facts: Default::default(),
                 track: mk_track(&format!("conc-{worker}"), "Kind of Blue", "Miles Davis", "Jazz", "FLAC", 96_000, 24, false),
                 label: "Columbia".into(),
                 fingerprint_blake3: format!("fp-{worker}"),
@@ -54,21 +54,21 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
 
     // Add CD + DSD editions of same album plus a low-DR MP3 to verify Facet Lens filtering.
     let seq = db.ingest_batch(vec![
-        IngestTrack {
+        IngestTrack { facts: Default::default(),
             track: mk_track("ed-cd", "Kind of Blue (1997 CD)", "Miles Davis", "Jazz", "FLAC", 44_100, 16, false),
             label: "Columbia".into(),
             fingerprint_blake3: "fp-cd".into(),
             curation: CurationState::Standard,
             credits: vec![], year: None,
         },
-        IngestTrack {
+        IngestTrack { facts: Default::default(),
             track: mk_track("ed-dsd", "Kind of Blue [DSD64]", "Miles Davis", "Jazz", "DSF", 2_822_400, 1, true),
             label: "MoFi".into(),
             fingerprint_blake3: "fp-dsd".into(),
             curation: CurationState::Standard,
             credits: vec![], year: None,
         },
-        IngestTrack {
+        IngestTrack { facts: Default::default(),
             track: mk_track("mp3-loud", "Pop Hit", "Various", "Jazz", "MP3", 44_100, 16, false),
             label: "Indie".into(),
             fingerprint_blake3: "fp-mp3".into(),
@@ -121,7 +121,7 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
     assert_eq!(lens.formats[0].label, "FLAC");
 
     // Re-ingesting an already-analyzed track must preserve LUFS/LRA/mel_json (ON CONFLICT DO UPDATE).
-    db.ingest_batch(vec![IngestTrack {
+    db.ingest_batch(vec![IngestTrack { facts: Default::default(),
         track: mk_track("ed-cd", "Kind of Blue (1997 CD)", "Miles Davis", "Jazz", "FLAC", 44_100, 16, false),
         label: "Columbia".into(),
         fingerprint_blake3: "fp-cd".into(),
@@ -210,7 +210,7 @@ fn multi_value_genres_filter_with_and_and_query_terms_and_together() {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let db = OrbisDb::open(&dir.join("g.sqlite")).expect("open OrbisDb");
-    let item = |id: &str, album: &str, artist: &str, genre: &str| IngestTrack {
+    let item = |id: &str, album: &str, artist: &str, genre: &str| IngestTrack { facts: Default::default(),
         track: mk_track(id, album, artist, genre, "FLAC", 44_100, 16, false),
         label: String::new(),
         fingerprint_blake3: format!("fp-{id}"),
@@ -263,7 +263,7 @@ fn reingest_replaces_tag_credits_keeps_manual_ones_and_drops_stale_loudness() {
     let tr = mk_track("rt", "Album", "Artist", "Classical", "FLAC", 96_000, 24, false);
     let credit = |person: &str, role| Credit { track_id: "rt".into(), person: person.into(), role };
     let ingest = |fp: &str, credits: Vec<Credit>| {
-        db.ingest_batch(vec![IngestTrack {
+        db.ingest_batch(vec![IngestTrack { facts: Default::default(),
             track: tr.clone(), label: String::new(), fingerprint_blake3: fp.into(),
             curation: CurationState::Standard, credits, year: None,
         }]).expect("ingest");
@@ -342,4 +342,30 @@ fn albums_starting_with_a_bracket_get_distinct_cluster_keys() {
     assert_ne!(story.cluster_key(), pulse.cluster_key());
     let remaster = mk_track("r", "Definitely Maybe (Remastered)", "Oasis", "Rock", "FLAC", 44_100, 16, false);
     assert_eq!(remaster.cluster_key(), "oasis::definitelymaybe");
+}
+
+#[test]
+fn tag_facts_are_stored_and_replaced_on_retag() {
+    let dir = std::env::temp_dir().join(format!("orbis-tagfacts-db-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let db_path = dir.join("f.sqlite");
+    let db = OrbisDb::open(&db_path).expect("open OrbisDb");
+    let uuid = "f5093c06-23e3-404f-aeaa-40f72885ee3a";
+    let item = |facts: orbis_types::TagFacts| IngestTrack {
+        track: mk_track("kob", "Kind of Blue", "Miles Davis", "Jazz", "FLAC", 44_100, 16, false),
+        label: String::new(), fingerprint_blake3: "fp".into(), curation: CurationState::Standard,
+        credits: vec![], year: Some(1959), facts,
+    };
+    db.ingest_batch(vec![item(orbis_types::TagFacts { mb_release: Some(uuid.into()), total_tracks: Some(5), ..Default::default() })]).expect("ingest");
+    let store = orbis_db::OrbisStore::open(&db_path, dir.clone()).expect("store");
+    let got = store.load_tag_facts(&["kob".to_string(), "missing".to_string()]);
+    assert_eq!(got["kob"].mb_release.as_deref(), Some(uuid));
+    assert_eq!(got["kob"].total_tracks, Some(5));
+    assert!(!got.contains_key("missing"));
+
+    db.ingest_batch(vec![item(orbis_types::TagFacts::default())]).expect("re-ingest");
+    let got = store.load_tag_facts(&["kob".to_string()]);
+    assert_eq!(got.get("kob").and_then(|f| f.mb_release.clone()), None, "a retag removes stale IDs");
+    let _ = fs::remove_dir_all(&dir);
 }

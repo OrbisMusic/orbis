@@ -27,7 +27,7 @@ fn fuzzy_search_handles_typos_and_recovers_from_crash_outbox() {
         cover_path: None,
         audio_path: PathBuf::from("/tmp/rach2.flac"),
     };
-    db.ingest_batch(vec![IngestTrack {
+    db.ingest_batch(vec![IngestTrack { facts: Default::default(),
         track,
         label: "LSO Live".into(),
         fingerprint_blake3: "fp-rach".into(),
@@ -75,7 +75,7 @@ fn recreated_index_reenqueues_all_tracks_after_outbox_prune() {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let db = OrbisDb::open(&dir.join("db.sqlite")).expect("open db");
-    let mk = |id: &str, title: &str| IngestTrack {
+    let mk = |id: &str, title: &str| IngestTrack { facts: Default::default(),
         track: Track {
             id: id.into(), title: title.into(), album: "Album".into(), artist: "Artist".into(), genre: "Jazz".into(),
             duration: 60.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false,
@@ -121,7 +121,7 @@ fn slash_names_match_and_reingest_drops_stale_credit_docs() {
         is_lossy: false, is_dsd: false, wave: vec![], cover_path: None, audio_path: PathBuf::from("/tmp/hb.flac"),
     };
     let ingest = |person: &str| {
-        db.ingest_batch(vec![IngestTrack {
+        db.ingest_batch(vec![IngestTrack { facts: Default::default(),
             track: track.clone(), label: String::new(), fingerprint_blake3: "fp-hb".into(), curation: CurationState::Standard,
             credits: vec![Credit { track_id: "hb".into(), person: person.into(), role: CreditRole::Producer }], year: None,
         }]).unwrap();
@@ -149,7 +149,7 @@ fn vietnamese_search_ignores_diacritics_both_ways() {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let db = OrbisDb::open(&dir.join("db.sqlite")).expect("open db");
-    let mk = |id: &str, title: &str, artist: &str| IngestTrack {
+    let mk = |id: &str, title: &str, artist: &str| IngestTrack { facts: Default::default(),
         track: Track {
             id: id.into(), title: title.into(), album: "Album".into(), artist: artist.into(), genre: "V-Pop".into(),
             duration: 200.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false,
@@ -185,7 +185,7 @@ fn lens_text_query_uses_index_prefixes_and_keeps_other_filters() {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let db = OrbisDb::open(&dir.join("db.sqlite")).expect("open db");
-    let mk = |id: &str, title: &str, artist: &str, format: &str| IngestTrack {
+    let mk = |id: &str, title: &str, artist: &str, format: &str| IngestTrack { facts: Default::default(),
         track: Track {
             id: id.into(), title: title.into(), album: "Kind of Blue".into(), artist: artist.into(), genre: "Jazz".into(),
             duration: 300.0, sample_rate: 44_100, bit_depth: 16, format: format.into(), is_lossy: format == "MP3", is_dsd: false,
@@ -220,7 +220,7 @@ fn lens_text_query_uses_index_prefixes_and_keeps_other_filters() {
 }
 
 fn plain_track(id: &str, title: &str, path: PathBuf) -> IngestTrack {
-    IngestTrack {
+    IngestTrack { facts: Default::default(),
         track: Track {
             id: id.into(), title: title.into(), album: "Album".into(), artist: "Artist".into(), genre: "Jazz".into(),
             duration: 60.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false,

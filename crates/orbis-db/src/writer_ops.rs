@@ -79,6 +79,12 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack]) ->
         // keep from_tags = 0), then re-index every credit the track still has.
         tx.execute("DELETE FROM credits WHERE track_id = ?1 AND from_tags = 1", params![t.id])?;
         tx.execute("DELETE FROM movements WHERE track_id = ?1", params![t.id])?;
+        let f = &item.facts;
+        tx.execute(
+            "INSERT OR REPLACE INTO track_tag_facts (track_id, mb_release, mb_recording, mb_work, isrc, barcode, label, catalog_number, total_tracks, total_discs) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![t.id, f.mb_release, f.mb_recording, f.mb_work, f.isrc, f.barcode, f.label, f.catalog_number, f.total_tracks, f.total_discs],
+        )?;
         for c in &item.credits {
             tx.execute(
                 "INSERT INTO credits (track_id, person, role, from_tags) VALUES (?1, ?2, ?3, 1) ON CONFLICT DO NOTHING",

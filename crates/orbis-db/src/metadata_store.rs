@@ -11,6 +11,24 @@ const TRACK_PREFIX: &str = "meta:track:";
 const ARTIST_PREFIX: &str = "meta:artist:";
 
 impl OrbisStore {
+    /// Tag facts for these tracks; tracks without a row (or a database without the table yet) are absent.
+    pub fn load_tag_facts(&self, track_ids: &[String]) -> HashMap<String, orbis_types::TagFacts> {
+        let mut out = HashMap::new();
+        let Ok(ids) = serde_json::to_string(track_ids) else { return out };
+        let Ok(mut stmt) = self.conn.prepare(
+            "SELECT track_id, mb_release, mb_recording, mb_work, isrc, barcode, label, catalog_number, total_tracks, total_discs \
+             FROM track_tag_facts WHERE track_id IN (SELECT value FROM json_each(?1))",
+        ) else { return out };
+        let rows = stmt.query_map(params![ids], |r| {
+            Ok((r.get::<_, String>(0)?, orbis_types::TagFacts {
+                mb_release: r.get(1)?, mb_recording: r.get(2)?, mb_work: r.get(3)?, isrc: r.get(4)?, barcode: r.get(5)?,
+                label: r.get(6)?, catalog_number: r.get(7)?, total_tracks: r.get(8)?, total_discs: r.get(9)?,
+            }))
+        });
+        if let Ok(rows) = rows { out.extend(rows.flatten()); }
+        out
+    }
+
     fn save_meta<T: Serialize>(&self, prefix: &str, id: &str, meta: &T) -> Result<()> {
         let json = serde_json::to_string(meta)?;
         self.conn.execute(

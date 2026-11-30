@@ -5,7 +5,7 @@ use crate::ai_engine::{
 };
 use crate::ai_runtime::extract_provider_text;
 use crate::lyrics_fetch::fetch_lrclib_lyrics;
-use crate::metadata_online::{OnlineRelease, OnlineTrack, download_image, lookup_artist, lookup_release, lookup_release_with_credits, lookup_track, lookup_track_acoustic, match_tracks};
+use crate::metadata_online::{MatchHints, OnlineRelease, OnlineTrack, download_image, itunes_release_by_id, lookup_artist, lookup_release, lookup_release_with_credits, lookup_track, lookup_track_acoustic, match_tracks, mb_release_by_id, plausible};
 use crate::metadata_parse::{clean_json_slice, fallback_album_metadata, fallback_track_metadata, finalize_track_meta};
 pub use crate::metadata_parse::{
     fast_metadata_cli_pref, parse_album_bundle_json, parse_album_tracks_json, parse_artist_metadata_json,
@@ -13,7 +13,7 @@ pub use crate::metadata_parse::{
 };
 use futures_util::future::join_all;
 use orbis_types::{
-    AiApiProvider, AiEngineConfig, AiEngineMode, AlbumMetadata, ArtistMetadata, Credit, CreditRole, MetadataCredit, OnlineTrackInfo, Track, TrackMetadata, format_clock,
+    AiApiProvider, AiEngineConfig, AiEngineMode, AlbumMetadata, ArtistMetadata, Credit, CreditRole, MatchConfidence, MetadataCredit, OnlineTrackInfo, Track, TrackMetadata, format_clock,
 };
 use std::path::Path;
 use serde_json::{Value, json};
@@ -107,10 +107,121 @@ async fn run_json_llm(cfg: &AiEngineConfig, clis: &[DetectedCli], system: &str, 
 }
 
 /// Generates album dossier AND track metadata in ONE LLM call overlapped with parallel LRCLIB lookups.
+/// What Orbis knows about an album before asking any catalog.
+#[derive(Debug, Clone, Default)]
+pub struct AlbumIdentity {
+    /// Tag facts per track id (`OrbisStore::load_tag_facts`).
+    pub facts: HashMap<String, orbis_types::TagFacts>,
+    /// The release the user pinned, from the stored album record.
+    pub pinned: Option<orbis_types::PinnedRelease>,
+    /// AcoustID application key; `None` means fingerprinting is off.
+    pub acoustid_key: Option<String>,
+    /// Release year from the tags.
+    pub year: Option<u16>,
+}
+
+impl AlbumIdentity {
+    /// Text-match hints: the most common tagged `TOTALTRACKS` and the tagged year.
+    pub fn hints(&self, local_tracks: usize) -> MatchHints {
+        MatchHints { local_tracks, tag_total: album_total_from_tags(&self.facts), year: self.year }
+    }
+}
+
+/// The album's track total from the tags. Taggers write `TOTALTRACKS` per disc, so a multi-disc set has none.
+fn album_total_from_tags(facts: &HashMap<String, orbis_types::TagFacts>) -> Option<u16> {
+    if facts.values().any(|f| f.total_discs.is_some_and(|d| d > 1)) { return None; }
+    let mut counts: HashMap<u16, usize> = HashMap::new();
+    for n in facts.values().filter_map(|f| f.total_tracks) { *counts.entry(n).or_default() += 1; }
+    counts.into_iter().max_by_key(|&(n, c)| (c, n)).map(|(n, _)| n)
+}
+
+/// Distinct track positions among the files (numbers from the file names), so two editions of one album
+/// filed under it count once; files without a number count one each.
+pub fn local_track_count(tracks: &[Track]) -> usize {
+    let mut positions = std::collections::HashSet::new();
+    let mut unnumbered = 0;
+    for t in tracks {
+        match t.file_position() {
+            Some(p) => { positions.insert(p); }
+            None => unnumbered += 1,
+        }
+    }
+    positions.len() + unnumbered
+}
+
+/// A fingerprinted recording's release only stands for this album when its title matches the album's
+/// (the recording's first release is often a compilation) and it could hold the files.
+fn fingerprint_release_fits(rel: &OnlineRelease, local_album: &str, hints: &MatchHints) -> bool {
+    crate::metadata_online::similarity(&rel.album_title, local_album) > 0
+        && plausible(rel.total_tracks, rel.release_date.as_deref().and_then(year_of), hints)
+}
+
+/// One way of finding the release, tried in order by [`identify_release`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Rung {
+    Pinned(orbis_types::PinnedRelease),
+    TagMbid(String),
+    Fingerprint,
+    Text,
+}
+
+/// The rungs to try for this album. A pin is the only rung: if it no longer resolves, the run fails rather
+/// than quietly matching something else.
+pub fn rungs(ident: &AlbumIdentity) -> Vec<Rung> {
+    if let Some(p) = &ident.pinned { return vec![Rung::Pinned(p.clone())]; }
+    let mut out = Vec::new();
+    if let Some(id) = majority_release(&ident.facts) { out.push(Rung::TagMbid(id)); }
+    if ident.acoustid_key.as_deref().is_some_and(|k| !k.trim().is_empty()) { out.push(Rung::Fingerprint); }
+    out.push(Rung::Text);
+    out
+}
+
+/// The MusicBrainz release id carried by more than half of the tracks that have one.
+pub fn majority_release(facts: &HashMap<String, orbis_types::TagFacts>) -> Option<String> {
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    let mut voters = 0;
+    for id in facts.values().filter_map(|f| f.mb_release.as_deref()) {
+        voters += 1;
+        *counts.entry(id).or_default() += 1;
+    }
+    counts.into_iter().find(|&(_, n)| n * 2 > voters).map(|(id, _)| id.to_string())
+}
+
+/// Finds the release for these tracks, strongest evidence first. `Err` only when a pinned release no longer resolves.
+async fn identify_release(tracks: &[Track], ident: &AlbumIdentity) -> Result<Option<(OnlineRelease, MatchConfidence)>, String> {
+    let Some(lead) = tracks.first() else { return Ok(None) };
+    let hints = ident.hints(local_track_count(tracks));
+    for rung in rungs(ident) {
+        match rung {
+            Rung::Pinned(p) => {
+                let rel = match p.source.as_str() {
+                    "itunes" => match p.id.parse::<u64>() { Ok(id) => itunes_release_by_id(id).await, Err(_) => None },
+                    _ => mb_release_by_id(&p.id).await,
+                };
+                return rel.map(|r| Some((r, MatchConfidence::Exact))).ok_or_else(|| format!("Pinned release {} {} not found", p.source, p.id));
+            }
+            Rung::TagMbid(id) => if let Some(r) = mb_release_by_id(&id).await { return Ok(Some((r, MatchConfidence::Exact))); },
+            Rung::Fingerprint => {
+                let key = ident.acoustid_key.as_deref().unwrap_or("");
+                if let Some((_, hit)) = lookup_track_acoustic(&lead.audio_path, lead.duration, key).await
+                    && let Some(id) = hit.mb_release_id.as_deref()
+                    && let Some(r) = mb_release_by_id(id).await
+                    && fingerprint_release_fits(&r, &lead.album, &hints)
+                {
+                    return Ok(Some((r, MatchConfidence::Fingerprint)));
+                }
+            }
+            Rung::Text => if let Some(r) = lookup_release_with_credits(&lead.artist, &lead.album, &hints).await { return Ok(Some((r, MatchConfidence::Text))); },
+        }
+    }
+    Ok(None)
+}
+
+#[allow(clippy::too_many_arguments)]
 pub async fn generate_album_bundle(
     cfg: &AiEngineConfig, clis: &[DetectedCli], cluster_key: &str,
     tracks: &[Track], tracks_needing_meta: &[Track], local_lyrics: &HashMap<String, (String, String)>,
-    media_dir: &Path,
+    media_dir: &Path, ident: &AlbumIdentity,
 ) -> Result<AlbumMetadataBundle, String> {
     let Some(lead) = tracks.first() else { return Err("Album has no tracks".into()); };
     let tracklist = tracks.iter().enumerate()
@@ -132,25 +243,27 @@ pub async fn generate_album_bundle(
         }
     }));
     let online_fut = async {
-        let rel = lookup_release_with_credits(&lead.artist, &lead.album).await?;
+        let Some((rel, conf)) = identify_release(tracks, ident).await? else { return Ok(None) };
         let cover = match rel.cover_url.as_deref() {
             Some(url) => download_image(url, &media_dir.join("covers")).await,
             None => None,
         };
-        Some((rel, cover))
+        Ok::<_, String>(Some((rel, cover, conf)))
     };
     let (llm_res, lyrics_vec, online) = tokio::join!(run_json_llm(cfg, clis, system, &prompt), lyrics_fut, online_fut);
+    // A pinned release that no longer resolves fails the run, so the caller keeps the old record.
+    let online = online?;
     // Tags missed the catalog: retry with the release the AI recognised, accepted only if its
     // tracklist matches at least one of our tracks (a catalog hit is what renames the album).
     let online = match (online, llm_res.as_ref().and_then(|(_, r)| r.as_ref().ok()).and_then(|raw| ai_identified_release(raw))) {
         (None, Some((artist, album))) if !(artist.eq_ignore_ascii_case(&lead.artist) && album.eq_ignore_ascii_case(&lead.album)) => {
-            match lookup_release_with_credits(&artist, &album).await {
+            match lookup_release_with_credits(&artist, &album, &ident.hints(local_track_count(tracks))).await {
                 Some(rel) if match_tracks(tracks, &rel.tracks).iter().any(Option::is_some) => {
                     let cover = match rel.cover_url.as_deref() {
                         Some(url) => download_image(url, &media_dir.join("covers")).await,
                         None => None,
                     };
-                    Some((rel, cover))
+                    Some((rel, cover, MatchConfidence::AiAssisted))
                 }
                 _ => None,
             }
@@ -163,6 +276,7 @@ pub async fn generate_album_bundle(
         Some((backend, Ok(raw))) => {
             let (mut a, tms) = parse_album_bundle_json(&raw).map_err(|e| format!("Failed to parse album metadata JSON from {backend}: {e}"))?;
             a.generated_by = backend.clone();
+            stamp_ai_album(&mut a);
             (a, tms, backend)
         }
         Some((backend, Err(err))) => return Err(format!("{backend}: {err}")),
@@ -170,14 +284,20 @@ pub async fn generate_album_bundle(
         None => (fallback_album_metadata(tracks), Vec::new(), "Local Audio Inspector".into()),
     };
     (album.cluster_key, album.album_title, album.artist, album.updated_at_unix) = (cluster_key.to_string(), lead.album.clone(), lead.artist.clone(), ts);
-    if let Some((rel, cover)) = &online {
+    album.pinned_release.clone_from(&ident.pinned);
+    if let Some((rel, cover, conf)) = &online {
+        album.match_confidence = Some(*conf);
         apply_release(&mut album, rel, cover.as_deref(), tracks);
     } else {
         link_ai_tracklist(&mut album, tracks);
     }
-    if album.genres.is_empty() && !lead.genre.trim().is_empty() { album.genres.push(lead.genre.clone()); }
+    apply_tag_facts(&mut album, &ident.facts);
+    if album.genres.is_empty() && !lead.genre.trim().is_empty() {
+        album.genres.push(lead.genre.clone());
+        album.field_sources.insert("genres".into(), "tags".into());
+    }
     let out_tracks = assemble_tracks(&album, raw_tracks, tracks_needing_meta, lyrics_map, &backend, ts);
-    let credits = online.as_ref().map(|(rel, _)| catalog_credits(rel, tracks)).unwrap_or_default();
+    let credits = online.as_ref().map(|(rel, ..)| catalog_credits(rel, tracks)).unwrap_or_default();
     Ok(AlbumMetadataBundle { album, tracks: out_tracks, credits })
 }
 
@@ -223,6 +343,7 @@ fn assemble_tracks(
         let online_tr = album.online_tracks.iter().find(|o| o.track_id == tr.id);
         let mut tm = if let Some(mut tm) = by_id.remove(&tr.id) {
             tm.generated_by = backend.to_string();
+            stamp_ai_track(&mut tm);
             finalize_track_meta(tm, tr, lyr, ts)
         } else if lyr.is_some() || online_tr.is_some() {
             finalize_track_meta(fallback_track_metadata(tr, if lyr.is_some() { "Local + LRCLIB" } else { "Online catalog" }), tr, lyr, ts)
@@ -230,6 +351,7 @@ fn assemble_tracks(
             continue;
         };
         if let Some(o) = online_tr {
+            tm.match_confidence = album.match_confidence;
             apply_online_track(&mut tm, o, album.online_source.as_deref());
             tm.canonical_album.clone_from(&album.canonical_title);
         } else if let Some(e) = album.tracklist.iter().find(|e| e.track_id == tr.id) {
@@ -237,7 +359,10 @@ fn assemble_tracks(
             tm.disc_number = tm.disc_number.or(e.disc_number);
         }
         // The file's own number is the user's edition; catalog and AI numbers may be another pressing.
-        if let Some((disc, n)) = tr.file_position() { (tm.track_number, tm.disc_number) = (Some(n), disc.or(tm.disc_number)); }
+        if let Some((disc, n)) = tr.file_position() {
+            (tm.track_number, tm.disc_number) = (Some(n), disc.or(tm.disc_number));
+            tm.field_sources.insert("track_number".into(), "tags".into());
+        }
         tm.cover_path = tm.cover_path.or_else(|| album.cover_path.clone());
         out_tracks.push(tm);
     }
@@ -245,8 +370,30 @@ fn assemble_tracks(
 }
 
 /// Generates track metadata AND resolves synced karaoke lyrics (Local -> LRCLIB -> AI).
+/// The catalog entry for a track whose album was matched by MBID, pin or fingerprint: tracks then share the
+/// album's release instead of searching on their own (which could land on another edition).
+pub fn album_track_match(album: &AlbumMetadata, track_id: &str) -> Option<(OnlineTrack, OnlineRelease, MatchConfidence)> {
+    let conf = album.match_confidence.filter(|c| matches!(c, MatchConfidence::Exact | MatchConfidence::Fingerprint))?;
+    let entry = album.online_tracks.iter().find(|e| e.track_id == track_id)?;
+    let source = match album.online_source.as_deref() { Some("iTunes") => "iTunes", _ => "MusicBrainz" };
+    let track = OnlineTrack { title: entry.title.clone(), track_number: entry.track_number, disc_number: entry.disc_number, isrc: entry.isrc.clone(), ..Default::default() };
+    let rel = OnlineRelease {
+        source,
+        album_title: album.canonical_title.clone().unwrap_or_else(|| album.album_title.clone()),
+        artist: album.canonical_artist.clone().unwrap_or_else(|| album.artist.clone()),
+        release_date: album.release_date.clone(),
+        genre: album.genres.first().cloned(),
+        mb_release_id: album.musicbrainz_release_id.clone(),
+        itunes_collection_id: album.itunes_collection_id,
+        ..Default::default()
+    };
+    Some((track, rel, conf))
+}
+
+#[allow(clippy::too_many_arguments)]
 pub async fn generate_track_metadata(
     cfg: &AiEngineConfig, clis: &[DetectedCli], track: &Track, local_lyrics: Option<(String, String)>, media_dir: &Path,
+    album: Option<&AlbumMetadata>, acoustid_key: Option<&str>,
 ) -> Result<TrackMetadata, String> {
     let lyrics_fut = async {
         match local_lyrics {
@@ -255,13 +402,17 @@ pub async fn generate_track_metadata(
         }
     };
     let online_fut = async {
+        if let Some((ot, rel, conf)) = album.and_then(|a| album_track_match(a, &track.id)) {
+            let cover = album.and_then(|a| a.cover_path.clone()).map(std::path::PathBuf::from);
+            return Some((ot, rel, cover, conf));
+        }
         // The sound itself beats tags that may be wrong (rips, "Track 01"); tags are the fallback.
-        let (ot, rel) = match lookup_track_acoustic(&track.audio_path, track.duration).await {
-            Some(found) => found,
-            None => lookup_track(&track.artist, &track.title).await?,
+        let (ot, rel, conf) = match lookup_track_acoustic(&track.audio_path, track.duration, acoustid_key.unwrap_or("")).await {
+            Some((ot, rel)) => (ot, rel, MatchConfidence::Fingerprint),
+            None => { let (ot, rel) = lookup_track(&track.artist, &track.title).await?; (ot, rel, MatchConfidence::Text) }
         };
         let cover = fetch_cover(&rel, track, &media_dir.join("covers")).await;
-        Some((ot, rel, cover))
+        Some((ot, rel, cover, conf))
     };
     let (real_lyrics, online) = tokio::join!(lyrics_fut, online_fut);
     let lyrics_hint = if real_lyrics.is_none() {
@@ -278,6 +429,7 @@ pub async fn generate_track_metadata(
             ident = ai_identity(&raw);
             let mut parsed = parse_track_metadata_json(&raw).map_err(|e| format!("Failed to parse track metadata JSON from {backend}: {e}"))?;
             parsed.generated_by = backend;
+            stamp_ai_track(&mut parsed);
             parsed
         }
         Some((backend, Err(err))) => if real_lyrics.is_some() { fallback_track_metadata(track, &format!("LRCLIB ({backend} unavailable)")) } else { return Err(format!("{backend}: {err}")); },
@@ -297,11 +449,11 @@ pub async fn generate_track_metadata(
         && let Some((ot, rel)) = lookup_track(a, t).await
     {
         let cover = fetch_cover(&rel, track, &covers).await;
-        online = Some((ot, rel, cover));
+        online = Some((ot, rel, cover, MatchConfidence::AiAssisted));
     }
     if track.cover_path.is_none() && online.as_ref().is_none_or(|o| o.2.is_none()) {
         let mut albums: Vec<(String, String)> = Vec::new();
-        if let Some((_, rel, _)) = &online { albums.push((rel.artist.clone(), rel.album_title.clone())); }
+        if let Some((_, rel, ..)) = &online { albums.push((rel.artist.clone(), rel.album_title.clone())); }
         if let Some((a, _, Some(al))) = &ident { albums.push((a.clone(), al.clone())); }
         albums.push((track.artist.clone(), track.album.clone()));
         let rescued = find_album_cover(&albums, &covers).await;
@@ -311,17 +463,28 @@ pub async fn generate_track_metadata(
             _ => {}
         }
     }
-    if let Some((ot, rel, cover)) = online {
+    if let Some((ot, rel, cover, conf)) = online {
+        meta.match_confidence = Some(conf);
         let info = OnlineTrackInfo { track_id: track.id.clone(), title: ot.title.clone(), track_number: ot.track_number, disc_number: ot.disc_number, isrc: ot.isrc.clone() };
         apply_online_track(&mut meta, &info, Some(rel.source));
         meta.canonical_album = Some(rel.album_title.clone());
-        meta.release_year = rel.release_date.as_deref().and_then(year_of).or(meta.release_year);
-        if meta.genre.is_none() { meta.genre = rel.genre.clone(); }
+        let src = rel.source.to_lowercase();
+        if let Some(y) = rel.release_date.as_deref().and_then(year_of) {
+            meta.release_year = Some(y);
+            meta.field_sources.insert("release_year".into(), src.clone());
+        }
+        if meta.genre.is_none() && rel.genre.is_some() {
+            meta.genre = rel.genre.clone();
+            meta.field_sources.insert("genre".into(), src);
+        }
         meta.cover_path = cover.map(|p| p.to_string_lossy().into_owned());
     } else if let Some((_, title, _)) = &ident {
         meta.canonical_title = Some(title.clone());
     }
-    if let Some((disc, n)) = track.file_position() { (meta.track_number, meta.disc_number) = (Some(n), disc.or(meta.disc_number)); }
+    if let Some((disc, n)) = track.file_position() {
+        (meta.track_number, meta.disc_number) = (Some(n), disc.or(meta.disc_number));
+        meta.field_sources.insert("track_number".into(), "tags".into());
+    }
     Ok(meta)
 }
 
@@ -347,7 +510,7 @@ async fn find_album_cover(candidates: &[(String, String)], dir: &Path) -> Option
         if album.trim().is_empty() || !seen.insert((artist.to_lowercase(), album.to_lowercase())) {
             continue;
         }
-        if let Some(url) = lookup_release(artist, album).await.and_then(|r| r.cover_url)
+        if let Some(url) = lookup_release(artist, album, &MatchHints::default()).await.and_then(|r| r.cover_url)
             && let Some(p) = download_image(&url, dir).await
         {
             return Some(p);
@@ -448,25 +611,79 @@ fn year_of(date: &str) -> Option<u16> {
     date.get(..4)?.parse().ok()
 }
 
+/// Whether the album holds a value for one of [`orbis_types::ALBUM_FACT_FIELDS`].
+fn album_fact_present(a: &AlbumMetadata, field: &str) -> bool {
+    match field {
+        "release_date" => a.release_date.is_some(),
+        "record_label" => a.record_label.is_some(),
+        "catalog_number" => a.catalog_number.is_some(),
+        "country" => a.country.is_some(),
+        "recording_studio" => a.recording_studio.is_some(),
+        "release_type" => a.release_type.is_some(),
+        "recording_period" => a.recording_period.is_some(),
+        "genres" => !a.genres.is_empty(),
+        "producers" => !a.producers.is_empty(),
+        "engineers" => !a.engineers.is_empty(),
+        "personnel" => !a.personnel.is_empty(),
+        "awards" => !a.awards.is_empty(),
+        "chart_peaks" => !a.chart_peaks.is_empty(),
+        "barcode" => a.barcode.is_some(),
+        "copyright" => a.copyright.is_some(),
+        "total_tracks" => a.total_tracks.is_some(),
+        "total_discs" => a.total_discs.is_some(),
+        _ => false,
+    }
+}
+
+/// Marks every fact the model filled as `ai`; catalog and tag values then overwrite field and source.
+fn stamp_ai_album(album: &mut AlbumMetadata) {
+    for &f in orbis_types::ALBUM_FACT_FIELDS {
+        if album_fact_present(album, f) { album.field_sources.insert(f.into(), "ai".into()); }
+    }
+}
+
+/// Tags beat every catalog: the most common non-empty tag value across the album's tracks wins.
+fn apply_tag_facts(album: &mut AlbumMetadata, facts: &HashMap<String, orbis_types::TagFacts>) {
+    fn most_common<T: Clone + Eq + std::hash::Hash + Ord>(vals: impl Iterator<Item = T>) -> Option<T> {
+        let mut counts: HashMap<T, usize> = HashMap::new();
+        for v in vals { *counts.entry(v).or_default() += 1; }
+        counts.into_iter().max_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0))).map(|(v, _)| v)
+    }
+    let mut tagged = Vec::new();
+    if let Some(v) = most_common(facts.values().filter_map(|f| f.label.clone())) { album.record_label = Some(v); tagged.push("record_label"); }
+    if let Some(v) = most_common(facts.values().filter_map(|f| f.catalog_number.clone())) { album.catalog_number = Some(v); tagged.push("catalog_number"); }
+    if let Some(v) = most_common(facts.values().filter_map(|f| f.barcode.clone())) { album.barcode = Some(v); tagged.push("barcode"); }
+    if let Some(v) = album_total_from_tags(facts) { album.total_tracks = Some(v); tagged.push("total_tracks"); }
+    if let Some(v) = most_common(facts.values().filter_map(|f| f.total_discs)) { album.total_discs = Some(v); tagged.push("total_discs"); }
+    for f in tagged { album.field_sources.insert(f.into(), "tags".into()); }
+}
+
 /// Verified catalog facts win over the model's guesses; the model's prose fields are kept.
 fn apply_release(album: &mut AlbumMetadata, rel: &OnlineRelease, cover: Option<&Path>, tracks: &[Track]) {
     album.canonical_title = Some(rel.album_title.clone());
     album.canonical_artist = Some(rel.artist.clone());
     album.online_source = Some(rel.source.into());
-    let keep = |dst: &mut Option<String>, src: &Option<String>| if src.is_some() { dst.clone_from(src) };
-    keep(&mut album.release_date, &rel.release_date);
-    keep(&mut album.record_label, &rel.label);
-    keep(&mut album.country, &rel.country);
-    keep(&mut album.catalog_number, &rel.catalog_number);
-    keep(&mut album.release_type, &rel.release_type);
-    album.copyright.clone_from(&rel.copyright);
-    album.barcode.clone_from(&rel.barcode);
-    album.total_tracks = rel.total_tracks;
-    album.total_discs = rel.total_discs;
+    let src = rel.source.to_lowercase();
+    let sources = &mut album.field_sources;
+    let mut keep = |field: &str, dst: &mut Option<String>, val: &Option<String>| if val.is_some() {
+        dst.clone_from(val);
+        sources.insert(field.into(), src.clone());
+    };
+    keep("release_date", &mut album.release_date, &rel.release_date);
+    keep("record_label", &mut album.record_label, &rel.label);
+    keep("country", &mut album.country, &rel.country);
+    keep("catalog_number", &mut album.catalog_number, &rel.catalog_number);
+    keep("release_type", &mut album.release_type, &rel.release_type);
+    keep("copyright", &mut album.copyright, &rel.copyright);
+    keep("barcode", &mut album.barcode, &rel.barcode);
+    for (field, dst, val) in [("total_tracks", &mut album.total_tracks, rel.total_tracks), ("total_discs", &mut album.total_discs, rel.total_discs)] {
+        if val.is_some() { *dst = val; album.field_sources.insert(field.into(), src.clone()); }
+    }
     album.musicbrainz_release_id.clone_from(&rel.mb_release_id);
     album.itunes_collection_id = rel.itunes_collection_id;
     if let Some(g) = &rel.genre && !album.genres.iter().any(|x| x.eq_ignore_ascii_case(g)) {
         album.genres.insert(0, g.clone());
+        album.field_sources.insert("genres".into(), src.clone());
     }
     if let Some(c) = cover {
         album.cover_path = Some(c.to_string_lossy().into_owned());
@@ -475,9 +692,14 @@ fn apply_release(album: &mut AlbumMetadata, rel: &OnlineRelease, cover: Option<&
     let mut prod_pos = 0;
     for c in rel.credits.iter().chain(rel.tracks.iter().flat_map(|t| &t.credits)) {
         if c.role == "producer" {
-            if !album.producers.iter().any(|x| x.eq_ignore_ascii_case(&c.name)) { album.producers.insert(prod_pos, c.name.clone()); prod_pos += 1; }
+            if !album.producers.iter().any(|x| x.eq_ignore_ascii_case(&c.name)) {
+                album.producers.insert(prod_pos, c.name.clone());
+                prod_pos += 1;
+                album.field_sources.insert("producers".into(), src.clone());
+            }
         } else if !album.personnel.iter().any(|x| x.name.eq_ignore_ascii_case(&c.name) && x.role.eq_ignore_ascii_case(&c.role)) {
             album.personnel.push(c.clone());
+            album.field_sources.insert("personnel".into(), src.clone());
         }
     }
     if rel.tracks.is_empty() {
@@ -540,6 +762,23 @@ pub fn apply_online_track(meta: &mut TrackMetadata, info: &OnlineTrackInfo, sour
     meta.disc_number = info.disc_number.or(meta.disc_number);
     if info.isrc.is_some() { meta.isrc.clone_from(&info.isrc); }
     meta.online_source = source.map(str::to_string);
+    if let Some(src) = source.map(str::to_lowercase) {
+        for (field, set) in [("track_number", info.track_number.is_some()), ("disc_number", info.disc_number.is_some()), ("isrc", info.isrc.is_some())] {
+            if set { meta.field_sources.insert(field.into(), src.clone()); }
+        }
+    }
+}
+
+/// Marks the facts the model filled for a track as `ai`; catalog and measured values overwrite them.
+fn stamp_ai_track(meta: &mut TrackMetadata) {
+    let present = [
+        ("release_year", meta.release_year.is_some()), ("genre", meta.genre.is_some()), ("bpm", meta.bpm.is_some()),
+        ("musical_key", meta.musical_key.is_some()), ("composers", !meta.composers.is_empty()), ("lyricists", !meta.lyricists.is_empty()),
+        ("producers", !meta.producers.is_empty()), ("performers", !meta.performers.is_empty()),
+    ];
+    for (field, set) in present {
+        if set { meta.field_sources.insert(field.into(), "ai".into()); }
+    }
 }
 
 #[cfg(test)]
@@ -606,5 +845,122 @@ mod tests {
     async fn builtin_provider_rejects_foreign_host() {
         let res = call_metadata_api(AiApiProvider::OpenAi, "https://evil.example.com/v1/chat/completions", "m", Some("sk-secret"), "s", "u", Duration::from_secs(1)).await;
         assert!(res.is_err_and(|e| e.contains("api.openai.com")));
+    }
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::*;
+    use orbis_types::{PinnedRelease, TagFacts};
+
+    const A: &str = "f5093c06-23e3-404f-aeaa-40f72885ee3a";
+    const B: &str = "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29";
+
+    fn facts(v: Vec<Option<&str>>) -> HashMap<String, TagFacts> {
+        v.into_iter().enumerate().map(|(i, r)| (i.to_string(), TagFacts { mb_release: r.map(str::to_string), ..Default::default() })).collect()
+    }
+
+    #[test]
+    fn majority_release_needs_strict_majority() {
+        assert_eq!(majority_release(&facts(vec![Some(A), Some(A), Some(B)])).as_deref(), Some(A));
+        assert_eq!(majority_release(&facts(vec![Some(A), Some(B)])), None, "a tie is not exact");
+        assert_eq!(majority_release(&facts(vec![Some(A), None, None])).as_deref(), Some(A), "untagged tracks do not vote");
+        assert_eq!(majority_release(&facts(vec![None])), None);
+    }
+
+    #[test]
+    fn a_pin_is_the_only_rung_so_a_dead_pin_never_falls_back_to_text() {
+        let pinned = AlbumIdentity { pinned: Some(PinnedRelease { source: "musicbrainz".into(), id: A.into() }), acoustid_key: Some("k".into()), facts: facts(vec![Some(B)]), year: None };
+        assert_eq!(rungs(&pinned), vec![Rung::Pinned(PinnedRelease { source: "musicbrainz".into(), id: A.into() })]);
+        let tagged = AlbumIdentity { pinned: None, acoustid_key: Some("k".into()), facts: facts(vec![Some(B), Some(B)]), year: None };
+        assert_eq!(rungs(&tagged), vec![Rung::TagMbid(B.into()), Rung::Fingerprint, Rung::Text]);
+        let bare = AlbumIdentity::default();
+        assert_eq!(rungs(&bare), vec![Rung::Text], "no key: no fingerprint request");
+    }
+
+    #[test]
+    fn tracks_follow_a_confident_album_match_only() {
+        let mut album = AlbumMetadata {
+            canonical_title: Some("Kind of Blue".into()), online_source: Some("MusicBrainz".into()), match_confidence: Some(MatchConfidence::Exact),
+            musicbrainz_release_id: Some(A.into()),
+            online_tracks: vec![OnlineTrackInfo { track_id: "t2".into(), title: "Freddie Freeloader".into(), track_number: Some(2), disc_number: Some(1), isrc: Some("USSM15900114".into()) }],
+            ..Default::default()
+        };
+        let (ot, rel, conf) = album_track_match(&album, "t2").expect("matched track");
+        assert_eq!((ot.title.as_str(), ot.track_number, ot.isrc.as_deref()), ("Freddie Freeloader", Some(2), Some("USSM15900114")));
+        assert_eq!((rel.album_title.as_str(), rel.source, rel.mb_release_id.as_deref()), ("Kind of Blue", "MusicBrainz", Some(A)));
+        assert_eq!(conf, MatchConfidence::Exact);
+        assert!(album_track_match(&album, "t9").is_none(), "track not on the matched tracklist");
+        album.match_confidence = Some(MatchConfidence::Text);
+        assert!(album_track_match(&album, "t2").is_none(), "a text match is not strong enough to bind its tracks");
+    }
+
+    #[test]
+    fn sources_follow_trust_order() {
+        let mut a = AlbumMetadata { record_label: Some("AI Label".into()), awards: vec!["Grammy".into()], review_summary: "Great.".into(), ..Default::default() };
+        stamp_ai_album(&mut a);
+        assert_eq!(a.source_of("review_summary"), None, "prose is not a fact field");
+        let rel = OnlineRelease { source: "MusicBrainz", label: Some("Columbia".into()), ..Default::default() };
+        apply_release(&mut a, &rel, None, &[]);
+        assert_eq!((a.record_label.as_deref(), a.source_of("record_label")), (Some("Columbia"), Some("musicbrainz")));
+        assert_eq!(a.source_of("awards"), Some("ai"), "uncorroborated AI fact stays labelled AI");
+        let facts = HashMap::from([("t".to_string(), TagFacts { catalog_number: Some("CK 40579".into()), label: Some("Legacy".into()), ..Default::default() })]);
+        apply_tag_facts(&mut a, &facts);
+        assert_eq!((a.catalog_number.as_deref(), a.source_of("catalog_number")), (Some("CK 40579"), Some("tags")));
+        assert_eq!((a.record_label.as_deref(), a.source_of("record_label")), (Some("Legacy"), Some("tags")), "tags beat the catalog");
+        assert!(orbis_types::is_verified_source("musicbrainz") && !orbis_types::is_verified_source("ai"));
+    }
+
+    #[test]
+    fn track_sources_mark_ai_guesses_and_catalog_numbers() {
+        let mut m = TrackMetadata { composers: vec!["Miles Davis".into()], bpm: Some(136.0), release_year: Some(1958), ..Default::default() };
+        stamp_ai_track(&mut m);
+        assert_eq!((m.source_of("composers"), m.source_of("bpm"), m.source_of("release_year")), (Some("ai"), Some("ai"), Some("ai")));
+        let info = OnlineTrackInfo { track_id: "t".into(), title: "So What".into(), track_number: Some(1), disc_number: Some(1), isrc: Some("USSM15900113".into()) };
+        apply_online_track(&mut m, &info, Some("MusicBrainz"));
+        assert_eq!((m.source_of("track_number"), m.source_of("isrc")), (Some("musicbrainz"), Some("musicbrainz")));
+        assert_eq!(m.source_of("composers"), Some("ai"));
+    }
+
+    fn file(id: &str, path: &str) -> Track {
+        Track { id: id.into(), title: "T".into(), album: "Kind of Blue".into(), artist: "Miles Davis".into(), genre: String::new(), duration: 300.0,
+            sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: vec![], cover_path: None, audio_path: path.into() }
+    }
+
+    #[test]
+    fn two_editions_count_as_one_set_of_positions() {
+        let cd: Vec<Track> = (1..=5).map(|n| file(&format!("cd{n}"), &format!("/cd/0{n} Song.flac"))).collect();
+        let both: Vec<Track> = cd.iter().cloned().chain((1..=5).map(|n| file(&format!("dsd{n}"), &format!("/dsd/0{n} Song.dsf")))).collect();
+        assert_eq!(local_track_count(&both), 5, "CD + DSD edition of a 5-track album is 5 positions, not 10 files");
+        assert_eq!(local_track_count(&[file("a", "/x/Song.flac"), file("b", "/x/Other.flac")]), 2, "no positions: file count");
+    }
+
+    #[test]
+    fn fingerprint_release_must_be_this_album() {
+        let rel = |title: &str| OnlineRelease { album_title: title.into(), total_tracks: Some(5), ..Default::default() };
+        let hints = MatchHints { local_tracks: 5, ..Default::default() };
+        assert!(fingerprint_release_fits(&rel("Kind of Blue (Legacy Edition)"), "Kind of Blue", &hints));
+        assert!(!fingerprint_release_fits(&rel("The Best of Miles Davis"), "Kind of Blue", &hints), "a compilation holding the recording is not the album");
+    }
+
+    #[test]
+    fn per_disc_track_totals_are_not_album_totals() {
+        let mut f = facts(vec![Some(A), Some(A)]);
+        for v in f.values_mut() { v.total_tracks = Some(10); v.total_discs = Some(2); }
+        let ident = AlbumIdentity { facts: f.clone(), ..Default::default() };
+        assert_eq!(ident.hints(20).tag_total, None, "TOTALTRACKS is per disc on a 2-disc set");
+        let mut a = AlbumMetadata::default();
+        apply_tag_facts(&mut a, &f);
+        assert_eq!((a.total_tracks, a.source_of("total_tracks")), (None, None));
+        assert_eq!(a.total_discs, Some(2));
+    }
+
+    #[test]
+    fn hints_come_from_tags() {
+        let mut f = facts(vec![Some(A), Some(A), None]);
+        for (i, v) in f.values_mut().enumerate() { v.total_tracks = Some(if i == 0 { 9 } else { 12 }); }
+        let ident = AlbumIdentity { facts: f, year: Some(1959), ..Default::default() };
+        let h = ident.hints(3);
+        assert_eq!((h.local_tracks, h.tag_total, h.year), (3, Some(12), Some(1959)), "most common TOTALTRACKS");
     }
 }

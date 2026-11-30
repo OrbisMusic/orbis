@@ -13,6 +13,8 @@ pub enum AiInputField {
     ApiKey,
     Endpoint,
     Model,
+    /// AcoustID application key (Settings › Library); saved to the Keychain, never to the session.
+    AcoustIdKey,
 }
 
 pub struct AiEngineUiState {
@@ -24,6 +26,9 @@ pub struct AiEngineUiState {
     pub last_test: Option<Result<String, String>>,
     pub active_field: Option<AiInputField>,
     pub key_draft: String,
+    pub acoustid_draft: String,
+    /// Whether an AcoustID key is stored (Keychain or env), refreshed with the engine scan.
+    pub acoustid_saved: bool,
     pub key_epoch: u64,
     pub config_dirty: bool,
     pub model_menu: AiModelMenuState,
@@ -46,6 +51,8 @@ impl Default for AiEngineUiState {
             last_test: None,
             active_field: None,
             key_draft: String::new(),
+            acoustid_draft: String::new(),
+            acoustid_saved: false,
             key_epoch: 0,
             config_dirty: false,
             model_menu: AiModelMenuState::default(),
@@ -91,8 +98,9 @@ impl OrbisApp {
         self.ai_ui.scanning = true;
         let start_epoch = self.ai_ui.key_epoch;
         cx.spawn(async move |this, cx| {
-            let snap = cx.background_executor().spawn(async move { probe_all() }).await;
+            let (snap, acoustid) = cx.background_executor().spawn(async move { (probe_all(), orbis_mcp::keychain::acoustid_key().is_some()) }).await;
             let _ = this.update(cx, |app, cx| {
+                app.ai_ui.acoustid_saved = acoustid;
                 let found = snap.clis.iter().filter(|c| c.installed).count();
                 app.ai_ui.clis = snap.clis;
                 if app.ai_ui.key_epoch == start_epoch {
@@ -218,7 +226,49 @@ impl OrbisApp {
             AiInputField::ApiKey => &mut self.ai_ui.key_draft,
             AiInputField::Endpoint => &mut self.session.ai.api_endpoint,
             AiInputField::Model => &mut self.session.ai.api_model,
+            AiInputField::AcoustIdKey => &mut self.ai_ui.acoustid_draft,
         }
+    }
+
+    /// Saves the typed AcoustID key to the Keychain (off the UI thread) and clears the draft.
+    pub fn save_acoustid_key(&mut self, cx: &mut Context<Self>) {
+        let raw = self.ai_ui.acoustid_draft.trim().to_string();
+        if raw.is_empty() {
+            self.toast_error(t(self.session.locale, "settings.ai_toast_key_empty"));
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            let res = cx.background_executor().spawn(async move { orbis_mcp::keychain::store_api_key(orbis_mcp::keychain::ACOUSTID_ACCOUNT, &raw) }).await;
+            let _ = this.update(cx, |app, cx| {
+                let loc = app.session.locale;
+                match res {
+                    Ok(()) => {
+                        app.ai_ui.acoustid_draft.clear();
+                        app.ai_ui.acoustid_saved = true;
+                        app.ai_ui.active_field = None;
+                        app.toast_success(t(loc, "settings.acoustid_saved"));
+                    }
+                    Err(e) => app.toast_error(e.to_string()),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn clear_acoustid_key(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let still = cx.background_executor().spawn(async move {
+                orbis_mcp::keychain::delete_api_key(orbis_mcp::keychain::ACOUSTID_ACCOUNT);
+                orbis_mcp::keychain::acoustid_key().is_some()
+            }).await;
+            let _ = this.update(cx, |app, cx| {
+                app.ai_ui.acoustid_saved = still;
+                app.toast_success(t(app.session.locale, "settings.acoustid_cleared"));
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub fn paste_into_ai_field(&mut self, field: AiInputField, cx: &mut Context<Self>) {
@@ -230,7 +280,7 @@ impl OrbisApp {
             let clean = clean.trim();
             if !clean.is_empty() {
                 *self.ai_field_mut(field) = clean.to_string();
-                if field != AiInputField::ApiKey {
+                if !matches!(field, AiInputField::ApiKey | AiInputField::AcoustIdKey) {
                     self.ai_ui.config_dirty = false;
                     self.persist();
                 }

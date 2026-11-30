@@ -167,11 +167,15 @@ impl OrbisApp {
                 return true;
             }
         }
-        if self.nav == ActiveNav::Settings && self.settings_tab == SettingsTab::AiEngine
+        if self.nav == ActiveNav::Settings && matches!(self.settings_tab, SettingsTab::AiEngine | SettingsTab::Library)
             && let Some(field) = self.ai_ui.active_field
         {
             if key == "enter" {
-                if field == AiInputField::ApiKey { self.save_ai_api_key(cx); } else { self.flush_ai_config(); self.ai_ui.active_field = None; }
+                match field {
+                    AiInputField::ApiKey => self.save_ai_api_key(cx),
+                    AiInputField::AcoustIdKey => self.save_acoustid_key(cx),
+                    _ => { self.flush_ai_config(); self.ai_ui.active_field = None; }
+                }
                 cx.notify();
             }
             return true;
@@ -218,7 +222,7 @@ impl OrbisApp {
             ActiveNav::ListenLater if self.listen_later_view.filter_active => Some(&mut self.listen_later_view.filter),
             ActiveNav::Playlist(_) if self.playlist_view.renaming => Some(&mut self.playlist_view.rename_buf),
             ActiveNav::Playlist(_) if self.playlist_view.add_drawer_open => Some(&mut self.playlist_view.add_query),
-            ActiveNav::Settings if self.settings_tab == SettingsTab::AiEngine => self.ai_ui.active_field.map(|f| self.ai_field_mut(f)),
+            ActiveNav::Settings if matches!(self.settings_tab, SettingsTab::AiEngine | SettingsTab::Library) => self.ai_ui.active_field.map(|f| self.ai_field_mut(f)),
             ActiveNav::LiveRadio => match self.radio_view.active_field {
                 Some(f) => Some(self.radio_view.field_mut(f)),
                 None => self.radio_view.filter_active.then_some(&mut self.radio_view.filter),
@@ -238,7 +242,7 @@ impl OrbisApp {
             Some(ModalKind::Search) => self.schedule_search(cx),
             Some(_) => {}
             None => {
-                if self.nav == ActiveNav::Settings && self.ai_ui.active_field.is_some_and(|f| f != AiInputField::ApiKey) {
+                if self.nav == ActiveNav::Settings && self.ai_ui.active_field.is_some_and(|f| !matches!(f, AiInputField::ApiKey | AiInputField::AcoustIdKey)) {
                     self.ai_ui.config_dirty = true;
                 }
             }

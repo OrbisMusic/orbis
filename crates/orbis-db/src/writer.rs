@@ -39,6 +39,8 @@ pub struct IngestTrack {
     pub curation: CurationState,
     pub credits: Vec<Credit>,
     pub year: Option<u16>,
+    /// IDs and release facts from the tags; replaces the stored row on every ingest.
+    pub facts: orbis_types::TagFacts,
 }
 
 enum WriteOp {

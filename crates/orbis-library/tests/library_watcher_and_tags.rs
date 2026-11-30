@@ -53,7 +53,7 @@ fn fingerprint_relinks_moved_track_preserves_offline_and_stages_dry_run_tags() {
         cover_path: None,
         audio_path: file_a.clone(),
     };
-    db.ingest_batch(vec![IngestTrack {
+    db.ingest_batch(vec![IngestTrack { facts: Default::default(),
         track: tr.clone(),
         label: "".into(),
         fingerprint_blake3: fp.clone(),

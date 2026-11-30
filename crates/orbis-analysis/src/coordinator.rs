@@ -158,7 +158,7 @@ mod tests {
             sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: Vec::new(),
             cover_path: None, audio_path: bad.clone(),
         };
-        db.ingest_batch(vec![orbis_db::IngestTrack {
+        db.ingest_batch(vec![orbis_db::IngestTrack { facts: Default::default(),
             track, label: String::new(), fingerprint_blake3: "fp".into(), curation: orbis_types::CurationState::Standard,
             credits: Vec::new(), year: None,
         }]).unwrap();

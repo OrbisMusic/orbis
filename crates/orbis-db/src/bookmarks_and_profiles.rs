@@ -10,6 +10,10 @@ fn now_unix() -> i64 {
 /// Applies v3 tables (`lens_bookmarks`, `track_tags`, `device_profiles`) and idempotently adds `tracks.dr_score`, `year`, `bpm`, `musical_key`.
 pub fn ensure_v3_schema(conn: &Connection) -> Result<()> {
     conn.execute_batch(include_str!("../sql/0003_audiophile_and_bookmarks.sql"))?;
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS track_tag_facts (track_id TEXT PRIMARY KEY, mb_release TEXT, mb_recording TEXT, mb_work TEXT, \
+         isrc TEXT, barcode TEXT, label TEXT, catalog_number TEXT, total_tracks INTEGER, total_discs INTEGER)",
+    )?;
     let mut stmt = conn.prepare("PRAGMA table_info(tracks)")?;
     let cols: Vec<String> = stmt.query_map([], |r| r.get::<_, String>(1))?.flatten().collect();
     if !cols.iter().any(|c| c == "dr_score") {

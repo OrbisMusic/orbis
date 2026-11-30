@@ -182,6 +182,18 @@ pub fn load_api_key_from_keychain(provider: &str) -> Option<String> {
     }
 }
 
+/// Keychain account holding the user's AcoustID application key.
+pub const ACOUSTID_ACCOUNT: &str = "acoustid";
+
+/// The AcoustID key to fingerprint with: Keychain first, then `ORBIS_ACOUSTID_KEY`; `None` means fingerprinting is off.
+pub fn acoustid_key() -> Option<String> {
+    acoustid_key_from(load_api_key_from_keychain(ACOUSTID_ACCOUNT), std::env::var("ORBIS_ACOUSTID_KEY").ok())
+}
+
+fn acoustid_key_from(keychain: Option<String>, env: Option<String>) -> Option<String> {
+    [keychain, env].into_iter().flatten().map(|k| k.trim().to_string()).find(|k| !k.is_empty())
+}
+
 pub fn delete_api_key(provider: &str) -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -215,5 +227,17 @@ pub fn delete_api_key(provider: &str) -> bool {
     {
         let _ = provider;
         false
+    }
+}
+
+#[cfg(test)]
+mod acoustid_tests {
+    #[test]
+    fn acoustid_key_prefers_keychain_and_ignores_blank_values() {
+        use super::acoustid_key_from as k;
+        assert_eq!(k(None, Some("   ".into())), None, "a blank env var means off");
+        assert_eq!(k(Some("kc".into()), Some("env".into())).as_deref(), Some("kc"));
+        assert_eq!(k(Some(" ".into()), Some(" env ".into())).as_deref(), Some("env"));
+        assert_eq!(k(None, None), None);
     }
 }

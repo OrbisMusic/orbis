@@ -5,7 +5,8 @@ use gpui::Context;
 use orbis_db::OrbisStore;
 use orbis_library::read_local_lyrics;
 use futures_util::StreamExt;
-use orbis_mcp::metadata_gen::{ArtistContext, generate_album_bundle, generate_album_tracks, generate_artist_metadata, generate_track_metadata};
+use orbis_mcp::metadata_online::{ReleaseCandidate, release_candidates};
+use orbis_mcp::metadata_gen::{AlbumIdentity, ArtistContext, generate_album_bundle, generate_album_tracks, generate_artist_metadata, generate_track_metadata};
 use orbis_types::{
     AlbumMetadata, ArtistMetadata, Credit, ListenLaterKind, OrbisCommand, OrbisResponse, ParsedLyrics, TagPatch, Track, TrackMetadata,
     parse_lrc,
@@ -28,14 +29,20 @@ pub struct MetadataUiState {
     pub busy_tracks: HashSet<String>,
     /// BPM/key measured by the analyzer (as of launch); wins over the AI guess.
     pub measured: HashMap<String, (Option<f32>, Option<String>)>,
+    /// "Wrong match?" candidates: (cluster key, `None` while loading).
+    pub release_picker: Option<(String, Option<Vec<ReleaseCandidate>>)>,
 }
 
 /// Measured BPM wins over the AI guess; the measured key (less stable than BPM) only fills a missing one.
 fn apply_measured(measured: &HashMap<String, (Option<f32>, Option<String>)>, id: &str, m: &mut TrackMetadata) {
     if let Some((bpm, key)) = measured.get(id) {
-        m.bpm = bpm.or(m.bpm);
-        if m.musical_key.as_deref().is_none_or(|k| k.trim().is_empty()) {
+        if bpm.is_some() {
+            m.bpm = *bpm;
+            m.field_sources.insert("bpm".into(), "measured".into());
+        }
+        if m.musical_key.as_deref().is_none_or(|k| k.trim().is_empty()) && key.is_some() {
             m.musical_key = key.clone();
+            m.field_sources.insert("musical_key".into(), "measured".into());
         }
     }
 }
@@ -339,6 +346,75 @@ impl OrbisApp {
     }
 }
 
+/// The value that occurs most often (ties: the larger), e.g. an album's year across its tracks.
+fn most_common(values: impl Iterator<Item = u16>) -> Option<u16> {
+    let mut counts: HashMap<u16, usize> = HashMap::new();
+    for v in values { *counts.entry(v).or_default() += 1; }
+    counts.into_iter().max_by_key(|&(v, c)| (c, v)).map(|(v, _)| v)
+}
+
+/// A re-run keeps what the user decided: the pinned release and every field the user set by hand.
+pub(crate) fn carry_user_state(new: &mut AlbumMetadata, old: Option<&AlbumMetadata>) {
+    let Some(old) = old else { return };
+    if new.pinned_release.is_none() { new.pinned_release.clone_from(&old.pinned_release); }
+    let user_fields: Vec<String> = old.field_sources.iter().filter(|(_, s)| *s == "user").map(|(f, _)| f.clone()).collect();
+    if user_fields.is_empty() { return; }
+    // Field-by-field copy through JSON keeps this in step with the struct without listing every field twice.
+    let (Ok(serde_json::Value::Object(o)), Ok(serde_json::Value::Object(mut n))) = (serde_json::to_value(old), serde_json::to_value(&*new)) else { return };
+    for f in &user_fields {
+        if let Some(v) = o.get(f) { n.insert(f.clone(), v.clone()); }
+    }
+    if let Ok(mut merged) = serde_json::from_value::<AlbumMetadata>(serde_json::Value::Object(n)) {
+        for f in user_fields { merged.field_sources.insert(f, "user".into()); }
+        *new = merged;
+    }
+}
+
+/// False when the new run found no catalog match but the stored record had one (offline, catalog down):
+/// replacing it would swap verified facts for guesses.
+pub(crate) fn should_replace(new: &AlbumMetadata, old: Option<&AlbumMetadata>) -> bool {
+    // Records saved before provenance carry only `online_source`; they are catalog matches too.
+    !(new.match_confidence.is_none() && old.is_some_and(|o| o.match_confidence.is_some() || o.online_source.is_some()))
+}
+
+/// The record to store after a run: the new one, or the old verified one with refreshed prose.
+pub(crate) fn merge_album_rerun(mut new: AlbumMetadata, old: Option<&AlbumMetadata>) -> AlbumMetadata {
+    if let Some(o) = old.filter(|_| !should_replace(&new, old)) {
+        let mut kept = o.clone();
+        kept.review_summary = new.review_summary;
+        kept.production_notes = new.production_notes;
+        kept.highlights = new.highlights;
+        kept.similar_artists = new.similar_artists;
+        kept.cultural_context = new.cultural_context;
+        kept.moods = new.moods;
+        kept.styles = new.styles;
+        kept.generated_by = new.generated_by;
+        kept.updated_at_unix = new.updated_at_unix;
+        return kept;
+    }
+    carry_user_state(&mut new, old);
+    new
+}
+
+/// Track counterpart of [`merge_album_rerun`]: a run that matched no catalog keeps the old record's catalog
+/// facts (official title, album, ISRC, numbers, cover) and takes only the fresh AI fields.
+pub(crate) fn merge_track_rerun(mut new: TrackMetadata, old: Option<&TrackMetadata>) -> TrackMetadata {
+    let Some(o) = old.filter(|o| new.online_source.is_none() && new.match_confidence.is_none() && (o.online_source.is_some() || o.match_confidence.is_some())) else { return new };
+    new.canonical_title.clone_from(&o.canonical_title);
+    new.canonical_album.clone_from(&o.canonical_album);
+    new.isrc.clone_from(&o.isrc);
+    new.track_number = o.track_number.or(new.track_number);
+    new.disc_number = o.disc_number.or(new.disc_number);
+    new.release_year = o.release_year.or(new.release_year);
+    new.cover_path = o.cover_path.clone().or(new.cover_path);
+    new.online_source.clone_from(&o.online_source);
+    new.match_confidence = o.match_confidence;
+    for (f, src) in o.field_sources.iter().filter(|(_, s)| orbis_types::is_verified_source(s)) {
+        new.field_sources.insert(f.clone(), src.clone());
+    }
+    new
+}
+
 enum AlbumGenEvent { Album(Result<AlbumMetadata, String>), Track(TrackMetadata), Credits(Vec<Credit>), BatchFailed(String) }
 
 /// A rerun that found no lyrics keeps the ones the track had: album prompts never ask the AI for lyrics,
@@ -421,15 +497,20 @@ impl OrbisApp {
         let toast_id = self.toast_loading(tf(self.session.locale, "toast.meta_album_generating", &[("album", &album_tracks[0].album), ("n", &tracks_needing_meta.len().to_string())]));
 
         let (cfg, clis, ck_bg) = (self.session.ai.clone(), self.ai_ui.clis.clone(), cluster_key.clone());
+        let pinned = self.engine_ui.meta.album_meta.get(&cluster_key).and_then(|m| m.pinned_release.clone());
+        let year = most_common(album_tracks.iter().filter_map(|t| self.album_dates.get(&t.id).and_then(|d| d.1)));
         let (tx, rx) = async_channel::unbounded::<AlbumGenEvent>();
         self.remote_bridge.spawn_bg(async move {
+            let ids: Vec<String> = album_tracks.iter().map(|t| t.id.clone()).collect();
+            let facts = OrbisStore::open_default().map(|st| st.load_tag_facts(&ids)).unwrap_or_default();
+            let ident = AlbumIdentity { facts, pinned, acoustid_key: orbis_mcp::keychain::acoustid_key(), year };
             fn lyrics_of(batch: &[Track]) -> HashMap<String, (String, String)> {
                 batch.iter().filter_map(|t| read_local_lyrics(&t.audio_path).map(|l| (t.id.clone(), l))).collect()
             }
             // First batch: dossier + catalog lookup + its tracks, in one call (an empty batch makes the dossier alone).
             let mut batches = tracks_needing_meta.chunks(BATCH);
             let first = batches.next().unwrap_or(&[]);
-            let album = match generate_album_bundle(&cfg, &clis, &ck_bg, &album_tracks, first, &lyrics_of(first), &OrbisStore::app_support_dir()).await {
+            let album = match generate_album_bundle(&cfg, &clis, &ck_bg, &album_tracks, first, &lyrics_of(first), &OrbisStore::app_support_dir(), &ident).await {
                 Ok(bundle) => {
                     let _ = tx.send(AlbumGenEvent::Album(Ok(bundle.album.clone()))).await;
                     if !bundle.credits.is_empty() { let _ = tx.send(AlbumGenEvent::Credits(bundle.credits)).await; }
@@ -466,6 +547,7 @@ impl OrbisApp {
                 let _ = this.update(cx, |app, cx| {
                     match ev {
                         AlbumGenEvent::Album(Ok(meta)) => {
+                            let meta = merge_album_rerun(meta, app.engine_ui.meta.album_meta.get(&cluster_key));
                             backend = meta.generated_by.clone();
                             if app.store.save_album_metadata(&meta).is_err() { save_err = true; }
                             app.engine_ui.meta.album_meta.insert(cluster_key.clone(), meta);
@@ -473,8 +555,9 @@ impl OrbisApp {
                         }
                         AlbumGenEvent::Album(Err(e)) => album_err = Some(e),
                         AlbumGenEvent::BatchFailed(e) => batch_errs.push(e),
-                        AlbumGenEvent::Track(mut tm) => {
+                        AlbumGenEvent::Track(tm) => {
                             let old = app.engine_ui.meta.track_meta.get(&tm.track_id).cloned();
+                            let mut tm = merge_track_rerun(tm, old.as_ref());
                             keep_known_lyrics(&mut tm, old.as_ref());
                             if tm.has_lyrics() { lyric_hits += 1; }
                             if app.store.save_track_metadata(&tm).is_err() { save_err = true; }
@@ -520,6 +603,38 @@ impl OrbisApp {
         .detach();
     }
 
+    /// Opens "Wrong match?" for an album and fetches up to 8 catalog candidates in the background.
+    pub fn open_release_picker(&mut self, cluster_key: String, cx: &mut Context<Self>) {
+        let Some(lead) = self.tracks.iter().find(|t| t.cluster_key() == cluster_key).cloned() else { return };
+        self.engine_ui.meta.release_picker = Some((cluster_key.clone(), None));
+        self.modal = Some(ModalKind::ReleasePicker(cluster_key.clone()));
+        let (tx, rx) = async_channel::bounded::<Vec<ReleaseCandidate>>(1);
+        self.remote_bridge.spawn_bg(async move {
+            let _ = tx.send(release_candidates(&lead.artist, &lead.album, 8).await).await;
+        });
+        cx.spawn(async move |this, cx| {
+            let found = rx.recv().await.unwrap_or_default();
+            let _ = this.update(cx, |app, cx| {
+                // Ignore a late answer for a picker the user already closed or reopened elsewhere.
+                if app.engine_ui.meta.release_picker.as_ref().is_some_and(|(ck, _)| *ck == cluster_key) {
+                    app.engine_ui.meta.release_picker = Some((cluster_key, Some(found)));
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Pins (or with `None`, unpins) the album's release, then re-fetches its metadata with that choice.
+    pub fn set_release_pin(&mut self, cluster_key: String, pin: Option<orbis_types::PinnedRelease>, cx: &mut Context<Self>) {
+        let meta = self.engine_ui.meta.album_meta.entry(cluster_key.clone()).or_insert_with(|| AlbumMetadata { cluster_key: cluster_key.clone(), ..Default::default() });
+        meta.pinned_release = pin;
+        let _ = self.store.save_album_metadata(meta);
+        self.engine_ui.meta.release_picker = None;
+        self.close_modal();
+        self.generate_album_metadata_ai(cluster_key, cx);
+    }
+
     pub fn generate_track_metadata_ai(&mut self, track_id: String, open_modal: bool, cx: &mut Context<Self>) {
         if open_modal { self.open_track_metadata(&track_id, cx); }
         if !self.engine_ui.meta.busy_tracks.insert(track_id.clone()) { return; }
@@ -529,11 +644,13 @@ impl OrbisApp {
         };
         let toast_id = self.toast_loading(tf(self.session.locale, "toast.meta_track_generating", &[("title", &track.title)]));
         let (cfg, clis) = (self.session.ai.clone(), self.ai_ui.clis.clone());
+        let album = self.engine_ui.meta.album_meta.get(&track.cluster_key()).cloned();
         let (tx, rx) = async_channel::bounded::<Result<TrackMetadata, String>>(1);
 
         self.remote_bridge.spawn_bg(async move {
             let local = read_local_lyrics(&track.audio_path);
-            let _ = tx.send(generate_track_metadata(&cfg, &clis, &track, local, &OrbisStore::app_support_dir()).await).await;
+            let key = orbis_mcp::keychain::acoustid_key();
+            let _ = tx.send(generate_track_metadata(&cfg, &clis, &track, local, &OrbisStore::app_support_dir(), album.as_ref(), key.as_deref()).await).await;
         });
 
         cx.spawn(async move |this, cx| {
@@ -592,6 +709,50 @@ impl OrbisApp {
 
 #[cfg(test)]
 mod overlay_tests {
+    use orbis_types::{MatchConfidence, PinnedRelease};
+
+    #[test]
+    fn rerun_keeps_pin_and_user_fields() {
+        let mut old = AlbumMetadata { record_label: Some("My Label".into()), pinned_release: Some(PinnedRelease { source: "musicbrainz".into(), id: "f5093c06-23e3-404f-aeaa-40f72885ee3a".into() }), ..Default::default() };
+        old.field_sources.insert("record_label".into(), "user".into());
+        let mut new = AlbumMetadata { record_label: Some("Columbia".into()), ..Default::default() };
+        new.field_sources.insert("record_label".into(), "musicbrainz".into());
+        super::carry_user_state(&mut new, Some(&old));
+        assert_eq!(new.record_label.as_deref(), Some("My Label"));
+        assert_eq!(new.source_of("record_label"), Some("user"));
+        assert!(new.pinned_release.is_some());
+    }
+
+    #[test]
+    fn offline_rerun_does_not_replace_a_verified_record() {
+        let mut old = AlbumMetadata { record_label: Some("Columbia".into()), match_confidence: Some(MatchConfidence::Exact), review_summary: "old".into(), ..Default::default() };
+        old.field_sources.insert("record_label".into(), "musicbrainz".into());
+        let mut ai_only = AlbumMetadata { record_label: Some("Guess".into()), review_summary: "fresh".into(), ..Default::default() };
+        ai_only.field_sources.insert("record_label".into(), "ai".into());
+        assert!(!super::should_replace(&ai_only, Some(&old)));
+        let merged = super::merge_album_rerun(ai_only.clone(), Some(&old));
+        assert_eq!((merged.record_label.as_deref(), merged.source_of("record_label")), (Some("Columbia"), Some("musicbrainz")), "verified facts stay");
+        assert_eq!(merged.review_summary, "fresh", "prose refreshes");
+        assert_eq!(merged.match_confidence, Some(MatchConfidence::Exact));
+        let matched = AlbumMetadata { match_confidence: Some(MatchConfidence::Text), ..Default::default() };
+        assert!(super::should_replace(&matched, Some(&old)), "a run that matched replaces the record");
+        assert!(super::should_replace(&ai_only, None), "nothing to keep");
+        let legacy = AlbumMetadata { online_source: Some("iTunes".into()), canonical_title: Some("Kind of Blue".into()), ..Default::default() };
+        assert!(!super::should_replace(&ai_only, Some(&legacy)), "a pre-provenance catalog record counts as matched");
+    }
+
+    #[test]
+    fn offline_track_rerun_keeps_catalog_numbers() {
+        let old = TrackMetadata { isrc: Some("USSM15900113".into()), online_source: Some("MusicBrainz".into()), canonical_album: Some("Kind of Blue".into()), match_confidence: Some(MatchConfidence::Exact), liner_notes: "old".into(), ..Default::default() };
+        let new = TrackMetadata { liner_notes: "fresh".into(), ..Default::default() };
+        let merged = super::merge_track_rerun(new, Some(&old));
+        assert_eq!((merged.isrc.as_deref(), merged.online_source.as_deref()), (Some("USSM15900113"), Some("MusicBrainz")));
+        assert_eq!(merged.match_confidence, Some(MatchConfidence::Exact));
+        assert_eq!(merged.liner_notes, "fresh", "AI prose still refreshes");
+        let matched = TrackMetadata { isrc: Some("NEW".into()), online_source: Some("iTunes".into()), ..Default::default() };
+        assert_eq!(super::merge_track_rerun(matched, Some(&old)).isrc.as_deref(), Some("NEW"), "a run that matched replaces it");
+    }
+
     use super::{KeyMove, MetadataUiState, Renames, apply_online_overlay, carry_renamed_keys, keep_known_lyrics};
 
     #[test]

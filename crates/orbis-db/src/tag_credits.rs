@@ -1,7 +1,7 @@
 use lofty::file::TaggedFileExt;
 use lofty::probe::Probe;
 use lofty::tag::ItemKey;
-use orbis_types::{Credit, CreditRole, Movement, Work};
+use orbis_types::{Credit, CreditRole, Movement, TagFacts, Work, is_mbid};
 use std::collections::HashSet;
 use std::path::Path;
 
@@ -11,6 +11,7 @@ pub struct ExtractedTagGraph {
     pub credits: Vec<Credit>,
     pub work: Option<(Work, Movement)>,
     pub year: Option<u16>,
+    pub facts: TagFacts,
 }
 
 /// First plausible 4-digit year in a date tag ("1959", "1959-08-17", "17/08/1959").
@@ -44,6 +45,21 @@ pub fn extract_file_tag_graph(track_id: &str, artist: &str, title: &str, path: &
         }
     };
 
+    let text = |k: ItemKey| tag.get_string(&k).map(str::trim).filter(|s| !s.is_empty()).map(|s| s.chars().take(128).collect::<String>());
+    let mbid = |k: ItemKey| text(k).map(|s| s.to_ascii_lowercase()).filter(|s| is_mbid(s));
+    let count = |k: ItemKey| text(k).and_then(|s| s.split('/').next_back()?.trim().parse::<u16>().ok()).filter(|&n| n > 0);
+    out.facts = TagFacts {
+        mb_release: mbid(ItemKey::MusicBrainzReleaseId),
+        mb_recording: mbid(ItemKey::MusicBrainzRecordingId),
+        mb_work: mbid(ItemKey::MusicBrainzWorkId),
+        isrc: text(ItemKey::Isrc),
+        barcode: text(ItemKey::Barcode),
+        label: None,
+        catalog_number: text(ItemKey::CatalogNumber),
+        total_tracks: count(ItemKey::TrackTotal),
+        total_discs: count(ItemKey::DiscTotal),
+    };
+
     out.year = [ItemKey::OriginalReleaseDate, ItemKey::RecordingDate, ItemKey::Year, ItemKey::ReleaseDate]
         .iter()
         .find_map(|k| tag.get_string(k).and_then(parse_year));
@@ -71,6 +87,7 @@ pub fn extract_file_tag_graph(track_id: &str, artist: &str, title: &str, path: &
         .filter(|s| !s.is_empty())
     {
         out.label = lbl.chars().take(128).collect();
+        out.facts.label = Some(out.label.clone());
         if seen.insert((out.label.to_ascii_lowercase(), CreditRole::Label.as_str())) {
             out.credits.push(Credit {
                 track_id: track_id.to_string(),
@@ -159,6 +176,49 @@ mod tests {
         v.extend_from_slice(&(data.len() as u32).to_le_bytes());
         v.extend_from_slice(&data);
         v
+    }
+
+    fn tagged_wav(name: &str, items: &[(lofty::tag::ItemKey, &str)]) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!("orbis-tagfacts-{name}-{}.wav", std::process::id()));
+        std::fs::write(&path, minimal_wav()).unwrap();
+        let mut tag = lofty::tag::Tag::new(lofty::tag::TagType::Id3v2);
+        for (k, v) in items { tag.insert_text(k.clone(), (*v).to_string()); }
+        tag.save_to_path(&path, WriteOptions::default()).unwrap();
+        path
+    }
+
+    #[test]
+    fn reads_musicbrainz_ids_and_release_facts() {
+        use lofty::tag::ItemKey as K;
+        let path = tagged_wav("ids", &[
+            (K::MusicBrainzReleaseId, "F5093C06-23E3-404F-AEAA-40F72885EE3A"),
+            (K::MusicBrainzWorkId, "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29"),
+            (K::Isrc, "USSM15900113"),
+            (K::Barcode, "074646093522"),
+            (K::CatalogNumber, "CK 40579"),
+            (K::TrackNumber, "1"),
+            (K::TrackTotal, "5"),
+            (K::DiscNumber, "1"),
+            (K::DiscTotal, "1"),
+            (K::Label, "Columbia"),
+        ]);
+        let got = extract_file_tag_graph("t1", "A", "T", &path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(got.facts.mb_release.as_deref(), Some("f5093c06-23e3-404f-aeaa-40f72885ee3a"), "lowercased");
+        assert_eq!(got.facts.mb_work.as_deref(), Some("0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29"));
+        assert_eq!(got.facts.isrc.as_deref(), Some("USSM15900113"));
+        assert_eq!(got.facts.barcode.as_deref(), Some("074646093522"));
+        assert_eq!(got.facts.catalog_number.as_deref(), Some("CK 40579"));
+        assert_eq!(got.facts.label.as_deref(), Some("Columbia"));
+        assert_eq!((got.facts.total_tracks, got.facts.total_discs), (Some(5), Some(1)));
+    }
+
+    #[test]
+    fn malformed_mbid_tag_is_dropped() {
+        let path = tagged_wav("bad", &[(lofty::tag::ItemKey::MusicBrainzReleaseId, "https://evil/../x")]);
+        let got = extract_file_tag_graph("t1", "A", "T", &path);
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(got.facts.mb_release, None);
     }
 
     #[test]

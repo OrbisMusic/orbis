@@ -145,7 +145,7 @@ fn ingest(db: &orbis_db::OrbisDb, id: &str, path: PathBuf, fp: &str) {
         sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: vec![],
         cover_path: None, audio_path: path,
     };
-    db.ingest_batch(vec![orbis_db::IngestTrack {
+    db.ingest_batch(vec![orbis_db::IngestTrack { facts: Default::default(),
         track, label: "".into(), fingerprint_blake3: fp.into(),
         curation: orbis_types::CurationState::Standard, credits: vec![], year: None,
     }]).unwrap();

@@ -127,7 +127,7 @@ fn fold_accent(c: char) -> char {
 }
 
 /// 2 = same, 1 = one contains the other, 0 = different.
-fn similarity(a: &str, b: &str) -> u8 {
+pub(crate) fn similarity(a: &str, b: &str) -> u8 {
     let (a, b) = (norm(a), norm(b));
     if a.is_empty() || b.is_empty() {
         0
@@ -187,21 +187,51 @@ pub struct OnlineRelease {
     pub credits: Vec<MetadataCredit>,
 }
 
+/// What the local files say about the release, used to reject text matches that cannot be it.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct MatchHints {
+    /// Files of this album in the library (a lower bound on the release's track count).
+    pub local_tracks: usize,
+    /// `TOTALTRACKS` from the tags, when tagged.
+    pub tag_total: Option<u16>,
+    /// Release year from the tags, when tagged.
+    pub year: Option<u16>,
+}
+
+/// Whether a catalog release with this track count and year could hold the local files. Unknown values never reject.
+pub fn plausible(candidate_tracks: Option<u16>, candidate_year: Option<u16>, hints: &MatchHints) -> bool {
+    let tracks_ok = match (candidate_tracks, hints.tag_total) {
+        (Some(c), Some(t)) => c.abs_diff(t) <= 1,
+        // Partial albums are common: without a tagged total the files only set a minimum.
+        (Some(c), None) => usize::from(c) >= hints.local_tracks,
+        (None, _) => true,
+    };
+    let year_ok = match (candidate_year, hints.year) {
+        (Some(c), Some(y)) => c.abs_diff(y) <= 1,
+        _ => true,
+    };
+    tracks_ok && year_ok
+}
+
+fn year_at(v: &Value, ptr: &str) -> Option<u16> {
+    str_at(v, ptr).and_then(|d| d.get(..4)?.parse().ok())
+}
+
 /// iTunes first; MusicBrainz when iTunes has no confident match.
-pub async fn lookup_release(artist: &str, album: &str) -> Option<OnlineRelease> {
+pub async fn lookup_release(artist: &str, album: &str, hints: &MatchHints) -> Option<OnlineRelease> {
     if artist.trim().is_empty() || album.trim().is_empty() {
         return None;
     }
-    match itunes_release(artist, album).await {
+    match itunes_release(artist, album, hints).await {
         Some(r) => Some(r),
-        None => mb_release(artist, album).await,
+        None => mb_release(artist, album, hints).await,
     }
 }
 
 /// `lookup_release` plus MusicBrainz credits; costs an extra MB round trip when iTunes won the match.
-pub async fn lookup_release_with_credits(artist: &str, album: &str) -> Option<OnlineRelease> {
-    let mut rel = lookup_release(artist, album).await?;
-    if rel.source == "iTunes" && let Some(mb) = mb_release(artist, album).await {
+pub async fn lookup_release_with_credits(artist: &str, album: &str, hints: &MatchHints) -> Option<OnlineRelease> {
+    let mut rel = lookup_release(artist, album, hints).await?;
+    if rel.source == "iTunes" && let Some(mb) = mb_release(artist, album, hints).await {
         // shortcut: pairs tracks by disc+track number, so a different MB edition can misalign bonus tracks; match by title if that shows up.
         for t in &mut rel.tracks {
             if let Some(m) = mb.tracks.iter().find(|m| m.disc_number.unwrap_or(1) == t.disc_number.unwrap_or(1) && m.track_number.is_some() && m.track_number == t.track_number) {
@@ -238,10 +268,11 @@ fn itunes_big_artwork(url: &str) -> String {
     url.replace("100x100bb", "1400x1400bb")
 }
 
-async fn itunes_release(artist: &str, album: &str) -> Option<OnlineRelease> {
+async fn itunes_release(artist: &str, album: &str, hints: &MatchHints) -> Option<OnlineRelease> {
     let term = format!("{artist} {album}");
     let found = get_json("https://itunes.apple.com/search", &[("term", &term), ("media", "music"), ("entity", "album"), ("limit", "15")]).await?;
     let best = found.get("results")?.as_array()?.iter()
+        .filter(|r| plausible(u16_at(r, "/trackCount"), year_at(r, "/releaseDate"), hints))
         .map(|r| {
             let a = similarity(str_at(r, "/collectionName").unwrap_or(""), album);
             let b = similarity(str_at(r, "/artistName").unwrap_or(""), artist);
@@ -250,11 +281,17 @@ async fn itunes_release(artist: &str, album: &str) -> Option<OnlineRelease> {
         .filter(|(_, a, b, _)| *a > 0 && *b > 0)
         .max_by_key(|(score, ..)| *score)?
         .3;
-    let id = best.get("collectionId")?.as_u64()?;
-    let detail = get_json("https://itunes.apple.com/lookup", &[("id", &id.to_string()), ("entity", "song"), ("limit", "200")]).await;
+    itunes_release_by_id(best.get("collectionId")?.as_u64()?).await
+}
+
+/// One iTunes album with its songs, by collection id (a pinned or chosen candidate).
+pub async fn itunes_release_by_id(id: u64) -> Option<OnlineRelease> {
+    let detail = get_json("https://itunes.apple.com/lookup", &[("id", &id.to_string()), ("entity", "song"), ("limit", "200")]).await?;
+    let results = detail.get("results")?.as_array()?;
+    let best = results.iter().find(|r| str_at(r, "/wrapperType") == Some("collection"))?;
     let mut tracks = Vec::new();
     let mut total_discs = None::<u16>;
-    for t in detail.as_ref().and_then(|d| d.get("results")?.as_array()).into_iter().flatten() {
+    for t in results {
         if str_at(t, "/wrapperType") != Some("track") {
             continue;
         }
@@ -272,7 +309,7 @@ async fn itunes_release(artist: &str, album: &str) -> Option<OnlineRelease> {
     Some(OnlineRelease {
         source: "iTunes",
         album_title: str_at(best, "/collectionName")?.to_string(),
-        artist: str_at(best, "/artistName").unwrap_or(artist).to_string(),
+        artist: str_at(best, "/artistName").unwrap_or("").to_string(),
         release_date: str_at(best, "/releaseDate").map(|d| d.get(..10).unwrap_or(d).to_string()),
         genre: str_at(best, "/primaryGenreName").map(str::to_string),
         copyright: str_at(best, "/copyright").map(str::to_string),
@@ -292,10 +329,11 @@ fn mb_credit_name(v: &Value) -> String {
     }).unwrap_or_default()
 }
 
-async fn mb_release(artist: &str, album: &str) -> Option<OnlineRelease> {
+async fn mb_release(artist: &str, album: &str, hints: &MatchHints) -> Option<OnlineRelease> {
     let q = format!("release:\"{}\" AND artist:\"{}\"", mb_term(album), mb_term(artist));
     let found = get_json("https://musicbrainz.org/ws/2/release", &[("query", &q), ("fmt", "json"), ("limit", "8")]).await?;
     let best = found.get("releases")?.as_array()?.iter()
+        .filter(|r| plausible(u16_at(r, "/track-count"), year_at(r, "/date"), hints))
         .map(|r| {
             let a = similarity(str_at(r, "/title").unwrap_or(""), album);
             let b = similarity(&mb_credit_name(r), artist);
@@ -305,7 +343,14 @@ async fn mb_release(artist: &str, album: &str) -> Option<OnlineRelease> {
         .filter(|(_, a, b, _)| *a > 0 && *b > 0)
         .max_by_key(|(score, ..)| *score)?
         .3;
-    let id = str_at(best, "/id")?.to_string();
+    mb_release_by_id(str_at(best, "/id")?).await
+}
+
+/// One MusicBrainz release with tracklist, ISRCs, labels and relations, by MBID (tag, fingerprint, pin or search hit).
+pub async fn mb_release_by_id(id: &str) -> Option<OnlineRelease> {
+    if !orbis_types::is_mbid(id) {
+        return None;
+    }
     let url = format!("https://musicbrainz.org/ws/2/release/{id}");
     let base_inc = "recordings+isrcs+labels+artist-credits+genres+release-groups";
     // Huge box sets can blow MAX_JSON_BYTES once relationships are included: retry lean so the tracklist survives.
@@ -313,7 +358,7 @@ async fn mb_release(artist: &str, album: &str) -> Option<OnlineRelease> {
         Some(d) => Some(d),
         None => get_json(&url, &[("inc", base_inc), ("fmt", "json")]).await,
     };
-    let d = detail.as_ref().unwrap_or(best);
+    let d = detail.as_ref()?;
     let media = d.get("media").and_then(Value::as_array).cloned().unwrap_or_default();
     let mut tracks = Vec::new();
     for m in &media {
@@ -337,7 +382,7 @@ async fn mb_release(artist: &str, album: &str) -> Option<OnlineRelease> {
     Some(OnlineRelease {
         source: "MusicBrainz",
         album_title: str_at(d, "/title")?.to_string(),
-        artist: Some(mb_credit_name(d)).filter(|s| !s.is_empty()).unwrap_or_else(|| artist.to_string()),
+        artist: mb_credit_name(d),
         release_date: str_at(d, "/date").map(str::to_string),
         genre,
         label: str_at(d, "/label-info/0/label/name").map(str::to_string),
@@ -347,12 +392,68 @@ async fn mb_release(artist: &str, album: &str) -> Option<OnlineRelease> {
         release_type: str_at(d, "/release-group/primary-type").map(str::to_string),
         total_tracks: Some(tracks.len()).filter(|&n| n > 0).and_then(|n| u16::try_from(n).ok()),
         total_discs: Some(media.len()).filter(|&n| n > 0).and_then(|n| u16::try_from(n).ok()),
-        mb_release_id: Some(id),
+        mb_release_id: Some(id.to_string()),
         cover_url: Some(cover),
         tracks,
         credits: mb_relation_credits(d.get("relations")),
         ..Default::default()
     })
+}
+
+/// One release a user can pick in the "Wrong match?" list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReleaseCandidate {
+    pub source: &'static str,
+    /// MusicBrainz release MBID, or the iTunes collection id as text.
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub year: Option<u16>,
+    pub track_count: Option<u16>,
+    pub label: Option<String>,
+    pub country: Option<String>,
+    pub format: Option<String>,
+}
+
+/// Up to `limit` releases for the picker: MusicBrainz search hits first, then iTunes. Search results only, no detail fetches.
+pub async fn release_candidates(artist: &str, album: &str, limit: usize) -> Vec<ReleaseCandidate> {
+    let mut out = Vec::new();
+    let q = format!("release:\"{}\" AND artist:\"{}\"", mb_term(album), mb_term(artist));
+    if let Some(found) = get_json("https://musicbrainz.org/ws/2/release", &[("query", &q), ("fmt", "json"), ("limit", "8")]).await {
+        for r in found.get("releases").and_then(Value::as_array).into_iter().flatten() {
+            let Some(id) = str_at(r, "/id").filter(|id| orbis_types::is_mbid(id)) else { continue };
+            out.push(ReleaseCandidate {
+                source: "MusicBrainz",
+                id: id.to_string(),
+                title: str_at(r, "/title").unwrap_or("").to_string(),
+                artist: mb_credit_name(r),
+                year: year_at(r, "/date"),
+                track_count: u16_at(r, "/track-count"),
+                label: str_at(r, "/label-info/0/label/name").map(str::to_string),
+                country: str_at(r, "/country").map(str::to_string),
+                format: str_at(r, "/media/0/format").map(str::to_string),
+            });
+        }
+    }
+    let term = format!("{artist} {album}");
+    if let Some(found) = get_json("https://itunes.apple.com/search", &[("term", &term), ("media", "music"), ("entity", "album"), ("limit", "8")]).await {
+        for r in found.get("results").and_then(Value::as_array).into_iter().flatten() {
+            let Some(id) = r.get("collectionId").and_then(Value::as_u64) else { continue };
+            out.push(ReleaseCandidate {
+                source: "iTunes",
+                id: id.to_string(),
+                title: str_at(r, "/collectionName").unwrap_or("").to_string(),
+                artist: str_at(r, "/artistName").unwrap_or("").to_string(),
+                year: year_at(r, "/releaseDate"),
+                track_count: u16_at(r, "/trackCount"),
+                label: None,
+                country: str_at(r, "/country").map(str::to_string),
+                format: Some("Digital".into()),
+            });
+        }
+    }
+    out.truncate(limit);
+    out
 }
 
 /// Tag pairs to try: the tags as-is, then "Artist - Title" (and the reverse) split out of a ripped title
@@ -425,10 +526,12 @@ async fn lookup_track_once(artist: &str, title: &str) -> Option<(OnlineTrack, On
     mb_recording(r)
 }
 
-/// Identifies the file by its sound: Chromaprint -> AcoustID -> MusicBrainz recording. Opt-in: only runs when
-/// `ORBIS_ACOUSTID_KEY` (an AcoustID application key) is set, since it sends the fingerprint to api.acoustid.org.
-pub async fn lookup_track_acoustic(path: &Path, duration_secs: f64) -> Option<(OnlineTrack, OnlineRelease)> {
-    let key = std::env::var("ORBIS_ACOUSTID_KEY").ok().filter(|k| !k.trim().is_empty())?;
+/// Identifies the file by its sound: Chromaprint -> AcoustID -> MusicBrainz recording. Opt-in: the caller passes
+/// the user's AcoustID application key, since the fingerprint is sent to api.acoustid.org.
+pub async fn lookup_track_acoustic(path: &Path, duration_secs: f64, key: &str) -> Option<(OnlineTrack, OnlineRelease)> {
+    if key.trim().is_empty() {
+        return None;
+    }
     let p = path.to_path_buf();
     let fp = tokio::task::spawn_blocking(move || orbis_analysis::chromaprint_base64(&p)).await.ok()??;
     let dur = format!("{:.0}", duration_secs.max(1.0));
@@ -617,6 +720,19 @@ pub async fn lookup_artist(name: &str) -> Option<OnlineArtist> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn plausible_respects_tag_total_partial_albums_and_year() {
+        use super::{MatchHints, plausible};
+        let partial = MatchHints { local_tracks: 3, tag_total: None, year: None };
+        assert!(plausible(Some(12), None, &partial), "3 of 12 files still match the 12-track release");
+        assert!(!plausible(Some(2), None, &partial), "a 2-track single cannot hold 3 files");
+        let tagged = MatchHints { local_tracks: 3, tag_total: Some(12), year: Some(1959) };
+        assert!(plausible(Some(13), Some(1960), &tagged), "±1 bonus track and ±1 year");
+        assert!(!plausible(Some(20), Some(1959), &tagged));
+        assert!(!plausible(Some(12), Some(1997), &tagged), "a 1997 reissue is not the 1959 release");
+        assert!(plausible(None, None, &tagged), "unknown values never reject");
+    }
+
     use super::*;
 
     #[test]
@@ -731,10 +847,10 @@ mod live {
     #[tokio::test]
     #[ignore = "hits iTunes / MusicBrainz / Wikipedia"]
     async fn live_catalog_lookups_return_real_data() {
-        let it = lookup_release("Miles Davis", "Kind of Blue").await.expect("release");
+        let it = lookup_release("Miles Davis", "Kind of Blue", &MatchHints::default()).await.expect("release");
         println!("{} | {} | {:?} | {:?} | {} tracks | cover {:?}", it.source, it.album_title, it.release_date, it.genre, it.tracks.len(), it.cover_url);
         assert!(!it.tracks.is_empty());
-        let mb = mb_release("Miles Davis", "Kind of Blue").await;
+        let mb = mb_release("Miles Davis", "Kind of Blue", &MatchHints::default()).await;
         if let Some(mb) = &mb {
             println!("MB {} | {:?} | {:?} | {:?} | {} tracks | isrc0 {:?}", mb.album_title, mb.label, mb.catalog_number, mb.barcode, mb.tracks.len(), mb.tracks.first().and_then(|t| t.isrc.clone()));
         } else {

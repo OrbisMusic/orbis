@@ -198,6 +198,21 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         p,
     );
 
+    let acoustid_active = app.ai_ui.active_field == Some(crate::settings::ai_state::AiInputField::AcoustIdKey);
+    let acoustid_controls = div().flex().items_center().gap(p.px(6.0))
+        .child(super::ai_engine::editable_input(
+            "set-acoustid-input", crate::settings::ai_state::AiInputField::AcoustIdKey, app.ai_ui.acoustid_draft.clone(),
+            t(loc, if app.ai_ui.acoustid_saved { "settings.acoustid_saved_placeholder" } else { "settings.acoustid_placeholder" }).into(),
+            acoustid_active, true, p, cx,
+        ))
+        .child(super::ai_engine::pill_btn("set-acoustid-save", t(loc, "settings.ai_save").into(), true, p, |a, cx| a.save_acoustid_key(cx), cx))
+        .when(app.ai_ui.acoustid_saved, |el| el.child(super::ai_engine::pill_btn("set-acoustid-clear", t(loc, "settings.ai_clear").into(), false, p, |a, cx| a.clear_acoustid_key(cx), cx)));
+    let ident_card = section_card(
+        t(loc, "settings.sec.identification"),
+        vec![setting_row(t(loc, "settings.acoustid"), t(loc, "settings.acoustid_desc"), acoustid_controls.into_any_element(), true, p)],
+        p,
+    );
+
     let storage_card = section_card(
         t(loc, "settings.sec.storage"),
         vec![
@@ -216,6 +231,7 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .child(stats_strip)
         .child(section_card(t(loc, "settings.sec.watched"), folder_rows, p))
         .child(tags_card)
+        .child(ident_card)
         .child(storage_card)
         .into_any_element()
 }

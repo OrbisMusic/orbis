@@ -87,6 +87,8 @@ pub enum ModalKind {
     FidelityLedger,
     FacetLens,
     VersionsLab(String),
+    /// "Wrong match?" for an album (cluster key): pick another catalog release and pin it.
+    ReleasePicker(String),
     RemotePair,
     Shortcuts,
     Confirm(ConfirmAction),
