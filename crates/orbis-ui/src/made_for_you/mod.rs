@@ -30,7 +30,8 @@ pub fn render_made_for_you_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
     let cols = app.layout.album_cols();
 
     let mut page = div()
-        .w_full().pt(p.px(22.0)).pb(p.px(40.0)).flex().flex_col().gap(p.px(30.0))
+        // 42 clears the top bar, + 8 like every other page header.
+        .w_full().pt(p.px(50.0)).pb(p.px(40.0)).flex().flex_col().gap(p.px(30.0))
         .child(
             div().flex().flex_col().gap(p.px(4.0))
                 .child(div().text_size(p.text(30.0)).font_weight(FontWeight::BOLD).text_color(p.ink).child(t(loc, "mfy.title")))
@@ -49,8 +50,7 @@ pub fn render_made_for_you_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
         let rows: Vec<_> = mixes
             .chunks(cols)
             .map(|chunk| {
-                let mut cards: Vec<AnyElement> = chunk.iter().map(|&&(idx, m)| render_mix_card(app, idx, m, p, cx)).collect();
-                cards.resize_with(cols, || div().flex_1().min_w(p.px(0.0)).into_any_element());
+                let cards: Vec<AnyElement> = chunk.iter().map(|&&(idx, m)| render_mix_card(app, idx, m, p, cx)).collect();
                 div().w_full().flex().gap(p.px(18.0)).children(cards)
             })
             .collect();

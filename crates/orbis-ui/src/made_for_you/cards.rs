@@ -105,7 +105,8 @@ pub fn render_mix_card(app: &OrbisApp, idx: usize, mix: &Mix, p: Palette, cx: &m
 
     div()
         .id(SharedString::from(format!("mfy-card-{idx}")))
-        .group("mfy-card").flex_1().min_w(p.px(0.0)).flex().flex_col().cursor_pointer()
+        // A fixed square, not flex_1: flex sized these cards to their text (tall slivers with titles broken per syllable).
+        .group("mfy-card").w(p.px(art_h)).flex_none().flex().flex_col().cursor_pointer()
         .child(
             div()
                 .relative().w_full().h(p.px(art_h)).rounded(p.r(12.0)).overflow_hidden().bg(p.card)

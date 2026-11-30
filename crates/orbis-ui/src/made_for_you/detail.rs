@@ -63,7 +63,8 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<O
     let hero = div()
         .relative().w_full().mt(p.px(42.0)).mb(p.px(18.0)).rounded(p.r(16.0)).overflow_hidden().bg(rgb(0x242032))
         .child(render_mix_backdrop(mix, &format!("mix-{}", mix_title(mix)), p.r(16.0)))
-        .child(div().absolute().inset_0().bg(linear_gradient(90.0, linear_color_stop(rgba(0x0b0a14d8), 0.0), linear_color_stop(rgba(0x0b0a1430), 0.85))))
+        // overflow_hidden clips to a square, so the scrim needs its own radius.
+        .child(div().absolute().inset_0().rounded(p.r(16.0)).bg(linear_gradient(90.0, linear_color_stop(rgba(0x0b0a14d8), 0.0), linear_color_stop(rgba(0x0b0a1430), 0.85))))
         .child(
             div()
                 .relative().px(p.px(if compact { 22.0 } else { 34.0 })).py(p.px(30.0)).max_w(p.px(640.0))
