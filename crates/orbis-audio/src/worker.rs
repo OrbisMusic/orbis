@@ -55,6 +55,8 @@ impl WorkerState {
         tel.device_rate.store(rate, Ordering::Release);
         self.dsp.set_sample_rate(rate);
         self.au.set_rate(rate);
+        // A plugin that rejects the new rate drops out; keep the ledger honest about it.
+        tel.au_active.store(self.au.is_active(), Ordering::Release);
         if let Some(ref p) = self.ir_path && let Some((l, r)) = load_ir_channels(p, rate) {
             self.dsp.clear_impulse_response();
             self.dsp.load_impulse_response(&l, &r);

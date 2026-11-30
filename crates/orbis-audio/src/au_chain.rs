@@ -83,7 +83,8 @@ impl AuChainManager {
         if self.generation.load(Ordering::Acquire) != generation { return; } // a newer edit won
         g.live = live;
         g.status = status;
-        drop(g);
+        // Send while still holding the lock so the worker receives chains in commit order: a stale
+        // chain arriving after a newer one would swap out a render whose buffer a plugin still uses.
         if let Some(tx) = tx {
             let _ = tx.send(AudioCmd::SetAuChain { entries: if chain.enabled { entries } else { Vec::new() } });
         }
