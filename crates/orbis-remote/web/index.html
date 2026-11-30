@@ -4,57 +4,103 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#0e0e12" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0b0b10" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="stylesheet" href="/styles.css" />
   <title>Orbis Remote</title>
 </head>
 <body>
-  <main id="app">
-    <header class="bar">
-      <span class="brand">ORBIS REMOTE</span>
-      <span id="tier" class="pill">CONNECTING</span>
+  <!-- Blurred cover behind everything: the room takes the colour of the record. -->
+  <div id="backdrop" class="backdrop" aria-hidden="true"></div>
+
+  <section id="pair-view" class="pair">
+    <div class="orbit" aria-hidden="true"><span></span><span></span><span></span></div>
+    <h1>Orbis Remote</h1>
+    <p class="muted">Enter the 6-digit PIN shown on your Mac, or scan its QR code.</p>
+    <label class="sr" for="pin-input">PIN</label>
+    <input id="pin-input" class="pin" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" />
+    <label class="sr" for="dev-name">Device name</label>
+    <input id="dev-name" class="field" type="text" placeholder="Device name" value="Mobile Remote" />
+    <button id="pair-btn" class="cta">Pair</button>
+    <p id="pair-err" class="err" role="alert"></p>
+  </section>
+
+  <main id="ctrl-view" class="hidden">
+    <header class="top">
+      <div class="brand"><span class="dot" id="conn-dot" aria-hidden="true"></span>ORBIS</div>
+      <div id="tier" class="tier">CONNECTING</div>
     </header>
-    <section id="pair-view" class="card">
-      <h1>Pair with Orbis</h1>
-      <p>Enter the 6-digit PIN shown on your Mac.</p>
-      <input id="pin-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" />
-      <input id="dev-name" type="text" placeholder="iPhone / iPad" value="Mobile Remote" />
-      <button id="pair-btn" class="primary">Pair Device</button>
-      <p id="pair-err" class="err"></p>
-    </section>
-    <section id="ctrl-view" class="hidden">
-      <div class="now card">
-        <div class="now-head">
-          <img id="cover" class="cover hidden" alt="Album cover" />
-          <div class="meta">
-            <div id="title" class="title">Not Playing</div>
-            <div id="artist" class="sub">—</div>
-          </div>
+
+    <!-- Now playing -->
+    <section id="tab-now" class="tab">
+      <div class="art-wrap">
+        <img id="cover" class="art hidden" alt="Album cover" />
+        <div id="art-empty" class="art art-empty" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>
         </div>
-        <div class="vu"><div class="vu-track"><div id="vu-l" class="vu-fill"></div></div><div class="vu-track"><div id="vu-r" class="vu-fill"></div></div></div>
-        <input id="seek" type="range" min="0" max="100" value="0" />
-        <div class="transport">
-          <button id="prev">Prev</button>
-          <button id="toggle" class="primary">Play</button>
-          <button id="next">Next</button>
-        </div>
-        <div class="vol-row"><span>Vol</span><input id="vol" type="range" min="0" max="100" value="72" /><span id="vol-v">72%</span></div>
       </div>
-      <div class="card dsp-row">
+      <div class="meta">
+        <div id="title" class="title">Not Playing</div>
+        <div id="artist" class="artist">—</div>
+        <div id="format" class="format hidden"></div>
+      </div>
+      <div class="seek-wrap">
+        <input id="seek" class="range" type="range" min="0" max="1000" value="0" aria-label="Position" />
+        <div class="times"><span id="t-el">0:00</span><span id="t-rem">-0:00</span></div>
+      </div>
+      <div class="transport">
+        <button id="prev" class="icon-btn" aria-label="Previous">
+          <svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5.5v13a.8.8 0 0 1-1.2.7L9.5 12.7a.8.8 0 0 1 0-1.4l9.3-6.5a.8.8 0 0 1 1.2.7z"/></svg>
+        </button>
+        <button id="toggle" class="play" aria-label="Play">
+          <svg id="ic-play" viewBox="0 0 24 24"><path d="M7 4.6v14.8c0 .9 1 1.4 1.7.9l11.2-7.4a1.1 1.1 0 0 0 0-1.8L8.7 3.7C8 3.2 7 3.7 7 4.6z"/></svg>
+          <svg id="ic-pause" class="hidden" viewBox="0 0 24 24"><rect x="5.5" y="4" width="4.5" height="16" rx="1.2"/><rect x="14" y="4" width="4.5" height="16" rx="1.2"/></svg>
+        </button>
+        <button id="next" class="icon-btn" aria-label="Next">
+          <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5.5v13a.8.8 0 0 0 1.2.7l9.3-6.5a.8.8 0 0 0 0-1.4L5.2 4.8A.8.8 0 0 0 4 5.5z"/></svg>
+        </button>
+      </div>
+      <div class="vol">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/></svg>
+        <input id="vol" class="range" type="range" min="0" max="100" value="72" aria-label="Volume" />
+        <span id="vol-v" class="vol-v">72</span>
+      </div>
+      <div class="meter" aria-hidden="true"><div><i id="vu-l"></i></div><div><i id="vu-r"></i></div></div>
+      <div class="seg" role="group" aria-label="Sound">
         <button data-dsp="bypass">Bit-Exact</button>
         <button data-dsp="warm">Warm Night</button>
         <button data-dsp="ref">Reference</button>
       </div>
-      <div class="card">
-        <input id="search" type="search" placeholder="Search your library" autocomplete="off" autocapitalize="off" enterkeyhint="search" />
-        <ul id="results" class="list"></ul>
-      </div>
-      <div class="card">
-        <div class="sub">Up next</div>
-        <ul id="upnext" class="list"><li class="empty">Nothing queued</li></ul>
-      </div>
     </section>
+
+    <!-- Search -->
+    <section id="tab-search" class="tab hidden">
+      <h2>Search</h2>
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="search" type="search" placeholder="Artists, albums, tracks" autocomplete="off" autocapitalize="off" enterkeyhint="search" aria-label="Search your library" />
+      </div>
+      <ul id="results" class="list"></ul>
+    </section>
+
+    <!-- Up next -->
+    <section id="tab-queue" class="tab hidden">
+      <h2>Up Next</h2>
+      <ul id="upnext" class="list"></ul>
+    </section>
+
+    <nav class="tabbar" role="tablist">
+      <button role="tab" data-tab="now" class="on" aria-selected="true" aria-label="Now playing">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg><span>Now</span>
+      </button>
+      <button role="tab" data-tab="search" aria-label="Search">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search</span>
+      </button>
+      <button role="tab" data-tab="queue" aria-label="Up next">
+        <svg viewBox="0 0 24 24"><path d="M4 6h12M4 12h12M4 18h8"/><path d="M18 14v6l3-3z"/></svg><span>Up Next</span>
+      </button>
+    </nav>
   </main>
   <script type="module" src="/app.js"></script>
 </body>
