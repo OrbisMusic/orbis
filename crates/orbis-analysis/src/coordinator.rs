@@ -130,7 +130,7 @@ impl Drop for AnalysisCoordinator {
 }
 
 #[cfg(target_os = "macos")]
-fn set_utility_qos() {
+pub fn set_utility_qos() {
     const QOS_CLASS_UTILITY: u32 = 0x11;
     unsafe extern "C" {
         fn pthread_set_qos_class_self_np(qos_class: u32, relative_priority: i32) -> i32;
@@ -141,7 +141,7 @@ fn set_utility_qos() {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn set_utility_qos() {}
+pub fn set_utility_qos() {}
 
 #[cfg(test)]
 mod tests {

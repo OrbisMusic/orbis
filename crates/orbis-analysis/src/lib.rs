@@ -2,8 +2,9 @@ pub mod coordinator;
 pub mod mel_vector;
 pub mod orbit_matrix;
 pub mod r128_waveform;
+pub mod spectrogram;
 pub mod tempo_key;
 
-pub use coordinator::{AnalysisCoordinator, analyze_track_file};
+pub use coordinator::{AnalysisCoordinator, analyze_track_file, set_utility_qos};
 pub use orbit_matrix::{EMBEDDING_DIM, OrbitIndex, orbit_pairs};
 pub use tempo_key::chromaprint_base64;
