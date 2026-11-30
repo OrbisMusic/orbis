@@ -2,6 +2,7 @@
 use crate::assets::icon_svg;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, Div, InteractiveElement, IntoElement, MouseButton, ParentElement,
     SharedString, Stateful, StatefulInteractiveElement, Styled, Corner, anchored, deferred, div, prelude::*, rgb, rgba,
@@ -29,11 +30,12 @@ impl OrbisApp {
         self.listen_later_view.close_menus();
         self.playlist_view.close_menus();
         self.mfy_menu = None;
+        self.detail_menu = None;
     }
 
     pub(crate) fn has_popover_menu(&self) -> bool {
         self.queue_ui.has_open_menu() || self.history_view.has_open_menu()
-            || self.listen_later_view.has_open_menu() || self.playlist_view.has_open_menu() || self.mfy_menu.is_some()
+            || self.listen_later_view.has_open_menu() || self.playlist_view.has_open_menu() || self.mfy_menu.is_some() || self.detail_menu.is_some()
     }
 }
 
@@ -112,5 +114,54 @@ pub(crate) fn menu_item(
             on_press(this, cx);
             cx.notify();
         }))
+        .into_any_element()
+}
+
+/// Album / artist / track page "⋯": opens on click only, since it holds Remove. `extra` items go above Remove.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn detail_menu(
+    app: &OrbisApp,
+    id: &'static str,
+    size: f32,
+    bordered: bool,
+    reveal: std::path::PathBuf,
+    rm_label: SharedString,
+    rm_ids: Vec<String>,
+    extra: Vec<AnyElement>,
+    p: Palette,
+    cx: &mut Context<OrbisApp>,
+) -> AnyElement {
+    let loc = app.session.locale;
+    let open = app.detail_menu == Some(id);
+    let popover = open.then(|| {
+        let card = menu_card(SharedString::from(format!("{id}-popover")), p, cx)
+            .child(menu_item(format!("{id}-finder"), "folder", crate::i18n::t(loc, "library.show_in_finder"), false, p, move |a, _| {
+                a.detail_menu = None;
+                // `open -R` exits quietly on a missing file (deleted, or on an unplugged drive).
+                if !reveal.exists() { a.toast_error(crate::i18n::t(a.session.locale, "toast.file_missing")); return; }
+                let _ = std::process::Command::new("open").arg("-R").arg(&reveal).spawn();
+            }, cx))
+            .children(extra)
+            .child(menu_sep(p))
+            .child(menu_item(format!("{id}-rm"), "trash-2", rm_label, true, p, move |a, _| {
+                a.detail_menu = None;
+                a.modal = Some(crate::state::ModalKind::Confirm(crate::state::ConfirmAction::RemoveTracks(rm_ids.clone())));
+            }, cx));
+        anchored_menu(size, card, p)
+    });
+    div()
+        .relative()
+        .child(
+            ellipsis_btn(id, size, bordered, open, p)
+                .when(!open, |el| el.icon_tip(crate::i18n::t(loc, "tip.more"), p))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    let next = (!open).then_some(id);
+                    this.close_popover_menus();
+                    this.detail_menu = next;
+                    cx.notify();
+                })),
+        )
+        .when_some(popover, |el, pop| el.child(pop))
         .into_any_element()
 }

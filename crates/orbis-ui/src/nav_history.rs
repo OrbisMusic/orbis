@@ -144,6 +144,8 @@ impl OrbisApp {
 
     /// Shows `loc` without touching history (callers that move through history set the cursor first).
     pub fn apply_location(&mut self, loc: &NavLocation, cx: &mut gpui::Context<Self>) {
+        // Keyboard back/forward never mouse-downs outside a menu, so an open ⋯ menu would follow onto the next page.
+        self.close_popover_menus();
         if loc.nav == ActiveNav::Tracks
             && let Some(id) = loc.detail.as_deref()
         {

@@ -352,7 +352,7 @@ pub fn render_spectro_drawer(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
         meta = format!("{meta} · {}", t(loc, "spectrogram.dsd_note"));
     }
     let header = div().flex().items_center().gap(p.px(10.0))
-        .child(crate::assets::icon_svg("audio-lines", 16.0 * p.m.zoom, p.accent))
+        .child(crate::assets::icon_svg("activity", 16.0 * p.m.zoom, p.accent))
         .child(div().text_size(p.text(14.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "modal.spectrogram_title")))
         .child(div().flex_1().min_w_0().truncate().text_size(p.text(12.0)).text_color(p.muted).child(format!("{} — {meta}", tr.title)))
         .child(

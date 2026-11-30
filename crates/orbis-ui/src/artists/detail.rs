@@ -4,7 +4,7 @@ use crate::cover::{hero_height, render_hero_backdrop};
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::library_logic::group_albums;
-use crate::state::{ConfirmAction, ModalKind, OrbisApp};
+use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::tracks::TableScope;
@@ -159,8 +159,7 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
             .on_click(cx.listener(move |this, _, _, cx| { this.modal = Some(ModalKind::AddToPlaylist(lead_pl.clone())); cx.notify(); })))
         .child(icon_btn("art-detail-radio", "radio", false).icon_tip(t(loc, "tracks.orbit_radio"), p)
             .on_click(cx.listener(move |this, _, _, cx| { this.start_orbit_radio_from(&seed_id); cx.notify(); })))
-        .child(icon_btn("art-detail-rm", "trash-2", false).icon_tip(t(loc, "library.remove_artist"), p)
-            .on_click(cx.listener(move |this, _, _, cx| { this.modal = Some(ModalKind::Confirm(ConfirmAction::RemoveTracks(rm_ids.clone()))); cx.notify(); })))
+        .child(crate::popover_menu::detail_menu(app, "art-detail-more", 40.0, false, grp.lead.audio_path.clone(), t(loc, "library.remove_artist").into(), rm_ids, Vec::new(), p, cx))
         ;
     // flex_1 left group instead of ml_auto: auto margins in a wrapping row left the rating short of the edge.
     let action_bar = div()

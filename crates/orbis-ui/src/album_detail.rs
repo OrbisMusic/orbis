@@ -2,7 +2,7 @@ use crate::assets::{icon_svg, render_spinner};
 use crate::cover::{hero_height, render_cover_fill, render_hero_backdrop};
 use crate::i18n::{t, tf};
 use crate::library_logic::AlbumGroup;
-use crate::state::{ConfirmAction, ModalKind, OrbisApp};
+use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::tracks::TableScope;
@@ -51,9 +51,6 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
     let cluster_key_ai = cluster_key.clone();
     let cluster_key_all = cluster_key.clone();
     let ai_meta_busy = app.engine_ui.meta.busy_albums.contains(&cluster_key);
-    let meta = &app.engine_ui.meta;
-    let has_album_ai = meta.album_meta.contains_key(&cluster_key);
-    let all_tracks_ai = grp.tracks.iter().all(|t| meta.track_meta.contains_key(&t.id));
     let ai_meta_section = crate::metadata_panel::render_album_metadata_section(app, &cluster_key, p, cx);
     let editions = app.engine_ui.ipc_cache.borrow_mut().album_editions(&app.audio, &cluster_key);
     let compare_ck = (editions.len() >= 2).then(|| cluster_key.clone());
@@ -199,7 +196,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                                     cx.notify();
                                 })),
                         )
-                        .when(!has_album_ai || ai_meta_busy, |el| el.child(
+                        .child(
                             glass_pill("alb-detail-ai-meta")
                                 .when(stacked, |el| el.icon_tip(t(loc, "album.ai_metadata"), p))
                                 .child(if ai_meta_busy { render_spinner(13.5, app.engine_ui.anim_epoch.elapsed().as_secs_f32(), rgba(0xffffff40), white) } else { icon_svg("sparkles", 13.5 * p.m.zoom, white).into_any_element() })
@@ -208,8 +205,8 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
                                     this.generate_album_metadata_ai(cluster_key_ai.clone(), cx);
                                     cx.notify();
                                 })),
-                        ))
-                        .when(!ai_meta_busy && !all_tracks_ai, |el| el.child(
+                        )
+                        .when(!ai_meta_busy, |el| el.child(
                             glass_pill("alb-detail-ai-all-tracks")
                                 .when(stacked, |el| el.icon_tip(t(loc, "album.ai_all_tracks"), p))
                                 .child(icon_svg("sparkles", 13.5 * p.m.zoom, white))
@@ -224,7 +221,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
 
     let has_about = ai_meta_section.is_some() || graph_section.is_some();
     // Same "Sources: …" footer as the artist About tab.
-    let sources_footer = meta.album_meta.get(&cluster_key).and_then(|m| {
+    let sources_footer = app.engine_ui.meta.album_meta.get(&cluster_key).and_then(|m| {
         let sources: Vec<&str> = [m.online_source.as_deref(), Some(m.generated_by.as_str())].into_iter().flatten().filter(|s| !s.is_empty()).collect();
         (!sources.is_empty()).then(|| div().text_size(p.text(11.0)).text_color(p.muted).child(tf(loc, "artists.sources", &[("sources", &sources.join(" · "))])))
     });
@@ -250,10 +247,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
             this.modal = Some(ModalKind::AddToPlaylist(lead_id_pl.clone()));
             cx.notify();
         })))
-        .child(icon_btn("alb-detail-rm", "trash-2", false).icon_tip(t(loc, "library.remove_album"), p).on_click(cx.listener(move |this, _, _, cx| {
-            this.modal = Some(ModalKind::Confirm(ConfirmAction::RemoveTracks(rm_ids.clone())));
-            cx.notify();
-        })))
+        .child(crate::popover_menu::detail_menu(app, "alb-detail-more", 40.0, false, lead.audio_path.clone(), t(loc, "library.remove_album").into(), rm_ids, Vec::new(), p, cx))
         ;
     // flex_1 left group instead of ml_auto: auto margins in a wrapping row left the rating short of the edge.
     let action_bar = div()

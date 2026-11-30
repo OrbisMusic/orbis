@@ -244,7 +244,7 @@ pub fn render_track_table_row(
                         })),
                 ))
                 .child(
-                    opt_icon_btn(format!("tr-spectro-{uid}"), "audio-lines", app.spectro_drawer.open && app.spectro_drawer.track_id.as_deref() == Some(tr.id.as_str()), p)
+                    opt_icon_btn(format!("tr-spectro-{uid}"), "activity", app.spectro_drawer.open && app.spectro_drawer.track_id.as_deref() == Some(tr.id.as_str()), p)
                         .icon_tip(t(app.session.locale, "track.spectrogram"), p)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
