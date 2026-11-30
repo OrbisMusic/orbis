@@ -45,6 +45,10 @@ mod macos {
         }));
     }
 
+    pub fn drop_shadow(window: &gpui::Window) {
+        if let Some(win) = ns_window(window) { unsafe { let _: () = msg_send![win, setHasShadow: NO]; } }
+    }
+
     pub fn is_occluded(window: &gpui::Window) -> bool {
         let Some(win) = ns_window(window) else { return false };
         let state: u64 = unsafe { msg_send![win, occlusionState] };
@@ -70,6 +74,14 @@ pub fn pin_to_desktop(window: &Window, level_offset: i64) {
     macos::pin(window, level_offset);
     #[cfg(not(target_os = "macos"))]
     let _ = (window, level_offset);
+}
+
+/// Removes the AppKit window shadow, which outlines a transparent window's whole frame.
+pub fn drop_shadow(window: &Window) {
+    #[cfg(target_os = "macos")]
+    macos::drop_shadow(window);
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
 }
 
 /// `true` when another window fully covers this one; meters stop animating then.

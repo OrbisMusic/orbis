@@ -153,6 +153,8 @@ impl SpotlightView {
     fn new(app: Entity<OrbisApp>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus);
+        // The card draws its own shadow; AppKit's would outline the whole transparent frame.
+        crate::desktop_widgets::window_ctl::drop_shadow(window);
         cx.observe(&app, |_, _, cx| cx.notify()).detach();
         // Clicking anywhere else closes it, as Spotlight does.
         cx.observe_window_activation(window, |this, window, cx| {
