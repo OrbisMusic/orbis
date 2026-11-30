@@ -83,3 +83,5 @@ codegen-units = 1
 [patch.crates-io]
 # Lazily-allocated path MSAA textures (saves ~105 MB on a retina window); see "orbis patch" in vendor/gpui/src/platform/mac/metal_renderer.rs
 gpui = { path = "vendor/gpui" }
+# Flex containers honor max-width/height when sizing children before their own size is known; see "orbis patch" in vendor/taffy/src/compute/flexbox.rs
+taffy = { path = "vendor/taffy" }
