@@ -135,7 +135,7 @@ fn build_composer_detail(all: &[Track], indices: &[usize], graph: &ClassicalGrap
             works.push((wid.clone(), wtitle.clone(), HashSet::new()));
             works.len() - 1
         });
-        works[at].2.insert((tr.album.to_lowercase(), tr.artist.to_lowercase()));
+        works[at].2.insert((crate::compositions::logic::album_without_disc(&tr.album).to_lowercase(), tr.artist.to_lowercase()));
     }
     works.sort_by_key(|w| w.1.to_lowercase());
     ComposerDetail {

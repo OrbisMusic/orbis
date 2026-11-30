@@ -53,6 +53,12 @@ pub struct PersistedSession {
     /// Extra genre/credit separators beyond `;` (see `orbis_db::separators::SEPARATOR_CHOICES`).
     #[serde(default)]
     pub extra_separators: Vec<String>,
+    /// Compositions: work key -> the recording key the user pinned as its reference performance.
+    #[serde(default)]
+    pub reference_recordings: std::collections::BTreeMap<String, String>,
+    /// Compositions: keys of works the user marked as favourites.
+    #[serde(default)]
+    pub liked_works: Vec<String>,
 }
 
 /// The OS music folder (~/Music), the first entry of a fresh library.
@@ -83,6 +89,8 @@ impl PersistedSession {
             library_folders: default_music_dir().into_iter().collect(),
             last_library_scan_unix: 0,
             extra_separators: Vec::new(),
+            reference_recordings: Default::default(),
+            liked_works: Vec::new(),
         }
     }
 }

@@ -18,6 +18,10 @@ pub struct ClassicalGraphIndex {
     pub performers_by_track: HashMap<String, Vec<String>>,
     /// `track_id` -> release/recording year, for tracks that belong to a work.
     pub year_by_track: HashMap<String, u16>,
+    /// `track_id` -> its movement number within the work, for playing movements in order.
+    pub movement_idx_by_track: HashMap<String, u32>,
+    /// `work_id` -> catalogue number from the tags ("BWV 1007", "K. 550", "Op. 125"), when tagged.
+    pub catalog_by_work: HashMap<String, String>,
 }
 
 fn default_swatch_for(name: &str) -> u32 {
@@ -132,13 +136,15 @@ impl OrbisStore {
             }
         }
         if let Ok(mut stmt) = self.conn.prepare(
-            "SELECT m.track_id, w.id, w.title, w.composer \
+            "SELECT m.track_id, w.id, w.title, w.composer, m.idx, COALESCE(w.catalog_no, '') \
              FROM movements m JOIN works w ON w.id = m.work_id ORDER BY m.idx ASC",
         ) && let Ok(rows) = stmt.query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?))
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, i64>(4)?, r.get::<_, String>(5)?))
         }) {
-            for (tid, wid, title, composer) in rows.flatten() {
+            for (tid, wid, title, composer, mv, catalog) in rows.flatten() {
                 if !tid.is_empty() && !title.trim().is_empty() {
+                    if let Ok(mv) = u32::try_from(mv) { idx.movement_idx_by_track.entry(tid.clone()).or_insert(mv); }
+                    if !catalog.trim().is_empty() { idx.catalog_by_work.entry(wid.clone()).or_insert_with(|| catalog.trim().to_string()); }
                     idx.work_by_track.entry(tid).or_insert((wid, title.trim().to_string(), composer.trim().to_string()));
                 }
             }
@@ -207,6 +213,8 @@ mod tests {
 
         let g = st.load_classical_graph();
         assert_eq!(g.year_by_track.get("t1"), Some(&1963));
+        assert_eq!(g.movement_idx_by_track.get("t1"), Some(&1));
+        assert_eq!(g.catalog_by_work.get("w1").map(String::as_str), Some("Op. 125"));
         assert_eq!(g.composers_by_track.get("t1").unwrap(), &vec!["Ludwig van Beethoven".to_string()]);
         assert_eq!(g.work_by_track.get("t1").unwrap().1, "Symphony No. 9");
         assert_eq!(g.performers_by_track.get("t1").unwrap(), &vec!["Herbert von Karajan".to_string()]);

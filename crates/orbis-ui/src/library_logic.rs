@@ -163,7 +163,7 @@ pub fn fresh_shuffle_seed() -> u64 {
 }
 
 /// In-place Fisher–Yates shuffle using SplitMix64 (no external RNG crate needed).
-pub fn fisher_yates_shuffle(items: &mut [String], mut state: u64) {
+pub fn fisher_yates_shuffle<T>(items: &mut [T], mut state: u64) {
     if items.len() < 2 {
         return;
     }

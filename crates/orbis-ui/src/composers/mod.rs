@@ -24,6 +24,7 @@ pub fn render_composers_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
     let groups = app.composers_view.grouped(
         &app.tracks,
         &app.session.liked,
+        &[],
         &app.classical_graph,
         app.tracks_rev,
         app.liked_rev,

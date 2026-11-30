@@ -17,22 +17,27 @@ use gpui::{
 };
 use orbis_types::format_clock;
 
+impl OrbisApp {
+    fn work_queue_ids(&self, groups: &[logic::CachedCompositionGroup], shuffle_seed: Option<u64>) -> Vec<String> {
+        logic::work_queue(groups, &self.session.reference_recordings, shuffle_seed).into_iter().filter_map(|i| self.tracks.get(i).map(|t| t.id.clone())).collect()
+    }
+}
+
 pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.compositions_view;
     let groups = st.grouped(
         &app.tracks,
         &app.session.liked,
+        &app.session.liked_works,
         &app.classical_graph,
         app.tracks_rev,
         app.liked_rev,
     );
-    let all_ids: Vec<String> = groups
-        .iter()
-        .flat_map(|g| g.recording_indices.iter().filter_map(|&i| app.tracks.get(i).map(|t| t.id.clone())))
-        .collect();
-    let all_ids_shuf = all_ids.clone();
-    let can_play = !all_ids.is_empty();
+    // Play and shuffle go work by work: one recording each (the pinned reference), movements in order.
+    let groups_play = groups.clone();
+    let groups_shuf = groups.clone();
+    let can_play = !groups.is_empty();
     let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
     let is_live = app.is_playing();
     let title_key = if st.classical_only { "compositions.title_classical" } else { "compositions.title_all" };
@@ -60,7 +65,12 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
         for (idx, g) in groups.iter().enumerate() {
             let expanded = st.selected.as_deref() == Some(g.key.as_str());
             let playing = is_live && g.recording_indices.iter().any(|&i| app.tracks.get(i).is_some_and(|t| t.id == cur_id));
-            let rec_ids: Vec<String> = g.recording_indices.iter().filter_map(|&i| app.tracks.get(i).map(|t| t.id.clone())).collect();
+            let pinned = app.session.reference_recordings.get(&g.key).map(String::as_str);
+            let rec_ids: Vec<String> = logic::reference_recording(g, pinned)
+                .map(|r| r.track_indices.iter().filter_map(|&i| app.tracks.get(i).map(|t| t.id.clone())).collect())
+                .unwrap_or_default();
+            let work_liked = app.session.liked_works.contains(&g.key);
+            let k_like = g.key.clone();
             let lead = app.tracks.get(g.lead_idx);
             let (k_tog, title_play) = (g.key.clone(), g.title.clone());
             let rec_n = g.recordings.len().to_string();
@@ -79,7 +89,8 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                             .into_any_element(),
                     );
                 }
-                for (ri, rec) in st.recording_sort.apply(&g.recordings).into_iter().enumerate() {
+                for (ri, rec) in st.recording_sort.apply(&g.recordings, pinned).into_iter().enumerate() {
+                    let is_ref = pinned == Some(rec.key.as_str());
                     // One header per performance, so recordings of the same work can be compared and played whole.
                     if multi_movement {
                         let ids: Vec<String> = rec.track_indices.iter().filter_map(|&i| app.tracks.get(i).map(|t| t.id.clone())).collect();
@@ -90,9 +101,25 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                                 .mt(p.px(if ri == 0 { 2.0 } else { 10.0 })).py(p.px(6.0)).px(p.px(8.0)).rounded(p.r(8.0)).bg(p.canvas)
                                 .flex().items_center().gap(p.px(10.0)).cursor_pointer().hover(|s| s.bg(p.active_glass))
                                 .child(icon_svg("play-fill", 11.0 * p.m.zoom, p.accent))
+                                .when(is_ref, |el| el.child(div().px(p.px(7.0)).py(p.px(1.5)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border).text_size(p.text(10.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "compositions.reference"))))
                                 .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(match rec.year { Some(y) => format!("{} · {} · {y}", rec.performer, rec.album), None => format!("{} · {}", rec.performer, rec.album) }))
                                 .child(div().text_size(p.text(11.2)).text_color(p.muted).child(tf(loc, "compositions.movements_count", &[("n", &mv_n)])))
                                 .child(div().w(p.px(46.0)).text_size(p.text(11.2)).text_color(p.muted).child(format_clock(rec.duration)))
+                                .child({
+                                    let (wk, rk) = (g.key.clone(), rec.key.clone());
+                                    div().id(SharedString::from(format!("compo-pin-{idx}-{ri}")))
+                                        .icon_tip(t(loc, if is_ref { "compositions.unpin_reference" } else { "compositions.pin_reference" }), p)
+                                        .size(p.px(24.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
+                                        .opacity(if is_ref { 1.0 } else { 0.0 }).group_hover("compo-rec", |s| s.opacity(1.0)).hover(|s| s.bg(p.active_glass))
+                                        .child(icon_svg(if is_ref { "star-fill" } else { "star" }, 13.0 * p.m.zoom, if is_ref { p.accent } else { p.muted }))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            cx.stop_propagation();
+                                            let refs = &mut this.session.reference_recordings;
+                                            if refs.get(&wk) == Some(&rk) { refs.remove(&wk); } else { refs.insert(wk.clone(), rk.clone()); }
+                                            this.persist();
+                                            cx.notify();
+                                        }))
+                                })
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.start_queue(ids.clone(), 0, label.clone(), None);
                                     cx.notify();
@@ -126,10 +153,26 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                             .child(
                                 div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(2.0))
                                     .child(div().text_size(p.text(13.8)).font_weight(FontWeight::MEDIUM).text_color(if playing { p.accent } else { p.ink }).truncate().child(if playing { format!("{}  ♪", g.title) } else { g.title.clone() }))
-                                    .child(div().text_size(p.text(11.8)).text_color(p.muted).truncate().child(g.composer.clone())),
+                                    .child(div().text_size(p.text(11.8)).text_color(p.muted).truncate().child(if g.catalog.is_empty() { g.composer.clone() } else { format!("{} · {}", g.composer, g.catalog) })),
                             )
                             .child(div().px(p.px(8.0)).py(p.px(2.5)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border).text_size(p.text(10.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(rec_badge))
                             .child(div().w(p.px(46.0)).text_size(p.text(11.6)).text_color(p.muted).child(format_clock(g.duration)))
+                            .child(
+                                div().id(SharedString::from(format!("compo-like-{idx}")))
+                                    .icon_tip(t(loc, if work_liked { "compositions.unlike_work" } else { "compositions.like_work" }), p)
+                                    .size(p.px(30.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
+                                    .hover(|s| s.bg(p.active_glass)).opacity(if work_liked { 1.0 } else { 0.0 }).group_hover("compo-row", |s| s.opacity(1.0))
+                                    .child(icon_svg(if work_liked { "heart-fill" } else { "heart" }, 13.0 * p.m.zoom, if work_liked { p.accent } else { p.muted }))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.stop_propagation();
+                                        let works = &mut this.session.liked_works;
+                                        if let Some(i) = works.iter().position(|k| *k == k_like) { works.remove(i); } else { works.push(k_like.clone()); }
+                                        // The ♥ filter's cached groups are keyed on liked_rev.
+                                        this.liked_rev = this.liked_rev.wrapping_add(1);
+                                        this.persist();
+                                        cx.notify();
+                                    })),
+                            )
                             .child(
                                 div().id(SharedString::from(format!("compo-play-{idx}")))
                                     .icon_tip(t(loc, "track.play"), p)
@@ -199,8 +242,17 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                                 ))
                                 .child(render_play_shuffle_pill(
                                     "compo-all", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), can_play, p,
-                                    move |this| this.start_queue(all_ids.clone(), 0, t(this.session.locale, "nav.compositions"), None),
-                                    move |this| this.start_shuffled_queue(all_ids_shuf.clone(), t(this.session.locale, "nav.compositions"), None),
+                                    move |this| {
+                                        let ids = this.work_queue_ids(&groups_play, None);
+                                        this.session.shuffle = false;
+                                        this.start_queue(ids, 0, t(this.session.locale, "nav.compositions"), None);
+                                    },
+                                    move |this| {
+                                        let ids = this.work_queue_ids(&groups_shuf, Some(crate::library_logic::fresh_shuffle_seed()));
+                                        // Track shuffle would scatter movements; the works are already in random order.
+                                        this.session.shuffle = false;
+                                        this.start_queue(ids, 0, t(this.session.locale, "nav.compositions"), None);
+                                    },
                                     cx,
                                 )),
                         ),

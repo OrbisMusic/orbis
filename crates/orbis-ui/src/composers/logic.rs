@@ -54,11 +54,12 @@ pub struct CachedComposerGroup {
 
 /// A Composers or Compositions grid entry, built from the shared filter state.
 pub trait ClassicalGroup: Sized {
-    fn build(tracks: &[Track], liked: &[String], graph: &ClassicalGraphIndex, st: &ClassicalViewState<Self>) -> Vec<Self>;
+    /// `liked_works`: work keys the user favourited (Compositions only; Composers ignores it).
+    fn build(tracks: &[Track], liked: &[String], liked_works: &[String], graph: &ClassicalGraphIndex, st: &ClassicalViewState<Self>) -> Vec<Self>;
 }
 
 impl ClassicalGroup for CachedComposerGroup {
-    fn build(tracks: &[Track], liked: &[String], graph: &ClassicalGraphIndex, st: &ClassicalViewState<Self>) -> Vec<Self> {
+    fn build(tracks: &[Track], liked: &[String], _liked_works: &[String], graph: &ClassicalGraphIndex, st: &ClassicalViewState<Self>) -> Vec<Self> {
         group_composers(tracks, liked, graph, st)
     }
 }
@@ -116,6 +117,7 @@ impl<G: ClassicalGroup> ClassicalViewState<G> {
         &self,
         tracks: &[Track],
         liked: &[String],
+        liked_works: &[String],
         graph: &ClassicalGraphIndex,
         tracks_rev: u64,
         liked_rev: u64,
@@ -136,7 +138,7 @@ impl<G: ClassicalGroup> ClassicalViewState<G> {
         {
             return Rc::clone(groups);
         }
-        let computed = Rc::new(G::build(tracks, liked, graph, self));
+        let computed = Rc::new(G::build(tracks, liked, liked_works, graph, self));
         *self.cache.borrow_mut() = Some((key, Rc::clone(&computed)));
         computed
     }
@@ -246,14 +248,14 @@ mod tests {
         graph.composers_by_track.insert("local-1".into(), vec!["Ludwig van Beethoven".into()]);
 
         let mut st = ComposersViewState::default();
-        let classical = st.grouped(&tracks, &[], &graph, 1, 0);
+        let classical = st.grouped(&tracks, &[], &[], &graph, 1, 0);
         assert_eq!(classical.len(), 2);
         assert_eq!(classical[0].name, "Frederic Chopin");
         assert_eq!(classical[1].name, "Ludwig van Beethoven");
         // Cache hit returns the exact same Rc allocation
-        assert!(Rc::ptr_eq(&classical, &st.grouped(&tracks, &[], &graph, 1, 0)));
+        assert!(Rc::ptr_eq(&classical, &st.grouped(&tracks, &[], &[], &graph, 1, 0)));
 
         st.classical_only = false;
-        assert_eq!(st.grouped(&tracks, &[], &graph, 1, 0).len(), 3);
+        assert_eq!(st.grouped(&tracks, &[], &[], &graph, 1, 0).len(), 3);
     }
 }
