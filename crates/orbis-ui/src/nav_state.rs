@@ -41,6 +41,7 @@ impl OrbisApp {
             ConfirmAction::DeleteTag(id) => self.delete_user_tag(&id),
             ConfirmAction::DeletePlaylist(key) => self.delete_playlist(&key),
             ConfirmAction::ClearListenLater => self.clear_listen_later(),
+            ConfirmAction::RemoveTracks(ids) => self.remove_library_tracks(ids, true),
         }
     }
 

@@ -39,6 +39,7 @@ pub mod keymap_views;
 pub mod lens_bookmarks;
 pub mod lens_drawer;
 pub mod library_logic;
+mod library_remove;
 pub mod listen_later;
 pub mod markdown;
 pub mod dock_icon;

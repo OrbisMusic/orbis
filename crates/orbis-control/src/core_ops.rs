@@ -86,6 +86,21 @@ impl OrbisCore {
         OrbisResponse::Ok { message: format!("ingested {} tracks, refreshed {}", fresh.len(), retagged.len()) }
     }
 
+    /// The UI owns the queue and re-syncs it after this; here only the library copy and DB shrink.
+    pub(crate) fn handle_remove_tracks(&mut self, ids: Vec<String>) -> OrbisResponse {
+        let removed = match self.db.forget_tracks(ids.clone()) {
+            Ok(n) => n,
+            Err(e) => return OrbisResponse::Error { code: "remove_failed".into(), message: e.to_string() },
+        };
+        let gone: std::collections::HashSet<&String> = ids.iter().collect();
+        self.tracks.retain(|t| !gone.contains(&t.id));
+        self.track_index = self.tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
+        let _ = self.search.sync_from_db(&self.db);
+        self.orbit_cache = None;
+        self.emit(CoreEvent::LibraryUpdated { track_count: self.tracks.len() });
+        OrbisResponse::Ok { message: format!("removed {removed} tracks") }
+    }
+
     pub(crate) fn handle_generated_deck(
         &mut self,
         slug: String,

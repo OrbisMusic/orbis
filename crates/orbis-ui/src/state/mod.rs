@@ -98,6 +98,8 @@ pub enum ConfirmAction {
     DeleteTag(String),
     DeletePlaylist(String),
     ClearListenLater,
+    /// Track ids; the dialog offers library-only removal or deleting the files too.
+    RemoveTracks(Vec<String>),
 }
 
 pub struct OrbisApp {

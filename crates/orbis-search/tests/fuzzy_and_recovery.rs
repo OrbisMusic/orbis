@@ -282,5 +282,9 @@ fn removed_tracks_leave_db_and_index_but_offline_and_present_files_stay() {
     assert!(!hits.iter().any(|h| h.id == "gone"), "removed track still indexed: {hits:?}");
     assert!(index.unified_search("waltz debby", 5).unwrap().iter().any(|h| h.id == "kept"));
     assert!(index.unified_search("blue green", 5).unwrap().iter().any(|h| h.id == "nas"));
+
+    assert_eq!(db.forget_tracks(vec!["kept".into()]).unwrap(), 1, "forget drops a track whose file still exists");
+    index.sync_from_db(&db).unwrap();
+    assert!(!index.unified_search("waltz debby", 5).unwrap().iter().any(|h| h.id == "kept"));
     let _ = fs::remove_dir_all(&dir);
 }

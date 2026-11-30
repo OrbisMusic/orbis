@@ -59,6 +59,9 @@ pub struct PersistedSession {
     /// Compositions: keys of works the user marked as favourites.
     #[serde(default)]
     pub liked_works: Vec<String>,
+    /// Track ids removed from the library (files kept); folder scans skip them.
+    #[serde(default)]
+    pub removed_tracks: Vec<String>,
 }
 
 /// The OS music folder (~/Music), the first entry of a fresh library.
@@ -91,6 +94,7 @@ impl PersistedSession {
             extra_separators: Vec::new(),
             reference_recordings: Default::default(),
             liked_works: Vec::new(),
+            removed_tracks: Vec::new(),
         }
     }
 }
