@@ -117,6 +117,8 @@ pub enum OrbisCommand {
     Prev,
     Seek { seconds: f64 },
     SetVolume { volume: u8 },
+    /// AI/MCP-originated volume: raises at most +10 over the current volume and never unmutes.
+    AiSetVolume { volume: u8 },
     SetVolumeMode { mode: VolumeMode },
     SetMute { muted: bool },
     PlayTrack { track_id: String, #[serde(default)] policy: PlaybackPolicy },
@@ -199,8 +201,9 @@ pub struct CoreSnapshot {
     pub target: AudioTargetInfo,
 }
 
+/// Wire shape: `{"status": "<variant>", "data": <payload>}` (adjacently tagged; internal tagging cannot carry the `Vec` variants).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(tag = "status", rename_all = "snake_case")]
+#[serde(tag = "status", content = "data", rename_all = "snake_case")]
 #[allow(clippy::large_enum_variant)] // short-lived channel message; boxing would churn every caller and the serde shape
 pub enum OrbisResponse {
     Ok { message: String },
@@ -235,4 +238,42 @@ pub enum CoreEvent {
     PreviewEnded,
     LoadFailed { message: String },
     Toast { message: String },
+}
+
+#[cfg(test)]
+mod wire_tests {
+    use super::*;
+
+    #[test]
+    fn every_response_variant_round_trips_through_json() {
+        let ledger = FidelityLedger { stages: Vec::new(), compute_headroom_x: 1.0, clipped_samples: 0 };
+        let all = vec![
+            OrbisResponse::Ok { message: "ok".into() },
+            OrbisResponse::Snapshot(CoreSnapshot {
+                playing: true, preview_active: false, elapsed: 1.5, volume: 40, volume_mode: VolumeMode::Dsp64Bit,
+                muted: false, current_track: None, queue_ids: vec!["a".into()], slot: 0, active_deck: "d".into(),
+                dsp: DspConfig::default(), ledger: Some(ledger.clone()), target: AudioTargetInfo::default(),
+            }),
+            OrbisResponse::Ledger(ledger),
+            OrbisResponse::Meter(MeterTapSnapshot::default()),
+            OrbisResponse::Lens(LensResult::default()),
+            OrbisResponse::Search(Vec::new()),
+            OrbisResponse::Editions(Vec::new()),
+            OrbisResponse::AlbumGraph(AlbumGraphDetails::default()),
+            OrbisResponse::Decks(vec!["studio".into()]),
+            OrbisResponse::Targets(vec![AudioTargetInfo::default()]),
+            OrbisResponse::Bookmarks(Vec::new()),
+            OrbisResponse::Tags(vec![FacetBucket { label: "jazz".into(), count: 2 }]),
+            OrbisResponse::TrackTags(vec!["x".into()]),
+            OrbisResponse::TagPreview { applied: false, diffs: Vec::new() },
+            OrbisResponse::AuPlugins(Vec::new()),
+            OrbisResponse::AuChain { chain: Default::default(), slots: Vec::new() },
+            OrbisResponse::Error { code: "c".into(), message: "m".into() },
+        ];
+        for resp in all {
+            let json = serde_json::to_string(&resp).unwrap_or_else(|e| panic!("serialize {resp:?}: {e}"));
+            let back: OrbisResponse = serde_json::from_str(&json).unwrap_or_else(|e| panic!("deserialize {json}: {e}"));
+            assert_eq!(back, resp);
+        }
+    }
 }

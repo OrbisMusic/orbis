@@ -51,7 +51,9 @@ impl CoreHandle {
 
     pub fn subscribe_events(&self) -> Receiver<CoreEvent> {
         let (tx, rx) = async_channel::bounded(64);
-        if let Ok(mut subs) = self.event_subs.lock() { subs.retain(|s| !s.is_closed()); subs.push(tx); }
+        let mut subs = self.event_subs.lock().unwrap_or_else(|e| e.into_inner());
+        subs.retain(|s| !s.is_closed());
+        subs.push(tx);
         rx
     }
 }
@@ -134,7 +136,9 @@ impl OrbisCore {
                 }
                 match req_rx.try_recv() {
                     Ok((cmd, reply)) => {
-                        let resp = core.handle_command(cmd);
+                        // A panicking command must not take the core thread (and every client) down with it.
+                        let resp = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| core.handle_command(cmd)))
+                            .unwrap_or_else(|_| OrbisResponse::Error { code: "core_panic".into(), message: "command panicked; core kept running".into() });
                         let _ = reply.send_blocking(resp);
                     }
                     Err(async_channel::TryRecvError::Empty) => {
@@ -156,10 +160,9 @@ impl OrbisCore {
     }
 
     pub(crate) fn emit(&self, ev: CoreEvent) {
-        if let Ok(mut subs) = self.event_subs.lock() {
-            subs.retain(|s| !s.is_closed());
-            for s in subs.iter() { let _ = s.try_send(ev.clone()); }
-        }
+        let mut subs = self.event_subs.lock().unwrap_or_else(|e| e.into_inner());
+        subs.retain(|s| !s.is_closed());
+        for s in subs.iter() { let _ = s.try_send(ev.clone()); }
     }
 
     pub(crate) fn current_track(&self) -> Option<&Track> {

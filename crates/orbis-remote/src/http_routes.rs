@@ -1,8 +1,8 @@
 use crate::http_guards::{detect_image_mime, extract_bearer_header, security_guard_layer};
 use crate::pairing_auth::{PairError, PairingManager};
 use crate::pwa_assets::{APP_JS, INDEX_HTML, MANIFEST_JSON, STYLES_CSS};
-use crate::ws_hub::{handle_ws_session, is_remote_command_allowed};
-use axum::extract::{Query, State, WebSocketUpgrade};
+use crate::ws_hub::{forward_remote_command, handle_ws_session, is_remote_command_allowed};
+use axum::extract::{DefaultBodyLimit, Query, State, WebSocketUpgrade};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware;
 use axum::response::{Html, IntoResponse, Json};
@@ -19,6 +19,8 @@ use tokio::sync::Semaphore;
 const MAX_COVER_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_WS_MSG_BYTES: usize = 256 * 1024;
 const MAX_WS_FRAME_BYTES: usize = 64 * 1024;
+/// Only JSON commands / PIN posts arrive as bodies.
+const MAX_BODY_BYTES: usize = 64 * 1024;
 
 #[derive(Clone, Copy)]
 pub(crate) struct PeerIp(pub(crate) IpAddr);
@@ -52,6 +54,7 @@ pub(crate) fn build_router(state: AppState) -> Router {
         .route("/api/ws-ticket", post(api_ws_ticket))
         .route("/api/cover", get(api_cover))
         .route("/ws", get(ws_upgrade))
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(middleware::from_fn_with_state(hosts, security_guard_layer))
         .with_state(state)
 }
@@ -63,10 +66,10 @@ async fn api_pair(State(st): State<AppState>, req_ext: axum::extract::Extension<
     match res {
         Ok(Ok((dev, token))) => (StatusCode::OK, Json(serde_json::json!(PairResponse { device_id: dev.id, token }))),
         Ok(Err(PairError::Expired)) => (StatusCode::GONE, Json(serde_json::json!({"error":"PIN expired"}))),
-        Ok(Err(PairError::LockedOutRotated { .. })) => (StatusCode::TOO_MANY_REQUESTS, Json(serde_json::json!({"error":"Too many attempts; pairing locked"}))),
+        Ok(Err(PairError::LockedOut)) => (StatusCode::TOO_MANY_REQUESTS, Json(serde_json::json!({"error":"Too many attempts; pairing locked"}))),
         Ok(Err(PairError::RateLimited)) => (StatusCode::TOO_MANY_REQUESTS, Json(serde_json::json!({"error":"Rate limited; try again later"}))),
         Ok(Err(PairError::Storage)) => (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({"error":"failed to persist paired device"}))),
-        Ok(Err(PairError::InvalidPin { remaining_attempts })) => (StatusCode::UNAUTHORIZED, Json(serde_json::json!({"error":"Invalid PIN","remaining":remaining_attempts}))),
+        Ok(Err(PairError::InvalidPin { .. })) => (StatusCode::UNAUTHORIZED, Json(serde_json::json!({"error":"Invalid PIN"}))),
         Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({"error":"pairing worker error"}))),
     }
 }
@@ -79,15 +82,16 @@ async fn api_ws_ticket(State(st): State<AppState>, headers: HeaderMap) -> impl I
 
 async fn api_ctl(State(st): State<AppState>, headers: HeaderMap, Json(cmd): Json<OrbisCommand>) -> impl IntoResponse {
     let Some(tok) = extract_bearer_header(&headers) else {
-        return (StatusCode::UNAUTHORIZED, Json(OrbisResponse::Error { code: "unauthorized".into(), message: "missing bearer token".into() }));
+        return (StatusCode::UNAUTHORIZED, Json(orbis_control::response_json(&OrbisResponse::Error { code: "unauthorized".into(), message: "missing bearer token".into() })));
     };
     if st.auth.verify_bearer(&tok).is_none() {
-        return (StatusCode::UNAUTHORIZED, Json(OrbisResponse::Error { code: "unauthorized".into(), message: "invalid or revoked token".into() }));
+        return (StatusCode::UNAUTHORIZED, Json(orbis_control::response_json(&OrbisResponse::Error { code: "unauthorized".into(), message: "invalid or revoked token".into() })));
     }
     if !is_remote_command_allowed(&cmd) {
-        return (StatusCode::FORBIDDEN, Json(OrbisResponse::Error { code: "forbidden_remote_command".into(), message: "command is restricted to local desktop control".into() }));
+        return (StatusCode::FORBIDDEN, Json(orbis_control::response_json(&OrbisResponse::Error { code: "forbidden_remote_command".into(), message: "command is restricted to local desktop control".into() })));
     }
-    (StatusCode::OK, Json(st.core.send(cmd).await))
+    let resp = forward_remote_command(&st.core, cmd).await;
+    (StatusCode::OK, Json(orbis_control::response_json(&resp)))
 }
 
 async fn api_cover(State(st): State<AppState>, headers: HeaderMap) -> impl IntoResponse {

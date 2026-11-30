@@ -178,7 +178,8 @@ pub async fn dispatch_tool(core: &CoreHandle, name: &str, args: Value) -> OrbisR
                     let seconds = if raw.is_finite() { raw.clamp(0.0, 86_400.0) } else { 0.0 };
                     OrbisCommand::Seek { seconds }
                 }
-                "volume" => OrbisCommand::SetVolume { volume: args.get("volume").and_then(Value::as_u64).unwrap_or(50).min(100) as u8 },
+                // AI volume: the core caps the raise at +10 and leaves mute alone.
+                "volume" => OrbisCommand::AiSetVolume { volume: args.get("volume").and_then(Value::as_u64).unwrap_or(50).min(100) as u8 },
                 "play_track" => OrbisCommand::PlayTrack {
                     track_id: args.get("track_id").and_then(Value::as_str).unwrap_or("").to_string(),
                     policy,

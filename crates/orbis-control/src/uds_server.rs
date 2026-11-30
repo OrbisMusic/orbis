@@ -29,6 +29,14 @@ pub fn default_socket_path() -> PathBuf {
         .join("orbis.sock")
 }
 
+/// JSON for a wire reply (UDS / WS / HTTP / MCP); a serialization failure becomes an `error` reply so a
+/// caller is never left waiting on a reply that was silently dropped.
+pub fn response_json(resp: &OrbisResponse) -> serde_json::Value {
+    serde_json::to_value(resp).unwrap_or_else(|e| {
+        serde_json::json!({ "status": "error", "data": { "code": "serialize_failed", "message": e.to_string() } })
+    })
+}
+
 /// Request line that turns a connection into a one-way `CoreEvent` JSON-lines stream (used by `connect_uds_handle`).
 pub(crate) const UDS_SUBSCRIBE_LINE: &str = "subscribe_events";
 
@@ -124,14 +132,13 @@ impl UdsDaemon {
                                         message: err.to_string(),
                                     },
                                 };
-                                if let Ok(mut out) = serde_json::to_string(&resp) {
-                                    out.push('\n');
-                                    if tokio::time::timeout(UDS_IO_TIMEOUT, wr.write_all(out.as_bytes()))
-                                        .await
-                                        .map_or(true, |r| r.is_err())
-                                    {
-                                        break;
-                                    }
+                                let mut out = response_json(&resp).to_string();
+                                out.push('\n');
+                                if tokio::time::timeout(UDS_IO_TIMEOUT, wr.write_all(out.as_bytes()))
+                                    .await
+                                    .map_or(true, |r| r.is_err())
+                                {
+                                    break;
                                 }
                             }
                         });

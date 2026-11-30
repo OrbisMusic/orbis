@@ -2,7 +2,12 @@ use axum::extract::{Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use std::net::IpAddr;
 use std::sync::Arc;
+use std::time::Duration;
+
+/// Whole-request budget (headers are bounded by hyper; this bounds a slow-dripped body). WS sessions run after the upgrade, outside it.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub(crate) async fn security_guard_layer(
     State(allowed_hosts): State<Arc<Vec<String>>>,
@@ -25,7 +30,9 @@ pub(crate) async fn security_guard_layer(
             return StatusCode::FORBIDDEN.into_response();
         }
     }
-    let mut resp = next.run(req).await;
+    let Ok(mut resp) = tokio::time::timeout(REQUEST_TIMEOUT, next.run(req)).await else {
+        return StatusCode::REQUEST_TIMEOUT.into_response();
+    };
     let h = resp.headers_mut();
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
@@ -49,7 +56,8 @@ pub(crate) fn is_allowed_authority(raw: &str, allowed: &[String]) -> bool {
     } else {
         h.as_str()
     };
-    allowed.iter().any(|a| a.eq_ignore_ascii_case(host_only))
+    // Any IP literal is fine (DNS rebinding needs a name), so Tailscale / new DHCP addresses work; names stay allowlisted.
+    host_only.parse::<IpAddr>().is_ok() || allowed.iter().any(|a| a.eq_ignore_ascii_case(host_only))
 }
 
 pub(crate) fn is_allowed_origin(origin: &str, allowed: &[String]) -> bool {
@@ -86,7 +94,9 @@ mod tests {
         assert!(is_allowed_authority("192.168.1.20:47675", &a));
         assert!(is_allowed_authority("[::1]:47675", &a));
         assert!(is_allowed_authority("[::1]", &a));
-        assert!(!is_allowed_authority("[::2]:47675", &a));
+        assert!(is_allowed_authority("[::2]:47675", &a), "any IP literal");
+        assert!(is_allowed_authority("100.101.102.103:47675", &a), "Tailscale / new DHCP IP");
+        assert!(!is_allowed_authority("rebind.attacker.example:47675", &a));
         assert!(!is_allowed_authority("[::1]:notaport", &a));
         assert!(!is_allowed_authority("localhost:47675:47675", &a));
         assert!(!is_allowed_authority("evil.com@localhost", &a));
@@ -102,5 +112,7 @@ mod tests {
         assert!(!is_allowed_origin("https://localhost:47675:47675", &a));
         assert!(!is_allowed_origin("https://localhost:47675/path", &a));
         assert!(!is_allowed_origin("ftp://localhost", &a));
+        assert!(is_allowed_origin("https://100.101.102.103:47675", &a));
+        assert!(!is_allowed_origin("https://evil.com:47675", &a));
     }
 }

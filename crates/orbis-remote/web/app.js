@@ -85,18 +85,16 @@ async function connect() {
     setTimeout(connect, 1500);
     return;
   }
-  let opened = false;
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   ws = new WebSocket(`${proto}//${location.host}/ws?ticket=${encodeURIComponent(ticket)}`);
   ws.onopen = () => {
-    opened = true;
     $('pair-view').classList.add('hidden');
     $('ctrl-view').classList.remove('hidden');
     send({ cmd: 'get_snapshot' });
   };
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
-    if (msg.status === 'snapshot') renderSnap(msg);
+    if (msg.status === 'snapshot') renderSnap(msg.data);
     if (msg.event === 'state_changed') renderSnap(msg);
     if (msg.event === 'meter_updated') {
       $('vu-l').style.width = `${Math.min(100, Math.round(Math.sqrt(msg.peak_linear[0]) * 100))}%`;
@@ -104,7 +102,8 @@ async function connect() {
     }
   };
   ws.onclose = (ev) => {
-    if (ev.code === 4001 || !opened) { resetToPair('Session revoked or unauthorized. Please pair again.'); return; }
+    // Only an explicit revoke clears the token; a bad token shows up as 401 on the next /api/ws-ticket.
+    if (ev.code === 4001) { resetToPair('Session revoked or unauthorized. Please pair again.'); return; }
     setTimeout(connect, 1500);
   };
 }

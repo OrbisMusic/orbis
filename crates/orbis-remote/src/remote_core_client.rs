@@ -4,7 +4,7 @@ use anyhow::{Result, bail};
 use futures_util::{SinkExt, StreamExt};
 use orbis_control::{CoreHandle, RpcRequest, TokioRuntimeHost};
 use orbis_types::{CoreEvent, OrbisResponse};
-use std::collections::VecDeque;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio_tungstenite::Connector;
@@ -72,7 +72,9 @@ impl RemoteCoreClient {
                     Ok((ws_stream, _)) => {
                         backoff_ms = 100;
                         let (mut ws_tx, mut ws_rx) = ws_stream.split();
-                        let mut pending: VecDeque<async_channel::Sender<OrbisResponse>> = VecDeque::new();
+                        // Replies carry the request `id` back; pending is keyed by it so a lost reply can't shift the rest.
+                        let mut pending: BTreeMap<u64, async_channel::Sender<OrbisResponse>> = BTreeMap::new();
+                        let mut next_id = 0_u64;
                         let mut ping_tick = tokio::time::interval(WS_IDLE_TIMEOUT);
                         ping_tick.reset();
                         let mut last_rx = Instant::now();
@@ -88,16 +90,23 @@ impl RemoteCoreClient {
                                                 }).await;
                                                 continue;
                                             }
-                                            if let Ok(json) = serde_json::to_string(&cmd) {
-                                                if ws_tx.send(Message::Text(json.into())).await.is_err() {
-                                                    let _ = reply_tx.send(OrbisResponse::Error {
-                                                        code: "reconnecting".into(),
-                                                        message: "remote socket dropped; reconnecting".into(),
-                                                    }).await;
-                                                    break;
-                                                }
-                                                pending.push_back(reply_tx);
+                                            let Ok(mut json) = serde_json::to_value(&cmd) else {
+                                                let _ = reply_tx.send(OrbisResponse::Error { code: "bad_command".into(), message: "command failed to serialize".into() }).await;
+                                                continue;
+                                            };
+                                            next_id += 1;
+                                            if let Some(obj) = json.as_object_mut() {
+                                                obj.insert("id".into(), next_id.into());
                                             }
+                                            if ws_tx.send(Message::Text(json.to_string().into())).await.is_err() {
+                                                let _ = reply_tx.send(OrbisResponse::Error {
+                                                    code: "reconnecting".into(),
+                                                    message: "remote socket dropped; reconnecting".into(),
+                                                }).await;
+                                                fail_pending(&mut pending, "reconnecting", "remote socket dropped; reconnecting").await;
+                                                break;
+                                            }
+                                            pending.insert(next_id, reply_tx);
                                         }
                                         Err(_) => return,
                                     }
@@ -108,11 +117,21 @@ impl RemoteCoreClient {
                                         Some(Ok(Message::Text(txt))) => {
                                             if let Ok(ev) = serde_json::from_str::<CoreEvent>(&txt) {
                                                 broadcast(&subs_bg, ev);
-                                            } else if let Ok(resp) = serde_json::from_str::<OrbisResponse>(&txt) {
+                                            } else if let Ok(mut raw) = serde_json::from_str::<serde_json::Value>(&txt) {
+                                                let id = raw.as_object_mut().and_then(|o| o.remove("id")).and_then(|v| v.as_u64());
+                                                // A host without id echo answers in order: fall back to the oldest request.
+                                                let tx = match id {
+                                                    Some(id) => pending.remove(&id),
+                                                    None => pending.pop_first().map(|(_, tx)| tx),
+                                                };
+                                                let resp = serde_json::from_value::<OrbisResponse>(raw).unwrap_or_else(|e| OrbisResponse::Error {
+                                                    code: "bad_reply".into(),
+                                                    message: format!("unparseable remote reply: {e}"),
+                                                });
                                                 if let OrbisResponse::Snapshot(ref s) = resp {
                                                     broadcast(&subs_bg, CoreEvent::StateChanged(s.clone()));
                                                 }
-                                                if let Some(tx) = pending.pop_front() {
+                                                if let Some(tx) = tx {
                                                     let _ = tx.send(resp).await;
                                                 }
                                             }
@@ -168,8 +187,8 @@ impl RemoteCoreClient {
     }
 }
 
-async fn fail_pending(pending: &mut VecDeque<async_channel::Sender<OrbisResponse>>, code: &str, msg: &str) {
-    while let Some(tx) = pending.pop_front() {
+async fn fail_pending(pending: &mut BTreeMap<u64, async_channel::Sender<OrbisResponse>>, code: &str, msg: &str) {
+    while let Some((_, tx)) = pending.pop_first() {
         let _ = tx.send(OrbisResponse::Error { code: code.into(), message: msg.into() }).await;
     }
 }
@@ -181,8 +200,7 @@ async fn drain_req_rx(req_rx: &async_channel::Receiver<RpcRequest>, code: &str, 
 }
 
 fn broadcast(subs: &Arc<Mutex<Vec<async_channel::Sender<CoreEvent>>>>, ev: CoreEvent) {
-    if let Ok(mut list) = subs.lock() {
-        list.retain(|s| !s.is_closed());
-        for s in list.iter() { let _ = s.try_send(ev.clone()); }
-    }
+    let mut list = subs.lock().unwrap_or_else(|e| e.into_inner());
+    list.retain(|s| !s.is_closed());
+    for s in list.iter() { let _ = s.try_send(ev.clone()); }
 }

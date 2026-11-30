@@ -12,6 +12,7 @@ pub const WS_CLOSE_REVOKED: u16 = 4001;
 const WS_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 
 const MAX_REMOTE_QUEUE_IDS: usize = 10_000;
+const MAX_REMOTE_TRACK_ID_BYTES: usize = 1024;
 const WS_PING_INTERVAL: Duration = Duration::from_secs(20);
 const WS_DEAD_PEER_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -22,6 +23,9 @@ pub fn is_remote_command_allowed(cmd: &OrbisCommand) -> bool {
     match cmd {
         OrbisCommand::SetQueue { queue_ids, .. } => queue_ids.len() <= MAX_REMOTE_QUEUE_IDS,
         OrbisCommand::GetAlbumGraph { track_ids } => track_ids.len() <= MAX_REMOTE_QUEUE_IDS,
+        OrbisCommand::PlayTrack { track_id, .. } | OrbisCommand::EnqueueTrack { track_id } => {
+            track_id.len() <= MAX_REMOTE_TRACK_ID_BYTES
+        }
         OrbisCommand::Play
         | OrbisCommand::Pause
         | OrbisCommand::TogglePlay
@@ -30,8 +34,6 @@ pub fn is_remote_command_allowed(cmd: &OrbisCommand) -> bool {
         | OrbisCommand::Seek { .. }
         | OrbisCommand::SetVolume { .. }
         | OrbisCommand::SetMute { .. }
-        | OrbisCommand::PlayTrack { .. }
-        | OrbisCommand::EnqueueTrack { .. }
         | OrbisCommand::StartOrbitRadio { .. }
         | OrbisCommand::GetSnapshot
         | OrbisCommand::GetLedger
@@ -50,6 +52,24 @@ pub fn is_remote_command_allowed(cmd: &OrbisCommand) -> bool {
         | OrbisCommand::ListUserTags => true,
         _ => false,
     }
+}
+
+/// Runs an allowlisted remote command; queue-growing commands are refused once the queue holds
+/// `MAX_REMOTE_QUEUE_IDS` (the same bound `SetQueue` gets), so a remote can't grow it without limit.
+pub(crate) async fn forward_remote_command(core: &CoreHandle, cmd: OrbisCommand) -> OrbisResponse {
+    if !is_remote_command_allowed(&cmd) {
+        return OrbisResponse::Error {
+            code: "forbidden_remote_command".into(),
+            message: "command is restricted to local desktop control".into(),
+        };
+    }
+    if matches!(cmd, OrbisCommand::PlayTrack { .. } | OrbisCommand::EnqueueTrack { .. } | OrbisCommand::StartOrbitRadio { .. })
+        && let OrbisResponse::Snapshot(s) = core.send(OrbisCommand::GetSnapshot).await
+        && s.queue_ids.len() >= MAX_REMOTE_QUEUE_IDS
+    {
+        return OrbisResponse::Error { code: "queue_full".into(), message: format!("queue is capped at {MAX_REMOTE_QUEUE_IDS} tracks for remotes") };
+    }
+    core.send(cmd).await
 }
 
 async fn send_timed(
@@ -119,12 +139,14 @@ pub async fn handle_ws_session(
                             let _ = send_revoked_close(&mut ws_tx).await;
                             break;
                         }
-                        let resp = match serde_json::from_str::<OrbisCommand>(&text) {
-                            Ok(cmd) if is_remote_command_allowed(&cmd) => core.send(cmd).await,
-                            Ok(_) => OrbisResponse::Error {
-                                code: "forbidden_remote_command".into(),
-                                message: "command is restricted to local desktop control".into(),
-                            },
+                        // Optional client `id` is echoed on the reply so `orbis --connect` can correlate it.
+                        let mut req_id = None;
+                        let parsed = serde_json::from_str::<serde_json::Value>(&text).and_then(|mut v| {
+                            req_id = v.as_object_mut().and_then(|o| o.remove("id"));
+                            serde_json::from_value::<OrbisCommand>(v)
+                        });
+                        let resp = match parsed {
+                            Ok(cmd) => forward_remote_command(&core, cmd).await,
                             Err(err) => OrbisResponse::Error {
                                 code: "invalid_command".into(),
                                 message: err.to_string(),
@@ -133,9 +155,11 @@ pub async fn handle_ws_session(
                         if let OrbisResponse::Snapshot(ref snap) = resp {
                             playing = snap.playing;
                         }
-                        if let Ok(out) = serde_json::to_string(&resp)
-                            && !send_timed(&mut ws_tx, Message::Text(out.into())).await
-                        {
+                        let mut out = orbis_control::response_json(&resp);
+                        if let (Some(id), Some(obj)) = (req_id, out.as_object_mut()) {
+                            obj.insert("id".into(), id);
+                        }
+                        if !send_timed(&mut ws_tx, Message::Text(out.to_string().into())).await {
                             break;
                         }
                     }

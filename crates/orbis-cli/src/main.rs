@@ -41,7 +41,7 @@ fn main() -> ExitCode {
                    orbis                                                 Launch native 120Hz GPUI desktop app\n  \
                    orbis --version                                       Print app version from CHANGELOG.md\n  \
                    ORBIS_TOKEN=<T> orbis --connect <host> [--cert-fp FP] Mac-to-Mac native GPUI remote mode\n  \
-                   orbis daemon [--bind ADDR] [--no-tls]                 Run headless core + UDS + Remote + mDNS\n  \
+                   orbis daemon [--bind ADDR] [--no-tls] [--pair [MIN]] Run headless core + UDS + Remote + mDNS (--pair: open PIN pairing for MIN minutes, default 5)\n  \
                    ORBIS_TOKEN=<T> orbis ctl [--host H --cert-fp FP] <c> Control local or remote Orbis daemon\n  \
                    orbis mcp [--http 127.0.0.1:47674]                    Run MCP server (attaches to live orbis.sock)\n  \
                    orbis discover                                        Discover LAN hosts via Bonjour mDNS\n  \
@@ -117,16 +117,31 @@ fn cmd_daemon(args: &[String]) -> ExitCode {
         println!("TLS SHA-256 Fingerprint: {fp}");
     }
     println!("Unix socket (0600): {}", sock.display());
-    // PINs expire after PIN_TTL_SECS; print a fresh one each window so the headless daemon stays pairable.
-    rt.spawn(async move {
-        let mut tick = tokio::time::interval(std::time::Duration::from_secs(PIN_TTL_SECS));
-        loop {
-            tick.tick().await;
-            println!("6-Digit Pairing PIN: {}", auth.rotate_pin());
+    // Pairing is closed unless asked for, and then only for a bounded window (the daemon binds 0.0.0.0).
+    match pair_window_minutes(args) {
+        Some(mins) => {
+            rt.spawn(async move {
+                let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(mins * 60);
+                let mut tick = tokio::time::interval(std::time::Duration::from_secs(PIN_TTL_SECS));
+                loop {
+                    tick.tick().await;
+                    if tokio::time::Instant::now() >= deadline { break; }
+                    println!("6-Digit Pairing PIN: {}", auth.rotate_pin());
+                }
+                auth.expire_pin_now();
+                println!("Pairing window closed; restart with --pair to pair another device");
+            });
         }
-    });
+        None => println!("Pairing closed; run `orbis daemon --pair [MINUTES]` to pair a device"),
+    }
     rt.block_on(async { let _ = tokio::signal::ctrl_c().await; });
     ExitCode::SUCCESS
+}
+
+/// `--pair [MINUTES]` → pairing window length (default 5, max 60); `None` keeps pairing closed.
+fn pair_window_minutes(args: &[String]) -> Option<u64> {
+    let i = args.iter().position(|a| a == "--pair")?;
+    Some(args.get(i + 1).and_then(|v| v.parse::<u64>().ok()).unwrap_or(5).clamp(1, 60))
 }
 
 fn cmd_ctl(args: &[String]) -> ExitCode {
@@ -166,15 +181,21 @@ fn cmd_ctl(args: &[String]) -> ExitCode {
     }
 
     match UdsClient::new(&default_socket_path()).send(&cmd) {
-        Ok(resp) => { println!("{}", serde_json::to_string_pretty(&resp).unwrap_or_default()); ExitCode::SUCCESS }
+        Ok(resp) => { println!("{}", serde_json::to_string_pretty(&orbis_control::response_json(&resp)).unwrap_or_default()); ExitCode::SUCCESS }
         Err(e) => { eprintln!("orbis ctl: failed to reach daemon at {}: {e}", default_socket_path().display()); ExitCode::FAILURE }
     }
 }
 
 fn cmd_mcp(args: &[String]) -> ExitCode {
     let Ok(rt) = TokioRuntimeHost::start() else { return ExitCode::FAILURE };
-    let core = match connect_uds_handle(&rt, &default_socket_path()) {
+    let sock = default_socket_path();
+    let core = match connect_uds_handle(&rt, &sock) {
         Ok(live) => live,
+        // Something is listening but didn't answer: starting a second OrbisCore would fight it over the DB/audio.
+        Err(e) if std::os::unix::net::UnixStream::connect(&sock).is_ok() => {
+            eprintln!("orbis mcp: a live Orbis is on {} but did not respond: {e}", sock.display());
+            return ExitCode::FAILURE;
+        }
         Err(_) => {
             let app_dir = OrbisStore::app_support_dir();
             let tracks = OrbisStore::open_default().map(|s| s.load_catalog().0).unwrap_or_default();
@@ -203,5 +224,20 @@ fn cmd_mcp(args: &[String]) -> ExitCode {
     match rt.block_on(server.serve_stdio()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => { eprintln!("orbis mcp: stdio error: {e}"); ExitCode::FAILURE }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pair_window_minutes;
+
+    #[test]
+    fn pairing_stays_closed_without_flag_and_is_bounded_with_it() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(pair_window_minutes(&a(&["--bind", "0.0.0.0:1"])), None);
+        assert_eq!(pair_window_minutes(&a(&["--pair"])), Some(5));
+        assert_eq!(pair_window_minutes(&a(&["--pair", "--no-tls"])), Some(5));
+        assert_eq!(pair_window_minutes(&a(&["--pair", "10"])), Some(10));
+        assert_eq!(pair_window_minutes(&a(&["--pair", "9999"])), Some(60));
     }
 }

@@ -220,3 +220,27 @@ fn uds_refuses_live_socket_takeover_and_pushes_events_to_attached_handle() {
     assert!(!sock.exists(), "dropping the owner removes its own socket");
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn ai_volume_steps_up_at_most_ten_keeps_mute_and_uds_replies_to_list_commands() {
+    let dir = std::env::temp_dir().join(format!("orbis-ctrl-aivol-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let core = OrbisCore::start(&dir, vec![mk_track("t1")]).expect("start core");
+    let vol = |r: OrbisResponse| match r { OrbisResponse::Snapshot(s) => (s.volume, s.muted), other => panic!("unexpected: {other:?}") };
+
+    assert_eq!(vol(core.send_blocking(OrbisCommand::SetVolume { volume: 50 })), (50, false));
+    let _ = core.send_blocking(OrbisCommand::SetMute { muted: true });
+    assert_eq!(vol(core.send_blocking(OrbisCommand::AiSetVolume { volume: 100 })), (60, true), "AI raise capped at +10, stays muted");
+    assert_eq!(vol(core.send_blocking(OrbisCommand::AiSetVolume { volume: 20 })), (20, true), "AI may lower freely");
+    assert_eq!(vol(core.send_blocking(OrbisCommand::SetVolume { volume: 90 })), (90, false), "user volume unchanged: no cap, unmutes");
+
+    // Vec-carrying replies used to fail serialization and the UDS client hung until timeout.
+    let rt = TokioRuntimeHost::start().expect("start tokio");
+    let sock = dir.join("orbis.sock");
+    let _daemon = UdsDaemon::start(&rt, core.clone(), &sock).expect("start uds");
+    let client = UdsClient::new(&sock);
+    assert!(matches!(client.send(&OrbisCommand::Search { query: "Track".into(), limit: 5 }), Ok(OrbisResponse::Search(_))));
+    assert!(matches!(client.send(&OrbisCommand::ListDecks), Ok(OrbisResponse::Decks(_))));
+    let _ = fs::remove_dir_all(&dir);
+}

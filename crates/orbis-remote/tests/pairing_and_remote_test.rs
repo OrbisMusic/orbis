@@ -41,7 +41,7 @@ fn pairing_enforces_ttl_5_attempt_lockout_qr_and_tls_cert() {
     let (w, cells) = build_qr_matrix(&format!("https://127.0.0.1:47675/?pin={pin1}")).expect("QR");
     assert!(w >= 21 && cells.len() == w * w);
 
-    // 5 failed attempts rotate PIN automatically.
+    // 5 failed attempts lock this client out.
     for i in 0..4 {
         assert_eq!(
             auth.pair_with_pin("999999", "Bad"),
@@ -49,7 +49,7 @@ fn pairing_enforces_ttl_5_attempt_lockout_qr_and_tls_cert() {
         );
     }
     let locked = auth.pair_with_pin("999999", "Bad");
-    assert!(matches!(locked, Err(PairError::LockedOutRotated { .. })));
+    assert_eq!(locked, Err(PairError::LockedOut));
 
     // Expired PIN rejected.
     auth.expire_pin_now();
@@ -116,6 +116,11 @@ fn mac_to_mac_remote_core_handle_controls_host_and_enforces_dop_interlock() {
         std::thread::sleep(Duration::from_millis(25));
     }
     assert!(connected, "RemoteCoreClient should connect and fetch snapshot");
+
+    // Vec-carrying replies used to vanish server-side and shift every later reply on the FIFO.
+    assert!(matches!(remote.send_blocking(OrbisCommand::Search { query: "Track".into(), limit: 5 }), OrbisResponse::Search(_)));
+    assert!(matches!(remote.send_blocking(OrbisCommand::ListDecks), OrbisResponse::Decks(_)));
+    assert!(matches!(remote.send_blocking(OrbisCommand::GetSnapshot), OrbisResponse::Snapshot(_)));
 
     // Lock volume mode to Fixed on DSD track -> remote SetVolume MUST be blocked by DoP interlock!
     // SetVolumeMode is local-only, so the host switches the mode; remote SetVolume must still hit the interlock.

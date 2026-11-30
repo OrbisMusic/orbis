@@ -46,7 +46,7 @@ pub(crate) fn send_remote_ctl(
     });
     match res {
         Ok((st, body)) => {
-            println!("{}", serde_json::to_string_pretty(&body).unwrap_or_default());
+            println!("{}", serde_json::to_string_pretty(&orbis_control::response_json(&body)).unwrap_or_default());
             if st.is_success() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
         }
         Err(e) => {

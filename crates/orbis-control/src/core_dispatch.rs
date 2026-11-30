@@ -17,7 +17,8 @@ impl OrbisCore {
             OrbisCommand::Next => { self.clear_preview_state(); self.resume_elapsed = None; self.step_queue(1) }
             OrbisCommand::Prev => { self.clear_preview_state(); self.resume_elapsed = None; self.step_queue(-1) }
             OrbisCommand::Seek { seconds } => self.handle_seek(seconds),
-            OrbisCommand::SetVolume { volume } => self.handle_set_volume(volume),
+            OrbisCommand::SetVolume { volume } => self.handle_set_volume(volume, false),
+            OrbisCommand::AiSetVolume { volume } => self.handle_set_volume(volume, true),
             OrbisCommand::SetVolumeMode { mode } => {
                 if self.muted && self.current_track().is_some_and(|t| t.is_dsd)
                     && matches!(mode, orbis_types::VolumeMode::Fixed | orbis_types::VolumeMode::DeviceHardware)

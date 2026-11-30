@@ -18,6 +18,8 @@ fn strict_ai_command_guard_blocks_dangerous_commands_and_caps_peq() {
     }).is_none());
     assert!(guard_ai_command_strict(OrbisCommand::LoadIr { path: Some("/tmp/x.wav".into()) }).is_none());
     assert!(guard_ai_command_strict(OrbisCommand::SwitchOutput { name: "Built-in".into() }).is_none());
+    // AI volume goes through the capped, mute-preserving core path.
+    assert_eq!(guard_ai_command_strict(OrbisCommand::SetVolume { volume: 200 }), Some(OrbisCommand::AiSetVolume { volume: 100 }));
 
     let cfg = DspConfig { bands: (0..60).map(|_| PeqBand::peaking(1000.0, 20.0, 1.0, true)).collect(), ..Default::default() };
     let Some(OrbisCommand::ApplyDsp { config }) = guard_ai_command_strict(OrbisCommand::ApplyDsp { config: cfg }) else {

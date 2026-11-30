@@ -25,8 +25,9 @@ pub fn guard_ai_command_strict(cmd: OrbisCommand) -> Option<OrbisCommand> {
         | OrbisCommand::GetSnapshot
         | OrbisCommand::GetLedger
         | OrbisCommand::GetMeter => Some(cmd),
-        OrbisCommand::SetVolume { volume } => Some(OrbisCommand::SetVolume { volume: volume.min(100) }),
-        OrbisCommand::PlayTrack { .. }
+        OrbisCommand::SetVolume { .. }
+        | OrbisCommand::AiSetVolume { .. }
+        | OrbisCommand::PlayTrack { .. }
         | OrbisCommand::StartOrbitRadio { .. }
         | OrbisCommand::Search { .. }
         | OrbisCommand::ApplyDsp { .. } => Some(guard_ai_command(cmd)),
@@ -51,6 +52,10 @@ pub fn guard_ai_command(cmd: OrbisCommand) -> OrbisCommand {
         OrbisCommand::StageTagEdits { mut patches, .. } => {
             patches.truncate(64);
             OrbisCommand::StageTagEdits { patches, dry_run: true }
+        }
+        // Raise capped at +10 per command and never unmutes (enforced in the core).
+        OrbisCommand::SetVolume { volume } | OrbisCommand::AiSetVolume { volume } => {
+            OrbisCommand::AiSetVolume { volume: volume.min(100) }
         }
         OrbisCommand::ApplyDsp { mut config } => {
             // Same rule the core applies; one place so the two can't drift.

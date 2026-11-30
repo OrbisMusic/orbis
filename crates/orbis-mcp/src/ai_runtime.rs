@@ -84,7 +84,7 @@ fn action_label(cmd: &OrbisCommand) -> String {
         OrbisCommand::QueryLens { .. } => "Facet Lens".into(),
         OrbisCommand::Search { query, .. } => format!("Search: {query}"),
         OrbisCommand::PlayTrack { track_id, .. } => format!("Queue: {track_id}"),
-        OrbisCommand::SetVolume { volume } => format!("Volume {volume}%"),
+        OrbisCommand::SetVolume { volume } | OrbisCommand::AiSetVolume { volume } => format!("Volume {volume}%"),
         OrbisCommand::SwitchDeck { deck_id } => format!("Deck: {deck_id}"),
         OrbisCommand::Play => "Play".into(), OrbisCommand::Pause => "Pause".into(),
         OrbisCommand::Next => "Next".into(), OrbisCommand::Prev => "Previous".into(),

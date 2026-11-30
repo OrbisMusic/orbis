@@ -84,7 +84,7 @@ fn spawn_event_reader(sock_path: &Path, event_subs: Arc<Mutex<Vec<async_channel:
                 Ok(_) => {}
             }
             let Ok(ev) = serde_json::from_str::<CoreEvent>(&line) else { continue };
-            let Ok(mut subs) = event_subs.lock() else { break };
+            let mut subs = event_subs.lock().unwrap_or_else(|e| e.into_inner());
             subs.retain(|s| !s.is_closed());
             for s in subs.iter() {
                 let _ = s.try_send(ev.clone());

@@ -6,6 +6,9 @@ use orbis_library::{fingerprint_file, reconcile_online_volumes};
 use orbis_types::{CoreEvent, CurationState, Movement, OrbisResponse, Track, VolumeMode, Work};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+/// Largest volume increase a single AI/MCP command may apply.
+const AI_MAX_VOLUME_STEP: u8 = 10;
+
 impl OrbisCore {
     pub(crate) fn is_dop_locked(&self) -> bool {
         self.current_track().is_some_and(|t| t.is_dsd)
@@ -19,12 +22,15 @@ impl OrbisCore {
         }
     }
 
-    pub(crate) fn handle_set_volume(&mut self, volume: u8) -> OrbisResponse {
+    /// `from_ai`: raise at most `AI_MAX_VOLUME_STEP` per command and leave mute alone.
+    pub(crate) fn handle_set_volume(&mut self, volume: u8, from_ai: bool) -> OrbisResponse {
         if self.is_dop_locked() {
             return Self::dop_locked_error("dop_volume_locked", "software volume");
         }
-        self.volume = volume.min(100);
-        self.muted = false;
+        self.volume = if from_ai { volume.min(self.volume.saturating_add(AI_MAX_VOLUME_STEP)) } else { volume }.min(100);
+        if !from_ai {
+            self.muted = false;
+        }
         self.sync_dsp();
         self.emit_state_and_ledger();
         OrbisResponse::Snapshot(self.snapshot())

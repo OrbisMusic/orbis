@@ -98,7 +98,7 @@ impl OrbisMcpServer {
                 let name = params.get("name").and_then(Value::as_str).unwrap_or("");
                 let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
                 let resp = dispatch_tool(&self.core, name, args).await;
-                let text = serde_json::to_string_pretty(&resp).unwrap_or_default();
+                let text = serde_json::to_string_pretty(&orbis_control::response_json(&resp)).unwrap_or_default();
                 let is_error = matches!(resp, orbis_types::OrbisResponse::Error { .. });
                 Ok(json!({
                     "content": [{ "type": "text", "text": text }],
