@@ -58,6 +58,8 @@ pub fn render_track_table_row(
     };
     let show_actions = app.table_view(scope).actions_row.as_deref() == Some(row_key.as_str());
     let in_later = app.is_in_listen_later(ListenLaterKind::Track, &tr.id);
+    let (tid_ai, tid_spectro) = (tr.id.clone(), tr.id.clone());
+    let has_ai = app.engine_ui.meta.track_meta.contains_key(&tr.id);
     let (artist_filter, album_key) = (tr.artist.clone(), tr.cluster_key());
     let (fmt_tag, fmt_detail) = format_spec_label(tr);
     let row_bg = if is_current { Rgba { a: 0.13, ..p.accent } } else { rgba(0x00000000) };
@@ -231,15 +233,28 @@ pub fn render_track_table_row(
         .child(
             div()
                 .w(p.px(COL_OPT_W)).flex_shrink_0().flex().items_center().justify_center().gap(p.px(4.0))
+                // Hidden once the track has AI metadata; regenerate lives in the metadata modal.
+                .when(!has_ai, |el| el.child(
+                    opt_icon_btn(format!("tr-ai-{uid}"), "sparkles", false, p)
+                        .icon_tip(t(app.session.locale, "meta.ai_track_option"), p)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.generate_track_metadata_ai(tid_ai.clone(), true, cx);
+                            cx.notify();
+                        })),
+                ))
                 .child(
-                    div()
-                        .id(SharedString::from(format!("tr-later-{uid}")))
+                    opt_icon_btn(format!("tr-spectro-{uid}"), "audio-lines", app.spectro_drawer.open && app.spectro_drawer.track_id.as_deref() == Some(tr.id.as_str()), p)
+                        .icon_tip(t(app.session.locale, "track.spectrogram"), p)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.open_spectrogram(&tid_spectro);
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    opt_icon_btn(format!("tr-later-{uid}"), "clock-check", in_later, p)
                         .icon_tip(t(app.session.locale, "nav.listen_later"), p)
-                        .size(p.px(30.0)).rounded(p.r(999.0))
-                        .bg(if in_later { p.active_glass } else { rgba(0x00000000) })
-                        .flex().items_center().justify_center().cursor_pointer()
-                        .hover(|s| s.bg(p.active_glass))
-                        .child(icon_svg("clock-check", 15.0 * p.m.zoom, if in_later { p.accent } else { p.subtle }))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.toggle_listen_later_track(&tid_later);
@@ -319,4 +334,15 @@ pub fn render_empty_state(has_tracks: bool, p: Palette, app: &OrbisApp, cx: &mut
                 })),
         )
         .into_any_element()
+}
+
+/// Round 30px icon button for the row's trailing options column.
+fn opt_icon_btn(id: String, icon: &'static str, active: bool, p: Palette) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(SharedString::from(id))
+        .size(p.px(30.0)).rounded(p.r(999.0))
+        .bg(if active { p.active_glass } else { rgba(0x00000000) })
+        .flex().items_center().justify_center().cursor_pointer()
+        .hover(move |s| s.bg(p.active_glass))
+        .child(icon_svg(icon, 15.0 * p.m.zoom, if active { p.accent } else { p.subtle }))
 }
