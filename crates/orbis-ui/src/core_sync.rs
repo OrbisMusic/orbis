@@ -179,7 +179,6 @@ impl OrbisApp {
         }
         dirty |= self.refresh_current_waveform();
         dirty |= self.spectro.poll(self.spectro_drawer.track_id.as_deref());
-        self.prefetch_spectrogram();
         if let Some(ref watcher) = self.engine_ui.deck_watcher
             && !watcher.drain_changes().is_empty()
         {
