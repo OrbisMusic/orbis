@@ -16,6 +16,8 @@ pub struct ClassicalGraphIndex {
     pub work_by_track: HashMap<String, (String, String, String)>,
     /// `track_id` -> who performs it: conductor, then orchestra, soloist, performer credits.
     pub performers_by_track: HashMap<String, Vec<String>>,
+    /// `track_id` -> release/recording year, for tracks that belong to a work.
+    pub year_by_track: HashMap<String, u16>,
 }
 
 fn default_swatch_for(name: &str) -> u32 {
@@ -141,6 +143,14 @@ impl OrbisStore {
                 }
             }
         }
+        if let Ok(mut stmt) = self.conn.prepare(
+            "SELECT DISTINCT t.id, t.year FROM tracks t JOIN movements m ON m.track_id = t.id WHERE t.year > 0",
+        ) && let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+        {
+            for (tid, year) in rows.flatten() {
+                if let Ok(y) = u16::try_from(year) { idx.year_by_track.insert(tid, y); }
+            }
+        }
         idx
     }
 }
@@ -191,7 +201,12 @@ mod tests {
         st.conn.execute("INSERT INTO works (id, title, composer, catalog_no) VALUES ('w1', 'Symphony No. 9', 'Ludwig van Beethoven', 'Op. 125')", []).unwrap();
         st.conn.execute("INSERT INTO movements (work_id, idx, title, track_id) VALUES ('w1', 1, 'Allegro', 't1')", []).unwrap();
 
+        st.conn.execute(
+            "INSERT INTO tracks (id, title, album, artist, genre, duration, sample_rate, bit_depth, format, cluster_key, edition_label, audio_path, year) \
+             VALUES ('t1', 'Allegro', 'Alb', 'BPO', 'Classical', 60, 44100, 16, 'FLAC', 'k', '', '/a.flac', 1963)", []).unwrap();
+
         let g = st.load_classical_graph();
+        assert_eq!(g.year_by_track.get("t1"), Some(&1963));
         assert_eq!(g.composers_by_track.get("t1").unwrap(), &vec!["Ludwig van Beethoven".to_string()]);
         assert_eq!(g.work_by_track.get("t1").unwrap().1, "Symphony No. 9");
         assert_eq!(g.performers_by_track.get("t1").unwrap(), &vec!["Herbert von Karajan".to_string()]);

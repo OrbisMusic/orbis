@@ -68,7 +68,18 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
             let multi_movement = g.recordings.iter().any(|r| r.track_indices.len() > 1);
             let rec_rows: Vec<AnyElement> = if expanded {
                 let mut rows = Vec::new();
-                for (ri, rec) in g.recordings.iter().enumerate() {
+                if g.recordings.len() > 1 {
+                    rows.push(
+                        div().pt(p.px(4.0)).flex().items_center().gap(p.px(8.0))
+                            .child(div().text_size(p.text(11.6)).text_color(p.muted).child(t(loc, "compositions.rec_sort_label")))
+                            .child(crate::view_controls::render_sort_select(
+                                "compo-rec-sort", st.recording_sort, logic::RecordingSort::next, logic::RecordingSort::label_key,
+                                |a, v| a.compositions_view.recording_sort = v, 28.0, app, p, cx,
+                            ))
+                            .into_any_element(),
+                    );
+                }
+                for (ri, rec) in st.recording_sort.apply(&g.recordings).into_iter().enumerate() {
                     // One header per performance, so recordings of the same work can be compared and played whole.
                     if multi_movement {
                         let ids: Vec<String> = rec.track_indices.iter().filter_map(|&i| app.tracks.get(i).map(|t| t.id.clone())).collect();
@@ -79,7 +90,7 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                                 .mt(p.px(if ri == 0 { 2.0 } else { 10.0 })).py(p.px(6.0)).px(p.px(8.0)).rounded(p.r(8.0)).bg(p.canvas)
                                 .flex().items_center().gap(p.px(10.0)).cursor_pointer().hover(|s| s.bg(p.active_glass))
                                 .child(icon_svg("play-fill", 11.0 * p.m.zoom, p.accent))
-                                .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(format!("{} · {}", rec.performer, rec.album)))
+                                .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).truncate().child(match rec.year { Some(y) => format!("{} · {} · {y}", rec.performer, rec.album), None => format!("{} · {}", rec.performer, rec.album) }))
                                 .child(div().text_size(p.text(11.2)).text_color(p.muted).child(tf(loc, "compositions.movements_count", &[("n", &mv_n)])))
                                 .child(div().w(p.px(46.0)).text_size(p.text(11.2)).text_color(p.muted).child(format_clock(rec.duration)))
                                 .on_click(cx.listener(move |this, _, _, cx| {

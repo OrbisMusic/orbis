@@ -33,23 +33,103 @@ pub struct Recording {
     pub performer: String,
     pub track_indices: Vec<usize>,
     pub duration: f64,
+    /// Earliest tagged year among its movements.
+    pub year: Option<u16>,
 }
 
-/// Splits a work's tracks into recordings keyed by lowercase (album, artist), in first-seen order.
+/// Order of the recordings listed under one work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RecordingSort {
+    /// Library order (first seen).
+    #[default]
+    Library,
+    /// Conductor first when credited, else the performer.
+    Performer,
+    /// Oldest first; untagged years last.
+    Year,
+    /// Shortest first.
+    Duration,
+}
+
+impl RecordingSort {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Library => Self::Performer,
+            Self::Performer => Self::Year,
+            Self::Year => Self::Duration,
+            Self::Duration => Self::Library,
+        }
+    }
+
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Self::Library => "compositions.rec_sort_library",
+            Self::Performer => "compositions.rec_sort_performer",
+            Self::Year => "compositions.rec_sort_year",
+            Self::Duration => "compositions.rec_sort_duration",
+        }
+    }
+
+    /// The recordings in this order; ties keep library order.
+    pub fn apply(self, recs: &[Recording]) -> Vec<&Recording> {
+        let mut out: Vec<&Recording> = recs.iter().collect();
+        match self {
+            Self::Library => {}
+            Self::Performer => out.sort_by_cached_key(|r| r.performer.to_lowercase()),
+            Self::Year => out.sort_by_key(|r| r.year.unwrap_or(u16::MAX)),
+            Self::Duration => out.sort_by(|a, b| a.duration.total_cmp(&b.duration)),
+        }
+        out
+    }
+}
+
+/// "CD 2", "disc12", "Disk 3": a box set's disc marker and nothing else.
+fn is_disc_marker(s: &str) -> bool {
+    let l = s.trim().to_ascii_lowercase();
+    ["cd", "disc", "disk"].iter().any(|m| l.strip_prefix(m).map(str::trim).is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit())))
+}
+
+/// Album name without a trailing box set disc marker ("Complete Symphonies - CD 3", "The Ring (Disc 4)"),
+/// so a performance spread over discs stays one recording. Other brackets like "(1963)" are kept: they
+/// can tell two cycles by the same artist apart.
+fn album_without_disc(album: &str) -> &str {
+    const SEP: [char; 6] = [' ', ',', '-', ':', '/', '–'];
+    let trimmed = album.trim_end();
+    if trimmed.ends_with([')', ']']) && let Some(open) = trimmed.rfind(['(', '['])
+        && is_disc_marker(&trimmed[open + 1..trimmed.len() - 1])
+    {
+        let head = trimmed[..open].trim_end();
+        if !head.is_empty() { return head; }
+    }
+    // ASCII lowering keeps byte offsets valid for slicing `trimmed`.
+    let lower = trimmed.to_ascii_lowercase();
+    for marker in ["cd", "disc", "disk"] {
+        if let Some(at) = lower.rfind(marker) && at > 0 && trimmed[..at].ends_with(SEP) && is_disc_marker(&trimmed[at..]) {
+            let head = trimmed[..at].trim_end_matches(SEP);
+            if !head.is_empty() { return head; }
+        }
+    }
+    trimmed
+}
+
+/// Splits a work's tracks into recordings keyed by lowercase (album without disc marker, artist), in first-seen order.
 /// The performer shown is the tagged conductor/orchestra/soloist when there is one, else the track artist.
 fn group_recordings(tracks: &[Track], list: &[usize], graph: &ClassicalGraphIndex) -> Vec<Recording> {
     let mut out: Vec<Recording> = Vec::new();
     let mut idx: HashMap<(String, String), usize> = HashMap::new();
     for &i in list {
         let t = &tracks[i];
-        let k = (t.album.to_lowercase(), t.artist.to_lowercase());
+        let album = album_without_disc(&t.album);
+        let k = (album.to_lowercase(), t.artist.to_lowercase());
         let at = *idx.entry(k).or_insert_with(|| {
             let performer = graph.performers_by_track.get(&t.id).filter(|v| !v.is_empty()).map_or_else(|| t.artist.clone(), |v| v.join(" · "));
-            out.push(Recording { album: t.album.clone(), performer, track_indices: Vec::new(), duration: 0.0 });
+            out.push(Recording { album: album.to_string(), performer, track_indices: Vec::new(), duration: 0.0, year: None });
             out.len() - 1
         });
-        out[at].track_indices.push(i);
-        out[at].duration += t.duration;
+        let rec = &mut out[at];
+        rec.track_indices.push(i);
+        rec.duration += t.duration;
+        if let Some(&y) = graph.year_by_track.get(&t.id) { rec.year = Some(rec.year.map_or(y, |old| old.min(y))); }
     }
     out
 }
@@ -128,7 +208,7 @@ pub fn group_compositions(
             let recordings = if key.starts_with("work:") {
                 group_recordings(tracks, &list, graph)
             } else {
-                list.iter().map(|&i| Recording { album: tracks[i].album.clone(), performer: tracks[i].artist.clone(), track_indices: vec![i], duration: tracks[i].duration }).collect()
+                list.iter().map(|&i| Recording { album: tracks[i].album.clone(), performer: tracks[i].artist.clone(), track_indices: vec![i], duration: tracks[i].duration, year: None }).collect()
             };
             let duration = recordings.first().map_or(lead.duration, |r| r.duration);
             Some(CachedCompositionGroup { key, title, sort_key, composer, duration, lead_idx, recording_indices: list, recordings })
@@ -205,5 +285,46 @@ mod tests {
         assert_eq!(w.recordings[1].performer, "Claudio Abbado · Wiener Philharmoniker", "tagged conductor + orchestra");
         assert_eq!(w.duration, 4.0 * 210.0, "a work lasts one performance, not all of them");
         assert_eq!(cl[1].recordings.len(), 1);
+    }
+
+    #[test]
+    fn box_set_discs_join_one_recording() {
+        for (raw, want) in [
+            ("Complete Symphonies - CD 3", "Complete Symphonies"),
+            ("Complete Symphonies, Disc 12", "Complete Symphonies"),
+            ("Complete Symphonies CD2", "Complete Symphonies"),
+            ("The Ring (Disc 4)", "The Ring"),
+            ("CD 1", "CD 1"),
+            ("Discovery", "Discovery"),
+            ("Abcd 5", "Abcd 5"),
+            ("Beethoven: Symphonies (1963)", "Beethoven: Symphonies (1963)"),
+            ("Mahler 2 [Live]", "Mahler 2 [Live]"),
+            ("Box (Remastered) - CD 1", "Box (Remastered)"),
+        ] {
+            assert_eq!(album_without_disc(raw), want, "{raw}");
+        }
+        let mut graph = ClassicalGraphIndex::default();
+        let tracks: Vec<Track> = ["Box - CD 1", "Box - CD 2"].iter().enumerate().map(|(n, album)| {
+            let mut t = mk(&format!("local-{n}"), "Act", "Solti", "Classical");
+            t.album = (*album).into();
+            graph.work_by_track.insert(t.id.clone(), ("w".into(), "Götterdämmerung".into(), "Wagner".into()));
+            graph.year_by_track.insert(t.id.clone(), 1965 - n as u16);
+            t
+        }).collect();
+        let cl = group_compositions(&tracks, &[], &graph, &CompositionsViewState::default());
+        assert_eq!(cl[0].recordings.len(), 1);
+        assert_eq!((cl[0].recordings[0].album.as_str(), cl[0].recordings[0].year), ("Box", Some(1964)));
+    }
+
+    #[test]
+    fn recording_sorts() {
+        let rec = |performer: &str, duration: f64, year: Option<u16>| Recording { album: String::new(), performer: performer.into(), track_indices: vec![], duration, year };
+        let recs = [rec("Karajan", 300.0, Some(1977)), rec("abbado", 280.0, None), rec("Furtwängler", 320.0, Some(1951))];
+        let names = |s: RecordingSort| s.apply(&recs).iter().map(|r| r.performer.clone()).collect::<Vec<_>>();
+        assert_eq!(names(RecordingSort::Library), ["Karajan", "abbado", "Furtwängler"]);
+        assert_eq!(names(RecordingSort::Performer), ["abbado", "Furtwängler", "Karajan"]);
+        assert_eq!(names(RecordingSort::Year), ["Furtwängler", "Karajan", "abbado"]);
+        assert_eq!(names(RecordingSort::Duration), ["abbado", "Karajan", "Furtwängler"]);
+        assert_eq!(RecordingSort::Duration.next(), RecordingSort::Library);
     }
 }
