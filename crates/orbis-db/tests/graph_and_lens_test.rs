@@ -271,9 +271,18 @@ fn reingest_replaces_tag_credits_keeps_manual_ones_and_drops_stale_loudness() {
     assert!(!people.contains(&"Wrong Composer".to_string()), "{people:?}");
     assert!(db.track_loudness_db("rt", LoudnessNormMode::Track).is_some(), "unchanged file keeps its analysis");
 
+    assert!(db.settled_analysis_ids(64).unwrap().contains("rt") && db.settled_analysis_ids(83).unwrap().is_empty());
+
+    // A failed analysis is settled (not re-enqueued at boot) until the file content changes.
+    db.mark_analysis_failed("rt").unwrap();
+    assert!(db.settled_analysis_ids(83).unwrap().contains("rt"));
+    assert_eq!(db.analysis_count().unwrap(), 1);
+
     // File replaced (new fingerprint): stale loudness must not drive gain any more.
     ingest("fp-2", vec![credit("Right Composer", CreditRole::Composer)]);
     assert_eq!(db.track_loudness_db("rt", LoudnessNormMode::Track), None);
+    assert!(db.settled_analysis_ids(83).unwrap().is_empty() && db.analysis_count().unwrap() == 0);
+    assert!(db.has_tracks().unwrap());
 
     let _ = fs::remove_dir_all(&dir);
 }

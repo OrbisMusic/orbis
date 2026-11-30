@@ -76,6 +76,11 @@ pub(crate) fn cmd_do(args: &[String]) -> ExitCode {
     }
     match ui_sock_request(&ui_sock(), cmd, &call_args) {
         Ok(reply) => exit_for(&reply),
+        // The GUI may already have run it (slow reply): sending it again to the daemon would toggle twice.
+        Err(e) if !gui_not_running(&e) => {
+            eprintln!("orbis do: Orbis window did not answer ({e}); not retrying");
+            ExitCode::FAILURE
+        }
         Err(_) => match core_command(cmd, &call_args) {
             Ok(core) => match UdsClient::new(&default_socket_path()).send(&core) {
                 Ok(resp) => exit_for(&json!({ "ok": true, "result": resp, "via": "orbis.sock" })),
@@ -90,6 +95,12 @@ pub(crate) fn cmd_do(args: &[String]) -> ExitCode {
             }
         },
     }
+}
+
+/// True only when no GUI is listening on `ui.sock`, so the command certainly never reached it.
+fn gui_not_running(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<std::io::Error>()
+        .is_some_and(|e| matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused))
 }
 
 pub(crate) fn cmd_check(args: &[String]) -> ExitCode {
@@ -142,7 +153,8 @@ fn error_files(root: &Path) -> Value {
     while let Some(dir) = stack.pop() {
         for e in fs::read_dir(&dir).into_iter().flatten().flatten() {
             let p = e.path();
-            if p.is_dir() {
+            // DirEntry::file_type doesn't follow symlinks, so a link loop can't make this walk forever.
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
                 stack.push(p);
             } else if p.extension().is_some_and(|x| x == "error") {
                 let rel = p.strip_prefix(root).unwrap_or(&p).display().to_string();
@@ -201,4 +213,24 @@ pub(crate) fn cmd_shot(args: &[String]) -> ExitCode {
 pub(crate) fn cmd_skill() -> ExitCode {
     print!("{}", render_agents_md());
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retries_on_daemon_only_when_gui_was_never_reached() {
+        let dir = std::env::temp_dir().join(format!("orbis-uisock-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let sock = dir.join("ui.sock");
+        assert!(gui_not_running(&ui_sock_request(&sock, "status", &json!({})).unwrap_err()));
+        // GUI accepts the command but hangs up without a reply: it may have run, so no retry.
+        let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        let t = std::thread::spawn(move || drop(listener.accept()));
+        assert!(!gui_not_running(&ui_sock_request(&sock, "toggle", &json!({})).unwrap_err()));
+        t.join().unwrap();
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

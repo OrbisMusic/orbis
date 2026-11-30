@@ -139,7 +139,10 @@ impl OrbisCore {
             },
             OrbisCommand::SaveTrackCredits { credits } => self.handle_save_track_credits(credits),
             OrbisCommand::SetCuration { track_id, state } => match self.db.set_curation(&track_id, state) {
-                Ok(()) => OrbisResponse::Ok { message: format!("{track_id} marked {}", state.as_str()) },
+                Ok(()) => {
+                    self.orbit_cache = None;
+                    OrbisResponse::Ok { message: format!("{track_id} marked {}", state.as_str()) }
+                }
                 Err(e) => OrbisResponse::Error { code: "db_error".into(), message: e.to_string() },
             },
             OrbisCommand::QueryLens { criteria } => match self.lens_with_index(&criteria) {

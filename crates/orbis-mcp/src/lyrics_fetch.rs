@@ -10,7 +10,7 @@ static LRCLIB_CLIENT: LazyLock<Option<reqwest::Client>> = LazyLock::new(|| {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(3))
         .redirect(reqwest::redirect::Policy::none())
-        .user_agent("Orbis-Music/0.1 (https://orbis.music)")
+        .user_agent(orbis_catalog::USER_AGENT)
         .build()
         .ok()
 });

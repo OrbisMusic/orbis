@@ -244,3 +244,21 @@ fn ai_volume_steps_up_at_most_ten_keeps_mute_and_uds_replies_to_list_commands() 
     assert!(matches!(client.send(&OrbisCommand::ListDecks), Ok(OrbisResponse::Decks(_))));
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn orbit_fallback_without_seed_genre_errors_and_keeps_queue() {
+    let dir = std::env::temp_dir().join(format!("orbis-ctrl-orbit-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let no_genre = Track { genre: String::new(), ..mk_track("t2") };
+    let core = OrbisCore::start(&dir, vec![mk_track("t1"), no_genre, mk_track("t3")]).expect("start core");
+    let orbit = |seed: &str| core.send_blocking(OrbisCommand::StartOrbitRadio { seed_track_id: seed.into(), limit: 0, policy: PlaybackPolicy::InterruptCurrent });
+
+    assert!(matches!(orbit("t2"), OrbisResponse::Error { ref code, .. } if code == "orbit_no_seed"));
+    let OrbisResponse::Snapshot(s) = core.send_blocking(OrbisCommand::GetSnapshot) else { panic!("snapshot") };
+    assert_eq!(s.queue_ids, ["t1", "t2", "t3"], "queue untouched");
+    // Unanalysed seed with a genre still falls back to same-genre tracks.
+    let OrbisResponse::Snapshot(s) = orbit("t1") else { panic!("snapshot") };
+    assert_eq!(s.queue_ids, ["t3"]);
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -1,7 +1,7 @@
 use crate::gear_profiles::GearProfileStore;
 use anyhow::Result;
 use async_channel::{Receiver, Sender};
-use orbis_analysis::AnalysisCoordinator;
+use orbis_analysis::{AnalysisCoordinator, OrbitIndex};
 use orbis_audio::{AudioDeviceWatcher, AudioEngine};
 use orbis_db::OrbisDb;
 use orbis_deck::DeckStore;
@@ -9,13 +9,15 @@ use orbis_dsp::MeterTap;
 use orbis_library::MacLibraryWatcher;
 use orbis_search::SearchIndex;
 use orbis_types::{CoreEvent, CoreSnapshot, DspConfig, MeterTapSnapshot, OrbisCommand, OrbisResponse, Track, VolumeMode};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 pub type RpcRequest = (OrbisCommand, Sender<OrbisResponse>);
+/// (analysed row count, listening pairs, index) the cached Orbit Radio index was built from.
+pub(crate) type OrbitCache = (u64, Vec<(String, String, bool)>, OrbitIndex);
 
 /// Executor-agnostic handle (`async-channel`) shared by GPUI UI, UDS daemon, MCP server, and Remote WS.
 /// Backed transparently by local `OrbisCore`, UDS `orbis.sock`, or remote Mac WebSocket (`orbis --connect`).
@@ -71,6 +73,10 @@ pub struct OrbisCore {
     /// True once the user picks an output in Orbis; the macOS default is then no longer followed.
     pub output_pinned: bool,
     pub tracks: Vec<Track>,
+    /// id -> position in `tracks` (tracks are only appended or replaced in place).
+    pub(crate) track_index: HashMap<String, usize>,
+    /// `None` forces a rebuild on the next Orbit Radio request.
+    pub(crate) orbit_cache: Option<OrbitCache>,
     pub queue: Vec<String>,
     pub slot: usize,
     pub volume: u8,
@@ -110,11 +116,12 @@ impl OrbisCore {
             let watcher = MacLibraryWatcher::start(&default_roots, 800).ok();
 
             let queue: Vec<String> = initial_tracks.iter().map(|t| t.id.clone()).collect();
+            let track_index = initial_tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
             let known_device_names = audio.list_targets().into_iter().map(|d| d.name.to_ascii_lowercase()).collect();
             let device_watcher = AudioDeviceWatcher::start();
             let mut core = Self {
                 db, search, decks, gear, audio, analyzer, watcher, device_watcher, known_device_names, output_pinned: false,
-                tracks: initial_tracks, queue, slot: 0, volume: 72,
+                tracks: initial_tracks, track_index, orbit_cache: None, queue, slot: 0, volume: 72,
                 volume_mode: VolumeMode::Dsp64Bit, muted: false, playing: false,
                 loaded_track_id: None, preview_cache_dir, preview_path: None, resume_elapsed: None,
                 active_deck: "studio-reference".into(),
@@ -165,9 +172,12 @@ impl OrbisCore {
         for s in subs.iter() { let _ = s.try_send(ev.clone()); }
     }
 
+    pub(crate) fn track(&self, id: &str) -> Option<&Track> {
+        self.track_index.get(id).map(|&i| &self.tracks[i])
+    }
+
     pub(crate) fn current_track(&self) -> Option<&Track> {
-        let id = self.queue.get(self.slot)?;
-        self.tracks.iter().find(|t| &t.id == id)
+        self.track(self.queue.get(self.slot)?)
     }
 
     pub(crate) fn snapshot(&self) -> CoreSnapshot {
@@ -204,7 +214,7 @@ impl OrbisCore {
     }
 
     pub(crate) fn preload_next_slot(&self) {
-        if let Some(next_id) = self.queue.get(self.slot + 1) && let Some(tr) = self.tracks.iter().find(|t| &t.id == next_id) {
+        if let Some(next_id) = self.queue.get(self.slot + 1) && let Some(tr) = self.track(next_id) {
             let same_album = self.current_track().is_some_and(|cur| cur.cluster_key() == tr.cluster_key());
             self.audio.preload_next(tr.audio_path.clone(), tr.duration, same_album);
         }

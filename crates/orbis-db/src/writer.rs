@@ -44,6 +44,7 @@ pub struct IngestTrack {
 enum WriteOp {
     IngestBatch(Vec<IngestTrack>, Sender<Result<u64>>),
     SaveAnalysis(TrackAnalysis, Sender<Result<()>>),
+    MarkAnalysisFailed(String, Sender<Result<()>>),
     SaveWork(Work, Vec<Movement>, Sender<Result<u64>>),
     SetCuration(String, CurationState, Sender<Result<()>>),
     SetOnline(String, bool, Sender<Result<()>>),
@@ -72,6 +73,9 @@ pub struct OrbisDb {
 /// `(track_id, curation, is_online, mel_vector)` rows for Orbit Radio.
 pub type EmbeddingRow = (String, CurationState, bool, Vec<f32>);
 
+/// `mel_json` of a file analysis gave up on; ingest resets it to `[]` when the file's content changes.
+const ANALYSIS_FAILED: &str = "null";
+
 impl OrbisDb {
     pub fn open(db_path: &Path) -> Result<Self> {
         if let Some(parent) = db_path.parent() && !parent.as_os_str().is_empty() {
@@ -89,6 +93,9 @@ impl OrbisDb {
                 let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match op {
                     WriteOp::IngestBatch(items, r) => { let _ = r.send(exec_ingest_batch(&mut conn, &items)); }
                     WriteOp::SaveAnalysis(an, r) => { let _ = r.send(exec_save_analysis(&conn, &an)); }
+                    WriteOp::MarkAnalysisFailed(id, r) => {
+                        let _ = r.send(conn.execute("UPDATE tracks SET mel_json = ?1 WHERE id = ?2", params![ANALYSIS_FAILED, id]).map(|_| ()).map_err(Into::into));
+                    }
                     WriteOp::SaveWork(w, mvs, r) => { let _ = r.send(exec_save_work(&mut conn, &w, &mvs)); }
                     WriteOp::SetCuration(id, st, r) => {
                         let _ = r.send(conn.execute("UPDATE tracks SET curation_state = ?1 WHERE id = ?2", params![st.as_str(), id]).map(|_| ()).map_err(Into::into));
@@ -140,6 +147,8 @@ impl OrbisDb {
 
     pub fn ingest_batch(&self, items: Vec<IngestTrack>) -> Result<u64> { self.send_op(|tx| WriteOp::IngestBatch(items, tx)) }
     pub fn save_analysis(&self, analysis: TrackAnalysis) -> Result<()> { self.send_op(|tx| WriteOp::SaveAnalysis(analysis, tx)) }
+    /// Stops bootstrap from re-enqueueing a file whose analysis failed (until its content changes).
+    pub fn mark_analysis_failed(&self, track_id: &str) -> Result<()> { self.send_op(|tx| WriteOp::MarkAnalysisFailed(track_id.into(), tx)) }
     pub fn save_work(&self, work: Work, movements: Vec<Movement>) -> Result<u64> { self.send_op(|tx| WriteOp::SaveWork(work, movements, tx)) }
     pub fn set_curation(&self, track_id: &str, state: CurationState) -> Result<()> { self.send_op(|tx| WriteOp::SetCuration(track_id.into(), state, tx)) }
     pub fn set_online(&self, track_id: &str, online: bool) -> Result<()> { self.send_op(|tx| WriteOp::SetOnline(track_id.into(), online, tx)) }
@@ -199,6 +208,24 @@ impl OrbisDb {
                     body: r.get(5)?,
                 })
             })?;
+            Ok(rows.flatten().collect())
+        })
+    }
+
+    pub fn has_tracks(&self) -> Result<bool> {
+        self.with_reader(|c| Ok(c.query_row("SELECT EXISTS(SELECT 1 FROM tracks)", [], |r| r.get(0))?))
+    }
+
+    /// Rows holding an analysis result (or failure marker); cheap change signal for cached Orbit indexes.
+    pub fn analysis_count(&self) -> Result<u64> {
+        self.with_reader(|c| Ok(c.query_row("SELECT COUNT(*) FROM tracks WHERE mel_json != '[]'", [], |r| r.get::<_, i64>(0))?.max(0) as u64))
+    }
+
+    /// Ids that need no (re-)analysis: a `dim`-long vector, or a recorded failure.
+    pub fn settled_analysis_ids(&self, dim: usize) -> Result<std::collections::HashSet<String>> {
+        self.with_reader(|c| {
+            let mut stmt = c.prepare("SELECT id FROM tracks WHERE mel_json = ?1 OR CASE WHEN json_valid(mel_json) THEN json_array_length(mel_json) END = ?2")?;
+            let rows = stmt.query_map(params![ANALYSIS_FAILED, dim as i64], |r| r.get(0))?;
             Ok(rows.flatten().collect())
         })
     }

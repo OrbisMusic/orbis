@@ -92,16 +92,34 @@ impl AnalysisCoordinator {
                     }
                     thread::sleep(Duration::from_millis(50));
                 }
-                if let Ok(analysis) = analyze_track_file(&id, &path) {
-                    let _ = db.save_analysis(analysis);
-                }
+                analyze_and_store(&db, &id, &path);
             }
         });
         Self { tx, stop }
     }
 
     pub fn enqueue(&self, track_id: String, path: PathBuf) {
-        let _ = self.tx.send((track_id, path));
+        if self.tx.send((track_id, path)).is_err() {
+            eprintln!("orbis: analysis thread is gone; not analysing");
+        }
+    }
+}
+
+/// A panic in any analysis library (stratum-dsp, ebur128, chromaprint...) only fails this file, and a
+/// failure is recorded so the next boot doesn't put the same file first in line again.
+fn analyze_and_store(db: &OrbisDb, id: &str, path: &Path) {
+    let res = std::panic::catch_unwind(|| analyze_track_file(id, path)).unwrap_or_else(|_| Err(anyhow::anyhow!("analysis panicked")));
+    let saved = match res {
+        Ok(analysis) => db.save_analysis(analysis),
+        // An unplugged volume is not a broken file: leave it for a later run.
+        Err(e) if !path.exists() => return eprintln!("orbis: analysis skipped {}: {e:#}", path.display()),
+        Err(e) => {
+            eprintln!("orbis: analysis failed for {}: {e:#}", path.display());
+            db.mark_analysis_failed(id)
+        }
+    };
+    if let Err(e) = saved {
+        eprintln!("orbis: saving analysis for {id} failed: {e:#}");
     }
 }
 
@@ -127,6 +145,28 @@ fn set_utility_qos() {}
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn undecodable_file_is_marked_failed_not_retried_at_boot() {
+        let dir = std::env::temp_dir().join(format!("orbis-an-fail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bad = dir.join("bad.flac");
+        std::fs::write(&bad, b"not audio at all").unwrap();
+        let db = orbis_db::OrbisDb::open(&dir.join("t.sqlite")).unwrap();
+        let track = orbis_types::Track {
+            id: "b".into(), title: "B".into(), album: "A".into(), artist: "X".into(), genre: String::new(), duration: 1.0,
+            sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: Vec::new(),
+            cover_path: None, audio_path: bad.clone(),
+        };
+        db.ingest_batch(vec![orbis_db::IngestTrack {
+            track, label: String::new(), fingerprint_blake3: "fp".into(), curation: orbis_types::CurationState::Standard,
+            credits: Vec::new(), year: None,
+        }]).unwrap();
+        super::analyze_and_store(&db, "b", &bad);
+        assert!(db.settled_analysis_ids(crate::EMBEDDING_DIM).unwrap().contains("b"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn waveform_spans_full_track_beyond_loudness_cap() {
         // 2 s WAV: first second silent, second second loud; loudness cap = 1 s.

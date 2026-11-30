@@ -85,10 +85,8 @@ fn mcp_exposes_9_tools_4_resources_3_prompts_and_pushes_live_subscriptions() {
 
     // Voice PTT Bluetooth HFP isolation check + 16kHz PCM16 WAV encoder check.
     let bt_out = AudioTargetInfo { name: "AirPods Max".into(), ..Default::default() };
-    let bad_ptt = validate_ptt_input_isolation("AirPods Max Hands-Free", &bt_out);
-    assert!(!bad_ptt.safe, "must reject Bluetooth HFP input");
-    let good_ptt = validate_ptt_input_isolation("MacBook Pro Microphone", &bt_out);
-    assert!(good_ptt.safe, "dedicated built-in mic should pass isolation check");
+    assert!(!validate_ptt_input_isolation("AirPods Max Hands-Free", &bt_out), "must reject Bluetooth HFP input");
+    assert!(validate_ptt_input_isolation("MacBook Pro Microphone", &bt_out), "dedicated built-in mic should pass isolation check");
     let wav = orbis_mcp::encode_pcm16_wav(&[0, 16000, -16000, 32767], 16_000);
     assert_eq!(&wav[0..4], b"RIFF");
     assert_eq!(&wav[8..12], b"WAVE");

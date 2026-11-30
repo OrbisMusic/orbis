@@ -1,6 +1,6 @@
 use crate::ai_guard::extract_json_object;
 use orbis_types::{
-    AiCliKind, AiCliModelPref, AlbumMetadata, Track, TrackMetadata, format_clock, parse_lrc,
+    AiCliKind, AiCliModelPref, AlbumMetadata, ArtistMetadata, Track, TrackMetadata, format_clock, parse_lrc,
 };
 use serde::Deserialize;
 
@@ -45,31 +45,47 @@ pub(crate) fn clean_json_slice(raw: &str) -> &str {
     extract_json_object(unfenced)
 }
 
-pub fn parse_album_metadata_json(raw: &str) -> Result<AlbumMetadata, String> {
-    serde_json::from_str::<AlbumMetadata>(clean_json_slice(raw)).map_err(|e| e.to_string())
+// Catalog-only fields are filled from iTunes/MusicBrainz lookups, never from model output: the UI labels
+// them verified and opens their URLs, so whatever the model put there is dropped right after parsing.
+fn scrub_album(mut a: AlbumMetadata) -> AlbumMetadata {
+    (a.canonical_title, a.canonical_artist, a.cover_path, a.copyright, a.barcode, a.musicbrainz_release_id, a.online_source) = Default::default();
+    (a.total_tracks, a.total_discs, a.itunes_collection_id) = (None, None, None);
+    a.online_tracks.clear();
+    a
+}
+
+fn scrub_track(mut t: TrackMetadata) -> TrackMetadata {
+    (t.canonical_album, t.isrc, t.cover_path, t.online_source) = Default::default();
+    t
+}
+
+fn scrub_artist(mut m: ArtistMetadata) -> ArtistMetadata {
+    (m.canonical_name, m.country, m.origin, m.active_from, m.active_until, m.wiki_extract) = Default::default();
+    (m.wiki_url, m.image_path, m.image_credit, m.official_url, m.musicbrainz_id, m.wikidata_id, m.online_source) = Default::default();
+    (m.members, m.online_genres) = Default::default();
+    m
 }
 
 pub fn parse_track_metadata_json(raw: &str) -> Result<TrackMetadata, String> {
-    serde_json::from_str::<TrackMetadata>(clean_json_slice(raw)).map_err(|e| e.to_string())
+    serde_json::from_str::<TrackMetadata>(clean_json_slice(raw)).map(scrub_track).map_err(|e| e.to_string())
 }
 
-pub fn parse_artist_metadata_json(raw: &str) -> Result<orbis_types::ArtistMetadata, String> {
-    serde_json::from_str(clean_json_slice(raw)).map_err(|e| e.to_string())
+pub fn parse_artist_metadata_json(raw: &str) -> Result<ArtistMetadata, String> {
+    serde_json::from_str(clean_json_slice(raw)).map(scrub_artist).map_err(|e| e.to_string())
 }
 
 pub fn parse_album_bundle_json(raw: &str) -> Result<(AlbumMetadata, Vec<TrackMetadata>), String> {
     let slice = clean_json_slice(raw);
-    if let Ok(bundle) = serde_json::from_str::<RawAlbumBundle>(slice) {
-        return Ok((bundle.album, bundle.tracks));
-    }
-    serde_json::from_str::<AlbumMetadata>(slice)
-        .map(|a| (a, Vec::new()))
-        .map_err(|e| e.to_string())
+    let (album, tracks) = match serde_json::from_str::<RawAlbumBundle>(slice) {
+        Ok(bundle) => (bundle.album, bundle.tracks),
+        Err(_) => (serde_json::from_str::<AlbumMetadata>(slice).map_err(|e| e.to_string())?, Vec::new()),
+    };
+    Ok((scrub_album(album), tracks.into_iter().map(scrub_track).collect()))
 }
 
 /// `{"tracks":[...]}` from a tracks-only album batch.
 pub fn parse_album_tracks_json(raw: &str) -> Result<Vec<TrackMetadata>, String> {
-    serde_json::from_str::<RawTracks>(clean_json_slice(raw)).map(|r| r.tracks).map_err(|e| e.to_string())
+    serde_json::from_str::<RawTracks>(clean_json_slice(raw)).map(|r| r.tracks.into_iter().map(scrub_track).collect()).map_err(|e| e.to_string())
 }
 
 pub(crate) fn finalize_track_meta(
@@ -126,7 +142,19 @@ pub(crate) fn fallback_track_metadata(track: &Track, source: &str) -> TrackMetad
 
 #[cfg(test)]
 mod album_tracks_tests {
-    use super::parse_album_tracks_json;
+    use super::{parse_album_bundle_json, parse_album_tracks_json, parse_artist_metadata_json};
+
+    #[test]
+    fn model_output_cannot_claim_catalog_fields() {
+        let (a, t) = parse_album_bundle_json(r#"{"album":{"online_source":"MusicBrainz","cover_path":"/etc/x","canonical_title":"Fake","review_summary":"ok"},"tracks":[{"track_id":"q","online_source":"iTunes","cover_path":"/x","canonical_title":"Song"}]}"#).unwrap();
+        assert!(a.online_source.is_none() && a.cover_path.is_none() && a.canonical_title.is_none());
+        assert_eq!(a.review_summary, "ok");
+        assert!(t[0].online_source.is_none() && t[0].cover_path.is_none());
+        assert_eq!(t[0].canonical_title.as_deref(), Some("Song"), "AI-requested field survives");
+        let m = parse_artist_metadata_json(r#"{"official_url":"file:///etc/passwd","wiki_url":"javascript:x","musicbrainz_id":"m","image_path":"/x","online_source":"MusicBrainz","tagline":"t"}"#).unwrap();
+        assert!(m.official_url.is_none() && m.wiki_url.is_none() && m.musicbrainz_id.is_none() && m.image_path.is_none() && m.online_source.is_none());
+        assert_eq!(m.tagline, "t");
+    }
 
     #[test]
     fn reads_tracks_only_batch() {

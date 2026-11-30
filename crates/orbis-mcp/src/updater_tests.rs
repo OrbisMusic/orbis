@@ -41,10 +41,23 @@ fn signature_check_refuses_empty_key_and_tampered_data() {
     // Prehashed test vector from the minisign-verify crate.
     let key = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
     let sig = "untrusted comment: signature from minisign secret key\nRUQf6LRCGA9i559r3g7V1qNyJDApGip8MfqcadIgT9CuhV3EMhHoN1mGTkUidF/z7SrlQgXdy8ofjb7bNJJylDOocrCo8KLzZwo=\ntrusted comment: timestamp:1556193335\tfile:test\ny/rUw2y8/hOUYjZU71eHp/Wo1KZ40fGy2VJEDl34XMJM+TX48Ss/17u3IvIfbVR1FkZZSNCisQbuQY+bHwhEBg==";
-    assert!(verify_update_signature(key, b"test", sig).is_ok());
-    assert!(verify_update_signature("", b"test", sig).is_err());
-    assert!(verify_update_signature(key, b"Test", sig).is_err());
-    assert!(verify_update_signature(key, b"test", "garbage").is_err());
+    // Valid signature, but its trusted comment names no Orbis version.
+    assert!(verify_update_signature(key, b"test", sig, "1.2.3").unwrap_err().contains("not for v1.2.3"));
+    assert!(verify_update_signature("", b"test", sig, "1.2.3").is_err());
+    assert!(verify_update_signature(key, b"Test", sig, "1.2.3").is_err());
+    assert!(verify_update_signature(key, b"test", "garbage", "1.2.3").is_err());
+}
+
+#[test]
+fn signature_must_name_the_installed_version() {
+    // Throwaway key; signed with `minisign -S -t "orbis-music 1.2.3"` over b"test".
+    let key = "RWRZEJD8ttXqIfwvpHAjqp8QzxdeGElB92sgm5bKJmT+L3Wszs+Szk4P";
+    let sig = "untrusted comment: signature from minisign secret key\nRURZEJD8ttXqIQ6q0ROfeIKo4sMQF7JFvp0KDZA7ua0OERccbcLM6xlaIbgcyE/zdjJ1lx3K5pGU1z4RLWS6ox+EBaeDXZIZugc=\ntrusted comment: orbis-music 1.2.3\nwysrSFmFO8Gse8WF7u2Q/ER+Y1SVrOYrRvUqq6dpRKMp6RaEyMDg5yGXeHTHU9Sq+XyQWsEGWekXHB0IZatqCw==";
+    assert!(verify_update_signature(key, b"test", sig, "1.2.3").is_ok());
+    assert!(verify_update_signature(key, b"test", sig, "1.2.4").is_err());
+    assert!(verify_update_signature(key, b"test", sig, "v1.2.3").is_err());
+    // Editing the trusted comment breaks the global signature.
+    assert!(verify_update_signature(key, b"test", &sig.replace("1.2.3\n", "1.2.4\n"), "1.2.4").is_err());
 }
 
 #[test]

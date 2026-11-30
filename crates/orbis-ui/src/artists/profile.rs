@@ -164,8 +164,9 @@ pub(crate) fn render_profile(app: &OrbisApp, meta: &ArtistMetadata, all: &[Artis
         );
     }
     let links: Vec<AnyElement> = [
-        meta.wiki_url.clone().map(|u| link_btn("art-wiki", t(loc, "artists.wikipedia"), u, "globe", p, cx)),
-        meta.official_url.clone().map(|u| link_btn("art-site", t(loc, "artists.official_site"), u, "globe", p, cx)),
+        // Only web links: a stored URL must never open a local file or app scheme.
+        meta.wiki_url.clone().filter(|u| u.starts_with("https://")).map(|u| link_btn("art-wiki", t(loc, "artists.wikipedia"), u, "globe", p, cx)),
+        meta.official_url.clone().filter(|u| u.starts_with("https://")).map(|u| link_btn("art-site", t(loc, "artists.official_site"), u, "globe", p, cx)),
     ].into_iter().flatten().collect();
     if !links.is_empty() {
         story = story.child(div().flex().flex_wrap().gap(p.px(8.0)).children(links));

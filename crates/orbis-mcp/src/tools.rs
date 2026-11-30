@@ -179,7 +179,10 @@ pub async fn dispatch_tool(core: &CoreHandle, name: &str, args: Value) -> OrbisR
                     OrbisCommand::Seek { seconds }
                 }
                 // AI volume: the core caps the raise at +10 and leaves mute alone.
-                "volume" => OrbisCommand::AiSetVolume { volume: args.get("volume").and_then(Value::as_u64).unwrap_or(50).min(100) as u8 },
+                "volume" => match args.get("volume").and_then(Value::as_u64) {
+                    Some(v) => OrbisCommand::AiSetVolume { volume: v.min(100) as u8 },
+                    None => return OrbisResponse::Error { code: "bad_args".into(), message: "volume action needs \"volume\" (0-100)".into() },
+                },
                 "play_track" => OrbisCommand::PlayTrack {
                     track_id: args.get("track_id").and_then(Value::as_str).unwrap_or("").to_string(),
                     policy,

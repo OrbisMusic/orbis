@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-const USER_AGENT: &str = "OrbisMusic/0.1 (https://github.com/vunamhung/orbis-music)";
 const MAX_JSON_BYTES: usize = 2 * 1024 * 1024;
 const MAX_IMAGE_BYTES: usize = 12 * 1024 * 1024;
 /// MusicBrainz asks for at most one request per second per client.
@@ -31,7 +30,7 @@ static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
         if a.previous().len() >= 5 || !url_allowed(a.url()) { a.stop() } else { a.follow() }
     });
     reqwest::Client::builder()
-        .user_agent(USER_AGENT)
+        .user_agent(orbis_catalog::USER_AGENT)
         .redirect(policy)
         .connect_timeout(Duration::from_secs(8))
         .timeout(Duration::from_secs(15))
@@ -72,21 +71,14 @@ async fn fetch_once(url: reqwest::Url, max: usize, is_mb: bool) -> Result<Vec<u8
         };
         tokio::time::sleep(wait).await;
     }
-    let mut resp = CLIENT.get(url).send().await.map_err(|_| false)?;
+    let resp = CLIENT.get(url).send().await.map_err(|_| false)?;
     if resp.status() == reqwest::StatusCode::SERVICE_UNAVAILABLE {
         return Err(true);
     }
     if !resp.status().is_success() {
         return Err(false);
     }
-    let mut out = Vec::new();
-    while let Some(chunk) = resp.chunk().await.map_err(|_| false)? {
-        if out.len() + chunk.len() > max {
-            return Err(false);
-        }
-        out.extend_from_slice(&chunk);
-    }
-    Ok(out)
+    orbis_catalog::read_response_bounded(resp, max).await.map_err(|_| false)
 }
 
 async fn get_json(base: &str, query: &[(&str, &str)]) -> Option<Value> {
@@ -524,12 +516,17 @@ fn image_ext(bytes: &[u8]) -> Option<&'static str> {
 /// Downloads a JPEG/PNG into `dir` (content-addressed, so re-runs reuse the file). Returns the saved path.
 pub async fn download_image(url: &str, dir: &Path) -> Option<PathBuf> {
     let bytes = get_bytes(reqwest::Url::parse(url).ok()?, MAX_IMAGE_BYTES).await?;
-    let ext = image_ext(&bytes)?;
+    save_content_addressed(&bytes, image_ext(&bytes)?, dir)
+}
+
+fn save_content_addressed(bytes: &[u8], ext: &str, dir: &Path) -> Option<PathBuf> {
     std::fs::create_dir_all(dir).ok()?;
-    let path = dir.join(format!("{}.{ext}", blake3::hash(&bytes).to_hex()));
+    let hash = blake3::hash(bytes).to_hex();
+    let path = dir.join(format!("{hash}.{ext}"));
     if !path.exists() {
-        let tmp = dir.join(format!(".{}.part", std::process::id()));
-        std::fs::write(&tmp, &bytes).ok()?;
+        // Temp named by content: concurrent writers of the same hash write identical bytes.
+        let tmp = dir.join(format!(".{hash}.{}.part", std::process::id()));
+        std::fs::write(&tmp, bytes).ok()?;
         std::fs::rename(&tmp, &path).ok()?;
     }
     Some(path)
@@ -621,6 +618,21 @@ pub async fn lookup_artist(name: &str) -> Option<OnlineArtist> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn concurrent_saves_keep_each_file_matching_its_hash() {
+        let dir = std::env::temp_dir().join(format!("orbis-ca-{}", std::process::id()));
+        let blobs: Vec<Vec<u8>> = (0..16u8).map(|i| vec![i; 64 * 1024]).collect();
+        let paths: Vec<PathBuf> = std::thread::scope(|s| {
+            let hs: Vec<_> = blobs.iter().map(|b| s.spawn(|| save_content_addressed(b, "jpg", &dir).unwrap())).collect();
+            hs.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        for p in &paths {
+            let stem = p.file_stem().unwrap().to_str().unwrap();
+            assert_eq!(blake3::hash(&std::fs::read(p).unwrap()).to_hex().as_str(), stem);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn acoustid_picks_best_confident_uuid() {

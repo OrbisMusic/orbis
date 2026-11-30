@@ -30,6 +30,6 @@ pub use resources::{
 };
 pub use ai_guard::{guard_ai_command, guard_ai_command_strict};
 pub use voice_ptt::{
-    PttBackend, PttIsolationReport, VoicePttController, encode_pcm16_wav, record_isolated_wav,
+    PttBackend, VoicePttController, encode_pcm16_wav, record_isolated_wav,
     select_isolated_input_device, validate_ptt_input_isolation,
 };

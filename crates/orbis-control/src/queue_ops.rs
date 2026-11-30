@@ -40,18 +40,29 @@ impl OrbisCore {
 
     pub(crate) fn handle_orbit(&mut self, seed: String, limit: usize, policy: PlaybackPolicy) -> OrbisResponse {
         let seed_id = if seed.is_empty() { self.queue.get(self.slot).cloned().unwrap_or_default() } else { seed };
-        let rows = self.db.list_tracks_with_embeddings().unwrap_or_default();
+        // Parsing every analysed track's vector is too slow per request at 300K tracks: rebuild only on change.
+        let count = self.db.analysis_count().unwrap_or(0);
         let pairs = orbis_analysis::orbit_pairs(&self.db.play_history().unwrap_or_default());
-        let idx = OrbitIndex::build_personalized(rows, &pairs);
+        let cache = match self.orbit_cache.take() {
+            Some(c) if c.0 == count && c.1 == pairs => c,
+            _ => {
+                let idx = OrbitIndex::build_personalized(self.db.list_tracks_with_embeddings().unwrap_or_default(), &pairs);
+                (count, pairs, idx)
+            }
+        };
         let cap = if limit == 0 { 15 } else { limit.min(100) };
-        let mut picks: Vec<String> = idx.nearest(&seed_id, cap).into_iter().map(|(id, _)| id).collect();
+        let mut picks: Vec<String> = cache.2.nearest(&seed_id, cap).into_iter().map(|(id, _)| id).collect();
+        self.orbit_cache = Some(cache);
         // Fallback when tracks are still undergoing background analysis: match same genre/different track.
         if picks.is_empty() {
-            let seed_genre = self.tracks.iter().find(|t| t.id == seed_id).map(|t| t.primary_genre().to_string()).unwrap_or_default();
+            let seed_genre = self.track(&seed_id).map(|t| t.primary_genre().to_string()).unwrap_or_default();
+            if seed_genre.is_empty() {
+                return OrbisResponse::Error { code: "orbit_no_seed".into(), message: "seed track is not analysed yet and has no genre to match".into() };
+            }
             picks = self
                 .tracks
                 .iter()
-                .filter(|t| t.id != seed_id && (seed_genre.is_empty() || t.primary_genre().eq_ignore_ascii_case(&seed_genre)))
+                .filter(|t| t.id != seed_id && t.primary_genre().eq_ignore_ascii_case(&seed_genre))
                 .take(cap)
                 .map(|t| t.id.clone())
                 .collect();

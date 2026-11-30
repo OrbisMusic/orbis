@@ -8,7 +8,8 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
 
-pub const USER_AGENT: &str = "Orbis-Music/0.1 (https://orbis.music)";
+/// The one User-Agent for every outgoing request (MusicBrainz asks for a contact URL).
+pub const USER_AGENT: &str = "Orbis-Music/0.1 (https://github.com/vunamhung/orbis-music)";
 const MAX_REDIRECT_HOPS: usize = 5;
 const MAX_COMPONENT_CHARS: usize = 96;
 
@@ -59,8 +60,20 @@ fn redirect_policy() -> Policy {
     })
 }
 
-fn ensure_tls_provider() {
+pub fn ensure_tls_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
+/// Reads the whole body, refusing (instead of truncating) one larger than `max_bytes`.
+pub async fn read_response_bounded(mut resp: reqwest::Response, max_bytes: usize) -> std::result::Result<Vec<u8>, String> {
+    let mut out = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Network read error: {e}"))? {
+        if out.len().saturating_add(chunk.len()) > max_bytes {
+            return Err(format!("Response exceeded {max_bytes} byte safety limit"));
+        }
+        out.extend_from_slice(&chunk);
+    }
+    Ok(out)
 }
 
 /// Returns a lazily initialized shared `reqwest::Client` reusing TLS roots and HTTP connection pools.

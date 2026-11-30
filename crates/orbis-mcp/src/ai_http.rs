@@ -35,9 +35,7 @@ pub fn validate_api_endpoint_for_provider(provider: AiApiProvider, endpoint: &st
     Ok(url)
 }
 
-pub(crate) fn ensure_tls_provider() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
-}
+pub(crate) use orbis_catalog::ensure_tls_provider;
 
 pub(crate) fn no_redirect_client(timeout: Duration) -> Result<reqwest::Client, String> {
     ensure_tls_provider();
@@ -48,15 +46,8 @@ pub(crate) fn no_redirect_client(timeout: Duration) -> Result<reqwest::Client, S
         .map_err(|e| e.to_string())
 }
 
-pub(crate) async fn read_response_bounded(mut resp: reqwest::Response, max_bytes: usize) -> Result<String, String> {
-    let mut out = Vec::new();
-    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Network read error: {e}"))? {
-        if out.len().saturating_add(chunk.len()) > max_bytes {
-            return Err(format!("Response exceeded {max_bytes} byte safety limit"));
-        }
-        out.extend_from_slice(&chunk);
-    }
-    Ok(String::from_utf8_lossy(&out).into_owned())
+pub(crate) async fn read_response_bounded(resp: reqwest::Response, max_bytes: usize) -> Result<String, String> {
+    orbis_catalog::read_response_bounded(resp, max_bytes).await.map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
 pub fn build_probe_url(endpoint: &str) -> Result<String, String> {

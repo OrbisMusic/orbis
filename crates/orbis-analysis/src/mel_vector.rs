@@ -105,10 +105,6 @@ impl StreamingMel64 {
         [centroid, rolloff_bin as f64 * self.bin_khz, flatness, zcr]
     }
 
-    pub fn finish(self) -> Vec<f32> {
-        self.finish_full().0
-    }
-
     /// L2-normalized 64-D Mel vector plus spectral `[mean; 4] ++ [std; 4]` (raw units, standardized later per library).
     pub fn finish_full(self) -> (Vec<f32>, [f32; SPECTRAL_FEATURES * 2]) {
         let mut spectral = [0.0_f32; SPECTRAL_FEATURES * 2];
@@ -135,14 +131,6 @@ impl StreamingMel64 {
         }
         (vec64, spectral)
     }
-}
-
-/// Computes an L2-normalized 64-D acoustic embedding `[32 Log-Mel Mean + 32 Log-Mel StdDev]`
-/// following Davis & Mermelstein (1980) triangular Mel filterbanks.
-pub fn compute_mel_64(interleaved: &[f32], sample_rate: u32) -> Vec<f32> {
-    let mut acc = StreamingMel64::new(sample_rate);
-    acc.push_interleaved(interleaved);
-    acc.finish()
 }
 
 fn hz_to_mel(hz: f64) -> f64 {

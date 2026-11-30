@@ -8,7 +8,7 @@ use crate::lyrics_fetch::fetch_lrclib_lyrics;
 use crate::metadata_online::{OnlineRelease, OnlineTrack, download_image, lookup_artist, lookup_release, lookup_release_with_credits, lookup_track, lookup_track_acoustic, match_tracks};
 use crate::metadata_parse::{clean_json_slice, fallback_album_metadata, fallback_track_metadata, finalize_track_meta};
 pub use crate::metadata_parse::{
-    fast_metadata_cli_pref, parse_album_bundle_json, parse_album_metadata_json, parse_album_tracks_json, parse_artist_metadata_json,
+    fast_metadata_cli_pref, parse_album_bundle_json, parse_album_tracks_json, parse_artist_metadata_json,
     parse_track_metadata_json,
 };
 use futures_util::future::join_all;
@@ -242,12 +242,6 @@ fn assemble_tracks(
         out_tracks.push(tm);
     }
     out_tracks
-}
-
-pub async fn generate_album_metadata(
-    cfg: &AiEngineConfig, clis: &[DetectedCli], cluster_key: &str, tracks: &[Track], media_dir: &Path,
-) -> Result<AlbumMetadata, String> {
-    generate_album_bundle(cfg, clis, cluster_key, tracks, &[], &HashMap::new(), media_dir).await.map(|b| b.album)
 }
 
 /// Generates track metadata AND resolves synced karaoke lyrics (Local -> LRCLIB -> AI).

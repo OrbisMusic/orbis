@@ -4,7 +4,7 @@ use orbis_db::IngestTrack;
 use orbis_deck::{DeckLayout, DeckSandbox, DeckTheme};
 use orbis_library::{fingerprint_file, reconcile_online_volumes};
 use orbis_types::{CoreEvent, CurationState, Movement, OrbisResponse, Track, VolumeMode, Work};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 /// Largest volume increase a single AI/MCP command may apply.
 const AI_MAX_VOLUME_STEP: u8 = 10;
@@ -37,21 +37,13 @@ impl OrbisCore {
     }
 
     pub(crate) fn bootstrap_graph_and_analysis(&mut self) {
-        let existing_embs = self.db.list_tracks_with_embeddings().unwrap_or_default();
-        if existing_embs.is_empty() && !self.tracks.is_empty() {
+        if !self.db.has_tracks().unwrap_or(false) && !self.tracks.is_empty() {
             let (items, works) = build_ingest_batch(&self.tracks);
             let _ = self.db.ingest_batch(items);
             for (w, mvs) in works { let _ = self.db.save_work(w, mvs); }
         }
         let _ = self.search.sync_from_db(&self.db);
-        let analyzed: HashSet<String> = self
-            .db
-            .list_tracks_with_embeddings()
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|(_, _, _, mel)| mel.len() == orbis_analysis::EMBEDDING_DIM)
-            .map(|(id, _, _, _)| id)
-            .collect();
+        let analyzed = self.db.settled_analysis_ids(orbis_analysis::EMBEDDING_DIM).unwrap_or_default();
         for tr in &self.tracks {
             if !analyzed.contains(&tr.id) && tr.audio_path.exists() {
                 self.analyzer.enqueue(tr.id.clone(), tr.audio_path.clone());
@@ -60,17 +52,16 @@ impl OrbisCore {
     }
 
     pub(crate) fn handle_ingest_tracks(&mut self, incoming: Vec<Track>, append_to_queue: bool) -> OrbisResponse {
-        let mut index: HashMap<String, usize> = self.tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
         let (mut fresh, mut retagged) = (Vec::new(), Vec::new());
         for tr in incoming {
-            match index.get(&tr.id) {
+            match self.track_index.get(&tr.id) {
                 // Same file, new tags (retagged in another app): refresh DB and search, keep queue order.
                 Some(&i) => if self.tracks[i] != tr {
                     self.tracks[i] = tr.clone();
                     retagged.push(tr);
                 },
                 None => {
-                    index.insert(tr.id.clone(), self.tracks.len());
+                    self.track_index.insert(tr.id.clone(), self.tracks.len());
                     if append_to_queue {
                         self.queue.push(tr.id.clone());
                     }
@@ -164,7 +155,7 @@ impl OrbisCore {
     pub(crate) fn apply_tag_patches_in_memory(&mut self, patches: &[orbis_types::TagPatch]) {
         let mut updated = Vec::new();
         for patch in patches {
-            if let Some(tr) = self.tracks.iter_mut().find(|t| t.id == patch.track_id) {
+            if let Some(tr) = self.track_index.get(&patch.track_id).map(|&i| &mut self.tracks[i]) {
                 if let Some(ref v) = patch.title { tr.title = v.clone(); }
                 if let Some(ref v) = patch.artist { tr.artist = v.clone(); }
                 if let Some(ref v) = patch.album { tr.album = v.clone(); }
@@ -202,6 +193,7 @@ impl OrbisCore {
         // Marked offline before the relink thread below queues its writes, so a move ends up online.
         let gone_ids: Vec<String> = self.tracks.iter().filter(|t| gone.contains(&t.audio_path)).map(|t| t.id.clone()).collect();
         for id in &gone_ids { let _ = self.db.set_online(id, false); }
+        let gone_ids_empty = gone_ids.is_empty();
         // A copy of thousands of files must not freeze play/pause: fingerprint moved files off the core thread.
         if !unknown.is_empty() || !gone_ids.is_empty() {
             let db = self.db.clone();
@@ -216,6 +208,7 @@ impl OrbisCore {
         }
         if !retagged.is_empty() { let _ = self.handle_ingest_tracks(retagged, false); }
         if volumes_changed { let _ = reconcile_online_volumes(&self.db, &self.tracks); }
+        if volumes_changed || !gone_ids_empty { self.orbit_cache = None; }
     }
 }
 

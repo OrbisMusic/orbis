@@ -1,5 +1,6 @@
 use orbis_analysis::r128_waveform::StreamingR128Waveform;
-use orbis_analysis::{OrbitIndex, compute_mel_64};
+use orbis_analysis::OrbitIndex;
+use orbis_analysis::mel_vector::StreamingMel64;
 use orbis_types::CurationState;
 use std::f32::consts::PI;
 use std::time::Instant;
@@ -30,8 +31,12 @@ fn r128_accuracy_and_mel_dynamic_variance_separation() {
     assert!((lufs - (-20.0)).abs() < 0.2, "expected -20.0 LUFS ± 0.2, got {lufs}");
     assert!((tp - (-20.0)).abs() < 0.2, "expected -20.0 dBTP ± 0.2, got {tp}");
 
-    let mel_steady = compute_mel_64(&steady, sr);
-    let mel_dynamic = compute_mel_64(&dynamic, sr);
+    let mel_64 = |s: &[f32]| {
+        let mut acc = StreamingMel64::new(sr);
+        acc.push_interleaved(s);
+        acc.finish_full().0
+    };
+    let (mel_steady, mel_dynamic) = (mel_64(&steady), mel_64(&dynamic));
     assert_eq!(mel_steady.len(), 64);
     let sd_steady: f32 = mel_steady[32..64].iter().map(|v| v.abs()).sum();
     let sd_dynamic: f32 = mel_dynamic[32..64].iter().map(|v| v.abs()).sum();

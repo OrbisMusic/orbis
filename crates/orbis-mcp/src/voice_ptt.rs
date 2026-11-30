@@ -10,36 +10,14 @@ const TARGET_SAMPLE_RATE: u32 = 16_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PttBackend {
-    MacOsSpeech,
     LocalWhisperHttp(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PttIsolationReport {
-    pub safe: bool,
-    pub selected_input: String,
-    pub reason: String,
-}
-
-/// Rejects Bluetooth HFP microphones (which collapse A2DP stereo to 8kHz SCO)
-/// and never touches the active output DAC's `HogMode` or sample rate.
-pub fn validate_ptt_input_isolation(input_device_name: &str, active_output: &AudioTargetInfo) -> PttIsolationReport {
+/// `false` for Bluetooth HFP microphones (which collapse A2DP stereo to 8kHz SCO);
+/// never touches the active output DAC's `HogMode` or sample rate.
+pub fn validate_ptt_input_isolation(input_device_name: &str, _active_output: &AudioTargetInfo) -> bool {
     let lower_in = input_device_name.to_ascii_lowercase();
-    let lower_out = active_output.name.to_ascii_lowercase();
-    let is_bt_in = ["airpods", "bluetooth", "hands-free", "hfp"].iter().any(|k| lower_in.contains(k));
-    let same_bt = is_bt_in && (lower_out.contains("airpods") || lower_out.contains("bluetooth"));
-    if is_bt_in || same_bt {
-        return PttIsolationReport {
-            safe: false,
-            selected_input: "MacBook Pro Microphone".into(),
-            reason: "Rejected Bluetooth HFP mic to protect stereo A2DP / DAC clock; fallback to dedicated built-in mic".into(),
-        };
-    }
-    PttIsolationReport {
-        safe: true,
-        selected_input: input_device_name.to_string(),
-        reason: "Dedicated non-Bluetooth input isolated from output DAC".into(),
-    }
+    !["airpods", "bluetooth", "hands-free", "hfp"].iter().any(|k| lower_in.contains(k))
 }
 
 /// Encodes mono 16-bit PCM samples into a valid RIFF/WAVE payload.
@@ -69,12 +47,12 @@ pub fn select_isolated_input_device(active_output: &AudioTargetInfo) -> Result<(
     let host = cpal::default_host();
     if let Some(def) = host.default_input_device()
         && let Ok(name) = def.name()
-        && validate_ptt_input_isolation(&name, active_output).safe
+        && validate_ptt_input_isolation(&name, active_output)
     {
         return Ok((def, name));
     }
     for dev in host.input_devices()? {
-        if let Ok(name) = dev.name() && validate_ptt_input_isolation(&name, active_output).safe {
+        if let Ok(name) = dev.name() && validate_ptt_input_isolation(&name, active_output) {
             return Ok((dev, name));
         }
     }
@@ -182,7 +160,6 @@ impl VoicePttController {
                 if let Ok(Ok(Some(cli_text))) = cli_res { return Ok(cli_text); }
                 bail!("No local Whisper server ({url}) or whisper-cli available")
             }
-            PttBackend::MacOsSpeech => bail!("macOS Speech requires bundled app Info.plist; use LocalWhisperHttp"),
         }
     }
 }

@@ -1,14 +1,13 @@
 use orbis_mcp::lyrics_fetch::select_lrclib_search_lyrics;
 use orbis_mcp::metadata_gen::{
-    fast_metadata_cli_pref, parse_album_bundle_json, parse_album_metadata_json,
-    parse_track_metadata_json,
+    fast_metadata_cli_pref, parse_album_bundle_json, parse_track_metadata_json,
 };
 use orbis_types::{AiCliKind, AiCliModelPref};
 
 #[test]
 fn parses_fenced_metadata_json_with_null_collections_and_strings() {
     let album_raw = "```json\n{\n  \"release_date\": \"2024\",\n  \"record_label\": null,\n  \"genres\": null,\n  \"producers\": null,\n  \"personnel\": null,\n  \"review_summary\": null,\n  \"highlights\": [\"Warm bassline\"]\n}\n```";
-    let album = parse_album_metadata_json(album_raw).expect("album json tolerates nulls");
+    let (album, _) = parse_album_bundle_json(album_raw).expect("album json tolerates nulls");
     assert_eq!(album.release_date.as_deref(), Some("2024"));
     assert!(album.genres.is_empty());
     assert!(album.producers.is_empty());

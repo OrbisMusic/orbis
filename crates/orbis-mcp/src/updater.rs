@@ -1,5 +1,5 @@
 use crate::ai_http::ensure_tls_provider;
-use orbis_types::{APP_VERSION, is_newer_version};
+use orbis_types::is_newer_version;
 use serde::Deserialize;
 use crate::updater_install::{install_macos_archive, install_target};
 pub use crate::updater_install::swap_app_dir_atomic;
@@ -78,7 +78,7 @@ pub fn is_trusted_github_url(raw: &str) -> bool {
 /// Checks the GitHub Releases API (`vunamhung/orbis-music`); only published releases are announced.
 pub async fn check_for_updates(current_version: &str) -> Result<Option<UpdateInfo>, String> {
     ensure_tls_provider();
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(7)).user_agent(format!("Orbis-Music/{APP_VERSION}")).build().map_err(|e| e.to_string())?;
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(7)).user_agent(orbis_catalog::USER_AGENT).build().map_err(|e| e.to_string())?;
     let resp = client.get(GITHUB_LATEST_RELEASE_API).header("Accept", "application/vnd.github+json").send().await
         .map_err(|e| format!("Update check failed: {e}"))?;
     // 404 = no published release yet.
@@ -88,12 +88,17 @@ pub async fn check_for_updates(current_version: &str) -> Result<Option<UpdateInf
     parse_release_update(current_version, &body)
 }
 
-/// Verifies `data` against a `.minisig` file with `key`; an empty key always refuses.
-fn verify_update_signature(key: &str, data: &[u8], minisig: &str) -> Result<(), String> {
+/// Verifies `data` against a `.minisig` file with `key`; an empty key always refuses. The signed trusted
+/// comment must be exactly `orbis-music {version}`, so an older signed build can't be replayed as `version`.
+fn verify_update_signature(key: &str, data: &[u8], minisig: &str, version: &str) -> Result<(), String> {
     if key.trim().is_empty() { return Err("no update signing key configured".into()); }
     let pk = minisign_verify::PublicKey::from_base64(key.trim()).map_err(|e| format!("bad public key: {e}"))?;
     let sig = minisign_verify::Signature::decode(minisig).map_err(|e| format!("bad signature file: {e}"))?;
-    pk.verify(data, &sig, false).map_err(|e| format!("signature mismatch: {e}"))
+    pk.verify(data, &sig, false).map_err(|e| format!("signature mismatch: {e}"))?;
+    if sig.trusted_comment() != format!("orbis-music {version}") {
+        return Err(format!("signature is not for v{version}"));
+    }
+    Ok(())
 }
 
 fn open_release_page(info: &UpdateInfo) {
@@ -102,14 +107,9 @@ fn open_release_page(info: &UpdateInfo) {
 }
 
 async fn fetch_capped(client: &reqwest::Client, url: &str, max: usize) -> Result<Vec<u8>, String> {
-    let mut resp = client.get(url).send().await.map_err(|e| format!("Download failed: {e}"))?;
+    let resp = client.get(url).send().await.map_err(|e| format!("Download failed: {e}"))?;
     if !resp.status().is_success() { return Err(format!("Download failed: HTTP {}", resp.status())); }
-    let mut bytes = Vec::new();
-    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Stream failed: {e}"))? {
-        if bytes.len().saturating_add(chunk.len()) > max { return Err("Update download exceeded size limit".into()); }
-        bytes.extend_from_slice(&chunk);
-    }
-    Ok(bytes)
+    orbis_catalog::read_response_bounded(resp, max).await
 }
 
 /// Downloads a minisign-verified `.zip` / `.dmg` release asset from trusted GitHub hosts (redirect-verified),
@@ -137,12 +137,12 @@ pub async fn download_and_install_update(info: &UpdateInfo) -> Result<(String, b
     });
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(30))
-        .redirect(policy).user_agent(format!("Orbis-Music/{APP_VERSION}"))
+        .redirect(policy).user_agent(orbis_catalog::USER_AGENT)
         .build().map_err(|e| e.to_string())?;
     let bytes = fetch_capped(&client, asset_url, MAX_ASSET_BYTES).await?;
     let minisig = fetch_capped(&client, &format!("{asset_url}.minisig"), 64 * 1024).await
         .and_then(|b| String::from_utf8(b).map_err(|_| "signature file is not text".to_string()));
-    if let Err(e) = minisig.and_then(|sig| verify_update_signature(UPDATE_PUBLIC_KEY, &bytes, &sig)) {
+    if let Err(e) = minisig.and_then(|sig| verify_update_signature(UPDATE_PUBLIC_KEY, &bytes, &sig, &info.version)) {
         open_release_page(info);
         return Err(format!("Update v{} could not be verified ({e}) — opened release page", info.version));
     }
