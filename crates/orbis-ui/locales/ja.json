@@ -677,6 +677,7 @@
   "signal.out_excl_dop": "CoreAudio 排他 DoP v1.1",
   "signal.out_excl_int": "CoreAudio 排他整数モード",
   "signal.out_excl": "CoreAudio 排他モード",
+  "signal.builtin_speaker_dsp": "この後 macOS が内蔵スピーカー用の EQ とリミッターを適用します",
   "signal.preset_bypass": "バイパス（ビット完全）",
   "signal.preset_warm": "レイトナイト暖音 + クロスフィード",
   "signal.preset_ref": "リファレンス ヘッドホン標準",

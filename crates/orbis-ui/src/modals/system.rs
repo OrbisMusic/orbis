@@ -107,6 +107,7 @@ fn localize_stage(loc: LocaleId, st: &ChainStage) -> (String, String) {
         t(loc, "signal.dsd_interlock_desc").into()
     } else {
         st.detail
+            .replace("macOS applies its own speaker EQ and limiter after this stage", t(loc, "signal.builtin_speaker_dsp"))
             .replace("CoreAudio Exclusive DoP v1.1", t(loc, "signal.out_excl_dop"))
             .replace("CoreAudio Exclusive Integer", t(loc, "signal.out_excl_int"))
             .replace("CoreAudio Exclusive", t(loc, "signal.out_excl"))

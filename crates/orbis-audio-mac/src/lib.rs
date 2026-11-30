@@ -46,12 +46,14 @@ pub struct MacAudioHal {
     pub direct_error: Option<String>,
     /// `kAudioDevicePropertyTransportType` of `target`, read once per device (the ledger is rebuilt every frame).
     transport: u32,
+    /// Output data source of `target` (`ispk` = built-in speaker), read alongside `transport`.
+    data_source: u32,
 }
 
 impl MacAudioHal {
     pub fn open_default() -> Self {
         let target = default_output_target();
-        let transport = transport_of(&target);
+        let (transport, data_source) = transport_of(&target);
         let rate = target.nominal_rate;
         let delay = target.resync_delay_ms;
         Self {
@@ -67,6 +69,7 @@ impl MacAudioHal {
             },
             direct_error: None,
             transport,
+            data_source,
         }
     }
 
@@ -79,7 +82,7 @@ impl MacAudioHal {
         }
         self.exclusive_requested = exclusive;
         self.direct_error = None;
-        self.transport = transport_of(&self.target);
+        (self.transport, self.data_source) = transport_of(&self.target);
         self.target.resync_delay_ms = resync_delay_ms.min(2_000);
         self.barrier.set_resync_delay_ms(self.target.resync_delay_ms);
         let dev_id = self.target.id.parse::<u32>().unwrap_or(0);
@@ -167,15 +170,19 @@ impl MacAudioHal {
             detail = format!("{note} · {detail}");
             tier = tier.max(wireless_tier);
         }
+        if is_builtin_speaker(self.transport, self.data_source) {
+            detail.push_str(" · macOS applies its own speaker EQ and limiter after this stage");
+        }
         ChainStage { icon: "speaker".into(), title: self.target.name.clone(), detail, tier }
     }
 }
 
-fn transport_of(target: &AudioTargetInfo) -> u32 {
+/// (transport type, output data source) four-char codes; zeros when unreadable.
+fn transport_of(target: &AudioTargetInfo) -> (u32, u32) {
     #[cfg(target_os = "macos")]
-    return target.id.parse::<u32>().map_or(0, devices::ffi::read_transport_type);
+    return target.id.parse::<u32>().map_or((0, 0), |id| (devices::ffi::read_transport_type(id), devices::ffi::read_output_data_source(id)));
     #[cfg(not(target_os = "macos"))]
-    { let _ = target; 0 }
+    { let _ = target; (0, 0) }
 }
 
 /// Wireless outputs re-encode after CoreAudio, so no setting in Orbis can make them bit-perfect.
@@ -185,6 +192,11 @@ fn wireless_note(transport: u32) -> Option<(&'static str, IntegrityTier)> {
         b"airp" => Some(("AirPlay: macOS resamples and sends ALAC over the network (typically 44.1 kHz/16-bit); exclusive mode is not possible", IntegrityTier::SystemResampled)),
         _ => None,
     }
+}
+
+/// Built-in speakers get Apple's speaker DSP after CoreAudio; the headphone jack does not. The device name is localized, so match codes.
+fn is_builtin_speaker(transport: u32, data_source: u32) -> bool {
+    &transport.to_be_bytes() == b"bltn" && &data_source.to_be_bytes() == b"ispk"
 }
 
 #[cfg(test)]
@@ -199,5 +211,8 @@ mod wireless_tests {
         assert_eq!(wireless_note(code(b"airp")).unwrap().1, IntegrityTier::SystemResampled);
         assert!(wireless_note(code(b"usb ")).is_none());
         assert!(wireless_note(0).is_none());
+        assert!(is_builtin_speaker(code(b"bltn"), code(b"ispk")));
+        assert!(!is_builtin_speaker(code(b"bltn"), code(b"hdpn")));
+        assert!(!is_builtin_speaker(code(b"usb "), code(b"ispk")));
     }
 }

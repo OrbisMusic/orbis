@@ -677,6 +677,7 @@
   "signal.out_excl_dop": "CoreAudio Exclusive DoP v1.1",
   "signal.out_excl_int": "CoreAudio Exclusive Integer",
   "signal.out_excl": "CoreAudio Exclusive",
+  "signal.builtin_speaker_dsp": "macOS applies its own speaker EQ and limiter after this stage",
   "signal.preset_bypass": "Bypass (Bit-Exact)",
   "signal.preset_warm": "Late Night Warmth + Crossfeed",
   "signal.preset_ref": "Reference Headphone Target",

@@ -677,6 +677,7 @@
   "signal.out_excl_dop": "CoreAudio Độc quyền DoP v1.1",
   "signal.out_excl_int": "CoreAudio Độc quyền Integer",
   "signal.out_excl": "CoreAudio Độc quyền",
+  "signal.builtin_speaker_dsp": "macOS tự áp EQ và limiter riêng cho loa sau bước này",
   "signal.preset_bypass": "Bỏ qua (Nguyên bản)",
   "signal.preset_warm": "Ấm đêm khuya + Crossfeed",
   "signal.preset_ref": "Tai nghe kiểm âm chuẩn",
