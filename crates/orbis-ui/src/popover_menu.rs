@@ -31,6 +31,7 @@ impl OrbisApp {
         self.playlist_view.close_menus();
         self.mfy_menu = None;
         self.detail_menu = None;
+        self.menu_hot = None;
     }
 
     pub(crate) fn has_popover_menu(&self) -> bool {
@@ -39,7 +40,20 @@ impl OrbisApp {
     }
 }
 
-/// "⋯" whose menu opens on hover or click and never toggles shut; outside click (`menu_card`) or Esc closes it.
+/// `menu_hot` is `Some` only while a `menu_btn` menu is open: it closes once the pointer has left both the
+/// "⋯" and its card. The grace period lets the pointer cross the gap between them.
+fn menu_hover(this: &mut OrbisApp, hovered: bool, cx: &mut Context<OrbisApp>) {
+    if this.menu_hot.is_none() { return; }
+    this.menu_hot = Some(hovered);
+    if hovered { return; }
+    cx.spawn(async move |this, cx| {
+        cx.background_executor().timer(std::time::Duration::from_millis(180)).await;
+        this.update(cx, |a, cx| if a.menu_hot == Some(false) && a.has_popover_menu() { a.close_popover_menus(); cx.notify(); }).ok();
+    })
+    .detach();
+}
+
+/// "⋯" whose menu opens on hover or click and never toggles shut; leaving it and its card, outside click or Esc closes it.
 pub(crate) fn menu_btn(
     id: impl Into<SharedString>,
     size: f32,
@@ -52,12 +66,19 @@ pub(crate) fn menu_btn(
     let on_open = std::rc::Rc::new(on_open);
     let on_hover = on_open.clone();
     ellipsis_btn(id, size, bordered, open, p)
-        .on_hover(cx.listener(move |this, h: &bool, _, cx| if *h && !open { on_hover(this); cx.notify(); }))
-        .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); on_open(this); cx.notify(); }))
+        .on_hover(cx.listener(move |this, h: &bool, _, cx| {
+            if *h && !open { on_hover(this); this.menu_hot = Some(true); cx.notify(); } else { menu_hover(this, *h, cx); }
+        }))
+        .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); on_open(this); this.menu_hot = Some(true); cx.notify(); }))
 }
 
 /// Dropdown card body; place it with `anchored_menu`. A mouse-down anywhere outside it closes the row/header menus.
 pub(crate) fn menu_card(id: impl Into<SharedString>, p: Palette, cx: &mut Context<OrbisApp>) -> Stateful<Div> {
+    plain_menu_card(id, p, cx).on_hover(cx.listener(|this, h: &bool, _, cx| menu_hover(this, *h, cx)))
+}
+
+/// `menu_card` without the `menu_btn` hover-close, for callers that set their own `on_hover` (gpui allows one).
+pub(crate) fn plain_menu_card(id: impl Into<SharedString>, p: Palette, cx: &mut Context<OrbisApp>) -> Stateful<Div> {
     div()
         .id(id.into())
         .occlude() // hover must not leak through the card to rows/buttons under it

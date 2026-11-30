@@ -81,7 +81,7 @@ pub fn render_sort_select<S: Copy + PartialEq + Default + 'static>(
                     cx.notify();
                 }))
         }).collect::<Vec<_>>();
-        let card = crate::popover_menu::menu_card(SharedString::from(format!("{id}-menu")), p, cx)
+        let card = crate::popover_menu::plain_menu_card(SharedString::from(format!("{id}-menu")), p, cx)
             .w(p.px(200.0))
             .on_hover(cx.listener(move |this, h: &bool, _, cx| select_hover(this, *h, id, cx)))
             .children(items);
