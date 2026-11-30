@@ -25,7 +25,7 @@ pub use control::{
 pub use deck::{ColorMode, DeckThemeId, LayoutSlots, LocaleId};
 pub use graph::{
     AlbumEdition, TrackStat, AlbumGraphDetails, Credit, CreditRole, CurationState, FacetBucket, LensBookmark,
-    LensCriteria, LensResult, Movement, SearchHit, SearchHitKind, TrackAnalysis, Work,
+    LensCriteria, LensResult, Movement, SearchHit, SearchHitKind, TrackAnalysis, Work, parse_key_token,
 };
 pub use signal::{
     ChainStage, DspConfig, FidelityLedger, IntegrityTier, LoudnessNormMode, MAX_PEQ_BANDS,

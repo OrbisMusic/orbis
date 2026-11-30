@@ -87,6 +87,19 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria, only_ids: Option<&
     if let Some(y) = criteria.max_year {
         cond = cond.add(Expr::col(Alias::new("year")).lte(i64::from(y)));
     }
+    if let Some(v) = criteria.min_bpm && v.is_finite() {
+        cond = cond.add(Expr::col(Alias::new("bpm")).gte(f64::from(v)));
+    }
+    if let Some(v) = criteria.max_bpm && v.is_finite() {
+        cond = cond.add(Expr::col(Alias::new("bpm")).lte(f64::from(v)));
+    }
+    // "Bb", "Am" and "A minor" all mean the stored spelling ("A# major", "A minor").
+    let keys: Vec<Value> = criteria.keys.iter().take(MAX_FACET_FILTERS).map(|k| k.trim())
+        .map(|k| orbis_types::parse_key_token(&k.replace(' ', "")).unwrap_or_else(|| k.to_string()).to_lowercase())
+        .filter(|k| !k.is_empty()).map(Value::from).collect();
+    if !keys.is_empty() {
+        cond = cond.add(Expr::cust("LOWER(musical_key)").is_in(keys));
+    }
     if let Some(min_sr) = criteria.min_sample_rate {
         cond = cond.add(Expr::col(Alias::new("sample_rate")).gte(i64::from(min_sr)));
     }
@@ -117,6 +130,7 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria, only_ids: Option<&
             Alias::new("sample_rate"),
             Alias::new("lra"),
             Alias::new("dr_score"),
+            Alias::new("musical_key"),
         ])
         .from(Alias::new("tracks"))
         .cond_where(cond)
@@ -136,18 +150,20 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria, only_ids: Option<&
     let mut formats = BTreeMap::<String, u64>::new();
     let mut sample_rates = BTreeMap::<u32, u64>::new();
     let mut lra_buckets = BTreeMap::<&'static str, u64>::new();
+    let mut keys = BTreeMap::<String, u64>::new();
     let mut total = 0_u64;
     let limit = criteria.bounded_limit();
 
     // Borrowed column reads + keyed counters: this loop runs once per matching track (300K+ on big libraries).
     while let Some(r) = rows.next()? {
-        let (Ok(id), Ok(genre), Ok(format), Ok(sr), Ok(lra), Ok(dr)) = (
+        let (Ok(id), Ok(genre), Ok(format), Ok(sr), Ok(lra), Ok(dr), Ok(key)) = (
             r.get_ref(0).and_then(|v| Ok(v.as_str()?)),
             r.get_ref(1).and_then(|v| Ok(v.as_str()?)),
             r.get_ref(2).and_then(|v| Ok(v.as_str()?)),
             r.get::<_, u32>(3),
             r.get::<_, Option<f32>>(4),
             r.get::<_, Option<f32>>(5),
+            r.get_ref(6).and_then(|v| Ok(v.as_str_or_null()?)),
         ) else {
             continue;
         };
@@ -162,6 +178,7 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria, only_ids: Option<&
             bump(&mut genres, g);
         }
         bump(&mut formats, format);
+        if let Some(k) = key { bump(&mut keys, k); }
         *sample_rates.entry(sr).or_insert(0) += 1;
         let dr_lbl = match dr.or(lra) {
             Some(v) if v >= 12.0 => "DR 12+ (Audiophile)",
@@ -182,6 +199,7 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria, only_ids: Option<&
         formats: sorted_buckets(formats),
         sample_rates: sorted_buckets(sample_rates),
         lra_buckets: sorted_buckets(lra_buckets),
+        keys: sorted_buckets(keys),
     })
 }
 

@@ -107,6 +107,16 @@ pub fn parse_lens_args(args: &[&str]) -> LensCriteria {
             // "year:1959" or "year:1955-1965"
             let (a, b) = rest.split_once('-').unwrap_or((rest, rest));
             (c.min_year, c.max_year) = (a.parse().ok(), b.parse().ok());
+        } else if let Some(rest) = low.strip_prefix("bpm>=") {
+            c.min_bpm = rest.parse().ok();
+        } else if let Some(rest) = low.strip_prefix("bpm<=") {
+            c.max_bpm = rest.parse().ok();
+        } else if let Some(rest) = low.strip_prefix("bpm:") {
+            // "bpm:120" or "bpm:118-126"
+            let (a, b) = rest.split_once('-').unwrap_or((rest, rest));
+            (c.min_bpm, c.max_bpm) = (a.parse().ok(), b.parse().ok());
+        } else if let Some(key) = tok.get(4..).filter(|_| low.starts_with("key:")).and_then(orbis_types::parse_key_token) {
+            c.keys.push(key);
         } else if let Some(neg) = tok.strip_prefix('-') {
             let up = neg.to_ascii_uppercase();
             if matches!(up.as_str(), "MP3" | "AAC" | "OGG" | "FLAC" | "ALAC" | "WAV" | "DSF" | "DFF") {
@@ -151,6 +161,16 @@ mod tests {
         let c = parse_lens_args(&["YEAR>=1970", "year<=1979"]);
         assert_eq!((c.min_year, c.max_year, c.query), (Some(1970), Some(1979), None));
         assert_eq!(parse_lens_args(&["year:1959"]).max_year, Some(1959));
+    }
+
+    #[test]
+    fn lens_tempo_and_key_tokens() {
+        let c = parse_lens_args(&["bpm:118-126", "key:Am", "KEY:F#m", "key:Bb", "key:Ebmajor", "key:H"]);
+        assert_eq!((c.min_bpm, c.max_bpm), (Some(118.0), Some(126.0)));
+        assert_eq!(c.keys, ["A minor", "F# minor", "A# major", "D# major"]);
+        assert_eq!(c.query.as_deref(), Some("key:H"), "an unknown key stays a search word");
+        let c = parse_lens_args(&["bpm>=90", "BPM<=100"]);
+        assert_eq!((c.min_bpm, c.max_bpm), (Some(90.0), Some(100.0)));
     }
 
     #[test]

@@ -204,8 +204,8 @@ impl OrbisApp {
         let seen: HashSet<String> = self.tracks.iter().map(|t| t.id.clone()).collect();
         let had_local = seen.iter().any(|id| id.starts_with("local-"));
         // One hour of slack: NAS/SMB mtimes come from the server clock, which may run behind this Mac.
-        let unchanged_since =
-            std::time::UNIX_EPOCH + std::time::Duration::from_secs(self.session.last_library_scan_unix.saturating_sub(3600));
+        let prev_scan = self.session.last_library_scan_unix;
+        let unchanged_since = std::time::UNIX_EPOCH + std::time::Duration::from_secs(prev_scan.saturating_sub(3600));
         let toast_id = self.toast_loading(t(loc, "toast.scanning_music"));
         cx.spawn(async move |this, cx| {
             let (found, saved_ok, scan_started) = cx
@@ -238,7 +238,8 @@ impl OrbisApp {
                 .await;
             let _ = this.update(cx, |app, cx| {
                 app.importing = false;
-                if saved_ok {
+                // A separator change during the scan reset the time to force a full re-read; keep that reset.
+                if saved_ok && app.session.last_library_scan_unix == prev_scan {
                     app.session.last_library_scan_unix =
                         scan_started.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
                     app.persist();

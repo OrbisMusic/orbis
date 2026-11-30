@@ -23,7 +23,7 @@ pub fn tool_schemas() -> Vec<Value> {
         }),
         json!({
             "name": "query_facet_lens",
-            "description": "Run multi-dimensional Facet Lens filters (+genres, -formats, min_lra, min_sample_rate) and return counts + matching track IDs.",
+            "description": "Run multi-dimensional Facet Lens filters (+genres, -formats, min_lra, min_sample_rate, measured BPM range, measured keys) and return counts + matching track IDs.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -31,6 +31,9 @@ pub fn tool_schemas() -> Vec<Value> {
                     "exclude_formats": { "type": "array", "items": { "type": "string" } },
                     "min_lra": { "type": "number" },
                     "min_sample_rate": { "type": "integer" },
+                    "min_bpm": { "type": "number" },
+                    "max_bpm": { "type": "number" },
+                    "keys": { "type": "array", "items": { "type": "string" }, "description": "Measured keys, spelled like \"A minor\" or \"C# major\" (sharps, no flats); any of them matches." },
                     "limit": { "type": "integer", "maximum": 100, "default": 25 }
                 }
             }

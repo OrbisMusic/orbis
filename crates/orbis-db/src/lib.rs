@@ -5,6 +5,7 @@ mod graph_queries;
 pub mod lens;
 pub mod metadata_store;
 pub mod scanner;
+pub mod separators;
 mod session;
 pub mod tag_credits;
 pub mod writer;

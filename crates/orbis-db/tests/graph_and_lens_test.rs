@@ -234,6 +234,19 @@ fn multi_value_genres_filter_with_and_and_query_terms_and_together() {
     assert_eq!(ids(LensCriteria { min_year: Some(1955), max_year: Some(1960), ..Default::default() }), ["kob"], "year range");
     assert_eq!(ids(LensCriteria { min_year: Some(1960), ..Default::default() }), ["bossa"], "unknown year never matches a year filter");
 
+    for (id, bpm, key) in [("bossa", 132.0, "A minor"), ("kob", 94.0, "D minor")] {
+        db.save_analysis(orbis_types::TrackAnalysis {
+            track_id: id.into(), integrated_lufs: -16.0, true_peak_dbtp: -1.0, loudness_range_lu: 8.0, dr_score: None,
+            waveform_256: vec![], mel_64: vec![], bpm: Some(bpm), musical_key: Some(key.into()),
+        }).expect("analysis");
+    }
+    assert_eq!(ids(LensCriteria { min_bpm: Some(90.0), max_bpm: Some(100.0), ..Default::default() }), ["kob"], "bpm range");
+    assert_eq!(ids(LensCriteria { keys: vec!["a MINOR".into(), "C major".into()], ..Default::default() }), ["bossa"], "keys match any, case-insensitive");
+    assert_eq!(ids(LensCriteria { keys: vec!["Am".into(), "Ebm".into()], ..Default::default() }), ["bossa"], "short and flat spellings normalize");
+    assert_eq!(ids(LensCriteria { min_bpm: Some(1.0), ..Default::default() }), ["bossa", "kob"], "unanalysed never matches a bpm filter");
+    let keyed = db.query_lens(&LensCriteria { online_only: false, ..Default::default() }).expect("lens").keys;
+    assert_eq!(keyed.len(), 2, "key facet counts measured keys only");
+
     let all = db.query_lens(&LensCriteria { online_only: false, ..Default::default() }).expect("lens");
     let count = |g: &str| all.genres.iter().find(|b| b.label == g).map(|b| b.count);
     assert_eq!((count("Jazz"), count("Bossa Nova"), count("Rock")), (Some(2), Some(1), Some(1)), "each genre counted");

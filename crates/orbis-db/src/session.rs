@@ -50,6 +50,9 @@ pub struct PersistedSession {
     /// Unix seconds when the last import scan started; files unchanged since then are not re-read.
     #[serde(default)]
     pub last_library_scan_unix: u64,
+    /// Extra genre/credit separators beyond `;` (see `orbis_db::separators::SEPARATOR_CHOICES`).
+    #[serde(default)]
+    pub extra_separators: Vec<String>,
 }
 
 /// The OS music folder (~/Music), the first entry of a fresh library.
@@ -79,6 +82,7 @@ impl PersistedSession {
             ai: AiEngineConfig::default(), au_chain: Default::default(), recent_searches: Vec::new(), ratings: Default::default(), bookmarks: Vec::new(),
             library_folders: default_music_dir().into_iter().collect(),
             last_library_scan_unix: 0,
+            extra_separators: Vec::new(),
         }
     }
 }

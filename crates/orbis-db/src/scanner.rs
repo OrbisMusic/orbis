@@ -104,10 +104,11 @@ pub fn capitalize_words(s: &mut String) {
     *s = out;
 }
 
-/// Every genre frame/value, split on ';', trimmed and de-duplicated (case-insensitive), joined as "A; B".
+/// Every genre frame/value, split on ';' (plus the user's extra separators), trimmed and de-duplicated
+/// (case-insensitive), joined as "A; B".
 fn join_genres<'a>(values: impl Iterator<Item = &'a str>) -> String {
     let mut out: Vec<&str> = Vec::new();
-    for g in values.flat_map(|v| v.split(';')).map(str::trim).filter(|g| !g.is_empty()) {
+    for g in values.flat_map(crate::separators::split_values) {
         if !out.iter().any(|o| o.eq_ignore_ascii_case(g)) { out.push(g); }
     }
     out.join("; ")

@@ -111,9 +111,11 @@ pub fn extract_file_tag_graph(track_id: &str, artist: &str, title: &str, path: &
     out
 }
 
-/// Splits on `;` and on a spaced ` / `; a bare `/` stays inside names like "AC/DC".
+/// Splits on `;`, a spaced ` / ` and the user's extra separators; a bare `/` stays inside names like
+/// "AC/DC" unless the user turned it on.
 fn split_people(raw: &str) -> Vec<String> {
-    raw.split(';')
+    crate::separators::split_values(raw)
+        .into_iter()
         .flat_map(|s| s.split(" / "))
         .map(str::trim)
         .filter(|s| !s.is_empty() && s.len() <= 96)

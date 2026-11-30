@@ -54,6 +54,7 @@ impl OrbisApp {
         let track_index: HashMap<String, usize> = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
         let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
         let session = store.load_session(&ids);
+        orbis_db::separators::set_extra_separators(&session.extra_separators);
         if db_fallback {
             toasts.push(ToastKind::Error, t(session.locale, "toast.db_fallback"));
         }

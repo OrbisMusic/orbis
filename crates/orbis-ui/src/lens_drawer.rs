@@ -59,6 +59,9 @@ pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
         && criteria.include_tags.is_empty()
         && criteria.exclude_tags.is_empty()
         && criteria.credit_person.is_none()
+        && criteria.min_bpm.is_none()
+        && criteria.max_bpm.is_none()
+        && criteria.keys.is_empty()
         && !no_lossy
         && !hi_res
         && !dr_12;
@@ -101,6 +104,24 @@ pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
             } else {
                 inc.push(g2.clone());
             }
+            a.refresh_lens();
+        }, cx));
+    }
+
+    for (lo, hi, label) in [(None, Some(90.0), "BPM <90"), (Some(90.0), Some(120.0), "BPM 90–120"), (Some(120.0), None, "BPM >120")] {
+        let active = criteria.min_bpm == lo && criteria.max_bpm == hi;
+        chips.push(lens_chip(format!("lens-bpm-{label}"), label.into(), active, p, move |a| {
+            let c = &mut a.engine_ui.lens_criteria;
+            (c.min_bpm, c.max_bpm) = if active { (None, None) } else { (lo, hi) };
+            a.refresh_lens();
+        }, cx));
+    }
+    for b in lens.keys.iter().take(6) {
+        let key = b.label.clone();
+        let active = criteria.keys.iter().any(|k| k.eq_ignore_ascii_case(&key));
+        chips.push(lens_chip(format!("lens-key-{key}"), format!("♪ {key} ({})", b.count), active, p, move |a| {
+            let keys = &mut a.engine_ui.lens_criteria.keys;
+            if let Some(pos) = keys.iter().position(|k| k.eq_ignore_ascii_case(&key)) { keys.remove(pos); } else { keys.push(key.clone()); }
             a.refresh_lens();
         }, cx));
     }
