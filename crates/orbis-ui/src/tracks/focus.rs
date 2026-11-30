@@ -10,7 +10,7 @@ pub fn render_focus_panel(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     let loc = app.session.locale;
     let active_fmt = app.tracks_view.focus_format.as_deref();
     let active_gen = app.tracks_view.focus_genre.as_deref();
-    let (format_counts, sorted_genres) = app.tracks_view.focus_facets(&app.tracks);
+    let (format_counts, sorted_genres) = app.tracks_view.focus_facets(&app.tracks, app.tracks_rev);
 
     let mut fmt_chips = Vec::new();
     for (key, label) in [

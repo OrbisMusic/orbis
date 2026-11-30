@@ -88,7 +88,7 @@ pub fn render_row_popover(app: &OrbisApp, pl: &Playlist, idx: usize, tr: &Track,
     let can_reorder = app.playlist_table.custom_order();
     let liked = app.session.liked.contains(&tr.id);
     let (k1, k_up, k_dn, k_rm) = (pl.key.clone(), pl.key.clone(), pl.key.clone(), pl.key.clone());
-    let (t_play, t_next, t_q, t_lk, t_pl, alb_k) = (tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.cluster_key());
+    let (t_play, t_next, t_q, t_lk, t_pl, t_rm, alb_k) = (tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.cluster_key());
 
     let item = |id: String, ico: &'static str, lbl: &'static str, danger: bool, action: Box<dyn Fn(&mut OrbisApp)>, cx: &mut Context<OrbisApp>| {
         menu_item(id, ico, lbl, danger, p, move |this, _| { this.playlist_view.close_menus(); action(this) }, cx)
@@ -109,7 +109,7 @@ pub fn render_row_popover(app: &OrbisApp, pl: &Playlist, idx: usize, tr: &Track,
     items.push(item(format!("prm-pl-{idx}"), "plus", t(loc, "modal.add_to_playlist"), false, Box::new(move |a| a.modal = Some(ModalKind::AddToPlaylist(t_pl.clone()))), cx));
     items.push(item(format!("prm-al-{idx}"), "disc-3", t(loc, "modal.view_album"), false, Box::new(move |a| { a.open_albums(); a.selected_album = Some(alb_k.clone()); }), cx));
     items.push(menu_sep(p));
-    items.push(item(format!("prm-rm-{idx}"), "trash-2", t(loc, "playlist.remove_track"), true, Box::new(move |a| a.remove_track_from_playlist(&k_rm, idx)), cx));
+    items.push(item(format!("prm-rm-{idx}"), "trash-2", t(loc, "playlist.remove_track"), true, Box::new(move |a| a.remove_track_from_playlist(&k_rm, idx, &t_rm)), cx));
 
     let card = menu_card(format!("pl-row-pop-{idx}"), p)
         .children(items);

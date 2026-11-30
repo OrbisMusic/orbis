@@ -51,6 +51,7 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
         ModalKind::VersionsLab(ck) => crate::versions_lab::render_versions_lab_body(app, ck, p, cx),
         ModalKind::RemotePair => crate::remote_pair_modal::render_remote_pair_body(app, p, cx),
         ModalKind::Shortcuts => system::render_shortcuts_body(app.session.locale, p),
+        ModalKind::Confirm(action) => system::render_confirm_body(app, action, p, cx),
     };
 
     let is_wide = matches!(

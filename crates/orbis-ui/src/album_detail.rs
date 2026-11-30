@@ -7,7 +7,7 @@ use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::tracks::TableScope;
 use crate::tracks::table_header::render_table_header;
-use crate::tracks::table_row::render_track_table_row;
+use crate::tracks::page_rows::render_page_table_rows;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
     AnyElement, MouseButton, BoxShadow, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
@@ -100,17 +100,8 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
     let stacked = app.layout.album_detail_stacked();
     let cover_sz = if stacked { 148.0 } else { 220.0 };
     // Same table as the Tracks page (header with sort / column search / columns, rows, hover bar).
-    let cur_id = app.current_track().map(|t| t.id.clone()).unwrap_or_default();
-    let is_live = app.is_playing();
-    let rows: Vec<AnyElement> = app.album_table.visible_indices(&app.tracks, &app.session.liked, &app.session.ratings)
-        .iter()
-        .filter_map(|&i| app.tracks.get(i))
-        .enumerate()
-        .map(|(n, tr)| {
-            let is_cur = tr.id == cur_id;
-            render_track_table_row(TableScope::Album, tr, n + 1, None, is_cur, is_cur && is_live, app.session.liked.contains(&tr.id), app, p, cx)
-        })
-        .collect();
+    let visible = app.album_table.visible_indices(&app.tracks, app.tracks_rev, &app.session.liked, &app.session.ratings);
+    let rows = render_page_table_rows(TableScope::Album, visible.len(), |n| visible.get(n).and_then(|&i| app.tracks.get(i)).map(|tr| (tr, None)), app, p, cx);
 
     let white = rgb(0xffffff);
     // Translucent pill that reads on the dark hero in both themes.
@@ -250,7 +241,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
         .child(div().mt(p.px(48.0)).pt(p.px(6.0)).child(hero))
         .child(action_bar)
         // No w_full: a % width collapsed the table to its content width on tall pages; column stretch fills instead.
-        .child(div().flex().flex_col().child(render_table_header(TableScope::Album, app, p, cx)).children(rows))
+        .child(div().flex().flex_col().child(render_table_header(TableScope::Album, app, p, cx)).child(rows))
         .when_some(ai_meta_section, |el, sec| el.child(div().mt(p.px(12.0)).child(sec)))
         .when_some(graph_section, |el, sec| el.child(sec))
         .when(app.album_table.popover.is_some(), |el| {

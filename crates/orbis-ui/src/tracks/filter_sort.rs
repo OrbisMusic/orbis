@@ -9,10 +9,10 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 impl TracksViewState {
-    pub fn visible_indices(&self, tracks: &[Track], liked: &[String], ratings: &Ratings) -> Arc<Vec<usize>> {
+    pub fn visible_indices(&self, tracks: &[Track], rev: u64, liked: &[String], ratings: &Ratings) -> Arc<Vec<usize>> {
         let uses_rating = self.sort_col == TrackSortColumn::Rating || self.min_rating > 0;
         let mut h = DefaultHasher::new();
-        Self::tracks_fingerprint(tracks).hash(&mut h);
+        Self::tracks_fingerprint(tracks, rev).hash(&mut h);
         self.sort_col.hash(&mut h);
         self.sort_asc.hash(&mut h);
         let only_liked = self.favorites_only || self.liked_table;
@@ -128,6 +128,30 @@ impl TracksViewState {
         keyed.into_iter().map(|(slot, tr, _, _)| (slot, tr)).collect()
     }
 
+    /// [`Self::sort_slots`] of a playlist's songs, as slots, cached like [`Self::visible_indices`] (pages redraw every frame).
+    pub fn playlist_slots<'a>(&self, songs: &[String], rev: u64, ratings: &Ratings, lookup: impl Fn(&str) -> Option<&'a Track>) -> Arc<Vec<usize>> {
+        let mut h = DefaultHasher::new();
+        "playlist".hash(&mut h);
+        songs.hash(&mut h);
+        rev.hash(&mut h);
+        self.sort_col.hash(&mut h);
+        self.sort_asc.hash(&mut h);
+        if self.sort_col == TrackSortColumn::Rating { ratings.hash(&mut h); }
+        self.title_query.hash(&mut h);
+        self.artist_query.hash(&mut h);
+        self.album_query.hash(&mut h);
+        let key = h.finish().max(1);
+        if self.cache.borrow().list_key == key {
+            return Arc::clone(&self.cache.borrow().indices);
+        }
+        let rows = songs.iter().enumerate().filter_map(|(slot, id)| lookup(id).map(|tr| (slot, tr))).collect();
+        let arc = Arc::new(self.sort_slots(rows, ratings).into_iter().map(|(slot, _)| slot).collect::<Vec<_>>());
+        let mut cache = self.cache.borrow_mut();
+        cache.list_key = key;
+        cache.indices = Arc::clone(&arc);
+        arc
+    }
+
     /// One comparison for every table: `(position, track, resolved genre, rating)`; `index_ord` is the `#` order.
     fn cmp_rows(&self, (ia, a, ga, ra): (usize, &Track, &str, u8), (ib, b, gb, rb): (usize, &Track, &str, u8), index_ord: Ordering) -> Ordering {
         let ord = match self.sort_col {
@@ -145,8 +169,8 @@ impl TracksViewState {
         ordered.then_with(|| ia.cmp(&ib))
     }
 
-    pub fn filter_and_sort<'a>(&self, tracks: &'a [Track], liked: &[String], ratings: &Ratings) -> Vec<(usize, &'a Track)> {
-        self.visible_indices(tracks, liked, ratings).iter().map(|&i| (i, &tracks[i])).collect()
+    pub fn filter_and_sort<'a>(&self, tracks: &'a [Track], rev: u64, liked: &[String], ratings: &Ratings) -> Vec<(usize, &'a Track)> {
+        self.visible_indices(tracks, rev, liked, ratings).iter().map(|&i| (i, &tracks[i])).collect()
     }
 }
 

@@ -81,6 +81,8 @@ pub struct TracksViewState {
     pub title_col_w: std::rc::Rc<std::cell::Cell<f32>>,
     pub row_w: std::rc::Rc<std::cell::Cell<f32>>,
     pub bar_w: std::rc::Rc<std::cell::Cell<f32>>,
+    /// Page tables only: where the rows sat last paint, to build just the visible ones.
+    pub row_window: super::page_rows::RowWindow,
     pub(super) cache: RefCell<TracksCache>,
 }
 
@@ -115,7 +117,7 @@ impl Default for TracksViewState {
             active_search: None, popover: None, columns: TrackColumnVisibility::default(),
             selected_track: None, detail_tab: TrackDetailTab::Tracks, detail_return_nav: None,
             title_hover: None, actions_row: None,
-            title_col_w: Default::default(), row_w: Default::default(), bar_w: Default::default(),
+            title_col_w: Default::default(), row_w: Default::default(), bar_w: Default::default(), row_window: Default::default(),
             cache: RefCell::new(TracksCache::default()),
         }
     }
@@ -140,7 +142,6 @@ impl TracksViewState {
         self.album_query.clear();
     }
     pub fn toggle_popover(&mut self, kind: TracksPopover) { self.popover = if self.popover == Some(kind) { None } else { Some(kind) }; }
-    pub fn invalidate_cache(&self) { *self.cache.borrow_mut() = TracksCache::default(); }
 
     pub fn query_for(&self, col: TrackFilterColumn) -> &str {
         match col {
@@ -176,16 +177,18 @@ impl TracksViewState {
         self.active_search = None;
     }
 
-    pub(super) fn tracks_fingerprint(tracks: &[Track]) -> u64 {
+    /// `rev` is `OrbisApp::tracks_rev`, bumped on every catalog edit (len + ends alone miss in-place retags).
+    pub(super) fn tracks_fingerprint(tracks: &[Track], rev: u64) -> u64 {
         let mut h = DefaultHasher::new();
+        rev.hash(&mut h);
         tracks.len().hash(&mut h);
         if let Some(first) = tracks.first() { first.id.hash(&mut h); }
         if let Some(last) = tracks.last() { last.id.hash(&mut h); }
         h.finish()
     }
 
-    pub fn focus_facets(&self, tracks: &[Track]) -> (FacetCounts, FacetCounts) {
-        let key = Self::tracks_fingerprint(tracks).max(1);
+    pub fn focus_facets(&self, tracks: &[Track], rev: u64) -> (FacetCounts, FacetCounts) {
+        let key = Self::tracks_fingerprint(tracks, rev).max(1);
         let mut cache = self.cache.borrow_mut();
         if cache.facet_key == key {
             return (cache.formats.clone(), cache.genres.clone());

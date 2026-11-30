@@ -186,7 +186,6 @@ impl OrbisApp {
                                 app.track_index.insert(track.id.clone(), app.tracks.len());
                                 app.tracks.push(track.clone());
                                 app.tracks_rev = app.tracks_rev.wrapping_add(1);
-                                app.tracks_view.invalidate_cache();
                             }
                             app.search_view.downloads.insert(id.clone(), DownloadState::Completed { track_id: track.id, remote_only });
                             let loc = app.session.locale;

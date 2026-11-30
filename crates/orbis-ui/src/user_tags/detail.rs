@@ -2,10 +2,11 @@ use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::library_logic::track_matches_query;
-use crate::state::OrbisApp;
+use crate::state::{ConfirmAction, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::track_list::render_track_row_with;
+use crate::tracks::page_rows::windowed_rows;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -77,8 +78,10 @@ pub fn render_tag_detail(app: &OrbisApp, tag: &UserTag, p: Palette, cx: &mut Con
             .child(div().flex().flex_col().gap(p.px(2.0)).children(pick_rows))
     });
 
-    let mut rows = Vec::with_capacity(tagged.len());
-    for (idx, tr) in tagged.iter().enumerate() {
+    let no_rows = tagged.is_empty();
+    // `render_track_row_with` rows are 56px tall (min height; their content is shorter).
+    let rows = windowed_rows(&app.user_tags_view.row_window, tagged.len(), p.px(56.0), |idx| {
+        let tr = tagged[idx];
         let (tgid, tid) = (tag.id.clone(), tr.id.clone());
         let remove = div().id(SharedString::from(format!("utag-rm-{idx}"))).icon_tip(t(loc, "widgets.remove"), p)
             .size(p.px(28.0)).rounded(p.r(999.0)).flex_shrink_0().flex().items_center().justify_center().cursor_pointer()
@@ -86,8 +89,8 @@ pub fn render_tag_detail(app: &OrbisApp, tag: &UserTag, p: Palette, cx: &mut Con
             .child(icon_svg("x", 13.0 * p.m.zoom, p.muted))
             .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.toggle_track_in_user_tag(&tgid, &tid); cx.notify(); }))
             .into_any_element();
-        rows.push(render_track_row_with(app, tr, &format!("utag-{idx}-{}", tr.id), None, true, Some(remove), p, cx));
-    }
+        render_track_row_with(app, tr, &format!("utag-{idx}-{}", tr.id), None, true, Some(remove), p, cx)
+    });
 
     div().w_full().pb(p.px(40.0)).flex().flex_col().gap(p.px(18.0))
         .child(
@@ -110,15 +113,15 @@ pub fn render_tag_detail(app: &OrbisApp, tag: &UserTag, p: Palette, cx: &mut Con
                                     div().mt(p.px(4.0)).flex().flex_wrap().items_center().gap(p.px(8.0))
                                         .child(render_play_shuffle_pill("tag-d", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), can_play, p, move |this| this.play_user_tag(&id_play, false), move |this| this.play_user_tag(&id_shuf, true), cx))
                                         .child(div().id("tag-d-add").h(p.px(36.0)).px(p.px(14.0)).rounded(p.r(999.0)).bg(p.active_glass).border(p.bw()).border_color(p.badge_border).flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent)).child(icon_svg("plus", 13.5 * p.m.zoom, p.accent)).child(div().text_size(p.text(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "playlist.add_tracks"))).on_click(cx.listener(|this, _, _, cx| { this.user_tags_view.adding_tracks = !this.user_tags_view.adding_tracks; cx.notify(); })))
-                                        .child(div().id("tag-d-del").icon_tip(t(loc, "tip.delete_tag"), p).size(p.px(36.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge).flex().items_center().justify_center().cursor_pointer().hover(|s| s.border_color(p.accent)).child(icon_svg("trash-2", 14.0 * p.m.zoom, p.muted)).on_click(cx.listener(move |this, _, _, cx| { this.delete_user_tag(&id_del); cx.notify(); }))),
+                                        .child(div().id("tag-d-del").icon_tip(t(loc, "tip.delete_tag"), p).size(p.px(36.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge).flex().items_center().justify_center().cursor_pointer().hover(|s| s.border_color(p.accent)).child(icon_svg("trash-2", 14.0 * p.m.zoom, p.muted)).on_click(cx.listener(move |this, _, _, cx| { this.modal = Some(ModalKind::Confirm(ConfirmAction::DeleteTag(id_del.clone()))); cx.notify(); }))),
                                 ),
                         ),
                 ),
         )
         .when_some(picker, |el, pk| el.child(pk))
-        .when(rows.is_empty(), |el| {
+        .when(no_rows, |el| {
             el.child(div().w_full().py(p.px(48.0)).flex().justify_center().child(div().text_size(p.text(13.4)).text_color(p.muted).child(t(loc, "mytags.empty_tag_tracks"))))
         })
-        .when(!rows.is_empty(), |el| el.child(div().w_full().border_t(p.bw()).border_color(p.edge).flex().flex_col().children(rows)))
+        .when(!no_rows, |el| el.child(rows.border_t(p.bw()).border_color(p.edge)))
         .into_any_element()
 }

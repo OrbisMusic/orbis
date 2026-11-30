@@ -36,6 +36,8 @@ pub struct UserTagsViewState {
     pub selected_tag_id: Option<String>,
     pub adding_tracks: bool,
     pub picker_query: String,
+    /// Where the tag's track rows sat last paint (see `windowed_rows`).
+    pub row_window: crate::tracks::page_rows::RowWindow,
 }
 
 impl UserTagsViewState {

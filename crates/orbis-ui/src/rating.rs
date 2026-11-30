@@ -43,7 +43,7 @@ impl OrbisApp {
             0 => { self.session.ratings.remove(key); }
             v => { self.session.ratings.insert(key.to_string(), v); }
         }
-        self.persist();
+        self.mark_persist_dirty();
     }
 }
 

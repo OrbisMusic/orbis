@@ -4,7 +4,7 @@ use crate::popover_menu::{anchored_menu, ellipsis_btn, menu_card, menu_item, men
 use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
 use crate::play_morph::play_pause_icon;
-use crate::state::OrbisApp;
+use crate::state::{ConfirmAction, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::view_controls::render_play_shuffle_pill;
@@ -195,7 +195,7 @@ fn render_playlist_menu_btn(app: &OrbisApp, key: &str, p: Palette, cx: &mut Cont
             .child(menu_item("ph-dup", "copy", t(loc, "playlist.duplicate"), false, p, move |a, _| a.duplicate_playlist(&k_dup), cx))
             .child(menu_item("ph-ded", "check", t(loc, "playlist.remove_dupes"), false, p, move |a, _| a.dedupe_playlist(&k_ded), cx))
             .child(menu_sep(p))
-            .child(menu_item("ph-del", "trash-2", t(loc, "playlist.delete"), true, p, move |a, _| a.delete_playlist(&k_del), cx));
+            .child(menu_item("ph-del", "trash-2", t(loc, "playlist.delete"), true, p, move |a, _| { a.playlist_view.close_menus(); a.modal = Some(ModalKind::Confirm(ConfirmAction::DeletePlaylist(k_del.clone()))) }, cx));
         anchored_menu(38.0, card, p)
     });
 

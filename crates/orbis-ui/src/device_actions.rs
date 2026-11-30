@@ -272,7 +272,6 @@ impl OrbisApp {
                 if added > 0 {
                     app.tracks_rev = app.tracks_rev.wrapping_add(1);
                     app.classical_graph = app.store.load_classical_graph();
-                    app.tracks_view.invalidate_cache();
                     app.engine_ui.ipc_cache.borrow_mut().clear();
                 }
                 if !had_current && !app.session.queue.is_empty() {

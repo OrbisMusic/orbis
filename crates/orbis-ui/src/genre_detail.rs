@@ -8,7 +8,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tracks::TableScope;
 use crate::tracks::table_header::render_table_header;
-use crate::tracks::table_row::render_track_table_row;
+use crate::tracks::page_rows::render_page_table_rows;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
@@ -152,21 +152,15 @@ pub fn render_genre_detail(
         }
 
         // Same table as the Tracks page (header with sort / column search / columns, rows, hover bar).
-        let track_rows: Vec<AnyElement> = app.genre_table.visible_indices(&app.tracks, &app.session.liked, &app.session.ratings)
-            .iter()
-            .filter_map(|&i| app.tracks.get(i))
-            .enumerate()
-            .map(|(n, tr)| {
-                let is_cur = tr.id == cur_id;
-                render_track_table_row(TableScope::Genre, tr, n + 1, None, is_cur, is_cur && is_live, app.session.liked.contains(&tr.id), app, p, cx)
-            })
-            .collect();
+        let visible = app.genre_table.visible_indices(&app.tracks, app.tracks_rev, &app.session.liked, &app.session.ratings);
+        let no_rows = visible.is_empty();
+        let track_rows = render_page_table_rows(TableScope::Genre, visible.len(), |n| visible.get(n).and_then(|&i| app.tracks.get(i)).map(|tr| (tr, None)), app, p, cx);
         page = page.child(
             div().flex().flex_col().gap(p.px(10.0))
                 .child(heading(t(loc, "nav.tracks")))
                 .child(
                     div().flex().flex_col().child(render_table_header(TableScope::Genre, app, p, cx))
-                        .when(track_rows.is_empty(), |el| {
+                        .when(no_rows, |el| {
                             el.child(
                                 div().w_full().py(p.px(36.0)).flex().flex_col().items_center().gap(p.px(10.0))
                                     .child(div().text_size(p.text(13.6)).text_color(p.muted).child(t(loc, "tracks.empty_filtered")))
@@ -179,7 +173,7 @@ pub fn render_genre_detail(
                                     ),
                             )
                         })
-                        .children(track_rows),
+                        .child(track_rows),
                 ),
         );
         if app.genre_table.popover.is_some() {

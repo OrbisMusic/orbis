@@ -18,30 +18,19 @@ use header::render_playlist_hero;
 use picker::render_add_tracks_panel;
 use crate::tracks::TableScope;
 use crate::tracks::table_header::render_table_header;
-use crate::tracks::table_row::render_track_table_row;
-use state::resolve_playlist_rows;
-use std::collections::HashSet;
+use crate::tracks::page_rows::render_page_table_rows;
 
 pub fn render_playlist_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let Some(pl) = app.session.playlists.iter().find(|x| x.key == key).cloned() else {
+    let Some(pl) = app.session.playlists.iter().find(|x| x.key == key) else {
         return div().into_any_element();
     };
     let all_songs: Vec<_> = pl.songs.iter().filter_map(|id| app.track_by_id(id)).collect();
-    let visible = resolve_playlist_rows(&pl.songs, &app.playlist_table, &app.session.ratings, |id| app.track_by_id(id));
-    let cur_id = app.current_track().map(|tr| tr.id.as_str()).unwrap_or("");
-    let is_live = app.is_playing();
-    let liked_set: HashSet<&str> = app.session.liked.iter().map(String::as_str).collect();
+    let visible = app.playlist_table.playlist_slots(&pl.songs, app.tracks_rev, &app.session.ratings, |id| app.track_by_id(id));
     let has_menu = app.playlist_view.has_open_menu() || app.playlist_table.popover.is_some();
 
     // Same table as the Tracks page (sort, column search, columns, hover bar); `#` is the playlist's own order.
-    let row_els: Vec<AnyElement> = visible
-        .iter()
-        .enumerate()
-        .map(|(n, &(slot, tr))| {
-            let is_cur = tr.id == cur_id;
-            render_track_table_row(TableScope::Playlist, tr, n + 1, Some(slot), is_cur, is_cur && is_live, liked_set.contains(tr.id.as_str()), app, p, cx)
-        })
-        .collect();
+    let row_at = |n: usize| visible.get(n).and_then(|&slot| Some((app.track_by_id(pl.songs.get(slot)?)?, Some(slot))));
+    let rows = (!visible.is_empty()).then(|| render_page_table_rows(TableScope::Playlist, visible.len(), row_at, app, p, cx));
 
     let backdrop = div()
         .id("pl-popover-backdrop")
@@ -55,11 +44,11 @@ pub fn render_playlist_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Cont
     div()
         .id("playlist-detail-page")
         .relative().w_full().pb(p.px(40.0)).flex().flex_col()
-        .child(render_playlist_hero(app, &pl, &all_songs, p, cx))
-        .when(app.playlist_view.add_drawer_open, |el| el.child(render_add_tracks_panel(app, &pl, p, cx)))
+        .child(render_playlist_hero(app, pl, &all_songs, p, cx))
+        .when(app.playlist_view.add_drawer_open, |el| el.child(render_add_tracks_panel(app, pl, p, cx)))
         .when(!all_songs.is_empty(), |el| el.child(div().mt(p.px(8.0)).child(render_table_header(TableScope::Playlist, app, p, cx))))
-        .when(row_els.is_empty(), |el| el.child(render_empty_state(!all_songs.is_empty(), p, app, cx)))
-        .when(!row_els.is_empty(), |el| el.child(div().flex().flex_col().children(row_els)))
+        .when(rows.is_none(), |el| el.child(render_empty_state(!all_songs.is_empty(), p, app, cx)))
+        .when_some(rows, |el, rows| el.child(rows))
         .when(has_menu, |el| el.child(deferred(backdrop).with_priority(2)))
         .into_any_element()
 }

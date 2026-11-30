@@ -12,7 +12,7 @@ use crate::theme::Palette;
 use empty::{render_empty_filtered, render_empty_tab, render_empty_vault};
 use crate::tracks::TableScope;
 use crate::tracks::table_header::render_table_header;
-use crate::tracks::table_row::render_track_table_row;
+use crate::tracks::page_rows::render_page_table_rows;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
     StatefulInteractiveElement, Styled, deferred, div, prelude::*,
@@ -54,7 +54,7 @@ impl OrbisApp {
         let ids: Vec<String> = self
             .favorites_view
             .table
-            .filter_and_sort(&self.tracks, &self.session.liked, &self.session.ratings)
+            .filter_and_sort(&self.tracks, self.tracks_rev, &self.session.liked, &self.session.ratings)
             .into_iter()
             .map(|(_, tr)| tr.id.clone())
             .collect();
@@ -79,7 +79,7 @@ impl OrbisApp {
         let name = format!("{} #{}", t(loc, "nav.favorites"), self.session.playlists.len() + 1);
         let key = next_playlist_key(&self.session.playlists);
         self.session.playlists.push(orbis_types::Playlist { key, name: name.clone(), songs });
-        self.persist();
+        self.mark_persist_dirty();
         self.toast_success(tf(loc, "queue.toast_saved_playlist", &[("name", &name)]));
     }
 }
@@ -90,7 +90,7 @@ pub fn render_favorites_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
     let q = st.filter.trim().to_lowercase();
 
     let all_fav_tracks = collect_favorite_tracks(&app.tracks, &app.track_index, &app.session.liked, "");
-    let table_rows = st.table.visible_indices(&app.tracks, &app.session.liked, &app.session.ratings);
+    let table_rows = st.table.visible_indices(&app.tracks, app.tracks_rev, &app.session.liked, &app.session.ratings);
     let all_fav_albums = collect_favorite_albums(&all_fav_tracks);
     let fav_albums = if q.is_empty() {
         None
@@ -131,27 +131,17 @@ pub fn render_favorites_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
         .child(render_favorites_collage(app, &all_fav_tracks, p, cx))
         .child(render_favorites_toolbar(app, (all_fav_tracks.len(), all_fav_albums.len(), all_saved_mixes.len()), p, cx));
 
-    let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
-    let is_live = app.is_playing();
     let row_cap = st.visible_cap();
     // Same table as the Tracks page (header, rows, hover bar); rows capped with "show more" since this page scrolls as a whole.
     let render_fav_table = |cx: &mut Context<OrbisApp>| {
         let shown = table_rows.len().min(row_cap);
         let remaining = table_rows.len().saturating_sub(shown);
-        let rows: Vec<AnyElement> = table_rows[..shown]
-            .iter()
-            .filter_map(|&i| app.tracks.get(i))
-            .enumerate()
-            .map(|(n, tr)| {
-                let is_cur = tr.id == cur_id;
-                render_track_table_row(TableScope::Favorites, tr, n + 1, None, is_cur, is_cur && is_live, true, app, p, cx)
-            })
-            .collect();
+        let rows = render_page_table_rows(TableScope::Favorites, shown, |n| table_rows.get(n).and_then(|&i| app.tracks.get(i)).map(|tr| (tr, None)), app, p, cx);
         div()
             .w_full().flex().flex_col()
             .child(render_table_header(TableScope::Favorites, app, p, cx))
             .when(table_rows.is_empty(), |el| el.child(render_empty_filtered(app, p, cx)))
-            .children(rows)
+            .child(rows)
             .when(remaining > 0, |el| {
                 let n = remaining.to_string();
                 el.child(

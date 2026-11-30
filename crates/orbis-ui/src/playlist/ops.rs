@@ -57,7 +57,7 @@ impl OrbisApp {
         let n = ids.len().to_string();
         self.session.queue.extend(ids.iter().cloned());
         self.session.base_queue.extend(ids);
-        self.persist();
+        self.mark_persist_dirty();
         self.toast_success(tf(self.session.locale, "playlist.toast_queued_all", &[("n", &n)]));
     }
 
@@ -94,7 +94,7 @@ impl OrbisApp {
         } else {
             self.audio.set_queue(self.session.queue.clone(), self.session.slot, false, self.session.elapsed);
         }
-        self.persist();
+        self.mark_persist_dirty();
         self.toast_success(t(self.session.locale, "queue.toast_play_next"));
     }
 
@@ -104,16 +104,17 @@ impl OrbisApp {
         if pl.songs.iter().any(|id| id == track_id) { return; }
         let name = pl.name.clone();
         pl.songs.push(track_id.to_string());
-        self.persist();
+        self.mark_persist_dirty();
         self.toast_success(tf(self.session.locale, "toast.added_to_playlist", &[("name", &name)]));
     }
 
-    pub fn remove_track_from_playlist(&mut self, key: &str, song_idx: usize) {
+    /// `track_id` guards against a stale slot (the playlist changed since the menu opened).
+    pub fn remove_track_from_playlist(&mut self, key: &str, song_idx: usize, track_id: &str) {
         self.playlist_view.close_menus();
         let Some(pl) = self.session.playlists.iter_mut().find(|p| p.key == key) else { return };
-        if song_idx >= pl.songs.len() { return; }
+        if pl.songs.get(song_idx).is_none_or(|id| id != track_id) { return; }
         pl.songs.remove(song_idx);
-        self.persist();
+        self.mark_persist_dirty();
         self.notify_toast(t(self.session.locale, "playlist.toast_removed_track"));
     }
 
@@ -123,7 +124,7 @@ impl OrbisApp {
         if from == to || from >= pl.songs.len() || to >= pl.songs.len() { return; }
         let item = pl.songs.remove(from);
         pl.songs.insert(to, item);
-        self.persist();
+        self.mark_persist_dirty();
     }
 
     pub fn begin_playlist_rename(&mut self, key: &str) {
@@ -147,7 +148,7 @@ impl OrbisApp {
         if self.session.source == old {
             self.session.source = clean;
         }
-        self.persist();
+        self.mark_persist_dirty();
         self.toast_success(t(self.session.locale, "playlist.toast_renamed"));
     }
 
@@ -157,7 +158,7 @@ impl OrbisApp {
         let new_key = next_playlist_key(&self.session.playlists);
         let new_name = tf(self.session.locale, "playlist.copy_name", &[("name", &src.name)]);
         self.session.playlists.push(Playlist { key: new_key.clone(), name: new_name.clone(), songs: src.songs });
-        self.persist();
+        self.mark_persist_dirty();
         self.open_playlist(new_key);
         self.toast_success(tf(self.session.locale, "playlist.toast_duplicated", &[("name", &new_name)]));
     }
@@ -173,7 +174,7 @@ impl OrbisApp {
             self.notify_toast(t(self.session.locale, "playlist.toast_no_dupes"));
             return;
         }
-        self.persist();
+        self.mark_persist_dirty();
         let n = removed.to_string();
         self.toast_success(tf(self.session.locale, "playlist.toast_deduped", &[("n", &n)]));
     }
@@ -183,7 +184,7 @@ impl OrbisApp {
         let before = self.session.playlists.len();
         self.session.playlists.retain(|p| p.key != key);
         if self.session.playlists.len() != before {
-            self.persist();
+            self.mark_persist_dirty();
             self.go_home();
             self.notify_toast(t(self.session.locale, "playlist.toast_deleted"));
         }

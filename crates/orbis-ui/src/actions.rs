@@ -183,7 +183,7 @@ impl OrbisApp {
             self.toast_success(t(loc, "toast.fav_added"));
         }
         self.liked_rev = self.liked_rev.wrapping_add(1);
-        self.persist();
+        self.mark_persist_dirty();
     }
 
     pub fn toggle_save_mix(&mut self, idx: usize) {
@@ -195,7 +195,7 @@ impl OrbisApp {
             self.session.saved_mixes.push(idx);
             self.toast_success(t(loc, "toast.mix_saved"));
         }
-        self.persist();
+        self.mark_persist_dirty();
     }
 
     pub fn enqueue(&mut self, id: &str) {
@@ -216,7 +216,7 @@ impl OrbisApp {
         let key = next_playlist_key(&self.session.playlists);
         let songs = initial_track.into_iter().collect();
         self.session.playlists.push(Playlist { key: key.clone(), name: clean.into(), songs });
-        self.persist();
+        self.mark_persist_dirty();
         self.open_playlist(key);
         self.toast_success(t(self.session.locale, "toast.playlist_created"));
     }

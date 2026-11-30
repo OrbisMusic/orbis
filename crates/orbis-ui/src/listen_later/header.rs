@@ -3,7 +3,7 @@ use crate::assets::icon_svg;
 use crate::popover_menu::{anchored_menu, ellipsis_btn, menu_card, menu_item, menu_sep};
 use crate::cover::{render_cover_fill, render_cover_fill_corners};
 use crate::i18n::{t, tf};
-use crate::state::OrbisApp;
+use crate::state::{ConfirmAction, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::view_controls::render_play_shuffle_pill;
@@ -178,7 +178,7 @@ pub fn render_listen_later_toolbar(
                 .child(menu_item("later-m-q", "list-music", t(loc, "tracks.add_all_queue"), false, p, |this, _| { let ids = this.all_listen_later_track_ids(); this.enqueue_listen_later_ids(ids); this.listen_later_view.close_menus(); }, cx))
                 .child(menu_item("later-m-pl", "plus", t(loc, "later.save_playlist"), false, p, |this, _| this.save_listen_later_as_playlist(), cx))
                 .child(menu_sep(p))
-                .child(menu_item("later-m-clear", "trash-2", t(loc, "later.clear_all"), true, p, |this, _| this.clear_listen_later(), cx));
+                .child(menu_item("later-m-clear", "trash-2", t(loc, "later.clear_all"), true, p, |this, _| { this.listen_later_view.close_menus(); this.modal = Some(ModalKind::Confirm(ConfirmAction::ClearListenLater)) }, cx));
             el.child(anchored_menu(30.0, pop, p))
         });
 

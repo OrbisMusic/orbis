@@ -1,6 +1,6 @@
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
-use orbis_types::OrbisCommand;
+use orbis_types::{OrbisCommand, OrbisResponse};
 
 impl OrbisApp {
     pub fn refresh_user_tags(&mut self) {
@@ -23,6 +23,7 @@ impl OrbisApp {
         let loc = self.session.locale;
         let name = self.user_tags_view.draft_name.trim().to_string();
         if name.is_empty() {
+            self.notify_toast(t(loc, "mytags.toast_name_required"));
             return;
         }
         let color_hex = self.user_tags_view.active_color();
@@ -41,13 +42,9 @@ impl OrbisApp {
     }
 
     pub fn delete_user_tag(&mut self, tag_id: &str) {
-        let target_name = self
-            .user_tags_view
-            .tags
-            .iter()
-            .find(|tg| tg.id == tag_id)
-            .map(|tg| tg.name.clone())
-            .unwrap_or_else(|| tag_id.to_string());
+        let Some(target_name) = self.user_tags_view.tags.iter().find(|tg| tg.id == tag_id).map(|tg| tg.name.clone()) else {
+            return;
+        };
         if self.store.delete_user_tag(&target_name).unwrap_or(false) {
             if self.user_tags_view.selected_tag_id.as_deref() == Some(tag_id) {
                 self.user_tags_view.selected_tag_id = None;
@@ -71,18 +68,22 @@ impl OrbisApp {
         };
         let attached = !currently_in;
         if self.remote_bridge.is_remote_client() {
-            let _ = self.store.set_track_tag(track_id, &tag_name, attached);
+            if let Err(err) = self.store.set_track_tag(track_id, &tag_name, attached) {
+                self.toast_error(err.to_string());
+                return;
+            }
             self.remote_bridge.send_async(OrbisCommand::SetTrackTag {
                 track_id: track_id.to_string(),
                 tag: tag_name.clone(),
                 attached,
             });
-        } else {
-            let _ = self.audio.send(OrbisCommand::SetTrackTag {
-                track_id: track_id.to_string(),
-                tag: tag_name.clone(),
-                attached,
-            });
+        } else if let OrbisResponse::Error { message, .. } = self.audio.send(OrbisCommand::SetTrackTag {
+            track_id: track_id.to_string(),
+            tag: tag_name.clone(),
+            attached,
+        }) {
+            self.toast_error(message);
+            return;
         }
         self.refresh_user_tags();
         if attached {

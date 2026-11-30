@@ -28,7 +28,7 @@ impl OrbisApp {
             .position(|it| it.kind == kind && it.key.eq_ignore_ascii_case(&key))
         {
             self.session.listen_later.remove(pos);
-            self.persist();
+            self.mark_persist_dirty();
             self.notify_toast(t(loc, "later.toast_removed"));
             return;
         }
@@ -42,7 +42,7 @@ impl OrbisApp {
                 added_at_unix: now_unix_secs(),
             },
         );
-        self.persist();
+        self.mark_persist_dirty();
         self.toast_success(t(loc, "later.toast_added"));
     }
 
@@ -84,7 +84,7 @@ impl OrbisApp {
             .listen_later
             .retain(|it| !(it.kind == kind && it.key.eq_ignore_ascii_case(key)));
         if self.session.listen_later.len() != before {
-            self.persist();
+            self.mark_persist_dirty();
             self.notify_toast(t(loc, "later.toast_removed"));
         }
     }
@@ -94,7 +94,7 @@ impl OrbisApp {
         if self.session.listen_later.is_empty() { return; }
         self.session.listen_later.clear();
         self.listen_later_view.clear_filter();
-        self.persist();
+        self.mark_persist_dirty();
         self.notify_toast(t(self.session.locale, "later.toast_cleared"));
     }
 
@@ -174,7 +174,7 @@ impl OrbisApp {
             self.session.base_queue.push(id);
         }
         self.sync_core_queue(self.is_playing());
-        self.persist();
+        self.mark_persist_dirty();
         let n = count.to_string();
         self.toast_success(tf(self.session.locale, "later.toast_queued", &[("n", &n)]));
     }
@@ -186,7 +186,7 @@ impl OrbisApp {
         let key = next_playlist_key(&self.session.playlists);
         let name = t(self.session.locale, "later.title").to_string();
         self.session.playlists.push(Playlist { key: key.clone(), name: name.clone(), songs: ids });
-        self.persist();
+        self.mark_persist_dirty();
         self.toast_success(tf(self.session.locale, "later.toast_saved_playlist", &[("name", &name)]));
     }
 }

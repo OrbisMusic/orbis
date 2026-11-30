@@ -89,6 +89,15 @@ pub enum ModalKind {
     VersionsLab(String),
     RemotePair,
     Shortcuts,
+    Confirm(ConfirmAction),
+}
+
+/// A destructive action held until the user confirms it in [`ModalKind::Confirm`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConfirmAction {
+    DeleteTag(String),
+    DeletePlaylist(String),
+    ClearListenLater,
 }
 
 pub struct OrbisApp {

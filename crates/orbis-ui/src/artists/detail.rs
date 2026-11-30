@@ -9,7 +9,7 @@ use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::tracks::TableScope;
 use crate::tracks::table_header::render_table_header;
-use crate::tracks::table_row::render_track_table_row;
+use crate::tracks::page_rows::render_page_table_rows;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
     AnyElement, MouseButton, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
@@ -186,16 +186,8 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
         .collect();
 
     // Same table as the Tracks page (header with sort / column search / columns, rows, hover bar).
-    let table_rows = app.artists_view.table.visible_indices(&app.tracks, &app.session.liked, &app.session.ratings);
-    let track_rows: Vec<AnyElement> = table_rows
-        .iter()
-        .filter_map(|&i| app.tracks.get(i))
-        .enumerate()
-        .map(|(n, tr)| {
-            let is_cur = tr.id == cur_id;
-            render_track_table_row(TableScope::Artist, tr, n + 1, None, is_cur, is_cur && is_live, app.session.liked.contains(&tr.id), app, p, cx)
-        })
-        .collect();
+    let table_rows = app.artists_view.table.visible_indices(&app.tracks, app.tracks_rev, &app.session.liked, &app.session.ratings);
+    let track_rows = render_page_table_rows(TableScope::Artist, table_rows.len(), |n| table_rows.get(n).and_then(|&i| app.tracks.get(i)).map(|tr| (tr, None)), app, p, cx);
 
     let heading = |text: &str| div().text_size(p.text(22.0)).font_weight(FontWeight::BOLD).text_color(p.ink).child(text.to_string());
     // Spotify / Apple Music order: hero, actions, popular tracks, discography, then the long-form about.
@@ -205,7 +197,7 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
         .child(
             div().flex().flex_col().gap(p.px(10.0))
                 .child(heading(t(loc, "nav.tracks")))
-                .child(div().flex().flex_col().child(render_table_header(TableScope::Artist, app, p, cx)).children(track_rows)),
+                .child(div().flex().flex_col().child(render_table_header(TableScope::Artist, app, p, cx)).child(track_rows)),
         )
         .when(!albums.is_empty(), |el| {
             el.child(

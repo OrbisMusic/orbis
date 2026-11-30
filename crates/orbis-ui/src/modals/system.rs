@@ -3,7 +3,7 @@ use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
 use crate::i18n::{localize_dsp_preset, t, tf, tier_badge, tier_subtitle};
 use crate::library_logic::DEFAULT_NEW_PLAYLIST_NAME;
-use crate::state::OrbisApp;
+use crate::state::{ConfirmAction, OrbisApp};
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
@@ -34,6 +34,35 @@ pub fn render_new_playlist_body(app: &OrbisApp, track_id: Option<String>, p: Pal
     (t(loc, "modal.create_playlist_title").into(), body)
 }
 
+pub fn render_confirm_body(app: &OrbisApp, action: &ConfirmAction, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+    let loc = app.session.locale;
+    let (title, msg) = match action {
+        ConfirmAction::DeleteTag(id) => {
+            let name = app.user_tags_view.tags.iter().find(|tg| &tg.id == id).map_or("", |tg| tg.name.as_str());
+            (t(loc, "tip.delete_tag"), tf(loc, "confirm.delete_tag_body", &[("name", name)]))
+        }
+        ConfirmAction::DeletePlaylist(key) => {
+            let name = app.session.playlists.iter().find(|pl| &pl.key == key).map_or("", |pl| pl.name.as_str());
+            (t(loc, "playlist.delete"), tf(loc, "confirm.delete_playlist_body", &[("name", name)]))
+        }
+        ConfirmAction::ClearListenLater => {
+            (t(loc, "later.clear_all"), tf(loc, "confirm.clear_later_body", &[("n", &app.session.listen_later.len().to_string())]))
+        }
+    };
+    let action = action.clone();
+    let pill = |id: &'static str| div().id(id).h(p.px(38.0)).px(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer().font_weight(FontWeight::SEMIBOLD).text_size(p.text(13.2));
+    let body = div()
+        .flex().flex_col().gap(p.px(16.0))
+        .child(div().text_size(p.text(14.0)).text_color(p.ink).child(msg))
+        .child(
+            div().flex().justify_end().gap(p.px(10.0))
+                .child(pill("confirm-cancel").border(p.bw()).border_color(p.edge).text_color(p.ink).hover(|s| s.bg(p.active_bg)).child(t(loc, "common.cancel")).on_click(cx.listener(|this, _, _, cx| { this.close_modal(); cx.notify(); })))
+                .child(pill("confirm-ok").bg(p.danger).text_color(gpui::rgb(0xffffff)).child(title).on_click(cx.listener(move |this, _, _, cx| { this.run_confirmed(action.clone()); cx.notify(); }))),
+        )
+        .into_any_element();
+    (title.into(), body)
+}
+
 pub fn render_add_to_playlist_body(app: &OrbisApp, track_id: &str, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let tid = track_id.to_string();
@@ -43,7 +72,7 @@ pub fn render_add_to_playlist_body(app: &OrbisApp, track_id: &str, p: Palette, c
         rows.push(choice_btn(format!("add-pl-{key}"), if has { "check" } else { "list-music" }, name.clone(), p, move |this, cx| {
             if let Some(target) = this.session.playlists.iter_mut().find(|x| x.key == key) && !target.songs.contains(&t_copy) {
                 target.songs.push(t_copy.clone());
-                this.persist();
+                this.mark_persist_dirty();
                 this.toast_success(tf(this.session.locale, "toast.added_to_playlist", &[("name", &name)]));
             }
             this.close_modal();

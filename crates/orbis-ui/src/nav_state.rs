@@ -1,5 +1,5 @@
 use crate::i18n::t;
-use crate::state::{ActiveNav, ModalKind, OrbisApp};
+use crate::state::{ActiveNav, ConfirmAction, ModalKind, OrbisApp};
 use crate::toast::ToastKind;
 use orbis_types::{Track, VolumeMode};
 use std::sync::Arc;
@@ -31,6 +31,16 @@ impl OrbisApp {
                 | ActiveNav::Playlist(_)
         ) {
             self.nav = ActiveNav::Home;
+        }
+    }
+
+    /// Runs what a [`ModalKind::Confirm`] held back, closing the dialog first.
+    pub fn run_confirmed(&mut self, action: ConfirmAction) {
+        self.close_modal();
+        match action {
+            ConfirmAction::DeleteTag(id) => self.delete_user_tag(&id),
+            ConfirmAction::DeletePlaylist(key) => self.delete_playlist(&key),
+            ConfirmAction::ClearListenLater => self.clear_listen_later(),
         }
     }
 

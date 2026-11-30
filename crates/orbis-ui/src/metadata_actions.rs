@@ -267,7 +267,6 @@ impl OrbisApp {
             self.track_index = self.tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
             self.carry_renamed(&renames);
             self.tracks_rev = self.tracks_rev.wrapping_add(1);
-            self.tracks_view.invalidate_cache();
         }
     }
 
@@ -585,7 +584,6 @@ impl OrbisApp {
                     }
                 }
                 self.tracks_rev = self.tracks_rev.wrapping_add(1);
-                self.tracks_view.invalidate_cache();
                 self.toast_success(tf(self.session.locale, "toast.meta_genre_applied", &[("genre", genre)]));
             }
             OrbisResponse::Error { message, .. } => self.toast_error(message),

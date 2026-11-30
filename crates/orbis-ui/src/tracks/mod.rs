@@ -4,6 +4,7 @@ mod filter_sort;
 mod focus;
 mod header;
 pub(crate) mod hover_actions;
+pub(crate) mod page_rows;
 mod popover;
 pub mod state;
 pub(crate) mod table_header;
@@ -63,7 +64,7 @@ impl OrbisApp {
 
     pub fn visible_track_ids(&self) -> Vec<String> {
         self.tracks_view
-            .filter_and_sort(&self.tracks, &self.session.liked, &self.session.ratings)
+            .filter_and_sort(&self.tracks, self.tracks_rev, &self.session.liked, &self.session.ratings)
             .into_iter()
             .map(|(_, tr)| tr.id.clone())
             .collect()
@@ -99,7 +100,7 @@ impl OrbisApp {
         }
         let ids: Vec<String> = self
             .table_view(scope)
-            .filter_and_sort(&self.tracks, &self.session.liked, &self.session.ratings)
+            .filter_and_sort(&self.tracks, self.tracks_rev, &self.session.liked, &self.session.ratings)
             .into_iter()
             .map(|(_, tr)| tr.id.clone())
             .collect();
@@ -144,7 +145,7 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     {
         return detail::render_track_detail(app, tr, p, cx);
     }
-    let visible = app.tracks_view.visible_indices(&app.tracks, &app.session.liked, &app.session.ratings);
+    let visible = app.tracks_view.visible_indices(&app.tracks, app.tracks_rev, &app.session.liked, &app.session.ratings);
     let visible_len = visible.len();
     let has_popover = app.tracks_view.popover.is_some();
 

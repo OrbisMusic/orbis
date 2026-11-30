@@ -107,6 +107,7 @@ impl OrbisApp {
         };
         match self.audio.send(OrbisCommand::StageTagEdits { patches: vec![patch.clone()], dry_run: false }) {
             OrbisResponse::TagPreview { applied: true, .. } => {
+                let mut saved = true;
                 if let Some(&idx) = self.track_index.get(&patch.track_id)
                     && let Some(tr) = self.tracks.get_mut(idx)
                 {
@@ -114,13 +115,13 @@ impl OrbisApp {
                     if let Some(v) = patch.artist { tr.artist = v; }
                     if let Some(v) = patch.album { tr.album = v; }
                     if let Some(v) = patch.genre { tr.genre = v; }
-                    let _ = self.store.save_user_tracks(std::slice::from_ref(tr));
+                    saved = self.store.save_user_tracks(std::slice::from_ref(tr)).is_ok();
                 }
                 self.tracks_rev = self.tracks_rev.wrapping_add(1);
-                self.tracks_view.invalidate_cache();
                 self.engine_ui.tag_editor = None;
                 self.close_modal();
-                self.toast_success(t(loc, "tags.applied_toast"));
+                // The file tags are written either way; only the library copy failed to save.
+                if saved { self.toast_success(t(loc, "tags.applied_toast")); } else { self.toast_error(t(loc, "toast.meta_tag_persist_failed")); }
             }
             OrbisResponse::Error { message, .. } => {
                 if let Some(ref mut e) = self.engine_ui.tag_editor {
