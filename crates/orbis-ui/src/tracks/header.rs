@@ -1,5 +1,5 @@
 use super::popover::render_play_menu_popover;
-use super::state::TracksPopover;
+use super::state::{TableScope, TracksPopover, TracksViewState};
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
@@ -94,9 +94,10 @@ pub fn render_tracks_header(
         .into_any_element()
 }
 
-pub fn render_tracks_toolbar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+/// Active-filter pills + Clear above any tracks table.
+pub fn render_tracks_toolbar(scope: TableScope, app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
-    let st = &app.tracks_view;
+    let st = app.table_view(scope);
     let mut pills: Vec<AnyElement> = Vec::new();
     if let Some(fmt) = st.focus_format.as_deref() {
         let lbl = match fmt {
@@ -104,22 +105,22 @@ pub fn render_tracks_toolbar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
             "hires" => t(loc, "tracks.focus_hires").to_string(),
             other => other.to_uppercase(),
         };
-        pills.push(filter_pill("pill-fmt", lbl, p, |a| a.tracks_view.focus_format = None, cx));
+        pills.push(filter_pill(scope, "pill-fmt", lbl, p, |s| s.focus_format = None, cx));
     }
     if let Some(genre) = st.focus_genre.as_deref() {
-        pills.push(filter_pill("pill-genre", genre.to_string(), p, |a| a.tracks_view.focus_genre = None, cx));
+        pills.push(filter_pill(scope, "pill-genre", genre.to_string(), p, |s| s.focus_genre = None, cx));
     }
     if st.min_rating > 0 {
-        pills.push(filter_pill("pill-rating", format!("★{}+", st.min_rating), p, |a| a.tracks_view.min_rating = 0, cx));
+        pills.push(filter_pill(scope, "pill-rating", format!("★{}+", st.min_rating), p, |s| s.min_rating = 0, cx));
     }
     if !st.title_query.trim().is_empty() {
-        pills.push(filter_pill("pill-title", format!("{}: {}", t(loc, "tracks.col_track"), st.title_query.trim()), p, |a| a.tracks_view.title_query.clear(), cx));
+        pills.push(filter_pill(scope, "pill-title", format!("{}: {}", t(loc, "tracks.col_track"), st.title_query.trim()), p, |s| s.title_query.clear(), cx));
     }
     if !st.artist_query.trim().is_empty() {
-        pills.push(filter_pill("pill-artist", format!("{}: {}", t(loc, "tracks.col_artist"), st.artist_query.trim()), p, |a| a.tracks_view.artist_query.clear(), cx));
+        pills.push(filter_pill(scope, "pill-artist", format!("{}: {}", t(loc, "tracks.col_artist"), st.artist_query.trim()), p, |s| s.artist_query.clear(), cx));
     }
     if !st.album_query.trim().is_empty() {
-        pills.push(filter_pill("pill-album", format!("{}: {}", t(loc, "tracks.col_album"), st.album_query.trim()), p, |a| a.tracks_view.album_query.clear(), cx));
+        pills.push(filter_pill(scope, "pill-album", format!("{}: {}", t(loc, "tracks.col_album"), st.album_query.trim()), p, |s| s.album_query.clear(), cx));
     }
 
     if pills.is_empty() {
@@ -129,7 +130,7 @@ pub fn render_tracks_toolbar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
         .mb(p.px(14.0))
         .flex().flex_wrap().items_center().gap(p.px(10.0))
         .children(pills)
-        .when(st.has_active_filters(), |el| {
+        .when(st.has_active_filters(), move |el| {
             el.child(
                 div()
                     .id("tracks-clear-filters")
@@ -138,8 +139,8 @@ pub fn render_tracks_toolbar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
                     .text_size(p.text(11.8)).text_color(p.muted)
                     .hover(|s| s.bg(p.active_glass).text_color(p.ink))
                     .child(t(loc, "tracks.clear_filters"))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.tracks_view.clear_filters();
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.table_view_mut(scope).clear_filters();
                         cx.notify();
                     })),
             )
@@ -148,10 +149,11 @@ pub fn render_tracks_toolbar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
 }
 
 fn filter_pill(
+    scope: TableScope,
     id: &'static str,
     label: String,
     p: Palette,
-    on_clear: fn(&mut OrbisApp),
+    on_clear: fn(&mut TracksViewState),
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     div()
@@ -163,7 +165,7 @@ fn filter_pill(
         .child(div().text_size(p.text(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(label))
         .child(icon_svg("x", 11.5 * p.m.zoom, p.accent))
         .on_click(cx.listener(move |this, _, _, cx| {
-            on_clear(this);
+            on_clear(this.table_view_mut(scope));
             cx.notify();
         }))
         .into_any_element()

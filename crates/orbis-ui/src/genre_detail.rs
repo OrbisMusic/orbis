@@ -7,6 +7,7 @@ use crate::library_logic::{GenreGroup, group_albums};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tracks::TableScope;
+use crate::tracks::render_tracks_toolbar;
 use crate::tracks::table_header::render_table_header;
 use crate::tracks::page_rows::render_page_table_rows;
 use crate::view_controls::render_play_shuffle_pill;
@@ -159,7 +160,7 @@ pub fn render_genre_detail(
             div().flex().flex_col().gap(p.px(10.0))
                 .child(heading(t(loc, "nav.tracks")))
                 .child(
-                    div().flex().flex_col().child(render_table_header(TableScope::Genre, app, p, cx))
+                    div().flex().flex_col().child(render_tracks_toolbar(TableScope::Genre, app, p, cx)).child(render_table_header(TableScope::Genre, app, p, cx))
                         .when(no_rows, |el| el.child(crate::tracks::table_row::render_filtered_empty(TableScope::Genre, app, p, cx)))
                         .child(track_rows),
                 ),

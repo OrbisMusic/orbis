@@ -6,6 +6,7 @@ use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::tracks::TableScope;
+use crate::tracks::render_tracks_toolbar;
 use crate::tracks::table_header::render_table_header;
 use crate::tracks::page_rows::render_page_table_rows;
 use crate::view_controls::render_play_shuffle_pill;
@@ -265,7 +266,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
         .child(div().mt(p.px(48.0)).pt(p.px(6.0)).child(hero))
         .child(action_bar)
         // No w_full: a % width collapsed the table to its content width on tall pages; column stretch fills instead.
-        .when(!about_tab, |el| el.child(div().flex().flex_col().child(render_table_header(TableScope::Album, app, p, cx)).child(rows)))
+        .when(!about_tab, |el| el.child(div().flex().flex_col().child(render_tracks_toolbar(TableScope::Album, app, p, cx)).child(render_table_header(TableScope::Album, app, p, cx)).child(rows)))
         .when(about_tab, |el| el
             .when_some(ai_meta_section, |el, sec| el.child(sec))
             .when_some(graph_section, |el, sec| el.child(sec))

@@ -17,6 +17,7 @@ use gpui::{
 use header::render_playlist_hero;
 use picker::render_add_tracks_panel;
 use crate::tracks::TableScope;
+use crate::tracks::render_tracks_toolbar;
 use crate::tracks::table_header::render_table_header;
 use crate::tracks::page_rows::render_page_table_rows;
 
@@ -46,7 +47,7 @@ pub fn render_playlist_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Cont
         .relative().w_full().pb(p.px(40.0)).flex().flex_col()
         .child(render_playlist_hero(app, pl, &all_songs, p, cx))
         .when(app.playlist_view.add_drawer_open, |el| el.child(render_add_tracks_panel(app, pl, p, cx)))
-        .when(!all_songs.is_empty(), |el| el.child(div().mt(p.px(8.0)).child(render_table_header(TableScope::Playlist, app, p, cx))))
+        .when(!all_songs.is_empty(), |el| el.child(div().mt(p.px(8.0)).child(render_tracks_toolbar(TableScope::Playlist, app, p, cx)).child(render_table_header(TableScope::Playlist, app, p, cx))))
         .when(rows.is_none(), |el| el.child(render_empty_state(!all_songs.is_empty(), p, app, cx)))
         .when_some(rows, |el, rows| el.child(rows))
         .when(has_menu, |el| el.child(deferred(backdrop).with_priority(2)))

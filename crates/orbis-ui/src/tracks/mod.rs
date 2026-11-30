@@ -20,7 +20,8 @@ use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Styled,
     deferred, div, prelude::*,
 };
-use header::{render_tracks_header, render_tracks_toolbar};
+use header::render_tracks_header;
+pub use header::render_tracks_toolbar;
 use table_header::render_table_header;
 use table_row::render_empty_state;
 
@@ -170,7 +171,7 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .id("tracks-page")
         .relative().w_full().flex().flex_col()
         .child(render_tracks_header(app, visible_len, app.tracks.len(), p, cx))
-        .child(render_tracks_toolbar(app, p, cx))
+        .child(render_tracks_toolbar(TableScope::Library, app, p, cx))
         .when(app.tracks_view.focus_open, |el| el.child(render_focus_panel(app, p, cx)))
         .child(render_table_header(TableScope::Library, app, p, cx))
         .child(body)

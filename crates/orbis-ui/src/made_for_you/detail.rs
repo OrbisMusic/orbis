@@ -10,6 +10,7 @@ use crate::tooltip::IconTip;
 use crate::tracks::TableScope;
 use crate::tracks::page_rows::render_page_table_rows;
 use crate::tracks::table_row::render_filtered_empty;
+use crate::tracks::render_tracks_toolbar;
 use crate::tracks::table_header::render_table_header;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
@@ -114,7 +115,7 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<O
         .id("mix-detail-page")
         .relative().w_full().pb(p.px(40.0)).flex().flex_col()
         .child(hero)
-        .when(!songs.is_empty(), |el| el.child(render_table_header(TableScope::Mix, app, p, cx)))
+        .when(!songs.is_empty(), |el| el.child(render_tracks_toolbar(TableScope::Mix, app, p, cx)).child(render_table_header(TableScope::Mix, app, p, cx)))
         .when(filtered_out, |el| el.child(render_filtered_empty(TableScope::Mix, app, p, cx)))
         .when_some(rows, |el, rows| el.child(rows))
         .when(app.mix_table.popover.is_some(), |el| {

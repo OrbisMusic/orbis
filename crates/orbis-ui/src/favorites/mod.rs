@@ -11,6 +11,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use empty::{render_empty_filtered, render_empty_tab, render_empty_vault};
 use crate::tracks::TableScope;
+use crate::tracks::render_tracks_toolbar;
 use crate::tracks::table_header::render_table_header;
 use crate::tracks::page_rows::render_page_table_rows;
 use gpui::{
@@ -139,7 +140,7 @@ pub fn render_favorites_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
         let rows = render_page_table_rows(TableScope::Favorites, shown, |n| table_rows.get(n).and_then(|&i| app.tracks.get(i)).map(|tr| (tr, None)), app, p, cx);
         div()
             .w_full().flex().flex_col()
-            .child(render_table_header(TableScope::Favorites, app, p, cx))
+            .child(render_tracks_toolbar(TableScope::Favorites, app, p, cx)).child(render_table_header(TableScope::Favorites, app, p, cx))
             .when(table_rows.is_empty(), |el| el.child(render_empty_filtered(app, p, cx)))
             .child(rows)
             .when(remaining > 0, |el| {

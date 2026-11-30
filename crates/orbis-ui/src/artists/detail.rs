@@ -8,6 +8,7 @@ use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::tracks::TableScope;
+use crate::tracks::render_tracks_toolbar;
 use crate::tracks::table_header::render_table_header;
 use crate::tracks::page_rows::render_page_table_rows;
 use crate::view_controls::render_play_shuffle_pill;
@@ -220,7 +221,7 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
         .when(!about_tab, |el| el.child(
             div().flex().flex_col().gap(p.px(10.0))
                 .child(heading(t(loc, "nav.tracks")))
-                .child(div().flex().flex_col().child(render_table_header(TableScope::Artist, app, p, cx)).child(track_rows)),
+                .child(div().flex().flex_col().child(render_tracks_toolbar(TableScope::Artist, app, p, cx)).child(render_table_header(TableScope::Artist, app, p, cx)).child(track_rows)),
         ))
         .when(!about_tab && !albums.is_empty(), |el| {
             el.child(
