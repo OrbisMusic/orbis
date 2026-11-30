@@ -13,11 +13,15 @@ use gpui::{
 };
 
 pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let mix_count = app.mixes.len().max(1);
+    // `feature_index` is a position in the curated slide list; `mix_idx` indexes `app.mixes`.
+    let picks = app.hero_mix_indices();
+    let mix_count = picks.len().max(1);
     let idx = app.session.feature_index.min(mix_count - 1);
-    let Some(mix) = app.mixes.get(idx) else {
+    let Some(mix_idx) = picks.get(idx).copied() else {
         return div().into_any_element();
     };
+    let mix = &app.mixes[mix_idx];
+    let open_key = mix.key.clone();
     let is_saved = app.session.saved_mix_keys.contains(&mix.key);
     let is_mix_live = app.session.mix_key.as_deref() == Some(mix.key.as_str()) && app.is_playing();
     let loc = app.session.locale;
@@ -63,8 +67,8 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
     let drag_dx = visual_dx(raw_dx, idx == 0, idx + 1 >= mix_count);
     // While dragging, the neighbour mix's backdrop slides in beside the current one.
     let neighbour = match raw_dx {
-        d if d < 0.0 => app.mixes.get(idx + 1).map(|m| (m, 1.0)),
-        d if d > 0.0 => idx.checked_sub(1).and_then(|i| app.mixes.get(i)).map(|m| (m, -1.0)),
+        d if d < 0.0 => picks.get(idx + 1).map(|&i| (&app.mixes[i], 1.0)),
+        d if d > 0.0 => idx.checked_sub(1).and_then(|i| picks.get(i)).map(|&i| (&app.mixes[i], -1.0)),
         _ => None,
     };
     let slide = div()
@@ -146,8 +150,19 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                         .text_size(p.text(title_sz))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(0xf8f5ff))
-                        .child(mix.first.clone())
-                        .child(div().italic().text_color(rgb(0xe6d9fa)).child(mix.last.clone())),
+                        .child(
+                            div()
+                                .id("hero-title")
+                                .flex().flex_wrap().items_baseline().gap_x(p.px(10.0))
+                                .cursor_pointer()
+                                .hover(|s| s.opacity(0.85))
+                                .child(mix.first.clone())
+                                .child(div().italic().text_color(rgb(0xe6d9fa)).child(mix.last.clone()))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.open_mix(open_key.clone());
+                                    cx.notify();
+                                })),
+                        ),
                 )
                 .child(div().mt(p.px(6.0)).text_size(p.text(if compact { 13.4 } else { 14.5 })).text_color(rgb(0xe1dceb)).child(mix.description.clone()))
                 .child(
@@ -184,7 +199,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                                 .child(play_pause_icon(SharedString::from(format!("hero-play-morph-{idx}")), is_mix_live, 16.5, p.primary_ink))
                                 .child(div().text_size(p.text(13.6)).font_weight(FontWeight::SEMIBOLD).child(t(loc, if is_mix_live { "hero.pause" } else { "hero.play" })))
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    let Some(m) = this.mixes.get(idx).cloned() else { return };
+                                    let Some(m) = this.mixes.get(mix_idx).cloned() else { return };
                                     if this.session.mix_key.as_deref() == Some(m.key.as_str()) {
                                         this.toggle_play();
                                     } else {
@@ -210,9 +225,33 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                                 .hover(|s| s.bg(rgb(0x574767)))
                                 .child(icon_svg(if is_saved { "bookmark-check" } else { "bookmark" }, 16.5 * p.m.zoom, rgb(0xf3eaff)))
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    if let Some(key) = this.mixes.get(idx).map(|m| m.key.clone()) {
+                                    if let Some(key) = this.mixes.get(mix_idx).map(|m| m.key.clone()) {
                                         this.toggle_save_mix(&key);
                                     }
+                                    cx.notify();
+                                })),
+                        )
+                        .child(
+                            div()
+                                .id("hero-see-all")
+                                .h(p.px(41.0))
+                                .px(p.px(16.0))
+                                .rounded(p.r(999.0))
+                                .bg(rgba(0x28233199))
+                                .border(p.bw())
+                                .border_color(rgba(0xffffff55))
+                                .flex()
+                                .items_center()
+                                .gap(p.px(6.0))
+                                .cursor_pointer()
+                                .hover(|s| s.bg(rgb(0x574767)))
+                                .text_size(p.text(13.0))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgb(0xf3eaff))
+                                .child(t(loc, "hero.see_all"))
+                                .child(icon_svg("chevron-right", 14.0 * p.m.zoom, rgb(0xf3eaff)))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.open_made_for_you();
                                     cx.notify();
                                 })),
                         ),

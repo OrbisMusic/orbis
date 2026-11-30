@@ -58,7 +58,7 @@ impl OrbisApp {
         }
         match d.kind {
             CarouselKind::Hero => {
-                let last = self.mixes.len().saturating_sub(1);
+                let last = self.hero_mix_indices().len().saturating_sub(1);
                 let cur = self.session.feature_index.min(last);
                 let next = cur.saturating_add_signed(release_steps(d.dx, f32::MAX, HERO_FLIP_PX)).min(last);
                 if next != cur {
