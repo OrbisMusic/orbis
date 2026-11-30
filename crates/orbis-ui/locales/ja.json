@@ -1225,5 +1225,18 @@
   "au.toggle_bypass": "バイパスのオン / オフ",
   "au.move_up": "チェーンの前へ",
   "au.move_down": "チェーンの後ろへ",
-  "au.remove": "プラグインを削除"
+  "au.remove": "プラグインを削除",
+  "tip.notifications": "通知",
+  "notif.title": "通知",
+  "notif.new_count": "新着 {n}",
+  "notif.mark_all": "すべて既読にする",
+  "notif.clear": "すべて消去",
+  "notif.section_new": "新着",
+  "notif.section_earlier": "以前",
+  "notif.empty_title": "新しい通知はありません",
+  "notif.empty_body": "ライブラリのスキャン、アップデート、再生の通知がここに表示されます。",
+  "notif.just_now": "たった今",
+  "notif.min_ago": "{n}分前",
+  "notif.hour_ago": "{n}時間前",
+  "notif.day_ago": "{n}日前"
 }

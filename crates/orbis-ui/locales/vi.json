@@ -1225,5 +1225,18 @@
   "au.toggle_bypass": "Bật / tắt bỏ qua",
   "au.move_up": "Đưa lên trước",
   "au.move_down": "Đưa xuống sau",
-  "au.remove": "Gỡ plugin"
+  "au.remove": "Gỡ plugin",
+  "tip.notifications": "Thông báo",
+  "notif.title": "Thông báo",
+  "notif.new_count": "{n} mới",
+  "notif.mark_all": "Đánh dấu tất cả đã đọc",
+  "notif.clear": "Xoá tất cả",
+  "notif.section_new": "Mới",
+  "notif.section_earlier": "Trước đó",
+  "notif.empty_title": "Bạn đã xem hết rồi",
+  "notif.empty_body": "Kết quả quét thư viện, bản cập nhật và cảnh báo phát nhạc sẽ hiện ở đây.",
+  "notif.just_now": "Vừa xong",
+  "notif.min_ago": "{n} phút trước",
+  "notif.hour_ago": "{n} giờ trước",
+  "notif.day_ago": "{n} ngày trước"
 }

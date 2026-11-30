@@ -137,6 +137,8 @@ pub struct OrbisApp {
     /// Track id and time of the last DB look-up for its analysed waveform (the scanner's placeholder is shown until then).
     pub wave_probe: Option<(String, std::time::Instant)>,
     pub avatar_menu_open: bool,
+    /// Notification center panel under the titlebar bell.
+    pub notif_open: bool,
     pub avatar_submenu: Option<AvatarSubmenu>,
     /// Hover-open sort dropdown (its id) and whether the pointer is still over its button or list.
     pub open_select: Option<&'static str>,

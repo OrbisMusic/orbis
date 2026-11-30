@@ -142,7 +142,13 @@ impl OrbisApp {
         self.modal = Some(ModalKind::RemotePair);
     }
 
-    pub fn close_avatar_menu(&mut self) { self.avatar_menu_open = false; self.avatar_submenu = None; }
+    /// Also closes the notification panel: every caller dismisses titlebar popovers as a group.
+    pub fn close_avatar_menu(&mut self) { self.avatar_menu_open = false; self.avatar_submenu = None; self.close_notif_panel(); }
+
+    /// Closing the panel is the "seen" moment: entries stay highlighted while it is open.
+    pub fn close_notif_panel(&mut self) {
+        if std::mem::take(&mut self.notif_open) { self.toasts.mark_all_read(); }
+    }
     pub fn close_output_picker(&mut self) { self.output_picker.set_open(false, None); }
 
     pub fn notify_toast(&mut self, msg: impl Into<String>) { self.toasts.push(ToastKind::Blank, msg); }

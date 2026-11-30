@@ -6,6 +6,10 @@ pub(super) const ICON_DELAY_SECS: f32 = 0.09;
 pub(super) const ICON_POP_SECS: f32 = 0.28;
 /// More live toasts than this collapse into a stack until the toaster is hovered.
 pub(super) const STACK_AFTER: usize = 3;
+/// Bell swing after a new notification lands.
+pub(super) const RING_SECS: f32 = 1.1;
+/// Notification center keeps the newest entries only.
+const INBOX_CAP: usize = 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToastKind {
@@ -39,8 +43,20 @@ pub struct ToastItem {
     pub closable: bool,
 }
 
+/// A settled toast kept for the notification center (newest first).
+pub struct InboxEntry {
+    pub id: u64,
+    pub kind: ToastKind,
+    pub message: String,
+    pub at: Instant,
+    pub unread: bool,
+    /// Identical back-to-back messages fold into one entry ("×3").
+    pub count: u32,
+}
+
 pub struct ToastQueue {
     pub items: Vec<ToastItem>,
+    pub inbox: Vec<InboxEntry>,
     next_id: u64,
     /// Pointer is over the toaster: stack is expanded and timers pause.
     pub expanded: bool,
@@ -53,12 +69,44 @@ impl Default for ToastQueue {
 
 impl ToastQueue {
     pub fn new() -> Self {
-        Self { items: Vec::new(), next_id: 1, expanded: false, last_step: Instant::now() }
+        Self { items: Vec::new(), inbox: Vec::new(), next_id: 1, expanded: false, last_step: Instant::now() }
     }
 
     pub fn is_empty(&self) -> bool { self.items.is_empty() }
 
     pub fn live_count(&self) -> usize { self.items.iter().filter(|t| t.dismissed_at.is_none()).count() }
+
+    pub fn unread_count(&self) -> usize { self.inbox.iter().filter(|e| e.unread).count() }
+
+    pub fn mark_all_read(&mut self) { self.inbox.iter_mut().for_each(|e| e.unread = false); }
+
+    pub fn remove_entry(&mut self, id: u64) { self.inbox.retain(|e| e.id != id); }
+
+    pub fn clear_inbox(&mut self) { self.inbox.clear(); }
+
+    /// Seconds since the newest unread entry arrived while the bell is still swinging.
+    pub fn ring_secs(&self, now: Instant) -> Option<f32> {
+        let e = self.inbox.first().filter(|e| e.unread)?;
+        Some(now.saturating_duration_since(e.at).as_secs_f32()).filter(|s| *s < RING_SECS)
+    }
+
+    /// Loading is not news yet (it lands once resolved); Blank toasts only acknowledge what the
+    /// user just did, so they never ring the bell. One toast id keeps one entry.
+    fn log(&mut self, id: u64, kind: ToastKind, msg: &str, now: Instant) {
+        if matches!(kind, ToastKind::Loading | ToastKind::Blank) {
+            return;
+        }
+        let mut count = 1;
+        if let Some(top) = self.inbox.first()
+            && top.id != id && top.kind == kind && top.message == msg
+        {
+            count = top.count + 1;
+            self.inbox.remove(0);
+        }
+        self.inbox.retain(|e| e.id != id && !(kind == ToastKind::Update && e.kind == ToastKind::Update));
+        self.inbox.insert(0, InboxEntry { id, kind, message: msg.to_string(), at: now, unread: true, count });
+        self.inbox.truncate(INBOX_CAP);
+    }
 
     pub fn push(&mut self, kind: ToastKind, msg: impl Into<String>) -> u64 {
         self.push_at(kind, msg, Instant::now())
@@ -71,10 +119,12 @@ impl ToastQueue {
             self.last_step = now;
         }
         let closable = kind == ToastKind::Update;
+        let message: String = msg.into();
+        self.log(id, kind, &message, now);
         self.items.insert(0, ToastItem {
             id,
             kind,
-            message: msg.into(),
+            message,
             created_at: now,
             icon_at: now,
             duration: kind.default_duration(),
@@ -95,9 +145,12 @@ impl ToastQueue {
     }
 
     pub fn resolve_at(&mut self, id: u64, kind: ToastKind, msg: impl Into<String>, now: Instant) {
-        if let Some(item) = self.items.iter_mut().find(|t| t.id == id) {
+        if self.items.iter().any(|t| t.id == id) {
+            let message: String = msg.into();
+            self.log(id, kind, &message, now);
+            let Some(item) = self.items.iter_mut().find(|t| t.id == id) else { return };
             item.kind = kind;
-            item.message = msg.into();
+            item.message = message;
             item.icon_at = now;
             item.duration = kind.default_duration();
             item.elapsed_live = Duration::ZERO;
@@ -148,7 +201,7 @@ impl ToastQueue {
 
     pub fn step(&mut self, now: Instant) -> bool {
         self.tick(now);
-        self.items.iter().any(|t| {
+        self.ring_secs(now).is_some() || self.items.iter().any(|t| {
             t.dismissed_at.is_some()
                 || t.kind == ToastKind::Loading
                 || now.saturating_duration_since(t.created_at).as_secs_f32() < ENTER_SECS
@@ -203,5 +256,37 @@ mod tests {
         assert!(q.items.iter().any(|t| t.id == upd_id && t.closable && t.dismissed_at.is_none()));
         q.dismiss_at(upd_id, t0 + Duration::from_secs(3601));
         assert!(q.items.iter().any(|t| t.id == upd_id && t.dismissed_at.is_some()));
+    }
+
+    #[test]
+    fn inbox_logs_settled_toasts_folds_repeats_and_keeps_one_update() {
+        let t0 = Instant::now();
+        let mut q = ToastQueue::new();
+        let id = q.push_at(ToastKind::Loading, "Scanning...", t0);
+        assert!(q.inbox.is_empty(), "loading is not news yet");
+        q.resolve_at(id, ToastKind::Success, "Imported 12 tracks", t0);
+        q.resolve_at(id, ToastKind::Error, "Scan failed", t0);
+        assert_eq!(q.inbox.len(), 1, "one toast id keeps one entry");
+        assert_eq!(q.inbox[0].kind, ToastKind::Error);
+
+        q.push_at(ToastKind::Error, "Device lost", t0);
+        q.push_at(ToastKind::Error, "Device lost", t0);
+        assert_eq!(q.inbox.len(), 2);
+        assert_eq!(q.inbox[0].count, 2);
+
+        q.push_update("v1");
+        q.push_update("v2");
+        assert_eq!(q.inbox.iter().filter(|e| e.kind == ToastKind::Update).count(), 1);
+        assert_eq!(q.unread_count(), 3);
+        assert!(q.ring_secs(Instant::now()).is_some());
+        q.mark_all_read();
+        assert_eq!(q.unread_count(), 0);
+        assert!(q.ring_secs(Instant::now()).is_none());
+
+        q.push_at(ToastKind::Blank, "Shuffle off", t0);
+        assert_eq!(q.inbox.len(), 3, "acknowledgements stay out of the inbox");
+
+        for i in 0..100 { q.push_at(ToastKind::Success, format!("m{i}"), t0); }
+        assert_eq!(q.inbox.len(), INBOX_CAP);
     }
 }

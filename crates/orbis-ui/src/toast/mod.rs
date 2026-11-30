@@ -1,6 +1,8 @@
+mod center;
 mod clamped_text;
 mod queue;
 
+pub use center::{render_notif_bell, render_notif_panel};
 pub use queue::{ToastItem, ToastKind, ToastQueue};
 
 use clamped_text::{ClampedToastText, normalize_toast_text};

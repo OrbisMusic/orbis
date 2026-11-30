@@ -79,6 +79,7 @@ impl OrbisApp {
         let has_overlay = self.modal.is_some()
             || self.karaoke_open
             || self.avatar_menu_open
+            || self.notif_open
             || self.ai_ui.model_menu.open.is_some()
             || self.output_picker.open
             || self.compact_sidebar_open

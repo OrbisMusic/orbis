@@ -80,7 +80,7 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
             let info = a.audio.select_target(&name, want, delay);
             a.exclusive_mode = info.exclusive_hog;
             if want && !info.exclusive_hog {
-                a.notify_toast(t(loc, "settings.toast_hog_denied"));
+                a.toast_error(t(loc, "settings.toast_hog_denied"));
             } else if info.exclusive_hog {
                 a.toast_success(t(loc, "settings.toast_hog_active"));
             } else {

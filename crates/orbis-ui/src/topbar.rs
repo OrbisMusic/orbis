@@ -129,6 +129,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                         .child(if app.karaoke_open { render_karaoke_close_btn(p, loc, cx) } else { render_bookmark_btn(app, p, cx) })
                         .child(div().pr(p.px(4.0)).child(render_volume_morph(app, eff_vol, p, cx)))
                         .when_some(render_update_badge(app, p, cx), |el, badge| el.child(badge))
+                        .child(crate::toast::render_notif_bell(app, p, std::time::Instant::now(), cx))
                         .child(
                             div()
                                 .id("topbar-avatar")
@@ -141,6 +142,7 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
                                 .text_size(p.text(12.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent)
                                 .child("H")
                                 .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_notif_panel();
                                     this.avatar_menu_open = !this.avatar_menu_open;
                                     this.avatar_submenu = None;
                                     cx.notify();

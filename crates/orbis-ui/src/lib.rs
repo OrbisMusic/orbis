@@ -289,6 +289,8 @@ impl Render for OrbisApp {
             .when(self.ai_ui.model_menu.open.is_some(), |el| el.child(settings::render_ai_model_menu(self, p, cx)))
             .when(frame.settings_modal, |el| el.child(render_settings_modal(self, p, cx)))
             .when_some(active_modal, |el, m| el.child(render_modal(self, &m, p, cx)))
-            .when(!self.toasts.is_empty(), |el| el.child(render_toaster(self, p, now, cx)))
+            .when(self.notif_open, |el| el.child(toast::render_notif_panel(self, p, now, cx)))
+            // The open panel already lists new toasts live; a toaster on top would cover it.
+            .when(!self.toasts.is_empty() && !self.notif_open, |el| el.child(render_toaster(self, p, now, cx)))
     }
 }

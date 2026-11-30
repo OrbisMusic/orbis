@@ -1225,5 +1225,18 @@
   "au.toggle_bypass": "Bypass on / off",
   "au.move_up": "Move earlier in the chain",
   "au.move_down": "Move later in the chain",
-  "au.remove": "Remove plugin"
+  "au.remove": "Remove plugin",
+  "tip.notifications": "Notifications",
+  "notif.title": "Notifications",
+  "notif.new_count": "{n} new",
+  "notif.mark_all": "Mark all as read",
+  "notif.clear": "Clear all",
+  "notif.section_new": "New",
+  "notif.section_earlier": "Earlier",
+  "notif.empty_title": "You're all caught up",
+  "notif.empty_body": "Library scans, updates and playback alerts will show up here.",
+  "notif.just_now": "Just now",
+  "notif.min_ago": "{n}m ago",
+  "notif.hour_ago": "{n}h ago",
+  "notif.day_ago": "{n}d ago"
 }
