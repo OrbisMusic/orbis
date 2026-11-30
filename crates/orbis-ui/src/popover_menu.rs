@@ -28,11 +28,12 @@ impl OrbisApp {
         self.history_view.close_menus();
         self.listen_later_view.close_menus();
         self.playlist_view.close_menus();
+        self.mfy_menu = None;
     }
 
     pub(crate) fn has_popover_menu(&self) -> bool {
         self.queue_ui.has_open_menu() || self.history_view.has_open_menu()
-            || self.listen_later_view.has_open_menu() || self.playlist_view.has_open_menu()
+            || self.listen_later_view.has_open_menu() || self.playlist_view.has_open_menu() || self.mfy_menu.is_some()
     }
 }
 
