@@ -4011,6 +4011,7 @@ dependencies = [
  "image",
  "objc",
  "orbis-analysis",
+ "orbis-audio",
  "orbis-catalog",
  "orbis-control",
  "orbis-db",

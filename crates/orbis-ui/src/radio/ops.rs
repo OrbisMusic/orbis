@@ -1,3 +1,4 @@
+use super::player::RadioPlayError;
 use super::state::{
     RadioTab, is_valid_stream_url, next_custom_station_id, remove_station_matching,
 };
@@ -55,10 +56,12 @@ impl OrbisApp {
         }
         let meta = format!("{} · {}", station.genre, station.codec);
         let vol = self.effective_radio_volume();
-        if self.radio_player.play(station.id.clone(), station.name.clone(), meta, &station.stream_url, vol) {
-            self.toast_success(tf(loc, "radio.toast_playing", &[("name", &station.name)]));
-        } else {
-            self.toast_error(t(loc, "radio.toast_invalid_url"));
+        match self.radio_player.play(station.id.clone(), station.name.clone(), meta, &station.stream_url, vol) {
+            Ok(()) => self.toast_success(tf(loc, "radio.toast_playing", &[("name", &station.name)])),
+            Err(RadioPlayError::InvalidUrl) => self.toast_error(t(loc, "radio.toast_invalid_url")),
+            Err(RadioPlayError::Output) => {
+                self.toast_error(tf(loc, "radio.toast_stream_failed", &[("name", &station.name)]));
+            }
         }
     }
 

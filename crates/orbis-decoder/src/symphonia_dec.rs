@@ -8,7 +8,7 @@ use symphonia::core::audio::{AudioBufferRef, Channels, SampleBuffer, SignalSpec}
 use symphonia::core::codecs::{CODEC_TYPE_NULL, Decoder, DecoderOptions};
 use symphonia::core::errors::Error as SymphoniaError;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
-use symphonia::core::io::MediaSourceStream;
+use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 use symphonia::core::units::Time;
@@ -37,7 +37,19 @@ impl SymphoniaInner {
 
     fn open_inner(path: &Path, ext: &str, out_rate: u32) -> Result<(Self, u32)> {
         let file = File::open(path).with_context(|| format!("open {}", path.display()))?;
-        let mss = MediaSourceStream::new(Box::new(file), Default::default());
+        Self::open_mss(MediaSourceStream::new(Box::new(file), Default::default()), ext, out_rate, || {
+            probe_native_audio(path).map(|i| i.sample_rate)
+        })
+    }
+
+    /// Opens a live, unseekable byte stream (internet radio); the probe runs on the caller's thread.
+    pub(crate) fn open_stream(source: Box<dyn MediaSource>, ext: &str, out_rate: u32) -> Result<(Self, u32)> {
+        let mss = MediaSourceStream::new(source, Default::default());
+        catch_unwind(AssertUnwindSafe(|| Self::open_mss(mss, ext, out_rate, || None)))
+            .unwrap_or_else(|_| Err(anyhow::anyhow!("decoder panicked on stream")))
+    }
+
+    fn open_mss(mss: MediaSourceStream, ext: &str, out_rate: u32, fallback_rate: impl FnOnce() -> Option<u32>) -> Result<(Self, u32)> {
         let mut hint = Hint::new();
         if !ext.is_empty() {
             hint.with_extension(ext);
@@ -58,7 +70,7 @@ impl SymphoniaInner {
         let src_rate = track
             .codec_params
             .sample_rate
-            .or_else(|| probe_native_audio(path).map(|i| i.sample_rate))
+            .or_else(fallback_rate)
             .unwrap_or(44_100)
             .clamp(8_000, 768_000);
         let decoder = symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default())?;

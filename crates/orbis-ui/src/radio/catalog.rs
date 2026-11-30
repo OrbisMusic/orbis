@@ -27,6 +27,46 @@ impl CuratedStation {
 
 pub const CURATED_RADIO_DIRECTORY: &[CuratedStation] = &[
     CuratedStation {
+        id: "rp-main-flac",
+        name: "Radio Paradise — Main Mix (FLAC)",
+        stream_url: "https://stream.radioparadise.com/flac",
+        genre: "Eclectic / Rock",
+        location: "California, US",
+        codec: "FLAC lossless",
+    },
+    CuratedStation {
+        id: "rp-mellow-flac",
+        name: "Radio Paradise — Mellow Mix (FLAC)",
+        stream_url: "https://stream.radioparadise.com/mellow-flac",
+        genre: "Mellow / Acoustic",
+        location: "California, US",
+        codec: "FLAC lossless",
+    },
+    CuratedStation {
+        id: "rp-rock-flac",
+        name: "Radio Paradise — Rock Mix (FLAC)",
+        stream_url: "https://stream.radioparadise.com/rock-flac",
+        genre: "Rock",
+        location: "California, US",
+        codec: "FLAC lossless",
+    },
+    CuratedStation {
+        id: "rp-global-flac",
+        name: "Radio Paradise — Global Mix (FLAC)",
+        stream_url: "https://stream.radioparadise.com/global-flac",
+        genre: "International / World",
+        location: "California, US",
+        codec: "FLAC lossless",
+    },
+    CuratedStation {
+        id: "rp-serenity-flac",
+        name: "Radio Paradise — Serenity (FLAC)",
+        stream_url: "https://stream.radioparadise.com/serenity-flac",
+        genre: "Ambient / Chill",
+        location: "California, US",
+        codec: "FLAC lossless",
+    },
+    CuratedStation {
         id: "rp-main",
         name: "Radio Paradise — Main Mix",
         stream_url: "https://stream.radioparadise.com/aac-320",

@@ -15,10 +15,19 @@ unsafe extern "C" {}
 #[cfg(target_os = "macos")]
 const AV_STATUS_FAILED: isize = 2;
 
+/// Why a station did not start.
+pub enum RadioPlayError {
+    InvalidUrl,
+    /// The URL is fine but no audio output could be opened (e.g. the device is held exclusively).
+    Output,
+}
+
 #[derive(Default)]
 pub struct LiveRadioPlayer {
     #[cfg(target_os = "macos")]
     av_player: Option<id>,
+    /// Ogg FLAC/Vorbis stations, which AVPlayer cannot open.
+    live: Option<orbis_audio::LiveStream>,
     active_station_id: Option<String>,
     active_station_name: Option<String>,
     active_station_meta: Option<String>,
@@ -42,14 +51,27 @@ impl LiveRadioPlayer {
     }
 
     #[cfg(target_os = "macos")]
-    pub fn play(&mut self, station_id: String, name: String, meta: String, url: &str, volume: f32) -> bool {
+    pub fn play(&mut self, station_id: String, name: String, meta: String, url: &str, volume: f32) -> Result<(), RadioPlayError> {
         let trimmed = url.trim();
         if !(trimmed.starts_with("https://") || trimmed.starts_with("http://"))
             || trimmed.chars().any(char::is_whitespace)
         {
-            return false;
+            return Err(RadioPlayError::InvalidUrl);
         }
         self.stop();
+        if is_ogg_stream(trimmed) {
+            let Some(live) = orbis_catalog::open_live_stream(trimmed)
+                .ok()
+                .and_then(|r| orbis_audio::LiveStream::start(r, "ogg", volume))
+            else {
+                return Err(RadioPlayError::Output);
+            };
+            self.live = Some(live);
+            self.active_station_id = Some(station_id);
+            self.active_station_name = Some(name);
+            self.active_station_meta = Some(meta);
+            return Ok(());
+        }
         unsafe {
             let pool = NSAutoreleasePool::new(nil);
             let ns_str = NSString::alloc(nil).init_str(trimmed);
@@ -57,12 +79,12 @@ impl LiveRadioPlayer {
             let _: () = msg_send![ns_str, release];
             if ns_url == nil {
                 let _: () = msg_send![pool, drain];
-                return false;
+                return Err(RadioPlayError::InvalidUrl);
             }
             let player: id = msg_send![class!(AVPlayer), playerWithURL: ns_url];
             if player == nil {
                 let _: () = msg_send![pool, drain];
-                return false;
+                return Err(RadioPlayError::InvalidUrl);
             }
             let _: id = msg_send![player, retain];
             let _: () = msg_send![player, setVolume: volume.clamp(0.0, 1.0)];
@@ -73,25 +95,30 @@ impl LiveRadioPlayer {
             self.active_station_name = Some(name);
             self.active_station_meta = Some(meta);
         }
-        true
+        Ok(())
     }
 
     #[cfg(not(target_os = "macos"))]
-    pub fn play(&mut self, station_id: String, name: String, meta: String, url: &str, _volume: f32) -> bool {
+    pub fn play(&mut self, station_id: String, name: String, meta: String, url: &str, _volume: f32) -> Result<(), RadioPlayError> {
         let trimmed = url.trim();
         if !(trimmed.starts_with("https://") || trimmed.starts_with("http://"))
             || trimmed.chars().any(char::is_whitespace)
         {
-            return false;
+            return Err(RadioPlayError::InvalidUrl);
         }
         self.active_station_id = Some(station_id);
         self.active_station_name = Some(name);
         self.active_station_meta = Some(meta);
-        true
+        Ok(())
     }
 
     /// Polls AVPlayer/AVPlayerItem health; if the stream failed, stops playback and returns the station name.
     pub fn poll_failed(&mut self) -> Option<String> {
+        if self.live.as_ref().is_some_and(orbis_audio::LiveStream::failed) {
+            let name = self.active_station_name.clone().unwrap_or_default();
+            self.stop();
+            return Some(name);
+        }
         #[cfg(target_os = "macos")]
         {
             let player = self.av_player?;
@@ -111,6 +138,9 @@ impl LiveRadioPlayer {
     }
 
     pub fn set_volume(&self, volume: f32) {
+        if let Some(live) = &self.live {
+            live.set_volume(volume);
+        }
         #[cfg(target_os = "macos")]
         if let Some(player) = self.av_player {
             unsafe {
@@ -122,6 +152,7 @@ impl LiveRadioPlayer {
     }
 
     pub fn stop(&mut self) {
+        self.live = None;
         #[cfg(target_os = "macos")]
         if let Some(player) = self.av_player.take() {
             unsafe {
@@ -138,5 +169,25 @@ impl LiveRadioPlayer {
 impl Drop for LiveRadioPlayer {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+/// Ogg-wrapped streams (Radio Paradise `…-flac`, `.flac`, `.ogg`/`.oga`) go to the native decoder.
+fn is_ogg_stream(url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or(url).to_ascii_lowercase();
+    ["flac", ".ogg", ".oga"].iter().any(|ext| path.ends_with(ext))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_ogg_stream;
+
+    #[test]
+    fn routes_only_ogg_flac_streams_to_the_native_decoder() {
+        assert!(is_ogg_stream("https://stream.radioparadise.com/mellow-flac"));
+        assert!(is_ogg_stream("https://x.fm/live.FLAC?token=1"));
+        assert!(is_ogg_stream("https://x.fm/live.ogg"));
+        assert!(!is_ogg_stream("https://stream.radioparadise.com/aac-320"));
+        assert!(!is_ogg_stream("https://x.fm/stream.mp3?f=flac"));
     }
 }

@@ -34,6 +34,14 @@ pub struct AudioSource {
 }
 
 impl AudioSource {
+    /// Opens a live, unseekable stream (e.g. Ogg FLAC internet radio); `ext` is the container hint.
+    pub fn open_stream<R: std::io::Read + Send + Sync + 'static>(reader: R, ext: &str, out_rate: u32) -> Result<Self> {
+        let out_rate = out_rate.max(8_000);
+        let source = Box::new(symphonia::core::io::ReadOnlySource::new(reader));
+        let (inner, src_rate) = SymphoniaInner::open_stream(source, ext, out_rate)?;
+        Ok(Self { kind: SourceKind::Symphonia(inner), src_rate, out_rate, is_dsd: false, position_secs: 0.0, ended: false })
+    }
+
     pub fn open(path: &Path, out_rate: u32) -> Result<Self> {
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         let out_rate = out_rate.max(8_000);

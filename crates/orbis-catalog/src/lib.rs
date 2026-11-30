@@ -2,6 +2,7 @@
 
 pub mod cache;
 pub mod downloader;
+mod live_stream;
 mod part_files;
 pub mod providers;
 pub mod security;
@@ -10,6 +11,7 @@ pub mod types;
 
 pub use cache::{fetch_online_thumb, fetch_preview_clip, prune_cache_dir};
 pub use downloader::{CatalogDownloader, DownloadRequest};
+pub use live_stream::{LiveStreamReader, open_live_stream};
 pub use providers::{fetch_release_tracks, search_all};
 pub use security::{
     USER_AGENT, build_download_path, default_downloads_dir, ensure_tls_provider, is_allowed_host, read_response_bounded,
