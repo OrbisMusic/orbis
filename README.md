@@ -8,6 +8,19 @@ Zero WebView in the desktop client, zero managed GC pause, `< 60ms` cold boot, a
 
 ---
 
+## Install
+
+Apple Silicon Mac, via [Homebrew](https://brew.sh):
+
+```sh
+brew update
+brew tap vunamhung/tap
+brew trust vunamhung/tap
+brew install --cask orbis-music
+```
+
+Later versions arrive through the in-app updater.
+
 ## Core Pillars
 
 1. **Auditable Fidelity Ledger & Bit-Perfect Mac HAL (`orbis-audio-mac`):**
