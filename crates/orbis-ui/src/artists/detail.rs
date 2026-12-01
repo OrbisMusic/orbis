@@ -139,7 +139,7 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistGroup<'_>, all: &
     };
     let about_tab = app.artists_view.about_tab;
     // Same actions as the album page; like / playlist act on the lead track there too.
-    let liked = grp.tracks.iter().any(|t| app.session.liked.contains(&t.id));
+    let liked = { let set = app.liked_set(); grp.tracks.iter().any(|t| set.contains(&t.id)) };
     let in_later = app.is_in_listen_later(ListenLaterKind::Artist, &grp.name.trim().to_lowercase());
     let (lead_like, lead_pl, later_name) = (grp.lead.id.clone(), grp.lead.id.clone(), grp.name.clone());
     let rm_ids = track_ids.clone();

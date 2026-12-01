@@ -5,7 +5,6 @@ use crate::theme::Palette;
 use gpui::{AnyElement, Context, Div, IntoElement, ParentElement, Pixels, Styled, canvas, div};
 use orbis_types::Track;
 use std::cell::Cell;
-use std::collections::HashSet;
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -62,7 +61,7 @@ pub fn render_page_table_rows<'a>(
 ) -> Div {
     let cur_id = app.current_track().map_or("", |t| t.id.as_str());
     let is_live = app.is_playing();
-    let liked: HashSet<&str> = app.session.liked.iter().map(String::as_str).collect();
+    let liked = app.liked_set();
     windowed_rows(&app.table_view(scope).row_window, count, p.px(TABLE_ROW_H), |n| {
         let Some((tr, slot)) = row_at(n) else { return div().h(p.px(TABLE_ROW_H)).into_any_element() };
         let is_cur = tr.id == cur_id;

@@ -18,7 +18,7 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
     let cur_id = app.current_track().map(|c| c.id.as_str()).unwrap_or("");
     let is_live = app.is_playing();
     let is_tr_playing = is_live && tr.id == cur_id;
-    let liked = app.session.liked.contains(&tr.id);
+    let liked = app.is_liked(&tr.id);
     let in_later = app.is_in_listen_later(ListenLaterKind::Track, &tr.id);
     let stacked = app.layout.album_detail_stacked();
     let cover_sz = if stacked { 132.0 } else { 176.0 };

@@ -22,7 +22,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     };
     let is_live = app.is_playing();
     let loc = app.session.locale;
-    let liked = app.session.liked.contains(&cur.id);
+    let liked = app.is_liked(&cur.id);
     let has_lyrics = app.current_track_has_lyrics();
     let progress = (app.session.elapsed / cur.duration.max(0.1)).clamp(0.0, 1.0) as f32;
     let ledger = app.audio.build_ledger(&cur, &app.session.dsp, app.session.volume_mode, app.session.volume);

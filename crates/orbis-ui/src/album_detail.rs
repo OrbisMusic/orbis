@@ -30,7 +30,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
         "Curate a seamless acoustic continuation from album '{}' by {} (seed track_id='{}', genre='{}'). Use start_orbit_radio with enqueue_next so playback is not interrupted.",
         lead.album, lead.artist, lead.id, lead.genre
     );
-    let liked = grp.tracks.iter().any(|t| app.session.liked.contains(&t.id));
+    let liked = { let set = app.liked_set(); grp.tracks.iter().any(|t| set.contains(&t.id)) };
     let in_later = app.is_in_listen_later(ListenLaterKind::Album, &grp.key);
     let (later_key, later_alb, later_art) = (grp.key.clone(), lead.album.clone(), lead.artist.clone());
     let total_secs: f64 = grp.tracks.iter().map(|t| t.duration).sum();

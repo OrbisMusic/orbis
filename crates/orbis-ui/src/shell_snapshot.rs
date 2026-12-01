@@ -20,7 +20,7 @@ impl OrbisApp {
             "id": t.id, "title": t.title, "artist": t.artist, "album": t.album,
             "genre": t.genre, "duration": t.duration, "format": t.format,
             "sampleRate": t.sample_rate, "bitDepth": t.bit_depth,
-            "liked": self.session.liked.contains(&t.id),
+            "liked": self.is_liked(&t.id),
         })
     }
 

@@ -23,7 +23,6 @@ use logic::{count_orbit_radio_candidates, format_remaining_duration};
 use menu::{render_header_popover, toolbar_icon_btn};
 use orbis_types::RepeatMode;
 use row::{QueueRowRole, render_queue_row};
-use std::collections::HashSet;
 
 pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
@@ -41,7 +40,7 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         tf(loc, key, &[("n", &n), ("dur", &dur)])
     };
 
-    let liked_set: HashSet<&str> = app.session.liked.iter().map(String::as_str).collect();
+    let liked_set = app.liked_set();
     let mut history_rows: Vec<AnyElement> = Vec::new();
     if app.queue_ui.show_history && history_count > 0 {
         let hist_start = history_count.saturating_sub(100);

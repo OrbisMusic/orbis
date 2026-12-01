@@ -50,6 +50,7 @@ impl OrbisApp {
         self.queue_cmd(orbis_types::OrbisCommand::QueueEdit { edit: orbis_types::QueueEdit::RemoveIds { ids: ids.to_vec() } });
         let s = &mut self.session;
         s.liked.retain(|id| !is_gone(id));
+        self.liked_rev = self.liked_rev.wrapping_add(1);
         for pl in &mut s.playlists { pl.songs.retain(|id| !is_gone(id)); }
         s.listen_later.retain(|it| !(it.kind == ListenLaterKind::Track && is_gone(&it.key)));
         if !delete_files { s.removed_tracks.extend(ids.iter().cloned()); }

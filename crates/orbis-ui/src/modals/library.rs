@@ -116,7 +116,7 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
     let Some(tr) = app.track_by_id(id).cloned() else {
         return (t(loc, "modal.track_options").into(), div().into_any_element());
     };
-    let liked = app.session.liked.contains(&tr.id);
+    let liked = app.is_liked(&tr.id);
     let in_later = app.is_in_listen_later(ListenLaterKind::Track, &tr.id);
     let artist_later = app.is_in_listen_later(ListenLaterKind::Artist, &tr.artist);
     let (id1, id2, id3, id4, id5, id6, id7, id8, artist_name) = (

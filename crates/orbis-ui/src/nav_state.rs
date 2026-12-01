@@ -213,6 +213,11 @@ impl OrbisApp {
     }
 
     pub fn track_by_id(&self, id: &str) -> Option<&Track> { self.track_index.get(id).and_then(|&idx| self.tracks.get(idx)) }
+    /// Liked ids as a set: O(1) per row instead of scanning `session.liked` (rebuilt once per like/unlike).
+    pub fn liked_set(&self) -> std::rc::Rc<std::collections::HashSet<String>> {
+        self.liked_set_cache.get((self.liked_rev, self.session.liked.len()), || self.session.liked.iter().cloned().collect())
+    }
+    pub fn is_liked(&self, id: &str) -> bool { self.liked_set().contains(id) }
     pub fn current_track(&self) -> Option<&Track> { self.queue.current.as_deref().and_then(|id| self.track_by_id(id)) }
 
     pub fn sync_audio_dsp(&mut self) {

@@ -86,7 +86,7 @@ pub fn playlist_insert_line(top: bool, p: Palette) -> Div {
 pub fn render_row_popover(app: &OrbisApp, pl: &Playlist, idx: usize, tr: &Track, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let can_reorder = pl.smart.is_none() && app.playlist_table.custom_order();
-    let liked = app.session.liked.contains(&tr.id);
+    let liked = app.is_liked(&tr.id);
     let (k1, k_up, k_dn, k_rm) = (pl.key.clone(), pl.key.clone(), pl.key.clone(), pl.key.clone());
     let (t_play, t_next, t_q, t_lk, t_pl, t_rm, alb_k) = (tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.cluster_key());
 

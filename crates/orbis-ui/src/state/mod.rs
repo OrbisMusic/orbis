@@ -152,6 +152,8 @@ pub struct OrbisApp {
     pub genre_groups_cache: crate::library_logic::KeyedCache<Vec<crate::library_logic::GenreIndexGroup>>,
     /// Albums of the artist or genre page on screen (one detail page shows at a time).
     pub detail_albums_cache: crate::library_logic::KeyedCache<Vec<crate::library_logic::AlbumIndexGroup>>,
+    /// `session.liked` as a set, keyed on `liked_rev`; see `is_liked`.
+    pub liked_set_cache: crate::library_logic::KeyedCache<std::collections::HashSet<String>>,
     pub artists_view: ArtistsViewState,
     pub modal: Option<ModalKind>,
     pub karaoke_open: bool,

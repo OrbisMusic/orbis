@@ -13,7 +13,6 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, prelude::*, rgba,
 };
 use orbis_types::{Track, format_clock};
-use std::collections::HashSet;
 
 pub fn render_offline_section(
     app: &OrbisApp,
@@ -81,7 +80,7 @@ pub fn render_offline_section(
     }
 
     if !matches.track_ids.is_empty() {
-        let liked: HashSet<&str> = app.session.liked.iter().map(String::as_str).collect();
+        let liked = app.liked_set();
         let all_ids = &matches.track_ids;
         let visible_tracks: Vec<&Track> = all_ids.iter().take(10).filter_map(|id| app.track_by_id(id)).collect();
         let track_rows: Vec<AnyElement> = visible_tracks.iter().enumerate().map(|(i, tr)| {

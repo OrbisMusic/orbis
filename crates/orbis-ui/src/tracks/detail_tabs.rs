@@ -95,7 +95,7 @@ pub fn render_tracks_tab(
             let is_sel = tr.id == selected.id;
             let is_playing = is_live && tr.id == cur_id;
             let is_hovered = app.hovered_track_row.as_deref() == Some(row_key.as_str());
-            let liked = app.session.liked.contains(&tr.id);
+            let liked = app.is_liked(&tr.id);
             let (tid_open, tid_play, tid_play2, tid_like, tid_opt, tid_ai) = (
                 tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(),
             );
