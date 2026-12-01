@@ -54,13 +54,26 @@ impl<T: Send + Sync + Default + 'static> BgCache<T> {
     /// (nothing valid, or `inline`) built right here. `make` gathers the build's owned inputs; it only runs when a
     /// build starts, never on a hit or while one is already running.
     pub fn get<F: FnOnce() -> T + Send + 'static>(&self, key: u64, valid: u64, inline: bool, make: impl FnOnce() -> F) -> Arc<T> {
+        if let Some(v) = self.try_get(key, valid, inline, make) { return v; }
         let mut st = self.0.borrow_mut();
-        if let Some((k, _, v)) = &st.ready && *k == key { return Arc::clone(v); }
+        if let Some((_, v, val)) = &st.ready && *v == valid { return Arc::clone(val); }
+        // Nothing valid to show: wait for the build (a panicked build shows empty rather than taking the UI down).
+        let job = st.job.take().expect("try_get started it");
+        let v = Arc::new(job.rx.recv().unwrap_or_default());
+        st.ready = Some((job.key, job.valid, Arc::clone(&v)));
+        v
+    }
+
+    /// The value for `key` if it is built (or `inline`); otherwise starts its build and returns `None`, so the
+    /// caller keeps what it already shows. Never waits.
+    pub fn try_get<F: FnOnce() -> T + Send + 'static>(&self, key: u64, valid: u64, inline: bool, make: impl FnOnce() -> F) -> Option<Arc<T>> {
+        let mut st = self.0.borrow_mut();
+        if let Some((k, _, v)) = &st.ready && *k == key { return Some(Arc::clone(v)); }
         if inline {
             st.job = None;
             let v = Arc::new(make()());
             st.ready = Some((key, valid, Arc::clone(&v)));
-            return v;
+            return Some(v);
         }
         if let Some(job) = st.job.take() {
             match job.rx.try_recv() {
@@ -68,7 +81,7 @@ impl<T: Send + Sync + Default + 'static> BgCache<T> {
                 Err(TryRecvError::Empty) => st.job = Some(job),
                 Err(TryRecvError::Disconnected) => {}
             }
-            if let Some((k, _, v)) = &st.ready && *k == key { return Arc::clone(v); }
+            if let Some((k, _, v)) = &st.ready && *k == key { return Some(Arc::clone(v)); }
         }
         if st.job.as_ref().is_none_or(|j| j.key != key) {
             let (tx, rx) = channel();
@@ -81,12 +94,7 @@ impl<T: Send + Sync + Default + 'static> BgCache<T> {
             });
             st.job = Some(Job { key, valid, rx });
         }
-        if let Some((_, v, val)) = &st.ready && *v == valid { return Arc::clone(val); }
-        // Nothing valid to show: wait for the build (a panicked build shows empty rather than taking the UI down).
-        let job = st.job.take().expect("spawned above");
-        let v = Arc::new(job.rx.recv().unwrap_or_default());
-        st.ready = Some((job.key, job.valid, Arc::clone(&v)));
-        v
+        None
     }
 }
 

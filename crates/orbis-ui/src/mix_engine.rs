@@ -290,7 +290,8 @@ fn artist_line(tracks: &[&Track], loc: LocaleId) -> String {
 
 impl crate::state::OrbisApp {
     /// Rebuilds the mixes when the library, the day or the language changed. Called every frame; cheap when nothing did.
-    // shortcut: rebuilds on the UI thread (tens of ms on a 50k-track library) per library change; move to a background task if imports stutter.
+    /// Big libraries build on a worker (a full sort of the library); the current mixes stay until the new ones land.
+    // shortcut: the build copies `measured` (one entry per analysed track); share it behind an Arc if rebuilds hitch.
     pub fn refresh_mixes(&mut self) {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let offset = local_utc_offset_secs(now);
@@ -299,12 +300,20 @@ impl crate::state::OrbisApp {
         if self.mixes_stamp == Some(stamp) {
             return;
         }
+        let key = { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); (stamp.0, stamp.1, stamp.2, stamp.3 as u8).hash(&mut h); h.finish() };
+        let inline = self.tracks.len() < crate::bg_cache::BG_MIN_ITEMS;
+        let Some(built) = self.mixes_bg.try_get(key, 0, inline, || {
+            let tracks = std::sync::Arc::clone(&self.tracks);
+            let (liked, ratings, history) = (self.session.liked.clone(), self.session.ratings.clone(), self.session.play_history.clone());
+            let (dates, measured) = (std::sync::Arc::clone(&self.album_dates), self.engine_ui.meta.measured.clone());
+            let (nonces, locale) = (self.session.mix_nonces.clone(), self.session.locale);
+            move || build_mixes(&MixInputs {
+                tracks: &tracks, liked: &liked, ratings: &ratings, history: &history, dates: &dates, measured: &measured,
+                now_unix: now, utc_offset_secs: offset, nonces: &nonces, locale,
+            })
+        }) else { return };
         self.mixes_stamp = Some(stamp);
-        let built = build_mixes(&MixInputs {
-            tracks: &self.tracks, liked: &self.session.liked, ratings: &self.session.ratings, history: &self.session.play_history,
-            dates: &self.album_dates, measured: &self.engine_ui.meta.measured, now_unix: now,
-            utc_offset_secs: offset, nonces: &self.session.mix_nonces, locale: self.session.locale,
-        });
+        let built = (*built).clone();
         // A library too small for any mix keeps the bundled demo mixes.
         if !built.is_empty() || self.mixes.iter().any(|m| !m.key.starts_with("seed:")) {
             self.mixes = built;

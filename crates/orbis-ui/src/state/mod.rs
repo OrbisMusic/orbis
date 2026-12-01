@@ -127,6 +127,8 @@ pub struct OrbisApp {
     /// Bumped on every rating or counted-play change; track tables key their sort on it.
     pub stats_rev: u64,
     pub mixes: Vec<Mix>,
+    /// The mixes' (possibly background) build; see `refresh_mixes`.
+    pub mixes_bg: crate::bg_cache::BgCache<Vec<Mix>>,
     /// (tracks_rev, day, locale) the mixes were last built for; see `refresh_mixes`.
     pub mixes_stamp: Option<(u64, u64, u8, orbis_types::LocaleId)>,
     pub session: PersistedSession,
@@ -139,7 +141,7 @@ pub struct OrbisApp {
     pub album_sort: AlbumSort,
     pub shelf_sort: AlbumSort,
     // shortcut: loaded once at startup; tracks scanned later sort as newest and show no year until restart.
-    pub album_dates: crate::album_logic::AlbumDates,
+    pub album_dates: std::sync::Arc<crate::album_logic::AlbumDates>,
     pub album_cache: crate::album_logic::AlbumCache,
     pub album_fav_only: bool,
     pub album_filter: String,
