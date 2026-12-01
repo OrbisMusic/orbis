@@ -1,7 +1,7 @@
 use crate::i18n::tf;
 use crate::metadata_actions::MetadataUiState;
 use crate::slot_view::region;
-use crate::state::OrbisApp;
+use crate::state::{ActiveNav, OrbisApp};
 use crate::tag_editor_modal::TagEditorState;
 use crate::theme_metrics::ThemeMetrics;
 use gpui::{Bounds, Context, Pixels};
@@ -173,10 +173,14 @@ impl OrbisApp {
         if self.audio.is_playing() {
             let (old, new) = (self.session.elapsed, self.audio.elapsed());
             self.session.elapsed = new;
-            // Whole seconds repaint everything (queue/history progress, clocks); finer motion only its own region.
-            dirty |= old.floor() != new.floor();
             let dur = self.current_track().map_or(0.0, |t| t.duration);
             let mut regions = 0;
+            // Whole seconds repaint the clocks: player, inline slots, and only the pages that show progress
+            // (Home deck widgets, queue, history). A full notify here rebuilt every page once a second.
+            if old.floor() != new.floor() {
+                regions |= region::PLAYER | region::ROOT;
+                if matches!(self.nav, ActiveNav::Home | ActiveNav::Queue | ActiveNav::History) { regions |= region::STAGE; }
+            }
             if elapsed_moved(old, new, dur) { regions |= region::PLAYER; }
             if self.karaoke_open || self.spectro_drawer.open { regions |= region::ROOT; }
             if self.session.slots.logo_pulse && self.layout.sidebar_shown() { regions |= region::SIDEBAR; }

@@ -1,6 +1,6 @@
 use super::state::{TrackSortColumn, TracksViewState};
 use crate::genre_catalog::resolve_track_genre;
-use crate::library_logic::cmp_ci;
+use crate::library_logic::{cmp_ci, contains_ci};
 use crate::rating::{Ratings, cmp_rating, rating_in, track_key};
 use orbis_types::Track;
 use std::cmp::Ordering;
@@ -185,7 +185,7 @@ pub fn play_count(plays: &PlayCounts, tr: &Track) -> u32 { plays.get(&tr.id).cop
 
 /// Column searches (already trimmed + lowercased); empty means no filter.
 fn query_hit(tr: &Track, tq: &str, aq: &str, alq: &str) -> bool {
-    (tq.is_empty() || tr.title.to_lowercase().contains(tq))
-        && (aq.is_empty() || tr.artist.to_lowercase().contains(aq))
-        && (alq.is_empty() || tr.album.to_lowercase().contains(alq))
+    (tq.is_empty() || contains_ci(&tr.title, tq))
+        && (aq.is_empty() || contains_ci(&tr.artist, aq))
+        && (alq.is_empty() || contains_ci(&tr.album, alq))
 }

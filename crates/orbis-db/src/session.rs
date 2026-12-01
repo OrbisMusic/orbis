@@ -11,7 +11,10 @@ use std::collections::HashSet;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PersistedSession {
+    /// Saved in their own row (`session_queue_v1`); still read from older blobs.
+    #[serde(skip_serializing)]
     pub queue: Vec<String>,
+    #[serde(skip_serializing)]
     pub base_queue: Vec<String>,
     pub slot: usize,
     pub elapsed: f64,
@@ -151,6 +154,14 @@ impl OrbisStore {
             let _ = self.conn.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1_bad', ?1)", params![json]);
             return PersistedSession::default_for(track_ids);
         };
+        if let Some((queue, base_queue)) = self
+            .conn
+            .query_row("SELECT val FROM kv_state WHERE key = 'session_queue_v1'", [], |r| r.get::<_, String>(0))
+            .ok()
+            .and_then(|q| serde_json::from_str::<(Vec<String>, Vec<String>)>(&q).ok())
+        {
+            (s.queue, s.base_queue) = (queue, base_queue);
+        }
         let valid: HashSet<&str> = track_ids.iter().map(String::as_str).collect();
         s.queue.retain(|id| valid.contains(id.as_str()));
         s.base_queue.retain(|id| valid.contains(id.as_str()));
@@ -174,6 +185,14 @@ impl OrbisStore {
     }
 
     pub fn save_session(&self, session: &PersistedSession) -> Result<()> {
+        let mut h = std::hash::DefaultHasher::new();
+        std::hash::Hash::hash(&(&session.queue, &session.base_queue), &mut h);
+        let queue_hash = std::hash::Hasher::finish(&h);
+        if queue_hash != self.saved_queue_hash.get() {
+            let queues = serde_json::to_string(&(&session.queue, &session.base_queue))?;
+            self.conn.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_queue_v1', ?1)", params![queues])?;
+            self.saved_queue_hash.set(queue_hash);
+        }
         let json = serde_json::to_string(session)?;
         self.conn.execute(
             "INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1', ?1)",
@@ -204,6 +223,24 @@ mod tests {
         s.play_counts.insert("t".into(), 40);
         st.save_session(&s).unwrap();
         assert_eq!(st.load_session(&[]).play_counts.get("t"), Some(&40), "existing counts are not re-seeded");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn queues_live_in_their_own_row() {
+        let dir = std::env::temp_dir().join(format!("orbis-queue-row-{}", std::process::id()));
+        let st = { std::fs::create_dir_all(&dir).unwrap(); OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap() };
+        let ids: Vec<String> = ["a", "b", "c"].map(String::from).to_vec();
+        let s = PersistedSession { queue: vec!["c".into(), "a".into()], base_queue: vec!["a".into(), "c".into()], ..Default::default() };
+        st.save_session(&s).unwrap();
+        let blob: String = st.conn.query_row("SELECT val FROM kv_state WHERE key = 'session_v1'", [], |r| r.get(0)).unwrap();
+        assert!(!blob.contains("\"queue\""), "the blob no longer carries the queue");
+        let back = st.load_session(&ids);
+        assert_eq!((back.queue, back.base_queue), (vec!["c".to_string(), "a".into()], vec!["a".to_string(), "c".into()]));
+        // A blob saved by an older build still restores its queue.
+        st.conn.execute("DELETE FROM kv_state WHERE key = 'session_queue_v1'", []).unwrap();
+        st.conn.execute(r#"INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1', '{"queue":["b"],"base_queue":["b"]}')"#, []).unwrap();
+        assert_eq!(st.load_session(&ids).queue, ["b"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -3,7 +3,7 @@ use crate::assets::icon_svg;
 use crate::cover::render_genre_cover;
 use crate::genre_catalog::lookup_genre_meta;
 use crate::i18n::{t, tf};
-use crate::library_logic::{GenreGroup, group_albums};
+use crate::library_logic::GenreGroup;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tracks::TableScope;
@@ -25,7 +25,7 @@ pub fn render_genre_detail(
 ) -> AnyElement {
     let loc = app.session.locale;
     let has_tracks = !group.tracks.is_empty();
-    let albums = group_albums(&group.tracks);
+    let albums = app.detail_album_groups(&format!("genre:{}", group.name), &group.tracks);
     let ids: Vec<String> = group.tracks.iter().map(|t| t.id.clone()).collect();
     let ids_shuf = ids.clone();
     let (genre_play, genre_shuf) = (group.name.clone(), group.name.clone());

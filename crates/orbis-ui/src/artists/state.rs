@@ -100,20 +100,51 @@ pub fn artist_monogram(name: &str) -> String {
     }
 }
 
-struct ArtistAcc<'a> {
+struct ArtistAcc {
     key: String,
     name: String,
     albums: HashSet<String>,
     genres: Vec<String>,
     genres_seen: HashSet<String>,
     best_quality: (bool, u32, u8),
-    tracks: Vec<&'a Track>,
+    tracks: Vec<usize>,
+}
+
+/// An [`ArtistGroup`] with track positions instead of borrows, so it can be cached across frames.
+pub struct ArtistIndexGroup {
+    pub key: String,
+    pub name: String,
+    pub monogram: String,
+    pub album_count: usize,
+    pub best_quality: (bool, u32, u8),
+    pub lead: usize,
+    pub tracks: Vec<usize>,
+    pub genres: Vec<String>,
+}
+
+impl ArtistIndexGroup {
+    pub fn resolve<'a>(&self, tracks: &'a [Track]) -> ArtistGroup<'a> {
+        ArtistGroup {
+            key: self.key.clone(),
+            name: self.name.clone(),
+            monogram: self.monogram.clone(),
+            album_count: self.album_count,
+            best_quality: self.best_quality,
+            lead: &tracks[self.lead],
+            tracks: self.tracks.iter().map(|&i| &tracks[i]).collect(),
+            genres: self.genres.clone(),
+        }
+    }
 }
 
 pub fn group_artists(tracks: &[Track]) -> Vec<ArtistGroup<'_>> {
+    artist_index_groups(tracks).iter().map(|g| g.resolve(tracks)).collect()
+}
+
+pub fn artist_index_groups(tracks: &[Track]) -> Vec<ArtistIndexGroup> {
     let mut idx_by_key: HashMap<String, usize> = HashMap::new();
-    let mut raw: Vec<ArtistAcc<'_>> = Vec::new();
-    for tr in tracks {
+    let mut raw: Vec<ArtistAcc> = Vec::new();
+    for (ti, tr) in tracks.iter().enumerate() {
         let display = tr.artist.trim();
         let name = if display.is_empty() { "Unknown Artist".to_string() } else { display.to_string() };
         let key = artist_key(&name);
@@ -130,22 +161,22 @@ pub fn group_artists(tracks: &[Track]) -> Vec<ArtistGroup<'_>> {
             if quality > entry.best_quality {
                 entry.best_quality = quality;
             }
-            entry.tracks.push(tr);
+            entry.tracks.push(ti);
         } else {
             idx_by_key.insert(key.clone(), raw.len());
             let mut albums = HashSet::new();
             albums.insert(alb);
             let mut genres_seen = HashSet::new();
             genres_seen.insert(g_key);
-            raw.push(ArtistAcc { key, name, albums, genres: vec![genre], genres_seen, best_quality: quality, tracks: vec![tr] });
+            raw.push(ArtistAcc { key, name, albums, genres: vec![genre], genres_seen, best_quality: quality, tracks: vec![ti] });
         }
     }
 
     raw.into_iter()
         .map(|acc| {
-            let lead = acc.tracks.iter().copied().find(|t| t.cover_path.is_some()).unwrap_or(acc.tracks[0]);
+            let lead = acc.tracks.iter().copied().find(|&i| tracks[i].cover_path.is_some()).unwrap_or(acc.tracks[0]);
             let monogram = artist_monogram(&acc.name);
-            ArtistGroup {
+            ArtistIndexGroup {
                 key: acc.key,
                 name: acc.name,
                 monogram,
@@ -182,8 +213,8 @@ pub fn filter_and_sort_artists<'a>(
         .filter(|g| {
             q.is_empty()
                 || g.key.contains(&q)
-                || g.genres.iter().any(|genre| genre.to_lowercase().contains(&q))
-                || g.tracks.iter().any(|t| t.album.to_lowercase().contains(&q))
+                || g.genres.iter().any(|genre| crate::library_logic::contains_ci(genre, &q))
+                || g.tracks.iter().any(|t| crate::library_logic::contains_ci(&t.album, &q))
         })
         .collect();
 

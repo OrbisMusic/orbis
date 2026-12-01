@@ -166,10 +166,10 @@ pub fn filter_and_sort_grouped<'a>(
         .filter(|grp| !fav_only || grp.tracks.iter().any(|t| liked_set.contains(t.id.as_str())))
         .filter(|grp| {
             q.is_empty()
-                || grp.lead.album.to_lowercase().contains(&q)
-                || grp.lead.artist.to_lowercase().contains(&q)
-                || grp.lead.genre.to_lowercase().contains(&q)
-                || grp.lead.format.to_lowercase().contains(&q)
+                || crate::library_logic::contains_ci(&grp.lead.album, &q)
+                || crate::library_logic::contains_ci(&grp.lead.artist, &q)
+                || crate::library_logic::contains_ci(&grp.lead.genre, &q)
+                || crate::library_logic::contains_ci(&grp.lead.format, &q)
         })
         .collect();
 

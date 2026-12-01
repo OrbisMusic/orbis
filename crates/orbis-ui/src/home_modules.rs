@@ -1,7 +1,7 @@
 //! Extra Listening Room modules (library stats, recently played, top artists, top rated),
 //! each toggled from Settings > Home modules (`LayoutSlots::home_*`).
 use crate::artists::card::render_artist_avatar;
-use crate::artists::state::{artist_key, group_artists};
+use crate::artists::state::artist_key;
 use crate::assets::icon_svg;
 use crate::cover::render_track_cover;
 use crate::i18n::{t, tf};
@@ -97,7 +97,7 @@ fn render_top_artists(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
     for e in &app.session.play_history {
         if let Some(tr) = app.track_by_id(&e.track_id) { *plays.entry(artist_key(&tr.artist)).or_default() += 1; }
     }
-    let mut groups = group_artists(&app.tracks);
+    let mut groups = app.artist_groups();
     groups.retain(|g| !g.name.is_empty() && !g.name.eq_ignore_ascii_case("unknown artist"));
     if groups.is_empty() { return None; }
     // Most played first; library size breaks ties (and ranks everything before any history exists).
@@ -125,8 +125,10 @@ fn render_top_artists(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
 
 fn render_top_rated(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
     let loc = app.session.locale;
-    let mut rated: Vec<(&Track, u8)> = app.tracks.iter()
-        .filter_map(|tr| { let r = app.rating(&crate::rating::track_key(&tr.id)); (r >= 4).then_some((tr, r)) })
+    // Walk the ratings, not the library: a few rated tracks among a million.
+    let mut rated: Vec<(&Track, u8)> = app.session.ratings.iter()
+        .filter(|&(_, &r)| r >= 4)
+        .filter_map(|(k, &r)| Some((app.track_by_id(k.strip_prefix("t:")?)?, r)))
         .collect();
     if rated.is_empty() { return None; }
     rated.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.title.cmp(&b.0.title)));

@@ -9,7 +9,7 @@ pub use state::ArtistsViewState;
 
 use self::card::{ArtistCardData, render_artist_card};
 use self::detail::render_artist_detail;
-use self::state::{ArtistSort, artist_key, filter_and_sort_artists, group_artists, visible_artist_track_ids};
+use self::state::{ArtistGroup, ArtistSort, artist_index_groups, artist_key, filter_and_sort_artists, visible_artist_track_ids};
 use crate::album_card::{FilterControlSpec, render_filter_control};
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
@@ -21,11 +21,29 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::*,
 };
-use orbis_types::LocaleId;
+use orbis_types::{LocaleId, Track};
 use std::sync::Arc;
 
+impl OrbisApp {
+    /// Every artist in the library, grouped once per catalog edit.
+    pub fn artist_groups(&self) -> Vec<ArtistGroup<'_>> {
+        let fp = crate::tracks::TracksViewState::tracks_fingerprint(&self.tracks, self.tracks_rev);
+        self.artist_groups_cache.get(fp, || artist_index_groups(&self.tracks)).iter().map(|g| g.resolve(&self.tracks)).collect()
+    }
+
+    /// Album editions among `tracks` (an artist or genre page), grouped once per catalog edit and page.
+    pub fn detail_album_groups<'a>(&self, page: &str, tracks: &'a [&Track]) -> Vec<crate::library_logic::AlbumGroup<'a>> {
+        let fp = crate::tracks::TracksViewState::tracks_fingerprint(&self.tracks, self.tracks_rev);
+        self.detail_albums_cache
+            .get((fp, page, tracks.len()), || crate::library_logic::album_index_groups(tracks))
+            .iter()
+            .map(|(key, ix)| crate::library_logic::AlbumGroup::from_indices(key.clone(), ix, tracks))
+            .collect()
+    }
+}
+
 pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let all_artists = group_artists(&app.tracks);
+    let all_artists = app.artist_groups();
     let loc = app.session.locale;
     if let Some(selected_key) = app.artists_view.selected_artist.as_deref() {
         if let Some(grp) = all_artists.iter().find(|g| g.key == selected_key) {

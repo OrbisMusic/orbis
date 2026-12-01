@@ -54,6 +54,8 @@ struct SeedMix {
 pub struct OrbisStore {
     conn: Connection,
     app_dir: PathBuf,
+    /// Hash of the queues last written by `save_session`; they are the library's size, so unchanged ones are skipped.
+    saved_queue_hash: std::cell::Cell<u64>,
 }
 
 /// 64-bit FNV-1a; stable across releases because track/work ids are derived from it.
@@ -96,7 +98,7 @@ impl OrbisStore {
     pub fn open(db_path: &Path, app_dir: PathBuf) -> Result<Self> {
         let conn = writer_ops::open_rw_connection(db_path)?;
         restrict_private_file(db_path);
-        Ok(Self { conn, app_dir })
+        Ok(Self { conn, app_dir, saved_queue_hash: Default::default() })
     }
 
     pub fn load_catalog(&self) -> (Vec<Track>, Vec<Mix>) {

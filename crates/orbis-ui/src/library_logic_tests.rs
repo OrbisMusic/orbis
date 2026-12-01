@@ -98,3 +98,26 @@ fn every_track_of_an_album_shares_the_album_cards_cover_seed() {
     }
     assert_eq!(crate::cover::track_cover_seed(&tracks[2]), "s1", "an untagged single keeps its own pattern");
 }
+
+#[test]
+fn contains_ci_matches_like_lowercase_contains() {
+    for (hay, needle) in [("Kind of Blue", "blue"), ("Kind of Blue", "kind of"), ("Kind of Blue", "red"), ("ab", "abc"), ("x", ""),
+        ("Hương Sen", "hương"), ("HƯƠNG SEN", "ương s"), ("Đồi Cỏ Non", "đồi cỏ"), ("Đồi", "doi"), ("Ab", "")]
+    {
+        assert_eq!(contains_ci(hay, needle), hay.to_lowercase().contains(needle), "{hay:?} / {needle:?}");
+    }
+}
+
+#[test]
+fn keyed_cache_rebuilds_only_when_the_key_changes() {
+    let cache = KeyedCache::<Vec<GenreIndexGroup>>::default();
+    let tracks = vec![mk_track("1", "So What", "Kind of Blue", "Miles Davis", "Jazz"), mk_track("2", "Midnight", "Nocturne", "Nils Frahm", "Ambient")];
+    let build = || genre_index_groups(&tracks, GenreSort::ByAlbums, false);
+    let first = cache.get((1_u64, GenreSort::ByAlbums), build);
+    assert!(Rc::ptr_eq(&first, &cache.get((1_u64, GenreSort::ByAlbums), || unreachable!("same key serves the cache"))));
+    assert!(!Rc::ptr_eq(&first, &cache.get((2_u64, GenreSort::ByAlbums), build)), "a new catalog rev rebuilds");
+    // The cached index form resolves to the same groups as the borrowed one.
+    let resolved: Vec<_> = first.iter().map(|g| g.resolve(&tracks)).map(|g| (g.name, g.tracks.len(), g.lead.map(|t| t.id.clone()))).collect();
+    let direct: Vec<_> = group_genres(&tracks, GenreSort::ByAlbums, false).into_iter().map(|g| (g.name, g.tracks.len(), g.lead.map(|t| t.id.clone()))).collect();
+    assert_eq!(resolved, direct);
+}

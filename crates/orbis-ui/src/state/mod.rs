@@ -143,6 +143,11 @@ pub struct OrbisApp {
     pub nav_history: crate::nav_history::NavHistory,
     /// Album / artist / genre page info keyed by route; valid for one (`tracks_rev`, locale) pair.
     pub page_info_cache: std::cell::RefCell<(u64, orbis_types::LocaleId, std::collections::HashMap<String, Option<crate::bookmarks::PageInfo>>)>,
+    /// Library groupings keyed by (`tracks_rev`, view inputs): Home, Artists and Genres redraw every frame.
+    pub artist_groups_cache: crate::library_logic::KeyedCache<Vec<crate::artists::state::ArtistIndexGroup>>,
+    pub genre_groups_cache: crate::library_logic::KeyedCache<Vec<crate::library_logic::GenreIndexGroup>>,
+    /// Albums of the artist or genre page on screen (one detail page shows at a time).
+    pub detail_albums_cache: crate::library_logic::KeyedCache<Vec<crate::library_logic::AlbumIndexGroup>>,
     pub artists_view: ArtistsViewState,
     pub modal: Option<ModalKind>,
     pub karaoke_open: bool,

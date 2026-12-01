@@ -1,7 +1,7 @@
 use crate::cover::render_genre_cover;
 use crate::genre_detail::render_genre_detail;
 use crate::i18n::{t, tf};
-use crate::library_logic::{GenreGroup, GenreSort, group_genres};
+use crate::library_logic::{GenreGroup, GenreSort, genre_index_groups};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::view_controls::render_sort_select;
@@ -11,14 +11,26 @@ use gpui::{
     rgb, rgba,
 };
 
+impl OrbisApp {
+    /// Genres of the library, grouped once per catalog edit and view setting.
+    pub fn genre_groups(&self, include_all: bool) -> Vec<GenreGroup<'_>> {
+        let fp = crate::tracks::TracksViewState::tracks_fingerprint(&self.tracks, self.tracks_rev);
+        self.genre_groups_cache
+            .get((fp, self.genre_sort, include_all), || genre_index_groups(&self.tracks, self.genre_sort, include_all))
+            .iter()
+            .map(|g| g.resolve(&self.tracks))
+            .collect()
+    }
+}
+
 pub fn render_genres_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     if let Some(selected) = app.selected_genre.as_deref() {
-        let all_groups = group_genres(&app.tracks, app.genre_sort, true);
+        let all_groups = app.genre_groups(true);
         if let Some(group) = all_groups.iter().find(|g| g.name.eq_ignore_ascii_case(selected)) {
             return render_genre_detail(app, group, p, cx);
         }
     }
-    let groups = group_genres(&app.tracks, app.genre_sort, !app.genre_only_library);
+    let groups = app.genre_groups(!app.genre_only_library);
     render_genres_mosaic(app, &groups, p, cx)
 }
 

@@ -60,9 +60,9 @@ pub fn filter_add_candidates<'a>(tracks: &'a [Track], existing: &[String], query
         .iter()
         .filter(|tr| {
             q.is_empty()
-                || tr.title.to_lowercase().contains(&q)
-                || tr.artist.to_lowercase().contains(&q)
-                || tr.album.to_lowercase().contains(&q)
+                || crate::library_logic::contains_ci(&tr.title, &q)
+                || crate::library_logic::contains_ci(&tr.artist, &q)
+                || crate::library_logic::contains_ci(&tr.album, &q)
         })
         .map(|tr| (tr, in_pl.contains(tr.id.as_str())))
         .collect();

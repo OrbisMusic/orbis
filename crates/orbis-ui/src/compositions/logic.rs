@@ -239,7 +239,7 @@ pub fn group_compositions(
                 && !cat_hit
                 && !sort_key.contains(&q)
                 && !composer.to_lowercase().contains(&q)
-                && !list.iter().any(|&i| tracks[i].artist.to_lowercase().contains(&q))
+                && !list.iter().any(|&i| crate::library_logic::contains_ci(&tracks[i].artist, &q))
             {
                 return None;
             }

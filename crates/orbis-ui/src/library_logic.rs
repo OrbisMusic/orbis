@@ -1,8 +1,11 @@
 use crate::genre_catalog::{GENRE_ENCYCLOPEDIA, resolve_track_genre};
 use orbis_types::Track;
 use std::borrow::Borrow;
+use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Locale key for the name given to a playlist created with an empty name field.
@@ -21,7 +24,7 @@ pub fn cmp_ci(a: &str, b: &str) -> Ordering {
     a.chars().flat_map(char::to_lowercase).cmp(b.chars().flat_map(char::to_lowercase))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum GenreSort {
     #[default]
     ByAlbums,
@@ -51,12 +54,35 @@ pub struct GenreGroup<'a> {
     pub tracks: Vec<&'a Track>,
 }
 
+/// A [`GenreGroup`] with track positions instead of borrows, so it can be cached across frames.
+pub struct GenreIndexGroup {
+    pub name: String,
+    pub album_count: usize,
+    pub lead: Option<usize>,
+    pub tracks: Vec<usize>,
+}
+
+impl GenreIndexGroup {
+    pub fn resolve<'a>(&self, tracks: &'a [Track]) -> GenreGroup<'a> {
+        GenreGroup {
+            name: self.name.clone(),
+            album_count: self.album_count,
+            lead: self.lead.map(|i| &tracks[i]),
+            tracks: self.tracks.iter().map(|&i| &tracks[i]).collect(),
+        }
+    }
+}
+
 /// Groups real library tracks by resolved music genre, optionally including all 27 canonical genres.
 pub fn group_genres(tracks: &[Track], sort: GenreSort, include_all: bool) -> Vec<GenreGroup<'_>> {
+    genre_index_groups(tracks, sort, include_all).iter().map(|g| g.resolve(tracks)).collect()
+}
+
+pub fn genre_index_groups(tracks: &[Track], sort: GenreSort, include_all: bool) -> Vec<GenreIndexGroup> {
     let has_local = tracks.iter().any(|t| t.id.starts_with("local-"));
     let mut idx_by_key: HashMap<String, usize> = HashMap::new();
-    let mut groups: Vec<(String, HashSet<String>, Vec<&Track>)> = Vec::new();
-    for track in tracks {
+    let mut groups: Vec<(String, HashSet<String>, Vec<usize>)> = Vec::new();
+    for (ti, track) in tracks.iter().enumerate() {
         if has_local && !track.id.starts_with("local-") {
             continue;
         }
@@ -66,23 +92,23 @@ pub fn group_genres(tracks: &[Track], sort: GenreSort, include_all: bool) -> Vec
         let alb = track.has_album().then(|| track.cluster_key());
         if let Some(&idx) = idx_by_key.get(&key) {
             groups[idx].1.extend(alb);
-            groups[idx].2.push(track);
+            groups[idx].2.push(ti);
         } else {
             idx_by_key.insert(key, groups.len());
-            groups.push((display, alb.into_iter().collect(), vec![track]));
+            groups.push((display, alb.into_iter().collect(), vec![ti]));
         }
     }
-    let mut out: Vec<GenreGroup<'_>> = groups
+    let mut out: Vec<GenreIndexGroup> = groups
         .into_iter()
         .map(|(name, albs, list)| {
-            let lead = list.iter().copied().find(|t| t.cover_path.is_some()).or_else(|| list.first().copied());
-            GenreGroup { name, album_count: albs.len(), lead, tracks: list }
+            let lead = list.iter().copied().find(|&i| tracks[i].cover_path.is_some()).or_else(|| list.first().copied());
+            GenreIndexGroup { name, album_count: albs.len(), lead, tracks: list }
         })
         .collect();
     if include_all {
         for meta in GENRE_ENCYCLOPEDIA {
             if !idx_by_key.contains_key(&meta.name.to_lowercase()) {
-                out.push(GenreGroup { name: meta.name.into(), album_count: 0, lead: None, tracks: Vec::new() });
+                out.push(GenreIndexGroup { name: meta.name.into(), album_count: 0, lead: None, tracks: Vec::new() });
             }
         }
     }
@@ -98,6 +124,29 @@ pub fn group_genres(tracks: &[Track], sort: GenreSort, include_all: bool) -> Vec
         }
     }
     out
+}
+
+/// One catalog-derived value, rebuilt only when its key changes: pages rebuild on every frame, hover and clock tick.
+pub struct KeyedCache<T>(RefCell<Option<(u64, Rc<T>)>>);
+
+impl<T> Default for KeyedCache<T> {
+    fn default() -> Self { Self(RefCell::new(None)) }
+}
+
+impl<T> KeyedCache<T> {
+    pub fn get(&self, key: impl Hash, build: impl FnOnce() -> T) -> Rc<T> {
+        let mut h = DefaultHasher::new();
+        key.hash(&mut h);
+        let key = h.finish();
+        if let Some((k, v)) = &*self.0.borrow()
+            && *k == key
+        {
+            return Rc::clone(v);
+        }
+        let v = Rc::new(build());
+        *self.0.borrow_mut() = Some((key, Rc::clone(&v)));
+        v
+    }
 }
 
 pub struct AlbumGroup<'a> {
@@ -148,10 +197,23 @@ pub fn tracks_in_album<'a>(tracks: &'a [Track], seed_track_id: &str) -> Vec<&'a 
 
 /// Shared search predicate for both preview rows and Enter submission.
 pub fn track_matches_query(t: &Track, query_lower: &str) -> bool {
-    t.title.to_lowercase().contains(query_lower)
-        || t.artist.to_lowercase().contains(query_lower)
-        || t.album.to_lowercase().contains(query_lower)
-        || t.genre.to_lowercase().contains(query_lower)
+    contains_ci(&t.title, query_lower)
+        || contains_ci(&t.artist, query_lower)
+        || contains_ci(&t.album, query_lower)
+        || contains_ci(&t.genre, query_lower)
+}
+
+/// `hay.to_lowercase().contains(needle_lower)` without allocating: filters run over every track per keystroke.
+pub fn contains_ci(hay: &str, needle_lower: &str) -> bool {
+    if hay.is_ascii() && needle_lower.is_ascii() {
+        let n = needle_lower.as_bytes();
+        return n.is_empty() || hay.as_bytes().windows(n.len()).any(|w| w.eq_ignore_ascii_case(n));
+    }
+    needle_lower.is_empty()
+        || hay.char_indices().any(|(i, _)| {
+            let mut h = hay[i..].chars().flat_map(char::to_lowercase);
+            needle_lower.chars().all(|c| h.next() == Some(c))
+        })
 }
 
 pub fn fresh_shuffle_seed() -> u64 {
