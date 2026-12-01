@@ -97,12 +97,25 @@ fn render_top_artists(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
     for e in &app.session.play_history {
         if let Some(tr) = app.track_by_id(&e.track_id) { *plays.entry(artist_key(&tr.artist)).or_default() += 1; }
     }
-    let mut groups = app.artist_groups();
-    groups.retain(|g| !g.name.is_empty() && !g.name.eq_ignore_ascii_case("unknown artist"));
-    if groups.is_empty() { return None; }
-    // Most played first; library size breaks ties (and ranks everything before any history exists).
-    groups.sort_by(|a, b| plays.get(&b.key).unwrap_or(&0).cmp(plays.get(&a.key).unwrap_or(&0)).then(b.tracks.len().cmp(&a.tracks.len())));
-    let items = groups.iter().take(ARTISTS_N).map(|g| {
+    let groups = app.artist_groups();
+    let fp = crate::tracks::TracksViewState::tracks_fingerprint(&app.tracks, app.tracks_rev);
+    let history_key = (app.session.play_history.len(), app.session.play_history.last().map(|e| e.id));
+    let top = app.top_artists_cache.get((fp, history_key), || {
+        let mut order: Vec<usize> = (0..groups.len())
+            .filter(|&i| !groups[i].name.is_empty() && !groups[i].name.eq_ignore_ascii_case("unknown artist"))
+            .collect();
+        // Most played first; library size breaks ties (and ranks everything before any history exists).
+        let score = |i: usize| (plays.get(&groups[i].key).copied().unwrap_or(0), groups[i].tracks.len(), std::cmp::Reverse(i));
+        let n = ARTISTS_N.min(order.len());
+        if n > 0 && n < order.len() { order.select_nth_unstable_by(n - 1, |&a, &b| score(b).cmp(&score(a))); }
+        order.truncate(n);
+        order.sort_by(|&a, &b| score(b).cmp(&score(a)));
+        order
+    });
+    if top.is_empty() { return None; }
+    let items = top.iter().map(|&gi| {
+        let g = &groups[gi];
+        let lead = &app.tracks[g.lead];
         let name = g.name.clone();
         let n = plays.get(&g.key).copied().unwrap_or(0);
         let meta = if n > 0 { tf(loc, "home.artist_plays", &[("n", &n.to_string())]) } else { tf(loc, "modal.tracks_count", &[("n", &g.tracks.len().to_string())]) };
@@ -113,7 +126,7 @@ fn render_top_artists(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
             .child(
                 div().rounded(px(999.0)).p(px(3.0)).border_2().border_color(Rgba { a: 0.0, ..p.accent })
                     .hover(|s| s.border_color(p.accent))
-                    .child(render_artist_avatar(&g.monogram, &g.lead.id, g.lead.cover_path.as_deref(), 84.0, p)),
+                    .child(render_artist_avatar(&g.monogram, &lead.id, lead.cover_path.as_deref(), 84.0, p)),
             )
             .child(div().max_w(px(104.0)).text_size(px(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(g.name.clone()))
             .child(div().text_size(px(11.0)).text_color(p.muted).child(meta))

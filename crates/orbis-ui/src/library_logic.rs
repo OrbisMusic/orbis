@@ -133,6 +133,15 @@ impl<T> Default for KeyedCache<T> {
     fn default() -> Self { Self(RefCell::new(None)) }
 }
 
+/// Clones share the cached value; a clone rebuilds on its own once its key moves on.
+impl<T> Clone for KeyedCache<T> {
+    fn clone(&self) -> Self { Self(RefCell::new(self.0.borrow().clone())) }
+}
+
+impl<T> std::fmt::Debug for KeyedCache<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("KeyedCache") }
+}
+
 impl<T> KeyedCache<T> {
     pub fn get(&self, key: impl Hash, build: impl FnOnce() -> T) -> Rc<T> {
         let mut h = DefaultHasher::new();

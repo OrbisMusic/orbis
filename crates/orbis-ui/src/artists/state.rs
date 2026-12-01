@@ -4,7 +4,7 @@ use crate::rating::{self, Ratings, rating_in, sort_by_rating};
 use orbis_types::Track;
 use std::collections::{HashMap, HashSet};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ArtistSort {
     #[default]
     ByName,
@@ -48,6 +48,8 @@ pub struct ArtistsViewState {
     /// The artist page's tracks table (same as the Tracks page); `only_artist` follows `selected_artist`.
     pub table: crate::tracks::TracksViewState,
     pub grid_window: crate::tracks::page_rows::RowWindow,
+    /// Filtered, sorted artist positions for the grid; keyed on the catalog and the controls above.
+    pub order_cache: crate::library_logic::KeyedCache<Vec<usize>>,
 }
 
 impl ArtistsViewState {
@@ -134,10 +136,6 @@ impl ArtistIndexGroup {
     }
 }
 
-pub fn group_artists(tracks: &[Track]) -> Vec<ArtistGroup<'_>> {
-    artist_index_groups(tracks).iter().map(|g| g.resolve(tracks)).collect()
-}
-
 pub fn artist_index_groups(tracks: &[Track]) -> Vec<ArtistIndexGroup> {
     let mut idx_by_key: HashMap<String, usize> = HashMap::new();
     let mut raw: Vec<ArtistAcc> = Vec::new();
@@ -187,49 +185,53 @@ pub fn artist_index_groups(tracks: &[Track]) -> Vec<ArtistIndexGroup> {
         .collect()
 }
 
-pub fn visible_artist_track_ids(tracks: &[Track], liked: &[String], ratings: &Ratings, view: &ArtistsViewState) -> Vec<String> {
-    filter_and_sort_artists(group_artists(tracks), liked, view.fav_only, &view.filter, view.sort, ratings)
-        .into_iter()
-        .flat_map(|g| g.tracks.into_iter().map(|t| t.id.clone()))
-        .collect()
+/// Track ids of the artists in `order`, in that order (Play / Shuffle on the Artists page).
+pub fn visible_artist_track_ids(groups: &[ArtistIndexGroup], order: &[usize], tracks: &[Track]) -> Vec<String> {
+    order.iter().flat_map(|&g| groups[g].tracks.iter().map(|&i| tracks[i].id.clone())).collect()
 }
 
-pub fn filter_and_sort_artists<'a>(
-    grouped: Vec<ArtistGroup<'a>>,
+/// Positions in `groups` of the artists the filters keep, in display order. Cached per view state by the page.
+pub fn filter_and_sort_artists(
+    groups: &[ArtistIndexGroup],
+    tracks: &[Track],
     liked: &[String],
     fav_only: bool,
     query: &str,
     sort: ArtistSort,
     ratings: &Ratings,
-) -> Vec<ArtistGroup<'a>> {
+) -> Vec<usize> {
     let q = query.trim().to_lowercase();
     let liked_set: HashSet<&str> = if fav_only { liked.iter().map(String::as_str).collect() } else { HashSet::new() };
-    let mut artists: Vec<ArtistGroup<'a>> = grouped
-        .into_iter()
-        .filter(|g| !fav_only || g.tracks.iter().any(|t| liked_set.contains(t.id.as_str())))
-        .filter(|g| {
+    let mut order: Vec<usize> = (0..groups.len())
+        .filter(|&g| !fav_only || groups[g].tracks.iter().any(|&i| liked_set.contains(tracks[i].id.as_str())))
+        .filter(|&g| {
+            let g = &groups[g];
             q.is_empty()
                 || g.key.contains(&q)
                 || g.genres.iter().any(|genre| crate::library_logic::contains_ci(genre, &q))
-                || g.tracks.iter().any(|t| crate::library_logic::contains_ci(&t.album, &q))
+                || g.tracks.iter().any(|&i| crate::library_logic::contains_ci(&tracks[i].album, &q))
         })
         .collect();
 
+    let g = |i: &usize| &groups[*i];
     match sort {
-        ArtistSort::ByName => artists.sort_by(|a, b| cmp_ci(&a.name, &b.name)),
+        ArtistSort::ByName => order.sort_by(|a, b| cmp_ci(&g(a).name, &g(b).name)),
         ArtistSort::ByRating => {
-            artists.sort_by(|a, b| cmp_ci(&a.name, &b.name));
-            sort_by_rating(&mut artists, |g| rating_in(ratings, &rating::artist_key(&g.key)));
+            order.sort_by(|a, b| cmp_ci(&g(a).name, &g(b).name));
+            sort_by_rating(&mut order, |i| rating_in(ratings, &rating::artist_key(&g(i).key)));
         }
-        ArtistSort::ByAlbums => artists.sort_by(|a, b| {
+        ArtistSort::ByAlbums => order.sort_by(|a, b| {
+            let (a, b) = (g(a), g(b));
             b.album_count.cmp(&a.album_count).then_with(|| b.tracks.len().cmp(&a.tracks.len())).then_with(|| cmp_ci(&a.name, &b.name))
         }),
-        ArtistSort::ByTracks => artists.sort_by(|a, b| {
+        ArtistSort::ByTracks => order.sort_by(|a, b| {
+            let (a, b) = (g(a), g(b));
             b.tracks.len().cmp(&a.tracks.len()).then_with(|| b.album_count.cmp(&a.album_count)).then_with(|| cmp_ci(&a.name, &b.name))
         }),
-        ArtistSort::ByFormat => artists.sort_by(|a, b| {
+        ArtistSort::ByFormat => order.sort_by(|a, b| {
+            let (a, b) = (g(a), g(b));
             b.best_quality.cmp(&a.best_quality).then_with(|| cmp_ci(&a.name, &b.name))
         }),
     }
-    artists
+    order
 }

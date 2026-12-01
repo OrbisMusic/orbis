@@ -9,7 +9,7 @@ pub use state::ArtistsViewState;
 
 use self::card::{ArtistCardData, render_artist_card};
 use self::detail::render_artist_detail;
-use self::state::{ArtistGroup, ArtistSort, artist_index_groups, artist_key, filter_and_sort_artists, visible_artist_track_ids};
+use self::state::{ArtistIndexGroup, ArtistSort, artist_index_groups, artist_key, filter_and_sort_artists, visible_artist_track_ids};
 use crate::album_card::{FilterControlSpec, render_filter_control};
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
@@ -22,13 +22,24 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, prelude::*,
 };
 use orbis_types::{LocaleId, Track};
-use std::sync::Arc;
+use std::rc::Rc;
 
 impl OrbisApp {
-    /// Every artist in the library, grouped once per catalog edit.
-    pub fn artist_groups(&self) -> Vec<ArtistGroup<'_>> {
+    /// Every artist in the library, grouped once per catalog edit. Resolve only the ones drawn.
+    pub fn artist_groups(&self) -> Rc<Vec<ArtistIndexGroup>> {
         let fp = crate::tracks::TracksViewState::tracks_fingerprint(&self.tracks, self.tracks_rev);
-        self.artist_groups_cache.get(fp, || artist_index_groups(&self.tracks)).iter().map(|g| g.resolve(&self.tracks)).collect()
+        self.artist_groups_cache.get(fp, || artist_index_groups(&self.tracks))
+    }
+
+    /// Positions in `artist_groups()` the Artists grid shows, filtered and sorted once per change of its controls.
+    pub fn artist_order(&self, groups: &[ArtistIndexGroup]) -> Rc<Vec<usize>> {
+        let v = &self.artists_view;
+        let fp = crate::tracks::TracksViewState::tracks_fingerprint(&self.tracks, self.tracks_rev);
+        let liked = v.fav_only.then_some((self.liked_rev, self.session.liked.len()));
+        let ratings = (v.sort == ArtistSort::ByRating).then_some(&self.session.ratings);
+        v.order_cache.get((fp, liked, &v.filter, v.sort, ratings), || {
+            filter_and_sort_artists(groups, &self.tracks, &self.session.liked, v.fav_only, &v.filter, v.sort, &self.session.ratings)
+        })
     }
 
     /// Album editions among `tracks` (an artist or genre page), grouped once per catalog edit and page.
@@ -47,25 +58,18 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
     let loc = app.session.locale;
     if let Some(selected_key) = app.artists_view.selected_artist.as_deref() {
         if let Some(grp) = all_artists.iter().find(|g| g.key == selected_key) {
-            return render_artist_detail(app, grp, &all_artists, p, cx);
+            return render_artist_detail(app, &grp.resolve(&app.tracks), &all_artists, p, cx);
         }
         return render_missing_artist_fallback(loc, p, cx);
     }
 
     let total_n = all_artists.len();
-    let artists = filter_and_sort_artists(
-        all_artists,
-        &app.session.liked,
-        app.artists_view.fav_only,
-        &app.artists_view.filter,
-        app.artists_view.sort,
-        &app.session.ratings,
-    );
+    let artists = app.artist_order(&all_artists);
     let can_play = !artists.is_empty();
     let count_arg = if artists.len() == total_n { total_n.to_string() } else { format!("{} / {}", artists.len(), total_n) };
     let count_text = tf(loc, "artists.count", &[("n", &count_arg)]);
 
-    let artist_ids = |this: &OrbisApp| visible_artist_track_ids(&this.tracks, &this.session.liked, &this.session.ratings, &this.artists_view);
+    let artist_ids = |this: &OrbisApp| { let groups = this.artist_groups(); visible_artist_track_ids(&groups, &this.artist_order(&groups), &this.tracks) };
     let play_pill = render_play_shuffle_pill(
         "artists", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), can_play, p,
         move |this| { let ids = artist_ids(this); if !ids.is_empty() { this.start_queue(ids, 0, t(this.session.locale, "artists.title"), None); } },
@@ -127,22 +131,22 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
         let cols = app.layout.artist_cols().max(1);
         let gap = if app.layout.content_w < 640.0 { 16.0 } else { 24.0 };
         let avatar_sz = app.layout.artist_avatar_sz(cols, gap);
-        let cards: Arc<Vec<ArtistCardData>> = Arc::new(
-            artists
-                .into_iter()
-                .map(|g| ArtistCardData {
-                    rating: app.rating(&crate::rating::artist_key(&g.key)),
-                    key: g.key,
-                    name: g.name,
-                    monogram: g.monogram,
-                    album_count: g.album_count,
-                    track_count: g.tracks.len(),
-                    lead_id: g.lead.id.clone(),
-                    cover_path: g.lead.cover_path.clone(),
-                })
-                .collect(),
-        );
-        let row_count = cards.len().div_ceil(cols);
+        // Card data for the drawn rows only: a million-track library has ~100k artists.
+        let card = |i: usize| {
+            let g = &all_artists[artists[i]];
+            let lead = &app.tracks[g.lead];
+            ArtistCardData {
+                rating: app.rating(&crate::rating::artist_key(&g.key)),
+                key: g.key.clone(),
+                name: g.name.clone(),
+                monogram: g.monogram.clone(),
+                album_count: g.album_count,
+                track_count: g.tracks.len(),
+                lead_id: lead.id.clone(),
+                cover_path: lead.cover_path.clone(),
+            }
+        };
+        let row_count = artists.len().div_ceil(cols);
         let cur_artist = app.current_track().map(|t| artist_key(&t.artist)).unwrap_or_default();
         let is_live = app.is_playing();
         // Avatar + margins + stars + 26px gap (px), plus name and meta lines (font-scaled, line-height 1.618);
@@ -150,10 +154,10 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
         let row_h = p.px(avatar_sz + 53.0) + p.text((13.8 + 11.8) * 1.618);
         windowed_rows(&app.artists_view.grid_window, row_count, row_h, |row_idx| {
             let start = row_idx * cols;
-            let end = (start + cols).min(cards.len());
+            let end = (start + cols).min(artists.len());
             let mut row_cards: Vec<AnyElement> = (start..end)
                 .enumerate()
-                .map(|(col_idx, i)| render_artist_card((row_idx, col_idx), avatar_sz, &cards[i], &cur_artist, is_live, loc, p, cx))
+                .map(|(col_idx, i)| render_artist_card((row_idx, col_idx), avatar_sz, &card(i), &cur_artist, is_live, loc, p, cx))
                 .collect();
             row_cards.resize_with(cols, || div().flex_1().min_w(p.px(0.0)).into_any_element());
             div().w_full().h(row_h).flex().gap(p.px(gap)).children(row_cards).into_any_element()

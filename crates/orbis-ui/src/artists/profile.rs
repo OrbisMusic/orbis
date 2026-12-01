@@ -1,6 +1,6 @@
 //! Saved artist dossier (verified facts + AI profile) rendered under the artist hero.
 
-use super::state::{ArtistGroup, artist_key, artist_monogram};
+use super::state::{artist_key, artist_monogram};
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
@@ -44,7 +44,7 @@ fn link_btn(id: impl Into<SharedString>, label: &str, url: String, icon: &'stati
 }
 
 /// Name chips; names that are artists in the library open that artist's page.
-fn artist_chips(prefix: &str, names: &[String], all: &[ArtistGroup<'_>], p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn artist_chips(prefix: &str, names: &[String], all: &[super::state::ArtistIndexGroup], p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     div()
         .flex().flex_wrap().gap(p.px(8.0))
         .children(names.iter().take(12).enumerate().map(|(i, name)| {
@@ -112,7 +112,7 @@ pub(crate) fn render_profile_cta(busy: bool, loc: LocaleId, p: Palette) -> AnyEl
 }
 
 /// One band member: monogram, name, role/instrument; opens the member's page when they are in the library.
-fn member_row(i: usize, name: &str, detail: Option<String>, all: &[ArtistGroup<'_>], p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn member_row(i: usize, name: &str, detail: Option<String>, all: &[super::state::ArtistIndexGroup], p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let key = artist_key(name);
     let in_library = all.iter().any(|g| g.key == key);
     let row = div()
@@ -143,7 +143,7 @@ fn small_label(text: impl Into<SharedString>, p: Palette) -> AnyElement {
 
 /// About section, Spotify / Apple Music style: one wide "About" card (story left, facts and lineup right),
 /// a two-up "Sound" row, the era timeline, then a grid of compact connection cards.
-pub(crate) fn render_profile(app: &OrbisApp, meta: &ArtistMetadata, all: &[ArtistGroup<'_>], p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(crate) fn render_profile(app: &OrbisApp, meta: &ArtistMetadata, all: &[super::state::ArtistIndexGroup], p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let narrow = app.layout.content_w < 900.0;
 

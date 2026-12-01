@@ -153,6 +153,8 @@ pub struct OrbisApp {
     /// Albums of the artist or genre page on screen (one detail page shows at a time).
     pub detail_albums_cache: crate::library_logic::KeyedCache<Vec<crate::library_logic::AlbumIndexGroup>>,
     /// `session.liked` as a set, keyed on `liked_rev`; see `is_liked`.
+    /// Home's most played artists (positions in `artist_groups()`), keyed on the catalog and the play history.
+    pub top_artists_cache: crate::library_logic::KeyedCache<Vec<usize>>,
     pub liked_set_cache: crate::library_logic::KeyedCache<std::collections::HashSet<String>>,
     pub artists_view: ArtistsViewState,
     pub modal: Option<ModalKind>,
