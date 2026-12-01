@@ -1,5 +1,5 @@
 mod action_btn;
-mod cache;
+pub(crate) mod cache;
 mod header;
 pub(crate) mod ime;
 pub(crate) mod input_box;

@@ -11,6 +11,8 @@ pub mod artists;
 pub mod assets;
 pub mod avatar_menu;
 pub mod bg_cache;
+#[cfg(test)]
+mod scale_bench;
 pub mod carousel_drag;
 pub mod cmd_k_palette;
 pub mod composers;

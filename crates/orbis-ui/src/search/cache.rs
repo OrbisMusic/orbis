@@ -20,7 +20,7 @@ pub struct OfflineCache {
 
 /// Library matches of one query: ids only, so a result from an older query or catalog is safe to show.
 #[derive(Debug, Default)]
-struct OfflineMatches {
+pub(crate) struct OfflineMatches {
     track_ids: std::sync::Arc<[String]>,
     albums: Vec<AlbumCardData>,
     artists: Vec<String>,
@@ -71,7 +71,7 @@ impl OfflineCache {
 }
 
 /// Index hits first (`hits`: track positions), then every other track matching `q` (trimmed, lowercased).
-fn offline_matches(tracks: &[Track], hits: &[usize], q: &str) -> OfflineMatches {
+pub(crate) fn offline_matches(tracks: &[Track], hits: &[usize], q: &str) -> OfflineMatches {
     let mut seen_ids = HashSet::new();
     let mut matched: Vec<&Track> = Vec::new();
     for tr in hits.iter().filter_map(|&i| tracks.get(i)) {
