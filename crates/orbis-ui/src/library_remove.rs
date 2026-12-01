@@ -1,5 +1,4 @@
 use crate::i18n::{t, tf};
-use crate::queue::logic::remove_slot;
 use crate::state::OrbisApp;
 use orbis_types::{ListenLaterKind, OrbisCommand, OrbisResponse};
 use std::collections::HashSet;
@@ -46,12 +45,10 @@ impl OrbisApp {
         self.classical_graph = self.store.load_classical_graph();
         self.engine_ui.ipc_cache.borrow_mut().clear();
 
+        let cur_gone = self.queue.current.as_ref().is_some_and(is_gone);
+        let was_playing = self.is_playing();
+        self.queue_cmd(orbis_types::OrbisCommand::QueueEdit { edit: orbis_types::QueueEdit::RemoveIds { ids: ids.to_vec() } });
         let s = &mut self.session;
-        let cur_gone = s.queue.get(s.slot).is_some_and(is_gone);
-        for i in (0..s.queue.len()).rev() {
-            if is_gone(&s.queue[i]) { remove_slot(&mut s.queue, &mut s.slot, i); }
-        }
-        s.base_queue.retain(|id| !is_gone(id));
         s.liked.retain(|id| !is_gone(id));
         for pl in &mut s.playlists { pl.songs.retain(|id| !is_gone(id)); }
         s.listen_later.retain(|it| !(it.kind == ListenLaterKind::Track && is_gone(&it.key)));
@@ -60,12 +57,10 @@ impl OrbisApp {
         if self.selected_album.as_ref().is_some_and(|k| !self.tracks.iter().any(|tr| &tr.cluster_key() == k)) {
             self.selected_album = None;
         }
-        let was_playing = self.is_playing();
-        if cur_gone && !self.session.queue.is_empty() {
+        if cur_gone && !self.queue.is_empty() {
             self.load_current(was_playing, 0.0);
-        } else {
-            if self.session.queue.is_empty() { self.session.elapsed = 0.0; }
-            self.sync_core_queue(was_playing && !self.session.queue.is_empty());
+        } else if self.queue.is_empty() {
+            self.session.elapsed = 0.0;
         }
         self.persist();
         self.toast_success(tf(loc, "library.toast_removed", &[("n", &ids.len().to_string())]));

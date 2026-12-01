@@ -9,20 +9,12 @@ pub struct PlayedMeta {
     pub at: Instant,
 }
 
-#[derive(Debug, Clone)]
-pub struct QueueSnapshot {
-    pub queue: Vec<String>,
-    pub base_queue: Vec<String>,
-    pub slot: usize,
-}
-
 #[derive(Debug, Clone, Default)]
 pub struct QueueUiState {
     pub show_history: bool,
     pub header_menu_open: bool,
     pub radio_menu_open: bool,
     pub row_menu_slot: Option<usize>,
-    pub undo: Option<QueueSnapshot>,
     pub played_meta: HashMap<String, PlayedMeta>,
     pub upcoming_limit: usize,
 }
@@ -72,32 +64,12 @@ pub fn format_relative_ago(elapsed: Duration, locale: LocaleId) -> String {
     }
 }
 
-pub fn remaining_summary_with<'a>(
-    queue: &[String],
-    slot: usize,
-    elapsed: f64,
-    lookup: impl Fn(&str) -> Option<&'a Track>,
-) -> (usize, f64) {
-    if queue.is_empty() || slot >= queue.len() {
-        return (0, 0.0);
-    }
-    let dur = |id: &str| lookup(id).map(|t| t.duration).unwrap_or(0.0);
-    let cur_rem = (dur(&queue[slot]) - elapsed.max(0.0)).max(0.0);
-    let up_rem: f64 = queue.iter().skip(slot + 1).map(|id| dur(id)).sum();
-    (queue.len() - slot, cur_rem + up_rem)
-}
-
-#[cfg(test)]
-pub fn remaining_summary(tracks: &[Track], queue: &[String], slot: usize, elapsed: f64) -> (usize, f64) {
-    let by_id: HashMap<&str, &Track> = tracks.iter().map(|t| (t.id.as_str(), t)).collect();
-    remaining_summary_with(queue, slot, elapsed, |id| by_id.get(id).copied())
-}
-
 pub fn count_orbit_radio_candidates(tracks: &[Track], seed_id: Option<&str>, limit: usize) -> usize {
     tracks.iter().filter(|t| Some(t.id.as_str()) != seed_id).take(limit).count()
 }
 
-pub use orbis_types::queue_rules::{dedupe_upcoming, remove_slot, reorder_slot, retain_queued};
+#[cfg(test)]
+use orbis_types::queue_rules::{dedupe_upcoming, remove_slot, reorder_slot, retain_queued};
 
 pub fn pick_orbit_radio_tracks(tracks: &[Track], queue: &[String], seed_id: Option<&str>, limit: usize) -> Vec<String> {
     if tracks.is_empty() || limit == 0 {

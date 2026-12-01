@@ -6,17 +6,11 @@ use orbis_types::{
 };
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PersistedSession {
-    /// Saved in their own row (`session_queue_v1`); still read from older blobs.
-    #[serde(skip_serializing)]
-    pub queue: Vec<String>,
-    #[serde(skip_serializing)]
-    pub base_queue: Vec<String>,
-    pub slot: usize,
+    // The queue (and its slot) is the core's: `queue_store`; older blobs still carry it for that migration.
     pub elapsed: f64,
     pub source: String,
     /// `Mix::key` of the mix that filled the queue (older sessions stored an index, now ignored).
@@ -107,7 +101,7 @@ impl PersistedSession {
         let after_dark: Vec<String> = [0, 3, 5].into_iter().filter_map(pick).collect();
         let deep_focus: Vec<String> = [2, 4].into_iter().filter_map(pick).collect();
         Self {
-            queue: track_ids.to_vec(), base_queue: track_ids.to_vec(), slot: 0, elapsed: 0.0,
+            elapsed: 0.0,
             source: "Your Shelf".into(), mix_key: None, feature_index: 0, volume: 72,
             volume_mode: VolumeMode::Dsp64Bit, muted: false, shuffle: false, repeat: RepeatMode::Off,
             orbit_radio: true, liked: Vec::new(), saved_mix_keys: Vec::new(),
@@ -154,28 +148,11 @@ impl OrbisStore {
             let _ = self.conn.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1_bad', ?1)", params![json]);
             return PersistedSession::default_for(track_ids);
         };
-        if let Some((queue, base_queue)) = self
-            .conn
-            .query_row("SELECT val FROM kv_state WHERE key = 'session_queue_v1'", [], |r| r.get::<_, String>(0))
-            .ok()
-            .and_then(|q| serde_json::from_str::<(Vec<String>, Vec<String>)>(&q).ok())
-        {
-            (s.queue, s.base_queue) = (queue, base_queue);
-        }
-        let valid: HashSet<&str> = track_ids.iter().map(String::as_str).collect();
-        s.queue.retain(|id| valid.contains(id.as_str()));
-        s.base_queue.retain(|id| valid.contains(id.as_str()));
-        // play_history keeps entries for offline volumes (unmounted NAS); readers skip unknown IDs.
-        if s.queue.is_empty() {
-            s.queue = track_ids.to_vec();
-            s.base_queue = track_ids.to_vec();
-        }
         if s.play_counts.is_empty() {
             for h in s.play_history.iter().filter(|h| h.played_pct >= COUNTED_PLAY_PCT) {
                 *s.play_counts.entry(h.track_id.clone()).or_default() += 1;
             }
         }
-        s.slot = s.slot.min(s.queue.len().saturating_sub(1));
         s.volume = s.volume.min(100);
         s.dsp = s.dsp.sanitized();
         if !s.elapsed.is_finite() || s.elapsed < 0.0 {
@@ -185,15 +162,8 @@ impl OrbisStore {
     }
 
     pub fn save_session(&self, session: &PersistedSession) -> Result<()> {
-        let mut h = std::hash::DefaultHasher::new();
-        std::hash::Hash::hash(&(&session.queue, &session.base_queue), &mut h);
-        let queue_hash = std::hash::Hasher::finish(&h);
         // One transaction: the blob (still the authority) and its table mirror never disagree after a crash.
         let tx = rusqlite::Transaction::new_unchecked(&self.conn, rusqlite::TransactionBehavior::Immediate)?;
-        if queue_hash != self.saved_queue_hash.get() {
-            let queues = serde_json::to_string(&(&session.queue, &session.base_queue))?;
-            tx.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_queue_v1', ?1)", params![queues])?;
-        }
         let json = serde_json::to_string(session)?;
         tx.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1', ?1)", params![json])?;
         let mut synced = self.synced_user_state.borrow_mut();
@@ -202,7 +172,6 @@ impl OrbisStore {
         }
         let next = crate::user_state::sync_user_state(&tx, session, synced.as_ref().expect("loaded above"))?;
         tx.commit()?;
-        self.saved_queue_hash.set(queue_hash);
         if next.is_some() {
             *synced = next;
         }
@@ -234,21 +203,4 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    #[test]
-    fn queues_live_in_their_own_row() {
-        let dir = std::env::temp_dir().join(format!("orbis-queue-row-{}", std::process::id()));
-        let st = { std::fs::create_dir_all(&dir).unwrap(); OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap() };
-        let ids: Vec<String> = ["a", "b", "c"].map(String::from).to_vec();
-        let s = PersistedSession { queue: vec!["c".into(), "a".into()], base_queue: vec!["a".into(), "c".into()], ..Default::default() };
-        st.save_session(&s).unwrap();
-        let blob: String = st.conn.query_row("SELECT val FROM kv_state WHERE key = 'session_v1'", [], |r| r.get(0)).unwrap();
-        assert!(!blob.contains("\"queue\""), "the blob no longer carries the queue");
-        let back = st.load_session(&ids);
-        assert_eq!((back.queue, back.base_queue), (vec!["c".to_string(), "a".into()], vec!["a".to_string(), "c".into()]));
-        // A blob saved by an older build still restores its queue.
-        st.conn.execute("DELETE FROM kv_state WHERE key = 'session_queue_v1'", []).unwrap();
-        st.conn.execute(r#"INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1', '{"queue":["b"],"base_queue":["b"]}')"#, []).unwrap();
-        assert_eq!(st.load_session(&ids).queue, ["b"]);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
 }

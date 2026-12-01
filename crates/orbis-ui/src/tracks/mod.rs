@@ -138,8 +138,7 @@ impl OrbisApp {
         let ids = self.visible_track_ids();
         if ids.is_empty() { return; }
         let count = ids.len().to_string();
-        self.session.queue.extend(ids.iter().cloned());
-        self.session.base_queue.extend(ids);
+        self.queue_edit(orbis_types::QueueEdit::Append { ids });
         self.persist();
         self.toast_success(tf(self.session.locale, "tracks.queued_all", &[("n", &count)]));
     }

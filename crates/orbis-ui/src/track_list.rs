@@ -144,14 +144,14 @@ pub fn render_track_row_with(
 }
 
 pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+    let first = app.queue.slot as usize + 1;
     let next_slots: Vec<(usize, Track)> = app
-        .session
         .queue
+        .upcoming
         .iter()
-        .enumerate()
-        .skip(app.session.slot + 1)
         .take(3)
-        .filter_map(|(slot, id)| app.track_by_id(id).cloned().map(|t| (slot, t)))
+        .enumerate()
+        .filter_map(|(i, id)| app.track_by_id(id).cloned().map(|t| (first + i, t)))
         .collect();
     let show_album = app.layout.show_track_row_album();
     let mut rows = Vec::with_capacity(next_slots.len());

@@ -108,7 +108,7 @@ pub fn render_queue_row(
                     .hover(|s| s.bg(p.active_glass))
                     .child(icon_svg("grip-vertical", 15.0 * p.m.zoom, p.subtle))
             } else {
-                div().text_size(p.text(11.0)).text_color(p.muted).child(slot.saturating_sub(app.session.slot).to_string())
+                div().text_size(p.text(11.0)).text_color(p.muted).child((slot as u64).saturating_sub(app.queue.slot).to_string())
             })
         })
         .when(is_history, |el| el.child(div().size(p.px(5.0)).rounded(p.r(999.0)).bg(p.edge)));

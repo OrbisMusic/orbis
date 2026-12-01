@@ -2,7 +2,7 @@ use super::state::resolve_playlist_rows;
 use crate::actions::next_playlist_key;
 use crate::i18n::{t, tf};
 use crate::state::{ActiveNav, OrbisApp};
-use orbis_types::{OrbisCommand, OrbisResponse, PlaybackPolicy, Playlist};
+use orbis_types::Playlist;
 use std::collections::HashSet;
 
 impl OrbisApp {
@@ -60,46 +60,17 @@ impl OrbisApp {
         let ids: Vec<String> = pl.songs.into_iter().filter(|id| self.track_by_id(id).is_some()).collect();
         if ids.is_empty() { return; }
         let n = ids.len().to_string();
-        self.session.queue.extend(ids.iter().cloned());
-        self.session.base_queue.extend(ids);
-        self.mark_persist_dirty();
+        self.queue_edit(orbis_types::QueueEdit::Append { ids });
         self.toast_success(tf(self.session.locale, "playlist.toast_queued_all", &[("n", &n)]));
     }
 
     pub fn play_track_next(&mut self, track_id: &str) {
         if self.track_by_id(track_id).is_none() { return; }
-        if self.session.queue.is_empty() {
+        if self.queue.is_empty() {
             self.start_queue(vec![track_id.to_string()], 0, "Up Next", None);
             return;
         }
-        let target = (self.session.slot + 1).min(self.session.queue.len());
-        self.session.queue.insert(target, track_id.to_string());
-        if let Some(cur_id) = self.session.queue.get(self.session.slot)
-            && let Some(bp) = self.session.base_queue.iter().position(|id| id == cur_id)
-        {
-            self.session.base_queue.insert(bp + 1, track_id.to_string());
-        } else {
-            self.session.base_queue.push(track_id.to_string());
-        }
-        let playing = self.is_playing();
-        if self.remote_bridge.is_remote_client() {
-            let cmd = if playing {
-                OrbisCommand::PlayTrack { track_id: track_id.to_string(), policy: PlaybackPolicy::EnqueueNext }
-            } else {
-                OrbisCommand::SetQueue { queue_ids: self.session.queue.clone(), slot: self.session.slot, autoplay: false, start_sec: self.session.elapsed }
-            };
-            self.remote_bridge.send_async(cmd);
-        } else if playing {
-            if let OrbisResponse::Snapshot(s) = self.audio.send(OrbisCommand::PlayTrack {
-                track_id: track_id.to_string(),
-                policy: PlaybackPolicy::EnqueueNext,
-            }) {
-                self.audio.apply_snapshot(&s);
-            }
-        } else {
-            self.audio.set_queue(self.session.queue.clone(), self.session.slot, false, self.session.elapsed);
-        }
-        self.mark_persist_dirty();
+        self.queue_edit(orbis_types::QueueEdit::InsertNext { id: track_id.to_string() });
         self.toast_success(t(self.session.locale, "queue.toast_play_next"));
     }
 

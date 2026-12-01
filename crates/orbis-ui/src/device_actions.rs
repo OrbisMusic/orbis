@@ -92,12 +92,7 @@ impl OrbisApp {
 
     pub fn sync_menubar(&mut self) {
         let playing = self.is_playing();
-        let track = self
-            .session
-            .queue
-            .get(self.session.slot)
-            .and_then(|id| self.track_index.get(id))
-            .and_then(|&i| self.tracks.get(i));
+        let track = self.queue.current.as_deref().and_then(|id| self.track_index.get(id)).and_then(|&i| self.tracks.get(i));
         self.dock_icon.sync(track.filter(|_| playing && self.session.slots.dock_cover_art).and_then(|t| t.cover_path.as_deref()));
         let track = track.map(|t| (t.title.as_str(), t.artist.as_str()));
         self.menubar.sync(self.session.slots.show_menubar_marquee, playing, track, self.desktop_widgets.count() > 0, Instant::now());
@@ -265,8 +260,6 @@ impl OrbisApp {
                 let mut added = 0_usize;
                 for tr in found {
                     if existing.insert(tr.id.clone()) {
-                        app.session.base_queue.push(tr.id.clone());
-                        app.session.queue.push(tr.id.clone());
                         app.track_index.insert(tr.id.clone(), app.tracks.len());
                         app.tracks.push(tr);
                         added += 1;
@@ -277,8 +270,10 @@ impl OrbisApp {
                     app.classical_graph = app.store.load_classical_graph();
                     app.engine_ui.ipc_cache.borrow_mut().clear();
                 }
-                if !had_current && !app.session.queue.is_empty() {
-                    app.session.slot = 0;
+                // The core appended the new tracks (IngestTracks); start at the first when nothing was current.
+                app.queue_cmd(OrbisCommand::GetSnapshot);
+                if !had_current && !app.queue.is_empty() {
+                    app.queue_cmd(OrbisCommand::QueueJump { slot: 0, autoplay: false });
                     app.load_current(false, 0.0);
                 } else {
                     app.persist();

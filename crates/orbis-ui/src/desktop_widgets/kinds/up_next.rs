@@ -16,7 +16,7 @@ pub fn upcoming_slots(queue_len: usize, current: usize, n: usize) -> Vec<usize> 
 /// One queue row: cover, title, artist, duration; used by Up Next and Orbit Radio.
 pub fn row(ctx: &WidgetCtx, slot: usize, w: f32, compact: bool) -> Option<AnyElement> {
     let app = ctx.app;
-    let tr = app.session.queue.get(slot).and_then(|id| app.track_by_id(id))?;
+    let tr = app.queue.get(slot as u64).and_then(|id| app.track_by_id(&id))?;
     let k = ctx.ink;
     let cover = if compact { 30.0 } else { 36.0 };
     let text_w = w - cover - 10.0 - 44.0;
@@ -41,12 +41,12 @@ pub fn render(ctx: &WidgetCtx) -> AnyElement {
     let k = ctx.ink;
     let app = ctx.app;
     let n = match ctx.size() { WidgetSize::S => 2, WidgetSize::M => 3, WidgetSize::L => 7 };
-    let slots = upcoming_slots(app.session.queue.len(), app.session.slot, n);
+    let slots = upcoming_slots(app.queue.len as usize, app.queue.slot as usize, n);
     let w = ctx.w - 24.0;
     let header = div().w(px(w)).flex().items_center().justify_between()
         .child(div().flex().items_center().gap(px(6.0)).child(icon_svg("list-music", 13.0, k.accent))
             .child(div().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(k.subtle).child(t(app.session.locale, "widgets.up_next"))))
-        .child(div().text_size(px(10.0)).text_color(k.subtle).child(format!("{}", app.session.queue.len().saturating_sub(app.session.slot + 1))));
+        .child(div().text_size(px(10.0)).text_color(k.subtle).child(format!("{}", app.queue.len.saturating_sub(app.queue.slot + 1))));
     let body: AnyElement = if slots.is_empty() {
         div().flex_1().flex().items_center().justify_center().text_size(px(12.0)).text_color(k.subtle).child(t(app.session.locale, "widgets.queue_empty")).into_any_element()
     } else {

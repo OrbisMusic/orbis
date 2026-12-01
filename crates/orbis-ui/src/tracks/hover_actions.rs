@@ -9,28 +9,9 @@ use gpui::{
 };
 use orbis_types::format_clock;
 
-/// Pure calculation of remaining playback seconds from `slot` (at `elapsed`) through queue end.
-pub fn remaining_duration_secs(durations: &[f64], slot: usize, elapsed: f64) -> f64 {
-    let Some(&cur_dur) = durations.get(slot) else {
-        return 0.0;
-    };
-    let cur_rem = (cur_dur - elapsed.max(0.0)).max(0.0);
-    let upcoming: f64 = durations.get(slot + 1..).unwrap_or(&[]).iter().copied().sum();
-    cur_rem + upcoming
-}
-
 /// Remaining playback duration (seconds) across the active queue from the current position.
 pub fn remaining_queue_secs(app: &OrbisApp) -> f64 {
-    if app.session.queue.is_empty() {
-        return 0.0;
-    }
-    let durations: Vec<f64> = app
-        .session
-        .queue
-        .iter()
-        .map(|id| app.track_by_id(id).map_or(0.0, |t| t.duration))
-        .collect();
-    remaining_duration_secs(&durations, app.session.slot, app.session.elapsed)
+    app.queue.remaining(app.current_track().map(|t| t.duration), app.session.elapsed).1
 }
 
 pub fn queue_action_label(base: &str, rem_secs: f64, show_time: bool) -> String {
@@ -193,7 +174,7 @@ pub fn bind_row_hover(
 
 #[cfg(test)]
 mod tests {
-    use super::{queue_action_label, remaining_duration_secs};
+    use super::queue_action_label;
 
     #[test]
     fn formats_queue_action_label_with_and_without_remaining_time() {
@@ -202,12 +183,4 @@ mod tests {
         assert_eq!(queue_action_label("Queue", 81.0, false), "Queue");
     }
 
-    #[test]
-    fn calculates_remaining_queue_duration_across_edge_cases() {
-        assert_eq!(remaining_duration_secs(&[], 0, 10.0), 0.0);
-        assert_eq!(remaining_duration_secs(&[200.0, 150.0, 90.0], 0, 50.0), 390.0);
-        assert_eq!(remaining_duration_secs(&[200.0, 150.0], 0, 260.0), 150.0);
-        assert_eq!(remaining_duration_secs(&[200.0, 150.0], 1, 30.0), 120.0);
-        assert_eq!(remaining_duration_secs(&[200.0], 5, 0.0), 0.0);
-    }
 }

@@ -27,11 +27,7 @@ impl OrbisApp {
         }
         if let OrbisResponse::Snapshot(snap) = self.audio.send(cmd) {
             self.audio.apply_snapshot(&snap);
-            if !snap.queue_ids.is_empty() {
-                self.session.queue = snap.queue_ids;
-                self.session.slot = snap.slot.min(self.session.queue.len().saturating_sub(1));
-                self.persist();
-            }
+            self.queue.apply(&snap);
             if policy == PlaybackPolicy::EnqueueNext {
                 self.notify_toast(t(loc, "lens.toast_queued"));
             } else {

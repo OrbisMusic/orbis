@@ -1,8 +1,8 @@
-use super::logic::{PlayedMeta, QueueSnapshot, dedupe_upcoming, remove_slot, reorder_slot, retain_queued};
+use super::logic::PlayedMeta;
 use crate::actions::next_playlist_key;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
-use orbis_types::Playlist;
+use orbis_types::{OrbisCommand, OrbisResponse, Playlist, QueueEdit};
 use std::time::Instant;
 
 impl OrbisApp {
@@ -13,161 +13,130 @@ impl OrbisApp {
         }
     }
 
-    pub(super) fn save_queue_undo(&mut self) {
-        self.queue_ui.undo = Some(QueueSnapshot {
-            queue: self.session.queue.clone(),
-            base_queue: self.session.base_queue.clone(),
-            slot: self.session.slot,
-        });
+    /// Sends a queue command to the core. Locally the answer is applied at once, so the current track and history
+    /// follow before anything else reads them; a remote host's answer arrives as a state event.
+    pub fn queue_cmd(&mut self, cmd: OrbisCommand) {
+        if self.remote_bridge.is_remote_client() {
+            self.remote_bridge.send_async(cmd);
+        } else if let OrbisResponse::Snapshot(s) = self.audio.send(cmd) {
+            self.audio.apply_snapshot(&s);
+            self.queue.apply(&s);
+        }
     }
 
-    fn sync_base_queue(&mut self) {
-        if self.session.shuffle {
-            retain_queued(&mut self.session.base_queue, &self.session.queue);
-        } else {
-            self.session.base_queue = self.session.queue.clone();
+    /// One queue-page edit; when it changed the current track the UI follows like `load_current` (elapsed, history).
+    pub fn queue_edit(&mut self, edit: QueueEdit) {
+        let before = self.queue.current.clone();
+        self.queue_cmd(OrbisCommand::QueueEdit { edit });
+        if self.queue.current != before {
+            self.session.elapsed = 0.0;
+            if self.is_playing() { self.record_history_start(); }
         }
+        self.mark_persist_dirty();
+    }
+
+    /// Queue ids from row `start` to the end, a window at a time (a remote host only shares the next ids).
+    pub fn queue_ids_from(&self, start: u64) -> Vec<String> {
+        if self.remote_bridge.is_remote_client() {
+            return self.queue.upcoming.iter().skip(start.saturating_sub(self.queue.slot + 1) as usize).cloned().collect();
+        }
+        let mut out = Vec::new();
+        let mut at = start;
+        while at < self.queue.len {
+            let OrbisResponse::QueueWindow { ids, .. } = self.audio.send(OrbisCommand::QueueWindow { start: at, limit: super::view::WINDOW }) else { break };
+            if ids.is_empty() { break; }
+            at += ids.len() as u64;
+            out.extend(ids);
+        }
+        out
     }
 
     pub fn jump_to_queue_slot(&mut self, slot: usize) {
-        if slot >= self.session.queue.len() {
+        if slot as u64 >= self.queue.len {
             return;
         }
         self.queue_ui.close_menus();
-        if slot == self.session.slot {
+        if slot as u64 == self.queue.slot {
             self.toggle_play();
             return;
         }
         self.record_current_played();
         self.sync_active_history_progress(false);
         self.reset_active_history_session();
-        self.session.slot = slot;
+        self.queue_cmd(OrbisCommand::QueueJump { slot: slot as u64, autoplay: true });
         self.load_current(true, 0.0);
     }
 
     pub fn move_queue_slot(&mut self, from: usize, to: usize) {
-        if from == to || from <= self.session.slot || to <= self.session.slot {
+        if from == to || from as u64 <= self.queue.slot || to as u64 <= self.queue.slot {
             return;
         }
-        self.save_queue_undo();
-        if reorder_slot(&mut self.session.queue, &mut self.session.slot, from, to) {
-            self.sync_base_queue();
-            self.queue_ui.row_menu_slot = None;
-            self.sync_core_queue(self.is_playing());
-            self.mark_persist_dirty();
-        }
+        self.queue_ui.row_menu_slot = None;
+        self.queue_edit(QueueEdit::Move { from: from as u64, to: to as u64 });
     }
 
     pub fn play_slot_next(&mut self, idx: usize) {
         self.queue_ui.close_menus();
-        if idx >= self.session.queue.len() || idx == self.session.slot {
+        if idx as u64 >= self.queue.len || idx as u64 == self.queue.slot {
             return;
         }
-        let target = (self.session.slot + 1).min(self.session.queue.len());
-        self.save_queue_undo();
-        if idx < self.session.slot {
-            let id = self.session.queue[idx].clone();
-            self.session.queue.insert(target, id);
-        } else {
-            let last = self.session.queue.len() - 1;
-            reorder_slot(&mut self.session.queue, &mut self.session.slot, idx, target.min(last));
-        }
-        self.sync_base_queue();
-        self.sync_core_queue(self.is_playing());
-        self.mark_persist_dirty();
+        self.queue_edit(QueueEdit::CopyOrMoveNext { idx: idx as u64 });
         self.toast_success(t(self.session.locale, "queue.toast_play_next"));
     }
 
     pub fn remove_queue_slot(&mut self, idx: usize) {
         self.queue_ui.close_menus();
-        if idx >= self.session.queue.len() {
+        if idx as u64 >= self.queue.len {
             return;
         }
-        let was_cur = idx == self.session.slot;
-        let was_playing = self.is_playing();
-        self.save_queue_undo();
-        if !remove_slot(&mut self.session.queue, &mut self.session.slot, idx) {
-            return;
-        }
-        self.sync_base_queue();
-        if self.session.queue.is_empty() {
-            self.session.elapsed = 0.0;
-            self.sync_core_queue(false);
-            self.mark_persist_dirty();
-        } else if was_cur {
-            self.load_current(was_playing, 0.0);
-        } else {
-            self.sync_core_queue(was_playing);
-            self.mark_persist_dirty();
-        }
+        self.queue_edit(QueueEdit::Remove { positions: vec![idx as u64] });
         self.notify_toast(t(self.session.locale, "queue.toast_removed"));
     }
 
     pub fn clear_upcoming(&mut self) {
         self.queue_ui.close_menus();
-        if self.session.queue.len() <= self.session.slot + 1 {
+        if self.queue.len <= self.queue.slot + 1 {
             return;
         }
-        self.save_queue_undo();
-        self.session.queue.truncate(self.session.slot + 1);
-        self.sync_base_queue();
-        self.sync_core_queue(self.is_playing());
-        self.mark_persist_dirty();
+        self.queue_edit(QueueEdit::ClearUpcoming);
         self.notify_toast(t(self.session.locale, "queue.toast_cleared_upcoming"));
     }
 
     pub fn clear_queue_history(&mut self) {
         self.queue_ui.close_menus();
-        if self.session.slot == 0 || self.session.queue.is_empty() {
+        if self.queue.slot == 0 || self.queue.is_empty() {
             return;
         }
-        self.save_queue_undo();
-        self.session.queue.drain(0..self.session.slot);
-        self.session.slot = 0;
-        self.sync_base_queue();
-        self.sync_core_queue(self.is_playing());
-        self.mark_persist_dirty();
+        self.queue_edit(QueueEdit::ClearHistory);
         self.notify_toast(t(self.session.locale, "queue.toast_cleared_history"));
     }
 
     pub fn clear_all_queue(&mut self) {
         self.queue_ui.close_menus();
-        if self.session.queue.is_empty() {
+        if self.queue.is_empty() {
             return;
         }
-        self.save_queue_undo();
-        self.session.queue.clear();
-        self.session.base_queue.clear();
-        self.session.slot = 0;
+        self.queue_edit(QueueEdit::ClearAll);
         self.session.elapsed = 0.0;
-        self.sync_core_queue(false);
-        self.mark_persist_dirty();
         self.notify_toast(t(self.session.locale, "queue.toast_cleared_all"));
     }
 
     pub fn dedupe_queue_upcoming(&mut self) {
         self.queue_ui.close_menus();
-        let snap = QueueSnapshot {
-            queue: self.session.queue.clone(),
-            base_queue: self.session.base_queue.clone(),
-            slot: self.session.slot,
-        };
-        let removed = dedupe_upcoming(&mut self.session.queue, self.session.slot);
+        let before = self.queue.len;
+        self.queue_edit(QueueEdit::Dedupe);
+        let removed = before.saturating_sub(self.queue.len);
         if removed == 0 {
             self.notify_toast(t(self.session.locale, "queue.toast_no_dupes"));
             return;
         }
-        self.queue_ui.undo = Some(snap);
-        self.sync_base_queue();
-        self.sync_core_queue(self.is_playing());
-        self.mark_persist_dirty();
         let n = removed.to_string();
         self.toast_success(tf(self.session.locale, "queue.toast_deduped", &[("n", &n)]));
     }
 
     pub fn save_queue_as_playlist(&mut self) {
         self.queue_ui.close_menus();
-        let songs: Vec<String> = self.session.queue.iter().skip(self.session.slot).cloned().collect();
+        let songs = self.queue_ids_from(self.queue.slot);
         if songs.is_empty() {
             return;
         }
@@ -180,23 +149,9 @@ impl OrbisApp {
     }
 
     pub fn undo_queue_change(&mut self) {
-        let Some(snap) = self.queue_ui.undo.take() else { return };
-        let prev_id = self.current_track().map(|t| t.id.clone());
-        let was_playing = self.is_playing();
-        self.session.queue = snap.queue;
-        self.session.base_queue = snap.base_queue;
-        self.session.slot = snap.slot.min(self.session.queue.len().saturating_sub(1));
-        let cur_id = self.current_track().map(|t| t.id.clone());
-        if self.session.queue.is_empty() {
-            self.session.elapsed = 0.0;
-            self.sync_core_queue(false);
-            self.mark_persist_dirty();
-        } else if cur_id != prev_id {
-            self.load_current(was_playing, 0.0);
-        } else {
-            self.sync_core_queue(was_playing);
-            self.mark_persist_dirty();
-        }
+        if !self.queue.can_undo { return; }
+        self.queue_edit(QueueEdit::Undo);
+        if self.queue.is_empty() { self.session.elapsed = 0.0; }
         self.notify_toast(t(self.session.locale, "queue.toast_undone"));
     }
 }

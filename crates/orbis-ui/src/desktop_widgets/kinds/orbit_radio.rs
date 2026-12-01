@@ -35,7 +35,7 @@ pub fn render(ctx: &WidgetCtx) -> AnyElement {
     }
     let list_w = ctx.w - ring - 24.0 - 16.0;
     let n = if ctx.size() == WidgetSize::L { 6 } else { 2 };
-    let upcoming = if on { upcoming_slots(app.session.queue.len(), app.session.slot, n) } else { Vec::new() };
+    let upcoming = if on { upcoming_slots(app.queue.len as usize, app.queue.slot as usize, n) } else { Vec::new() };
     div().size_full().p(px(12.0)).flex().items_center().gap(px(16.0))
         .child(div().flex().flex_col().items_center().gap(px(8.0)).child(toggle).child(label))
         .child(

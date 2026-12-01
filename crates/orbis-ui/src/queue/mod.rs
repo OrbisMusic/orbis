@@ -4,6 +4,7 @@ mod menu;
 mod ops;
 mod radio_ops;
 mod row;
+pub mod view;
 
 pub use logic::QueueUiState;
 
@@ -18,7 +19,7 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
 };
-use logic::{count_orbit_radio_candidates, format_remaining_duration, remaining_summary_with};
+use logic::{count_orbit_radio_candidates, format_remaining_duration};
 use menu::{render_header_popover, toolbar_icon_btn};
 use orbis_types::RepeatMode;
 use row::{QueueRowRole, render_queue_row};
@@ -26,9 +27,9 @@ use std::collections::HashSet;
 
 pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
-    let queue_len = app.session.queue.len();
-    let slot = app.session.slot.min(queue_len.saturating_sub(1));
-    let (rem_count, rem_secs) = remaining_summary_with(&app.session.queue, slot, app.session.elapsed, |id| app.track_by_id(id));
+    let queue_len = app.queue.len as usize;
+    let slot = (app.queue.slot as usize).min(queue_len.saturating_sub(1));
+    let (rem_count, rem_secs) = app.queue.remaining(app.current_track().map(|t| t.duration), app.session.elapsed);
     let history_count = if queue_len == 0 { 0 } else { slot };
     let upcoming_count = queue_len.saturating_sub(slot + 1);
 
@@ -45,7 +46,7 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     if app.queue_ui.show_history && history_count > 0 {
         let hist_start = history_count.saturating_sub(100);
         for idx in hist_start..history_count {
-            if let Some(tr) = app.track_by_id(&app.session.queue[idx]) {
+            if let Some(tr) = app.queue.get(idx as u64).and_then(|id| app.track_by_id(&id)) {
                 history_rows.push(render_queue_row(app, tr, idx, QueueRowRole::History, liked_set.contains(tr.id.as_str()), p, cx));
             }
         }
@@ -56,11 +57,11 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     let hidden_upcoming = queue_len.saturating_sub(shown_upcoming_end);
     let mut active_and_upcoming: Vec<AnyElement> = Vec::new();
     if queue_len > 0 {
-        if let Some(cur) = app.track_by_id(&app.session.queue[slot]) {
+        if let Some(cur) = app.current_track() {
             active_and_upcoming.push(render_queue_row(app, cur, slot, QueueRowRole::Current, liked_set.contains(cur.id.as_str()), p, cx));
         }
         for idx in (slot + 1)..shown_upcoming_end {
-            if let Some(tr) = app.track_by_id(&app.session.queue[idx]) {
+            if let Some(tr) = app.queue.get(idx as u64).and_then(|id| app.track_by_id(&id)) {
                 active_and_upcoming.push(render_queue_row(app, tr, idx, QueueRowRole::Upcoming, liked_set.contains(tr.id.as_str()), p, cx));
             }
         }
@@ -155,7 +156,7 @@ fn render_header(
         )
         .child(
             div().flex().items_center().gap(p.px(6.0))
-                .when(app.queue_ui.undo.is_some(), |el| {
+                .when(app.queue.can_undo, |el| {
                     el.child(
                         div()
                             .id("q-btn-undo")

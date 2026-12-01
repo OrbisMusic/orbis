@@ -176,6 +176,8 @@ pub struct OrbisApp {
     pub spotlight: crate::spotlight::SpotlightState,
     pub desktop_widgets: crate::desktop_widgets::DesktopWidgets,
     pub queue_ui: QueueUiState,
+    /// The core-owned queue as the UI sees it (see `queue::view`).
+    pub queue: crate::queue::view::QueueView,
     pub tracks_view: TracksViewState,
     /// The album page's tracks table; `only_album` follows `selected_album`.
     pub album_table: TracksViewState,

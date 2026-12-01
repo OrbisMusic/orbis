@@ -55,7 +55,8 @@ pub(crate) fn restore_queue(db_path: &Path, tracks: &[Track], index: &HashMap<St
                 eprintln!("orbis: legacy queue not migrated: {e}");
                 None
             });
-            (legacy.unwrap_or_default(), 0, None)
+            let (model, slot) = legacy.unwrap_or_default();
+            (model, slot, None)
         }
         Err(e) => {
             eprintln!("orbis: saved queue unreadable, the queue will not be saved: {e}");
@@ -303,6 +304,17 @@ impl OrbisCore {
                     self.slot = s;
                 }
             }
+            QueueEdit::RemoveIds { ids } => {
+                let gone: std::collections::HashSet<String> = ids.into_iter().collect();
+                let mut positions = self.queue.remove_ids(&gone);
+                positions.sort_unstable_by(|a, b| b.cmp(a));
+                let (mut left, mut s) = (len, slot);
+                for &p in &positions {
+                    left -= 1;
+                    if left == 0 { s = 0 } else if p < s { s -= 1 } else if s >= left { s = left - 1 }
+                }
+                self.slot = s;
+            }
             QueueEdit::ClearUpcoming => {
                 if slot + 1 < len {
                     self.queue.save_undo(slot);
@@ -373,7 +385,7 @@ impl OrbisCore {
 mod tests {
     use super::gapless_slot;
     use crate::{CoreHandle, OrbisCore};
-    use orbis_db::{OrbisStore, PersistedSession, QueueStore};
+    use orbis_db::{OrbisStore, QueueStore};
     use orbis_types::{CoreSnapshot, OrbisCommand, OrbisResponse, PlaybackPolicy, Track};
     use std::path::PathBuf;
     use std::time::{Duration, Instant};
@@ -408,6 +420,14 @@ mod tests {
         all
     }
 
+    /// The whole (small) test queue, through the window command clients use.
+    fn ids(core: &CoreHandle) -> Vec<String> {
+        match core.send_blocking(OrbisCommand::QueueWindow { start: 0, limit: 500 }) {
+            OrbisResponse::QueueWindow { ids, .. } => ids,
+            other => panic!("expected a window, got {other:?}"),
+        }
+    }
+
     fn fresh_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("orbis-core-queue-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -438,7 +458,7 @@ mod tests {
         assert_eq!(s.upcoming.len(), 50);
         assert_eq!(s.upcoming, ids[11..61]);
         assert_eq!(s.remaining_secs, 989.0 * 180.0);
-        assert_eq!(s.queue_ids.len(), 1000, "kept full until the UI reads windows (Task 4)");
+        assert!(s.queue_ids.is_empty(), "the whole queue never rides on a snapshot");
         let rev = s.queue_rev;
         let s = snap(&core, OrbisCommand::EnqueueTrack { track_id: "t5".into() });
         assert!(s.queue_rev != rev, "an edit moves the rev");
@@ -454,7 +474,7 @@ mod tests {
         let dir = fresh_dir("step");
         let core = OrbisCore::start(&dir, tracks(&["a", "b", "c"])).unwrap();
         let s = snap(&core, OrbisCommand::GetSnapshot);
-        assert_eq!(s.queue_ids, ["a", "b", "c"], "an empty store fills from the library");
+        assert_eq!(ids(&core), ["a", "b", "c"], "an empty store fills from the library");
         assert_eq!(snap(&core, OrbisCommand::Prev).slot, 2, "prev wraps to the end");
         let s = snap(&core, OrbisCommand::Next);
         assert_eq!((s.slot, s.current_track.map(|t| t.id)), (0, Some("a".into())), "next wraps to the start");
@@ -476,13 +496,13 @@ mod tests {
         set_queue(&core, &["t1", "t2", "t3"], 1);
         let play = |id: &str, policy| snap(&core, OrbisCommand::PlayTrack { track_id: id.into(), policy });
         let s = play("t4", PlaybackPolicy::EnqueueNext);
-        assert_eq!((s.queue_ids, s.slot), (vec!["t1".to_string(), "t2".into(), "t4".into(), "t3".into()], 1));
+        assert_eq!((ids(&core), s.slot), (vec!["t1".to_string(), "t2".into(), "t4".into(), "t3".into()], 1));
         assert_eq!(s.upcoming, ["t4", "t3"]);
         let s = play("t3", PlaybackPolicy::InterruptCurrent);
         assert_eq!((s.slot, s.queue_len), (3, 4), "a queued track is jumped to");
         let s = play("t9", PlaybackPolicy::InterruptCurrent);
         assert_eq!((s.slot, s.queue_len), (4, 5), "an unqueued track is appended and played");
-        assert_eq!(s.queue_ids[4], "t9");
+        assert_eq!(ids(&core)[4], "t9");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -494,9 +514,9 @@ mod tests {
         let orbit = |policy| snap(&core, OrbisCommand::StartOrbitRadio { seed_track_id: String::new(), limit: 0, policy });
         // Nothing is analysed, so the picks are the seed's genre in library order.
         let s = orbit(PlaybackPolicy::EnqueueNext);
-        assert_eq!((s.queue_ids, s.slot), (vec!["t1".to_string(), "t2".into(), "t3".into(), "t4".into(), "t2".into()], 0));
+        assert_eq!((ids(&core), s.slot), (vec!["t1".to_string(), "t2".into(), "t3".into(), "t4".into(), "t2".into()], 0));
         let s = orbit(PlaybackPolicy::InterruptCurrent);
-        assert_eq!((s.queue_ids, s.slot, s.playing), (vec!["t2".to_string(), "t3".into(), "t4".into()], 0, true));
+        assert_eq!((ids(&core), s.slot, s.playing), (vec!["t2".to_string(), "t3".into(), "t4".into()], 0, true));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -506,7 +526,7 @@ mod tests {
         let core = OrbisCore::start(&dir, tracks(&["t1"])).unwrap();
         let _ = core.send_blocking(OrbisCommand::IngestTracks { tracks: tracks(&["t2", "t1", "t3"]), append_to_queue: true });
         let _ = core.send_blocking(OrbisCommand::IngestTracks { tracks: tracks(&["t4"]), append_to_queue: false });
-        assert_eq!(snap(&core, OrbisCommand::GetSnapshot).queue_ids, ["t1", "t2", "t3"]);
+        assert_eq!(ids(&core), ["t1", "t2", "t3"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -530,16 +550,17 @@ mod tests {
     #[test]
     fn legacy_queue_row_migrates_once() {
         let dir = fresh_dir("legacy");
+        // What 0.9.11 writes: the queue inline in the session blob.
         let legacy = |queue: &[&str], base: &[&str]| {
-            let store = OrbisStore::open(&dir.join("orbis.sqlite"), dir.clone()).unwrap();
-            let own = |ids: &[&str]| ids.iter().map(|s| s.to_string()).collect();
-            let session = PersistedSession { queue: own(queue), base_queue: own(base), shuffle: true, ..Default::default() };
-            store.save_session(&session).unwrap();
+            drop(OrbisStore::open(&dir.join("orbis.sqlite"), dir.clone()).unwrap());
+            let blob = serde_json::json!({ "queue": queue, "base_queue": base, "slot": 0, "shuffle": true }).to_string();
+            orbis_db::open_rw_connection(&dir.join("orbis.sqlite")).unwrap()
+                .execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1', ?1)", [blob]).unwrap();
         };
         legacy(&["t3", "gone", "t1"], &["t1", "gone", "t3"]);
         let core = OrbisCore::start(&dir, tracks(&["t1", "t2", "t3"])).unwrap();
         let s = snap(&core, OrbisCommand::GetSnapshot);
-        assert_eq!((s.queue_ids, s.slot), (vec!["t3".to_string(), "t1".into()], 0), "unknown ids are dropped, as load_session does");
+        assert_eq!((s.queue_len, s.slot, current(&s), s.upcoming.clone()), (2, 0, "t3", vec!["t1".to_string()]), "unknown ids are dropped, as load_session does");
         assert_eq!(s.remaining_secs, 180.0, "durations come from the library");
         let saved = saved_after_shutdown(&dir, core, &["t3", "t1"], 0);
         assert!(saved.shuffled());
@@ -548,7 +569,8 @@ mod tests {
         // The tables now win; a newer legacy row (an older build still writing it) is not migrated again.
         legacy(&["t2"], &["t2"]);
         let core = OrbisCore::start(&dir, tracks(&["t1", "t2", "t3"])).unwrap();
-        assert_eq!(snap(&core, OrbisCommand::GetSnapshot).queue_ids, ["t3", "t1"]);
+        let s = snap(&core, OrbisCommand::GetSnapshot);
+        assert_eq!((current(&s), s.upcoming.clone()), ("t3", vec!["t1".to_string()]));
         let s = set_queue(&core, &["t2", "t1"], 1);
         assert_eq!(s.slot, 1);
         saved_after_shutdown(&dir, core, &["t2", "t1"], 1);
@@ -678,6 +700,18 @@ mod tests {
         let fill = orbis_types::QueueFill::Query { query, start_id: Some("c".into()), shuffle_seed: None };
         let s = snap(&core, OrbisCommand::ReplaceQueue { fill, autoplay: true, start_sec: 0.0 });
         assert_eq!((s.queue_len, s.slot, current(&s)), (4, 2, "c"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn remove_ids_drops_every_copy_and_follows_the_slot() {
+        let dir = fresh_dir("rm-ids");
+        let core = OrbisCore::start(&dir, all_playable(&dir, &["a", "b", "c", "d"])).unwrap();
+        set_queue(&core, &["b", "a", "b", "c", "d"], 3);
+        let s = edit(&core, orbis_types::QueueEdit::RemoveIds { ids: vec!["b".into()] });
+        assert_eq!((s.queue_len, s.slot, current(&s)), (3, 1, "c"));
+        let s = edit(&core, orbis_types::QueueEdit::RemoveIds { ids: vec!["c".into()] });
+        assert_eq!((s.queue_len, s.slot, current(&s), s.playing), (2, 1, "d", true), "the current one gone: the next one plays");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

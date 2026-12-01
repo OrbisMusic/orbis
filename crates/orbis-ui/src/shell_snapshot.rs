@@ -34,8 +34,9 @@ impl OrbisApp {
             u64::from(self.is_playing()),
             u64::from(s.volume),
             u64::from(s.muted),
-            s.queue.len() as u64,
-            s.slot as u64,
+            self.queue.len,
+            self.queue.slot,
+            self.queue.rev,
             u64::from(s.shuffle),
             s.repeat as u64,
             self.tracks.len() as u64,
@@ -65,10 +66,10 @@ impl OrbisApp {
     pub(crate) fn shell_snapshot(&self) -> OrbisHostSnapshot {
         let s = &self.session;
         let cur = self.current_track();
-        let items: Vec<Value> = s
-            .queue
-            .iter()
-            .filter_map(|id| self.track_by_id(id))
+        // Mods see a window: the current track, then the next ones the core shares (not the whole queue).
+        let items: Vec<Value> = cur
+            .into_iter()
+            .chain(self.queue.upcoming.iter().filter_map(|id| self.track_by_id(id)))
             .map(|t| self.track_json(t))
             .collect();
         let repeat = match s.repeat {
@@ -91,7 +92,10 @@ impl OrbisApp {
                 "volume": s.volume, "muted": s.muted,
             }),
             current_track: cur.map(|t| self.track_json(t)),
-            queue: json!({ "index": s.slot, "items": items, "repeat": repeat, "shuffle": s.shuffle }),
+            queue: json!({
+                "index": 0, "items": items, "position": self.queue.slot, "length": self.queue.len,
+                "repeat": repeat, "shuffle": s.shuffle,
+            }),
             tracks: self
                 .tracks
                 .iter()

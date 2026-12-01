@@ -38,11 +38,7 @@ impl OrbisApp {
             return;
         }
         let n = ids.len().to_string();
-        for id in ids {
-            self.session.queue.push(id.clone());
-            self.session.base_queue.push(id);
-        }
-        self.sync_core_queue(self.is_playing());
+        self.queue_edit(orbis_types::QueueEdit::Append { ids });
         self.persist();
         self.toast_success(tf(loc, "tracks.queued_all", &[("n", &n)]));
     }

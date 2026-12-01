@@ -125,7 +125,7 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
     match resp {
         OrbisResponse::Snapshot(s) => {
             assert_eq!(s.slot, 0, "active playing track must not be interrupted");
-            assert_eq!(s.queue_ids[1], "t2");
+            assert_eq!(s.upcoming[0], "t2");
         }
         other => panic!("unexpected: {other:?}"),
     }
@@ -175,15 +175,15 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
         other => panic!("unexpected: {other:?}"),
     };
     let prev_ok = client.send(&OrbisCommand::PreviewFile { path: preview_wav.display().to_string() }).unwrap();
-    assert!(matches!(prev_ok, OrbisResponse::Snapshot(ref s) if s.preview_active && !s.playing && s.queue_ids == before.queue_ids));
+    assert!(matches!(prev_ok, OrbisResponse::Snapshot(ref s) if s.preview_active && !s.playing && (s.queue_rev, s.queue_len) == (before.queue_rev, before.queue_len)));
     let stop_ok = client.send(&OrbisCommand::StopPreview).unwrap();
-    assert!(matches!(stop_ok, OrbisResponse::Snapshot(ref s) if !s.preview_active && !s.playing && s.queue_ids == before.queue_ids));
+    assert!(matches!(stop_ok, OrbisResponse::Snapshot(ref s) if !s.preview_active && !s.playing && (s.queue_rev, s.queue_len) == (before.queue_rev, before.queue_len)));
     let _ = client.send(&OrbisCommand::IngestTracks { tracks: vec![mk_track("dl-only")], append_to_queue: false }).unwrap();
     let after = match client.send(&OrbisCommand::GetSnapshot).unwrap() {
         OrbisResponse::Snapshot(s) => s,
         other => panic!("unexpected: {other:?}"),
     };
-    assert_eq!(after.queue_ids, before.queue_ids, "append_to_queue=false must not mutate active queue");
+    assert_eq!((after.queue_rev, after.queue_len), (before.queue_rev, before.queue_len), "append_to_queue=false must not mutate active queue");
 
     // GetTracks returns known tracks in the asked order and skips unknown ids (phone "Up next" list).
     match client.send(&OrbisCommand::GetTracks { track_ids: vec!["dl-only".into(), "missing".into(), "dsd-lock".into()] }).unwrap() {
@@ -262,9 +262,9 @@ fn orbit_fallback_without_seed_genre_errors_and_keeps_queue() {
 
     assert!(matches!(orbit("t2"), OrbisResponse::Error { ref code, .. } if code == "orbit_no_seed"));
     let OrbisResponse::Snapshot(s) = core.send_blocking(OrbisCommand::GetSnapshot) else { panic!("snapshot") };
-    assert_eq!(s.queue_ids, ["t1", "t2", "t3"], "queue untouched");
+    assert_eq!((s.queue_len, s.slot, s.upcoming.clone()), (3, 0, vec!["t2".to_string(), "t3".into()]), "queue untouched");
     // Unanalysed seed with a genre still falls back to same-genre tracks.
     let OrbisResponse::Snapshot(s) = orbit("t1") else { panic!("snapshot") };
-    assert_eq!(s.queue_ids, ["t3"]);
+    assert_eq!((s.queue_len, s.current_track.as_ref().map(|t| t.id.as_str())), (1, Some("t3")));
     let _ = fs::remove_dir_all(&dir);
 }

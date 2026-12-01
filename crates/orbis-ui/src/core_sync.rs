@@ -140,10 +140,9 @@ impl OrbisApp {
             self.session.volume_mode = snap.volume_mode;
             self.session.muted = snap.muted;
             self.sync_radio_volume();
+            // The core owns the queue; every snapshot carries what the UI shows of it.
+            self.queue.apply(&snap);
             self.session.dsp = snap.dsp;
-            // Every UI queue edit is pushed to the core (sync_core_queue), so the core queue is authoritative, empty included.
-            self.session.queue = snap.queue_ids;
-            self.session.slot = snap.slot.min(self.session.queue.len().saturating_sub(1));
             if !snap.active_deck.is_empty() && snap.active_deck != self.active_deck_id {
                 self.load_deck_bundle(&snap.active_deck);
             }
@@ -192,6 +191,8 @@ impl OrbisApp {
             self.probe_local_lyrics_async(cur_id, cx);
         }
         dirty |= self.refresh_current_waveform();
+        self.fetch_queue_window();
+        dirty |= self.queue.take_landed();
         dirty |= self.viz_poll();
         dirty |= self.spectro.poll(self.spectro_drawer.track_id.as_deref());
         if let Some(ref watcher) = self.engine_ui.deck_watcher
@@ -214,6 +215,19 @@ impl OrbisApp {
         self.sync_menubar();
         if dirty { cx.notify(); }
         self.next_tick_delay()
+    }
+
+    /// Fetches the queue window a render asked for (history rows); remote hosts answer off the UI thread.
+    fn fetch_queue_window(&mut self) {
+        use crate::queue::view::store_window;
+        let Some((start, limit)) = self.queue.take_wanted() else { return };
+        let sink = self.queue.window_sink();
+        let cmd = OrbisCommand::QueueWindow { start, limit };
+        if self.remote_bridge.is_remote_client() {
+            self.remote_bridge.request(cmd, move |r| if let OrbisResponse::QueueWindow { start, ids } = r { store_window(&sink, start, ids) });
+        } else if let OrbisResponse::QueueWindow { start, ids } = self.audio.send(cmd) {
+            store_window(&sink, start, ids);
+        }
     }
 
     /// Swaps the scanner's placeholder for the analysed waveform once the background analysis lands; re-checks every 5s per track.

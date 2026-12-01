@@ -11,17 +11,6 @@ fn mk_track(id: &str, artist: &str, genre: &str, duration: f64) -> Track {
 }
 
 #[test]
-fn remaining_summary_counts_current_remainder_and_upcoming() {
-    let tracks = vec![mk_track("a", "X", "Jazz", 210.0), mk_track("b", "Y", "Jazz", 180.0)];
-    let q = vec!["a".into(), "b".into()];
-    let (cnt, secs) = remaining_summary(&tracks, &q, 0, 120.0);
-    assert_eq!(cnt, 2);
-    assert!((secs - 270.0).abs() < 1e-6);
-    assert_eq!(format_remaining_duration(90.0), "1:30");
-    assert_eq!(format_remaining_duration(3720.0), "1h 02m");
-}
-
-#[test]
 fn reorder_remove_and_dedupe_keep_slot_consistent() {
     let mut q: Vec<String> = vec!["a".into(), "b".into(), "c".into(), "b".into(), "d".into()];
     let mut slot = 1;
@@ -60,11 +49,11 @@ fn retain_queued_drops_removed_ids_and_keeps_order() {
 
 #[test]
 fn dedupe_noop_and_remove_restore_preserve_queue_invariants() {
-    let mut q = vec!["a".into(), "b".into(), "c".into()];
+    let mut q: Vec<String> = vec!["a".into(), "b".into(), "c".into()];
     let mut slot = 0;
     assert_eq!(dedupe_upcoming(&mut q, slot), 0);
-    let snap = QueueSnapshot { queue: q.clone(), base_queue: q.clone(), slot };
+    let before = (q.clone(), slot);
     assert!(remove_slot(&mut q, &mut slot, 0));
     assert_eq!(q[slot], "b");
-    assert_ne!(snap.queue.get(snap.slot), q.get(slot));
+    assert_ne!(before.0.get(before.1), q.get(slot));
 }

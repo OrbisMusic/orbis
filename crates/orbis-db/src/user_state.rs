@@ -227,8 +227,7 @@ mod tests {
         let store = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap();
         let before = store.conn.total_changes();
         store.save_session(&s).unwrap();
-        // blob + queue row (queue hash is per process)
-        assert_eq!(store.conn.total_changes() - before, 2, "the mirror already matches the tables");
+        assert_eq!(store.conn.total_changes() - before, 1, "only the blob: the mirror already matches the tables");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

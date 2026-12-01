@@ -1,7 +1,7 @@
 use async_channel::Receiver;
 use orbis_control::{CoreHandle, TokioRuntimeHost, UdsDaemon, default_socket_path};
 use orbis_remote::{PairingManager, RemoteConfig, RemoteServer};
-use orbis_types::{CoreEvent, CoreSnapshot, FidelityLedger, MeterTapSnapshot, OrbisCommand};
+use orbis_types::{CoreEvent, CoreSnapshot, FidelityLedger, MeterTapSnapshot, OrbisCommand, OrbisResponse};
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::Arc;
 
@@ -119,6 +119,14 @@ impl RemoteBridge {
 
     pub fn is_remote_client(&self) -> bool { self.is_remote }
     pub fn is_booting(&self) -> bool { self.boot_rx.is_some() || self.uds_rx.is_some() }
+
+    /// Sends `cmd` without waiting and hands the answer to `done` on the runtime (remote clients only).
+    pub fn request(&self, cmd: OrbisCommand, done: impl FnOnce(OrbisResponse) + Send + 'static) {
+        if let Some(ref rt) = self.rt {
+            let h = self.core.clone();
+            rt.spawn(async move { done(h.send(cmd).await) });
+        }
+    }
 
     pub fn send_async(&self, cmd: OrbisCommand) {
         if let Some(ref rt) = self.rt {

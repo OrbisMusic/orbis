@@ -169,12 +169,7 @@ impl OrbisApp {
     pub fn enqueue_listen_later_ids(&mut self, ids: Vec<String>) {
         if ids.is_empty() { return; }
         let count = ids.len();
-        for id in ids {
-            self.session.queue.push(id.clone());
-            self.session.base_queue.push(id);
-        }
-        self.sync_core_queue(self.is_playing());
-        self.mark_persist_dirty();
+        self.queue_edit(orbis_types::QueueEdit::Append { ids });
         let n = count.to_string();
         self.toast_success(tf(self.session.locale, "later.toast_queued", &[("n", &n)]));
     }

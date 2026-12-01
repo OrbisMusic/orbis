@@ -213,7 +213,7 @@ impl OrbisApp {
     }
 
     pub fn track_by_id(&self, id: &str) -> Option<&Track> { self.track_index.get(id).and_then(|&idx| self.tracks.get(idx)) }
-    pub fn current_track(&self) -> Option<&Track> { self.session.queue.get(self.session.slot).and_then(|id| self.track_by_id(id)) }
+    pub fn current_track(&self) -> Option<&Track> { self.queue.current.as_deref().and_then(|id| self.track_by_id(id)) }
 
     pub fn sync_audio_dsp(&mut self) {
         self.audio.sync_dsp(self.session.dsp.clone(), self.session.volume_mode, self.session.volume, self.session.muted);

@@ -88,7 +88,7 @@ fn core_facade_drives_queue_editions_lens_search_decks_and_dop_interlock() {
         track_id: "tr-dsd".into(),
         policy: PlaybackPolicy::EnqueueNext,
     }) {
-        assert_eq!(snap.queue_ids, vec!["tr-flac".to_string(), "tr-dsd".to_string()]);
+        assert_eq!((snap.queue_len, snap.upcoming.clone()), (2, vec!["tr-dsd".to_string()]));
         assert_eq!(snap.slot, 0);
     } else {
         panic!("expected Snapshot response for PlayTrack");

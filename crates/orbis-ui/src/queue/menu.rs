@@ -65,8 +65,8 @@ pub(crate) fn render_row_popover(
     let is_current = role == QueueRowRole::Current;
     let is_upcoming = role == QueueRowRole::Upcoming;
     let is_history = role == QueueRowRole::History;
-    let can_up = is_upcoming && slot > app.session.slot + 1;
-    let can_down = is_upcoming && slot + 1 < app.session.queue.len();
+    let can_up = is_upcoming && slot as u64 > app.queue.slot + 1;
+    let can_down = is_upcoming && (slot as u64) + 1 < app.queue.len;
 
     let (tid_pl, tid_alb, tid_rad, tid_end) = (
         track_id.to_string(),
@@ -84,7 +84,7 @@ pub(crate) fn render_row_popover(
         move |this, _| this.jump_to_queue_slot(slot),
         cx,
     )];
-    if !is_current && slot != app.session.slot + 1 {
+    if !is_current && slot as u64 != app.queue.slot + 1 {
         items.push(menu_item(format!("qm-next-{slot}"), "list-music", t(loc, "queue.play_next"), false, p, move |this, _| this.play_slot_next(slot), cx));
     }
     if can_up {

@@ -44,12 +44,6 @@ fn sqlite_session_roundtrips_and_sanitizes_partial_json() {
     assert!(!legacy.slots.show_hero);
     assert_eq!(legacy.ai, AiEngineConfig::default());
 
-    // Stale queue IDs are filtered cleanly and valid ones preserved.
-    let subset = vec!["solaris".to_string()];
-    let filtered = store.load_session(&subset);
-    assert_eq!(filtered.queue, vec!["solaris".to_string()]);
-    assert_eq!(filtered.slot, 0);
-
     let _ = fs::remove_dir_all(&dir);
 }
 

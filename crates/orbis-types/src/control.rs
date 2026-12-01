@@ -125,6 +125,8 @@ pub enum QueueEdit {
     Move { from: u64, to: u64 },
     CopyOrMoveNext { idx: u64 },
     Remove { positions: Vec<u64> },
+    /// Tracks that left the library, wherever they are queued.
+    RemoveIds { ids: Vec<String> },
     ClearUpcoming,
     ClearHistory,
     ClearAll,
@@ -252,6 +254,9 @@ pub struct CoreSnapshot {
     /// Seconds of the tracks after `slot`.
     #[serde(default)]
     pub remaining_secs: f64,
+    /// The last queue-page edit can be undone (one level, kept by the core).
+    #[serde(default)]
+    pub queue_can_undo: bool,
 }
 
 /// Wire shape: `{"status": "<variant>", "data": <payload>}` (adjacently tagged; internal tagging cannot carry the `Vec` variants).

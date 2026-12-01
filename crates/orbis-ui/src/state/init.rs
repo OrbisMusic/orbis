@@ -97,8 +97,16 @@ impl OrbisApp {
             audio.sync_dsp(session.dsp.clone(), session.volume_mode, session.volume, session.muted);
             // Nothing is queued yet, so the DoP interlock cannot refuse the saved chain here.
             if !session.au_chain.slots.is_empty() { let _ = audio.set_au_chain(session.au_chain.clone()); }
-            if !session.queue.is_empty() {
-                audio.set_queue(session.queue.clone(), session.slot, false, session.elapsed);
+        }
+        // The core restored its own queue; show it, and resume the current track where it was left.
+        let mut queue = crate::queue::view::QueueView::default();
+        if !is_remote && let orbis_types::OrbisResponse::Snapshot(s) = audio.send(orbis_types::OrbisCommand::GetSnapshot) {
+            if s.queue_len > 0 && let orbis_types::OrbisResponse::Snapshot(s) = audio.send(orbis_types::OrbisCommand::QueueJump { slot: s.slot as u64, autoplay: false }) {
+                audio.apply_snapshot(&s);
+                queue.apply(&s);
+                if session.elapsed > 0.0 { audio.seek(session.elapsed); }
+            } else {
+                queue.apply(&s);
             }
         }
         let remote_db = OrbisDb::open(&app_dir.join("orbis.sqlite")).ok();
@@ -142,7 +150,7 @@ impl OrbisApp {
             artists_view: ArtistsViewState::default(),
             modal: None, karaoke_open: false, visualizer: Default::default(), karaoke_glide_at: None, wave_probe: None, slot_views: Default::default(), avatar_menu_open: false, notif_open: false, avatar_submenu: None, open_select: None, select_hot: false,
             output_picker: OutputPickerState::default(), vol_ui: Default::default(), rating_hover: None, mini_player: MiniPlayerState::default(), spotlight: Default::default(), desktop_widgets: Default::default(),
-            queue_ui: QueueUiState::default(), tracks_view: TracksViewState::default(),
+            queue_ui: QueueUiState::default(), queue, tracks_view: TracksViewState::default(),
             album_table: TracksViewState::album_page(),
             genre_table: TracksViewState::genre_page(),
             playlist_table: TracksViewState::playlist_page(),
