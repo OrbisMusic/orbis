@@ -148,28 +148,24 @@ impl OrbisStore {
                 _ => p.exists(),
             }
         };
-        if let Ok(mut stmt) = self.conn.prepare("SELECT payload FROM user_tracks ORDER BY rowid DESC")
-            && let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0))
-        {
-            for payload in rows.flatten() {
-                if let Ok(t) = serde_json::from_str::<Track>(&payload)
-                    && available(&t.audio_path)
-                    && seen_ids.insert(t.id.clone())
-                {
+        // `waveform_json` already holds the analysed wave when there is one, else the scanner placeholder.
+        if let Ok(mut stmt) = self.conn.prepare(
+            "SELECT id, title, album, artist, genre, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, waveform_json, cover_path, audio_path \
+             FROM tracks WHERE scan_order IS NOT NULL ORDER BY scan_order DESC",
+        ) && let Ok(rows) = stmt.query_map([], |r| {
+            Ok(Track {
+                id: r.get(0)?, title: r.get(1)?, album: r.get(2)?, artist: r.get(3)?, genre: r.get(4)?,
+                duration: r.get(5)?, sample_rate: r.get(6)?, bit_depth: r.get(7)?, format: r.get(8)?,
+                is_lossy: r.get(9)?, is_dsd: r.get(10)?,
+                wave: serde_json::from_str(&r.get::<_, String>(11)?).unwrap_or_default(),
+                cover_path: r.get::<_, Option<String>>(12)?.map(PathBuf::from),
+                audio_path: PathBuf::from(r.get::<_, String>(13)?),
+            })
+        }) {
+            for t in rows.flatten() {
+                if available(&t.audio_path) && seen_ids.insert(t.id.clone()) {
                     tracks.push(t);
                 }
-            }
-        }
-        // Swap the scanner's header-byte placeholder for the analysed R128 waveform where one exists.
-        if let Ok(mut stmt) = self.conn.prepare("SELECT id, waveform_json FROM tracks WHERE lufs IS NOT NULL")
-            && let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
-        {
-            let mut waves: HashMap<String, Vec<u8>> = rows
-                .flatten()
-                .filter_map(|(id, json)| serde_json::from_str::<Vec<u8>>(&json).ok().filter(|w| !w.is_empty()).map(|w| (id, w)))
-                .collect();
-            for t in &mut tracks {
-                if let Some(w) = waves.remove(&t.id) { t.wave = w; }
             }
         }
         // Titles already stored before capitalization existed get it on load too.

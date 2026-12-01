@@ -185,3 +185,79 @@ fn unknown_theme_name_keeps_the_rest_of_the_session() {
     assert_eq!(loaded.theme, DeckThemeId::ObsidianLavender);
     assert_eq!(loaded.liked, vec!["a".to_string()]);
 }
+
+fn catalog_track(id: &str, title: &str, audio: PathBuf) -> Track {
+    Track {
+        id: id.into(), title: title.into(), album: "Album".into(), artist: "Artist".into(), genre: "Jazz".into(),
+        duration: 61.5, sample_rate: 96_000, bit_depth: 24, format: "flac".into(), is_lossy: false, is_dsd: false,
+        wave: vec![7, 8, 9], cover_path: None, audio_path: audio,
+    }
+}
+
+/// The pre-table loader: `user_tracks` payloads newest first, analysed waves overlaid, format uppercased, titles capitalized.
+fn load_from_payloads(db_path: &std::path::Path) -> Vec<Track> {
+    let raw = rusqlite::Connection::open(db_path).unwrap();
+    let mut stmt = raw.prepare("SELECT payload FROM user_tracks ORDER BY rowid DESC").unwrap();
+    let mut tracks: Vec<Track> =
+        stmt.query_map([], |r| r.get::<_, String>(0)).unwrap().map(|p| serde_json::from_str(&p.unwrap()).unwrap()).collect();
+    for t in &mut tracks {
+        if let Ok(json) = raw.query_row("SELECT waveform_json FROM tracks WHERE id = ?1 AND lufs IS NOT NULL", [&t.id], |r| r.get::<_, String>(0)) {
+            t.wave = serde_json::from_str(&json).unwrap();
+        }
+        t.format = t.format.to_uppercase();
+        orbis_db::scanner::capitalize_words(&mut t.title);
+    }
+    tracks
+}
+
+#[test]
+fn load_matches_payload_loader() {
+    let dir = unique_temp_dir("load-match");
+    let db_path = dir.join("orbis.sqlite");
+    let store = OrbisStore::open(&db_path, dir.clone()).expect("open store");
+    let audio: Vec<PathBuf> = (0..3).map(|i| dir.join(format!("{i}.flac"))).collect();
+    for p in &audio { fs::write(p, b"fLaC").unwrap(); }
+    let tracks = [
+        catalog_track("a", "first song", audio[0].clone()),
+        catalog_track("b", "second song", audio[1].clone()),
+        catalog_track("c", "third song", audio[2].clone()),
+    ];
+    store.save_user_tracks(&tracks).unwrap();
+    store.save_user_tracks(std::slice::from_ref(&tracks[0])).unwrap();
+    rusqlite::Connection::open(&db_path).unwrap()
+        .execute("UPDATE tracks SET lufs = -14.0, waveform_json = '[4,5,6]' WHERE id = 'b'", []).unwrap();
+
+    let expected = load_from_payloads(&db_path);
+    let (loaded, _) = store.load_catalog();
+    assert_eq!(loaded.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["a", "c", "b"]);
+    assert_eq!(loaded, expected);
+    assert_eq!(loaded[2].wave, vec![4, 5, 6]);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn load_skips_rows_without_scan_order() {
+    let dir = unique_temp_dir("load-ingest-only");
+    let db_path = dir.join("orbis.sqlite");
+    let store = OrbisStore::open(&db_path, dir.clone()).expect("open store");
+    let audio = dir.join("x.flac");
+    fs::write(&audio, b"fLaC").unwrap();
+    ingest(&orbis_db::OrbisDb::open(&db_path).unwrap(), "core-only", audio, "fp");
+    assert!(store.load_catalog().0.iter().all(|t| t.id != "core-only"));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn load_hides_offline_volume() {
+    let dir = unique_temp_dir("load-offline");
+    let store = OrbisStore::open(&dir.join("orbis.sqlite"), dir.clone()).expect("open store");
+    let present = dir.join("here.flac");
+    fs::write(&present, b"fLaC").unwrap();
+    store.save_user_tracks(&[
+        catalog_track("gone", "gone", PathBuf::from("/Volumes/OrbisNoSuchDisk/a.flac")),
+        catalog_track("here", "here", present),
+    ]).unwrap();
+    let ids: Vec<String> = store.load_catalog().0.into_iter().map(|t| t.id).collect();
+    assert_eq!(ids, ["here"]);
+    let _ = fs::remove_dir_all(&dir);
+}
