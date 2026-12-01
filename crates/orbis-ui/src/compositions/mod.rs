@@ -60,7 +60,7 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
             )
             .into_any_element()
     } else {
-        let row_h = p.px(WORK_ROW_H) + p.bw();
+        let row_h = work_row_h(p) + p.bw();
         let n = groups.len();
         let sel = st.selected.as_deref().and_then(|k| groups.iter().position(|g| g.key == k)).unwrap_or(n);
         let [before, after] = &st.row_windows;
@@ -142,8 +142,11 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
 }
 
 
-/// Collapsed work rows are this tall plus the bottom border, so the list can be windowed.
-const WORK_ROW_H: f32 = 60.0;
+/// Height of a collapsed work row (plus its bottom border), fixed so the list can be windowed: 60px, or taller
+/// when a big theme font needs it (two text lines at gpui's 1.618 line height, the 2px gap and 16px padding).
+fn work_row_h(p: Palette) -> gpui::Pixels {
+    p.px(60.0).max(p.text((13.8 + 11.8) * 1.618) + p.px(18.0))
+}
 
 fn render_work_row(app: &OrbisApp, g: &logic::CachedCompositionGroup, idx: usize, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
@@ -230,7 +233,7 @@ fn render_work_row(app: &OrbisApp, g: &logic::CachedCompositionGroup, idx: usize
             .child(
                 div()
                     .id(SharedString::from(format!("compo-row-{idx}"))).group("compo-row")
-                    .h(p.px(WORK_ROW_H)).py(p.px(8.0)).px(p.px(8.0))
+                    .h(work_row_h(p)).py(p.px(8.0)).px(p.px(8.0))
                     .flex().items_center().gap(p.px(12.0)).cursor_pointer().hover(|s| s.bg(gpui::Rgba { a: 0.08, ..p.accent }))
                     .child(
                         div().size(p.px(40.0)).rounded(p.r(7.0)).overflow_hidden().bg(p.card).flex_shrink_0()
