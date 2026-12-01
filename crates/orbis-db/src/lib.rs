@@ -6,6 +6,7 @@ mod graph_queries;
 mod library_query;
 pub mod lens;
 pub mod metadata_store;
+pub mod queue_store;
 pub mod scanner;
 pub mod separators;
 mod session;
@@ -15,6 +16,7 @@ pub mod writer;
 mod writer_ops;
 
 pub use catalog_graph::ClassicalGraphIndex;
+pub use queue_store::QueueStore;
 pub use session::{COUNTED_PLAY_PCT, PersistedSession, default_music_dir};
 pub use writer::{EmbeddingRow, IngestTrack, OrbisDb, SearchOutboxDoc};
 

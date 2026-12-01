@@ -203,7 +203,7 @@ pub fn track_matches_query(t: &Track, query_lower: &str) -> bool {
         || contains_ci(&t.genre, query_lower)
 }
 
-pub use orbis_types::catalog_keys::contains_ci;
+pub use orbis_types::catalog_keys::{build_shuffled_queue, contains_ci, fisher_yates_shuffle};
 
 pub fn fresh_shuffle_seed() -> u64 {
     let nanos = SystemTime::now()
@@ -211,44 +211,6 @@ pub fn fresh_shuffle_seed() -> u64 {
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(0x9E37_79B9_7F4A_7C15);
     nanos ^ 0xA076_1D64_78BD_642F
-}
-
-/// In-place Fisher–Yates shuffle using SplitMix64 (no external RNG crate needed).
-pub fn fisher_yates_shuffle<T>(items: &mut [T], mut state: u64) {
-    if items.len() < 2 {
-        return;
-    }
-    let mut next_u64 = || {
-        state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    };
-    for i in (1..items.len()).rev() {
-        let j = (next_u64() as usize) % (i + 1);
-        items.swap(i, j);
-    }
-}
-
-/// Places `base[anchor]` first and shuffles the remaining items.
-pub fn build_shuffled_queue(base: &[String], anchor: usize, seed: u64) -> Vec<String> {
-    if base.is_empty() {
-        return Vec::new();
-    }
-    let idx = anchor.min(base.len() - 1);
-    let chosen = base[idx].clone();
-    let mut rest: Vec<String> = base
-        .iter()
-        .enumerate()
-        .filter(|&(i, _)| i != idx)
-        .map(|(_, id)| id.clone())
-        .collect();
-    fisher_yates_shuffle(&mut rest, seed);
-    let mut out = Vec::with_capacity(base.len());
-    out.push(chosen);
-    out.extend(rest);
-    out
 }
 
 #[cfg(test)]

@@ -56,6 +56,14 @@ pub(crate) fn ensure_catalog_schema(conn: &Connection) -> Result<()> {
         "CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts USING fts5(disp_title, disp_artist, disp_album, \
            content='', contentless_delete=1, tokenize='trigram');",
     )?;
+    // The play queue (see `queue_store`): positions are dense `0..len`; `queue_meta` holds `rev` and `undo_slot`.
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS queue_items(pos INTEGER PRIMARY KEY, track_id TEXT NOT NULL); \
+         CREATE TABLE IF NOT EXISTS queue_base(pos INTEGER PRIMARY KEY, track_id TEXT NOT NULL); \
+         CREATE TABLE IF NOT EXISTS queue_undo_items(pos INTEGER PRIMARY KEY, track_id TEXT NOT NULL); \
+         CREATE TABLE IF NOT EXISTS queue_undo_base(pos INTEGER PRIMARY KEY, track_id TEXT NOT NULL); \
+         CREATE TABLE IF NOT EXISTS queue_meta(key TEXT PRIMARY KEY, val INTEGER NOT NULL);",
+    )?;
     Ok(())
 }
 
