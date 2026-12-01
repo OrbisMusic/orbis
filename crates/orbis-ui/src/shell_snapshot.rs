@@ -55,15 +55,27 @@ impl OrbisApp {
     }
 
     /// Reuses the last snapshot while nothing visible to mods changed (frames run up to 120Hz).
+    /// The library list (thousands of JSON objects) is carried over too unless the catalog or likes changed:
+    /// the clock alone changes the revision every second while playing.
     pub(crate) fn cached_snapshot(&mut self) -> OrbisHostSnapshot {
         let rev = self.snapshot_revision();
+        let lib_key = (self.tracks_rev, self.tracks.len(), self.liked_rev);
         match self.shell.snap_cache.take() {
             Some(snap) if snap.revision == rev => snap,
-            _ => self.shell_snapshot(),
+            Some(snap) if self.shell.snap_tracks_key == lib_key => self.shell_snapshot_with(snap.tracks),
+            _ => {
+                self.shell.snap_tracks_key = lib_key;
+                self.shell_snapshot()
+            }
         }
     }
 
     pub(crate) fn shell_snapshot(&self) -> OrbisHostSnapshot {
+        let tracks = self.tracks.iter().take(MAX_SNAPSHOT_TRACKS).map(|t| self.track_json(t)).collect();
+        self.shell_snapshot_with(tracks)
+    }
+
+    fn shell_snapshot_with(&self, tracks: Vec<Value>) -> OrbisHostSnapshot {
         let s = &self.session;
         let cur = self.current_track();
         // Mods see a window: the current track, then the next ones the core shares (not the whole queue).
@@ -96,12 +108,7 @@ impl OrbisApp {
                 "index": 0, "items": items, "position": self.queue.slot, "length": self.queue.len,
                 "repeat": repeat, "shuffle": s.shuffle,
             }),
-            tracks: self
-                .tracks
-                .iter()
-                .take(MAX_SNAPSHOT_TRACKS)
-                .map(|t| self.track_json(t))
-                .collect(),
+            tracks,
             dsp: json!({
                 "profileId": (!s.dsp.preset_name.is_empty()).then(|| s.dsp.preset_name.clone()),
                 "crossfeed": s.dsp.crossfeed_enabled,

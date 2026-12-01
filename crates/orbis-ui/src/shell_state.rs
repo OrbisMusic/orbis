@@ -67,6 +67,8 @@ pub struct ShellHostState {
     pub(crate) traffic_lights: Option<bool>,
     pub shared_rev: u64,
     pub(crate) snap_cache: Option<orbis_shell::OrbisHostSnapshot>,
+    /// (tracks_rev, track count, liked_rev) the cached snapshot's library list was built for.
+    pub(crate) snap_tracks_key: (u64, usize, u64),
 }
 
 impl ShellHostState {
@@ -102,6 +104,7 @@ impl ShellHostState {
             traffic_lights: None,
             shared_rev: 0,
             snap_cache: None,
+            snap_tracks_key: (0, 0, 0),
         }
     }
 
