@@ -142,62 +142,101 @@ pub(crate) fn migrate_catalog(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Rows written per transaction: short write locks, so session saves and core writes are never held up for long.
+const SYNC_BATCH: usize = 5_000;
+
 /// Mirrors the library exactly as the UI shows it (after the online overlay), in display order: display values,
 /// their sort/group keys, `lib_order` = position, `visible` = shown. Rows the UI does not show (offline volume,
 /// missing file) become invisible. Unchanged rows are skipped, so a repeat call writes nothing.
 pub(crate) fn sync_display(conn: &Connection, tracks: &[Track]) -> Result<()> {
-    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
-    let mut current: std::collections::HashMap<String, (Option<i64>, Option<i64>, i64)> = tx
+    sync_display_batched(conn, tracks, SYNC_BATCH)
+}
+
+enum DisplayOp<'a> {
+    Show { t: &'a Track, pos: i64, sig: i64, text_changed: bool },
+    Hide(String),
+}
+
+pub(crate) fn sync_display_batched(conn: &Connection, tracks: &[Track], batch: usize) -> Result<()> {
+    // Plan without a lock: what the table holds now, and what has to change.
+    let mut current: std::collections::HashMap<String, (Option<i64>, Option<i64>, i64)> = conn
         .prepare("SELECT id, disp_sig, lib_order, visible FROM tracks")?
         .query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?))))?
         .collect::<rusqlite::Result<_>>()?;
-    let fts_empty: bool = tx.query_row("SELECT NOT EXISTS (SELECT 1 FROM tracks_fts)", [], |r| r.get(0))?;
-    if fts_empty {
-        tx.execute(
-            "INSERT INTO tracks_fts (rowid, disp_title, disp_artist, disp_album) \
-             SELECT rowid, disp_title, disp_artist, disp_album FROM tracks WHERE disp_sig IS NOT NULL",
-            [],
-        )?;
-    }
-    {
-        let mut fts_del = tx.prepare_cached("DELETE FROM tracks_fts WHERE rowid = (SELECT rowid FROM tracks WHERE id = ?1)")?;
-        let mut fts_add = tx.prepare_cached(
-            "INSERT INTO tracks_fts (rowid, disp_title, disp_artist, disp_album) SELECT rowid, ?2, ?3, ?4 FROM tracks WHERE id = ?1",
-        )?;
-        let mut update = tx.prepare_cached(
-            "UPDATE tracks SET disp_title = ?2, disp_album = ?3, disp_artist = ?4, disp_cover = ?5, disp_sig = ?6, \
-               title_sort = ?7, artist_sort = ?8, album_sort = ?9, artist_key = ?10, genre_resolved = ?11, genre_sort = ?12, \
-               album_key = ?13, has_album = ?14, is_hires = ?15, lib_order = ?16, visible = 1, \
-               rating = COALESCE((SELECT value FROM ratings WHERE key = 't:' || ?1), 0), \
-               play_count = COALESCE((SELECT n FROM play_counts WHERE track_id = ?1), 0) WHERE id = ?1",
-        )?;
-        for (i, t) in tracks.iter().enumerate() {
-            let Some((sig, order, visible)) = current.remove(&t.id) else { continue };
-            let cover = t.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned());
-            let new_sig = display_sig(t, cover.as_deref());
-            let pos = i as i64;
-            if sig == Some(new_sig) && order == Some(pos) && visible == 1 {
-                continue;
-            }
-            let genre = resolve_track_genre(t);
-            update.execute(params![
-                t.id, t.title, t.album, t.artist, cover, new_sig, sort_key(&t.title), sort_key(&t.artist), sort_key(&t.album),
-                artist_key(&t.artist), genre, sort_key(&genre), t.cluster_key(), i64::from(t.has_album()),
-                i64::from(t.sample_rate > 48_000 || t.bit_depth >= 24 || t.is_dsd), pos
-            ])?;
-            if sig != Some(new_sig) {
-                fts_del.execute([&t.id])?;
-                fts_add.execute(params![t.id, t.title, t.artist, t.album])?;
-            }
+    let mut ops = Vec::new();
+    for (i, t) in tracks.iter().enumerate() {
+        let Some((sig, order, visible)) = current.remove(&t.id) else { continue };
+        let new_sig = display_sig(t, t.cover_path.as_ref().map(|p| p.to_string_lossy()).as_deref());
+        if sig != Some(new_sig) || order != Some(i as i64) || visible != 1 {
+            ops.push(DisplayOp::Show { t, pos: i as i64, sig: new_sig, text_changed: sig != Some(new_sig) });
         }
     }
     // Whatever is left was not shown by the UI.
-    let mut hide = tx.prepare_cached("UPDATE tracks SET visible = 0 WHERE id = ?1")?;
-    for (id, _) in current.into_iter().filter(|(_, (_, _, visible))| *visible == 1) {
-        hide.execute([id])?;
+    ops.extend(current.into_iter().filter(|(_, (_, _, visible))| *visible == 1).map(|(id, _)| DisplayOp::Hide(id)));
+    fill_fts_if_empty(conn, batch)?;
+    for chunk in ops.chunks(batch.max(1)) {
+        let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
+        {
+            let mut update = tx.prepare_cached(
+                "UPDATE tracks SET disp_title = ?2, disp_album = ?3, disp_artist = ?4, disp_cover = ?5, disp_sig = ?6, \
+                   title_sort = ?7, artist_sort = ?8, album_sort = ?9, artist_key = ?10, genre_resolved = ?11, genre_sort = ?12, \
+                   album_key = ?13, has_album = ?14, is_hires = ?15, lib_order = ?16, visible = 1, \
+                   rating = COALESCE((SELECT value FROM ratings WHERE key = 't:' || ?1), 0), \
+                   play_count = COALESCE((SELECT n FROM play_counts WHERE track_id = ?1), 0) WHERE id = ?1",
+            )?;
+            let mut fts_del = tx.prepare_cached("DELETE FROM tracks_fts WHERE rowid = (SELECT rowid FROM tracks WHERE id = ?1)")?;
+            let mut fts_add = tx.prepare_cached(
+                "INSERT INTO tracks_fts (rowid, disp_title, disp_artist, disp_album) SELECT rowid, ?2, ?3, ?4 FROM tracks WHERE id = ?1",
+            )?;
+            let mut hide = tx.prepare_cached("UPDATE tracks SET visible = 0 WHERE id = ?1")?;
+            for op in chunk {
+                match op {
+                    DisplayOp::Show { t, pos, sig, text_changed } => {
+                        let cover = t.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned());
+                        let genre = resolve_track_genre(t);
+                        update.execute(params![
+                            t.id, t.title, t.album, t.artist, cover, sig, sort_key(&t.title), sort_key(&t.artist), sort_key(&t.album),
+                            artist_key(&t.artist), genre, sort_key(&genre), t.cluster_key(), i64::from(t.has_album()),
+                            i64::from(t.sample_rate > 48_000 || t.bit_depth >= 24 || t.is_dsd), pos
+                        ])?;
+                        if *text_changed {
+                            fts_del.execute([&t.id])?;
+                            fts_add.execute(params![t.id, t.title, t.artist, t.album])?;
+                        }
+                    }
+                    DisplayOp::Hide(id) => {
+                        hide.execute([id])?;
+                    }
+                }
+            }
+        }
+        tx.commit()?;
     }
-    drop(hide);
-    tx.commit()?;
+    Ok(())
+}
+
+/// The first sync after the index exists fills it from rows already mirrored, a batch at a time.
+fn fill_fts_if_empty(conn: &Connection, batch: usize) -> Result<()> {
+    let empty: bool = conn.query_row("SELECT NOT EXISTS (SELECT 1 FROM tracks_fts)", [], |r| r.get(0))?;
+    if !empty {
+        return Ok(());
+    }
+    let mut last = 0_i64;
+    loop {
+        let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
+        let ids: Vec<i64> = tx
+            .prepare_cached("SELECT rowid FROM tracks WHERE disp_sig IS NOT NULL AND rowid > ?1 ORDER BY rowid LIMIT ?2")?
+            .query_map(params![last, batch.max(1) as i64], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        let Some(&end) = ids.last() else { break };
+        tx.execute(
+            "INSERT INTO tracks_fts (rowid, disp_title, disp_artist, disp_album) \
+             SELECT rowid, disp_title, disp_artist, disp_album FROM tracks WHERE disp_sig IS NOT NULL AND rowid > ?1 AND rowid <= ?2",
+            params![last, end],
+        )?;
+        tx.commit()?;
+        last = end;
+    }
     Ok(())
 }
 
@@ -465,6 +504,29 @@ mod tests {
         };
         crate::writer_ops::exec_ingest_batch(&mut conn, &[item]).unwrap();
         assert_eq!(display_row(&conn, "a").1.as_deref(), Some("zed"), "raw tags must not overwrite display sort keys");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sync_display_in_small_batches_matches_one_pass() {
+        let (s, dir) = store("display-batches");
+        let tracks: Vec<orbis_types::Track> = (0..7).map(|i| track(&format!("t{i}"), "X", "Jazz")).collect();
+        s.save_user_tracks(&tracks).unwrap();
+        // Show 5 of 7 in reverse, with one overlaid title, two batches of 2 rows at a time and more.
+        let mut shown: Vec<orbis_types::Track> = tracks[..5].iter().rev().cloned().collect();
+        shown[1].title = "Renamed".into();
+        super::sync_display_batched(&s.conn, &shown, 2).unwrap();
+        let conn = Connection::open(dir.join("db.sqlite")).unwrap();
+        let rows: Vec<String> = conn
+            .prepare("SELECT id || ':' || IFNULL(lib_order, '-') || ':' || visible || ':' || IFNULL(disp_title, '-') FROM tracks ORDER BY id").unwrap()
+            .query_map([], |r| r.get(0)).unwrap().flatten().collect();
+        assert_eq!(rows, ["t0:4:1:T", "t1:3:1:T", "t2:2:1:T", "t3:1:1:Renamed", "t4:0:1:T", "t5:-:0:-", "t6:-:0:-"]);
+        let fts: i64 = conn.query_row("SELECT COUNT(*) FROM tracks_fts", [], |r| r.get(0)).unwrap();
+        assert_eq!(fts, 5);
+        // Hiding works across batches too.
+        super::sync_display_batched(&s.conn, &shown[..1], 2).unwrap();
+        let visible: i64 = conn.query_row("SELECT COUNT(*) FROM tracks WHERE visible = 1", [], |r| r.get(0)).unwrap();
+        assert_eq!(visible, 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
