@@ -8,12 +8,12 @@ use std::path::PathBuf;
 impl OrbisCore {
     pub fn handle_command(&mut self, cmd: OrbisCommand) -> OrbisResponse {
         match cmd {
-            OrbisCommand::Play => { self.clear_preview_state(); self.playing = !self.queue.is_empty(); self.sync_loaded_play_state(); self.emit_state_and_ledger(); OrbisResponse::Snapshot(self.snapshot()) }
+            OrbisCommand::Play => { self.clear_preview_state(); self.playing = self.queue.len() > 0; self.sync_loaded_play_state(); self.emit_state_and_ledger(); OrbisResponse::Snapshot(self.snapshot()) }
             OrbisCommand::Pause => {
                 if self.preview_path.is_some() { return self.handle_stop_preview(); }
                 self.playing = false; self.audio.set_playing(false); self.emit_state_and_ledger(); OrbisResponse::Snapshot(self.snapshot())
             }
-            OrbisCommand::TogglePlay => { self.clear_preview_state(); self.playing = !self.playing && !self.queue.is_empty(); self.sync_loaded_play_state(); self.emit_state_and_ledger(); OrbisResponse::Snapshot(self.snapshot()) }
+            OrbisCommand::TogglePlay => { self.clear_preview_state(); self.playing = !self.playing && self.queue.len() > 0; self.sync_loaded_play_state(); self.emit_state_and_ledger(); OrbisResponse::Snapshot(self.snapshot()) }
             OrbisCommand::Next => { self.clear_preview_state(); self.resume_elapsed = None; self.step_queue(1) }
             OrbisCommand::Prev => { self.clear_preview_state(); self.resume_elapsed = None; self.step_queue(-1) }
             OrbisCommand::Seek { seconds } => self.handle_seek(seconds),
@@ -45,9 +45,10 @@ impl OrbisCore {
             OrbisCommand::SetQueue { queue_ids, slot, autoplay, start_sec } => {
                 self.clear_preview_state();
                 self.resume_elapsed = None;
-                self.queue = queue_ids;
-                self.slot = slot.min(self.queue.len().saturating_sub(1));
-                self.playing = autoplay && !self.queue.is_empty();
+                let entries = queue_ids.into_iter().map(|id| self.queue_entry(id)).collect();
+                if !self.queue.replace(entries, None) { self.queue.clear(); }
+                self.slot = (slot as u64).min(self.queue.len().saturating_sub(1));
+                self.playing = autoplay && self.queue.len() > 0;
                 if let Some(tr) = self.current_track().cloned() {
                     // Queue edit around the already-loaded track at its current position: don't reload (avoids an audible gap).
                     // A different start_sec (restart / seek via SetQueue) still reloads.
@@ -69,7 +70,8 @@ impl OrbisCore {
                 OrbisResponse::Snapshot(self.snapshot())
             }
             OrbisCommand::EnqueueTrack { track_id } => {
-                self.queue.push(track_id);
+                let entry = self.queue_entry(track_id);
+                self.queue.append(vec![entry]);
                 self.preload_next_slot();
                 self.emit_state_and_ledger();
                 OrbisResponse::Snapshot(self.snapshot())

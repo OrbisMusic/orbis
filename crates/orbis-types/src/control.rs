@@ -203,6 +203,20 @@ pub struct CoreSnapshot {
     pub dsp: DspConfig,
     pub ledger: Option<FidelityLedger>,
     pub target: AudioTargetInfo,
+    /// 2 = the core owns the queue and the fields below are set; older cores send none of them.
+    #[serde(default)]
+    pub protocol: u32,
+    #[serde(default)]
+    pub queue_len: u64,
+    /// Moves on every queue edit.
+    #[serde(default)]
+    pub queue_rev: u64,
+    /// Up to 50 ids after `slot`.
+    #[serde(default)]
+    pub upcoming: Vec<String>,
+    /// Seconds of the tracks after `slot`.
+    #[serde(default)]
+    pub remaining_secs: f64,
 }
 
 /// Wire shape: `{"status": "<variant>", "data": <payload>}` (adjacently tagged; internal tagging cannot carry the `Vec` variants).
@@ -258,6 +272,7 @@ mod wire_tests {
                 playing: true, preview_active: false, elapsed: 1.5, volume: 40, volume_mode: VolumeMode::Dsp64Bit,
                 muted: false, current_track: None, queue_ids: vec!["a".into()], slot: 0, active_deck: "d".into(),
                 dsp: DspConfig::default(), ledger: Some(ledger.clone()), target: AudioTargetInfo::default(),
+                protocol: 2, queue_len: 1, queue_rev: 3, upcoming: Vec::new(), remaining_secs: 0.0,
             }),
             OrbisResponse::Ledger(ledger),
             OrbisResponse::Meter(MeterTapSnapshot::default()),

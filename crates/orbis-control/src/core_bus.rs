@@ -1,9 +1,11 @@
 use crate::gear_profiles::GearProfileStore;
+use crate::queue_ops::{QueueSaver, UPCOMING, gapless_slot, restore_queue};
 use anyhow::Result;
 use async_channel::{Receiver, Sender};
 use orbis_analysis::{AnalysisCoordinator, OrbitIndex};
 use orbis_audio::{AudioDeviceWatcher, AudioEngine};
 use orbis_db::OrbisDb;
+use orbis_db::queue_store::QueueModel;
 use orbis_deck::DeckStore;
 use orbis_dsp::MeterTap;
 use orbis_library::MacLibraryWatcher;
@@ -80,8 +82,9 @@ pub struct OrbisCore {
     pub(crate) track_index: HashMap<String, usize>,
     /// `None` forces a rebuild on the next Orbit Radio request.
     pub(crate) orbit_cache: Option<OrbitCache>,
-    pub queue: Vec<String>,
-    pub slot: usize,
+    pub queue: QueueModel,
+    pub slot: u64,
+    pub(crate) queue_saver: Option<QueueSaver>,
     pub volume: u8,
     pub volume_mode: VolumeMode,
     pub muted: bool,
@@ -98,7 +101,8 @@ pub struct OrbisCore {
 
 impl OrbisCore {
     pub fn start(app_dir: &Path, initial_tracks: Vec<Track>) -> Result<CoreHandle> {
-        let db = OrbisDb::open(&app_dir.join("orbis.sqlite"))?;
+        let db_path = app_dir.join("orbis.sqlite");
+        let db = OrbisDb::open(&db_path)?;
         let search = SearchIndex::open(&app_dir.join("search_idx"))?;
         let decks = DeckStore::open(&app_dir.join("decks"))?;
         let gear = GearProfileStore::new();
@@ -118,13 +122,13 @@ impl OrbisCore {
             let default_roots: Vec<PathBuf> = orbis_db::default_music_dir().into_iter().collect();
             let watcher = MacLibraryWatcher::start(&default_roots, 800).ok();
 
-            let queue: Vec<String> = initial_tracks.iter().map(|t| t.id.clone()).collect();
-            let track_index = initial_tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
+            let track_index: HashMap<String, usize> = initial_tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
+            let (queue, slot, queue_saver) = restore_queue(&db_path, &initial_tracks, &track_index);
             let known_device_names = audio.list_targets().into_iter().map(|d| d.name.to_ascii_lowercase()).collect();
             let device_watcher = AudioDeviceWatcher::start();
             let mut core = Self {
                 db, search, decks, gear, audio, analyzer, watcher, device_watcher, known_device_names, output_pinned: false,
-                tracks: initial_tracks, track_index, orbit_cache: None, queue, slot: 0, volume: 72,
+                tracks: initial_tracks, track_index, orbit_cache: None, queue, slot, queue_saver, volume: 72,
                 volume_mode: VolumeMode::Dsp64Bit, muted: false, playing: false,
                 loaded_track_id: None, preview_cache_dir, preview_path: None, resume_elapsed: None,
                 active_deck: "studio-reference".into(),
@@ -133,7 +137,7 @@ impl OrbisCore {
             let init_dev = core.audio.device_name.clone();
             let _ = core.restore_device_profile(&init_dev);
             core.bootstrap_graph_and_analysis();
-            if let Some(first) = core.tracks.first().cloned() {
+            if let Some(first) = core.current_track().cloned() {
                 core.audio.load(first.audio_path, 0.0, first.duration, false);
                 core.loaded_track_id = Some(first.id);
                 core.preload_next_slot();
@@ -160,6 +164,7 @@ impl OrbisCore {
                     Err(async_channel::TryRecvError::Closed) => break,
                 }
             }
+            core.close_queue_saver();
         })?;
 
         let mut handle = CoreHandle::from_channel(req_tx, event_subs);
@@ -180,7 +185,7 @@ impl OrbisCore {
     }
 
     pub(crate) fn current_track(&self) -> Option<&Track> {
-        self.track(self.queue.get(self.slot)?)
+        self.track(self.queue.id_at(self.slot)?)
     }
 
     pub(crate) fn snapshot(&self) -> CoreSnapshot {
@@ -191,8 +196,13 @@ impl OrbisCore {
         CoreSnapshot {
             playing: self.playing, preview_active, elapsed, volume: self.volume,
             volume_mode: self.volume_mode, muted: self.muted, current_track: cur,
-            queue_ids: self.queue.clone(), slot: self.slot, active_deck: self.active_deck.clone(),
+            // shortcut: the whole queue is still copied for the UI, which mirrors it until it reads windows (Task 4).
+            queue_ids: (0..self.queue.len()).filter_map(|i| self.queue.id_at(i)).map(String::from).collect(),
+            slot: self.slot as usize, active_deck: self.active_deck.clone(),
             dsp: self.dsp.clone(), ledger, target: self.audio.current_target(),
+            protocol: 2, queue_len: self.queue.len(), queue_rev: self.queue.rev(),
+            upcoming: self.queue.window(self.slot + 1, UPCOMING).iter().map(|e| e.id.to_string()).collect(),
+            remaining_secs: self.queue.remaining_secs(self.slot),
         }
     }
 
@@ -217,7 +227,7 @@ impl OrbisCore {
     }
 
     pub(crate) fn preload_next_slot(&self) {
-        if let Some(next_id) = self.queue.get(self.slot + 1) && let Some(tr) = self.track(next_id) {
+        if let Some(next_id) = self.queue.id_at(self.slot + 1) && let Some(tr) = self.track(next_id) {
             let same_album = self.current_track().is_some_and(|cur| cur.cluster_key() == tr.cluster_key());
             self.audio.preload_next(tr.audio_path.clone(), tr.duration, same_album);
         }
@@ -238,9 +248,9 @@ impl OrbisCore {
                 self.emit_state_and_ledger();
             }
         }
-        if self.preview_path.is_none() && self.audio.take_gapless_advanced() && self.slot + 1 < self.queue.len() {
-            self.slot += 1;
-            self.loaded_track_id = self.queue.get(self.slot).cloned();
+        if self.preview_path.is_none() && self.audio.take_gapless_advanced() && let Some(next) = gapless_slot(self.queue.len(), self.slot) {
+            self.slot = next;
+            self.loaded_track_id = self.queue.id_at(self.slot).map(String::from);
             self.sync_dsp();
             self.preload_next_slot();
             self.emit_state_and_ledger();
@@ -256,5 +266,6 @@ impl OrbisCore {
             self.last_reconcile = Instant::now();
             self.poll_watcher(disk_ev);
         }
+        self.poll_queue_save(false);
     }
 }

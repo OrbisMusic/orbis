@@ -68,7 +68,7 @@ pub(crate) async fn forward_remote_command(core: &CoreHandle, cmd: OrbisCommand)
     }
     if matches!(cmd, OrbisCommand::PlayTrack { .. } | OrbisCommand::EnqueueTrack { .. } | OrbisCommand::StartOrbitRadio { .. })
         && let OrbisResponse::Snapshot(s) = core.send(OrbisCommand::GetSnapshot).await
-        && s.queue_ids.len() >= MAX_REMOTE_QUEUE_IDS
+        && s.queue_len >= MAX_REMOTE_QUEUE_IDS as u64
     {
         return OrbisResponse::Error { code: "queue_full".into(), message: format!("queue is capped at {MAX_REMOTE_QUEUE_IDS} tracks for remotes") };
     }

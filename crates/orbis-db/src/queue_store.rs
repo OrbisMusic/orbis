@@ -7,7 +7,7 @@ use orbis_types::queue_rules::{dedupe_upcoming, reorder_slot, retain_queued};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params, params_from_iter};
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// One queued track. Equality and hashing use the id only (`dedupe_upcoming` keys on it); `dur` follows from the id.
 #[derive(Debug, Clone)]
@@ -57,6 +57,11 @@ pub struct QueueModel {
 }
 
 impl QueueModel {
+    /// What `QueueStore::save` reads (orders, shuffle flag, rev) without the undo copy, to hand to a saver thread.
+    pub fn persist_copy(&self) -> Self {
+        Self { queue: self.queue.clone(), base: self.base.clone(), shuffled: self.shuffled, undo: None, rev: self.rev }
+    }
+
     pub fn rev(&self) -> u64 {
         self.rev
     }
@@ -290,6 +295,9 @@ impl QueueStore {
     /// Fills the `_next` shadow tables in `batch`-row transactions, then swaps them in with renames in one short IMMEDIATE
     /// transaction; the old rows are dropped after it.
     fn save_batched(conn: &Connection, model: &QueueModel, slot: u64, batch: usize) -> Result<()> {
+        // Single-saver contract: two savers could swap in each other's half-written shadow tables.
+        static SAVE: Mutex<()> = Mutex::new(());
+        let _one = SAVE.lock().unwrap_or_else(|e| e.into_inner());
         conn.execute_batch(
             "DROP TABLE IF EXISTS queue_items_next; DROP TABLE IF EXISTS queue_base_next; \
              CREATE TABLE queue_items_next(pos INTEGER PRIMARY KEY, track_id TEXT NOT NULL, dur REAL NOT NULL); \
@@ -348,6 +356,29 @@ impl QueueStore {
             .map(|id| id.map(|id| interned.get(id.as_str()).cloned().unwrap_or_else(|| id.into())))
             .collect::<rusqlite::Result<_>>()?;
         Ok(Some((QueueModel { queue, base, shuffled, undo: None, rev: 0 }, slot.max(0) as u64)))
+    }
+
+    /// The queue the UI saved before the tables existed (`session_queue_v1`, plus `shuffle` from `session_v1`), without
+    /// ids `dur_of` does not know (as `load_session` drops them). None when there is no such row or nothing known is left.
+    /// The row is left in place so an older build still finds it.
+    pub fn migrate_legacy(conn: &Connection, dur_of: impl Fn(&str) -> Option<f32>) -> Result<Option<QueueModel>> {
+        let kv = |key: &str| -> Result<Option<String>> {
+            Ok(conn.query_row("SELECT val FROM kv_state WHERE key = ?1", [key], |r| r.get(0)).optional()?)
+        };
+        let Some(raw) = kv("session_queue_v1")? else { return Ok(None) };
+        let Ok((queue, base)) = serde_json::from_str::<(Vec<String>, Vec<String>)>(&raw) else { return Ok(None) };
+        let queue: Vec<QueueEntry> =
+            queue.into_iter().filter_map(|id| dur_of(&id).map(|dur| QueueEntry::new(id, dur))).collect();
+        if queue.is_empty() {
+            return Ok(None);
+        }
+        let interned: HashSet<Arc<str>> = queue.iter().map(|e| e.id.clone()).collect();
+        let base = base.into_iter().filter(|id| dur_of(id).is_some()).map(|id| interned.get(id.as_str()).cloned().unwrap_or_else(|| id.into())).collect();
+        let shuffled = kv("session_v1")?
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+            .and_then(|v| v.get("shuffle")?.as_bool())
+            .unwrap_or(false);
+        Ok(Some(QueueModel { queue, base, shuffled, undo: None, rev: 1 }))
     }
 
     /// The query's ids with durations, in its order: what Play freezes into the queue (pass it to `QueueModel::replace`).

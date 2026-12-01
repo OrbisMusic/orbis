@@ -19,6 +19,8 @@ pub use catalog_graph::ClassicalGraphIndex;
 pub use queue_store::QueueStore;
 pub use session::{COUNTED_PLAY_PCT, PersistedSession, default_music_dir};
 pub use writer::{EmbeddingRow, IngestTrack, OrbisDb, SearchOutboxDoc};
+/// A read-write connection with the schema applied (the core's queue saver owns one).
+pub use writer_ops::open_rw_connection;
 
 use anyhow::Result;
 use orbis_types::{Mix, Track};

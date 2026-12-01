@@ -53,7 +53,7 @@ impl OrbisCore {
     }
 
     pub(crate) fn handle_ingest_tracks(&mut self, incoming: Vec<Track>, append_to_queue: bool) -> OrbisResponse {
-        let (mut fresh, mut retagged) = (Vec::new(), Vec::new());
+        let (mut fresh, mut retagged, mut queued) = (Vec::new(), Vec::new(), Vec::new());
         for tr in incoming {
             match self.track_index.get(&tr.id) {
                 // Same file, new tags (retagged in another app): refresh DB and search, keep queue order.
@@ -64,13 +64,14 @@ impl OrbisCore {
                 None => {
                     self.track_index.insert(tr.id.clone(), self.tracks.len());
                     if append_to_queue {
-                        self.queue.push(tr.id.clone());
+                        queued.push(orbis_db::queue_store::QueueEntry::new(tr.id.as_str(), tr.duration as f32));
                     }
                     fresh.push(tr.clone());
                     self.tracks.push(tr);
                 }
             }
         }
+        self.queue.append(queued);
         if !fresh.is_empty() || !retagged.is_empty() {
             let all: Vec<Track> = fresh.iter().chain(&retagged).cloned().collect();
             let (items, works) = build_ingest_batch(&all);
