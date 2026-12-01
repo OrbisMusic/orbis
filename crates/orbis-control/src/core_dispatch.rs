@@ -42,36 +42,13 @@ impl OrbisCore {
                 OrbisResponse::Snapshot(self.snapshot())
             }
             OrbisCommand::PlayTrack { track_id, policy } => { self.clear_preview_state(); self.resume_elapsed = None; self.handle_play_track(track_id, policy) }
-            OrbisCommand::SetQueue { queue_ids, slot, autoplay, start_sec } => {
-                self.clear_preview_state();
-                self.resume_elapsed = None;
-                let entries = queue_ids.into_iter().map(|id| self.queue_entry(id)).collect();
-                if !self.queue.replace(entries, None) { self.queue.clear(); }
-                self.slot = (slot as u64).min(self.queue.len().saturating_sub(1));
-                self.playing = autoplay && self.queue.len() > 0;
-                if let Some(tr) = self.current_track().cloned() {
-                    // Queue edit around the already-loaded track at its current position: don't reload (avoids an audible gap).
-                    // A different start_sec (restart / seek via SetQueue) still reloads.
-                    if self.loaded_track_id.as_deref() == Some(tr.id.as_str()) && (start_sec - self.audio.elapsed()).abs() < 1.0 {
-                        self.audio.set_playing(self.playing);
-                        self.preload_next_slot();
-                        self.emit_state_and_ledger();
-                        return OrbisResponse::Snapshot(self.snapshot());
-                    }
-                    self.audio.load(tr.audio_path, start_sec, tr.duration, self.playing);
-                    self.loaded_track_id = Some(tr.id);
-                    self.sync_dsp();
-                    self.preload_next_slot();
-                } else {
-                    self.audio.set_playing(false);
-                    self.loaded_track_id = None;
-                }
-                self.emit_state_and_ledger();
-                OrbisResponse::Snapshot(self.snapshot())
-            }
+            OrbisCommand::FlushQueue => self.flush_queue(),
             OrbisCommand::ReplaceQueue { fill, autoplay, start_sec } => self.handle_replace_queue(fill, autoplay, start_sec),
             OrbisCommand::QueueEdit { edit } => self.handle_queue_edit(edit),
             OrbisCommand::QueueJump { slot, autoplay } => self.handle_queue_jump(slot, autoplay),
+            OrbisCommand::QueueIdsFrom { start } => {
+                OrbisResponse::QueueWindow { start, ids: (start..self.queue.len()).filter_map(|i| self.queue.id_at(i)).map(String::from).collect() }
+            }
             OrbisCommand::QueueWindow { start, limit } => {
                 OrbisResponse::QueueWindow { start, ids: self.queue.window(start, limit).iter().map(|e| e.id.to_string()).collect() }
             }

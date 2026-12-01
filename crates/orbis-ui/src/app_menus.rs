@@ -152,7 +152,12 @@ pub fn install_app_menus(cx: &mut App, handle: WindowHandle<OrbisApp>, loc: Loca
     cx.on_action(|_: &ShowAllApps, cx| cx.unhide_other_apps());
     // Batched persist_dirty state must reach disk on cmd-q (app quit) and on window close (entity release).
     let _ = handle.update(cx, |_, _, cx| {
-        cx.on_app_quit(|app, _| { app.flush_persist_if_due(Instant::now(), true); async {} }).detach();
+        cx.on_app_quit(|app, _| {
+            app.flush_persist_if_due(Instant::now(), true);
+            // The core saves the queue a second after a change; quitting must not lose that second.
+            if !app.remote_bridge.is_remote_client() { let _ = app.audio.send(orbis_types::OrbisCommand::FlushQueue); }
+            async {}
+        }).detach();
         cx.on_release(|app, _| app.flush_persist_if_due(Instant::now(), true)).detach();
     });
 

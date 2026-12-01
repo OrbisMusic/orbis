@@ -1,6 +1,6 @@
 use crate::i18n::{t, tf};
 use orbis_types::{LocaleId, Track, format_clock};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy)]
@@ -71,27 +71,8 @@ pub fn count_orbit_radio_candidates(tracks: &[Track], seed_id: Option<&str>, lim
 #[cfg(test)]
 use orbis_types::queue_rules::{dedupe_upcoming, remove_slot, reorder_slot, retain_queued};
 
-pub fn pick_orbit_radio_tracks(tracks: &[Track], queue: &[String], seed_id: Option<&str>, limit: usize) -> Vec<String> {
-    if tracks.is_empty() || limit == 0 {
-        return Vec::new();
-    }
-    let seed = seed_id.and_then(|id| tracks.iter().find(|t| t.id == id));
-    let seed_genre = seed.map(|t| t.primary_genre()).unwrap_or("");
-    let seed_artist = seed.map(|t| t.artist.as_str()).unwrap_or("");
-    let in_queue: HashSet<&str> = queue.iter().map(String::as_str).collect();
-    let mut scored: Vec<(u8, String)> = tracks
-        .iter()
-        .filter(|t| Some(t.id.as_str()) != seed_id)
-        .map(|t| {
-            let unqueued = if in_queue.contains(t.id.as_str()) { 0 } else { 4 };
-            let genre = if !seed_genre.is_empty() && t.primary_genre().eq_ignore_ascii_case(seed_genre) { 2 } else { 0 };
-            let diff_artist = if !seed_artist.is_empty() && !t.artist.eq_ignore_ascii_case(seed_artist) { 1 } else { 0 };
-            (unqueued + genre + diff_artist, t.id.clone())
-        })
-        .collect();
-    scored.sort_by_key(|a| std::cmp::Reverse(a.0));
-    scored.into_iter().take(limit).map(|(_, id)| id).collect()
-}
+#[cfg(test)]
+use orbis_types::queue_rules::pick_orbit_radio_tracks;
 
 #[cfg(test)]
 #[path = "logic_tests.rs"]

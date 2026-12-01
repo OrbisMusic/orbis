@@ -96,39 +96,6 @@ fn bench_load_catalog_1m() {
     let _ = fs::remove_dir_all(dir);
 }
 
-/// Upgrade cost: 1M legacy payloads only in `user_tracks`, then time `migrate_catalog` (a background thread in the app).
-#[test]
-#[ignore]
-fn bench_migrate_1m() {
-    let n = std::env::var("ORBIS_BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(1_000_000);
-    let dir = bench_dir("migrate");
-    let db = dir.join("db.sqlite");
-    drop(OrbisStore::open(&db, dir.clone()).expect("create schema"));
-    let mut conn = rusqlite::Connection::open(&db).unwrap();
-    for start in (0..n).step_by(10_000) {
-        let tx = conn.transaction().unwrap();
-        {
-            let mut stmt = tx.prepare_cached("INSERT INTO user_tracks (id, payload) VALUES (?1, ?2)").unwrap();
-            for i in start..(start + 10_000).min(n) {
-                let t = Track {
-                    id: format!("bench-{i}"), title: format!("Track {i}"), album: format!("Album {}", i / 12),
-                    artist: format!("Artist {}", i / 120), genre: format!("Genre {}", i % 24), duration: 180.0,
-                    sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false,
-                    wave: vec![128; 8], cover_path: None, audio_path: PathBuf::from(format!("/music/{i}.flac")),
-                };
-                stmt.execute(rusqlite::params![t.id, serde_json::to_string(&t).unwrap()]).unwrap();
-            }
-        }
-        tx.commit().unwrap();
-    }
-    drop(conn);
-    let store = OrbisStore::open(&db, dir.clone()).expect("open store");
-    let t = Instant::now();
-    store.migrate_catalog().expect("migrate");
-    println!("migrate_ms={} rows={n}", t.elapsed().as_millis());
-    let _ = fs::remove_dir_all(dir);
-}
-
 fn p95(mut ms: Vec<f64>) -> f64 {
     ms.sort_by(f64::total_cmp);
     ms[(ms.len() * 95 / 100).min(ms.len() - 1)]

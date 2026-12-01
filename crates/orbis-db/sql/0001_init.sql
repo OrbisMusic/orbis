@@ -3,7 +3,3 @@ CREATE TABLE IF NOT EXISTS kv_state (
     val TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS user_tracks (
-    id TEXT PRIMARY KEY,
-    payload TEXT NOT NULL
-);

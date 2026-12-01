@@ -24,7 +24,7 @@ pub use writer_ops::open_rw_connection;
 
 use anyhow::Result;
 use orbis_types::{Mix, Track};
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
@@ -156,30 +156,7 @@ impl OrbisStore {
             available(&t.audio_path) && seen_ids.insert(t.id.clone()) && seen_paths.insert(fnv1a(t.audio_path.as_os_str().as_encoded_bytes()))
         };
         // Catalog rows: `waveform_json` already holds the analysed wave when there is one, else the scanner placeholder.
-        if catalog::catalog_lag(&self.conn).ok().flatten().is_some() {
-            // shortcut: payload fallback for one release while the catalog migration may lag; delete when user_tracks is dropped
-            if let Ok(mut stmt) = self.conn.prepare("SELECT payload FROM user_tracks ORDER BY rowid DESC")
-                && let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0))
-            {
-                for payload in rows.flatten() {
-                    if let Ok(t) = serde_json::from_str::<Track>(&payload) && keep(&t) {
-                        tracks.push(t);
-                    }
-                }
-            }
-            // Swap the scanner's header-byte placeholder for the analysed R128 waveform where one exists.
-            if let Ok(mut stmt) = self.conn.prepare("SELECT id, waveform_json FROM tracks WHERE lufs IS NOT NULL")
-                && let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
-            {
-                let mut waves: HashMap<String, Vec<u8>> = rows
-                    .flatten()
-                    .filter_map(|(id, json)| serde_json::from_str::<Vec<u8>>(&json).ok().filter(|w| !w.is_empty()).map(|w| (id, w)))
-                    .collect();
-                for t in &mut tracks {
-                    if let Some(w) = waves.remove(&t.id) { t.wave = w; }
-                }
-            }
-        } else if let Ok(mut stmt) = self.conn.prepare(
+        if let Ok(mut stmt) = self.conn.prepare(
             "SELECT id, title, album, artist, genre, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, waveform_json, cover_path, audio_path \
              FROM tracks WHERE scan_order IS NOT NULL ORDER BY scan_order DESC",
         ) && let Ok(rows) = stmt.query_map([], |r| {
@@ -220,12 +197,6 @@ impl OrbisStore {
             .unwrap_or_default()
     }
 
-    /// Brings the catalog up to date with `user_tracks`, in short batches; meant for a background thread at startup.
-    /// Until it finishes, `load_catalog` reads the payloads, so the visible library is the same either way.
-    pub fn migrate_catalog(&self) -> Result<()> {
-        catalog::migrate_catalog(&self.conn)
-    }
-
     /// How many tracks answer `q` (visible rows of the display mirror only).
     pub fn query_count(&self, q: &orbis_types::library_query::LibraryQuery) -> Result<u64> {
         library_query::count(&self.conn, q)
@@ -256,25 +227,15 @@ impl OrbisStore {
         catalog::sync_display(&self.conn, tracks)
     }
 
+    /// Saves tracks into the catalog; each becomes the newest in "#" order (a re-save moves it to the top).
     pub fn save_user_tracks(&self, tracks: &[Track]) -> Result<usize> {
-        // IMMEDIATE: a background migration batch committing between our read and write would otherwise fail the save.
         let tx = rusqlite::Transaction::new_unchecked(&self.conn, rusqlite::TransactionBehavior::Immediate)?;
-        // While the catalog lags, leave `scan_order` to the migration: a fresh rowid here would mark older rows as done.
-        let synced = catalog::catalog_lag(&tx)?.is_none();
-        let mut count = 0;
-        {
-            let mut stmt = tx.prepare_cached(
-                "INSERT OR REPLACE INTO user_tracks (id, payload) VALUES (?1, ?2)",
-            )?;
-            for t in tracks {
-                let json = serde_json::to_string(t)?;
-                stmt.execute(params![t.id, json])?;
-                // The payload's rowid is the "#" order, so the catalog matches `user_tracks ORDER BY rowid DESC`.
-                catalog::upsert_catalog_track(&tx, t, synced.then(|| tx.last_insert_rowid()))?;
-                count += 1;
-            }
+        let mut next: i64 = tx.query_row("SELECT COALESCE(MAX(scan_order), 0) FROM tracks", [], |r| r.get(0))?;
+        for t in tracks {
+            next += 1;
+            catalog::upsert_catalog_track(&tx, t, Some(next))?;
         }
         tx.commit()?;
-        Ok(count)
+        Ok(tracks.len())
     }
 }

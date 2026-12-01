@@ -199,8 +199,6 @@ impl OrbisCore {
             playing: self.playing, preview_active, elapsed, volume: self.volume,
             volume_mode: self.volume_mode, muted: self.muted, current_track: cur,
             // shortcut: the whole queue is still copied for the UI, which mirrors it until it reads windows (Task 4).
-            // Sent empty (protocol 2): clients read queue_len / upcoming / QueueWindow. Old clients see an empty queue.
-            queue_ids: Vec::new(),
             slot: self.slot as usize, active_deck: self.active_deck.clone(),
             dsp: self.dsp.clone(), ledger, target: self.audio.current_target(),
             protocol: 2, queue_len: self.queue.len(), queue_rev: self.queue.rev(),

@@ -23,7 +23,6 @@ const WS_DEAD_PEER_TIMEOUT: Duration = Duration::from_secs(60);
 /// Everything else (DB writes, DSP/gear/output/volume-mode changes, filesystem, decks) stays local-only.
 pub fn is_remote_command_allowed(cmd: &OrbisCommand) -> bool {
     match cmd {
-        OrbisCommand::SetQueue { queue_ids, .. } => queue_ids.len() <= MAX_REMOTE_QUEUE_IDS,
         OrbisCommand::GetAlbumGraph { track_ids } => track_ids.len() <= MAX_REMOTE_QUEUE_IDS,
         OrbisCommand::ReplaceQueue { fill: QueueFill::Ids { ids, .. }, .. } => ids.len() <= MAX_REMOTE_QUEUE_IDS,
         OrbisCommand::QueueEdit { edit: QueueEdit::Append { ids } } => ids.len() <= MAX_REMOTE_QUEUE_IDS,
@@ -70,12 +69,12 @@ fn grows_queue(cmd: &OrbisCommand) -> bool {
         OrbisCommand::PlayTrack { .. }
             | OrbisCommand::EnqueueTrack { .. }
             | OrbisCommand::StartOrbitRadio { .. }
-            | OrbisCommand::QueueEdit { edit: QueueEdit::Append { .. } | QueueEdit::InsertNext { .. } | QueueEdit::CopyOrMoveNext { .. } }
+            | OrbisCommand::QueueEdit { edit: QueueEdit::Append { .. } | QueueEdit::InsertNext { .. } | QueueEdit::CopyOrMoveNext { .. } | QueueEdit::AppendRadio { .. } }
     )
 }
 
 /// Runs an allowlisted remote command; queue-growing commands are refused once the queue holds
-/// `MAX_REMOTE_QUEUE_IDS` (the same bound `SetQueue` gets), so a remote can't grow it without limit.
+/// `MAX_REMOTE_QUEUE_IDS` (the same bound a replaced queue gets), so a remote can't grow it without limit.
 pub(crate) async fn forward_remote_command(core: &CoreHandle, cmd: OrbisCommand) -> OrbisResponse {
     if !is_remote_command_allowed(&cmd) {
         return OrbisResponse::Error {
@@ -265,10 +264,6 @@ mod tests {
         for cmd in &denied {
             assert!(!is_remote_command_allowed(cmd), "{cmd:?} must be local-only");
         }
-        let ok_queue = OrbisCommand::SetQueue { queue_ids: vec!["a".into(); 10_000], slot: 0, autoplay: true, start_sec: 0.0 };
-        assert!(is_remote_command_allowed(&ok_queue));
-        let big_queue = OrbisCommand::SetQueue { queue_ids: vec!["a".into(); 10_001], slot: 0, autoplay: true, start_sec: 0.0 };
-        assert!(!is_remote_command_allowed(&big_queue));
         assert!(is_remote_command_allowed(&OrbisCommand::EnqueueTrack { track_id: "a".into() }));
         let ids = |n| orbis_types::QueueFill::Ids { ids: vec!["a".into(); n], pos: 0, shuffle_seed: None };
         assert!(is_remote_command_allowed(&OrbisCommand::ReplaceQueue { fill: ids(10_000), autoplay: true, start_sec: 0.0 }));

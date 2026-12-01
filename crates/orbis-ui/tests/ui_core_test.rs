@@ -2,8 +2,8 @@ use orbis_control::OrbisCore;
 use orbis_deck::{DeckSandbox, DeckStore, DeckTheme};
 use orbis_library::ArtworkStore;
 use orbis_types::{
-    ColorMode, DeckThemeId, DspConfig, LensCriteria, OrbisCommand, OrbisResponse, PlaybackPolicy,
-    Track, VolumeMode,
+    ColorMode, DeckThemeId, DspConfig, LensCriteria, OrbisCommand, OrbisResponse, PlaybackPolicy, QueueEdit,
+    QueueFill, Track, VolumeMode,
 };
 use orbis_ui::core_facade::CoreAudioFacade;
 use orbis_ui::shell_host::tree_has_slot;
@@ -72,6 +72,78 @@ fn sample_tracks(dir: &std::path::Path) -> Vec<Track> {
     ]
 }
 
+fn replace(facade: &CoreAudioFacade, ids: &[&str], pos: u64, autoplay: bool) -> orbis_types::CoreSnapshot {
+    let ids = ids.iter().map(|s| s.to_string()).collect();
+    match facade.send(OrbisCommand::ReplaceQueue { fill: QueueFill::Ids { ids, pos, shuffle_seed: None }, autoplay, start_sec: 0.0 }) {
+        OrbisResponse::Snapshot(s) => s,
+        other => panic!("expected a snapshot, got {other:?}"),
+    }
+}
+
+fn snap(facade: &CoreAudioFacade, cmd: OrbisCommand) -> orbis_types::CoreSnapshot {
+    match facade.send(cmd) {
+        OrbisResponse::Snapshot(s) => s,
+        other => panic!("expected a snapshot, got {other:?}"),
+    }
+}
+
+fn cur(s: &orbis_types::CoreSnapshot) -> String {
+    s.current_track.as_ref().map(|t| t.id.clone()).unwrap_or_default()
+}
+
+/// The UI's queue operations as the core now runs them, on a 2,000-track queue; expected values follow the old
+/// Vec rules (queue/ops.rs before Phase 3).
+#[test]
+fn queue_commands_keep_the_old_vec_behaviour_on_a_big_queue() {
+    let dir = std::env::temp_dir().join(format!("orbis-ui-queue-parity-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let wav = dir.join("t.wav");
+    write_test_wav(&wav, 8_000, 30);
+    let ids: Vec<String> = (0..2000).map(|i| format!("t{i:04}")).collect();
+    let tracks: Vec<Track> = ids
+        .iter()
+        .map(|id| Track {
+            id: id.clone(), title: id.clone(), album: format!("Album {}", &id[..3]), artist: "A".into(), genre: "Jazz".into(),
+            duration: 30.0, sample_rate: 8_000, bit_depth: 16, format: "WAV".into(), is_lossy: false, is_dsd: false,
+            wave: Vec::new(), cover_path: None, audio_path: wav.clone(),
+        })
+        .collect();
+    let facade = CoreAudioFacade::from_handle(OrbisCore::start(&dir, tracks).unwrap(), false);
+    let all: Vec<&str> = ids.iter().map(String::as_str).collect();
+
+    let s = replace(&facade, &all, 10, true);
+    assert_eq!((s.queue_len, s.slot, cur(&s).as_str(), s.upcoming.len()), (2000, 10, "t0010", 50));
+    assert_eq!(s.remaining_secs, 1989.0 * 30.0);
+    // Next / Prev wrap (manual steps).
+    assert_eq!(snap(&facade, OrbisCommand::Next).slot, 11);
+    assert_eq!(snap(&facade, OrbisCommand::QueueJump { slot: 0, autoplay: true }).slot, 0);
+    assert_eq!(snap(&facade, OrbisCommand::Prev).slot, 1999, "prev at the first row wraps to the last");
+    // Remove the current row: the next one plays, play state kept; undo brings it back.
+    snap(&facade, OrbisCommand::QueueJump { slot: 5, autoplay: true });
+    let s = snap(&facade, OrbisCommand::QueueEdit { edit: QueueEdit::Remove { positions: vec![5] } });
+    assert_eq!((s.queue_len, s.slot, cur(&s).as_str(), s.playing), (1999, 5, "t0006", true));
+    let s = snap(&facade, OrbisCommand::QueueEdit { edit: QueueEdit::Undo });
+    assert_eq!((s.queue_len, cur(&s).as_str()), (2000, "t0005"));
+    // Play next: right after the current row.
+    let s = snap(&facade, OrbisCommand::QueueEdit { edit: QueueEdit::InsertNext { id: "t1500".into() } });
+    assert_eq!((s.queue_len, s.upcoming[0].as_str()), (2001, "t1500"));
+    // Shuffle on: the current track leads; off: back at its base position.
+    let s = snap(&facade, OrbisCommand::QueueEdit { edit: QueueEdit::Reshuffle { seed: 42 } });
+    assert_eq!((s.slot, cur(&s).as_str(), s.queue_len), (0, "t0005", 2001));
+    let s = snap(&facade, OrbisCommand::QueueEdit { edit: QueueEdit::Unshuffle });
+    assert_eq!((s.slot, cur(&s).as_str(), s.upcoming[0].as_str()), (5, "t0005", "t1500"));
+    // Appends reach the core (the old enqueue_playlist never synced).
+    let s = snap(&facade, OrbisCommand::QueueEdit { edit: QueueEdit::Append { ids: vec!["t0001".into(), "t0002".into()] } });
+    assert_eq!(s.queue_len, 2003);
+    // Orbit Radio at the end of the queue (repeat Off): five picks appended, the UI then jumps to the first.
+    let s = snap(&facade, OrbisCommand::QueueEdit { edit: QueueEdit::AppendRadio { count: 5 } });
+    assert_eq!(s.queue_len, 2008);
+    let s = snap(&facade, OrbisCommand::QueueJump { slot: 2003, autoplay: true });
+    assert_eq!((s.slot, s.upcoming.len()), (2003, 4));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn core_facade_drives_queue_editions_lens_search_decks_and_dop_interlock() {
     let dir = std::env::temp_dir().join(format!("orbis-ui-core-test-{}", std::process::id()));
@@ -80,10 +152,10 @@ fn core_facade_drives_queue_editions_lens_search_decks_and_dop_interlock() {
 
     let tracks = sample_tracks(&dir);
     let core = OrbisCore::start(&dir, tracks).expect("OrbisCore starts");
-    let mut facade = CoreAudioFacade::from_handle(core, false);
+    let facade = CoreAudioFacade::from_handle(core, false);
 
     // 1. SetQueue & EnqueueNext policy preserves currently playing slot.
-    facade.set_queue(vec!["tr-flac".into()], 0, true, 0.0);
+    replace(&facade, &["tr-flac"], 0, true);
     if let OrbisResponse::Snapshot(snap) = facade.send(OrbisCommand::PlayTrack {
         track_id: "tr-dsd".into(),
         policy: PlaybackPolicy::EnqueueNext,
@@ -95,7 +167,7 @@ fn core_facade_drives_queue_editions_lens_search_decks_and_dop_interlock() {
     }
 
     // 2. Hardware-safe DoP interlock blocks software volume & non-identity DSP on DSD Fixed mode.
-    facade.set_queue(vec!["tr-dsd".into()], 0, false, 0.0);
+    replace(&facade, &["tr-dsd"], 0, false);
     let _ = facade.send(OrbisCommand::SetVolumeMode { mode: VolumeMode::Fixed });
     assert!(matches!(
         facade.send(OrbisCommand::SetVolume { volume: 40 }),

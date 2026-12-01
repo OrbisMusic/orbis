@@ -61,3 +61,26 @@ pub fn retain_queued<T: AsRef<str>>(base: &mut Vec<T>, queue: &[T]) {
     let live: HashSet<&str> = queue.iter().map(AsRef::as_ref).collect();
     base.retain(|id| live.contains(id.as_ref()));
 }
+
+/// Orbit Radio picks: unqueued first, then the seed's genre, then other artists; the seed itself never.
+pub fn pick_orbit_radio_tracks(tracks: &[crate::Track], queue: &[impl AsRef<str>], seed_id: Option<&str>, limit: usize) -> Vec<String> {
+    if tracks.is_empty() || limit == 0 {
+        return Vec::new();
+    }
+    let seed = seed_id.and_then(|id| tracks.iter().find(|t| t.id == id));
+    let seed_genre = seed.map(|t| t.primary_genre()).unwrap_or("");
+    let seed_artist = seed.map(|t| t.artist.as_str()).unwrap_or("");
+    let in_queue: HashSet<&str> = queue.iter().map(AsRef::as_ref).collect();
+    let mut scored: Vec<(u8, String)> = tracks
+        .iter()
+        .filter(|t| Some(t.id.as_str()) != seed_id)
+        .map(|t| {
+            let unqueued = if in_queue.contains(t.id.as_str()) { 0 } else { 4 };
+            let genre = if !seed_genre.is_empty() && t.primary_genre().eq_ignore_ascii_case(seed_genre) { 2 } else { 0 };
+            let diff_artist = if !seed_artist.is_empty() && !t.artist.eq_ignore_ascii_case(seed_artist) { 1 } else { 0 };
+            (unqueued + genre + diff_artist, t.id.clone())
+        })
+        .collect();
+    scored.sort_by_key(|a| std::cmp::Reverse(a.0));
+    scored.into_iter().take(limit).map(|(_, id)| id).collect()
+}

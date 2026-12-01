@@ -220,13 +220,14 @@ impl OrbisApp {
     /// Fetches the queue window a render asked for (history rows); remote hosts answer off the UI thread.
     fn fetch_queue_window(&mut self) {
         use crate::queue::view::store_window;
-        let Some((start, limit)) = self.queue.take_wanted() else { return };
-        let sink = self.queue.window_sink();
-        let cmd = OrbisCommand::QueueWindow { start, limit };
-        if self.remote_bridge.is_remote_client() {
-            self.remote_bridge.request(cmd, move |r| if let OrbisResponse::QueueWindow { start, ids } = r { store_window(&sink, start, ids) });
-        } else if let OrbisResponse::QueueWindow { start, ids } = self.audio.send(cmd) {
-            store_window(&sink, start, ids);
+        for (start, limit) in self.queue.take_wanted() {
+            let sink = self.queue.window_sink();
+            let cmd = OrbisCommand::QueueWindow { start, limit };
+            if self.remote_bridge.is_remote_client() {
+                self.remote_bridge.request(cmd, move |r| if let OrbisResponse::QueueWindow { start, ids } = r { store_window(&sink, start, ids) });
+            } else if let OrbisResponse::QueueWindow { start, ids } = self.audio.send(cmd) {
+                store_window(&sink, start, ids);
+            }
         }
     }
 

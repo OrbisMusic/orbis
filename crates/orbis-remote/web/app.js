@@ -107,9 +107,7 @@ function renderUpNext(tracks) {
 }
 
 function refreshUpNext(s) {
-  // Protocol 2 hosts send the next ids only; older ones sent the whole queue.
-  const slot = s.slot || 0;
-  upNextIds = (s.protocol >= 2 ? s.upcoming || [] : (s.queue_ids || []).slice(slot + 1)).slice(0, UP_NEXT);
+  upNextIds = (s.upcoming || []).slice(0, UP_NEXT);
   const ids = upNextIds;
   const key = `${s.current_track ? s.current_track.id : ''}|${ids.join('\n')}`;
   if (key === upNextKey) return;

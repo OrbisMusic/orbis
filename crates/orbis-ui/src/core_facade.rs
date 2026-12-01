@@ -68,15 +68,6 @@ impl CoreAudioFacade {
         self.last_ledger = snap.ledger.clone();
     }
 
-    pub fn set_queue(&mut self, queue_ids: Vec<String>, slot: usize, autoplay: bool, start_sec: f64) {
-        self.playing = autoplay && !queue_ids.is_empty();
-        self.elapsed = start_sec;
-        self.elapsed_anchor = Instant::now();
-        if let OrbisResponse::Snapshot(s) = self.send(OrbisCommand::SetQueue { queue_ids, slot, autoplay, start_sec }) {
-            self.apply_snapshot(&s);
-        }
-    }
-
     pub fn set_playing(&mut self, playing: bool) {
         self.playing = playing;
         self.elapsed_anchor = Instant::now();

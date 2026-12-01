@@ -197,7 +197,6 @@ pub(crate) fn exec_remove_tracks(conn: &mut Connection, ids: &[String], force: b
         for table in ["credits", "movements", "track_tags"] {
             tx.execute(&format!("DELETE FROM {table} WHERE track_id = ?1"), params![id])?;
         }
-        tx.execute("DELETE FROM user_tracks WHERE id = ?1", params![id])?;
         tx.execute(
             "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('credit_clear', ?1, '', '', ''), ('track_remove', ?1, '', '', '')",
             params![id],

@@ -362,35 +362,13 @@ impl QueueStore {
         Ok(Some((QueueModel { queue, base, shuffled, undo: None, rev: 0 }, slot.max(0) as u64)))
     }
 
-    /// The queue the UI saved before the tables existed (`session_queue_v1`, plus `shuffle` from `session_v1`), without
-    /// ids `dur_of` does not know (as `load_session` drops them). None when there is no such row or nothing known is left.
-    /// The row is left in place so an older build still finds it.
-    pub fn migrate_legacy(conn: &Connection, dur_of: impl Fn(&str) -> Option<f32>) -> Result<Option<(QueueModel, u64)>> {
-        let kv = |key: &str| -> Result<Option<String>> {
-            Ok(conn.query_row("SELECT val FROM kv_state WHERE key = ?1", [key], |r| r.get(0)).optional()?)
-        };
-        let blob: serde_json::Value = kv("session_v1")?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        let ids = |v: Option<&serde_json::Value>| -> Vec<String> {
-            v.and_then(|q| serde_json::from_value(q.clone()).ok()).unwrap_or_default()
-        };
-        // The pre-release row, else the released (0.9.x) blob that carries the queue inline.
-        let (queue, base) = match kv("session_queue_v1")?.and_then(|raw| serde_json::from_str::<(Vec<String>, Vec<String>)>(&raw).ok()) {
-            Some(row) => row,
-            None => (ids(blob.get("queue")), ids(blob.get("base_queue"))),
-        };
-        let old_slot = blob.get("slot").and_then(serde_json::Value::as_u64).unwrap_or(0) as usize;
-        // Dropped ids before the slot move it back, so it stays on the same track.
-        let kept: Vec<(usize, QueueEntry)> =
-            queue.into_iter().enumerate().filter_map(|(i, id)| dur_of(&id).map(|dur| (i, QueueEntry::new(id, dur)))).collect();
-        if kept.is_empty() {
-            return Ok(None);
-        }
-        let slot = kept.iter().filter(|(i, _)| *i < old_slot).count().min(kept.len() - 1) as u64;
-        let queue: Vec<QueueEntry> = kept.into_iter().map(|(_, e)| e).collect();
-        let interned: HashSet<Arc<str>> = queue.iter().map(|e| e.id.clone()).collect();
-        let base = base.into_iter().filter(|id| dur_of(id).is_some()).map(|id| interned.get(id.as_str()).cloned().unwrap_or_else(|| id.into())).collect();
-        let shuffled = blob.get("shuffle").and_then(serde_json::Value::as_bool).unwrap_or(false);
-        Ok(Some((QueueModel { queue, base, shuffled, undo: None, rev: 1 }, slot)))
+    /// Only the slot moved (a track change): no need to rewrite the rows.
+    pub fn save_slot(conn: &Connection, slot: u64) -> Result<()> {
+        conn.execute(
+            "INSERT INTO queue_meta(key, val) VALUES ('slot', ?1) ON CONFLICT(key) DO UPDATE SET val = excluded.val",
+            params![i64::try_from(slot).unwrap_or(i64::MAX)],
+        )?;
+        Ok(())
     }
 
     /// The query's ids with durations, in its order: what Play freezes into the queue (pass it to `QueueModel::replace`).
@@ -784,22 +762,4 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    #[test]
-    fn released_inline_queue_migrates_with_its_slot() {
-        // 0.9.11 keeps queue, base_queue and slot inside the session_v1 blob (no session_queue_v1 row).
-        let dir = std::env::temp_dir().join(format!("orbis-queue-inline-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let conn = crate::open_rw_connection(&dir.join("db.sqlite")).unwrap();
-        conn.execute(
-            r#"INSERT INTO kv_state (key, val) VALUES ('session_v1', '{"queue":["c","a","gone","b"],"base_queue":["a","b","c"],"slot":3,"shuffle":true}')"#,
-            [],
-        ).unwrap();
-        let (model, slot) = QueueStore::migrate_legacy(&conn, |id| (id != "gone").then_some(60.0)).unwrap().expect("migrated");
-        let ids: Vec<String> = model.window(0, 10).iter().map(|e| e.id.to_string()).collect();
-        assert_eq!(ids, ["c", "a", "b"]);
-        assert_eq!(slot, 2, "the slot follows its track past the dropped id");
-        assert!(model.shuffled());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
 }

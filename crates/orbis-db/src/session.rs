@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PersistedSession {
-    // The queue (and its slot) is the core's: `queue_store`; older blobs still carry it for that migration.
+    // The queue (and its slot) is the core's: `queue_store`.
     pub elapsed: f64,
     pub source: String,
     /// `Mix::key` of the mix that filled the queue (older sessions stored an index, now ignored).

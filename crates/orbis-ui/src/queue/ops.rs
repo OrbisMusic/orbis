@@ -29,26 +29,25 @@ impl OrbisApp {
         let before = self.queue.current.clone();
         self.queue_cmd(OrbisCommand::QueueEdit { edit });
         if self.queue.current != before {
+            self.clear_online_preview_ui();
             self.session.elapsed = 0.0;
-            if self.is_playing() { self.record_history_start(); }
+            if self.is_playing() {
+                self.stop_live_radio(true);
+                self.record_history_start();
+            }
         }
         self.mark_persist_dirty();
     }
 
-    /// Queue ids from row `start` to the end, a window at a time (a remote host only shares the next ids).
+    /// Queue ids from row `start` to the end, in one core answer (a remote host only shares the next ids).
     pub fn queue_ids_from(&self, start: u64) -> Vec<String> {
         if self.remote_bridge.is_remote_client() {
             return self.queue.upcoming.iter().skip(start.saturating_sub(self.queue.slot + 1) as usize).cloned().collect();
         }
-        let mut out = Vec::new();
-        let mut at = start;
-        while at < self.queue.len {
-            let OrbisResponse::QueueWindow { ids, .. } = self.audio.send(OrbisCommand::QueueWindow { start: at, limit: super::view::WINDOW }) else { break };
-            if ids.is_empty() { break; }
-            at += ids.len() as u64;
-            out.extend(ids);
+        match self.audio.send(OrbisCommand::QueueIdsFrom { start }) {
+            OrbisResponse::QueueWindow { ids, .. } => ids,
+            _ => Vec::new(),
         }
-        out
     }
 
     pub fn jump_to_queue_slot(&mut self, slot: usize) {

@@ -15,9 +15,17 @@ const SAVE_DELAY: Duration = Duration::from_secs(1);
 /// Ids after the slot that every snapshot carries.
 pub(crate) const UPCOMING: u64 = 50;
 
+/// What the saver thread writes: the whole queue after an edit, only the slot when just the position moved, or an
+/// acknowledgement once everything before it is on disk (app quit).
+enum SaveJob {
+    Full(QueueModel, u64),
+    Slot(u64),
+    Flush(mpsc::Sender<()>),
+}
+
 /// The one thread that writes the queue tables (see `QueueStore::save`); the newest pending copy wins.
 pub(crate) struct QueueSaver {
-    tx: mpsc::Sender<(QueueModel, u64)>,
+    tx: mpsc::Sender<SaveJob>,
     thread: JoinHandle<()>,
     /// (rev, slot) last handed to the thread.
     saved: Option<(u64, u64)>,
@@ -29,8 +37,21 @@ pub(crate) fn gapless_slot(len: u64, slot: u64) -> Option<u64> {
     (slot + 1 < len).then_some(slot + 1)
 }
 
-/// The saved queue and slot; else the legacy kv queue (once; slot 0 until the UI's `SetQueue`); else the library in
-/// library order. No saver when the database cannot be opened or read, so a failed read never overwrites the saved queue.
+/// `remove_slot`'s rule for the slot after rows at `positions` (old positions, any order) are removed from `len` rows.
+pub(crate) fn slot_after_removal(len: u64, slot: u64, positions: &[u64]) -> u64 {
+    let mut desc: Vec<u64> = positions.iter().copied().filter(|&p| p < len).collect();
+    desc.sort_unstable_by(|a, b| b.cmp(a));
+    desc.dedup();
+    let (mut left, mut s) = (len, slot);
+    for p in desc {
+        left -= 1;
+        if left == 0 { s = 0 } else if p < s { s -= 1 } else if s >= left { s = left - 1 }
+    }
+    s
+}
+
+/// The saved queue and slot, without tracks that left the library; else the library in library order. No saver when
+/// the database cannot be opened or read, so a failed read never overwrites the saved queue.
 pub(crate) fn restore_queue(db_path: &Path, tracks: &[Track], index: &HashMap<String, usize>) -> (QueueModel, u64, Option<QueueSaver>) {
     let library_queue = || {
         let mut q = QueueModel::default();
@@ -44,25 +65,22 @@ pub(crate) fn restore_queue(db_path: &Path, tracks: &[Track], index: &HashMap<St
             return (library_queue(), 0, None);
         }
     };
-    let (mut queue, slot, saved) = match QueueStore::load(&conn) {
-        Ok(Some((q, slot))) => {
-            let mark = (q.rev(), slot);
-            (q, slot, Some(mark))
-        }
-        Ok(None) => {
-            let dur_of = |id: &str| index.get(id).map(|&i| tracks[i].duration as f32);
-            let legacy = QueueStore::migrate_legacy(&conn, dur_of).unwrap_or_else(|e| {
-                eprintln!("orbis: legacy queue not migrated: {e}");
-                None
-            });
-            let (model, slot) = legacy.unwrap_or_default();
-            (model, slot, None)
-        }
+    let (mut queue, mut slot, loaded) = match QueueStore::load(&conn) {
+        Ok(Some((q, at))) => (q, at, true),
+        Ok(None) => (QueueModel::default(), 0, false),
         Err(e) => {
             eprintln!("orbis: saved queue unreadable, the queue will not be saved: {e}");
             return (library_queue(), 0, None);
         }
     };
+    let unknown: std::collections::HashSet<String> =
+        (0..queue.len()).filter_map(|i| queue.id_at(i)).filter(|id| !index.contains_key(*id)).map(String::from).collect();
+    let pruned = !unknown.is_empty();
+    if pruned {
+        let len = queue.len();
+        let gone = queue.remove_ids(&unknown);
+        slot = slot_after_removal(len, slot, &gone);
+    }
     if queue.len() == 0 {
         let order = LibraryQuery { sort: QuerySort::Index, ..Default::default() };
         let entries = QueueStore::fill_from_query(&conn, &order).unwrap_or_default();
@@ -70,17 +88,31 @@ pub(crate) fn restore_queue(db_path: &Path, tracks: &[Track], index: &HashMap<St
         if entries.is_empty() { queue = library_queue() } else { queue.replace(entries, None); }
     }
     let slot = slot.min(queue.len().saturating_sub(1));
-    let (tx, rx) = mpsc::channel::<(QueueModel, u64)>();
+    let (tx, rx) = mpsc::channel::<SaveJob>();
     let spawned = thread::Builder::new().name("orbis-queue-save".into()).spawn(move || {
-        while let Ok(mut job) = rx.recv() {
-            while let Ok(newer) = rx.try_recv() {
-                job = newer;
+        while let Ok(first) = rx.recv() {
+            // Coalesce what is pending: the newest full copy, the newest slot after it, then any flush acks.
+            let (mut full, mut slot, mut acks) = (None, None, Vec::new());
+            for job in std::iter::once(first).chain(rx.try_iter()) {
+                match job {
+                    SaveJob::Full(model, at) => { full = Some((model, at)); slot = None; }
+                    SaveJob::Slot(at) => slot = Some(at),
+                    SaveJob::Flush(ack) => acks.push(ack),
+                }
             }
-            if let Err(e) = QueueStore::save(&conn, &job.0, job.1) {
+            let done = match (full, slot) {
+                (Some((model, at)), later) => QueueStore::save(&conn, &model, later.unwrap_or(at)),
+                (None, Some(at)) => QueueStore::save_slot(&conn, at),
+                (None, None) => Ok(()),
+            };
+            if let Err(e) = done {
                 eprintln!("orbis: queue save failed: {e}");
             }
+            for ack in acks { let _ = ack.send(()); }
         }
     });
+    // What is on disk already counts as saved; a fresh fill or a pruned queue is written by the first poll.
+    let saved = (loaded && !pruned && queue.len() > 0).then(|| (queue.rev(), slot));
     let saver = spawned.ok().map(|thread| QueueSaver { tx, thread, saved, dirty_since: None });
     (queue, slot, saver)
 }
@@ -91,7 +123,8 @@ impl OrbisCore {
         QueueEntry::new(id, dur)
     }
 
-    /// Hands a copy of the queue to the saver once it has been unsaved for `SAVE_DELAY`, or now with `flush`.
+    /// Hands the saver what changed once it has been unsaved for `SAVE_DELAY` (or now with `flush`): the whole queue
+    /// after an edit, only the slot when just the position moved (a track change must not rewrite a 1M-row queue).
     pub(crate) fn poll_queue_save(&mut self, flush: bool) {
         let mark = (self.queue.rev(), self.slot);
         let Some(saver) = self.queue_saver.as_mut() else { return };
@@ -101,10 +134,26 @@ impl OrbisCore {
         }
         let since = *saver.dirty_since.get_or_insert_with(Instant::now);
         if flush || since.elapsed() >= SAVE_DELAY {
-            let _ = saver.tx.send((self.queue.persist_copy(), self.slot));
+            let job = match saver.saved {
+                Some((rev, _)) if rev == mark.0 => SaveJob::Slot(self.slot),
+                _ => SaveJob::Full(self.queue.persist_copy(), self.slot),
+            };
+            let _ = saver.tx.send(job);
             saver.saved = Some(mark);
             saver.dirty_since = None;
         }
+    }
+
+    /// App quit: what is pending goes to disk before the answer (the process may exit right after).
+    pub(crate) fn flush_queue(&mut self) -> OrbisResponse {
+        self.poll_queue_save(true);
+        if let Some(saver) = self.queue_saver.as_ref() {
+            let (ack, done) = mpsc::channel();
+            if saver.tx.send(SaveJob::Flush(ack)).is_ok() {
+                let _ = done.recv_timeout(Duration::from_secs(5));
+            }
+        }
+        OrbisResponse::Ok { message: "queue saved".into() }
     }
 
     /// On core shutdown: saves what is pending and waits for the write to finish.
@@ -283,7 +332,7 @@ impl OrbisCore {
                 }
             }
             QueueEdit::CopyOrMoveNext { idx } => {
-                if idx < len {
+                if idx < len && idx != slot {
                     self.queue.save_undo(slot);
                     self.queue.copy_or_move_next(idx, slot);
                 }
@@ -294,26 +343,28 @@ impl OrbisCore {
                 positions.dedup();
                 if !positions.is_empty() {
                     self.queue.save_undo(slot);
-                    // `remove_slot`'s slot rule, highest position first.
-                    let (mut left, mut s) = (len, slot);
-                    for &p in &positions {
-                        left -= 1;
-                        if left == 0 { s = 0 } else if p < s { s -= 1 } else if s >= left { s = left - 1 }
-                    }
                     self.queue.remove_rows(&positions);
-                    self.slot = s;
+                    self.slot = slot_after_removal(len, slot, &positions);
                 }
             }
             QueueEdit::RemoveIds { ids } => {
                 let gone: std::collections::HashSet<String> = ids.into_iter().collect();
-                let mut positions = self.queue.remove_ids(&gone);
-                positions.sort_unstable_by(|a, b| b.cmp(a));
-                let (mut left, mut s) = (len, slot);
-                for &p in &positions {
-                    left -= 1;
-                    if left == 0 { s = 0 } else if p < s { s -= 1 } else if s >= left { s = left - 1 }
+                let positions = self.queue.remove_ids(&gone);
+                self.slot = slot_after_removal(len, slot, &positions);
+            }
+            QueueEdit::AppendRadio { count } => {
+                let seed = self.queue.id_at(slot).map(str::to_string);
+                let queued: Vec<&str> = (0..len).filter_map(|i| self.queue.id_at(i)).collect();
+                let picks = orbis_types::queue_rules::pick_orbit_radio_tracks(&self.tracks, &queued, seed.as_deref(), count as usize);
+                let entries: Vec<QueueEntry> = picks.into_iter().map(|id| self.queue_entry(id)).collect();
+                if !entries.is_empty() {
+                    self.queue.save_undo(slot);
+                    self.queue.append(entries);
+                    if len == 0 {
+                        self.slot = 0;
+                        self.playing = true;
+                    }
                 }
-                self.slot = s;
             }
             QueueEdit::ClearUpcoming => {
                 if slot + 1 < len {
@@ -359,6 +410,12 @@ impl OrbisCore {
     /// Plays (or stops at) `slot`. Without `force`, an already-loaded current track keeps playing where it is and only
     /// the preload moves, so an edit around it has no audible gap; an empty queue stops.
     pub(crate) fn load_current_at(&mut self, start_sec: f64, force: bool) -> OrbisResponse {
+        // A queued track that left the library is skipped when reached (the queue was fixed at Play).
+        if self.current_track().is_none()
+            && let Some(next) = (self.slot..self.queue.len()).find(|&i| self.queue.id_at(i).is_some_and(|id| self.track_index.contains_key(id)))
+        {
+            self.slot = next;
+        }
         match self.current_track().cloned() {
             Some(tr) => {
                 if force || self.loaded_track_id.as_deref() != Some(tr.id.as_str()) {
@@ -385,7 +442,7 @@ impl OrbisCore {
 mod tests {
     use super::gapless_slot;
     use crate::{CoreHandle, OrbisCore};
-    use orbis_db::{OrbisStore, QueueStore};
+    use orbis_db::QueueStore;
     use orbis_types::{CoreSnapshot, OrbisCommand, OrbisResponse, PlaybackPolicy, Track};
     use std::path::PathBuf;
     use std::time::{Duration, Instant};
@@ -442,9 +499,13 @@ mod tests {
         }
     }
 
+    fn replace(core: &CoreHandle, ids: Vec<String>, pos: u64, autoplay: bool) -> CoreSnapshot {
+        snap(core, OrbisCommand::ReplaceQueue { fill: orbis_types::QueueFill::Ids { ids, pos, shuffle_seed: None }, autoplay, start_sec: 0.0 })
+    }
+
     fn set_queue(core: &CoreHandle, ids: &[&str], slot: usize) -> CoreSnapshot {
         let queue_ids = ids.iter().map(|s| s.to_string()).collect();
-        snap(core, OrbisCommand::SetQueue { queue_ids, slot, autoplay: true, start_sec: 0.0 })
+        replace(core, queue_ids, slot as u64, true)
     }
 
     #[test]
@@ -452,18 +513,17 @@ mod tests {
         let dir = fresh_dir("window");
         let ids: Vec<String> = (0..1000).map(|i| format!("t{i}")).collect();
         let core = OrbisCore::start(&dir, ids.iter().map(|id| track(id)).collect()).unwrap();
-        let s = snap(&core, OrbisCommand::SetQueue { queue_ids: ids.clone(), slot: 10, autoplay: false, start_sec: 0.0 });
+        let s = replace(&core, ids.clone(), 10, false);
         assert_eq!(s.protocol, 2);
         assert_eq!(s.queue_len, 1000);
         assert_eq!(s.upcoming.len(), 50);
         assert_eq!(s.upcoming, ids[11..61]);
         assert_eq!(s.remaining_secs, 989.0 * 180.0);
-        assert!(s.queue_ids.is_empty(), "the whole queue never rides on a snapshot");
         let rev = s.queue_rev;
         let s = snap(&core, OrbisCommand::EnqueueTrack { track_id: "t5".into() });
         assert!(s.queue_rev != rev, "an edit moves the rev");
         assert_eq!(s.queue_len, 1001);
-        let s = snap(&core, OrbisCommand::SetQueue { queue_ids: ids[..3].to_vec(), slot: 2, autoplay: false, start_sec: 0.0 });
+        let s = replace(&core, ids[..3].to_vec(), 2, false);
         assert!(s.upcoming.is_empty());
         assert_eq!(s.remaining_secs, 0.0);
         let _ = std::fs::remove_dir_all(&dir);
@@ -473,7 +533,7 @@ mod tests {
     fn next_prev_wrap_and_gapless_advance_as_before() {
         let dir = fresh_dir("step");
         let core = OrbisCore::start(&dir, tracks(&["a", "b", "c"])).unwrap();
-        let s = snap(&core, OrbisCommand::GetSnapshot);
+        snap(&core, OrbisCommand::GetSnapshot);
         assert_eq!(ids(&core), ["a", "b", "c"], "an empty store fills from the library");
         assert_eq!(snap(&core, OrbisCommand::Prev).slot, 2, "prev wraps to the end");
         let s = snap(&core, OrbisCommand::Next);
@@ -483,8 +543,8 @@ mod tests {
         assert_eq!(gapless_slot(3, 1), Some(2));
         assert_eq!(gapless_slot(3, 2), None, "the last track ends; the UI decides what follows");
         assert_eq!(gapless_slot(0, 0), None);
-        let s = snap(&core, OrbisCommand::SetQueue { queue_ids: Vec::new(), slot: 0, autoplay: true, start_sec: 0.0 });
-        assert_eq!((s.queue_len, s.playing), (0, false), "an empty SetQueue clears");
+        let s = snap(&core, OrbisCommand::QueueEdit { edit: orbis_types::QueueEdit::ClearAll });
+        assert_eq!((s.queue_len, s.playing), (0, false), "clearing stops");
         assert_eq!(snap(&core, OrbisCommand::Next).queue_len, 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -548,32 +608,47 @@ mod tests {
     }
 
     #[test]
-    fn legacy_queue_row_migrates_once() {
-        let dir = fresh_dir("legacy");
-        // What 0.9.11 writes: the queue inline in the session blob.
-        let legacy = |queue: &[&str], base: &[&str]| {
-            drop(OrbisStore::open(&dir.join("orbis.sqlite"), dir.clone()).unwrap());
-            let blob = serde_json::json!({ "queue": queue, "base_queue": base, "slot": 0, "shuffle": true }).to_string();
-            orbis_db::open_rw_connection(&dir.join("orbis.sqlite")).unwrap()
-                .execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1', ?1)", [blob]).unwrap();
-        };
-        legacy(&["t3", "gone", "t1"], &["t1", "gone", "t3"]);
+    fn restore_drops_tracks_that_left_the_library() {
+        let dir = fresh_dir("restore");
         let core = OrbisCore::start(&dir, tracks(&["t1", "t2", "t3"])).unwrap();
+        set_queue(&core, &["t1", "t2", "t3"], 2);
+        let saved = saved_after_shutdown(&dir, core, &["t1", "t2", "t3"], 2);
+        assert_eq!(saved.len(), 3);
+        // t2 is gone from the library at the next start: the slot stays on t3.
+        let core = OrbisCore::start(&dir, tracks(&["t1", "t3"])).unwrap();
         let s = snap(&core, OrbisCommand::GetSnapshot);
-        assert_eq!((s.queue_len, s.slot, current(&s), s.upcoming.clone()), (2, 0, "t3", vec!["t1".to_string()]), "unknown ids are dropped, as load_session does");
-        assert_eq!(s.remaining_secs, 180.0, "durations come from the library");
-        let saved = saved_after_shutdown(&dir, core, &["t3", "t1"], 0);
-        assert!(saved.shuffled());
-        assert_eq!((saved.base_position_of("t1"), saved.base_position_of("t3")), (Some(0), Some(1)));
+        assert_eq!((s.queue_len, s.slot, current(&s)), (2, 1, "t3"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
-        // The tables now win; a newer legacy row (an older build still writing it) is not migrated again.
-        legacy(&["t2"], &["t2"]);
+    #[test]
+    fn append_radio_adds_unqueued_picks_and_starts_an_empty_queue() {
+        let dir = fresh_dir("radio");
+        let core = OrbisCore::start(&dir, all_playable(&dir, &["a", "b", "c", "d"])).unwrap();
+        snap(&core, OrbisCommand::QueueEdit { edit: orbis_types::QueueEdit::ClearAll });
+        let s = edit(&core, orbis_types::QueueEdit::AppendRadio { count: 2 });
+        assert_eq!((s.queue_len, s.slot, s.playing), (2, 0, true), "an empty queue starts playing the picks");
+        let s = edit(&core, orbis_types::QueueEdit::AppendRadio { count: 2 });
+        let mut all = vec![current(&s).to_string()];
+        all.extend(s.upcoming.clone());
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), 4, "unqueued tracks come first, so nothing repeats");
+        assert!(s.queue_can_undo);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn flush_writes_the_moved_slot_before_answering() {
+        let dir = fresh_dir("slot-save");
         let core = OrbisCore::start(&dir, tracks(&["t1", "t2", "t3"])).unwrap();
-        let s = snap(&core, OrbisCommand::GetSnapshot);
-        assert_eq!((current(&s), s.upcoming.clone()), ("t3", vec!["t1".to_string()]));
-        let s = set_queue(&core, &["t2", "t1"], 1);
-        assert_eq!(s.slot, 1);
-        saved_after_shutdown(&dir, core, &["t2", "t1"], 1);
+        set_queue(&core, &["t1", "t2", "t3"], 0);
+        core.send_blocking(OrbisCommand::FlushQueue);
+        snap(&core, OrbisCommand::Next);
+        assert!(matches!(core.send_blocking(OrbisCommand::FlushQueue), OrbisResponse::Ok { .. }));
+        let conn = orbis_db::open_rw_connection(&dir.join("orbis.sqlite")).unwrap();
+        let (q, slot) = QueueStore::load(&conn).unwrap().unwrap();
+        assert_eq!((q.len(), slot), (3, 1), "flushed before the answer");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -629,7 +704,7 @@ mod tests {
         let dir = fresh_dir("shuffle");
         let ids: Vec<String> = (0..10).map(|i| format!("t{i}")).collect();
         let core = OrbisCore::start(&dir, ids.iter().map(|id| track(id)).collect()).unwrap();
-        snap(&core, OrbisCommand::SetQueue { queue_ids: ids.clone(), slot: 3, autoplay: true, start_sec: 0.0 });
+        replace(&core, ids.clone(), 3, true);
         let s = edit(&core, orbis_types::QueueEdit::Reshuffle { seed: 7 });
         assert_eq!((s.slot, current(&s), s.queue_len), (0, "t3", 10));
         let mut rest = s.upcoming.clone();

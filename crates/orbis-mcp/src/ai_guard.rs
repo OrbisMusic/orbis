@@ -8,7 +8,7 @@ pub fn extract_json_object(raw: &str) -> &str {
 }
 
 /// Strict allowlist for autonomous LLM-emitted commands — blocks destructive/host-mutating variants
-/// (`ApplyGeneratedDeck`, `LoadIr`, `IngestTracks`, `StageTagEdits`, `SetQueue`, `SelectTarget`, `SwitchOutput`, `SetVolumeMode`, `SetCuration`, `SwitchEdition`).
+/// (`ApplyGeneratedDeck`, `LoadIr`, `IngestTracks`, `StageTagEdits`, `ReplaceQueue`, `SelectTarget`, `SwitchOutput`, `SetVolumeMode`, `SetCuration`, `SwitchEdition`).
 pub fn guard_ai_command_strict(cmd: OrbisCommand) -> Option<OrbisCommand> {
     match cmd {
         OrbisCommand::Play

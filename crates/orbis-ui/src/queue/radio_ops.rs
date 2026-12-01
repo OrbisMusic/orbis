@@ -1,4 +1,3 @@
-use super::logic::pick_orbit_radio_tracks;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use orbis_types::{OrbisCommand, QueueEdit};
@@ -14,36 +13,34 @@ impl OrbisApp {
         }
     }
 
+    /// Appends `count` Orbit Radio picks (the core chooses them, skipping what is queued); an empty queue starts them.
     pub fn queue_orbit_radio_batch(&mut self, count: usize) {
         self.queue_ui.close_menus();
-        let seed_id = self.current_track().map(|t| t.id.clone());
-        let queued = self.queue_ids_from(0);
-        let picks = pick_orbit_radio_tracks(&self.tracks, &queued, seed_id.as_deref(), count);
-        if picks.is_empty() {
+        let before = self.queue.len;
+        self.queue_edit(QueueEdit::AppendRadio { count: count as u64 });
+        let added = self.queue.len.saturating_sub(before);
+        if added == 0 && !self.remote_bridge.is_remote_client() {
             self.notify_toast(t(self.session.locale, "queue.toast_radio_empty"));
             return;
         }
-        let n = picks.len().to_string();
-        if self.queue.is_empty() {
-            self.start_queue(picks, 0, "Orbit Radio", None);
-        } else {
-            self.queue_edit(QueueEdit::Append { ids: picks });
+        if before == 0 {
+            self.session.source = "Orbit Radio".into();
         }
+        // A remote host's answer arrives later, so its count is the one asked for.
+        let n = if self.remote_bridge.is_remote_client() { count as u64 } else { added }.to_string();
         self.toast_success(tf(self.session.locale, "queue.toast_radio_added", &[("n", &n)]));
     }
 
+    /// End of the queue with Orbit Radio on: five picks, then the first of them plays.
     pub fn try_auto_orbit_radio(&mut self) -> bool {
         if !self.session.orbit_radio {
             return false;
         }
-        let seed_id = self.current_track().map(|t| t.id.clone());
-        let queued = self.queue_ids_from(0);
-        let picks = pick_orbit_radio_tracks(&self.tracks, &queued, seed_id.as_deref(), 5);
-        if picks.is_empty() {
+        let next_slot = self.queue.len;
+        self.queue_cmd(OrbisCommand::QueueEdit { edit: QueueEdit::AppendRadio { count: 5 } });
+        if self.queue.len <= next_slot {
             return false;
         }
-        let next_slot = self.queue.len;
-        self.queue_cmd(OrbisCommand::QueueEdit { edit: QueueEdit::Append { ids: picks } });
         self.queue_cmd(OrbisCommand::QueueJump { slot: next_slot, autoplay: true });
         self.session.source = "Orbit Radio".into();
         self.load_current(true, 0.0);

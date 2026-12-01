@@ -125,6 +125,8 @@ pub enum QueueEdit {
     Move { from: u64, to: u64 },
     CopyOrMoveNext { idx: u64 },
     Remove { positions: Vec<u64> },
+    /// `count` Orbit Radio picks seeded by the current track (unqueued tracks first), appended; an empty queue starts playing them.
+    AppendRadio { count: u64 },
     /// Tracks that left the library, wherever they are queued.
     RemoveIds { ids: Vec<String> },
     ClearUpcoming,
@@ -151,14 +153,17 @@ pub enum OrbisCommand {
     SetVolumeMode { mode: VolumeMode },
     SetMute { muted: bool },
     PlayTrack { track_id: String, #[serde(default)] policy: PlaybackPolicy },
-    SetQueue { queue_ids: Vec<String>, slot: usize, autoplay: bool, #[serde(default)] start_sec: f64 },
     EnqueueTrack { track_id: String },
     /// Replaces the queue; nothing valid in `fill` leaves it alone (as `start_queue` does).
     ReplaceQueue { fill: QueueFill, autoplay: bool, #[serde(default)] start_sec: f64 },
     /// One queue-page edit, with today's rules (base sync, undo, reloading only when the current track changes).
     QueueEdit { edit: QueueEdit },
+    /// Writes the queue now (app quit); answers once it is on disk.
+    FlushQueue,
     /// Plays the row at `slot` from its start.
     QueueJump { slot: u64, autoplay: bool },
+    /// Every id from `start` to the end in one answer (`QueueWindow`): saving the queue as a playlist.
+    QueueIdsFrom { start: u64 },
     /// Up to 500 ids from `start`; answered with `OrbisResponse::QueueWindow`.
     QueueWindow { start: u64, limit: u64 },
     IngestTracks { tracks: Vec<Track>, #[serde(default = "default_true")] append_to_queue: bool },
@@ -234,7 +239,6 @@ pub struct CoreSnapshot {
     pub volume_mode: VolumeMode,
     pub muted: bool,
     pub current_track: Option<Track>,
-    pub queue_ids: Vec<String>,
     pub slot: usize,
     pub active_deck: String,
     pub dsp: DspConfig,
@@ -311,9 +315,9 @@ mod wire_tests {
             OrbisResponse::Ok { message: "ok".into() },
             OrbisResponse::Snapshot(CoreSnapshot {
                 playing: true, preview_active: false, elapsed: 1.5, volume: 40, volume_mode: VolumeMode::Dsp64Bit,
-                muted: false, current_track: None, queue_ids: vec!["a".into()], slot: 0, active_deck: "d".into(),
+                muted: false, current_track: None, slot: 0, active_deck: "d".into(),
                 dsp: DspConfig::default(), ledger: Some(ledger.clone()), target: AudioTargetInfo::default(),
-                protocol: 2, queue_len: 1, queue_rev: 3, upcoming: Vec::new(), remaining_secs: 0.0,
+                protocol: 2, queue_len: 1, queue_rev: 3, upcoming: Vec::new(), remaining_secs: 0.0, queue_can_undo: false,
             }),
             OrbisResponse::Ledger(ledger),
             OrbisResponse::Meter(MeterTapSnapshot::default()),

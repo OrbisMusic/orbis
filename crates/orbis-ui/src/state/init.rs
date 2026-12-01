@@ -51,17 +51,10 @@ impl OrbisApp {
         let album_dates = store.track_added_and_year();
         let mut renames = crate::metadata_actions::Renames::default();
         crate::metadata_actions::apply_online_overlay(&mut tracks, &store.load_all_album_metadata(), &store.load_all_track_metadata(), &store.load_all_artist_metadata(), &mut renames);
-        // Catalog catch-up can take a while on a big library (load_catalog reads the payloads until it is done); the
-        // display mirror runs after it on the same worker, so rows the migration adds are mirrored too.
+        // The catalog's display mirror is written off the UI thread.
         let display_sync = (!db_fallback).then(|| {
             crate::display_sync::DisplaySync::spawn(
-                || {
-                    let store = OrbisStore::open_default().inspect_err(|e| eprintln!("orbis: catalog worker could not open the db: {e}")).ok()?;
-                    if let Err(e) = store.migrate_catalog() {
-                        eprintln!("orbis: catalog migration failed: {e}");
-                    }
-                    Some(store)
-                },
+                || OrbisStore::open_default().inspect_err(|e| eprintln!("orbis: catalog worker could not open the db: {e}")).ok(),
                 |store, shown| store.sync_display(shown),
                 std::time::Duration::from_secs(2),
             )
