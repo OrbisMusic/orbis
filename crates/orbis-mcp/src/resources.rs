@@ -28,7 +28,7 @@ pub async fn read_resource(core: &CoreHandle, uri: &str) -> Result<Value, String
             other => Err(format!("{other:?}")),
         },
         URI_QUEUE => match core.send(OrbisCommand::GetSnapshot).await {
-            OrbisResponse::Snapshot(s) => Ok(json!({ "slot": s.slot, "queue_len": s.queue_len, "upcoming": s.upcoming, "queue_ids": s.queue_ids })),
+            OrbisResponse::Snapshot(s) => Ok(json!({ "slot": s.slot, "len": s.queue_len, "upcoming": s.upcoming })),
             other => Err(format!("{other:?}")),
         },
         URI_ACTIVE_DECK => match core.send(OrbisCommand::GetSnapshot).await {

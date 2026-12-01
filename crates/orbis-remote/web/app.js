@@ -4,8 +4,7 @@ let ws = null;
 let curDuration = 1;
 let lastTrackId = '';
 let coverBlobUrl = '';
-let queueIds = [];
-let queueSlot = 0;
+let upNextIds = [];
 let upNextKey = '';
 let searchTimer = 0;
 let isPlaying = false;
@@ -87,7 +86,7 @@ function renderResults(hits) {
 
 function renderUpNext(tracks) {
   const byId = new Map(tracks.map((t) => [t.id, t]));
-  const ids = queueIds.slice(queueSlot + 1, queueSlot + 1 + UP_NEXT).filter((id) => byId.has(id));
+  const ids = upNextIds.filter((id) => byId.has(id));
   // Jump inside the core's own queue: sending the phone's copy back could undo edits made on the Mac.
   const rows = ids.map((id, i) => {
     const t = byId.get(id);
@@ -108,9 +107,10 @@ function renderUpNext(tracks) {
 }
 
 function refreshUpNext(s) {
-  queueIds = s.queue_ids || [];
-  queueSlot = s.slot || 0;
-  const ids = queueIds.slice(queueSlot + 1, queueSlot + 1 + UP_NEXT);
+  // Protocol 2 hosts send the next ids only; older ones sent the whole queue.
+  const slot = s.slot || 0;
+  upNextIds = (s.protocol >= 2 ? s.upcoming || [] : (s.queue_ids || []).slice(slot + 1)).slice(0, UP_NEXT);
+  const ids = upNextIds;
   const key = `${s.current_track ? s.current_track.id : ''}|${ids.join('\n')}`;
   if (key === upNextKey) return;
   upNextKey = key;

@@ -15,7 +15,9 @@ declare module "orbis" {
     duration: number; format: string; sampleRate: number; bitDepth: number; liked?: boolean;
   }
   export interface TrackFilter { query?: string; genre?: string; likedOnly?: boolean; limit?: number; }
-  export interface QueueSnapshot { index: number; items: TrackInfo[]; repeat: string; shuffle: boolean; }
+  /** A window of the queue: `items` is the current track (at `index` 0) then up to 50 next ones;
+   *  `position` is the current track's row in the whole queue and `length` its size. */
+  export interface QueueSnapshot { index: number; items: TrackInfo[]; position?: number; length?: number; repeat: string; shuffle: boolean; }
   export interface AlbumInfo { id: string; title: string; artist: string; year?: number; trackCount: number; }
   export interface AlbumFilter { query?: string; artist?: string; limit?: number; }
   export interface PlaylistInfo { id: string; name: string; trackIds: string[]; }

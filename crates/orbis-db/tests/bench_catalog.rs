@@ -196,3 +196,34 @@ fn bench_queries_1m() {
     assert!(pos <= 50.0, "position p95 {pos:.1} ms > 50 ms");
     assert!(grid_worst <= 100.0, "grid p95 {grid_worst:.1} ms > 100 ms");
 }
+
+/// Queue budgets on 1M queued tracks (plan Phase 3): edits near the head ≤ 500 ms, window/id_at ≤ 5 ms,
+/// remaining time ≤ 100 ms; the background save is timed and printed. Run by hand with --release --ignored.
+#[test]
+#[ignore]
+fn bench_queue_1m() {
+    use orbis_db::queue_store::{QueueEntry, QueueModel};
+    let n: u64 = std::env::var("ORBIS_BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(1_000_000);
+    let entries = || (0..n).map(|i| QueueEntry::new(format!("local-{i:016x}"), 180.0)).collect::<Vec<_>>();
+    let mut q = QueueModel::default();
+    let replace = timed(1, || { q.replace(entries(), None); });
+    let mut shuffled = QueueModel::default();
+    let shuffle = timed(1, || { shuffled.replace(entries(), Some((n / 2, 0xC0FFEE))); });
+    let move_ms = timed(5, || q.move_row(2, 3));
+    let insert_ms = timed(5, || q.insert_next(QueueEntry::new("x", 1.0), 1));
+    let remove_ms = timed(5, || q.remove_rows(&[2]));
+    let shuffled_edit = timed(5, || shuffled.remove_rows(&[2]));
+    let dedupe_ms = timed(3, || { q.dedupe_from(0); });
+    let window_ms = timed(20, || { std::hint::black_box(q.window(n / 2, 50)); });
+    let remaining_ms = timed(20, || { std::hint::black_box(q.remaining_secs(1)); });
+    let dir = bench_dir("queue");
+    let conn = orbis_db::open_rw_connection(&dir.join("db.sqlite")).expect("db");
+    let save_ms = timed(1, || orbis_db::QueueStore::save(&conn, &q, 0).expect("save"));
+    println!("replace {replace:.0} shuffle {shuffle:.0} move {move_ms:.1} insert {insert_ms:.1} remove {remove_ms:.1} \
+              shuffled-remove {shuffled_edit:.1} dedupe {dedupe_ms:.1} window {window_ms:.2} remaining {remaining_ms:.1} save {save_ms:.0} (ms)");
+    let _ = fs::remove_dir_all(&dir);
+    for (name, ms, budget) in [("move", move_ms, 500.0), ("insert", insert_ms, 500.0), ("remove", remove_ms, 500.0),
+        ("shuffled remove", shuffled_edit, 500.0), ("dedupe", dedupe_ms, 500.0), ("window", window_ms, 5.0), ("remaining", remaining_ms, 100.0)] {
+        assert!(ms <= budget, "{name} p95 {ms:.1} ms > {budget} ms");
+    }
+}
