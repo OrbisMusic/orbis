@@ -149,6 +149,7 @@ pub(crate) fn spawn_event_loop(
     wake_tx: Sender<()>,
     wake_rx: Receiver<()>,
 ) {
+    crate::bg_cache::set_waker(wake_tx.clone());
     cx.background_executor()
         .spawn(async move {
             while core_events.recv().await.is_ok() {

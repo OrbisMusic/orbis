@@ -191,6 +191,8 @@ impl OrbisApp {
             self.probe_local_lyrics_async(cur_id, cx);
         }
         dirty |= self.refresh_current_waveform();
+        // A table / list built on a worker landed: draw it.
+        dirty |= crate::bg_cache::take_landed();
         self.fetch_queue_window();
         dirty |= self.queue.take_landed();
         dirty |= self.viz_poll();

@@ -34,6 +34,9 @@ impl Default for TrackColumnVisibility {
 
 #[derive(Debug, Clone, Default)]
 pub(super) struct TracksCache {
+    /// The table's rows (see `visible_indices_at`).
+    pub(super) rows: crate::bg_cache::BgCache<Vec<usize>>,
+    /// Playlist tables' rows (`playlist_slots`).
     pub(super) list_key: u64,
     pub(super) indices: Arc<Vec<usize>>,
     pub(super) facet_key: u64,

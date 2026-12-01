@@ -10,6 +10,7 @@ pub mod app_menus;
 pub mod artists;
 pub mod assets;
 pub mod avatar_menu;
+pub mod bg_cache;
 pub mod carousel_drag;
 pub mod cmd_k_palette;
 pub mod composers;
