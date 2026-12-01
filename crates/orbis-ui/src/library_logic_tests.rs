@@ -121,3 +121,14 @@ fn keyed_cache_rebuilds_only_when_the_key_changes() {
     let direct: Vec<_> = group_genres(&tracks, GenreSort::ByAlbums, false).into_iter().map(|g| (g.name, g.tracks.len(), g.lead.map(|t| t.id.clone()))).collect();
     assert_eq!(resolved, direct);
 }
+
+#[test]
+fn catalog_sort_key_orders_like_cmp_ci() {
+    use orbis_types::catalog_keys::sort_key;
+    let names = ["Đặng Thùy", "dang thuy", "Ánh", "anh", "Zeta", "Ωmega", "ωmega", "Άλφα", "alpha", "Bùi", "", "Ếch"];
+    for a in names {
+        for b in names {
+            assert_eq!(sort_key(a).cmp(&sort_key(b)), cmp_ci(a, b), "{a:?} vs {b:?}");
+        }
+    }
+}
