@@ -51,6 +51,11 @@ pub(crate) fn ensure_catalog_schema(conn: &Connection) -> Result<()> {
          CREATE INDEX IF NOT EXISTS idx_tracks_genre_sort ON tracks(genre_sort, title_sort);",
     )?;
     conn.execute_batch(crate::user_state::SCHEMA)?;
+    // Column search prefilter: trigrams of the displayed title/artist/album, keyed by tracks.rowid (kept by sync_display).
+    conn.execute_batch(
+        "CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts USING fts5(disp_title, disp_artist, disp_album, \
+           content='', contentless_delete=1, tokenize='trigram');",
+    )?;
     Ok(())
 }
 
@@ -146,7 +151,19 @@ pub(crate) fn sync_display(conn: &Connection, tracks: &[Track]) -> Result<()> {
         .prepare("SELECT id, disp_sig, lib_order, visible FROM tracks")?
         .query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?))))?
         .collect::<rusqlite::Result<_>>()?;
+    let fts_empty: bool = tx.query_row("SELECT NOT EXISTS (SELECT 1 FROM tracks_fts)", [], |r| r.get(0))?;
+    if fts_empty {
+        tx.execute(
+            "INSERT INTO tracks_fts (rowid, disp_title, disp_artist, disp_album) \
+             SELECT rowid, disp_title, disp_artist, disp_album FROM tracks WHERE disp_sig IS NOT NULL",
+            [],
+        )?;
+    }
     {
+        let mut fts_del = tx.prepare_cached("DELETE FROM tracks_fts WHERE rowid = (SELECT rowid FROM tracks WHERE id = ?1)")?;
+        let mut fts_add = tx.prepare_cached(
+            "INSERT INTO tracks_fts (rowid, disp_title, disp_artist, disp_album) SELECT rowid, ?2, ?3, ?4 FROM tracks WHERE id = ?1",
+        )?;
         let mut update = tx.prepare_cached(
             "UPDATE tracks SET disp_title = ?2, disp_album = ?3, disp_artist = ?4, disp_cover = ?5, disp_sig = ?6, \
                title_sort = ?7, artist_sort = ?8, album_sort = ?9, artist_key = ?10, genre_resolved = ?11, genre_sort = ?12, \
@@ -168,6 +185,10 @@ pub(crate) fn sync_display(conn: &Connection, tracks: &[Track]) -> Result<()> {
                 artist_key(&t.artist), genre, sort_key(&genre), t.cluster_key(), i64::from(t.has_album()),
                 i64::from(t.sample_rate > 48_000 || t.bit_depth >= 24 || t.is_dsd), pos
             ])?;
+            if sig != Some(new_sig) {
+                fts_del.execute([&t.id])?;
+                fts_add.execute(params![t.id, t.title, t.artist, t.album])?;
+            }
         }
     }
     // Whatever is left was not shown by the UI.
