@@ -47,18 +47,20 @@ impl OrbisApp {
                 OrbisStore::open(&fallback, OrbisStore::app_support_dir()).expect("sqlite fallback must open")
             }
         };
-        if !db_fallback {
-            // Catalog catch-up can take a while on a big library; load_catalog reads the payloads until it is done.
-            std::thread::spawn(|| {
-                if let Err(e) = OrbisStore::open_default().and_then(|s| s.migrate_catalog()) {
-                    eprintln!("orbis: catalog migration failed: {e}");
-                }
-            });
-        }
         let (mut tracks, mixes) = store.load_catalog();
         let album_dates = store.track_added_and_year();
         let mut renames = crate::metadata_actions::Renames::default();
         crate::metadata_actions::apply_online_overlay(&mut tracks, &store.load_all_album_metadata(), &store.load_all_track_metadata(), &store.load_all_artist_metadata(), &mut renames);
+        if !db_fallback {
+            // Catalog catch-up can take a while on a big library (load_catalog reads the payloads until it is done);
+            // the display mirror follows it so rows the migration adds are mirrored too.
+            let shown = tracks.clone();
+            std::thread::spawn(move || {
+                if let Err(e) = OrbisStore::open_default().and_then(|s| s.migrate_catalog().and_then(|()| s.sync_display(&shown))) {
+                    eprintln!("orbis: catalog migration failed: {e}");
+                }
+            });
+        }
         let track_index: HashMap<String, usize> = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
         let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
         let session = store.load_session(&ids);
@@ -125,7 +127,7 @@ impl OrbisApp {
         let user_tags_view = UserTagsViewState { tags: store.load_user_tags(), ..Default::default() };
         let mut app = Self {
             focus_handle: cx.focus_handle(),
-            store, audio, tracks, track_index, classical_graph, tracks_rev: 0, liked_rev: 0, mixes, mixes_stamp: None, session,
+            store, audio, tracks, track_index, classical_graph, tracks_rev: 0, display_synced_rev: 0, liked_rev: 0, mixes, mixes_stamp: None, session,
             nav: ActiveNav::Home, settings_tab: SettingsTab::General,
             genre_sort: GenreSort::ByAlbums, genre_only_library: false, selected_genre: None, genre_bio_expanded: false,
             album_sort: AlbumSort::ByAdded, shelf_sort: AlbumSort::ByAdded, album_dates, album_cache: Default::default(), album_fav_only: false, album_filter: String::new(), album_filter_active: false, album_grid_window: Default::default(), selected_album: None, album_about: None, nav_history: Default::default(), page_info_cache: Default::default(), artist_groups_cache: Default::default(), genre_groups_cache: Default::default(), detail_albums_cache: Default::default(),

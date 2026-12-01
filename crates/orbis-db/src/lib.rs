@@ -220,6 +220,11 @@ impl OrbisStore {
         catalog::migrate_catalog(&self.conn)
     }
 
+    /// Mirrors the library as the UI shows it into the catalog (see `catalog::sync_display`); run it off the UI thread.
+    pub fn sync_display(&self, tracks: &[Track]) -> Result<()> {
+        catalog::sync_display(&self.conn, tracks)
+    }
+
     pub fn save_user_tracks(&self, tracks: &[Track]) -> Result<usize> {
         // IMMEDIATE: a background migration batch committing between our read and write would otherwise fail the save.
         let tx = rusqlite::Transaction::new_unchecked(&self.conn, rusqlite::TransactionBehavior::Immediate)?;

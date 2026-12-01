@@ -192,6 +192,15 @@ impl OrbisApp {
     pub fn mark_persist_dirty(&mut self) { self.persist_dirty = true; }
 
     pub fn flush_persist_if_due(&mut self, now: Instant, force: bool) {
+        if self.display_synced_rev != self.tracks_rev {
+            self.display_synced_rev = self.tracks_rev;
+            let shown = self.tracks.clone();
+            std::thread::spawn(move || {
+                if let Err(e) = orbis_db::OrbisStore::open_default().and_then(|s| s.sync_display(&shown)) {
+                    eprintln!("orbis: catalog display sync failed: {e}");
+                }
+            });
+        }
         if self.persist_dirty && (force || now.duration_since(self.last_persist) >= Duration::from_millis(500)) {
             self.persist();
         }

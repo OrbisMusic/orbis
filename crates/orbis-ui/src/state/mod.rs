@@ -117,6 +117,8 @@ pub struct OrbisApp {
     pub track_index: HashMap<String, usize>,
     pub classical_graph: ClassicalGraphIndex,
     pub tracks_rev: u64,
+    /// `tracks_rev` last mirrored into the catalog (`OrbisStore::sync_display`); startup mirrors rev 0 itself.
+    pub display_synced_rev: u64,
     pub liked_rev: u64,
     pub mixes: Vec<Mix>,
     /// (tracks_rev, day, locale) the mixes were last built for; see `refresh_mixes`.

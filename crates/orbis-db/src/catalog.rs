@@ -4,7 +4,7 @@ use orbis_types::Track;
 use orbis_types::catalog_keys::{artist_key, resolve_track_genre, sort_key};
 use rusqlite::{Connection, params};
 
-const COLUMNS: [(&str, &str); 7] = [
+const COLUMNS: [(&str, &str); 19] = [
     ("scan_order", "INTEGER"),
     ("title_sort", "TEXT"),
     ("artist_sort", "TEXT"),
@@ -12,6 +12,19 @@ const COLUMNS: [(&str, &str); 7] = [
     ("artist_key", "TEXT"),
     ("genre_resolved", "TEXT"),
     ("has_album", "INTEGER"),
+    // Display mirror (`sync_display`): what the UI shows after the online overlay, its "#" order and visibility.
+    ("disp_title", "TEXT"),
+    ("disp_album", "TEXT"),
+    ("disp_artist", "TEXT"),
+    ("disp_cover", "TEXT"),
+    ("disp_sig", "INTEGER"),
+    ("album_key", "TEXT"),
+    ("genre_sort", "TEXT"),
+    ("lib_order", "INTEGER"),
+    ("visible", "INTEGER NOT NULL DEFAULT 0"),
+    ("rating", "INTEGER NOT NULL DEFAULT 0"),
+    ("play_count", "INTEGER NOT NULL DEFAULT 0"),
+    ("is_hires", "INTEGER NOT NULL DEFAULT 0"),
 ];
 
 /// Idempotently adds the catalog columns and sort/filter indexes to `tracks`; `scan_order` NULL means "not in the user catalog".
@@ -29,7 +42,13 @@ pub(crate) fn ensure_catalog_schema(conn: &Connection) -> Result<()> {
          CREATE INDEX IF NOT EXISTS idx_tracks_title_sort ON tracks(title_sort); \
          CREATE INDEX IF NOT EXISTS idx_tracks_album_sort ON tracks(album_sort, title_sort); \
          CREATE INDEX IF NOT EXISTS idx_tracks_artist_key ON tracks(artist_key); \
-         CREATE INDEX IF NOT EXISTS idx_tracks_genre_resolved ON tracks(genre_resolved);",
+         CREATE INDEX IF NOT EXISTS idx_tracks_genre_resolved ON tracks(genre_resolved); \
+         CREATE INDEX IF NOT EXISTS idx_tracks_lib_order ON tracks(visible, lib_order); \
+         CREATE INDEX IF NOT EXISTS idx_tracks_album_key ON tracks(album_key); \
+         CREATE INDEX IF NOT EXISTS idx_tracks_rating ON tracks(rating); \
+         CREATE INDEX IF NOT EXISTS idx_tracks_play_count ON tracks(play_count); \
+         CREATE INDEX IF NOT EXISTS idx_tracks_duration ON tracks(duration); \
+         CREATE INDEX IF NOT EXISTS idx_tracks_genre_sort ON tracks(genre_sort, title_sort);",
     )?;
     Ok(())
 }
@@ -60,10 +79,12 @@ pub(crate) fn upsert_catalog_track(tx: &Connection, t: &Track, scan_order: Optio
     Ok(())
 }
 
-/// Sort keys and grouping values the catalog queries filter and order by; every writer of `tracks` calls this.
+/// Sort keys and grouping values from raw tags, until `sync_display` mirrors the row: from then on only the displayed
+/// (overlaid) values drive them, so an ingest of the raw tags must not overwrite them.
 pub(crate) fn set_derived_columns(tx: &Connection, t: &Track) -> Result<()> {
     tx.prepare_cached(
-        "UPDATE tracks SET title_sort = ?2, artist_sort = ?3, album_sort = ?4, artist_key = ?5, genre_resolved = ?6, has_album = ?7 WHERE id = ?1",
+        "UPDATE tracks SET title_sort = ?2, artist_sort = ?3, album_sort = ?4, artist_key = ?5, genre_resolved = ?6, has_album = ?7 \
+         WHERE id = ?1 AND disp_sig IS NULL",
     )?
     .execute(params![
         t.id, sort_key(&t.title), sort_key(&t.artist), sort_key(&t.album), artist_key(&t.artist),
@@ -113,6 +134,56 @@ pub(crate) fn migrate_catalog(conn: &Connection) -> Result<()> {
         tx.commit()?;
     }
     Ok(())
+}
+
+/// Mirrors the library exactly as the UI shows it (after the online overlay), in display order: display values,
+/// their sort/group keys, `lib_order` = position, `visible` = shown. Rows the UI does not show (offline volume,
+/// missing file) become invisible. Unchanged rows are skipped, so a repeat call writes nothing.
+pub(crate) fn sync_display(conn: &Connection, tracks: &[Track]) -> Result<()> {
+    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
+    let mut current: std::collections::HashMap<String, (Option<i64>, Option<i64>, i64)> = tx
+        .prepare("SELECT id, disp_sig, lib_order, visible FROM tracks")?
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?))))?
+        .collect::<rusqlite::Result<_>>()?;
+    {
+        let mut update = tx.prepare_cached(
+            "UPDATE tracks SET disp_title = ?2, disp_album = ?3, disp_artist = ?4, disp_cover = ?5, disp_sig = ?6, \
+               title_sort = ?7, artist_sort = ?8, album_sort = ?9, artist_key = ?10, genre_resolved = ?11, genre_sort = ?12, \
+               album_key = ?13, has_album = ?14, is_hires = ?15, lib_order = ?16, visible = 1 WHERE id = ?1",
+        )?;
+        for (i, t) in tracks.iter().enumerate() {
+            let Some((sig, order, visible)) = current.remove(&t.id) else { continue };
+            let cover = t.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned());
+            let new_sig = display_sig(t, cover.as_deref());
+            let pos = i as i64;
+            if sig == Some(new_sig) && order == Some(pos) && visible == 1 {
+                continue;
+            }
+            let genre = resolve_track_genre(t);
+            update.execute(params![
+                t.id, t.title, t.album, t.artist, cover, new_sig, sort_key(&t.title), sort_key(&t.artist), sort_key(&t.album),
+                artist_key(&t.artist), genre, sort_key(&genre), t.cluster_key(), i64::from(t.has_album()),
+                i64::from(t.sample_rate > 48_000 || t.bit_depth >= 24 || t.is_dsd), pos
+            ])?;
+        }
+    }
+    // Whatever is left was not shown by the UI.
+    let mut hide = tx.prepare_cached("UPDATE tracks SET visible = 0 WHERE id = ?1")?;
+    for (id, _) in current.into_iter().filter(|(_, (_, _, visible))| *visible == 1) {
+        hide.execute([id])?;
+    }
+    drop(hide);
+    tx.commit()?;
+    Ok(())
+}
+
+/// A stable fingerprint of every input the display columns are computed from.
+fn display_sig(t: &Track, cover: Option<&str>) -> i64 {
+    let joined = format!(
+        "{}\0{}\0{}\0{}\0{}\0{}\0{}\0{}",
+        t.title, t.album, t.artist, t.genre, cover.unwrap_or(""), t.sample_rate, t.bit_depth, t.is_dsd
+    );
+    crate::fnv1a(joined.as_bytes()) as i64
 }
 
 #[cfg(test)]
@@ -321,6 +392,55 @@ mod tests {
         let ids: Vec<String> = conn.prepare("SELECT id FROM tracks WHERE scan_order IS NOT NULL ORDER BY scan_order DESC").unwrap()
             .query_map([], |r| r.get(0)).unwrap().flatten().collect();
         assert_eq!(ids, ["new", "late"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn display_row(conn: &Connection, id: &str) -> (Option<String>, Option<String>, Option<i64>, i64) {
+        conn.query_row("SELECT disp_title, title_sort, lib_order, visible FROM tracks WHERE id = ?1", [id], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn sync_display_mirrors_order_and_visibility() {
+        let (s, dir) = store("display");
+        let (a, b, c) = (track("a", "X", "Jazz"), track("b", "Y", "Jazz"), track("c", "Z", "Jazz"));
+        s.save_user_tracks(&[a.clone(), b, c.clone()]).unwrap();
+        let shown_c = orbis_types::Track { title: "Zed Overlay".into(), ..c };
+        s.sync_display(&[shown_c, a]).unwrap();
+        let conn = Connection::open(dir.join("db.sqlite")).unwrap();
+        assert_eq!(display_row(&conn, "c"), (Some("Zed Overlay".into()), Some("zed overlay".into()), Some(0), 1));
+        assert_eq!(display_row(&conn, "a").2, Some(1));
+        assert_eq!(display_row(&conn, "b").3, 0, "not shown by the UI (offline / missing)");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sync_display_is_idempotent() {
+        let (s, dir) = store("display-idem");
+        let tracks = [track("a", "X", "Jazz"), track("b", "Y", "Jazz")];
+        s.save_user_tracks(&tracks).unwrap();
+        s.sync_display(&tracks).unwrap();
+        let before = s.conn.total_changes();
+        s.sync_display(&tracks).unwrap();
+        assert_eq!(s.conn.total_changes(), before, "an unchanged library writes nothing");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ingest_keeps_display_keys() {
+        let (s, dir) = store("display-ingest");
+        let raw = track("a", "X", "Jazz");
+        s.save_user_tracks(std::slice::from_ref(&raw)).unwrap();
+        s.sync_display(&[orbis_types::Track { title: "Zed".into(), ..raw.clone() }]).unwrap();
+        let mut conn = crate::writer_ops::open_rw_connection(&dir.join("db.sqlite")).unwrap();
+        let item = crate::writer::IngestTrack {
+            track: raw, label: String::new(), fingerprint_blake3: String::new(),
+            curation: Default::default(), credits: Vec::new(), year: None, facts: Default::default(),
+        };
+        crate::writer_ops::exec_ingest_batch(&mut conn, &[item]).unwrap();
+        assert_eq!(display_row(&conn, "a").1.as_deref(), Some("zed"), "raw tags must not overwrite display sort keys");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
