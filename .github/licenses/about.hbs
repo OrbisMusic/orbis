@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Third-party licenses</title></head>
+<body>
+<h1>Third-party licenses</h1>
+{{#each licenses}}
+<h2>{{name}}</h2>
+<ul>{{#each used_by}}<li>{{crate.name}} {{crate.version}}{{#if crate.authors}} by {{#each crate.authors}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}{{/if}}{{#if crate.repository}} ({{crate.repository}}){{/if}}</li>{{/each}}</ul>
+<pre>{{text}}</pre>
+{{/each}}
+</body>
+</html>
