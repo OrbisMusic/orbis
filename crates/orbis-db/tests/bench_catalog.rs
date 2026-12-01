@@ -29,8 +29,9 @@ fn generate_library(store: &OrbisStore, n: usize, seed: u64, dir: &std::path::Pa
     for start in (0..n).step_by(10_000) {
         let batch: Vec<Track> = (start..(start + 10_000).min(n))
             .map(|i| {
-                let artist_no = rng.below(artists);
+                // Each album belongs to one artist, so album and artist grids group like a real library.
                 let album_no = rng.below(albums);
+                let artist_no = album_no % artists;
                 let vi = rng.below(10) == 0;
                 let artist = if vi { format!("{} {artist_no}", VI[artist_no % VI.len()]) } else { format!("Artist {artist_no}") };
                 let album = if rng.below(100) < 3 { "Local Library".to_string() } else { format!("Album {album_no}") };
@@ -126,4 +127,72 @@ fn bench_migrate_1m() {
     store.migrate_catalog().expect("migrate");
     println!("migrate_ms={} rows={n}", t.elapsed().as_millis());
     let _ = fs::remove_dir_all(dir);
+}
+
+fn p95(mut ms: Vec<f64>) -> f64 {
+    ms.sort_by(f64::total_cmp);
+    ms[(ms.len() * 95 / 100).min(ms.len() - 1)]
+}
+
+fn timed(runs: usize, mut f: impl FnMut()) -> f64 {
+    p95((0..runs).map(|_| { let t = Instant::now(); f(); t.elapsed().as_secs_f64() * 1000.0 }).collect())
+}
+
+/// Spec budgets on 1M tracks: any page query (count + first 100 ids) and grid window ≤ 100 ms p95, a track's
+/// position ≤ 50 ms. Run by hand: `cargo test -p orbis-db --release --test bench_catalog -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn bench_queries_1m() {
+    use orbis_types::library_query::{GroupKind, LibraryQuery, QuerySort};
+    let n = std::env::var("ORBIS_BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(1_000_000);
+    let dir = bench_dir("queries");
+    let store = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).expect("open store");
+    generate_library(&store, n, 0xC0FFEE, &dir);
+    let shown = store.load_catalog().0;
+    store.sync_display(&shown).expect("sync display");
+    let mut session = orbis_db::PersistedSession::default();
+    session.liked = shown.iter().step_by((shown.len() / 5_000).max(1)).map(|t| t.id.clone()).collect();
+    for (i, t) in shown.iter().enumerate().step_by((shown.len() / 100_000).max(1)) {
+        session.play_counts.insert(t.id.clone(), (i % 9 + 1) as u32);
+        if i % 5 == 0 { session.ratings.insert(format!("t:{}", t.id), (i % 5 + 1) as u8); }
+    }
+    store.save_session(&session).expect("save session");
+
+    let probe = &shown[shown.len() / 2];
+    let filters: Vec<(&str, LibraryQuery)> = vec![
+        ("all", LibraryQuery::default()),
+        ("artist", LibraryQuery { artist_key: Some(orbis_types::catalog_keys::artist_key(&probe.artist)), ..Default::default() }),
+        ("album", LibraryQuery { album_key: Some(probe.cluster_key()), ..Default::default() }),
+        ("genre", LibraryQuery { focus_genre: Some("Genre 3".into()), ..Default::default() }),
+        ("liked", LibraryQuery { liked_only: true, ..Default::default() }),
+        ("rating", LibraryQuery { min_rating: 3, ..Default::default() }),
+        ("title love", LibraryQuery { title_q: "track 12".into(), ..Default::default() }),
+        ("title lo", LibraryQuery { title_q: "12".into(), ..Default::default() }),
+    ];
+    let sorts = [QuerySort::Index, QuerySort::Title, QuerySort::Duration, QuerySort::Artist, QuerySort::Album, QuerySort::Format,
+                 QuerySort::Genre, QuerySort::Rating, QuerySort::Plays];
+    let mut worst = 0.0_f64;
+    for (name, base) in &filters {
+        for sort in sorts {
+            for asc in [true, false] {
+                let q = LibraryQuery { sort, asc, ..base.clone() };
+                let ms = timed(20, || { store.query_count(&q).unwrap(); store.query_ids(&q, 0, 100).unwrap(); });
+                println!("page {name} {sort:?} asc={asc}: p95 {ms:.1} ms");
+                worst = worst.max(ms);
+            }
+        }
+    }
+    let q = LibraryQuery { sort: QuerySort::Title, ..Default::default() };
+    let pos = timed(20, || { store.query_position(&q, &probe.id).unwrap(); });
+    println!("position: p95 {pos:.1} ms");
+    let mut grid_worst = 0.0_f64;
+    for kind in [GroupKind::Album, GroupKind::Artist, GroupKind::Genre] {
+        let ms = timed(20, || { store.query_group_count(kind).unwrap(); store.query_groups(kind, 0, 200).unwrap(); });
+        println!("grid {kind:?}: p95 {ms:.1} ms");
+        grid_worst = grid_worst.max(ms);
+    }
+    let _ = fs::remove_dir_all(&dir);
+    assert!(worst <= 100.0, "page query p95 {worst:.1} ms > 100 ms");
+    assert!(pos <= 50.0, "position p95 {pos:.1} ms > 50 ms");
+    assert!(grid_worst <= 100.0, "grid p95 {grid_worst:.1} ms > 100 ms");
 }
