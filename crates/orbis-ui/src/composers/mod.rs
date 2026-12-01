@@ -9,6 +9,7 @@ use crate::artists::state::artist_monogram;
 use crate::play_morph::play_pause_icon;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
+use crate::tracks::page_rows::windowed_rows;
 use crate::theme::Palette;
 use crate::album_card::{FilterControlSpec, render_filter_control};
 use crate::view_controls::{PASTEL_INK, PASTEL_TONES, render_empty_hero_panel, render_focus_chips, render_focus_fav_controls, render_hero_btn, render_play_shuffle_pill};
@@ -20,15 +21,23 @@ use gpui::{
 use std::time::Duration;
 use logic::CachedComposerGroup;
 
+impl OrbisApp {
+    fn composer_groups(&self) -> std::rc::Rc<Vec<CachedComposerGroup>> {
+        self.composers_view.grouped(&self.tracks, &self.session.liked, &[], &self.classical_graph, self.tracks_rev, self.liked_rev)
+    }
+
+    /// Track ids of composer `name`, or of every composer shown; gathered on click, not per frame.
+    fn composer_track_ids(&self, name: Option<&str>) -> Vec<String> {
+        self.composer_groups()
+            .iter()
+            .filter(|g| name.is_none_or(|n| g.name == n))
+            .flat_map(|g| g.track_indices.iter().filter_map(|&i| self.tracks.get(i).map(|t| t.id.clone())))
+            .collect()
+    }
+}
+
 pub fn render_composers_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let groups = app.composers_view.grouped(
-        &app.tracks,
-        &app.session.liked,
-        &[],
-        &app.classical_graph,
-        app.tracks_rev,
-        app.liked_rev,
-    );
+    let groups = app.composer_groups();
     if let Some(sel) = app.composers_view.selected.as_deref()
         && let Some(group) = groups.iter().find(|g| g.name.eq_ignore_ascii_case(sel))
     {
@@ -45,12 +54,7 @@ fn render_composers_grid(
 ) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.composers_view;
-    let all_ids: Vec<String> = groups
-        .iter()
-        .flat_map(|g| g.track_indices.iter().filter_map(|&i| app.tracks.get(i).map(|t| t.id.clone())))
-        .collect();
-    let all_ids_shuf = all_ids.clone();
-    let can_play = !all_ids.is_empty();
+    let can_play = groups.iter().any(|g| !g.track_indices.is_empty());
     let count_n = groups.len().to_string();
     let title_key = if st.classical_only { "composers.title_classical" } else { "composers.title_all" };
     let toggle_key = if st.classical_only { "composers.show_all" } else { "composers.show_classical" };
@@ -58,18 +62,19 @@ fn render_composers_grid(
     let gap = if app.layout.content_w < 640.0 { 16.0 } else { 24.0 };
     let avatar_sz = app.layout.artist_avatar_sz(cols, gap);
     let radius = avatar_sz * 0.5;
-    let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
+    let cur_idx = app.current_track().and_then(|t| app.track_index.get(&t.id).copied());
     let is_live = app.is_playing();
+    // Avatar + 12px + 2px margins + 26px row padding, plus the name and count lines (font-scaled, line-height 1.618).
+    let row_h = p.px(avatar_sz + 40.0) + p.text((13.8 + 11.8) * 1.618);
 
-    let mut rows: Vec<AnyElement> = Vec::new();
-    for (r_idx, chunk) in groups.chunks(cols).enumerate() {
+    let rows = windowed_rows(&st.row_windows[0], groups.len().div_ceil(cols), row_h, |r_idx| {
+        let chunk = &groups[r_idx * cols..((r_idx + 1) * cols).min(groups.len())];
         let mut cards: Vec<AnyElement> = Vec::with_capacity(cols);
         for (c_idx, g) in chunk.iter().enumerate() {
             let name = g.name.clone();
             let queue_name = g.name.clone();
-            let ids: Vec<String> = g.track_indices.iter().filter_map(|&i| app.tracks.get(i).map(|t| t.id.clone())).collect();
-            let playing = is_live && ids.iter().any(|id| id == cur_id);
-            let tr_n = ids.len().to_string();
+            let playing = is_live && cur_idx.is_some_and(|c| g.track_indices.contains(&c));
+            let tr_n = g.track_indices.len().to_string();
             let lead = app.tracks.get(g.lead_idx);
             cards.push(
                 div()
@@ -90,7 +95,10 @@ fn render_composers_grid(
                                     .child(play_pause_icon(SharedString::from(format!("comp-morph-{r_idx}-{c_idx}")), playing, 15.5, p.primary_ink))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         cx.stop_propagation();
-                                        if this.current_track().is_some_and(|c| ids.contains(&c.id)) { this.toggle_play(); } else if !ids.is_empty() { this.start_queue(ids.clone(), 0, queue_name.clone(), None); }
+                                        if playing { this.toggle_play(); } else {
+                                            let ids = this.composer_track_ids(Some(&queue_name));
+                                            if !ids.is_empty() { this.start_queue(ids, 0, queue_name.clone(), None); }
+                                        }
                                         cx.notify();
                                     })),
                             ),
@@ -104,8 +112,8 @@ fn render_composers_grid(
         for _ in chunk.len()..cols {
             cards.push(div().flex_1().min_w(p.px(0.0)).into_any_element());
         }
-        rows.push(div().w_full().pb(p.px(26.0)).flex().gap(p.px(gap)).children(cards).into_any_element());
-    }
+        div().w_full().h(row_h).flex().gap(p.px(gap)).children(cards).into_any_element()
+    });
 
     let body = if groups.is_empty() {
         let mut actions = vec![render_hero_btn("comp-add-music", "plus", t(loc, "composers.add_music"), true, p, |this, cx| this.import_library_folders(cx), cx)];
@@ -114,7 +122,7 @@ fn render_composers_grid(
         }
         render_empty_hero_panel(render_composer_medallions(p), t(loc, "composers.hero_badge"), t(loc, "composers.hero_title"), t(loc, "composers.hero_sub"), actions, p)
     } else {
-        div().w_full().flex().flex_col().children(rows).into_any_element()
+        rows.into_any_element()
     };
 
     div()
@@ -158,8 +166,8 @@ fn render_composers_grid(
                                 ))
                                 .child(render_play_shuffle_pill(
                                     "comp-all", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), can_play, p,
-                                    move |this| this.start_queue(all_ids.clone(), 0, t(this.session.locale, "nav.composers"), None),
-                                    move |this| this.start_shuffled_queue(all_ids_shuf.clone(), t(this.session.locale, "nav.composers"), None),
+                                    |this| { let ids = this.composer_track_ids(None); this.start_queue(ids, 0, t(this.session.locale, "nav.composers"), None) },
+                                    |this| { let ids = this.composer_track_ids(None); this.start_shuffled_queue(ids, t(this.session.locale, "nav.composers"), None) },
                                     cx,
                                 )),
                         ),

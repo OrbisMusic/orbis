@@ -79,7 +79,7 @@ pub struct ClassicalViewState<G> {
     pub selected: Option<String>,
     /// Compositions only: order of the recordings inside an expanded work.
     pub recording_sort: crate::compositions::logic::RecordingSort,
-    /// Compositions only: windows of the work rows before and after the expanded one.
+    /// Windows of the page's rows: Compositions' work rows before and after the expanded one; Composers' grid uses the first.
     pub row_windows: [crate::tracks::page_rows::RowWindow; 2],
     cache: RefCell<Option<(ClassicalCacheKey, Rc<Vec<G>>)>>,
 }
@@ -128,7 +128,8 @@ impl<G: ClassicalGroup> ClassicalViewState<G> {
         let key = ClassicalCacheKey {
             tracks_rev,
             tracks_len: tracks.len(),
-            liked_rev,
+            // Likes only change the groups through the ♥ filter; without it a like must not regroup the library.
+            liked_rev: if self.fav_only { liked_rev } else { 0 },
             classical_only: self.classical_only,
             focus_lossless: self.focus_lossless,
             focus_hires: self.focus_hires,
