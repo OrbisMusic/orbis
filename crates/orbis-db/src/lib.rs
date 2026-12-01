@@ -60,7 +60,7 @@ pub struct OrbisStore {
     /// Hash of the queues last written by `save_session`; they are the library's size, so unchanged ones are skipped.
     saved_queue_hash: std::cell::Cell<u64>,
     /// What the user-state tables hold after the last `save_session` (see `user_state`).
-    synced_user_state: std::cell::RefCell<user_state::SyncedState>,
+    synced_user_state: std::cell::RefCell<Option<user_state::SyncedState>>,
 }
 
 /// 64-bit FNV-1a; stable across releases because track/work ids are derived from it.

@@ -3,8 +3,8 @@
 
 use crate::session::PersistedSession;
 use anyhow::Result;
-use rusqlite::{Connection, params};
-use std::collections::HashMap;
+use rusqlite::{Connection, OptionalExtension, params};
+use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 pub(crate) const SCHEMA: &str = "\
@@ -15,14 +15,13 @@ pub(crate) const SCHEMA: &str = "\
     CREATE TABLE IF NOT EXISTS playlist_items (playlist_key TEXT NOT NULL, slot INTEGER NOT NULL, track_id TEXT NOT NULL, \
       PRIMARY KEY (playlist_key, slot));";
 
-/// What the tables hold after the last committed sync: hashes of the small collections, a copy of the play counts
-/// (they grow with the library, so only changed entries are written).
-#[derive(Default)]
+/// What the tables hold after the last committed sync. Loaded from the tables (and two stored hashes) on the first
+/// save of a run, so every later save writes only what changed: no full-table pass on the UI thread.
 pub(crate) struct SyncedState {
-    likes: Option<u64>,
-    ratings: Option<u64>,
-    playlists: Option<u64>,
-    plays: Option<HashMap<String, u32>>,
+    likes: u64,
+    playlists: u64,
+    ratings: BTreeMap<String, u8>,
+    plays: BTreeMap<String, u32>,
 }
 
 fn hash_of(v: &impl Hash) -> u64 {
@@ -31,30 +30,39 @@ fn hash_of(v: &impl Hash) -> u64 {
     h.finish()
 }
 
-/// Writes what changed since `last` inside the caller's transaction and returns the state to keep once it commits.
-pub(crate) fn sync_user_state(tx: &Connection, s: &PersistedSession, last: &SyncedState) -> Result<SyncedState> {
-    let (likes, ratings) = (hash_of(&s.liked), hash_of(&s.ratings));
-    let playlists = hash_of(&s.playlists.iter().map(|p| (&p.key, &p.name, &p.songs, serde_json::to_string(&p.smart).ok())).collect::<Vec<_>>());
-    if last.likes != Some(likes) {
+fn playlists_hash(s: &PersistedSession) -> u64 {
+    hash_of(&s.playlists.iter().map(|p| (&p.key, &p.name, &p.songs, serde_json::to_string(&p.smart).ok())).collect::<Vec<_>>())
+}
+
+/// One read per run (ratings and play counts are a few hundred thousand rows at most).
+pub(crate) fn load_synced(conn: &Connection) -> Result<SyncedState> {
+    let hashes: Option<String> = conn
+        .query_row("SELECT val FROM kv_state WHERE key = 'user_state_hashes'", [], |r| r.get(0))
+        .optional()?;
+    let (likes, playlists) = hashes
+        .and_then(|h| h.split_once(',').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))))
+        .unwrap_or((0, 0));
+    let ratings = conn.prepare("SELECT key, value FROM ratings")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+    let plays = conn.prepare("SELECT track_id, n FROM play_counts")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+    Ok(SyncedState { likes, playlists, ratings, plays })
+}
+
+/// Writes what changed since `last` inside the caller's transaction and returns the state to keep once it commits
+/// (`None` when nothing changed).
+pub(crate) fn sync_user_state(tx: &Connection, s: &PersistedSession, last: &SyncedState) -> Result<Option<SyncedState>> {
+    let (likes, playlists) = (hash_of(&s.liked), playlists_hash(s));
+    let (ratings_changed, plays_changed) = (last.ratings != s.ratings, last.plays != s.play_counts);
+    if likes == last.likes && playlists == last.playlists && !ratings_changed && !plays_changed {
+        return Ok(None);
+    }
+    if likes != last.likes {
         tx.execute("DELETE FROM likes", [])?;
         let mut ins = tx.prepare_cached("INSERT OR REPLACE INTO likes (track_id, liked_at) VALUES (?1, ?2)")?;
         for (i, id) in s.liked.iter().enumerate() {
             ins.execute(params![id, i as i64])?;
         }
     }
-    if last.ratings != Some(ratings) {
-        tx.execute("DELETE FROM ratings", [])?;
-        let mut ins = tx.prepare_cached("INSERT INTO ratings (key, value) VALUES (?1, ?2)")?;
-        for (k, v) in &s.ratings {
-            ins.execute(params![k, v])?;
-        }
-        tx.execute(
-            "UPDATE tracks SET rating = COALESCE((SELECT value FROM ratings WHERE key = 't:' || tracks.id), 0) \
-             WHERE rating != COALESCE((SELECT value FROM ratings WHERE key = 't:' || tracks.id), 0)",
-            [],
-        )?;
-    }
-    if last.playlists != Some(playlists) {
+    if playlists != last.playlists {
         tx.execute("DELETE FROM playlist_items", [])?;
         tx.execute("DELETE FROM playlists", [])?;
         let mut pl = tx.prepare_cached("INSERT OR REPLACE INTO playlists (key, name, smart_json) VALUES (?1, ?2, ?3)")?;
@@ -66,28 +74,41 @@ pub(crate) fn sync_user_state(tx: &Connection, s: &PersistedSession, last: &Sync
             }
         }
     }
-    let plays: HashMap<String, u32> = s.play_counts.iter().map(|(k, v)| (k.clone(), *v)).collect();
-    if last.plays.as_ref() != Some(&plays) {
-        let empty = HashMap::new();
-        let before = last.plays.as_ref().unwrap_or(&empty);
-        if last.plays.is_none() {
-            // First sync of this process: the table may hold another run's counts.
-            tx.execute("DELETE FROM play_counts", [])?;
-            tx.execute("UPDATE tracks SET play_count = 0 WHERE play_count != 0", [])?;
+    if likes != last.likes || playlists != last.playlists {
+        tx.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('user_state_hashes', ?1)", params![format!("{likes},{playlists}")])?;
+    }
+    if ratings_changed {
+        let mut up = tx.prepare_cached("INSERT OR REPLACE INTO ratings (key, value) VALUES (?1, ?2)")?;
+        let mut del = tx.prepare_cached("DELETE FROM ratings WHERE key = ?1")?;
+        let mut mirror = tx.prepare_cached("UPDATE tracks SET rating = ?2 WHERE id = ?1 AND rating != ?2")?;
+        for (k, v) in s.ratings.iter().filter(|(k, v)| last.ratings.get(*k) != Some(v)) {
+            up.execute(params![k, v])?;
+            if let Some(id) = k.strip_prefix("t:") { mirror.execute(params![id, v])?; }
         }
+        for k in last.ratings.keys().filter(|k| !s.ratings.contains_key(*k)) {
+            del.execute([k])?;
+            if let Some(id) = k.strip_prefix("t:") { mirror.execute(params![id, 0])?; }
+        }
+    }
+    if plays_changed {
         let mut up = tx.prepare_cached("INSERT OR REPLACE INTO play_counts (track_id, n) VALUES (?1, ?2)")?;
         let mut del = tx.prepare_cached("DELETE FROM play_counts WHERE track_id = ?1")?;
         let mut mirror = tx.prepare_cached("UPDATE tracks SET play_count = ?2 WHERE id = ?1 AND play_count != ?2")?;
-        for (id, n) in plays.iter().filter(|(id, n)| before.get(*id) != Some(n)) {
+        for (id, n) in s.play_counts.iter().filter(|(id, n)| last.plays.get(*id) != Some(n)) {
             up.execute(params![id, n])?;
             mirror.execute(params![id, n])?;
         }
-        for id in before.keys().filter(|id| !plays.contains_key(*id)) {
+        for id in last.plays.keys().filter(|id| !s.play_counts.contains_key(*id)) {
             del.execute([id])?;
             mirror.execute(params![id, 0])?;
         }
     }
-    Ok(SyncedState { likes: Some(likes), ratings: Some(ratings), playlists: Some(playlists), plays: Some(plays) })
+    Ok(Some(SyncedState {
+        likes,
+        playlists,
+        ratings: if ratings_changed { s.ratings.clone() } else { last.ratings.clone() },
+        plays: if plays_changed { s.play_counts.clone() } else { last.plays.clone() },
+    }))
 }
 
 #[cfg(test)]
@@ -177,6 +198,37 @@ mod tests {
         store.save_session(&s).unwrap();
         assert_eq!(rows(&conn, "SELECT track_id FROM play_counts"), ["b"]);
         assert_eq!(rows(&conn, "SELECT id || ':' || play_count FROM tracks ORDER BY id"), ["a:0", "b:2"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rating_change_touches_only_changed_rows() {
+        let (store, dir, conn) = setup("rating-diff");
+        let mut s = session();
+        store.save_session(&s).unwrap();
+        s.ratings.insert("t:b".into(), 2);
+        let before = store.conn.total_changes();
+        store.save_session(&s).unwrap();
+        assert_eq!(store.conn.total_changes() - before, 3, "blob + ratings row + tracks.rating of b");
+        s.ratings.insert("al:y".into(), 1);
+        let before = store.conn.total_changes();
+        store.save_session(&s).unwrap();
+        assert_eq!(store.conn.total_changes() - before, 2, "an album rating touches no track row");
+        assert_eq!(rows(&conn, "SELECT id || ':' || rating FROM tracks ORDER BY id"), ["a:4", "b:2"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn first_save_after_reopen_writes_only_the_blob() {
+        let (store, dir, _conn) = setup("reopen");
+        let s = session();
+        store.save_session(&s).unwrap();
+        drop(store);
+        let store = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap();
+        let before = store.conn.total_changes();
+        store.save_session(&s).unwrap();
+        // blob + queue row (queue hash is per process)
+        assert_eq!(store.conn.total_changes() - before, 2, "the mirror already matches the tables");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

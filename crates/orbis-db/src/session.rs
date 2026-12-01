@@ -196,10 +196,16 @@ impl OrbisStore {
         }
         let json = serde_json::to_string(session)?;
         tx.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1', ?1)", params![json])?;
-        let synced = crate::user_state::sync_user_state(&tx, session, &self.synced_user_state.borrow())?;
+        let mut synced = self.synced_user_state.borrow_mut();
+        if synced.is_none() {
+            *synced = Some(crate::user_state::load_synced(&tx)?);
+        }
+        let next = crate::user_state::sync_user_state(&tx, session, synced.as_ref().expect("loaded above"))?;
         tx.commit()?;
         self.saved_queue_hash.set(queue_hash);
-        *self.synced_user_state.borrow_mut() = synced;
+        if next.is_some() {
+            *synced = next;
+        }
         Ok(())
     }
 }
