@@ -1,0 +1,36 @@
+//! A track-list question a page asks the catalog: which tracks, in which order.
+
+use serde::{Deserialize, Serialize};
+
+/// The tracks table sort columns, in the order the UI offers them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum QuerySort { Index, Title, Duration, #[default] Artist, Album, Format, Genre, Rating, Plays }
+
+/// Filters are ANDed; column queries are already trimmed and lowercased.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct LibraryQuery {
+    pub liked_only: bool,
+    /// "#" is newest-liked first (the Favorites table).
+    pub liked_order: bool,
+    pub artist_key: Option<String>,
+    pub album_key: Option<String>,
+    pub local_only: bool,
+    pub focus_format: Option<String>,
+    pub focus_genre: Option<String>,
+    pub min_rating: u8,
+    pub title_q: String,
+    pub artist_q: String,
+    pub album_q: String,
+    pub sort: QuerySort,
+    pub asc: bool,
+}
+
+impl Default for LibraryQuery {
+    fn default() -> Self {
+        Self {
+            liked_only: false, liked_order: false, artist_key: None, album_key: None, local_only: false,
+            focus_format: None, focus_genre: None, min_rating: 0, title_q: String::new(), artist_q: String::new(),
+            album_q: String::new(), sort: QuerySort::Artist, asc: true,
+        }
+    }
+}

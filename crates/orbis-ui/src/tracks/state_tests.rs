@@ -154,3 +154,23 @@ fn in_place_retag_refreshes_cached_page_list_once_rev_bumps() {
     assert_eq!(st.visible_indices(&tracks, 0, &[], &Ratings::new(), &Default::default()).len(), 2, "same rev serves the cache");
     assert_eq!(*st.visible_indices(&tracks, 1, &[], &Ratings::new(), &Default::default()), vec![1], "bumped rev drops the retagged track");
 }
+
+#[test]
+fn to_query_maps_every_filter() {
+    use orbis_types::library_query::QuerySort;
+    let st = TracksViewState {
+        sort_col: TrackSortColumn::Plays, sort_asc: false, favorites_only: true, liked_table: true,
+        only_artist: Some("miles davis".into()), only_album: Some("miles::kind".into()), local_only: true,
+        focus_format: Some("hires".into()), focus_genre: Some("Jazz".into()), min_rating: 3,
+        title_query: "  So What ".into(), artist_query: "  Miles ".into(), album_query: " KIND ".into(),
+        ..Default::default()
+    };
+    let q = st.to_query();
+    assert!(q.liked_only && q.liked_order && q.local_only);
+    assert_eq!((q.artist_key.as_deref(), q.album_key.as_deref()), (Some("miles davis"), Some("miles::kind")));
+    assert_eq!((q.focus_format.as_deref(), q.focus_genre.as_deref(), q.min_rating), (Some("hires"), Some("Jazz"), 3));
+    assert_eq!((q.title_q.as_str(), q.artist_q.as_str(), q.album_q.as_str()), ("so what", "miles", "kind"));
+    assert_eq!((q.sort, q.asc), (QuerySort::Plays, false));
+    let fav_only = TracksViewState { favorites_only: true, ..Default::default() }.to_query();
+    assert!(fav_only.liked_only && !fav_only.liked_order);
+}

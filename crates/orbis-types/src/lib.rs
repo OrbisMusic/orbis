@@ -6,6 +6,7 @@ pub mod deck;
 pub mod dop_consent;
 pub mod graph;
 pub mod headspace;
+pub mod library_query;
 pub mod lyrics;
 pub mod metadata;
 pub mod signal;

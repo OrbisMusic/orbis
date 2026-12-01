@@ -124,6 +124,38 @@ impl Default for TracksViewState {
 }
 
 impl TracksViewState {
+    /// The same question `visible_indices` answers, for the catalog to answer in SQL.
+    pub fn to_query(&self) -> orbis_types::library_query::LibraryQuery {
+        use orbis_types::library_query::{LibraryQuery, QuerySort};
+        let sort = match self.sort_col {
+            TrackSortColumn::Index => QuerySort::Index,
+            TrackSortColumn::Title => QuerySort::Title,
+            TrackSortColumn::Duration => QuerySort::Duration,
+            TrackSortColumn::Artist => QuerySort::Artist,
+            TrackSortColumn::Album => QuerySort::Album,
+            TrackSortColumn::Format => QuerySort::Format,
+            TrackSortColumn::Genre => QuerySort::Genre,
+            TrackSortColumn::Rating => QuerySort::Rating,
+            TrackSortColumn::Plays => QuerySort::Plays,
+        };
+        let norm = |s: &str| s.trim().to_lowercase();
+        LibraryQuery {
+            liked_only: self.favorites_only || self.liked_table,
+            liked_order: self.liked_table,
+            artist_key: self.only_artist.clone(),
+            album_key: self.only_album.clone(),
+            local_only: self.local_only,
+            focus_format: self.focus_format.clone(),
+            focus_genre: self.focus_genre.clone(),
+            min_rating: self.min_rating,
+            title_q: norm(&self.title_query),
+            artist_q: norm(&self.artist_query),
+            album_q: norm(&self.album_query),
+            sort,
+            asc: self.sort_asc,
+        }
+    }
+
     pub fn liked_table() -> Self {
         Self { sort_col: TrackSortColumn::Index, liked_table: true, ..Self::default() }
     }
