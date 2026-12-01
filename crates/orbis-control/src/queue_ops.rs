@@ -37,6 +37,39 @@ pub(crate) fn gapless_slot(len: u64, slot: u64) -> Option<u64> {
     (slot + 1 < len).then_some(slot + 1)
 }
 
+/// One saver round over what is pending: the newest full copy (or one that failed before), with the newest slot after
+/// it; else just the slot; then any flush acks. A failed full copy is kept and retried, so a later slot-only job never
+/// lands on an older queue.
+fn run_save_jobs(
+    jobs: impl IntoIterator<Item = SaveJob>,
+    retry: &mut Option<(QueueModel, u64)>,
+    mut save_full: impl FnMut(&QueueModel, u64) -> anyhow::Result<()>,
+    mut save_slot: impl FnMut(u64) -> anyhow::Result<()>,
+) {
+    let (mut full, mut slot, mut acks) = (retry.take(), None, Vec::new());
+    for job in jobs {
+        match job {
+            SaveJob::Full(model, at) => { full = Some((model, at)); slot = None; }
+            SaveJob::Slot(at) => slot = Some(at),
+            SaveJob::Flush(ack) => acks.push(ack),
+        }
+    }
+    let done = match (full, slot) {
+        (Some((model, at)), later) => {
+            let at = later.unwrap_or(at);
+            let done = save_full(&model, at);
+            if done.is_err() { *retry = Some((model, at)); }
+            done
+        }
+        (None, Some(at)) => save_slot(at),
+        (None, None) => Ok(()),
+    };
+    if let Err(e) = done {
+        eprintln!("orbis: queue save failed, kept for the next save: {e}");
+    }
+    for ack in acks { let _ = ack.send(()); }
+}
+
 /// `remove_slot`'s rule for the slot after rows at `positions` (old positions, any order) are removed from `len` rows.
 pub(crate) fn slot_after_removal(len: u64, slot: u64, positions: &[u64]) -> u64 {
     let mut desc: Vec<u64> = positions.iter().copied().filter(|&p| p < len).collect();
@@ -90,25 +123,10 @@ pub(crate) fn restore_queue(db_path: &Path, tracks: &[Track], index: &HashMap<St
     let slot = slot.min(queue.len().saturating_sub(1));
     let (tx, rx) = mpsc::channel::<SaveJob>();
     let spawned = thread::Builder::new().name("orbis-queue-save".into()).spawn(move || {
+        let mut retry = None;
         while let Ok(first) = rx.recv() {
-            // Coalesce what is pending: the newest full copy, the newest slot after it, then any flush acks.
-            let (mut full, mut slot, mut acks) = (None, None, Vec::new());
-            for job in std::iter::once(first).chain(rx.try_iter()) {
-                match job {
-                    SaveJob::Full(model, at) => { full = Some((model, at)); slot = None; }
-                    SaveJob::Slot(at) => slot = Some(at),
-                    SaveJob::Flush(ack) => acks.push(ack),
-                }
-            }
-            let done = match (full, slot) {
-                (Some((model, at)), later) => QueueStore::save(&conn, &model, later.unwrap_or(at)),
-                (None, Some(at)) => QueueStore::save_slot(&conn, at),
-                (None, None) => Ok(()),
-            };
-            if let Err(e) = done {
-                eprintln!("orbis: queue save failed: {e}");
-            }
-            for ack in acks { let _ = ack.send(()); }
+            let jobs = std::iter::once(first).chain(rx.try_iter()).collect::<Vec<_>>();
+            run_save_jobs(jobs, &mut retry, |m, at| QueueStore::save(&conn, m, at), |at| QueueStore::save_slot(&conn, at));
         }
     });
     // What is on disk already counts as saved; a fresh fill or a pruned queue is written by the first poll.
@@ -788,5 +806,26 @@ mod tests {
         let s = edit(&core, orbis_types::QueueEdit::RemoveIds { ids: vec!["c".into()] });
         assert_eq!((s.queue_len, s.slot, current(&s), s.playing), (2, 1, "d", true), "the current one gone: the next one plays");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_full_save_is_retried_instead_of_a_slot_only_write() {
+        use super::{SaveJob, run_save_jobs};
+        use orbis_db::queue_store::{QueueEntry, QueueModel};
+        let mut model = QueueModel::default();
+        model.replace(vec![QueueEntry::new("a", 1.0), QueueEntry::new("b", 1.0)], None);
+        let (mut retry, mut log) = (None, Vec::new());
+        let mut fail_next = true;
+        let mut full = |m: &QueueModel, at: u64| {
+            log.push(format!("full {} @{at}", m.len()));
+            if std::mem::take(&mut fail_next) { anyhow::bail!("database is locked") }
+            Ok(())
+        };
+        run_save_jobs(vec![SaveJob::Full(model, 0)], &mut retry, &mut full, &mut |_| Ok(()));
+        // The next track change only moved the slot: the failed copy is written with it, not just the slot.
+        run_save_jobs(vec![SaveJob::Slot(1)], &mut retry, &mut full, &mut |_| panic!("slot-only write over an old queue"));
+        assert!(retry.is_none());
+        drop(full);
+        assert_eq!(log, ["full 2 @0", "full 2 @1"]);
     }
 }
