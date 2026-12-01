@@ -15,7 +15,7 @@ use std::collections::HashSet;
 
 pub fn render_favorites_header(
     app: &OrbisApp,
-    visible_ids: Vec<String>,
+    can_play: bool,
     total_tracks: usize,
     total_mixes: usize,
     total_secs: f64,
@@ -23,8 +23,6 @@ pub fn render_favorites_header(
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
-    let ids_shuf = visible_ids.clone();
-    let can_play = !visible_ids.is_empty();
     let tr_n = total_tracks.to_string();
     let mix_n = total_mixes.to_string();
     let dur = format_total_duration(total_secs);
@@ -38,8 +36,8 @@ pub fn render_favorites_header(
 
     let split_play = render_play_shuffle_pill(
         "favs", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), can_play, p,
-        move |this| this.start_queue(visible_ids.clone(), 0, t(this.session.locale, "nav.favorites"), None),
-        move |this| this.start_shuffled_queue(ids_shuf.clone(), t(this.session.locale, "nav.favorites"), None),
+        |this| { let ids = this.favorites_visible_ids(); this.start_queue(ids, 0, t(this.session.locale, "nav.favorites"), None) },
+        |this| { let ids = this.favorites_visible_ids(); this.start_shuffled_queue(ids, t(this.session.locale, "nav.favorites"), None) },
         cx,
     );
 

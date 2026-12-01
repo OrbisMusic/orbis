@@ -43,6 +43,12 @@ impl OrbisApp {
         self.toast_success(tf(loc, "tracks.queued_all", &[("n", &n)]));
     }
 
+    /// Ids of the liked-tracks table as shown (its sort and column filters); built on click.
+    pub fn favorites_visible_ids(&self) -> Vec<String> {
+        let rows = self.favorites_view.table.visible_indices(&self.tracks, self.tracks_rev, &self.session.liked, &self.session.ratings, &self.session.play_counts);
+        rows.iter().filter_map(|&i| self.tracks.get(i)).map(|t| t.id.clone()).collect()
+    }
+
     pub fn play_from_favorites(&mut self, track_id: &str) {
         if self.current_track().is_some_and(|cur| cur.id == track_id) {
             self.toggle_play();
@@ -86,15 +92,18 @@ pub fn render_favorites_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
     let st = &app.favorites_view;
     let q = st.filter.trim().to_lowercase();
 
-    let all_fav_tracks = collect_favorite_tracks(&app.tracks, &app.track_index, &app.session.liked, "");
+    // Liked tracks and albums are built once per catalog edit, like and filter, not per frame.
+    let key = (crate::tracks::TracksViewState::tracks_fingerprint(&app.tracks, app.tracks_rev), app.liked_rev, app.session.liked.len());
+    let fav_idx = st.tracks_cache.get(key, || collect_favorite_tracks(&app.tracks, &app.track_index, &app.session.liked, ""));
+    let all_fav_tracks: Vec<&orbis_types::Track> = fav_idx.iter().map(|&i| &app.tracks[i]).collect();
     let table_rows = st.table.visible_indices(&app.tracks, app.tracks_rev, &app.session.liked, &app.session.ratings, &app.session.play_counts);
-    let all_fav_albums = collect_favorite_albums(&all_fav_tracks);
-    let fav_albums = if q.is_empty() {
-        None
-    } else {
-        Some(collect_favorite_albums(&collect_favorite_tracks(&app.tracks, &app.track_index, &app.session.liked, &st.filter)))
-    };
-    let shown_albums = fav_albums.as_deref().unwrap_or(&all_fav_albums);
+    let all_fav_albums = st.albums_cache.get(key, || collect_favorite_albums(&app.tracks, &fav_idx));
+    let fav_albums = (!q.is_empty()).then(|| {
+        st.filtered_albums_cache.get((key, &q), || {
+            collect_favorite_albums(&app.tracks, &collect_favorite_tracks(&app.tracks, &app.track_index, &app.session.liked, &st.filter))
+        })
+    });
+    let shown_albums: &[_] = fav_albums.as_deref().unwrap_or(&all_fav_albums);
     let all_saved_mixes: Vec<(usize, &Mix)> = app
         .session
         .saved_mix_keys
@@ -113,12 +122,12 @@ pub fn render_favorites_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
         .collect();
 
     let total_secs: f64 = all_fav_tracks.iter().map(|t| t.duration).sum();
-    let visible_ids: Vec<String> = table_rows.iter().filter_map(|&i| app.tracks.get(i)).map(|t| t.id.clone()).collect();
+
     let vault_empty = all_fav_tracks.is_empty() && all_saved_mixes.is_empty();
 
     let mut page = div()
         .relative().w_full().pb(p.px(36.0)).flex().flex_col()
-        .child(render_favorites_header(app, visible_ids.clone(), all_fav_tracks.len(), all_saved_mixes.len(), total_secs, p, cx));
+        .child(render_favorites_header(app, !table_rows.is_empty(), all_fav_tracks.len(), all_saved_mixes.len(), total_secs, p, cx));
 
     if vault_empty {
         return page.child(render_empty_vault(app, p, cx)).into_any_element();

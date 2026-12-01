@@ -99,22 +99,23 @@ pub fn render_mixes_section(
         .into_any_element()
 }
 
-pub fn render_albums_section(app: &OrbisApp, albums: &[FavoriteAlbum<'_>], p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_albums_section(app: &OrbisApp, albums: &[FavoriteAlbum], p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
     let is_live = app.is_playing();
     let cols = app.layout.album_cols();
     let gap = if app.layout.content_w < 640.0 { 12.0 } else { 18.0 };
     let card_h = app.layout.album_card_h(cols, gap);
 
-    let rows: Vec<AnyElement> = albums
-        .chunks(cols)
-        .enumerate()
-        .map(|(r_idx, chunk)| {
+    // Cover + 9px + 2px margins + 20px row gap, plus the title and artist lines (font-scaled, line-height 1.618).
+    let row_h = p.px(card_h + 31.0) + p.text((13.6 + 12.0) * 1.618);
+    let cols = cols.max(1);
+    crate::tracks::page_rows::windowed_rows(&app.favorites_view.albums_window, albums.len().div_ceil(cols), row_h, |r_idx| {
+            let chunk = &albums[r_idx * cols..((r_idx + 1) * cols).min(albums.len())];
             let mut cards: Vec<AnyElement> = chunk
                 .iter()
                 .enumerate()
                 .map(|(c_idx, alb)| {
-                    let lead = alb.lead;
+                    let lead = &app.tracks[alb.lead];
                     let key = alb.key.clone();
                     let ids = alb.track_ids.clone();
                     let album_name = lead.album.clone();
@@ -146,7 +147,7 @@ pub fn render_albums_section(app: &OrbisApp, albums: &[FavoriteAlbum<'_>], p: Pa
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             cx.stop_propagation();
                                             let is_cur = this.current_track().is_some_and(|c| ids.iter().any(|id| id == &c.id));
-                                            if is_cur { this.toggle_play(); } else { this.start_queue(ids.clone(), 0, album_name.clone(), None); }
+                                            if is_cur { this.toggle_play(); } else { this.start_queue(ids.to_vec(), 0, album_name.clone(), None); }
                                             cx.notify();
                                         })),
                                 ),
@@ -163,9 +164,8 @@ pub fn render_albums_section(app: &OrbisApp, albums: &[FavoriteAlbum<'_>], p: Pa
                 })
                 .collect();
             cards.resize_with(cols, || div().flex_1().min_w(p.px(0.0)).into_any_element());
-            div().w_full().flex().gap(p.px(gap)).children(cards).into_any_element()
-        })
-        .collect();
-
-    div().w_full().pb(p.px(36.0)).flex().flex_col().gap(p.px(20.0)).children(rows).into_any_element()
+            div().w_full().h(row_h).flex().gap(p.px(gap)).children(cards).into_any_element()
+    })
+    .pb(p.px(36.0))
+    .into_any_element()
 }
