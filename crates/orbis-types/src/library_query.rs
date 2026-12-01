@@ -34,3 +34,17 @@ impl Default for LibraryQuery {
         }
     }
 }
+
+/// The grids that group tracks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GroupKind { Album, Artist, Genre }
+
+/// One card of a grid: its key, the name shown, its size and the track whose cover leads it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroupRow {
+    pub key: String,
+    pub name: String,
+    pub track_count: u64,
+    pub album_count: u64,
+    pub lead_id: String,
+}

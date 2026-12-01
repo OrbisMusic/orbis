@@ -147,3 +147,37 @@ fn query_position_matches_index() {
     assert_eq!(lib.store.query_position(&q, "nope").unwrap(), None);
     assert_eq!(lib.store.query_ids(&q, 10, 5).unwrap(), ids[10..15]);
 }
+
+#[test]
+fn groups_match_ui_grouping() {
+    use crate::library_logic::{cmp_ci, genre_index_groups, album_index_groups, GenreSort};
+    use orbis_types::library_query::GroupKind;
+    let lib = library("groups", 300);
+    let t = &lib.tracks;
+    let lead = |ix: &[usize]| ix.iter().copied().find(|&i| t[i].cover_path.is_some()).unwrap_or(ix[0]);
+    // (key, name, tracks, albums, lead, first index), sorted like the SQL: name, then first appearance.
+    let sorted = |mut v: Vec<(String, String, u64, u64, String, usize)>| {
+        v.sort_by(|a, b| cmp_ci(&a.1, &b.1).then(a.5.cmp(&b.5)));
+        v.into_iter().map(|(k, n, c, a, l, _)| (k, n, c, a, l)).collect::<Vec<_>>()
+    };
+    let sql = |kind| -> Vec<_> {
+        assert_eq!(lib.store.query_group_count(kind).unwrap(), lib.store.query_groups(kind, 0, u64::MAX).unwrap().len() as u64);
+        lib.store.query_groups(kind, 0, u64::MAX).unwrap().into_iter().map(|g| (g.key, g.name, g.track_count, g.album_count, g.lead_id)).collect()
+    };
+
+    let artists = crate::artists::state::artist_index_groups(t).into_iter()
+        .map(|g| (g.key, g.name, g.tracks.len() as u64, g.album_count as u64, t[lead(&g.tracks)].id.clone(), g.tracks[0]))
+        .collect();
+    assert_eq!(sql(GroupKind::Artist), sorted(artists));
+
+    let genres = genre_index_groups(t, GenreSort::Alphabetical, false).into_iter()
+        .map(|g| (orbis_types::catalog_keys::sort_key(&g.name), g.name, g.tracks.len() as u64, g.album_count as u64, t[lead(&g.tracks)].id.clone(), g.tracks[0]))
+        .collect();
+    assert_eq!(sql(GroupKind::Genre), sorted(genres));
+
+    let albums = album_index_groups(t).into_iter()
+        .map(|(k, ix)| (k, t[ix[0]].album.clone(), ix.len() as u64, 1, t[lead(&ix)].id.clone(), ix[0]))
+        .collect();
+    assert_eq!(sql(GroupKind::Album), sorted(albums));
+    assert_eq!(lib.store.query_groups(GroupKind::Album, 2, 3).unwrap().len(), 3);
+}

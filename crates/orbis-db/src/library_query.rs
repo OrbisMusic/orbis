@@ -2,8 +2,8 @@
 //! tie order as the UI's in-memory `TracksViewState::visible_indices`.
 
 use anyhow::Result;
-use orbis_types::catalog_keys::contains_ci;
-use orbis_types::library_query::{LibraryQuery, QuerySort};
+use orbis_types::catalog_keys::{contains_ci, sort_key};
+use orbis_types::library_query::{GroupKind, GroupRow, LibraryQuery, QuerySort};
 use rusqlite::functions::FunctionFlags;
 use rusqlite::types::Value;
 use rusqlite::{Connection, params_from_iter};
@@ -14,6 +14,9 @@ pub(crate) fn register_functions(conn: &Connection) -> Result<()> {
         let hay = ctx.get_raw(0).as_str_or_null()?.unwrap_or("");
         let needle = ctx.get_raw(1).as_str_or_null()?.unwrap_or("");
         Ok(contains_ci(hay, needle))
+    })?;
+    conn.create_scalar_function("sort_key", 1, FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC, |ctx| {
+        Ok(sort_key(ctx.get_raw(0).as_str_or_null()?.unwrap_or("")))
     })?;
     Ok(())
 }
@@ -109,4 +112,47 @@ pub(crate) fn position(conn: &Connection, q: &LibraryQuery, id: &str) -> Result<
         .map(Some)
         .or_else(|e| if e == rusqlite::Error::QueryReturnedNoRows { Ok(None) } else { Err(e) })?;
     Ok(pos.map(|p| p as u64))
+}
+
+/// Visible rows of one grid: `(key expression, shown name, album count, row filter)`, matching the UI groupers
+/// (`artist_index_groups`, `genre_index_groups`, `album_index_groups`).
+fn group_parts(kind: GroupKind) -> (&'static str, &'static str, &'static str, &'static str) {
+    const LOCAL_RULE: &str = "(t.id LIKE 'local-%' OR NOT EXISTS (SELECT 1 FROM tracks t2 WHERE t2.visible = 1 AND t2.id LIKE 'local-%'))";
+    match kind {
+        GroupKind::Artist => (
+            "t.artist_key",
+            "CASE WHEN trim(f.disp_artist) = '' THEN 'Unknown Artist' ELSE trim(f.disp_artist) END",
+            "COUNT(DISTINCT t.album_key)",
+            "1",
+        ),
+        GroupKind::Genre => ("t.genre_sort", "f.genre_resolved", "COUNT(DISTINCT CASE WHEN t.has_album = 1 THEN t.album_key END)", LOCAL_RULE),
+        GroupKind::Album => ("t.album_key", "f.disp_album", "1", "t.has_album = 1"),
+    }
+}
+
+pub(crate) fn group_count(conn: &Connection, kind: GroupKind) -> Result<u64> {
+    let (key, _, _, filter) = group_parts(kind);
+    let sql = format!("SELECT COUNT(DISTINCT {key}) FROM tracks t WHERE t.visible = 1 AND {filter}");
+    let n: i64 = conn.prepare_cached(&sql)?.query_row([], |r| r.get(0))?;
+    Ok(n as u64)
+}
+
+/// Groups by name (`sort_key`), ties by first appearance; the lead is the first track with a cover, else the first.
+pub(crate) fn groups(conn: &Connection, kind: GroupKind, offset: u64, limit: u64) -> Result<Vec<GroupRow>> {
+    let (key, name, albums, filter) = group_parts(kind);
+    let sql = format!(
+        "SELECT g.key, {name} AS name, g.n, g.albums, \
+           COALESCE((SELECT t.id FROM tracks t WHERE t.visible = 1 AND {filter} AND {key} = g.key AND t.disp_cover IS NOT NULL \
+                     ORDER BY t.lib_order LIMIT 1), f.id) \
+         FROM (SELECT {key} AS key, COUNT(*) AS n, {albums} AS albums, MIN(t.lib_order) AS first \
+               FROM tracks t WHERE t.visible = 1 AND {filter} GROUP BY {key}) g \
+         JOIN tracks f ON f.visible = 1 AND f.lib_order = g.first \
+         ORDER BY sort_key(name), g.first LIMIT ? OFFSET ?"
+    );
+    let mut stmt = conn.prepare_cached(&sql)?;
+    let rows = stmt.query_map(
+        [i64::try_from(limit).unwrap_or(-1), i64::try_from(offset).unwrap_or(i64::MAX)],
+        |r| Ok(GroupRow { key: r.get(0)?, name: r.get(1)?, track_count: r.get::<_, i64>(2)? as u64, album_count: r.get::<_, i64>(3)? as u64, lead_id: r.get(4)? }),
+    )?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }

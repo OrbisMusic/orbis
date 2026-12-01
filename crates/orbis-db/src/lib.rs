@@ -239,6 +239,16 @@ impl OrbisStore {
         library_query::position(&self.conn, q, id)
     }
 
+    /// One window of a grid's cards (albums, artists or genres), by name.
+    pub fn query_groups(&self, kind: orbis_types::library_query::GroupKind, offset: u64, limit: u64) -> Result<Vec<orbis_types::library_query::GroupRow>> {
+        library_query::groups(&self.conn, kind, offset, limit)
+    }
+
+    /// How many cards a grid has.
+    pub fn query_group_count(&self, kind: orbis_types::library_query::GroupKind) -> Result<u64> {
+        library_query::group_count(&self.conn, kind)
+    }
+
     /// Mirrors the library as the UI shows it into the catalog (see `catalog::sync_display`); run it off the UI thread.
     pub fn sync_display(&self, tracks: &[Track]) -> Result<()> {
         catalog::sync_display(&self.conn, tracks)
