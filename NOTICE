@@ -1,14 +1,14 @@
 Orbis Music
 Copyright 2026 Vu Nam Hung and Orbis Music Contributors
 
-This product includes software developed as part of the Orbis Music workspace.
+This product includes vendored and bundled third-party software:
 
-Licensing Summary:
-- Desktop application crates (`orbis-ui`, `orbis-cli`) are licensed under the
-  GNU General Public License v3.0 only (`GPL-3.0-only`). See `LICENSE-GPL`.
-- Core engine, DSP, Chameleon Decks SDK, Remote, and MCP crates
-  (`orbis-types`, `orbis-dsp`, `orbis-decoder`, `orbis-audio-mac`,
-  `orbis-audio`, `orbis-db`, `orbis-search`, `orbis-library`,
-  `orbis-analysis`, `orbis-deck`, `orbis-control`, `orbis-remote`,
-  `orbis-mcp`) are licensed under the Apache License, Version 2.0
-  (`Apache-2.0`). See `LICENSE-APACHE`.
+- GPUI 0.2.2 (Zed Industries, Inc.) — Apache-2.0
+  See `vendor/gpui/LICENSE-APACHE` and `.github/licenses/LICENSE-GPUI`.
+- Taffy 0.9.0 (DioxusLabs and Taffy Contributors) — MIT
+  See `.github/licenses/LICENSE-TAFFY`.
+- Lucide Icons (Lucide Icons and Contributors; Feather-derived icons MIT, Cole Bemis) — ISC
+  See `.github/licenses/LICENSE-LUCIDE`.
+
+Details of local patches (`orbis patch`) to vendored crates are listed in
+`.github/licenses/NOTICE-VENDORED`.

@@ -2,7 +2,7 @@
 name = "orbis-cli"
 version.workspace = true
 edition.workspace = true
-license = "GPL-3.0-only"
+license.workspace = true
 
 [[bin]]
 name = "orbis"

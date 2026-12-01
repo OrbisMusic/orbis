@@ -2,7 +2,7 @@
 name = "orbis-ui"
 version.workspace = true
 edition.workspace = true
-license = "GPL-3.0-only"
+license.workspace = true
 
 [dependencies]
 anyhow.workspace = true

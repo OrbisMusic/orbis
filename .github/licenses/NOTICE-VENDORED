@@ -1,0 +1,22 @@
+# Vendored Third-Party Crates & Local Patches
+
+This repository vendors modified copies of `gpui` and `taffy` under `vendor/` for the native macOS UI.
+All local modifications are marked in source comments with `orbis patch` and listed below.
+
+## GPUI 0.2.2
+
+- **Upstream:** Zed Industries (`gpui` 0.2.2)
+- **License:** Apache-2.0 (see `vendor/gpui/LICENSE-APACHE` and `.github/licenses/LICENSE-GPUI`)
+- **Path:** `vendor/gpui` (example image binaries `examples/image/app-icon.png` and `examples/image/black-cat-typing.gif` omitted)
+- **Local patches (`orbis patch`):**
+  - `vendor/gpui/src/platform/mac/metal_renderer.rs` — Lazily allocate full-window 4x MSAA path intermediate textures only while a scene contains paths (saves ~105 MB on a retina window).
+  - `vendor/gpui/src/elements/text.rs` — Retain reflow state (`TextLayoutInner::reflow`) and re-wrap text to the final layout box width when Taffy sizes from a cached measurement.
+  - `vendor/gpui/src/app.rs` — Increase `SHUTDOWN_TIMEOUT` from `100ms` to `3s` (`Duration::from_secs(3)`) so engine shutdown (`QUIT_WAIT`) finishes cleanly.
+
+## Taffy 0.9.0
+
+- **Upstream:** Alice Cecile, Johnathan Kelley, Nico Burns, and Taffy Contributors (`taffy` 0.9.0, https://github.com/DioxusLabs/taffy)
+- **License:** MIT (see `vendor/taffy/LICENSE-MIT` and `.github/licenses/LICENSE-TAFFY`)
+- **Path:** `vendor/taffy`
+- **Local patches (`orbis patch`):**
+  - `vendor/taffy/src/compute/flexbox.rs` — Clamp unknown outer available width against `max-width` before sizing flex children.

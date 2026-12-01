@@ -10,7 +10,7 @@ No Electron, no WebView: Metal-rendered UI, 64-bit DSP, and a library that under
 [![Release](https://img.shields.io/github/v/release/vunamhung/orbis-music?style=flat-square&color=7c5ce6)](https://github.com/vunamhung/orbis-music/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/vunamhung/orbis-music/release.yml?style=flat-square&label=build)](https://github.com/vunamhung/orbis-music/actions/workflows/release.yml)
 [![macOS 11+](https://img.shields.io/badge/macOS-11%2B%20%C2%B7%20Apple%20Silicon-black?style=flat-square&logo=apple)](#install)
-[![License](https://img.shields.io/badge/license-GPL--3.0%20%2F%20Apache--2.0-blue?style=flat-square)](#license)
+[![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](#license)
 
 [**Install**](#install) · [Features](#features) · [Build from source](#build-from-source) · [Architecture](ARCHITECTURE.md) · [Changelog](CHANGELOG.md)
 
@@ -114,11 +114,6 @@ Bug reports and pull requests are welcome. For a larger change, open an issue fi
 
 ## License
 
-Orbis uses a split license, like Zed and GPUI:
+Copyright (C) 2026 Vu Nam Hung and contributors.
 
-| Part | Crates | License |
-| :--- | :--- | :--- |
-| Desktop app | `orbis-ui`, `orbis-cli` | [GPL-3.0-only](LICENSE-GPL) |
-| Engine, DSP, Decks SDK and protocols | every other crate in [`crates/`](crates) | [Apache-2.0](LICENSE-APACHE) |
-
-The audio engine, DSP, Decks SDK, remote protocol and MCP crates are permissive so other projects and plugins can build on them. The app itself is GPL so redistributed versions stay open. Each crate declares its SPDX identifier in its `Cargo.toml`; see also [NOTICE](NOTICE).
+[GPL-3.0-only](LICENSE). Sample themes, layouts, and mods under [`defaults/`](defaults) are [MIT](defaults/LICENSE-MIT). Names and logos are covered by [TRADEMARKS.md](.github/TRADEMARKS.md), not by the license; see [NOTICE](NOTICE) for vendored third-party components.
