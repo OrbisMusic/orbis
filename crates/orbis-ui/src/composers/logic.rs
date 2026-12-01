@@ -79,6 +79,8 @@ pub struct ClassicalViewState<G> {
     pub selected: Option<String>,
     /// Compositions only: order of the recordings inside an expanded work.
     pub recording_sort: crate::compositions::logic::RecordingSort,
+    /// Compositions only: windows of the work rows before and after the expanded one.
+    pub row_windows: [crate::tracks::page_rows::RowWindow; 2],
     cache: RefCell<Option<(ClassicalCacheKey, Rc<Vec<G>>)>>,
 }
 
@@ -97,6 +99,7 @@ impl<G> Default for ClassicalViewState<G> {
             filter_active: false,
             selected: None,
             recording_sort: Default::default(),
+            row_windows: Default::default(),
             cache: RefCell::new(None),
         }
     }
