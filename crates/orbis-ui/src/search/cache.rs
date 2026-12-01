@@ -10,7 +10,8 @@ pub struct OfflineCache {
     query_norm: String,
     tracks_rev: u64,
     hits_rev: u64,
-    pub track_ids: Vec<String>,
+    /// Shared by every result row's click handler, so it must be cheap to clone (a broad query matches millions).
+    pub track_ids: std::sync::Arc<[String]>,
     pub(crate) albums: Vec<AlbumCardData>,
     pub artists: Vec<String>,
 }
@@ -18,7 +19,7 @@ pub struct OfflineCache {
 impl OfflineCache {
     pub fn clear(&mut self) {
         self.query_norm.clear();
-        self.track_ids.clear();
+        self.track_ids = Default::default();
         self.albums.clear();
         self.artists.clear();
     }
@@ -39,7 +40,7 @@ impl OfflineCache {
         self.query_norm = q.clone();
         self.tracks_rev = tracks_rev;
         self.hits_rev = hits_rev;
-        self.track_ids.clear();
+        self.track_ids = Default::default();
         self.albums.clear();
         self.artists.clear();
         if q.is_empty() {

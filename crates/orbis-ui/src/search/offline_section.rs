@@ -102,7 +102,7 @@ pub fn render_offline_section(
                 .on_hover(bind_row_hover(row_key.clone(), cx))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     let pos = q_copy.iter().position(|x| x == &tid_click).unwrap_or(0);
-                    this.start_queue(q_copy.clone(), pos, t(this.session.locale, "search.title"), None);
+                    this.start_queue(q_copy.to_vec(), pos, t(this.session.locale, "search.title"), None);
                     cx.notify();
                 }))
                 .child(
@@ -136,7 +136,7 @@ pub fn render_offline_section(
                 .when(hovered, |el| {
                     el.child(render_row_hover_actions(&row_key, &tr.id, playing, 46.0, move |a| {
                         let pos = queue_ids.iter().position(|x| x == &tid_play).unwrap_or(0);
-                        a.start_queue(queue_ids.clone(), pos, t(a.session.locale, "search.title"), None);
+                        a.start_queue(queue_ids.to_vec(), pos, t(a.session.locale, "search.title"), None);
                     }, app, p, cx))
                 })
                 .into_any_element()

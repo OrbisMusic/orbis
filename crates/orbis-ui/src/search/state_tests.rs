@@ -80,7 +80,7 @@ fn sync_caches_and_clear_query_stay_consistent() {
     };
     st.sync_caches(&tracks, &index, 1);
 
-    assert_eq!(st.offline_cache.track_ids, vec!["t1"]);
+    assert_eq!(&*st.offline_cache.track_ids, ["t1"]);
     assert_eq!(st.offline_cache.albums.len(), 1);
     let find = |st: &SearchViewState| st.local_index.find_existing("Miles Davis", "Alb", "So What", None, &AudioFormat::Flac).map(str::to_string);
     assert_eq!(find(&st), None, "no online results: the library index is not built");
