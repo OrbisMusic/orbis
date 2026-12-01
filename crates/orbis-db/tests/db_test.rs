@@ -313,6 +313,25 @@ fn load_falls_back_when_catalog_lags() {
 }
 
 #[test]
+fn save_after_failed_migration_keeps_lagging_rows() {
+    let dir = unique_temp_dir("lag-save");
+    let db_path = dir.join("orbis.sqlite");
+    let audio: Vec<PathBuf> = (0..2).map(|i| dir.join(format!("{i}.flac"))).collect();
+    {
+        let store = OrbisStore::open(&db_path, dir.clone()).expect("open store");
+        for p in &audio { fs::write(p, b"fLaC").unwrap(); }
+        // A payload the catalog has not caught up with, as after a failed migration.
+        let late = serde_json::to_string(&catalog_track("late", "late", audio[0].clone())).unwrap();
+        rusqlite::Connection::open(&db_path).unwrap()
+            .execute("INSERT INTO user_tracks (id, payload) VALUES ('late', ?1)", [late]).unwrap();
+        store.save_user_tracks(&[catalog_track("new", "new", audio[1].clone())]).unwrap();
+    }
+    let ids: Vec<String> = OrbisStore::open(&db_path, dir.clone()).unwrap().load_catalog().0.into_iter().map(|t| t.id).collect();
+    assert_eq!(ids, ["new", "late"]);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn upgrade_from_pre_catalog_schema() {
     let dir = unique_temp_dir("upgrade");
     let db_path = dir.join("orbis.sqlite");

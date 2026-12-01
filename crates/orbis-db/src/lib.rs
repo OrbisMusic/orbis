@@ -219,6 +219,8 @@ impl OrbisStore {
     }
 
     pub fn save_user_tracks(&self, tracks: &[Track]) -> Result<usize> {
+        // Catch the catalog up first: this save's rowid would otherwise hide rows a failed migration left behind.
+        catalog::migrate_catalog_v1(&self.conn)?;
         let tx = self.conn.unchecked_transaction()?;
         let mut count = 0;
         {
