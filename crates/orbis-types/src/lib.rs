@@ -1,5 +1,6 @@
 pub mod ai;
 pub mod au;
+pub mod catalog_keys;
 pub mod control;
 pub mod deck;
 pub mod dop_consent;

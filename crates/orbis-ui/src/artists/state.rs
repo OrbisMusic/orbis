@@ -72,10 +72,7 @@ pub struct ArtistGroup<'a> {
     pub genres: Vec<String>,
 }
 
-pub fn artist_key(name: &str) -> String {
-    let trimmed = name.trim();
-    if trimmed.is_empty() { "unknown artist".into() } else { trimmed.to_lowercase() }
-}
+pub use orbis_types::catalog_keys::artist_key;
 
 /// Computes a Roon-style 2-character editorial monogram (e.g. "Elephant Parade" -> "EP",
 /// "Bond Quartet Official" -> "BO", "Elektronomia" -> "EA", "hoangbao1707" -> "H7").
