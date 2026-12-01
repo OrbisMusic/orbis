@@ -220,6 +220,15 @@ impl OrbisDb {
         self.with_reader(|c| Ok(c.query_row("SELECT EXISTS(SELECT 1 FROM tracks)", [], |r| r.get(0))?))
     }
 
+    /// Catalog rows the core never ingested (ingest sets `search_seq` from the outbox): UI saves and migrated payloads.
+    pub fn uningested_track_ids(&self) -> Result<std::collections::HashSet<String>> {
+        self.with_reader(|c| {
+            let mut stmt = c.prepare("SELECT id FROM tracks WHERE search_seq = 0")?;
+            let rows = stmt.query_map([], |r| r.get(0))?;
+            Ok(rows.flatten().collect())
+        })
+    }
+
     /// Rows holding an analysis result (or failure marker); cheap change signal for cached Orbit indexes.
     pub fn analysis_count(&self) -> Result<u64> {
         self.with_reader(|c| Ok(c.query_row("SELECT COUNT(*) FROM tracks WHERE mel_json != '[]'", [], |r| r.get::<_, i64>(0))?.max(0) as u64))

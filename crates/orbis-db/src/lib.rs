@@ -99,7 +99,7 @@ impl OrbisStore {
     pub fn open(db_path: &Path, app_dir: PathBuf) -> Result<Self> {
         let conn = writer_ops::open_rw_connection(db_path)?;
         restrict_private_file(db_path);
-        // A failed migration must not block startup; without the flag it retries next launch.
+        // A failed migration must not block startup; the lag check retries it next launch.
         if let Err(e) = catalog::migrate_catalog_v1(&conn) {
             eprintln!("orbis: catalog migration failed: {e}");
         }
@@ -148,8 +148,36 @@ impl OrbisStore {
                 _ => p.exists(),
             }
         };
-        // `waveform_json` already holds the analysed wave when there is one, else the scanner placeholder.
-        if let Ok(mut stmt) = self.conn.prepare(
+        // Relink can point an old id at a file a later import saved under a new id: show that file once, newest first.
+        let mut seen_paths = HashSet::new();
+        let mut keep = |t: &Track| {
+            available(&t.audio_path) && seen_ids.insert(t.id.clone()) && seen_paths.insert(fnv1a(t.audio_path.as_os_str().as_encoded_bytes()))
+        };
+        // Catalog rows: `waveform_json` already holds the analysed wave when there is one, else the scanner placeholder.
+        if catalog::catalog_lag(&self.conn).ok().flatten().is_some() {
+            // shortcut: payload fallback for one release while the catalog migration may lag; delete when user_tracks is dropped
+            if let Ok(mut stmt) = self.conn.prepare("SELECT payload FROM user_tracks ORDER BY rowid DESC")
+                && let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0))
+            {
+                for payload in rows.flatten() {
+                    if let Ok(t) = serde_json::from_str::<Track>(&payload) && keep(&t) {
+                        tracks.push(t);
+                    }
+                }
+            }
+            // Swap the scanner's header-byte placeholder for the analysed R128 waveform where one exists.
+            if let Ok(mut stmt) = self.conn.prepare("SELECT id, waveform_json FROM tracks WHERE lufs IS NOT NULL")
+                && let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            {
+                let mut waves: HashMap<String, Vec<u8>> = rows
+                    .flatten()
+                    .filter_map(|(id, json)| serde_json::from_str::<Vec<u8>>(&json).ok().filter(|w| !w.is_empty()).map(|w| (id, w)))
+                    .collect();
+                for t in &mut tracks {
+                    if let Some(w) = waves.remove(&t.id) { t.wave = w; }
+                }
+            }
+        } else if let Ok(mut stmt) = self.conn.prepare(
             "SELECT id, title, album, artist, genre, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, waveform_json, cover_path, audio_path \
              FROM tracks WHERE scan_order IS NOT NULL ORDER BY scan_order DESC",
         ) && let Ok(rows) = stmt.query_map([], |r| {
@@ -163,7 +191,7 @@ impl OrbisStore {
             })
         }) {
             for t in rows.flatten() {
-                if available(&t.audio_path) && seen_ids.insert(t.id.clone()) {
+                if keep(&t) {
                     tracks.push(t);
                 }
             }
@@ -200,7 +228,8 @@ impl OrbisStore {
             for t in tracks {
                 let json = serde_json::to_string(t)?;
                 stmt.execute(params![t.id, json])?;
-                catalog::upsert_catalog_track(&tx, t, true)?;
+                // The payload's rowid is the "#" order, so the catalog matches `user_tracks ORDER BY rowid DESC`.
+                catalog::upsert_catalog_track(&tx, t, Some(tx.last_insert_rowid()))?;
                 count += 1;
             }
         }

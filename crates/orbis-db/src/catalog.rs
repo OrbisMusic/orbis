@@ -34,9 +34,9 @@ pub(crate) fn ensure_catalog_schema(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-/// Inserts or updates the catalog fields of one track; `bump_scan_order` moves it to the top of the "newest first" order.
+/// Inserts or updates the catalog fields of one track; `scan_order` (its `user_tracks` rowid) places it in the "newest first" order.
 /// Analysis, fingerprint, curation, label, year and added_at stay as the core wrote them; `audio_path` is set on insert only.
-pub(crate) fn upsert_catalog_track(tx: &Connection, t: &Track, bump_scan_order: bool) -> Result<()> {
+pub(crate) fn upsert_catalog_track(tx: &Connection, t: &Track, scan_order: Option<i64>) -> Result<()> {
     tx.prepare_cached(
         "INSERT INTO tracks (id, title, album, artist, genre, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, cluster_key, edition_label, audio_path, cover_path, waveform_json) \
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16) \
@@ -54,8 +54,8 @@ pub(crate) fn upsert_catalog_track(tx: &Connection, t: &Track, bump_scan_order: 
         t.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned()), serde_json::to_string(&t.wave)?
     ])?;
     set_derived_columns(tx, t)?;
-    if bump_scan_order {
-        tx.prepare_cached("UPDATE tracks SET scan_order = (SELECT COALESCE(MAX(scan_order), 0) + 1 FROM tracks) WHERE id = ?1")?.execute([&t.id])?;
+    if let Some(order) = scan_order {
+        tx.prepare_cached("UPDATE tracks SET scan_order = ?2 WHERE id = ?1")?.execute(params![t.id, order])?;
     }
     Ok(())
 }
@@ -72,26 +72,34 @@ pub(crate) fn set_derived_columns(tx: &Connection, t: &Track) -> Result<()> {
     Ok(())
 }
 
-/// Copies the legacy `user_tracks` JSON payloads into `tracks` once, all-or-nothing; `user_tracks` is only read.
+/// The highest catalog `scan_order` when `user_tracks` has newer rows (first upgrade, rows an older build wrote, or a failed run).
+pub(crate) fn catalog_lag(conn: &Connection) -> Result<Option<i64>> {
+    let (payload_max, catalog_max): (i64, i64) = conn.query_row(
+        "SELECT (SELECT COALESCE(MAX(rowid), 0) FROM user_tracks), (SELECT COALESCE(MAX(scan_order), 0) FROM tracks)",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok((payload_max > catalog_max).then_some(catalog_max))
+}
+
+/// Copies `user_tracks` payloads newer than the catalog into `tracks`, all-or-nothing; `user_tracks` is only read.
 /// `scan_order = rowid` keeps the old "newest first" order; unparsable payloads are skipped.
 pub(crate) fn migrate_catalog_v1(conn: &Connection) -> Result<()> {
-    let done: i64 = conn.query_row("SELECT COUNT(*) FROM kv_state WHERE key = 'migr_catalog_v1'", [], |r| r.get(0))?;
-    if done > 0 {
+    if catalog_lag(conn)?.is_none() {
         return Ok(());
     }
     // IMMEDIATE takes the write lock up front, so a concurrent core write cannot fail the read-then-write upgrade.
     let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
-    {
-        let mut stmt = tx.prepare("SELECT rowid, payload FROM user_tracks ORDER BY rowid")?;
-        let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+    // Re-read under the lock: another writer may have synced in between.
+    if let Some(from) = catalog_lag(&tx)? {
+        let mut stmt = tx.prepare("SELECT rowid, payload FROM user_tracks WHERE rowid > ?1 ORDER BY rowid")?;
+        let rows = stmt.query_map([from], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
         for row in rows {
             let (rowid, payload) = row?;
             let Ok(t) = serde_json::from_str::<Track>(&payload) else { continue };
-            upsert_catalog_track(&tx, &t, false)?;
-            tx.prepare_cached("UPDATE tracks SET scan_order = ?2 WHERE id = ?1")?.execute(params![t.id, rowid])?;
+            upsert_catalog_track(&tx, &t, Some(rowid))?;
         }
     }
-    tx.execute("INSERT INTO kv_state (key, val) VALUES ('migr_catalog_v1', '1')", [])?;
     tx.commit()?;
     Ok(())
 }
@@ -196,10 +204,6 @@ mod tests {
 
     fn payload(id: &str) -> String { serde_json::to_string(&track(id, "X", "Jazz")).unwrap() }
 
-    fn flag_set(conn: &Connection) -> bool {
-        conn.query_row("SELECT COUNT(*) FROM kv_state WHERE key = 'migr_catalog_v1'", [], |r| r.get::<_, i64>(0)).unwrap() == 1
-    }
-
     #[test]
     fn migration_copies_payloads_in_order() {
         let (conn, dir) = legacy_db("order", &[payload("a"), payload("b"), payload("c")]);
@@ -212,7 +216,6 @@ mod tests {
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().flatten().collect();
         let first = rows(&conn);
         assert_eq!(first, rowids);
-        assert!(flag_set(&conn));
         conn.execute("UPDATE tracks SET scan_order = 99 WHERE id = 'a'", []).unwrap();
         super::migrate_catalog_v1(&conn).unwrap();
         assert_eq!(rows(&conn)[0], ("a".into(), 99), "a rerun does nothing");
@@ -226,7 +229,7 @@ mod tests {
         let (conn, dir) = legacy_db("reloc", &[serde_json::to_string(&t).unwrap()]);
         let mut moved = t.clone();
         moved.audio_path = "/new/a.flac".into();
-        super::upsert_catalog_track(&conn, &moved, false).unwrap();
+        super::upsert_catalog_track(&conn, &moved, None).unwrap();
         super::migrate_catalog_v1(&conn).unwrap();
         let path: String = conn.query_row("SELECT audio_path FROM tracks WHERE id = 'a'", [], |r| r.get(0)).unwrap();
         assert_eq!(path, "/new/a.flac");
@@ -241,7 +244,40 @@ mod tests {
         assert_eq!(bad, "{");
         let n: i64 = conn.query_row("SELECT COUNT(*) FROM tracks", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 1);
-        assert!(flag_set(&conn));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn save_sets_scan_order_to_payload_rowid() {
+        let (s, dir) = store("rowid");
+        let (a, b) = (track("a", "X", "Jazz"), track("b", "Y", "Jazz"));
+        s.save_user_tracks(&[a.clone(), b]).unwrap();
+        s.save_user_tracks(std::slice::from_ref(&a)).unwrap();
+        let conn = Connection::open(dir.join("db.sqlite")).unwrap();
+        let mismatched: i64 = conn
+            .query_row("SELECT COUNT(*) FROM user_tracks u JOIN tracks t ON t.id = u.id WHERE t.scan_order IS NOT u.rowid", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(mismatched, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn downgrade_rows_join_catalog_on_reopen() {
+        let (s, dir) = store("downgrade");
+        s.save_user_tracks(&[track("a", "X", "Jazz"), track("b", "Y", "Jazz")]).unwrap();
+        drop(s);
+        let db = dir.join("db.sqlite");
+        // An older build writes only payloads: one new track and a re-save of "a".
+        let conn = Connection::open(&db).unwrap();
+        conn.execute("INSERT OR REPLACE INTO user_tracks (id, payload) VALUES ('c', ?1)", [payload("c")]).unwrap();
+        conn.execute("INSERT OR REPLACE INTO user_tracks (id, payload) VALUES ('a', ?1)", [payload("a")]).unwrap();
+        drop(conn);
+        let s = OrbisStore::open(&db, dir.clone()).unwrap();
+        let order: Vec<String> = Connection::open(&db).unwrap()
+            .prepare("SELECT id FROM tracks WHERE scan_order IS NOT NULL ORDER BY scan_order DESC").unwrap()
+            .query_map([], |r| r.get(0)).unwrap().flatten().collect();
+        assert_eq!(order, ["a", "c", "b"]);
+        drop(s);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

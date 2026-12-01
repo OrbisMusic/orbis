@@ -261,3 +261,82 @@ fn load_hides_offline_volume() {
     assert_eq!(ids, ["here"]);
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn resave_after_analysis_keeps_wave() {
+    let dir = unique_temp_dir("resave-wave");
+    let db_path = dir.join("orbis.sqlite");
+    let store = OrbisStore::open(&db_path, dir.clone()).expect("open store");
+    let audio = dir.join("a.flac");
+    fs::write(&audio, b"fLaC").unwrap();
+    let mut t = catalog_track("a", "a", audio);
+    store.save_user_tracks(std::slice::from_ref(&t)).unwrap();
+    rusqlite::Connection::open(&db_path).unwrap()
+        .execute("UPDATE tracks SET lufs = -14.0, waveform_json = '[1,2,3]' WHERE id = 'a'", []).unwrap();
+    t.wave = vec![9, 9];
+    store.save_user_tracks(std::slice::from_ref(&t)).unwrap();
+    assert_eq!(store.load_catalog().0[0].wave, vec![1, 2, 3]);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn load_shows_relinked_file_once() {
+    let dir = unique_temp_dir("load-relinked");
+    let db_path = dir.join("orbis.sqlite");
+    let store = OrbisStore::open(&db_path, dir.clone()).expect("open store");
+    let moved = dir.join("moved.flac");
+    fs::write(&moved, b"fLaC").unwrap();
+    store.save_user_tracks(&[catalog_track("old", "song", dir.join("gone.flac"))]).unwrap();
+    // Relink points the old id at the moved file; a later import saves that file under its own id.
+    rusqlite::Connection::open(&db_path).unwrap()
+        .execute("UPDATE tracks SET audio_path = ?1 WHERE id = 'old'", [moved.to_string_lossy()]).unwrap();
+    store.save_user_tracks(&[catalog_track("new", "song", moved)]).unwrap();
+    let ids: Vec<String> = store.load_catalog().0.into_iter().map(|t| t.id).collect();
+    assert_eq!(ids, ["new"]);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn load_falls_back_when_catalog_lags() {
+    let dir = unique_temp_dir("load-lag");
+    let db_path = dir.join("orbis.sqlite");
+    let store = OrbisStore::open(&db_path, dir.clone()).expect("open store");
+    let audio: Vec<PathBuf> = (0..2).map(|i| dir.join(format!("{i}.flac"))).collect();
+    for p in &audio { fs::write(p, b"fLaC").unwrap(); }
+    store.save_user_tracks(&[catalog_track("a", "a", audio[0].clone())]).unwrap();
+    let late = serde_json::to_string(&catalog_track("late", "late", audio[1].clone())).unwrap();
+    rusqlite::Connection::open(&db_path).unwrap()
+        .execute("INSERT INTO user_tracks (id, payload) VALUES ('late', ?1)", [late]).unwrap();
+    let ids: Vec<String> = store.load_catalog().0.into_iter().map(|t| t.id).collect();
+    assert_eq!(ids, ["late", "a"]);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn upgrade_from_pre_catalog_schema() {
+    let dir = unique_temp_dir("upgrade");
+    let db_path = dir.join("orbis.sqlite");
+    {
+        let old = rusqlite::Connection::open(&db_path).unwrap();
+        old.execute_batch(include_str!("../sql/0001_init.sql")).unwrap();
+        old.execute_batch(include_str!("../sql/0002_graph_and_outbox.sql")).unwrap();
+        old.execute(
+            "INSERT INTO tracks (id, title, album, artist, genre, duration, sample_rate, bit_depth, format, cluster_key, edition_label, audio_path, search_seq) \
+             VALUES ('ingested', 't', 'A', 'B', 'Jazz', 1.0, 44100, 16, 'FLAC', 'k', '', '/x/ingested.flac', 7)",
+            [],
+        ).unwrap();
+        for id in ["ingested", "payload-only"] {
+            let payload = serde_json::to_string(&catalog_track(id, id, PathBuf::from(format!("/x/{id}.flac")))).unwrap();
+            old.execute("INSERT INTO user_tracks (id, payload) VALUES (?1, ?2)", [id, payload.as_str()]).unwrap();
+        }
+    }
+    drop(OrbisStore::open(&db_path, dir.clone()).expect("open migrates"));
+    let raw = rusqlite::Connection::open(&db_path).unwrap();
+    let mismatched: i64 = raw
+        .query_row("SELECT COUNT(*) FROM user_tracks u LEFT JOIN tracks t ON t.id = u.id WHERE t.scan_order IS NOT u.rowid", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(mismatched, 0, "every payload is in the catalog at its rowid");
+    let pending = orbis_db::OrbisDb::open(&db_path).unwrap().uningested_track_ids().unwrap();
+    assert_eq!(pending, std::collections::HashSet::from(["payload-only".to_string()]));
+    let _ = fs::remove_dir_all(&dir);
+}
