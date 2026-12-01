@@ -22,6 +22,7 @@ pub mod cover_pattern;
 pub mod desktop_widgets;
 pub mod deck_materializer;
 pub mod device_actions;
+pub mod display_sync;
 pub mod favorites;
 pub mod frame_loop;
 pub mod genre_art;

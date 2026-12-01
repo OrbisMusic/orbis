@@ -117,7 +117,9 @@ pub struct OrbisApp {
     pub track_index: HashMap<String, usize>,
     pub classical_graph: ClassicalGraphIndex,
     pub tracks_rev: u64,
-    /// `tracks_rev` last mirrored into the catalog (`OrbisStore::sync_display`); startup mirrors rev 0 itself.
+    /// Keeps the catalog's display mirror current (`None` on the throwaway fallback db).
+    pub display_sync: Option<crate::display_sync::DisplaySync>,
+    /// `tracks_rev` last handed to `display_sync`; startup hands over rev 0 itself.
     pub display_synced_rev: u64,
     pub liked_rev: u64,
     pub mixes: Vec<Mix>,
