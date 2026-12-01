@@ -37,7 +37,7 @@ pub(crate) fn ensure_catalog_schema(conn: &Connection) -> Result<()> {
 /// Inserts or updates the catalog fields of one track; `bump_scan_order` moves it to the top of the "newest first" order.
 /// Analysis, fingerprint, curation, label, year and added_at stay as the core wrote them; `audio_path` is set on insert only.
 pub(crate) fn upsert_catalog_track(tx: &Connection, t: &Track, bump_scan_order: bool) -> Result<()> {
-    tx.execute(
+    tx.prepare_cached(
         "INSERT INTO tracks (id, title, album, artist, genre, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, cluster_key, edition_label, audio_path, cover_path, waveform_json) \
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16) \
          ON CONFLICT(id) DO UPDATE SET \
@@ -47,28 +47,28 @@ pub(crate) fn upsert_catalog_track(tx: &Connection, t: &Track, bump_scan_order: 
            cluster_key = excluded.cluster_key, edition_label = excluded.edition_label, \
            cover_path = COALESCE(excluded.cover_path, tracks.cover_path), \
            waveform_json = CASE WHEN tracks.lufs IS NOT NULL THEN tracks.waveform_json ELSE excluded.waveform_json END",
-        params![
-            t.id, t.title, t.album, t.artist, t.genre, t.duration, t.sample_rate, t.bit_depth, t.format.to_uppercase(),
-            i64::from(t.is_lossy), i64::from(t.is_dsd), t.cluster_key(), edition_label_for(t), t.audio_path.to_string_lossy(),
-            t.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned()), serde_json::to_string(&t.wave)?
-        ],
-    )?;
+    )?
+    .execute(params![
+        t.id, t.title, t.album, t.artist, t.genre, t.duration, t.sample_rate, t.bit_depth, t.format.to_uppercase(),
+        i64::from(t.is_lossy), i64::from(t.is_dsd), t.cluster_key(), edition_label_for(t), t.audio_path.to_string_lossy(),
+        t.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned()), serde_json::to_string(&t.wave)?
+    ])?;
     set_derived_columns(tx, t)?;
     if bump_scan_order {
-        tx.execute("UPDATE tracks SET scan_order = (SELECT COALESCE(MAX(scan_order), 0) + 1 FROM tracks) WHERE id = ?1", [&t.id])?;
+        tx.prepare_cached("UPDATE tracks SET scan_order = (SELECT COALESCE(MAX(scan_order), 0) + 1 FROM tracks) WHERE id = ?1")?.execute([&t.id])?;
     }
     Ok(())
 }
 
 /// Sort keys and grouping values the catalog queries filter and order by; every writer of `tracks` calls this.
 pub(crate) fn set_derived_columns(tx: &Connection, t: &Track) -> Result<()> {
-    tx.execute(
+    tx.prepare_cached(
         "UPDATE tracks SET title_sort = ?2, artist_sort = ?3, album_sort = ?4, artist_key = ?5, genre_resolved = ?6, has_album = ?7 WHERE id = ?1",
-        params![
-            t.id, sort_key(&t.title), sort_key(&t.artist), sort_key(&t.album), artist_key(&t.artist),
-            resolve_track_genre(t), i64::from(t.has_album())
-        ],
-    )?;
+    )?
+    .execute(params![
+        t.id, sort_key(&t.title), sort_key(&t.artist), sort_key(&t.album), artist_key(&t.artist),
+        resolve_track_genre(t), i64::from(t.has_album())
+    ])?;
     Ok(())
 }
 
@@ -79,7 +79,8 @@ pub(crate) fn migrate_catalog_v1(conn: &Connection) -> Result<()> {
     if done > 0 {
         return Ok(());
     }
-    let tx = conn.unchecked_transaction()?;
+    // IMMEDIATE takes the write lock up front, so a concurrent core write cannot fail the read-then-write upgrade.
+    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
     {
         let mut stmt = tx.prepare("SELECT rowid, payload FROM user_tracks ORDER BY rowid")?;
         let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
@@ -87,7 +88,7 @@ pub(crate) fn migrate_catalog_v1(conn: &Connection) -> Result<()> {
             let (rowid, payload) = row?;
             let Ok(t) = serde_json::from_str::<Track>(&payload) else { continue };
             upsert_catalog_track(&tx, &t, false)?;
-            tx.execute("UPDATE tracks SET scan_order = ?2 WHERE id = ?1", params![t.id, rowid])?;
+            tx.prepare_cached("UPDATE tracks SET scan_order = ?2 WHERE id = ?1")?.execute(params![t.id, rowid])?;
         }
     }
     tx.execute("INSERT INTO kv_state (key, val) VALUES ('migr_catalog_v1', '1')", [])?;
