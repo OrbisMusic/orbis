@@ -72,35 +72,46 @@ pub(crate) fn set_derived_columns(tx: &Connection, t: &Track) -> Result<()> {
     Ok(())
 }
 
-/// The highest catalog `scan_order` when `user_tracks` has newer rows (first upgrade, rows an older build wrote, or a failed run).
+/// How far the catalog has caught up with `user_tracks` when it lags (first upgrade, rows an older build wrote, a run
+/// cut short): the highest rowid already handled. `catalog_synced_rowid` also counts unparsable payloads, so a bad
+/// newest row cannot keep the catalog lagging forever.
 pub(crate) fn catalog_lag(conn: &Connection) -> Result<Option<i64>> {
-    let (payload_max, catalog_max): (i64, i64) = conn.query_row(
-        "SELECT (SELECT COALESCE(MAX(rowid), 0) FROM user_tracks), (SELECT COALESCE(MAX(scan_order), 0) FROM tracks)",
+    let (payload_max, synced): (i64, i64) = conn.query_row(
+        "SELECT (SELECT COALESCE(MAX(rowid), 0) FROM user_tracks), \
+                MAX((SELECT COALESCE(MAX(scan_order), 0) FROM tracks), \
+                    COALESCE((SELECT CAST(val AS INTEGER) FROM kv_state WHERE key = 'catalog_synced_rowid'), 0))",
         [],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
-    Ok((payload_max > catalog_max).then_some(catalog_max))
+    Ok((payload_max > synced).then_some(synced))
 }
 
-/// Copies `user_tracks` payloads newer than the catalog into `tracks`, all-or-nothing; `user_tracks` is only read.
-/// `scan_order = rowid` keeps the old "newest first" order; unparsable payloads are skipped.
-pub(crate) fn migrate_catalog_v1(conn: &Connection) -> Result<()> {
-    if catalog_lag(conn)?.is_none() {
-        return Ok(());
-    }
-    // IMMEDIATE takes the write lock up front, so a concurrent core write cannot fail the read-then-write upgrade.
-    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
-    // Re-read under the lock: another writer may have synced in between.
-    if let Some(from) = catalog_lag(&tx)? {
-        let mut stmt = tx.prepare("SELECT rowid, payload FROM user_tracks WHERE rowid > ?1 ORDER BY rowid")?;
-        let rows = stmt.query_map([from], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
-        for row in rows {
-            let (rowid, payload) = row?;
-            let Ok(t) = serde_json::from_str::<Track>(&payload) else { continue };
-            upsert_catalog_track(&tx, &t, Some(rowid))?;
+/// Rows per migration transaction: short write locks, so UI saves and core writes keep going while it runs.
+const MIGRATION_BATCH: i64 = 5_000;
+
+/// Copies `user_tracks` payloads newer than the catalog into `tracks` in short batches; `user_tracks` is only read.
+/// `scan_order = rowid` keeps the old "newest first" order; unparsable payloads are skipped. Each batch commits on its
+/// own, so a run cut short resumes where it stopped.
+pub(crate) fn migrate_catalog(conn: &Connection) -> Result<()> {
+    while catalog_lag(conn)?.is_some() {
+        // IMMEDIATE takes the write lock up front, so a concurrent write cannot fail the read-then-write upgrade.
+        let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
+        // Re-read under the lock: a save may have synced in between.
+        let Some(from) = catalog_lag(&tx)? else { break };
+        let mut last = from;
+        {
+            let mut stmt = tx.prepare_cached("SELECT rowid, payload FROM user_tracks WHERE rowid > ?1 ORDER BY rowid LIMIT ?2")?;
+            let mut rows = stmt.query(params![from, MIGRATION_BATCH])?;
+            while let Some(row) = rows.next()? {
+                let (rowid, payload): (i64, String) = (row.get(0)?, row.get(1)?);
+                last = rowid;
+                let Ok(t) = serde_json::from_str::<Track>(&payload) else { continue };
+                upsert_catalog_track(&tx, &t, Some(rowid))?;
+            }
         }
+        tx.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('catalog_synced_rowid', ?1)", params![last.to_string()])?;
+        tx.commit()?;
     }
-    tx.commit()?;
     Ok(())
 }
 
@@ -207,7 +218,7 @@ mod tests {
     #[test]
     fn migration_copies_payloads_in_order() {
         let (conn, dir) = legacy_db("order", &[payload("a"), payload("b"), payload("c")]);
-        super::migrate_catalog_v1(&conn).unwrap();
+        super::migrate_catalog(&conn).unwrap();
         let rows = |conn: &Connection| -> Vec<(String, i64)> {
             conn.prepare("SELECT t.id, t.scan_order FROM tracks t ORDER BY t.id").unwrap()
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().flatten().collect()
@@ -217,7 +228,7 @@ mod tests {
         let first = rows(&conn);
         assert_eq!(first, rowids);
         conn.execute("UPDATE tracks SET scan_order = 99 WHERE id = 'a'", []).unwrap();
-        super::migrate_catalog_v1(&conn).unwrap();
+        super::migrate_catalog(&conn).unwrap();
         assert_eq!(rows(&conn)[0], ("a".into(), 99), "a rerun does nothing");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -230,7 +241,7 @@ mod tests {
         let mut moved = t.clone();
         moved.audio_path = "/new/a.flac".into();
         super::upsert_catalog_track(&conn, &moved, None).unwrap();
-        super::migrate_catalog_v1(&conn).unwrap();
+        super::migrate_catalog(&conn).unwrap();
         let path: String = conn.query_row("SELECT audio_path FROM tracks WHERE id = 'a'", [], |r| r.get(0)).unwrap();
         assert_eq!(path, "/new/a.flac");
         let _ = std::fs::remove_dir_all(&dir);
@@ -239,7 +250,7 @@ mod tests {
     #[test]
     fn migration_skips_bad_payload() {
         let (conn, dir) = legacy_db("bad", &["{".to_string(), payload("b")]);
-        super::migrate_catalog_v1(&conn).unwrap();
+        super::migrate_catalog(&conn).unwrap();
         let bad: String = conn.query_row("SELECT payload FROM user_tracks WHERE id = 'row0'", [], |r| r.get(0)).unwrap();
         assert_eq!(bad, "{");
         let n: i64 = conn.query_row("SELECT COUNT(*) FROM tracks", [], |r| r.get(0)).unwrap();
@@ -273,11 +284,43 @@ mod tests {
         conn.execute("INSERT OR REPLACE INTO user_tracks (id, payload) VALUES ('a', ?1)", [payload("a")]).unwrap();
         drop(conn);
         let s = OrbisStore::open(&db, dir.clone()).unwrap();
+        s.migrate_catalog().unwrap();
         let order: Vec<String> = Connection::open(&db).unwrap()
             .prepare("SELECT id FROM tracks WHERE scan_order IS NOT NULL ORDER BY scan_order DESC").unwrap()
             .query_map([], |r| r.get(0)).unwrap().flatten().collect();
         assert_eq!(order, ["a", "c", "b"]);
         drop(s);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bad_newest_payload_does_not_keep_catalog_lagging() {
+        let (s, dir) = store("bad-newest");
+        s.save_user_tracks(&[track("a", "X", "Jazz")]).unwrap();
+        let conn = Connection::open(dir.join("db.sqlite")).unwrap();
+        conn.execute("INSERT INTO user_tracks (id, payload) VALUES ('bad', '{')", []).unwrap();
+        assert!(super::catalog_lag(&conn).unwrap().is_some());
+        s.migrate_catalog().unwrap();
+        assert_eq!(super::catalog_lag(&conn).unwrap(), None, "the skipped row still counts as handled");
+        // A save after that orders normally again.
+        s.save_user_tracks(&[track("b", "Y", "Jazz")]).unwrap();
+        let first: String = conn.query_row("SELECT id FROM tracks ORDER BY scan_order DESC LIMIT 1", [], |r| r.get(0)).unwrap();
+        assert_eq!(first, "b");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn save_while_lagging_leaves_order_to_the_migration() {
+        let (s, dir) = store("save-lagging");
+        let conn = Connection::open(dir.join("db.sqlite")).unwrap();
+        conn.execute("INSERT INTO user_tracks (id, payload) VALUES ('late', ?1)", [payload("late")]).unwrap();
+        s.save_user_tracks(&[track("new", "Y", "Jazz")]).unwrap();
+        let order = |c: &Connection| -> Option<i64> { c.query_row("SELECT scan_order FROM tracks WHERE id = 'new'", [], |r| r.get(0)).unwrap() };
+        assert_eq!(order(&conn), None, "a save must not mark 'late' as migrated");
+        s.migrate_catalog().unwrap();
+        let ids: Vec<String> = conn.prepare("SELECT id FROM tracks WHERE scan_order IS NOT NULL ORDER BY scan_order DESC").unwrap()
+            .query_map([], |r| r.get(0)).unwrap().flatten().collect();
+        assert_eq!(ids, ["new", "late"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

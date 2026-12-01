@@ -99,10 +99,6 @@ impl OrbisStore {
     pub fn open(db_path: &Path, app_dir: PathBuf) -> Result<Self> {
         let conn = writer_ops::open_rw_connection(db_path)?;
         restrict_private_file(db_path);
-        // A failed migration must not block startup; the lag check retries it next launch.
-        if let Err(e) = catalog::migrate_catalog_v1(&conn) {
-            eprintln!("orbis: catalog migration failed: {e}");
-        }
         Ok(Self { conn, app_dir, saved_queue_hash: Default::default() })
     }
 
@@ -218,10 +214,17 @@ impl OrbisStore {
             .unwrap_or_default()
     }
 
+    /// Brings the catalog up to date with `user_tracks`, in short batches; meant for a background thread at startup.
+    /// Until it finishes, `load_catalog` reads the payloads, so the visible library is the same either way.
+    pub fn migrate_catalog(&self) -> Result<()> {
+        catalog::migrate_catalog(&self.conn)
+    }
+
     pub fn save_user_tracks(&self, tracks: &[Track]) -> Result<usize> {
-        // Catch the catalog up first: this save's rowid would otherwise hide rows a failed migration left behind.
-        catalog::migrate_catalog_v1(&self.conn)?;
-        let tx = self.conn.unchecked_transaction()?;
+        // IMMEDIATE: a background migration batch committing between our read and write would otherwise fail the save.
+        let tx = rusqlite::Transaction::new_unchecked(&self.conn, rusqlite::TransactionBehavior::Immediate)?;
+        // While the catalog lags, leave `scan_order` to the migration: a fresh rowid here would mark older rows as done.
+        let synced = catalog::catalog_lag(&tx)?.is_none();
         let mut count = 0;
         {
             let mut stmt = tx.prepare_cached(
@@ -231,7 +234,7 @@ impl OrbisStore {
                 let json = serde_json::to_string(t)?;
                 stmt.execute(params![t.id, json])?;
                 // The payload's rowid is the "#" order, so the catalog matches `user_tracks ORDER BY rowid DESC`.
-                catalog::upsert_catalog_track(&tx, t, Some(tx.last_insert_rowid()))?;
+                catalog::upsert_catalog_track(&tx, t, synced.then(|| tx.last_insert_rowid()))?;
                 count += 1;
             }
         }

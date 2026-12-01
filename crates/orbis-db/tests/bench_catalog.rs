@@ -95,7 +95,7 @@ fn bench_load_catalog_1m() {
     let _ = fs::remove_dir_all(dir);
 }
 
-/// Upgrade cost: 1M legacy payloads only in `user_tracks`, then time the `open` that migrates them into the catalog.
+/// Upgrade cost: 1M legacy payloads only in `user_tracks`, then time `migrate_catalog` (a background thread in the app).
 #[test]
 #[ignore]
 fn bench_migrate_1m() {
@@ -121,8 +121,9 @@ fn bench_migrate_1m() {
         tx.commit().unwrap();
     }
     drop(conn);
+    let store = OrbisStore::open(&db, dir.clone()).expect("open store");
     let t = Instant::now();
-    drop(OrbisStore::open(&db, dir.clone()).expect("open migrates"));
+    store.migrate_catalog().expect("migrate");
     println!("migrate_ms={} rows={n}", t.elapsed().as_millis());
     let _ = fs::remove_dir_all(dir);
 }

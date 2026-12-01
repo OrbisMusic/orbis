@@ -47,6 +47,14 @@ impl OrbisApp {
                 OrbisStore::open(&fallback, OrbisStore::app_support_dir()).expect("sqlite fallback must open")
             }
         };
+        if !db_fallback {
+            // Catalog catch-up can take a while on a big library; load_catalog reads the payloads until it is done.
+            std::thread::spawn(|| {
+                if let Err(e) = OrbisStore::open_default().and_then(|s| s.migrate_catalog()) {
+                    eprintln!("orbis: catalog migration failed: {e}");
+                }
+            });
+        }
         let (mut tracks, mixes) = store.load_catalog();
         let album_dates = store.track_added_and_year();
         let mut renames = crate::metadata_actions::Renames::default();

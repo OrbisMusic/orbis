@@ -326,8 +326,11 @@ fn save_after_failed_migration_keeps_lagging_rows() {
             .execute("INSERT INTO user_tracks (id, payload) VALUES ('late', ?1)", [late]).unwrap();
         store.save_user_tracks(&[catalog_track("new", "new", audio[1].clone())]).unwrap();
     }
-    let ids: Vec<String> = OrbisStore::open(&db_path, dir.clone()).unwrap().load_catalog().0.into_iter().map(|t| t.id).collect();
-    assert_eq!(ids, ["new", "late"]);
+    let store = OrbisStore::open(&db_path, dir.clone()).unwrap();
+    let ids = |s: &OrbisStore| -> Vec<String> { s.load_catalog().0.into_iter().map(|t| t.id).collect() };
+    assert_eq!(ids(&store), ["new", "late"], "payload fallback while the catalog lags");
+    store.migrate_catalog().unwrap();
+    assert_eq!(ids(&store), ["new", "late"], "same library from the caught-up catalog");
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -349,7 +352,7 @@ fn upgrade_from_pre_catalog_schema() {
             old.execute("INSERT INTO user_tracks (id, payload) VALUES (?1, ?2)", [id, payload.as_str()]).unwrap();
         }
     }
-    drop(OrbisStore::open(&db_path, dir.clone()).expect("open migrates"));
+    OrbisStore::open(&db_path, dir.clone()).expect("open store").migrate_catalog().expect("migrate");
     let raw = rusqlite::Connection::open(&db_path).unwrap();
     let mismatched: i64 = raw
         .query_row("SELECT COUNT(*) FROM user_tracks u LEFT JOIN tracks t ON t.id = u.id WHERE t.scan_order IS NOT u.rowid", [], |r| r.get(0))
