@@ -17,6 +17,7 @@ pub(crate) fn open_rw_connection(db_path: &Path) -> Result<Connection> {
     conn.execute_batch(include_str!("../sql/0001_init.sql"))?;
     conn.execute_batch(include_str!("../sql/0002_graph_and_outbox.sql"))?;
     crate::bookmarks_and_profiles::ensure_v3_schema(&conn)?;
+    crate::catalog::ensure_catalog_schema(&conn)?;
     Ok(conn)
 }
 

@@ -1,4 +1,5 @@
 pub mod bookmarks_and_profiles;
+mod catalog;
 pub mod catalog_graph;
 pub mod editions;
 mod graph_queries;
