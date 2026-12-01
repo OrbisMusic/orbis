@@ -25,6 +25,10 @@ crates/
 └── orbis-cli/         The `orbis` binary: app, daemon, ctl, mcp, --connect
 ```
 
+## Dependency rules
+
+The binding crate dependency graph, thread rules, performance budgets and code rules live in [AGENTS.md](AGENTS.md).
+
 ## Subsystems
 
 ### Bit-perfect output (`orbis-audio-mac`)
