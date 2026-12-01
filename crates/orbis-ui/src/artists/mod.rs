@@ -9,7 +9,7 @@ pub use state::ArtistsViewState;
 
 use self::card::{ArtistCardData, render_artist_card};
 use self::detail::render_artist_detail;
-use self::state::{ArtistIndexGroup, ArtistSort, artist_index_groups, artist_key, filter_and_sort_artists, visible_artist_track_ids};
+use self::state::{ArtistIndexGroup, ArtistSort, artist_index_groups, artist_key, filter_sorted_artists, sort_artists, visible_artist_track_ids};
 use crate::album_card::{FilterControlSpec, render_filter_control};
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
@@ -37,8 +37,9 @@ impl OrbisApp {
         let fp = crate::tracks::TracksViewState::tracks_fingerprint(&self.tracks, self.tracks_rev);
         let liked = v.fav_only.then_some((self.liked_rev, self.session.liked.len()));
         let ratings = (v.sort == ArtistSort::ByRating).then_some(self.stats_rev);
+        let sorted = v.sorted_cache.get((fp, v.sort, ratings), || sort_artists(groups, v.sort, &self.session.ratings));
         v.order_cache.get((fp, liked, &v.filter, v.sort, ratings), || {
-            filter_and_sort_artists(groups, &self.tracks, &self.session.liked, v.fav_only, &v.filter, v.sort, &self.session.ratings)
+            filter_sorted_artists(groups, &sorted, &self.tracks, &self.session.liked, v.fav_only, &v.filter)
         })
     }
 }
