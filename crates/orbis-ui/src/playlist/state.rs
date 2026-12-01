@@ -13,6 +13,8 @@ pub struct PlaylistViewState {
     pub row_menu_idx: Option<usize>,
     /// Live row drag: (source song index, insertion gap 0..=len). Stale once the drag ends; gate on `has_active_drag`.
     pub drag: Option<(usize, usize)>,
+    /// Add-drawer suggestions as (track position, already in playlist), keyed on catalog, query and playlist.
+    pub add_cache: crate::library_logic::KeyedCache<Vec<(usize, bool)>>,
 }
 
 impl PlaylistViewState {
@@ -53,22 +55,24 @@ pub fn resolve_playlist_rows<'a>(
     table.sort_slots(rows, ratings, plays)
 }
 
-pub fn filter_add_candidates<'a>(tracks: &'a [Track], existing: &[String], query: &str, limit: usize) -> Vec<(&'a Track, bool)> {
+/// The first `limit` matches of `query` as (track position, already in playlist): new tracks first, both in
+/// library order. Stops as soon as `limit` new tracks are found instead of collecting and sorting every match.
+pub fn filter_add_candidates(tracks: &[Track], existing: &[String], query: &str, limit: usize) -> Vec<(usize, bool)> {
     let in_pl: HashSet<&str> = existing.iter().map(String::as_str).collect();
     let q = query.trim().to_lowercase();
-    let mut out: Vec<(&'a Track, bool)> = tracks
-        .iter()
-        .filter(|tr| {
-            q.is_empty()
-                || crate::library_logic::contains_ci(&tr.title, &q)
-                || crate::library_logic::contains_ci(&tr.artist, &q)
-                || crate::library_logic::contains_ci(&tr.album, &q)
-        })
-        .map(|tr| (tr, in_pl.contains(tr.id.as_str())))
-        .collect();
-    out.sort_by_key(|(_, already)| *already);
-    out.truncate(limit);
-    out
+    let (mut fresh, mut already) = (Vec::new(), Vec::new());
+    for (i, tr) in tracks.iter().enumerate() {
+        if fresh.len() == limit { break; }
+        let hit = q.is_empty()
+            || crate::library_logic::contains_ci(&tr.title, &q)
+            || crate::library_logic::contains_ci(&tr.artist, &q)
+            || crate::library_logic::contains_ci(&tr.album, &q);
+        if !hit { continue; }
+        if !in_pl.contains(tr.id.as_str()) { fresh.push((i, false)); } else if already.len() < limit { already.push((i, true)); }
+    }
+    fresh.extend(already);
+    fresh.truncate(limit);
+    fresh
 }
 
 pub fn format_playlist_duration(tracks: &[&Track]) -> String {
@@ -140,7 +144,7 @@ mod tests {
         assert_eq!(ids_of(resolve_playlist_rows(&ids3, &table, &none, &plays, lookup)), vec!["0:1", "2:3", "1:2"]);
 
         let cands = filter_add_candidates(&tracks, &ids, "", 8);
-        assert_eq!(cands[0].0.id, "3");
+        assert_eq!(tracks[cands[0].0].id, "3");
         assert!(!cands[0].1);
         assert!(cands[1].1);
     }

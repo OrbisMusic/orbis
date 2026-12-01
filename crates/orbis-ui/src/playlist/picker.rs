@@ -14,12 +14,14 @@ use orbis_types::{Playlist, format_clock};
 pub fn render_add_tracks_panel(app: &OrbisApp, pl: &Playlist, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let q = &app.playlist_view.add_query;
-    let cands = filter_add_candidates(&app.tracks, &pl.songs, q, 8);
+    let fp = crate::tracks::TracksViewState::tracks_fingerprint(&app.tracks, app.tracks_rev);
+    let cands = app.playlist_view.add_cache.get((fp, q, &pl.key, pl.songs.len()), || filter_add_candidates(&app.tracks, &pl.songs, q, 8));
     let pl_key = pl.key.clone();
 
     let rows: Vec<AnyElement> = cands
-        .into_iter()
-        .map(|(tr, already)| {
+        .iter()
+        .map(|&(ti, already)| {
+            let tr = &app.tracks[ti];
             let (tid, key_add) = (tr.id.clone(), pl_key.clone());
             div()
                 .id(SharedString::from(format!("pl-cand-{}", tr.id)))
