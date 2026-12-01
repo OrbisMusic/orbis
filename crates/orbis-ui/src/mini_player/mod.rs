@@ -246,7 +246,7 @@ fn render_lcd(app: &OrbisApp, cur: &Track, p: Palette, cx: &mut Context<OrbisApp
     div()
         .size_full().flex().flex_col().justify_center().gap(p.px(8.0))
         .child(render_title_marquee(app, cur, ink, p, cx))
-        .child(render_lcd_wave(cur.wave.clone(), progress, ink, p, cx))
+        .child(render_lcd_wave(app.current_wave().to_vec(), progress, ink, p, cx))
         .into_any_element()
 }
 

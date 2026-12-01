@@ -530,7 +530,7 @@ mod tests {
     fn snapshot_carries_window_not_whole_queue() {
         let dir = fresh_dir("window");
         let ids: Vec<String> = (0..1000).map(|i| format!("t{i}")).collect();
-        let core = OrbisCore::start(&dir, ids.iter().map(|id| track(id)).collect()).unwrap();
+        let core = OrbisCore::start(&dir, ids.iter().map(|id| track(id)).collect::<Vec<_>>()).unwrap();
         let s = replace(&core, ids.clone(), 10, false);
         assert_eq!(s.protocol, 2);
         assert_eq!(s.queue_len, 1000);
@@ -721,7 +721,7 @@ mod tests {
     fn reshuffle_anchors_current_first_and_unshuffle_returns() {
         let dir = fresh_dir("shuffle");
         let ids: Vec<String> = (0..10).map(|i| format!("t{i}")).collect();
-        let core = OrbisCore::start(&dir, ids.iter().map(|id| track(id)).collect()).unwrap();
+        let core = OrbisCore::start(&dir, ids.iter().map(|id| track(id)).collect::<Vec<_>>()).unwrap();
         replace(&core, ids.clone(), 3, true);
         let s = edit(&core, orbis_types::QueueEdit::Reshuffle { seed: 7 });
         assert_eq!((s.slot, current(&s), s.queue_len), (0, "t3", 10));
@@ -762,7 +762,7 @@ mod tests {
     fn replace_jump_and_window() {
         let dir = fresh_dir("replace");
         let ids: Vec<String> = (0..20).map(|i| format!("t{i}")).collect();
-        let core = OrbisCore::start(&dir, ids.iter().map(|id| track(id)).collect()).unwrap();
+        let core = OrbisCore::start(&dir, ids.iter().map(|id| track(id)).collect::<Vec<_>>()).unwrap();
         let fill = |pos: u64, shuffle_seed| orbis_types::QueueFill::Ids { ids: [ids.clone(), vec!["unknown".into()]].concat(), pos, shuffle_seed };
         let s = snap(&core, OrbisCommand::ReplaceQueue { fill: fill(5, None), autoplay: true, start_sec: 0.0 });
         assert_eq!((s.queue_len, s.slot, current(&s), s.playing), (20, 5, "t5", true), "unknown ids are dropped");

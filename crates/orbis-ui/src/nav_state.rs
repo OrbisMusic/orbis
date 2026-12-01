@@ -218,6 +218,14 @@ impl OrbisApp {
         self.liked_set_cache.get((self.liked_rev, self.session.liked.len()), || self.session.liked.iter().cloned().collect())
     }
     pub fn is_liked(&self, id: &str) -> bool { self.liked_set().contains(id) }
+    /// The playing track's waveform: the one read on demand, else what the track carries (seed tracks).
+    pub fn current_wave(&self) -> &[u8] {
+        let Some(cur) = self.current_track() else { return &[] };
+        match &self.current_wave {
+            Some((id, w)) if *id == cur.id => w,
+            _ => &cur.wave,
+        }
+    }
     pub fn current_track(&self) -> Option<&Track> { self.queue.current.as_deref().and_then(|id| self.track_by_id(id)) }
 
     pub fn sync_audio_dsp(&mut self) {

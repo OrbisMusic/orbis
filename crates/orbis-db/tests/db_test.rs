@@ -77,17 +77,15 @@ fn save_user_tracks_batches_in_transaction_and_reloads() {
     let (loaded, _) = store.load_catalog();
     assert_eq!(loaded.len(), 1);
     assert_eq!(loaded[0].id, "t-1");
-    assert_eq!(loaded[0].wave, vec![100; 16], "no analysis yet: scanner placeholder stays");
-    assert_eq!(store.analysed_waveform("t-1"), None);
+    assert!(loaded[0].wave.is_empty(), "waves are read per track, not at load");
+    assert_eq!(store.waveform("t-1"), Some((vec![100; 16], false)), "no analysis yet: scanner placeholder");
 
     // Once the background analysis has saved its waveform, it replaces the placeholder.
     rusqlite::Connection::open(&db_path)
         .expect("open raw db")
         .execute("UPDATE tracks SET lufs = -12.0, waveform_json = '[1,2,3]' WHERE id = 't-1'", [])
         .expect("save analysis on the catalog row");
-    assert_eq!(store.analysed_waveform("t-1"), Some(vec![1, 2, 3]));
-    let (loaded, _) = store.load_catalog();
-    assert_eq!(loaded[0].wave, vec![1, 2, 3]);
+    assert_eq!(store.waveform("t-1"), Some((vec![1, 2, 3], true)));
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -228,7 +226,7 @@ fn resave_after_analysis_keeps_wave() {
         .execute("UPDATE tracks SET lufs = -14.0, waveform_json = '[1,2,3]' WHERE id = 'a'", []).unwrap();
     t.wave = vec![9, 9];
     store.save_user_tracks(std::slice::from_ref(&t)).unwrap();
-    assert_eq!(store.load_catalog().0[0].wave, vec![1, 2, 3]);
+    assert_eq!(store.waveform("a"), Some((vec![1, 2, 3], true)));
     let _ = fs::remove_dir_all(&dir);
 }
 

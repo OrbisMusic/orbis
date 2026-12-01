@@ -102,7 +102,9 @@ pub struct OrbisCore {
 }
 
 impl OrbisCore {
-    pub fn start(app_dir: &Path, initial_tracks: Vec<Track>) -> Result<CoreHandle> {
+    /// `initial_tracks` may be the UI's shared library: the core's own copy is made on the core thread.
+    pub fn start(app_dir: &Path, initial_tracks: impl Into<Arc<Vec<Track>>>) -> Result<CoreHandle> {
+        let initial_tracks: Arc<Vec<Track>> = initial_tracks.into();
         let db_path = app_dir.join("orbis.sqlite");
         let db = OrbisDb::open(&db_path)?;
         let search = SearchIndex::open(&app_dir.join("search_idx"))?;
@@ -124,6 +126,7 @@ impl OrbisCore {
             let default_roots: Vec<PathBuf> = orbis_db::default_music_dir().into_iter().collect();
             let watcher = MacLibraryWatcher::start(&default_roots, 800).ok();
 
+            let initial_tracks = Arc::unwrap_or_clone(initial_tracks);
             let track_index: HashMap<String, usize> = initial_tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
             let (queue, slot, queue_saver) = restore_queue(&db_path, &initial_tracks, &track_index);
             let known_device_names = audio.list_targets().into_iter().map(|d| d.name.to_ascii_lowercase()).collect();

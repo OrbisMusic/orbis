@@ -139,53 +139,40 @@ impl OrbisStore {
                 });
             }
         }
-        // One stat per `/Volumes/<name>` root, not per file: a dead NAS would block startup on every track.
-        let mut volume_up: HashMap<PathBuf, bool> = HashMap::new();
-        let mut available = |p: &Path| {
-            let mut comps = p.components();
-            match (comps.next(), comps.next(), comps.next()) {
-                (Some(Component::RootDir), Some(Component::Normal(v)), Some(Component::Normal(name))) if v == "Volumes" => {
-                    *volume_up.entry(Path::new("/Volumes").join(name)).or_insert_with_key(|root| root.exists())
-                }
-                _ => p.exists(),
-            }
-        };
         // Relink can point an old id at a file a later import saved under a new id: show that file once, newest first.
         let mut seen_paths = HashSet::new();
-        let mut keep = |t: &Track| {
-            available(&t.audio_path) && seen_ids.insert(t.id.clone()) && seen_paths.insert(fnv1a(t.audio_path.as_os_str().as_encoded_bytes()))
-        };
-        // Catalog rows: `waveform_json` already holds the analysed wave when there is one, else the scanner placeholder.
+        let mut keep = |t: &Track| seen_ids.insert(t.id.clone()) && seen_paths.insert(fnv1a(t.audio_path.as_os_str().as_encoded_bytes()));
+        // Catalog rows without their waves: only the playing track shows one, so it is read on demand
+        // (`waveform`) instead of parsing a JSON array per track at startup.
         if let Ok(mut stmt) = self.conn.prepare(
-            "SELECT id, title, album, artist, genre, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, waveform_json, cover_path, audio_path \
+            "SELECT id, title, album, artist, genre, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, cover_path, audio_path \
              FROM tracks WHERE scan_order IS NOT NULL ORDER BY scan_order DESC",
         ) && let Ok(rows) = stmt.query_map([], |r| {
             Ok(Track {
                 id: r.get(0)?, title: r.get(1)?, album: r.get(2)?, artist: r.get(3)?, genre: r.get(4)?,
                 duration: r.get(5)?, sample_rate: r.get(6)?, bit_depth: r.get(7)?, format: r.get(8)?,
                 is_lossy: r.get(9)?, is_dsd: r.get(10)?,
-                wave: serde_json::from_str(&r.get::<_, String>(11)?).unwrap_or_default(),
-                cover_path: r.get::<_, Option<String>>(12)?.map(PathBuf::from),
-                audio_path: PathBuf::from(r.get::<_, String>(13)?),
+                wave: Vec::new(),
+                cover_path: r.get::<_, Option<String>>(11)?.map(PathBuf::from),
+                audio_path: PathBuf::from(r.get::<_, String>(12)?),
             })
         }) {
-            for t in rows.flatten() {
-                if keep(&t) {
-                    tracks.push(t);
-                }
-            }
+            let rows: Vec<Track> = rows.flatten().collect();
+            let up = files_available(&rows);
+            tracks.extend(rows.into_iter().zip(up).filter(|(t, up)| *up && keep(t)).map(|(t, _)| t));
         }
         // Titles already stored before capitalization existed get it on load too.
         for t in &mut tracks { scanner::capitalize_words(&mut t.title); }
         (tracks, mixes)
     }
 
-    /// The analysed 256-band waveform of one track, once the background analysis has saved it.
-    pub fn analysed_waveform(&self, id: &str) -> Option<Vec<u8>> {
-        let json: String = self.conn
-            .query_row("SELECT waveform_json FROM tracks WHERE id = ?1 AND lufs IS NOT NULL", [id], |r| r.get(0))
+    /// One track's waveform and whether it is the analysed one (else the scanner's placeholder, until the
+    /// background analysis saves the real 256-band wave).
+    pub fn waveform(&self, id: &str) -> Option<(Vec<u8>, bool)> {
+        let (json, analysed): (String, bool) = self.conn
+            .query_row("SELECT waveform_json, lufs IS NOT NULL FROM tracks WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
             .ok()?;
-        serde_json::from_str::<Vec<u8>>(&json).ok().filter(|w| !w.is_empty())
+        serde_json::from_str::<Vec<u8>>(&json).ok().filter(|w| !w.is_empty()).map(|w| (w, analysed))
     }
 
     /// Per track id: (scan order, release year). `tracks.rowid` is fixed at first ingest (upserts keep it), so it orders "date added".
@@ -238,4 +225,28 @@ impl OrbisStore {
         tx.commit()?;
         Ok(tracks.len())
     }
+}
+
+/// Whether each track's file is there. One stat per `/Volumes/<name>` root, not per file (a dead NAS would block
+/// startup on every track); other files are checked on all cores, since a million sequential stats take seconds.
+fn files_available(tracks: &[Track]) -> Vec<bool> {
+    let volume_root = |p: &Path| {
+        let mut comps = p.components();
+        match (comps.next(), comps.next(), comps.next()) {
+            (Some(Component::RootDir), Some(Component::Normal(v)), Some(Component::Normal(name))) if v == "Volumes" => Some(Path::new("/Volumes").join(name)),
+            _ => None,
+        }
+    };
+    let mut volume_up: HashMap<PathBuf, bool> = HashMap::new();
+    for root in tracks.iter().filter_map(|t| volume_root(&t.audio_path)) {
+        volume_up.entry(root).or_insert_with_key(|r| r.exists());
+    }
+    let check = |t: &Track| volume_root(&t.audio_path).map_or_else(|| t.audio_path.exists(), |r| volume_up[&r]);
+    let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(16);
+    let chunk = tracks.len().div_ceil(workers).max(1);
+    std::thread::scope(|s| {
+        let parts: Vec<_> = tracks.chunks(chunk).map(|part| (part.len(), s.spawn(move || part.iter().map(check).collect::<Vec<bool>>()))).collect();
+        // A failed check keeps its tracks (one bool per track either way, so the zip with `tracks` stays aligned).
+        parts.into_iter().flat_map(|(n, h)| h.join().unwrap_or_else(|_| vec![true; n])).collect()
+    })
 }

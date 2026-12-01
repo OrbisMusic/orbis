@@ -233,16 +233,18 @@ impl OrbisApp {
         }
     }
 
-    /// Swaps the scanner's placeholder for the analysed waveform once the background analysis lands; re-checks every 5s per track.
+    /// Reads the playing track's waveform when the track changes, then re-checks every 5s until the background
+    /// analysis replaces the scanner's placeholder with the analysed 256-band wave.
     fn refresh_current_waveform(&mut self) -> bool {
         let Some(cur) = self.current_track() else { return false };
-        if cur.wave.len() == 256 { return false; }
         let id = cur.id.clone();
+        let analysed = |w: &[u8]| w.len() == 256;
+        if analysed(&cur.wave) || self.current_wave.as_ref().is_some_and(|(wid, w)| *wid == id && analysed(w)) { return false; }
         if self.wave_probe.as_ref().is_some_and(|(pid, at)| *pid == id && at.elapsed() < Duration::from_secs(5)) { return false; }
         self.wave_probe = Some((id.clone(), Instant::now()));
-        let Some(wave) = self.store.analysed_waveform(&id) else { return false };
-        let Some(&idx) = self.track_index.get(&id) else { return false };
-        std::sync::Arc::make_mut(&mut self.tracks)[idx].wave = wave;
+        let Some((wave, _)) = self.store.waveform(&id) else { return false };
+        if self.current_wave.as_ref().is_some_and(|(wid, w)| *wid == id && *w == wave) { return false; }
+        self.current_wave = Some((id, wave));
         true
     }
 

@@ -42,7 +42,7 @@ fn render_spectrum(ctx: &WidgetCtx) -> AnyElement {
 
 pub fn render_waveform(ctx: &WidgetCtx) -> AnyElement {
     let Some(tr) = ctx.app.current_track() else { return div().into_any_element() };
-    let wave = tr.wave.clone();
+    let wave = ctx.app.current_wave().to_vec();
     let dur = tr.duration;
     let progress = (ctx.app.audio.elapsed() / dur.max(0.1)).clamp(0.0, 1.0) as f32;
     let (played, idle) = (ctx.ink.accent, ctx.ink.track);

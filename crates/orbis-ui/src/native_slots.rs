@@ -148,7 +148,7 @@ pub fn render_waveform(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
     div()
         .flex()
         .w_full()
-        .child(render_waveform_seekbar(cur.wave.clone(), progress, p, cx))
+        .child(render_waveform_seekbar(app.current_wave().to_vec(), progress, p, cx))
         .into_any_element()
 }
 

@@ -81,7 +81,7 @@ impl OrbisApp {
                 RemoteBridge::from_remote(sess)
             }
             None => {
-                let core = OrbisCore::start(&app_dir, (*tracks).clone()).expect("OrbisCore must start");
+                let core = OrbisCore::start(&app_dir, std::sync::Arc::clone(&tracks)).expect("OrbisCore must start");
                 RemoteBridge::local(core)
             }
         };
@@ -142,7 +142,7 @@ impl OrbisApp {
             genre_sort: GenreSort::ByAlbums, genre_only_library: false, selected_genre: None, genre_bio_expanded: false,
             album_sort: AlbumSort::ByAdded, shelf_sort: AlbumSort::ByAdded, album_dates, album_cache: Default::default(), album_fav_only: false, album_filter: String::new(), album_filter_active: false, album_grid_window: Default::default(), selected_album: None, album_about: None, nav_history: Default::default(), page_info_cache: Default::default(), artist_groups_cache: Default::default(), genre_groups_cache: Default::default(), detail_page_cache: Default::default(), liked_set_cache: Default::default(), listen_later_cache: Default::default(), top_artists_cache: Default::default(),
             artists_view: ArtistsViewState::default(),
-            modal: None, karaoke_open: false, visualizer: Default::default(), karaoke_glide_at: None, wave_probe: None, slot_views: Default::default(), avatar_menu_open: false, notif_open: false, avatar_submenu: None, open_select: None, select_hot: false,
+            modal: None, karaoke_open: false, visualizer: Default::default(), karaoke_glide_at: None, wave_probe: None, current_wave: None, slot_views: Default::default(), avatar_menu_open: false, notif_open: false, avatar_submenu: None, open_select: None, select_hot: false,
             output_picker: OutputPickerState::default(), vol_ui: Default::default(), rating_hover: None, mini_player: MiniPlayerState::default(), spotlight: Default::default(), desktop_widgets: Default::default(),
             queue_ui: QueueUiState::default(), queue, tracks_view: TracksViewState::default(),
             album_table: TracksViewState::album_page(),

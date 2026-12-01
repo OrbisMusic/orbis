@@ -31,7 +31,6 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
     let cur_id_like = cur.id.clone();
     let cur_id_detail = cur.id.clone();
     let cur_artist = cur.artist.clone();
-    // Built before `cur.wave` moves into the seekbar.
     let cover = render_track_cover(&cur, p.r(8.0));
 
     let icon_btn = |id: &'static str,
@@ -150,7 +149,7 @@ pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         .items_center()
         .gap(p.px(8.0))
         .child(div().w(p.px(clock_w)).flex_shrink_0().flex().justify_end().text_size(p.text(10.8)).text_color(p.muted).child(format_clock(app.session.elapsed)))
-        .child(render_waveform_seekbar(cur.wave, progress, p, cx))
+        .child(render_waveform_seekbar(app.current_wave().to_vec(), progress, p, cx))
         .child(div().w(p.px(clock_w)).flex_shrink_0().text_size(p.text(10.8)).text_color(p.muted).child(dur_label));
 
     let left_max: f32 = if layout.win_w >= 1120.0 { 268.0 } else if layout.win_w >= 860.0 { 216.0 } else { 184.0 };
