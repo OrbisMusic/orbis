@@ -99,6 +99,10 @@ impl OrbisStore {
     pub fn open(db_path: &Path, app_dir: PathBuf) -> Result<Self> {
         let conn = writer_ops::open_rw_connection(db_path)?;
         restrict_private_file(db_path);
+        // A failed migration must not block startup; without the flag it retries next launch.
+        if let Err(e) = catalog::migrate_catalog_v1(&conn) {
+            eprintln!("orbis: catalog migration failed: {e}");
+        }
         Ok(Self { conn, app_dir, saved_queue_hash: Default::default() })
     }
 

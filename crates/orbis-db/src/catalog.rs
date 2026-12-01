@@ -72,6 +72,29 @@ pub(crate) fn set_derived_columns(tx: &Connection, t: &Track) -> Result<()> {
     Ok(())
 }
 
+/// Copies the legacy `user_tracks` JSON payloads into `tracks` once, all-or-nothing; `user_tracks` is only read.
+/// `scan_order = rowid` keeps the old "newest first" order; unparsable payloads are skipped.
+pub(crate) fn migrate_catalog_v1(conn: &Connection) -> Result<()> {
+    let done: i64 = conn.query_row("SELECT COUNT(*) FROM kv_state WHERE key = 'migr_catalog_v1'", [], |r| r.get(0))?;
+    if done > 0 {
+        return Ok(());
+    }
+    let tx = conn.unchecked_transaction()?;
+    {
+        let mut stmt = tx.prepare("SELECT rowid, payload FROM user_tracks ORDER BY rowid")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        for row in rows {
+            let (rowid, payload) = row?;
+            let Ok(t) = serde_json::from_str::<Track>(&payload) else { continue };
+            upsert_catalog_track(&tx, &t, false)?;
+            tx.execute("UPDATE tracks SET scan_order = ?2 WHERE id = ?1", params![t.id, rowid])?;
+        }
+    }
+    tx.execute("INSERT INTO kv_state (key, val) VALUES ('migr_catalog_v1', '1')", [])?;
+    tx.commit()?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use crate::OrbisStore;
@@ -156,6 +179,68 @@ mod tests {
         assert_eq!(scan_order(&dir.join("db.sqlite"), "new"), None);
         let artist_key: Option<String> = conn.query_row("SELECT artist_key FROM tracks WHERE id = 'new'", [], |r| r.get(0)).unwrap();
         assert_eq!(artist_key.as_deref(), Some("z"), "ingest fills the derived columns");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn legacy_db(tag: &str, payloads: &[String]) -> (Connection, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("orbis-catalog-migr-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let conn = crate::writer_ops::open_rw_connection(&dir.join("db.sqlite")).unwrap();
+        for (i, p) in payloads.iter().enumerate() {
+            conn.execute("INSERT INTO user_tracks (id, payload) VALUES (?1, ?2)", rusqlite::params![format!("row{i}"), p]).unwrap();
+        }
+        (conn, dir)
+    }
+
+    fn payload(id: &str) -> String { serde_json::to_string(&track(id, "X", "Jazz")).unwrap() }
+
+    fn flag_set(conn: &Connection) -> bool {
+        conn.query_row("SELECT COUNT(*) FROM kv_state WHERE key = 'migr_catalog_v1'", [], |r| r.get::<_, i64>(0)).unwrap() == 1
+    }
+
+    #[test]
+    fn migration_copies_payloads_in_order() {
+        let (conn, dir) = legacy_db("order", &[payload("a"), payload("b"), payload("c")]);
+        super::migrate_catalog_v1(&conn).unwrap();
+        let rows = |conn: &Connection| -> Vec<(String, i64)> {
+            conn.prepare("SELECT t.id, t.scan_order FROM tracks t ORDER BY t.id").unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().flatten().collect()
+        };
+        let rowids: Vec<(String, i64)> = conn.prepare("SELECT json_extract(payload, '$.id'), rowid FROM user_tracks ORDER BY 1").unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().flatten().collect();
+        let first = rows(&conn);
+        assert_eq!(first, rowids);
+        assert!(flag_set(&conn));
+        conn.execute("UPDATE tracks SET scan_order = 99 WHERE id = 'a'", []).unwrap();
+        super::migrate_catalog_v1(&conn).unwrap();
+        assert_eq!(rows(&conn)[0], ("a".into(), 99), "a rerun does nothing");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn migration_keeps_relocated_path() {
+        let mut t = track("a", "X", "Jazz");
+        t.audio_path = "/old/a.flac".into();
+        let (conn, dir) = legacy_db("reloc", &[serde_json::to_string(&t).unwrap()]);
+        let mut moved = t.clone();
+        moved.audio_path = "/new/a.flac".into();
+        super::upsert_catalog_track(&conn, &moved, false).unwrap();
+        super::migrate_catalog_v1(&conn).unwrap();
+        let path: String = conn.query_row("SELECT audio_path FROM tracks WHERE id = 'a'", [], |r| r.get(0)).unwrap();
+        assert_eq!(path, "/new/a.flac");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn migration_skips_bad_payload() {
+        let (conn, dir) = legacy_db("bad", &["{".to_string(), payload("b")]);
+        super::migrate_catalog_v1(&conn).unwrap();
+        let bad: String = conn.query_row("SELECT payload FROM user_tracks WHERE id = 'row0'", [], |r| r.get(0)).unwrap();
+        assert_eq!(bad, "{");
+        let n: i64 = conn.query_row("SELECT COUNT(*) FROM tracks", [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 1);
+        assert!(flag_set(&conn));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
