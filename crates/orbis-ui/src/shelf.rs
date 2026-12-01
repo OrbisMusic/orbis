@@ -89,7 +89,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                                         if is_cur {
                                             this.toggle_play();
                                         } else {
-                                            this.start_queue(album_ids.clone(), 0, album_name.clone(), None);
+                                            this.start_queue(album_ids.to_vec(), 0, album_name.clone(), None);
                                         }
                                         cx.notify();
                                     })),

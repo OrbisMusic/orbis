@@ -148,7 +148,7 @@ pub(crate) fn detail_menu(
     bordered: bool,
     reveal: std::path::PathBuf,
     rm_label: SharedString,
-    rm_ids: Vec<String>,
+    rm_ids: std::sync::Arc<[String]>,
     extra: Vec<AnyElement>,
     p: Palette,
     cx: &mut Context<OrbisApp>,
@@ -167,7 +167,7 @@ pub(crate) fn detail_menu(
             .child(menu_sep(p))
             .child(menu_item(format!("{id}-rm"), "trash-2", rm_label, true, p, move |a, _| {
                 a.detail_menu = None;
-                a.modal = Some(crate::state::ModalKind::Confirm(crate::state::ConfirmAction::RemoveTracks(rm_ids.clone())));
+                a.modal = Some(crate::state::ModalKind::Confirm(crate::state::ConfirmAction::RemoveTracks(rm_ids.to_vec())));
             }, cx));
         anchored_menu(size, card, p)
     });

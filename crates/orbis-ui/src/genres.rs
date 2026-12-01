@@ -1,7 +1,8 @@
 use crate::cover::render_genre_cover;
 use crate::genre_detail::render_genre_detail;
 use crate::i18n::{t, tf};
-use crate::library_logic::{GenreGroup, GenreSort, genre_index_groups};
+use crate::library_logic::{GenreIndexGroup, GenreSort, genre_index_groups};
+use std::rc::Rc;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::view_controls::render_sort_select;
@@ -12,14 +13,10 @@ use gpui::{
 };
 
 impl OrbisApp {
-    /// Genres of the library, grouped once per catalog edit and view setting.
-    pub fn genre_groups(&self, include_all: bool) -> Vec<GenreGroup<'_>> {
+    /// Genres of the library, grouped once per catalog edit and view setting. Resolve only the one opened.
+    pub fn genre_groups(&self, include_all: bool) -> Rc<Vec<GenreIndexGroup>> {
         let fp = crate::tracks::TracksViewState::tracks_fingerprint(&self.tracks, self.tracks_rev);
-        self.genre_groups_cache
-            .get((fp, self.genre_sort, include_all), || genre_index_groups(&self.tracks, self.genre_sort, include_all))
-            .iter()
-            .map(|g| g.resolve(&self.tracks))
-            .collect()
+        self.genre_groups_cache.get((fp, self.genre_sort, include_all), || genre_index_groups(&self.tracks, self.genre_sort, include_all))
     }
 }
 
@@ -67,7 +64,7 @@ fn scope_pill(
 
 fn render_genres_mosaic(
     app: &OrbisApp,
-    groups: &[GenreGroup<'_>],
+    groups: &[GenreIndexGroup],
     p: Palette,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
@@ -88,7 +85,7 @@ fn render_genres_mosaic(
             let has_tracks = !g.tracks.is_empty();
             let tr_n = g.tracks.len().to_string();
             let badge = tf(loc, "modal.tracks_count", &[("n", &tr_n)]);
-            let lead_cover = g.lead.and_then(|t| t.cover_path.as_deref());
+            let lead_cover = g.lead.and_then(|i| app.tracks[i].cover_path.as_deref());
             let mut card = div()
                 .id(SharedString::from(format!("genre-card-{row_idx}-{col_idx}")))
                 .relative().flex_1().min_w(p.px(0.0)).h(p.px(card_h)).rounded(p.r(12.0)).overflow_hidden()

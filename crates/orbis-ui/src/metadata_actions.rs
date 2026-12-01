@@ -299,6 +299,22 @@ pub struct ArtistGenRequest {
 }
 
 impl OrbisApp {
+    /// What the AI profile of artist `key` is built from; `None` once the artist left the library.
+    pub fn artist_gen_request(&self, key: &str) -> Option<ArtistGenRequest> {
+        let groups = self.artist_groups();
+        let g = groups.iter().find(|g| g.key == key)?;
+        let mut albums: Vec<String> = g.tracks.iter().map(|&i| self.tracks[i].album.clone()).collect();
+        albums.sort();
+        albums.dedup();
+        Some(ArtistGenRequest {
+            key: g.key.clone(),
+            name: g.name.clone(),
+            genres: g.genres.clone(),
+            albums,
+            track_titles: g.tracks.iter().map(|&i| self.tracks[i].title.clone()).collect(),
+        })
+    }
+
     pub fn generate_artist_metadata_ai(&mut self, req: ArtistGenRequest, cx: &mut Context<Self>) {
         if !self.engine_ui.meta.busy_artists.insert(req.key.clone()) { return; }
         let toast_id = self.toast_loading(tf(self.session.locale, "toast.meta_artist_building", &[("name", &req.name)]));

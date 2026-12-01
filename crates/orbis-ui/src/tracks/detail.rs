@@ -118,7 +118,7 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
                                 .child(icon_svg("clock-check", 15.0 * p.m.zoom, if in_later { p.accent } else { p.subtle }))
                                 .on_click(cx.listener(move |this, _, _, cx| { this.toggle_listen_later_track(&tid_later); cx.notify(); })),
                         )
-                        .child(crate::popover_menu::detail_menu(app, "trd-opt", 36.0, true, tr.audio_path.clone(), t(loc, "library.remove_track").into(), vec![tr.id.clone()],
+                        .child(crate::popover_menu::detail_menu(app, "trd-opt", 36.0, true, tr.audio_path.clone(), t(loc, "library.remove_track").into(), vec![tr.id.clone()].into(),
                             // The full options modal stays one step away.
                             vec![crate::popover_menu::menu_item("trd-opt-all", "ellipsis", t(loc, "tip.more"), false, p, move |a, _| { a.detail_menu = None; a.modal = Some(ModalKind::TrackOptions(tid_opt.clone())); }, cx)],
                             p, cx))

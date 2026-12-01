@@ -19,7 +19,8 @@ pub(crate) struct AlbumCardData {
     pub album: String,
     pub artist: String,
     pub cover_path: Option<PathBuf>,
-    pub track_ids: Vec<String>,
+    /// Shared with the cached page data: cloned per drawn card, so it must be cheap.
+    pub track_ids: std::sync::Arc<[String]>,
 }
 
 pub(crate) fn render_album_card(
@@ -54,7 +55,7 @@ pub(crate) fn render_album_card(
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             let is_cur = this.current_track().is_some_and(|c| album_ids.iter().any(|id| id == &c.id));
-                            if is_cur { this.toggle_play(); } else { this.start_queue(album_ids.clone(), 0, album_name.clone(), None); }
+                            if is_cur { this.toggle_play(); } else { this.start_queue(album_ids.to_vec(), 0, album_name.clone(), None); }
                             cx.notify();
                         })),
                 ),

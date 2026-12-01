@@ -21,7 +21,7 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, div, prelude::*,
 };
-use orbis_types::{LocaleId, Track};
+use orbis_types::LocaleId;
 use std::rc::Rc;
 
 impl OrbisApp {
@@ -41,16 +41,6 @@ impl OrbisApp {
             filter_and_sort_artists(groups, &self.tracks, &self.session.liked, v.fav_only, &v.filter, v.sort, &self.session.ratings)
         })
     }
-
-    /// Album editions among `tracks` (an artist or genre page), grouped once per catalog edit and page.
-    pub fn detail_album_groups<'a>(&self, page: &str, tracks: &'a [&Track]) -> Vec<crate::library_logic::AlbumGroup<'a>> {
-        let fp = crate::tracks::TracksViewState::tracks_fingerprint(&self.tracks, self.tracks_rev);
-        self.detail_albums_cache
-            .get((fp, page, tracks.len()), || crate::library_logic::album_index_groups(tracks))
-            .iter()
-            .map(|(key, ix)| crate::library_logic::AlbumGroup::from_indices(key.clone(), ix, tracks))
-            .collect()
-    }
 }
 
 pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -58,7 +48,7 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
     let loc = app.session.locale;
     if let Some(selected_key) = app.artists_view.selected_artist.as_deref() {
         if let Some(grp) = all_artists.iter().find(|g| g.key == selected_key) {
-            return render_artist_detail(app, &grp.resolve(&app.tracks), &all_artists, p, cx);
+            return render_artist_detail(app, grp, &all_artists, p, cx);
         }
         return render_missing_artist_fallback(loc, p, cx);
     }

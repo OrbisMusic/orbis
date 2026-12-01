@@ -50,6 +50,7 @@ pub struct ArtistsViewState {
     pub grid_window: crate::tracks::page_rows::RowWindow,
     /// Filtered, sorted artist positions for the grid; keyed on the catalog and the controls above.
     pub order_cache: crate::library_logic::KeyedCache<Vec<usize>>,
+    pub albums_window: crate::tracks::page_rows::RowWindow,
 }
 
 impl ArtistsViewState {

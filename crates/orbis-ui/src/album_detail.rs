@@ -248,7 +248,7 @@ pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx:
             this.modal = Some(ModalKind::AddToPlaylist(lead_id_pl.clone()));
             cx.notify();
         })))
-        .child(crate::popover_menu::detail_menu(app, "alb-detail-more", 40.0, false, lead.audio_path.clone(), t(loc, "library.remove_album").into(), rm_ids, Vec::new(), p, cx))
+        .child(crate::popover_menu::detail_menu(app, "alb-detail-more", 40.0, false, lead.audio_path.clone(), t(loc, "library.remove_album").into(), rm_ids.into(), Vec::new(), p, cx))
         ;
     // flex_1 left group instead of ml_auto: auto margins in a wrapping row left the rating short of the edge.
     let action_bar = div()

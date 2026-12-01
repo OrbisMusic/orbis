@@ -1,9 +1,9 @@
-use crate::album_card::{AlbumCardData, render_album_card};
+use crate::album_card::render_album_card;
 use crate::assets::icon_svg;
 use crate::cover::render_genre_cover;
 use crate::genre_catalog::lookup_genre_meta;
 use crate::i18n::{t, tf};
-use crate::library_logic::GenreGroup;
+use crate::library_logic::GenreIndexGroup;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tracks::TableScope;
@@ -19,18 +19,18 @@ use gpui::{
 
 pub fn render_genre_detail(
     app: &OrbisApp,
-    group: &GenreGroup<'_>,
+    group: &GenreIndexGroup,
     p: Palette,
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
     let has_tracks = !group.tracks.is_empty();
-    let albums = app.detail_album_groups(&format!("genre:{}", group.name), &group.tracks);
-    let ids: Vec<String> = group.tracks.iter().map(|t| t.id.clone()).collect();
-    let ids_shuf = ids.clone();
+    let page = app.detail_page(&format!("genre:{}", group.name), &group.tracks);
+    let albums = &page.albums;
+    let (ids, ids_shuf) = (page.ids.clone(), page.ids.clone());
     let (genre_play, genre_shuf) = (group.name.clone(), group.name.clone());
     let seed = format!("genre-{}", group.name.to_lowercase());
-    let lead_cover = group.lead.and_then(|t| t.cover_path.as_deref());
+    let lead_cover = group.lead.and_then(|i| app.tracks[i].cover_path.as_deref());
     let (alb_n, tr_n) = (albums.len().to_string(), group.tracks.len().to_string());
     let tracks_lbl = tf(loc, "modal.tracks_count", &[("n", &tr_n)]);
     let meta_counts = if albums.is_empty() { tracks_lbl } else { format!("{} · {tracks_lbl}", tf(loc, "shelf.albums_count", &[("n", &alb_n)])) };
@@ -52,8 +52,8 @@ pub fn render_genre_detail(
             .flex().flex_wrap().items_center().gap(p.px(10.0))
             .child(render_play_shuffle_pill(
                 "genre", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), true, p,
-                move |this| this.start_queue(ids.clone(), 0, genre_play.clone(), None),
-                move |this| this.start_shuffled_queue(ids_shuf.clone(), genre_shuf.clone(), None),
+                move |this| this.start_queue(ids.to_vec(), 0, genre_play.clone(), None),
+                move |this| this.start_shuffled_queue(ids_shuf.to_vec(), genre_shuf.clone(), None),
                 cx,
             ))
             .child(div().ml(p.px(6.0)).text_size(p.text(12.4)).text_color(rgba(0xf4f2f8cc)).child(meta_counts))
@@ -132,15 +132,7 @@ pub fn render_genre_detail(
             let mut cards: Vec<AnyElement> = albums
                 .iter().take(cols).enumerate()
                 .map(|(c_idx, g)| {
-                    let lead = g.tracks.iter().copied().find(|t| t.cover_path.is_some()).unwrap_or(g.lead);
-                    let card = AlbumCardData {
-                        key: g.key.clone(),
-                        lead_id: lead.id.clone(),
-                        album: lead.album.clone(),
-                        artist: lead.artist.clone(),
-                        cover_path: lead.cover_path.clone(),
-                        track_ids: g.tracks.iter().map(|t| t.id.clone()).collect(),
-                    };
+                    let card = g.card(&app.tracks, |lead| lead.artist.clone());
                     render_album_card((0, c_idx), card_h, &card, (&cur_id, is_live), app.rating(&crate::rating::album_key(&card.key)), p, cx)
                 })
                 .collect();
