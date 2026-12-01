@@ -1,373 +1,377 @@
-//! The play queue and its unshuffled base order in SQLite, so a queue can hold a million ids.
-//! Edits follow the UI's Vec rules (`orbis-ui/src/queue`); both orders keep dense positions `0..len`.
+//! The play queue held in memory (`QueueModel`, today's Vec rules, a million entries) and persisted by `QueueStore`.
 
 use anyhow::Result;
 use orbis_types::catalog_keys::build_shuffled_queue;
 use orbis_types::library_query::LibraryQuery;
-use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
-use std::collections::HashSet;
+use orbis_types::queue_rules::{dedupe_upcoming, reorder_slot, retain_queued};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params, params_from_iter};
+use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 
-const QUEUE: &str = "queue_items";
-const BASE: &str = "queue_base";
-const WINDOW_CAP: u64 = 500;
-
-/// The queue on any read-write connection. Every write is one IMMEDIATE transaction that bumps `rev` once.
-/// `shuffled` picks today's base-sync rule after an edit: shuffle on drops base ids gone from the queue, off copies the queue.
-pub struct QueueStore<'a> {
-    conn: &'a Connection,
+/// One queued track. Equality and hashing use the id only (`dedupe_upcoming` keys on it); `dur` follows from the id.
+#[derive(Debug, Clone)]
+pub struct QueueEntry {
+    pub id: Arc<str>,
+    pub dur: f32,
 }
 
-impl<'a> QueueStore<'a> {
-    pub fn new(conn: &'a Connection) -> Self {
-        Self { conn }
+impl QueueEntry {
+    pub fn new(id: impl Into<Arc<str>>, dur: f32) -> Self {
+        Self { id: id.into(), dur }
+    }
+}
+
+impl PartialEq for QueueEntry {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for QueueEntry {}
+
+impl Hash for QueueEntry {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.id.hash(state)
+    }
+}
+
+impl AsRef<str> for QueueEntry {
+    fn as_ref(&self) -> &str {
+        &self.id
+    }
+}
+
+const WINDOW_CAP: u64 = 500;
+const SAVE_BATCH: usize = 5_000;
+
+type Undo = (Vec<QueueEntry>, Vec<Arc<str>>, u64);
+
+#[derive(Debug, Default)]
+pub struct QueueModel {
+    queue: Vec<QueueEntry>,
+    base: Vec<Arc<str>>,
+    shuffled: bool,
+    undo: Option<Undo>,
+    rev: u64,
+}
+
+impl QueueModel {
+    pub fn rev(&self) -> u64 {
+        self.rev
     }
 
-    #[allow(clippy::len_without_is_empty)] // callers compare positions against it; emptiness is `len()? == 0`
-    pub fn len(&self) -> Result<u64> {
-        len(self.conn, QUEUE)
+    pub fn shuffled(&self) -> bool {
+        self.shuffled
     }
 
-    pub fn rev(&self) -> Result<u64> {
-        Ok(meta(self.conn, "rev")?.unwrap_or(0))
+    #[allow(clippy::len_without_is_empty)] // callers compare positions against it
+    pub fn len(&self) -> u64 {
+        self.queue.len() as u64
     }
 
-    pub fn id_at(&self, pos: u64) -> Result<Option<String>> {
-        id_at(self.conn, QUEUE, pos)
+    pub fn id_at(&self, pos: u64) -> Option<&str> {
+        self.queue.get(at(pos)).map(|e| &*e.id)
     }
 
-    pub fn window(&self, start: u64, limit: u64) -> Result<Vec<String>> {
-        let mut stmt = self.conn.prepare_cached("SELECT track_id FROM queue_items WHERE pos >= ?1 ORDER BY pos LIMIT ?2")?;
-        let rows = stmt.query_map(params![i64_of(start), i64_of(limit.min(WINDOW_CAP))], |r| r.get(0))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    /// At most 500 entries from `start`.
+    pub fn window(&self, start: u64, limit: u64) -> &[QueueEntry] {
+        let s = at(start).min(self.queue.len());
+        let n = at(limit.min(WINDOW_CAP)).min(self.queue.len() - s);
+        &self.queue[s..s + n]
     }
 
-    pub fn base_position_of(&self, id: &str) -> Result<Option<u64>> {
-        position_of(self.conn, BASE, id)
+    pub fn position_of(&self, id: &str) -> Option<u64> {
+        self.queue.iter().position(|e| &*e.id == id).map(|p| p as u64)
     }
 
-    pub fn position_of(&self, id: &str) -> Result<Option<u64>> {
-        position_of(self.conn, QUEUE, id)
+    pub fn base_position_of(&self, id: &str) -> Option<u64> {
+        self.base.iter().position(|x| &**x == id).map(|p| p as u64)
     }
 
-    /// `base = ids`; the queue is `ids`, or `build_shuffled_queue(ids, anchor, seed)`.
-    pub fn replace(&self, ids: &[String], shuffle: Option<(u64, u64)>) -> Result<()> {
-        self.write(|tx| set_orders(tx, ids, shuffle))
+    /// Seconds of the entries after `slot`.
+    pub fn remaining_secs(&self, slot: u64) -> f64 {
+        self.queue.iter().skip(at(slot).saturating_add(1)).map(|e| f64::from(e.dur)).sum()
     }
 
-    /// Freezes the query's current order into `base` (later library changes do not reach the queue) and returns the slot to
-    /// play: `start_id`'s position, or 0 when shuffled (then `start_id`, else `seed % len`, leads the queue).
-    pub fn replace_from_query(&self, q: &LibraryQuery, start_id: Option<&str>, shuffle_seed: Option<u64>) -> Result<u64> {
-        self.write(|tx| {
-            let ids = crate::library_query::ids(tx, q, 0, u64::MAX)?;
-            let start = start_id.and_then(|s| ids.iter().position(|id| id == s)).map(|p| p as u64);
-            let shuffle = shuffle_seed.map(|seed| (start.unwrap_or(seed % (ids.len() as u64).max(1)), seed));
-            set_orders(tx, &ids, shuffle)?;
-            Ok(if shuffle.is_some() { 0 } else { start.unwrap_or(0) })
-        })
+    /// `start_queue`: `base = entries`; the queue is `entries`, or `build_shuffled_queue(entries, anchor, seed)` with shuffle
+    /// on. No entries is a no-op that returns false, as `start_queue` returns early.
+    pub fn replace(&mut self, entries: Vec<QueueEntry>, shuffle: Option<(u64, u64)>) -> bool {
+        if entries.is_empty() {
+            return false;
+        }
+        self.base = entries.iter().map(|e| e.id.clone()).collect();
+        self.queue = match shuffle {
+            Some((anchor, seed)) => build_shuffled_queue(&entries, at(anchor), seed),
+            None => entries,
+        };
+        self.shuffled = shuffle.is_some();
+        self.bump();
+        true
     }
 
     /// Shuffle on: `anchor_id`'s first base position (0 if absent) leads, the rest is shuffled.
-    pub fn reshuffle(&self, anchor_id: Option<&str>, seed: u64) -> Result<()> {
-        self.write(|tx| {
-            let base = all(tx, BASE)?;
-            let anchor = anchor_id.and_then(|a| base.iter().position(|id| id == a)).unwrap_or(0);
-            fill(tx, QUEUE, &build_shuffled_queue(&base, anchor, seed))
-        })
+    pub fn reshuffle(&mut self, anchor_id: Option<&str>, seed: u64) {
+        let anchor = anchor_id.and_then(|a| self.base.iter().position(|id| &**id == a)).unwrap_or(0);
+        self.queue = self.with_durations(build_shuffled_queue(&self.base, anchor, seed));
+        self.shuffled = true;
+        self.bump();
     }
 
-    pub fn unshuffle(&self) -> Result<()> {
-        self.write(|tx| copy(tx, BASE, QUEUE))
+    /// Shuffle off: the queue becomes the base order.
+    pub fn unshuffle(&mut self) {
+        self.queue = self.with_durations(self.base.clone());
+        self.shuffled = false;
+        self.bump();
     }
 
-    pub fn append(&self, ids: &[String]) -> Result<()> {
-        self.write(|tx| {
-            push(tx, QUEUE, ids)?;
-            push(tx, BASE, ids)
-        })
+    /// Pushes to the end of both orders.
+    pub fn append(&mut self, entries: Vec<QueueEntry>) {
+        if entries.is_empty() {
+            return;
+        }
+        self.base.extend(entries.iter().map(|e| e.id.clone()));
+        self.queue.extend(entries);
+        self.bump();
     }
 
-    /// `play_track_next`: queue position `slot + 1`; in base right after `current_id`'s first position, else at the end.
-    pub fn insert_next(&self, id: &str, slot: u64, current_id: Option<&str>) -> Result<()> {
-        self.write(|tx| {
-            insert_at(tx, QUEUE, (slot + 1).min(len(tx, QUEUE)?), id)?;
-            let after_cur = match current_id {
-                Some(cur) => position_of(tx, BASE, cur)?.map(|p| p + 1),
-                None => None,
-            };
-            let at = match after_cur {
-                Some(p) => p,
-                None => len(tx, BASE)?,
-            };
-            insert_at(tx, BASE, at, id)
-        })
+    /// `play_track_next` on a non-empty queue (an empty one is the caller's `replace`): queue position `slot + 1`; in base
+    /// right after the current id's first position, else at the end.
+    pub fn insert_next(&mut self, entry: QueueEntry, slot: u64) {
+        let target = at(slot).saturating_add(1).min(self.queue.len());
+        let id = entry.id.clone();
+        self.queue.insert(target, entry);
+        match self.queue.get(at(slot)).and_then(|cur| self.base.iter().position(|x| *x == cur.id)) {
+            Some(bp) => self.base.insert(bp + 1, id),
+            None => self.base.push(id),
+        }
+        self.bump();
     }
 
     /// The caller guarantees both positions are after the current slot, so the slot does not move.
-    pub fn move_row(&self, from: u64, to: u64, shuffled: bool) -> Result<()> {
-        self.write(|tx| {
-            let n = len(tx, QUEUE)?;
-            if from == to || from >= n || to >= n {
-                return Ok(());
-            }
-            move_in(tx, QUEUE, from, to)?;
-            sync_base(tx, shuffled)
-        })
+    pub fn move_row(&mut self, from: u64, to: u64) {
+        let mut slot = 0;
+        if reorder_slot(&mut self.queue, &mut slot, at(from), at(to)) {
+            self.sync_base();
+        }
     }
 
     /// `play_slot_next`: a history row is copied to `slot + 1`, a later row is moved there. The slot does not move.
-    pub fn copy_or_move_next(&self, idx: u64, slot: u64, shuffled: bool) -> Result<()> {
-        self.write(|tx| {
-            let n = len(tx, QUEUE)?;
-            if idx >= n || idx == slot {
-                return Ok(());
-            }
-            let target = (slot + 1).min(n);
-            if idx < slot {
-                let id = id_at(tx, QUEUE, idx)?.unwrap_or_default();
-                insert_at(tx, QUEUE, target, &id)?;
-            } else if idx != target.min(n - 1) {
-                move_in(tx, QUEUE, idx, target.min(n - 1))?;
-            }
-            sync_base(tx, shuffled)
-        })
+    pub fn copy_or_move_next(&mut self, idx: u64, slot: u64) {
+        let (idx, slot) = (at(idx), at(slot));
+        if idx >= self.queue.len() || idx == slot {
+            return;
+        }
+        let target = (slot + 1).min(self.queue.len());
+        if idx < slot {
+            let e = self.queue[idx].clone();
+            self.queue.insert(target, e);
+        } else {
+            let last = self.queue.len() - 1;
+            let mut s = slot;
+            reorder_slot(&mut self.queue, &mut s, idx, target.min(last));
+        }
+        self.sync_base();
     }
 
-    /// Positions refer to the queue before the call; out-of-range ones are ignored. The caller fixes the slot.
-    pub fn remove_rows(&self, positions: &[u64], shuffled: bool) -> Result<()> {
-        self.write(|tx| {
-            let n = len(tx, QUEUE)?;
-            let mut del = tx.prepare_cached("DELETE FROM queue_items WHERE pos = ?1")?;
-            let mut lo = None;
-            for &p in positions.iter().filter(|&&p| p < n) {
-                del.execute([i64_of(p)])?;
-                lo = Some(lo.map_or(p, |l: u64| l.min(p)));
-            }
-            let Some(lo) = lo else { return Ok(()) };
-            renumber(tx, QUEUE, lo)?;
-            sync_base(tx, shuffled)
-        })
+    /// Positions refer to the queue before the call; out-of-range ones are ignored. The caller fixes the slot
+    /// (`remove_slot` per position, highest first).
+    pub fn remove_rows(&mut self, positions: &[u64]) {
+        let mut gone: Vec<usize> = positions.iter().map(|&p| at(p)).filter(|&p| p < self.queue.len()).collect();
+        if gone.is_empty() {
+            return;
+        }
+        gone.sort_unstable();
+        let mut i = 0;
+        self.queue.retain(|_| {
+            i += 1;
+            gone.binary_search(&(i - 1)).is_err()
+        });
+        self.sync_base();
     }
 
-    pub fn truncate_after(&self, slot: u64, shuffled: bool) -> Result<()> {
-        self.write(|tx| {
-            if len(tx, QUEUE)? <= slot + 1 {
-                return Ok(());
-            }
-            tx.execute("DELETE FROM queue_items WHERE pos > ?1", [i64_of(slot)])?;
-            sync_base(tx, shuffled)
-        })
+    /// `clear_upcoming`.
+    pub fn truncate_after(&mut self, slot: u64) {
+        if self.queue.len() <= at(slot).saturating_add(1) {
+            return;
+        }
+        self.queue.truncate(at(slot) + 1);
+        self.sync_base();
     }
 
-    /// Drops the history before `slot`; the caller then sets the slot to 0.
-    pub fn drop_before(&self, slot: u64, shuffled: bool) -> Result<()> {
-        self.write(|tx| {
-            if slot == 0 || len(tx, QUEUE)? == 0 {
-                return Ok(());
-            }
-            tx.execute("DELETE FROM queue_items WHERE pos < ?1", [i64_of(slot)])?;
-            renumber(tx, QUEUE, 0)?;
-            sync_base(tx, shuffled)
-        })
+    /// `clear_history`; the caller then sets the slot to 0.
+    pub fn drop_before(&mut self, slot: u64) {
+        if slot == 0 || self.queue.is_empty() {
+            return;
+        }
+        self.queue.drain(0..at(slot).min(self.queue.len()));
+        self.sync_base();
     }
 
-    /// Keeps the first copy of each id within `slot..`. Like today it saves the undo itself, and only when it removes
-    /// something, so a no-op dedupe keeps the earlier undo.
-    pub fn dedupe_from(&self, slot: u64, shuffled: bool) -> Result<bool> {
-        const DUPES: &str = "SELECT pos FROM (SELECT pos, ROW_NUMBER() OVER (PARTITION BY track_id ORDER BY pos) AS rn \
-                             FROM queue_items WHERE pos >= ?1) WHERE rn > 1";
-        self.write(|tx| {
-            let first: Option<i64> = tx.query_row(&format!("SELECT MIN(pos) FROM ({DUPES})"), [i64_of(slot)], |r| r.get(0))?;
-            let Some(first) = first else { return Ok(false) };
-            save_undo(tx, slot)?;
-            tx.execute(&format!("DELETE FROM queue_items WHERE pos IN ({DUPES})"), [i64_of(slot)])?;
-            renumber(tx, QUEUE, first as u64)?;
-            sync_base(tx, shuffled)?;
-            Ok(true)
-        })
+    /// Keeps the first copy of each id within `slot..`. Saves the undo itself, only when it removed something, so a no-op
+    /// dedupe keeps the earlier undo (today's `dedupe_queue_upcoming`).
+    pub fn dedupe_from(&mut self, slot: u64) -> bool {
+        let before = (self.queue.clone(), self.base.clone());
+        if dedupe_upcoming(&mut self.queue, at(slot)) == 0 {
+            return false;
+        }
+        self.undo = Some((before.0, before.1, slot));
+        self.sync_base();
+        true
     }
 
-    pub fn clear(&self) -> Result<()> {
-        self.write(|tx| Ok(tx.execute_batch("DELETE FROM queue_items; DELETE FROM queue_base;")?))
+    /// `clear_all`.
+    pub fn clear(&mut self) {
+        if self.queue.is_empty() && self.base.is_empty() {
+            return;
+        }
+        self.queue.clear();
+        self.base.clear();
+        self.bump();
     }
 
     /// Library removal: drops the ids from both orders and returns the removed queue positions (ascending, as they were
     /// before the call) so the caller can fix the slot.
-    pub fn remove_ids(&self, ids: &HashSet<String>) -> Result<Vec<u64>> {
-        self.write(|tx| {
-            tx.execute_batch("CREATE TEMP TABLE IF NOT EXISTS queue_gone(id TEXT PRIMARY KEY); DELETE FROM temp.queue_gone;")?;
-            let mut ins = tx.prepare_cached("INSERT OR IGNORE INTO temp.queue_gone(id) VALUES (?1)")?;
-            for id in ids {
-                ins.execute([id])?;
+    pub fn remove_ids(&mut self, ids: &HashSet<String>) -> Vec<u64> {
+        let removed: Vec<u64> =
+            self.queue.iter().enumerate().filter(|(_, e)| ids.contains(&*e.id)).map(|(i, _)| i as u64).collect();
+        let base_len = self.base.len();
+        self.queue.retain(|e| !ids.contains(&*e.id));
+        self.base.retain(|id| !ids.contains(&**id));
+        if !removed.is_empty() || self.base.len() != base_len {
+            self.bump();
+        }
+        removed
+    }
+
+    /// One undo level, in memory only (as today).
+    pub fn save_undo(&mut self, slot: u64) {
+        self.undo = Some((self.queue.clone(), self.base.clone(), slot));
+    }
+
+    /// Restores the saved orders and returns the saved slot, clamped like today's `undo_queue_change`.
+    pub fn undo(&mut self) -> Option<u64> {
+        let (queue, base, slot) = self.undo.take()?;
+        self.queue = queue;
+        self.base = base;
+        self.bump();
+        Some(slot.min(self.len().saturating_sub(1)))
+    }
+
+    /// Today's `sync_base_queue` after an edit: shuffle on drops base ids gone from the queue, off copies the queue.
+    fn sync_base(&mut self) {
+        let ids: Vec<Arc<str>> = self.queue.iter().map(|e| e.id.clone()).collect();
+        if self.shuffled { retain_queued(&mut self.base, &ids) } else { self.base = ids }
+        self.bump();
+    }
+
+    fn with_durations(&self, ids: Vec<Arc<str>>) -> Vec<QueueEntry> {
+        let durs: HashMap<&str, f32> = self.queue.iter().map(|e| (&*e.id, e.dur)).collect();
+        ids.into_iter().map(|id| QueueEntry { dur: durs.get(&*id).copied().unwrap_or(0.0), id }).collect()
+    }
+
+    fn bump(&mut self) {
+        self.rev = self.rev.wrapping_add(1);
+    }
+}
+
+fn at(n: u64) -> usize {
+    usize::try_from(n).unwrap_or(usize::MAX)
+}
+
+/// Persists a `QueueModel`. Only one saver at a time (the core); `save` never blocks other writers for longer than one batch.
+pub struct QueueStore;
+
+impl QueueStore {
+    pub fn save(conn: &Connection, model: &QueueModel, slot: u64) -> Result<()> {
+        Self::save_batched(conn, model, slot, SAVE_BATCH)
+    }
+
+    /// Fills the `_next` shadow tables in `batch`-row transactions, then swaps them in with renames in one short IMMEDIATE
+    /// transaction; the old rows are dropped after it.
+    fn save_batched(conn: &Connection, model: &QueueModel, slot: u64, batch: usize) -> Result<()> {
+        conn.execute_batch(
+            "DROP TABLE IF EXISTS queue_items_next; DROP TABLE IF EXISTS queue_base_next; \
+             CREATE TABLE queue_items_next(pos INTEGER PRIMARY KEY, track_id TEXT NOT NULL, dur REAL NOT NULL); \
+             CREATE TABLE queue_base_next(pos INTEGER PRIMARY KEY, track_id TEXT NOT NULL);",
+        )?;
+        let batch = batch.max(1);
+        for (n, chunk) in model.queue.chunks(batch).enumerate() {
+            let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+            let mut ins = tx.prepare_cached("INSERT INTO queue_items_next(pos, track_id, dur) VALUES (?1, ?2, ?3)")?;
+            for (i, e) in chunk.iter().enumerate() {
+                ins.execute(params![(n * batch + i) as i64, &*e.id, f64::from(e.dur)])?;
             }
-            let mut removed = delete_where(tx, QUEUE, "track_id IN (SELECT id FROM temp.queue_gone)")?;
-            delete_where(tx, BASE, "track_id IN (SELECT id FROM temp.queue_gone)")?;
-            tx.execute("DELETE FROM temp.queue_gone", [])?;
-            removed.sort_unstable();
-            Ok(removed)
-        })
-    }
-
-    /// One undo level: copies both orders and the slot.
-    pub fn save_undo(&self, slot: u64) -> Result<()> {
-        self.write(|tx| save_undo(tx, slot))
-    }
-
-    /// Restores the saved orders, forgets them, and returns the saved slot (clamped like today), or None when none was saved.
-    pub fn undo(&self) -> Result<Option<u64>> {
-        self.write(|tx| {
-            let Some(slot) = meta(tx, "undo_slot")? else { return Ok(None) };
-            copy(tx, "queue_undo_items", QUEUE)?;
-            copy(tx, "queue_undo_base", BASE)?;
-            tx.execute_batch("DELETE FROM queue_undo_items; DELETE FROM queue_undo_base; DELETE FROM queue_meta WHERE key = 'undo_slot';")?;
-            Ok(Some(slot.min(len(tx, QUEUE)?.saturating_sub(1))))
-        })
-    }
-
-    /// Seconds of the rows after `slot`; ids with no catalog row count as 0.
-    pub fn remaining_secs(&self, slot: u64) -> Result<f64> {
-        Ok(self.conn.prepare_cached(
-            "SELECT COALESCE(SUM(t.duration), 0.0) FROM queue_items q JOIN tracks t ON t.id = q.track_id WHERE q.pos > ?1",
-        )?
-        .query_row([i64_of(slot)], |r| r.get(0))?)
-    }
-
-    fn write<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
-        let tx = Transaction::new_unchecked(self.conn, TransactionBehavior::Immediate)?;
-        let out = f(&tx)?;
-        tx.execute("INSERT INTO queue_meta(key, val) VALUES ('rev', 1) ON CONFLICT(key) DO UPDATE SET val = val + 1", [])?;
+            drop(ins);
+            tx.commit()?;
+        }
+        for (n, chunk) in model.base.chunks(batch).enumerate() {
+            let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+            let mut ins = tx.prepare_cached("INSERT INTO queue_base_next(pos, track_id) VALUES (?1, ?2)")?;
+            for (i, id) in chunk.iter().enumerate() {
+                ins.execute(params![(n * batch + i) as i64, &**id])?;
+            }
+            drop(ins);
+            tx.commit()?;
+        }
+        let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+        tx.execute_batch(
+            "DROP TABLE IF EXISTS queue_items_old; DROP TABLE IF EXISTS queue_base_old; \
+             ALTER TABLE queue_items RENAME TO queue_items_old; ALTER TABLE queue_items_next RENAME TO queue_items; \
+             ALTER TABLE queue_base RENAME TO queue_base_old; ALTER TABLE queue_base_next RENAME TO queue_base;",
+        )?;
+        let mut meta = tx.prepare_cached("INSERT INTO queue_meta(key, val) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET val = excluded.val")?;
+        meta.execute(params!["slot", i64::try_from(slot).unwrap_or(i64::MAX)])?;
+        meta.execute(params!["shuffled", i64::from(model.shuffled)])?;
+        drop(meta);
         tx.commit()?;
-        Ok(out)
-    }
-}
-
-fn i64_of(n: u64) -> i64 {
-    i64::try_from(n).unwrap_or(i64::MAX)
-}
-
-fn meta(conn: &Connection, key: &str) -> Result<Option<u64>> {
-    let v: Option<i64> = conn.prepare_cached("SELECT val FROM queue_meta WHERE key = ?1")?.query_row([key], |r| r.get(0)).optional()?;
-    Ok(v.map(|v| v as u64))
-}
-
-/// Positions are dense, so the length is the last position + 1 (a rowid lookup, not a scan).
-fn len(conn: &Connection, table: &str) -> Result<u64> {
-    let n: i64 = conn.prepare_cached(&format!("SELECT COALESCE(MAX(pos) + 1, 0) FROM {table}"))?.query_row([], |r| r.get(0))?;
-    Ok(n as u64)
-}
-
-fn id_at(conn: &Connection, table: &str, pos: u64) -> Result<Option<String>> {
-    Ok(conn.prepare_cached(&format!("SELECT track_id FROM {table} WHERE pos = ?1"))?.query_row([i64_of(pos)], |r| r.get(0)).optional()?)
-}
-
-fn position_of(conn: &Connection, table: &str, id: &str) -> Result<Option<u64>> {
-    let p: Option<i64> = conn.prepare_cached(&format!("SELECT MIN(pos) FROM {table} WHERE track_id = ?1"))?.query_row([id], |r| r.get(0))?;
-    Ok(p.map(|p| p as u64))
-}
-
-fn all(conn: &Connection, table: &str) -> Result<Vec<String>> {
-    let mut stmt = conn.prepare_cached(&format!("SELECT track_id FROM {table} ORDER BY pos"))?;
-    let rows = stmt.query_map([], |r| r.get(0))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-fn set_orders(tx: &Connection, ids: &[String], shuffle: Option<(u64, u64)>) -> Result<()> {
-    fill(tx, BASE, ids)?;
-    match shuffle {
-        Some((anchor, seed)) => fill(tx, QUEUE, &build_shuffled_queue(ids, usize::try_from(anchor).unwrap_or(usize::MAX), seed)),
-        None => fill(tx, QUEUE, ids),
-    }
-}
-
-fn fill(tx: &Connection, table: &str, ids: &[String]) -> Result<()> {
-    tx.execute(&format!("DELETE FROM {table}"), [])?;
-    push(tx, table, ids)
-}
-
-fn push(tx: &Connection, table: &str, ids: &[String]) -> Result<()> {
-    let start = len(tx, table)?;
-    let mut ins = tx.prepare_cached(&format!("INSERT INTO {table}(pos, track_id) VALUES (?1, ?2)"))?;
-    for (i, id) in ids.iter().enumerate() {
-        ins.execute(params![i64_of(start + i as u64), id])?;
-    }
-    Ok(())
-}
-
-fn copy(tx: &Connection, from: &str, to: &str) -> Result<()> {
-    tx.execute(&format!("DELETE FROM {to}"), [])?;
-    tx.execute(&format!("INSERT INTO {to}(pos, track_id) SELECT pos, track_id FROM {from}"), [])?;
-    Ok(())
-}
-
-fn save_undo(tx: &Connection, slot: u64) -> Result<()> {
-    copy(tx, QUEUE, "queue_undo_items")?;
-    copy(tx, BASE, "queue_undo_base")?;
-    tx.execute("INSERT INTO queue_meta(key, val) VALUES ('undo_slot', ?1) ON CONFLICT(key) DO UPDATE SET val = excluded.val", [i64_of(slot)])?;
-    Ok(())
-}
-
-fn sync_base(tx: &Connection, shuffled: bool) -> Result<()> {
-    if shuffled {
-        delete_where(tx, BASE, "track_id NOT IN (SELECT track_id FROM queue_items)")?;
+        conn.execute_batch("DROP TABLE queue_items_old; DROP TABLE queue_base_old;")?;
         Ok(())
-    } else {
-        copy(tx, QUEUE, BASE)
     }
-}
 
-/// Deletes the matching rows, closes the gaps, and returns the deleted positions.
-fn delete_where(tx: &Connection, table: &str, cond: &str) -> Result<Vec<u64>> {
-    let mut stmt = tx.prepare(&format!("DELETE FROM {table} WHERE {cond} RETURNING pos"))?;
-    let gone: Vec<u64> = stmt.query_map([], |r| r.get::<_, i64>(0))?.map(|p| p.map(|p| p as u64)).collect::<rusqlite::Result<_>>()?;
-    if let Some(&lo) = gone.iter().min() {
-        renumber(tx, table, lo)?;
+    /// The last saved queue and slot, or None when nothing was saved. Undo is not persisted; `rev` starts at 0.
+    pub fn load(conn: &Connection) -> Result<Option<(QueueModel, u64)>> {
+        let meta = |key: &str| -> Result<Option<i64>> {
+            Ok(conn.prepare_cached("SELECT val FROM queue_meta WHERE key = ?1")?.query_row([key], |r| r.get(0)).optional()?)
+        };
+        let Some(slot) = meta("slot")? else { return Ok(None) };
+        let shuffled = meta("shuffled")?.unwrap_or(0) != 0;
+        let mut stmt = conn.prepare("SELECT track_id, dur FROM queue_items ORDER BY pos")?;
+        let queue: Vec<QueueEntry> = stmt
+            .query_map([], |r| Ok(QueueEntry { id: r.get::<_, String>(0)?.into(), dur: r.get::<_, f64>(1)? as f32 }))?
+            .collect::<rusqlite::Result<_>>()?;
+        // Base ids share the queue's Arcs.
+        let interned: HashSet<Arc<str>> = queue.iter().map(|e| e.id.clone()).collect();
+        let mut stmt = conn.prepare("SELECT track_id FROM queue_base ORDER BY pos")?;
+        let base: Vec<Arc<str>> = stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .map(|id| id.map(|id| interned.get(id.as_str()).cloned().unwrap_or_else(|| id.into())))
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Some((QueueModel { queue, base, shuffled, undo: None, rev: 0 }, slot.max(0) as u64)))
     }
-    Ok(gone)
-}
 
-fn insert_at(tx: &Connection, table: &str, pos: u64, id: &str) -> Result<()> {
-    shift(tx, table, pos, u64::MAX, 1)?;
-    tx.prepare_cached(&format!("INSERT INTO {table}(pos, track_id) VALUES (?1, ?2)"))?.execute(params![i64_of(pos), id])?;
-    Ok(())
-}
-
-fn move_in(tx: &Connection, table: &str, from: u64, to: u64) -> Result<()> {
-    let id = id_at(tx, table, from)?.unwrap_or_default();
-    tx.prepare_cached(&format!("DELETE FROM {table} WHERE pos = ?1"))?.execute([i64_of(from)])?;
-    if from < to { shift(tx, table, from + 1, to + 1, -1)? } else { shift(tx, table, to, from, 1)? }
-    tx.prepare_cached(&format!("INSERT INTO {table}(pos, track_id) VALUES (?1, ?2)"))?.execute(params![i64_of(to), id])?;
-    Ok(())
-}
-
-/// Adds `delta` to the positions in `lo..hi`. Two phases (park at `-1 - new`, then flip back) so no step hits a taken key.
-fn shift(tx: &Connection, table: &str, lo: u64, hi: u64, delta: i64) -> Result<()> {
-    tx.prepare_cached(&format!("UPDATE {table} SET pos = -1 - (pos + ?3) WHERE pos >= ?1 AND pos < ?2"))?
-        .execute(params![i64_of(lo), i64_of(hi), delta])?;
-    tx.prepare_cached(&format!("UPDATE {table} SET pos = -1 - pos WHERE pos < 0"))?.execute([])?;
-    Ok(())
-}
-
-/// Makes the positions from `lo` on dense again after deletes, with the same two phases as `shift`.
-fn renumber(tx: &Connection, table: &str, lo: u64) -> Result<()> {
-    tx.prepare_cached(&format!(
-        "UPDATE {table} SET pos = -1 - r.rn FROM \
-           (SELECT pos AS old, ?1 + ROW_NUMBER() OVER (ORDER BY pos) - 1 AS rn FROM {table} WHERE pos >= ?1) AS r \
-         WHERE {table}.pos = r.old"
-    ))?
-    .execute([i64_of(lo)])?;
-    tx.prepare_cached(&format!("UPDATE {table} SET pos = -1 - pos WHERE pos < 0"))?.execute([])?;
-    Ok(())
+    /// The query's ids with durations, in its order: what Play freezes into the queue (pass it to `QueueModel::replace`).
+    pub fn fill_from_query(conn: &Connection, q: &LibraryQuery) -> Result<Vec<QueueEntry>> {
+        let (fw, args) = crate::library_query::from_where(q);
+        let sql = format!("SELECT tracks.id, COALESCE(tracks.duration, 0.0){fw}{}", crate::library_query::order_by(q));
+        let mut stmt = conn.prepare_cached(&sql)?;
+        let rows = stmt.query_map(params_from_iter(args), |r| {
+            Ok(QueueEntry { id: r.get::<_, String>(0)?.into(), dur: r.get::<_, f64>(1)? as f32 })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::QueueStore;
+    use super::{QueueEntry, QueueModel, QueueStore};
     use crate::OrbisStore;
     use orbis_types::Track;
     use orbis_types::catalog_keys::build_shuffled_queue;
     use orbis_types::library_query::{LibraryQuery, QuerySort};
     use std::collections::HashSet;
 
-    // Copies of today's UI helpers (orbis-ui/src/queue/logic.rs) — the model the store must match.
+    // Copies of today's UI helpers (orbis-ui/src/queue/logic.rs before the move) — the reference the model must match.
     fn reorder_slot(queue: &mut Vec<String>, current_slot: &mut usize, from: usize, to: usize) -> bool {
         if from == to || from >= queue.len() || to >= queue.len() {
             return false;
@@ -495,6 +499,19 @@ mod tests {
         }
     }
 
+    fn dur_of(id: &str) -> f32 { id.len() as f32 }
+    fn entries(ids: &[String]) -> Vec<QueueEntry> { ids.iter().map(|id| QueueEntry::new(id.as_str(), dur_of(id))).collect() }
+    fn entry(id: &str) -> QueueEntry { QueueEntry::new(id, dur_of(id)) }
+    fn ids(names: &[&str]) -> Vec<String> { names.iter().map(|s| s.to_string()).collect() }
+    fn queue_of(m: &QueueModel) -> Vec<String> { m.queue.iter().map(|e| e.id.to_string()).collect() }
+    fn base_of(m: &QueueModel) -> Vec<String> { m.base.iter().map(|id| id.to_string()).collect() }
+
+    fn assert_same(qm: &QueueModel, m: &Model, step: &str) {
+        assert_eq!(queue_of(qm), m.q, "queue after {step}");
+        assert_eq!(base_of(qm), m.base, "base after {step}");
+        assert!(qm.queue.iter().all(|e| e.dur == dur_of(&e.id)), "durations travel with ids after {step}");
+    }
+
     fn track(id: &str, title: &str, duration: f64) -> Track {
         Track {
             id: id.into(), title: title.into(), album: "A".into(), artist: "X".into(), genre: "Jazz".into(), duration,
@@ -515,159 +532,203 @@ mod tests {
         (s, dir)
     }
 
-    fn ids(names: &[&str]) -> Vec<String> { names.iter().map(|s| s.to_string()).collect() }
-
-    fn table(s: &OrbisStore, t: &str) -> Vec<String> {
-        let mut stmt = s.conn.prepare(&format!("SELECT pos, track_id FROM {t} ORDER BY pos")).unwrap();
-        let rows: Vec<(i64, String)> = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect();
-        assert!(rows.iter().enumerate().all(|(i, (p, _))| *p == i as i64), "{t} positions are dense: {rows:?}");
-        rows.into_iter().map(|(_, id)| id).collect()
-    }
-
-    fn assert_same(s: &OrbisStore, m: &Model, step: &str) {
-        assert_eq!(table(s, "queue_items"), m.q, "queue after {step}");
-        assert_eq!(table(s, "queue_base"), m.base, "base after {step}");
+    #[test]
+    fn replace_and_shuffle_match_vec_model() {
+        let mut qm = QueueModel::default();
+        let base: Vec<String> = (0..40).map(|i| format!("t{}", i % 30)).collect();
+        assert!(qm.replace(entries(&base), Some((7, 0xDEAD_BEEF))));
+        assert!(qm.shuffled());
+        assert_eq!(queue_of(&qm), build_shuffled_queue(&base, 7, 0xDEAD_BEEF));
+        assert_eq!(base_of(&qm), base);
+        qm.reshuffle(Some("t12"), 42);
+        assert_eq!(queue_of(&qm), build_shuffled_queue(&base, 12, 42));
+        qm.reshuffle(Some("absent"), 43);
+        assert_eq!(queue_of(&qm), build_shuffled_queue(&base, 0, 43));
+        assert!(qm.queue.iter().all(|e| e.dur == dur_of(&e.id)));
+        qm.unshuffle();
+        assert!(!qm.shuffled());
+        assert_eq!(queue_of(&qm), base);
+        assert!(qm.queue.iter().all(|e| e.dur == dur_of(&e.id)));
+        assert!(qm.replace(entries(&base), None));
+        assert!(!qm.shuffled());
+        assert_eq!(queue_of(&qm), base);
+        assert_eq!(qm.len(), 40);
+        assert_eq!(qm.id_at(3), Some("t3"));
+        assert_eq!(qm.id_at(40), None);
+        assert_eq!(qm.position_of("t5"), Some(5), "first match");
+        assert_eq!(qm.base_position_of("t5"), Some(5));
+        assert_eq!(qm.position_of("nope"), None);
     }
 
     #[test]
-    fn replace_and_shuffle_match_vec_model() {
-        let (s, dir) = store("shuffle", &[]);
-        let qs = QueueStore::new(&s.conn);
-        let base: Vec<String> = (0..40).map(|i| format!("t{}", i % 30)).collect();
-        qs.replace(&base, Some((7, 0xDEAD_BEEF))).unwrap();
-        assert_eq!(table(&s, "queue_items"), build_shuffled_queue(&base, 7, 0xDEAD_BEEF));
-        assert_eq!(table(&s, "queue_base"), base);
-        qs.reshuffle(Some("t12"), 42).unwrap();
-        assert_eq!(table(&s, "queue_items"), build_shuffled_queue(&base, 12, 42));
-        qs.reshuffle(Some("absent"), 43).unwrap();
-        assert_eq!(table(&s, "queue_items"), build_shuffled_queue(&base, 0, 43));
-        qs.unshuffle().unwrap();
-        assert_eq!(table(&s, "queue_items"), base);
-        qs.replace(&base, None).unwrap();
-        assert_eq!(table(&s, "queue_items"), base);
-        assert_eq!(qs.len().unwrap(), 40);
-        assert_eq!(qs.id_at(3).unwrap().as_deref(), Some("t3"));
-        assert_eq!(qs.id_at(40).unwrap(), None);
-        assert_eq!(qs.position_of("t5").unwrap(), Some(5), "first match");
-        assert_eq!(qs.base_position_of("t5").unwrap(), Some(5));
-        assert_eq!(qs.position_of("nope").unwrap(), None);
-        let _ = std::fs::remove_dir_all(&dir);
+    fn empty_replace_is_a_no_op() {
+        let mut qm = QueueModel::default();
+        qm.replace(entries(&ids(&["a", "b"])), None);
+        let rev = qm.rev();
+        assert!(!qm.replace(Vec::new(), Some((0, 1))));
+        assert_eq!(qm.rev(), rev);
+        assert!(!qm.shuffled());
+        assert_eq!(queue_of(&qm), ids(&["a", "b"]));
     }
 
     #[test]
     fn edits_match_vec_model_shuffled_and_not() {
         for shuffled in [false, true] {
-            let (s, dir) = store(&format!("edits-{shuffled}"), &[]);
-            let qs = QueueStore::new(&s.conn);
+            let mut qm = QueueModel::default();
             let start: Vec<String> = ids(&["a", "b", "c", "d", "e", "b", "f", "g", "c", "h", "i", "j"]);
             let mut m = Model { base: start.clone(), q: if shuffled { build_shuffled_queue(&start, 2, 99) } else { start.clone() } };
-            qs.replace(&start, shuffled.then_some((2, 99))).unwrap();
-            assert_same(&s, &m, "replace");
-            let rev0 = qs.rev().unwrap();
+            qm.replace(entries(&start), shuffled.then_some((2, 99)));
+            assert_same(&qm, &m, "replace");
 
-            qs.move_row(3, 8, shuffled).unwrap(); m.move_row(3, 8, shuffled); assert_same(&s, &m, "move down");
-            qs.move_row(9, 4, shuffled).unwrap(); m.move_row(9, 4, shuffled); assert_same(&s, &m, "move up");
-            qs.move_row(5, 5, shuffled).unwrap(); m.move_row(5, 5, shuffled); assert_same(&s, &m, "move same");
-            qs.copy_or_move_next(1, 4, shuffled).unwrap(); m.copy_or_move_next(1, 4, shuffled); assert_same(&s, &m, "copy history next");
-            qs.copy_or_move_next(9, 4, shuffled).unwrap(); m.copy_or_move_next(9, 4, shuffled); assert_same(&s, &m, "move upcoming next");
-            qs.copy_or_move_next(5, 4, shuffled).unwrap(); m.copy_or_move_next(5, 4, shuffled); assert_same(&s, &m, "already next");
-            qs.copy_or_move_next(4, 4, shuffled).unwrap(); m.copy_or_move_next(4, 4, shuffled); assert_same(&s, &m, "current is a no-op");
-            qs.insert_next("x", 3, m.q.get(3).map(String::as_str)).unwrap(); m.insert_next("x", 3); assert_same(&s, &m, "insert_next");
-            qs.append(&ids(&["y", "a", "z", "y", "j"])).unwrap(); m.append(&ids(&["y", "a", "z", "y", "j"])); assert_same(&s, &m, "append");
-            qs.remove_rows(&[2], shuffled).unwrap(); m.remove_rows(&[2], shuffled); assert_same(&s, &m, "remove one");
-            qs.remove_rows(&[0, 6, 7, 99], shuffled).unwrap(); m.remove_rows(&[0, 6, 7, 99], shuffled); assert_same(&s, &m, "remove many");
-            assert!(qs.dedupe_from(1, shuffled).unwrap()); assert!(m.dedupe_from(1, shuffled)); assert_same(&s, &m, "dedupe");
-            assert!(!qs.dedupe_from(1, shuffled).unwrap()); assert!(!m.dedupe_from(1, shuffled)); assert_same(&s, &m, "dedupe again");
-            qs.drop_before(2, shuffled).unwrap(); m.drop_before(2, shuffled); assert_same(&s, &m, "drop_before");
-            qs.truncate_after(5, shuffled).unwrap(); m.truncate_after(5, shuffled); assert_same(&s, &m, "truncate_after");
-            qs.truncate_after(9, shuffled).unwrap(); m.truncate_after(9, shuffled); assert_same(&s, &m, "truncate past end");
-            let cur = m.q.get(9).cloned();
-            qs.insert_next("w", 9, cur.as_deref()).unwrap(); m.insert_next("w", 9); assert_same(&s, &m, "insert_next past end");
-            qs.clear().unwrap(); m = Model::default(); assert_same(&s, &m, "clear");
-            qs.insert_next("v", 0, None).unwrap(); m.insert_next("v", 0); assert_same(&s, &m, "insert_next into empty");
-            assert!(qs.rev().unwrap() > rev0, "writes bump rev");
-            let _ = std::fs::remove_dir_all(&dir);
+            let rev = qm.rev();
+            qm.move_row(5, 5); m.move_row(5, 5, shuffled); assert_same(&qm, &m, "move same");
+            qm.copy_or_move_next(4, 4); m.copy_or_move_next(4, 4, shuffled); assert_same(&qm, &m, "current is a no-op");
+            qm.remove_rows(&[99]); assert_same(&qm, &m, "remove out of range");
+            assert_eq!(qm.rev(), rev, "no-ops do not bump rev");
+
+            qm.move_row(3, 8); m.move_row(3, 8, shuffled); assert_same(&qm, &m, "move down");
+            qm.move_row(9, 4); m.move_row(9, 4, shuffled); assert_same(&qm, &m, "move up");
+            qm.copy_or_move_next(1, 4); m.copy_or_move_next(1, 4, shuffled); assert_same(&qm, &m, "copy history next");
+            qm.copy_or_move_next(9, 4); m.copy_or_move_next(9, 4, shuffled); assert_same(&qm, &m, "move upcoming next");
+            qm.copy_or_move_next(5, 4); m.copy_or_move_next(5, 4, shuffled); assert_same(&qm, &m, "already next");
+            qm.insert_next(entry("x"), 3); m.insert_next("x", 3); assert_same(&qm, &m, "insert_next");
+            let more = ids(&["y", "a", "z", "y", "j"]);
+            qm.append(entries(&more)); m.append(&more); assert_same(&qm, &m, "append");
+            qm.remove_rows(&[2]); m.remove_rows(&[2], shuffled); assert_same(&qm, &m, "remove one");
+            qm.remove_rows(&[0, 6, 7, 99]); m.remove_rows(&[0, 6, 7, 99], shuffled); assert_same(&qm, &m, "remove many");
+            assert!(qm.dedupe_from(1)); assert!(m.dedupe_from(1, shuffled)); assert_same(&qm, &m, "dedupe");
+            assert!(!qm.dedupe_from(1)); assert!(!m.dedupe_from(1, shuffled)); assert_same(&qm, &m, "dedupe again");
+            qm.drop_before(2); m.drop_before(2, shuffled); assert_same(&qm, &m, "drop_before");
+            qm.truncate_after(5); m.truncate_after(5, shuffled); assert_same(&qm, &m, "truncate_after");
+            qm.truncate_after(9); m.truncate_after(9, shuffled); assert_same(&qm, &m, "truncate past end");
+            qm.insert_next(entry("w"), 9); m.insert_next("w", 9); assert_same(&qm, &m, "insert_next past end");
+            assert!(qm.rev() > rev, "edits bump rev");
+            qm.clear(); m = Model::default(); assert_same(&qm, &m, "clear");
+            qm.insert_next(entry("v"), 0); m.insert_next("v", 0); assert_same(&qm, &m, "insert_next into empty");
         }
     }
 
     #[test]
     fn undo_restores_one_level() {
-        let (s, dir) = store("undo", &[]);
-        let qs = QueueStore::new(&s.conn);
-        assert_eq!(qs.undo().unwrap(), None);
+        let mut qm = QueueModel::default();
+        assert_eq!(qm.undo(), None);
         let start = ids(&["a", "b", "c", "b"]);
-        qs.replace(&start, None).unwrap();
-        qs.save_undo(1).unwrap();
-        qs.clear().unwrap();
-        assert_eq!(qs.undo().unwrap(), Some(1));
-        assert_eq!(table(&s, "queue_items"), start);
-        assert_eq!(table(&s, "queue_base"), start);
-        assert_eq!(qs.undo().unwrap(), None, "a single level");
+        qm.replace(entries(&start), None);
+        qm.save_undo(1);
+        qm.clear();
+        assert_eq!(qm.undo(), Some(1));
+        assert_eq!(queue_of(&qm), start);
+        assert_eq!(base_of(&qm), start);
+        assert_eq!(qm.undo(), None, "a single level");
 
         // A dedupe saves undo only when it removed something (today's `dedupe_queue_upcoming`).
-        qs.save_undo(2).unwrap();
-        qs.truncate_after(2, false).unwrap();
-        assert!(!qs.dedupe_from(0, false).unwrap());
-        assert_eq!(qs.undo().unwrap(), Some(2), "a no-op dedupe keeps the earlier undo");
-        assert!(qs.dedupe_from(0, false).unwrap());
-        assert_eq!(table(&s, "queue_items"), ids(&["a", "b", "c"]));
-        assert_eq!(qs.undo().unwrap(), Some(0));
-        assert_eq!(table(&s, "queue_items"), start);
-        let _ = std::fs::remove_dir_all(&dir);
+        qm.save_undo(2);
+        qm.truncate_after(2);
+        assert!(!qm.dedupe_from(0));
+        assert_eq!(qm.undo(), Some(2), "a no-op dedupe keeps the earlier undo");
+        assert!(qm.dedupe_from(0));
+        assert_eq!(queue_of(&qm), ids(&["a", "b", "c"]));
+        assert_eq!(qm.undo(), Some(0));
+        assert_eq!(queue_of(&qm), start);
     }
 
     #[test]
     fn remove_ids_reports_positions() {
-        let (s, dir) = store("remove-ids", &[]);
-        let qs = QueueStore::new(&s.conn);
-        qs.replace(&ids(&["a", "b", "c", "d"]), Some((1, 5))).unwrap();
-        let q = table(&s, "queue_items");
-        qs.append(&ids(&["a", "e"])).unwrap();
+        let mut qm = QueueModel::default();
+        qm.replace(entries(&ids(&["a", "b", "c", "d"])), Some((1, 5)));
+        let q = queue_of(&qm);
+        qm.append(entries(&ids(&["a", "e"])));
         let gone: HashSet<String> = ids(&["a", "d"]).into_iter().collect();
         let want: Vec<u64> = q.iter().chain(&ids(&["a", "e"])).enumerate().filter(|(_, id)| gone.contains(*id)).map(|(i, _)| i as u64).collect();
-        assert_eq!(qs.remove_ids(&gone).unwrap(), want);
+        assert_eq!(qm.remove_ids(&gone), want);
         let left: Vec<String> = q.iter().filter(|id| !gone.contains(*id)).cloned().chain(["e".to_string()]).collect();
-        assert_eq!(table(&s, "queue_items"), left);
-        assert_eq!(table(&s, "queue_base"), ids(&["b", "c", "e"]));
-        assert!(qs.remove_ids(&gone).unwrap().is_empty());
-        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(queue_of(&qm), left);
+        assert_eq!(base_of(&qm), ids(&["b", "c", "e"]));
+        let rev = qm.rev();
+        assert!(qm.remove_ids(&gone).is_empty());
+        assert_eq!(qm.rev(), rev);
     }
 
     #[test]
     fn window_is_capped_at_500() {
-        let (s, dir) = store("window", &[]);
-        let qs = QueueStore::new(&s.conn);
+        let mut qm = QueueModel::default();
         let all: Vec<String> = (0..600).map(|i| format!("t{i}")).collect();
-        qs.append(&all).unwrap();
-        assert_eq!(qs.window(0, 1000).unwrap(), all[..500]);
-        assert_eq!(qs.window(550, 100).unwrap(), all[550..]);
-        assert!(qs.window(600, 10).unwrap().is_empty());
-        let _ = std::fs::remove_dir_all(&dir);
+        qm.append(entries(&all));
+        let w = |s, l| qm.window(s, l).iter().map(|e| e.id.to_string()).collect::<Vec<_>>();
+        assert_eq!(w(0, 1000), all[..500]);
+        assert_eq!(w(550, 100), all[550..]);
+        assert!(w(600, 10).is_empty());
+        assert!(w(700, 10).is_empty());
     }
 
     #[test]
     fn remaining_secs_sums_after_slot() {
-        let (s, dir) = store("remaining", &[track("a", "A", 10.0), track("b", "B", 20.0), track("c", "C", 30.0)]);
-        let qs = QueueStore::new(&s.conn);
-        qs.replace(&ids(&["a", "b", "c", "missing", "a"]), None).unwrap();
-        assert_eq!(qs.remaining_secs(0).unwrap(), 60.0);
-        assert_eq!(qs.remaining_secs(1).unwrap(), 40.0);
-        assert_eq!(qs.remaining_secs(4).unwrap(), 0.0);
+        let mut qm = QueueModel::default();
+        qm.replace(vec![QueueEntry::new("a", 10.0), QueueEntry::new("b", 20.0), QueueEntry::new("c", 30.0), QueueEntry::new("a", 10.0)], None);
+        assert_eq!(qm.remaining_secs(0), 60.0);
+        assert_eq!(qm.remaining_secs(1), 40.0);
+        assert_eq!(qm.remaining_secs(3), 0.0);
+        assert_eq!(qm.remaining_secs(9), 0.0);
+    }
+
+    fn sample_model() -> QueueModel {
+        let mut qm = QueueModel::default();
+        let start: Vec<String> = (0..11).map(|i| format!("t{}", i % 7)).collect();
+        qm.replace(entries(&start), Some((3, 17)));
+        qm.remove_rows(&[4]);
+        qm
+    }
+
+    fn assert_loaded(s: &OrbisStore, want: &QueueModel, slot: u64) {
+        let (got, got_slot) = QueueStore::load(&s.conn).unwrap().expect("saved");
+        assert_eq!(got_slot, slot);
+        assert_eq!(got.shuffled(), want.shuffled());
+        assert_eq!(queue_of(&got), queue_of(want));
+        assert_eq!(base_of(&got), base_of(want));
+        let durs = |m: &QueueModel| m.queue.iter().map(|e| e.dur).collect::<Vec<_>>();
+        assert_eq!(durs(&got), durs(want));
+    }
+
+    #[test]
+    fn save_then_load_roundtrips() {
+        let (s, dir) = store("roundtrip", &[]);
+        assert!(QueueStore::load(&s.conn).unwrap().is_none(), "nothing saved yet");
+        let mut qm = sample_model();
+        QueueStore::save(&s.conn, &qm, 4).unwrap();
+        assert_loaded(&s, &qm, 4);
+        qm.unshuffle();
+        qm.truncate_after(2);
+        QueueStore::save(&s.conn, &qm, 1).unwrap();
+        assert_loaded(&s, &qm, 1);
+        qm.clear();
+        QueueStore::save(&s.conn, &qm, 0).unwrap();
+        assert_loaded(&s, &qm, 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn replace_from_query_freezes_order() {
-        let tracks: Vec<Track> = ["Delta", "Alpha", "Echo", "Charlie", "Bravo"].iter().enumerate().map(|(i, t)| track(&format!("t{i}"), t, 1.0)).collect();
-        let (s, dir) = store("from-query", &tracks);
-        let qs = QueueStore::new(&s.conn);
-        let q = LibraryQuery { sort: QuerySort::Title, ..Default::default() };
-        let order = s.query_ids(&q, 0, u64::MAX).unwrap();
-        assert_eq!(order, ids(&["t1", "t4", "t3", "t0", "t2"]));
+    fn save_in_batches_matches_one_pass() {
+        let (s, dir) = store("batched", &[]);
+        let qm = sample_model();
+        QueueStore::save_batched(&s.conn, &qm, 2, 2).unwrap();
+        assert_loaded(&s, &qm, 2);
+        let tables: i64 = s.conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name LIKE 'queue_%_next' OR name LIKE 'queue_%_old'", [], |r| r.get(0)).unwrap();
+        assert_eq!(tables, 0, "no shadow tables left behind");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
-        assert_eq!(qs.replace_from_query(&q, Some("t3"), None).unwrap(), 2);
-        assert_eq!(table(&s, "queue_items"), order);
-        assert_eq!(table(&s, "queue_base"), order);
+    #[test]
+    fn fill_from_query_freezes_order() {
+        let tracks: Vec<Track> = ["Delta", "Alpha", "Echo", "Charlie", "Bravo"].iter().enumerate().map(|(i, t)| track(&format!("t{i}"), t, 10.0 + i as f64)).collect();
+        let (s, dir) = store("from-query", &tracks);
+        let q = LibraryQuery { sort: QuerySort::Title, ..Default::default() };
+        let filled = QueueStore::fill_from_query(&s.conn, &q).unwrap();
+        let order = ids(&["t1", "t4", "t3", "t0", "t2"]);
+        assert_eq!(filled.iter().map(|e| e.id.to_string()).collect::<Vec<_>>(), order);
+        assert_eq!(filled.iter().map(|e| e.dur).collect::<Vec<_>>(), [11.0, 14.0, 13.0, 10.0, 12.0]);
+        let mut qm = QueueModel::default();
+        qm.replace(filled, None);
+        QueueStore::save(&s.conn, &qm, 2).unwrap();
 
         let mut changed = tracks.clone();
         changed[2].title = "Aardvark".into();
@@ -675,15 +736,8 @@ mod tests {
         s.save_user_tracks(&changed).unwrap();
         s.sync_display(&changed).unwrap();
         assert_ne!(s.query_ids(&q, 0, u64::MAX).unwrap(), order, "the library order moved");
-        assert_eq!(table(&s, "queue_items"), order, "the queue did not");
-
-        assert_eq!(qs.replace_from_query(&q, Some("t3"), Some(77)).unwrap(), 0);
-        let now = s.query_ids(&q, 0, u64::MAX).unwrap();
-        let p = now.iter().position(|id| id == "t3").unwrap();
-        assert_eq!(table(&s, "queue_items"), build_shuffled_queue(&now, p, 77));
-        assert_eq!(qs.replace_from_query(&q, None, Some(77)).unwrap(), 0);
-        assert_eq!(table(&s, "queue_items"), build_shuffled_queue(&now, (77 % now.len() as u64) as usize, 77));
-        assert_eq!(table(&s, "queue_base"), now);
+        assert_loaded(&s, &qm, 2);
+        assert_eq!(queue_of(&qm), order, "the queue did not");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

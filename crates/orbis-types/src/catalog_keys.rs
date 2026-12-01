@@ -128,13 +128,13 @@ pub fn fisher_yates_shuffle<T>(items: &mut [T], mut state: u64) {
 }
 
 /// Places `base[anchor]` first and shuffles the remaining items.
-pub fn build_shuffled_queue(base: &[String], anchor: usize, seed: u64) -> Vec<String> {
+pub fn build_shuffled_queue<T: Clone>(base: &[T], anchor: usize, seed: u64) -> Vec<T> {
     if base.is_empty() {
         return Vec::new();
     }
     let idx = anchor.min(base.len() - 1);
     let chosen = base[idx].clone();
-    let mut rest: Vec<String> = base
+    let mut rest: Vec<T> = base
         .iter()
         .enumerate()
         .filter(|&(i, _)| i != idx)

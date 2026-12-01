@@ -23,7 +23,7 @@ fn remaining_summary_counts_current_remainder_and_upcoming() {
 
 #[test]
 fn reorder_remove_and_dedupe_keep_slot_consistent() {
-    let mut q = vec!["a".into(), "b".into(), "c".into(), "b".into(), "d".into()];
+    let mut q: Vec<String> = vec!["a".into(), "b".into(), "c".into(), "b".into(), "d".into()];
     let mut slot = 1;
     assert!(reorder_slot(&mut q, &mut slot, 4, 2));
     assert_eq!(q, vec!["a", "b", "d", "c", "b"]);

@@ -9,6 +9,7 @@ pub mod headspace;
 pub mod library_query;
 pub mod lyrics;
 pub mod metadata;
+pub mod queue_rules;
 pub mod signal;
 pub mod speaker;
 pub mod version;

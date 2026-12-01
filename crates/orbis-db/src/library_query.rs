@@ -22,7 +22,7 @@ pub(crate) fn register_functions(conn: &Connection) -> Result<()> {
 }
 
 /// `FROM … WHERE …` and its parameters for `q`.
-fn from_where(q: &LibraryQuery) -> (String, Vec<Value>) {
+pub(crate) fn from_where(q: &LibraryQuery) -> (String, Vec<Value>) {
     let mut sql = String::from(" FROM tracks");
     if q.sort == QuerySort::Index && q.liked_order {
         sql.push_str(" LEFT JOIN likes ON likes.track_id = tracks.id");
@@ -73,7 +73,7 @@ fn from_where(q: &LibraryQuery) -> (String, Vec<Value>) {
 }
 
 /// The UI's `cmp_rows`: the sort key (flipped when descending), then "#" order ascending.
-fn order_by(q: &LibraryQuery) -> String {
+pub(crate) fn order_by(q: &LibraryQuery) -> String {
     let (d, r) = if q.asc { ("ASC", "DESC") } else { ("DESC", "ASC") };
     let key = match q.sort {
         QuerySort::Index if q.liked_order => format!("likes.liked_at {r}"),
