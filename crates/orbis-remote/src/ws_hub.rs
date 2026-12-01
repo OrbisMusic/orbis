@@ -2,7 +2,7 @@ use crate::pairing_auth::PairingManager;
 use axum::extract::ws::{CloseFrame, Message, WebSocket};
 use futures_util::{SinkExt, StreamExt};
 use orbis_control::CoreHandle;
-use orbis_types::{CoreEvent, OrbisCommand, OrbisResponse};
+use orbis_types::{CoreEvent, OrbisCommand, OrbisResponse, QueueEdit, QueueFill};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::OwnedSemaphorePermit;
@@ -25,6 +25,12 @@ pub fn is_remote_command_allowed(cmd: &OrbisCommand) -> bool {
     match cmd {
         OrbisCommand::SetQueue { queue_ids, .. } => queue_ids.len() <= MAX_REMOTE_QUEUE_IDS,
         OrbisCommand::GetAlbumGraph { track_ids } => track_ids.len() <= MAX_REMOTE_QUEUE_IDS,
+        OrbisCommand::ReplaceQueue { fill: QueueFill::Ids { ids, .. }, .. } => ids.len() <= MAX_REMOTE_QUEUE_IDS,
+        OrbisCommand::QueueEdit { edit: QueueEdit::Append { ids } } => ids.len() <= MAX_REMOTE_QUEUE_IDS,
+        OrbisCommand::ReplaceQueue { fill: QueueFill::Query { .. }, .. }
+        | OrbisCommand::QueueEdit { .. }
+        | OrbisCommand::QueueJump { .. }
+        | OrbisCommand::QueueWindow { .. } => true,
         OrbisCommand::GetTracks { track_ids } => track_ids.len() <= MAX_REMOTE_TRACK_LOOKUP,
         OrbisCommand::PlayTrack { track_id, .. } | OrbisCommand::EnqueueTrack { track_id } => {
             track_id.len() <= MAX_REMOTE_TRACK_ID_BYTES
@@ -57,6 +63,17 @@ pub fn is_remote_command_allowed(cmd: &OrbisCommand) -> bool {
     }
 }
 
+/// Commands that add to the current queue (as opposed to replacing it), refused for remotes at the cap.
+fn grows_queue(cmd: &OrbisCommand) -> bool {
+    matches!(
+        cmd,
+        OrbisCommand::PlayTrack { .. }
+            | OrbisCommand::EnqueueTrack { .. }
+            | OrbisCommand::StartOrbitRadio { .. }
+            | OrbisCommand::QueueEdit { edit: QueueEdit::Append { .. } | QueueEdit::InsertNext { .. } | QueueEdit::CopyOrMoveNext { .. } }
+    )
+}
+
 /// Runs an allowlisted remote command; queue-growing commands are refused once the queue holds
 /// `MAX_REMOTE_QUEUE_IDS` (the same bound `SetQueue` gets), so a remote can't grow it without limit.
 pub(crate) async fn forward_remote_command(core: &CoreHandle, cmd: OrbisCommand) -> OrbisResponse {
@@ -66,7 +83,7 @@ pub(crate) async fn forward_remote_command(core: &CoreHandle, cmd: OrbisCommand)
             message: "command is restricted to local desktop control".into(),
         };
     }
-    if matches!(cmd, OrbisCommand::PlayTrack { .. } | OrbisCommand::EnqueueTrack { .. } | OrbisCommand::StartOrbitRadio { .. })
+    if grows_queue(&cmd)
         && let OrbisResponse::Snapshot(s) = core.send(OrbisCommand::GetSnapshot).await
         && s.queue_len >= MAX_REMOTE_QUEUE_IDS as u64
     {
@@ -223,7 +240,7 @@ async fn send_revoked_close(
 
 #[cfg(test)]
 mod tests {
-    use super::is_remote_command_allowed;
+    use super::{grows_queue, is_remote_command_allowed};
     use orbis_types::OrbisCommand;
 
     #[test]
@@ -253,6 +270,19 @@ mod tests {
         let big_queue = OrbisCommand::SetQueue { queue_ids: vec!["a".into(); 10_001], slot: 0, autoplay: true, start_sec: 0.0 };
         assert!(!is_remote_command_allowed(&big_queue));
         assert!(is_remote_command_allowed(&OrbisCommand::EnqueueTrack { track_id: "a".into() }));
+        let ids = |n| orbis_types::QueueFill::Ids { ids: vec!["a".into(); n], pos: 0, shuffle_seed: None };
+        assert!(is_remote_command_allowed(&OrbisCommand::ReplaceQueue { fill: ids(10_000), autoplay: true, start_sec: 0.0 }));
+        assert!(!is_remote_command_allowed(&OrbisCommand::ReplaceQueue { fill: ids(10_001), autoplay: true, start_sec: 0.0 }));
+        let query = orbis_types::QueueFill::Query { query: Default::default(), start_id: None, shuffle_seed: None };
+        assert!(is_remote_command_allowed(&OrbisCommand::ReplaceQueue { fill: query, autoplay: true, start_sec: 0.0 }));
+        let append = |n| OrbisCommand::QueueEdit { edit: orbis_types::QueueEdit::Append { ids: vec!["a".into(); n] } };
+        assert!(is_remote_command_allowed(&append(10_000)));
+        assert!(!is_remote_command_allowed(&append(10_001)));
+        assert!(is_remote_command_allowed(&OrbisCommand::QueueEdit { edit: orbis_types::QueueEdit::Undo }));
+        assert!(is_remote_command_allowed(&OrbisCommand::QueueJump { slot: 3, autoplay: true }));
+        assert!(is_remote_command_allowed(&OrbisCommand::QueueWindow { start: 0, limit: 50 }));
+        assert!(grows_queue(&append(1)) && grows_queue(&OrbisCommand::QueueEdit { edit: orbis_types::QueueEdit::InsertNext { id: "a".into() } }));
+        assert!(!grows_queue(&OrbisCommand::QueueEdit { edit: orbis_types::QueueEdit::Dedupe }));
         // Allowed only because no gear profile can switch the output device.
         assert!(is_remote_command_allowed(&OrbisCommand::ApplyGearProfile { profile_id: "hd650-harman".into() }));
         assert!(orbis_control::gear_profiles::GearProfileStore::new().list().iter().all(|g| g.output_device.is_none()));

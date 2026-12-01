@@ -3,7 +3,7 @@ use orbis_analysis::OrbitIndex;
 use orbis_db::QueueStore;
 use orbis_db::queue_store::{QueueEntry, QueueModel};
 use orbis_types::library_query::{LibraryQuery, QuerySort};
-use orbis_types::{OrbisResponse, PlaybackPolicy, Track};
+use orbis_types::{OrbisResponse, PlaybackPolicy, QueueEdit, QueueFill, Track};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::mpsc;
@@ -207,6 +207,168 @@ impl OrbisCore {
     }
 }
 
+impl OrbisCore {
+    /// A new queue (`start_queue` / `start_shuffled_queue` / a page's Play): ids that are not in the library are
+    /// dropped, and nothing valid leaves the queue alone. A seed shuffles with `pos` as the anchor that plays first.
+    pub(crate) fn handle_replace_queue(&mut self, fill: QueueFill, autoplay: bool, start_sec: f64) -> OrbisResponse {
+        let (entries, pos, seed) = match fill {
+            QueueFill::Ids { ids, pos, shuffle_seed } => {
+                let entries: Vec<QueueEntry> = ids.into_iter().filter(|id| self.track_index.contains_key(id)).map(|id| self.queue_entry(id)).collect();
+                (entries, pos, shuffle_seed)
+            }
+            QueueFill::Query { query, start_id, shuffle_seed } => {
+                let entries = match orbis_db::open_rw_connection(&self.db_path).and_then(|c| QueueStore::fill_from_query(&c, &query)) {
+                    Ok(e) => e,
+                    Err(e) => return OrbisResponse::Error { code: "queue_query_failed".into(), message: e.to_string() },
+                };
+                let entries: Vec<QueueEntry> = entries.into_iter().filter(|e| self.track_index.contains_key(&*e.id)).collect();
+                let at = start_id.and_then(|id| entries.iter().position(|e| *e.id == *id));
+                let pos = match (at, shuffle_seed) {
+                    (Some(p), _) => p as u64,
+                    (None, Some(seed)) if !entries.is_empty() => seed % entries.len() as u64,
+                    _ => 0,
+                };
+                (entries, pos, shuffle_seed)
+            }
+        };
+        let len = entries.len() as u64;
+        if len == 0 {
+            return OrbisResponse::Snapshot(self.snapshot());
+        }
+        self.clear_preview_state();
+        self.resume_elapsed = None;
+        let pos = pos.min(len - 1);
+        self.queue.replace(entries, seed.map(|s| (pos, s)));
+        self.slot = if seed.is_some() { 0 } else { pos };
+        self.playing = autoplay;
+        self.load_current_at(start_sec, true)
+    }
+
+    /// Plays the row at `slot` from its start; an out-of-range slot changes nothing.
+    pub(crate) fn handle_queue_jump(&mut self, slot: u64, autoplay: bool) -> OrbisResponse {
+        if slot >= self.queue.len() {
+            return OrbisResponse::Snapshot(self.snapshot());
+        }
+        self.clear_preview_state();
+        self.resume_elapsed = None;
+        self.slot = slot;
+        self.playing = autoplay;
+        self.load_current_at(0.0, true)
+    }
+
+    /// One queue-page edit with today's rules (`queue/ops.rs`): which edits save undo, how the slot follows,
+    /// and reloading only when the current track changed.
+    pub(crate) fn handle_queue_edit(&mut self, edit: QueueEdit) -> OrbisResponse {
+        let (len, slot) = (self.queue.len(), self.slot);
+        match edit {
+            QueueEdit::Append { ids } => {
+                let entries: Vec<QueueEntry> = ids.into_iter().filter(|id| self.track_index.contains_key(id)).map(|id| self.queue_entry(id)).collect();
+                self.queue.append(entries);
+            }
+            QueueEdit::InsertNext { id } if self.track_index.contains_key(&id) => {
+                let entry = self.queue_entry(id);
+                if len == 0 {
+                    self.queue.append(vec![entry]);
+                    self.slot = 0;
+                } else {
+                    self.queue.insert_next(entry, slot);
+                }
+            }
+            QueueEdit::InsertNext { .. } => {}
+            QueueEdit::Move { from, to } => {
+                if from > slot && to > slot && from < len && to < len {
+                    self.queue.save_undo(slot);
+                    self.queue.move_row(from, to);
+                }
+            }
+            QueueEdit::CopyOrMoveNext { idx } => {
+                if idx < len {
+                    self.queue.save_undo(slot);
+                    self.queue.copy_or_move_next(idx, slot);
+                }
+            }
+            QueueEdit::Remove { mut positions } => {
+                positions.retain(|&p| p < len);
+                positions.sort_unstable_by(|a, b| b.cmp(a));
+                positions.dedup();
+                if !positions.is_empty() {
+                    self.queue.save_undo(slot);
+                    // `remove_slot`'s slot rule, highest position first.
+                    let (mut left, mut s) = (len, slot);
+                    for &p in &positions {
+                        left -= 1;
+                        if left == 0 { s = 0 } else if p < s { s -= 1 } else if s >= left { s = left - 1 }
+                    }
+                    self.queue.remove_rows(&positions);
+                    self.slot = s;
+                }
+            }
+            QueueEdit::ClearUpcoming => {
+                if slot + 1 < len {
+                    self.queue.save_undo(slot);
+                    self.queue.truncate_after(slot);
+                }
+            }
+            QueueEdit::ClearHistory => {
+                if slot > 0 && slot < len {
+                    self.queue.save_undo(slot);
+                    self.queue.drop_before(slot);
+                    self.slot = 0;
+                }
+            }
+            QueueEdit::ClearAll => {
+                if len > 0 {
+                    self.queue.save_undo(slot);
+                    self.queue.clear();
+                }
+                self.slot = 0;
+            }
+            QueueEdit::Dedupe => {
+                self.queue.dedupe_from(slot);
+            }
+            QueueEdit::Undo => {
+                if let Some(s) = self.queue.undo() { self.slot = s; }
+            }
+            QueueEdit::Reshuffle { seed } => {
+                let current = self.queue.id_at(slot).map(str::to_string);
+                self.queue.reshuffle(current.as_deref(), seed);
+                self.slot = 0;
+            }
+            QueueEdit::Unshuffle => {
+                let current = self.queue.id_at(slot).map(str::to_string);
+                self.queue.unshuffle();
+                self.slot = current.and_then(|id| self.queue.position_of(&id)).unwrap_or(0);
+            }
+        }
+        self.slot = self.slot.min(self.queue.len().saturating_sub(1));
+        self.load_current_at(0.0, false)
+    }
+
+    /// Plays (or stops at) `slot`. Without `force`, an already-loaded current track keeps playing where it is and only
+    /// the preload moves, so an edit around it has no audible gap; an empty queue stops.
+    pub(crate) fn load_current_at(&mut self, start_sec: f64, force: bool) -> OrbisResponse {
+        match self.current_track().cloned() {
+            Some(tr) => {
+                if force || self.loaded_track_id.as_deref() != Some(tr.id.as_str()) {
+                    self.audio.load(tr.audio_path, start_sec, tr.duration, self.playing);
+                    self.loaded_track_id = Some(tr.id);
+                    self.sync_dsp();
+                } else {
+                    self.audio.set_playing(self.playing);
+                }
+                self.preload_next_slot();
+            }
+            None => {
+                self.playing = false;
+                self.audio.set_playing(false);
+                self.loaded_track_id = None;
+            }
+        }
+        self.emit_state_and_ledger();
+        OrbisResponse::Snapshot(self.snapshot())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::gapless_slot;
@@ -390,6 +552,132 @@ mod tests {
         let s = set_queue(&core, &["t2", "t1"], 1);
         assert_eq!(s.slot, 1);
         saved_after_shutdown(&dir, core, &["t2", "t1"], 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn edit(core: &CoreHandle, edit: orbis_types::QueueEdit) -> CoreSnapshot {
+        snap(core, OrbisCommand::QueueEdit { edit })
+    }
+
+    fn current(s: &CoreSnapshot) -> &str {
+        s.current_track.as_ref().map_or("", |t| t.id.as_str())
+    }
+
+    /// Every track playable (60 s of silence), so play state survives a reload in the engine.
+    fn all_playable(dir: &std::path::Path, ids: &[&str]) -> Vec<Track> {
+        let mut all = playable(dir, ids);
+        let wav = all[0].audio_path.clone();
+        for t in &mut all { t.audio_path = wav.clone(); }
+        all
+    }
+
+    #[test]
+    fn remove_current_reloads_keeps_play_state() {
+        let dir = fresh_dir("rm-cur");
+        let core = OrbisCore::start(&dir, all_playable(&dir, &["a", "b", "c"])).unwrap();
+        set_queue(&core, &["a", "b", "c"], 1);
+        let s = edit(&core, orbis_types::QueueEdit::Remove { positions: vec![1] });
+        assert_eq!((s.slot, current(&s), s.playing, s.queue_len), (1, "c", true, 2));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn remove_last_row_stops_and_zeroes() {
+        let dir = fresh_dir("rm-last");
+        let core = OrbisCore::start(&dir, tracks(&["a"])).unwrap();
+        set_queue(&core, &["a"], 0);
+        let s = edit(&core, orbis_types::QueueEdit::Remove { positions: vec![0] });
+        assert_eq!((s.queue_len, s.playing, current(&s)), (0, false, ""));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn undo_after_remove_restores() {
+        let dir = fresh_dir("undo");
+        let core = OrbisCore::start(&dir, tracks(&["a", "b", "c"])).unwrap();
+        set_queue(&core, &["a", "b", "c"], 0);
+        assert_eq!(edit(&core, orbis_types::QueueEdit::Remove { positions: vec![1] }).queue_len, 2);
+        let s = edit(&core, orbis_types::QueueEdit::Undo);
+        assert_eq!((s.queue_len, s.upcoming.clone(), current(&s)), (3, vec!["b".to_string(), "c".into()], "a"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reshuffle_anchors_current_first_and_unshuffle_returns() {
+        let dir = fresh_dir("shuffle");
+        let ids: Vec<String> = (0..10).map(|i| format!("t{i}")).collect();
+        let core = OrbisCore::start(&dir, ids.iter().map(|id| track(id)).collect()).unwrap();
+        snap(&core, OrbisCommand::SetQueue { queue_ids: ids.clone(), slot: 3, autoplay: true, start_sec: 0.0 });
+        let s = edit(&core, orbis_types::QueueEdit::Reshuffle { seed: 7 });
+        assert_eq!((s.slot, current(&s), s.queue_len), (0, "t3", 10));
+        let mut rest = s.upcoming.clone();
+        rest.sort();
+        assert_eq!(rest, ids.iter().filter(|id| *id != "t3").cloned().collect::<Vec<_>>());
+        let s = edit(&core, orbis_types::QueueEdit::Unshuffle);
+        assert_eq!((s.slot, current(&s)), (3, "t3"));
+        assert_eq!(s.upcoming, ids[4..]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn edits_around_the_current_track_do_not_reload_it() {
+        let dir = fresh_dir("edits");
+        let core = OrbisCore::start(&dir, all_playable(&dir, &["a", "b", "c", "d"])).unwrap();
+        set_queue(&core, &["a", "b", "c", "d", "b"], 1);
+        let s = edit(&core, orbis_types::QueueEdit::Move { from: 4, to: 2 });
+        assert_eq!((s.slot, current(&s), s.upcoming.clone()), (1, "b", vec!["b".into(), "c".into(), "d".into()]));
+        let s = edit(&core, orbis_types::QueueEdit::Dedupe);
+        assert_eq!(s.upcoming, ["c", "d"]);
+        let s = edit(&core, orbis_types::QueueEdit::CopyOrMoveNext { idx: 0 });
+        assert_eq!(s.upcoming[0], "a", "a history row is copied after the current one");
+        let s = edit(&core, orbis_types::QueueEdit::InsertNext { id: "d".into() });
+        assert_eq!(s.upcoming[0], "d");
+        let s = edit(&core, orbis_types::QueueEdit::Append { ids: vec!["a".into()] });
+        assert_eq!(s.upcoming.last().map(String::as_str), Some("a"));
+        let s = edit(&core, orbis_types::QueueEdit::ClearHistory);
+        assert_eq!((s.slot, current(&s)), (0, "b"));
+        let s = edit(&core, orbis_types::QueueEdit::ClearUpcoming);
+        assert_eq!((s.queue_len, current(&s), s.playing), (1, "b", true));
+        let s = edit(&core, orbis_types::QueueEdit::ClearAll);
+        assert_eq!((s.queue_len, s.playing), (0, false));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn replace_jump_and_window() {
+        let dir = fresh_dir("replace");
+        let ids: Vec<String> = (0..20).map(|i| format!("t{i}")).collect();
+        let core = OrbisCore::start(&dir, ids.iter().map(|id| track(id)).collect()).unwrap();
+        let fill = |pos: u64, shuffle_seed| orbis_types::QueueFill::Ids { ids: [ids.clone(), vec!["unknown".into()]].concat(), pos, shuffle_seed };
+        let s = snap(&core, OrbisCommand::ReplaceQueue { fill: fill(5, None), autoplay: true, start_sec: 0.0 });
+        assert_eq!((s.queue_len, s.slot, current(&s), s.playing), (20, 5, "t5", true), "unknown ids are dropped");
+        let s = snap(&core, OrbisCommand::ReplaceQueue { fill: fill(5, Some(9)), autoplay: true, start_sec: 0.0 });
+        assert_eq!((s.slot, current(&s)), (0, "t5"), "shuffled: the anchor plays first");
+        let s = snap(&core, OrbisCommand::ReplaceQueue { fill: orbis_types::QueueFill::Ids { ids: vec!["nope".into()], pos: 0, shuffle_seed: None }, autoplay: true, start_sec: 0.0 });
+        assert_eq!(s.queue_len, 20, "nothing valid: the queue is left alone");
+        let s = snap(&core, OrbisCommand::QueueJump { slot: 7, autoplay: true });
+        assert_eq!(s.slot, 7);
+        match core.send_blocking(OrbisCommand::QueueWindow { start: 2, limit: 3 }) {
+            OrbisResponse::QueueWindow { start, ids: w } => assert_eq!((start, w.len()), (2, 3)),
+            other => panic!("expected a window, got {other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn query_fill_plays_start_id() {
+        let dir = fresh_dir("query");
+        let all = tracks(&["a", "b", "c", "d"]);
+        {
+            let store = orbis_db::OrbisStore::open(&dir.join("orbis.sqlite"), dir.clone()).unwrap();
+            store.save_user_tracks(&all).unwrap();
+            store.sync_display(&all).unwrap();
+        }
+        let core = OrbisCore::start(&dir, all).unwrap();
+        let query = orbis_types::library_query::LibraryQuery { sort: orbis_types::library_query::QuerySort::Index, ..Default::default() };
+        let fill = orbis_types::QueueFill::Query { query, start_id: Some("c".into()), shuffle_seed: None };
+        let s = snap(&core, OrbisCommand::ReplaceQueue { fill, autoplay: true, start_sec: 0.0 });
+        assert_eq!((s.queue_len, s.slot, current(&s)), (4, 2, "c"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

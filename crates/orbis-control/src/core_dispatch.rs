@@ -69,6 +69,12 @@ impl OrbisCore {
                 self.emit_state_and_ledger();
                 OrbisResponse::Snapshot(self.snapshot())
             }
+            OrbisCommand::ReplaceQueue { fill, autoplay, start_sec } => self.handle_replace_queue(fill, autoplay, start_sec),
+            OrbisCommand::QueueEdit { edit } => self.handle_queue_edit(edit),
+            OrbisCommand::QueueJump { slot, autoplay } => self.handle_queue_jump(slot, autoplay),
+            OrbisCommand::QueueWindow { start, limit } => {
+                OrbisResponse::QueueWindow { start, ids: self.queue.window(start, limit).iter().map(|e| e.id.to_string()).collect() }
+            }
             OrbisCommand::EnqueueTrack { track_id } => {
                 let entry = self.queue_entry(track_id);
                 self.queue.append(vec![entry]);

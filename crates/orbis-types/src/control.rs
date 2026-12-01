@@ -107,6 +107,33 @@ pub struct DeviceAudioProfile {
     pub volume: Option<u8>,
 }
 
+/// What a new queue is made of: explicit ids, or a page's query materialised (and frozen) when Play is pressed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum QueueFill {
+    /// `pos` plays first; with a shuffle seed it is the anchor that leads the shuffled order.
+    Ids { ids: Vec<String>, pos: u64, shuffle_seed: Option<u64> },
+    Query { query: crate::library_query::LibraryQuery, start_id: Option<String>, shuffle_seed: Option<u64> },
+}
+
+/// The queue page's edits (positions are queue rows, history included).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum QueueEdit {
+    Append { ids: Vec<String> },
+    InsertNext { id: String },
+    Move { from: u64, to: u64 },
+    CopyOrMoveNext { idx: u64 },
+    Remove { positions: Vec<u64> },
+    ClearUpcoming,
+    ClearHistory,
+    ClearAll,
+    Dedupe,
+    Undo,
+    Reshuffle { seed: u64 },
+    Unshuffle,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum OrbisCommand {
@@ -124,6 +151,14 @@ pub enum OrbisCommand {
     PlayTrack { track_id: String, #[serde(default)] policy: PlaybackPolicy },
     SetQueue { queue_ids: Vec<String>, slot: usize, autoplay: bool, #[serde(default)] start_sec: f64 },
     EnqueueTrack { track_id: String },
+    /// Replaces the queue; nothing valid in `fill` leaves it alone (as `start_queue` does).
+    ReplaceQueue { fill: QueueFill, autoplay: bool, #[serde(default)] start_sec: f64 },
+    /// One queue-page edit, with today's rules (base sync, undo, reloading only when the current track changes).
+    QueueEdit { edit: QueueEdit },
+    /// Plays the row at `slot` from its start.
+    QueueJump { slot: u64, autoplay: bool },
+    /// Up to 500 ids from `start`; answered with `OrbisResponse::QueueWindow`.
+    QueueWindow { start: u64, limit: u64 },
     IngestTracks { tracks: Vec<Track>, #[serde(default = "default_true")] append_to_queue: bool },
     /// Drops tracks from the library DB and search index; files on disk are left alone.
     RemoveTracks { track_ids: Vec<String> },
@@ -241,6 +276,7 @@ pub enum OrbisResponse {
     TagPreview { applied: bool, diffs: Vec<TagDiff> },
     AuPlugins(Vec<crate::AuPluginInfo>),
     AuChain { chain: crate::AuChainConfig, slots: Vec<crate::AuSlotStatus> },
+    QueueWindow { start: u64, ids: Vec<String> },
     Error { code: String, message: String },
 }
 

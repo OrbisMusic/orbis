@@ -23,7 +23,7 @@ pub use metadata::{AlbumMetadata, ArtistEra, ArtistMetadata, ALBUM_FACT_FIELDS, 
 
 pub use control::{
     AudioTargetInfo, CoreEvent, CoreSnapshot, DeviceAudioProfile, GearProfile, MeterTapSnapshot,
-    OrbisCommand, OrbisResponse, PairedDevice, PlaybackPolicy, TagDiff, TagPatch,
+    OrbisCommand, OrbisResponse, PairedDevice, PlaybackPolicy, QueueEdit, QueueFill, TagDiff, TagPatch,
 };
 pub use deck::{ColorMode, DeckThemeId, LayoutSlots, LocaleId};
 pub use graph::{

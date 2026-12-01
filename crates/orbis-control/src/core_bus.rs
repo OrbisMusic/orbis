@@ -85,6 +85,8 @@ pub struct OrbisCore {
     pub queue: QueueModel,
     pub slot: u64,
     pub(crate) queue_saver: Option<QueueSaver>,
+    /// The library database, for materialising query-filled queues (`ReplaceQueue::Query`).
+    pub(crate) db_path: PathBuf,
     pub volume: u8,
     pub volume_mode: VolumeMode,
     pub muted: bool,
@@ -128,7 +130,7 @@ impl OrbisCore {
             let device_watcher = AudioDeviceWatcher::start();
             let mut core = Self {
                 db, search, decks, gear, audio, analyzer, watcher, device_watcher, known_device_names, output_pinned: false,
-                tracks: initial_tracks, track_index, orbit_cache: None, queue, slot, queue_saver, volume: 72,
+                tracks: initial_tracks, track_index, orbit_cache: None, queue, slot, queue_saver, db_path: db_path.clone(), volume: 72,
                 volume_mode: VolumeMode::Dsp64Bit, muted: false, playing: false,
                 loaded_track_id: None, preview_cache_dir, preview_path: None, resume_elapsed: None,
                 active_deck: "studio-reference".into(),
