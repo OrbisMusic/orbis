@@ -9,6 +9,8 @@ mod popover;
 pub mod state;
 pub(crate) mod table_header;
 pub(crate) mod table_row;
+#[cfg(test)]
+pub(crate) mod query_equivalence_tests;
 
 pub use state::{TableScope, TrackDetailTab, TrackFilterColumn, TrackSortColumn, TracksPopover, TracksViewState};
 

@@ -203,18 +203,7 @@ pub fn track_matches_query(t: &Track, query_lower: &str) -> bool {
         || contains_ci(&t.genre, query_lower)
 }
 
-/// `hay.to_lowercase().contains(needle_lower)` without allocating: filters run over every track per keystroke.
-pub fn contains_ci(hay: &str, needle_lower: &str) -> bool {
-    if hay.is_ascii() && needle_lower.is_ascii() {
-        let n = needle_lower.as_bytes();
-        return n.is_empty() || hay.as_bytes().windows(n.len()).any(|w| w.eq_ignore_ascii_case(n));
-    }
-    needle_lower.is_empty()
-        || hay.char_indices().any(|(i, _)| {
-            let mut h = hay[i..].chars().flat_map(char::to_lowercase);
-            needle_lower.chars().all(|c| h.next() == Some(c))
-        })
-}
+pub use orbis_types::catalog_keys::contains_ci;
 
 pub fn fresh_shuffle_seed() -> u64 {
     let nanos = SystemTime::now()

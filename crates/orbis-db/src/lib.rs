@@ -3,6 +3,7 @@ mod catalog;
 pub mod catalog_graph;
 pub mod editions;
 mod graph_queries;
+mod library_query;
 pub mod lens;
 pub mod metadata_store;
 pub mod scanner;
@@ -221,6 +222,21 @@ impl OrbisStore {
     /// Until it finishes, `load_catalog` reads the payloads, so the visible library is the same either way.
     pub fn migrate_catalog(&self) -> Result<()> {
         catalog::migrate_catalog(&self.conn)
+    }
+
+    /// How many tracks answer `q` (visible rows of the display mirror only).
+    pub fn query_count(&self, q: &orbis_types::library_query::LibraryQuery) -> Result<u64> {
+        library_query::count(&self.conn, q)
+    }
+
+    /// The ids answering `q`, in the tracks table's order, from `offset`; `limit` caps the window.
+    pub fn query_ids(&self, q: &orbis_types::library_query::LibraryQuery, offset: u64, limit: u64) -> Result<Vec<String>> {
+        library_query::ids(&self.conn, q, offset, limit)
+    }
+
+    /// Where `id` sits in the answer to `q`, or `None` when it is not part of it.
+    pub fn query_position(&self, q: &orbis_types::library_query::LibraryQuery, id: &str) -> Result<Option<u64>> {
+        library_query::position(&self.conn, q, id)
     }
 
     /// Mirrors the library as the UI shows it into the catalog (see `catalog::sync_display`); run it off the UI thread.
