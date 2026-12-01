@@ -200,6 +200,7 @@ impl OrbisStore {
             for t in tracks {
                 let json = serde_json::to_string(t)?;
                 stmt.execute(params![t.id, json])?;
+                catalog::upsert_catalog_track(&tx, t, true)?;
                 count += 1;
             }
         }

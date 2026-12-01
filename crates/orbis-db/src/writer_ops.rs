@@ -81,6 +81,7 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack]) ->
             "INSERT OR IGNORE INTO album_clusters (cluster_key, title, artist, preferred_edition) VALUES (?1, ?2, ?3, ?4)",
             params![ck, t.album, t.artist, ed],
         )?;
+        crate::catalog::set_derived_columns(&tx, t)?;
         // Tags are re-read in full on every ingest: drop what the old tags said (hand-entered credits
         // keep from_tags = 0), then re-index every credit the track still has.
         tx.execute("DELETE FROM credits WHERE track_id = ?1 AND from_tags = 1", params![t.id])?;
@@ -266,6 +267,7 @@ mod added_at_tests {
         conn.execute_batch(include_str!("../sql/0001_init.sql")).unwrap();
         conn.execute_batch(include_str!("../sql/0002_graph_and_outbox.sql")).unwrap();
         ensure_v3_schema(&conn).unwrap();
+        crate::catalog::ensure_catalog_schema(&conn).unwrap();
         let added = |c: &Connection| c.query_row("SELECT added_at FROM tracks WHERE id = 't1'", [], |r| r.get::<_, Option<i64>>(0)).unwrap();
 
         ingest(&mut conn, "/nope.flac");
