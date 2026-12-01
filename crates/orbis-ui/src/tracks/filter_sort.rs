@@ -11,8 +11,33 @@ use std::sync::Arc;
 /// Track id -> lifetime plays (`PersistedSession::play_counts`).
 pub type PlayCounts = std::collections::BTreeMap<String, u32>;
 
+/// Revisions standing in for the big inputs in a table's cache key, so a cache hit costs no pass over the
+/// liked list, the ratings or a million play counts: bump one whenever its input changes.
+#[derive(Debug, Clone, Copy, Hash)]
+pub struct InputRevs {
+    pub liked: (u64, usize),
+    /// Ratings and play counts.
+    pub stats: u64,
+}
+
+impl InputRevs {
+    /// Revisions from the inputs' content (tests, and callers without revision counters).
+    pub fn of(liked: &[String], ratings: &Ratings, plays: &PlayCounts) -> Self {
+        let mut h = DefaultHasher::new();
+        liked.hash(&mut h);
+        let liked_h = h.finish();
+        (ratings, plays).hash(&mut h);
+        Self { liked: (liked_h, liked.len()), stats: h.finish() }
+    }
+}
+
 impl TracksViewState {
+    #[cfg(test)]
     pub fn visible_indices(&self, tracks: &[Track], rev: u64, liked: &[String], ratings: &Ratings, plays: &PlayCounts) -> Arc<Vec<usize>> {
+        self.visible_indices_at(tracks, rev, liked, ratings, plays, InputRevs::of(liked, ratings, plays))
+    }
+
+    pub fn visible_indices_at(&self, tracks: &[Track], rev: u64, liked: &[String], ratings: &Ratings, plays: &PlayCounts, revs: InputRevs) -> Arc<Vec<usize>> {
         let uses_rating = self.sort_col == TrackSortColumn::Rating || self.min_rating > 0;
         let mut h = DefaultHasher::new();
         Self::tracks_fingerprint(tracks, rev).hash(&mut h);
@@ -24,12 +49,11 @@ impl TracksViewState {
         self.only_artist.hash(&mut h);
         self.only_album.hash(&mut h);
         self.local_only.hash(&mut h);
-        if only_liked { liked.hash(&mut h); }
+        if only_liked { revs.liked.hash(&mut h); }
         self.focus_format.hash(&mut h);
         self.focus_genre.hash(&mut h);
         self.min_rating.hash(&mut h);
-        if uses_rating { ratings.hash(&mut h); }
-        if self.sort_col == TrackSortColumn::Plays { plays.hash(&mut h); }
+        if uses_rating || self.sort_col == TrackSortColumn::Plays { revs.stats.hash(&mut h); }
         self.title_query.hash(&mut h);
         self.artist_query.hash(&mut h);
         self.album_query.hash(&mut h);
@@ -133,15 +157,14 @@ impl TracksViewState {
     }
 
     /// [`Self::sort_slots`] of a playlist's songs, as slots, cached like [`Self::visible_indices`] (pages redraw every frame).
-    pub fn playlist_slots<'a>(&self, songs: &[String], rev: u64, ratings: &Ratings, plays: &PlayCounts, lookup: impl Fn(&str) -> Option<&'a Track>) -> Arc<Vec<usize>> {
+    pub fn playlist_slots<'a>(&self, songs: &[String], rev: u64, ratings: &Ratings, plays: &PlayCounts, stats_rev: u64, lookup: impl Fn(&str) -> Option<&'a Track>) -> Arc<Vec<usize>> {
         let mut h = DefaultHasher::new();
         "playlist".hash(&mut h);
         songs.hash(&mut h);
         rev.hash(&mut h);
         self.sort_col.hash(&mut h);
         self.sort_asc.hash(&mut h);
-        if self.sort_col == TrackSortColumn::Rating { ratings.hash(&mut h); }
-        if self.sort_col == TrackSortColumn::Plays { plays.hash(&mut h); }
+        if matches!(self.sort_col, TrackSortColumn::Rating | TrackSortColumn::Plays) { stats_rev.hash(&mut h); }
         self.title_query.hash(&mut h);
         self.artist_query.hash(&mut h);
         self.album_query.hash(&mut h);
@@ -176,6 +199,7 @@ impl TracksViewState {
         ordered.then_with(|| ia.cmp(&ib))
     }
 
+    #[cfg(test)]
     pub fn filter_and_sort<'a>(&self, tracks: &'a [Track], rev: u64, liked: &[String], ratings: &Ratings, plays: &PlayCounts) -> Vec<(usize, &'a Track)> {
         self.visible_indices(tracks, rev, liked, ratings, plays).iter().map(|&i| (i, &tracks[i])).collect()
     }

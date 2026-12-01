@@ -122,6 +122,8 @@ pub struct OrbisApp {
     /// `tracks_rev` last handed to `display_sync`; startup hands over rev 0 itself.
     pub display_synced_rev: u64,
     pub liked_rev: u64,
+    /// Bumped on every rating or counted-play change; track tables key their sort on it.
+    pub stats_rev: u64,
     pub mixes: Vec<Mix>,
     /// (tracks_rev, day, locale) the mixes were last built for; see `refresh_mixes`.
     pub mixes_stamp: Option<(u64, u64, u8, orbis_types::LocaleId)>,

@@ -19,12 +19,12 @@ impl OrbisApp {
             let was = entry.played_pct;
             entry.played_pct = was.max(pct);
             entry.duration = cur.duration;
-            count_play(&mut self.session.play_counts, &cur.id, was, pct);
+            if count_play(&mut self.session.play_counts, &cur.id, was, pct) { self.stats_rev = self.stats_rev.wrapping_add(1); }
             return;
         }
 
         let id = self.history_view.alloc_id();
-        count_play(&mut self.session.play_counts, &cur.id, 0, pct);
+        if count_play(&mut self.session.play_counts, &cur.id, 0, pct) { self.stats_rev = self.stats_rev.wrapping_add(1); }
         self.session.play_history.insert(
             0,
             PlayHistoryEntry {
@@ -52,7 +52,7 @@ impl OrbisApp {
             let was = entry.played_pct;
             entry.played_pct = was.max(pct);
             entry.duration = cur.duration;
-            count_play(&mut self.session.play_counts, &cur.id, was, pct);
+            if count_play(&mut self.session.play_counts, &cur.id, was, pct) { self.stats_rev = self.stats_rev.wrapping_add(1); }
         }
         if finished {
             self.history_view.active_entry_id = None;
@@ -141,10 +141,11 @@ impl OrbisApp {
 }
 
 /// One more lifetime play for `track_id` when this listen first crosses the counted threshold.
-fn count_play(counts: &mut std::collections::BTreeMap<String, u32>, track_id: &str, was_pct: u8, now_pct: u8) {
-    if was_pct < orbis_db::COUNTED_PLAY_PCT && now_pct >= orbis_db::COUNTED_PLAY_PCT {
-        *counts.entry(track_id.to_string()).or_default() += 1;
-    }
+/// Counts a listen once, when it crosses the threshold; `true` when it did (tables sorted by plays re-sort).
+fn count_play(counts: &mut std::collections::BTreeMap<String, u32>, track_id: &str, was_pct: u8, now_pct: u8) -> bool {
+    let crossed = was_pct < orbis_db::COUNTED_PLAY_PCT && now_pct >= orbis_db::COUNTED_PLAY_PCT;
+    if crossed { *counts.entry(track_id.to_string()).or_default() += 1; }
+    crossed
 }
 
 #[cfg(test)]

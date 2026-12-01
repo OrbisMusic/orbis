@@ -26,7 +26,7 @@ pub fn render_playlist_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Cont
         return div().into_any_element();
     };
     let all_songs: Vec<_> = pl.songs.iter().filter_map(|id| app.track_by_id(id)).collect();
-    let visible = app.playlist_table.playlist_slots(&pl.songs, app.tracks_rev, &app.session.ratings, &app.session.play_counts, |id| app.track_by_id(id));
+    let visible = app.playlist_table.playlist_slots(&pl.songs, app.tracks_rev, &app.session.ratings, &app.session.play_counts, app.stats_rev, |id| app.track_by_id(id));
     let has_menu = app.playlist_view.has_open_menu() || app.playlist_table.popover.is_some();
 
     // Same table as the Tracks page (sort, column search, columns, hover bar); `#` is the playlist's own order.

@@ -24,7 +24,7 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
 
     let loc = app.session.locale;
     let total_n = app.album_cache.groups(&app.tracks, app.tracks_rev).len();
-    let q = AlbumViewQuery { liked: &app.session.liked, liked_rev: app.liked_rev, fav_only: app.album_fav_only, query: &app.album_filter, sort: app.album_sort };
+    let q = AlbumViewQuery { liked: &app.session.liked, liked_rev: app.liked_rev, fav_only: app.album_fav_only, query: &app.album_filter, sort: app.album_sort, stats_rev: app.stats_rev };
     let view = app.album_cache.view("albums", &app.tracks, app.tracks_rev, &q, &app.session.ratings, &app.album_dates);
     let (cards, visible_ids) = (Arc::clone(&view.cards), Arc::clone(&view.track_ids));
     let visible_ids_shuf = Arc::clone(&visible_ids);

@@ -36,7 +36,7 @@ impl OrbisApp {
         let v = &self.artists_view;
         let fp = crate::tracks::TracksViewState::tracks_fingerprint(&self.tracks, self.tracks_rev);
         let liked = v.fav_only.then_some((self.liked_rev, self.session.liked.len()));
-        let ratings = (v.sort == ArtistSort::ByRating).then_some(&self.session.ratings);
+        let ratings = (v.sort == ArtistSort::ByRating).then_some(self.stats_rev);
         v.order_cache.get((fp, liked, &v.filter, v.sort, ratings), || {
             filter_and_sort_artists(groups, &self.tracks, &self.session.liked, v.fav_only, &v.filter, v.sort, &self.session.ratings)
         })

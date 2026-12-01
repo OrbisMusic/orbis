@@ -24,11 +24,17 @@ use gpui::{
 };
 use header::render_tracks_header;
 pub use header::render_tracks_toolbar;
-pub use filter_sort::{PlayCounts, play_count};
+pub use filter_sort::{InputRevs, PlayCounts, play_count};
 use table_header::render_table_header;
 use table_row::render_empty_state;
 
 impl OrbisApp {
+    /// The rows `table` shows (positions in `tracks`), cached on revisions instead of the liked / stats maps.
+    pub fn table_rows(&self, table: &TracksViewState) -> std::sync::Arc<Vec<usize>> {
+        let revs = InputRevs { liked: (self.liked_rev, self.session.liked.len()), stats: self.stats_rev };
+        table.visible_indices_at(&self.tracks, self.tracks_rev, &self.session.liked, &self.session.ratings, &self.session.play_counts, revs)
+    }
+
     pub fn table_view(&self, scope: TableScope) -> &TracksViewState {
         match scope {
             TableScope::Library => &self.tracks_view,
@@ -69,11 +75,7 @@ impl OrbisApp {
     }
 
     pub fn visible_track_ids(&self) -> Vec<String> {
-        self.tracks_view
-            .filter_and_sort(&self.tracks, self.tracks_rev, &self.session.liked, &self.session.ratings, &self.session.play_counts)
-            .into_iter()
-            .map(|(_, tr)| tr.id.clone())
-            .collect()
+        self.table_rows(&self.tracks_view).iter().map(|&i| self.tracks[i].id.clone()).collect()
     }
 
     pub fn play_tracks_view(&mut self, shuffle: bool) {
@@ -104,12 +106,7 @@ impl OrbisApp {
             self.toggle_play();
             return;
         }
-        let ids: Vec<String> = self
-            .table_view(scope)
-            .filter_and_sort(&self.tracks, self.tracks_rev, &self.session.liked, &self.session.ratings, &self.session.play_counts)
-            .into_iter()
-            .map(|(_, tr)| tr.id.clone())
-            .collect();
+        let ids: Vec<String> = self.table_rows(self.table_view(scope)).iter().map(|&i| self.tracks[i].id.clone()).collect();
         let pos = ids.iter().position(|id| id == track_id).unwrap_or(0);
         let tr = self.track_by_id(track_id);
         let source = match scope {
@@ -150,7 +147,7 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     {
         return detail::render_track_detail(app, tr, p, cx);
     }
-    let visible = app.tracks_view.visible_indices(&app.tracks, app.tracks_rev, &app.session.liked, &app.session.ratings, &app.session.play_counts);
+    let visible = app.table_rows(&app.tracks_view);
     let visible_len = visible.len();
     let has_popover = app.tracks_view.popover.is_some();
 

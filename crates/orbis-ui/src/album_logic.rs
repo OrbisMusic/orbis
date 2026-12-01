@@ -64,6 +64,8 @@ pub struct AlbumViewQuery<'q> {
     pub fav_only: bool,
     pub query: &'q str,
     pub sort: AlbumSort,
+    /// `OrbisApp::stats_rev`: stands in for the ratings map in the cache key.
+    pub stats_rev: u64,
 }
 
 /// Album grouping and per-page views, rebuilt only when the catalog or a view input changes (renders run up to 120 Hz).
@@ -98,7 +100,7 @@ impl AlbumCache {
         let mut h = DefaultHasher::new();
         (TracksViewState::tracks_fingerprint(tracks, rev), q.fav_only, q.query, q.sort).hash(&mut h);
         if q.fav_only { (q.liked_rev, q.liked.len()).hash(&mut h); }
-        if q.sort == AlbumSort::ByRating { ratings.hash(&mut h); }
+        if q.sort == AlbumSort::ByRating { q.stats_rev.hash(&mut h); }
         let key = h.finish();
         if let Some((k, v)) = self.views.borrow().get(slot)
             && *k == key
@@ -278,7 +280,7 @@ mod tests {
         let tracks = vec![mk("1", "Solaris", "Zeta", 44_100, true), mk("2", "Blue Hour", "Alpha", 96_000, false), mk("3", "Blue Hour", "Alpha", 96_000, false)];
         let cache = AlbumCache::default();
         let (r, d) = (Ratings::new(), AlbumDates::new());
-        let mut q = AlbumViewQuery { liked: &[], liked_rev: 0, fav_only: false, query: "", sort: AlbumSort::ByTitle };
+        let mut q = AlbumViewQuery { liked: &[], liked_rev: 0, fav_only: false, query: "", sort: AlbumSort::ByTitle, stats_rev: 0 };
         let v = cache.view("albums", &tracks, 1, &q, &r, &d);
         assert_eq!(v.cards.iter().map(|c| c.album.as_str()).collect::<Vec<_>>(), ["Blue Hour", "Solaris"]);
         assert_eq!(v.track_ids.as_slice(), ["2", "3", "1"]);

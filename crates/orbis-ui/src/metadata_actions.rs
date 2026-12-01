@@ -276,6 +276,7 @@ impl OrbisApp {
     /// Persists what [`carry_renamed_keys`] moved and keeps an open album/artist page on its new key.
     pub(crate) fn carry_renamed(&mut self, r: &Renames) {
         let (to_save, dirty) = carry_renamed_keys(r, &mut self.engine_ui.meta.album_meta, &mut self.session);
+        if dirty { self.stats_rev = self.stats_rev.wrapping_add(1); }
         for m in &to_save { let _ = self.store.save_album_metadata(m); }
         if let Some(m) = r.albums.iter().find(|m| self.selected_album.as_deref() == Some(m.old.as_str())) {
             self.selected_album = Some(m.new.clone());
