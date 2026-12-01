@@ -1,5 +1,5 @@
 mod header;
-mod ops;
+pub(crate) mod ops;
 pub mod state;
 
 pub use state::ListenLaterViewState;
@@ -64,7 +64,9 @@ fn render_item_row(
 ) -> AnyElement {
     let loc = app.session.locale;
     let has_menu = app.listen_later_view.has_open_menu();
-    let resolved = app.resolve_listen_later_tracks(item);
+    let all_resolved = app.listen_later_resolved();
+    let pos = app.session.listen_later.iter().position(|it| it.kind == item.kind && it.key == item.key);
+    let resolved: &[String] = pos.map_or(&[], |i| &all_resolved.per_item[i]);
     let lead = resolved.iter().filter_map(|id| app.track_by_id(id)).find(|t| t.cover_path.is_some())
         .or_else(|| resolved.first().and_then(|id| app.track_by_id(id)));
     let cur_id = app.current_track().map(|c| c.id.as_str()).unwrap_or("");
@@ -86,7 +88,7 @@ fn render_item_row(
 
     let seed = item_uid(item.kind, &item.key);
     let (kind, k_play, k_alb, k_rem) = (item.kind, item.key.clone(), item.key.clone(), item.key.clone());
-    let ids_q = resolved.clone();
+    let item_q = item.clone();
     let row_key = format!("later-row-{idx}");
     let show_bar = is_track && app.hovered_track_row.as_deref() == Some(row_key.as_str());
     let k_bar = item.key.clone();
@@ -156,7 +158,7 @@ fn render_item_row(
                 .hover(|s| s.bg(p.active_bg))
                 .child(icon_svg("list-music", 14.5 * p.m.zoom, p.subtle))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.enqueue_listen_later_ids(ids_q.clone());
+                    let ids = this.resolve_listen_later_tracks(&item_q); this.enqueue_listen_later_ids(ids);
                     cx.notify();
                 })),
         )

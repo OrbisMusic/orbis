@@ -2,8 +2,9 @@ use super::state::now_unix_secs;
 use crate::actions::next_playlist_key;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
-use orbis_types::{ListenLaterItem, ListenLaterKind, Playlist};
-use std::collections::HashSet;
+use orbis_types::{ListenLaterItem, ListenLaterKind, Playlist, Track};
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 impl OrbisApp {
     pub fn is_in_listen_later(&self, kind: ListenLaterKind, key: &str) -> bool {
@@ -98,38 +99,27 @@ impl OrbisApp {
         self.notify_toast(t(self.session.locale, "later.toast_cleared"));
     }
 
+    /// Track ids of every Listen Later item (list order) and of the whole list (deduplicated): one catalog
+    /// pass per change of the list or the catalog, not one per item per frame.
+    pub fn listen_later_resolved(&self) -> Rc<ListenLaterResolved> {
+        let fp = crate::tracks::TracksViewState::tracks_fingerprint(&self.tracks, self.tracks_rev);
+        let items = &self.session.listen_later;
+        let key: Vec<(ListenLaterKind, &str)> = items.iter().map(|it| (it.kind, it.key.as_str())).collect();
+        self.listen_later_cache.get((fp, key), || resolve_listen_later(&self.tracks, &self.track_index, items))
+    }
+
     pub fn resolve_listen_later_tracks(&self, item: &ListenLaterItem) -> Vec<String> {
-        match item.kind {
-            ListenLaterKind::Track => self
-                .track_by_id(&item.key)
-                .map(|t| vec![t.id.clone()])
-                .unwrap_or_default(),
-            ListenLaterKind::Album => self
-                .tracks
-                .iter()
-                .filter(|t| t.cluster_key().eq_ignore_ascii_case(&item.key))
-                .map(|t| t.id.clone())
-                .collect(),
-            ListenLaterKind::Artist => self
-                .tracks
-                .iter()
-                .filter(|t| t.artist.trim().eq_ignore_ascii_case(&item.key))
-                .map(|t| t.id.clone())
-                .collect(),
-        }
+        let resolved = self.listen_later_resolved();
+        self.session
+            .listen_later
+            .iter()
+            .position(|it| it.kind == item.kind && it.key == item.key)
+            .map(|i| resolved.per_item[i].clone())
+            .unwrap_or_default()
     }
 
     pub fn all_listen_later_track_ids(&self) -> Vec<String> {
-        let mut seen = HashSet::new();
-        let mut out = Vec::new();
-        for item in &self.session.listen_later {
-            for tid in self.resolve_listen_later_tracks(item) {
-                if seen.insert(tid.clone()) {
-                    out.push(tid);
-                }
-            }
-        }
-        out
+        self.listen_later_resolved().all.clone()
     }
 
     pub fn play_listen_later_item(&mut self, kind: ListenLaterKind, key: &str) {
@@ -183,5 +173,61 @@ impl OrbisApp {
         self.session.playlists.push(Playlist { key: key.clone(), name: name.clone(), songs: ids, smart: None });
         self.mark_persist_dirty();
         self.toast_success(tf(self.session.locale, "later.toast_saved_playlist", &[("name", &name)]));
+    }
+}
+
+pub struct ListenLaterResolved {
+    pub per_item: Vec<Vec<String>>,
+    pub all: Vec<String>,
+}
+
+/// Albums match on cluster key, artists on the trimmed artist tag, both ASCII case-insensitive.
+pub fn resolve_listen_later(tracks: &[Track], index: &HashMap<String, usize>, items: &[ListenLaterItem]) -> ListenLaterResolved {
+    let mut per_item = vec![Vec::new(); items.len()];
+    let (mut by_album, mut by_artist): (HashMap<String, Vec<usize>>, HashMap<String, Vec<usize>>) = Default::default();
+    for (i, it) in items.iter().enumerate() {
+        match it.kind {
+            ListenLaterKind::Track => per_item[i].extend(index.get(&it.key).map(|&t| tracks[t].id.clone())),
+            ListenLaterKind::Album => by_album.entry(it.key.to_ascii_lowercase()).or_default().push(i),
+            ListenLaterKind::Artist => by_artist.entry(it.key.to_ascii_lowercase()).or_default().push(i),
+        }
+    }
+    if !by_album.is_empty() || !by_artist.is_empty() {
+        for t in tracks {
+            let album = (!by_album.is_empty()).then(|| t.cluster_key().to_ascii_lowercase()).and_then(|k| by_album.get(&k));
+            let artist = (!by_artist.is_empty()).then(|| t.artist.trim().to_ascii_lowercase()).and_then(|k| by_artist.get(&k));
+            for &i in album.into_iter().chain(artist).flatten() { per_item[i].push(t.id.clone()); }
+        }
+    }
+    let mut seen = HashSet::new();
+    let all = per_item.iter().flatten().filter(|id| seen.insert(id.as_str())).cloned().collect();
+    ListenLaterResolved { per_item, all }
+}
+
+#[cfg(test)]
+mod resolve_tests {
+    use super::*;
+
+    fn tr(id: &str, album: &str, artist: &str) -> Track {
+        Track {
+            id: id.into(), title: id.into(), album: album.into(), artist: artist.into(), genre: String::new(), duration: 1.0,
+            sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: vec![],
+            cover_path: None, audio_path: Default::default(),
+        }
+    }
+
+    fn item(kind: ListenLaterKind, key: &str) -> ListenLaterItem {
+        ListenLaterItem { kind, key: key.into(), title: key.into(), subtitle: String::new(), added_at_unix: 0 }
+    }
+
+    #[test]
+    fn resolves_every_item_in_one_pass_and_dedupes_the_whole_list() {
+        let tracks = vec![tr("1", "Dawn", "Zeta"), tr("2", "Dawn", "Zeta"), tr("3", "Dusk", " zeta ")];
+        let index = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
+        let album_key = tracks[0].cluster_key().to_uppercase();
+        let items = [item(ListenLaterKind::Track, "3"), item(ListenLaterKind::Album, &album_key), item(ListenLaterKind::Artist, "ZETA"), item(ListenLaterKind::Track, "gone")];
+        let r = resolve_listen_later(&tracks, &index, &items);
+        assert_eq!(r.per_item, [vec!["3"], vec!["1", "2"], vec!["1", "2", "3"], Vec::<&str>::new()]);
+        assert_eq!(r.all, ["3", "1", "2"]);
     }
 }

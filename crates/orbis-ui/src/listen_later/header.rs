@@ -16,14 +16,16 @@ use std::collections::HashSet;
 
 pub fn render_listen_later_hero(app: &OrbisApp, total: usize, shown: usize, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
-    let all_ids = app.all_listen_later_track_ids();
+    let resolved = app.listen_later_resolved();
+    let all_ids = &resolved.all;
     let has_playable = !all_ids.is_empty();
 
     let mut seen_covers = HashSet::new();
     let mut seen_artists = HashSet::new();
     let mut covers = Vec::new();
     let mut artists: Vec<&str> = Vec::new();
-    for id in &all_ids {
+    for id in all_ids {
+        if covers.len() == 4 && artists.len() == 4 { break; }
         if let Some(tr) = app.track_by_id(id) {
             let key = tr.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| tr.id.clone());
             if covers.len() < 4 && seen_covers.insert(key) {
