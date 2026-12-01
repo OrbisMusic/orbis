@@ -240,7 +240,7 @@ impl OrbisApp {
         self.wave_probe = Some((id.clone(), Instant::now()));
         let Some(wave) = self.store.analysed_waveform(&id) else { return false };
         let Some(&idx) = self.track_index.get(&id) else { return false };
-        self.tracks[idx].wave = wave;
+        std::sync::Arc::make_mut(&mut self.tracks)[idx].wave = wave;
         true
     }
 

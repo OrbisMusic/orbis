@@ -266,7 +266,7 @@ impl OrbisApp {
     fn refresh_online_overlay(&mut self) {
         let mut renames = Renames::default();
         let meta = &self.engine_ui.meta;
-        if apply_online_overlay(&mut self.tracks, &meta.album_meta, &meta.track_meta, &meta.artist_meta, &mut renames) {
+        if apply_online_overlay(std::sync::Arc::make_mut(&mut self.tracks).as_mut_slice(), &meta.album_meta, &meta.track_meta, &meta.artist_meta, &mut renames) {
             self.track_index = self.tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
             self.carry_renamed(&renames);
             self.tracks_rev = self.tracks_rev.wrapping_add(1);
@@ -709,7 +709,7 @@ impl OrbisApp {
         let patch = TagPatch { track_id: orig.id.clone(), title: None, artist: None, album: None, genre: Some(genre.to_string()) };
         match self.audio.send(OrbisCommand::StageTagEdits { patches: vec![patch], dry_run: false }) {
             OrbisResponse::TagPreview { applied: true, .. } => {
-                if let Some(&idx) = self.track_index.get(track_id) && let Some(tr) = self.tracks.get_mut(idx) {
+                if let Some(&idx) = self.track_index.get(track_id) && let Some(tr) = std::sync::Arc::make_mut(&mut self.tracks).get_mut(idx) {
                     tr.genre = genre.to_string();
                     if self.store.save_user_tracks(std::slice::from_ref(tr)).is_err() {
                         self.toast_error(t(self.session.locale, "toast.meta_tag_persist_failed"));

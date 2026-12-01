@@ -256,12 +256,11 @@ impl OrbisApp {
                     let _ = app.audio.send(OrbisCommand::IngestTracks { tracks: found.clone(), append_to_queue: true });
                 }
                 let had_current = app.current_track().is_some();
-                let mut existing: HashSet<String> = app.tracks.iter().map(|t| t.id.clone()).collect();
                 let mut added = 0_usize;
                 for tr in found {
-                    if existing.insert(tr.id.clone()) {
+                    if !app.track_index.contains_key(&tr.id) {
                         app.track_index.insert(tr.id.clone(), app.tracks.len());
-                        app.tracks.push(tr);
+                        std::sync::Arc::make_mut(&mut app.tracks).push(tr);
                         added += 1;
                     }
                 }

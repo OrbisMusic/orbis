@@ -59,6 +59,7 @@ impl OrbisApp {
                 std::time::Duration::from_secs(2),
             )
         });
+        let tracks = std::sync::Arc::new(tracks);
         if let Some(sync) = &display_sync {
             sync.submit(&tracks);
         }
@@ -80,7 +81,7 @@ impl OrbisApp {
                 RemoteBridge::from_remote(sess)
             }
             None => {
-                let core = OrbisCore::start(&app_dir, tracks.clone()).expect("OrbisCore must start");
+                let core = OrbisCore::start(&app_dir, (*tracks).clone()).expect("OrbisCore must start");
                 RemoteBridge::local(core)
             }
         };

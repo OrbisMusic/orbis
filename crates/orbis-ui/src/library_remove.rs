@@ -39,7 +39,7 @@ impl OrbisApp {
         let gone: HashSet<&str> = ids.iter().map(String::as_str).collect();
         let is_gone = |id: &String| gone.contains(id.as_str());
 
-        self.tracks.retain(|tr| !is_gone(&tr.id));
+        std::sync::Arc::make_mut(&mut self.tracks).retain(|tr| !is_gone(&tr.id));
         self.track_index = self.tracks.iter().enumerate().map(|(i, tr)| (tr.id.clone(), i)).collect();
         self.tracks_rev = self.tracks_rev.wrapping_add(1);
         self.classical_graph = self.store.load_classical_graph();

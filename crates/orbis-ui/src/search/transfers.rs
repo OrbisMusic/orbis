@@ -184,7 +184,7 @@ impl OrbisApp {
                             }
                             if !app.track_index.contains_key(&track.id) {
                                 app.track_index.insert(track.id.clone(), app.tracks.len());
-                                app.tracks.push(track.clone());
+                                std::sync::Arc::make_mut(&mut app.tracks).push(track.clone());
                                 app.tracks_rev = app.tracks_rev.wrapping_add(1);
                             }
                             app.search_view.downloads.insert(id.clone(), DownloadState::Completed { track_id: track.id, remote_only });

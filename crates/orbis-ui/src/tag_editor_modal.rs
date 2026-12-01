@@ -109,7 +109,7 @@ impl OrbisApp {
             OrbisResponse::TagPreview { applied: true, .. } => {
                 let mut saved = true;
                 if let Some(&idx) = self.track_index.get(&patch.track_id)
-                    && let Some(tr) = self.tracks.get_mut(idx)
+                    && let Some(tr) = std::sync::Arc::make_mut(&mut self.tracks).get_mut(idx)
                 {
                     if let Some(v) = patch.title { tr.title = v; }
                     if let Some(v) = patch.artist { tr.artist = v; }

@@ -72,7 +72,7 @@ impl OrbisApp {
             clean_meta(&dsp.preset_name, 48), dsp.preamp_db, dsp.crossfeed_enabled, dsp.dither_24bit, bands.join(", ")
         );
         let mut genres: BTreeMap<&str, usize> = BTreeMap::new();
-        for t in &self.tracks {
+        for t in self.tracks.iter() {
             if !t.genre.trim().is_empty() {
                 *genres.entry(t.genre.as_str()).or_default() += 1;
             }

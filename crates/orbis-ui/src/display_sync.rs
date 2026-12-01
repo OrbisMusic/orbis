@@ -5,7 +5,7 @@ use orbis_types::Track;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-type Slot = Arc<(Mutex<Option<Vec<Track>>>, Condvar)>;
+type Slot = Arc<(Mutex<Option<Arc<Vec<Track>>>>, Condvar)>;
 
 pub struct DisplaySync {
     slot: Slot,
@@ -42,19 +42,11 @@ impl DisplaySync {
         Self { slot }
     }
 
-    /// Queues the library as shown now, replacing any snapshot the worker has not started; waves are left out
-    /// (the mirror does not read them, and they are the bulk of a track).
-    pub fn submit(&self, tracks: &[Track]) {
-        let snapshot = tracks
-            .iter()
-            .map(|t| Track {
-                id: t.id.clone(), title: t.title.clone(), album: t.album.clone(), artist: t.artist.clone(), genre: t.genre.clone(),
-                duration: t.duration, sample_rate: t.sample_rate, bit_depth: t.bit_depth, format: t.format.clone(),
-                is_lossy: t.is_lossy, is_dsd: t.is_dsd, wave: Vec::new(), cover_path: t.cover_path.clone(), audio_path: t.audio_path.clone(),
-            })
-            .collect();
+    /// Queues the library as shown now (a shared snapshot, nothing is copied), replacing any snapshot the worker
+    /// has not started.
+    pub fn submit(&self, tracks: &Arc<Vec<Track>>) {
         let (pending, ready) = &*self.slot;
-        *pending.lock().unwrap_or_else(|e| e.into_inner()) = Some(snapshot);
+        *pending.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(tracks));
         ready.notify_one();
     }
 }
@@ -67,14 +59,14 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    fn tracks(n: usize) -> Vec<Track> {
-        (0..n)
+    fn tracks(n: usize) -> Arc<Vec<Track>> {
+        Arc::new((0..n)
             .map(|i| Track {
                 id: format!("t{i}"), title: String::new(), album: String::new(), artist: String::new(), genre: String::new(),
                 duration: 0.0, sample_rate: 0, bit_depth: 0, format: String::new(), is_lossy: false, is_dsd: false,
                 wave: vec![1; 256], cover_path: None, audio_path: Default::default(),
             })
-            .collect()
+            .collect())
     }
 
     #[test]
@@ -101,19 +93,21 @@ mod tests {
     }
 
     #[test]
-    fn failed_sync_is_retried_and_waves_are_not_copied() {
+    fn failed_sync_is_retried_and_the_library_is_shared_not_copied() {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let (done_tx, done) = mpsc::channel();
         let log = seen.clone();
         let worker = DisplaySync::spawn(|| Some(()), move |_, t: &[Track]| {
             let mut s = log.lock().unwrap();
-            s.push(t.iter().map(|t| t.wave.len()).sum::<usize>());
+            s.push(t.as_ptr() as usize);
             if s.len() == 1 { anyhow::bail!("database is locked") }
             done_tx.send(()).unwrap();
             Ok(())
         }, Duration::from_millis(1));
-        worker.submit(&tracks(2));
+        let lib = tracks(2);
+        worker.submit(&lib);
         done.recv_timeout(Duration::from_secs(5)).expect("retried after the failure");
-        assert_eq!(*seen.lock().unwrap(), [0, 0]);
+        let at = lib.as_ptr() as usize;
+        assert_eq!(*seen.lock().unwrap(), [at, at], "both attempts read the submitted library itself");
     }
 }

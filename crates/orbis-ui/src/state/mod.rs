@@ -113,7 +113,9 @@ pub struct OrbisApp {
     pub focus_handle: FocusHandle,
     pub store: OrbisStore,
     pub audio: CoreAudioFacade,
-    pub tracks: Vec<Track>,
+    /// Shared copy-on-write: workers (display sync, background builds) take a snapshot by cloning the `Arc`;
+    /// edits go through `Arc::make_mut`, which copies only while a worker still holds the old snapshot.
+    pub tracks: std::sync::Arc<Vec<Track>>,
     pub track_index: HashMap<String, usize>,
     pub classical_graph: ClassicalGraphIndex,
     pub tracks_rev: u64,
