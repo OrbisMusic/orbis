@@ -8,6 +8,7 @@ pub mod metadata_store;
 pub mod scanner;
 pub mod separators;
 mod session;
+mod user_state;
 pub mod tag_credits;
 pub mod writer;
 mod writer_ops;
@@ -57,6 +58,8 @@ pub struct OrbisStore {
     app_dir: PathBuf,
     /// Hash of the queues last written by `save_session`; they are the library's size, so unchanged ones are skipped.
     saved_queue_hash: std::cell::Cell<u64>,
+    /// What the user-state tables hold after the last `save_session` (see `user_state`).
+    synced_user_state: std::cell::RefCell<user_state::SyncedState>,
 }
 
 /// 64-bit FNV-1a; stable across releases because track/work ids are derived from it.
@@ -99,7 +102,7 @@ impl OrbisStore {
     pub fn open(db_path: &Path, app_dir: PathBuf) -> Result<Self> {
         let conn = writer_ops::open_rw_connection(db_path)?;
         restrict_private_file(db_path);
-        Ok(Self { conn, app_dir, saved_queue_hash: Default::default() })
+        Ok(Self { conn, app_dir, saved_queue_hash: Default::default(), synced_user_state: Default::default() })
     }
 
     pub fn load_catalog(&self) -> (Vec<Track>, Vec<Mix>) {

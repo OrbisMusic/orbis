@@ -188,16 +188,18 @@ impl OrbisStore {
         let mut h = std::hash::DefaultHasher::new();
         std::hash::Hash::hash(&(&session.queue, &session.base_queue), &mut h);
         let queue_hash = std::hash::Hasher::finish(&h);
+        // One transaction: the blob (still the authority) and its table mirror never disagree after a crash.
+        let tx = rusqlite::Transaction::new_unchecked(&self.conn, rusqlite::TransactionBehavior::Immediate)?;
         if queue_hash != self.saved_queue_hash.get() {
             let queues = serde_json::to_string(&(&session.queue, &session.base_queue))?;
-            self.conn.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_queue_v1', ?1)", params![queues])?;
-            self.saved_queue_hash.set(queue_hash);
+            tx.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_queue_v1', ?1)", params![queues])?;
         }
         let json = serde_json::to_string(session)?;
-        self.conn.execute(
-            "INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1', ?1)",
-            params![json],
-        )?;
+        tx.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1', ?1)", params![json])?;
+        let synced = crate::user_state::sync_user_state(&tx, session, &self.synced_user_state.borrow())?;
+        tx.commit()?;
+        self.saved_queue_hash.set(queue_hash);
+        *self.synced_user_state.borrow_mut() = synced;
         Ok(())
     }
 }

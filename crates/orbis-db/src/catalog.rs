@@ -50,6 +50,7 @@ pub(crate) fn ensure_catalog_schema(conn: &Connection) -> Result<()> {
          CREATE INDEX IF NOT EXISTS idx_tracks_duration ON tracks(duration); \
          CREATE INDEX IF NOT EXISTS idx_tracks_genre_sort ON tracks(genre_sort, title_sort);",
     )?;
+    conn.execute_batch(crate::user_state::SCHEMA)?;
     Ok(())
 }
 
@@ -149,7 +150,9 @@ pub(crate) fn sync_display(conn: &Connection, tracks: &[Track]) -> Result<()> {
         let mut update = tx.prepare_cached(
             "UPDATE tracks SET disp_title = ?2, disp_album = ?3, disp_artist = ?4, disp_cover = ?5, disp_sig = ?6, \
                title_sort = ?7, artist_sort = ?8, album_sort = ?9, artist_key = ?10, genre_resolved = ?11, genre_sort = ?12, \
-               album_key = ?13, has_album = ?14, is_hires = ?15, lib_order = ?16, visible = 1 WHERE id = ?1",
+               album_key = ?13, has_album = ?14, is_hires = ?15, lib_order = ?16, visible = 1, \
+               rating = COALESCE((SELECT value FROM ratings WHERE key = 't:' || ?1), 0), \
+               play_count = COALESCE((SELECT n FROM play_counts WHERE track_id = ?1), 0) WHERE id = ?1",
         )?;
         for (i, t) in tracks.iter().enumerate() {
             let Some((sig, order, visible)) = current.remove(&t.id) else { continue };
