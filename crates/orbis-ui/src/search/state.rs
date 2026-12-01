@@ -180,7 +180,7 @@ impl SearchViewState {
         self.confirm_album_id = None;
     }
 
-    pub fn sync_caches(&mut self, tracks: &[Track], track_index: &HashMap<String, usize>, tracks_rev: u64) {
+    pub fn sync_caches(&mut self, tracks: &std::sync::Arc<Vec<Track>>, track_index: &HashMap<String, usize>, tracks_rev: u64) {
         // Only online results are checked against the library; 300K-track maps are not worth building otherwise.
         if !self.online_items.is_empty() {
             self.local_index.sync(tracks, tracks_rev);

@@ -78,7 +78,8 @@ fn sync_caches_and_clear_query_stay_consistent() {
         confirm_album_id: Some("ia:1".into()),
         ..Default::default()
     };
-    st.sync_caches(&tracks, &index, 1);
+    let lib = std::sync::Arc::new(tracks.clone());
+    st.sync_caches(&lib, &index, 1);
 
     assert_eq!(&*st.offline_cache.track_ids, ["t1"]);
     assert_eq!(st.offline_cache.albums.len(), 1);
