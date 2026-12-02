@@ -1,3 +1,4 @@
+use crate::core_loop;
 use crate::error::Result;
 use crate::gear_profiles::GearProfileStore;
 use crate::queue_ops::{QueueSaver, UPCOMING, gapless_slot, restore_queue};
@@ -128,6 +129,7 @@ impl OrbisCore {
         let event_subs = Arc::new(Mutex::new(Vec::new()));
         let (tap_tx, tap_rx) = std::sync::mpsc::channel::<Arc<MeterTap>>();
         let subs_bg = Arc::clone(&event_subs);
+        let wait_rt = tokio::runtime::Builder::new_current_thread().enable_time().build()?;
 
         thread::Builder::new().name("orbis-core".into()).spawn(move || {
             let dsp = DspConfig::default();
@@ -183,28 +185,8 @@ impl OrbisCore {
                 core.loaded_track_id = Some(first.id);
                 core.preload_next_slot();
             }
-            let mut last_bg_poll = Instant::now();
-            loop {
-                if last_bg_poll.elapsed() >= Duration::from_millis(20) {
-                    core.poll_background();
-                    last_bg_poll = Instant::now();
-                }
-                match req_rx.try_recv() {
-                    Ok((cmd, reply)) => {
-                        // A panicking command must not take the core thread (and every client) down with it.
-                        let resp = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| core.handle_command(cmd)))
-                            .unwrap_or_else(|_| OrbisResponse::Error { code: "core_panic".into(), message: "command panicked; core kept running".into() });
-                        let _ = reply.send_blocking(resp);
-                    }
-                    Err(async_channel::TryRecvError::Empty) => {
-                        core.poll_background();
-                        last_bg_poll = Instant::now();
-                        let active = core.playing || core.preview_path.is_some();
-                        thread::sleep(Duration::from_millis(if active { 20 } else { 50 }));
-                    }
-                    Err(async_channel::TryRecvError::Closed) => break,
-                }
-            }
+            let wait = |c: &Self| core_loop::next_wait(c.playing || c.preview_path.is_some());
+            core_loop::run(&mut core, &wait_rt, &req_rx, wait, Self::poll_background, Self::handle_command);
             core.close_queue_saver();
         })?;
 

@@ -1,6 +1,7 @@
 mod core_au;
 pub mod core_bus;
 mod core_dispatch;
+mod core_loop;
 mod core_ops;
 mod device_profiles;
 mod error;
