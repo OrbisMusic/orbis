@@ -1,4 +1,5 @@
 use super::*;
+use crate::region_views::Dirty;
 
 /// Body of `ModalKind::ReleasePicker`: catalog candidates for an album, each pinnable.
 pub fn render_release_picker_body(app: &OrbisApp, cluster_key: &str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
@@ -35,7 +36,7 @@ pub fn render_release_picker_body(app: &OrbisApp, cluster_key: &str, p: Palette,
                         .child(t(loc, "meta.clear_pin"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.set_release_pin(ck.clone(), None, cx);
-                            cx.notify();
+                            this.invalidate_each(Dirty::meta(), cx);
                         })),
                 ),
         );
@@ -121,7 +122,7 @@ pub fn render_release_picker_body(app: &OrbisApp, cluster_key: &str, p: Palette,
                                 .when(!is_pinned, |el| {
                                     el.on_click(cx.listener(move |this, _, _, cx| {
                                         this.set_release_pin(ck.clone(), Some(pin.clone()), cx);
-                                        cx.notify();
+                                        this.invalidate_each(Dirty::meta(), cx);
                                     }))
                                 }),
                         ),

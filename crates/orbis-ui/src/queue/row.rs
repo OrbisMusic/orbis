@@ -6,6 +6,7 @@ use crate::assets::icon_svg;
 use crate::cover::render_track_cover;
 use crate::i18n::{t, tf};
 use crate::popover_menu::menu_btn;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -106,7 +107,7 @@ pub fn render_queue_row(app: &OrbisApp, tr: &Track, slot: usize, role: QueueRowR
             )
             .on_drop(cx.listener(move |this, dragged: &DraggedQueueSlot, _, cx| {
                 this.move_queue_slot(dragged.slot, slot);
-                cx.notify();
+                this.invalidate(Dirty::Queue, cx);
             }));
     }
 
@@ -196,7 +197,7 @@ pub fn render_queue_row(app: &OrbisApp, tr: &Track, slot: usize, role: QueueRowR
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.jump_to_queue_slot(slot);
-                    cx.notify();
+                    this.invalidate_each([Dirty::Queue, Dirty::Transport], cx);
                 })),
         )
         .child(div().w(p.px(44.0)).text_size(p.text(12.2)).text_color(p.muted).flex_shrink_0().child(format_clock(tr.duration)))

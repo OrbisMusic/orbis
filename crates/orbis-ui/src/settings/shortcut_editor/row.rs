@@ -1,5 +1,6 @@
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::shortcuts::{Shortcut, glyphs};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -64,7 +65,7 @@ pub(super) fn shortcut_row(app: &OrbisApp, s: &'static Shortcut, is_last: bool, 
         .child(caps)
         .on_click(cx.listener(move |this, _, _, cx| {
             this.start_shortcut_recording(id);
-            cx.notify();
+            this.invalidate_each(Dirty::settings(), cx);
         }));
 
     let reset = div().id(SharedString::from(format!("sc-reset-{id}"))).size(p.px(26.0)).rounded(p.r(7.0)).flex().items_center().justify_center().when(

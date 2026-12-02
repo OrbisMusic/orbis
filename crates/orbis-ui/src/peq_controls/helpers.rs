@@ -1,5 +1,6 @@
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -48,7 +49,7 @@ fn mini_btn(
         .child(icon_svg(ico, 11.5 * p.m.zoom, p.ink))
         .on_click(cx.listener(move |this, _, _, cx| {
             on_press(this);
-            cx.notify();
+            this.invalidate(Dirty::Fidelity, cx);
         }))
         .into_any_element()
 }

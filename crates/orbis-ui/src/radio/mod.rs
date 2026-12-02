@@ -11,6 +11,7 @@ pub use state::{RadioAddField, RadioTab, RadioViewState};
 use crate::album_card::{FilterControlSpec, render_filter_control};
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*, rgba};
@@ -41,7 +42,7 @@ pub fn render_live_radio_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, O
             .child(label)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.radio_view.tab = tab;
-                cx.notify();
+                this.invalidate(Dirty::stage_page(), cx);
             }))
     };
 
@@ -100,7 +101,7 @@ pub fn render_live_radio_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, O
                     .child(div().text_size(p.text(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "radio.stop")))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.stop_live_radio(false);
-                        cx.notify();
+                        this.invalidate_each([Dirty::Transport, Dirty::Toast], cx);
                     })),
             )
     });
@@ -200,7 +201,7 @@ pub fn render_live_radio_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, O
                                     } else {
                                         this.radio_view.open_add_form();
                                     }
-                                    cx.notify();
+                                    this.invalidate(Dirty::stage_page(), cx);
                                 })),
                         ),
                 ),

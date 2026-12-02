@@ -2,6 +2,7 @@ use super::super::ai_state::AiInputField;
 use super::super::{section_card, setting_row};
 use super::{editable_input, pill_btn};
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -51,7 +52,7 @@ pub(super) fn render_api_card(app: &OrbisApp, p: Palette, cx: &mut Context<'_, O
                         this.ai_ui.last_test = None;
                         this.persist();
                     }
-                    cx.notify();
+                    this.invalidate_each(Dirty::settings(), cx);
                 }))
                 .into_any_element()
         })

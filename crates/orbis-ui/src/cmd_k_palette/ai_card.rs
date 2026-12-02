@@ -2,6 +2,8 @@ use crate::ai_actions::compact_ai_preview;
 use crate::assets::render_spinner;
 use crate::i18n;
 use crate::markdown::render_markdown;
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, StatefulInteractiveElement, Styled, div, prelude::*};
@@ -45,7 +47,7 @@ pub(super) fn render_prev_turns(app: &OrbisApp, p: Palette, cx: &mut Context<'_,
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.input_text = q_click.clone();
                     this.engine_ui.ai_reply = Some(a_click.clone());
-                    cx.notify();
+                    this.invalidate(Dirty::Layer(LayerKind::Modal), cx);
                 }))
                 .into_any_element()
         })

@@ -1,6 +1,7 @@
 use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::popover_menu::{anchored_menu, menu_btn, menu_card, menu_item};
+use crate::region_views::Dirty;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -42,7 +43,7 @@ pub(crate) fn render_empty_state(app: &OrbisApp, p: Palette, cx: &mut Context<'_
                         .on_click(cx.listener(|this, _, _, cx| {
                             let all: Vec<String> = this.tracks.iter().map(|t| t.id.clone()).collect();
                             this.start_queue(all, 0, "Your Shelf", None);
-                            cx.notify();
+                            this.invalidate(Dirty::Queue, cx);
                         })),
                 )
                 .child(
@@ -62,7 +63,7 @@ pub(crate) fn render_empty_state(app: &OrbisApp, p: Palette, cx: &mut Context<'_
                         .child(div().text_size(p.text(12.8)).text_color(p.ink).child(t(loc, "queue.start_radio")))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.queue_orbit_radio_batch(8);
-                            cx.notify();
+                            this.invalidate_each([Dirty::Queue, Dirty::Toast], cx);
                         })),
                 ),
         )
@@ -130,7 +131,7 @@ pub(crate) fn render_orbit_radio_footer(
                                 )
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.toggle_orbit_radio();
-                                    cx.notify();
+                                    this.invalidate(Dirty::queue_page(), cx);
                                 })),
                         )
                         .when_some(radio_hint, |el, hint| el.child(div().text_size(p.text(11.8)).text_color(p.muted).child(format!("· {hint}")))),
@@ -160,7 +161,7 @@ pub(crate) fn render_orbit_radio_footer(
                             .child(div().text_size(p.text(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(t(loc, "queue.radio_queue_5")))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.queue_orbit_radio_batch(5);
-                                cx.notify();
+                                this.invalidate_each([Dirty::Queue, Dirty::Toast], cx);
                             })),
                     )
                 })

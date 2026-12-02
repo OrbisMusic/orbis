@@ -3,6 +3,7 @@ mod gear;
 use super::{section_card, segment_btn, segment_group, setting_row, toggle_switch};
 use crate::assets::icon_svg;
 use crate::i18n::{t, tier_badge};
+use crate::region_views::Dirty;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use gear::{render_gear_card, set_resync, set_sdm, set_upsample, set_vol_mode};
@@ -36,7 +37,7 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
         .child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "modal.fidelity_title")))
         .on_click(cx.listener(|this, _, _, cx| {
             this.modal = Some(ModalKind::FidelityLedger);
-            cx.notify();
+            this.invalidate_each(Dirty::modal(), cx);
         }));
 
     let device_row = div()

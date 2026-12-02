@@ -1,4 +1,5 @@
 use super::*;
+use crate::region_views::Dirty;
 
 impl OrbisApp {
     #[cfg(all(target_os = "macos", feature = "visualizer"))]
@@ -167,7 +168,7 @@ impl OrbisApp {
             let _ = this.update(cx, |app, cx| {
                 if app.visualizer.browse == Some(group) {
                     app.visualizer.browse_list = list;
-                    cx.notify();
+                    app.invalidate_each(Dirty::settings(), cx);
                 }
             });
         })

@@ -1,5 +1,6 @@
 use super::chips::{DossierBadge, dossier_badge};
 use super::*;
+use crate::region_views::Dirty;
 
 pub(super) fn dossier_header(
     m: &AlbumMetadata,
@@ -55,7 +56,6 @@ pub(super) fn dossier_header(
                 .child(t(loc, "meta.wrong_match"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.open_release_picker(ck_pick.clone(), cx);
-                    cx.notify();
                 })),
         )
         .child(
@@ -85,7 +85,7 @@ pub(super) fn dossier_header(
                 }))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.generate_album_metadata_ai(ck_regen.clone(), cx);
-                    cx.notify();
+                    this.invalidate_each(Dirty::meta(), cx);
                 })),
         )
         .into_any_element()

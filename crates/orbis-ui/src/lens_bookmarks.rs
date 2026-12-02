@@ -51,7 +51,7 @@ pub fn render_bookmarks_and_tags_section(app: &OrbisApp, p: Palette, cx: &mut Co
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.engine_ui.lens_criteria = crit_apply.clone();
                             this.refresh_lens();
-                            cx.notify();
+                            this.invalidate_each(Dirty::lens(), cx);
                         })),
                 )
                 .child(
@@ -95,7 +95,7 @@ pub fn render_bookmarks_and_tags_section(app: &OrbisApp, p: Palette, cx: &mut Co
             .child(div().text_size(p.text(11.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "lens.save_bookmark")))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.save_current_lens_bookmark();
-                cx.notify();
+                this.invalidate_each(Dirty::lens(), cx);
             }))
             .into_any_element(),
     );
@@ -145,7 +145,7 @@ pub fn render_bookmarks_and_tags_section(app: &OrbisApp, p: Palette, cx: &mut Co
                         c.include_tags.push(tag_click.clone());
                     }
                     this.refresh_lens();
-                    cx.notify();
+                    this.invalidate_each(Dirty::lens(), cx);
                 }))
                 .into_any_element()
         })
@@ -173,7 +173,7 @@ pub fn render_bookmarks_and_tags_section(app: &OrbisApp, p: Palette, cx: &mut Co
             .on_click(cx.listener(|this, _, _, cx| {
                 this.engine_ui.lens_criteria.credit_person = None;
                 this.refresh_lens();
-                cx.notify();
+                this.invalidate_each(Dirty::lens(), cx);
             }))
     });
 

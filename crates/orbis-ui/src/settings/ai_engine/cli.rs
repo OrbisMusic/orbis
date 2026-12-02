@@ -1,6 +1,8 @@
 use super::super::section_card;
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -81,7 +83,7 @@ pub(super) fn render_cli_card(app: &OrbisApp, active: &ActiveBackend, p: Palette
                             .child(icon_svg("chevron-down", 12.0 * p.m.zoom, p.muted))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.open_cli_model_menu(kind, false, cx);
-                                cx.notify();
+                                this.invalidate(Dirty::Layer(LayerKind::Menus), cx);
                             })),
                     )
                 })
@@ -105,7 +107,7 @@ pub(super) fn render_cli_card(app: &OrbisApp, active: &ActiveBackend, p: Palette
                             .child(t(loc, "settings.ai_connect_mcp"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.connect_cli_mcp(kind, cx);
-                                cx.notify();
+                                this.invalidate_each([Dirty::settings_page(), Dirty::Toast], cx);
                             })),
                     )
                 })
@@ -129,7 +131,7 @@ pub(super) fn render_cli_card(app: &OrbisApp, active: &ActiveBackend, p: Palette
                             .child(t(loc, "settings.ai_cli_use"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.select_ai_cli(kind);
-                                cx.notify();
+                                this.invalidate_each(Dirty::settings(), cx);
                             })),
                     )
                 });

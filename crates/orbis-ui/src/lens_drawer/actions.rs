@@ -1,4 +1,5 @@
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div};
@@ -51,7 +52,7 @@ pub(super) fn lens_chip(
         .child(label)
         .on_click(cx.listener(move |this, _, _, cx| {
             on_press(this);
-            cx.notify();
+            this.invalidate_each(Dirty::lens(), cx);
         }))
         .into_any_element()
 }

@@ -1,4 +1,5 @@
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -44,7 +45,7 @@ pub fn render_peq_canvas(bands: &[PeqBand], selected_idx: usize, sample_rate: u3
             MouseButton::Left,
             cx.listener(|this, ev: &MouseDownEvent, _, cx| {
                 this.begin_peq_drag(ev.position);
-                cx.notify();
+                this.invalidate_each(Dirty::peq(), cx);
             }),
         )
         .child(

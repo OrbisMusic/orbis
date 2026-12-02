@@ -1,4 +1,5 @@
 use super::*;
+use crate::region_views::Dirty;
 
 /// What the dossier header may claim about where its facts came from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -169,7 +170,7 @@ pub(crate) fn meta_credit_pill(idx: usize, role: &str, name: &str, instrument: O
         .child(div().min_w(p.px(0.0)).truncate().text_size(p.text(11.5)).text_color(p.ink).child(right))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.open_credit_lens(&person);
-            cx.notify();
+            this.invalidate_each(Dirty::modal(), cx);
         }))
         .into_any_element()
 }

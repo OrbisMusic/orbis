@@ -1,5 +1,6 @@
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::settings::{segment_btn, segment_group};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -38,7 +39,7 @@ pub(super) fn mode_ctrl(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<'_, O
                     .child(icon_svg("x", 11.0 * p.m.zoom, p.subtle))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.viz_toggle_lock();
-                        cx.notify();
+                        this.invalidate_each([Dirty::settings_page(), Dirty::Toast], cx);
                     })),
             )
         })

@@ -3,6 +3,7 @@ use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::peq_canvas::render_peq_canvas;
 use crate::peq_controls::render_peq_controls;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -53,7 +54,7 @@ pub(super) fn render_peq_row(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Or
                 .child(div().mt(p.px(2.0)).text_size(p.text(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(format!("{:+.1} dB", b.gain_db)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.engine_ui.peq_selected_band = i;
-                    cx.notify();
+                    this.invalidate_each(Dirty::peq(), cx);
                 }))
         })
         .collect();
@@ -141,7 +142,7 @@ pub(super) fn render_ir_control(app: &OrbisApp, p: Palette, cx: &mut Context<'_,
                     if this.audio.active_ir.is_some() {
                         this.audio.load_ir(None, |_, _, _| {});
                         this.notify_toast(t(loc, "settings.toast_ir_cleared"));
-                        cx.notify();
+                        this.invalidate_each([Dirty::settings_page(), Dirty::Toast], cx);
                     } else {
                         let rx = cx.prompt_for_paths(PathPromptOptions {
                             files: true,

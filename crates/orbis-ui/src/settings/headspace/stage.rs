@@ -1,6 +1,7 @@
 use super::edit_headspace;
 use super::params::{HsParam, STAGE, TRACKS};
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -86,7 +87,7 @@ pub(super) fn render_stage(cfg: HeadSpaceConfig, on: bool, model: HeadModel, loc
                     this.engine_ui.hs_drag = Some((HsParam::Angle, true));
                     this.drag_headspace_at(ev.position);
                 }
-                cx.notify();
+                this.invalidate_each([Dirty::Fidelity, Dirty::Toast], cx);
             }),
         )
         .child(

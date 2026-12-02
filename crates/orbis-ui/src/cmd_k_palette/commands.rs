@@ -1,4 +1,5 @@
 use crate::i18n;
+use crate::region_views::Dirty;
 use crate::state::{ModalKind, OrbisApp, SettingsTab};
 use gpui::Context;
 use orbis_control::{GearProfileStore, parse_slash_command};
@@ -198,7 +199,7 @@ impl OrbisApp {
                 } else {
                     app.dispatch_ai_prompt(raw, cx);
                 }
-                cx.notify();
+                app.invalidate_each(Dirty::modal(), cx);
             });
         })
         .detach();

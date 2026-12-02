@@ -1,5 +1,6 @@
 use super::super::{section_card, setting_row};
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -62,7 +63,7 @@ pub(super) fn render_extra_cards(app: &OrbisApp, p: Palette, cx: &mut Context<'_
                 this.persist();
                 let loc = this.session.locale;
                 this.notify_toast(t(loc, "settings.separators_toast"));
-                cx.notify();
+                this.invalidate_each([Dirty::settings_page(), Dirty::Toast], cx);
             }))
     }));
     let tags_card = section_card(

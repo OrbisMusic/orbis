@@ -4,6 +4,8 @@
 use super::ai_card::{render_ai_card, render_prev_turns};
 use crate::assets::{icon_svg, render_spinner};
 use crate::i18n;
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::{OrbisApp, SettingsTab};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -61,7 +63,7 @@ pub(super) fn render_cmd_k_panel(app: &OrbisApp, rows: Vec<AnyElement>, p: Palet
         .when(listening, |el| el.child(i18n::t(loc, "cmdk.voice_stop")))
         .on_click(cx.listener(|this, _, _, cx| {
             this.toggle_voice_ptt(cx);
-            cx.notify();
+            this.invalidate_each([Dirty::Layer(LayerKind::Modal), Dirty::Toast], cx);
         }));
 
     let engine_badge = div()
@@ -115,7 +117,7 @@ pub(super) fn render_cmd_k_panel(app: &OrbisApp, rows: Vec<AnyElement>, p: Palet
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.input_text = prompt.to_string();
                 this.dispatch_ai_prompt(prompt.to_string(), cx);
-                cx.notify();
+                this.invalidate(Dirty::Layer(LayerKind::Modal), cx);
             }))
             .into_any_element()
     })

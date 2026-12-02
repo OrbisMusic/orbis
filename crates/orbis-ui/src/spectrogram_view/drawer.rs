@@ -1,4 +1,6 @@
 use super::*;
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 
 /// Sheet that slides up from the player bar (same curve as the output picker); fills in live while analysing.
 pub fn render_spectro_drawer(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
@@ -52,7 +54,7 @@ pub fn render_spectro_drawer(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Or
                 .child(crate::assets::icon_svg("x", 14.0 * p.m.zoom, p.muted))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.close_spectrogram();
-                    cx.notify();
+                    this.invalidate_each([Dirty::Layer(LayerKind::Drawers), Dirty::player_right()], cx);
                 })),
         );
 

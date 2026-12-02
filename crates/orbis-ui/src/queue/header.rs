@@ -1,4 +1,5 @@
 use super::*;
+use crate::region_views::Dirty;
 
 pub(super) fn render_header(
     app: &OrbisApp,
@@ -64,7 +65,7 @@ pub(super) fn render_header(
                             .child(div().text_size(p.text(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(t(loc, "queue.undo")))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.undo_queue_change();
-                                cx.notify();
+                                this.invalidate_each([Dirty::Queue, Dirty::Toast], cx);
                             })),
                     )
                 })
@@ -87,7 +88,7 @@ pub(super) fn render_header(
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if upcoming_count > 0 {
                                 this.clear_upcoming();
-                                cx.notify();
+                                this.invalidate_each([Dirty::Queue, Dirty::Toast], cx);
                             }
                         })),
                 )
@@ -161,7 +162,7 @@ pub(super) fn render_section_divider(app: &OrbisApp, history_count: usize, p: Pa
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if history_count > 0 {
                         this.queue_ui.show_history = !this.queue_ui.show_history;
-                        cx.notify();
+                        this.invalidate(Dirty::queue_page(), cx);
                     }
                 })),
         )

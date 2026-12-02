@@ -1,4 +1,6 @@
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::{ModalKind, OrbisApp};
 use gpui::Context;
 use orbis_control::GearProfileStore;
@@ -123,7 +125,7 @@ impl OrbisApp {
         self.engine_ui.ai_stream_raw.clear();
         self.engine_ui.ai_actions_pending = false;
         self.engine_ui.ai_reply = None;
-        cx.notify();
+        self.invalidate(Dirty::Layer(LayerKind::Modal), cx);
         let core = self.remote_bridge.core_handle();
         let cfg = self.session.ai.clone();
         let clis = self.ai_ui.clis.clone();
@@ -149,7 +151,7 @@ impl OrbisApp {
                     AiStreamEvent::Started { backend_label } => {
                         let _ = this.update(cx, |app, cx| {
                             app.engine_ui.ai_stream_backend = Some(backend_label);
-                            cx.notify();
+                            app.invalidate(Dirty::Layer(LayerKind::Modal), cx);
                         });
                     }
                     AiStreamEvent::Delta(chunk) => {
@@ -160,7 +162,7 @@ impl OrbisApp {
                             let (vis, in_actions) = visible_stream_markdown(&app.engine_ui.ai_stream_raw);
                             app.engine_ui.ai_actions_pending = in_actions;
                             app.engine_ui.ai_reply = Some(vis.to_string());
-                            cx.notify();
+                            app.invalidate(Dirty::Layer(LayerKind::Modal), cx);
                         });
                     }
                     AiStreamEvent::Done(out) => {
@@ -206,7 +208,7 @@ impl OrbisApp {
                     app.engine_ui.ai_busy = false;
                     app.engine_ui.ai_started_at = None;
                     app.engine_ui.ai_actions_pending = false;
-                    cx.notify();
+                    app.invalidate(Dirty::Layer(LayerKind::Modal), cx);
                 });
             }
         })
@@ -236,7 +238,7 @@ impl OrbisApp {
                     Err(err) => app.toast_error(err.clone()),
                 }
                 app.ai_ui.last_test = Some(res);
-                cx.notify();
+                app.invalidate_each([Dirty::settings_page(), Dirty::Toast], cx);
             });
         })
         .detach();

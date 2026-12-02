@@ -1,6 +1,7 @@
 use super::card::group_card;
 use crate::assets::{icon_svg, render_spinner};
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::visualizer::VisualizerState;
@@ -95,7 +96,7 @@ pub(super) fn library(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<'_, Orb
                     )))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.viz_browse(VisualizerState::FAVORITES, cx);
-                        cx.notify();
+                        this.invalidate_each(Dirty::settings(), cx);
                     })),
             ),
         )

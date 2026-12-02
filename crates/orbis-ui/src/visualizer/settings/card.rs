@@ -1,5 +1,6 @@
 use crate::assets::{icon_svg, render_spinner};
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -103,7 +104,7 @@ pub(super) fn group_card(app: &OrbisApp, p: Palette, cx: &gpui::Context<'_, Orbi
                                         if this.visualizer.browse == Some(name) {
                                             this.viz_browse(name, cx);
                                         }
-                                        cx.notify();
+                                        this.invalidate_each(Dirty::settings(), cx);
                                     })),
                             ),
                     )
@@ -116,14 +117,14 @@ pub(super) fn group_card(app: &OrbisApp, p: Palette, cx: &gpui::Context<'_, Orbi
                     if presets::add(name) {
                         cx.spawn(async move |this, cx| {
                             cx.background_executor().spawn(async { presets::run_pending() }).await;
-                            let _ = this.update(cx, |_, cx| cx.notify());
+                            let _ = this.update(cx, |app, cx| app.invalidate_each(Dirty::settings(), cx));
                         })
                         .detach();
                     }
                 }
                 State::Installing => {}
             }
-            cx.notify();
+            this.invalidate_each(Dirty::settings(), cx);
         }))
         .into_any_element()
 }

@@ -1,5 +1,6 @@
 use super::AiInputField;
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use gpui::Context;
 use orbis_mcp::ai_engine::{ApiKeySource, clear_provider_key, probe_all, resolve_provider_key, save_provider_key, test_connection_sync};
@@ -34,7 +35,7 @@ impl OrbisApp {
                     let n = found.to_string();
                     app.toast_success(tf(app.session.locale, "settings.ai_toast_detected", &[("n", &n)]));
                 }
-                cx.notify();
+                app.invalidate_each([Dirty::settings_page(), Dirty::Toast], cx);
             });
         })
         .detach();
@@ -57,7 +58,7 @@ impl OrbisApp {
                     Err(err) => app.toast_error(err.clone()),
                 }
                 app.ai_ui.last_test = Some(res);
-                cx.notify();
+                app.invalidate_each([Dirty::settings_page(), Dirty::Toast], cx);
             });
         })
         .detach();
@@ -93,7 +94,7 @@ impl OrbisApp {
                         app.toast_error(tf(loc, "settings.ai_toast_keychain_err", &[("err", &err)]));
                     }
                 }
-                cx.notify();
+                app.invalidate_each([Dirty::settings_page(), Dirty::Toast], cx);
             });
         })
         .detach();
@@ -120,7 +121,7 @@ impl OrbisApp {
                 } else {
                     app.toast_error(tf(loc, "settings.ai_toast_key_remove_err", &[("provider", provider.label())]));
                 }
-                cx.notify();
+                app.invalidate_each([Dirty::settings_page(), Dirty::Toast], cx);
             });
         })
         .detach();
@@ -166,7 +167,7 @@ impl OrbisApp {
                     }
                     Err(e) => app.toast_error(e.to_string()),
                 }
-                cx.notify();
+                app.invalidate_each([Dirty::settings_page(), Dirty::Toast], cx);
             });
         })
         .detach();
@@ -184,7 +185,7 @@ impl OrbisApp {
             let _ = this.update(cx, |app, cx| {
                 app.ai_ui.acoustid_saved = still;
                 app.toast_success(t(app.session.locale, "settings.acoustid_cleared"));
-                cx.notify();
+                app.invalidate_each([Dirty::settings_page(), Dirty::Toast], cx);
             });
         })
         .detach();

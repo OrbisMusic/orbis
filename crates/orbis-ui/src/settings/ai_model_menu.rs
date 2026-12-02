@@ -3,6 +3,8 @@ mod submenu;
 use super::ai_model_state::AiModelMenuTarget;
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*, rgba};
@@ -59,10 +61,10 @@ pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
                 .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                     if *hovered && has_submenu {
                         this.ai_ui.model_menu.hovered_family = Some(fam_h.clone());
-                        cx.notify();
+                        this.invalidate(Dirty::Layer(LayerKind::Menus), cx);
                     } else if *hovered && !has_submenu && this.ai_ui.model_menu.hovered_family.is_some() {
                         this.ai_ui.model_menu.hovered_family = None;
-                        cx.notify();
+                        this.invalidate(Dirty::Layer(LayerKind::Menus), cx);
                     }
                 }))
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -76,7 +78,7 @@ pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
                         }
                         AiModelMenuTarget::Api(_) => this.select_api_model_choice(def_id.clone()),
                     }
-                    cx.notify();
+                    this.invalidate_each([Dirty::Layer(LayerKind::Menus), Dirty::settings_page()], cx);
                 }))
                 .child(
                     div()
@@ -164,7 +166,7 @@ pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
                                 AiModelMenuTarget::Cli(k) => this.open_cli_model_menu(k, true, cx),
                                 AiModelMenuTarget::Api(prov) => this.open_api_model_menu(prov, true, cx),
                             }
-                            cx.notify();
+                            this.invalidate(Dirty::Layer(LayerKind::Menus), cx);
                         })),
                 ),
         )
@@ -200,7 +202,7 @@ pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
         .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
         .on_click(cx.listener(|this, _, _, cx| {
             this.ai_ui.model_menu.close();
-            cx.notify();
+            this.invalidate(Dirty::Layer(LayerKind::Menus), cx);
         }))
         .child(div().flex().items_start().gap(p.px(8.0)).child(left_panel).when_some(right_submenu, |el, sub| el.child(sub)))
         .into_any_element()

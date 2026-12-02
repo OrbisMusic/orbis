@@ -1,6 +1,8 @@
 use super::super::ai_model_state::AiModelMenuTarget;
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*, rgba};
@@ -50,7 +52,7 @@ pub(super) fn render_effort_submenu(
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let AiModelMenuTarget::Cli(k) = target {
                         this.select_cli_model_choice(k, f_c.clone(), mid.clone(), Some(eid.clone()));
-                        cx.notify();
+                        this.invalidate_each([Dirty::Layer(LayerKind::Menus), Dirty::settings_page()], cx);
                     }
                 }))
                 .into_any_element()

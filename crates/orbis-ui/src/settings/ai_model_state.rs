@@ -1,4 +1,6 @@
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use gpui::Context;
 use orbis_mcp::ai_models::{AiModelEntry, discover_cli_models, fetch_api_models_sync, format_effort_label};
@@ -66,7 +68,7 @@ impl OrbisApp {
                 } else {
                     app.ai_ui.model_menu.cli_models.insert(kind, list);
                 }
-                cx.notify();
+                app.invalidate_each([Dirty::Layer(LayerKind::Menus), Dirty::settings_page()], cx);
             });
         })
         .detach();
@@ -100,7 +102,7 @@ impl OrbisApp {
                         app.ai_ui.model_menu.error = Some(e);
                     }
                 }
-                cx.notify();
+                app.invalidate_each([Dirty::Layer(LayerKind::Menus), Dirty::settings_page()], cx);
             });
         })
         .detach();

@@ -1,5 +1,6 @@
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
@@ -77,7 +78,7 @@ pub fn render_album_graph_details(app: &OrbisApp, details: &AlbumGraphDetails, p
                         )))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.start_track_from_shelf(&tid);
-                            cx.notify();
+                            this.invalidate(Dirty::Queue, cx);
                         }))
                         .into_any_element()
                 })
@@ -127,7 +128,7 @@ pub fn render_album_graph_details(app: &OrbisApp, details: &AlbumGraphDetails, p
                 .child(div().text_size(p.text(11.8)).text_color(p.ink).child(cr.person.clone()))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.open_credit_lens(&person_click);
-                    cx.notify();
+                    this.invalidate_each(Dirty::modal(), cx);
                 }))
                 .into_any_element()
         })

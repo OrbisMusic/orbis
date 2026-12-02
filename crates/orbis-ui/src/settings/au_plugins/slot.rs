@@ -1,5 +1,6 @@
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -33,7 +34,7 @@ fn icon_btn(
         .when(enabled, |el| {
             el.cursor_pointer().hover(|s| s.border_color(p.accent)).on_click(cx.listener(move |this, _, _, cx| {
                 on(this, cx);
-                cx.notify();
+                this.invalidate_each(Dirty::settings(), cx);
             }))
         })
         .when(!enabled, |el| el.opacity(0.35))

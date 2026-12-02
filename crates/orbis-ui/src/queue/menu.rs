@@ -2,6 +2,7 @@ use super::row::QueueRowRole;
 use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::popover_menu::{anchored_menu, menu_card, menu_item, menu_sep};
+use crate::region_views::Dirty;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -30,7 +31,7 @@ pub(crate) fn toolbar_icon_btn(
         .child(icon_svg(ico, 15.5 * p.m.zoom, if active { p.accent } else { p.subtle }))
         .on_click(cx.listener(move |this, _, _, cx| {
             on_press(this);
-            cx.notify();
+            this.invalidate_each([Dirty::Queue, Dirty::Toast], cx);
         }))
         .into_any_element()
 }

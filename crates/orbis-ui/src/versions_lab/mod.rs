@@ -5,6 +5,7 @@ mod oracle_tests;
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::library_view::after_render;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -121,7 +122,7 @@ pub fn render_versions_lab_body(app: &OrbisApp, cluster_key: &str, p: Palette, c
                                 .child(div().text_size(p.text(11.2)).child(t(loc, "hero.play")))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.start_queue(ids.clone(), 0, source.clone(), None);
-                                    cx.notify();
+                                    this.invalidate(Dirty::Queue, cx);
                                 })),
                         )
                         .child(
@@ -141,7 +142,7 @@ pub fn render_versions_lab_body(app: &OrbisApp, cluster_key: &str, p: Palette, c
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.audio.dispatch(OrbisCommand::SwitchEdition { cluster_key: ck.clone(), edition_label: lbl.clone() });
                                     this.engine_ui.ipc_cache.borrow_mut().album_editions = None;
-                                    cx.notify();
+                                    this.invalidate(Dirty::Library, cx);
                                 })),
                         ),
                 )
@@ -240,7 +241,7 @@ pub fn render_versions_lab_body(app: &OrbisApp, cluster_key: &str, p: Palette, c
                             if resume > 0.0 {
                                 this.seek_to(resume);
                             }
-                            cx.notify();
+                            this.invalidate_each([Dirty::Queue, Dirty::ClockSecond], cx);
                         }))
                         .into_any_element()
                 }))

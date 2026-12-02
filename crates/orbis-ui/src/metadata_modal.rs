@@ -5,6 +5,7 @@ pub(crate) use details::{render_empty_prompt, render_lyrics_preview, render_rich
 use crate::assets::{icon_svg, render_spinner};
 use crate::cover::render_track_cover;
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -65,7 +66,7 @@ pub(crate) fn render_track_meta_actions(app: &OrbisApp, tr: &Track, host: MetaAc
                 }))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.generate_track_metadata_ai(tid_gen.clone(), false, cx);
-                    cx.notify();
+                    this.invalidate_each(Dirty::meta(), cx);
                 })),
         )
         .when(has_lyrics, |el| {
@@ -124,7 +125,7 @@ pub(crate) fn render_track_meta_actions(app: &OrbisApp, tr: &Track, host: MetaAc
                     .child(div().text_size(p.text(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "meta.apply_genre_tag")))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.apply_track_metadata_tags(&tid_apply);
-                        cx.notify();
+                        this.invalidate_each(Dirty::meta(), cx);
                     })),
             )
         })

@@ -1,4 +1,6 @@
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::{ModalKind, OrbisApp};
 use gpui::Context;
 use orbis_mcp::updater::{UpdateStatus, check_for_updates, download_and_install_update};
@@ -75,7 +77,7 @@ impl OrbisApp {
                         }
                     }
                 }
-                cx.notify();
+                app.invalidate_each([Dirty::Layer(LayerKind::Titlebar), Dirty::Layer(LayerKind::Modal), Dirty::Toast], cx);
             });
         })
         .detach();
@@ -118,7 +120,7 @@ impl OrbisApp {
                         app.resolve_toast(toast_id, crate::toast::ToastKind::Error, err);
                     }
                 }
-                cx.notify();
+                app.invalidate_each([Dirty::Layer(LayerKind::Titlebar), Dirty::Layer(LayerKind::Modal), Dirty::Toast], cx);
             });
         })
         .detach();

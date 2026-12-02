@@ -2,6 +2,7 @@ use super::super::catalog::CURATED_RADIO_DIRECTORY;
 use super::super::state::RadioTab;
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -145,7 +146,7 @@ pub fn render_empty_hero(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisA
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     cx.stop_propagation();
                                     this.save_radio_station(st_save.clone());
-                                    cx.notify();
+                                    this.invalidate_each([Dirty::stage_page(), Dirty::Toast], cx);
                                 })),
                         ),
                 )
@@ -197,7 +198,7 @@ pub fn render_empty_hero(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisA
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.play_or_toggle_radio(&st_play);
-                    cx.notify();
+                    this.invalidate_each([Dirty::Transport, Dirty::Track, Dirty::Toast], cx);
                 }))
                 .into_any_element()
         })

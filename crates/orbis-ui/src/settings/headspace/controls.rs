@@ -2,6 +2,7 @@ use super::super::{segment_btn, segment_group, toggle_switch};
 use super::edit_headspace;
 use super::params::{HsParam, TRACKS};
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -34,7 +35,7 @@ pub(super) fn slider(param: HsParam, cfg: &HeadSpaceConfig, loc: LocaleId, activ
                     this.engine_ui.hs_drag = Some((param, false));
                     this.drag_headspace_at(ev.position);
                 }
-                cx.notify();
+                this.invalidate_each([Dirty::Fidelity, Dirty::Toast], cx);
             }),
         )
         .child(canvas(move |b, _, _| TRACKS.with(|t| t.borrow_mut()[param.idx()] = Some(b)), |_, _, _, _| {}).absolute().size_full())

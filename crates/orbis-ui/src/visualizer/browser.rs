@@ -1,4 +1,6 @@
 use super::{VisualizerState, preset_label};
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, InteractiveElement, IntoElement, ParentElement, Styled, div};
@@ -85,12 +87,12 @@ pub(super) fn render_browser(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.viz_toggle_favorite(&fav_rel);
-                            cx.notify();
+                            this.invalidate_each(Dirty::settings(), cx);
                         })),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.viz_play(play_rel.clone());
-                    cx.notify();
+                    this.invalidate_each([Dirty::settings_page(), Dirty::Layer(LayerKind::VizOverlay), Dirty::player_right(), Dirty::Toast], cx);
                 }))
                 .into_any_element()
         })
@@ -164,7 +166,7 @@ pub(super) fn render_browser(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<
                                     .child(icon_svg("x", 13.0 * p.m.zoom, p.subtle))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.viz_browse(group, cx);
-                                        cx.notify();
+                                        this.invalidate_each(Dirty::settings(), cx);
                                     })),
                             ),
                     ),

@@ -9,6 +9,7 @@ pub use params::HsParam;
 
 use super::{segment_btn, segment_group, toggle_switch};
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use controls::{group_title, slider};
@@ -121,7 +122,7 @@ pub(super) fn render_headspace_card(app: &OrbisApp, p: Palette, cx: &mut Context
         .child(t(loc, "hs.sec_bands").to_uppercase())
         .on_click(cx.listener(|this, _, _, cx| {
             this.engine_ui.hs_bands_open = !this.engine_ui.hs_bands_open;
-            cx.notify();
+            this.invalidate_each(Dirty::settings(), cx);
         }));
 
     let mut body = div()

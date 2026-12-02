@@ -6,6 +6,7 @@ use super::state::RadioAddField;
 use crate::assets::icon_svg;
 use crate::cover::cover_palette;
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -99,7 +100,7 @@ pub fn render_station_row(app: &OrbisApp, idx: usize, st: &RadioStation, is_save
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.play_or_toggle_radio(&st_play);
-                    cx.notify();
+                    this.invalidate_each([Dirty::Transport, Dirty::Track, Dirty::Toast], cx);
                 })),
         )
         .child(if is_saved_list {
@@ -116,7 +117,7 @@ pub fn render_station_row(app: &OrbisApp, idx: usize, st: &RadioStation, is_save
                 .child(icon_svg("trash-2", 14.0 * p.m.zoom, p.muted))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.remove_radio_station(&id_del, None);
-                    cx.notify();
+                    this.invalidate_each([Dirty::Transport, Dirty::Toast], cx);
                 }))
                 .into_any_element()
         } else {
@@ -147,7 +148,7 @@ pub fn render_station_row(app: &OrbisApp, idx: usize, st: &RadioStation, is_save
                     } else {
                         this.save_radio_station(st_save.clone());
                     }
-                    cx.notify();
+                    this.invalidate_each([Dirty::Transport, Dirty::Toast], cx);
                 }))
                 .into_any_element()
         })
@@ -177,7 +178,7 @@ pub fn render_add_station_form(app: &OrbisApp, p: Palette, cx: &mut Context<'_, 
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.radio_view.filter_active = false;
                 this.radio_view.active_field = Some(field);
-                cx.notify();
+                this.invalidate(Dirty::stage_page(), cx);
             }))
     };
 
@@ -223,7 +224,7 @@ pub fn render_add_station_form(app: &OrbisApp, p: Palette, cx: &mut Context<'_, 
                         .child(t(loc, "settings.ai_save"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.submit_custom_radio_station();
-                            cx.notify();
+                            this.invalidate_each([Dirty::stage_page(), Dirty::Toast], cx);
                         })),
                 )
                 .child(
@@ -242,7 +243,7 @@ pub fn render_add_station_form(app: &OrbisApp, p: Palette, cx: &mut Context<'_, 
                         .child(t(loc, "common.cancel"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.radio_view.close_add_form();
-                            cx.notify();
+                            this.invalidate(Dirty::stage_page(), cx);
                         })),
                 ),
         )

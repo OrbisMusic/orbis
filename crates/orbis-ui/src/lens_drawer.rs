@@ -213,7 +213,7 @@ pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisAp
         .on_click(cx.listener(move |this, _, _, cx| {
             this.start_orbit_radio_from(&seed_id);
             this.close_modal();
-            cx.notify();
+            this.invalidate_each(Dirty::modal(), cx);
         }));
 
     let matching_n = lens.total_tracks.to_string();

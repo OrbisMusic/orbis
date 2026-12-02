@@ -3,6 +3,8 @@ mod state;
 pub use state::TagEditorState;
 
 use crate::i18n::t;
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
@@ -49,7 +51,7 @@ pub fn render_tag_editor_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, O
                     if let Some(ref mut st) = this.engine_ui.tag_editor {
                         st.active_field = idx;
                     }
-                    cx.notify();
+                    this.invalidate(Dirty::Layer(LayerKind::Modal), cx);
                 }))
                 .into_any_element()
         })
@@ -122,7 +124,7 @@ pub fn render_tag_editor_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, O
                         .child(t(loc, "tags.preview_btn"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.preview_tag_edits();
-                            cx.notify();
+                            this.invalidate(Dirty::Layer(LayerKind::Modal), cx);
                         })),
                 )
                 .child(
@@ -142,7 +144,7 @@ pub fn render_tag_editor_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, O
                         .child(t(loc, "tags.apply_btn"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.apply_tag_edits();
-                            cx.notify();
+                            this.invalidate_each([Dirty::Layer(LayerKind::Modal), Dirty::Toast], cx);
                         })),
                 ),
         )

@@ -141,7 +141,7 @@ pub(super) fn render_au_card(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Or
                                         app.invalidate_each(Dirty::settings(), cx);
                                     });
                                 }
-                                cx.notify();
+                                this.invalidate_each(Dirty::settings(), cx);
                             }))
                         }),
                 )

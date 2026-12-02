@@ -1,6 +1,7 @@
 use super::super::{section_card, setting_row};
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div};
@@ -84,7 +85,7 @@ pub(super) fn render_speaker_card(app: &OrbisApp, p: Palette, cx: &mut Context<'
                     cfg.speaker = SpeakerSetupConfig::default();
                     cfg.preamp_db = orbis_control::required_headroom_db(&cfg);
                     this.apply_dsp_silent(cfg);
-                    cx.notify();
+                    this.invalidate_each([Dirty::Fidelity, Dirty::Toast], cx);
                 })),
         )
         .into_any_element();
@@ -124,7 +125,7 @@ fn nudge_pair(
             .child(icon_svg(ico, 11.0 * p.m.zoom, p.ink))
             .on_click(cx.listener(move |this, _, _, cx| {
                 edit_speaker(this, f);
-                cx.notify();
+                this.invalidate_each([Dirty::Fidelity, Dirty::Toast], cx);
             }))
     };
     div()
@@ -157,7 +158,7 @@ fn pill_toggle(id: &'static str, label: &'static str, active: bool, p: Palette, 
         .child(label)
         .on_click(cx.listener(move |this, _, _, cx| {
             edit_speaker(this, f);
-            cx.notify();
+            this.invalidate_each([Dirty::Fidelity, Dirty::Toast], cx);
         }))
         .into_any_element()
 }

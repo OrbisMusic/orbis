@@ -1,4 +1,6 @@
 use crate::assets::icon_svg;
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, StatefulInteractiveElement, Styled, div};
@@ -30,7 +32,7 @@ pub(super) fn render_synced_karaoke(
             .on_click(cx.listener(|this, _, _, cx| {
                 this.karaoke_manual_until = None;
                 this.seek_to(0.0);
-                cx.notify();
+                this.invalidate(Dirty::ClockSecond, cx);
             }))
             .into_any_element()
     });
@@ -41,7 +43,7 @@ pub(super) fn render_synced_karaoke(
         let seek = cx.listener(move |this, _, _, cx| {
             this.karaoke_manual_until = None;
             this.seek_to(seek_ts);
-            cx.notify();
+            this.invalidate(Dirty::ClockSecond, cx);
         });
         let past = active.is_some_and(|a| i < a);
         if line.text.is_empty() {
@@ -143,10 +145,10 @@ pub(crate) fn render_topbar_controls(app: &OrbisApp, p: Palette, cx: &mut Contex
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
                 .active(|s| s.opacity(0.8))
-                .child("Follow")
+                .child(crate::i18n::t(app.session.locale, "karaoke.follow"))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.karaoke_manual_until = None;
-                    cx.notify();
+                    this.invalidate(Dirty::Layer(LayerKind::Karaoke), cx);
                 })),
         );
     }
@@ -164,17 +166,17 @@ pub(crate) fn render_topbar_controls(app: &OrbisApp, p: Palette, cx: &mut Contex
                 .items_center()
                 .child(pill("kar-off-minus", "-0.25s".into()).on_click(cx.listener(move |this, _, _, cx| {
                     this.bump_karaoke_offset(&tid_m, -0.25, cx);
-                    cx.notify();
+                    this.invalidate(Dirty::Layer(LayerKind::Karaoke), cx);
                 })))
                 .child(pill("kar-off-reset", label).text_color(if off.abs() >= 0.01 { p.accent } else { p.subtle }).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.bump_karaoke_offset(&tid_r, 0.0, cx);
-                        cx.notify();
+                        this.invalidate(Dirty::Layer(LayerKind::Karaoke), cx);
                     },
                 )))
                 .child(pill("kar-off-plus", "+0.25s".into()).on_click(cx.listener(move |this, _, _, cx| {
                     this.bump_karaoke_offset(&tid_p, 0.25, cx);
-                    cx.notify();
+                    this.invalidate(Dirty::Layer(LayerKind::Karaoke), cx);
                 }))),
         )
         .into_any_element(),

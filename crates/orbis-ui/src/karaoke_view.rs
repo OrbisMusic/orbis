@@ -3,6 +3,8 @@ mod synced;
 #[cfg(test)]
 mod tests;
 
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use empty::render_no_lyrics;
@@ -33,7 +35,7 @@ impl OrbisApp {
             let _ = this.update(cx, |app, cx| {
                 if app.karaoke_peek_until.is_some_and(|u| u <= Instant::now()) {
                     app.karaoke_peek_until = None;
-                    cx.notify();
+                    app.invalidate(Dirty::Layer(LayerKind::Karaoke), cx);
                 }
             });
         })
@@ -164,7 +166,7 @@ pub fn render_karaoke_overlay(app: &OrbisApp, p: Palette, cx: &mut Context<'_, O
         .on_hover(cx.listener(|this, hovered, _, cx| {
             if this.karaoke_hovered != *hovered {
                 this.karaoke_hovered = *hovered;
-                cx.notify();
+                this.invalidate(Dirty::Layer(LayerKind::Karaoke), cx);
             }
         }))
         // Nothing underneath gets clicks or hover; root drags track at window level, so they survive this.
@@ -191,7 +193,7 @@ pub fn render_karaoke_overlay(app: &OrbisApp, p: Palette, cx: &mut Context<'_, O
             off.y = px((f32::from(off.y) + dy).clamp(min_y, 0.0));
             scroll.set_offset(off);
             this.karaoke_manual_until = Some(Instant::now() + Duration::from_secs(3));
-            cx.notify();
+            this.invalidate(Dirty::Layer(LayerKind::Karaoke), cx);
         }))
         .child(div().relative().flex_1().min_h(p.px(0.0)).w_full().px(p.px(32.0)).pt(p.px(56.0)).pb(p.px(20.0)).flex().flex_col().child(stage_body))
         .when(has_synced, |el| el.child(edge_fade(true)).child(edge_fade(false)))

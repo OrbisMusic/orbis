@@ -13,6 +13,7 @@ pub use logic::QueueUiState;
 use crate::assets::icon_svg;
 use crate::i18n::{repeat_toast, t, tf};
 use crate::popover_menu::menu_btn;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -90,7 +91,7 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisA
                     .child(tf(loc, "common.show_more", &[("n", &n)]))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.queue_ui.upcoming_limit = this.queue_ui.upcoming_cap() + 100;
-                        cx.notify();
+                        this.invalidate(Dirty::queue_page(), cx);
                     }))
                     .into_any_element(),
             );
@@ -120,7 +121,7 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisA
             cx.listener(|this, _, _, cx| {
                 if this.queue_ui.has_open_menu() {
                     this.queue_ui.close_menus();
-                    cx.notify();
+                    this.invalidate(Dirty::queue_page(), cx);
                 }
             }),
         )

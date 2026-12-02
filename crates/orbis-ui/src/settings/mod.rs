@@ -20,6 +20,7 @@ pub(crate) use widgets::{section_card, segment_btn, segment_group, setting_row, 
 
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::{OrbisApp, SettingsTab};
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*, px, rgba};
@@ -74,7 +75,7 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
                     if tab == SettingsTab::AiEngine && !this.ai_ui.scanned_once {
                         this.scan_ai_engines(false, cx);
                     }
-                    cx.notify();
+                    this.invalidate_each(Dirty::settings(), cx);
                 }))
         })
         .collect();
@@ -96,7 +97,7 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
         .size_full()
         .overflow_y_scroll()
         // The offset changes on every wheel tick; re-render so the tab column follows.
-        .on_scroll_wheel(cx.listener(|_, _, _, cx| cx.notify()))
+        .on_scroll_wheel(cx.listener(|this, _, _, cx| this.invalidate_each(Dirty::settings(), cx)))
         .pb(p.px(36.0))
         .flex()
         .flex_col()

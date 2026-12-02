@@ -1,5 +1,6 @@
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div};
@@ -64,7 +65,7 @@ pub(super) fn render_picker(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
                             }
                             c.slots.push(AuSlotConfig { slot_id, plugin: pl.id, name: pl.name, manufacturer: pl.manufacturer, ..Default::default() });
                         });
-                        cx.notify();
+                        this.invalidate_each(Dirty::settings(), cx);
                     }))
                     .into_any_element()
             })

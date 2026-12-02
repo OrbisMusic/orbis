@@ -1,5 +1,6 @@
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div};
@@ -38,7 +39,7 @@ pub fn render_refresh_sync_btn(app: &OrbisApp, p: Palette, cx: &mut Context<'_, 
             }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.generate_track_metadata_ai(tid.clone(), false, cx);
-                cx.notify();
+                this.invalidate_each(Dirty::meta(), cx);
             }))
             .into_any_element(),
     )
@@ -84,7 +85,7 @@ pub(super) fn render_no_lyrics(track_id: &str, busy: bool, loc: LocaleId, p: Pal
                 }))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.generate_track_metadata_ai(tid.clone(), false, cx);
-                    cx.notify();
+                    this.invalidate_each(Dirty::meta(), cx);
                 })),
         )
         .into_any_element()

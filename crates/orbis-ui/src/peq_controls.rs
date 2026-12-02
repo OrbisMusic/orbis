@@ -2,6 +2,7 @@ mod helpers;
 
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -62,7 +63,7 @@ pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbi
                         .child(format!("B{} · {}", idx + 1, if band.enabled { "ON" } else { "OFF" }))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             edit_band(this, idx, |b| b.enabled = !b.enabled);
-                            cx.notify();
+                            this.invalidate(Dirty::Fidelity, cx);
                         })),
                 )
                 .child(
@@ -84,7 +85,7 @@ pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbi
                         .child(band.kind.short_label())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             edit_band(this, idx, |b| b.kind = b.kind.next());
-                            cx.notify();
+                            this.invalidate(Dirty::Fidelity, cx);
                         })),
                 )
                 .child(nudge_group(
@@ -153,7 +154,7 @@ pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbi
                             cfg.preset_name = if cfg.is_identity() { "Bypass (Bit-Exact)".into() } else { "Custom Matrix".into() };
                             this.engine_ui.peq_selected_band = 0;
                             this.apply_dsp(cfg);
-                            cx.notify();
+                            this.invalidate_each([Dirty::Fidelity, Dirty::Toast], cx);
                         })),
                 )
                 .child(
@@ -203,7 +204,7 @@ pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbi
                                         } else {
                                             app.toast_error(t(app.session.locale, "settings.peq_autoeq_empty"));
                                         }
-                                        cx.notify();
+                                        app.invalidate_each([Dirty::Fidelity, Dirty::Toast], cx);
                                     });
                                 }
                             })

@@ -75,7 +75,7 @@ impl OrbisApp {
             let Some(h) = open_window(app.clone(), cx) else { return };
             app.update(cx, |a, cx| {
                 a.spotlight.window = Some(h);
-                cx.notify();
+                a.notify_other_windows(cx);
             });
         });
     }
@@ -85,7 +85,7 @@ impl OrbisApp {
             crate::desktop_widgets::manager::close_deferred(h, cx);
         }
         self.spotlight = SpotlightState::default();
-        cx.notify();
+        self.notify_other_windows(cx);
     }
 
     fn spotlight_key(&mut self, ev: &KeyDownEvent, cx: &mut Context<'_, Self>) {
@@ -100,7 +100,7 @@ impl OrbisApp {
                 self.start_track_from_shelf(&id);
             }
             cx.stop_propagation();
-            cx.notify();
+            self.notify_other_windows(cx);
             return;
         }
         match ev.keystroke.key.as_str() {
@@ -119,13 +119,13 @@ impl OrbisApp {
                 }
                 // Typed text arrives through the IME, so the key must reach it.
                 if crate::text_field::passes_to_ime(ev) {
-                    cx.notify();
+                    self.notify_other_windows(cx);
                     return;
                 }
             }
         }
         cx.stop_propagation();
-        cx.notify();
+        self.notify_other_windows(cx);
     }
 
     /// Called on every query edit (keys and IME); queries the engine after a short quiet period.
@@ -142,7 +142,7 @@ impl OrbisApp {
             let _ = this.update(cx, |app, cx| {
                 if app.spotlight.search_gen == search_gen {
                     app.refresh_spotlight();
-                    cx.notify();
+                    app.notify_other_windows(cx);
                 }
             });
         })

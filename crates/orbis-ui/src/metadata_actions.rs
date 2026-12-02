@@ -2,6 +2,7 @@ use crate::artists::state::artist_key;
 use crate::i18n::{t, tf};
 use crate::library_logic::norm_key;
 use crate::library_view::{album_tracks_query, artist_tracks_query, read_query_tracks};
+use crate::region_views::Dirty;
 use crate::state::{ModalKind, OrbisApp};
 use crate::toast::ToastKind;
 use futures_util::StreamExt;
@@ -305,18 +306,6 @@ pub(crate) fn carry_renamed_keys(
 }
 
 impl OrbisApp {
-    /// Re-applies the overlay after new metadata arrives and refreshes every view that caches tracks.
-    fn refresh_online_overlay(&mut self) {
-        let mut renames = Renames::default();
-        let meta = &self.engine_ui.meta;
-        if apply_online_overlay(std::sync::Arc::make_mut(&mut self.tracks).as_mut_slice(), &meta.album_meta, &meta.track_meta, &meta.artist_meta, &mut renames)
-        {
-            self.track_index = self.tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
-            self.carry_renamed(&renames);
-            self.tracks_rev = self.tracks_rev.wrapping_add(1);
-        }
-    }
-
     /// Persists what [`carry_renamed_keys`] moved and keeps an open album/artist page on its new key.
     pub(crate) fn carry_renamed(&mut self, r: &Renames) {
         let (to_save, dirty) = carry_renamed_keys(r, &mut self.engine_ui.meta.album_meta, &mut self.session);
@@ -372,7 +361,7 @@ impl OrbisApp {
             let req = ArtistGenRequest { key, name, genres, albums, track_titles: tracks.into_iter().map(|t| t.title).collect() };
             let _ = this.update(cx, |app, cx| {
                 app.generate_artist_metadata_ai(req, cx);
-                cx.notify();
+                app.invalidate_each(Dirty::meta(), cx);
             });
         })
         .detach();
@@ -408,7 +397,7 @@ impl OrbisApp {
                             app.engine_ui.meta.artist_meta.insert(new_key.clone(), copy);
                         }
                         app.engine_ui.meta.artist_meta.insert(key.clone(), meta);
-                        app.refresh_online_overlay();
+                        app.mirror_display();
                         if let Some((name, _)) = renamed {
                             app.toast_success(tf(app.session.locale, "toast.meta_artist_renamed", &[("name", &name)]));
                         }
@@ -423,7 +412,7 @@ impl OrbisApp {
                         None
                     }
                 };
-                cx.notify();
+                app.invalidate_each(Dirty::meta(), cx);
                 pending
             });
             let Ok(Some((writes, by))) = pending else { return };
@@ -437,7 +426,7 @@ impl OrbisApp {
                 } else {
                     app.resolve_toast(toast_id, ToastKind::Error, t(app.session.locale, "toast.meta_artist_save_failed"));
                 }
-                cx.notify();
+                app.invalidate_each(Dirty::meta(), cx);
             });
         })
         .detach();
@@ -568,7 +557,7 @@ impl OrbisApp {
                 app.engine_ui.meta.probing_lyrics.remove(&track_id);
                 app.engine_ui.meta.local_lyrics.insert(track_id.clone(), found);
                 app.engine_ui.meta.refresh_parsed_lyrics(&track_id);
-                cx.notify();
+                app.invalidate_each(Dirty::meta(), cx);
             });
         })
         .detach();
@@ -722,7 +711,7 @@ impl OrbisApp {
                                 app.tracks_rev = app.tracks_rev.wrapping_add(1);
                             }
                         }
-                        cx.notify();
+                        app.invalidate_each(Dirty::meta(), cx);
                     });
                     continue;
                 }
@@ -755,7 +744,7 @@ impl OrbisApp {
                         // Saved above, before this update.
                         AlbumGenEvent::Credits(_) => {}
                     }
-                    cx.notify();
+                    app.invalidate_each(Dirty::meta(), cx);
                     write
                 });
                 if let Ok(Some(write)) = written
@@ -769,7 +758,7 @@ impl OrbisApp {
                 for id in &busy_ids {
                     app.engine_ui.meta.busy_tracks.remove(id);
                 }
-                app.refresh_online_overlay();
+                app.mirror_display();
                 if let Some(err) = album_err {
                     app.resolve_toast(toast_id, ToastKind::Error, err);
                 } else if !album_ok {
@@ -791,7 +780,7 @@ impl OrbisApp {
                 } else {
                     app.resolve_toast(toast_id, ToastKind::Success, tf(app.session.locale, "toast.meta_album_ready", &[("by", &backend)]));
                 }
-                cx.notify();
+                app.invalidate_each(Dirty::meta(), cx);
             });
         })
         .detach();
@@ -812,6 +801,7 @@ impl OrbisApp {
     fn show_release_picker(&mut self, cluster_key: String, lead: Track, cx: &mut Context<'_, Self>) {
         self.engine_ui.meta.release_picker = Some((cluster_key.clone(), None));
         self.modal = Some(ModalKind::ReleasePicker(cluster_key.clone()));
+        self.invalidate_each(Dirty::modal(), cx);
         let (tx, rx) = async_channel::bounded::<Vec<ReleaseCandidate>>(1);
         self.remote_bridge.spawn_bg(async move {
             let _ = tx.send(release_candidates(&lead.artist, &lead.album, 8).await).await;
@@ -822,7 +812,7 @@ impl OrbisApp {
                 // Ignore a late answer for a picker the user already closed or reopened elsewhere.
                 if app.engine_ui.meta.release_picker.as_ref().is_some_and(|(ck, _)| *ck == cluster_key) {
                     app.engine_ui.meta.release_picker = Some((cluster_key, Some(found)));
-                    cx.notify();
+                    app.invalidate_each(Dirty::meta(), cx);
                 }
             });
         })
@@ -884,7 +874,7 @@ impl OrbisApp {
                         let write = app.writes.write(orbis_types::StoreWrite::TrackMetadata(meta.clone()));
                         app.engine_ui.meta.insert_track_meta(meta);
                         app.engine_ui.meta.refresh_parsed_lyrics(&track_id);
-                        app.refresh_online_overlay();
+                        app.mirror_display();
                         Some((write, has_lrc, src, by))
                     }
                     Ok(Err(err)) => {
@@ -896,7 +886,7 @@ impl OrbisApp {
                         None
                     }
                 };
-                cx.notify();
+                app.invalidate_each(Dirty::meta(), cx);
                 pending
             });
             let Ok(Some((write, has_lrc, src, by))) = pending else { return };
@@ -909,7 +899,7 @@ impl OrbisApp {
                 } else {
                     app.resolve_toast(toast_id, ToastKind::Success, tf(app.session.locale, "toast.meta_track_ready", &[("by", &by)]));
                 }
-                cx.notify();
+                app.invalidate_each(Dirty::meta(), cx);
             });
         })
         .detach();
@@ -923,23 +913,18 @@ impl OrbisApp {
             return;
         };
         let patch = TagPatch { track_id: orig.id.clone(), title: None, artist: None, album: None, genre: Some(genre.to_string()) };
-        let (track_id, genre) = (track_id.to_string(), genre.to_string());
+        let genre = genre.to_string();
         self.audio.request(OrbisCommand::StageTagEdits { patches: vec![patch], dry_run: false }, move |app, r, _| match r {
             OrbisResponse::TagPreview { applied: true, .. } => {
-                if let Some(&idx) = app.track_index.get(&track_id)
-                    && let Some(tr) = std::sync::Arc::make_mut(&mut app.tracks).get_mut(idx)
-                {
-                    tr.genre.clone_from(&genre);
-                    let write = orbis_types::StoreWrite::UserTracks(vec![tr.clone()]);
-                    app.tracks_rev = app.tracks_rev.wrapping_add(1);
-                    app.store_write(write, move |app, res| match res {
-                        Ok(_) => app.toast_success(tf(app.session.locale, "toast.meta_genre_applied", &[("genre", &genre)])),
-                        Err(_) => app.toast_error(t(app.session.locale, "toast.meta_tag_persist_failed")),
-                    });
-                    return;
-                }
-                app.tracks_rev = app.tracks_rev.wrapping_add(1);
-                app.toast_success(tf(app.session.locale, "toast.meta_genre_applied", &[("genre", &genre)]));
+                let mut tr = orig;
+                tr.genre.clone_from(&genre);
+                app.store_write(orbis_types::StoreWrite::UserTracks(vec![tr]), move |app, res| match res {
+                    Ok(_) => {
+                        app.mirror_display();
+                        app.toast_success(tf(app.session.locale, "toast.meta_genre_applied", &[("genre", &genre)]));
+                    }
+                    Err(_) => app.toast_error(t(app.session.locale, "toast.meta_tag_persist_failed")),
+                });
             }
             OrbisResponse::Error { message, .. } => app.toast_error(message),
             _ => {}

@@ -3,6 +3,7 @@ mod cli;
 mod status;
 
 use super::ai_state::AiInputField;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*, rgba};
@@ -71,7 +72,7 @@ pub(super) fn editable_input(
         .on_click(cx.listener(move |this, _, _, cx| {
             this.flush_ai_config();
             this.ai_ui.active_field = Some(field);
-            cx.notify();
+            this.invalidate_each(Dirty::settings(), cx);
         }))
         .into_any_element()
 }

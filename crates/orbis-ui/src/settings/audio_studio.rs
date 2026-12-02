@@ -2,6 +2,7 @@ mod speaker;
 
 use super::section_card;
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div};
@@ -43,7 +44,7 @@ pub(super) fn render_studio_dsp_cards(app: &OrbisApp, p: Palette, cx: &mut Conte
                 .child(label.to_string())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.engine_ui.hp_form_filter = kind;
-                    cx.notify();
+                    this.invalidate_each(Dirty::settings(), cx);
                 }))
                 .into_any_element()
         })
@@ -80,7 +81,7 @@ pub(super) fn render_studio_dsp_cards(app: &OrbisApp, p: Palette, cx: &mut Conte
                     if this.apply_dsp_silent(cfg) {
                         this.toast_success(tf(this.session.locale, "settings.hp_toast_applied", &[("name", &label)]));
                     }
-                    cx.notify();
+                    this.invalidate_each([Dirty::Fidelity, Dirty::Toast], cx);
                 }))
                 .into_any_element()
         })
