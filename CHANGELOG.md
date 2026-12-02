@@ -3,6 +3,23 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.12] - 2026-12-02
+
+### Added
+- Karaoke: smooth trailing fade-out on line transitions, edge gradients, manual scroll peek, `[` / `]` sync offset shortcuts, and a sliding word-highlight window for long lines.
+- Format filter popover with live search in tracks tables, alongside sticky active-filter pills.
+
+### Changed
+- Library views (Tracks, Albums, Artists, Genres, Search, Home, Mixes, Composers, Compositions, and User Lists) now page directly from SQLite via keyset pagination with a single writer and non-blocking readers—no whole-library copy in RAM.
+- QuickJS mods run on a dedicated thread with global memory and time budgets; core events, playback clock ticks, overlays, and chrome interactions repaint only the affected views.
+- Output device selection, device profiles, and DoP consent are keyed by CoreAudio UID; repository licensed under GPL-3.0-only (sample packs MIT).
+
+### Fixed
+- Mid-track read errors report once as a notice instead of ending silently or skipping/rejecting queue entries.
+- Volume is capped before switching devices and never inherits Fixed mode.
+- Karaoke line layout stays stable across active/inactive transitions, and returning scanned files reappear cleanly.
+- Completed and updated Vietnamese and Japanese translations.
+
 ## [0.9.11] - 2026-11-30
 
 ### Added
