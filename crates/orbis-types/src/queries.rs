@@ -19,6 +19,10 @@ pub enum QueryRequest {
     UserTags(Reply<Vec<UserTag>>),
     TagFacts(Vec<String>, Reply<HashMap<String, TagFacts>>),
     LibraryFacets(Reply<LibraryFacets>),
+    /// The mixes' candidates: these recently played ids, then one page of each user-state listing.
+    MixCandidates(Vec<String>, Reply<Vec<crate::home_view::MixCandidate>>),
+    /// The Home modules' facts: history track ids (one per play) and how many top artists to read.
+    HomeFacts(Vec<String>, usize, Reply<crate::home_view::HomeFacts>),
     /// The Composers/Compositions pages' candidate tracks in library order; `true` keeps only classical ones (works or genre).
     ClassicalTracks(bool, Reply<Vec<Track>>),
     /// The genre page's hero and leading albums: the genre's name and how many album cards to read.

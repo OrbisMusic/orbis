@@ -6,6 +6,7 @@ mod album_order;
 mod classical;
 mod facets;
 mod fetch;
+mod home;
 mod genre;
 mod lru;
 mod page_cache;
@@ -52,6 +53,7 @@ pub struct LibraryPages {
     pub wall: AlbumWall,
     pub cache: TrackCache,
     facets: facets::Facets,
+    home: home::HomeRead,
     genre_page: genre::GenrePage,
     /// `(liked_rev, stats_rev)` of the last session the writer took (`user_state_saved`).
     user_revs: Option<(u64, u64)>,
@@ -77,6 +79,7 @@ impl LibraryPages {
             wall: AlbumWall::new(queries.clone()),
             cache: TrackCache::new(queries.clone()),
             facets: facets::Facets::default(),
+            home: home::HomeRead::default(),
             genre_page: genre::GenrePage::default(),
             user_revs: None,
         }
@@ -86,6 +89,7 @@ impl LibraryPages {
     /// again. True when something shown may be stale, so the owner repaints the stage once.
     pub fn invalidate(&mut self) -> bool {
         self.facets.invalidate();
+        self.home.invalidate();
         self.genre_page.invalidate();
         // Non-short-circuit `|`: every source must be marked.
         self.tracks.invalidate()

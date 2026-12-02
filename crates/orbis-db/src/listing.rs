@@ -2,6 +2,7 @@
 //! scans from the nearest known anchor (`anchors`), and is read with index seeks from there, never `OFFSET`.
 
 mod anchors;
+mod home;
 mod genre_facts;
 mod genres;
 #[cfg(test)]

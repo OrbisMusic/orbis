@@ -238,7 +238,7 @@ impl Render for OrbisApp {
         if window.focused(cx).is_none() {
             window.focus(&self.focus_handle);
         }
-        self.refresh_mixes();
+        self.refresh_mixes(cx);
         let metrics = self.engine_ui.theme_metrics.clone();
         let p = self.render_palette();
         crate::cover_pattern::set_tint(&p);
