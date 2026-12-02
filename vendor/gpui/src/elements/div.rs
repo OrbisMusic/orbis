@@ -25,6 +25,7 @@ use crate::{
     StyleRefinement, Styled, Task, TooltipId, Visibility, Window, WindowControlArea, point, px,
     size,
 };
+use crate::EntityId; // orbis patch: the owner view repainted by clicks, `.active()` and tooltips
 use collections::HashMap;
 use refineable::Refineable;
 use smallvec::SmallVec;
@@ -2109,6 +2110,7 @@ impl Interactivity {
 
                                 if can_drop {
                                     listener(drag.value.as_ref(), window, cx);
+                                    // orbis patch: kept a full refresh, ending a drag clears `cx.active_drag`, which drop targets in every view read.
                                     window.refresh();
                                     cx.stop_propagation();
                                 }
@@ -2130,17 +2132,19 @@ impl Interactivity {
                     .clicked_state
                     .get_or_insert_with(Default::default)
                     .clone();
+                // orbis patch: the pending press is this element's own state, so repaint only the view that owns it.
+                let current_view = window.current_view();
 
                 window.on_mouse_event({
                     let pending_mouse_down = pending_mouse_down.clone();
                     let hitbox = hitbox.clone();
-                    move |event: &MouseDownEvent, phase, window, _cx| {
+                    move |event: &MouseDownEvent, phase, window, cx| {
                         if phase == DispatchPhase::Bubble
                             && event.button == MouseButton::Left
                             && hitbox.is_hovered(window)
                         {
                             *pending_mouse_down.borrow_mut() = Some(event.clone());
-                            window.refresh();
+                            cx.notify(current_view); // orbis patch: was window.refresh()
                         }
                     }
                 });
@@ -2170,6 +2174,7 @@ impl Interactivity {
                                 cursor_style: drag_cursor_style,
                             });
                             pending_mouse_down.take();
+                            // orbis patch: kept a full refresh, `cx.active_drag` is global and drop targets in every view must repaint.
                             window.refresh();
                             cx.stop_propagation();
                         }
@@ -2220,7 +2225,7 @@ impl Interactivity {
                             let mut pending_mouse_down = pending_mouse_down.borrow_mut();
                             if pending_mouse_down.is_some() && hitbox.is_hovered(window) {
                                 captured_mouse_down = pending_mouse_down.take();
-                                window.refresh();
+                                cx.notify(current_view); // orbis patch: was window.refresh()
                             } else if pending_mouse_down.is_some() {
                                 // Clear the pending mouse down event (without firing click handlers)
                                 // if the hitbox is not being hovered.
@@ -2228,7 +2233,7 @@ impl Interactivity {
                                 // immediately after being clicked.
                                 // See https://github.com/zed-industries/zed/issues/24600 for more details
                                 pending_mouse_down.take();
-                                window.refresh();
+                                cx.notify(current_view); // orbis patch: was window.refresh()
                             }
                         }
                         // Fire click handlers during the bubble phase.
@@ -2319,11 +2324,13 @@ impl Interactivity {
                 .clicked_state
                 .get_or_insert_with(Default::default)
                 .clone();
+            // orbis patch: `.active()` styles only this element, so repaint only the view that owns it.
+            let current_view = window.current_view();
             if active_state.borrow().is_clicked() {
-                window.on_mouse_event(move |_: &MouseUpEvent, phase, window, _cx| {
+                window.on_mouse_event(move |_: &MouseUpEvent, phase, _window, cx| {
                     if phase == DispatchPhase::Capture {
                         *active_state.borrow_mut() = ElementClickedState::default();
-                        window.refresh();
+                        cx.notify(current_view); // orbis patch: was window.refresh()
                     }
                 });
             } else {
@@ -2332,7 +2339,7 @@ impl Interactivity {
                     .as_ref()
                     .and_then(|group_active| GroupHitboxes::get(&group_active.group, cx));
                 let hitbox = hitbox.clone();
-                window.on_mouse_event(move |_: &MouseDownEvent, phase, window, _cx| {
+                window.on_mouse_event(move |_: &MouseDownEvent, phase, window, cx| {
                     if phase == DispatchPhase::Bubble && !window.default_prevented() {
                         let group_hovered = active_group_hitbox
                             .is_some_and(|group_hitbox_id| group_hitbox_id.is_hovered(window));
@@ -2342,7 +2349,7 @@ impl Interactivity {
                                 group: group_hovered,
                                 element: element_hovered,
                             };
-                            window.refresh();
+                            cx.notify(current_view); // orbis patch: was window.refresh()
                         }
                     }
                 });
@@ -2606,21 +2613,26 @@ pub(crate) enum ActiveTooltip {
     },
 }
 
+// orbis patch: tooltip show/hide repaints only `owner_view` (the view whose prepaint files the tooltip
+// request), never the whole window; the tooltip itself is drawn by the window from that request.
 pub(crate) fn clear_active_tooltip(
     active_tooltip: &Rc<RefCell<Option<ActiveTooltip>>>,
-    window: &mut Window,
+    owner_view: EntityId,
+    cx: &mut App,
 ) {
     match active_tooltip.borrow_mut().take() {
         None => {}
         Some(ActiveTooltip::WaitingForShow { .. }) => {}
-        Some(ActiveTooltip::Visible { .. }) => window.refresh(),
-        Some(ActiveTooltip::WaitingForHide { .. }) => window.refresh(),
+        Some(ActiveTooltip::Visible { .. }) => cx.notify(owner_view), // orbis patch
+        Some(ActiveTooltip::WaitingForHide { .. }) => cx.notify(owner_view), // orbis patch
     }
 }
 
 pub(crate) fn clear_active_tooltip_if_not_hoverable(
     active_tooltip: &Rc<RefCell<Option<ActiveTooltip>>>,
-    window: &mut Window,
+    // orbis patch: was `window: &mut Window`
+    owner_view: EntityId,
+    cx: &mut App,
 ) {
     let should_clear = match active_tooltip.borrow().as_ref() {
         None => false,
@@ -2630,7 +2642,7 @@ pub(crate) fn clear_active_tooltip_if_not_hoverable(
     };
     if should_clear {
         active_tooltip.borrow_mut().take();
-        window.refresh();
+        cx.notify(owner_view); // orbis patch: was window.refresh()
     }
 }
 
@@ -2655,6 +2667,8 @@ pub(crate) fn register_tooltip_mouse_handlers(
     check_is_hovered_during_prepaint: Rc<dyn Fn(&Window) -> bool>,
     window: &mut Window,
 ) {
+    // orbis patch: the view that owns the tooltip's element, repainted alone on show/hide.
+    let owner_view = window.current_view();
     window.on_mouse_event({
         let active_tooltip = active_tooltip.clone();
         let build_tooltip = build_tooltip.clone();
@@ -2665,6 +2679,7 @@ pub(crate) fn register_tooltip_mouse_handlers(
                 &build_tooltip,
                 &check_is_hovered,
                 &check_is_hovered_during_prepaint,
+                owner_view, // orbis patch
                 phase,
                 window,
                 cx,
@@ -2674,18 +2689,18 @@ pub(crate) fn register_tooltip_mouse_handlers(
 
     window.on_mouse_event({
         let active_tooltip = active_tooltip.clone();
-        move |_: &MouseDownEvent, _phase, window: &mut Window, _cx| {
+        move |_: &MouseDownEvent, _phase, window: &mut Window, cx| {
             if !tooltip_id.is_some_and(|tooltip_id| tooltip_id.is_hovered(window)) {
-                clear_active_tooltip_if_not_hoverable(&active_tooltip, window);
+                clear_active_tooltip_if_not_hoverable(&active_tooltip, owner_view, cx); // orbis patch
             }
         }
     });
 
     window.on_mouse_event({
         let active_tooltip = active_tooltip.clone();
-        move |_: &ScrollWheelEvent, _phase, window: &mut Window, _cx| {
+        move |_: &ScrollWheelEvent, _phase, window: &mut Window, cx| {
             if !tooltip_id.is_some_and(|tooltip_id| tooltip_id.is_hovered(window)) {
-                clear_active_tooltip_if_not_hoverable(&active_tooltip, window);
+                clear_active_tooltip_if_not_hoverable(&active_tooltip, owner_view, cx); // orbis patch
             }
         }
     });
@@ -2707,6 +2722,7 @@ fn handle_tooltip_mouse_move(
     build_tooltip: &Rc<dyn Fn(&mut Window, &mut App) -> Option<(AnyView, bool)>>,
     check_is_hovered: &Rc<dyn Fn(&Window) -> bool>,
     check_is_hovered_during_prepaint: &Rc<dyn Fn(&Window) -> bool>,
+    owner_view: EntityId, // orbis patch
     phase: DispatchPhase,
     window: &mut Window,
     cx: &mut App,
@@ -2769,6 +2785,7 @@ fn handle_tooltip_mouse_move(
                                                     &active_tooltip,
                                                     tooltip_is_hoverable,
                                                     &check_is_hovered_during_prepaint,
+                                                    owner_view, // orbis patch
                                                     tooltip_bounds,
                                                     window,
                                                     cx,
@@ -2780,7 +2797,7 @@ fn handle_tooltip_mouse_move(
                                 }
                             });
                         *active_tooltip.borrow_mut() = new_tooltip;
-                        window.refresh();
+                        cx.notify(owner_view); // orbis patch: was window.refresh()
                     })
                     .ok();
                 }
@@ -2801,6 +2818,7 @@ fn handle_tooltip_check_visible_and_update(
     active_tooltip: &Rc<RefCell<Option<ActiveTooltip>>>,
     tooltip_is_hoverable: bool,
     check_is_hovered: &Rc<dyn Fn(&Window) -> bool>,
+    owner_view: EntityId, // orbis patch
     tooltip_bounds: Bounds<Pixels>,
     window: &mut Window,
     cx: &mut App,
@@ -2840,7 +2858,7 @@ fn handle_tooltip_check_visible_and_update(
 
     match action {
         Action::None => {}
-        Action::Hide => clear_active_tooltip(active_tooltip, window),
+        Action::Hide => clear_active_tooltip(active_tooltip, owner_view, cx), // orbis patch
         Action::ScheduleHide(tooltip) => {
             let delayed_hide_task = window.spawn(cx, {
                 let active_tooltip = active_tooltip.clone();
@@ -2849,7 +2867,7 @@ fn handle_tooltip_check_visible_and_update(
                         .timer(HOVERABLE_TOOLTIP_HIDE_DELAY)
                         .await;
                     if active_tooltip.borrow_mut().take().is_some() {
-                        cx.update(|window, _cx| window.refresh()).ok();
+                        cx.update(|_, cx| cx.notify(owner_view)).ok(); // orbis patch: was window.refresh()
                     }
                 }
             });
@@ -3248,3 +3266,8 @@ impl ScrollHandle {
         self.0.borrow().child_bounds.len()
     }
 }
+
+// orbis patch: tests that clicks, `.active()` and tooltips repaint only the owning view.
+#[cfg(test)]
+#[path = "div_render_tests.rs"]
+mod div_render_tests;

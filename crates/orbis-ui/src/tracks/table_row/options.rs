@@ -133,7 +133,8 @@ pub(super) fn render_hover_bar_overlay(
             move |b, window, _| {
                 let w = f32::from(b.size.width);
                 if bar_w.replace(w) != w {
-                    window.refresh();
+                    // Only this row's view: a window refresh would re-render every cached view.
+                    window.request_animation_frame();
                 }
             },
             |_, _, _, _| {},

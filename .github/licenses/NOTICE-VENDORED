@@ -12,6 +12,7 @@ All local modifications are marked in source comments with `orbis patch` and lis
   - `vendor/gpui/src/platform/mac/metal_renderer.rs` — Lazily allocate full-window 4x MSAA path intermediate textures only while a scene contains paths (saves ~105 MB on a retina window).
   - `vendor/gpui/src/elements/text.rs` — Retain reflow state (`TextLayoutInner::reflow`) and re-wrap text to the final layout box width when Taffy sizes from a cached measurement.
   - `vendor/gpui/src/app.rs` — Increase `SHUTDOWN_TIMEOUT` from `100ms` to `3s` (`Duration::from_secs(3)`) so engine shutdown (`QUIT_WAIT`) finishes cleanly.
+  - `vendor/gpui/src/elements/div.rs` — Clicks, `.active()` and tooltips repaint only the view that owns the element (`cx.notify(window.current_view())` captured at paint, like the hover branch) instead of `window.refresh()`, which re-rendered every cached view. Per site: press (mouse down), release in and out of the hitbox, `.active()` set and reset, tooltip show, hide (window prepaint), hide on mouse down / scroll and the hoverable-tooltip hide timer → owner view. Kept as a full refresh: drag start and drop, because `cx.active_drag` is global and drop targets in every view read it (GPUI already refreshes on every mouse move during a drag); the debug-only source-location overlay. Tests: `vendor/gpui/src/elements/div_render_tests.rs`.
 
 ## Taffy 0.9.0
 

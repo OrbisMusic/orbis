@@ -3,8 +3,10 @@ use super::with;
 use crate::search::ime::valid_utf8_range;
 use crate::search::text_edit::{InputLayoutSnapshot, cursor_offset};
 use crate::theme::Palette;
+use std::{cell::Cell, rc::Rc};
+
 use gpui::{
-    Bounds, Div, Hsla, InteractiveElement, MouseButton, ParentElement, Pixels, Rgba, SharedString, Styled, TextRun, UnderlineStyle, Window, canvas, div, fill,
+    Bounds, Div, EntityId, Hsla, InteractiveElement, MouseButton, ParentElement, Pixels, Rgba, SharedString, Styled, TextRun, UnderlineStyle, Window, canvas, div, fill,
     point, px, size,
 };
 
@@ -17,15 +19,20 @@ pub fn field_text(value: &str, placeholder: &str, active: bool, caret_h: f32, p:
         return row.child(div().min_w(p.px(0.0)).text_color(color).truncate().child(txt.to_string()));
     }
     let (value, placeholder) = (value.to_string(), placeholder.to_string());
+    // The view drawing this field, recorded at prepaint: a click repaints only it, not every cached view.
+    let owner = Rc::new(Cell::new(None::<EntityId>));
+    let owner_at_prepaint = owner.clone();
     row.h(p.px(caret_h + 8.0))
         .cursor_text()
-        .on_mouse_down(MouseButton::Left, |ev, window, _| {
+        .on_mouse_down(MouseButton::Left, move |ev, _, cx| {
             mouse_down(ev);
-            window.refresh();
+            if let Some(view) = owner.get() {
+                cx.notify(view);
+            }
         })
         .child(
             canvas(
-                |_, _, _| {},
+                move |_, window, _| owner_at_prepaint.set(Some(window.current_view())),
                 move |bounds, _, window, cx| {
                     let style = window.text_style();
                     let font_size = style.font_size.to_pixels(window.rem_size());
