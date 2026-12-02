@@ -2,7 +2,7 @@
 
 use crate::core_bus::{CoreHandle, RpcRequest};
 use async_channel::{Receiver, Sender};
-use orbis_types::{AudioTargetInfo, CoreEvent, CoreSnapshot, DspConfig, OrbisResponse, VolumeMode};
+use orbis_types::{AudioTargetInfo, CoreEvent, CoreSnapshot, DspConfig, OrbisCommand, OrbisResponse, VolumeMode};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
@@ -33,8 +33,12 @@ pub fn detached() -> (CoreHandle, CoreFake) {
             let replied = {
                 let mut st = served.lock().unwrap_or_else(PoisonError::into_inner);
                 let mut n = 0;
-                while let Ok((_, reply)) = rx.try_recv() {
-                    let _ = reply.try_send(OrbisResponse::Snapshot(st.snapshot.clone()));
+                while let Ok((cmd, reply)) = rx.try_recv() {
+                    let resp = match cmd {
+                        OrbisCommand::Store(_) => OrbisResponse::Stored { changed: false },
+                        _ => OrbisResponse::Snapshot(st.snapshot.clone()),
+                    };
+                    let _ = reply.try_send(resp);
                     n += 1;
                 }
                 st.answered += n;

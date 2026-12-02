@@ -187,7 +187,8 @@ pub(crate) fn spawn_event_loop(cx: &mut Context<'_, OrbisApp>, core_events: Rece
                 break;
             };
             let timer = async move {
-                match delay {
+                // Headless tests drive `on_tick` deterministically; a wall-clock timer races `settle` under load.
+                match delay.filter(|_| !cfg!(test)) {
                     Some(d) => {
                         Timer::after(d).await;
                     }
