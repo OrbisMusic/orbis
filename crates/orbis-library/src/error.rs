@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-/// Errors from tagging, fingerprinting, artwork scaling and watching the library.
+/// Errors from tagging, fingerprinting, the artwork cache and watching the library.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(transparent)]
@@ -11,12 +11,6 @@ pub enum Error {
     Tag(#[from] lofty::error::LoftyError),
     #[error(transparent)]
     Watch(#[from] notify::Error),
-    #[error("invalid image dimensions: {0}x{1}")]
-    InvalidDimensions(u32, u32),
-    #[error("image buffer size overflow")]
-    BufferOverflow,
-    #[error("pixel buffer too small")]
-    PixelBufferTooSmall,
     #[error("CUE sheet tracks share one album file; edit tags on the audio file instead")]
     CueTrack,
     #[error("audio file must be an existing regular file: {}", .0.display())]

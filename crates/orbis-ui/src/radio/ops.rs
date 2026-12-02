@@ -1,8 +1,9 @@
-use super::player::RadioPlayError;
+use super::player::{RadioPlayError, RadioStart};
 use super::state::{RadioTab, is_valid_stream_url, next_custom_station_id, remove_station_matching};
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
-use orbis_types::{OrbisCommand, RadioStation};
+use orbis_types::local_work::LiveRadioJob;
+use orbis_types::{OrbisCommand, QueryRequest, RadioStation};
 
 impl OrbisApp {
     pub fn has_saved_station(&self, id: &str, url: &str) -> bool {
@@ -54,7 +55,16 @@ impl OrbisApp {
         let meta = format!("{} · {}", station.genre, station.codec);
         let vol = self.effective_radio_volume();
         match self.radio_player.play(station.id.clone(), station.name.clone(), meta, &station.stream_url, vol) {
-            Ok(()) => self.toast_success(tf(loc, "radio.toast_playing", &[("name", &station.name)])),
+            Ok(RadioStart::Playing) => self.toast_success(tf(loc, "radio.toast_playing", &[("name", &station.name)])),
+            Ok(RadioStart::Live(reader)) => {
+                let (queries, id, name) = (self.queries.clone(), station.id.clone(), station.name.clone());
+                let ask = async move { queries.ask(|reply| QueryRequest::LiveRadio(LiveRadioJob { reader, ext: "ogg".into(), volume: vol, reply })).await };
+                self.audio.when(ask, move |app, live, _| match app.radio_player.finish_live(&id, live) {
+                    Some(true) => app.toast_success(tf(loc, "radio.toast_playing", &[("name", &name)])),
+                    Some(false) => app.toast_error(tf(loc, "radio.toast_stream_failed", &[("name", &name)])),
+                    None => {}
+                });
+            }
             Err(RadioPlayError::InvalidUrl) => self.toast_error(t(loc, "radio.toast_invalid_url")),
             Err(RadioPlayError::Output) => {
                 self.toast_error(tf(loc, "radio.toast_stream_failed", &[("name", &station.name)]));

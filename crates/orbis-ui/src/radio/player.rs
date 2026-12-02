@@ -17,6 +17,14 @@ unsafe extern "C" {}
 #[cfg(target_os = "macos")]
 const AV_STATUS_FAILED: isize = 2;
 
+/// How a station started.
+pub enum RadioStart {
+    Playing,
+    /// An Ogg stream, opened: it plays once `orbis-control` opens an output for it (`QueryRequest::LiveRadio`), and
+    /// `finish_live` then makes it the active station.
+    Live(Box<dyn std::io::Read + Send + Sync>),
+}
+
 /// Why a station did not start.
 pub enum RadioPlayError {
     InvalidUrl,
@@ -29,7 +37,9 @@ pub struct LiveRadioPlayer {
     #[cfg(target_os = "macos")]
     av_player: Option<id>,
     /// Ogg FLAC/Vorbis stations, which AVPlayer cannot open.
-    live: Option<orbis_control::audio::LiveStream>,
+    live: Option<orbis_types::local_work::LiveRadio>,
+    /// The Ogg station waiting for its output: `(id, name, meta)`.
+    pending_live: Option<(String, String, String)>,
     active_station_id: Option<String>,
     active_station_name: Option<String>,
     active_station_meta: Option<String>,
@@ -53,21 +63,16 @@ impl LiveRadioPlayer {
     }
 
     #[cfg(target_os = "macos")]
-    pub fn play(&mut self, station_id: String, name: String, meta: String, url: &str, volume: f32) -> Result<(), RadioPlayError> {
+    pub fn play(&mut self, station_id: String, name: String, meta: String, url: &str, volume: f32) -> Result<RadioStart, RadioPlayError> {
         let trimmed = url.trim();
         if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) || trimmed.chars().any(char::is_whitespace) {
             return Err(RadioPlayError::InvalidUrl);
         }
         self.stop();
         if is_ogg_stream(trimmed) {
-            let Some(live) = orbis_catalog::open_live_stream(trimmed).ok().and_then(|r| orbis_control::audio::LiveStream::start(r, "ogg", volume)) else {
-                return Err(RadioPlayError::Output);
-            };
-            self.live = Some(live);
-            self.active_station_id = Some(station_id);
-            self.active_station_name = Some(name);
-            self.active_station_meta = Some(meta);
-            return Ok(());
+            let Ok(reader) = orbis_catalog::open_live_stream(trimmed) else { return Err(RadioPlayError::Output) };
+            self.pending_live = Some((station_id, name, meta));
+            return Ok(RadioStart::Live(Box::new(reader)));
         }
         // SAFETY: Foundation/AVFoundation messages with receivers checked non-nil; the player is retained here and
         // released once in `stop`, and every early return drains the pool.
@@ -94,11 +99,11 @@ impl LiveRadioPlayer {
             self.active_station_name = Some(name);
             self.active_station_meta = Some(meta);
         }
-        Ok(())
+        Ok(RadioStart::Playing)
     }
 
     #[cfg(not(target_os = "macos"))]
-    pub fn play(&mut self, station_id: String, name: String, meta: String, url: &str, _volume: f32) -> Result<(), RadioPlayError> {
+    pub fn play(&mut self, station_id: String, name: String, meta: String, url: &str, _volume: f32) -> Result<RadioStart, RadioPlayError> {
         let trimmed = url.trim();
         if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) || trimmed.chars().any(char::is_whitespace) {
             return Err(RadioPlayError::InvalidUrl);
@@ -106,12 +111,24 @@ impl LiveRadioPlayer {
         self.active_station_id = Some(station_id);
         self.active_station_name = Some(name);
         self.active_station_meta = Some(meta);
-        Ok(())
+        Ok(RadioStart::Playing)
+    }
+
+    /// The output for the Ogg station `id` opened (`Some`) or not: `Some(true)` once it plays, `Some(false)` when it
+    /// cannot, `None` when the station was stopped or replaced meanwhile.
+    pub fn finish_live(&mut self, id: &str, live: Option<orbis_types::local_work::LiveRadio>) -> Option<bool> {
+        let (station_id, name, meta) = self.pending_live.take_if(|(pending, ..)| pending.as_str() == id)?;
+        let Some(live) = live else { return Some(false) };
+        self.live = Some(live);
+        self.active_station_id = Some(station_id);
+        self.active_station_name = Some(name);
+        self.active_station_meta = Some(meta);
+        Some(true)
     }
 
     /// Polls AVPlayer/AVPlayerItem health; if the stream failed, stops playback and returns the station name.
     pub fn poll_failed(&mut self) -> Option<String> {
-        if self.live.as_ref().is_some_and(orbis_control::audio::LiveStream::failed) {
+        if self.live.as_ref().is_some_and(orbis_types::local_work::LiveRadio::failed) {
             let name = self.active_station_name.clone().unwrap_or_default();
             self.stop();
             return Some(name);
@@ -152,6 +169,7 @@ impl LiveRadioPlayer {
 
     pub fn stop(&mut self) {
         self.live = None;
+        self.pending_live = None;
         #[cfg(target_os = "macos")]
         if let Some(player) = self.av_player.take() {
             // SAFETY: `take` hands over the one retain from `play`, so this release balances it exactly once.

@@ -110,6 +110,7 @@ pub mod text_field;
 pub mod theme;
 pub mod theme_metrics;
 pub mod thumb_cache;
+mod vimage;
 pub mod toast;
 pub mod tooltip;
 pub mod topbar;

@@ -43,6 +43,8 @@ usvg = { version = "0.45", default-features = false }
 gpui = { workspace = true, features = ["test-support"] }
 # `orbis_control::detached` for the headless app harness.
 orbis-control = { path = "../orbis-control", features = ["test-support"] }
+# Oracle fixtures build and read a real catalog (not shipped: `ui_dependencies_test` checks `[dependencies]` only).
+orbis-db = { path = "../orbis-db" }
 
 [lints]
 workspace = true

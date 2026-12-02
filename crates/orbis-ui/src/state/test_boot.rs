@@ -5,7 +5,7 @@ use super::boot::Boot;
 use crate::remote_bridge::RemoteBridge;
 use crate::toast::ToastQueue;
 use gpui::{TestAppContext, WindowHandle};
-use orbis_control::db::OrbisDb;
+use orbis_db::OrbisDb;
 use orbis_control::{CoreFake, CoreHandle, LocalCatalog};
 use orbis_types::{PersistedSession, StoreWrite, Track};
 use std::path::PathBuf;

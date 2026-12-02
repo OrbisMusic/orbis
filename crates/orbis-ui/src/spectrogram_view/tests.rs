@@ -38,6 +38,11 @@ fn write_wav_secs(name: &str, secs: u32) -> PathBuf {
     wav
 }
 
+/// Local work as the app serves it, with no catalog behind it.
+fn work() -> QueryHandle {
+    orbis_control::serve_local_work(QueryHandle(async_channel::bounded(1).0))
+}
+
 fn settle(st: &mut SpectroState) {
     let t = Instant::now();
     while st.is_pending() && t.elapsed() < Duration::from_secs(10) {
@@ -50,7 +55,7 @@ fn settle(st: &mut SpectroState) {
 fn request_then_poll_becomes_ready() {
     let wav = write_wav("ready");
     let mut st = SpectroState::default();
-    st.request("a", wav.clone(), 1.0, CLAIMS, || {});
+    st.request(&work(), "a", wav.clone(), 1.0, CLAIMS, || {});
     assert!(matches!(st.status("a"), SpectroStatus::Pending(_)));
     settle(&mut st);
     let _ = std::fs::remove_file(&wav);
@@ -62,7 +67,7 @@ fn worker_wakes_the_ui_after_finishing() {
     let woke = Arc::new(AtomicBool::new(false));
     let flag = woke.clone();
     let mut st = SpectroState::default();
-    st.request("x", "/nope/missing.flac".into(), 1.0, CLAIMS, move || flag.store(true, Ordering::SeqCst));
+    st.request(&work(), "x", "/nope/missing.flac".into(), 1.0, CLAIMS, move || flag.store(true, Ordering::SeqCst));
     settle(&mut st);
     assert!(woke.load(Ordering::SeqCst), "the paused UI loop only polls when woken");
 }
@@ -71,7 +76,7 @@ fn worker_wakes_the_ui_after_finishing() {
 fn pending_exposes_partial_columns() {
     let wav = write_wav_secs("live", 20);
     let mut st = SpectroState::default();
-    st.request("l", wav.clone(), 20.0, CLAIMS, || {});
+    st.request(&work(), "l", wav.clone(), 20.0, CLAIMS, || {});
     let mut partials = Vec::new();
     let t = Instant::now();
     while st.is_pending() && t.elapsed() < Duration::from_secs(30) {
@@ -91,7 +96,7 @@ fn pending_exposes_partial_columns() {
 fn ready_carries_verdict() {
     let wav = write_wav("verdict");
     let mut st = SpectroState::default();
-    st.request("v", wav.clone(), 1.0, CLAIMS, || {});
+    st.request(&work(), "v", wav.clone(), 1.0, CLAIMS, || {});
     settle(&mut st);
     let _ = std::fs::remove_file(&wav);
     let SpectroStatus::Ready(_, v) = st.status("v") else { panic!("not ready") };
@@ -113,7 +118,7 @@ fn drawer_opens_to_one_and_closes_to_zero() {
 #[test]
 fn missing_file_fails_not_hangs() {
     let mut st = SpectroState::default();
-    st.request("x", "/nope/missing.flac".into(), 1.0, CLAIMS, || {});
+    st.request(&work(), "x", "/nope/missing.flac".into(), 1.0, CLAIMS, || {});
     settle(&mut st);
     assert!(!st.is_pending());
     assert!(matches!(st.status("x"), SpectroStatus::Failed(_)));
@@ -123,8 +128,8 @@ fn missing_file_fails_not_hangs() {
 fn switching_track_discards_stale_job() {
     let wav = write_wav("switch");
     let mut st = SpectroState::default();
-    st.request("a", wav.clone(), 1.0, CLAIMS, || {});
-    st.request("b", wav.clone(), 1.0, CLAIMS, || {});
+    st.request(&work(), "a", wav.clone(), 1.0, CLAIMS, || {});
+    st.request(&work(), "b", wav.clone(), 1.0, CLAIMS, || {});
     settle(&mut st);
     let _ = std::fs::remove_file(&wav);
     assert!(matches!(st.status("a"), SpectroStatus::Missing));
@@ -136,7 +141,7 @@ fn cache_keeps_last_eight() {
     let wav = write_wav("lru");
     let mut st = SpectroState::default();
     for i in 0..9 {
-        st.request(&format!("t{i}"), wav.clone(), 1.0, CLAIMS, || {});
+        st.request(&work(), &format!("t{i}"), wav.clone(), 1.0, CLAIMS, || {});
         settle(&mut st);
     }
     let _ = std::fs::remove_file(&wav);
@@ -182,7 +187,7 @@ fn finding_label_keys() {
 fn hidden_job_takes_no_snapshots() {
     let wav = write_wav_secs("bg", 20);
     let mut st = SpectroState::default();
-    st.request("bg", wav.clone(), 20.0, CLAIMS, || {});
+    st.request(&work(), "bg", wav.clone(), 20.0, CLAIMS, || {});
     let t = Instant::now();
     let mut saw = false;
     while st.is_pending() && t.elapsed() < Duration::from_secs(30) {
@@ -199,11 +204,11 @@ fn reopening_a_cached_track_protects_it_from_eviction() {
     let wav = write_wav("lru-touch");
     let mut st = SpectroState::default();
     for i in 0..8 {
-        st.request(&format!("t{i}"), wav.clone(), 1.0, CLAIMS, || {});
+        st.request(&work(), &format!("t{i}"), wav.clone(), 1.0, CLAIMS, || {});
         settle(&mut st);
     }
-    st.request("t0", wav.clone(), 1.0, CLAIMS, || {}); // the drawer shows t0 again
-    st.request("n", wav.clone(), 1.0, CLAIMS, || {});
+    st.request(&work(), "t0", wav.clone(), 1.0, CLAIMS, || {}); // the drawer shows t0 again
+    st.request(&work(), "n", wav.clone(), 1.0, CLAIMS, || {});
     settle(&mut st);
     let _ = std::fs::remove_file(&wav);
     assert!(matches!(st.status("t0"), SpectroStatus::Ready(..)), "the shown track must not be evicted by the next analysis");

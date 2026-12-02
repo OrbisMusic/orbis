@@ -41,8 +41,9 @@ pub struct SpectroState {
 
 impl SpectroState {
     /// Starts computing `track_id` unless it is cached or already running; any other running job is cancelled.
-    /// `wake` runs on the worker after the result is sent: an idle UI loop only polls when woken.
-    pub fn request(&mut self, track_id: &str, path: PathBuf, duration_s: f64, claims: Claims, wake: impl FnOnce() + Send + 'static) {
+    /// `wake` runs on the worker after the result is sent: an idle UI loop only polls when woken. `orbis-control` runs
+    /// the analysis (`QueryRequest::Spectrogram`).
+    pub fn request(&mut self, queries: &QueryHandle, track_id: &str, path: PathBuf, duration_s: f64, claims: Claims, wake: impl FnOnce() + Send + 'static) {
         if let Some(i) = self.cache.iter().position(|(id, ..)| id == track_id) {
             // Reopened: now the most recent, so a new analysis can't evict the spectrogram on screen.
             if let Some(hit) = self.cache.remove(i) {
@@ -59,23 +60,19 @@ impl SpectroState {
         let live = Arc::new(Mutex::new(Live { db: vec![0; COLS * ROWS], done: 0 }));
         let (tx, rx) = mpsc::channel();
         let (flag, sink) = (cancel.clone(), live.clone());
-        std::thread::spawn(move || {
-            orbis_control::analysis::set_utility_qos();
-            let on_column = |c: usize, rows: &[u8]| {
-                if let Ok(mut l) = sink.lock() {
-                    l.db[c * ROWS..(c + 1) * ROWS].copy_from_slice(rows);
-                    l.done = c + 1;
-                }
-            };
-            let out = compute_spectrogram(&path, duration_s, COLS, ROWS, &flag, on_column)
-                .map(|s| {
-                    let v = assess(&s, &claims);
-                    (s, v)
-                })
-                .map_err(|e| e.to_string());
+        let on_column = move |c: usize, rows: &[u8]| {
+            if let Ok(mut l) = sink.lock() {
+                l.db[c * ROWS..(c + 1) * ROWS].copy_from_slice(rows);
+                l.done = c + 1;
+            }
+        };
+        let done = move |out: Outcome| {
             let _ = tx.send(out);
             wake();
-        });
+        };
+        let job = SpectrogramJob { path, duration_s, cols: COLS, rows: ROWS, claims, cancel: flag, on_column: Box::new(on_column), done: Box::new(done) };
+        // A job that does not get through is dropped with its sender: `poll` reports the analysis as stopped.
+        let _ = queries.0.try_send(QueryRequest::Spectrogram(job));
         self.pending = Some(Job {
             id: track_id.to_string(),
             cancel,
@@ -194,7 +191,7 @@ impl OrbisApp {
         let Some(tr) = self.track_by_id(track_id) else { return };
         let (path, dur, claims) = (tr.audio_path.clone(), tr.duration, claims_of(tr));
         let wake_tx = self.wake_tx.clone();
-        self.spectro.request(track_id, path, dur, claims, move || {
+        self.spectro.request(&self.queries, track_id, path, dur, claims, move || {
             let _ = wake_tx.try_send(());
         });
         self.modal = None;

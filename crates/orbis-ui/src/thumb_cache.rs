@@ -1,5 +1,5 @@
 use image::Limits;
-use orbis_control::library::{ArtworkStore, RgbaImage, scale_rgba_vimage};
+use crate::vimage::{RgbaImage, scale_rgba_vimage};
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Cursor, Read};
@@ -13,7 +13,6 @@ const MAX_RESOLVED_CACHE: usize = 2048;
 
 struct ThumbManager {
     dir: PathBuf,
-    store: Option<ArtworkStore>,
     resolved: HashMap<(PathBuf, bool), PathBuf>,
 }
 
@@ -72,12 +71,7 @@ impl ThumbManager {
     fn open() -> Self {
         let dir = orbis_types::app_support_dir().join("thumbs");
         ensure_private_dir(&dir);
-        let store = ArtworkStore::new(&dir).ok().or_else(|| {
-            let tmp = std::env::temp_dir().join(format!("orbis-thumbs-{}", std::process::id()));
-            ensure_private_dir(&tmp);
-            ArtworkStore::new(&tmp).ok()
-        });
-        Self { dir, store, resolved: HashMap::new() }
+        Self { dir, resolved: HashMap::new() }
     }
 
     fn record(&mut self, key: (PathBuf, bool), path: PathBuf) {
@@ -101,11 +95,6 @@ impl ThumbManager {
         let hash = blake3::hash(&raw).to_hex().to_string();
         let out_path = self.dir.join(format!("{hash}_{size_px}.png"));
         if out_path.exists() {
-            if let Some(bytes) = read_regular_bounded(&out_path, MAX_COVER_SRC_BYTES)
-                && let Some(ref mut st) = self.store
-            {
-                st.insert_lru(format!("{hash}_{size_px}"), bytes);
-            }
             self.record(key, out_path.clone());
             return out_path;
         }
@@ -113,25 +102,17 @@ impl ThumbManager {
         let rgba = dyn_img.to_rgba8();
         let (w, h) = rgba.dimensions();
         if w <= size_px && h <= size_px {
-            if let Some(ref mut st) = self.store {
-                st.insert_lru(format!("{hash}_{size_px}"), raw);
-            }
             self.record(key, src.to_path_buf());
             return src.to_path_buf();
         }
         let (dw, dh) = fit_square(w, h, size_px);
         let src_buf = RgbaImage { width: w, height: h, pixels: rgba.into_raw() };
-        let Ok(scaled) = scale_rgba_vimage(&src_buf, dw, dh) else {
+        let Some(scaled) = scale_rgba_vimage(&src_buf, dw, dh) else {
             return src.to_path_buf();
         };
         if let Some(buf) = image::RgbaImage::from_raw(scaled.width, scaled.height, scaled.pixels)
             && atomic_write_png(&self.dir, &out_path, &buf)
         {
-            if let Some(bytes) = read_regular_bounded(&out_path, MAX_COVER_SRC_BYTES)
-                && let Some(ref mut st) = self.store
-            {
-                st.insert_lru(format!("{hash}_{size_px}"), bytes);
-            }
             self.record(key, out_path.clone());
             return out_path;
         }
@@ -154,8 +135,8 @@ fn manager() -> &'static Mutex<ThumbManager> {
     MGR.get_or_init(|| Mutex::new(ThumbManager::open()))
 }
 
-/// Resolves any cover path into a `vImage`-scaled `320px` (or `1024px` hero) cached thumbnail
-/// under the `48MB` LRU cap so raw high-res artwork is never passed to `gpui::img`.
+/// Resolves any cover path into a `vImage`-scaled `320px` (or `1024px` hero) thumbnail cached on disk, so raw
+/// high-res artwork is never passed to `gpui::img`.
 pub fn resolve_thumbnail(path: &Path, hero: bool) -> PathBuf {
     manager().lock().map(|mut m| m.resolve(path, hero)).unwrap_or_else(|_| path.to_path_buf())
 }

@@ -2,7 +2,7 @@
 //! formats, written to a real catalog so the SQL listings can be compared with the pages' former in-memory grouping.
 #![allow(clippy::unwrap_used)]
 
-use orbis_control::db::{OrbisDb, OrbisStore};
+use orbis_db::{OrbisDb, OrbisStore};
 use orbis_types::{ClassicalGraphIndex, Credit, CreditRole, Movement, PersistedSession, StoreWrite, Track, Work};
 use std::collections::BTreeMap;
 use std::path::PathBuf;

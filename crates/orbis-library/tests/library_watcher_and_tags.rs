@@ -1,20 +1,14 @@
 #![allow(clippy::unwrap_used)]
 use orbis_db::{IngestTrack, OrbisDb};
-use orbis_library::{ArtworkStore, RgbaImage, apply_tag_patches, fingerprint_file, reconcile_online_volumes, scale_rgba_vimage};
+use orbis_library::{ArtworkStore, apply_tag_patches, fingerprint_file, reconcile_online_volumes};
 use orbis_types::{CurationState, TagPatch, Track};
 use std::fs;
 use std::path::PathBuf;
 
 #[test]
-fn vimage_downscales_artwork_and_enforces_lru_cap() {
+fn artwork_store_enforces_lru_cap() {
     let dir = std::env::temp_dir().join(format!("orbis-lib-art-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
-    let src = RgbaImage { width: 640, height: 640, pixels: vec![200_u8; 640 * 640 * 4] };
-    let scaled = scale_rgba_vimage(&src, 320, 320).expect("vImage scale");
-    assert_eq!(scaled.width, 320);
-    assert_eq!(scaled.height, 320);
-    assert_eq!(scaled.pixels.len(), 320 * 320 * 4);
-
     let mut store = ArtworkStore::with_cap(&dir, 4096).expect("create artwork store");
     store.insert_lru("a".into(), vec![1_u8; 3000]);
     store.insert_lru("b".into(), vec![2_u8; 3000]);
@@ -83,10 +77,6 @@ fn fingerprint_relinks_moved_track_preserves_offline_and_stages_dry_run_tags() {
     let (applied, failures) =
         apply_tag_patches(&[tr], &[TagPatch { track_id: "t-move".into(), title: Some("New Title".into()), artist: None, album: None, genre: None }], false);
     assert!(applied.is_empty() && failures.len() == 1, "non-dry-run tag write on missing file must fail");
-
-    // vImage scaler rejects overflow / oversized image dimensions cleanly.
-    let huge = RgbaImage { width: 0x8000_0000, height: 0x8000_0000, pixels: vec![0; 16] };
-    assert!(scale_rgba_vimage(&huge, 320, 320).is_err());
 
     let _ = fs::remove_dir_all(&dir);
 }

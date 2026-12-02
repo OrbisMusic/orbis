@@ -1,21 +1,11 @@
 #![allow(clippy::unwrap_used)]
-use orbis_library::{Error, RgbaImage, apply_tag_patches, fingerprint_file, scale_rgba_vimage};
+use orbis_library::{Error, apply_tag_patches, fingerprint_file};
 use orbis_types::{TagPatch, Track};
 
 #[test]
 fn fingerprinting_a_missing_file_is_an_io_error() {
     let missing = std::env::temp_dir().join(format!("orbis-library-missing-{}.flac", std::process::id()));
     assert!(matches!(fingerprint_file(&missing), Err(Error::Io(_))));
-}
-
-#[test]
-fn bad_artwork_is_rejected_with_its_reason() {
-    let empty = RgbaImage { width: 0, height: 4, pixels: Vec::new() };
-    let err = scale_rgba_vimage(&empty, 2, 2).unwrap_err();
-    assert!(matches!(err, Error::InvalidDimensions(0, 4)));
-    assert_eq!(err.to_string(), "invalid image dimensions: 0x4");
-    let short = RgbaImage { width: 2, height: 2, pixels: vec![0; 4] };
-    assert!(matches!(scale_rgba_vimage(&short, 1, 1), Err(Error::PixelBufferTooSmall)));
 }
 
 #[test]

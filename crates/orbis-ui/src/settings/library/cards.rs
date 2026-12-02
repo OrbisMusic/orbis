@@ -56,7 +56,8 @@ pub(super) fn render_extra_cards(app: &OrbisApp, p: Palette, cx: &mut Context<'_
                 } else {
                     seps.push(sep.to_string());
                 }
-                orbis_control::db::separators::set_extra_separators(&this.session.extra_separators);
+                // The handle that holds this Mac's writer applies them for this process (also beside a remote core).
+                drop(this.audio.handle().post(orbis_types::OrbisCommand::SetExtraSeparators { separators: this.session.extra_separators.clone() }));
                 // Unchanged files are skipped by the next scan; forget the scan time so every file is re-read.
                 this.session.last_library_scan_unix = 0;
                 this.persist();
