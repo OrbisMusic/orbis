@@ -13,7 +13,8 @@ use orbis_types::Track;
 fn bookmarks_match_old_selection() {
     let tracks = fixture(2_000);
     let lib = library_of("bookmarks", tracks.clone(), Default::default());
-    let cases: [(String, Box<dyn Fn(&Track) -> bool>); 5] = [
+    type Case = (String, Box<dyn Fn(&Track) -> bool>);
+    let cases: [Case; 5] = [
         (
             format!("albums/{}", tracks[0].cluster_key()),
             Box::new({

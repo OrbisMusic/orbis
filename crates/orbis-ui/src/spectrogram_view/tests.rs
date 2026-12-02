@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use super::*;
 use super::{helpers::*, state::*};
 use std::time::{Duration, Instant};

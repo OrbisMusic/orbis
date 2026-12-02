@@ -97,7 +97,7 @@ fn section(title: &'static str, sub: Option<String>, p: Palette, body: impl Into
 /// Most recent first, one entry per track.
 fn recent_track_ids(history: &[PlayHistoryEntry], n: usize) -> Vec<&str> {
     let mut sorted: Vec<&PlayHistoryEntry> = history.iter().collect();
-    sorted.sort_by(|a, b| b.played_at_unix.cmp(&a.played_at_unix));
+    sorted.sort_by_key(|a| std::cmp::Reverse(a.played_at_unix));
     let mut seen = HashSet::new();
     sorted.into_iter().map(|e| e.track_id.as_str()).filter(|id| seen.insert(*id)).take(n).collect()
 }

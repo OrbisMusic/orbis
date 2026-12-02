@@ -85,6 +85,7 @@ impl Order {
             .collect()
     }
 
+    #[allow(clippy::wrong_self_convention)]
     fn from_top(&self) -> Vec<(String, String)> {
         vec![(String::new(), order_clause(&self.keys))]
     }

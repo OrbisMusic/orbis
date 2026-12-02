@@ -11,6 +11,7 @@ use orbis_types::{ListenLaterKind, Track};
 use std::cell::Cell;
 use std::rc::Rc;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn render_options_cell(
     scope: TableScope,
     tr: &Track,

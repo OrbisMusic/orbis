@@ -24,6 +24,7 @@ pub struct SlotTrack {
 }
 
 impl PageRow for SlotTrack {
+    #[allow(clippy::manual_async_fn)]
     fn read_page(queries: QueryHandle, id: ListingId, page: u64) -> impl Future<Output = Option<Vec<Self>>> + 'static {
         async move {
             let slots = queries.ask(|r| QueryRequest::SlotPage(id, page, r)).await?;
@@ -107,10 +108,11 @@ impl LibraryPages {
     /// Reads `q`'s summary if none was sent since the last change; call (via `after_render`) while it is shown.
     pub fn want_summary(&mut self, q: LibraryQuery, cx: &mut Context<'_, OrbisApp>) {
         let epoch = self.user.epoch;
-        if self.user.summaries.len() >= MAX_SUMMARIES && !self.user.summaries.contains_key(&q) {
-            if let Some(victim) = self.user.summaries.keys().next().cloned() {
-                self.user.summaries.remove(&victim);
-            }
+        if self.user.summaries.len() >= MAX_SUMMARIES
+            && !self.user.summaries.contains_key(&q)
+            && let Some(victim) = self.user.summaries.keys().next().cloned()
+        {
+            self.user.summaries.remove(&victim);
         }
         let entry = self.user.summaries.entry(q.clone()).or_default();
         if entry.asked.replace(epoch) == Some(epoch) {

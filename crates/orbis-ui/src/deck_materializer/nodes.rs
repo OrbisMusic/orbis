@@ -21,6 +21,7 @@ pub fn materialize_virtual_node(
     materialize_inner(node, path, 0, &mut budget, snap, p, loc, cx)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn materialize_inner(
     node: &VirtualNode,
     path: &str,

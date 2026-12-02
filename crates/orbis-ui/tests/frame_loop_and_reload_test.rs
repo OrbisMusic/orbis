@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use gpui::Keystroke;
 use orbis_deck::{OrbisHome, ThemePack, studio_reference_layout_v2};
 use orbis_shell::{AnimSpec, OrbisHostSnapshot, UiNodeKind, UiNodeSpec};

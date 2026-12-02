@@ -29,6 +29,7 @@ pub struct AiTurnOutput {
 }
 
 #[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)]
 pub enum AiStreamEvent {
     Started { backend_label: String },
     Delta(String),

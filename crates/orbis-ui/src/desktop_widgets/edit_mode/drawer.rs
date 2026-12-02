@@ -36,6 +36,7 @@ pub(super) fn dot_grid(w: f32, h: f32, dot: Rgba) -> impl IntoElement {
     .size_full()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn render_drawer(
     handle: &Entity<OrbisApp>,
     display: &str,

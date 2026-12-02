@@ -50,7 +50,8 @@ fn candidate_rows(c: &Connection, seed_id: &str, also: &[&str], salt: u64, limit
     if limit == 0 {
         return Ok(out);
     }
-    let seed: Option<(i64, Option<String>, Option<String>, Option<i64>)> = c
+    type SeedRow = (i64, Option<String>, Option<String>, Option<i64>);
+    let seed: Option<SeedRow> = c
         .prepare_cached("SELECT rowid, artist_key, genre_resolved, year FROM tracks WHERE id = ?1")?
         .query_row([seed_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
         .optional()?;

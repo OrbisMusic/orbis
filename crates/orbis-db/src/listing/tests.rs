@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use super::Order;
 use crate::{Error, OrbisDb, OrbisStore};
 use orbis_types::Track;

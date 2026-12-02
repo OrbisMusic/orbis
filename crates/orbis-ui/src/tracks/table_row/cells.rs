@@ -11,6 +11,8 @@ use orbis_types::{LocaleId, Track};
 use std::cell::Cell;
 use std::rc::Rc;
 
+pub(super) type TrackRowCells = (gpui::Stateful<gpui::Div>, Pixels, Rc<Cell<f32>>, Rc<Cell<f32>>);
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_title_group(
     scope: TableScope,
@@ -24,7 +26,7 @@ pub(super) fn render_title_group(
     app: &OrbisApp,
     p: Palette,
     cx: &mut Context<'_, OrbisApp>,
-) -> (gpui::Stateful<gpui::Div>, Pixels, Rc<Cell<f32>>, Rc<Cell<f32>>) {
+) -> TrackRowCells {
     let tid_like = tr.id.clone();
 
     let track_cell = div()

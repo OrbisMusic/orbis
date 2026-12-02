@@ -76,6 +76,7 @@ struct ArtistAcc {
 pub struct ArtistIndexGroup {
     pub key: String,
     pub name: String,
+    #[allow(dead_code)]
     pub monogram: String,
     pub album_count: usize,
     pub best_quality: (bool, u32, u8),

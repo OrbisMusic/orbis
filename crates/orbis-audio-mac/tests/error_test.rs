@@ -24,7 +24,7 @@ fn unknown_plugin_is_not_installed() {
 #[test]
 fn garbage_plugin_state_is_not_a_property_list() {
     let inst = AuInstance::new(LOWPASS, "AULowpass").expect("instantiate");
-    let err = inst.set_state(b"not a plist").err().expect("must fail");
+    let err = inst.set_state(b"not a plist").expect_err("must fail");
     assert!(matches!(err, Error::StateNotPropertyList), "{err}");
 }
 

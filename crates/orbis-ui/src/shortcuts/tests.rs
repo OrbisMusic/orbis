@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use super::*;
 use orbis_deck::normalize_chord;
 use std::collections::BTreeMap;

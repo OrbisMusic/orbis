@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use orbis_deck::{ComposedWorkspace, LayoutTree, MiniPlayerOverride, NativeSlot, NodeSize, OrbisHome, load_layout_click_state};
 use orbis_ui::mini_player::{MINI_HEIGHT, MINI_WIDTH, MiniView, resolve_mini_view};
 use orbis_ui::native_slots::{SlotSurface, classify_slot};

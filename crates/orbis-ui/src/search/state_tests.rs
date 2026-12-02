@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use super::state::{SearchViewState, SourceFilter};
 use orbis_catalog::{AudioFormat, OnlineItem, OnlineLicense, OnlineSource, build_download_path};
 use std::path::PathBuf;

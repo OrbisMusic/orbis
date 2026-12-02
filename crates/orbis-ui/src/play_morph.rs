@@ -184,6 +184,7 @@ pub fn morph_frame_svg(asset_path: &str) -> Option<Vec<u8>> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

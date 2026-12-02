@@ -118,6 +118,7 @@ pub fn rasterize(idx: u8, accent: u32, canvas: u32, side: u32, cx: &gpui::App) -
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

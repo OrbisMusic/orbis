@@ -57,6 +57,7 @@ const COUNTER: &str = "import { View, text } from 'orbis-ui'; import { playback 
     render() { this.renders += 1; return text(`r:${this.renders}:${playback()?.elapsed ?? -1}`); } }";
 
 #[test]
+#[allow(clippy::type_complexity)]
 fn render_runs_off_the_caller_thread() {
     let (root, home) = home_with_mod("off", COUNTER);
     let woke_on: Arc<Mutex<Option<(ThreadId, Option<String>)>>> = Arc::default();

@@ -57,7 +57,7 @@ impl ShellHostState {
             "theme.clone" => {
                 let src = a.get("id").and_then(Value::as_str).unwrap_or(&self.settings.theme);
                 let from = home.paths().themes.join(format!("{src}.json"));
-                let fallback = (src == "studio-reference").then(|| ThemePack::studio_reference()).map(|mut t| {
+                let fallback = (src == "studio-reference").then(ThemePack::studio_reference).map(|mut t| {
                     t.id = arg(a, "slug").into();
                     serde_json::to_vec_pretty(&t).unwrap_or_default()
                 });
@@ -83,7 +83,7 @@ impl ShellHostState {
             }
             "mod.open" => {
                 let name = arg(a, "name").to_string();
-                if self.settings.mods.disable.iter().any(|d| *d == name) {
+                if self.settings.mods.disable.contains(&name) {
                     return Err(format!("mod.open: {name} is disabled"));
                 }
                 self.overlays.retain(|(id, _, _)| *id != name);

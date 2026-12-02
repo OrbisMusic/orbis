@@ -2,6 +2,7 @@
 //! `cargo run --release -p orbis-analysis --example eval_orbit -- <music folder> [max tracks]`
 //! precision@10 = share of a track's 10 nearest neighbours with the same artist / album / genre (tags as ground truth).
 //! "v1" = the old 64-D Log-Mel cosine, "v2" = the full standardized + weighted vector.
+#![allow(clippy::print_stdout, clippy::unwrap_used, clippy::type_complexity)]
 use orbis_analysis::{OrbitIndex, analyze_track_file};
 use orbis_types::{CurationState, Track};
 use std::path::Path;

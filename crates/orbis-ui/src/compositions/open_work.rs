@@ -11,8 +11,10 @@ pub(super) struct OpenWork {
     pub recordings: Rc<Vec<Recording>>,
 }
 
+type RecordingCache = Option<(String, u64, Rc<Vec<Recording>>)>;
+
 thread_local! {
-    static RECORDINGS: RefCell<Option<(String, u64, Rc<Vec<Recording>>)>> = const { RefCell::new(None) };
+    static RECORDINGS: RefCell<RecordingCache> = const { RefCell::new(None) };
 }
 
 /// The work `key` once its tracks are read; renders run every playback frame, so its recordings are built once per read.

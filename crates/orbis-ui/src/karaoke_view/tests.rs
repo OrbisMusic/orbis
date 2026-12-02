@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use super::glide_progress;
 use super::synced::{trailing_state, word_intensity};
 

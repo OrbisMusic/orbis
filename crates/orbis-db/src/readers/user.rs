@@ -133,13 +133,13 @@ mod tests {
             id: format!("t{i}"),
             title: format!("T{i}"),
             album: format!("Album {}", i % 6),
-            artist: if i % 5 == 0 { String::new() } else { format!("Artist {}", i % 4) },
+            artist: if i.is_multiple_of(5) { String::new() } else { format!("Artist {}", i % 4) },
             genre: "Jazz".into(),
             duration: 10.0,
-            sample_rate: if i % 2 == 0 { 96_000 } else { 44_100 },
+            sample_rate: if i.is_multiple_of(2) { 96_000 } else { 44_100 },
             bit_depth: 16,
             format: "FLAC".into(),
-            is_lossy: i % 3 == 0,
+            is_lossy: i.is_multiple_of(3),
             is_dsd: false,
             wave: Vec::new(),
             cover_path: (i % 4 == 3).then(|| format!("/c/{i}.jpg").into()),
@@ -157,7 +157,7 @@ mod tests {
         db.sync_display(std::sync::Arc::new(tracks.clone())).unwrap();
         let songs: Vec<String> = ["t1", "t2", "t1", "gone"].map(String::from).to_vec();
         let session = PersistedSession {
-            liked: tracks.iter().step_by(4).map(|t| t.id.clone()).collect(),
+            liked: tracks.iter().skip(3).step_by(4).map(|t| t.id.clone()).collect(),
             playlists: vec![Playlist { key: "p".into(), name: "P".into(), songs, smart: None }],
             ..Default::default()
         };

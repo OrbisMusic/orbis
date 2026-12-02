@@ -18,7 +18,7 @@ impl Xorshift {
 const VI: [&str; 6] = ["Nguyễn Văn", "Trần Thị", "Lê Hoàng", "Phạm Đức", "Đặng Thùy", "Bùi Ánh"];
 
 fn is_offline(i: usize) -> bool {
-    i % 50 == 0
+    i.is_multiple_of(50)
 } // 2%
 
 /// Builds `n` tracks in batches of 10_000; returns the offline count.

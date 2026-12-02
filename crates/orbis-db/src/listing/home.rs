@@ -106,7 +106,7 @@ mod tests {
             artist: format!("Artist {}", i % 9),
             genre: "Jazz".into(),
             duration: 100.0,
-            sample_rate: if i % 3 == 0 { 96_000 } else { 44_100 },
+            sample_rate: if i.is_multiple_of(3) { 96_000 } else { 44_100 },
             bit_depth: 16,
             format: "FLAC".into(),
             is_lossy: false,

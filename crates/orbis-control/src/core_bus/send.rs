@@ -8,6 +8,7 @@ use orbis_types::{OrbisCommand, OrbisResponse};
 impl CoreHandle {
     /// A `Store` write handed to the local writer, which answers on the returned receiver, and tag separators set for
     /// this process (whose writer parses with them); any other command back.
+    #[allow(clippy::result_large_err)]
     fn to_writer(&self, cmd: OrbisCommand) -> std::result::Result<Receiver<OrbisResponse>, OrbisCommand> {
         match (cmd, &self.writer) {
             (OrbisCommand::SetExtraSeparators { separators }, Some(_)) => {

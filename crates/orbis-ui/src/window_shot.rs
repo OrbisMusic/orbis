@@ -143,7 +143,7 @@ mod mac {
         let src = unsafe { std::slice::from_raw_parts(CFDataGetBytePtr(data), len) };
         let mut rgba = Vec::with_capacity(w * h * 4);
         for row in 0..h {
-            for px in src[row * stride..].chunks_exact(4).take(w) {
+            for px in src[row * stride..].as_chunks::<4>().0.iter().take(w) {
                 // shortcut: assumes alpha-first (window captures are premultiplied-first BGRA/ARGB).
                 let [r, g, b, a] = if little { [px[2], px[1], px[0], px[3]] } else { [px[1], px[2], px[3], px[0]] };
                 rgba.extend_from_slice(&[r, g, b, a]);

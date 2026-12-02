@@ -91,14 +91,14 @@ impl OrbitIndex {
             }
         }
         // Unit-normalize each group so its share of the cosine is its weight, not its dimension count.
-        for row in idx.matrix.chunks_exact_mut(EMBEDDING_DIM) {
+        for row in idx.matrix.as_chunks_mut::<EMBEDDING_DIM>().0 {
             for &(a, b) in &GROUPS {
                 let norm = row[a..b].iter().map(|x| x * x).sum::<f32>().sqrt();
                 row[a..b].iter_mut().for_each(|x| *x = if norm > 1e-6 { *x / norm } else { 0.0 });
             }
         }
         idx.weights = idx.learn_weights(pairs);
-        for row in idx.matrix.chunks_exact_mut(EMBEDDING_DIM) {
+        for row in idx.matrix.as_chunks_mut::<EMBEDDING_DIM>().0 {
             for (g, &(a, b)) in GROUPS.iter().enumerate() {
                 let w = idx.weights[g].sqrt();
                 row[a..b].iter_mut().for_each(|x| *x *= w);

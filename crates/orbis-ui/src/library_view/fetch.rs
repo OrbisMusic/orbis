@@ -21,6 +21,7 @@ pub trait PageRow: Sized + 'static {
 }
 
 impl PageRow for Track {
+    #[allow(clippy::manual_async_fn)]
     fn read_page(queries: QueryHandle, id: ListingId, page: u64) -> impl Future<Output = Option<Vec<Self>>> + 'static {
         async move {
             let ids = queries.ask(|r| QueryRequest::TrackPage(id, page, r)).await?;
@@ -34,12 +35,14 @@ impl PageRow for Track {
 }
 
 impl PageRow for GroupRow {
+    #[allow(clippy::manual_async_fn)]
     fn read_page(queries: QueryHandle, id: ListingId, page: u64) -> impl Future<Output = Option<Vec<Self>>> + 'static {
         async move { queries.ask(|r| QueryRequest::GroupPage(id, page, r)).await }
     }
 }
 
 impl PageRow for WorkRow {
+    #[allow(clippy::manual_async_fn)]
     fn read_page(queries: QueryHandle, id: ListingId, page: u64) -> impl Future<Output = Option<Vec<Self>>> + 'static {
         async move { queries.ask(|r| QueryRequest::WorkPage(id, page, r)).await }
     }

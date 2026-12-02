@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use helpers::{cur, replace, sample_tracks, snap, write_test_wav};
 use orbis_control::OrbisCore;
 use orbis_control::library::ArtworkStore;

@@ -16,6 +16,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 /// What a row's play starts: the index's hits (a short list), or the whole text listing from the row.
+#[allow(clippy::large_enum_variant)]
 pub(super) enum PlayFrom {
     Hits(Arc<[String]>),
     Listing(LibraryQuery),

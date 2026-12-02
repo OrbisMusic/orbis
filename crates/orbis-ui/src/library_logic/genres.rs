@@ -25,6 +25,9 @@ impl GenreSort {
 }
 
 #[cfg(test)]
+pub use oracle::{GenreIndexGroup, genre_index_groups, group_genres};
+
+#[cfg(test)]
 mod oracle {
     use super::GenreSort;
     use crate::genre_catalog::{GENRE_ENCYCLOPEDIA, resolve_track_genre};
@@ -110,6 +113,3 @@ mod oracle {
         out
     }
 }
-
-#[cfg(test)]
-pub use oracle::{GenreIndexGroup, genre_index_groups, group_genres};

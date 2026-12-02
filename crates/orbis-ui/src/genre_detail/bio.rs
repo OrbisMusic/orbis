@@ -64,7 +64,7 @@ pub(super) fn genre_bio_block(app: &OrbisApp, name: &str, has_tracks: bool, p: P
                             .text_size(p.text(11.4))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(p.accent)
-                            .child(t(loc, *tag))
+                            .child(t(loc, tag))
                     })))
                 })
                 .when(can_toggle, |el| {

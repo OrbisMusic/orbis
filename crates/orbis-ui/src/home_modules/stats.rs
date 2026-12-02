@@ -12,7 +12,7 @@ use orbis_types::home_view::HomeFacts;
 
 pub(super) fn render_stats(app: &OrbisApp, f: &HomeFacts, p: Palette) -> AnyElement {
     let loc = app.session.locale;
-    let hires_pct = if f.tracks == 0 { 0 } else { f.hires * 100 / f.tracks };
+    let hires_pct = (f.hires * 100).checked_div(f.tracks).unwrap_or(0);
     // Each tile gets its own hue so the row reads as a set, not six copies.
     let tiles: [(&str, String, &'static str, Rgba); 6] = [
         ("music-2", f.tracks.to_string(), "home.stat_tracks", p.accent),

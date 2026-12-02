@@ -1,4 +1,5 @@
 //! `cargo run --release -p orbis-analysis --example bench_analyze -- <file>...`: wall time per file (peak RSS via `/usr/bin/time -l`).
+#![allow(clippy::print_stdout)]
 fn main() {
     for p in std::env::args().skip(1) {
         let t = std::time::Instant::now();

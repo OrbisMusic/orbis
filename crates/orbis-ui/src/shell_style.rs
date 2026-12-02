@@ -40,7 +40,8 @@ pub fn apply_style<E: Styled>(mut el: E, s: &StyleSpec, c: &SemanticColors, p: P
     if on(s.h_full) {
         el = el.h_full();
     }
-    let sizes: [(Option<f32>, fn(E, gpui::Pixels) -> E); 6] = [
+    type PxSetter<E> = (Option<f32>, fn(E, gpui::Pixels) -> E);
+    let sizes: [PxSetter<E>; 6] = [
         (s.w, |e, v| e.w(v)),
         (s.h, |e, v| e.h(v)),
         (s.min_w, |e, v| e.min_w(v)),
@@ -67,7 +68,7 @@ pub fn apply_style<E: Styled>(mut el: E, s: &StyleSpec, c: &SemanticColors, p: P
         Some("around") => el.justify_around(),
         _ => el,
     };
-    let spacing: [(Option<f32>, fn(E, gpui::Pixels) -> E); 13] = [
+    let spacing: [PxSetter<E>; 13] = [
         (s.gap, |e, v| e.gap(v)),
         (s.p, |e, v| e.p(v)),
         (s.px, |e, v| e.px(v)),
@@ -134,8 +135,7 @@ pub fn apply_style<E: Styled>(mut el: E, s: &StyleSpec, c: &SemanticColors, p: P
     } else if s.position.as_deref() == Some("relative") {
         el = el.relative();
     }
-    let insets: [(Option<f32>, fn(E, gpui::Pixels) -> E); 4] =
-        [(s.top, |e, v| e.top(v)), (s.right, |e, v| e.right(v)), (s.bottom, |e, v| e.bottom(v)), (s.left, |e, v| e.left(v))];
+    let insets: [PxSetter<E>; 4] = [(s.top, |e, v| e.top(v)), (s.right, |e, v| e.right(v)), (s.bottom, |e, v| e.bottom(v)), (s.left, |e, v| e.left(v))];
     for (val, set) in insets {
         if let Some(v) = val {
             el = set(el, z(v));

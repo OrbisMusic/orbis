@@ -2,6 +2,7 @@ use super::chips::{DossierBadge, dossier_badge};
 use super::*;
 use crate::region_views::Dirty;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn dossier_header(
     m: &AlbumMetadata,
     busy: bool,

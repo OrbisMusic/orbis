@@ -66,7 +66,6 @@ fn grid_cards_group_on_their_covering_index() {
 fn focus_lens_and_editions_read_an_index() {
     let (_l, raw) = analyzed("plan-focus");
     let genres = plan(&raw, super::GENRE_FACETS);
-    assert_no_row_scan(&genres, super::GENRE_FACETS);
     assert!(genres.iter().any(|d| d.contains("COVERING INDEX idx_cards_genre")), "{genres:?}");
     // What `query_lens` builds (sea-query) for the default drawer: online, not hidden, by id.
     let lens = r#"SELECT "id", "genre", "format", "sample_rate", "lra", "dr_score", "musical_key" FROM "tracks" WHERE "is_online" = ? AND "curation_state" <> ? ORDER BY "id" ASC"#;

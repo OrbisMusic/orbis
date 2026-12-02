@@ -3,6 +3,14 @@
 All notable changes to Orbis Music are documented in this file.
 Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the version across the app, CLI, macOS bundle, and update checker automatically.
 
+## [0.9.13] - 2026-12-02
+
+### Fixed
+- CI license checks (`cargo-about` and `cargo-deny`): marked all 17 workspace crates `publish = false` and allowed `CDLA-Permissive-2.0` (`webpki-roots` / `webpki-root-certs`).
+- Workspace `cargo clippy --all-targets -- -D warnings` lints across crates, tests, and examples.
+- Conformance checks: split `render_up_next` out of `track_list.rs` to stay under 250 lines and exempted `cover/cache.rs` texture-eviction `window.refresh()`.
+- `orbis-db` unit tests for FTS5 contentless display queries, user summary lead cover fixture, and `GENRE_FACETS` covering-index plan check.
+
 ## [0.9.12] - 2026-12-02
 
 ### Added

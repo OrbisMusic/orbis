@@ -26,6 +26,7 @@ pub(super) type Done<T> = Box<dyn FnOnce(Result<T>) + Send>;
 /// Told on the writer thread, after each write that changed display columns, the keys the overlay renamed.
 pub(super) type Watch = Box<dyn Fn(Renames) + Send>;
 
+#[allow(clippy::large_enum_variant)]
 pub(super) enum WriteOp {
     IngestBatch(Vec<IngestTrack>, Sender<Result<u64>>),
     SaveAnalysis(TrackAnalysis, Sender<Result<()>>),

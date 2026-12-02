@@ -66,8 +66,8 @@ impl LibraryPages {
     /// listings filter and sort on likes, ratings and play counts, and the playlist listing reads the playlists' mirror,
     /// so when those moved they reopen; true when the owner should repaint once.
     pub fn user_state_saved(&mut self, revs: (u64, u64), playlists: u64) -> bool {
-        let moved = std::mem::replace(&mut self.user_revs, Some(revs)) != Some(revs);
-        let listed = std::mem::replace(&mut self.user.playlists_sig, Some(playlists)) != Some(playlists);
+        let moved = self.user_revs.replace(revs) != Some(revs);
+        let listed = self.user.playlists_sig.replace(playlists) != Some(playlists);
         let mut shown = false;
         if moved {
             // Non-short-circuit `|`: every source must be marked.
@@ -87,6 +87,7 @@ impl LibraryPages {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::Facets;
     use orbis_types::LibraryFacets;

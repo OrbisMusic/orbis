@@ -13,7 +13,8 @@ pub(crate) fn carry_renamed_keys(
 ) -> (Vec<AlbumMetadata>, bool) {
     let mut to_save = Vec::new();
     let mut dirty = false;
-    let mut moves: Vec<(&KeyMove, ListenLaterKind, &str, fn(&str) -> String)> = Vec::new();
+    type KeyMoveOp<'a> = (&'a KeyMove, ListenLaterKind, &'a str, fn(&str) -> String);
+    let mut moves: Vec<KeyMoveOp<'_>> = Vec::new();
     moves.extend(r.albums.iter().map(|m| (m, ListenLaterKind::Album, "albums", crate::rating::album_key as fn(&str) -> String)));
     moves.extend(r.artists.iter().map(|m| (m, ListenLaterKind::Artist, "artists", crate::rating::artist_key as fn(&str) -> String)));
     for (m, kind, route, rating_key) in moves {

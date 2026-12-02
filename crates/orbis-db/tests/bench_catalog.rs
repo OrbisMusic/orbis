@@ -1,4 +1,4 @@
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::print_stdout, clippy::field_reassign_with_default)]
 //! Synthetic-library generator and the catalog's page-query benchmark.
 #[path = "bench_catalog/library_gen.rs"]
 mod library_gen;

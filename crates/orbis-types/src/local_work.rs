@@ -9,6 +9,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 
+pub type SpectrogramColumnCallback = Box<dyn FnMut(usize, &[u8]) + Send>;
+pub type SpectrogramDoneCallback = Box<dyn FnOnce(Result<(Spectrogram, Verdict), String>) + Send>;
+
 /// One file's spectrogram analysis, at utility QoS: `on_column(col, rows)` fires as each column is finished, `done`
 /// once with the result (or why it failed). Setting `cancel` stops it.
 pub struct SpectrogramJob {
@@ -18,8 +21,8 @@ pub struct SpectrogramJob {
     pub rows: usize,
     pub claims: Claims,
     pub cancel: Arc<AtomicBool>,
-    pub on_column: Box<dyn FnMut(usize, &[u8]) + Send>,
-    pub done: Box<dyn FnOnce(Result<(Spectrogram, Verdict), String>) + Send>,
+    pub on_column: SpectrogramColumnCallback,
+    pub done: SpectrogramDoneCallback,
 }
 
 /// A live radio stream (`reader`, container `ext`) to play on the default output; the reply is `None` when no output

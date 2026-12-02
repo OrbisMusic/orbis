@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use super::grid::{first_free, snap};
 use super::model::{WidgetKind, WidgetSize, WidgetSkin, WidgetSpec, WidgetsFile, resolve_skin};
 use super::store::{load, placement, save};

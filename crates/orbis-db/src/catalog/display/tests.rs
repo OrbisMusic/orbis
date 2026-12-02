@@ -127,7 +127,10 @@ fn tag_and_genre_edits_update_display_and_fts_in_the_same_write() {
     let (title, t_sort, genre, g_sort): (String, String, String, String) =
         w.conn.query_row(row, [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap();
     assert_eq!((title.as_str(), t_sort.as_str(), genre.as_str(), g_sort.as_str()), ("Edited Song", "edited song", "Ambient", "ambient"));
-    let fts: String = w.conn.query_row("SELECT disp_title FROM tracks_fts WHERE tracks_fts MATCH '\"Edited\"'", [], |r| r.get(0)).unwrap();
+    let fts: String = w
+        .conn
+        .query_row("SELECT t.disp_title FROM tracks t JOIN tracks_fts ON tracks_fts.rowid = t.rowid WHERE tracks_fts MATCH '\"Edited\"'", [], |r| r.get(0))
+        .unwrap();
     assert_eq!(fts, "Edited Song");
     let _ = std::fs::remove_dir_all(dir);
 }

@@ -49,7 +49,7 @@ impl Anchors {
         let width = order.keys.len();
         let mut i = 0_u64;
         let seen = order.scan(conn, &order.key_columns(), seed.as_deref(), limit, |row| {
-            if i > 0 && i % PAGE_ROWS == 0 {
+            if i > 0 && i.is_multiple_of(PAGE_ROWS) {
                 keys.push((0..width).map(|c| row.get(c)).collect::<rusqlite::Result<_>>()?);
             }
             i += 1;

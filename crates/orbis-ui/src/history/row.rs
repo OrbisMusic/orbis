@@ -32,9 +32,9 @@ pub fn history_col_flags(content_w: f32) -> (bool, bool, f32, f32, f32) {
     (show_artist, show_album, played_w, prog_w, track_min)
 }
 
-#[allow(clippy::too_many_arguments)]
 pub const HISTORY_ROW_H: f32 = 68.0;
 
+#[allow(clippy::too_many_arguments)]
 pub fn render_history_row(
     entry: &PlayHistoryEntry,
     tr: &Track,

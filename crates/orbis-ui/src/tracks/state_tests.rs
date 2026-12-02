@@ -1,3 +1,5 @@
+#![allow(clippy::field_reassign_with_default)]
+
 use super::*;
 use crate::i18n::t;
 use crate::rating::{Ratings, track_key};

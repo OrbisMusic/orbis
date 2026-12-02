@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 //! The catalog's SQL answers must equal the in-memory tracks view for the same question (Phase 2 of the
 //! million-track plan): pages move to the SQL path in Phase 4 without anything changing on screen.
 

@@ -106,6 +106,11 @@ fn raw_app_notify_count_only_shrinks() {
 
 #[test]
 fn no_window_refresh_in_ui() {
-    let hits: Vec<_> = ui_sources().into_iter().filter(|(_, src)| code_lines(src).any(|l| l.contains("window.refresh()"))).map(|(path, _)| path).collect();
+    // `cover/cache.rs` forces one uncached frame before dropping evicted GPU textures from the atlas.
+    let hits: Vec<_> = ui_sources()
+        .into_iter()
+        .filter(|(path, src)| path != "crates/orbis-ui/src/cover/cache.rs" && code_lines(src).any(|l| l.contains("window.refresh()")))
+        .map(|(path, _)| path)
+        .collect();
     assert!(hits.is_empty(), "`window.refresh()` redraws every cached view; notify the owner view instead: {hits:?}");
 }

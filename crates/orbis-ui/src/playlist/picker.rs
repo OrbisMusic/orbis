@@ -28,7 +28,8 @@ pub fn render_add_tracks_panel(app: &OrbisApp, pl: &Playlist, p: Palette, cx: &m
     });
     // New tracks first, then the ones already in the playlist, both in library order.
     let in_pl: HashSet<&str> = pl.songs.iter().map(String::as_str).collect();
-    let (mut fresh, mut already): (Vec<(&Track, bool)>, Vec<(&Track, bool)>) = (Vec::new(), Vec::new());
+    type PickerTrack<'a> = (&'a Track, bool);
+    let (mut fresh, mut already): (Vec<PickerTrack<'_>>, Vec<PickerTrack<'_>>) = (Vec::new(), Vec::new());
     for tr in (0..window).map_while(|n| src.row(n)) {
         if fresh.len() == SHOWN {
             break;

@@ -154,7 +154,7 @@ fn render_row(app: &OrbisApp, idx: usize, b: &Bookmark, now: u64, p: Palette, cx
                 .flex_col()
                 .gap(p.px(3.0))
                 .child(div().text_size(p.text(14.0)).font_weight(FontWeight::MEDIUM).text_color(if is_here { p.accent } else { p.ink }).truncate().child(title))
-                .child(div().text_size(p.text(12.0)).text_color(if available { p.muted } else { rgb(0xf87171).into() }).truncate().child(subtitle)),
+                .child(div().text_size(p.text(12.0)).text_color(if available { p.muted } else { rgb(0xf87171) }).truncate().child(subtitle)),
         )
         .when(app.layout.show_track_row_album(), |el| {
             el.child(div().w(p.px(96.0)).flex_shrink_0().text_size(p.text(11.4)).text_color(p.muted).truncate().child(format_added_ago(
