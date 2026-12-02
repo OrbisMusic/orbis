@@ -1,5 +1,6 @@
 pub mod catalog;
 mod ops;
+mod pages;
 pub mod player;
 pub mod state;
 mod widgets;
@@ -9,13 +10,12 @@ pub use state::{RadioAddField, RadioTab, RadioViewState};
 
 use crate::album_card::{FilterControlSpec, render_filter_control};
 use crate::assets::icon_svg;
-use crate::i18n::{t, tf};
+use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use catalog::CURATED_RADIO_DIRECTORY;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*, rgba};
-use state::{filter_directory_stations, filter_saved_stations};
-use widgets::{render_add_station_form, render_empty_hero, render_station_row};
+use pages::{render_directory, render_my_stations};
+use widgets::render_add_station_form;
 
 pub fn render_live_radio_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
@@ -208,48 +208,5 @@ pub fn render_live_radio_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orbis
         .when_some(on_air_banner, |el, b| el.child(b))
         .when(st.adding, |el| el.child(render_add_station_form(app, p, cx)))
         .child(body)
-        .into_any_element()
-}
-
-fn render_my_stations(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let loc = app.session.locale;
-    let saved = filter_saved_stations(&app.session.radio_stations, &app.radio_view.filter);
-    if app.session.radio_stations.is_empty() {
-        return render_empty_hero(app, p, cx);
-    }
-    if saved.is_empty() {
-        return div()
-            .w_full()
-            .py(p.px(48.0))
-            .flex()
-            .justify_center()
-            .child(div().text_size(p.text(13.5)).text_color(p.muted).child(t(loc, "radio.empty_filtered")))
-            .into_any_element();
-    }
-    let rows: Vec<AnyElement> = saved.into_iter().enumerate().map(|(i, s)| render_station_row(app, i, s, true, p, cx)).collect();
-    div().w_full().flex().flex_col().gap(p.px(6.0)).children(rows).into_any_element()
-}
-
-fn render_directory(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let loc = app.session.locale;
-    let items = filter_directory_stations(CURATED_RADIO_DIRECTORY, &app.radio_view.filter);
-    if items.is_empty() {
-        return div()
-            .w_full()
-            .py(p.px(48.0))
-            .flex()
-            .justify_center()
-            .child(div().text_size(p.text(13.5)).text_color(p.muted).child(t(loc, "radio.empty_filtered")))
-            .into_any_element();
-    }
-    let n = items.len().to_string();
-    let rows: Vec<AnyElement> = items.into_iter().enumerate().map(|(i, c)| render_station_row(app, i, &c.to_station(), false, p, cx)).collect();
-    div()
-        .w_full()
-        .flex()
-        .flex_col()
-        .gap(p.px(10.0))
-        .child(div().text_size(p.text(12.2)).text_color(p.muted).child(tf(loc, "radio.directory_hint", &[("n", &n)])))
-        .child(div().w_full().flex().flex_col().gap(p.px(6.0)).children(rows))
         .into_any_element()
 }

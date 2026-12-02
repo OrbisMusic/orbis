@@ -1,16 +1,16 @@
 //! Audio Unit plugin chain card: master switch, ordered slots (editor / bypass / move / remove)
 //! and an add-plugin picker grouped by maker.
 
+mod picker;
+mod slot;
+
 use super::{section_card, toggle_switch};
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use crate::tooltip::IconTip;
-use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
-};
-use orbis_types::{AuChainConfig, AuPluginInfo, AuSlotConfig, MAX_AU_SLOTS};
+use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
+use orbis_types::{AuChainConfig, MAX_AU_SLOTS};
 use std::time::Duration;
 
 impl OrbisApp {
@@ -49,217 +49,11 @@ impl OrbisApp {
         .detach();
     }
 
-    fn edit_au_chain(&mut self, cx: &mut Context<OrbisApp>, f: impl FnOnce(&mut AuChainConfig)) {
+    pub(self) fn edit_au_chain(&mut self, cx: &mut Context<OrbisApp>, f: impl FnOnce(&mut AuChainConfig)) {
         let mut chain = self.session.au_chain.clone();
         f(&mut chain);
         self.apply_au_chain(chain, cx);
     }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn icon_btn(
-    id: SharedString,
-    ico: &'static str,
-    tip: &'static str,
-    enabled: bool,
-    active: bool,
-    p: Palette,
-    cx: &mut Context<OrbisApp>,
-    on: impl Fn(&mut OrbisApp, &mut Context<OrbisApp>) + 'static,
-) -> AnyElement {
-    div()
-        .id(id)
-        .icon_tip(tip, p)
-        .size(p.px(28.0))
-        .rounded(p.r(8.0))
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(if active { p.active_bg } else { p.canvas })
-        .border(p.bw())
-        .border_color(if active { p.accent } else { p.edge })
-        .when(enabled, |el| {
-            el.cursor_pointer().hover(|s| s.border_color(p.accent)).on_click(cx.listener(move |this, _, _, cx| {
-                on(this, cx);
-                cx.notify();
-            }))
-        })
-        .when(!enabled, |el| el.opacity(0.35))
-        .child(icon_svg(ico, 13.0 * p.m.zoom, if active { p.accent } else { p.ink }))
-        .into_any_element()
-}
-
-fn slot_status_line(app: &OrbisApp, slot: &AuSlotConfig, p: Palette) -> (String, gpui::Rgba) {
-    let loc = app.session.locale;
-    if slot.bypass {
-        return (t(loc, "au.bypassed").into(), p.muted);
-    }
-    match app.engine_ui.au_status.iter().find(|s| s.slot_id == slot.slot_id) {
-        Some(s) if s.error.is_some() => (s.error.clone().unwrap_or_default(), p.danger),
-        Some(s) if s.loaded && s.latency_ms > 0.05 => (tf(loc, "au.latency", &[("ms", &format!("{:.1}", s.latency_ms))]), p.muted),
-        Some(s) if s.loaded => (t(loc, "au.no_latency").into(), p.muted),
-        _ => (t(loc, "au.loading").into(), p.muted),
-    }
-}
-
-fn render_slot(app: &OrbisApp, idx: usize, slot: &AuSlotConfig, count: usize, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let loc = app.session.locale;
-    let id = slot.slot_id;
-    let loaded = app.engine_ui.au_status.iter().any(|s| s.slot_id == id && s.loaded);
-    let (status, status_col) = slot_status_line(app, slot, p);
-    let live = app.session.au_chain.enabled && !slot.bypass;
-    let key = |s: &str| SharedString::from(format!("au-{s}-{id}"));
-    div()
-        .w_full()
-        .px(p.px(12.0))
-        .py(p.px(10.0))
-        .rounded(p.r(10.0))
-        .bg(p.canvas)
-        .border(p.bw())
-        .border_color(if live && loaded { p.badge_border } else { p.edge })
-        .flex()
-        .items_center()
-        .gap(p.px(12.0))
-        .child(
-            div()
-                .size(p.px(26.0))
-                .flex_shrink_0()
-                .rounded(p.r(999.0))
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(if live { p.active_bg } else { p.card })
-                .text_size(p.text(11.4))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(if live { p.accent } else { p.subtle })
-                .child(format!("{}", idx + 1)),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w(p.px(0.0))
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(p.px(8.0))
-                        .child(
-                            div()
-                                .text_size(p.text(13.4))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(if slot.bypass { p.subtle } else { p.ink })
-                                .truncate()
-                                .child(slot.name.clone()),
-                        )
-                        .child(div().text_size(p.text(11.0)).text_color(p.muted).child(slot.manufacturer.clone())),
-                )
-                .child(div().mt(p.px(2.0)).text_size(p.text(11.4)).text_color(status_col).truncate().child(status)),
-        )
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(p.px(6.0))
-                .flex_shrink_0()
-                .child(icon_btn(key("edit"), "sliders", t(loc, "au.open_editor"), loaded, false, p, cx, move |a, _| {
-                    a.audio.open_au_editor(id);
-                }))
-                .child(icon_btn(key("byp"), "power", t(loc, "au.toggle_bypass"), true, !slot.bypass, p, cx, move |a, cx| {
-                    a.edit_au_chain(cx, |c| {
-                        if let Some(s) = c.slots.iter_mut().find(|s| s.slot_id == id) {
-                            s.bypass = !s.bypass;
-                        }
-                    })
-                }))
-                .child(icon_btn(key("up"), "arrow-up", t(loc, "au.move_up"), idx > 0, false, p, cx, move |a, cx| {
-                    a.edit_au_chain(cx, |c| c.slots.swap(idx, idx - 1))
-                }))
-                .child(icon_btn(key("down"), "arrow-down", t(loc, "au.move_down"), idx + 1 < count, false, p, cx, move |a, cx| {
-                    a.edit_au_chain(cx, |c| c.slots.swap(idx, idx + 1))
-                }))
-                .child(icon_btn(key("rm"), "trash-2", t(loc, "au.remove"), true, false, p, cx, move |a, cx| {
-                    a.edit_au_chain(cx, |c| c.slots.retain(|s| s.slot_id != id))
-                })),
-        )
-        .into_any_element()
-}
-
-fn render_picker(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let loc = app.session.locale;
-    let plugins = app.engine_ui.au_plugins.clone().unwrap_or_default();
-    if plugins.is_empty() {
-        return div().text_size(p.text(12.0)).text_color(p.muted).child(t(loc, "au.none_installed")).into_any_element();
-    }
-    let mut groups: Vec<(String, Vec<AuPluginInfo>)> = Vec::new();
-    for pl in plugins {
-        match groups.last_mut() {
-            Some((maker, list)) if *maker == pl.manufacturer => list.push(pl),
-            _ => groups.push((pl.manufacturer.clone(), vec![pl])),
-        }
-    }
-    let mut body = div()
-        .id("au-picker")
-        .w_full()
-        .max_h(p.px(300.0))
-        .overflow_y_scroll()
-        .flex()
-        .flex_col()
-        .gap(p.px(10.0))
-        .p(p.px(12.0))
-        .rounded(p.r(10.0))
-        .bg(p.canvas)
-        .border(p.bw())
-        .border_color(p.edge);
-    for (gi, (maker, list)) in groups.into_iter().enumerate() {
-        let chips: Vec<AnyElement> = list
-            .into_iter()
-            .enumerate()
-            .map(|(i, pl)| {
-                div()
-                    .id(SharedString::from(format!("au-add-{gi}-{i}")))
-                    .h(p.px(28.0))
-                    .px(p.px(10.0))
-                    .rounded(p.r(8.0))
-                    .bg(p.card)
-                    .border(p.bw())
-                    .border_color(p.edge)
-                    .flex()
-                    .items_center()
-                    .gap(p.px(5.0))
-                    .cursor_pointer()
-                    .hover(|s| s.border_color(p.accent).bg(p.active_glass))
-                    .text_size(p.text(11.8))
-                    .text_color(p.ink)
-                    .child(icon_svg("plus", 11.0 * p.m.zoom, p.accent))
-                    .child(pl.name.clone())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let pl = pl.clone();
-                        this.engine_ui.au_picker_open = false;
-                        this.edit_au_chain(cx, |c| {
-                            let slot_id = c.fresh_slot_id();
-                            // Adding the first plugin is an explicit request to hear it.
-                            if c.slots.is_empty() {
-                                c.enabled = true;
-                            }
-                            c.slots.push(AuSlotConfig { slot_id, plugin: pl.id, name: pl.name, manufacturer: pl.manufacturer, ..Default::default() });
-                        });
-                        cx.notify();
-                    }))
-                    .into_any_element()
-            })
-            .collect();
-        body = body.child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(p.px(6.0))
-                .child(div().text_size(p.text(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(maker.to_uppercase()))
-                .child(div().flex().flex_wrap().gap(p.px(6.0)).children(chips)),
-        );
-    }
-    body.into_any_element()
 }
 
 pub(super) fn render_au_card(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -291,7 +85,7 @@ pub(super) fn render_au_card(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
             body = body.child(div().text_size(p.text(12.0)).text_color(p.muted).child(t(loc, "au.empty")));
         }
         for (i, slot) in chain.slots.iter().enumerate() {
-            body = body.child(render_slot(app, i, slot, count, p, cx));
+            body = body.child(slot::render_slot(app, i, slot, count, p, cx));
         }
         let full = count >= MAX_AU_SLOTS;
         let open = app.engine_ui.au_picker_open;
@@ -337,7 +131,7 @@ pub(super) fn render_au_card(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
                 ))),
         );
         if open && !full {
-            body = body.child(render_picker(app, p, cx));
+            body = body.child(picker::render_picker(app, p, cx));
         }
     }
     section_card(t(loc, "au.section"), vec![body.into_any_element()], p)

@@ -1,17 +1,20 @@
-use crate::album_logic::{AlbumSort, AlbumViewQuery};
-use crate::assets::icon_svg;
+use crate::album_logic::AlbumViewQuery;
 use crate::carousel_drag::{CarouselKind, visual_dx};
 use crate::cover::render_cover_fill;
-use crate::i18n::{t, tf};
+use crate::i18n::t;
 use crate::play_morph::play_pause_icon;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
-use crate::view_controls::render_sort_select;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, ScrollWheelEvent, SharedString,
     StatefulInteractiveElement, Styled, canvas, div, prelude::FluentBuilder, relative, rgb, rgba,
 };
+use header::render_shelf_header;
+
+mod header;
+#[cfg(test)]
+mod tests;
 
 pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let q = AlbumViewQuery { liked: &[], liked_rev: 0, fav_only: false, query: "", sort: app.shelf_sort, stats_rev: app.stats_rev };
@@ -109,7 +112,6 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
         );
     }
 
-    let loc = app.session.locale;
     let count_str = albums.len().to_string();
     div()
         .w_full()
@@ -117,83 +119,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
         .mt(p.px(28.0))
         .flex()
         .flex_col()
-        .child(
-            div()
-                .mb(p.px(14.0))
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(p.px(12.0))
-                        .child(div().text_size(p.text(23.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "shelf.title")))
-                        .child(div().text_size(p.text(12.5)).text_color(p.muted).child(tf(loc, "shelf.albums_count", &[("n", &count_str)]))),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(p.px(8.0))
-                        .child(render_sort_select(
-                            "shelf-sort",
-                            app.shelf_sort,
-                            AlbumSort::next,
-                            AlbumSort::label_key,
-                            |a, v| {
-                                a.shelf_sort = v;
-                                a.shelf_offset = 0;
-                            },
-                            29.0,
-                            app,
-                            p,
-                            cx,
-                        ))
-                        .child(
-                            div()
-                                .id("shelf-prev")
-                                .icon_tip(t(loc, "tip.previous"), p)
-                                .size(p.px(29.0))
-                                .rounded(p.r(999.0))
-                                .bg(rgba(0x00000000))
-                                .border(p.bw())
-                                .border_color(p.edge)
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .opacity(if offset == 0 { 0.38 } else { 1.0 })
-                                .child(icon_svg("chevron-left", 14.0 * p.m.zoom, p.subtle))
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.shelf_offset = this.shelf_offset.saturating_sub(1);
-                                    cx.notify();
-                                })),
-                        )
-                        .child(
-                            div()
-                                .id("shelf-next")
-                                .icon_tip(t(loc, "tip.next"), p)
-                                .size(p.px(29.0))
-                                .rounded(p.r(999.0))
-                                .bg(rgba(0x00000000))
-                                .border(p.bw())
-                                .border_color(p.edge)
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .hover(|s| s.bg(p.active_glass).border_color(p.accent))
-                                .opacity(if offset >= max_offset { 0.38 } else { 1.0 })
-                                .child(icon_svg("chevron-right", 14.0 * p.m.zoom, p.subtle))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.shelf_offset = (this.shelf_offset + 1).min(max_offset);
-                                    cx.notify();
-                                })),
-                        ),
-                ),
-        )
+        .child(render_shelf_header(app, &count_str, offset, max_offset, p, cx))
         .child(
             div()
                 .id("shelf-row")
@@ -258,18 +184,4 @@ fn horizontal_steps(dx: f32, accum: &mut f32) -> isize {
     let n = (*accum / PX_PER_CARD).trunc();
     *accum -= n * PX_PER_CARD;
     n as isize
-}
-
-#[cfg(test)]
-mod tests {
-    use super::horizontal_steps;
-
-    #[test]
-    fn horizontal_steps_accumulates_and_keeps_remainder() {
-        let mut acc = 0.0;
-        assert_eq!(horizontal_steps(-40.0, &mut acc), 0);
-        assert_eq!(horizontal_steps(-40.0, &mut acc), 1);
-        assert_eq!(horizontal_steps(130.0, &mut acc), -1);
-        assert_eq!(acc, -50.0);
-    }
 }

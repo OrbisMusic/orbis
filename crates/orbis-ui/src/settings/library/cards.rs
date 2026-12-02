@@ -1,0 +1,116 @@
+use super::super::{section_card, setting_row};
+use crate::i18n::t;
+use crate::state::OrbisApp;
+use crate::theme::Palette;
+use gpui::{
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div,
+    prelude::FluentBuilder,
+};
+use orbis_db::OrbisStore;
+
+pub(super) fn render_extra_cards(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (AnyElement, AnyElement, AnyElement) {
+    let loc = app.session.locale;
+    let support_dir = OrbisStore::app_support_dir();
+    let db_path = support_dir.join("orbis.sqlite").display().to_string();
+    let locale_dir = support_dir.join("locales").display().to_string();
+
+    let path_badge = |text: String| {
+        div()
+            .max_w(p.px(330.0))
+            .px(p.px(10.0))
+            .py(p.px(5.0))
+            .rounded(p.r(7.0))
+            .bg(p.canvas)
+            .border(p.bw())
+            .border_color(p.edge)
+            .text_size(p.text(11.4))
+            .text_color(p.subtle)
+            .truncate()
+            .child(text)
+            .into_any_element()
+    };
+
+    let sep_chips = div().flex().gap(p.px(6.0)).children(orbis_db::separators::SEPARATOR_CHOICES.into_iter().map(|sep| {
+        let on = app.session.extra_separators.iter().any(|s| s == sep);
+        div()
+            .id(SharedString::from(format!("set-sep-{sep}")))
+            .min_w(p.px(30.0))
+            .h(p.px(28.0))
+            .px(p.px(9.0))
+            .rounded(p.r(7.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .bg(if on { p.active_bg } else { p.canvas })
+            .border(p.bw())
+            .border_color(if on { p.accent } else { p.edge })
+            .text_size(p.text(13.0))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(if on { p.accent } else { p.subtle })
+            .child(sep)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let seps = &mut this.session.extra_separators;
+                if let Some(i) = seps.iter().position(|s| s == sep) {
+                    seps.remove(i);
+                } else {
+                    seps.push(sep.to_string());
+                }
+                orbis_db::separators::set_extra_separators(&this.session.extra_separators);
+                // Unchanged files are skipped by the next scan; forget the scan time so every file is re-read.
+                this.session.last_library_scan_unix = 0;
+                this.persist();
+                let loc = this.session.locale;
+                this.notify_toast(t(loc, "settings.separators_toast"));
+                cx.notify();
+            }))
+    }));
+    let tags_card = section_card(
+        t(loc, "settings.sec.tags"),
+        vec![setting_row(t(loc, "settings.separators"), t(loc, "settings.separators_desc"), sep_chips.into_any_element(), true, p)],
+        p,
+    );
+
+    let acoustid_active = app.ai_ui.active_field == Some(crate::settings::ai_state::AiInputField::AcoustIdKey);
+    let acoustid_controls = div()
+        .flex()
+        .items_center()
+        .gap(p.px(6.0))
+        .child(super::super::ai_engine::editable_input(
+            "set-acoustid-input",
+            crate::settings::ai_state::AiInputField::AcoustIdKey,
+            app.ai_ui.acoustid_draft.clone(),
+            t(loc, if app.ai_ui.acoustid_saved { "settings.acoustid_saved_placeholder" } else { "settings.acoustid_placeholder" }).into(),
+            acoustid_active,
+            true,
+            p,
+            cx,
+        ))
+        .child(super::super::ai_engine::pill_btn("set-acoustid-save", t(loc, "settings.ai_save").into(), true, p, |a, cx| a.save_acoustid_key(cx), cx))
+        .when(app.ai_ui.acoustid_saved, |el| {
+            el.child(super::super::ai_engine::pill_btn(
+                "set-acoustid-clear",
+                t(loc, "settings.ai_clear").into(),
+                false,
+                p,
+                |a, cx| a.clear_acoustid_key(cx),
+                cx,
+            ))
+        });
+    let ident_card = section_card(
+        t(loc, "settings.sec.identification"),
+        vec![setting_row(t(loc, "settings.acoustid"), t(loc, "settings.acoustid_desc"), acoustid_controls.into_any_element(), true, p)],
+        p,
+    );
+
+    let storage_card = section_card(
+        t(loc, "settings.sec.storage"),
+        vec![
+            setting_row(t(loc, "settings.db_location"), t(loc, "settings.db_location_desc"), path_badge(db_path), false, p),
+            setting_row(t(loc, "settings.locales_dir"), t(loc, "settings.locales_dir_desc"), path_badge(locale_dir), true, p),
+        ],
+        p,
+    );
+
+    (tags_card, ident_card, storage_card)
+}

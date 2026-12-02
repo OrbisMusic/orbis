@@ -3,14 +3,15 @@ use crate::carousel_drag::{CarouselKind, visual_dx};
 use crate::cover::render_mix_backdrop;
 use crate::i18n::{t, tf};
 use crate::made_for_you::cards::mix_title;
-use crate::play_morph::play_pause_icon;
 use crate::state::OrbisApp;
 use crate::theme::{Palette, lerp_rgba};
-use crate::tooltip::IconTip;
+use actions::{render_hero_actions, render_hero_dots};
 use gpui::{
     AnyElement, Context, Font, FontStyle, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Rgba, SharedString,
     StatefulInteractiveElement, Styled, StyledText, TextRun, div, font, linear_color_stop, linear_gradient, prelude::FluentBuilder, relative, rgb, rgba,
 };
+
+mod actions;
 
 /// Accent tints for text/buttons over a mix backdrop: it is a dark photo in every mode, so mix toward white/near-black, not theme ink.
 pub(crate) fn backdrop_tints(p: Palette) -> (Rgba, Rgba) {
@@ -61,27 +62,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
     let dur_str = crate::favorites::format_total_duration(total_secs);
     let mix_seed = format!("mix-{}", mix_title(mix));
     let play_key = mix.key.clone();
-
-    let mut dots = Vec::with_capacity(mix_count);
-    for i in 0..mix_count {
-        let on = i == idx;
-        dots.push(
-            div()
-                .id(SharedString::from(format!("hero-dot-{i}")))
-                .h(p.px(22.0))
-                .px(p.px(4.0))
-                .flex()
-                .items_center()
-                .cursor_pointer()
-                .child(div().h(p.px(5.5)).w(p.px(if on { 20.0 } else { 5.5 })).rounded(p.r(99.0)).bg(if on { p.accent } else { rgba(0xdcd6e677) }))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.session.feature_index = i;
-                    this.persist();
-                    cx.notify();
-                }))
-                .into_any_element(),
-        );
-    }
+    let dots = render_hero_dots(mix_count, idx, p, cx);
 
     let cw = app.layout.content_w;
     let compact = cw < 680.0;
@@ -198,84 +179,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                         .when(!mix.genre.is_empty(), |el| el.child(mix.genre.clone()).child("•"))
                         .child(tf(loc, "hero.tracks_dur", &[("n", &count_str), ("dur", &dur_str)])),
                 )
-                .child(
-                    div()
-                        .mt(p.px(if compact { 14.0 } else { 20.0 }))
-                        .flex()
-                        .items_center()
-                        .gap(p.px(10.0))
-                        .child(
-                            div()
-                                .id("hero-play-btn")
-                                .h(p.px(41.0))
-                                .px(p.px(20.0))
-                                .rounded(p.r(999.0))
-                                .bg(p.primary_btn)
-                                .text_color(p.primary_ink)
-                                .flex()
-                                .items_center()
-                                .gap(p.px(8.0))
-                                .cursor_pointer()
-                                .hover(|s| s.opacity(0.92))
-                                .child(play_pause_icon(SharedString::from(format!("hero-play-morph-{idx}")), is_mix_live, 16.5, p.primary_ink))
-                                .child(
-                                    div()
-                                        .text_size(p.text(13.6))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(t(loc, if is_mix_live { "hero.pause" } else { "hero.play" })),
-                                )
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.play_mix(&play_key);
-                                    cx.notify();
-                                })),
-                        )
-                        .child(
-                            div()
-                                .id("hero-save-btn")
-                                .icon_tip(t(loc, if is_saved { "modal.remove_favorite" } else { "modal.add_favorite" }), p)
-                                .size(p.px(41.0))
-                                .rounded(p.r(999.0))
-                                .bg(if is_saved { accent_dim } else { rgba(0x28233199) })
-                                .border(p.bw())
-                                .border_color(rgba(0xffffff55))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .hover(move |s| s.bg(accent_dim))
-                                .child(icon_svg(if is_saved { "bookmark-check" } else { "bookmark" }, 16.5 * p.m.zoom, backdrop_ink(p, 0.95)))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    if let Some(key) = this.mixes.get(mix_idx).map(|m| m.key.clone()) {
-                                        this.toggle_save_mix(&key);
-                                    }
-                                    cx.notify();
-                                })),
-                        )
-                        .child(
-                            div()
-                                .id("hero-see-all")
-                                .h(p.px(41.0))
-                                .px(p.px(16.0))
-                                .rounded(p.r(999.0))
-                                .bg(rgba(0x28233199))
-                                .border(p.bw())
-                                .border_color(rgba(0xffffff55))
-                                .flex()
-                                .items_center()
-                                .gap(p.px(6.0))
-                                .cursor_pointer()
-                                .hover(move |s| s.bg(accent_dim))
-                                .text_size(p.text(13.0))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(backdrop_ink(p, 0.95))
-                                .child(t(loc, "hero.see_all"))
-                                .child(icon_svg("chevron-right", 14.0 * p.m.zoom, backdrop_ink(p, 0.95)))
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.open_made_for_you();
-                                    cx.notify();
-                                })),
-                        ),
-                ),
+                .child(render_hero_actions(idx, mix_idx, play_key, is_mix_live, is_saved, compact, accent_dim, loc, p, cx)),
         )
         .child(
             div()
