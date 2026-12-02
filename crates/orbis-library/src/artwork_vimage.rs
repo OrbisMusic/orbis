@@ -1,4 +1,6 @@
-use anyhow::{Result, bail};
+// Calls Accelerate's vImage (an Apple API) to scale artwork.
+#![allow(unsafe_code)]
+use crate::{Error, Result};
 use std::collections::VecDeque;
 use std::fs;
 use std::path::Path;
@@ -17,9 +19,9 @@ pub struct RgbaImage {
 
 fn checked_rgba_bytes(w: u32, h: u32) -> Result<usize> {
     if w == 0 || h == 0 || w > MAX_IMAGE_DIM || h > MAX_IMAGE_DIM {
-        bail!("invalid image dimensions: {w}x{h}");
+        return Err(Error::InvalidDimensions(w, h));
     }
-    (w as usize).checked_mul(h as usize).and_then(|px| px.checked_mul(4)).ok_or_else(|| anyhow::anyhow!("image buffer size overflow"))
+    (w as usize).checked_mul(h as usize).and_then(|px| px.checked_mul(4)).ok_or(Error::BufferOverflow)
 }
 
 /// Scales an `ARGB8888`/`RGBA8888` image using macOS `Accelerate` `vImageScale_ARGB8888` (Lanczos)
@@ -28,7 +30,7 @@ pub fn scale_rgba_vimage(src: &RgbaImage, dst_w: u32, dst_h: u32) -> Result<Rgba
     let expected = checked_rgba_bytes(src.width, src.height)?;
     let dst_bytes = checked_rgba_bytes(dst_w, dst_h)?;
     if src.pixels.len() < expected {
-        bail!("pixel buffer too small");
+        return Err(Error::PixelBufferTooSmall);
     }
     #[cfg(target_os = "macos")]
     {
@@ -49,6 +51,7 @@ fn mac_vimage_scale(src: &RgbaImage, dst_w: u32, dst_h: u32, dst_bytes: usize) -
         width: usize,
         row_bytes: usize,
     }
+    // SAFETY: the signature matches vImageScale_ARGB8888 in Accelerate/vImage/Geometry.h.
     #[link(name = "Accelerate", kind = "framework")]
     unsafe extern "C" {
         fn vImageScale_ARGB8888(src: *const VImageBuffer, dest: *const VImageBuffer, temp_buffer: *mut c_void, flags: u32) -> isize;
@@ -59,6 +62,8 @@ fn mac_vimage_scale(src: &RgbaImage, dst_w: u32, dst_h: u32, dst_bytes: usize) -
     let mut dst_pixels = vec![0_u8; dst_bytes];
     let src_buf = VImageBuffer { data: src.pixels.as_ptr() as *mut c_void, height: src.height as usize, width: src.width as usize, row_bytes: src_row_bytes };
     let dst_buf = VImageBuffer { data: dst_pixels.as_mut_ptr().cast(), height: dst_h as usize, width: dst_w as usize, row_bytes: dst_row_bytes };
+    // SAFETY: both buffers point at live Vecs sized height * row_bytes (the caller sized them with
+    // checked_rgba_bytes and checked src.pixels.len() >= expected); vImage only reads src and writes dst, and a null temp buffer is allowed.
     let err = unsafe { vImageScale_ARGB8888(&src_buf, &dst_buf, std::ptr::null_mut(), KV_IMAGE_HIGH_QUALITY_RESAMPLING) };
     if err == 0 { Some(RgbaImage { width: dst_w, height: dst_h, pixels: dst_pixels }) } else { None }
 }

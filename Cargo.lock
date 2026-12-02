@@ -4723,13 +4723,13 @@ dependencies = [
 name = "orbis-library"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "blake3",
  "lofty",
  "notify",
  "orbis-audio-mac",
  "orbis-db",
  "orbis-types",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 use orbis_db::{IngestTrack, OrbisDb};
 use orbis_library::{ArtworkStore, RgbaImage, apply_tag_patches, fingerprint_file, reconcile_online_volumes, scale_rgba_vimage};
 use orbis_types::{CurationState, TagPatch, Track};

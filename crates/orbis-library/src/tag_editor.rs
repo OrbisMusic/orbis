@@ -1,4 +1,4 @@
-use anyhow::{Result, bail};
+use crate::{Error, Result};
 use lofty::config::{ParseOptions, WriteOptions};
 use lofty::file::{AudioFile, FileType, TaggedFileExt};
 use lofty::iff::aiff::AiffFile;
@@ -38,7 +38,7 @@ pub fn apply_tag_patches(tracks: &[Track], patches: &[TagPatch], dry_run: bool) 
 
 fn patch_one(track: &Track, patch: &TagPatch, dry_run: bool) -> Result<Vec<TagDiff>> {
     if track.format.eq_ignore_ascii_case("CUE") {
-        bail!("CUE sheet tracks share one album file; edit tags on the audio file instead");
+        return Err(Error::CueTrack);
     }
     let mut local_diffs = Vec::new();
     if let Some(ref title) = patch.title
@@ -63,7 +63,7 @@ fn patch_one(track: &Track, patch: &TagPatch, dry_run: bool) -> Result<Vec<TagDi
     }
     if !dry_run && !local_diffs.is_empty() {
         if !fs::symlink_metadata(&track.audio_path).is_ok_and(|m| m.file_type().is_file()) {
-            bail!("audio file must be an existing regular file: {}", track.audio_path.display());
+            return Err(Error::NotRegularFile(track.audio_path.clone()));
         }
         let before = file_stamp(&track.audio_path)?;
         if !write_native_tag(&track.audio_path, patch, before)? {
@@ -75,7 +75,7 @@ fn patch_one(track: &Track, patch: &TagPatch, dry_run: bool) -> Result<Vec<TagDi
                 seed.re_map(tag_type);
                 tagged.insert_tag(seed);
             }
-            let Some(tag) = tagged.primary_tag_mut() else { bail!("no writable tag for {}", track.audio_path.display()) };
+            let Some(tag) = tagged.primary_tag_mut() else { return Err(Error::NoWritableTag(track.audio_path.clone())) };
             set_fields(tag, patch);
             write_tag_atomically(&track.audio_path, before, |tmp| Ok(tag.save_to_path(tmp, WriteOptions::default())?))?;
         }
@@ -117,7 +117,7 @@ fn write_native_tag(path: &Path, patch: &TagPatch, before: (u64, SystemTime)) ->
 fn save_native<T>(tag: Option<&mut T>, path: &Path, patch: &TagPatch, before: (u64, SystemTime)) -> Result<bool>
 where
     T: Accessor + TagExt,
-    anyhow::Error: From<T::Err>,
+    Error: From<T::Err>,
 {
     let Some(tag) = tag else { return Ok(false) };
     set_fields(tag, patch);
@@ -161,7 +161,7 @@ fn write_tag_atomically(dest: &Path, before: (u64, SystemTime), save: impl FnOnc
     }
     if file_stamp(dest).ok() != Some(before) {
         let _ = fs::remove_file(&tmp);
-        bail!("{} changed on disk while tagging; not overwriting it", dest.display());
+        return Err(Error::ChangedOnDisk(dest.to_path_buf()));
     }
     if let Err(err) = fs::rename(&tmp, dest) {
         let _ = fs::remove_file(&tmp);
@@ -201,5 +201,5 @@ fn create_exclusive_sibling(dest: &Path) -> Result<(PathBuf, File)> {
             Err(e) => return Err(e.into()),
         }
     }
-    bail!("failed to allocate unique temporary sibling file")
+    Err(Error::NoTempName)
 }

@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 use orbis_library::read_local_lyrics;
 
 #[test]
