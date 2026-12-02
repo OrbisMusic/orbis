@@ -1,8 +1,11 @@
 mod cells;
 mod empty;
+mod empty_library;
 mod options;
 
 pub use empty::{render_empty_state, render_filtered_empty};
+pub(crate) use empty_library::{action, orbit};
+pub use empty_library::{render_empty_library_card, render_empty_library_skeleton};
 
 use super::hover_actions::bind_row_hover;
 use super::state::{TableScope, format_spec_label};

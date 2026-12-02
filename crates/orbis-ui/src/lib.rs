@@ -38,6 +38,7 @@ pub mod genres;
 pub mod graph_credits_panel;
 pub mod hero;
 pub mod history;
+mod home_empty;
 pub mod home_modules;
 #[cfg(test)]
 mod home_oracle_tests;
@@ -99,6 +100,7 @@ mod shell_style;
 pub(crate) mod shortcuts;
 pub mod sidebar;
 pub mod sidebar_logo;
+pub mod skeleton;
 pub mod sleep_timer;
 pub mod smart_playlist;
 pub mod spectrogram_view;

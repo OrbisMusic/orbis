@@ -71,6 +71,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) 
         .flex()
         .flex_col()
         .child(render_shelf_header(app, &count_str, offset, max_offset, p, cx))
+        .when(src.is_empty(), |el| el.child(crate::home_empty::render_shelf_empty(app, p, cx)))
         .child(
             div()
                 .id("shelf-row")

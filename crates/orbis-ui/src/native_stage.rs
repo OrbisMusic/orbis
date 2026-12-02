@@ -29,7 +29,7 @@ fn render_home(app: &OrbisApp, p: Palette, live_meter: &MeterTapSnapshot, cx: &m
     let slots = app.session.slots;
     let mut stack = Vec::new();
     if slots.show_hero {
-        stack.push(render_hero(app, p, cx));
+        stack.push(if app.pages.shelf.is_empty() { crate::home_empty::render_welcome(app, p, cx) } else { render_hero(app, p, cx) });
     }
     if slots.show_shelf {
         stack.push(render_shelf(app, p, cx));

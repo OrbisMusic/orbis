@@ -30,7 +30,7 @@ use header::render_tracks_header;
 pub use header::render_tracks_toolbar;
 use orbis_types::library_query::Listing;
 use table_header::render_table_header;
-use table_row::render_empty_state;
+use table_row::{render_empty_library_card, render_empty_library_skeleton, render_empty_state};
 
 impl OrbisApp {
     pub fn table_view(&self, scope: TableScope) -> &TracksViewState {
@@ -148,8 +148,11 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
         }),
     );
 
-    let body = if src.is_empty() {
-        render_empty_state(filtered && app.pages.facets().is_none_or(|f| f.total > 0), p, app, cx)
+    let empty_library = src.is_empty() && !(filtered && app.pages.facets().is_none_or(|f| f.total > 0));
+    let body = if empty_library {
+        render_empty_library_skeleton(app, p)
+    } else if src.is_empty() {
+        render_empty_state(true, p, app, cx)
     } else {
         // Rows not read yet draw a placeholder of the same height.
         let row_at = |n: usize| src.row(n as u64).map(|tr| (tr, None));
@@ -164,6 +167,7 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
         .flex_col()
         .child(render_tracks_header(app, count, library, p, cx))
         .when(st.focus_open, |el| el.child(render_focus_panel(app, p, cx)))
+        .when(empty_library, |el| el.child(render_empty_library_card(p, app, cx)))
         .child(render_table_header(TableScope::Library, app, p, cx))
         .child(body)
         .when(has_popover, |el| el.child(deferred(backdrop).with_priority(2)))

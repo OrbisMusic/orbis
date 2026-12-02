@@ -58,7 +58,15 @@ pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>
             div()
                 .border_t(p.bw())
                 .border_color(p.edge)
-                .when(next_slots.is_empty(), |el| el.child(div().py(p.px(18.0)).text_size(p.text(13.5)).text_color(p.subtle).child(t(loc, "upnext.empty"))))
+                .when(next_slots.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .py(p.px(18.0))
+                            .text_size(p.text(13.5))
+                            .text_color(p.subtle)
+                            .child(t(loc, if app.pages.shelf.is_empty() { "home.upnext_empty" } else { "upnext.empty" })),
+                    )
+                })
                 .children(rows),
         )
         .into_any_element()

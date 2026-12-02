@@ -87,15 +87,15 @@ pub fn render_online_section(app: &OrbisApp, items: &[&OnlineItem], secs: f32, p
                     .flex()
                     .items_center()
                     .gap(p.px(12.0))
-                    .child(div().size(p.px(50.0)).rounded(p.r(9.0)).bg(p.edge).opacity(0.45))
+                    .child(crate::skeleton::skeleton_box(p).size(p.px(50.0)).rounded(p.r(9.0)))
                     .child(
                         div()
                             .flex_1()
                             .flex()
                             .flex_col()
                             .gap(p.px(8.0))
-                            .child(div().w(p.px(220.0)).h(p.px(11.0)).rounded(p.r(6.0)).bg(p.edge).opacity(0.55))
-                            .child(div().w(p.px(150.0)).h(p.px(9.0)).rounded(p.r(5.0)).bg(p.edge).opacity(0.35)),
+                            .child(crate::skeleton::skeleton_bar_px(220.0, 11.0, p))
+                            .child(crate::skeleton::skeleton_bar_px(150.0, 9.0, p)),
                     )
                     .into_any_element()
             })
