@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: write
-  actions: read
 
 env: # keep identical to cache-warm.yml: rust-cache hashes CARGO_* into the key
   ORBIS_PROFILE: dist
@@ -15,45 +14,9 @@ env: # keep identical to cache-warm.yml: rust-cache hashes CARGO_* into the key
   CARGO_TERM_COLOR: always
   CARGO_PROFILE_DEV_DEBUG: "0" # test binaries without debug info link much faster; dist is unaffected
 
-# Wait for an existing CI run on this commit (if any) instead of re-running tests on macos-15; build runs in parallel.
+# test and build run in parallel; publish waits for both, so a failing test still blocks the release.
 jobs:
-  ci-gate:
-    runs-on: ubuntu-latest
-    outputs:
-      passed: ${{ steps.check.outputs.passed }}
-    steps:
-      - name: Check CI status for commit
-        id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          run_json=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --limit 1 --json databaseId,status,conclusion)
-          run_id=$(jq -r '.[0].databaseId // empty' <<< "$run_json")
-          if [ -z "$run_id" ]; then
-            echo "No CI run found for $GITHUB_SHA; falling back to release test job."
-            echo "passed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          status=$(jq -r '.[0].status' <<< "$run_json")
-          if [ "$status" != "completed" ]; then
-            echo "Waiting for CI run $run_id on $GITHUB_SHA..."
-            gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --exit-status
-            echo "passed=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          conclusion=$(jq -r '.[0].conclusion' <<< "$run_json")
-          if [ "$conclusion" = "success" ]; then
-            echo "CI run $run_id already passed for $GITHUB_SHA; skipping duplicate test job."
-            echo "passed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::CI run $run_id for $GITHUB_SHA concluded with '$conclusion'; blocking release."
-            exit 1
-          fi
-
   test:
-    needs: ci-gate
-    if: needs.ci-gate.outputs.passed != 'true'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -119,8 +82,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [ci-gate, test, build]
-    if: always() && needs.ci-gate.result == 'success' && needs.build.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped')
+    needs: [test, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
