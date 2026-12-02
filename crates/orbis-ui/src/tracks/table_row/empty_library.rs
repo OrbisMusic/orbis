@@ -43,7 +43,7 @@ pub fn render_empty_library_card(p: Palette, app: &OrbisApp, cx: &mut Context<'_
                         .gap(p.px(8.0))
                         .text_size(p.text(11.5))
                         .font_weight(FontWeight::BOLD)
-                        .text_color(p.accent_ink)
+                        .text_color(p.accent)
                         .child(div().size(p.px(7.0)).rounded(p.r(999.0)).bg(p.accent))
                         .child(t(loc, "nav.tracks").to_uppercase()),
                 )

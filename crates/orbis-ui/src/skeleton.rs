@@ -42,6 +42,22 @@ pub fn skeleton_fade_list(rows: impl IntoIterator<Item = AnyElement>, p: Palette
         .into_any_element()
 }
 
+/// Wraps horizontal skeleton cards with a right-edge gradient fade into the active theme canvas.
+pub fn skeleton_fade_row(items: impl IntoIterator<Item = AnyElement>, gap: f32, p: Palette) -> AnyElement {
+    let clear = Rgba { a: 0.0, ..p.canvas };
+    div()
+        .relative()
+        .flex_1()
+        .min_w_0()
+        .overflow_hidden()
+        .flex()
+        .items_start()
+        .gap(p.px(gap))
+        .children(items)
+        .child(div().absolute().inset_0().bg(linear_gradient(90.0, linear_color_stop(clear, 0.0), linear_color_stop(p.canvas, 1.0))))
+        .into_any_element()
+}
+
 #[cfg(test)]
 mod tests {
     use super::skeleton_tone;

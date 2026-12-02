@@ -17,12 +17,14 @@ use gpui::{
 use orbis_types::Track;
 
 mod controls;
+mod skeleton;
 
 pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let layout = app.layout;
     let compact = layout.player_compact();
     let Some(cur) = app.current_track() else {
-        return div().h(p.px(layout.player_h)).bg(p.player).into_any_element();
+        let m = MetaBox::new(app);
+        return skeleton::render_player_skeleton(layout.player_h, compact, m.left_max, m.text_max, m.cover, p);
     };
     let over = || StyleRefinement::default().absolute().inset_0();
     let meta = MetaBox::new(app);
