@@ -61,6 +61,7 @@ pub struct RegionView {
 impl Render for RegionView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let key = self.key.clone();
+        eprintln!("RENDER_VIEW {key:?}");
         let body = self.app.update(cx, |app, cx| render_region(app, &key, cx)).unwrap_or_default();
         div().size_full().flex().flex_col().children(body)
     }
@@ -114,12 +115,12 @@ impl RegionViews {
     /// Notifies the views placed last frame that draw part of `r`, and the root pass for the rest; `false` for
     /// [`Region::ALL`] or before the first frame (the caller notifies the app).
     fn notify(&self, r: Region, cx: &mut App) -> bool {
-        eprintln!("NOTIFY r={r:?} placed={:?}", self.placed);
         let Some(tick) = self.tick.as_ref().filter(|_| r != Region::ALL) else {
             return false;
         };
         for (key, view) in &self.views {
             if self.placed.contains(key) && r.intersects(hosted_by(key)) {
+                eprintln!("  NOTIFY_VIEW {key:?} id={:?}", view.entity_id());
                 view.update(cx, |_, cx| cx.notify());
             }
         }

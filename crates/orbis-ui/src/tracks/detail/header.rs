@@ -44,7 +44,7 @@ pub(super) fn render_track_detail_header(
             .child(div().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(lbl))
             .on_click(cx.listener(move |this, _, _, cx| {
                 act(this, &tid);
-                this.invalidate_each([crate::region_views::Dirty::Queue, crate::region_views::Dirty::Nav], cx);
+                this.invalidate_each([crate::region_views::Dirty::Queue, crate::region_views::Dirty::Nav, crate::region_views::Dirty::Toast], cx);
             }))
     };
 

@@ -174,7 +174,8 @@ pub(crate) fn menu_item(
         .on_click(cx.listener(move |this, _, _, cx| {
             cx.stop_propagation();
             on_press(this, cx);
-            this.invalidate_each([Dirty::Pages, Dirty::Library, Dirty::Queue, Dirty::Layer(crate::render_counters::LayerKind::Modal)], cx);
+            this.invalidate_each([Dirty::Pages, Dirty::Library, Dirty::Queue], cx);
+            this.invalidate_each(Dirty::modal(), cx);
         }))
         .into_any_element()
 }
