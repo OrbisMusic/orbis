@@ -202,6 +202,7 @@ pub(crate) fn cmd_skill() -> ExitCode {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

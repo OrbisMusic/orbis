@@ -15,7 +15,7 @@ pub(crate) fn cmd_daemon(args: &[String]) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         },
-        None => "0.0.0.0:47675".parse().unwrap(),
+        None => SocketAddr::from(([0, 0, 0, 0], 47675)),
     };
     let enable_tls = !args.iter().any(|a| a == "--no-tls");
     if !enable_tls && !bind.ip().is_loopback() {
@@ -95,6 +95,7 @@ fn pair_window_minutes(args: &[String]) -> Option<u64> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::pair_window_minutes;
 

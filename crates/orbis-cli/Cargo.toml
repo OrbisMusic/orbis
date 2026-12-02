@@ -25,3 +25,6 @@ orbis-shell = { path = "../orbis-shell" }
 
 [dev-dependencies]
 async-channel.workspace = true
+
+[lints]
+workspace = true

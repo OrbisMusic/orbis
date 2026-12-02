@@ -1,4 +1,5 @@
 //! Task 4: `ui.sock` control plane, `orbis check/--skill/commands`, and MCP `generate_ui_deck` compat.
+#![allow(clippy::unwrap_used)]
 
 use orbis_control::{CoreHandle, RpcRequest, ui_sock_request};
 use orbis_deck::{COMMAND_CATALOG, OrbisHome};

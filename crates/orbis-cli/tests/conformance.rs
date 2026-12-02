@@ -1,6 +1,7 @@
 //! Ratchet for AGENTS.md "files are at most 250 lines": the list of oversize files may only shrink.
 //!
 //! Regenerate with `ORBIS_WRITE_OVERSIZE=1 cargo test -p orbis-cli --test conformance`.
+#![allow(clippy::unwrap_used)]
 
 use std::collections::BTreeSet;
 use std::fs;

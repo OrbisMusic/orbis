@@ -1,3 +1,6 @@
+// A command-line tool: printing results to stdout is its job.
+#![allow(clippy::print_stdout)]
+
 mod daemon_cmd;
 mod remote_cmd;
 mod ui_cmds;
