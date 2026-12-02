@@ -6,7 +6,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div};
 
-pub(super) fn render_my_stations(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_my_stations(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let saved = filter_saved_stations(&app.session.radio_stations, &app.radio_view.filter);
     if app.session.radio_stations.is_empty() {
@@ -25,7 +25,7 @@ pub(super) fn render_my_stations(app: &OrbisApp, p: Palette, cx: &mut Context<Or
     div().w_full().flex().flex_col().gap(p.px(6.0)).children(rows).into_any_element()
 }
 
-pub(super) fn render_directory(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_directory(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let items = filter_directory_stations(CURATED_RADIO_DIRECTORY, &app.radio_view.filter);
     if items.is_empty() {

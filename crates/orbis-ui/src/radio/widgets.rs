@@ -15,7 +15,7 @@ use gpui::{
 };
 use orbis_types::RadioStation;
 
-pub fn render_station_row(app: &OrbisApp, idx: usize, st: &RadioStation, is_saved_list: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_station_row(app: &OrbisApp, idx: usize, st: &RadioStation, is_saved_list: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let active = app.radio_player.active_id() == Some(st.id.as_str());
     let already_saved = app.has_saved_station(&st.id, &st.stream_url);
@@ -154,10 +154,10 @@ pub fn render_station_row(app: &OrbisApp, idx: usize, st: &RadioStation, is_save
         .into_any_element()
 }
 
-pub fn render_add_station_form(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_add_station_form(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.radio_view;
-    let field_box = |id: &'static str, field: RadioAddField, val: &str, ph: &'static str, cx: &mut Context<OrbisApp>| {
+    let field_box = |id: &'static str, field: RadioAddField, val: &str, ph: &'static str, cx: &mut Context<'_, OrbisApp>| {
         let active = st.active_field == Some(field);
         div()
             .id(id)

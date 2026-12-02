@@ -5,7 +5,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, StatefulInteractiveElement, Styled, deferred, div, prelude::*};
 
-pub fn render_play_menu_popover(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_play_menu_popover(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let seed_id = app.current_track().map(|tr| tr.id.clone()).unwrap_or_default();
     let card = div()
@@ -31,7 +31,7 @@ pub fn render_play_menu_popover(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
     deferred(card).with_priority(3).into_any_element()
 }
 
-pub fn render_columns_popover(scope: TableScope, app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_columns_popover(scope: TableScope, app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let cols = app.table_view(scope).columns;
     type ColumnToggle = (&'static str, &'static str, bool, fn(&mut TrackColumnVisibility));
@@ -119,7 +119,7 @@ fn pop_action(
     label: &'static str,
     p: Palette,
     action: impl Fn(&mut OrbisApp) + 'static,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     div()
         .id(id)

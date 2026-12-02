@@ -93,7 +93,7 @@ impl OrbisApp {
 }
 
 impl EntityInputHandler for OrbisApp {
-    fn text_for_range(&mut self, range: Range<usize>, adjusted_range: &mut Option<Range<usize>>, _: &mut Window, _: &mut Context<Self>) -> Option<String> {
+    fn text_for_range(&mut self, range: Range<usize>, adjusted_range: &mut Option<Range<usize>>, _: &mut Window, _: &mut Context<'_, Self>) -> Option<String> {
         if !self.search_ime_active() {
             return self.active_text_buf().map(|b| crate::text_field::ime_text_for_range(b, range, adjusted_range));
         }
@@ -103,7 +103,7 @@ impl EntityInputHandler for OrbisApp {
         Some(q[utf8].to_string())
     }
 
-    fn selected_text_range(&mut self, _: bool, _: &mut Window, _: &mut Context<Self>) -> Option<UTF16Selection> {
+    fn selected_text_range(&mut self, _: bool, _: &mut Window, _: &mut Context<'_, Self>) -> Option<UTF16Selection> {
         if !self.search_ime_active() {
             return self.active_text_buf().map(|b| crate::text_field::ime_selection(b));
         }
@@ -112,7 +112,7 @@ impl EntityInputHandler for OrbisApp {
         Some(UTF16Selection { range: range_utf8_to_utf16(q, sel), reversed: self.search_view.selection_reversed })
     }
 
-    fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
+    fn marked_text_range(&self, _: &mut Window, _: &mut Context<'_, Self>) -> Option<Range<usize>> {
         if !self.search_ime_active() {
             // `&self` here: the field state keeps its own marked range; the buffer is only needed for UTF-16 offsets.
             return crate::text_field::ime_marked_any();
@@ -121,13 +121,13 @@ impl EntityInputHandler for OrbisApp {
         Some(range_utf8_to_utf16(&self.search_view.query, r.clone()))
     }
 
-    fn unmark_text(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    fn unmark_text(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
         if self.search_view.marked_range.take().is_some() | crate::text_field::ime_unmark() {
             cx.notify();
         }
     }
 
-    fn replace_text_in_range(&mut self, range: Option<Range<usize>>, text: &str, _: &mut Window, cx: &mut Context<Self>) {
+    fn replace_text_in_range(&mut self, range: Option<Range<usize>>, text: &str, _: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.search_ime_active() {
             if let Some(buf) = self.active_text_buf() {
                 crate::text_field::ime_replace(buf, range, text, false);
@@ -148,7 +148,14 @@ impl EntityInputHandler for OrbisApp {
         cx.notify();
     }
 
-    fn replace_and_mark_text_in_range(&mut self, range: Option<Range<usize>>, new_text: &str, _: Option<Range<usize>>, _: &mut Window, cx: &mut Context<Self>) {
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        new_text: &str,
+        _: Option<Range<usize>>,
+        _: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         if !self.search_ime_active() {
             if let Some(buf) = self.active_text_buf() {
                 crate::text_field::ime_replace(buf, range, new_text, true);
@@ -169,12 +176,12 @@ impl EntityInputHandler for OrbisApp {
         cx.notify();
     }
 
-    fn bounds_for_range(&mut self, _: Range<usize>, element_bounds: Bounds<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<Bounds<Pixels>> {
+    fn bounds_for_range(&mut self, _: Range<usize>, element_bounds: Bounds<Pixels>, _: &mut Window, _: &mut Context<'_, Self>) -> Option<Bounds<Pixels>> {
         // Plain fields register the handler at the window root; place the IME popup at the field itself.
         Some(if self.search_ime_active() { element_bounds } else { crate::text_field::ime_bounds() })
     }
 
-    fn character_index_for_point(&mut self, point: Point<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
+    fn character_index_for_point(&mut self, point: Point<Pixels>, _: &mut Window, _: &mut Context<'_, Self>) -> Option<usize> {
         if !self.search_ime_active() {
             return self.active_text_buf().map(|b| crate::text_field::ime_index_for_x(b, point.x));
         }

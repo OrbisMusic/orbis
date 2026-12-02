@@ -22,8 +22,8 @@ pub fn render_download_action_btn(
     loc: LocaleId,
     secs: f32,
     p: Palette,
-    on_download: impl Fn(&mut OrbisApp, &mut Context<OrbisApp>) + 'static,
-    cx: &mut Context<OrbisApp>,
+    on_download: impl Fn(&mut OrbisApp, &mut Context<'_, OrbisApp>) + 'static,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     if let Some(state) = dl_state {
         match state {
@@ -162,7 +162,7 @@ pub fn render_download_action_btn(
         .into_any_element()
 }
 
-fn render_in_library_btn(id_key: &str, track_id: String, remote_only: bool, loc: LocaleId, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_in_library_btn(id_key: &str, track_id: String, remote_only: bool, loc: LocaleId, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     if remote_only {
         return div()
             .id(SharedString::from(format!("dl-done-{id_key}")))

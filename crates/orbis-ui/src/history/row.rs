@@ -43,7 +43,7 @@ pub fn render_history_row(
     now_unix: u64,
     app: &OrbisApp,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
     let (show_artist, show_album, played_w, prog_w, track_min) = history_col_flags(app.layout.content_w);

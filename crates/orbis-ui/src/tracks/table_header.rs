@@ -24,7 +24,7 @@ pub const COL_OPT_W: f32 = 140.0;
 /// Header hover group: per-column search buttons only show while the header is hovered.
 pub(super) const HDR_GROUP: &str = "tracks-hdr";
 
-pub fn render_table_header(scope: TableScope, app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_table_header(scope: TableScope, app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = app.table_view(scope);
     let cols = app.layout.tracks_visible_cols(st.columns);

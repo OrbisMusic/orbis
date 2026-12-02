@@ -96,7 +96,7 @@ impl OrbisApp {
         true
     }
 
-    pub(super) fn handle_active_text_field(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
+    pub(super) fn handle_active_text_field(&mut self, ev: &KeyDownEvent, cx: &mut Context<'_, Self>) -> bool {
         if self.modal.is_some() {
             return false;
         }
@@ -160,7 +160,7 @@ impl OrbisApp {
         self.handle_extra_view_text_field(ev, cx)
     }
 
-    pub(super) fn submit_modal_input(&mut self, modal: ModalKind, cx: &mut Context<Self>) {
+    pub(super) fn submit_modal_input(&mut self, modal: ModalKind, cx: &mut Context<'_, Self>) {
         match modal {
             ModalKind::NewPlaylist(tid) => {
                 let name = if self.input_text.trim().is_empty() {

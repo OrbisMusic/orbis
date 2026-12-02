@@ -14,7 +14,7 @@ pub(crate) fn toolbar_icon_btn(
     active: bool,
     p: Palette,
     on_press: fn(&mut OrbisApp),
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     div()
         .id(id)
@@ -35,7 +35,7 @@ pub(crate) fn toolbar_icon_btn(
         .into_any_element()
 }
 
-pub(crate) fn render_header_popover(app: &OrbisApp, history_count: usize, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(crate) fn render_header_popover(app: &OrbisApp, history_count: usize, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let mut items: Vec<AnyElement> = vec![
         menu_item("qh-save-pl", "plus", t(loc, "queue.save_playlist"), false, p, |this, _| this.save_queue_as_playlist(), cx),
@@ -58,7 +58,7 @@ pub(crate) fn render_row_popover(
     role: QueueRowRole,
     is_live: bool,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
     let is_current = role == QueueRowRole::Current;

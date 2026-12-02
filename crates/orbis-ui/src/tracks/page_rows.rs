@@ -65,7 +65,7 @@ pub fn render_page_table_rows<'a>(
     row_at: impl Fn(usize) -> Option<(&'a Track, Option<usize>)>,
     app: &'a OrbisApp,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> Div {
     let cur_id = app.current_track().map_or("", |t| t.id.as_str());
     let is_live = app.is_playing();

@@ -8,7 +8,7 @@ use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*, rgba};
 use orbis_mcp::ai_models::format_effort_label;
 
-pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_ai_model_menu(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let Some(target) = app.ai_ui.model_menu.open else {
         return div().into_any_element();
     };

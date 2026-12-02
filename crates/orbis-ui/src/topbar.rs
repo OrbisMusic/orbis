@@ -13,7 +13,7 @@ use orbis_types::LocaleId;
 
 mod clusters;
 
-pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let eff_vol = if app.session.muted { 0 } else { app.session.volume };
     let loc = app.session.locale;
     let is_light = app.session.color_mode.is_light();

@@ -7,7 +7,7 @@ use gpui::Div;
 use gpui::{Context, FontWeight, InteractiveElement, ParentElement, Rgba, Stateful, StatefulInteractiveElement, Styled, div, rgba};
 use orbis_types::LocaleId;
 
-pub(super) fn scope_pill(p: Palette, id: &'static str, label: String, active: bool, target: SearchScope, cx: &mut Context<OrbisApp>) -> Stateful<Div> {
+pub(super) fn scope_pill(p: Palette, id: &'static str, label: String, active: bool, target: SearchScope, cx: &mut Context<'_, OrbisApp>) -> Stateful<Div> {
     div()
         .id(id)
         .h(p.px(30.0))
@@ -39,7 +39,7 @@ pub(super) fn src_pill(
     id: &'static str,
     label: &'static str,
     target: SourceFilter,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> Stateful<Div> {
     let active = st.source == target;
     div()
@@ -67,7 +67,7 @@ pub(super) fn src_pill(
         }))
 }
 
-pub(super) fn lossless_btn(p: Palette, st: &SearchViewState, loc: LocaleId, cx: &mut Context<OrbisApp>) -> Stateful<Div> {
+pub(super) fn lossless_btn(p: Palette, st: &SearchViewState, loc: LocaleId, cx: &mut Context<'_, OrbisApp>) -> Stateful<Div> {
     div()
         .id("search-lossless-toggle")
         .h(p.px(28.0))

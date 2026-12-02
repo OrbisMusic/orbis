@@ -12,7 +12,7 @@ use orbis_dsp::parse_autoeq_parametric;
 use orbis_types::DspConfig;
 
 /// Selected-band precision bar (Enable, Freq, Gain, Q) plus 10-Band Flat reset & AutoEQ .txt import.
-pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let bands = &app.session.dsp.bands;
     let idx = app.engine_ui.peq_selected_band.min(bands.len().saturating_sub(1));

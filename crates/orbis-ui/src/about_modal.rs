@@ -6,7 +6,7 @@ use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, Par
 use orbis_mcp::updater::UpdateStatus;
 use orbis_types::{APP_VERSION, CHANGELOG_MD, parse_changelog_entries};
 
-pub fn render_about_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+pub fn render_about_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let status = &app.engine_ui.update_status;
 

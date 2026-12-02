@@ -4,7 +4,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div};
 
-pub(super) fn render_empty_vault(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_empty_vault(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     div()
         .w_full()
@@ -86,7 +86,7 @@ pub(super) fn render_empty_vault(app: &OrbisApp, p: Palette, cx: &mut Context<Or
         .into_any_element()
 }
 
-pub(super) fn render_empty_filtered(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_empty_filtered(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     div()
         .w_full()
@@ -121,7 +121,7 @@ pub(super) fn render_empty_filtered(app: &OrbisApp, p: Palette, cx: &mut Context
         .into_any_element()
 }
 
-pub(super) fn render_empty_tab(app: &OrbisApp, key: &'static str, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_empty_tab(app: &OrbisApp, key: &'static str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     div()
         .w_full()

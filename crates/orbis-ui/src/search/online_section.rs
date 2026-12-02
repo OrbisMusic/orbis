@@ -10,7 +10,7 @@ use gpui::{
 };
 use orbis_catalog::{OnlineItem, ProviderStatus};
 
-pub fn render_online_section(app: &OrbisApp, items: &[&OnlineItem], secs: f32, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_online_section(app: &OrbisApp, items: &[&OnlineItem], secs: f32, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.search_view;
     let count_s = items.len().to_string();

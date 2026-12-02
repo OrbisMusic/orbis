@@ -16,7 +16,7 @@ pub(super) fn render_effort_submenu(
     active_effort: Option<&str>,
     loc: LocaleId,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let fam = entry.family.clone();
     let eff_rows: Vec<AnyElement> = entry

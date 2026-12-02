@@ -11,7 +11,7 @@ use sections::{render_brand_header, render_playlists_section, render_sidebar_sea
 
 mod sections;
 
-pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let blur = app.session.slots.sidebar_blur;
     let card_bg = if blur { p.card_glass } else { p.card };
@@ -28,7 +28,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
                    active: bool,
                    target_nav: ActiveNav,
                    shortcut_id: &'static str,
-                   cx: &mut Context<OrbisApp>| {
+                   cx: &mut Context<'_, OrbisApp>| {
         div()
             .id(id)
             .relative()
@@ -55,7 +55,7 @@ pub fn render_sidebar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
     };
 
     // Icon + label come from the shared page table, so the sidebar and bookmarks never disagree.
-    let page_btn = |id: &'static str, nav: &ActiveNav, cx: &mut Context<OrbisApp>| {
+    let page_btn = |id: &'static str, nav: &ActiveNav, cx: &mut Context<'_, OrbisApp>| {
         let (icon, key) = crate::bookmarks::list_page(nav);
         nav_btn(
             id,

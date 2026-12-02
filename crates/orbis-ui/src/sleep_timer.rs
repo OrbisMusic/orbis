@@ -48,7 +48,7 @@ pub fn submenu(loc: LocaleId) -> MenuItem {
 }
 
 impl OrbisApp {
-    pub fn set_sleep_timer(&mut self, minutes: u32, cx: &mut Context<Self>) {
+    pub fn set_sleep_timer(&mut self, minutes: u32, cx: &mut Context<'_, Self>) {
         self.sleep_timer = match minutes {
             0 => None,
             END_OF_TRACK => self.current_track().map(|t| SleepTimer::EndOfTrack(t.id.clone())),
@@ -60,7 +60,7 @@ impl OrbisApp {
         self.sync_sleep_menu(shown, cx);
     }
 
-    fn sync_sleep_menu(&self, active: u32, cx: &mut Context<Self>) {
+    fn sync_sleep_menu(&self, active: u32, cx: &mut Context<'_, Self>) {
         ACTIVE.store(active, Ordering::Relaxed);
         crate::app_menus::set_localized_menus(cx, self.session.locale);
     }
@@ -81,7 +81,7 @@ impl OrbisApp {
     }
 
     /// Called every tick; returns true when it paused playback.
-    pub(crate) fn poll_sleep_timer(&mut self, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn poll_sleep_timer(&mut self, cx: &mut Context<'_, Self>) -> bool {
         let Some(timer) = &self.sleep_timer else {
             // drop_expired_sleep_timer has no cx to rebuild the menu; untick it here.
             if ACTIVE.load(Ordering::Relaxed) != 0 {

@@ -1,7 +1,7 @@
 use super::*;
 
 /// Body of `ModalKind::ReleasePicker`: catalog candidates for an album, each pinnable.
-pub fn render_release_picker_body(app: &OrbisApp, cluster_key: &str, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+pub fn render_release_picker_body(app: &OrbisApp, cluster_key: &str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let pinned = app.engine_ui.meta.album_meta.get(cluster_key).and_then(|m| m.pinned_release.clone());
     let state = app.engine_ui.meta.release_picker.as_ref().filter(|(ck, _)| ck == cluster_key).and_then(|(_, c)| c.as_ref());

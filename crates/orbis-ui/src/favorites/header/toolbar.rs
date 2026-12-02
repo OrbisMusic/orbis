@@ -6,12 +6,12 @@ use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*, rgba};
 
-pub fn render_favorites_toolbar(app: &OrbisApp, counts: (usize, usize, usize), p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_favorites_toolbar(app: &OrbisApp, counts: (usize, usize, usize), p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.favorites_view;
     let (tr_n, alb_n, mix_n) = counts;
 
-    let tab_btn = |id: &'static str, label: &'static str, badge: Option<usize>, tab: FavoritesTab, cx: &mut Context<OrbisApp>| {
+    let tab_btn = |id: &'static str, label: &'static str, badge: Option<usize>, tab: FavoritesTab, cx: &mut Context<'_, OrbisApp>| {
         let active = st.tab == tab;
         div()
             .id(id)

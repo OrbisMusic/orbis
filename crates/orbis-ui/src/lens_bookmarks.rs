@@ -13,7 +13,7 @@ use gpui::{
 use orbis_types::{OrbisCommand, OrbisResponse};
 
 /// Renders Dynamic Bookmarks strip, active Credit filter chip, and 3-state (+Tag / -Tag) Custom User Tag filters.
-pub fn render_bookmarks_and_tags_section(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_bookmarks_and_tags_section(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let criteria = &app.engine_ui.lens_criteria;
     let (bookmarks, user_tags) = {

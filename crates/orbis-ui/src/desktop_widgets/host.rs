@@ -29,7 +29,7 @@ pub struct WidgetHost {
 }
 
 impl WidgetHost {
-    pub fn new(app: Entity<OrbisApp>, id: String, cx: &mut Context<Self>) -> Self {
+    pub fn new(app: Entity<OrbisApp>, id: String, cx: &mut Context<'_, Self>) -> Self {
         // OrbisApp notifies every frame while the main window animates; repaint state-driven widgets at
         // most every MIN_REPAINT (meter widgets drive their own frames via request_animation_frame).
         cx.observe(&app, |this, _, cx| {
@@ -58,7 +58,7 @@ impl WidgetHost {
 }
 
 impl Render for WidgetHost {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let on_hover = cx.listener(|this, h: &bool, _, cx| {
             this.hovered = *h;
             cx.notify();

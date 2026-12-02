@@ -85,7 +85,7 @@ fn ladder(db: f32, label: &'static str, ink: Rgba) -> AnyElement {
         .into_any_element()
 }
 
-pub fn render(ctx: &WidgetCtx) -> AnyElement {
+pub fn render(ctx: &WidgetCtx<'_>) -> AnyElement {
     let [l, r] = ctx.vu_db;
     let k = ctx.ink;
     let body = match skin_tokens(ctx.skin).meter {

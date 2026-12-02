@@ -17,7 +17,7 @@ impl OrbisApp {
     }
 
     /// Applies what widget actions queued: reopen moved/added/removed windows, open or close edit mode.
-    pub fn flush_widget_sync(&mut self, cx: &mut Context<Self>) {
+    pub fn flush_widget_sync(&mut self, cx: &mut Context<'_, Self>) {
         if std::mem::take(&mut self.desktop_widgets.resync) {
             self.sync_desktop_widgets(cx);
         }
@@ -48,7 +48,7 @@ impl OrbisApp {
     }
 
     /// Opens, closes and repositions widget windows to match `widgets.json` and the connected displays.
-    pub fn sync_desktop_widgets(&mut self, cx: &mut Context<Self>) {
+    pub fn sync_desktop_widgets(&mut self, cx: &mut Context<'_, Self>) {
         if !self.desktop_widgets.is_loaded() {
             let Some(path) = self.widgets_path() else { return };
             self.desktop_widgets.load_from(path);

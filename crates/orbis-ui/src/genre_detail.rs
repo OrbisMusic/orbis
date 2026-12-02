@@ -22,7 +22,7 @@ use gpui::{
 };
 use hero::genre_hero;
 
-pub fn render_genre_detail(app: &OrbisApp, group: &GenreIndexGroup, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_genre_detail(app: &OrbisApp, group: &GenreIndexGroup, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let has_tracks = !group.tracks.is_empty();
     let page = app.detail_page(&format!("genre:{}", group.name), &group.tracks);

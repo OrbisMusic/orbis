@@ -144,7 +144,7 @@ impl OrbisApp {
     }
 }
 
-pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     if let Some(tid) = app.tracks_view.selected_track.as_deref()
         && let Some(tr) = app.track_by_id(tid)
     {

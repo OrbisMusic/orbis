@@ -18,7 +18,7 @@ pub(super) fn render_recording_header(
     ri: usize,
     is_ref: bool,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
     let ids: Vec<String> = rec.track_indices.iter().filter_map(|&i| app.tracks.get(i).map(|t| t.id.clone())).collect();

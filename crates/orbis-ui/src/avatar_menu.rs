@@ -7,12 +7,12 @@ use submenu::render_submenu;
 
 mod submenu;
 
-pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let n = app.album_cache.groups(&app.tracks, app.tracks_rev).len().to_string();
     let active_sub = app.avatar_submenu;
 
-    let submenu_row = |id: &'static str, ico: &'static str, label: &'static str, target: AvatarSubmenu, cx: &mut Context<OrbisApp>| {
+    let submenu_row = |id: &'static str, ico: &'static str, label: &'static str, target: AvatarSubmenu, cx: &mut Context<'_, OrbisApp>| {
         let is_open = active_sub == Some(target);
         div()
             .id(id)
@@ -42,7 +42,7 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     };
 
     let action_row =
-        |id: &'static str, ico: &'static str, label: &'static str, on_press: fn(&mut OrbisApp, &mut Context<OrbisApp>), cx: &mut Context<OrbisApp>| {
+        |id: &'static str, ico: &'static str, label: &'static str, on_press: fn(&mut OrbisApp, &mut Context<'_, OrbisApp>), cx: &mut Context<'_, OrbisApp>| {
             div()
                 .id(id)
                 .w_full()

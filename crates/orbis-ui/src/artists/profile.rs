@@ -65,7 +65,7 @@ pub(crate) fn render_profile(
     meta: &ArtistMetadata,
     all: &[super::state::ArtistIndexGroup],
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
     let narrow = app.layout.content_w < 900.0;

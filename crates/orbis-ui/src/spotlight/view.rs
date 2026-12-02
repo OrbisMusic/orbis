@@ -22,7 +22,7 @@ pub struct SpotlightView {
 }
 
 impl SpotlightView {
-    pub(super) fn new(app: Entity<OrbisApp>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(super) fn new(app: Entity<OrbisApp>, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus);
         // The card draws its own shadow; AppKit's would outline the whole transparent frame.
@@ -51,7 +51,7 @@ impl SpotlightView {
 }
 
 impl Render for SpotlightView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let handle = self.app.clone();
         let cmd_held = self.cmd_held;
         let app = self.app.read(cx);

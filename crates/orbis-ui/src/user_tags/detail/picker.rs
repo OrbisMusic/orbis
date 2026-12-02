@@ -8,7 +8,7 @@ use gpui::{Context, FontWeight, InteractiveElement, IntoElement, ParentElement, 
 use orbis_types::UserTag;
 use std::collections::HashSet;
 
-pub(super) fn render_tag_picker(app: &OrbisApp, tag: &UserTag, tagged_set: &HashSet<&str>, p: Palette, cx: &mut Context<OrbisApp>) -> gpui::Div {
+pub(super) fn render_tag_picker(app: &OrbisApp, tag: &UserTag, tagged_set: &HashSet<&str>, p: Palette, cx: &mut Context<'_, OrbisApp>) -> gpui::Div {
     let loc = app.session.locale;
     let q = app.user_tags_view.picker_query.trim().to_lowercase();
     let candidates: Vec<_> = app.tracks.iter().filter(|tr| q.is_empty() || track_matches_query(tr, &q)).take(12).collect();

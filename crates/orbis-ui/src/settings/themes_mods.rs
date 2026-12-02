@@ -11,7 +11,7 @@ use orbis_deck::{OrbisHome, ThemePack, UserSettings, save_settings_atomic};
 use serde_json::{Value, json};
 use std::fs;
 
-pub(super) fn render_themes_mods_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_themes_mods_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     // Theme Pack lives in `session`, so it stays usable without a config folder.
     let colors = section_card(t(loc, "settings.tm_sec_colors"), vec![super::general::render_theme_pack_row(app, p, cx)], p);
@@ -33,7 +33,7 @@ pub(super) fn render_themes_mods_tab(app: &OrbisApp, p: Palette, cx: &mut Contex
         .into_any_element()
 }
 
-fn render_themes_card(app: &OrbisApp, home: &OrbisHome, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_themes_card(app: &OrbisApp, home: &OrbisHome, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let active = app.shell.workspace.theme.id.clone();
     let themes = installed_themes(home);
@@ -133,7 +133,7 @@ pub(super) fn personal_slug(dir: &std::path::Path, base: &str, json: bool) -> St
 
 impl OrbisApp {
     /// Runs a workspace command and surfaces failures as a toast.
-    pub(crate) fn run_ws_command(&mut self, cmd: &str, args: Value, cx: &mut Context<Self>) {
+    pub(crate) fn run_ws_command(&mut self, cmd: &str, args: Value, cx: &mut Context<'_, Self>) {
         let out = self.execute_ui_command(cmd, args, cx);
         if let Some(err) = out.get("error").and_then(Value::as_str) {
             self.toast_error(err.to_string());
@@ -156,7 +156,7 @@ impl OrbisApp {
         self.sync_theme_metrics();
     }
 
-    fn duplicate_theme(&mut self, id: &str, cx: &mut Context<Self>) {
+    fn duplicate_theme(&mut self, id: &str, cx: &mut Context<'_, Self>) {
         let Some(home) = self.shell.home.clone() else {
             return;
         };

@@ -40,7 +40,7 @@ pub struct SlotView {
 }
 
 impl Render for SlotView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let slot = self.slot;
         let body = self
             .app
@@ -58,7 +58,7 @@ impl Render for SlotView {
 pub struct FrameTick;
 
 impl Render for FrameTick {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
         gpui::Empty
     }
 }
@@ -114,7 +114,7 @@ impl OrbisApp {
     }
 
     /// Repaints only `mask` regions (see [`region`]); falls back to a full app notify when a region is not cached.
-    pub(crate) fn repaint(&self, mask: u8, cx: &mut Context<Self>) {
+    pub(crate) fn repaint(&self, mask: u8, cx: &mut Context<'_, Self>) {
         if mask == 0 {
             return;
         }
@@ -125,7 +125,7 @@ impl OrbisApp {
     }
 
     /// The cached view for `slot`, or `None` when it renders inline (not a heavy slot, hidden, or already placed).
-    pub(crate) fn slot_element(&self, slot: NativeSlot, p: Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn slot_element(&self, slot: NativeSlot, p: Palette, cx: &mut Context<'_, Self>) -> Option<AnyElement> {
         slot_region(slot)?;
         let style = match slot {
             NativeSlot::Sidebar => {

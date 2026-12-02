@@ -68,7 +68,7 @@ pub fn apply_deck_theme(base: Palette, deck_id: &str, theme: &DeckTheme, is_ligh
 }
 
 /// Renders active Chameleon `Orbis Deck` visual slots (`VuRack`, `Spectrum`, `JsWidget`) natively in GPUI.
-pub fn render_deck_stage_widgets(app: &OrbisApp, snap: &MeterTapSnapshot, p: Palette, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
+pub fn render_deck_stage_widgets(app: &OrbisApp, snap: &MeterTapSnapshot, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Vec<AnyElement> {
     let bundle = &app.engine_ui.deck_bundle;
     let mut visible_slots = Vec::new();
     bundle.layout.root.collect_visible_slots(&mut visible_slots);
@@ -102,7 +102,7 @@ pub fn render_deck_stage_widgets(app: &OrbisApp, snap: &MeterTapSnapshot, p: Pal
     out
 }
 
-pub(crate) fn render_sandboxed_widget(app: &OrbisApp, script: &str, snap: &MeterTapSnapshot, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(crate) fn render_sandboxed_widget(app: &OrbisApp, script: &str, snap: &MeterTapSnapshot, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let cur = app.current_track();
     let title = cur.map(|t| t.title.as_str()).unwrap_or("Orbis Ready");
     let artist = cur.map(|t| t.artist.as_str()).unwrap_or("");
@@ -146,7 +146,7 @@ pub(crate) fn render_sandboxed_widget(app: &OrbisApp, script: &str, snap: &Meter
 
 impl OrbisApp {
     /// Strict sandboxed command dispatcher for QuickJS Deck widgets — never invokes AI, `/remote`, or `/import`.
-    pub fn run_widget_command(&mut self, raw: &str, _cx: &mut Context<Self>) {
+    pub fn run_widget_command(&mut self, raw: &str, _cx: &mut Context<'_, Self>) {
         if !orbis_deck::is_safe_widget_command(raw) {
             return;
         }

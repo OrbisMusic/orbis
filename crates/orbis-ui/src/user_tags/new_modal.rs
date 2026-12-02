@@ -4,7 +4,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, rgb, rgba};
 
-pub fn render_new_tag_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+pub fn render_new_tag_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let st = &app.user_tags_view;
     let mut swatches = Vec::with_capacity(TAG_SWATCHES.len());

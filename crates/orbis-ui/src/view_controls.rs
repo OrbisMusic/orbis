@@ -10,7 +10,7 @@ use gpui::{
 use orbis_types::LocaleId;
 use std::time::Duration;
 
-fn select_hover(this: &mut OrbisApp, hovered: bool, id: &'static str, cx: &mut Context<OrbisApp>) {
+fn select_hover(this: &mut OrbisApp, hovered: bool, id: &'static str, cx: &mut Context<'_, OrbisApp>) {
     this.select_hot = hovered;
     if hovered {
         if this.open_select != Some(id) {
@@ -45,7 +45,7 @@ pub fn render_sort_select<S: Copy + PartialEq + Default + 'static>(
     h: f32,
     app: &OrbisApp,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
     let open = app.open_select == Some(id);
@@ -136,7 +136,7 @@ pub fn render_focus_chip(
     active: bool,
     p: Palette,
     on_toggle: fn(&mut OrbisApp),
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     div()
         .id(id)
@@ -170,7 +170,7 @@ pub fn render_focus_fav_controls(
     loc: LocaleId,
     on_focus: fn(&mut OrbisApp),
     on_fav: fn(&mut OrbisApp),
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let seg = |id: String, icon: &'static str, label: &'static str, on: bool| {
         div()
@@ -226,7 +226,7 @@ pub fn render_focus_chips(
     loc: LocaleId,
     on_lossless: fn(&mut OrbisApp),
     on_hires: fn(&mut OrbisApp),
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     div()
         .flex()
@@ -249,7 +249,7 @@ pub fn render_play_shuffle_pill(
     p: Palette,
     on_play: impl Fn(&mut OrbisApp) + 'static,
     on_shuffle: impl Fn(&mut OrbisApp) + 'static,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let icon = play_icon.unwrap_or_else(|| icon_svg("play-fill", 13.5 * p.m.zoom, p.primary_ink).into_any_element());
     div()
@@ -359,8 +359,8 @@ pub fn render_hero_btn(
     label: &'static str,
     primary: bool,
     p: Palette,
-    on_click: fn(&mut OrbisApp, &mut Context<OrbisApp>),
-    cx: &mut Context<OrbisApp>,
+    on_click: fn(&mut OrbisApp, &mut Context<'_, OrbisApp>),
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let (ink, icon_ink) = if primary { (p.primary_ink, p.primary_ink) } else { (p.ink, p.accent) };
     div()
@@ -396,10 +396,10 @@ pub fn render_hero_tab_pill(
     second_on: bool,
     p: Palette,
     on_pick: impl Fn(&mut OrbisApp, bool) + 'static,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let on_pick = std::rc::Rc::new(on_pick);
-    let tab = |i: usize, cx: &mut Context<OrbisApp>| {
+    let tab = |i: usize, cx: &mut Context<'_, OrbisApp>| {
         let (second, pick) = (i == 1, on_pick.clone());
         let on = second == second_on;
         div()

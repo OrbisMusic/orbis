@@ -14,7 +14,7 @@ use gpui::{
 };
 use orbis_types::{Track, format_clock};
 
-pub fn render_offline_section(app: &OrbisApp, matches: &OfflineCache, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_offline_section(app: &OrbisApp, matches: &OfflineCache, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let total = matches.track_ids.len() + matches.albums.len();
     let total_s = total.to_string();

@@ -17,11 +17,11 @@ use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, Par
 use pages::{render_directory, render_my_stations};
 use widgets::render_add_station_form;
 
-pub fn render_live_radio_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_live_radio_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.radio_view;
 
-    let tab_pill = |id: &'static str, label: &'static str, tab: RadioTab, cx: &mut Context<OrbisApp>| {
+    let tab_pill = |id: &'static str, label: &'static str, tab: RadioTab, cx: &mut Context<'_, OrbisApp>| {
         let active = st.tab == tab;
         div()
             .id(id)

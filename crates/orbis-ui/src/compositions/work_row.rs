@@ -18,7 +18,7 @@ pub(super) fn work_row_h(p: Palette) -> gpui::Pixels {
     p.px(60.0).max(p.text((13.8 + 11.8) * 1.618) + p.px(18.0))
 }
 
-pub(super) fn render_work_row(app: &OrbisApp, g: &logic::CachedCompositionGroup, idx: usize, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_work_row(app: &OrbisApp, g: &logic::CachedCompositionGroup, idx: usize, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.compositions_view;
     let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");

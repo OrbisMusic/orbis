@@ -51,7 +51,7 @@ impl OrbisApp {
         }
     }
 
-    pub(crate) fn handle_extra_view_text_field(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn handle_extra_view_text_field(&mut self, ev: &KeyDownEvent, cx: &mut Context<'_, Self>) -> bool {
         let key = ev.keystroke.key.as_str();
 
         if self.nav == ActiveNav::Search && self.search_view.input_focused {

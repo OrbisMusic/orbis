@@ -12,7 +12,7 @@ pub fn render_player_bar_right(
     clipped: bool,
     tier_label: &'static str,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let hide_badge_text = app.layout.player_hide_badge_text();
     div()

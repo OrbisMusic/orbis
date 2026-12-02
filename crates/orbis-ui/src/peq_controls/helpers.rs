@@ -12,7 +12,7 @@ pub(super) fn nudge_group(
     loc: orbis_types::LocaleId,
     on_dec: impl Fn(&mut OrbisApp) + 'static,
     on_inc: impl Fn(&mut OrbisApp) + 'static,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     div()
         .flex()
@@ -30,7 +30,7 @@ fn mini_btn(
     tip: &'static str,
     p: Palette,
     on_press: impl Fn(&mut OrbisApp) + 'static,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     div()
         .id(gpui::SharedString::from(id))

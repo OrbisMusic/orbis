@@ -6,7 +6,7 @@ use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
 
-pub(crate) fn render_empty_state(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(crate) fn render_empty_state(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     div()
         .py(p.px(48.0))
@@ -69,7 +69,13 @@ pub(crate) fn render_empty_state(app: &OrbisApp, p: Palette, cx: &mut Context<Or
         .into_any_element()
 }
 
-pub(crate) fn render_orbit_radio_footer(app: &OrbisApp, radio_ready: usize, radio_hint: Option<String>, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(crate) fn render_orbit_radio_footer(
+    app: &OrbisApp,
+    radio_ready: usize,
+    radio_hint: Option<String>,
+    p: Palette,
+    cx: &mut Context<'_, OrbisApp>,
+) -> AnyElement {
     let loc = app.session.locale;
     let on = app.session.orbit_radio;
     let menu_open = app.queue_ui.radio_menu_open;

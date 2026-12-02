@@ -264,7 +264,7 @@ pub const PRESETS: [(&str, &str, u8, u8); 8] = [
     ("high_res", "smart.p.high_res", 7, 0),
 ];
 
-pub fn preset_rules(id: &str, ctx: &SmartCtx) -> SmartRules {
+pub fn preset_rules(id: &str, ctx: &SmartCtx<'_>) -> SmartRules {
     let (icon, color) = PRESETS.iter().find(|p| p.0 == id).map_or((0, 0), |p| (p.2, p.3));
     let all = |rules: Vec<Rule>| RuleGroup { any: false, rules };
     let (root, sort, limit) = match id {

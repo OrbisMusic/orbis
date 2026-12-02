@@ -44,8 +44,8 @@ pub(crate) fn toggle_switch(
     id: impl Into<SharedString>,
     on: bool,
     p: Palette,
-    on_toggle: impl Fn(&mut OrbisApp, &mut Context<OrbisApp>) + 'static,
-    cx: &mut Context<OrbisApp>,
+    on_toggle: impl Fn(&mut OrbisApp, &mut Context<'_, OrbisApp>) + 'static,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     div()
         .id(id.into())
@@ -85,8 +85,8 @@ pub(crate) fn segment_btn(
     label: impl Into<SharedString>,
     active: bool,
     p: Palette,
-    on_press: impl Fn(&mut OrbisApp, &mut Context<OrbisApp>) + 'static,
-    cx: &mut Context<OrbisApp>,
+    on_press: impl Fn(&mut OrbisApp, &mut Context<'_, OrbisApp>) + 'static,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     div()
         .id(id.into())

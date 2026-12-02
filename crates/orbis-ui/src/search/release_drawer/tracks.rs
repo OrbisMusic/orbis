@@ -17,7 +17,7 @@ pub(super) fn render_loaded_tracks(
     tracks: &[ReleaseTrack],
     secs: f32,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.search_view;

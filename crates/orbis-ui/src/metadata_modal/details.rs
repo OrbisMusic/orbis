@@ -36,7 +36,7 @@ pub(crate) fn render_empty_prompt(tr: &Track, busy: bool, anim_secs: f32, loc: L
         .into_any_element()
 }
 
-pub(crate) fn render_rich_details(m: &TrackMetadata, loc: LocaleId, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(crate) fn render_rich_details(m: &TrackMetadata, loc: LocaleId, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let mut stats: Vec<AnyElement> = Vec::new();
     if let Some(bpm) = m.bpm {
         stats.push(meta_stat_cell(t(loc, "meta.tempo"), format!("{bpm:.0} BPM"), 108.0, p));

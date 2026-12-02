@@ -14,7 +14,7 @@ pub(super) fn simple_sort_header(
     col: TrackSortColumn,
     st: &TracksViewState,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> gpui::Stateful<gpui::Div> {
     let active = st.sort_col == col;
     div()
@@ -53,7 +53,7 @@ pub(super) fn filterable_header(
     min_w: f32,
     grow: f32,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> gpui::Div {
     let st = app.table_view(scope);
     let is_sorted = st.sort_col == sort_col;

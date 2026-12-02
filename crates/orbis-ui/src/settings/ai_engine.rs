@@ -12,8 +12,8 @@ pub(super) fn pill_btn(
     label: String,
     primary: bool,
     p: Palette,
-    on_press: impl Fn(&mut OrbisApp, &mut Context<OrbisApp>) + 'static,
-    cx: &mut Context<OrbisApp>,
+    on_press: impl Fn(&mut OrbisApp, &mut Context<'_, OrbisApp>) + 'static,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     div()
         .id(id)
@@ -48,7 +48,7 @@ pub(super) fn editable_input(
     active: bool,
     masked: bool,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let shown = if masked { "•".repeat(value.chars().count().min(28)) } else { value.clone() };
     div()
@@ -76,7 +76,7 @@ pub(super) fn editable_input(
         .into_any_element()
 }
 
-pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_ai_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let active = app.ai_ui.active_backend(&app.session.ai);
     div()
         .w_full()

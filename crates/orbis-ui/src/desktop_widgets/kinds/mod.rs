@@ -53,7 +53,7 @@ impl WidgetCtx<'_> {
     }
 }
 
-pub fn render(ctx: &WidgetCtx) -> AnyElement {
+pub fn render(ctx: &WidgetCtx<'_>) -> AnyElement {
     match ctx.spec.kind {
         WidgetKind::NowPlaying => now_playing::render(ctx),
         WidgetKind::Vu => vu::render(ctx),

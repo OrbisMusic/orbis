@@ -15,9 +15,9 @@ const NAV_ICON: f32 = 15.0;
 pub(super) const NAV_GLYPH_INSET: f32 = (NAV_BTN - NAV_ICON) / 2.0 + NAV_ICON * 8.0 / 24.0;
 
 /// History arrows + "up to parent" chip, top-left of the content area (Roon / browser style).
-pub(super) fn render_nav_cluster(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_nav_cluster(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
-    let arrow = |id: &'static str, icon: &'static str, enabled: bool, back: bool, cx: &mut Context<OrbisApp>| {
+    let arrow = |id: &'static str, icon: &'static str, enabled: bool, back: bool, cx: &mut Context<'_, OrbisApp>| {
         div()
             .id(id)
             .icon_tip(t(loc, if back { "menu.bar.back" } else { "menu.bar.forward" }), p)
@@ -77,7 +77,7 @@ pub(super) fn render_nav_cluster(app: &OrbisApp, p: Palette, cx: &mut Context<Or
 }
 
 /// Karaoke and the visualizer cover the page, so the page bookmark makes way for closing them.
-pub(super) fn render_karaoke_close_btn(p: Palette, loc: LocaleId, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_karaoke_close_btn(p: Palette, loc: LocaleId, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     div()
         .id("karaoke-close")
         .icon_tip(t(loc, "tip.close"), p)
@@ -100,7 +100,7 @@ pub(super) fn render_karaoke_close_btn(p: Palette, loc: LocaleId, cx: &mut Conte
 }
 
 /// Bookmark toggle for the current page; filled when the page is already saved.
-pub(super) fn render_bookmark_btn(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_bookmark_btn(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let here = app.current_location();
     let enabled = here.nav != ActiveNav::Bookmarks;
     let saved = enabled && app.is_bookmarked(&here.route());
@@ -134,7 +134,7 @@ pub(super) fn render_bookmark_btn(app: &OrbisApp, p: Palette, cx: &mut Context<O
         .into_any_element()
 }
 
-pub(super) fn render_update_badge(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
+pub(super) fn render_update_badge(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     let loc = app.session.locale;
     let label = match &app.engine_ui.update_status {
         UpdateStatus::Available(info) => format!("v{}", info.version),

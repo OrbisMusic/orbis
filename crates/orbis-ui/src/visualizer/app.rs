@@ -147,7 +147,7 @@ impl OrbisApp {
     }
 
     /// Shows a group's presets (or the starred ones) in the Settings browser; the same name again closes it.
-    pub(crate) fn viz_browse(&mut self, group: &'static str, cx: &mut gpui::Context<Self>) {
+    pub(crate) fn viz_browse(&mut self, group: &'static str, cx: &mut gpui::Context<'_, Self>) {
         self.visualizer.clear_filter();
         if self.visualizer.browse == Some(group) {
             self.visualizer.browse = None;

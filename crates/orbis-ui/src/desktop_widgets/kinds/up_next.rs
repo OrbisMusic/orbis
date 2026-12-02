@@ -14,7 +14,7 @@ pub fn upcoming_slots(queue_len: usize, current: usize, n: usize) -> Vec<usize> 
 }
 
 /// One queue row: cover, title, artist, duration; used by Up Next and Orbit Radio.
-pub fn row(ctx: &WidgetCtx, slot: usize, w: f32, compact: bool) -> Option<AnyElement> {
+pub fn row(ctx: &WidgetCtx<'_>, slot: usize, w: f32, compact: bool) -> Option<AnyElement> {
     let app = ctx.app;
     let tr = app.queue.get(slot as u64).and_then(|id| app.track_by_id(&id))?;
     let k = ctx.ink;
@@ -46,7 +46,7 @@ pub fn row(ctx: &WidgetCtx, slot: usize, w: f32, compact: bool) -> Option<AnyEle
     )
 }
 
-pub fn render(ctx: &WidgetCtx) -> AnyElement {
+pub fn render(ctx: &WidgetCtx<'_>) -> AnyElement {
     let k = ctx.ink;
     let app = ctx.app;
     let n = match ctx.size() {

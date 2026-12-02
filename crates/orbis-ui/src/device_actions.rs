@@ -145,7 +145,7 @@ impl OrbisApp {
     }
 
     /// Opens a folder picker, adds the chosen folders to the library, then rescans.
-    pub fn add_library_folders(&mut self, cx: &mut Context<Self>) {
+    pub fn add_library_folders(&mut self, cx: &mut Context<'_, Self>) {
         let rx = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
@@ -194,7 +194,7 @@ impl OrbisApp {
         let _ = self.audio.send(OrbisCommand::WatchFolders { paths });
     }
 
-    pub fn import_library_folders(&mut self, cx: &mut Context<Self>) {
+    pub fn import_library_folders(&mut self, cx: &mut Context<'_, Self>) {
         if self.importing {
             return;
         }

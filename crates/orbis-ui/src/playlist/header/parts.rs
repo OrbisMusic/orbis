@@ -9,7 +9,7 @@ use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, Par
 use orbis_types::{Playlist, Track};
 use std::collections::HashSet;
 
-pub(super) fn render_playlist_title_block(app: &OrbisApp, pl: &Playlist, stacked: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_playlist_title_block(app: &OrbisApp, pl: &Playlist, stacked: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.playlist_view;
     let key_ren = pl.key.clone();
@@ -146,7 +146,7 @@ pub(super) fn render_playlist_mosaic(pl: &Playlist, songs: &[&Track], size_px: f
         .into_any_element()
 }
 
-pub(super) fn render_playlist_menu_btn(app: &OrbisApp, pl: &Playlist, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_playlist_menu_btn(app: &OrbisApp, pl: &Playlist, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let (key, smart) = (pl.key.as_str(), pl.smart.is_some());
     let open = app.playlist_view.header_menu_open;

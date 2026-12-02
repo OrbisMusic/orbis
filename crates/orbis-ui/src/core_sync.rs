@@ -104,7 +104,7 @@ impl EngineUiState {
 
 impl OrbisApp {
     /// Host bookkeeping on every wake; returns the next timer deadline (`None` = sleep until event).
-    pub(crate) fn on_tick(&mut self, cx: &mut Context<Self>) -> Option<Duration> {
+    pub(crate) fn on_tick(&mut self, cx: &mut Context<'_, Self>) -> Option<Duration> {
         let mut dirty = self.apply_media_remote();
         dirty |= self.poll_sleep_timer(cx);
         if self.desktop_widgets.displays_changed(cx) {
@@ -304,7 +304,7 @@ impl OrbisApp {
     }
 
     /// Cmd+K queries the engine after `SEARCH_DEBOUNCE_MS` of quiet typing; clearing the box is immediate.
-    pub fn schedule_search(&mut self, cx: &mut Context<Self>) {
+    pub fn schedule_search(&mut self, cx: &mut Context<'_, Self>) {
         self.engine_ui.search_gen = self.engine_ui.search_gen.wrapping_add(1);
         let q = self.input_text.trim();
         if q.is_empty() || q.starts_with('/') {

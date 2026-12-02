@@ -11,7 +11,7 @@ use gpui::{
 };
 use orbis_types::{ListenLaterItem, ListenLaterKind};
 
-pub(super) fn render_item_row(app: &OrbisApp, idx: usize, item: &ListenLaterItem, now_unix: u64, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_item_row(app: &OrbisApp, idx: usize, item: &ListenLaterItem, now_unix: u64, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let has_menu = app.listen_later_view.has_open_menu();
     let all_resolved = app.listen_later_resolved();

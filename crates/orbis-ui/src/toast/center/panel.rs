@@ -16,7 +16,7 @@ fn icon_btn(
     enabled: bool,
     p: Palette,
     on_press: fn(&mut OrbisApp),
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     div()
         .id(id)
@@ -48,7 +48,7 @@ fn section_label(label: &'static str, p: Palette) -> AnyElement {
         .into_any_element()
 }
 
-pub fn render_notif_panel(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_notif_panel(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let inbox = &app.toasts.inbox;
     let unread = app.toasts.unread_count();

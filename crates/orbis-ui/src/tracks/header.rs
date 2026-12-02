@@ -10,7 +10,7 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Rgba, StatefulInteractiveElement, Styled, div, prelude::*,
 };
 
-pub fn render_tracks_header(app: &OrbisApp, visible_count: usize, total_count: usize, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_tracks_header(app: &OrbisApp, visible_count: usize, total_count: usize, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let (vis_s, tot_s) = (visible_count.to_string(), total_count.to_string());
     let count_label = if visible_count == total_count {
@@ -125,7 +125,7 @@ pub fn render_tracks_header(app: &OrbisApp, visible_count: usize, total_count: u
 }
 
 /// Active-filter pills + Clear above any tracks table.
-pub fn render_tracks_toolbar(scope: TableScope, app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_tracks_toolbar(scope: TableScope, app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = app.table_view(scope);
     let mut pills: Vec<AnyElement> = Vec::new();
@@ -193,7 +193,14 @@ pub fn render_tracks_toolbar(scope: TableScope, app: &OrbisApp, p: Palette, cx: 
         .into_any_element()
 }
 
-fn filter_pill(scope: TableScope, id: &'static str, label: String, p: Palette, on_clear: fn(&mut TracksViewState), cx: &mut Context<OrbisApp>) -> AnyElement {
+fn filter_pill(
+    scope: TableScope,
+    id: &'static str,
+    label: String,
+    p: Palette,
+    on_clear: fn(&mut TracksViewState),
+    cx: &mut Context<'_, OrbisApp>,
+) -> AnyElement {
     div()
         .id(id)
         .h(p.px(26.0))

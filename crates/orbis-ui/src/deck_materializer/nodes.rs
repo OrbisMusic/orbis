@@ -9,7 +9,7 @@ const MAX_RENDER_DEPTH: usize = 16;
 const MAX_RENDER_NODES: usize = 128;
 
 /// Materializes a QuickJS `VirtualNode` tree directly into 100% native 120Hz GPUI elements (zero WebView).
-pub fn materialize_virtual_node(node: &VirtualNode, path: &str, snap: &MeterTapSnapshot, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn materialize_virtual_node(node: &VirtualNode, path: &str, snap: &MeterTapSnapshot, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let mut budget = MAX_RENDER_NODES;
     materialize_inner(node, path, 0, &mut budget, snap, p, cx)
 }
@@ -21,7 +21,7 @@ fn materialize_inner(
     budget: &mut usize,
     snap: &MeterTapSnapshot,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     if depth > MAX_RENDER_DEPTH || *budget == 0 {
         return div().into_any_element();

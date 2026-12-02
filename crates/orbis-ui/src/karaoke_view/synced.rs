@@ -4,7 +4,14 @@ use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, StatefulInteractiveElement, Styled, div};
 use orbis_types::ParsedLyrics;
 
-pub(super) fn render_synced_karaoke(app: &OrbisApp, parsed: &ParsedLyrics, elapsed: f64, duration: f64, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_synced_karaoke(
+    app: &OrbisApp,
+    parsed: &ParsedLyrics,
+    elapsed: f64,
+    duration: f64,
+    p: Palette,
+    cx: &mut Context<'_, OrbisApp>,
+) -> AnyElement {
     let active = parsed.active_index(elapsed);
     let first_start = parsed.lines.first().map_or(0.0, |l| l.start_sec - parsed.offset_sec);
     // A music row before the first line when the song opens with an instrumental intro.

@@ -73,7 +73,7 @@ fn glide_progress(elapsed: f64, cur_start: f64, next_start: f64) -> f32 {
 }
 
 /// Karaoke panel over the main content area (right of the sidebar) above the Player Bar using pre-parsed lyrics (zero per-frame LRC parsing).
-pub fn render_karaoke_overlay(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_karaoke_overlay(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let Some(cur) = app.current_track() else {
         return div().into_any_element();
     };
@@ -115,7 +115,7 @@ fn render_plain_lyrics(parsed: &ParsedLyrics, p: Palette) -> AnyElement {
 }
 
 /// Title-bar "Refresh Sync" (left of the karaoke ✕): only while karaoke shows plain, unsynced lyrics.
-pub fn render_refresh_sync_btn(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
+pub fn render_refresh_sync_btn(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     let cur = app.current_track()?;
     let (_, parsed) = app.track_parsed_lyrics(&cur.id)?;
     if parsed.synced {
@@ -153,7 +153,7 @@ pub fn render_refresh_sync_btn(app: &OrbisApp, p: Palette, cx: &mut Context<Orbi
     )
 }
 
-fn render_no_lyrics(track_id: &str, busy: bool, loc: LocaleId, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_no_lyrics(track_id: &str, busy: bool, loc: LocaleId, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let tid = track_id.to_string();
     div()
         .w_full()

@@ -7,7 +7,7 @@ use orbis_types::{Track, format_clock};
 
 mod header;
 
-pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let cur_id = app.current_track().map(|c| c.id.as_str()).unwrap_or("");
     let is_live = app.is_playing();
@@ -38,7 +38,7 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
 
     let header_card = header::render_track_detail_header(app, tr, spec_line, cur_id, is_live, p, cx);
 
-    let tab_btn = |id: &'static str, label: &'static str, tab: TrackDetailTab, cx: &mut Context<OrbisApp>| {
+    let tab_btn = |id: &'static str, label: &'static str, tab: TrackDetailTab, cx: &mut Context<'_, OrbisApp>| {
         let on = active_tab == tab;
         div()
             .id(id)

@@ -22,7 +22,7 @@ use gpui::{
 use queue::{ENTER_SECS, EXIT_SECS, STACK_AFTER};
 use std::time::Instant;
 
-pub fn render_toaster(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_toaster(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let is_light = app.session.color_mode.is_light();
     let ink = if is_light { rgb(0x363636) } else { p.ink };
     let border = if is_light { rgba(0x0000000f) } else { rgba(0xffffff1a) };

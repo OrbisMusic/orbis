@@ -22,7 +22,7 @@ pub(crate) struct HostCtx<'a> {
 }
 
 /// Renders the whole window body from the composed Layout v2 workspace.
-pub fn render_shell_window(app: &OrbisApp, p: Palette, meter: &MeterTapSnapshot, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_shell_window(app: &OrbisApp, p: Palette, meter: &MeterTapSnapshot, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let h = HostCtx { app, p, meter };
     let ws = &app.shell.workspace;
     let main = render_node(&h, &ws.layout.root, None, cx).unwrap_or_else(|| div().flex_1().bg(p.canvas).into_any_element());
@@ -30,7 +30,7 @@ pub fn render_shell_window(app: &OrbisApp, p: Palette, meter: &MeterTapSnapshot,
     render_docks(&h, main, cx).children(render_floating(&h, cx)).children(render_mod_overlays(&h, cx)).into_any_element()
 }
 
-pub(crate) fn render_content(h: &HostCtx, content: &BlockContent, key: &str, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
+pub(crate) fn render_content(h: &HostCtx<'_>, content: &BlockContent, key: &str, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     match content {
         BlockContent::Native { native } => h.app.slot_element(*native, h.p, cx).or_else(|| render_native_slot(h.app, *native, h.p, h.meter, cx)),
         BlockContent::Mod { .. } => {
@@ -41,7 +41,7 @@ pub(crate) fn render_content(h: &HostCtx, content: &BlockContent, key: &str, cx:
     }
 }
 
-fn render_node(h: &HostCtx, node: &LayoutNodeV2, parent_row: Option<bool>, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
+fn render_node(h: &HostCtx<'_>, node: &LayoutNodeV2, parent_row: Option<bool>, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     let props = node.props();
     if props.hidden {
         return None;
@@ -125,7 +125,7 @@ fn size_in_parent(el: Div, n: &orbis_deck::NodeProps, row: Option<bool>, p: Pale
     }
 }
 
-fn render_divider(h: &HostCtx, node: &LayoutNodeV2, row: bool, invert: bool, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
+fn render_divider(h: &HostCtx<'_>, node: &LayoutNodeV2, row: bool, invert: bool, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     let id = node.id()?.to_string();
     let Some(NodeSize::Px { px: start }) = node.props().size else {
         return None;

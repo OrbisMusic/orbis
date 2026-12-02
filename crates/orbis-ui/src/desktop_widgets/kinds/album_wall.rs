@@ -61,7 +61,7 @@ fn build_tiles(app: &crate::state::OrbisApp, favorites: bool, n: usize) -> Vec<T
         .collect()
 }
 
-pub fn render(ctx: &WidgetCtx) -> AnyElement {
+pub fn render(ctx: &WidgetCtx<'_>) -> AnyElement {
     let app = ctx.app;
     let (cols, rows) = match ctx.size() {
         WidgetSize::S => (2, 2),

@@ -16,7 +16,7 @@ use orbis_types::UserTag;
 use picker::render_tag_picker;
 use std::collections::HashSet;
 
-pub fn render_tag_detail(app: &OrbisApp, tag: &UserTag, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_tag_detail(app: &OrbisApp, tag: &UserTag, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let tagged: Vec<_> = tag.track_ids.iter().filter_map(|id| app.track_by_id(id)).collect();
     let tagged_set: HashSet<&str> = tag.track_ids.iter().map(String::as_str).collect();

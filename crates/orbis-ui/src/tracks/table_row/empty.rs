@@ -5,7 +5,7 @@ use crate::theme::Palette;
 use crate::tracks::state::TableScope;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div};
 
-pub fn render_empty_state(has_tracks: bool, p: Palette, app: &OrbisApp, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_empty_state(has_tracks: bool, p: Palette, app: &OrbisApp, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let msg = t(loc, if has_tracks { "tracks.empty_filtered" } else { "tracks.empty_library" });
     let btn_lbl = t(loc, if has_tracks { "tracks.clear_filters" } else { "nav.import_music" });
@@ -46,7 +46,7 @@ pub fn render_empty_state(has_tracks: bool, p: Palette, app: &OrbisApp, cx: &mut
 }
 
 /// "No tracks match" under a page table (Genre, Mix) whose column filters hide every row, with a clear button.
-pub fn render_filtered_empty(scope: TableScope, app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_filtered_empty(scope: TableScope, app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     div()
         .w_full()

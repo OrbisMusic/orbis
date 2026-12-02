@@ -1,6 +1,6 @@
 use super::*;
 
-pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let Some(tr) = app.track_by_id(id).cloned() else {
         return (t(loc, "modal.track_options").into(), div().into_any_element());

@@ -13,12 +13,12 @@ use gpui::{
 use orbis_types::{Track, format_clock};
 
 /// 0..1 loudness used to breathe the cover glow.
-fn energy(ctx: &WidgetCtx) -> f32 {
+fn energy(ctx: &WidgetCtx<'_>) -> f32 {
     let db = ctx.meter.rms_db[0].max(ctx.meter.rms_db[1]);
     ((db + 42.0) / 36.0).clamp(0.0, 1.0)
 }
 
-fn cover(ctx: &WidgetCtx, tr: &Track, side: f32, radius: f32) -> AnyElement {
+fn cover(ctx: &WidgetCtx<'_>, tr: &Track, side: f32, radius: f32) -> AnyElement {
     let (c1, _, _) = crate::cover::cover_palette(&tr.id);
     let e = if ctx.app.is_playing() { energy(ctx) } else { 0.0 };
     let glow: Hsla = Rgba { a: 0.25 + 0.5 * e, ..rgb(c1) }.into();
@@ -33,7 +33,7 @@ fn cover(ctx: &WidgetCtx, tr: &Track, side: f32, radius: f32) -> AnyElement {
         .into_any_element()
 }
 
-fn badge(ctx: &WidgetCtx, tr: &Track) -> AnyElement {
+fn badge(ctx: &WidgetCtx<'_>, tr: &Track) -> AnyElement {
     let app = ctx.app;
     let tier = app.audio.build_ledger(tr, &app.session.dsp, app.session.volume_mode, app.session.volume).derive_tier();
     let rate = if tr.is_dsd { "DSD".to_string() } else { format!("{}/{}", tr.bit_depth, tr.sample_rate / 1000) };
@@ -49,7 +49,7 @@ fn badge(ctx: &WidgetCtx, tr: &Track) -> AnyElement {
         .into_any_element()
 }
 
-fn transport(ctx: &WidgetCtx, big: f32) -> AnyElement {
+fn transport(ctx: &WidgetCtx<'_>, big: f32) -> AnyElement {
     let k = ctx.ink;
     let btn = |id: &'static str, icon: &'static str, f: fn(&mut crate::state::OrbisApp)| {
         div()
@@ -92,7 +92,7 @@ fn transport(ctx: &WidgetCtx, big: f32) -> AnyElement {
         .into_any_element()
 }
 
-fn progress(ctx: &WidgetCtx, tr: &Track) -> AnyElement {
+fn progress(ctx: &WidgetCtx<'_>, tr: &Track) -> AnyElement {
     let el = ctx.app.audio.elapsed();
     let frac = (el / tr.duration.max(0.1)).clamp(0.0, 1.0) as f32;
     let k = ctx.ink;
@@ -115,7 +115,7 @@ fn progress(ctx: &WidgetCtx, tr: &Track) -> AnyElement {
 }
 
 /// `width` must be definite: gpui caches the first (probe) measure of nowrap text, which truncates to "…".
-fn titles(ctx: &WidgetCtx, tr: &Track, title_px: f32, width: f32) -> AnyElement {
+fn titles(ctx: &WidgetCtx<'_>, tr: &Track, title_px: f32, width: f32) -> AnyElement {
     let font = |el: gpui::Div| if ctx.skin == WidgetSkin::Neon { el.font_family("Menlo") } else { el };
     div()
         .w(px(width))
@@ -135,7 +135,7 @@ fn titles(ctx: &WidgetCtx, tr: &Track, title_px: f32, width: f32) -> AnyElement 
         .into_any_element()
 }
 
-pub fn render(ctx: &WidgetCtx) -> AnyElement {
+pub fn render(ctx: &WidgetCtx<'_>) -> AnyElement {
     let loc = ctx.app.session.locale;
     let Some(tr) = ctx.app.current_track().cloned() else {
         return div()

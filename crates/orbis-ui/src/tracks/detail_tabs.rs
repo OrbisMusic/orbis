@@ -71,7 +71,7 @@ impl TracksViewState {
     }
 }
 
-pub fn render_tracks_tab(app: &OrbisApp, selected: &Track, cur_id: &str, is_live: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_tracks_tab(app: &OrbisApp, selected: &Track, cur_id: &str, is_live: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let sib_indices = app.tracks_view.sibling_indices(&app.tracks, app.tracks_rev, &selected.id);
     let count_s = sib_indices.len().to_string();
     // Untagged singles list only themselves; their placeholder album name would mislead.
@@ -221,7 +221,7 @@ pub fn render_tracks_tab(app: &OrbisApp, selected: &Track, cur_id: &str, is_live
         .into_any_element()
 }
 
-pub fn render_credits_tab(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_credits_tab(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let busy = app.engine_ui.meta.busy_tracks.contains(&tr.id);
     let anim_secs = app.engine_ui.anim_epoch.elapsed().as_secs_f32();

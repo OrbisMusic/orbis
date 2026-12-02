@@ -59,7 +59,7 @@ impl OrbisApp {
 }
 
 /// Renders the mod or its error card; `None` means render the native capsule.
-pub(super) fn render_mini_override(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
+pub(super) fn render_mini_override(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     let meter = app.audio.meter_snapshot();
     match app.mini_view() {
         MiniView::Native => None,

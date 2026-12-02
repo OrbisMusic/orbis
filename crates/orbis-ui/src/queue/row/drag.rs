@@ -11,7 +11,7 @@ pub struct DraggedQueueSlot {
 }
 
 impl Render for DraggedQueueSlot {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
         div()
             .px(px(12.0))
             .py(px(8.0))

@@ -17,7 +17,7 @@ pub(super) fn render_album_hero(
     cluster_key: &str,
     edition_pills: Vec<AnyElement>,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> gpui::Div {
     let loc = app.session.locale;
     let lead = grp.lead;

@@ -18,7 +18,7 @@ pub(crate) enum MetaActionHost {
     Detail,
 }
 
-pub(crate) fn render_track_meta_actions(app: &OrbisApp, tr: &Track, host: MetaActionHost, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(crate) fn render_track_meta_actions(app: &OrbisApp, tr: &Track, host: MetaActionHost, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let busy = app.engine_ui.meta.busy_tracks.contains(&tr.id);
     let anim_secs = app.engine_ui.anim_epoch.elapsed().as_secs_f32();
     let meta = app.engine_ui.meta.track_meta.get(&tr.id);
@@ -132,7 +132,7 @@ pub(crate) fn render_track_meta_actions(app: &OrbisApp, tr: &Track, host: MetaAc
 }
 
 /// Renders `ModalKind::TrackMetadata(track_id)`: full track credits, musical specs, liner notes, and lyrics.
-pub fn render_track_metadata_body(app: &OrbisApp, track_id: &str, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+pub fn render_track_metadata_body(app: &OrbisApp, track_id: &str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let Some(tr) = app.track_by_id(track_id).cloned() else {
         return (t(loc, "meta.track_title").into(), div().into_any_element());

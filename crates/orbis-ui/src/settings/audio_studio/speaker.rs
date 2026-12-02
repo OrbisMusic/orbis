@@ -6,7 +6,7 @@ use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div};
 use orbis_types::SpeakerSetupConfig;
 
-pub(super) fn render_speaker_card(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_speaker_card(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let spk = app.session.dsp.speaker;
     let trim_ctrl = div()
@@ -106,9 +106,9 @@ fn nudge_pair(
     p: Palette,
     on_dec: fn(&mut SpeakerSetupConfig),
     on_inc: fn(&mut SpeakerSetupConfig),
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
-    let btn = |suffix: &'static str, ico: &'static str, f: fn(&mut SpeakerSetupConfig), cx: &mut Context<OrbisApp>| {
+    let btn = |suffix: &'static str, ico: &'static str, f: fn(&mut SpeakerSetupConfig), cx: &mut Context<'_, OrbisApp>| {
         div()
             .id(SharedString::from(format!("{prefix}-{suffix}")))
             .size(p.px(24.0))
@@ -139,7 +139,7 @@ fn nudge_pair(
         .into_any_element()
 }
 
-fn pill_toggle(id: &'static str, label: &'static str, active: bool, p: Palette, f: fn(&mut SpeakerSetupConfig), cx: &mut Context<OrbisApp>) -> AnyElement {
+fn pill_toggle(id: &'static str, label: &'static str, active: bool, p: Palette, f: fn(&mut SpeakerSetupConfig), cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     div()
         .id(id)
         .h(p.px(26.0))

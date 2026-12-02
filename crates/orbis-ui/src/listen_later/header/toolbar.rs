@@ -8,12 +8,12 @@ use crate::tooltip::IconTip;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*, rgba};
 use orbis_types::ListenLaterKind;
 
-pub fn render_listen_later_toolbar(app: &OrbisApp, total: usize, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_listen_later_toolbar(app: &OrbisApp, total: usize, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.listen_later_view;
 
     let kind_n = |k: ListenLaterKind| app.session.listen_later.iter().filter(|i| i.kind == k).count();
-    let kind_pill = |id: &'static str, label: &'static str, kind: ListenLaterFilterKind, badge: Option<usize>, cx: &mut Context<OrbisApp>| {
+    let kind_pill = |id: &'static str, label: &'static str, kind: ListenLaterFilterKind, badge: Option<usize>, cx: &mut Context<'_, OrbisApp>| {
         let active = st.kind_filter == kind;
         div()
             .id(id)

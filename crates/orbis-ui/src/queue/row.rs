@@ -24,7 +24,7 @@ pub enum QueueRowRole {
     Upcoming,
 }
 
-pub fn render_queue_row(app: &OrbisApp, tr: &Track, slot: usize, role: QueueRowRole, liked: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_queue_row(app: &OrbisApp, tr: &Track, slot: usize, role: QueueRowRole, liked: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let is_current = role == QueueRowRole::Current;
     let is_upcoming = role == QueueRowRole::Upcoming;

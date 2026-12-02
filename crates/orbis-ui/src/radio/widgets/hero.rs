@@ -13,7 +13,7 @@ use gpui::{
 use std::time::Duration;
 
 /// Empty "My Stations": a live broadcast hero plus one-tap curated stations so the page is never a dead end.
-pub fn render_empty_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_empty_hero(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     const BOX: f32 = 184.0;
     const CORE: f32 = 72.0;

@@ -40,7 +40,7 @@ fn edit_headspace(app: &mut OrbisApp, persist: bool, f: impl FnOnce(&mut HeadSpa
     }
 }
 
-pub(super) fn render_headspace_card(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_headspace_card(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let dsp = &app.session.dsp;
     let on = dsp.crossfeed_enabled;

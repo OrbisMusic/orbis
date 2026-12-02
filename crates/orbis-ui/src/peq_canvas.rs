@@ -24,7 +24,7 @@ fn plot_metrics(bounds: Bounds<Pixels>, device_rate: u32) -> (f32, f32, f32, f32
 }
 
 /// Interactive 120Hz 64-bit Parametric EQ canvas (drag any of up to 10 nodes to sweep freq & gain with 10ms slewing).
-pub fn render_peq_canvas(bands: &[PeqBand], selected_idx: usize, sample_rate: u32, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_peq_canvas(bands: &[PeqBand], selected_idx: usize, sample_rate: u32, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let curve = magnitude_response_curve(bands, sample_rate, 128);
     let band_pts: Vec<(f32, f32, bool)> = bands.iter().map(|b| (b.freq_hz as f32, b.gain_db as f32, b.enabled)).collect();
     let view = cx.entity().downgrade();

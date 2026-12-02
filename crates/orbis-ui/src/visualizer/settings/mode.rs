@@ -7,7 +7,7 @@ use crate::tooltip::IconTip;
 use crate::visualizer::preset_label;
 use gpui::{AnyElement, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder};
 
-pub(super) fn mode_ctrl(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<OrbisApp>) -> AnyElement {
+pub(super) fn mode_ctrl(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let favs_n = app.session.visualizer_favorites.len();
     let fav_only = app.session.visualizer_favorites_only;

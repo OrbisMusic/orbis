@@ -26,7 +26,7 @@ use menu::{render_header_popover, toolbar_icon_btn};
 use orbis_types::RepeatMode;
 use row::{QueueRowRole, render_queue_row};
 
-pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let queue_len = app.queue.len as usize;
     let slot = (app.queue.slot as usize).min(queue_len.saturating_sub(1));

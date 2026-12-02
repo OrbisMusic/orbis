@@ -57,7 +57,7 @@ pub(super) fn tag_chips(m: &AlbumMetadata, p: Palette) -> Vec<AnyElement> {
     tag_chips
 }
 
-pub(super) fn credits(m: &AlbumMetadata, loc: orbis_types::LocaleId, p: Palette, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
+pub(super) fn credits(m: &AlbumMetadata, loc: orbis_types::LocaleId, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Vec<AnyElement> {
     let mut credits: Vec<AnyElement> = Vec::new();
     for prod in &m.producers {
         credits.push(meta_credit_pill(credits.len(), t(loc, "meta.role_producer"), prod, None, p, cx));
@@ -119,7 +119,7 @@ pub(super) fn highlights(m: &AlbumMetadata, p: Palette) -> Vec<AnyElement> {
         .collect()
 }
 
-pub(super) fn similar(m: &AlbumMetadata, p: Palette, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
+pub(super) fn similar(m: &AlbumMetadata, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Vec<AnyElement> {
     m.similar_artists
         .iter()
         .enumerate()

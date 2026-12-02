@@ -14,7 +14,7 @@ use orbis_control::{GearProfileStore, parse_slash_command};
 use orbis_types::{OrbisCommand, SearchHit, SearchHitKind};
 
 /// 3-Tier `Cmd+K` Sonic Assistant + live `Tantivy` fuzzy search + isolated Voice PTT palette.
-pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let q = app.input_text.trim().to_lowercase();
     let loc = app.session.locale;
     let is_slash = q.starts_with('/');
@@ -348,7 +348,7 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
 }
 
 /// "Full Search" link for the Cmd+K modal header, next to the close button.
-pub fn render_full_search_btn(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_full_search_btn(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     div()
         .id("cmdk-full-search")
@@ -434,7 +434,7 @@ impl OrbisApp {
         }
     }
 
-    pub fn run_slash_or_action(&mut self, raw: &str, cx: &mut Context<Self>) {
+    pub fn run_slash_or_action(&mut self, raw: &str, cx: &mut Context<'_, Self>) {
         let cmd = raw.trim().to_lowercase();
         if cmd.is_empty() {
             return;

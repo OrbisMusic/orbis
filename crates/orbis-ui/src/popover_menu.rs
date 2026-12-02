@@ -51,7 +51,7 @@ impl OrbisApp {
 
 /// `menu_hot` is `Some` only while a `menu_btn` menu is open: it closes once the pointer has left both the
 /// "⋯" and its card. The grace period lets the pointer cross the gap between them.
-fn menu_hover(this: &mut OrbisApp, hovered: bool, cx: &mut Context<OrbisApp>) {
+fn menu_hover(this: &mut OrbisApp, hovered: bool, cx: &mut Context<'_, OrbisApp>) {
     if this.menu_hot.is_none() {
         return;
     }
@@ -79,7 +79,7 @@ pub(crate) fn menu_btn(
     bordered: bool,
     open: bool,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
     on_open: impl Fn(&mut OrbisApp) + 'static,
 ) -> Stateful<Div> {
     let on_open = std::rc::Rc::new(on_open);
@@ -103,12 +103,12 @@ pub(crate) fn menu_btn(
 }
 
 /// Dropdown card body; place it with `anchored_menu`. A mouse-down anywhere outside it closes the row/header menus.
-pub(crate) fn menu_card(id: impl Into<SharedString>, p: Palette, cx: &mut Context<OrbisApp>) -> Stateful<Div> {
+pub(crate) fn menu_card(id: impl Into<SharedString>, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Stateful<Div> {
     plain_menu_card(id, p, cx).on_hover(cx.listener(|this, h: &bool, _, cx| menu_hover(this, *h, cx)))
 }
 
 /// `menu_card` without the `menu_btn` hover-close, for callers that set their own `on_hover` (gpui allows one).
-pub(crate) fn plain_menu_card(id: impl Into<SharedString>, p: Palette, cx: &mut Context<OrbisApp>) -> Stateful<Div> {
+pub(crate) fn plain_menu_card(id: impl Into<SharedString>, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Stateful<Div> {
     div()
         .id(id.into())
         .occlude() // hover must not leak through the card to rows/buttons under it
@@ -151,8 +151,8 @@ pub(crate) fn menu_item(
     label: impl Into<SharedString>,
     danger: bool,
     p: Palette,
-    on_press: impl Fn(&mut OrbisApp, &mut Context<OrbisApp>) + 'static,
-    cx: &mut Context<OrbisApp>,
+    on_press: impl Fn(&mut OrbisApp, &mut Context<'_, OrbisApp>) + 'static,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let tone = if danger { rgb(DANGER) } else { p.ink };
     let ico_tone = if danger { rgb(DANGER) } else { p.accent };
@@ -190,7 +190,7 @@ pub(crate) fn detail_menu(
     rm_ids: std::sync::Arc<[String]>,
     extra: Vec<AnyElement>,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
     let open = app.detail_menu == Some(id);

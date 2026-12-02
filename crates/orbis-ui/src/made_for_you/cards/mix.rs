@@ -1,7 +1,7 @@
 use super::*;
 
 /// Square shelf card: artwork with the title (or a Daily Mix's big number) over it, artist line beneath.
-pub fn render_mix_card(app: &OrbisApp, idx: usize, mix: &Mix, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_mix_card(app: &OrbisApp, idx: usize, mix: &Mix, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let cols = app.layout.album_cols();
     let art_h = app.layout.album_card_h(cols, 18.0);

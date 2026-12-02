@@ -23,7 +23,7 @@ fn bar_color(skin: WidgetSkin, accent: Rgba, v: f32, x: f32) -> Rgba {
     }
 }
 
-fn render_spectrum(ctx: &WidgetCtx) -> AnyElement {
+fn render_spectrum(ctx: &WidgetCtx<'_>) -> AnyElement {
     let bins: Vec<u8> = ctx.meter.spectrum_64.clone();
     let (skin, accent) = (ctx.skin, ctx.ink.accent);
     let n = if ctx.w < 200.0 { 20 } else { 40 };
@@ -54,7 +54,7 @@ fn render_spectrum(ctx: &WidgetCtx) -> AnyElement {
     .into_any_element()
 }
 
-pub fn render_waveform(ctx: &WidgetCtx) -> AnyElement {
+pub fn render_waveform(ctx: &WidgetCtx<'_>) -> AnyElement {
     let Some(tr) = ctx.app.current_track() else { return div().into_any_element() };
     let wave = ctx.app.current_wave().to_vec();
     let dur = tr.duration;
@@ -97,7 +97,7 @@ pub fn render_waveform(ctx: &WidgetCtx) -> AnyElement {
         .into_any_element()
 }
 
-pub fn render(ctx: &WidgetCtx) -> AnyElement {
+pub fn render(ctx: &WidgetCtx<'_>) -> AnyElement {
     let waveform = ctx.opt("mode") == Some("waveform");
     div().size_full().p(px(12.0)).child(if waveform { render_waveform(ctx) } else { render_spectrum(ctx) }).into_any_element()
 }

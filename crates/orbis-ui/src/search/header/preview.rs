@@ -7,7 +7,7 @@ use crate::theme::Palette;
 use gpui::{Context, Div, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use orbis_types::LocaleId;
 
-pub(super) fn preview_banner(st: &SearchViewState, loc: LocaleId, secs: f32, p: Palette, cx: &mut Context<OrbisApp>) -> Option<Div> {
+pub(super) fn preview_banner(st: &SearchViewState, loc: LocaleId, secs: f32, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Option<Div> {
     match &st.preview {
         PreviewStatus::Idle => None,
         PreviewStatus::Buffering { title, artist, .. } => Some((true, title.clone(), artist.clone())),

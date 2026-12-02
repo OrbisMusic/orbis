@@ -34,7 +34,7 @@ pub fn render_track_table_row(
     liked: bool,
     app: &OrbisApp,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let cols = app.layout.tracks_visible_cols(app.table_view(scope).columns);
     let (track_min, artist_min, album_min) = app.layout.tracks_flex_mins();

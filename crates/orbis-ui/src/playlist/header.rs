@@ -12,7 +12,7 @@ use orbis_types::{Playlist, Track};
 use parts::{render_playlist_menu_btn, render_playlist_mosaic, render_playlist_title_block};
 use std::collections::HashSet;
 
-pub fn render_playlist_hero(app: &OrbisApp, pl: &Playlist, songs: &[&Track], p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_playlist_hero(app: &OrbisApp, pl: &Playlist, songs: &[&Track], p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.playlist_view;
     let stacked = app.layout.album_detail_stacked();

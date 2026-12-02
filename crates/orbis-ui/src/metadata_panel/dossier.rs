@@ -4,7 +4,7 @@ use super::parts::{credits, highlights, similar, specs, tag_chips, tracklist};
 use super::*;
 
 /// Renders the rich AI-generated Album Metadata Dossier card inside Album Detail.
-pub fn render_album_metadata_section(app: &OrbisApp, cluster_key: &str, p: Palette, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
+pub fn render_album_metadata_section(app: &OrbisApp, cluster_key: &str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     let busy = app.engine_ui.meta.busy_albums.contains(cluster_key);
     let meta = app.engine_ui.meta.album_meta.get(cluster_key);
     if !busy && meta.is_none() {
@@ -51,7 +51,7 @@ fn render_dossier_card(
     ck_regen: String,
     loc: orbis_types::LocaleId,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let ck_pick = ck_regen.clone();
     let header = dossier_header(m, busy, anim_secs, ck_pick, ck_regen, loc, p, cx);

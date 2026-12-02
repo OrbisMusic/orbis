@@ -24,7 +24,7 @@ use crate::state::{OrbisApp, SettingsTab};
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*, px, rgba};
 
-pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let active_tab = app.settings_tab;
     let tabs: [(&'static str, &'static str, &'static str, SettingsTab); 8] = [

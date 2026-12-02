@@ -17,7 +17,7 @@ pub(super) enum ReleaseFollowUp {
 }
 
 impl OrbisApp {
-    pub fn open_search(&mut self, initial_query: Option<String>, cx: &mut Context<Self>) {
+    pub fn open_search(&mut self, initial_query: Option<String>, cx: &mut Context<'_, Self>) {
         self.reset_overlays();
         self.nav = ActiveNav::Search;
         self.search_view.input_focused = true;
@@ -34,7 +34,7 @@ impl OrbisApp {
         }
     }
 
-    pub fn on_search_query_changed(&mut self, immediate: bool, cx: &mut Context<Self>) {
+    pub fn on_search_query_changed(&mut self, immediate: bool, cx: &mut Context<'_, Self>) {
         let q = self.search_view.query.trim().to_string();
         if q.is_empty() {
             self.search_view.clear_query();
@@ -68,7 +68,7 @@ impl OrbisApp {
         .detach();
     }
 
-    fn execute_committed_search(&mut self, q: String, req_gen: u64, cx: &mut Context<Self>) {
+    fn execute_committed_search(&mut self, q: String, req_gen: u64, cx: &mut Context<'_, Self>) {
         self.search_view.committed_query = q.clone();
         if !self.remote_bridge.is_remote_client() {
             if let OrbisResponse::Search(hits) = self.audio.send(OrbisCommand::Search { query: q.clone(), limit: 30 }) {
@@ -128,7 +128,7 @@ impl OrbisApp {
         self.mark_persist_dirty();
     }
 
-    fn fetch_online_thumbs(&mut self, urls: Vec<String>, cx: &mut Context<Self>) {
+    fn fetch_online_thumbs(&mut self, urls: Vec<String>, cx: &mut Context<'_, Self>) {
         let cache_dir = OrbisStore::app_support_dir().join("online-thumbs");
         for url in urls.into_iter().take(18) {
             if self.search_view.thumbs.contains_key(&url) || !self.search_view.thumbs_pending.insert(url.clone()) {
@@ -154,7 +154,7 @@ impl OrbisApp {
         }
     }
 
-    pub fn toggle_release_expand(&mut self, identifier: String, cx: &mut Context<Self>) {
+    pub fn toggle_release_expand(&mut self, identifier: String, cx: &mut Context<'_, Self>) {
         if self.search_view.expanded_releases.contains_key(&identifier) {
             self.search_view.expanded_releases.remove(&identifier);
             return;
@@ -162,7 +162,7 @@ impl OrbisApp {
         self.load_release_tracks(identifier, None, cx);
     }
 
-    pub(super) fn load_release_tracks(&mut self, identifier: String, follow_up: Option<ReleaseFollowUp>, cx: &mut Context<Self>) {
+    pub(super) fn load_release_tracks(&mut self, identifier: String, follow_up: Option<ReleaseFollowUp>, cx: &mut Context<'_, Self>) {
         if matches!(self.search_view.expanded_releases.get(&identifier), Some(ReleaseExpandState::Loading)) {
             return;
         }

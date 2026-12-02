@@ -1,7 +1,7 @@
 use super::*;
 use gpui::Div;
 
-pub(super) fn genre_bio_block(app: &OrbisApp, group: &GenreIndexGroup, p: Palette, cx: &mut Context<OrbisApp>) -> Div {
+pub(super) fn genre_bio_block(app: &OrbisApp, group: &GenreIndexGroup, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Div {
     let loc = app.session.locale;
     let has_tracks = !group.tracks.is_empty();
     let genre_meta = lookup_genre_meta(&group.name);

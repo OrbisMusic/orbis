@@ -16,8 +16,8 @@ fn icon_btn(
     enabled: bool,
     active: bool,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
-    on: impl Fn(&mut OrbisApp, &mut Context<OrbisApp>) + 'static,
+    cx: &mut Context<'_, OrbisApp>,
+    on: impl Fn(&mut OrbisApp, &mut Context<'_, OrbisApp>) + 'static,
 ) -> AnyElement {
     div()
         .id(id)
@@ -54,7 +54,7 @@ fn slot_status_line(app: &OrbisApp, slot: &AuSlotConfig, p: Palette) -> (String,
     }
 }
 
-pub(super) fn render_slot(app: &OrbisApp, idx: usize, slot: &AuSlotConfig, count: usize, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_slot(app: &OrbisApp, idx: usize, slot: &AuSlotConfig, count: usize, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let id = slot.slot_id;
     let loaded = app.engine_ui.au_status.iter().any(|s| s.slot_id == id && s.loaded);

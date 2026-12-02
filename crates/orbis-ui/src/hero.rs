@@ -43,7 +43,7 @@ pub(crate) fn mix_title_text(first: &str, last: &str, ui_font: SharedString, ink
     StyledText::new(title).with_runs(runs)
 }
 
-pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     // `feature_index` is a position in the curated slide list; `mix_idx` indexes `app.mixes`.
     let picks = app.hero_mix_indices();
     let mix_count = picks.len().max(1);

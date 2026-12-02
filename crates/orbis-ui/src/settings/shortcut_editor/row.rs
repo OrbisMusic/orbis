@@ -9,7 +9,7 @@ use gpui::{
 };
 use std::time::Duration;
 
-pub(super) fn shortcut_row(app: &OrbisApp, s: &'static Shortcut, is_last: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn shortcut_row(app: &OrbisApp, s: &'static Shortcut, is_last: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let recording = app.shortcut_rec == Some(s.id);
     let custom = app.shell.settings.shortcuts.contains_key(s.id);

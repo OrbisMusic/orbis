@@ -63,7 +63,7 @@ pub fn install(main: WindowHandle<OrbisApp>, cx: &mut App) {
 }
 
 impl OrbisApp {
-    pub fn toggle_spotlight(&mut self, cx: &mut Context<Self>) {
+    pub fn toggle_spotlight(&mut self, cx: &mut Context<'_, Self>) {
         if self.spotlight.window.is_some() {
             self.close_spotlight(cx);
             return;
@@ -80,7 +80,7 @@ impl OrbisApp {
         });
     }
 
-    pub fn close_spotlight(&mut self, cx: &mut Context<Self>) {
+    pub fn close_spotlight(&mut self, cx: &mut Context<'_, Self>) {
         if let Some(h) = self.spotlight.window.take() {
             crate::desktop_widgets::manager::close_deferred(h, cx);
         }
@@ -88,7 +88,7 @@ impl OrbisApp {
         cx.notify();
     }
 
-    fn spotlight_key(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) {
+    fn spotlight_key(&mut self, ev: &KeyDownEvent, cx: &mut Context<'_, Self>) {
         let s = &mut self.spotlight;
         // ⌘1…⌘9 plays that hit straight away.
         let digit = ev.keystroke.key.parse::<usize>().ok().filter(|n| (1..=9).contains(n));
@@ -129,7 +129,7 @@ impl OrbisApp {
     }
 
     /// Called on every query edit (keys and IME); queries the engine after a short quiet period.
-    pub(crate) fn schedule_spotlight_search(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn schedule_spotlight_search(&mut self, cx: &mut Context<'_, Self>) {
         self.spotlight.search_gen = self.spotlight.search_gen.wrapping_add(1);
         self.spotlight.searched = false;
         if self.spotlight.query.trim().is_empty() {

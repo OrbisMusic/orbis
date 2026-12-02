@@ -1,7 +1,7 @@
 use super::*;
 use gpui::Div;
 
-pub(super) fn genre_hero(app: &OrbisApp, group: &GenreIndexGroup, page: &DetailPage, p: Palette, cx: &mut Context<OrbisApp>) -> Div {
+pub(super) fn genre_hero(app: &OrbisApp, group: &GenreIndexGroup, page: &DetailPage, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Div {
     let loc = app.session.locale;
     let has_tracks = !group.tracks.is_empty();
     let albums = &page.albums;

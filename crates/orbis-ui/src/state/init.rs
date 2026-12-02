@@ -34,7 +34,7 @@ use std::time::Instant;
 
 impl OrbisApp {
     /// The window's root state from a successful [`OrbisApp::boot`].
-    pub(crate) fn new(cx: &mut Context<Self>, boot: Boot) -> Self {
+    pub(crate) fn new(cx: &mut Context<'_, Self>, boot: Boot) -> Self {
         let Boot { mut toasts, store, mixes, album_dates, renames, display_sync, tracks, session, is_remote, remote_bridge } = boot;
         let track_index: HashMap<String, usize> = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
         let history_view = HistoryViewState::from_existing(&session.play_history);

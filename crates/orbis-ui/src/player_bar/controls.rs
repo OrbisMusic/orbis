@@ -8,9 +8,9 @@ use crate::wave_canvas::render_waveform_seekbar;
 use gpui::{Context, Div, FontWeight, InteractiveElement, ParentElement, Rgba, StatefulInteractiveElement, Styled, div, prelude::*, transparent_black};
 use orbis_types::{RepeatMode, format_clock};
 
-pub(super) fn render_transport(app: &OrbisApp, is_live: bool, compact: bool, p: Palette, cx: &mut Context<OrbisApp>) -> Div {
+pub(super) fn render_transport(app: &OrbisApp, is_live: bool, compact: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Div {
     let loc = app.session.locale;
-    let icon_btn = |id: &'static str, ico: &'static str, active: bool, on_press: fn(&mut OrbisApp), cx: &mut Context<OrbisApp>| {
+    let icon_btn = |id: &'static str, ico: &'static str, active: bool, on_press: fn(&mut OrbisApp), cx: &mut Context<'_, OrbisApp>| {
         div()
             .id(id)
             .size(p.px(if compact { 29.0 } else { 31.0 }))
@@ -30,7 +30,7 @@ pub(super) fn render_transport(app: &OrbisApp, is_live: bool, compact: bool, p: 
     // Shuffle/repeat are modes, so "on" must be unmistakable: tinted fill, accent ring and accent icon.
     // "Off" stays a plain muted icon. `badge` marks a sub-mode (repeat one track).
     let toggle_btn =
-        |id: &'static str, active: bool, ico: &'static str, badge: Option<&'static str>, on_press: fn(&mut OrbisApp), cx: &mut Context<OrbisApp>| {
+        |id: &'static str, active: bool, ico: &'static str, badge: Option<&'static str>, on_press: fn(&mut OrbisApp), cx: &mut Context<'_, OrbisApp>| {
             div()
                 .id(id)
                 .relative()
@@ -118,7 +118,7 @@ pub(super) fn render_transport(app: &OrbisApp, is_live: bool, compact: bool, p: 
         )
 }
 
-pub(super) fn render_seek_row(app: &OrbisApp, duration: f64, progress: f32, p: Palette, cx: &mut Context<OrbisApp>) -> Div {
+pub(super) fn render_seek_row(app: &OrbisApp, duration: f64, progress: f32, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Div {
     // Both clocks get a fixed width sized to the duration label, so the waveform never shifts as time ticks.
     let dur_label = format_clock(duration);
     let clock_w = dur_label.len().max(4) as f32 * 7.0;

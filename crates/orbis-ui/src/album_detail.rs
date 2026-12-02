@@ -15,7 +15,7 @@ use crate::view_controls::render_play_shuffle_pill;
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, StatefulInteractiveElement, Styled, deferred, div, prelude::*};
 use orbis_types::ListenLaterKind;
 
-pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_album_detail(app: &OrbisApp, grp: &AlbumGroup<'_>, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let lead = grp.lead;
     let album_ids: Vec<String> = grp.tracks.iter().map(|t| t.id.clone()).collect();

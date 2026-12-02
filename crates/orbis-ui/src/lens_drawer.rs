@@ -10,7 +10,7 @@ use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, Par
 use orbis_types::{LensCriteria, OrbisCommand, OrbisResponse};
 
 /// Real SQLite `SeaQuery` Facet Lens + DR/LRA Histograms + 64-D Mel Orbit Radio modal body.
-pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+pub fn render_lens_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let criteria = &app.engine_ui.lens_criteria;
     let lens = app.engine_ui.lens_result.clone().unwrap_or_else(|| match app.audio.send(OrbisCommand::QueryLens { criteria: criteria.clone() }) {

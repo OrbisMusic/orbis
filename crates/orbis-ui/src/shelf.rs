@@ -16,7 +16,7 @@ mod header;
 #[cfg(test)]
 mod tests;
 
-pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let q = AlbumViewQuery { liked: &[], liked_rev: 0, fav_only: false, query: "", sort: app.shelf_sort, stats_rev: app.stats_rev };
     let view = app.album_cache.view("shelf", &app.tracks, app.tracks_rev, &q, &app.session.ratings, &app.album_dates);
     let albums = &view.cards;

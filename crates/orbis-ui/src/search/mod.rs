@@ -42,7 +42,7 @@ const CURATED_QUERIES: &[(&str, &str)] = &[
     ("Acoustic Folk", "CC · Indie"),
 ];
 
-pub fn render_search_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_search_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| (d.as_millis() % 60_000) as f32 / 1000.0).unwrap_or(0.0);
 
     let committed = app.search_view.committed_query.trim();
@@ -67,7 +67,7 @@ pub fn render_search_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     div().id("search-page").w_full().flex().flex_col().child(render_search_header(app, offline_n, online_n, secs, p, cx)).child(body).into_any_element()
 }
 
-fn render_discovery_empty(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_discovery_empty(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let dl_path = default_downloads_dir().display().to_string();
 

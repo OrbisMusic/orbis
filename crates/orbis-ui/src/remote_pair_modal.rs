@@ -9,7 +9,7 @@ use gpui::{
 use orbis_remote::build_qr_matrix;
 
 /// Native GPUI QR + 6-Digit PIN Remote Pairing Modal (Touch PWA & Mac-to-Mac `orbis --connect`).
-pub fn render_remote_pair_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+pub fn render_remote_pair_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let pin = app.remote_auth.current_pin();
     let host = &app.remote_bridge.listen_host;

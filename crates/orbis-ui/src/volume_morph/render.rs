@@ -9,7 +9,7 @@ use gpui::{
 };
 use std::time::Instant;
 
-pub fn render_volume_morph(app: &OrbisApp, eff_vol: u8, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_volume_morph(app: &OrbisApp, eff_vol: u8, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let m = &app.vol_ui;
     let o = m.open.x.max(0.0);
     let oc = o.min(1.0);

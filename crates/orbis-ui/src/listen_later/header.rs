@@ -12,7 +12,7 @@ use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, Par
 use orbis_types::ListenLaterKind;
 use std::collections::HashSet;
 
-pub fn render_listen_later_hero(app: &OrbisApp, total: usize, shown: usize, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_listen_later_hero(app: &OrbisApp, total: usize, shown: usize, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let resolved = app.listen_later_resolved();
     let all_ids = &resolved.all;
@@ -88,7 +88,7 @@ pub fn render_listen_later_hero(app: &OrbisApp, total: usize, shown: usize, p: P
             .text_color(p.accent)
             .child(label)
     };
-    let action_pill = |id: &'static str, ico: &'static str, label: &'static str, on_press: fn(&mut OrbisApp), cx: &mut Context<OrbisApp>| {
+    let action_pill = |id: &'static str, ico: &'static str, label: &'static str, on_press: fn(&mut OrbisApp), cx: &mut Context<'_, OrbisApp>| {
         div()
             .id(id)
             .h(p.px(32.0))

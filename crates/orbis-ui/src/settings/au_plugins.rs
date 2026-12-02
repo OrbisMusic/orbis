@@ -15,7 +15,7 @@ use std::time::Duration;
 
 impl OrbisApp {
     /// Sends the edited chain to the engine, persists it, and polls until every slot settles.
-    fn apply_au_chain(&mut self, chain: AuChainConfig, cx: &mut Context<OrbisApp>) {
+    fn apply_au_chain(&mut self, chain: AuChainConfig, cx: &mut Context<'_, OrbisApp>) {
         let chain = chain.sanitized();
         match self.audio.set_au_chain(chain.clone()) {
             Ok(status) => {
@@ -29,7 +29,7 @@ impl OrbisApp {
     }
 
     /// Plugins load on an engine thread; refresh their status until each is loaded or failed.
-    pub(crate) fn poll_au_status(cx: &mut Context<OrbisApp>) {
+    pub(crate) fn poll_au_status(cx: &mut Context<'_, OrbisApp>) {
         cx.spawn(async move |this, cx| {
             for _ in 0..40 {
                 cx.background_executor().timer(Duration::from_millis(250)).await;
@@ -49,14 +49,14 @@ impl OrbisApp {
         .detach();
     }
 
-    pub(self) fn edit_au_chain(&mut self, cx: &mut Context<OrbisApp>, f: impl FnOnce(&mut AuChainConfig)) {
+    pub(self) fn edit_au_chain(&mut self, cx: &mut Context<'_, OrbisApp>, f: impl FnOnce(&mut AuChainConfig)) {
         let mut chain = self.session.au_chain.clone();
         f(&mut chain);
         self.apply_au_chain(chain, cx);
     }
 }
 
-pub(super) fn render_au_card(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_au_card(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let chain = &app.session.au_chain;
     let remote = app.remote_bridge.is_remote_client();

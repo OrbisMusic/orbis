@@ -24,7 +24,7 @@ pub fn keystroke_chord(ks: &Keystroke) -> String {
 
 impl OrbisApp {
     /// Runs the keys.json binding for `ev` (most specific scope wins); `true` when consumed.
-    pub(crate) fn dispatch_bound_key(&mut self, ev: &KeyDownEvent, in_player: bool, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn dispatch_bound_key(&mut self, ev: &KeyDownEvent, in_player: bool, cx: &mut Context<'_, Self>) -> bool {
         let chord = keystroke_chord(&ev.keystroke);
         let Some(action) = self.shell.resolve_key(&chord, in_player) else {
             return false;
@@ -38,7 +38,7 @@ impl OrbisApp {
 
     /// Feeds keystrokes to the focused mod input, or forwards them to the focused mod's
     /// `on_key_down` handlers. Returns `true` only when a mod input consumed the key.
-    pub(crate) fn handle_mod_input_key(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn handle_mod_input_key(&mut self, ev: &KeyDownEvent, cx: &mut Context<'_, Self>) -> bool {
         let key = ev.keystroke.key.clone();
         let payload = |value: Option<&str>| json!({ "key": key, "chord": keystroke_chord(&ev.keystroke), "value": value });
         let m = &ev.keystroke.modifiers;
@@ -70,7 +70,7 @@ impl OrbisApp {
 
     /// Dispatches a window-level mod event (`window_mouse_*`, `size_change`, `key_down`),
     /// optionally limited to one mount key.
-    pub(crate) fn shell_window_event(&mut self, only: Option<&str>, name: &str, payload: Value, cx: &mut Context<Self>) {
+    pub(crate) fn shell_window_event(&mut self, only: Option<&str>, name: &str, payload: Value, cx: &mut Context<'_, Self>) {
         let targets: Vec<(String, u32)> =
             self.shell.listeners.iter().filter(|(k, n, _)| *n == name && only.is_none_or(|o| o == k)).map(|(k, _, id)| (k.clone(), *id)).collect();
         for (key, id) in targets {
@@ -82,12 +82,12 @@ impl OrbisApp {
 /// Mod text input: shows the live buffer with a caret while focused; click to focus.
 pub(crate) fn render_input(
     mut el: Stateful<gpui::Div>,
-    c: &crate::shell_materializer::MatCtx,
+    c: &crate::shell_materializer::MatCtx<'_>,
     state_id: &str,
     placeholder: &Option<String>,
     value: &Option<String>,
     key_down: Option<u32>,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> (Stateful<gpui::Div>, AnyElement) {
     let p: Palette = c.p;
     let focused = c.app.shell.input.as_ref().filter(|i| i.key == c.key && i.state_id == state_id);

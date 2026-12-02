@@ -10,7 +10,7 @@ use gpui::{
 use orbis_mcp::ai_engine::ApiKeySource;
 use orbis_types::AiApiProvider;
 
-pub(super) fn render_api_card(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_api_card(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let cfg = &app.session.ai;
     let emerald = rgb(0x34d399);

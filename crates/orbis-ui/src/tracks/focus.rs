@@ -3,7 +3,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div};
 
-pub fn render_focus_panel(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_focus_panel(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let active_fmt = app.tracks_view.focus_format.as_deref();
     let active_gen = app.tracks_view.focus_genre.as_deref();
@@ -105,7 +105,7 @@ pub fn render_focus_panel(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .into_any_element()
 }
 
-fn facet_chip(id: String, label: String, active: bool, p: Palette, on_press: impl Fn(&mut OrbisApp) + 'static, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn facet_chip(id: String, label: String, active: bool, p: Palette, on_press: impl Fn(&mut OrbisApp) + 'static, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     div()
         .id(SharedString::from(id))
         .px(p.px(10.0))

@@ -142,7 +142,7 @@ impl OrbisApp {
 }
 
 /// Runs `on_tick` whenever the core or the config watcher wakes us, or the tick deadline passes.
-pub(crate) fn spawn_event_loop(cx: &mut Context<OrbisApp>, core_events: Receiver<orbis_types::CoreEvent>, wake_tx: Sender<()>, wake_rx: Receiver<()>) {
+pub(crate) fn spawn_event_loop(cx: &mut Context<'_, OrbisApp>, core_events: Receiver<orbis_types::CoreEvent>, wake_tx: Sender<()>, wake_rx: Receiver<()>) {
     crate::bg_cache::set_waker(wake_tx.clone());
     cx.background_executor()
         .spawn(async move {

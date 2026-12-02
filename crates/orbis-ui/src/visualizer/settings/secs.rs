@@ -3,7 +3,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::AnyElement;
 
-pub(super) fn secs_ctrl(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<OrbisApp>) -> AnyElement {
+pub(super) fn secs_ctrl(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<'_, OrbisApp>) -> AnyElement {
     let secs_now = app.session.visualizer_secs;
     segment_group(
         [10_u16, 20, 30, 60]

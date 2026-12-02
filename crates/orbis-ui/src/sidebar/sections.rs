@@ -13,7 +13,7 @@ pub(super) fn section_label(text: &'static str, p: Palette) -> Div {
     div().mx(p.px(13.0)).mb(p.px(8.0)).text_size(p.text(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(text)
 }
 
-pub(super) fn render_brand_header(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_brand_header(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     div()
         .id("brand-home")
         .mt(p.px(40.0))
@@ -32,7 +32,7 @@ pub(super) fn render_brand_header(app: &OrbisApp, p: Palette, cx: &mut Context<O
         .into_any_element()
 }
 
-pub(super) fn render_sidebar_search(app: &OrbisApp, p: Palette, card_bg: Rgba, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_sidebar_search(app: &OrbisApp, p: Palette, card_bg: Rgba, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let search_active = app.nav == ActiveNav::Search && app.modal.is_none();
     div()
@@ -88,7 +88,7 @@ pub(super) fn render_sidebar_search(app: &OrbisApp, p: Palette, card_bg: Rgba, c
         .into_any_element()
 }
 
-pub(super) fn render_playlists_section(app: &OrbisApp, p: Palette, show_hints: bool, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_playlists_section(app: &OrbisApp, p: Palette, show_hints: bool, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let hint = |shortcut_id: &str| -> Option<AnyElement> {
         let key = show_hints.then(|| app.shortcut_chord(shortcut_id)).flatten().and_then(|c| crate::shortcuts::cmd_only_key(&c))?;

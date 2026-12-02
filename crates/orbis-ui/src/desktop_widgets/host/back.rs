@@ -7,7 +7,7 @@ use gpui::{
     AnyElement, App, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Rgba, StatefulInteractiveElement, Styled, Window, div, px, rgb,
 };
 
-fn chip(id: impl Into<gpui::ElementId>, label: &str, on: bool, ctx: &WidgetCtx, act: impl Fn(&mut OrbisApp) + 'static) -> AnyElement {
+fn chip(id: impl Into<gpui::ElementId>, label: &str, on: bool, ctx: &WidgetCtx<'_>, act: impl Fn(&mut OrbisApp) + 'static) -> AnyElement {
     let k = ctx.ink;
     div()
         .id(id.into())
@@ -28,7 +28,7 @@ fn invert(c: Rgba) -> Rgba {
     if c.r + c.g + c.b > 1.5 { rgb(0x111114) } else { rgb(0xffffff) }
 }
 
-fn row(label: &str, ctx: &WidgetCtx, chips: Vec<AnyElement>) -> AnyElement {
+fn row(label: &str, ctx: &WidgetCtx<'_>, chips: Vec<AnyElement>) -> AnyElement {
     div()
         .flex()
         .flex_col()
@@ -39,7 +39,7 @@ fn row(label: &str, ctx: &WidgetCtx, chips: Vec<AnyElement>) -> AnyElement {
 }
 
 /// Settings side of the card.
-pub(super) fn render_back(ctx: &WidgetCtx, unflip: impl Fn(&gpui::MouseDownEvent, &mut Window, &mut App) + 'static) -> AnyElement {
+pub(super) fn render_back(ctx: &WidgetCtx<'_>, unflip: impl Fn(&gpui::MouseDownEvent, &mut Window, &mut App) + 'static) -> AnyElement {
     let loc = ctx.app.session.locale;
     let id = ctx.spec.id.clone();
     let set = move |f: fn(&mut WidgetSpec, &str), v: &'static str| {

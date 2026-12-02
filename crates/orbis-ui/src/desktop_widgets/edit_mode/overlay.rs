@@ -16,7 +16,7 @@ pub struct EditOverlay {
 }
 
 impl EditOverlay {
-    pub(super) fn new(app: Entity<OrbisApp>, display: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(super) fn new(app: Entity<OrbisApp>, display: String, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         cx.observe(&app, |_, _, cx| cx.notify()).detach();
         let focus = cx.focus_handle();
         window.focus(&focus);
@@ -25,7 +25,7 @@ impl EditOverlay {
 }
 
 impl Render for EditOverlay {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let (handle, display) = (self.app.clone(), self.display.clone());
         let app = self.app.read(cx);
         let Some(edit) = app.desktop_widgets.edit.as_ref() else { return div().into_any_element() };

@@ -8,7 +8,7 @@ use gpui::{
 };
 use orbis_db::OrbisStore;
 
-pub(super) fn render_extra_cards(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (AnyElement, AnyElement, AnyElement) {
+pub(super) fn render_extra_cards(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (AnyElement, AnyElement, AnyElement) {
     let loc = app.session.locale;
     let support_dir = OrbisStore::app_support_dir();
     let db_path = support_dir.join("orbis.sqlite").display().to_string();

@@ -8,7 +8,7 @@ use orbis_types::{Track, format_clock};
 /// Screen colour at the title's height, for the marquee's soft edges.
 const LCD_EDGE: Rgba = Rgba { r: 0.016, g: 0.022, b: 0.03, a: 1.0 };
 
-pub(super) fn render_lcd(app: &OrbisApp, cur: &Track, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_lcd(app: &OrbisApp, cur: &Track, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let ink = lcd_ink(p.accent);
     let progress = (app.session.elapsed / cur.duration.max(0.1)).clamp(0.0, 1.0) as f32;
     div()
@@ -38,12 +38,12 @@ pub(crate) fn marquee_offset(secs: f32, text_w: f32, view_w: f32) -> f32 {
 }
 
 /// "Artist • Title" that marquees when it doesn't fit. Widths are measured on paint and used next frame.
-fn render_title_marquee(app: &OrbisApp, cur: &Track, ink: Rgba, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_title_marquee(app: &OrbisApp, cur: &Track, ink: Rgba, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let mp = &app.mini_player;
     let scrolling = mp.title_w > mp.title_view_w + 0.5 && mp.title_view_w > 0.0;
     let secs = mp.marquee_t0.map_or(0.0, |t| t.elapsed().as_secs_f32());
     let offset = marquee_offset(secs, mp.title_w, mp.title_view_w);
-    let line = |measure: bool, cx: &mut Context<OrbisApp>| {
+    let line = |measure: bool, cx: &mut Context<'_, OrbisApp>| {
         let entity = cx.entity().downgrade();
         div()
             .relative()

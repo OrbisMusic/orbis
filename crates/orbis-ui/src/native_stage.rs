@@ -12,20 +12,20 @@ use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, 
 use orbis_types::MeterTapSnapshot;
 
 /// Renders the stage for the current `app.nav`.
-pub fn render_stage(app: &OrbisApp, p: Palette, live_meter: &MeterTapSnapshot, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_stage(app: &OrbisApp, p: Palette, live_meter: &MeterTapSnapshot, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let nav = app.nav.clone();
     render_page(app, &nav, p, live_meter, cx)
 }
 
 /// Renders one nav page; used by `stage` and by the per-page native slots.
-pub fn render_page(app: &OrbisApp, nav: &ActiveNav, p: Palette, live_meter: &MeterTapSnapshot, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_page(app: &OrbisApp, nav: &ActiveNav, p: Palette, live_meter: &MeterTapSnapshot, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     match nav {
         ActiveNav::Home => render_home(app, p, live_meter, cx),
         _ => render_subpage_stage(app, nav, p, cx),
     }
 }
 
-fn render_home(app: &OrbisApp, p: Palette, live_meter: &MeterTapSnapshot, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_home(app: &OrbisApp, p: Palette, live_meter: &MeterTapSnapshot, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let slots = app.session.slots;
     let mut stack = Vec::new();
     if slots.show_hero {

@@ -12,7 +12,7 @@ pub fn render_album_graph_section(
     album: &str,
     album_ids: &[String],
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> Option<AnyElement> {
     let key = format!("{}::{}::{}", artist.to_ascii_lowercase(), album.to_ascii_lowercase(), album_ids.len());
     let details = app.engine_ui.ipc_cache.borrow_mut().album_graph(&app.audio, &key, album_ids);
@@ -20,7 +20,7 @@ pub fn render_album_graph_section(
 }
 
 /// Renders pre-fetched Classical `Works / Movements` and clickable `Credits` without hitting IPC per frame.
-pub fn render_album_graph_details(app: &OrbisApp, details: &AlbumGraphDetails, p: Palette, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
+pub fn render_album_graph_details(app: &OrbisApp, details: &AlbumGraphDetails, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     let loc = app.session.locale;
     let cur_id = app.current_track().map(|tr| tr.id.as_str()).unwrap_or("");
     let playing = app.is_playing();

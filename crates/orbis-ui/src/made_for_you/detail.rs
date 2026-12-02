@@ -18,7 +18,7 @@ use gpui::{
     linear_color_stop, linear_gradient, prelude::*, rgb, rgba,
 };
 
-pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     // A mix can vanish while open (library shrank, decade dropped below the minimum).
     let Some(mix) = app.mixes.iter().find(|m| m.key == key) else {

@@ -11,7 +11,7 @@ use gpui::{
 };
 use std::time::Duration;
 
-pub fn render(ctx: &WidgetCtx) -> AnyElement {
+pub fn render(ctx: &WidgetCtx<'_>) -> AnyElement {
     let k = ctx.ink;
     let app = ctx.app;
     let on = app.session.orbit_radio;

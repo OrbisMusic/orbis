@@ -23,7 +23,7 @@ pub(super) fn render_title_group(
     has_index: bool,
     app: &OrbisApp,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> (gpui::Stateful<gpui::Div>, Pixels, Rc<Cell<f32>>, Rc<Cell<f32>>) {
     let tid_like = tr.id.clone();
 
@@ -115,7 +115,7 @@ pub(super) fn render_title_group(
     (title_group, bar_left, tv.row_w.clone(), tv.bar_w.clone())
 }
 
-pub(super) fn render_artist_cell(scope: TableScope, tr: &Track, uid: &str, artist_min: f32, p: Palette, cx: &mut Context<OrbisApp>) -> gpui::Div {
+pub(super) fn render_artist_cell(scope: TableScope, tr: &Track, uid: &str, artist_min: f32, p: Palette, cx: &mut Context<'_, OrbisApp>) -> gpui::Div {
     let artist_filter = tr.artist.clone();
     let mut artist_cell = div().flex_1().min_w(p.px(artist_min)).px(p.px(10.0)).overflow_hidden().child(
         div()
@@ -140,7 +140,7 @@ pub(super) fn render_artist_cell(scope: TableScope, tr: &Track, uid: &str, artis
     artist_cell
 }
 
-pub(super) fn render_album_cell(tr: &Track, uid: &str, album_min: f32, p: Palette, cx: &mut Context<OrbisApp>) -> gpui::Div {
+pub(super) fn render_album_cell(tr: &Track, uid: &str, album_min: f32, p: Palette, cx: &mut Context<'_, OrbisApp>) -> gpui::Div {
     let album_key = tr.cluster_key();
     let mut album_cell = div().flex_1().min_w(p.px(album_min)).px(p.px(10.0)).overflow_hidden().child(
         div()

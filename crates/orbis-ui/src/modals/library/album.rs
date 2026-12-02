@@ -1,6 +1,6 @@
 use super::*;
 
-pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let album_tracks = tracks_in_album(&app.tracks, id);
     let Some(&lead) = album_tracks.first() else {

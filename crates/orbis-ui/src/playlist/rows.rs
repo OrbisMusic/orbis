@@ -25,7 +25,7 @@ pub struct DraggedPlaylistRow {
 }
 
 impl Render for DraggedPlaylistRow {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
         let p = self.p;
         div()
             .w(p.px(300.0))
@@ -73,7 +73,7 @@ impl DraggedPlaylistRow {
 }
 
 /// Makes a playlist row a drop target: tracks the insertion gap while a row is dragged over it, moves on drop.
-pub fn bind_playlist_drop(el: Stateful<Div>, pl_key: String, slot: usize, cx: &mut Context<OrbisApp>) -> Stateful<Div> {
+pub fn bind_playlist_drop(el: Stateful<Div>, pl_key: String, slot: usize, cx: &mut Context<'_, OrbisApp>) -> Stateful<Div> {
     el.on_drag_move(cx.listener(move |this, ev: &DragMoveEvent<DraggedPlaylistRow>, _, cx| {
         if !ev.bounds.contains(&ev.event.position) {
             return;
@@ -108,7 +108,7 @@ pub fn playlist_insert_line(top: bool, p: Palette) -> Div {
         .child(div().flex_1().h(p.px(2.0)).rounded(p.r(999.0)).bg(p.accent))
 }
 
-pub fn render_row_popover(app: &OrbisApp, pl: &Playlist, idx: usize, tr: &Track, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_row_popover(app: &OrbisApp, pl: &Playlist, idx: usize, tr: &Track, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let can_reorder = pl.smart.is_none() && app.playlist_table.custom_order();
     let liked = app.is_liked(&tr.id);
@@ -116,7 +116,7 @@ pub fn render_row_popover(app: &OrbisApp, pl: &Playlist, idx: usize, tr: &Track,
     let (t_play, t_next, t_q, t_lk, t_pl, t_rm, alb_k) =
         (tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.cluster_key());
 
-    let item = |id: String, ico: &'static str, lbl: &'static str, danger: bool, action: Box<dyn Fn(&mut OrbisApp)>, cx: &mut Context<OrbisApp>| {
+    let item = |id: String, ico: &'static str, lbl: &'static str, danger: bool, action: Box<dyn Fn(&mut OrbisApp)>, cx: &mut Context<'_, OrbisApp>| {
         menu_item(
             id,
             ico,

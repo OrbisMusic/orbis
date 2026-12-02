@@ -10,7 +10,7 @@ use gpui::{
 };
 use orbis_types::LocaleId;
 
-pub(super) fn render_hero_dots(mix_count: usize, idx: usize, p: Palette, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
+pub(super) fn render_hero_dots(mix_count: usize, idx: usize, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Vec<AnyElement> {
     let mut dots = Vec::with_capacity(mix_count);
     for i in 0..mix_count {
         let on = i == idx;
@@ -45,7 +45,7 @@ pub(super) fn render_hero_actions(
     accent_dim: Rgba,
     loc: LocaleId,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> Div {
     div()
         .mt(p.px(if compact { 14.0 } else { 20.0 }))

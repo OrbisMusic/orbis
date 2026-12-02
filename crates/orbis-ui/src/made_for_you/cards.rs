@@ -35,7 +35,7 @@ const SLOT_TINTS: [(u32, u32); 6] = [
 ];
 
 /// Plays the mix, or toggles play/pause when it is already the playing mix (same as the hero button).
-fn play_listener(key: String, cx: &mut Context<OrbisApp>) -> impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static {
+fn play_listener(key: String, cx: &mut Context<'_, OrbisApp>) -> impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static {
     cx.listener(move |this, _, _, cx| {
         cx.stop_propagation();
         this.play_mix(&key);
@@ -48,7 +48,7 @@ pub(crate) fn can_refresh(key: &str) -> bool {
     key != "repeat" && !key.starts_with("seed:")
 }
 
-fn open_listener(key: String, cx: &mut Context<OrbisApp>) -> impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static {
+fn open_listener(key: String, cx: &mut Context<'_, OrbisApp>) -> impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static {
     cx.listener(move |this, _, _, cx| {
         this.open_mix(key.clone());
         cx.notify();
@@ -56,13 +56,13 @@ fn open_listener(key: String, cx: &mut Context<OrbisApp>) -> impl Fn(&gpui::Clic
 }
 
 /// "⋯" trigger on a dark pill (it sits over artwork) plus its Save / Refresh / Hide menu when open.
-fn mix_menu(app: &OrbisApp, idx: usize, mix: &Mix, group: &'static str, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn mix_menu(app: &OrbisApp, idx: usize, mix: &Mix, group: &'static str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let open = app.mfy_menu.as_deref() == Some(mix.key.as_str());
     let saved = app.session.saved_mix_keys.contains(&mix.key);
     let key = mix.key.clone();
     let btn = menu_btn(SharedString::from(format!("mfy-menu-btn-{idx}")), 30.0, false, open, p, cx, move |this| this.mfy_menu = Some(key.clone()));
-    let item = |id: &str, ico: &'static str, label: &'static str, act: fn(&mut OrbisApp, &str), key: &str, cx: &mut Context<OrbisApp>| {
+    let item = |id: &str, ico: &'static str, label: &'static str, act: fn(&mut OrbisApp, &str), key: &str, cx: &mut Context<'_, OrbisApp>| {
         let key = key.to_string();
         menu_item(
             format!("mfy-{id}-{idx}"),

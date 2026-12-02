@@ -9,7 +9,7 @@ use gpui::{
 use orbis_types::LocaleId;
 
 pub(super) fn render_strip(app: &OrbisApp, handle: &Entity<OrbisApp>, p: Palette, loc: LocaleId) -> Option<gpui::Div> {
-    let act = |f: fn(&mut OrbisApp, &mut Context<OrbisApp>)| {
+    let act = |f: fn(&mut OrbisApp, &mut Context<'_, OrbisApp>)| {
         let h = handle.clone();
         move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
             h.update(cx, |a, cx| {
@@ -19,7 +19,7 @@ pub(super) fn render_strip(app: &OrbisApp, handle: &Entity<OrbisApp>, p: Palette
         }
     };
     // The now-playing strip tucks under the panel, a little narrower. Live radio wins: it is what you hear.
-    let btn = |id: &'static str, icon: &'static str, f: fn(&mut OrbisApp, &mut Context<OrbisApp>)| {
+    let btn = |id: &'static str, icon: &'static str, f: fn(&mut OrbisApp, &mut Context<'_, OrbisApp>)| {
         div()
             .id(id)
             .size(px(28.0))

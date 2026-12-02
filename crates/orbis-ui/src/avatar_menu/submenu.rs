@@ -6,7 +6,7 @@ use gpui::{AnyElement, Context, InteractiveElement, IntoElement, MouseButton, Pa
 use orbis_deck::{SHIPPED_THEMES, ThemePack, shipped_bytes};
 use orbis_types::DeckThemeId;
 
-pub(super) fn render_submenu(app: &OrbisApp, sub: AvatarSubmenu, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_submenu(app: &OrbisApp, sub: AvatarSubmenu, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let (offset_y, card) = match sub {
         AvatarSubmenu::Theme => (54.0, render_theme_submenu(app, p, cx)),
         AvatarSubmenu::Layout => (90.0, render_layout_submenu(app, p, cx)),
@@ -34,7 +34,7 @@ pub(super) fn render_submenu(app: &OrbisApp, sub: AvatarSubmenu, p: Palette, cx:
         .into_any_element()
 }
 
-fn render_theme_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
+fn render_theme_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Vec<AnyElement> {
     let mode = app.session.color_mode;
     DeckThemeId::ALL
         .into_iter()
@@ -67,7 +67,7 @@ fn render_theme_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
 }
 
 /// Theme packs (Default, Classic Amp, user packs from the config home are in View ▸ Layout).
-fn render_layout_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
+fn render_layout_submenu(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Vec<AnyElement> {
     let cur = app.shell.workspace.theme.id.as_str();
     SHIPPED_THEMES
         .into_iter()

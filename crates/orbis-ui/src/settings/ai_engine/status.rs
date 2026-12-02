@@ -9,7 +9,7 @@ use orbis_mcp::ai_engine::ActiveBackend;
 use orbis_mcp::ai_models::format_effort_label;
 use orbis_types::AiEngineMode;
 
-pub(super) fn render_status_card(app: &OrbisApp, active: &ActiveBackend, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_status_card(app: &OrbisApp, active: &ActiveBackend, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let cfg = &app.session.ai;
     let emerald = rgb(0x34d399);

@@ -29,7 +29,7 @@ pub fn render_row_hover_actions(
     on_play: impl Fn(&mut OrbisApp) + 'static,
     app: &OrbisApp,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     row_hover_bar(row_key, track_id, is_playing, on_play, app, p, cx).right(p.px(right_offset)).into_any_element()
 }
@@ -42,7 +42,7 @@ pub fn row_hover_bar(
     on_play: impl Fn(&mut OrbisApp) + 'static,
     app: &OrbisApp,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> gpui::Stateful<gpui::Div> {
     let compact = app.modal.is_some() || app.layout.content_w < 780.0;
     let wide = !compact && app.layout.content_w >= 960.0;
@@ -80,7 +80,7 @@ pub fn row_hover_bar(
             cx.notify();
         }));
 
-    let sec_btn = |suffix: &str, ico: &'static str, label: String, action: fn(&mut OrbisApp, &str), cx: &mut Context<OrbisApp>| {
+    let sec_btn = |suffix: &str, ico: &'static str, label: String, action: fn(&mut OrbisApp, &str), cx: &mut Context<'_, OrbisApp>| {
         let tid = track_id.to_string();
         div()
             .id(SharedString::from(format!("hact-{suffix}-{row_key}")))
@@ -140,7 +140,7 @@ pub fn row_hover_bar(
 }
 
 /// Reusable `.on_hover` handler factory to bind any track row to `OrbisApp::hovered_track_row`.
-pub fn bind_row_hover(row_key: String, cx: &mut Context<OrbisApp>) -> impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static {
+pub fn bind_row_hover(row_key: String, cx: &mut Context<'_, OrbisApp>) -> impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static {
     cx.listener(move |this, hovered: &bool, _, cx| {
         if *hovered {
             if this.hovered_track_row.as_deref() != Some(row_key.as_str()) {

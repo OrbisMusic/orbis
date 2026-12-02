@@ -9,7 +9,7 @@ use gpui::{
 };
 use orbis_types::{DitherBits, HeadSpaceConfig, LocaleId, NoiseShaping};
 
-pub(super) fn slider(param: HsParam, cfg: &HeadSpaceConfig, loc: LocaleId, active: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn slider(param: HsParam, cfg: &HeadSpaceConfig, loc: LocaleId, active: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let v = param.get(cfg);
     let u = param.to_unit(v);
     let origin: f32 = if param.is_bipolar() { 0.5 } else { 0.0 };
@@ -82,12 +82,12 @@ pub(super) fn group_title(title: &str, p: Palette) -> AnyElement {
 }
 
 /// Pro Dither: (description, control). The description explains a high-rate shaping fallback.
-pub(in crate::settings) fn render_dither_control(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+pub(in crate::settings) fn render_dither_control(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let dsp = &app.session.dsp;
     let d = dsp.dither;
     let set = |f: fn(&mut orbis_types::DitherConfig)| {
-        move |a: &mut OrbisApp, _: &mut Context<OrbisApp>| {
+        move |a: &mut OrbisApp, _: &mut Context<'_, OrbisApp>| {
             let mut cfg = a.session.dsp.clone();
             f(&mut cfg.dither);
             cfg.dither_24bit = true;

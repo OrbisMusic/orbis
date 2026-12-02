@@ -52,7 +52,7 @@ fn falloff(top: u32, bottom: u32) -> gpui::Div {
     div().absolute().top_0().bottom_0().left_0().right_0().bg(linear_gradient(180.0, linear_color_stop(rgba(top), 0.0), linear_color_stop(rgba(bottom), 1.0)))
 }
 
-pub(super) fn render_transport_row(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_transport_row(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let s = &app.session;
     let repeat_icon = if s.repeat == RepeatMode::One { "mini-repeat-one" } else { "mini-repeat" };
     let muted = s.muted || s.volume == 0;
@@ -107,7 +107,7 @@ fn seg_btn(
     latched: bool,
     w: f32,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
     on_press: fn(&mut OrbisApp),
 ) -> gpui::Stateful<gpui::Div> {
     let col = rgb(if latched { 0x0c0d0f } else { ENGRAVE });
@@ -140,7 +140,7 @@ fn seg_btn(
 }
 
 /// Effect strip: real DSP switches (crossfeed, 24-bit dither) and the EQ preset.
-pub(super) fn render_fx_row(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_fx_row(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let dsp = &app.session.dsp;
     let on_ink = rgb(0xe8edf3);
     let off_ink = rgb(0x5a6068);
@@ -161,7 +161,7 @@ pub(super) fn render_fx_row(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
             .font_weight(FontWeight::BOLD)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
     };
-    let fx = |id: &'static str, label: String, on: bool, toggle: fn(&mut DspConfig), cx: &mut Context<OrbisApp>| {
+    let fx = |id: &'static str, label: String, on: bool, toggle: fn(&mut DspConfig), cx: &mut Context<'_, OrbisApp>| {
         let ink = if on { on_ink } else { off_ink };
         slot(id)
             .cursor_pointer()

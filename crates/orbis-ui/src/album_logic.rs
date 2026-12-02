@@ -96,7 +96,7 @@ impl AlbumCache {
     }
 
     /// Filtered + sorted cards for the page `slot`, cached per slot.
-    pub fn view(&self, slot: &'static str, tracks: &[Track], rev: u64, q: &AlbumViewQuery, ratings: &Ratings, dates: &AlbumDates) -> Rc<AlbumView> {
+    pub fn view(&self, slot: &'static str, tracks: &[Track], rev: u64, q: &AlbumViewQuery<'_>, ratings: &Ratings, dates: &AlbumDates) -> Rc<AlbumView> {
         let mut h = DefaultHasher::new();
         (TracksViewState::tracks_fingerprint(tracks, rev), q.fav_only, q.query, q.sort).hash(&mut h);
         if q.fav_only {

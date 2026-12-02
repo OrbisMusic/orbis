@@ -143,7 +143,7 @@ pub(crate) fn meta_stat_cell(label: &'static str, value: impl Into<SharedString>
 }
 
 /// Credit pill that opens the Facet Lens for that person (credits table or track artist).
-pub(crate) fn meta_credit_pill(idx: usize, role: &str, name: &str, instrument: Option<&str>, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(crate) fn meta_credit_pill(idx: usize, role: &str, name: &str, instrument: Option<&str>, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let right = match instrument.map(str::trim).filter(|s| !s.is_empty()) {
         Some(inst) => format!("{name} ({inst})"),
         None => name.to_string(),

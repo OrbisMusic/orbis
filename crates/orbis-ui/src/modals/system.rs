@@ -11,7 +11,7 @@ mod shortcuts;
 pub use fidelity::render_fidelity_body;
 pub use shortcuts::render_shortcuts_body;
 
-pub fn render_new_playlist_body(app: &OrbisApp, track_id: Option<String>, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+pub fn render_new_playlist_body(app: &OrbisApp, track_id: Option<String>, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let body = div()
         .flex()
@@ -57,7 +57,7 @@ pub fn render_new_playlist_body(app: &OrbisApp, track_id: Option<String>, p: Pal
     (t(loc, "modal.create_playlist_title").into(), body)
 }
 
-pub fn render_confirm_body(app: &OrbisApp, action: &ConfirmAction, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+pub fn render_confirm_body(app: &OrbisApp, action: &ConfirmAction, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let (title, msg) = match action {
         ConfirmAction::DeleteTag(id) => {
@@ -137,7 +137,7 @@ pub fn render_confirm_body(app: &OrbisApp, action: &ConfirmAction, p: Palette, c
     (title.into(), body)
 }
 
-pub fn render_add_to_playlist_body(app: &OrbisApp, track_id: &str, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+pub fn render_add_to_playlist_body(app: &OrbisApp, track_id: &str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let tid = track_id.to_string();
     let mut rows = Vec::with_capacity(app.session.playlists.len());

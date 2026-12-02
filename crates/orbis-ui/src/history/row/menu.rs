@@ -1,11 +1,11 @@
 use super::*;
 
-pub(super) fn render_row_menu(app: &OrbisApp, entry_id: u64, tr: &Track, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_row_menu(app: &OrbisApp, entry_id: u64, tr: &Track, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let liked = app.is_liked(&tr.id);
     let (id_q, id_like, id_pl, alb_key) = (tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.cluster_key());
 
-    let item = |id: String, ico: &'static str, lbl: &'static str, danger: bool, on_press: Box<dyn Fn(&mut OrbisApp)>, cx: &mut Context<OrbisApp>| {
+    let item = |id: String, ico: &'static str, lbl: &'static str, danger: bool, on_press: Box<dyn Fn(&mut OrbisApp)>, cx: &mut Context<'_, OrbisApp>| {
         menu_item(
             id,
             ico,

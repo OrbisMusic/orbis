@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 impl OrbisApp {
-    pub fn preview_online_item(&mut self, item: OnlineItem, cx: &mut Context<Self>) {
+    pub fn preview_online_item(&mut self, item: OnlineItem, cx: &mut Context<'_, Self>) {
         if self.search_view.preview.active_id() == Some(item.id.as_str()) {
             self.stop_online_preview();
             return;
@@ -34,7 +34,7 @@ impl OrbisApp {
         }
     }
 
-    pub fn start_online_preview(&mut self, id: String, title: String, artist: String, url: String, ext: String, cx: &mut Context<Self>) {
+    pub fn start_online_preview(&mut self, id: String, title: String, artist: String, url: String, ext: String, cx: &mut Context<'_, Self>) {
         if self.remote_bridge.is_remote_client() {
             self.toast_error(t(self.session.locale, "search.preview_remote_unsupported"));
             return;
@@ -97,7 +97,7 @@ impl OrbisApp {
         }
     }
 
-    pub fn download_online_item(&mut self, item: OnlineItem, cx: &mut Context<Self>) {
+    pub fn download_online_item(&mut self, item: OnlineItem, cx: &mut Context<'_, Self>) {
         if let Some(url) = item.download_url.clone() {
             let req = DownloadRequest {
                 title: item.title.clone(),
@@ -125,7 +125,7 @@ impl OrbisApp {
         }
     }
 
-    pub fn download_release_track(&mut self, parent: &OnlineItem, tr: &ReleaseTrack, cx: &mut Context<Self>) {
+    pub fn download_release_track(&mut self, parent: &OnlineItem, tr: &ReleaseTrack, cx: &mut Context<'_, Self>) {
         let req = DownloadRequest {
             title: tr.title.clone(),
             artist: tr.artist.clone(),
@@ -141,7 +141,7 @@ impl OrbisApp {
         self.start_track_download(tr.id.clone(), req, cx);
     }
 
-    pub fn download_full_release(&mut self, parent: &OnlineItem, tracks: &[ReleaseTrack], cx: &mut Context<Self>) {
+    pub fn download_full_release(&mut self, parent: &OnlineItem, tracks: &[ReleaseTrack], cx: &mut Context<'_, Self>) {
         let total_bytes: u64 = tracks.iter().filter_map(|t| t.file_size_bytes).sum();
         if SearchViewState::needs_album_confirm(total_bytes) && self.search_view.confirm_album_id.as_deref() != Some(parent.id.as_str()) {
             self.search_view.confirm_album_id = Some(parent.id.clone());
@@ -163,7 +163,7 @@ impl OrbisApp {
         }
     }
 
-    fn start_track_download(&mut self, id: String, req: DownloadRequest, cx: &mut Context<Self>) {
+    fn start_track_download(&mut self, id: String, req: DownloadRequest, cx: &mut Context<'_, Self>) {
         if matches!(self.search_view.downloads.get(&id), Some(DownloadState::Queued { .. } | DownloadState::Downloading { .. } | DownloadState::Tagging)) {
             return;
         }

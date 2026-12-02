@@ -5,7 +5,7 @@ use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div};
 use orbis_types::{AuPluginInfo, AuSlotConfig};
 
-pub(super) fn render_picker(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_picker(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let plugins = app.engine_ui.au_plugins.clone().unwrap_or_default();
     if plugins.is_empty() {

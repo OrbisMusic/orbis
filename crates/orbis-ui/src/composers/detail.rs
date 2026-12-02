@@ -19,7 +19,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-pub fn render_composer_detail(app: &OrbisApp, g: &CachedComposerGroup, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_composer_detail(app: &OrbisApp, g: &CachedComposerGroup, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let Some(lead) = app.tracks.get(g.lead_idx) else {
         return div().into_any_element();

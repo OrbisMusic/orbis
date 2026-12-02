@@ -34,7 +34,7 @@ pub(super) fn lens_chip(
     active: bool,
     p: Palette,
     on_press: impl Fn(&mut OrbisApp) + 'static,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     div()
         .id(SharedString::from(id))

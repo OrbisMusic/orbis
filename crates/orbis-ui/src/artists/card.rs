@@ -72,7 +72,7 @@ pub(crate) fn render_artist_card(
     is_live: bool,
     loc: LocaleId,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let key = card.key.clone();
     let play_key = card.key.clone();

@@ -6,7 +6,7 @@ use gpui::{AnyElement, Context};
 use orbis_control::GearProfileStore;
 use orbis_types::{DsdModulatorMode, UpsampleMode, VolumeMode};
 
-pub(super) fn render_gear_card(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_gear_card(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let dsp = &app.session.dsp;
     let gear_store = GearProfileStore::new();

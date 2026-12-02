@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 impl OrbisApp {
     /// Validates and runs a catalog command; returns `{ok, result}` or `{ok: false, error}`.
-    pub fn execute_ui_command(&mut self, cmd: &str, args: Value, cx: &mut Context<Self>) -> Value {
+    pub fn execute_ui_command(&mut self, cmd: &str, args: Value, cx: &mut Context<'_, Self>) -> Value {
         let out = validate_command_call(cmd, &args).and_then(|()| self.run_command(cmd, &args));
         if cmd.starts_with("theme.") || cmd == "app.reset" {
             // Keep the View ▸ Layout tick in sync however the theme changed.

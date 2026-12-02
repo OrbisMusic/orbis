@@ -11,7 +11,7 @@ use gpui::{
 use orbis_catalog::{OnlineItem, format_bytes};
 use orbis_types::format_clock;
 
-pub fn render_online_row(app: &OrbisApp, idx: usize, item: &OnlineItem, secs: f32, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_online_row(app: &OrbisApp, idx: usize, item: &OnlineItem, secs: f32, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.search_view;
     let thumb_path = item.cover_url.as_deref().and_then(|u| st.thumbs.get(u)).map(|pb| pb.as_path());

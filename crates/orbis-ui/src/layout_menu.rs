@@ -71,7 +71,7 @@ pub fn next_theme_after(ids: &[String], current: &str) -> Option<String> {
 }
 
 impl OrbisApp {
-    pub(crate) fn switch_layout_from_menu(&mut self, id: Option<String>, cx: &mut Context<Self>) {
+    pub(crate) fn switch_layout_from_menu(&mut self, id: Option<String>, cx: &mut Context<'_, Self>) {
         let (ids, active) = theme_ids();
         let Some(id) = id.or_else(|| next_theme_after(&ids, &active)) else {
             return;

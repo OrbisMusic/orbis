@@ -38,7 +38,7 @@ fn localize_stage(loc: LocaleId, st: &ChainStage) -> (String, String) {
     (title, detail)
 }
 
-pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let Some(cur) = app.current_track() else {
         return (t(loc, "modal.fidelity_title").into(), div().into_any_element());

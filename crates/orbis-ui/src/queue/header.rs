@@ -6,7 +6,7 @@ pub(super) fn render_header(
     history_count: usize,
     upcoming_count: usize,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
     let menu_open = app.queue_ui.header_menu_open;
@@ -130,7 +130,7 @@ pub(super) fn render_header(
     bar.into_any_element()
 }
 
-pub(super) fn render_section_divider(app: &OrbisApp, history_count: usize, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_section_divider(app: &OrbisApp, history_count: usize, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let right_label: SharedString = if history_count == 0 {
         t(loc, "queue.no_history").into()

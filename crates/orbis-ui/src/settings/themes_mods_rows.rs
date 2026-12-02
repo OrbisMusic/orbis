@@ -19,7 +19,7 @@ enum ModChoice {
     Off,
 }
 
-pub(super) fn render_mods_card(app: &OrbisApp, home: &OrbisHome, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_mods_card(app: &OrbisApp, home: &OrbisHome, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let mods = installed_mods(home);
     let last = mods.len().saturating_sub(1);
@@ -34,7 +34,7 @@ pub(super) fn render_mods_card(app: &OrbisApp, home: &OrbisHome, p: Palette, cx:
     section_card(t(loc, "settings.tm_sec_mods"), rows, p)
 }
 
-fn render_mod_row(app: &OrbisApp, home: &OrbisHome, m: &ModManifest, is_last: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_mod_row(app: &OrbisApp, home: &OrbisHome, m: &ModManifest, is_last: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let s = &app.shell.settings;
     let choice = if s.mods.enable.contains(&m.name) {

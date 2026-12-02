@@ -9,7 +9,7 @@ use crate::tooltip::IconTip;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, PathPromptOptions, StatefulInteractiveElement, Styled, div};
 use orbis_types::LoudnessNormMode;
 
-pub(super) fn render_peq_row(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_peq_row(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let dsp = &app.session.dsp;
     let sel_band = app.engine_ui.peq_selected_band.min(dsp.bands.len().saturating_sub(1));
@@ -79,7 +79,7 @@ pub(super) fn render_peq_row(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisA
         .into_any_element()
 }
 
-pub(super) fn render_r128_control(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_r128_control(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let r128 = app.session.dsp.loudness_norm;
     segment_group(
@@ -106,7 +106,7 @@ pub(super) fn render_r128_control(app: &OrbisApp, p: Palette, cx: &mut Context<O
     )
 }
 
-pub(super) fn render_ir_control(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_ir_control(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let ir_active = app.audio.active_ir.clone();
     div()
@@ -171,7 +171,7 @@ pub(super) fn render_ir_control(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
         .into_any_element()
 }
 
-pub(super) fn render_ai_eq_control(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_ai_eq_control(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let ai_eq_chips: Vec<AnyElement> = [
         ("set-ai-eq-hd650", "HD 650 Harman", "Calibrate 5-band 64-bit PEQ for Sennheiser HD 650 to Harman target with safe anti-clip preamp and apply_dsp"),
@@ -203,7 +203,7 @@ pub(super) fn stepper_btn(
     tip: &'static str,
     p: Palette,
     on_press: fn(&mut OrbisApp),
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     div()
         .id(id)

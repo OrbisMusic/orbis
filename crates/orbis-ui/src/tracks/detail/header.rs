@@ -14,7 +14,7 @@ pub(super) fn render_track_detail_header(
     cur_id: &str,
     is_live: bool,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
     let is_tr_playing = is_live && tr.id == cur_id;
@@ -26,7 +26,7 @@ pub(super) fn render_track_detail_header(
     let (tid_play, tid_like, tid_later, tid_opt) = (tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone());
     let alb_key = tr.cluster_key();
 
-    let action_pill = |id: &'static str, ico: &'static str, lbl: &'static str, act: fn(&mut OrbisApp, &str), cx: &mut Context<OrbisApp>| {
+    let action_pill = |id: &'static str, ico: &'static str, lbl: &'static str, act: fn(&mut OrbisApp, &str), cx: &mut Context<'_, OrbisApp>| {
         let tid = tr.id.clone();
         div()
             .id(id)

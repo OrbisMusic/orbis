@@ -9,7 +9,7 @@ pub(super) fn dossier_header(
     ck_regen: String,
     loc: orbis_types::LocaleId,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     div()
         .w_full()

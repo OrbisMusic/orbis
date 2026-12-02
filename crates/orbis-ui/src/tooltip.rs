@@ -24,7 +24,7 @@ pub(crate) trait IconTip: StatefulInteractiveElement + ParentElement + Sized {
             let mouse = window.mouse_position();
             let anchor = anchor.get().unwrap_or(Bounds::new(mouse, Default::default()));
             let text = text.clone();
-            cx.new(|cx: &mut Context<Tip>| {
+            cx.new(|cx: &mut Context<'_, Tip>| {
                 cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(EXTRA_DELAY).await;
                     this.update(cx, |t, cx| {
@@ -52,7 +52,7 @@ pub(crate) struct Tip {
 }
 
 impl Render for Tip {
-    fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, _cx: &mut Context<'_, Self>) -> impl IntoElement {
         if !self.shown {
             return div().into_any_element();
         }

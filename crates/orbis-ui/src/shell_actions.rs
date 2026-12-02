@@ -40,7 +40,7 @@ impl OrbisApp {
     }
 
     /// Syncs traffic lights, re-renders dirty mod trees, and keeps frames coming while animating.
-    pub(crate) fn prepare_shell_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> ShellFrame {
+    pub(crate) fn prepare_shell_frame(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> ShellFrame {
         let tree = &self.shell.workspace.layout;
         let frame = ShellFrame {
             has_sidebar: tree_has_slot(&tree.root, NativeSlot::Sidebar),
@@ -78,7 +78,7 @@ impl OrbisApp {
         }
     }
 
-    pub(crate) fn shell_dispatch(&mut self, key: &str, handler: u32, payload: Value, cx: &mut Context<Self>) {
+    pub(crate) fn shell_dispatch(&mut self, key: &str, handler: u32, payload: Value, cx: &mut Context<'_, Self>) {
         let actions = match self.shell.runtime_mut() {
             Some(rt) => rt.dispatch_event(key, handler, payload),
             None => return,
@@ -87,7 +87,7 @@ impl OrbisApp {
     }
 
     /// Fires mod timers and settles async I/O; returns `true` when a redraw is needed.
-    pub(crate) fn pump_shell(&mut self, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn pump_shell(&mut self, cx: &mut Context<'_, Self>) -> bool {
         let Some(rt) = self.shell.runtime_mut() else {
             return false;
         };
@@ -97,7 +97,7 @@ impl OrbisApp {
         !actions.is_empty() && self.apply_mod_actions(actions, cx)
     }
 
-    fn apply_mod_actions(&mut self, actions: Vec<ModActionRequest>, cx: &mut Context<Self>) -> bool {
+    fn apply_mod_actions(&mut self, actions: Vec<ModActionRequest>, cx: &mut Context<'_, Self>) -> bool {
         let dirty = !actions.is_empty();
         for action in actions {
             match action {

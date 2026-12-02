@@ -19,7 +19,7 @@ impl OrbisApp {
     }
 
     /// Runs a catalog command (key binding or menu item).
-    pub(crate) fn run_shortcut(&mut self, id: &str, cx: &mut Context<Self>) {
+    pub(crate) fn run_shortcut(&mut self, id: &str, cx: &mut Context<'_, Self>) {
         match id {
             "nav.search" => self.open_search(None, cx),
             "nav.settings" => {
@@ -155,7 +155,7 @@ impl OrbisApp {
     }
 
     /// Re-binds keys and menus when the overrides changed (UI edit or a hand-edited settings.json).
-    pub(crate) fn sync_key_bindings(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn sync_key_bindings(&mut self, cx: &mut Context<'_, Self>) {
         if self.applied_shortcuts.as_ref() == Some(&self.shell.settings.shortcuts) {
             return;
         }
@@ -166,7 +166,7 @@ impl OrbisApp {
     }
 
     /// Runs before key bindings: while recording it swallows every keystroke. `true` = stop dispatch.
-    pub(crate) fn intercept_keystroke(&mut self, ks: &Keystroke, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn intercept_keystroke(&mut self, ks: &Keystroke, cx: &mut Context<'_, Self>) -> bool {
         if matches!(ks.key.as_str(), "shift" | "control" | "alt" | "platform" | "function") {
             return false;
         }
@@ -206,7 +206,7 @@ impl OrbisApp {
     }
 
     /// ⌘ held alone shows the sidebar's key hints; any key or release hides them.
-    pub(crate) fn on_modifiers(&mut self, mods: gpui::Modifiers, cx: &mut Context<Self>) {
+    pub(crate) fn on_modifiers(&mut self, mods: gpui::Modifiers, cx: &mut Context<'_, Self>) {
         self.held_mods = mods;
         // ⌘ alone (no ⌥/⌃/⇧): the sidebar shows its ⌘<key> hints at once.
         let cmd_alone = mods.platform && !mods.alt && !mods.control && !mods.shift;

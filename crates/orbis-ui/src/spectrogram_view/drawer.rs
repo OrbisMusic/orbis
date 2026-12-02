@@ -1,7 +1,7 @@
 use super::*;
 
 /// Sheet that slides up from the player bar (same curve as the output picker); fills in live while analysing.
-pub fn render_spectro_drawer(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
+pub fn render_spectro_drawer(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     let t_anim = app.spectro_drawer.progress;
     if t_anim < 0.002 {
         return None;

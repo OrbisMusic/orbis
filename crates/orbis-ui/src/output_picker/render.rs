@@ -27,7 +27,7 @@ fn device_meta(dev: &AudioTargetInfo) -> String {
     }
 }
 
-fn render_device_row(idx: usize, dev: &AudioTargetInfo, active: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_device_row(idx: usize, dev: &AudioTargetInfo, active: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let dev_name = dev.name.clone();
     let active_border = Rgba { a: 0.42, ..p.accent };
     let icon_bg = if active { Rgba { a: 0.24, ..p.accent } } else { p.card_glass };
@@ -75,7 +75,7 @@ fn render_device_row(idx: usize, dev: &AudioTargetInfo, active: bool, p: Palette
         .into_any_element()
 }
 
-pub fn render_output_picker(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_output_picker(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let t_anim = app.output_picker.progress;
     let open = app.output_picker.open;

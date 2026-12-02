@@ -12,7 +12,15 @@ use gpui::{
 use orbis_types::{Track, format_clock};
 
 #[allow(clippy::too_many_arguments)]
-pub fn render_track_row(app: &OrbisApp, t: &Track, row_key: &str, slot: Option<usize>, show_album: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_track_row(
+    app: &OrbisApp,
+    t: &Track,
+    row_key: &str,
+    slot: Option<usize>,
+    show_album: bool,
+    p: Palette,
+    cx: &mut Context<'_, OrbisApp>,
+) -> AnyElement {
     render_track_row_with(app, t, row_key, slot, show_album, None, p, cx)
 }
 
@@ -26,7 +34,7 @@ pub fn render_track_row_with(
     show_album: bool,
     trailing: Option<AnyElement>,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     // Only Up Next passes a queue slot; its rows drop the AI + options buttons.
     let row_buttons = slot.is_none();
@@ -145,7 +153,7 @@ pub fn render_track_row_with(
         .into_any_element()
 }
 
-pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let first = app.queue.slot as usize + 1;
     let next_slots: Vec<(usize, Track)> =
         app.queue.upcoming.iter().take(3).enumerate().filter_map(|(i, id)| app.track_by_id(id).cloned().map(|t| (first + i, t))).collect();

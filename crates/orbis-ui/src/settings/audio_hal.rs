@@ -9,7 +9,7 @@ use gear::{render_gear_card, set_resync, set_sdm, set_upsample, set_vol_mode};
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, StatefulInteractiveElement, Styled, div};
 use orbis_types::{DsdModulatorMode, UpsampleMode, VolumeMode};
 
-pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (AnyElement, AnyElement) {
+pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (AnyElement, AnyElement) {
     let loc = app.session.locale;
     let dsp = &app.session.dsp;
     let target = app.audio.current_target();

@@ -34,7 +34,7 @@ pub(super) fn prose(text: &str, p: Palette) -> AnyElement {
         .into_any_element()
 }
 
-pub(super) fn link_btn(id: impl Into<SharedString>, label: &str, url: String, icon: &'static str, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn link_btn(id: impl Into<SharedString>, label: &str, url: String, icon: &'static str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     div()
         .id(gpui::ElementId::Name(id.into()))
         .h(p.px(28.0))
@@ -55,7 +55,7 @@ pub(super) fn link_btn(id: impl Into<SharedString>, label: &str, url: String, ic
 }
 
 /// Name chips; names that are artists in the library open that artist's page.
-pub(super) fn artist_chips(prefix: &str, names: &[String], all: &[ArtistIndexGroup], p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn artist_chips(prefix: &str, names: &[String], all: &[ArtistIndexGroup], p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     div()
         .flex()
         .flex_wrap()
@@ -123,7 +123,7 @@ pub(super) fn fact_row(label: String, value: String, p: Palette) -> AnyElement {
 }
 
 /// One band member: monogram, name, role/instrument; opens the member's page when they are in the library.
-pub(super) fn member_row(i: usize, name: &str, detail: Option<String>, all: &[ArtistIndexGroup], p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn member_row(i: usize, name: &str, detail: Option<String>, all: &[ArtistIndexGroup], p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let key = artist_key(name);
     let in_library = all.iter().any(|g| g.key == key);
     let row = div()

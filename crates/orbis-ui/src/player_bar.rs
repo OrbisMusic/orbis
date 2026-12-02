@@ -10,7 +10,7 @@ use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, Par
 
 mod controls;
 
-pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_player_bar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let layout = app.layout;
     let compact = layout.player_compact();
     let Some(cur) = app.current_track().cloned() else {

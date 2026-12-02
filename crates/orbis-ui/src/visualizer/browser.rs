@@ -7,7 +7,7 @@ use gpui::{AnyElement, InteractiveElement, IntoElement, ParentElement, Styled, d
 const BROWSE_MAX_ROWS: usize = 200;
 
 /// The preset list under the group cards: search, play (locks it on screen), favourite.
-pub(super) fn render_browser(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<OrbisApp>) -> Option<AnyElement> {
+pub(super) fn render_browser(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<'_, OrbisApp>) -> Option<AnyElement> {
     use crate::album_card::{FilterControlSpec, render_filter_control};
     use crate::assets::icon_svg;
     use crate::i18n::t;

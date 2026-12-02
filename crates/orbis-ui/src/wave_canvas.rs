@@ -7,7 +7,7 @@ use gpui::{
 /// Most hairline bars the seek bar draws; the play head moves one bar at a time.
 pub const MAX_WAVE_COLS: usize = 260;
 
-pub fn render_waveform_seekbar(wave_bars: Vec<u8>, progress: f32, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_waveform_seekbar(wave_bars: Vec<u8>, progress: f32, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let entity_wave = cx.entity().downgrade();
     div()
         .id("wave-seek-hitbox")

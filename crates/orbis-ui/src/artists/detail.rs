@@ -18,7 +18,7 @@ use gpui::{
 };
 use orbis_types::ListenLaterKind;
 
-pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistIndexGroup, all: &[ArtistIndexGroup], p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistIndexGroup, all: &[ArtistIndexGroup], p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
     let is_live = app.is_playing();

@@ -10,7 +10,7 @@ use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, Par
 use orbis_types::{ColorMode, DeckThemeId, LocaleId};
 
 /// Theme Pack row (accent palette + surface tone); lives in Settings → Look & Feel.
-pub(super) fn render_theme_pack_row(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_theme_pack_row(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let mode = app.session.color_mode;
     let theme_cards = DeckThemeId::ALL
@@ -57,7 +57,7 @@ pub(super) fn render_theme_pack_row(app: &OrbisApp, p: Palette, cx: &mut Context
         .into_any_element()
 }
 
-pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let mode = app.session.color_mode;
     let slots = app.session.slots;

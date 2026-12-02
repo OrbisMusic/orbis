@@ -23,7 +23,7 @@ pub(super) fn render_composer_card(
     cur_idx: Option<usize>,
     is_live: bool,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
     let radius = avatar_sz * 0.5;

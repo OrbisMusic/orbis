@@ -49,7 +49,7 @@ fn disc(window: &mut gpui::Window, c: (f32, f32), r: f32, col: Rgba) {
     window.paint_quad(fill(Bounds { origin: point(px(c.0 - r), px(c.1 - r)), size: size(px(2.0 * r), px(2.0 * r)) }, col).corner_radii(px(r)));
 }
 
-pub(super) fn render_stage(cfg: HeadSpaceConfig, on: bool, model: HeadModel, loc: LocaleId, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_stage(cfg: HeadSpaceConfig, on: bool, model: HeadModel, loc: LocaleId, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let accent = if on { p.accent } else { p.muted };
     let chip = |label: &str, value: String| {
         div()

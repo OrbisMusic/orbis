@@ -5,7 +5,7 @@ use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div};
 
 /// Read-only cheat sheet of the live bindings (plus the fixed plain keys), with a way into the editor.
-pub fn render_shortcuts_body(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+pub fn render_shortcuts_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     use crate::settings::keycap;
     use crate::shortcuts::{CATALOG, Group, glyphs};
     let loc = app.session.locale;

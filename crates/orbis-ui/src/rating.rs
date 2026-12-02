@@ -65,7 +65,7 @@ impl OrbisApp {
 }
 
 /// Five stars; hovering previews the value that a click would set.
-pub fn render_rating(app: &OrbisApp, key: String, size: f32, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_rating(app: &OrbisApp, key: String, size: f32, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let value = app.rating(&key);
     let preview = app.rating_hover.as_ref().filter(|(k, _)| *k == key).map(|(_, v)| *v);
     let shown = preview.unwrap_or(value);

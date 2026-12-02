@@ -26,7 +26,7 @@ pub struct MatCtx<'a> {
 }
 
 /// Renders `node` (and children) as GPUI elements; events dispatch back into `ShellRuntime`.
-pub fn materialize_ui_node(c: &MatCtx, node: &UiNodeSpec, path: &str, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn materialize_ui_node(c: &MatCtx<'_>, node: &UiNodeSpec, path: &str, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let (p, colors) = (c.p, &c.app.shell.workspace.theme.colors);
     let id = SharedString::from(match &node.id {
         Some(id) => format!("{}#{id}", c.key),
@@ -111,7 +111,7 @@ pub fn materialize_ui_node(c: &MatCtx, node: &UiNodeSpec, path: &str, cx: &mut C
     el.children(leaf).children(children).into_any_element()
 }
 
-fn wire_events(mut el: gpui::Stateful<gpui::Div>, node: &UiNodeSpec, key: &str, cx: &mut Context<OrbisApp>) -> gpui::Stateful<gpui::Div> {
+fn wire_events(mut el: gpui::Stateful<gpui::Div>, node: &UiNodeSpec, key: &str, cx: &mut Context<'_, OrbisApp>) -> gpui::Stateful<gpui::Div> {
     let ev = &node.events;
     if let Some(id) = ev.click {
         let key = key.to_string();
@@ -149,7 +149,7 @@ fn wire_events(mut el: gpui::Stateful<gpui::Div>, node: &UiNodeSpec, key: &str, 
     el
 }
 
-fn render_cover(c: &MatCtx, track_id: &Option<String>, radius: Option<f32>) -> AnyElement {
+fn render_cover(c: &MatCtx<'_>, track_id: &Option<String>, radius: Option<f32>) -> AnyElement {
     let track = match track_id {
         Some(id) => c.app.track_index.get(id).and_then(|&i| c.app.tracks.get(i)),
         None => c.app.current_track(),

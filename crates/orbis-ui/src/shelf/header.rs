@@ -7,7 +7,7 @@ use crate::tooltip::IconTip;
 use crate::view_controls::render_sort_select;
 use gpui::{Context, Div, FontWeight, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, rgba};
 
-pub(super) fn render_shelf_header(app: &OrbisApp, count_str: &str, offset: usize, max_offset: usize, p: Palette, cx: &mut Context<OrbisApp>) -> Div {
+pub(super) fn render_shelf_header(app: &OrbisApp, count_str: &str, offset: usize, max_offset: usize, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Div {
     let loc = app.session.locale;
     div()
         .mb(p.px(14.0))

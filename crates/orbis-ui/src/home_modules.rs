@@ -20,7 +20,7 @@ const ARTISTS_N: usize = 8;
 const RATED_N: usize = 6;
 
 /// Renders the enabled modules (in display order) for the Home stage.
-pub fn render_home_modules(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
+pub fn render_home_modules(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Vec<AnyElement> {
     let s = app.session.slots;
     let mut out = Vec::new();
     if app.tracks.is_empty() {
@@ -79,7 +79,7 @@ fn recent_track_ids(history: &[PlayHistoryEntry], n: usize) -> Vec<&str> {
     sorted.into_iter().map(|e| e.track_id.as_str()).filter(|id| seen.insert(*id)).take(n).collect()
 }
 
-fn render_recent(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
+fn render_recent(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     let loc = app.session.locale;
     let mut tracks: Vec<&Track> = recent_track_ids(&app.session.play_history, RECENT_MAX).into_iter().filter_map(|id| app.track_by_id(id)).collect();
     if tracks.is_empty() {
@@ -142,7 +142,7 @@ fn render_recent(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Opti
     Some(section(t(loc, "home.recent_title"), None, p, div().w_full().flex().flex_wrap().gap(px(12.0)).children(cards)))
 }
 
-fn render_top_artists(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
+fn render_top_artists(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     let loc = app.session.locale;
     let mut plays: HashMap<String, usize> = HashMap::new();
     for e in &app.session.play_history {
@@ -206,7 +206,7 @@ fn render_top_artists(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) ->
     Some(section(t(loc, "home.artists_title"), None, p, div().id("home-artists-row").w_full().flex().gap(px(14.0)).overflow_x_scroll().children(items)))
 }
 
-fn render_top_rated(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
+fn render_top_rated(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     let loc = app.session.locale;
     // Walk the ratings, not the library: a few rated tracks among a million.
     let mut rated: Vec<(&Track, u8)> =

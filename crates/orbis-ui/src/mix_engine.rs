@@ -41,7 +41,7 @@ struct Stat {
     last: u64,
 }
 
-pub fn build_mixes(inp: &MixInputs) -> Vec<Mix> {
+pub fn build_mixes(inp: &MixInputs<'_>) -> Vec<Mix> {
     let loc = inp.locale;
     // Local calendar day, so daily/weekly mixes turn over at local midnight / Monday.
     let day = inp.now_unix.saturating_add_signed(inp.utc_offset_secs) / DAY;

@@ -19,7 +19,7 @@ pub(super) fn render_options_cell(
     menu_open: bool,
     app: &OrbisApp,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> gpui::Div {
     let in_later = app.is_in_listen_later(ListenLaterKind::Track, &tr.id);
     let (tid_ai, tid_spectro, tid_later, tid_opt) = (tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.id.clone());
@@ -99,7 +99,7 @@ pub(super) fn render_hover_bar_overlay(
     bar_w: Rc<Cell<f32>>,
     app: &OrbisApp,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> gpui::Stateful<gpui::Div> {
     let tid_play = track_id.to_string();
     row_hover_bar(

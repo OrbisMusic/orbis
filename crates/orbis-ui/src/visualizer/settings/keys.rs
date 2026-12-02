@@ -6,7 +6,7 @@ use crate::theme::Palette;
 use crate::visualizer::KEYS;
 use gpui::{AnyElement, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder};
 
-pub(super) fn key_rows(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<OrbisApp>) -> Vec<AnyElement> {
+pub(super) fn key_rows(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<'_, OrbisApp>) -> Vec<AnyElement> {
     let loc = app.session.locale;
     // The toggle chord is rebindable (Settings ▸ Shortcuts); the in-view keys are fixed.
     let toggle_caps: Vec<String> = app.shortcut_chord("app.visualizer").map(|c| crate::shortcuts::glyphs(&c)).unwrap_or_default();

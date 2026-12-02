@@ -5,7 +5,7 @@ use crate::desktop_widgets::model::WidgetSize;
 use crate::i18n::t;
 use gpui::{AnyElement, FontWeight, IntoElement, ParentElement, Rgba, Styled, div, px};
 
-pub fn render(ctx: &WidgetCtx) -> AnyElement {
+pub fn render(ctx: &WidgetCtx<'_>) -> AnyElement {
     let k = ctx.ink;
     let loc = ctx.app.session.locale;
     let empty = |msg: &'static str| {

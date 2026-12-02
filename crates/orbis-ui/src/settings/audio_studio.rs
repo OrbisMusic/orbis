@@ -8,7 +8,7 @@ use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, Par
 use orbis_dsp::{HeadphoneForm, builtin_headphone_catalog};
 
 /// Renders Built-In Headphone Calibration Catalog and Speaker Setup & Room Alignment cards.
-pub(super) fn render_studio_dsp_cards(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> (AnyElement, AnyElement) {
+pub(super) fn render_studio_dsp_cards(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (AnyElement, AnyElement) {
     let loc = app.session.locale;
     let dsp = &app.session.dsp;
 

@@ -14,7 +14,7 @@ pub(super) fn render_artists_grid_body(
     artists: &[usize],
     fav_on: bool,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
     if artists.is_empty() {
@@ -98,7 +98,7 @@ pub(super) fn render_artists_grid_body(
     .into_any_element()
 }
 
-pub(super) fn render_missing_artist_fallback(loc: LocaleId, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_missing_artist_fallback(loc: LocaleId, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     div()
         .w_full()
         .mt(p.px(54.0))

@@ -62,7 +62,7 @@ pub fn classify_slot(slot: NativeSlot) -> SlotSurface {
 }
 
 /// Renders `slot` natively; `None` when it is hidden by current settings/metrics.
-pub fn render_native_slot(app: &OrbisApp, slot: NativeSlot, p: Palette, live_meter: &MeterTapSnapshot, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
+pub fn render_native_slot(app: &OrbisApp, slot: NativeSlot, p: Palette, live_meter: &MeterTapSnapshot, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     let slots = app.session.slots;
     let surface = classify_slot(slot);
     // Karaoke covers the stage: don't rebuild the hidden page (album grid, track table) every frame.
@@ -106,7 +106,7 @@ pub fn render_native_slot(app: &OrbisApp, slot: NativeSlot, p: Palette, live_met
 }
 
 /// Waveform seekbar for the current track (native primitive shared with mods).
-pub fn render_waveform(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_waveform(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let Some(cur) = app.current_track() else {
         return div().h(p.px(21.0)).into_any_element();
     };
@@ -114,7 +114,7 @@ pub fn render_waveform(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -
     div().flex().w_full().child(render_waveform_seekbar(app.current_wave().to_vec(), progress, p, cx)).into_any_element()
 }
 
-fn pill(id: &'static str, label: &'static str, p: Palette, cx: &mut Context<OrbisApp>, on_click: impl Fn(&mut OrbisApp) + 'static) -> AnyElement {
+fn pill(id: &'static str, label: &'static str, p: Palette, cx: &mut Context<'_, OrbisApp>, on_click: impl Fn(&mut OrbisApp) + 'static) -> AnyElement {
     div()
         .id(id)
         .px(p.px(12.0))

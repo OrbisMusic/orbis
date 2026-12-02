@@ -20,7 +20,7 @@ fn covers_of<'a>(app: &'a OrbisApp, ids: &mut dyn Iterator<Item = &'a String>, m
         .collect()
 }
 
-pub(super) fn render_tag_card(app: &OrbisApp, tag: &UserTag, r_idx: usize, c_idx: usize, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_tag_card(app: &OrbisApp, tag: &UserTag, r_idx: usize, c_idx: usize, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let (tid_open, tid_play) = (tag.id.clone(), tag.id.clone());
     let tr_n = tag.track_ids.len().to_string();

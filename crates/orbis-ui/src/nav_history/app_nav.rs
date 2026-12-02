@@ -17,7 +17,7 @@ impl OrbisApp {
     }
 
     /// Shows `loc` without touching history (callers that move through history set the cursor first).
-    pub fn apply_location(&mut self, loc: &NavLocation, cx: &mut gpui::Context<Self>) {
+    pub fn apply_location(&mut self, loc: &NavLocation, cx: &mut gpui::Context<'_, Self>) {
         // Keyboard back/forward never mouse-downs outside a menu, so an open ⋯ menu would follow onto the next page.
         self.close_popover_menus();
         if loc.nav == ActiveNav::Tracks
@@ -61,15 +61,15 @@ impl OrbisApp {
         self.nav = loc.nav.clone();
     }
 
-    pub fn go_back(&mut self, cx: &mut gpui::Context<Self>) {
+    pub fn go_back(&mut self, cx: &mut gpui::Context<'_, Self>) {
         self.step_history(true, cx);
     }
-    pub fn go_forward(&mut self, cx: &mut gpui::Context<Self>) {
+    pub fn go_forward(&mut self, cx: &mut gpui::Context<'_, Self>) {
         self.step_history(false, cx);
     }
 
     /// Skips pages whose target was deleted (playlist, album, track) instead of showing a blank view.
-    fn step_history(&mut self, back: bool, cx: &mut gpui::Context<Self>) {
+    fn step_history(&mut self, back: bool, cx: &mut gpui::Context<'_, Self>) {
         let Some(i) = self.nav_history.find(back, |l| self.describe_location(l).is_some()) else { return };
         if let Some(loc) = self.nav_history.jump(i) {
             self.apply_location(&loc, cx);

@@ -19,7 +19,7 @@ pub fn render_release_drawer(
     state: &ReleaseExpandState,
     secs: f32,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
     let body: AnyElement = match state {

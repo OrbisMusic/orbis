@@ -15,8 +15,8 @@ pub(crate) fn choice_btn(
     ico: &'static str,
     label: impl Into<SharedString>,
     p: Palette,
-    on_press: impl Fn(&mut OrbisApp, &mut Context<OrbisApp>) + 'static,
-    cx: &mut Context<OrbisApp>,
+    on_press: impl Fn(&mut OrbisApp, &mut Context<'_, OrbisApp>) + 'static,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     div()
         .id(id.into())
@@ -35,7 +35,7 @@ pub(crate) fn choice_btn(
         .into_any_element()
 }
 
-pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let (title, body): (String, AnyElement) = match kind {
         ModalKind::Search => crate::cmd_k_palette::render_cmd_k_body(app, p, cx),
         ModalKind::About => crate::about_modal::render_about_body(app, p, cx),

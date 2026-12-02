@@ -1,7 +1,7 @@
 use super::*;
 
 /// Full-width daylist card, tinted by the current time-of-day slot.
-pub fn render_daylist_card(app: &OrbisApp, idx: usize, mix: &Mix, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_daylist_card(app: &OrbisApp, idx: usize, mix: &Mix, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let cw = app.layout.content_w;
     let compact = cw < 680.0;

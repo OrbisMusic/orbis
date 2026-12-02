@@ -12,7 +12,7 @@ pub(super) fn render_about_card(
     narrow: bool,
     loc: LocaleId,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> gpui::Div {
     let bio = if meta.biography.trim().is_empty() { meta.wiki_extract.clone().unwrap_or_default() } else { meta.biography.clone() };
     let mut story = div().flex_1().min_w(p.px(0.0)).flex().flex_col().gap(p.px(14.0));

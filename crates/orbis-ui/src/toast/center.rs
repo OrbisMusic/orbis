@@ -40,7 +40,7 @@ pub(super) fn kind_style(kind: ToastKind, p: Palette) -> (&'static str, Rgba) {
     }
 }
 
-pub fn render_notif_bell(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_notif_bell(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let open = app.notif_open;
     let unread = app.toasts.unread_count();
     let has_error = app.toasts.inbox.iter().any(|e| e.unread && e.kind == ToastKind::Error);

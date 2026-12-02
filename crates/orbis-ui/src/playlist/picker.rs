@@ -10,7 +10,7 @@ use gpui::{
 };
 use orbis_types::{Playlist, format_clock};
 
-pub fn render_add_tracks_panel(app: &OrbisApp, pl: &Playlist, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_add_tracks_panel(app: &OrbisApp, pl: &Playlist, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let q = &app.playlist_view.add_query;
     let fp = crate::tracks::TracksViewState::tracks_fingerprint(&app.tracks, app.tracks_rev);

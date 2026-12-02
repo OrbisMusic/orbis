@@ -13,7 +13,7 @@ use gpui::{
 use std::ops::Range;
 
 /// Renders single-line search text (or placeholder), selection highlight, IME underline, and caret.
-pub(super) fn render_search_input_canvas(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_search_input_canvas(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let st = &app.search_view;
     let query = st.query.clone();
     let placeholder = t(app.session.locale, "search.placeholder").to_string();
@@ -129,7 +129,7 @@ fn build_query_runs(query: &str, marked: Option<&Range<usize>>, font: Font, ink:
     vec![TextRun { len: query.len(), font, color: ink, background_color: None, underline: None, strikethrough: None }]
 }
 
-pub(crate) fn handle_search_mouse_down(app: &mut OrbisApp, ev: &MouseDownEvent, cx: &mut Context<OrbisApp>) {
+pub(crate) fn handle_search_mouse_down(app: &mut OrbisApp, ev: &MouseDownEvent, cx: &mut Context<'_, OrbisApp>) {
     app.search_view.input_focused = true;
     app.search_view.marked_range = None;
     let len = app.search_view.query.len();
@@ -162,7 +162,7 @@ pub(crate) fn handle_search_mouse_drag(app: &mut OrbisApp, pos: Point<Pixels>) {
     move_cursor(&mut app.search_view.selected_range, &mut app.search_view.selection_reversed, len, idx, true);
 }
 
-pub(crate) fn handle_search_key_down(app: &mut OrbisApp, ev: &KeyDownEvent, cx: &mut Context<OrbisApp>) -> bool {
+pub(crate) fn handle_search_key_down(app: &mut OrbisApp, ev: &KeyDownEvent, cx: &mut Context<'_, OrbisApp>) -> bool {
     let key = ev.keystroke.key.as_str();
     let mods = &ev.keystroke.modifiers;
     let st = &mut app.search_view;

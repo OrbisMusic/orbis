@@ -144,7 +144,7 @@ impl OrbisApp {
         self.nav = ActiveNav::Tracks;
     }
 
-    pub fn open_track_detail(&mut self, track_id: &str, cx: &mut gpui::Context<Self>) {
+    pub fn open_track_detail(&mut self, track_id: &str, cx: &mut gpui::Context<'_, Self>) {
         if self.track_by_id(track_id).is_none() {
             return;
         }

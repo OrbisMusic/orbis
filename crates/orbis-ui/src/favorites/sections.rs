@@ -11,7 +11,7 @@ use gpui::{
 };
 use orbis_types::Mix;
 
-pub fn render_mixes_section(app: &OrbisApp, mixes: &[(usize, &Mix)], show_heading: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_mixes_section(app: &OrbisApp, mixes: &[(usize, &Mix)], show_heading: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let is_live = app.is_playing();
     let cols = app.layout.genre_cols().clamp(1, 3);
@@ -132,7 +132,7 @@ pub fn render_mixes_section(app: &OrbisApp, mixes: &[(usize, &Mix)], show_headin
         .into_any_element()
 }
 
-pub fn render_albums_section(app: &OrbisApp, albums: &[FavoriteAlbum], p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_albums_section(app: &OrbisApp, albums: &[FavoriteAlbum], p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
     let is_live = app.is_playing();
     let cols = app.layout.album_cols();

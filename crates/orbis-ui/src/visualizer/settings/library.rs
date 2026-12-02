@@ -8,7 +8,7 @@ use crate::visualizer::browser::render_browser;
 use crate::visualizer::presets::{self, State};
 use gpui::{AnyElement, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder};
 
-pub(super) fn library(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<OrbisApp>, spin: f32) -> AnyElement {
+pub(super) fn library(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<'_, OrbisApp>, spin: f32) -> AnyElement {
     let loc = app.session.locale;
     let states: Vec<State> = presets::GROUPS.iter().map(|g| presets::state(g.name)).collect();
     let (n_on, mb_on) = presets::GROUPS

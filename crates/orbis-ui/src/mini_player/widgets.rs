@@ -12,7 +12,7 @@ use gpui::{
 const TITLE_INK: u32 = 0x3d3f43;
 
 /// Brushed-silver title bar with the engraved ORBIS wordmark (fixed metal, not themed).
-pub fn render_mini_titlebar(app: &OrbisApp, hud_label: Option<String>, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_mini_titlebar(app: &OrbisApp, hud_label: Option<String>, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let sticky = app.mini_player.sticky;
     let ink = rgb(TITLE_INK);
 
@@ -111,7 +111,7 @@ pub fn render_mini_titlebar(app: &OrbisApp, hud_label: Option<String>, p: Palett
 }
 
 /// Bare waveform: played part in full ink, the rest faded. Click/drag scrubs.
-pub fn render_lcd_wave(wave: Vec<u8>, progress: f32, ink: Rgba, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_lcd_wave(wave: Vec<u8>, progress: f32, ink: Rgba, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let entity = cx.entity().downgrade();
     div()
         .id("mini-lcd-wave")
@@ -164,7 +164,7 @@ pub fn render_lcd_wave(wave: Vec<u8>, progress: f32, ink: Rgba, p: Palette, cx: 
 
 /// Chrome volume knob straddling the display and button row, drawn from SVG (assets/mini/knob-*.svg).
 /// The body and its reflection stay put like real studio lighting; pointer, tip and knurled rim rotate with the value.
-pub fn render_volume_knob(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_volume_knob(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let turn = (-135.0 + 270.0 * app.mini_player.knob_vis / 100.0).to_radians(); // spring-smoothed position
     let grabbed = app.mini_player.knob_drag.is_some();
     let entity = cx.entity().downgrade();

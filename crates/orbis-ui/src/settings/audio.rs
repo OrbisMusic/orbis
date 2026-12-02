@@ -10,7 +10,7 @@ use dsp_rows::{nudge_preamp, render_ai_eq_control, render_ir_control, render_peq
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, Styled, div};
 use orbis_types::{DspConfig, RepeatMode};
 
-pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_audio_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let dsp = &app.session.dsp;
     let (output_card, gear_card) = render_output_and_gear_cards(app, p, cx);

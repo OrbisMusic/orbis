@@ -122,7 +122,7 @@ pub fn parse_request(line: &str) -> Result<(String, Value), String> {
 
 impl OrbisApp {
     /// Binds `ui.sock` and serves it from the GPUI thread; `None` when headless or already taken.
-    pub(crate) fn start_ui_socket(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn start_ui_socket(&mut self, cx: &mut Context<'_, Self>) {
         let Some(path) = self.shell.home.as_ref().map(|h| h.paths().ui_sock.clone()) else {
             return;
         };
@@ -144,7 +144,7 @@ impl OrbisApp {
         .detach();
     }
 
-    fn handle_sock_command(&mut self, cmd: &str, args: Value, cx: &mut Context<Self>) -> Value {
+    fn handle_sock_command(&mut self, cmd: &str, args: Value, cx: &mut Context<'_, Self>) -> Value {
         let out = match cmd {
             "status" => json!({ "ok": true, "result": self.live_status() }),
             "shot" => window_shot::shot_command(&args),

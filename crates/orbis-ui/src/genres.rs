@@ -19,7 +19,7 @@ impl OrbisApp {
     }
 }
 
-pub fn render_genres_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_genres_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     if let Some(selected) = app.selected_genre.as_deref() {
         let all_groups = app.genre_groups(true);
         if let Some(group) = all_groups.iter().find(|g| g.name.eq_ignore_ascii_case(selected)) {
@@ -30,7 +30,7 @@ pub fn render_genres_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     render_genres_mosaic(app, &groups, p, cx)
 }
 
-fn scope_pill(id: &'static str, label: &'static str, active: bool, only_lib: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn scope_pill(id: &'static str, label: &'static str, active: bool, only_lib: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     div()
         .id(id)
         .h(p.px(26.0))
@@ -54,7 +54,7 @@ fn scope_pill(id: &'static str, label: &'static str, active: bool, only_lib: boo
         .into_any_element()
 }
 
-fn render_genres_mosaic(app: &OrbisApp, groups: &[GenreIndexGroup], p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_genres_mosaic(app: &OrbisApp, groups: &[GenreIndexGroup], p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let count_str = groups.len().to_string();
 

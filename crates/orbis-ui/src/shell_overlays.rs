@@ -11,7 +11,7 @@ use orbis_deck::{BlockContent, FloatingAlign, FloatingEdge, ModPlace};
 use serde_json::json;
 
 /// Wraps `main` in deterministic dock zones: top -> [left | main | right] -> bottom.
-pub(crate) fn render_docks(h: &HostCtx, main: Div, cx: &mut Context<OrbisApp>) -> Div {
+pub(crate) fn render_docks(h: &HostCtx<'_>, main: Div, cx: &mut Context<'_, OrbisApp>) -> Div {
     let ws = &h.app.shell.workspace;
     let mut zone = |place: ModPlace| -> Vec<AnyElement> {
         // Takeover themes suppress unrelated auto-docked mods (compose already drops them).
@@ -33,14 +33,14 @@ pub(crate) fn render_docks(h: &HostCtx, main: Div, cx: &mut Context<OrbisApp>) -
         .children(floating.into_iter().map(|el| div().absolute().bottom(p.px(96.0)).right(p.px(24.0)).child(el)))
 }
 
-fn dock_el(h: &HostCtx, name: &str, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
+fn dock_el(h: &HostCtx<'_>, name: &str, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     let content = BlockContent::Mod { mod_name: name.to_string(), props: json!({}) };
     let el = render_content(h, &content, &format!("dock:{name}"), cx)?;
     Some(div().flex_shrink_0().child(el).into_any_element())
 }
 
 /// Floating layout nodes anchored to an edge; `peek` collapses them to a hover-to-open drawer.
-pub(crate) fn render_floating(h: &HostCtx, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
+pub(crate) fn render_floating(h: &HostCtx<'_>, cx: &mut Context<'_, OrbisApp>) -> Vec<AnyElement> {
     let p = h.p;
     let mut out = Vec::new();
     for f in h.app.shell.workspace.layout.floating.iter().filter(|f| !f.hidden) {
@@ -73,7 +73,7 @@ pub(crate) fn render_floating(h: &HostCtx, cx: &mut Context<OrbisApp>) -> Vec<An
 }
 
 /// Mods opened with `mod.open` / `openOverlay`, stacked as centered cards.
-pub(crate) fn render_mod_overlays(h: &HostCtx, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
+pub(crate) fn render_mod_overlays(h: &HostCtx<'_>, cx: &mut Context<'_, OrbisApp>) -> Vec<AnyElement> {
     let overlays = &h.app.shell.overlays;
     let mut out = Vec::new();
     for (id, name, props) in overlays {
@@ -88,7 +88,7 @@ pub(crate) fn render_mod_overlays(h: &HostCtx, cx: &mut Context<OrbisApp>) -> Ve
 }
 
 /// Settings in a native modal for layouts that mount neither `stage` nor `settings`.
-pub fn render_settings_modal(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_settings_modal(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     div()
         .id("settings-modal-backdrop")
         .occlude()

@@ -6,7 +6,7 @@ use crate::tooltip::IconTip;
 use crate::visualizer::presets::{self, State};
 use gpui::{AnyElement, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder};
 
-pub(super) fn group_card(app: &OrbisApp, p: Palette, cx: &gpui::Context<OrbisApp>, spin: f32, i: usize, g: &presets::Group, st: State) -> AnyElement {
+pub(super) fn group_card(app: &OrbisApp, p: Palette, cx: &gpui::Context<'_, OrbisApp>, spin: f32, i: usize, g: &presets::Group, st: State) -> AnyElement {
     let loc = app.session.locale;
     let name = g.name;
     let on = st != State::Absent;

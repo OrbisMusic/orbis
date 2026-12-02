@@ -6,7 +6,7 @@ use gpui::{Context, KeyDownEvent, Window};
 mod routing;
 
 impl OrbisApp {
-    pub(crate) fn handle_key_down(&mut self, ev: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn handle_key_down(&mut self, ev: &KeyDownEvent, _window: &mut Window, cx: &mut Context<'_, Self>) {
         let key = ev.keystroke.key.as_str();
         let mods = &ev.keystroke.modifiers;
 
@@ -192,7 +192,7 @@ impl OrbisApp {
     }
 
     /// Side effects of editing the active field (keys or IME).
-    pub(crate) fn on_text_field_edited(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn on_text_field_edited(&mut self, cx: &mut Context<'_, Self>) {
         if self.spotlight.window.is_some() {
             self.schedule_spotlight_search(cx);
             return;

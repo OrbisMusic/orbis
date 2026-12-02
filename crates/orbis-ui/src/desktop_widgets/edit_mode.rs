@@ -73,7 +73,7 @@ impl OrbisApp {
     }
 
     /// Opens/closes overlay windows after `enter_widget_edit` / `exit_widget_edit`; needs a window-capable context.
-    pub fn apply_widget_edit(&mut self, cx: &mut Context<Self>) {
+    pub fn apply_widget_edit(&mut self, cx: &mut Context<'_, Self>) {
         if std::mem::take(&mut self.desktop_widgets.exit_requested) {
             if let Some(edit) = self.desktop_widgets.edit.take() {
                 for h in edit.overlays {

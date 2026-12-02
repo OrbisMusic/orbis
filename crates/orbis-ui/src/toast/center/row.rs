@@ -12,7 +12,7 @@ use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, Par
 use orbis_types::LocaleId;
 use std::time::Instant;
 
-pub(super) fn render_row(e: &InboxEntry, loc: LocaleId, p: Palette, now: Instant, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(super) fn render_row(e: &InboxEntry, loc: LocaleId, p: Palette, now: Instant, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let id = e.id;
     let (ico, tint) = kind_style(e.kind, p);
     let is_update = e.kind == ToastKind::Update;

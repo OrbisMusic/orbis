@@ -29,7 +29,7 @@ pub(crate) fn render_album_card(
     (cur_id, is_live): (&str, bool),
     rating: u8,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let key = card.key.clone();
     let album_name = card.album.clone();
@@ -102,7 +102,7 @@ pub(crate) struct FilterControlSpec<'a> {
     pub on_clear: fn(&mut OrbisApp),
 }
 
-pub(crate) fn render_filter_control(app: &OrbisApp, spec: FilterControlSpec<'_>, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub(crate) fn render_filter_control(app: &OrbisApp, spec: FilterControlSpec<'_>, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let filter_w = (app.layout.content_w - 40.0).clamp(140.0, 216.0);
     let on_activate = spec.on_activate;

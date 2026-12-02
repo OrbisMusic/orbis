@@ -20,7 +20,7 @@ pub(super) fn render_artist_hero(
     total_secs: f64,
     lead_cover: Option<&Path>,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> gpui::Div {
     let loc = app.session.locale;
     let alb_n = grp.album_count.to_string();

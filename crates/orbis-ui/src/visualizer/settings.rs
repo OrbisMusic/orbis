@@ -11,7 +11,7 @@ use crate::theme::Palette;
 use gpui::{AnyElement, IntoElement, ParentElement, Styled, div, prelude::FluentBuilder};
 
 /// Settings ▸ Visualizer: playback, keyboard and the preset library.
-pub fn render_settings_tab(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<OrbisApp>) -> AnyElement {
+pub fn render_settings_tab(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let spin = app.engine_ui.anim_epoch.elapsed().as_secs_f32();
 

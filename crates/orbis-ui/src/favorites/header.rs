@@ -20,7 +20,7 @@ pub fn render_favorites_header(
     total_mixes: usize,
     total_secs: f64,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
     let tr_n = total_tracks.to_string();
@@ -73,7 +73,7 @@ pub fn render_favorites_header(
         .into_any_element()
 }
 
-pub fn render_favorites_collage(app: &OrbisApp, all_fav_tracks: &[&Track], p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_favorites_collage(app: &OrbisApp, all_fav_tracks: &[&Track], p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let mut seen_albums = HashSet::new();
     let tiles: Vec<&Track> = all_fav_tracks.iter().copied().filter(|tr| seen_albums.insert(tr.cluster_key())).take(4).collect();
@@ -127,7 +127,7 @@ pub fn render_favorites_collage(app: &OrbisApp, all_fav_tracks: &[&Track], p: Pa
             .text_color(p.accent)
             .child(label)
     };
-    let action_pill = |id: &'static str, ico: &'static str, label: &'static str, on_press: fn(&mut OrbisApp), cx: &mut Context<OrbisApp>| {
+    let action_pill = |id: &'static str, ico: &'static str, label: &'static str, on_press: fn(&mut OrbisApp), cx: &mut Context<'_, OrbisApp>| {
         div()
             .id(id)
             .h(p.px(32.0))

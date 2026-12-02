@@ -20,7 +20,7 @@ struct Stage {
 }
 
 impl Render for Stage {
-    fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<'_, Self>) -> impl IntoElement {
         let sz = self.title_px;
         let text = StyledText::new(TITLE).with_highlights([(13..TITLE.len(), HighlightStyle { font_style: Some(FontStyle::Italic), ..Default::default() })]);
         TITLE_TEXT.with(|c| *c.borrow_mut() = Some(text.layout().clone()));

@@ -12,7 +12,7 @@ use crate::view_controls::{render_focus_fav_controls, render_play_shuffle_pill, 
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
 use std::sync::Arc;
 
-pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     if let Some(selected_key) = app.selected_album.as_deref()
         && let Some(grp) = app.album_cache.find(&app.tracks, app.tracks_rev, selected_key)
     {

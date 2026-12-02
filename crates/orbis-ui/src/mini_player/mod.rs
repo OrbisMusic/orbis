@@ -26,7 +26,7 @@ use orbis_types::format_clock;
 use std::time::Instant;
 use widgets::{render_mini_titlebar, render_volume_knob};
 
-pub fn render_mini_player(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_mini_player(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     if let Some(custom) = mod_override::render_mini_override(app, p, cx) {
         return custom;
     }
@@ -84,7 +84,7 @@ pub(super) fn lcd_ink(a: Rgba) -> Rgba {
     Rgba { r: a.r + (1.0 - a.r) * 0.35, g: a.g + (1.0 - a.g) * 0.35, b: a.b + (1.0 - a.b) * 0.35, a: 1.0 }
 }
 
-fn render_empty_mini(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_empty_mini(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let has_tracks = !app.tracks.is_empty();
     let ink = lcd_ink(p.accent);

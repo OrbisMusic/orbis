@@ -15,7 +15,7 @@ use gpui::{
 use pills::{lossless_btn, scope_pill, src_pill};
 use preview::preview_banner;
 
-pub fn render_search_header(app: &OrbisApp, offline_count: usize, online_count: usize, secs: f32, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_search_header(app: &OrbisApp, offline_count: usize, online_count: usize, secs: f32, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.search_view;
     let has_committed = !st.committed_query.trim().is_empty();
