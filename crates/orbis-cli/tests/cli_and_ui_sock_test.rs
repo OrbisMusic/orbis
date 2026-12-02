@@ -29,6 +29,9 @@ fn a_ui_sock_is_0600_and_round_trips_status_and_do() {
     let root = temp_root("sock");
     let home = OrbisHome::open(root.clone()).unwrap();
     let sock = home.paths().ui_sock.clone();
+    if let Some(parent) = sock.parent() {
+        fs::create_dir_all(parent).unwrap();
+    }
     fs::write(&sock, b"stale").unwrap(); // stale file must be replaced
     let (server, rx) = UiSocketServer::start(&sock).expect("bind ui.sock");
     let mode = fs::metadata(&sock).unwrap().permissions().mode() & 0o777;
