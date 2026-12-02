@@ -194,6 +194,7 @@
   "toast.deck_reset": "Restored default Studio Reference deck",
   "toast.output_switched": "Output: {device}",
   "toast.output_failed": "Could not switch audio output",
+  "toast.read_failed": "Stopped reading {name}: {error}",
   "settings.title": "Settings",
   "settings.tab.general": "General",
   "settings.tab.audio": "Audio & DSP",

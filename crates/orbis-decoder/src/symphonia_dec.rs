@@ -1,3 +1,4 @@
+use crate::error::keep_read_error;
 use crate::probe_native_audio;
 use crate::{Error, Result};
 use orbis_dsp::SincResampler;
@@ -25,6 +26,8 @@ pub(crate) struct SymphoniaInner {
     out_idx: usize,
     /// The resampler tail has been pushed for this end of stream.
     flushed: bool,
+    /// The first read failure, which ended the stream.
+    pub(crate) read_error: Option<String>,
 }
 
 impl SymphoniaInner {
@@ -69,6 +72,7 @@ impl SymphoniaInner {
                 out_frames: Vec::new(),
                 out_idx: 0,
                 flushed: false,
+                read_error: None,
             },
             src_rate,
         ))
@@ -86,7 +90,14 @@ impl SymphoniaInner {
         self.out_frames.clear();
         self.out_idx = 0;
         self.flushed = false;
+        self.read_error = None;
         true
+    }
+
+    fn keep_read_error(&mut self, error: &SymphoniaError) {
+        if let SymphoniaError::IoError(e) = error {
+            keep_read_error(&mut self.read_error, e);
+        }
     }
 
     pub(crate) fn next_frame(&mut self) -> Option<[f32; 2]> {
@@ -98,7 +109,11 @@ impl SymphoniaInner {
                 match catch_unwind(AssertUnwindSafe(|| self.reader.next_packet())) {
                     Ok(Ok(pkt)) if pkt.track_id() == self.track_id => break Some(pkt),
                     Ok(Ok(_)) => continue,
-                    _ => break None,
+                    Ok(Err(e)) => {
+                        self.keep_read_error(&e);
+                        break None;
+                    }
+                    Err(_) => break None,
                 }
             };
             let Some(packet) = packet else {
@@ -116,7 +131,10 @@ impl SymphoniaInner {
                     self.resampler.process_stereo_f32(&self.raw_frames, &mut self.out_frames);
                 }
                 Err(SymphoniaError::DecodeError(_)) => continue,
-                Err(_) => return None,
+                Err(e) => {
+                    self.keep_read_error(&e);
+                    return None;
+                }
             }
         }
         let f = self.out_frames[self.out_idx];

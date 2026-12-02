@@ -21,6 +21,8 @@ pub struct CoreEventBatch {
     pub track_ended: bool,
     pub preview_ended: bool,
     pub toasts: Vec<String>,
+    /// `(file name, error)` of each track that could not be read to its end.
+    pub read_failed: Vec<(String, String)>,
 }
 
 enum ServerBootMsg {
@@ -191,6 +193,7 @@ impl RemoteBridge {
                 CoreEvent::TrackEnded => batch.track_ended = true,
                 CoreEvent::PreviewEnded => batch.preview_ended = true,
                 CoreEvent::Toast { message } => batch.toasts.push(message),
+                CoreEvent::ReadFailed { name, error } => batch.read_failed.push((name, error)),
                 CoreEvent::LibraryUpdated { .. } => {}
             }
         }

@@ -77,3 +77,27 @@ fn f32_to_i32_msb_scales_and_guards_nan() {
     }
     assert_eq!(f32_to_i32_msb(f32::NAN), 0);
 }
+
+#[test]
+fn a_read_failure_is_reported_once_and_the_track_ends() {
+    /// A WAV header promising a second of 48 kHz mono audio, then a dropped connection after a few bytes of it.
+    struct Dropped(std::io::Cursor<Vec<u8>>);
+    impl std::io::Read for Dropped {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            match self.0.read(buf)? {
+                0 => Err(std::io::ErrorKind::BrokenPipe.into()),
+                n => Ok(n),
+            }
+        }
+    }
+    let mut wav = [&b"RIFF"[..], &96_036_u32.to_le_bytes(), b"WAVEfmt ", &[16, 0, 0, 0, 1, 0, 1, 0], &48_000_u32.to_le_bytes()].concat();
+    wav.extend_from_slice(&[&96_000_u32.to_le_bytes()[..], &[2, 0, 16, 0], b"data", &96_000_u32.to_le_bytes(), &[0; 4_000]].concat());
+    let mut dec = crate::decoder::DecodedStream::open_stream(Dropped(std::io::Cursor::new(wav)), "wav", 48_000).unwrap();
+    let mut block = vec![0.0_f32; 1_024];
+    while dec.fill_stereo(&mut block) > 0 {}
+    assert!(dec.ended, "the worker takes its usual end-of-track path");
+    let tel = super::SharedTelemetry::default();
+    super::report_read_error(&dec, &tel);
+    assert!(tel.read_failed.lock().unwrap().take().is_some());
+    assert_eq!(tel.read_failed.lock().unwrap().take(), None, "one failure, one report");
+}

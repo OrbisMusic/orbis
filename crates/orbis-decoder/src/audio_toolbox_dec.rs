@@ -31,6 +31,7 @@ mod mac {
     const K_AUDIO_FORMAT_LINEAR_PCM: u32 = u32::from_be_bytes(*b"lpcm");
     const K_AUDIO_FORMAT_FLAG_IS_FLOAT: u32 = 1 << 0;
     const K_AUDIO_FORMAT_FLAG_IS_PACKED: u32 = 1 << 3;
+    const K_AUDIO_FILE_END_OF_FILE_ERROR: OSStatus = -39; // a read past the end, not a failure
 
     #[repr(C)]
     #[derive(Default, Clone, Copy)]
@@ -78,6 +79,7 @@ mod mac {
     pub struct ExtAudioDecoder {
         file_ref: ExtAudioFileRef,
         pub src_rate: u32,
+        pub(crate) read_error: Option<String>,
     }
 
     // SAFETY: the ExtAudioFileRef is owned by this value alone (disposed once in Drop) and is not tied to
@@ -105,7 +107,7 @@ mod mac {
                 if st != 0 || file_ref.is_null() {
                     return Err(Error::AudioToolbox { call: "ExtAudioFileOpenURL", status: st });
                 }
-                let mut dec = Self { file_ref, src_rate: 0 };
+                let mut dec = Self { file_ref, src_rate: 0, read_error: None };
                 let mut asbd = AudioStreamBasicDescription::default();
                 let mut sz = std::mem::size_of::<AudioStreamBasicDescription>() as u32;
                 let s1 =
@@ -172,7 +174,10 @@ mod mac {
             let safe = if seconds.is_finite() { seconds.clamp(0.0, 86_400.0 * 7.0) } else { 0.0 };
             let frame = (safe * f64::from(self.src_rate)).round() as i64;
             // SAFETY: `self.file_ref` stays open for the life of `self`.
-            unsafe { ExtAudioFileSeek(self.file_ref, frame) == 0 }
+            let ok = unsafe { ExtAudioFileSeek(self.file_ref, frame) == 0 };
+            // A successful seek reads afresh: the old read error no longer holds.
+            self.read_error = self.read_error.take().filter(|_| !ok);
+            ok
         }
 
         pub fn fill_stereo(&mut self, out: &mut [f32]) -> usize {
@@ -190,6 +195,9 @@ mod mac {
             // (`max_frames` stereo f32 frames), and `frames` never asks for more than that.
             let st = unsafe { ExtAudioFileRead(self.file_ref, &mut frames, &mut list) };
             if st != 0 {
+                if st != K_AUDIO_FILE_END_OF_FILE_ERROR {
+                    self.read_error.get_or_insert_with(|| format!("AudioToolbox error {}", crate::error::status_text(st)));
+                }
                 return 0;
             }
             frames.min(max_frames) as usize
@@ -225,6 +233,7 @@ pub fn probe_native_audio(_path: &Path) -> Option<AudioToolboxInfo> {
 #[cfg(not(target_os = "macos"))]
 pub struct ExtAudioDecoder {
     pub src_rate: u32,
+    pub(crate) read_error: Option<String>,
 }
 
 #[cfg(not(target_os = "macos"))]

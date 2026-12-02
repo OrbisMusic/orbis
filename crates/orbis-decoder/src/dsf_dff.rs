@@ -1,4 +1,5 @@
 use crate::dsd_parse::{parse_dff, parse_dsf};
+use crate::error::keep_read_error;
 use crate::{Error, Result};
 use orbis_dsp::{DoPPacker, DsdToPcm64};
 use std::fs::File;
@@ -42,6 +43,8 @@ pub struct DsdStream {
     pcm_idx: usize,
     pub position_secs: f64,
     pub ended: bool,
+    /// The first read failure, which ended the stream.
+    pub(crate) read_error: Option<String>,
 }
 
 impl DsdStream {
@@ -68,6 +71,7 @@ impl DsdStream {
             pcm_idx: 0,
             position_secs: 0.0,
             ended: false,
+            read_error: None,
         })
     }
 
@@ -99,6 +103,7 @@ impl DsdStream {
         self.pcm_idx = 0;
         self.position_secs = safe;
         self.ended = clamped >= self.meta.data_bytes;
+        self.read_error = None;
         true
     }
 
@@ -127,7 +132,8 @@ impl DsdStream {
                     return None;
                 }
                 let mut buf = vec![0_u8; frame_bytes];
-                if self.file.read_exact(&mut buf).is_err() {
+                if let Err(e) = self.file.read_exact(&mut buf) {
+                    keep_read_error(&mut self.read_error, &e);
                     self.ended = true;
                     return None;
                 }
@@ -145,7 +151,8 @@ impl DsdStream {
                     return None;
                 }
                 let mut buf = vec![0_u8; aligned];
-                if self.file.read_exact(&mut buf).is_err() {
+                if let Err(e) = self.file.read_exact(&mut buf) {
+                    keep_read_error(&mut self.read_error, &e);
                     self.ended = true;
                     return None;
                 }

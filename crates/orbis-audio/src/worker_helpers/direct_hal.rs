@@ -163,6 +163,7 @@ pub fn pump_direct_hal(
                 tel.elapsed_bits.store(dec.position_secs.to_bits(), Ordering::Relaxed);
                 return DirectPump::Busy;
             } else if dec.ended {
+                super::report_read_error(dec, tel);
                 return DirectPump::Ended;
             }
         }
@@ -199,6 +200,7 @@ pub fn pump_direct_hal(
             }
             return DirectPump::Busy;
         } else if dec.ended {
+            super::report_read_error(dec, tel);
             return DirectPump::Ended;
         }
     }

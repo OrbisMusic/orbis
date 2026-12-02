@@ -168,6 +168,10 @@ impl OrbisApp {
             self.notify_toast(msg);
             dirty = true;
         }
+        for (name, error) in batch.read_failed {
+            self.toast_error(tf(self.session.locale, "toast.read_failed", &[("name", &name), ("error", &error)]));
+            dirty = true;
+        }
         if self.audio.is_playing() {
             let (old, new) = (self.session.elapsed, self.audio.elapsed());
             self.session.elapsed = new;

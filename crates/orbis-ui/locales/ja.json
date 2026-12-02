@@ -194,6 +194,7 @@
   "toast.deck_reset": "デフォルト表示に戻しました",
   "toast.output_switched": "出力先: {device}",
   "toast.output_failed": "オーディオ出力を切り替えられませんでした",
+  "toast.read_failed": "{name} の読み込みが中断されました: {error}",
   "settings.title": "設定",
   "settings.tab.general": "一般",
   "settings.tab.audio": "オーディオ & DSP",

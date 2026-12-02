@@ -194,6 +194,7 @@
   "toast.deck_reset": "Đã khôi phục giao diện mặc định",
   "toast.output_switched": "Ngõ ra: {device}",
   "toast.output_failed": "Không thể chuyển ngõ ra âm thanh",
+  "toast.read_failed": "Đã ngừng đọc {name}: {error}",
   "settings.title": "Cài đặt",
   "settings.tab.general": "Chung",
   "settings.tab.audio": "Âm thanh & DSP",

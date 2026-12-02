@@ -11,7 +11,7 @@ use orbis_types::{DspConfig, VolumeMode};
 use rtrb::Producer;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 /// Rings hold ~400 ms at the stream rate (a fixed frame count is only 46 ms at 352.8 kHz),
 /// covering worker stalls from NAS reads and IR loads.
@@ -52,6 +52,8 @@ pub struct SharedTelemetry {
     pub peak_r_bits: AtomicU32,
     pub convolver_active: AtomicBool,
     pub au_active: AtomicBool,
+    /// Why the track that just ended could not be read to its end; set by the worker, never by the output callback.
+    pub read_failed: Mutex<Option<String>>,
 }
 
 impl Default for SharedTelemetry {
@@ -73,7 +75,18 @@ impl Default for SharedTelemetry {
             peak_r_bits: AtomicU32::new(0),
             convolver_active: AtomicBool::new(false),
             au_active: AtomicBool::new(false),
+            read_failed: Mutex::new(None),
         }
+    }
+}
+
+/// Reports why `dec`, now over, stopped early, if a read failed; called once where the worker sees the track end.
+/// shortcut: a track that fails inside its final crossfade window is promoted away unreported; report there too if users hit it.
+pub fn report_read_error(dec: &DecodedStream, tel: &SharedTelemetry) {
+    if let Some(error) = dec.read_error()
+        && let Ok(mut slot) = tel.read_failed.lock()
+    {
+        *slot = Some(error.to_owned());
     }
 }
 

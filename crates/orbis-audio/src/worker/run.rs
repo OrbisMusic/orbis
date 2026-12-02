@@ -4,7 +4,9 @@
 use super::WorkerState;
 use crate::au_rack::AuRack;
 use crate::crossfade::{CrossfadeState, maybe_mix_smart_crossfade};
-use crate::worker_helpers::{AudioCmd, DirectPump, DirectPumpCtx, RingFrame, SharedTelemetry, WorkerInit, process_block, pump_direct_hal, update_telemetry};
+use crate::worker_helpers::{
+    AudioCmd, DirectPump, DirectPumpCtx, RingFrame, SharedTelemetry, WorkerInit, process_block, pump_direct_hal, report_read_error, update_telemetry,
+};
 use orbis_dsp::{DspProcessor, MeterTap};
 use orbis_types::{StreamMode, VolumeMode};
 use rtrb::Producer;
@@ -179,6 +181,7 @@ pub fn spawn_audio_worker(
                     }
                     continue;
                 } else if dec.ended {
+                    report_read_error(dec, &tel);
                     if !st.try_gapless_swap(&tel) {
                         st.eof_pending = true;
                     }

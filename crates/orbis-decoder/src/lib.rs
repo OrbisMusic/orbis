@@ -88,6 +88,16 @@ impl AudioSource {
         ok
     }
 
+    /// Why the file could not be read to its end, if it could not: the first I/O error other than an early end of
+    /// file. The stream has ended there; a successful seek forgets it.
+    pub fn read_error(&self) -> Option<&str> {
+        match &self.kind {
+            SourceKind::Symphonia(s) => s.read_error.as_deref(),
+            SourceKind::AudioToolbox(at) => at.read_error.as_deref(),
+            SourceKind::Dsd { stream, .. } => stream.read_error.as_deref(),
+        }
+    }
+
     /// Retargets a DSD source's PCM output rate in place (e.g. DoP dropped back to the shared PCM stream).
     /// Returns `false` for PCM sources, whose decoders fix their output rate at open.
     pub fn set_out_rate(&mut self, out_rate: u32) -> bool {
@@ -167,4 +177,25 @@ fn next_dsd_pcm_frame(
     let f = out_frames[*out_idx];
     *out_idx += 1;
     Some(f)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_seek_forgets_the_read_error() {
+        // 48 kHz mono 16-bit WAV holding one second of silence.
+        let mut wav = [&b"RIFF"[..], &96_036_u32.to_le_bytes(), b"WAVEfmt ", &[16, 0, 0, 0, 1, 0, 1, 0], &48_000_u32.to_le_bytes()].concat();
+        wav.extend_from_slice(&[&96_000_u32.to_le_bytes()[..], &[2, 0, 16, 0], b"data", &96_000_u32.to_le_bytes(), &[0; 96_000]].concat());
+        let path = std::env::temp_dir().join(format!("orbis-dec-seek-{}.wav", std::process::id()));
+        std::fs::write(&path, wav).unwrap();
+        let mut source = AudioSource::open(&path, 48_000).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let SourceKind::Symphonia(s) = &mut source.kind else { panic!("WAV opens with Symphonia") };
+        s.read_error = Some("host is down".into());
+        assert!(source.seek(0.0));
+        assert_eq!(source.read_error(), None);
+    }
 }

@@ -77,4 +77,26 @@ pub enum CoreEvent {
     PreviewEnded,
     LoadFailed { message: String },
     Toast { message: String },
+    ReadFailed { name: String, error: String },
+}
+
+impl CoreEvent {
+    /// `ReadFailed`: the playing track could not be read to its end (a dropped NAS, an unplugged disk) and still ends
+    /// as usual; it names the file only, not its folder.
+    pub fn read_failed(path: &std::path::Path, error: String) -> Self {
+        let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
+        Self::ReadFailed { name, error }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CoreEvent;
+    use std::path::Path;
+
+    #[test]
+    fn a_read_failure_names_the_file_without_its_folder() {
+        let ev = CoreEvent::read_failed(Path::new("/Volumes/NAS/Jazz/01 Take Five.flac"), "Broken pipe".into());
+        assert_eq!(ev, CoreEvent::ReadFailed { name: "01 Take Five.flac".into(), error: "Broken pipe".into() });
+    }
 }

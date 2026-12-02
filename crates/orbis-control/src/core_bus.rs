@@ -297,6 +297,13 @@ impl OrbisCore {
                 self.emit_state_and_ledger();
             }
         }
+        // Before the slot moves on, so the toast names the track that failed; a preview's failure stays silent.
+        if let Some(error) = self.audio.take_read_failed()
+            && self.preview_path.is_none()
+            && let Some(tr) = self.current_track()
+        {
+            self.emit(CoreEvent::read_failed(&tr.audio_path, error));
+        }
         if self.preview_path.is_none()
             && self.audio.take_gapless_advanced()
             && let Some(next) = gapless_slot(self.queue.len(), self.slot)
