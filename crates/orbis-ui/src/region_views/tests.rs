@@ -102,17 +102,39 @@ fn heavy_slots_are_views() {
 
 #[test]
 fn placed_views_draw_their_slots_and_the_root_draws_the_rest() {
-    let studio: HashSet<_> = [NativeSlot::Sidebar, NativeSlot::Stage, NativeSlot::PlayerBar].into();
-    assert!(hosted_by(NativeSlot::PlayerBar).contains(&ViewKey::PlayerClock));
+    let slot = |s: NativeSlot| ViewKey::Slot(s);
+    let studio: HashSet<_> = [slot(NativeSlot::Sidebar), slot(NativeSlot::Stage), slot(NativeSlot::PlayerBar)].into();
+    assert!(hosted_by(&slot(NativeSlot::PlayerBar)).contains(&ViewKey::PlayerClock));
     assert!(inline_part(Region::PLAYER, &studio).is_empty());
     // Mini player / classic-amp: nothing placed, the player draws inline in the root pass.
     let clock = Region::of(&ViewKey::PlayerClock);
     assert_eq!(inline_part(clock, &HashSet::new()), clock);
     // Sidebar collapsed to the overlay drawer: the root pass draws it.
-    let sidebar = Region::of(&ViewKey::Slot(NativeSlot::Sidebar));
-    assert_eq!(inline_part(sidebar, &[NativeSlot::Stage, NativeSlot::PlayerBar].into()), sidebar);
+    let sidebar = Region::of(&slot(NativeSlot::Sidebar));
+    assert_eq!(inline_part(sidebar, &[slot(NativeSlot::Stage), slot(NativeSlot::PlayerBar)].into()), sidebar);
+    // A closed layer draws nothing yet; the root pass places it once it opens.
     let toast = Region::of(&ViewKey::Layer(LayerKind::Toast));
     assert_eq!(inline_part(toast | clock, &studio), toast);
+    let with_toast: HashSet<_> = studio.iter().cloned().chain([ViewKey::Layer(LayerKind::Toast)]).collect();
+    assert!(inline_part(toast | clock, &with_toast).is_empty());
+    // One placed mod block takes every mod notify.
+    let mods: HashSet<_> = [ViewKey::Mod("block:clock".into())].into();
+    assert!(inline_part(Region::MOD_ALL, &mods).is_empty());
+}
+
+#[test]
+fn views_that_draw_another_views_content_follow_it() {
+    let of = |k: ViewKey| Region::of(&k);
+    let mirrored = |k: ViewKey| of(k).with_mirrors();
+    assert!(mirrored(ViewKey::Slot(NativeSlot::Sidebar)).contains(&ViewKey::Layer(LayerKind::Drawers)));
+    assert!(mirrored(ViewKey::Slot(NativeSlot::Settings)).contains(&ViewKey::Layer(LayerKind::SettingsModal)));
+    assert!(Region::MOD_ALL.with_mirrors().contains(&ViewKey::Slot(NativeSlot::MiniPlayer)));
+    assert!(mirrored(ViewKey::Layer(LayerKind::MiniPlayer)).contains(&ViewKey::Slot(NativeSlot::MiniPlayer)));
+    // Nothing else is drawn twice.
+    for k in [ViewKey::Slot(NativeSlot::Stage), ViewKey::PlayerClock, ViewKey::Layer(LayerKind::Toast), ViewKey::Layer(LayerKind::Modal)] {
+        assert_eq!(mirrored(k.clone()), of(k));
+    }
+    assert_eq!(Region::ALL.with_mirrors(), Region::ALL);
 }
 
 #[test]

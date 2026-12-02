@@ -41,6 +41,7 @@ pub mod i18n;
 pub mod karaoke_view;
 pub mod keymap;
 pub mod keymap_views;
+mod layers;
 pub mod lens_bookmarks;
 pub mod lens_drawer;
 pub mod library_logic;
@@ -129,22 +130,16 @@ pub mod workspace_sync;
 pub use app_launch::{run_orbis_gui, run_orbis_gui_remote};
 pub use remote_bridge::RemoteConnectSession;
 
-use avatar_menu::render_avatar_menu;
 use gpui::{
     App, Context, Focusable, InteractiveElement, IntoElement, MouseButton, MouseMoveEvent, NavigationDirection, ParentElement, Render, Styled, Window,
     WindowBackgroundAppearance, div, prelude::*,
 };
-use mini_player::render_mini_player;
-use modals::render_modal;
-use output_picker::render_output_picker;
+use region_views::Region;
+use render_counters::{LayerKind, ViewKey};
 use responsive::{LayoutMetrics, SIDEBAR_COLLAPSE_W};
 use shell_host::render_shell_window;
-use shell_overlays::render_settings_modal;
-use sidebar::render_sidebar;
 use state::{OrbisApp, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH};
 use std::time::Instant;
-use toast::render_toaster;
-use topbar::render_titlebar;
 
 /// Root pointer tracking for drags and shell `window_mouse_move`.
 fn root_mouse_move(this: &mut OrbisApp, ev: &MouseMoveEvent, zoom: f32, window: &mut Window, cx: &mut Context<OrbisApp>) {
@@ -237,7 +232,7 @@ impl Focusable for OrbisApp {
 
 impl Render for OrbisApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.counters.bump(render_counters::ViewKey::Root);
+        self.counters.bump(ViewKey::Root);
         if window.focused(cx).is_none() {
             window.focus(&self.focus_handle);
         }
@@ -260,17 +255,7 @@ impl Render for OrbisApp {
             self.applied_blur = blur_on;
             window.set_background_appearance(if blur_on { WindowBackgroundAppearance::Blurred } else { WindowBackgroundAppearance::Opaque });
         }
-        let now = Instant::now();
-        let vol_moving = self.vol_ui.step(if self.session.muted { 0 } else { self.session.volume });
-        // Overlays, toasts, the mini player and karaoke draw in the root pass; spinners sit on the stage.
-        let root_anim = self.output_picker.step().1
-            | self.spectro_drawer.step().1
-            | self.toasts.step(now)
-            | self.step_mini_knob(now)
-            | self.tick_mini_marquee(now)
-            | self.step_karaoke_glide(now)
-            | self.step_viz_bar(now);
-        let regions = self.frame_regions(root_anim, vol_moving, self.ui_spinners_active());
+        let regions = self.animate(Instant::now());
         if !regions.is_empty() {
             let app = cx.entity();
             window.on_next_frame(move |_, cx| app.update(cx, |app, cx| app.notify_region(regions, cx)));
@@ -297,7 +282,6 @@ impl Render for OrbisApp {
         } else {
             self.search_view.local_index.release();
         }
-        let active_modal = self.modal.clone();
         let live_meter = self.audio.meter_snapshot();
         let mini_active = self.mini_player.active;
 
@@ -327,8 +311,11 @@ impl Render for OrbisApp {
                         window.on_mouse_event(move |ev: &gpui::MouseDownEvent, phase, _, cx| {
                             down.update(cx, |this, cx| match (phase, ev.button) {
                                 (gpui::DispatchPhase::Capture, _) => {
-                                    this.shell.input = None;
-                                    this.shell.focused_mod = None;
+                                    let had_input = this.shell.input.take().is_some();
+                                    // Mod blocks draw the focused input's caret in their own views.
+                                    if this.shell.focused_mod.take().is_some() || had_input {
+                                        this.notify_region(Region::MOD_ALL, cx);
+                                    }
                                 }
                                 // Mouse back / forward side buttons walk page history, like a browser.
                                 (gpui::DispatchPhase::Bubble, MouseButton::Navigate(NavigationDirection::Back)) => {
@@ -377,51 +364,10 @@ impl Render for OrbisApp {
             root.child(views.tick_view(cx))
         };
         if mini_active {
-            return root.child(render_mini_player(self, p, now, cx));
+            return root.child(self.layer_element(LayerKind::MiniPlayer, p, cx));
         }
-
-        let layout = self.layout;
-        let drawer_sidebar = layout.sidebar_overlay().then(|| {
-            div()
-                .id("compact-sidebar-backdrop")
-                .occlude()
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .bottom(p.px(layout.player_h))
-                .bg(p.backdrop)
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|this, _, _, cx| {
-                        this.compact_sidebar_open = false;
-                        this.close_output_picker();
-                        cx.notify();
-                    }),
-                )
-                .child(
-                    div()
-                        .h_full()
-                        .w(p.px(layout.sidebar_w))
-                        .shadow_lg()
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(render_sidebar(self, p, cx)),
-                )
-        });
-
-        root.child(render_shell_window(self, p, &live_meter, cx))
-            .when(self.karaoke_open, |el| el.child(karaoke_view::render_karaoke_overlay(self, p, cx)))
-            .when(self.visualizer.open, |el| el.child(visualizer::render_visualizer_overlay(self, p)))
-            .when_some((!self.karaoke_open).then(|| spectrogram_view::render_spectro_drawer(self, p, cx)).flatten(), |el, d| el.child(d))
-            .when_some(drawer_sidebar, |el, d| el.child(d))
-            .when(frame.has_titlebar, |el| el.child(render_titlebar(self, p, cx)))
-            .when(layout.sidebar_shown(), |el| el.child(render_output_picker(self, p, cx)))
-            .when(self.avatar_menu_open, |el| el.child(render_avatar_menu(self, p, cx)))
-            .when(self.ai_ui.model_menu.open.is_some(), |el| el.child(settings::render_ai_model_menu(self, p, cx)))
-            .when(frame.settings_modal, |el| el.child(render_settings_modal(self, p, cx)))
-            .when_some(active_modal, |el, m| el.child(render_modal(self, &m, p, cx)))
-            .when(self.notif_open, |el| el.child(toast::render_notif_panel(self, p, now, cx)))
-            // The open panel already lists new toasts live; a toaster on top would cover it.
-            .when(!self.toasts.is_empty() && !self.notif_open, |el| el.child(render_toaster(self, p, now, cx)))
+        // Each overlay is its own cached view: this pass only places them.
+        let layers = self.open_layers(frame.has_titlebar, frame.settings_modal).into_iter().filter_map(|(l, open)| open.then_some(l));
+        root.child(render_shell_window(self, p, &live_meter, cx)).children(layers.map(|l| self.layer_element(l, p, cx)))
     }
 }

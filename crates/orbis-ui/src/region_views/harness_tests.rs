@@ -64,7 +64,7 @@ fn dirty_regions_table(cx: &mut TestAppContext) {
         .expect("window open");
 }
 
-fn counters(window: &WindowHandle<OrbisApp>, cx: &mut TestAppContext) -> RenderCounters {
+pub(super) fn counters(window: &WindowHandle<OrbisApp>, cx: &mut TestAppContext) -> RenderCounters {
     window.read_with(cx, |app, _| app.counters.clone()).expect("window open")
 }
 

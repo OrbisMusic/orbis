@@ -1,7 +1,7 @@
 //! Demand-driven render loop: 120Hz vsync frames only while something moves, 0Hz when idle.
 
-use crate::region_views::Region;
-use crate::render_counters::ViewKey;
+use crate::region_views::{Dirty, Region};
+use crate::render_counters::{LayerKind, ViewKey};
 use crate::shell_host::tree_has_slot;
 use crate::state::OrbisApp;
 use async_channel::{Receiver, Sender};
@@ -62,25 +62,53 @@ impl OrbisApp {
         }
     }
 
-    /// The views the next vsync frame must rebuild; empty = idle (0Hz).
-    pub(crate) fn frame_regions(&self, root_anim: bool, player_anim: bool, stage_anim: bool) -> Region {
-        let d = self.frame_demand(root_anim || player_anim || stage_anim);
+    /// Steps every running animation (once per root pass); returns the views the next vsync frame must redraw.
+    pub(crate) fn animate(&mut self, now: Instant) -> Region {
+        let on = |moving: bool, r: Region| if moving { r } else { Region::NONE };
+        let layer = |l: LayerKind| Region::of(&ViewKey::Layer(l));
+        let vol_moving = self.vol_ui.step(if self.session.muted { 0 } else { self.session.volume });
+        let picker = on(self.output_picker.step().1, layer(LayerKind::Menus));
+        let spectro = on(self.spectro_drawer.step().1, layer(LayerKind::Drawers));
+        let toasts = on(self.toasts.step(now), layer(LayerKind::Toast) | layer(LayerKind::NotifPanel));
+        // The titlebar's bell swings while it rings and fades the karaoke controls with the glide.
+        let bell = on(self.toasts.ring_secs(now).is_some(), layer(LayerKind::Titlebar));
+        let layers = picker
+            | spectro
+            | toasts
+            | bell
+            | on(self.step_mini_knob(now) | self.tick_mini_marquee(now), layer(LayerKind::MiniPlayer))
+            | on(self.step_karaoke_glide(now), layer(LayerKind::Karaoke) | layer(LayerKind::Titlebar))
+            | on(self.step_viz_bar(now), layer(LayerKind::VizOverlay));
+        self.frame_regions(layers, vol_moving, self.ui_spinners_active())
+    }
+
+    /// The views the next vsync frame must rebuild; empty = idle (0Hz). `layers` are the overlays mid-animation.
+    pub(crate) fn frame_regions(&self, layers: Region, player_anim: bool, stage_anim: bool) -> Region {
+        let d = self.frame_demand(!layers.is_empty() || player_anim || stage_anim);
         if !should_request_next_frame(d) {
             return Region::NONE;
         }
         if self.resizing_sidebar || self.shell.drag.is_some() {
             return Region::ALL;
         }
-        let mut r = Region::NONE;
-        // Meter slots and mod trees render inline in the root pass, outside the cached views.
-        if (d.playing && d.meter_visible) || d.native_anim || root_anim {
-            r |= Region::of(&ViewKey::Root);
+        let mut r = layers;
+        if d.playing && d.meter_visible {
+            r |= self.dirty_regions(Dirty::Meter);
         }
-        if player_anim || self.wave_dragging || self.vol_ui.dragging {
-            r |= Region::PLAYER;
+        if d.native_anim {
+            r |= Region::MOD_ALL;
         }
+        // Volume morph or drag and scrubbing redraw what shows the volume or the position; pages follow on release.
+        if player_anim || self.vol_ui.dragging {
+            r |= Region::PLAYER | self.dirty_regions(Dirty::Volume).without(Region::stage());
+        }
+        if self.wave_dragging {
+            r |= Region::PLAYER | self.dirty_regions(Dirty::ClockSecond).without(Region::stage());
+        }
+        // Spinners sit on pages, the metadata modal, karaoke's lyrics fetch and settings; the EQ also shows in a widget.
         if stage_anim || self.search_view.selecting || self.engine_ui.peq_dragging_band.is_some() || self.engine_ui.hs_drag.is_some() {
-            r |= Region::stage();
+            let overlays = [LayerKind::Modal, LayerKind::SettingsModal, LayerKind::Karaoke, LayerKind::Menus, LayerKind::Drawers];
+            r |= overlays.into_iter().fold(Region::stage() | Region::of(&ViewKey::Slot(NativeSlot::Peq)), |r, l| r | Region::of(&ViewKey::Layer(l)));
         }
         if r.is_empty() { Region::ALL } else { r }
     }

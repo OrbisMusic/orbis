@@ -1,4 +1,5 @@
-//! Cached views around the heavy native slots (sidebar, stage/pages, player bar), and how state changes reach them.
+//! Cached views around the window's regions (sidebar, stage/pages, player bar, widgets, mod blocks, overlay layers),
+//! and how state changes reach them.
 //!
 //! GPUI reuses a cached view's last layout and paint until that view is notified. A change names what it touched
 //! ([`Dirty`]); [`OrbisApp::invalidate`] notifies only the views placed last frame that draw it, and the root pass
@@ -6,9 +7,12 @@
 //! every view (each `RegionView` observes the app), so a change not yet named can never leave a view stale.
 
 mod dirty;
+mod place;
 mod snapshot_dirty;
 #[cfg(test)]
 mod harness_tests;
+#[cfg(test)]
+mod layer_tests;
 #[cfg(test)]
 mod tests;
 
@@ -17,54 +21,64 @@ pub(crate) use snapshot_dirty::elapsed_moved;
 
 use crate::native_slots::render_native_slot;
 use crate::render_counters::ViewKey;
+use crate::shell_materializer::{MatCtx, materialize_ui_node};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use gpui::{
-    AnyElement, AnyView, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, StyleRefinement, Styled, Subscription, WeakEntity, Window, div,
-    px,
-};
+use gpui::{AnyElement, AnyView, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Subscription, WeakEntity, Window, div};
 use orbis_deck::NativeSlot;
 use std::collections::{HashMap, HashSet};
 
-/// Whether `slot` renders as its own cached view; the others draw inline in the root pass.
+/// Whether `slot` renders as its own cached view wherever it is laid out (widgets do only in a sized block).
 fn is_view_slot(slot: NativeSlot) -> bool {
     matches!(slot, NativeSlot::Sidebar | NativeSlot::PlayerBar) || Region::stage().contains(&ViewKey::Slot(slot))
 }
 
-/// What the placed view of `slot` draws: its own slot, and for the player bar its four parts.
-fn hosted_by(slot: NativeSlot) -> Region {
-    if slot == NativeSlot::PlayerBar { Region::PLAYER } else { Region::of(&ViewKey::Slot(slot)) }
+/// What the placed view `k` draws: its own key, the player bar's four parts, or for a mod block every mod.
+fn hosted_by(k: &ViewKey) -> Region {
+    match k {
+        ViewKey::Slot(NativeSlot::PlayerBar) => Region::PLAYER,
+        ViewKey::Mod(_) => Region::MOD_ALL,
+        k => Region::of(k),
+    }
 }
 
-/// The part of `r` no placed view draws: the root pass draws it inline (overlays, widgets, mods, the mini player, the
-/// sidebar drawer, or a slot whose view is not placed).
-fn inline_part(r: Region, placed: &HashSet<NativeSlot>) -> Region {
-    placed.iter().fold(r, |r, s| r.without(hosted_by(*s)))
+/// The part of `r` no placed view draws: the root pass draws it inline (a slot, widget or mod whose view is not
+/// placed, or a layer that is closed or about to open).
+fn inline_part(r: Region, placed: &HashSet<ViewKey>) -> Region {
+    placed.iter().fold(r, |r, k| r.without(hosted_by(k)))
 }
 
 pub struct RegionView {
     app: WeakEntity<OrbisApp>,
-    slot: NativeSlot,
+    key: ViewKey,
     _app_changed: Subscription,
 }
 
 impl Render for RegionView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let slot = self.slot;
-        let body = self
-            .app
-            .update(cx, |app, cx| {
-                app.counters.bump(ViewKey::Slot(slot));
-                let meter = app.audio.meter_snapshot();
-                render_native_slot(app, slot, app.render_palette(), &meter, cx)
-            })
-            .ok()
-            .flatten();
+        let key = self.key.clone();
+        let body = self.app.update(cx, |app, cx| render_region(app, &key, cx)).unwrap_or_default();
         div().size_full().flex().flex_col().children(body)
     }
 }
 
-/// Empty view in the root pass: notifying it rebuilds the root (overlays) while every placed view stays cached.
+/// The body of the view `key`, drawn with the app's state.
+fn render_region(app: &OrbisApp, key: &ViewKey, cx: &mut Context<'_, OrbisApp>) -> Vec<AnyElement> {
+    app.counters.bump(key.clone());
+    let p = app.render_palette();
+    match key {
+        ViewKey::Slot(slot) => render_native_slot(app, *slot, p, &app.audio.meter_snapshot(), cx).into_iter().collect(),
+        ViewKey::Mod(k) => {
+            let meter = app.audio.meter_snapshot();
+            let mc = MatCtx { app, p, meter: &meter, key: k.as_str() };
+            app.shell.trees.get(k.as_str()).map(|tree| materialize_ui_node(&mc, tree, "0", cx)).into_iter().collect()
+        }
+        ViewKey::Layer(l) => crate::layers::render_layer(app, *l, p, cx),
+        _ => Vec::new(),
+    }
+}
+
+/// Empty view in the root pass: notifying it rebuilds the root (and what draws inline) while every placed view stays cached.
 pub struct FrameTick;
 
 impl Render for FrameTick {
@@ -75,9 +89,9 @@ impl Render for FrameTick {
 
 #[derive(Default)]
 pub struct RegionViews {
-    views: HashMap<NativeSlot, Entity<RegionView>>,
-    /// Slots placed this frame; a slot laid out twice renders inline the second time (one view, one place).
-    placed: HashSet<NativeSlot>,
+    views: HashMap<ViewKey, Entity<RegionView>>,
+    /// Views placed this frame; a slot laid out twice renders inline the second time (one view, one place).
+    placed: HashSet<ViewKey>,
     tick: Option<Entity<FrameTick>>,
 }
 
@@ -96,8 +110,8 @@ impl RegionViews {
         let Some(tick) = self.tick.as_ref().filter(|_| r != Region::ALL) else {
             return false;
         };
-        for (slot, view) in &self.views {
-            if self.placed.contains(slot) && r.intersects(hosted_by(*slot)) {
+        for (key, view) in &self.views {
+            if self.placed.contains(key) && r.intersects(hosted_by(key)) {
                 view.update(cx, |_, cx| cx.notify());
             }
         }
@@ -127,12 +141,12 @@ impl OrbisApp {
         }
     }
 
-    /// Redraws the views of `r`; the whole app for [`Region::ALL`] or before the first frame.
+    /// Redraws the views of `r` and those that mirror them; the whole app for [`Region::ALL`] or before the first frame.
     pub(crate) fn notify_region(&self, r: Region, cx: &mut Context<'_, Self>) {
         if r.is_empty() {
             return;
         }
-        let ok = self.region_views.borrow().notify(r, cx);
+        let ok = self.region_views.borrow().notify(r.with_mirrors(), cx);
         if !ok {
             cx.notify();
         }
@@ -150,40 +164,5 @@ impl OrbisApp {
                 }
             });
         }
-    }
-
-    /// The cached view for `slot`, or `None` when it renders inline (not a heavy slot, hidden, or already placed).
-    pub(crate) fn slot_element(&self, slot: NativeSlot, p: Palette, cx: &mut Context<'_, Self>) -> Option<AnyElement> {
-        if !is_view_slot(slot) {
-            return None;
-        }
-        let style = match slot {
-            NativeSlot::Sidebar => {
-                if !self.layout.sidebar_pinned() {
-                    return None;
-                }
-                StyleRefinement::default().w(p.px(self.layout.sidebar_w)).h_full().flex_shrink_0()
-            }
-            NativeSlot::PlayerBar => StyleRefinement::default().h(p.px(self.layout.player_h)).w_full(),
-            _ => StyleRefinement::default().flex_1().size_full().min_w(px(0.0)).min_h(px(0.0)),
-        };
-        let mut views = self.region_views.borrow_mut();
-        if !views.placed.insert(slot) {
-            return None;
-        }
-        let app = cx.entity();
-        let view = views
-            .views
-            .entry(slot)
-            .or_insert_with(|| {
-                cx.new(|cx| RegionView {
-                    app: app.downgrade(),
-                    slot,
-                    // Any raw app notify repaints the region, exactly as before it was cached.
-                    _app_changed: cx.observe(&app, |_, _, cx| cx.notify()),
-                })
-            })
-            .clone();
-        Some(AnyView::from(view).cached(style).into_any_element())
     }
 }

@@ -58,6 +58,19 @@ impl Region {
         let page = |s: &&NativeSlot| matches!(classify_slot(**s), SlotSurface::Stage | SlotSurface::Page(_) | SlotSurface::Playlist);
         NativeSlot::ALL.iter().filter(page).fold(Self::NONE, |r, s| r | Self::of(&ViewKey::Slot(*s)))
     }
+
+    /// Adds the views that draw another view's content: the compact sidebar drawer (the sidebar), the settings modal
+    /// (the Settings page), a mini player block (the mini player), and the mini player's mod override (mods).
+    #[must_use]
+    pub fn with_mirrors(self) -> Self {
+        let of = |k: ViewKey| Self::of(&k);
+        let mirror = |r: Self, from: Self, to: Self| if r.intersects(from) { r | to } else { r };
+        let mini = of(ViewKey::Layer(LayerKind::MiniPlayer));
+        let r = mirror(self, of(ViewKey::Slot(NativeSlot::Sidebar)), of(ViewKey::Layer(LayerKind::Drawers)));
+        let r = mirror(r, of(ViewKey::Slot(NativeSlot::Settings)), of(ViewKey::Layer(LayerKind::SettingsModal)));
+        let r = mirror(r, Self::MOD_ALL, mini);
+        mirror(r, mini, of(ViewKey::Slot(NativeSlot::MiniPlayer)))
+    }
 }
 
 impl BitOr for Region {
@@ -130,9 +143,10 @@ impl Dirty {
         [Self::Local(ViewKey::Slot(NativeSlot::Settings)), Self::Layer(LayerKind::SettingsModal)]
     }
 
-    /// Core answers that pages and modals read while they draw (lens, tags, credits, editions).
-    pub(crate) fn lookups() -> [Self; 2] {
-        [Self::Library, Self::Layer(LayerKind::Modal)]
+    /// Core answers that pages, modals and the titlebar's bookmark star read while they draw (lens, tags, credits,
+    /// editions, bookmarks).
+    pub(crate) fn lookups() -> [Self; 3] {
+        [Self::Library, Self::Layer(LayerKind::Modal), Self::Layer(LayerKind::Titlebar)]
     }
 }
 
@@ -163,6 +177,7 @@ impl OrbisApp {
                     | layer(L::MiniPlayer)
                     | layer(L::Karaoke)
                     | layer(L::Drawers)
+                    | layer(L::NotifPanel)
                     | Region::MOD_ALL
             }
             Dirty::BarColumn => key(ViewKey::PlayerClock) | slot(S::Waveform) | layer(L::MiniPlayer),
@@ -170,7 +185,7 @@ impl OrbisApp {
             // Track rows and album cards mark what plays; the sidebar logo pulses only while playing.
             Dirty::Transport => {
                 let logo = if self.session.slots.logo_pulse { slot(S::Sidebar) } else { Region::NONE };
-                Region::PLAYER | Region::stage() | now_playing | logo
+                Region::PLAYER | Region::stage() | now_playing | logo | layer(L::Modal)
             }
             Dirty::Track => Region::PLAYER | Region::stage() | now_playing | layer(L::Drawers) | layer(L::Modal),
             // Before the core's ledger lands, the player meta derives the fidelity tier from the volume.
@@ -185,7 +200,7 @@ impl OrbisApp {
                     | Region::MOD_ALL
             }
             // Every track row's hover bar shows the time left in the queue.
-            Dirty::Queue => Region::stage() | slot(S::UpNext) | layer(L::MiniPlayer) | Region::MOD_ALL,
+            Dirty::Queue => Region::stage() | slot(S::UpNext) | layer(L::MiniPlayer) | layer(L::Modal) | Region::MOD_ALL,
             Dirty::Fidelity => {
                 key(ViewKey::PlayerMeta)
                     | self.page_views(&[N::Home, N::Settings])
@@ -197,7 +212,11 @@ impl OrbisApp {
                     | layer(L::VizOverlay)
                     | Region::MOD_ALL
             }
-            Dirty::Library => Region::stage(),
+            // Widgets and modals show catalog rows, mods get them in the host snapshot, the avatar menu counts albums.
+            Dirty::Library => {
+                let avatar = if self.avatar_menu_open { layer(L::Menus) } else { Region::NONE };
+                Region::stage() | slot(S::Hero) | slot(S::Shelf) | slot(S::UpNext) | layer(L::Modal) | Region::MOD_ALL | avatar
+            }
             // The player's queue button lights up on the queue page.
             Dirty::Nav => slot(S::Sidebar) | Region::stage() | key(ViewKey::PlayerRight) | layer(L::Titlebar),
             Dirty::Toast => layer(L::Toast) | layer(L::NotifPanel) | layer(L::Titlebar),

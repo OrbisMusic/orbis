@@ -25,7 +25,7 @@ pub(crate) struct HostCtx<'a> {
 pub fn render_shell_window(app: &OrbisApp, p: Palette, meter: &MeterTapSnapshot, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let h = HostCtx { app, p, meter };
     let ws = &app.shell.workspace;
-    let main = render_node(&h, &ws.layout.root, None, cx).unwrap_or_else(|| div().flex_1().bg(p.canvas).into_any_element());
+    let main = render_node(&h, &ws.layout.root, None, true, cx).unwrap_or_else(|| div().flex_1().bg(p.canvas).into_any_element());
     let main = div().flex_1().min_w(p.px(0.0)).min_h(p.px(0.0)).flex().flex_col().child(main);
     render_docks(&h, main, cx).children(render_floating(&h, cx)).children(render_mod_overlays(&h, cx)).into_any_element()
 }
@@ -41,7 +41,8 @@ pub(crate) fn render_content(h: &HostCtx<'_>, content: &BlockContent, key: &str,
     }
 }
 
-fn render_node(h: &HostCtx<'_>, node: &LayoutNodeV2, parent_row: Option<bool>, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
+/// `fill`: the node's box comes from the layout alone, never from its content (see [`OrbisApp::block_element`]).
+fn render_node(h: &HostCtx<'_>, node: &LayoutNodeV2, parent_row: Option<bool>, fill: bool, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
     let props = node.props();
     if props.hidden {
         return None;
@@ -65,14 +66,16 @@ fn render_node(h: &HostCtx<'_>, node: &LayoutNodeV2, parent_row: Option<bool>, c
                 BlockContent::Mod { mod_name, .. } => block_key(props.id.as_deref(), mod_name),
                 BlockContent::Native { .. } => String::new(),
             };
-            div().flex().flex_col().children(render_content(h, content, &key, cx))
+            let view = if fill { h.app.block_element(content, &key, cx) } else { None };
+            div().flex().flex_col().children(view.or_else(|| render_content(h, content, &key, cx)))
         }
         LayoutNodeV2::Row { children, .. } | LayoutNodeV2::Column { children, .. } => {
             let row = matches!(node, LayoutNodeV2::Row { .. });
             let mut out = Vec::new();
             let last = children.len().saturating_sub(1);
             for (i, child) in children.iter().enumerate() {
-                let Some(el) = render_node(h, child, Some(row), cx) else {
+                // A child is sized by the layout only along the axis where it has a size; across it, it stretches.
+                let Some(el) = render_node(h, child, Some(row), fill && child.props().size.is_some(), cx) else {
                     continue;
                 };
                 // A trailing resizable panel gets its divider on the leading edge.
@@ -95,9 +98,9 @@ fn render_node(h: &HostCtx<'_>, node: &LayoutNodeV2, parent_row: Option<bool>, c
                 Some(StackActive::Id(id)) => children.iter().find(|c| c.id() == Some(id)),
                 None => children.iter().find(|c| !c.props().hidden),
             };
-            let head = header.as_deref().and_then(|n| render_node(h, n, Some(false), cx));
+            let head = header.as_deref().and_then(|n| render_node(h, n, Some(false), fill && n.props().size.is_some(), cx));
             // The active child fills the stack so virtualized native pages get a real height.
-            let body = pick.and_then(|n| render_node(h, n, None, cx));
+            let body = pick.and_then(|n| render_node(h, n, None, fill, cx));
             div().flex().flex_col().children(head).children(body)
         }
     };

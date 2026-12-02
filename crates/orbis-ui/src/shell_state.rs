@@ -50,6 +50,8 @@ pub struct ShellHostState {
     /// Mods opened via `mod.open` / `openOverlay`: (overlay id, mod name, props).
     pub overlays: Vec<(String, String, Value)>,
     pub trees: HashMap<String, UiNodeSpec>,
+    /// A tree changed in the last `render_trees` (this root pass): views showing mod trees render uncached once.
+    pub(crate) trees_changed: bool,
     pub listeners: Vec<WindowListener>,
     pub tree_anims: bool,
     pub tree_meters: bool,
@@ -83,6 +85,7 @@ impl ShellHostState {
             mounts: Vec::new(),
             overlays: Vec::new(),
             trees: HashMap::new(),
+            trees_changed: false,
             listeners: Vec::new(),
             tree_anims: false,
             tree_meters: false,
@@ -103,20 +106,25 @@ impl ShellHostState {
         }
     }
 
-    /// Re-renders dirty mod views into `trees` (QuickJS only runs on dirty/revision change).
+    /// Re-renders dirty mod views into `trees` (QuickJS only runs on dirty/revision change); copies a tree only when it
+    /// changed, and records whether any did in `trees_changed`.
     pub fn render_trees(&mut self, snap: &OrbisHostSnapshot) {
+        self.trees_changed = false;
         let Some(rt) = self.runtime.as_mut() else {
             return;
         };
         self.listeners.clear();
         (self.tree_anims, self.tree_meters) = (false, false);
         for m in &self.mounts {
-            let tree = rt.render_block(&m.mount_key, snap).clone();
-            let (anims, meters) = tree_motion(&tree);
+            let tree = rt.render_block(&m.mount_key, snap);
+            if self.trees.get(&m.mount_key) != Some(tree) {
+                self.trees.insert(m.mount_key.clone(), tree.clone());
+                self.trees_changed = true;
+            }
+            let (anims, meters) = tree_motion(tree);
             self.tree_anims |= anims;
             self.tree_meters |= meters;
-            collect_listeners(&m.mount_key, &tree, &mut self.listeners);
-            self.trees.insert(m.mount_key.clone(), tree);
+            collect_listeners(&m.mount_key, tree, &mut self.listeners);
         }
     }
 
