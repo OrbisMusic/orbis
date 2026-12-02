@@ -1,4 +1,5 @@
-use super::state::{ArtistSort, artist_index_groups, artist_monogram, next_sort};
+use super::old_grid::artist_index_groups;
+use super::state::{ArtistSort, artist_monogram, next_sort};
 use orbis_types::Track;
 use std::path::PathBuf;
 

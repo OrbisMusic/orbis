@@ -27,15 +27,13 @@ use crate::user_tags::UserTagsViewState;
 use gpui::Context;
 use orbis_deck::HomeHotWatcher;
 use orbis_remote::PairingManager;
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
 impl OrbisApp {
     /// The window's root state from a successful [`OrbisApp::boot`].
     pub(crate) fn new(cx: &mut Context<'_, Self>, boot: Boot) -> Self {
-        let Boot { mut toasts, db, store, decks_dir, mixes, album_dates, renames, display_sync, tracks, session, is_remote, remote_bridge } = boot;
-        let track_index: HashMap<String, usize> = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
+        let Boot { mut toasts, db, store, decks_dir, mixes, album_dates, display_sync, mirrored, session, is_remote, remote_bridge } = boot;
         let history_view = HistoryViewState::from_existing(&session.play_history);
 
         let mut audio = CoreAudioFacade::from_handle(remote_bridge.core_handle(), is_remote);
@@ -118,16 +116,12 @@ impl OrbisApp {
             pages: crate::library_view::LibraryPages::new(&queries),
             queries,
             audio,
-            tracks,
-            track_index,
             classical_graph,
             tracks_rev: 0,
             display_sync,
-            display_synced_rev: 0,
             liked_rev: 0,
             stats_rev: 0,
             mixes,
-            mixes_bg: Default::default(),
             mixes_stamp: None,
             session,
             nav: ActiveNav::Home,
@@ -139,7 +133,6 @@ impl OrbisApp {
             album_sort: AlbumSort::ByAdded,
             shelf_sort: AlbumSort::ByAdded,
             album_dates,
-            album_cache: Default::default(),
             album_fav_only: false,
             album_filter: String::new(),
             album_filter_active: false,
@@ -147,12 +140,7 @@ impl OrbisApp {
             selected_album: None,
             album_about: None,
             nav_history: Default::default(),
-            page_info_cache: Default::default(),
-            artist_groups_cache: Default::default(),
-            detail_page_cache: Default::default(),
             liked_set_cache: Default::default(),
-            listen_later_cache: Default::default(),
-            top_artists_cache: Default::default(),
             artists_view: ArtistsViewState::default(),
             modal: None,
             karaoke_open: false,
@@ -240,8 +228,16 @@ impl OrbisApp {
             held_mods: Default::default(),
         };
         app.start_ui_socket(cx);
-        // Renames from profiles saved before this launch: idempotent, the new key's own data wins.
-        app.carry_renamed(&renames);
+        // Each display mirror pass (the first one now) reports the keys its overlay moved: idempotent, the new key's own data wins.
+        cx.spawn(async move |this, cx| {
+            while let Ok(moved) = mirrored.recv().await {
+                if this.update(cx, |app, cx| app.display_mirrored(&moved, cx)).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+        app.mirror_display();
         app
     }
 }

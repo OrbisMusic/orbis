@@ -70,9 +70,6 @@ impl OrbisApp {
     }
 
     pub fn play_track_next(&mut self, track_id: &str) {
-        if self.track_by_id(track_id).is_none() {
-            return;
-        }
         if self.queue.is_empty() {
             self.start_queue(vec![track_id.to_string()], 0, "Up Next", None);
             return;
@@ -83,9 +80,6 @@ impl OrbisApp {
 
     pub fn add_track_to_playlist(&mut self, key: &str, track_id: &str) {
         if self.is_smart_playlist(key) {
-            return;
-        }
-        if self.track_by_id(track_id).is_none() {
             return;
         }
         let Some(pl) = self.session.playlists.iter_mut().find(|p| p.key == key) else { return };

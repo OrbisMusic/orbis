@@ -19,21 +19,35 @@ impl OrbisApp {
             self.toast_error(t(loc, "library.remove_remote"));
             return;
         }
-        let mut failed = 0_usize;
-        let ids: Vec<String> = if delete_files {
-            ids.into_iter()
+        if !delete_files {
+            self.remove_tracks_from_catalog(ids, false);
+            return;
+        }
+        // The files' paths come from the catalog: the rows of a big removal are not all cached.
+        let queries = self.queries.clone();
+        let read = async move {
+            let rows = queries.ask(|r| orbis_types::QueryRequest::Rows(ids.clone(), r)).await;
+            (ids, rows)
+        };
+        self.audio.when(read, |app, (ids, rows), _| {
+            let paths: std::collections::HashMap<String, std::path::PathBuf> = rows.unwrap_or_default().into_iter().map(|t| (t.id, t.audio_path)).collect();
+            let mut failed = 0_usize;
+            let ids: Vec<String> = ids
+                .into_iter()
                 .filter(|id| {
-                    let ok = self.track_by_id(id).is_some_and(|tr| trash_or_delete(Path::new(&tr.audio_path)));
+                    let ok = paths.get(id).is_some_and(|p| trash_or_delete(p));
                     failed += usize::from(!ok);
                     ok
                 })
-                .collect()
-        } else {
-            ids
-        };
-        if failed > 0 {
-            self.toast_error(tf(loc, "library.toast_delete_failed", &[("n", &failed.to_string())]));
-        }
+                .collect();
+            if failed > 0 {
+                app.toast_error(tf(app.session.locale, "library.toast_delete_failed", &[("n", &failed.to_string())]));
+            }
+            app.remove_tracks_from_catalog(ids, true);
+        });
+    }
+
+    fn remove_tracks_from_catalog(&mut self, ids: Vec<String>, delete_files: bool) {
         if ids.is_empty() {
             return;
         }
@@ -54,9 +68,7 @@ impl OrbisApp {
         let gone: HashSet<&str> = ids.iter().map(String::as_str).collect();
         let is_gone = |id: &String| gone.contains(id.as_str());
 
-        std::sync::Arc::make_mut(&mut self.tracks).retain(|tr| !is_gone(&tr.id));
-        self.track_index = self.tracks.iter().enumerate().map(|(i, tr)| (tr.id.clone(), i)).collect();
-        self.tracks_rev = self.tracks_rev.wrapping_add(1);
+        self.mirror_display();
         self.classical_graph = self.store.load_classical_graph();
         self.engine_ui.ipc_cache.borrow_mut().clear();
 

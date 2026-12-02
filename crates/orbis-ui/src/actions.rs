@@ -62,7 +62,8 @@ impl OrbisApp {
     pub fn start_queue(&mut self, ids: Vec<String>, pos: usize, source: impl Into<String>, mix: Option<String>) {
         let source: String = source.into();
         self.queue_serial(move |app| {
-            let valid_ids: Vec<String> = ids.into_iter().filter(|id| app.track_by_id(id).is_some()).collect();
+            // The core drops the ids the catalog no longer has.
+            let valid_ids = ids;
             if valid_ids.is_empty() {
                 return;
             }
@@ -81,7 +82,8 @@ impl OrbisApp {
     pub fn start_shuffled_queue(&mut self, ids: Vec<String>, source: impl Into<String>, mix: Option<String>) {
         let source: String = source.into();
         self.queue_serial(move |app| {
-            let valid_ids: Vec<String> = ids.into_iter().filter(|id| app.track_by_id(id).is_some()).collect();
+            // The core drops the ids the catalog no longer has.
+            let valid_ids = ids;
             if valid_ids.is_empty() {
                 return;
             }

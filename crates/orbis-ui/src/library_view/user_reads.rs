@@ -33,6 +33,12 @@ impl PageRow for SlotTrack {
             Some(slots.into_iter().filter_map(|(slot, id)| rows.next_if(|t| t.id == id).map(|track| SlotTrack { slot, track })).collect())
         }
     }
+
+    fn remember(rows: &[Self], cache: &mut super::TrackCache) {
+        for r in rows {
+            cache.remember(std::slice::from_ref(&r.track));
+        }
+    }
 }
 
 #[derive(Default)]

@@ -1,8 +1,22 @@
 use super::*;
 
+/// Rows the album modal lists at most (box sets stay far below).
+const MAX_ALBUM_ROWS: u64 = 2_048;
+
 pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
-    let album_tracks = tracks_in_album(&app.tracks, id);
+    // The album of track `id`, in library order, from its own listing (the page under the modal keeps its own).
+    let seed_key = app.track_by_id(id).map(Track::cluster_key);
+    let src = &app.pages.modal_album;
+    let n = src.total().unwrap_or(0).min(MAX_ALBUM_ROWS);
+    if let Some(key) = &seed_key {
+        let listing = orbis_types::library_query::Listing::Tracks(crate::library_view::album_tracks_query(key));
+        crate::library_view::after_render(cx, move |pages, cx| {
+            pages.modal_album.set_listing(listing);
+            pages.modal_album.want(0..n, cx);
+        });
+    }
+    let album_tracks: Vec<&Track> = if seed_key.is_some() { (0..n).filter_map(|i| src.row(i)).collect() } else { Vec::new() };
     let Some(&lead) = album_tracks.first() else {
         return (t(loc, "modal.album_details").into(), div().into_any_element());
     };
@@ -97,7 +111,7 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
                         .child(div().text_size(p.text(13.2)).text_color(p.ink).child(t(loc, "modal.add_to_playlist")))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.modal = Some(ModalKind::AddToPlaylist(tid_pl.clone()));
-                            cx.notify();
+                            this.invalidate_each(Dirty::modal(), cx);
                         })),
                 )
                 .child(
@@ -117,7 +131,7 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
                         .child(icon_svg("clock-check", 15.5 * p.m.zoom, if in_later { p.accent } else { p.subtle }))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.toggle_listen_later_album(&cluster_key, &later_alb, &later_art);
-                            this.invalidate_each(Dirty::modal(), cx);
+                            cx.notify();
                         })),
                 )
                 .child(
@@ -136,7 +150,7 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
                         .child(icon_svg("trash-2", 15.0 * p.m.zoom, p.subtle))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.modal = Some(ModalKind::Confirm(ConfirmAction::RemoveTracks(rm_ids.clone())));
-                            this.invalidate(Dirty::Nav, cx);
+                            this.invalidate_each(Dirty::modal(), cx);
                         })),
                 )
                 .child(
@@ -160,7 +174,7 @@ pub fn render_album_detail_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut C
                             this.close_modal();
                             this.open_albums();
                             this.selected_album = Some(album_key.clone());
-                            this.invalidate_each(Dirty::modal(), cx);
+                            this.invalidate(Dirty::Nav, cx);
                         })),
                 ),
         )

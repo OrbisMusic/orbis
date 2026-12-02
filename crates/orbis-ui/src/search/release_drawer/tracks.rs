@@ -79,7 +79,7 @@ pub(super) fn render_loaded_tracks(
             let row_key = format!("rel-{parent_idx}-{ti}");
             let is_buf = st.preview.is_buffering(&tr.id);
             let is_play = st.preview.is_playing(&tr.id);
-            let existing = st.local_index.find_existing(&tr.artist, &tr.album, &tr.title, tr.track_num, &tr.format).map(str::to_string);
+            let existing = app.existing_download(&tr.artist, &tr.album, &tr.title, tr.track_num, &tr.format).map(|t| t.id.clone());
 
             let (pid, ptitle, partist, purl, pext) =
                 (tr.id.clone(), tr.title.clone(), tr.artist.clone(), tr.preview_url.clone(), tr.preview_format.extension().to_string());

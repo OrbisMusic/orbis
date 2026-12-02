@@ -117,8 +117,8 @@ pub struct OrbisCore {
 }
 
 impl OrbisCore {
-    /// `db` is the process's one writer (the caller opened it to read the catalog first). `initial_tracks` (the UI's
-    /// shared library, or nothing) only seeds an empty catalog and the first queue; the core keeps no copy of it.
+    /// `db` is the process's one writer (the caller opened it to read the catalog first). `initial_tracks` (the demo
+    /// seed, or nothing) only seeds an empty catalog and the first queue; the core keeps no copy of it.
     pub fn start(app_dir: &Path, db: OrbisDb, initial_tracks: impl Into<Arc<Vec<Track>>>) -> Result<CoreHandle> {
         let initial_tracks: Arc<Vec<Track>> = initial_tracks.into();
         let queries = orbis_db::start_readers(&db, READERS)?;

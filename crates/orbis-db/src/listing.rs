@@ -143,7 +143,7 @@ pub(crate) fn track_rows(conn: &Connection, ids: &[String], filter: &str) -> Res
             cover_path: r.get::<_, Option<String>>(11)?.map(PathBuf::from),
             audio_path: PathBuf::from(r.get::<_, String>(12)?),
         };
-        // Like `load_catalog`: raw titles get their capitalization; mirrored ones already have it.
+        // Like `display_candidates`: raw titles get their capitalization; mirrored ones already have it.
         if r.get(13)? {
             crate::scanner::capitalize_words(&mut t.title);
         }

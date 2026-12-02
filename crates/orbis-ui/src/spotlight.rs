@@ -151,20 +151,29 @@ impl OrbisApp {
 
     fn refresh_spotlight(&mut self) {
         let query = self.spotlight.query.trim().to_string();
-        self.audio.request(OrbisCommand::Search { query, limit: MAX_HITS * 2 }, |app, r, cx| {
+        self.audio.request(OrbisCommand::Search { query: query.clone(), limit: MAX_HITS * 2 }, |app, r, _| {
             let OrbisResponse::Search(hits) = r else { return };
             let mut seen = std::collections::HashSet::new();
-            app.spotlight.hits = hits
+            let ids: Vec<String> = hits
                 .into_iter()
                 .filter(|h| matches!(h.kind, SearchHitKind::Track | SearchHitKind::Credit))
                 .map(|h| h.id)
-                .filter(|id| app.track_index.contains_key(id) && seen.insert(id.clone()))
-                .take(MAX_HITS)
+                .filter(|id| seen.insert(id.clone()))
                 .collect();
-            app.spotlight.sel = 0;
-            app.spotlight.searched = true;
-            // The hits show in the Spotlight window.
-            app.notify_other_windows(cx);
+            // Only hits the catalog still has; their rows go to the rows by id the window draws from.
+            let queries = app.queries.clone();
+            app.audio.when(async move { queries.ask(|r| orbis_types::QueryRequest::Rows(ids, r)).await }, move |app, rows, cx| {
+                if app.spotlight.query.trim() != query {
+                    return;
+                }
+                let rows = rows.unwrap_or_default();
+                app.pages.cache.remember(&rows);
+                app.spotlight.hits = rows.into_iter().take(MAX_HITS).map(|t| t.id).collect();
+                app.spotlight.sel = 0;
+                app.spotlight.searched = true;
+                // The hits show in the Spotlight window.
+                app.notify_other_windows(cx);
+            });
         });
     }
 }

@@ -142,7 +142,7 @@ fn wire_events(mut el: gpui::Stateful<gpui::Div>, node: &UiNodeSpec, key: &str, 
 
 fn render_cover(c: &MatCtx<'_>, track_id: &Option<String>, radius: Option<f32>) -> AnyElement {
     let track = match track_id {
-        Some(id) => c.app.track_index.get(id).and_then(|&i| c.app.tracks.get(i)),
+        Some(id) => c.app.track_by_id(id),
         None => c.app.current_track(),
     };
     let r = c.p.r(radius.unwrap_or(8.0));

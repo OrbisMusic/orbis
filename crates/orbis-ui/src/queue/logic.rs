@@ -1,5 +1,5 @@
 use crate::i18n::{t, tf};
-use orbis_types::{LocaleId, Track, format_clock};
+use orbis_types::{LocaleId, format_clock};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -60,10 +60,13 @@ pub fn format_relative_ago(elapsed: Duration, locale: LocaleId) -> String {
     }
 }
 
-pub fn count_orbit_radio_candidates(tracks: &[Track], seed_id: Option<&str>, limit: usize) -> usize {
-    tracks.iter().filter(|t| Some(t.id.as_str()) != seed_id).take(limit).count()
+/// How many tracks Orbit radio can pick from (up to `limit`): the library besides the seed.
+pub fn count_orbit_radio_candidates(library_len: u64, seed_in_library: bool, limit: usize) -> usize {
+    usize::try_from(library_len).unwrap_or(usize::MAX).saturating_sub(usize::from(seed_in_library)).min(limit)
 }
 
+#[cfg(test)]
+use orbis_types::Track;
 #[cfg(test)]
 use orbis_types::queue_rules::{dedupe_upcoming, remove_slot, reorder_slot, retain_queued};
 

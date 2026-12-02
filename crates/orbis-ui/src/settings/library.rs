@@ -12,8 +12,8 @@ use gpui::{
 
 pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
-    let album_count = app.album_cache.groups(&app.tracks, app.tracks_rev).len();
-    let track_count = app.tracks.len();
+    let (album_count, track_count) = app.pages.facets().map_or((0, 0), |f| (f.albums as usize, f.total as usize));
+    crate::library_view::after_render(cx, |pages, cx| pages.want_facets(cx));
     let playlist_count = app.session.playlists.len();
     let fav_count = app.session.liked.len();
 

@@ -183,12 +183,6 @@ pub fn item_query(item: &ListenLaterItem) -> Option<LibraryQuery> {
     }
 }
 
-/// Kept for the session's field of this type (`OrbisApp::listen_later_cache`, which C15 removes with the library list).
-pub struct ListenLaterResolved {
-    pub per_item: Vec<Vec<String>>,
-    pub all: Vec<String>,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

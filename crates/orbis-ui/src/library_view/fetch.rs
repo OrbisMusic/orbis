@@ -15,6 +15,8 @@ use std::ops::Range;
 /// A row type a listing pages through, and how one page of it is read.
 pub trait PageRow: Sized + 'static {
     fn read_page(queries: QueryHandle, id: ListingId, page: u64) -> impl Future<Output = Option<Vec<Self>>> + 'static;
+    /// Keeps a landed page's track rows in the rows by id too.
+    fn remember(_rows: &[Self], _cache: &mut TrackCache) {}
 }
 
 impl PageRow for Track {
@@ -23,6 +25,10 @@ impl PageRow for Track {
             let ids = queries.ask(|r| QueryRequest::TrackPage(id, page, r)).await?;
             queries.ask(|r| QueryRequest::Rows(ids, r)).await
         }
+    }
+
+    fn remember(rows: &[Self], cache: &mut TrackCache) {
+        cache.remember(rows);
     }
 }
 
@@ -68,6 +74,9 @@ impl<T: PageRow> PageSource<T> {
             cx.spawn(async move |this, cx| {
                 let rows = T::read_page(queries, id, page).await;
                 let _ = this.update(cx, |app, cx| {
+                    if let Some(rows) = &rows {
+                        T::remember(rows, &mut app.pages.cache);
+                    }
                     let landed = pick(&mut app.pages).paged(seq, id, page, rows);
                     match landed {
                         Landed::Show => app.invalidate(Dirty::Library, cx),
@@ -101,14 +110,23 @@ impl TrackCache {
         self.cached(id)
     }
 
+    /// Reads the rows renders looked up (`lookup`) since the last call; the event loop calls it once per wake.
+    pub fn ask_looked_up(&mut self, cx: &mut Context<'_, OrbisApp>) {
+        if self.queue_looked_up() {
+            self.flush(cx);
+        }
+    }
+
     fn flush(&mut self, cx: &mut Context<'_, OrbisApp>) {
         let Some((generation, ids)) = self.take_missing() else { return };
         let queries = self.queries.clone();
         cx.spawn(async move |this, cx| {
             let rows = queries.ask(|r| QueryRequest::Rows(ids.clone(), r)).await;
             let _ = this.update(cx, |app, cx| {
+                // Rows by id show on pages and in the player (the current track).
                 if app.pages.cache.landed(generation, &ids, rows) {
-                    app.invalidate(Dirty::Library, cx);
+                    app.invalidate_each([Dirty::Library, Dirty::Track], cx);
+                    app.notify_other_windows(cx);
                 }
             });
         })

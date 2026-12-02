@@ -2,7 +2,7 @@ pub mod card;
 pub mod detail;
 mod grid;
 #[cfg(test)]
-mod old_grid;
+pub(crate) mod old_grid;
 #[cfg(test)]
 mod oracle_tests;
 mod profile;

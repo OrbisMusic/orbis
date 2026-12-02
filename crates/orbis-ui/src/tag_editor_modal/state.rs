@@ -102,39 +102,31 @@ impl OrbisApp {
         };
         self.audio.request(OrbisCommand::StageTagEdits { patches: vec![patch.clone()], dry_run: false }, move |app, resp, _| match resp {
             OrbisResponse::TagPreview { applied: true, .. } => {
-                let mut write = None;
-                if let Some(&idx) = app.track_index.get(&patch.track_id)
-                    && let Some(tr) = std::sync::Arc::make_mut(&mut app.tracks).get_mut(idx)
-                {
-                    if let Some(v) = patch.title {
-                        tr.title = v;
-                    }
-                    if let Some(v) = patch.artist {
-                        tr.artist = v;
-                    }
-                    if let Some(v) = patch.album {
-                        tr.album = v;
-                    }
-                    if let Some(v) = patch.genre {
-                        tr.genre = v;
-                    }
-                    write = Some(orbis_types::StoreWrite::UserTracks(vec![tr.clone()]));
+                let mut tr = orig;
+                if let Some(v) = patch.title {
+                    tr.title = v;
                 }
-                app.tracks_rev = app.tracks_rev.wrapping_add(1);
+                if let Some(v) = patch.artist {
+                    tr.artist = v;
+                }
+                if let Some(v) = patch.album {
+                    tr.album = v;
+                }
+                if let Some(v) = patch.genre {
+                    tr.genre = v;
+                }
                 app.engine_ui.tag_editor = None;
                 app.close_modal();
                 // The file tags are written either way; only the library copy failed to save.
-                let toast = move |app: &mut OrbisApp, saved: bool| {
-                    if saved {
+                app.store_write(orbis_types::StoreWrite::UserTracks(vec![tr]), move |app, res| {
+                    if res.is_ok() {
+                        // The library shows the new tags once the display mirror has them.
+                        app.mirror_display();
                         app.toast_success(t(loc, "tags.applied_toast"));
                     } else {
                         app.toast_error(t(loc, "toast.meta_tag_persist_failed"));
                     }
-                };
-                match write {
-                    Some(w) => app.store_write(w, move |app, res| toast(app, res.is_ok())),
-                    None => toast(app, true),
-                }
+                });
             }
             OrbisResponse::Error { message, .. } => {
                 if let Some(ref mut e) = app.engine_ui.tag_editor {

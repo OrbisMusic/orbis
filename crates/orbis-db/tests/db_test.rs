@@ -80,7 +80,7 @@ fn save_user_tracks_batches_in_transaction_and_reloads() {
     let saved = db.store(StoreWrite::UserTracks(vec![tr.clone()])).expect("save tracks");
     assert!(saved);
 
-    let (loaded, _) = store.load_catalog();
+    let loaded = store.display_candidates();
     assert_eq!(loaded.len(), 1);
     assert_eq!(loaded[0].id, "t-1");
     assert!(loaded[0].wave.is_empty(), "waves are read per track, not at load");

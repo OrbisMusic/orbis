@@ -118,12 +118,6 @@ impl OrbisApp {
     }
 
     pub fn flush_persist_if_due(&mut self, now: Instant, force: bool) {
-        if self.display_synced_rev != self.tracks_rev {
-            self.display_synced_rev = self.tracks_rev;
-            if let Some(sync) = &self.display_sync {
-                sync.submit(&self.tracks);
-            }
-        }
         if self.persist_dirty && (force || now.duration_since(self.last_persist) >= Duration::from_millis(500)) {
             self.persist();
         }
@@ -137,8 +131,14 @@ impl OrbisApp {
         if self.remote_bridge.is_remote_client() { self.remote_bridge.remote_playing } else { self.audio.is_playing() }
     }
 
+    /// The catalog row of `id` from the rows by id (`pages.cache`); `None` while it is read (the event loop reads what
+    /// renders missed and repaints) or when the library has no such track.
     pub fn track_by_id(&self, id: &str) -> Option<&Track> {
-        self.track_index.get(id).and_then(|&idx| self.tracks.get(idx))
+        let (row, wake) = self.pages.cache.lookup(id);
+        if wake {
+            let _ = self.wake_tx.try_send(());
+        }
+        row
     }
     /// Liked ids as a set: O(1) per row instead of scanning `session.liked` (rebuilt once per like/unlike).
     pub fn liked_set(&self) -> std::rc::Rc<std::collections::HashSet<String>> {

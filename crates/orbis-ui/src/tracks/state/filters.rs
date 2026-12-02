@@ -1,8 +1,6 @@
 //! A table's filters and sort: what the catalog answers in SQL (`to_query`) and how the controls change them.
 
 use super::{TrackFilterColumn, TrackSortColumn, TracksPopover, TracksViewState};
-use orbis_types::Track;
-use std::hash::{DefaultHasher, Hash, Hasher};
 
 impl TracksViewState {
     /// The same question `visible_indices` answers, for the catalog to answer in SQL.
@@ -109,19 +107,5 @@ impl TracksViewState {
         self.artist_query.clear();
         self.album_query.clear();
         self.active_search = None;
-    }
-
-    /// `rev` is `OrbisApp::tracks_rev`, bumped on every catalog edit (len + ends alone miss in-place retags).
-    pub(crate) fn tracks_fingerprint(tracks: &[Track], rev: u64) -> u64 {
-        let mut h = DefaultHasher::new();
-        rev.hash(&mut h);
-        tracks.len().hash(&mut h);
-        if let Some(first) = tracks.first() {
-            first.id.hash(&mut h);
-        }
-        if let Some(last) = tracks.last() {
-            last.id.hash(&mut h);
-        }
-        h.finish()
     }
 }

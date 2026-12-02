@@ -55,19 +55,3 @@ fn sorts_albums_by_explicit_rating_with_unrated_last() {
     assert_eq!(sorted.iter().map(|g| g.lead.album.as_str()).collect::<Vec<_>>(), ["Comet", "Solaris", "Blue Hour"]);
     assert_eq!(AlbumSort::ByFormat.next(), AlbumSort::ByRating);
 }
-
-#[test]
-fn album_cache_reuses_views_until_an_input_changes() {
-    let tracks = vec![mk("1", "Solaris", "Zeta", 44_100, true), mk("2", "Blue Hour", "Alpha", 96_000, false), mk("3", "Blue Hour", "Alpha", 96_000, false)];
-    let cache = AlbumCache::default();
-    let (r, d) = (Ratings::new(), AlbumDates::new());
-    let mut q = AlbumViewQuery { liked: &[], liked_rev: 0, fav_only: false, query: "", sort: AlbumSort::ByTitle, stats_rev: 0 };
-    let v = cache.view("albums", &tracks, 1, &q, &r, &d);
-    assert_eq!(v.cards.iter().map(|c| c.album.as_str()).collect::<Vec<_>>(), ["Blue Hour", "Solaris"]);
-    assert_eq!(v.track_ids.as_slice(), ["2", "3", "1"]);
-    assert!(Rc::ptr_eq(&v, &cache.view("albums", &tracks, 1, &q, &r, &d)));
-    assert_eq!(cache.groups(&tracks, 1).len(), 2);
-    q.sort = AlbumSort::ByArtist;
-    assert!(!Rc::ptr_eq(&v, &cache.view("albums", &tracks, 1, &q, &r, &d)));
-    assert_eq!(cache.view("albums", &tracks, 2, &q, &r, &d).cards[0].artist, "Alpha", "new tracks_rev rebuilds");
-}

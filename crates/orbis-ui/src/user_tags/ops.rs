@@ -96,7 +96,8 @@ impl OrbisApp {
         let Some(tag) = self.user_tags_view.tags.iter().find(|tg| tg.id == tag_id).cloned() else {
             return;
         };
-        let valid: Vec<String> = tag.track_ids.into_iter().filter(|id| self.track_by_id(id).is_some()).collect();
+        // The core drops the ids the catalog no longer has.
+        let valid = tag.track_ids;
         if valid.is_empty() {
             return;
         }

@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used)]
-//! Synthetic-library generator and on-demand `load_catalog` benchmark (Phase 1 baseline).
+//! Synthetic-library generator and on-demand `display_candidates` benchmark (Phase 1 baseline).
 use orbis_db::{OrbisDb, OrbisStore};
 use orbis_types::StoreWrite;
 use orbis_types::{Track, catalog_keys::artist_key};
@@ -94,7 +94,7 @@ fn setup(tag: &str, n: usize) -> (PathBuf, OrbisStore, usize) {
 fn generator_smoke() {
     let n = 2_000;
     let (dir, store, offline) = setup("smoke", n);
-    let (tracks, _) = store.load_catalog();
+    let tracks = store.display_candidates();
     assert_eq!(tracks.len(), n - offline);
     assert!(tracks.iter().all(|t| !artist_key(&t.artist).is_empty()));
     let _ = fs::remove_dir_all(dir);
@@ -102,11 +102,11 @@ fn generator_smoke() {
 
 #[test]
 #[ignore]
-fn bench_load_catalog_1m() {
+fn bench_display_candidates_1m() {
     let n = std::env::var("ORBIS_BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(1_000_000);
     let (dir, store, offline) = setup("1m", n);
     let t = Instant::now();
-    let (tracks, _) = store.load_catalog();
+    let tracks = store.display_candidates();
     let load_ms = t.elapsed().as_millis();
     let heap: usize = tracks.iter().map(|t| t.id.len() + t.title.len() + t.album.len() + t.artist.len() + t.genre.len() + t.format.len() + t.wave.len()).sum();
     println!("load_ms={load_ms} tracks={} offline={offline} approx_heap_mb={}", tracks.len(), heap / 1_000_000);
@@ -140,7 +140,7 @@ fn bench_queries_1m() {
     let db = OrbisDb::open(&dir.join("db.sqlite")).expect("open writer");
     let store = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).expect("open store");
     generate_library(&db, n, 0xC0FFEE, &dir);
-    let shown = std::sync::Arc::new(store.load_catalog().0);
+    let shown = std::sync::Arc::new(store.display_candidates());
     db.sync_display(shown.clone()).expect("sync display");
     let mut session = orbis_types::PersistedSession::default();
     session.liked = shown.iter().step_by((shown.len() / 5_000).max(1)).map(|t| t.id.clone()).collect();

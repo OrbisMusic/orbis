@@ -39,8 +39,9 @@ fn orbit_radio_prefers_unqueued_same_genre_different_artist() {
     let tracks = vec![mk_track("seed", "Artist1", "Jazz", 200.0), mk_track("same_g", "Artist2", "Jazz", 200.0), mk_track("other_g", "Artist3", "Rock", 200.0)];
     let picks = pick_orbit_radio_tracks(&tracks, &["seed"], Some("seed"), 2);
     assert_eq!(picks, vec!["same_g", "other_g"]);
-    assert_eq!(count_orbit_radio_candidates(&tracks, Some("seed"), 8), 2);
-    assert_eq!(count_orbit_radio_candidates(&tracks, Some("seed"), 1), 1);
+    assert_eq!(count_orbit_radio_candidates(tracks.len() as u64, true, 8), 2);
+    assert_eq!(count_orbit_radio_candidates(tracks.len() as u64, true, 1), 1);
+    assert_eq!(count_orbit_radio_candidates(0, false, 8), 0);
 }
 
 #[test]

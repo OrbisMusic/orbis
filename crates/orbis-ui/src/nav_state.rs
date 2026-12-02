@@ -120,15 +120,24 @@ impl OrbisApp {
         self.artists_view.selected_artist = None;
         self.nav = ActiveNav::Artists;
     }
-    pub fn open_artist_detail(&mut self, artist_name: &str) {
+    /// Opens the artist's page once the catalog says the library has the artist; nothing happens otherwise.
+    pub fn open_artist_detail(&mut self, artist_name: &str, cx: &mut gpui::Context<'_, Self>) {
         let key = crate::artists::state::artist_key(artist_name);
-        if !self.tracks.iter().any(|t| crate::artists::state::artist_key(&t.artist) == key) {
-            return;
-        }
-        self.reset_overlays();
-        self.artists_view.selected_artist = Some(key);
-        self.artists_view.about_tab = false;
-        self.nav = ActiveNav::Artists;
+        let queries = self.queries.clone();
+        cx.spawn(async move |this, cx| {
+            let present = queries.ask(|r| orbis_types::QueryRequest::ArtistsPresent(vec![key.clone()], r)).await;
+            if !present.is_some_and(|found| found.contains(&key)) {
+                return;
+            }
+            let _ = this.update(cx, |app, cx| {
+                app.reset_overlays();
+                app.artists_view.selected_artist = Some(key);
+                app.artists_view.about_tab = false;
+                app.nav = ActiveNav::Artists;
+                app.invalidate(crate::region_views::Dirty::Nav, cx);
+            });
+        })
+        .detach();
     }
     /// Opens Compositions filtered to one work with its recordings expanded.
     pub fn open_composition(&mut self, work_id: &str, title: &str) {
@@ -144,10 +153,8 @@ impl OrbisApp {
         self.nav = ActiveNav::Tracks;
     }
 
+    /// The page shows the track once its row is read (`track_by_id`).
     pub fn open_track_detail(&mut self, track_id: &str, cx: &mut gpui::Context<'_, Self>) {
-        if self.track_by_id(track_id).is_none() {
-            return;
-        }
         let nav = self.nav.clone();
         self.reset_overlays();
         self.tracks_view.open_detail(&nav, track_id);

@@ -132,7 +132,7 @@ pub fn render_offline_section(app: &OrbisApp, p: Palette, cx: &mut Context<'_, O
                     .child(icon_svg("users", 12.5 * p.m.zoom, p.accent))
                     .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(name.clone()))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.open_artist_detail(&n_click);
+                        this.open_artist_detail(&n_click, cx);
                         cx.notify();
                     }))
                     .into_any_element()

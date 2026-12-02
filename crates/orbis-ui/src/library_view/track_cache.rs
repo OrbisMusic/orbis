@@ -1,7 +1,9 @@
 //! Catalog rows looked up by track id, capped at `MAX_TRACKS`; misses of one frame go out as one `Rows` read.
+//! The UI's only rows by id: pages put the rows they read here too, so a row on screen is found at once.
 
 use super::lru::Lru;
 use orbis_types::{QueryHandle, Track};
+use std::cell::RefCell;
 use std::collections::HashSet;
 
 /// Rows kept (million-track spec).
@@ -17,12 +19,25 @@ pub struct TrackCache {
     generation: u64,
     /// A row landed since the last `invalidate`.
     fresh: bool,
+    /// Ids the library has no row for at this generation: never asked again before the next change.
+    absent: HashSet<String>,
+    /// Ids a render looked up (`lookup`) that are missing or stale; `ask_looked_up` queues them.
+    looked_up: RefCell<Vec<String>>,
     pub(super) queries: QueryHandle,
 }
 
 impl TrackCache {
     pub fn new(queries: QueryHandle) -> Self {
-        Self { rows: Lru::new(MAX_TRACKS), pending: HashSet::new(), missing: Vec::new(), generation: 0, fresh: false, queries }
+        Self {
+            rows: Lru::new(MAX_TRACKS),
+            pending: HashSet::new(),
+            missing: Vec::new(),
+            generation: 0,
+            fresh: false,
+            absent: HashSet::new(),
+            looked_up: RefCell::default(),
+            queries,
+        }
     }
 
     #[cfg(test)]
@@ -35,12 +50,43 @@ impl TrackCache {
         self.rows.get(id).map(|(_, t)| t)
     }
 
+    /// Like [`Self::cached`] from code that sees only `&self` (renders): a missing or stale row is noted for
+    /// `ask_looked_up` (event loop); true in `.1` when this is the first note since the last one (the caller wakes the event loop).
+    pub fn lookup(&self, id: &str) -> (Option<&Track>, bool) {
+        let row = self.rows.get(id);
+        if row.is_some_and(|(read_at, _)| *read_at == self.generation) || self.absent.contains(id) || self.pending.contains(id) {
+            return (row.map(|(_, t)| t), false);
+        }
+        let mut asked = self.looked_up.borrow_mut();
+        let first = asked.is_empty();
+        if !asked.iter().any(|a| a == id) {
+            asked.push(id.to_owned());
+        }
+        (row.map(|(_, t)| t), first)
+    }
+
+    /// Queues the ids renders looked up; true when a flush is due.
+    #[allow(dead_code)]
+    pub(super) fn queue_looked_up(&mut self) -> bool {
+        let ids = std::mem::take(self.looked_up.get_mut());
+        ids.iter().fold(false, |due, id| self.queue(id) | due)
+    }
+
+    /// Rows another read brought (a page, an action's read): kept as current.
+    pub fn remember(&mut self, rows: &[Track]) {
+        for t in rows {
+            self.absent.remove(&t.id);
+            self.rows.insert(t.id.clone(), (self.generation, t.clone()));
+        }
+        self.rows.evict(|_| false);
+    }
+
     /// Marks `id` used and queues a read when it is missing or older than the last change; true when the queue was empty
     /// (the caller schedules one flush).
     pub(super) fn queue(&mut self, id: &str) -> bool {
         let generation = self.generation;
         let current = self.rows.touch(id).is_some_and(|(read_at, _)| *read_at == generation);
-        if current || self.pending.contains(id) {
+        if current || self.pending.contains(id) || self.absent.contains(id) {
             return false;
         }
         self.pending.insert(id.to_owned());
@@ -62,11 +108,13 @@ impl TrackCache {
         for id in ids {
             self.pending.remove(id);
         }
-        let Some(rows) = rows.filter(|r| !r.is_empty()) else { return false };
-        for t in rows {
-            self.rows.insert(t.id.clone(), (generation, t));
+        let Some(rows) = rows else { return false };
+        let found: HashSet<&str> = rows.iter().map(|t| t.id.as_str()).collect();
+        self.absent.extend(ids.iter().filter(|id| !found.contains(id.as_str())).cloned());
+        if rows.is_empty() {
+            return false;
         }
-        self.rows.evict(|_| false);
+        self.remember(&rows);
         self.fresh = true;
         true
     }
@@ -74,6 +122,7 @@ impl TrackCache {
     /// The catalog changed: cached rows are read again on next use. True when rows were shown since the last change.
     pub fn invalidate(&mut self) -> bool {
         self.generation += 1;
+        self.absent.clear();
         // Queued ids not sent yet go out at the new generation.
         self.pending.clear();
         self.pending.extend(self.missing.iter().cloned());

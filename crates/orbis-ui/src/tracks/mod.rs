@@ -5,6 +5,8 @@ mod focus;
 mod header;
 pub(crate) mod hover_actions;
 #[cfg(test)]
+mod old_rows;
+#[cfg(test)]
 mod oracle_tests;
 pub(crate) mod page_rows;
 mod popover;
@@ -20,7 +22,7 @@ use crate::i18n::{t, tf};
 use crate::library_view::after_render;
 use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
-pub use filter_sort::{InputRevs, PlayCounts, play_count};
+pub use filter_sort::{PlayCounts, play_count};
 use focus::render_focus_panel;
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Styled, deferred, div, prelude::*};
 use header::render_tracks_header;
@@ -30,12 +32,6 @@ use table_header::render_table_header;
 use table_row::render_empty_state;
 
 impl OrbisApp {
-    /// The rows `table` shows (positions in `tracks`), cached on revisions instead of the liked / stats maps.
-    pub fn table_rows(&self, table: &TracksViewState) -> std::sync::Arc<Vec<usize>> {
-        let revs = InputRevs { liked: (self.liked_rev, self.session.liked.len()), stats: self.stats_rev };
-        table.visible_indices_at(&self.tracks, self.tracks_rev, &self.session.liked, &self.session.ratings, &self.session.play_counts, revs)
-    }
-
     pub fn table_view(&self, scope: TableScope) -> &TracksViewState {
         match scope {
             TableScope::Library => &self.tracks_view,

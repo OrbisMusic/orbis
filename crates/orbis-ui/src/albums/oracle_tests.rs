@@ -177,7 +177,7 @@ fn album_table_matches_old_rows() {
     let lib = library("table");
     let (s, tracks) = (&lib.session, &lib.tracks);
     let old = |st: &TracksViewState| -> Vec<String> {
-        st.visible_indices(tracks, 1, &s.liked, &s.ratings, &s.play_counts).iter().map(|&i| tracks[i].id.clone()).collect()
+        st.visible_indices(tracks, &s.liked, &s.ratings, &s.play_counts).iter().map(|&i| tracks[i].id.clone()).collect()
     };
     let page = || TracksViewState { only_album: Some("milesdavis::kindofblue".into()), ..TracksViewState::album_page() };
     for col in [Index, Title, Duration, Artist, Album, Format, Genre, Rating, Plays] {

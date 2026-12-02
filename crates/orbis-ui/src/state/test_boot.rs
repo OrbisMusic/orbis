@@ -7,7 +7,7 @@ use crate::toast::ToastQueue;
 use gpui::{TestAppContext, WindowHandle};
 use orbis_control::{CoreFake, CoreHandle};
 use orbis_db::{OrbisDb, OrbisStore};
-use orbis_types::{PersistedSession, Track};
+use orbis_types::{PersistedSession, StoreWrite, Track};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -45,6 +45,10 @@ fn test_boot(core: CoreHandle) -> Boot {
     std::fs::create_dir_all(&dir).expect("create the test dir");
     let path = dir.join("orbis.sqlite");
     let db = OrbisDb::open(&path).expect("open the test db");
+    // The library lives in the catalog: its rows, and the display mirror in this order ("#" = t000 first).
+    let tracks: Vec<_> = (0..TRACKS).map(synthetic_track).collect();
+    db.store(StoreWrite::UserTracks(tracks.clone())).expect("save the test tracks");
+    db.sync_display(Arc::new(tracks)).expect("mirror the test tracks");
     let store = OrbisStore::open(&path, dir.clone()).expect("open the test store");
     Boot {
         toasts: ToastQueue::new(),
@@ -53,9 +57,8 @@ fn test_boot(core: CoreHandle) -> Boot {
         decks_dir: dir.join("decks"),
         mixes: Vec::new(),
         album_dates: Arc::default(),
-        renames: Default::default(),
         display_sync: None,
-        tracks: Arc::new((0..TRACKS).map(synthetic_track).collect()),
+        mirrored: async_channel::unbounded().1,
         session: PersistedSession::default(),
         is_remote: false,
         remote_bridge: RemoteBridge::local(core),

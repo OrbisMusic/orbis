@@ -11,7 +11,8 @@ mod submenu;
 
 pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
-    let n = app.album_cache.groups(&app.tracks, app.tracks_rev).len().to_string();
+    let n = app.pages.facets().map_or(0, |f| f.albums).to_string();
+    crate::library_view::after_render(cx, |pages, cx| pages.want_facets(cx));
     let active_sub = app.avatar_submenu;
 
     let submenu_row = |id: &'static str, ico: &'static str, label: &'static str, target: AvatarSubmenu, cx: &mut Context<'_, OrbisApp>| {

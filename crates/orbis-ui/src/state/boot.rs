@@ -1,5 +1,5 @@
 use super::OrbisApp;
-use crate::display_sync::DisplaySync;
+use crate::display_mirror::DisplayMirror;
 use crate::i18n::{t, tf};
 use crate::metadata_actions::Renames;
 use crate::remote_bridge::{RemoteBridge, RemoteConnectSession};
@@ -7,7 +7,7 @@ use crate::toast::{ToastKind, ToastQueue};
 use anyhow::Context as _;
 use orbis_control::OrbisCore;
 use orbis_db::{OrbisDb, OrbisStore};
-use orbis_types::{Mix, PersistedSession, Track};
+use orbis_types::{Mix, PersistedSession};
 use std::sync::Arc;
 
 /// The startup steps that can fail (opening the db, starting the core), run before the window opens so a failure
@@ -21,9 +21,9 @@ pub(crate) struct Boot {
     pub(super) decks_dir: std::path::PathBuf,
     pub(super) mixes: Vec<Mix>,
     pub(super) album_dates: Arc<crate::album_logic::AlbumDates>,
-    pub(super) renames: Renames,
-    pub(super) display_sync: Option<DisplaySync>,
-    pub(super) tracks: Arc<Vec<Track>>,
+    /// The display mirror's worker (`None` on the throwaway fallback db) and the keys each of its passes moved.
+    pub(super) display_sync: Option<DisplayMirror>,
+    pub(super) mirrored: async_channel::Receiver<Renames>,
     pub(super) session: PersistedSession,
     pub(super) is_remote: bool,
     pub(super) remote_bridge: RemoteBridge,
@@ -46,26 +46,13 @@ impl OrbisApp {
                 open(fallback.as_path()).context("the fallback sqlite database could not be opened")?
             }
         };
-        let (mut tracks, mixes) = store.load_catalog();
+        // The demo seed only: the library itself stays in the catalog, read a page at a time.
+        let (seed, mixes) = store.load_seed();
         let album_dates = Arc::new(store.track_added_and_year());
-        let mut renames = Renames::default();
-        crate::metadata_actions::apply_online_overlay(
-            &mut tracks,
-            &store.load_all_album_metadata(),
-            &store.load_all_track_metadata(),
-            &store.load_all_artist_metadata(),
-            &mut renames,
-        );
-        // The catalog's display mirror is written off the UI thread.
-        let display_sync = (!db_fallback).then(|| {
-            let db = db.clone();
-            DisplaySync::spawn(move || Some(db), |db, shown| Ok(db.sync_display(Arc::clone(shown))?), std::time::Duration::from_secs(2))
-        });
-        let tracks = Arc::new(tracks);
-        if let Some(sync) = &display_sync {
-            sync.submit(&tracks);
-        }
-        let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
+        // The catalog's display mirror is written off the UI thread; the window asks for its first pass.
+        let (mirrored_tx, mirrored) = async_channel::unbounded();
+        let display_sync = (!db_fallback).then(|| crate::display_mirror::spawn(db.clone(), mirrored_tx));
+        let ids: Vec<String> = seed.iter().map(|t| t.id.clone()).collect();
         let session = store.load_session(&ids);
         orbis_db::separators::set_extra_separators(&session.extra_separators);
         if db_fallback {
@@ -80,11 +67,12 @@ impl OrbisApp {
                 RemoteBridge::from_remote(sess)
             }
             None => {
-                let core = OrbisCore::start(&OrbisStore::app_support_dir(), db.clone(), Arc::clone(&tracks)).context("the playback core could not start")?;
+                // The seed only fills an empty catalog; the core reads everything else from it.
+                let core = OrbisCore::start(&OrbisStore::app_support_dir(), db.clone(), seed).context("the playback core could not start")?;
                 RemoteBridge::local(core)
             }
         };
         let decks_dir = OrbisStore::app_support_dir().join("decks");
-        Ok(Boot { toasts, db, store, decks_dir, mixes, album_dates, renames, display_sync, tracks, session, is_remote, remote_bridge })
+        Ok(Boot { toasts, db, store, decks_dir, mixes, album_dates, display_sync, mirrored, session, is_remote, remote_bridge })
     }
 }

@@ -38,7 +38,7 @@ fn load_skips_rows_without_scan_order() {
     let audio = dir.join("x.flac");
     fs::write(&audio, b"fLaC").unwrap();
     ingest(&db, "core-only", audio, "fp");
-    assert!(store.load_catalog().0.iter().all(|t| t.id != "core-only"));
+    assert!(store.display_candidates().iter().all(|t| t.id != "core-only"));
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -53,7 +53,7 @@ fn load_hides_offline_volume() {
         catalog_track("here", "here", present),
     ]))
     .unwrap();
-    let ids: Vec<String> = store.load_catalog().0.into_iter().map(|t| t.id).collect();
+    let ids: Vec<String> = store.display_candidates().into_iter().map(|t| t.id).collect();
     assert_eq!(ids, ["here"]);
     let _ = fs::remove_dir_all(&dir);
 }
@@ -85,7 +85,7 @@ fn load_shows_relinked_file_once() {
     // Relink points the old id at the moved file; a later import saves that file under its own id.
     rusqlite::Connection::open(&db_path).unwrap().execute("UPDATE tracks SET audio_path = ?1 WHERE id = 'old'", [moved.to_string_lossy()]).unwrap();
     db.store(StoreWrite::UserTracks(vec![catalog_track("new", "song", moved)])).unwrap();
-    let ids: Vec<String> = store.load_catalog().0.into_iter().map(|t| t.id).collect();
+    let ids: Vec<String> = store.display_candidates().into_iter().map(|t| t.id).collect();
     assert_eq!(ids, ["new"]);
     let _ = fs::remove_dir_all(&dir);
 }

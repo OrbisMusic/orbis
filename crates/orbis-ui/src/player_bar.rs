@@ -150,7 +150,7 @@ fn render_meta(app: &OrbisApp, cur: &Track, p: Palette, cx: &mut Context<'_, Orb
                 )))
                 .child(artist_line(cur, p).id("now-artist-link").cursor_pointer().hover(|s| s.text_color(p.accent)).text_color(p.muted).on_click(
                     cx.listener(move |this, _, _, cx| {
-                        this.open_artist_detail(&cur_artist);
+                        this.open_artist_detail(&cur_artist, cx);
                         cx.notify();
                     }),
                 )),

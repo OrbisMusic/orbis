@@ -20,7 +20,7 @@ pub fn render_online_row(app: &OrbisApp, idx: usize, item: &OnlineItem, secs: f3
     let is_expanded = item.ia_identifier.as_deref().is_some_and(|id| st.expanded_releases.contains_key(id));
 
     let existing_local =
-        if !item.is_release { st.local_index.find_existing(&item.artist, &item.album, &item.title, None, &item.format).map(str::to_string) } else { None };
+        if !item.is_release { app.existing_download(&item.artist, &item.album, &item.title, None, &item.format).map(|t| t.id.clone()) } else { None };
 
     let item_prev = item.clone();
     let item_dl = item.clone();

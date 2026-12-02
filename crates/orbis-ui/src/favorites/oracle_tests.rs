@@ -74,7 +74,7 @@ fn favorites_match_old_selection() {
         table.title_query = tq.into();
         table.focus_format = fmt.map(str::to_string);
         let old: Vec<String> =
-            table.visible_indices(&tracks, 1, &session.liked, &session.ratings, &session.play_counts).iter().map(|&i| tracks[i].id.clone()).collect();
+            table.visible_indices(&tracks, &session.liked, &session.ratings, &session.play_counts).iter().map(|&i| tracks[i].id.clone()).collect();
         assert_eq!(query_ids(&lib, &table.to_query()), old, "table:{name}");
     }
     let live = session.liked.iter().filter(|id| idx.contains_key(id.as_str())).count();

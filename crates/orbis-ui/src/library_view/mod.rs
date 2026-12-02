@@ -56,6 +56,8 @@ pub struct LibraryPages {
     pub search: PageSource<Track>,
     /// The tracks of a detail view (the open track's album).
     pub detail: PageSource<Track>,
+    /// The album modal's tracks (it can open over any page).
+    pub modal_album: PageSource<Track>,
     /// The tracks table of the open genre page.
     pub genre_tracks: PageSource<Track>,
     /// The tracks table of the open artist page.
@@ -95,6 +97,7 @@ impl LibraryPages {
             user: UserPages::new(queries),
             search: PageSource::new(all(), queries.clone(), |p| &mut p.search),
             detail: PageSource::new(all(), queries.clone(), |p| &mut p.detail),
+            modal_album: PageSource::new(all(), queries.clone(), |p| &mut p.modal_album),
             genre_tracks: PageSource::new(all(), queries.clone(), |p| &mut p.genre_tracks),
             artist_tracks: PageSource::new(all(), queries.clone(), |p| &mut p.artist_tracks),
             composers: Classical::new(queries.clone(), |p| &mut p.composers),
@@ -130,6 +133,7 @@ impl LibraryPages {
             | self.playlist.invalidate()
             | self.search.invalidate()
             | self.detail.invalidate()
+            | self.modal_album.invalidate()
             | self.genre_tracks.invalidate()
             | self.artist_tracks.invalidate()
             | self.artist_page.invalidate()

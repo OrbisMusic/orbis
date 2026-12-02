@@ -96,7 +96,11 @@ impl OrbisApp {
 
     pub fn sync_menubar(&mut self) {
         let playing = self.is_playing();
-        let track = self.queue.current.as_deref().and_then(|id| self.track_index.get(id)).and_then(|&i| self.tracks.get(i));
+        // Field by field (not `current_track`), so the dock icon and the menu bar can be updated while it is borrowed.
+        let (track, wake) = self.queue.current.as_deref().map_or((None, false), |id| self.pages.cache.lookup(id));
+        if wake {
+            let _ = self.wake_tx.try_send(());
+        }
         self.dock_icon.sync(track.filter(|_| playing && self.session.slots.dock_cover_art).and_then(|t| t.cover_path.as_deref()));
         let track = track.map(|t| (t.title.as_str(), t.artist.as_str()));
         self.menubar.sync(self.session.slots.show_menubar_marquee, playing, track, self.desktop_widgets.count() > 0, Instant::now());
@@ -216,7 +220,7 @@ impl OrbisApp {
             return;
         }
         self.importing = true;
-        let had_local = self.tracks.iter().any(|t| t.id.starts_with("local-"));
+        let queries = self.queries.clone();
         let prev_scan = self.session.last_library_scan_unix;
         // The core scans on its own thread, saves and queues each batch, and skips the tracks the user removed.
         // Already-imported files untouched since the last scan are skipped; edited ones are re-read.
@@ -229,6 +233,8 @@ impl OrbisApp {
         let core = self.audio.handle();
         let toast_id = self.toast_loading(t(loc, "toast.scanning_music"));
         cx.spawn(async move |this, cx| {
+            // The library as shown before this scan (the display mirror takes the new tracks after it).
+            let had_local = queries.ask(orbis_types::QueryRequest::LibraryFacets).await.is_some_and(|f| f.total > 0);
             let scan_started = std::time::SystemTime::now();
             let mut found = Vec::new();
             let saved_ok = loop {
@@ -265,17 +271,11 @@ impl OrbisApp {
                     app.invalidate_each(Dirty::settings(), cx);
                     return;
                 }
-                let had_current = app.current_track().is_some();
-                let mut added = 0_usize;
-                for tr in found {
-                    if !app.track_index.contains_key(&tr.id) {
-                        app.track_index.insert(tr.id.clone(), app.tracks.len());
-                        std::sync::Arc::make_mut(&mut app.tracks).push(tr);
-                        added += 1;
-                    }
-                }
+                let had_current = app.queue.current.is_some();
+                // The core saved every new or edited file it read; the display mirror shows them once its pass lands.
+                let added = found.len();
                 if added > 0 {
-                    app.tracks_rev = app.tracks_rev.wrapping_add(1);
+                    app.mirror_display();
                     app.classical_graph = app.store.load_classical_graph();
                     app.engine_ui.ipc_cache.borrow_mut().clear();
                 }

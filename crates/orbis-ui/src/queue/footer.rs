@@ -41,8 +41,8 @@ pub(crate) fn render_empty_state(app: &OrbisApp, p: Palette, cx: &mut Context<'_
                         .child(icon_svg("play-fill", 13.5 * p.m.zoom, p.primary_ink))
                         .child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "queue.play_library")))
                         .on_click(cx.listener(|this, _, _, cx| {
-                            let all: Vec<String> = this.tracks.iter().map(|t| t.id.clone()).collect();
-                            this.start_queue(all, 0, "Your Shelf", None);
+                            let library = orbis_types::library_query::LibraryQuery { sort: orbis_types::library_query::QuerySort::Index, ..Default::default() };
+                            this.start_query_queue(library, None, false, "Your Shelf");
                             this.invalidate(Dirty::Queue, cx);
                         })),
                 )

@@ -88,7 +88,7 @@ pub(crate) fn library_of(tag: &str, tracks: Vec<Track>, session: PersistedSessio
 
 fn ui_ids(lib: &Library, view: &TracksViewState) -> Vec<String> {
     let ratings: &Ratings = &lib.session.ratings;
-    view.visible_indices(&lib.tracks, 1, &lib.session.liked, ratings, &lib.session.play_counts).iter().map(|&i| lib.tracks[i].id.clone()).collect()
+    view.visible_indices(&lib.tracks, &lib.session.liked, ratings, &lib.session.play_counts).iter().map(|&i| lib.tracks[i].id.clone()).collect()
 }
 
 fn sql_ids(lib: &Library, view: &TracksViewState) -> Vec<String> {
@@ -200,7 +200,7 @@ fn groups_match_ui_grouping() {
         rows.into_iter().map(|g| (g.key, g.name, g.track_count, g.album_count, g.lead_id)).collect()
     };
 
-    let artists = crate::artists::state::artist_index_groups(t)
+    let artists = crate::artists::old_grid::artist_index_groups(t)
         .into_iter()
         .map(|g| (g.key, g.name, g.tracks.len() as u64, g.album_count as u64, t[lead(&g.tracks)].id.clone(), g.tracks[0]))
         .collect();

@@ -87,10 +87,13 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisA
             );
         }
     } else if q.is_empty() {
-        // A typed query waits for search hits; scanning 300K tracks per keystroke frame stalls the UI.
-        for t in app.tracks.iter().take(8) {
-            rows.push(render_track_row(app, t, &format!("srch-{}", t.id), None, false, p, cx));
+        // A typed query waits for search hits; an empty one shows the first page of the Tracks listing.
+        for n in 0..8 {
+            if let Some(t) = app.pages.tracks.row(n) {
+                rows.push(render_track_row(app, t, &format!("srch-{}", t.id), None, false, p, cx));
+            }
         }
+        crate::library_view::after_render(cx, |pages, cx| pages.tracks.want(0..8, cx));
     }
 
     let body = ai_panel::render_cmd_k_panel(app, rows, p, cx);

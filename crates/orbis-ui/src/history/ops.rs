@@ -67,7 +67,6 @@ impl OrbisApp {
         self.session
             .play_history
             .iter()
-            .filter(|e| self.track_by_id(&e.track_id).is_some())
             .filter(|e| seen.insert(e.track_id.clone()))
             .map(|e| e.track_id.clone())
             .collect()

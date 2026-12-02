@@ -34,8 +34,7 @@ use gpui::{Bounds, FocusHandle, Pixels};
 use orbis_db::OrbisStore;
 use orbis_remote::PairingManager;
 use orbis_types::{ClassicalGraphIndex, PersistedSession};
-use orbis_types::{Mix, Track};
-use std::collections::HashMap;
+use orbis_types::Mix;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -126,22 +125,15 @@ pub struct OrbisApp {
     /// Paged library listings and rows by id; see `library_view`.
     pub pages: crate::library_view::LibraryPages,
     pub audio: CoreAudioFacade,
-    /// Shared copy-on-write: workers (display sync, background builds) take a snapshot by cloning the `Arc`;
-    /// edits go through `Arc::make_mut`, which copies only while a worker still holds the old snapshot.
-    pub tracks: std::sync::Arc<Vec<Track>>,
-    pub track_index: HashMap<String, usize>,
     pub classical_graph: ClassicalGraphIndex,
+    /// Bumped whenever the catalog's rows may have changed (a display mirror pass, saved credits).
     pub tracks_rev: u64,
-    /// Keeps the catalog's display mirror current (`None` on the throwaway fallback db).
-    pub display_sync: Option<crate::display_sync::DisplaySync>,
-    /// `tracks_rev` last handed to `display_sync`; startup hands over rev 0 itself.
-    pub display_synced_rev: u64,
+    /// Keeps the catalog's display mirror current (`None` on the throwaway fallback db); see `mirror_display`.
+    pub display_sync: Option<crate::display_mirror::DisplayMirror>,
     pub liked_rev: u64,
     /// Bumped on every rating or counted-play change; track tables key their sort on it.
     pub stats_rev: u64,
     pub mixes: Vec<Mix>,
-    /// The mixes' (possibly background) build; see `refresh_mixes`.
-    pub mixes_bg: crate::bg_cache::BgCache<Vec<Mix>>,
     /// (tracks_rev, day, locale) the mixes were last built for; see `refresh_mixes`.
     pub mixes_stamp: Option<(u64, u64, u8, orbis_types::LocaleId)>,
     pub session: PersistedSession,
@@ -155,7 +147,6 @@ pub struct OrbisApp {
     pub shelf_sort: AlbumSort,
     // shortcut: loaded once at startup; tracks scanned later sort as newest and show no year until restart.
     pub album_dates: std::sync::Arc<crate::album_logic::AlbumDates>,
-    pub album_cache: crate::album_logic::AlbumCache,
     pub album_fav_only: bool,
     pub album_filter: String,
     pub album_filter_active: bool,
@@ -164,17 +155,7 @@ pub struct OrbisApp {
     /// Album key whose page shows the About tab; any other album opens on Tracks.
     pub album_about: Option<String>,
     pub nav_history: crate::nav_history::NavHistory,
-    /// Album / artist / genre page info keyed by route; valid for one (`tracks_rev`, locale) pair.
-    pub page_info_cache: std::cell::RefCell<(u64, orbis_types::LocaleId, std::collections::HashMap<String, Option<crate::bookmarks::PageInfo>>)>,
-    /// Library groupings keyed by (`tracks_rev`, view inputs): Home, Artists and Genres redraw every frame.
-    pub artist_groups_cache: crate::library_logic::KeyedCache<Vec<crate::artists::state::ArtistIndexGroup>>,
-    /// Albums of the artist or genre page on screen (one detail page shows at a time).
-    pub detail_page_cache: crate::library_logic::KeyedCache<crate::detail_page::DetailPage>,
     /// `session.liked` as a set, keyed on `liked_rev`; see `is_liked`.
-    /// Home's most played artists (positions in `artist_groups()`), keyed on the catalog and the play history.
-    pub top_artists_cache: crate::library_logic::KeyedCache<Vec<usize>>,
-    /// Listen Later items resolved to track ids; see `listen_later_resolved`.
-    pub listen_later_cache: crate::library_logic::KeyedCache<crate::listen_later::ops::ListenLaterResolved>,
     pub liked_set_cache: crate::library_logic::KeyedCache<std::collections::HashSet<String>>,
     pub artists_view: ArtistsViewState,
     pub modal: Option<ModalKind>,

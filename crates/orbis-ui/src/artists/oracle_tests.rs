@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
-use super::old_grid::{filter_sorted, sort_artists, visible_track_ids};
-use super::state::{ArtistSort, artist_index_groups};
+use super::old_grid::{artist_index_groups, filter_sorted, sort_artists, visible_track_ids};
+use super::state::ArtistSort;
 use crate::detail_page::build_detail_page;
 use crate::library_view::artist_tracks_query;
 use crate::rating::{Ratings, artist_key as rating_artist_key};

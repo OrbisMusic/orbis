@@ -63,7 +63,8 @@ impl OrbisApp {
 
     pub fn save_favorites_as_playlist(&mut self) {
         let loc = self.session.locale;
-        let songs: Vec<String> = self.session.liked.iter().rev().filter(|id| self.track_by_id(id).is_some()).cloned().collect();
+        // Removing a track unlikes it, so every liked id is in the library.
+        let songs: Vec<String> = self.session.liked.iter().rev().cloned().collect();
         if songs.is_empty() {
             return;
         }

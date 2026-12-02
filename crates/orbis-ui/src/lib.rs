@@ -24,6 +24,7 @@ pub mod deck_materializer;
 pub mod desktop_widgets;
 pub mod detail_page;
 pub mod device_actions;
+pub mod display_mirror;
 pub mod display_sync;
 pub mod dock_icon;
 pub mod favorites;
@@ -49,9 +50,9 @@ mod layers;
 pub mod lens_bookmarks;
 pub mod lens_drawer;
 pub mod library_logic;
-mod library_remove;
 #[cfg(test)]
 mod library_ram_tests;
+mod library_remove;
 mod library_view;
 pub mod listen_later;
 pub mod made_for_you;
@@ -86,8 +87,6 @@ pub mod render_counters;
 #[cfg(test)]
 mod render_tests;
 pub mod responsive;
-#[cfg(test)]
-mod scale_bench;
 pub mod search;
 pub mod settings;
 pub mod shelf;
@@ -292,11 +291,6 @@ impl Render for OrbisApp {
         }
         let here = self.current_location();
         self.nav_history.record(here);
-        if self.nav == state::ActiveNav::Search {
-            self.search_view.sync_caches(&self.tracks, &self.track_index, self.tracks_rev);
-        } else {
-            self.search_view.local_index.release();
-        }
         let live_meter = self.audio.meter_snapshot();
         let mini_active = self.mini_player.active;
 

@@ -1,5 +1,4 @@
 use crate::album_card::AlbumCardData;
-use crate::library_logic::norm_key;
 use crate::library_view::LibraryPages;
 use crate::region_views::Dirty;
 use crate::state::OrbisApp;
@@ -7,8 +6,6 @@ use gpui::Context;
 use orbis_catalog::{AudioFormat, build_download_path, default_downloads_dir};
 use orbis_types::queries::SearchSection;
 use orbis_types::{QueryHandle, QueryRequest, Track};
-use std::collections::HashMap;
-use std::path::PathBuf;
 
 /// `(catalog epoch, query, hits_rev)` a section was read for.
 type SectionKey = (u64, String, u64);
@@ -106,68 +103,13 @@ impl LibraryPages {
     }
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct LocalLibraryIndex {
-    tracks_rev: u64,
-    built: bool,
-    base_dir: PathBuf,
-    by_path: HashMap<PathBuf, String>,
-    by_title: HashMap<String, Vec<(String, String)>>,
-}
-
-impl LocalLibraryIndex {
-    #[cfg(test)]
-    pub fn from_tracks(tracks: &[Track], base_dir: PathBuf, tracks_rev: u64) -> Self {
-        let mut idx = Self { base_dir, ..Default::default() };
-        idx.rebuild(tracks, tracks_rev);
-        idx
-    }
-
-    pub fn sync(&mut self, tracks: &[Track], tracks_rev: u64) {
-        if self.built && self.tracks_rev == tracks_rev {
-            return;
-        }
-        if self.base_dir.as_os_str().is_empty() {
-            self.base_dir = default_downloads_dir();
-        }
-        self.rebuild(tracks, tracks_rev);
-    }
-
-    /// Frees the maps (and their capacity) once the Search page is left.
-    pub fn release(&mut self) {
-        if self.built {
-            *self = Self::default();
-        }
-    }
-
-    fn rebuild(&mut self, tracks: &[Track], tracks_rev: u64) {
-        self.by_path.clear();
-        self.by_title.clear();
-        self.by_path.reserve(tracks.len());
-        for tr in tracks {
-            self.by_path.insert(tr.audio_path.clone(), tr.id.clone());
-            let nt = norm_key(&tr.title);
-            if nt.len() >= 3 {
-                self.by_title.entry(nt).or_default().push((norm_key(&tr.artist), tr.id.clone()));
-            }
-        }
-        self.tracks_rev = tracks_rev;
-        self.built = true;
-    }
-
-    pub fn find_existing(&self, artist: &str, album: &str, title: &str, track_num: Option<u16>, format: &AudioFormat) -> Option<&str> {
-        if !self.base_dir.as_os_str().is_empty()
-            && let Ok(expected) = build_download_path(&self.base_dir, artist, album, title, track_num, format.extension())
-            && let Some(id) = self.by_path.get(&expected)
-        {
-            return Some(id.as_str());
-        }
-        let n_title = norm_key(title);
-        if n_title.len() < 3 {
-            return None;
-        }
-        let n_artist = norm_key(artist);
-        self.by_title.get(&n_title)?.iter().find_map(|(a, id)| (n_artist.is_empty() || a == &n_artist).then_some(id.as_str()))
+impl OrbisApp {
+    /// The library's track for an online result: the file a download of it writes, by its id (`track_id_for_path`);
+    /// `None` until that row is read.
+    /// shortcut: matches the download's path only; the old same-title-and-artist match needs a catalog read by title.
+    pub fn existing_download(&self, artist: &str, album: &str, title: &str, track_num: Option<u16>, format: &AudioFormat) -> Option<&Track> {
+        let path = build_download_path(&default_downloads_dir(), artist, album, title, track_num, format.extension()).ok()?;
+        self.track_by_id(&orbis_db::scanner::track_id_for_path(&path))
     }
 }
 

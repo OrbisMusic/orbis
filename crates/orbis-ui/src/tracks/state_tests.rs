@@ -33,15 +33,15 @@ fn filters_and_sorts_tracks_accurately() {
     let liked = vec!["1".into(), "3".into()];
     let none = Ratings::new();
     let mut st = TracksViewState::default();
-    assert_eq!(st.filter_and_sort(&tracks, 0, &liked, &none, &Default::default()).iter().map(|(_, t)| t.id.as_str()).collect::<Vec<_>>(), vec!["1", "2", "3"]);
+    assert_eq!(st.filter_and_sort(&tracks, &liked, &none, &Default::default()).iter().map(|(_, t)| t.id.as_str()).collect::<Vec<_>>(), vec!["1", "2", "3"]);
 
     st.favorites_only = true;
     st.focus_format = Some("hires".into());
     st.toggle_sort(TrackSortColumn::Duration);
-    assert_eq!(st.filter_and_sort(&tracks, 0, &liked, &none, &Default::default()).iter().map(|(_, t)| t.id.as_str()).collect::<Vec<_>>(), vec!["3", "1"]);
+    assert_eq!(st.filter_and_sort(&tracks, &liked, &none, &Default::default()).iter().map(|(_, t)| t.id.as_str()).collect::<Vec<_>>(), vec!["3", "1"]);
 
     st.title_query = "vic".into();
-    let narrowed = st.filter_and_sort(&tracks, 0, &liked, &none, &Default::default());
+    let narrowed = st.filter_and_sort(&tracks, &liked, &none, &Default::default());
     assert_eq!(narrowed.len(), 1);
     assert_eq!(narrowed[0].1.id, "1");
 }
@@ -51,7 +51,7 @@ fn sorts_and_filters_by_rating_and_refreshes_after_rating_change() {
     let tracks: Vec<Track> = ["1", "2", "3", "4"].iter().map(|id| mk(id, id, "A", "B", 200.0, "FLAC", false)).collect();
     let mut ratings: Ratings = [(track_key("2"), 3), (track_key("3"), 5), (track_key("4"), 3)].into_iter().collect();
     let ids = |st: &TracksViewState, r: &Ratings| {
-        st.visible_indices(&tracks, 0, &[], r, &Default::default()).iter().map(|&i| tracks[i].id.clone()).collect::<Vec<_>>()
+        st.visible_indices(&tracks, &[], r, &Default::default()).iter().map(|&i| tracks[i].id.clone()).collect::<Vec<_>>()
     };
     let mut st = TracksViewState::default();
     st.toggle_sort(TrackSortColumn::Rating);
@@ -128,7 +128,7 @@ fn liked_table_keeps_only_liked_newest_first_and_survives_clear_filters() {
     let tracks: Vec<Track> = ["1", "2", "3"].iter().map(|id| mk(id, id, "A", "B", 200.0, "FLAC", false)).collect();
     let liked: Vec<String> = vec!["3".into(), "1".into()]; // "1" liked last
     let none = Ratings::new();
-    let ids = |st: &TracksViewState| st.filter_and_sort(&tracks, 0, &liked, &none, &Default::default()).iter().map(|(_, t)| t.id.clone()).collect::<Vec<_>>();
+    let ids = |st: &TracksViewState| st.filter_and_sort(&tracks, &liked, &none, &Default::default()).iter().map(|(_, t)| t.id.clone()).collect::<Vec<_>>();
     let mut st = TracksViewState::liked_table();
     assert_eq!(ids(&st), ["1", "3"]);
     st.toggle_sort(TrackSortColumn::Index);
@@ -145,7 +145,7 @@ fn page_tables_scope_to_album_artist_and_local_tracks() {
         mk("demo-3", "C", "Bond", "Born", 200.0, "FLAC", false),
     ];
     let ids =
-        |st: &TracksViewState| st.filter_and_sort(&tracks, 0, &[], &Ratings::new(), &Default::default()).iter().map(|(_, t)| t.id.clone()).collect::<Vec<_>>();
+        |st: &TracksViewState| st.filter_and_sort(&tracks, &[], &Ratings::new(), &Default::default()).iter().map(|(_, t)| t.id.clone()).collect::<Vec<_>>();
     let mut st = TracksViewState::album_page();
     st.only_album = Some(tracks[0].cluster_key());
     assert_eq!(ids(&st), ["local-1", "demo-3"]);
@@ -164,14 +164,13 @@ fn page_tables_scope_to_album_artist_and_local_tracks() {
 }
 
 #[test]
-fn in_place_retag_refreshes_cached_page_list_once_rev_bumps() {
+fn in_place_retag_changes_the_page_list() {
     let mut tracks = vec![mk("1", "A", "X", "B", 200.0, "FLAC", false), mk("2", "B", "X", "B", 200.0, "FLAC", false)];
     let mut st = TracksViewState::genre_page();
     st.focus_genre = Some("Electronic".into());
-    assert_eq!(st.visible_indices(&tracks, 0, &[], &Ratings::new(), &Default::default()).len(), 2);
+    assert_eq!(st.visible_indices(&tracks, &[], &Ratings::new(), &Default::default()).len(), 2);
     tracks[0].genre = "Jazz".into();
-    assert_eq!(st.visible_indices(&tracks, 0, &[], &Ratings::new(), &Default::default()).len(), 2, "same rev serves the cache");
-    assert_eq!(*st.visible_indices(&tracks, 1, &[], &Ratings::new(), &Default::default()), vec![1], "bumped rev drops the retagged track");
+    assert_eq!(st.visible_indices(&tracks, &[], &Ratings::new(), &Default::default()), vec![1], "the retagged track leaves");
 }
 
 #[test]

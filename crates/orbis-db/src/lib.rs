@@ -17,6 +17,7 @@ mod readers;
 mod reconcile;
 pub mod scanner;
 pub mod separators;
+mod seed;
 mod session;
 mod store_ops;
 pub mod tag_credits;
@@ -35,40 +36,10 @@ pub use reconcile::reconcile_missing;
 pub use session::COUNTED_PLAY_PCT;
 pub use writer::{EmbeddingRow, IngestTrack, OrbisDb, SearchOutboxDoc};
 
-use orbis_types::{Mix, Track};
+use orbis_types::Track;
 use rusqlite::Connection;
-use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-
-#[derive(Debug, Deserialize)]
-struct SeedFile {
-    tracks: Vec<SeedTrack>,
-    mixes: Vec<SeedMix>,
-}
-
-#[derive(Debug, Deserialize)]
-struct SeedTrack {
-    id: String,
-    title: String,
-    album: String,
-    artist: String,
-    genre: String,
-    duration: f64,
-    wave: Vec<u16>,
-    cover_path: PathBuf,
-    audio_path: PathBuf,
-}
-
-#[derive(Debug, Deserialize)]
-struct SeedMix {
-    first: String,
-    last: String,
-    genre: String,
-    description: String,
-    ids: Vec<String>,
-    cover_path: PathBuf,
-}
 
 /// Read-only access to the store (one connection); every write goes through the writer actor, [`OrbisDb`].
 pub struct OrbisStore {
@@ -131,52 +102,11 @@ impl OrbisStore {
         Ok(Self { conn: readers::open_read_only(db_path)?, app_dir, listings })
     }
 
-    pub fn load_catalog(&self) -> (Vec<Track>, Vec<Mix>) {
-        let mut tracks = Vec::new();
-        let mut mixes = Vec::new();
-        let mut seen_ids = HashSet::new();
-        let seed_path = self.app_dir.join("seed/seed.json");
-        if let Ok(raw) = std::fs::read_to_string(&seed_path)
-            && let Ok(seed) = serde_json::from_str::<SeedFile>(&raw)
-        {
-            for st in seed.tracks {
-                let peak = st.wave.iter().copied().max().unwrap_or(1).max(1);
-                let wave = if peak <= 255 {
-                    st.wave.into_iter().map(|v| v as u8).collect()
-                } else {
-                    st.wave.into_iter().map(|v| ((u32::from(v) * 255) / u32::from(peak)) as u8).collect()
-                };
-                seen_ids.insert(st.id.clone());
-                tracks.push(Track {
-                    id: st.id,
-                    title: st.title,
-                    album: st.album,
-                    artist: st.artist,
-                    genre: st.genre,
-                    duration: st.duration,
-                    sample_rate: 44_100,
-                    bit_depth: 16,
-                    format: "FLAC".into(),
-                    is_lossy: false,
-                    is_dsd: false,
-                    wave,
-                    cover_path: Some(st.cover_path).filter(|p| p.exists()),
-                    audio_path: st.audio_path,
-                });
-            }
-            for (i, sm) in seed.mixes.into_iter().enumerate() {
-                mixes.push(Mix {
-                    key: format!("seed:{i}"),
-                    art: (i % 10) as u8,
-                    first: sm.first,
-                    last: sm.last,
-                    genre: sm.genre,
-                    description: sm.description,
-                    ids: sm.ids,
-                    cover_path: Some(sm.cover_path).filter(|p| p.exists()),
-                });
-            }
-        }
+    /// Every track the library shows, in "#" order, before the UI's online overlay: the seed's, then the catalog's newest
+    /// first, each id and each file once, without the tracks of an unmounted volume. Only the display mirror reads it.
+    pub fn display_candidates(&self) -> Vec<Track> {
+        let mut tracks = self.load_seed().0;
+        let mut seen_ids: HashSet<String> = tracks.iter().map(|t| t.id.clone()).collect();
         // Relink can point an old id at a file a later import saved under a new id: show that file once, newest first.
         let mut seen_paths = HashSet::new();
         let mut keep = |t: &Track| seen_ids.insert(t.id.clone()) && seen_paths.insert(fnv1a(t.audio_path.as_os_str().as_encoded_bytes()));
@@ -211,7 +141,7 @@ impl OrbisStore {
         for t in &mut tracks {
             scanner::capitalize_words(&mut t.title);
         }
-        (tracks, mixes)
+        tracks
     }
 
     /// One track's waveform and whether it is the analysed one (else the scanner's placeholder, until the

@@ -121,12 +121,12 @@ pub(crate) fn cmd_check(args: &[String]) -> ExitCode {
 fn core_status() -> Value {
     match OrbisStore::open_default() {
         Ok(store) => {
-            let (tracks, mixes) = store.load_catalog();
-            let ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
+            let (seed, mixes) = store.load_seed();
+            let ids: Vec<String> = seed.iter().map(|t| t.id.clone()).collect();
             let s = store.load_session(&ids);
             json!({
                 "version": orbis_types::APP_VERSION,
-                "tracks": tracks.len(),
+                "tracks": store.library_facets().map_or(0, |f| f.total),
                 "mixes": mixes.len(),
                 "theme": s.theme.name(),
                 "dsp_preset": s.dsp.preset_name,

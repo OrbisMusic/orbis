@@ -200,11 +200,8 @@ impl OrbisApp {
             self.invalidate(Dirty::BarColumn, cx);
             self.notify_other_windows(cx);
         }
-        // A table / list built on a worker landed: draw it.
-        if crate::bg_cache::take_landed() {
-            self.invalidate(Dirty::Library, cx);
-            self.notify_other_windows(cx);
-        }
+        // Rows by id that renders looked up and missed (`track_by_id`): read them; their landing repaints.
+        self.pages.cache.ask_looked_up(cx);
         self.fetch_queue_window();
         if self.queue.take_landed() {
             self.invalidate(Dirty::Queue, cx);

@@ -152,7 +152,7 @@ pub(super) fn render_album_hero(
                                         .hover(|s| s.underline())
                                         .child(lead.artist.clone())
                                         .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.open_artist_detail(&artist_link_name);
+                                            this.open_artist_detail(&artist_link_name, cx);
                                             cx.notify();
                                         })),
                                 )

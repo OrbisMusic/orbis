@@ -159,9 +159,8 @@ impl OrbisApp {
             return;
         }
         self.search_view.confirm_album_id = None;
-        self.search_view.local_index.sync(&self.tracks, self.tracks_rev);
         for tr in tracks {
-            let already = self.search_view.local_index.find_existing(&tr.artist, &tr.album, &tr.title, tr.track_num, &tr.format).is_some();
+            let already = self.existing_download(&tr.artist, &tr.album, &tr.title, tr.track_num, &tr.format).is_some();
             if !already && !self.search_view.downloads.contains_key(&tr.id) {
                 self.download_release_track(parent, tr, cx);
             }
@@ -209,11 +208,6 @@ impl OrbisApp {
                             if !remote_only {
                                 app.audio.dispatch(OrbisCommand::IngestTracks { tracks: vec![track.clone()], append_to_queue: false });
                             }
-                            if !app.track_index.contains_key(&track.id) {
-                                app.track_index.insert(track.id.clone(), app.tracks.len());
-                                std::sync::Arc::make_mut(&mut app.tracks).push(track.clone());
-                                app.tracks_rev = app.tracks_rev.wrapping_add(1);
-                            }
                             app.search_view.downloads.insert(id.clone(), DownloadState::Completed { track_id: track.id, remote_only });
                             let title = title_for_toast.clone();
                             app.store_write(write, move |app, res| {
@@ -221,6 +215,8 @@ impl OrbisApp {
                                 if res.is_err() {
                                     app.toast_error(t(loc, "toast.save_tracks_failed"));
                                 } else {
+                                    // The new track shows once the display mirror has it.
+                                    app.mirror_display();
                                     app.toast_success(tf(loc, "search.toast_downloaded", &[("title", &title)]));
                                 }
                             });

@@ -1,7 +1,6 @@
-use super::cache::LocalLibraryIndex;
 use super::text_edit::SharedInputLayout;
 use orbis_catalog::{CatalogDownloader, OnlineItem, OnlineSource, ProviderStatus, ReleaseTrack, SearchFilter};
-use orbis_types::{SearchHit, Track};
+use orbis_types::SearchHit;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::PathBuf;
@@ -103,7 +102,6 @@ pub struct SearchViewState {
     pub online_loading: bool,
     pub offline_hits: Vec<SearchHit>,
     pub offline_hits_rev: u64,
-    pub(crate) local_index: LocalLibraryIndex,
     pub online_items: Vec<OnlineItem>,
     pub provider_statuses: Vec<(OnlineSource, ProviderStatus)>,
     pub expanded_releases: HashMap<String, ReleaseExpandState>,
@@ -134,7 +132,6 @@ impl Default for SearchViewState {
             online_loading: false,
             offline_hits: Vec::new(),
             offline_hits_rev: 0,
-            local_index: LocalLibraryIndex::default(),
             online_items: Vec::new(),
             provider_statuses: Vec::new(),
             expanded_releases: HashMap::new(),
@@ -180,14 +177,6 @@ impl SearchViewState {
         self.provider_statuses.clear();
         self.online_loading = false;
         self.confirm_album_id = None;
-    }
-
-    /// `_track_index` is what `lib.rs` still passes; it goes with `app.tracks` (C15).
-    pub fn sync_caches(&mut self, tracks: &std::sync::Arc<Vec<Track>>, _track_index: &HashMap<String, usize>, tracks_rev: u64) {
-        // Only online results are checked against the library; 300K-track maps are not worth building otherwise.
-        if !self.online_items.is_empty() {
-            self.local_index.sync(tracks, tracks_rev);
-        }
     }
 
     pub fn filter(&self) -> SearchFilter {

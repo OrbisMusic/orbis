@@ -1,28 +1,6 @@
-use super::cache::LocalLibraryIndex;
 use super::state::{SearchViewState, SourceFilter};
 use orbis_catalog::{AudioFormat, OnlineItem, OnlineLicense, OnlineSource, build_download_path};
-use orbis_types::Track;
-use std::collections::HashMap;
 use std::path::PathBuf;
-
-fn mk_track(id: &str, artist: &str, title: &str, path: PathBuf) -> Track {
-    Track {
-        id: id.into(),
-        title: title.into(),
-        album: "Alb".into(),
-        artist: artist.into(),
-        genre: "Classical".into(),
-        duration: 180.0,
-        sample_rate: 44_100,
-        bit_depth: 16,
-        format: "FLAC".into(),
-        is_lossy: false,
-        is_dsd: false,
-        wave: vec![],
-        cover_path: None,
-        audio_path: path,
-    }
-}
 
 #[test]
 fn stale_generation_and_album_threshold_guards_work() {
@@ -36,13 +14,13 @@ fn stale_generation_and_album_threshold_guards_work() {
 }
 
 #[test]
-fn library_matching_detects_downloaded_path_and_normalized_title() {
+fn a_download_is_found_by_the_id_its_file_gets() {
     let base = PathBuf::from("/tmp/orbis-test-dl");
-    let expected = build_download_path(&base, "Bach", "Goldberg", "Aria", Some(1), "flac").unwrap();
-    let tracks = vec![mk_track("t1", "Bach", "Aria", expected), mk_track("t2", "Quantum Jazz", "Jingle Jazz", PathBuf::from("/other/file.mp3"))];
-    let idx = LocalLibraryIndex::from_tracks(&tracks, base.clone(), 0);
-    assert_eq!(idx.find_existing("Bach", "Goldberg", "Aria", Some(1), &AudioFormat::Flac), Some("t1"));
-    assert_eq!(idx.find_existing("quantum jazz", "Other", "Jingle-Jazz!", None, &AudioFormat::Mp3), Some("t2"));
+    let path = build_download_path(&base, "Bach", "Goldberg", "Aria", Some(1), "flac").unwrap();
+    // The scanner names the downloaded file's track after its path: the same online result always maps to it.
+    let again = build_download_path(&base, "Bach", "Goldberg", "Aria", Some(1), "flac").unwrap();
+    assert_eq!(orbis_db::scanner::track_id_for_path(&path), orbis_db::scanner::track_id_for_path(&again));
+    assert_ne!(path, build_download_path(&base, "Bach", "Goldberg", "Aria", Some(2), "flac").unwrap());
 }
 
 #[test]
@@ -93,23 +71,8 @@ fn filtered_online_items_respects_source_and_lossless_filters() {
 }
 
 #[test]
-fn sync_caches_and_clear_query_stay_consistent() {
-    let tracks = vec![
-        mk_track("t1", "Johann Sebastian Bach", "Goldberg Aria", PathBuf::from("/music/a.flac")),
-        mk_track("t2", "Miles Davis", "So What", PathBuf::from("/music/b.flac")),
-    ];
-    let index: HashMap<String, usize> = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
+fn clear_query_resets_the_query_and_the_album_confirm() {
     let mut st = SearchViewState { query: "bach".into(), committed_query: "bach".into(), confirm_album_id: Some("ia:1".into()), ..Default::default() };
-    let lib = std::sync::Arc::new(tracks.clone());
-    st.sync_caches(&lib, &index, 1);
-
-    let find = |st: &SearchViewState| st.local_index.find_existing("Miles Davis", "Alb", "So What", None, &AudioFormat::Flac).map(str::to_string);
-    assert_eq!(find(&st), None, "no online results: the library index is not built");
-    st.local_index.sync(&tracks, 1);
-    assert_eq!(find(&st).as_deref(), Some("t2"));
-    st.local_index.release();
-    assert_eq!(find(&st), None, "leaving Search drops the index");
-
     st.clear_query();
     assert!(st.query.is_empty());
     assert!(st.committed_query.is_empty());

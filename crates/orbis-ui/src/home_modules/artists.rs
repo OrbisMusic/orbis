@@ -16,7 +16,6 @@ pub(super) fn render_top_artists(app: &OrbisApp, facts: &HomeFacts, p: Palette, 
     }
     let items = facts.top_artists.iter().map(|(g, n)| {
         let name = g.name.clone();
-        // shortcut: the lead's cover comes from the in-memory catalog until C15 moves `track_by_id` to the track cache.
         let cover = app.track_by_id(&g.lead_id).and_then(|t| t.cover_path.as_deref());
         let meta =
             if *n > 0 { tf(loc, "home.artist_plays", &[("n", &n.to_string())]) } else { tf(loc, "modal.tracks_count", &[("n", &g.track_count.to_string())]) };
@@ -42,7 +41,7 @@ pub(super) fn render_top_artists(app: &OrbisApp, facts: &HomeFacts, p: Palette, 
             .child(div().max_w(px(104.0)).text_size(px(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(g.name.clone()))
             .child(div().text_size(px(11.0)).text_color(p.muted).child(meta))
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.open_artist_detail(&name);
+                this.open_artist_detail(&name, cx);
                 cx.notify();
             }))
             .into_any_element()
