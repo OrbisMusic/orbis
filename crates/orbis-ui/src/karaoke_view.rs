@@ -50,9 +50,11 @@ impl OrbisApp {
         let mut off = scroll.offset();
         let gap = f32::from(target - off.y);
         let in_glide = t > 0.0 && t < 1.0 && self.is_playing();
+        // Wake 120Hz slightly before the glide window opens so the first frame isn't delayed by the 30Hz idle tick.
+        let arming = self.is_playing() && next_start.is_some_and(|ns| elapsed >= ns - glide_span(cur_start, ns) - 0.05 && elapsed < ns);
         // Always ease the scroll offset toward `target` so audio-clock jitter and 30Hz->120Hz wakeups never step raw pixels.
-        if gap.abs() >= 0.25 {
-            off.y += (target - off.y) * (1.0 - (-14.0 * dt).exp());
+        if gap.abs() >= 0.04 {
+            off.y += (target - off.y) * (1.0 - (-10.0 * dt).exp());
             scroll.set_offset(off);
             true
         } else {
@@ -60,16 +62,20 @@ impl OrbisApp {
                 off.y = target;
                 scroll.set_offset(off);
             }
-            in_glide
+            in_glide || arming
         }
     }
 }
 
+fn glide_span(cur_start: f64, next_start: f64) -> f64 {
+    const GLIDE_SECS: f64 = 0.85;
+    GLIDE_SECS.min((next_start - cur_start) * 0.6).max(0.05)
+}
+
 /// Eased 0..1 share of the move from the current line to the next: it starts `GLIDE_SECS` before the next
-/// line (or half a short line) and ends exactly when that line becomes active.
+/// line (or 60% of a short line) and ends exactly when that line becomes active.
 fn glide_progress(elapsed: f64, cur_start: f64, next_start: f64) -> f32 {
-    const GLIDE_SECS: f64 = 0.6;
-    let span = GLIDE_SECS.min((next_start - cur_start) * 0.5).max(0.05);
+    let span = glide_span(cur_start, next_start);
     let x = ((elapsed - (next_start - span)) / span).clamp(0.0, 1.0) as f32;
     x * x * (3.0 - 2.0 * x) // smoothstep: no velocity jump at either end
 }

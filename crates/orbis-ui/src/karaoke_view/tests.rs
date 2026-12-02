@@ -4,11 +4,11 @@ use super::synced::{trailing_state, word_intensity};
 #[test]
 fn glide_holds_then_eases_and_lands_on_the_flip() {
     assert_eq!(glide_progress(5.0, 0.0, 10.0), 0.0); // mid-line: still
-    assert!((glide_progress(9.7, 0.0, 10.0) - 0.5).abs() < 1e-4); // halfway through the 0.6s glide
+    assert!((glide_progress(9.575, 0.0, 10.0) - 0.5).abs() < 1e-4); // halfway through the 0.85s glide
     assert_eq!(glide_progress(10.0, 0.0, 10.0), 1.0); // lands as the next line activates
-    // A 0.6s line glides over its second half only.
-    assert_eq!(glide_progress(0.25, 0.0, 0.6), 0.0);
-    assert!(glide_progress(0.45, 0.0, 0.6) > 0.0 && glide_progress(0.45, 0.0, 0.6) < 1.0);
+    // A 0.6s line glides over its last 60% (0.36s) only.
+    assert_eq!(glide_progress(0.2, 0.0, 0.6), 0.0);
+    assert!(glide_progress(0.42, 0.0, 0.6) > 0.0 && glide_progress(0.42, 0.0, 0.6) < 1.0);
 }
 
 #[test]

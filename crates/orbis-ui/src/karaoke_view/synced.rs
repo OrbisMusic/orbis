@@ -1,7 +1,10 @@
 use crate::assets::icon_svg;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, StatefulInteractiveElement, Styled, div};
+use gpui::{
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, StatefulInteractiveElement, Styled, div, linear_color_stop,
+    linear_gradient,
+};
 use orbis_types::{LyricLine, ParsedLyrics};
 
 pub(super) fn render_synced_karaoke(
@@ -81,7 +84,7 @@ pub(super) fn render_synced_karaoke(
         }
     });
 
-    div()
+    let scroller = div()
         .id("kar-lyrics-scroll")
         .size_full()
         .overflow_hidden()
@@ -91,8 +94,14 @@ pub(super) fn render_synced_karaoke(
         .flex()
         .flex_col()
         .children(intro)
-        .children(rows)
-        .into_any_element()
+        .children(rows);
+    let clear = Rgba { a: 0.0, ..p.canvas };
+    let edge_fade = |top: bool| {
+        let (c0, c1) = if top { (p.canvas, clear) } else { (clear, p.canvas) };
+        let d = div().absolute().left_0().right_0().h(p.px(72.0)).bg(linear_gradient(180.0, linear_color_stop(c0, 0.0), linear_color_stop(c1, 1.0)));
+        if top { d.top_0() } else { d.bottom_0() }
+    };
+    div().relative().size_full().child(scroller).child(edge_fade(true)).child(edge_fade(false)).into_any_element()
 }
 
 /// Instrumental row: a note and three dots that light up in turn while the break plays.
