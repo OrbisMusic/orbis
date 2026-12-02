@@ -14,6 +14,10 @@ impl OrbisCore {
     /// `track`, with a read error kept apart from "no such track".
     pub(crate) fn try_track(&self, id: &str) -> orbis_db::Result<Option<Track>> {
         let mut cache = self.track_cache.borrow_mut();
+        let now = self.db.generation();
+        if self.track_cache_at.replace(now) != now {
+            cache.clear();
+        }
         let hit = cache.iter().position(|t| t.id == id);
         let track = match hit.and_then(|i| cache.remove(i)) {
             Some(hit) => hit,

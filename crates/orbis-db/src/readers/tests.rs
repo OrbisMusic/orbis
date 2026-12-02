@@ -2,7 +2,8 @@
 
 use super::start_readers;
 use crate::testing;
-use orbis_types::{PersistedSession, QueryRequest, StoreWrite};
+use orbis_types::library_query::{LibraryQuery, Listing};
+use orbis_types::{PersistedSession, QueryRequest, Reply, StoreWrite};
 
 fn temp_dir(tag: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("orbis-readers-{tag}-{}", std::process::id()));
@@ -25,7 +26,7 @@ fn readers_drop_requests_whose_reply_is_closed() {
     let dir = temp_dir("closed");
     let (db, _, _) = testing::open(&dir, "db.sqlite");
     db.store(StoreWrite::CreateUserTag { name: "Vinyl".into(), color_hex: 1 }).unwrap();
-    let readers = start_readers(db.path(), 2).unwrap();
+    let readers = start_readers(&db, 2).unwrap();
     let (gone, gone_rx) = async_channel::bounded(1);
     drop(gone_rx);
     readers.0.send_blocking(QueryRequest::UserTags(gone)).unwrap();
@@ -50,5 +51,24 @@ fn connections_use_the_budgeted_pragmas() {
     assert_eq!(pragma(&writer, "mmap_size"), 0, "no mmap: it counts toward RSS per connection");
     assert_eq!(pragma(&store.conn, "cache_size"), -8_000);
     assert_eq!(pragma(&store.conn, "mmap_size"), 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_page_after_a_catalog_write_answers_none_so_the_ui_reopens() {
+    let dir = temp_dir("generation");
+    let (db, _, _) = testing::open(&dir, "db.sqlite");
+    let readers = start_readers(&db, 2).unwrap();
+    let ask = |build: &dyn Fn(Reply<Vec<String>>) -> QueryRequest| {
+        let (tx, rx) = async_channel::bounded(1);
+        readers.0.send_blocking(build(tx)).unwrap();
+        rx.recv_blocking().unwrap()
+    };
+    let (tx, rx) = async_channel::bounded(1);
+    readers.0.send_blocking(QueryRequest::Open(Listing::Tracks(LibraryQuery::default()), tx)).unwrap();
+    let id = rx.recv_blocking().unwrap().unwrap().id;
+    assert_eq!(ask(&|r| QueryRequest::TrackPage(id, 0, r)), Some(Vec::new()));
+    db.store(StoreWrite::UserTracks(Vec::new())).unwrap();
+    assert_eq!(ask(&|r| QueryRequest::TrackPage(id, 0, r)), None, "opened before the write: closed");
     let _ = std::fs::remove_dir_all(&dir);
 }

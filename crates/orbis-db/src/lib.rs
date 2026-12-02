@@ -115,9 +115,16 @@ impl OrbisStore {
         Self::open(&Self::default_path(), Self::app_support_dir())
     }
 
-    /// Opens a read-only connection; the writer ([`OrbisDb::open`]) must have created the database first.
+    /// Opens a read-only connection; the writer ([`OrbisDb::open`]) must have created the database first. Its listings
+    /// never see the catalog change: in a process that writes, open the store with [`OrbisDb::open_store`].
     pub fn open(db_path: &Path, app_dir: PathBuf) -> Result<Self> {
-        Ok(Self { conn: readers::open_read_only(db_path)?, app_dir, listings: Default::default() })
+        Self::open_at(db_path, app_dir, Default::default())
+    }
+
+    /// A store whose listings close when `generation` (the writer's catalog counter) moves.
+    pub(crate) fn open_at(db_path: &Path, app_dir: PathBuf, generation: std::sync::Arc<std::sync::atomic::AtomicU64>) -> Result<Self> {
+        let listings = std::cell::RefCell::new(listing::Listings::new(generation));
+        Ok(Self { conn: readers::open_read_only(db_path)?, app_dir, listings })
     }
 
     pub fn load_catalog(&self) -> (Vec<Track>, Vec<Mix>) {

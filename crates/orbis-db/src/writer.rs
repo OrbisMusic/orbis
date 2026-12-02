@@ -1,16 +1,14 @@
-use crate::bookmarks_and_profiles::{
-    exec_delete_bookmark, exec_save_bookmark, exec_save_credits_batch, exec_save_device_profile, exec_set_track_tag, query_bookmarks, query_device_profile,
-    query_track_tags, query_user_tags,
-};
-use crate::editions::{list_album_editions, set_preferred_edition};
+mod actor;
+
+use crate::OrbisStore;
+use crate::bookmarks_and_profiles::{query_bookmarks, query_device_profile, query_track_tags, query_user_tags};
+use crate::editions::list_album_editions;
 use crate::graph_queries::{query_album_graph, query_track_loudness_db};
 use crate::lens::query_lens;
 use crate::queue_store::{QueueEntry, QueueModel, QueueStore};
-use crate::writer_ops::{
-    exec_ingest_batch, exec_reenqueue_all_search, exec_relink_path, exec_remove_tracks, exec_save_analysis, exec_save_work, exec_set_volumes_online,
-    open_rw_connection,
-};
+use crate::writer_ops::open_rw_connection;
 use crate::{Error, Result};
+use actor::WriteOp;
 use orbis_types::library_query::LibraryQuery;
 use orbis_types::{
     AlbumEdition, AlbumGraphDetails, Credit, CurationState, DeviceAudioProfile, FacetBucket, LensBookmark, LensCriteria, LensResult, LoudnessNormMode,
@@ -18,7 +16,8 @@ use orbis_types::{
 };
 use rusqlite::{Connection, params};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Sender, SyncSender};
+use std::sync::atomic::AtomicU64;
+use std::sync::mpsc::{self, Sender, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
@@ -44,39 +43,16 @@ pub struct IngestTrack {
     pub facts: orbis_types::TagFacts,
 }
 
-enum WriteOp {
-    IngestBatch(Vec<IngestTrack>, Sender<Result<u64>>),
-    SaveAnalysis(TrackAnalysis, Sender<Result<()>>),
-    MarkAnalysisFailed(String, Sender<Result<()>>),
-    SaveWork(Work, Vec<Movement>, Sender<Result<u64>>),
-    SetCuration(String, CurationState, Sender<Result<()>>),
-    SetOnline(String, bool, Sender<Result<()>>),
-    RelinkPath(String, PathBuf, Sender<Result<bool>>),
-    RemoveTracks(Vec<String>, bool, Sender<Result<u64>>),
-    SetPreferredEdition(String, String, Sender<Result<()>>),
-    SetVolumesOnline(Vec<(String, bool)>, Sender<Result<u64>>),
-    MarkMissing(Vec<(String, bool)>, Sender<Result<u64>>),
-    ReenqueueAllSearch(Sender<Result<u64>>),
-    SaveDeviceProfile(DeviceAudioProfile, Sender<Result<()>>),
-    SaveBookmark(String, LensCriteria, Sender<Result<LensBookmark>>),
-    DeleteBookmark(String, Sender<Result<()>>),
-    SetTrackTag(String, String, bool, Sender<Result<()>>),
-    SaveCreditsBatch(Vec<Credit>, Sender<Result<u64>>),
-    SaveRemoteDevice(PairedDevice, String, Sender<Result<()>>),
-    RevokeRemoteDevice(String, Sender<Result<()>>),
-    PruneOutbox(u64, Sender<Result<()>>),
-    Store(StoreWrite, Sender<Result<bool>>),
-    SyncDisplay(Arc<Vec<Track>>, Sender<Result<()>>),
-    SaveQueue(Arc<QueueModel>, u64, Sender<Result<()>>),
-    SaveQueueSlot(u64, Sender<Result<()>>),
-}
-
 /// The single writer: an actor thread owns the only read-write connection; clones share it and one read-only handle.
 #[derive(Clone)]
 pub struct OrbisDb {
     path: Arc<PathBuf>,
     reader: Arc<Mutex<Connection>>,
     writer_tx: SyncSender<WriteOp>,
+    /// The catalog generation: moved by the writer after each write that changes what listings show (tracks saved,
+    /// ingested, removed or marked missing, the display mirror, likes, ratings and play counts); never by queue or
+    /// metadata writes. Readers close listings opened at an older one.
+    generation: Arc<AtomicU64>,
 }
 
 /// `(track_id, curation, is_online, mel_vector)` rows for Orbit Radio.
@@ -93,117 +69,49 @@ impl OrbisDb {
             std::fs::create_dir_all(parent)?;
             crate::restrict_private_dir(parent);
         }
-        let mut conn = open_rw_connection(db_path)?;
+        let conn = open_rw_connection(db_path)?;
         crate::restrict_private_file(db_path);
         let ro_conn = crate::readers::open_read_only(db_path)?;
         let (tx, rx) = mpsc::sync_channel::<WriteOp>(256);
-        thread::Builder::new().name("orbis-db-writer".into()).spawn(move || {
-            // What the session's table mirror holds after the last save (see `user_state`).
-            let mut synced = None;
-            while let Ok(op) = rx.recv() {
-                // A panicking op drops its reply sender (the caller gets an error); the actor keeps serving.
-                let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match op {
-                    WriteOp::IngestBatch(items, r) => {
-                        let _ = r.send(exec_ingest_batch(&mut conn, &items));
-                    }
-                    WriteOp::SaveAnalysis(an, r) => {
-                        let _ = r.send(exec_save_analysis(&conn, &an));
-                    }
-                    WriteOp::MarkAnalysisFailed(id, r) => {
-                        let _ =
-                            r.send(conn.execute("UPDATE tracks SET mel_json = ?1 WHERE id = ?2", params![ANALYSIS_FAILED, id]).map(|_| ()).map_err(Into::into));
-                    }
-                    WriteOp::SaveWork(w, mvs, r) => {
-                        let _ = r.send(exec_save_work(&mut conn, &w, &mvs));
-                    }
-                    WriteOp::SetCuration(id, st, r) => {
-                        let _ = r.send(
-                            conn.execute("UPDATE tracks SET curation_state = ?1 WHERE id = ?2", params![st.as_str(), id]).map(|_| ()).map_err(Into::into),
-                        );
-                    }
-                    WriteOp::SetOnline(id, on, r) => {
-                        let _ =
-                            r.send(conn.execute("UPDATE tracks SET is_online = ?1 WHERE id = ?2", params![i64::from(on), id]).map(|_| ()).map_err(Into::into));
-                    }
-                    WriteOp::RelinkPath(fp, path, r) => {
-                        let _ = r.send(exec_relink_path(&conn, &fp, &path));
-                    }
-                    WriteOp::RemoveTracks(ids, force, r) => {
-                        let _ = r.send(exec_remove_tracks(&mut conn, &ids, force));
-                    }
-                    WriteOp::SetPreferredEdition(ck, ed, r) => {
-                        let _ = r.send(set_preferred_edition(&conn, &ck, &ed));
-                    }
-                    WriteOp::SetVolumesOnline(vols, r) => {
-                        let _ = r.send(exec_set_volumes_online(&mut conn, &vols));
-                    }
-                    WriteOp::MarkMissing(flags, r) => {
-                        let _ = r.send(crate::reconcile::exec_mark_missing(&mut conn, &flags));
-                    }
-                    WriteOp::ReenqueueAllSearch(r) => {
-                        let _ = r.send(exec_reenqueue_all_search(&mut conn));
-                    }
-                    WriteOp::SaveDeviceProfile(p, r) => {
-                        let _ = r.send(exec_save_device_profile(&conn, &p));
-                    }
-                    WriteOp::SaveBookmark(n, c, r) => {
-                        let _ = r.send(exec_save_bookmark(&conn, &n, &c));
-                    }
-                    WriteOp::DeleteBookmark(id, r) => {
-                        let _ = r.send(exec_delete_bookmark(&conn, &id));
-                    }
-                    WriteOp::SetTrackTag(tid, tag, on, r) => {
-                        let _ = r.send(exec_set_track_tag(&conn, &tid, &tag, on));
-                    }
-                    WriteOp::SaveCreditsBatch(cs, r) => {
-                        let _ = r.send(exec_save_credits_batch(&mut conn, &cs));
-                    }
-                    WriteOp::SaveRemoteDevice(dev, hash, r) => {
-                        let _ = r.send(
-                            conn.execute(
-                                "INSERT OR REPLACE INTO remote_devices (id, name, token_hash, created_at, revoked) VALUES (?1, ?2, ?3, ?4, ?5)",
-                                params![dev.id, dev.name, hash, dev.created_at as i64, i64::from(dev.revoked)],
-                            )
-                            .map(|_| ())
-                            .map_err(Into::into),
-                        );
-                    }
-                    WriteOp::RevokeRemoteDevice(id, r) => {
-                        let _ = r.send(conn.execute("UPDATE remote_devices SET revoked = 1 WHERE id = ?1", params![id]).map(|_| ()).map_err(Into::into));
-                    }
-                    WriteOp::PruneOutbox(max_seq, r) => {
-                        let capped = max_seq.min(i64::MAX as u64) as i64;
-                        let _ = r.send(conn.execute("DELETE FROM search_outbox WHERE seq <= ?1", params![capped]).map(|_| ()).map_err(Into::into));
-                    }
-                    WriteOp::Store(w, r) => {
-                        let _ = r.send(crate::store_ops::exec_store(&conn, &mut synced, &w));
-                    }
-                    WriteOp::SyncDisplay(tracks, r) => {
-                        let _ = r.send(crate::catalog::sync_display(&conn, &tracks));
-                    }
-                    WriteOp::SaveQueue(model, slot, r) => {
-                        let _ = r.send(QueueStore::save(&conn, &model, slot));
-                    }
-                    WriteOp::SaveQueueSlot(slot, r) => {
-                        let _ = r.send(QueueStore::save_slot(&conn, slot));
-                    }
-                }));
-                if run.is_err() {
-                    eprintln!("orbis: db writer op panicked; continuing");
-                }
-            }
-        })?;
-        Ok(Self { path: Arc::new(db_path.to_path_buf()), reader: Arc::new(Mutex::new(ro_conn)), writer_tx: tx })
+        let generation = Arc::new(AtomicU64::new(0));
+        let catalog = Arc::clone(&generation);
+        thread::Builder::new().name("orbis-db-writer".into()).spawn(move || actor::run(conn, &rx, &catalog))?;
+        Ok(Self { path: Arc::new(db_path.to_path_buf()), reader: Arc::new(Mutex::new(ro_conn)), writer_tx: tx, generation })
     }
 
-    /// The database file, for opening readers on it (`start_readers`, `OrbisStore::open`).
+    /// The database file.
     pub fn path(&self) -> &Path {
         &self.path
     }
 
-    /// One UI write (`OrbisCommand::Store`); `Ok(false)` when it changed nothing.
+    /// The catalog generation now (see the field): caches of catalog rows are stale once it moves.
+    pub fn generation(&self) -> u64 {
+        self.generation.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// A read-only store on this database whose listings close when this writer changes the catalog.
+    pub fn open_store(&self, app_dir: PathBuf) -> Result<OrbisStore> {
+        OrbisStore::open_at(&self.path, app_dir, Arc::clone(&self.generation))
+    }
+
+    /// One UI write, waiting for it; `Ok(false)` when it changed nothing.
     pub fn store(&self, write: StoreWrite) -> Result<bool> {
-        self.send_op(|tx| WriteOp::Store(write, tx))
+        let (tx, rx) = mpsc::channel();
+        self.store_then(write, move |r| {
+            let _ = tx.send(r);
+        });
+        rx.recv().map_err(|_| Error::WriterGone)?
+    }
+
+    /// Queues one UI write and returns at once; `done` runs on the writer thread with the outcome (`WriterBusy` when
+    /// its queue is full, so no caller ever waits on it).
+    pub fn store_then(&self, write: StoreWrite, done: impl FnOnce(Result<bool>) + Send + 'static) {
+        match self.writer_tx.try_send(WriteOp::Store(write, Box::new(done))) {
+            Ok(()) => {}
+            Err(TrySendError::Full(WriteOp::Store(_, done))) => done(Err(Error::WriterBusy)),
+            Err(TrySendError::Disconnected(WriteOp::Store(_, done))) => done(Err(Error::WriterGone)),
+            Err(_) => {}
+        }
     }
     /// Mirrors the library as the UI shows it into the catalog (see `catalog::sync_display`).
     pub fn sync_display(&self, tracks: Arc<Vec<Track>>) -> Result<()> {

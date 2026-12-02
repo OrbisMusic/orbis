@@ -200,22 +200,25 @@ fn every_listing_query_uses_an_index() {
 }
 
 #[test]
-fn page_after_edit_reports_new_generation() {
+fn a_catalog_change_closes_older_listings() {
     let l = lib("generation", 600);
     let q = LibraryQuery { sort: QuerySort::Index, ..Default::default() };
     let before = l.store.open_listing(&Listing::Tracks(q.clone())).unwrap();
     assert_eq!(l.store.track_page(before.id, 2).unwrap().len(), 600 - 2 * PAGE_ROWS as usize);
-    // The display order flips: anchors kept from before would start page 1 at the wrong row.
+    // The display order flips: pages of the old listing would mix rows of both orders at their seams.
     let reversed: Vec<Track> = l.tracks.iter().rev().cloned().collect();
     l.db.sync_display(std::sync::Arc::new(reversed.clone())).unwrap();
+    assert!(matches!(l.store.track_page(before.id, 1), Err(Error::ListingClosed(_))), "the UI reopens");
     let after = l.store.open_listing(&Listing::Tracks(q.clone())).unwrap();
     assert!(after.generation > before.generation);
-    assert_eq!(l.store.track_page(before.id, 1).unwrap(), l.store.track_page(after.id, 1).unwrap());
     assert_eq!(l.store.track_page(after.id, 0).unwrap()[0], reversed[0].id);
-    // A commit on another connection moves it too.
-    let other = rusqlite::Connection::open(l.dir.join("db.sqlite")).unwrap();
-    other.execute("UPDATE tracks SET duration = duration + 1", []).unwrap();
-    assert!(l.store.open_listing(&Listing::Tracks(q)).unwrap().generation > after.generation);
+    // Writes that change no listing (the queue, a re-save of the same session) keep it open.
+    l.db.save_queue_slot(3).unwrap();
+    l.db.sync_display(std::sync::Arc::new(reversed)).unwrap();
+    let session = l.store.load_session(&[]);
+    l.db.store(StoreWrite::Session(Box::new(session))).unwrap();
+    assert_eq!(l.store.open_listing(&Listing::Tracks(q)).unwrap().generation, after.generation);
+    assert!(l.store.track_page(after.id, 1).is_ok());
 }
 
 #[test]

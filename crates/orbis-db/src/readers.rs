@@ -1,6 +1,6 @@
 //! Read-only connections: the one opener and the reader threads behind `QueryHandle`.
 
-use crate::{OrbisStore, Result};
+use crate::{OrbisDb, OrbisStore, Result};
 use orbis_types::{QueryHandle, QueryRequest, Reply};
 use rusqlite::{Connection, OpenFlags};
 use std::path::{Path, PathBuf};
@@ -21,13 +21,13 @@ pub(crate) fn open_read_only(db_path: &Path) -> Result<Connection> {
 
 /// Starts `n` reader threads (at least one), each with its own read-only connection; they stop once every
 /// `QueryHandle` is dropped. Listing pages need their listing's anchors, which live on one connection, so the first
-/// reader serves every listing request and hands the rest to the others.
-pub fn start_readers(db_path: &Path, n: usize) -> Result<QueryHandle> {
+/// reader serves every listing request and hands the rest to the others. Listings close when `db` changes the catalog.
+pub fn start_readers(db: &OrbisDb, n: usize) -> Result<QueryHandle> {
     let (tx, rx) = async_channel::bounded::<QueryRequest>(QUEUED_READS);
     let (side_tx, side_rx) = async_channel::bounded::<QueryRequest>(QUEUED_READS);
     let n = n.max(1);
     for i in 0..n {
-        let store = OrbisStore::open(db_path, PathBuf::new())?;
+        let store = db.open_store(PathBuf::new())?;
         let (rx, side_rx) = (rx.clone(), side_rx.clone());
         // Only the first reader forwards: the side lane closes when it stops.
         let side_tx = (i == 0 && n > 1).then(|| side_tx.clone());

@@ -6,6 +6,8 @@ use orbis_types::library_query::{Listing, ListingId, ListingInfo, PAGE_ROWS};
 use rusqlite::types::Value;
 use rusqlite::{Connection, Row};
 use std::collections::VecDeque;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Open listings kept (LRU); an older one answers `Error::ListingClosed`.
 const MAX_LISTINGS: usize = 4;
@@ -18,6 +20,8 @@ type SortKey = Vec<Value>;
 /// Anchors of one listing: `keys[i]` starts page `i + 1`; page 0 starts at the top.
 struct Anchors {
     listing: Listing,
+    /// The catalog generation the listing was opened at; pages of any other one are refused.
+    generation: u64,
     order: Order,
     keys: Vec<SortKey>,
     /// The last scan reached the end: no anchor past `keys`.
@@ -56,32 +60,24 @@ impl Anchors {
     }
 }
 
-/// The newest `MAX_LISTINGS` listings of one connection. The generation moves when any connection committed since
-/// the last look (`PRAGMA data_version` for the others, `total_changes` for this one); every anchor is dropped then.
-#[derive(Default)]
+/// The newest `MAX_LISTINGS` listings of one connection. The catalog generation is the writer's counter
+/// (`OrbisDb::generation`), moved only by writes that change what listings show: a listing opened before a move is
+/// closed, so its pages never mix rows of two catalogs (the UI reopens on `ListingClosed`).
 pub(crate) struct Listings {
     next_id: u64,
-    generation: u64,
-    seen: Option<(i64, u64)>,
+    generation: Arc<AtomicU64>,
     open: VecDeque<(ListingId, Anchors)>,
 }
 
 impl Listings {
-    fn refresh(&mut self, conn: &Connection) -> Result<()> {
-        let now = (conn.query_row("PRAGMA data_version", [], |r| r.get(0))?, conn.total_changes());
-        if self.seen.is_some_and(|seen| seen != now) {
-            self.generation += 1;
-            for (_, a) in &mut self.open {
-                a.keys.clear();
-                a.done = false;
-            }
-        }
-        self.seen = Some(now);
-        Ok(())
+    pub(crate) fn new(generation: Arc<AtomicU64>) -> Self {
+        Self { next_id: 0, generation, open: VecDeque::new() }
     }
 
     pub(crate) fn open(&mut self, conn: &Connection, listing: &Listing) -> Result<ListingInfo> {
-        self.refresh(conn)?;
+        // Read before counting: a count newer than its generation only closes the listing sooner.
+        let generation = self.generation.load(Ordering::Acquire);
+        self.open.retain(|(_, a)| a.generation == generation);
         let total = match listing {
             Listing::Tracks(q) => crate::library_query::count(conn, q)?,
             Listing::Groups(kind) => crate::library_query::group_count(conn, *kind)?,
@@ -91,9 +87,9 @@ impl Listings {
         if self.open.len() == MAX_LISTINGS {
             self.open.pop_front();
         }
-        let anchors = Anchors { order: Order::of(listing), listing: listing.clone(), keys: Vec::new(), done: false };
+        let anchors = Anchors { order: Order::of(listing), listing: listing.clone(), generation, keys: Vec::new(), done: false };
         self.open.push_back((id, anchors));
-        Ok(ListingInfo { id, total, generation: self.generation })
+        Ok(ListingInfo { id, total, generation })
     }
 
     /// Rows of `page` of listing `id`, read with the columns `select` gives for its kind (`None`: wrong kind).
@@ -105,7 +101,8 @@ impl Listings {
         select: impl FnOnce(&Listing) -> Option<String>,
         mut f: impl FnMut(&Row<'_>) -> Result<T>,
     ) -> Result<Vec<T>> {
-        self.refresh(conn)?;
+        let generation = self.generation.load(Ordering::Acquire);
+        self.open.retain(|(_, a)| a.generation == generation);
         let at = self.open.iter().position(|(i, _)| *i == id).ok_or(Error::ListingClosed(id.0))?;
         // Most recently used last, so `open` evicts the coldest.
         self.open.make_contiguous()[at..].rotate_left(1);

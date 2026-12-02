@@ -10,3 +10,4 @@ mod tests;
 
 pub use model::{QueueEntry, QueueModel};
 pub use persist::QueueStore;
+pub(crate) use persist::{QueueSave, SAVE_BATCH};

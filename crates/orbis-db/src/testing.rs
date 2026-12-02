@@ -10,7 +10,7 @@ pub(crate) fn open(dir: &Path, file: &str) -> (OrbisDb, OrbisStore, Connection) 
     std::fs::create_dir_all(dir).unwrap();
     let path = dir.join(file);
     let db = OrbisDb::open(&path).unwrap();
-    let store = OrbisStore::open(&path, dir.to_path_buf()).unwrap();
+    let store = db.open_store(dir.to_path_buf()).unwrap();
     (db, store, crate::writer_ops::open_rw_connection(&path).unwrap())
 }
 
@@ -25,7 +25,7 @@ impl RawWriter {
         Self { conn: crate::writer_ops::open_rw_connection(path).unwrap(), synced: None }
     }
     pub(crate) fn store(&mut self, write: orbis_types::StoreWrite) -> crate::Result<bool> {
-        crate::store_ops::exec_store(&self.conn, &mut self.synced, &write)
+        crate::store_ops::exec_store(&self.conn, &mut self.synced, &std::sync::atomic::AtomicU64::new(0), &write)
     }
     pub(crate) fn sync_display(&self, tracks: &[orbis_types::Track]) -> crate::Result<()> {
         crate::catalog::sync_display(&self.conn, tracks)

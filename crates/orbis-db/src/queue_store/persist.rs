@@ -2,9 +2,10 @@ use super::{QueueEntry, QueueModel};
 use crate::Result;
 use orbis_types::library_query::LibraryQuery;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params, params_from_iter};
+use std::borrow::Borrow;
 use std::sync::Mutex;
 
-const SAVE_BATCH: usize = 5_000;
+pub(crate) const SAVE_BATCH: usize = 5_000;
 
 /// Persists a `QueueModel`. Only one saver at a time (the core); `save` never blocks other writers for longer than one batch.
 pub struct QueueStore;
@@ -20,42 +21,8 @@ impl QueueStore {
         // Single-saver contract: two savers could swap in each other's half-written shadow tables.
         static SAVE: Mutex<()> = Mutex::new(());
         let _one = SAVE.lock().unwrap_or_else(|e| e.into_inner());
-        conn.execute_batch(
-            "DROP TABLE IF EXISTS queue_rows_next; DROP TABLE IF EXISTS queue_base_rows_next; \
-             CREATE TABLE queue_rows_next(pos INTEGER PRIMARY KEY, track_row INTEGER NOT NULL, dur REAL NOT NULL); \
-             CREATE TABLE queue_base_rows_next(pos INTEGER PRIMARY KEY, track_row INTEGER NOT NULL);",
-        )?;
-        let batch = batch.max(1);
-        for (n, chunk) in model.queue.chunks(batch).enumerate() {
-            let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-            let mut ins = tx.prepare_cached("INSERT INTO queue_rows_next(pos, track_row, dur) VALUES (?1, ?2, ?3)")?;
-            for (i, e) in chunk.iter().enumerate() {
-                ins.execute(params![(n * batch + i) as i64, e.row, f64::from(e.dur)])?;
-            }
-            drop(ins);
-            tx.commit()?;
-        }
-        for (n, chunk) in model.base.chunks(batch).enumerate() {
-            let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-            let mut ins = tx.prepare_cached("INSERT INTO queue_base_rows_next(pos, track_row) VALUES (?1, ?2)")?;
-            for (i, row) in chunk.iter().enumerate() {
-                ins.execute(params![(n * batch + i) as i64, row])?;
-            }
-            drop(ins);
-            tx.commit()?;
-        }
-        let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-        tx.execute_batch(
-            "DROP TABLE IF EXISTS queue_rows_old; DROP TABLE IF EXISTS queue_base_rows_old; \
-             ALTER TABLE queue_rows RENAME TO queue_rows_old; ALTER TABLE queue_rows_next RENAME TO queue_rows; \
-             ALTER TABLE queue_base_rows RENAME TO queue_base_rows_old; ALTER TABLE queue_base_rows_next RENAME TO queue_base_rows;",
-        )?;
-        let mut meta = tx.prepare_cached("INSERT INTO queue_state(key, val) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET val = excluded.val")?;
-        meta.execute(params!["slot", i64::try_from(slot).unwrap_or(i64::MAX)])?;
-        meta.execute(params!["shuffled", i64::from(model.shuffled)])?;
-        drop(meta);
-        tx.commit()?;
-        conn.execute_batch("DROP TABLE queue_rows_old; DROP TABLE queue_base_rows_old;")?;
+        let mut save = QueueSave::new(model, slot, batch);
+        while !save.step(conn)? {}
         Ok(())
     }
 
@@ -113,5 +80,75 @@ impl QueueStore {
         let mut stmt = conn.prepare_cached("SELECT tracks.id FROM json_each(?1) AS j LEFT JOIN tracks ON tracks.rowid = j.value ORDER BY j.key")?;
         let ids = stmt.query_map([serde_json::to_string(rows)?], |r| Ok(r.get::<_, Option<String>>(0)?.unwrap_or_default()))?;
         Ok(ids.collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+/// A queue save run one step at a time: the shadow tables, then one batch of rows per step, then the swap. The writer
+/// runs other writes between steps, so a million-row save never holds it for longer than one batch.
+pub(crate) struct QueueSave<M> {
+    model: M,
+    /// Written by the swap; a slot-only save that arrives meanwhile moves it here.
+    pub(crate) slot: u64,
+    batch: usize,
+    /// Rows written so far: the queue's, then the base's.
+    written: usize,
+    started: bool,
+}
+
+impl<M: Borrow<QueueModel>> QueueSave<M> {
+    pub(crate) fn new(model: M, slot: u64, batch: usize) -> Self {
+        Self { model, slot, batch: batch.max(1), written: 0, started: false }
+    }
+
+    /// Writes the next step; true once the new queue is swapped in.
+    pub(crate) fn step(&mut self, conn: &Connection) -> Result<bool> {
+        if !self.started {
+            conn.execute_batch(
+                "DROP TABLE IF EXISTS queue_rows_next; DROP TABLE IF EXISTS queue_base_rows_next; \
+                 CREATE TABLE queue_rows_next(pos INTEGER PRIMARY KEY, track_row INTEGER NOT NULL, dur REAL NOT NULL); \
+                 CREATE TABLE queue_base_rows_next(pos INTEGER PRIMARY KEY, track_row INTEGER NOT NULL);",
+            )?;
+            self.started = true;
+            return Ok(false);
+        }
+        let model = self.model.borrow();
+        let (queued, based) = (model.queue.len(), model.base.len());
+        if self.written < queued {
+            let end = (self.written + self.batch).min(queued);
+            let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+            let mut ins = tx.prepare_cached("INSERT INTO queue_rows_next(pos, track_row, dur) VALUES (?1, ?2, ?3)")?;
+            for (pos, e) in model.queue.iter().enumerate().take(end).skip(self.written) {
+                ins.execute(params![pos as i64, e.row, f64::from(e.dur)])?;
+            }
+            drop(ins);
+            tx.commit()?;
+            self.written = end;
+            return Ok(false);
+        }
+        if self.written < queued + based {
+            let (start, end) = (self.written - queued, (self.written - queued + self.batch).min(based));
+            let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+            let mut ins = tx.prepare_cached("INSERT INTO queue_base_rows_next(pos, track_row) VALUES (?1, ?2)")?;
+            for (pos, row) in model.base.iter().enumerate().take(end).skip(start) {
+                ins.execute(params![pos as i64, row])?;
+            }
+            drop(ins);
+            tx.commit()?;
+            self.written = queued + end;
+            return Ok(false);
+        }
+        let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+        tx.execute_batch(
+            "DROP TABLE IF EXISTS queue_rows_old; DROP TABLE IF EXISTS queue_base_rows_old; \
+             ALTER TABLE queue_rows RENAME TO queue_rows_old; ALTER TABLE queue_rows_next RENAME TO queue_rows; \
+             ALTER TABLE queue_base_rows RENAME TO queue_base_rows_old; ALTER TABLE queue_base_rows_next RENAME TO queue_base_rows;",
+        )?;
+        let mut meta = tx.prepare_cached("INSERT INTO queue_state(key, val) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET val = excluded.val")?;
+        meta.execute(params!["slot", i64::try_from(self.slot).unwrap_or(i64::MAX)])?;
+        meta.execute(params!["shuffled", i64::from(model.shuffled)])?;
+        drop(meta);
+        tx.commit()?;
+        conn.execute_batch("DROP TABLE queue_rows_old; DROP TABLE queue_base_rows_old;")?;
+        Ok(true)
     }
 }

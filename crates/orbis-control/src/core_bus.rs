@@ -116,6 +116,9 @@ pub struct OrbisCore {
     pub output_pinned: bool,
     /// Library tracks read lately, newest first: the core keeps no copy of the library and reads the catalog.
     track_cache: RefCell<VecDeque<Track>>,
+    /// The catalog generation `track_cache` was read at: UI writes reach the writer without the core, so a moved
+    /// generation is what tells the cache its rows may be stale.
+    track_cache_at: std::cell::Cell<u64>,
     /// `LibraryUpdated`'s count: catalog rows at start, plus what the core ingested, minus what it removed.
     pub(crate) library_len: usize,
     /// `None` forces a rebuild on the next Orbit Radio request.
@@ -143,7 +146,7 @@ impl OrbisCore {
     /// shared library, or nothing) only seeds an empty catalog and the first queue; the core keeps no copy of it.
     pub fn start(app_dir: &Path, db: OrbisDb, initial_tracks: impl Into<Arc<Vec<Track>>>) -> Result<CoreHandle> {
         let initial_tracks: Arc<Vec<Track>> = initial_tracks.into();
-        let queries = orbis_db::start_readers(db.path(), READERS)?;
+        let queries = orbis_db::start_readers(&db, READERS)?;
         let search = SearchIndex::open(&app_dir.join("search_idx"))?;
         let decks = DeckStore::open(&app_dir.join("decks"))?;
         let gear = GearProfileStore::new();
@@ -179,6 +182,7 @@ impl OrbisCore {
                 known_device_uids,
                 output_pinned: false,
                 track_cache: RefCell::default(),
+                track_cache_at: std::cell::Cell::new(0),
                 library_len: 0,
                 orbit_cache: None,
                 queue: QueueModel::default(),

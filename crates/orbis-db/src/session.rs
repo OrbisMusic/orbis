@@ -29,7 +29,8 @@ impl OrbisStore {
 }
 
 /// Writes the session blob and its table mirror; `synced` is what the tables held after the writer's last save.
-pub(crate) fn exec_save_session(conn: &Connection, session: &PersistedSession, synced: &mut Option<SyncedState>) -> Result<()> {
+/// True when the mirror (likes, ratings, play counts, playlists) changed, which listings filter and sort on.
+pub(crate) fn exec_save_session(conn: &Connection, session: &PersistedSession, synced: &mut Option<SyncedState>) -> Result<bool> {
     // One transaction: the blob (still the authority) and its table mirror never disagree after a crash.
     let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
     // On an error the cache stays empty and the next save reloads it from the committed rows.
@@ -48,8 +49,9 @@ pub(crate) fn exec_save_session(conn: &Connection, session: &PersistedSession, s
     tx.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1', ?1)", params![json])?;
     let next = crate::user_state::sync_user_state(&tx, session, &last)?;
     tx.commit()?;
+    let mirrored = next.is_some();
     *synced = Some(next.unwrap_or(last));
-    Ok(())
+    Ok(mirrored)
 }
 
 #[cfg(test)]
