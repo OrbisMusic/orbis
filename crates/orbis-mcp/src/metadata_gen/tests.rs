@@ -86,5 +86,5 @@ async fn builtin_provider_rejects_foreign_host() {
     let res =
         call_metadata_api(AiApiProvider::OpenAi, "https://evil.example.com/v1/chat/completions", "m", Some("sk-secret"), "s", "u", Duration::from_secs(1))
             .await;
-    assert!(res.is_err_and(|e| e.contains("api.openai.com")));
+    assert!(res.is_err_and(|e| e.to_string().contains("api.openai.com")));
 }

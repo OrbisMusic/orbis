@@ -1,6 +1,7 @@
 use super::identity::album_track_match;
 use super::merge::{apply_online_track, stamp_ai_track};
 use super::{now_unix, run_json_llm, year_of};
+use crate::Error;
 use crate::ai_engine::DetectedCli;
 use crate::lyrics_fetch::fetch_lrclib_lyrics;
 use crate::metadata_online::{MatchHints, OnlineRelease, download_image, lookup_release, lookup_track, lookup_track_acoustic};
@@ -18,7 +19,7 @@ pub async fn generate_track_metadata(
     media_dir: &Path,
     album: Option<&AlbumMetadata>,
     acoustid_key: Option<&str>,
-) -> Result<TrackMetadata, String> {
+) -> crate::Result<TrackMetadata> {
     let lyrics_fut = async {
         match local_lyrics {
             Some(found) => Some(found),
@@ -64,7 +65,8 @@ pub async fn generate_track_metadata(
     let meta = match run_json_llm(cfg, clis, system, &prompt).await {
         Some((backend, Ok(raw))) => {
             ident = ai_identity(&raw);
-            let mut parsed = parse_track_metadata_json(&raw).map_err(|e| format!("Failed to parse track metadata JSON from {backend}: {e}"))?;
+            let mut parsed =
+                parse_track_metadata_json(&raw).map_err(|source| Error::ParseMetadata { what: "track metadata", backend: backend.clone(), source })?;
             parsed.generated_by = backend;
             stamp_ai_track(&mut parsed);
             parsed
@@ -73,7 +75,7 @@ pub async fn generate_track_metadata(
             if real_lyrics.is_some() {
                 fallback_track_metadata(track, &format!("LRCLIB ({backend} unavailable)"))
             } else {
-                return Err(format!("{backend}: {err}"));
+                return Err(Error::Backend { backend, source: Box::new(err) });
             }
         }
         None => fallback_track_metadata(

@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 use orbis_control::{OrbisCore, TokioRuntimeHost};
 use orbis_mcp::{OrbisMcpServer, URI_ACTIVE_DECK, URI_FIDELITY_LEDGER, URI_NOW_PLAYING, validate_ptt_input_isolation};
 use orbis_types::{AudioTargetInfo, Track};

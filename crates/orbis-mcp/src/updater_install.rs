@@ -1,3 +1,4 @@
+use crate::Error;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -12,7 +13,7 @@ pub(crate) fn install_target() -> PathBuf {
 }
 
 /// Returns `(message, installed)`. `Ok((_, false))` means the archive/folder was opened for the user and must be kept.
-pub(crate) fn install_macos_archive(archive: &Path, work_dir: &Path, ver: &str, dst: &Path) -> Result<(String, bool), String> {
+pub(crate) fn install_macos_archive(archive: &Path, work_dir: &Path, ver: &str, dst: &Path) -> crate::Result<(String, bool)> {
     let lower = archive.to_string_lossy().to_ascii_lowercase();
     if lower.ends_with(".zip") {
         let extract = work_dir.join("extracted");
@@ -76,36 +77,35 @@ fn is_orbis_bundle(app: &Path) -> bool {
         || std::fs::read_to_string(app.join("Contents/Info.plist")).is_ok_and(|s| s.contains("<string>app.orbis.music</string>"))
 }
 
-fn replace_and_launch_app(app_src: &Path, dst: &Path, ver: &str) -> Result<(String, bool), String> {
-    swap_app_dir_atomic(app_src, dst)
-        .map_err(|e| format!("Could not install v{ver} into {} ({e}; permission needed?) — opened release page", dst.display()))?;
+fn replace_and_launch_app(app_src: &Path, dst: &Path, ver: &str) -> crate::Result<(String, bool)> {
+    swap_app_dir_atomic(app_src, dst).map_err(|e| Error::InstallFailed { version: ver.to_string(), dst: dst.to_path_buf(), source: Box::new(e) })?;
     // `-n`: the old instance is still running until the UI quits.
     let _ = Command::new("open").args(["-n"]).arg(dst).status();
     Ok((format!("Installed Orbis Music v{ver} into {}", dst.display()), true))
 }
 
 /// Atomically swap `app_src` into `dst`; restores backup on failure.
-pub fn swap_app_dir_atomic(app_src: &Path, dst: &Path) -> Result<(), String> {
-    let parent = dst.parent().ok_or_else(|| "invalid install target".to_string())?;
-    let name = dst.file_name().and_then(|s| s.to_str()).ok_or_else(|| "invalid bundle name".to_string())?;
+pub fn swap_app_dir_atomic(app_src: &Path, dst: &Path) -> crate::Result<()> {
+    let parent = dst.parent().ok_or(Error::InvalidInstallTarget)?;
+    let name = dst.file_name().and_then(|s| s.to_str()).ok_or(Error::InvalidBundleName)?;
     let staging = parent.join(format!(".{name}.staging-{}", std::process::id()));
     let backup = parent.join(format!(".{name}.backup-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&staging);
     if !Command::new("ditto").arg(app_src).arg(&staging).status().is_ok_and(|s| s.success()) {
         let _ = std::fs::remove_dir_all(&staging);
-        return Err("failed to stage new app bundle".into());
+        return Err(Error::StageFailed);
     }
     let had_old = dst.exists();
     if had_old && std::fs::rename(dst, &backup).is_err() {
         let _ = std::fs::remove_dir_all(&staging);
-        return Err("cannot replace existing app bundle".into());
+        return Err(Error::CannotReplace);
     }
     if let Err(e) = std::fs::rename(&staging, dst) {
         if had_old {
             let _ = std::fs::rename(&backup, dst);
         }
         let _ = std::fs::remove_dir_all(&staging);
-        return Err(format!("swap failed: {e}"));
+        return Err(Error::Swap(e));
     }
     if had_old {
         let _ = std::fs::remove_dir_all(&backup);

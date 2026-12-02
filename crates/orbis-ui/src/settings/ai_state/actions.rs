@@ -49,7 +49,7 @@ impl OrbisApp {
         let cfg = self.session.ai.clone();
         let clis = self.ai_ui.clis.clone();
         cx.spawn(async move |this, cx| {
-            let res = cx.background_executor().spawn(async move { test_connection_sync(&cfg, &clis) }).await;
+            let res = cx.background_executor().spawn(async move { test_connection_sync(&cfg, &clis).map_err(|e| e.to_string()) }).await;
             let _ = this.update(cx, |app, cx| {
                 app.ai_ui.testing = false;
                 match &res {

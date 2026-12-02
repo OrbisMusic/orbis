@@ -1,3 +1,4 @@
+use crate::Error;
 use orbis_control::CoreHandle;
 use orbis_types::{CoreEvent, OrbisCommand, OrbisResponse};
 use serde_json::{Value, json};
@@ -17,25 +18,25 @@ pub fn list_resources() -> Vec<Value> {
     ]
 }
 
-pub async fn read_resource(core: &CoreHandle, uri: &str) -> Result<Value, String> {
+pub async fn read_resource(core: &CoreHandle, uri: &str) -> crate::Result<Value> {
     match uri {
         URI_NOW_PLAYING => match core.send(OrbisCommand::GetSnapshot).await {
             OrbisResponse::Snapshot(s) => Ok(serde_json::to_value(s).unwrap_or(Value::Null)),
-            other => Err(format!("{other:?}")),
+            other => Err(Error::UnexpectedResponse(Box::new(other))),
         },
         URI_FIDELITY_LEDGER => match core.send(OrbisCommand::GetLedger).await {
             OrbisResponse::Ledger(l) => Ok(serde_json::to_value(l).unwrap_or(Value::Null)),
-            other => Err(format!("{other:?}")),
+            other => Err(Error::UnexpectedResponse(Box::new(other))),
         },
         URI_QUEUE => match core.send(OrbisCommand::GetSnapshot).await {
             OrbisResponse::Snapshot(s) => Ok(json!({ "slot": s.slot, "len": s.queue_len, "upcoming": s.upcoming })),
-            other => Err(format!("{other:?}")),
+            other => Err(Error::UnexpectedResponse(Box::new(other))),
         },
         URI_ACTIVE_DECK => match core.send(OrbisCommand::GetSnapshot).await {
             OrbisResponse::Snapshot(s) => Ok(json!({ "active_deck": s.active_deck })),
-            other => Err(format!("{other:?}")),
+            other => Err(Error::UnexpectedResponse(Box::new(other))),
         },
-        _ => Err(format!("unknown resource uri: {uri}")),
+        _ => Err(Error::UnknownResource(uri.to_string())),
     }
 }
 

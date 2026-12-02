@@ -1,3 +1,4 @@
+use crate::Error;
 use crate::ai_engine::{no_redirect_client, read_response_bounded, validate_api_endpoint_for_provider};
 use crate::ai_guard::extract_json_object;
 use orbis_types::{AiApiProvider, OrbisCommand};
@@ -103,13 +104,13 @@ pub async fn call_api_stream(
     user_prompt: &str,
     timeout: Duration,
     mut on_delta: impl FnMut(&str),
-) -> Result<String, String> {
+) -> crate::Result<String> {
     let url = validate_api_endpoint_for_provider(provider, endpoint)?;
     let is_anthropic = provider == AiApiProvider::Anthropic || url.path().trim_end_matches('/').ends_with("/messages");
     let client = no_redirect_client(timeout)?;
     let mut req = client.post(url);
     if is_anthropic {
-        let key = api_key.ok_or_else(|| "Missing Anthropic API key".to_string())?;
+        let key = api_key.ok_or(Error::MissingAnthropicKey)?;
         req = req
             .header("x-api-key", key)
             .header("anthropic-version", "2023-06-01")
@@ -120,7 +121,7 @@ pub async fn call_api_stream(
         }
         req = req.json(&json!({ "model": model, "temperature": 0.2, "stream": true, "messages": [{ "role": "system", "content": system }, { "role": "user", "content": user_prompt }] }));
     }
-    let mut resp = req.send().await.map_err(|e| format!("Network error: {e}"))?;
+    let mut resp = req.send().await.map_err(Error::Network)?;
     let status = resp.status();
     if !status.is_success() {
         let raw = read_response_bounded(resp, MAX_ERROR_BODY_BYTES).await.unwrap_or_default();
@@ -128,10 +129,10 @@ pub async fn call_api_stream(
             .ok()
             .and_then(|v| v.pointer("/error/message").and_then(Value::as_str).map(str::to_string))
             .unwrap_or_else(|| "request rejected".into());
-        return Err(format!("{} HTTP {}: {detail}", provider.label(), status.as_u16()));
+        return Err(Error::ApiStatus { provider: provider.label(), status: status.as_u16(), detail });
     }
     let (mut buf, mut acc, mut raw_all, mut total_bytes) = (Vec::new(), String::new(), Vec::new(), 0_usize);
-    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Stream error: {e}"))? {
+    while let Some(chunk) = resp.chunk().await.map_err(Error::Stream)? {
         total_bytes = total_bytes.saturating_add(chunk.len());
         if total_bytes > MAX_STREAM_BYTES {
             break;
@@ -152,8 +153,8 @@ pub async fn call_api_stream(
     if !acc.trim().is_empty() {
         return Ok(acc.trim().to_string());
     }
-    let val: Value = serde_json::from_slice(&raw_all).map_err(|e| format!("Invalid API response: {e}"))?;
-    let text = extract_provider_text(&val, is_anthropic).ok_or_else(|| format!("{} returned empty text", provider.label()))?;
+    let val: Value = serde_json::from_slice(&raw_all).map_err(Error::InvalidApiResponse)?;
+    let text = extract_provider_text(&val, is_anthropic).ok_or(Error::EmptyText(provider.label()))?;
     on_delta(&text);
     Ok(text)
 }
@@ -166,6 +167,7 @@ fn take_line(buf: &mut Vec<u8>) -> Option<String> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::take_line;
 

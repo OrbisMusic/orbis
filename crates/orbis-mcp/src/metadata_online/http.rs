@@ -71,7 +71,7 @@ async fn fetch_once(url: reqwest::Url, max: usize, is_mb: bool) -> Result<Vec<u8
     if !resp.status().is_success() {
         return Err(false);
     }
-    orbis_catalog::read_response_bounded(resp, max).await.map_err(|_| false)
+    orbis_catalog::read_body_bounded(resp, max).await.map_err(|_| false)
 }
 
 pub(super) async fn get_json(base: &str, query: &[(&str, &str)]) -> Option<Value> {

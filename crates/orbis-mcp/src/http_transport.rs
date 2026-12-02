@@ -1,5 +1,5 @@
+use crate::Error;
 use crate::mcp_server::OrbisMcpServer;
-use anyhow::Result;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
@@ -26,16 +26,22 @@ struct HttpMcpState {
 
 /// Runs optional localhost Streamable HTTP MCP transport (`127.0.0.1:47674/mcp`).
 /// Returns the bound address and the active Bearer token (from `ORBIS_MCP_TOKEN` >= 16 bytes or freshly generated).
-pub async fn serve_http_mcp(server: OrbisMcpServer, bind_addr: SocketAddr) -> Result<(SocketAddr, String)> {
-    let token = std::env::var("ORBIS_MCP_TOKEN").ok().map(|s| s.trim().to_string()).filter(|s| s.len() >= 16).unwrap_or_else(generate_mcp_token);
+pub async fn serve_http_mcp(server: OrbisMcpServer, bind_addr: SocketAddr) -> crate::Result<(SocketAddr, String)> {
+    let token = std::env::var("ORBIS_MCP_TOKEN").ok().map(|s| s.trim().to_string()).filter(|s| s.len() >= 16);
+    let token = match token {
+        Some(t) => t,
+        None => generate_mcp_token()?,
+    };
     let local = serve_http_mcp_with_token(server, bind_addr, token.clone()).await?;
     Ok((local, token))
 }
 
 /// Runs Streamable HTTP MCP transport secured with an explicit Bearer token and DNS-rebinding/Origin guards.
-pub async fn serve_http_mcp_with_token(server: OrbisMcpServer, bind_addr: SocketAddr, bearer_token: String) -> Result<SocketAddr> {
+pub async fn serve_http_mcp_with_token(server: OrbisMcpServer, bind_addr: SocketAddr, bearer_token: String) -> crate::Result<SocketAddr> {
     // Plain HTTP with a bearer token: on a LAN address anyone sniffing one request gets full control.
-    anyhow::ensure!(bind_addr.ip().is_loopback(), "MCP HTTP transport only binds to loopback, got {bind_addr}");
+    if !bind_addr.ip().is_loopback() {
+        return Err(Error::NotLoopback(bind_addr));
+    }
     let state = HttpMcpState { server, token: Arc::new(bearer_token), sse_slots: Arc::new(Semaphore::new(MAX_SSE_CONNECTIONS)) };
     let app = Router::new()
         .route("/mcp", post(handle_http_mcp))
@@ -152,17 +158,17 @@ pub fn is_loopback_origin(origin: &str) -> bool {
     is_loopback_host(rest)
 }
 
-fn generate_mcp_token() -> String {
+fn generate_mcp_token() -> crate::Result<String> {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut bytes = [0u8; 32];
-    getrandom::fill(&mut bytes).expect("OS CSPRNG unavailable");
+    getrandom::fill(&mut bytes).map_err(Error::Entropy)?;
     let mut out = String::with_capacity(72);
     out.push_str("orb_mcp_");
     for b in bytes {
         out.push(HEX[(b >> 4) as usize] as char);
         out.push(HEX[(b & 0x0f) as usize] as char);
     }
-    out
+    Ok(out)
 }
 
 fn ct_eq(a: &[u8], b: &[u8]) -> bool {

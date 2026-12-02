@@ -1,5 +1,6 @@
 mod parse;
 
+use crate::Error;
 use crate::ai_cli_runner::is_safe_model_id;
 use crate::ai_engine::{
     build_probe_url, command_with_parent_path, is_local_endpoint, no_redirect_client, read_response_bounded, resolve_provider_key, run_sync_future,
@@ -140,10 +141,10 @@ fn discover_claude_models() -> Vec<AiModelEntry> {
     entries
 }
 
-pub fn fetch_api_models_sync(provider: AiApiProvider, endpoint: &str) -> Result<Vec<AiModelEntry>, String> {
+pub fn fetch_api_models_sync(provider: AiApiProvider, endpoint: &str) -> crate::Result<Vec<AiModelEntry>> {
     let key = resolve_provider_key(provider).map(|(k, _)| k);
     if key.is_none() && !is_local_endpoint(endpoint) {
-        return Err(format!("Configure {} API key first", provider.label()));
+        return Err(Error::NeedsApiKey(provider.label()));
     }
     let _ = validate_api_endpoint_for_provider(provider, endpoint)?;
     let probe_url = build_probe_url(endpoint)?;
@@ -179,6 +180,6 @@ pub fn fetch_api_models_sync(provider: AiApiProvider, endpoint: &str) -> Result<
                 }
             }
         }
-        Err(format!("No models returned by {}", provider.label()))
+        Err(Error::NoModels(provider.label()))
     })
 }

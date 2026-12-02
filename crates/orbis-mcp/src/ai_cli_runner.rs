@@ -1,5 +1,6 @@
 mod stream;
 
+use crate::Error;
 use crate::ai_engine::{command_with_parent_path, scrub_all_secret_envs};
 use orbis_types::{AiCliKind, AiCliModelPref};
 use std::io::Read;
@@ -102,9 +103,9 @@ pub fn build_mcp_register_command(kind: AiCliKind, cli_bin: &Path, orbis_bin: &P
     Some((cli_bin.to_path_buf(), args))
 }
 
-pub fn register_mcp_in_cli(kind: AiCliKind, cli_bin: &Path, orbis_bin: &Path) -> Result<String, String> {
+pub fn register_mcp_in_cli(kind: AiCliKind, cli_bin: &Path, orbis_bin: &Path) -> crate::Result<String> {
     let Some((bin, args)) = build_mcp_register_command(kind, cli_bin, orbis_bin) else {
-        return Err(format!("{} does not expose an automated MCP registration CLI", kind.label()));
+        return Err(Error::NoMcpRegistration(kind.label()));
     };
     let (ok, out, err) = run_simple_subprocess(&bin, &args, Duration::from_secs(10))?;
     if ok {
@@ -112,15 +113,15 @@ pub fn register_mcp_in_cli(kind: AiCliKind, cli_bin: &Path, orbis_bin: &Path) ->
     } else {
         let msg = if !err.trim().is_empty() { err } else { out };
         let short: String = msg.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("registration failed").chars().take(90).collect();
-        Err(format!("{} MCP register failed: {short}", kind.label()))
+        Err(Error::McpRegister { cli: kind.label(), detail: short })
     }
 }
 
-fn run_simple_subprocess(bin: &Path, args: &[String], timeout: Duration) -> Result<(bool, String, String), String> {
+fn run_simple_subprocess(bin: &Path, args: &[String], timeout: Duration) -> crate::Result<(bool, String, String)> {
     let mut cmd = command_with_parent_path(bin);
     scrub_all_secret_envs(&mut cmd);
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| format!("Failed to start {}: {e}", bin.display()))?;
+    let mut child = cmd.spawn().map_err(|source| Error::Spawn { bin: bin.to_path_buf(), source })?;
     let out_h = child.stdout.take().map(|s| {
         std::thread::spawn(move || {
             let mut b = Vec::new();
@@ -137,13 +138,13 @@ fn run_simple_subprocess(bin: &Path, args: &[String], timeout: Duration) -> Resu
     });
     let deadline = Instant::now() + timeout;
     let status = loop {
-        if let Some(st) = child.try_wait().map_err(|e| e.to_string())? {
+        if let Some(st) = child.try_wait()? {
             break st;
         }
         if Instant::now() >= deadline {
             let _ = child.kill();
             let _ = child.wait();
-            return Err("Command timed out".into());
+            return Err(Error::CommandTimeout);
         }
         std::thread::sleep(Duration::from_millis(25));
     };

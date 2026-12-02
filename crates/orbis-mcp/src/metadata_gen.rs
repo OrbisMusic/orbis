@@ -4,6 +4,7 @@ mod identity;
 mod merge;
 mod track;
 
+use crate::Error;
 use crate::ai_cli_runner::call_cli_text;
 use crate::ai_engine::{ActiveBackend, DetectedCli, resolve_active_backend, resolve_provider_key, validate_api_endpoint_for_provider};
 use crate::ai_runtime::extract_provider_text;
@@ -70,12 +71,12 @@ pub(super) async fn call_metadata_api(
     system: &str,
     user_prompt: &str,
     timeout: Duration,
-) -> Result<String, String> {
+) -> crate::Result<String> {
     let url = validate_api_endpoint_for_provider(provider, endpoint)?;
     let is_anthropic = provider == AiApiProvider::Anthropic || url.path().trim_end_matches('/').ends_with("/messages");
     let mut req = META_API_CLIENT.post(url).timeout(timeout);
     if is_anthropic {
-        let key = api_key.ok_or_else(|| "Missing Anthropic API key".to_string())?;
+        let key = api_key.ok_or(Error::MissingAnthropicKey)?;
         req = req.header("x-api-key", key).header("anthropic-version", "2023-06-01").json(&json!({
             "model": model, "max_tokens": 4096, "system": system,
             "messages": [{ "role": "user", "content": user_prompt }]
@@ -89,7 +90,7 @@ pub(super) async fn call_metadata_api(
             "messages": [{ "role": "system", "content": system }, { "role": "user", "content": user_prompt }]
         }));
     }
-    let resp = req.send().await.map_err(|e| format!("Network error: {e}"))?;
+    let resp = req.send().await.map_err(Error::Network)?;
     let status = resp.status();
     let raw = crate::ai_http::read_response_bounded(resp, 512 * 1024).await?;
     if !status.is_success() {
@@ -97,13 +98,13 @@ pub(super) async fn call_metadata_api(
             .ok()
             .and_then(|v| v.pointer("/error/message").and_then(Value::as_str).map(str::to_string))
             .unwrap_or_else(|| "request rejected".into());
-        return Err(format!("{} HTTP {}: {detail}", provider.label(), status.as_u16()));
+        return Err(Error::ApiStatus { provider: provider.label(), status: status.as_u16(), detail });
     }
-    let val: Value = serde_json::from_str(&raw).map_err(|e| format!("Invalid API JSON: {e}"))?;
-    extract_provider_text(&val, is_anthropic).ok_or_else(|| format!("{} returned empty text", provider.label()))
+    let val: Value = serde_json::from_str(&raw).map_err(Error::InvalidApiJson)?;
+    extract_provider_text(&val, is_anthropic).ok_or(Error::EmptyText(provider.label()))
 }
 
-pub(super) async fn run_json_llm(cfg: &AiEngineConfig, clis: &[DetectedCli], system: &str, prompt: &str) -> Option<(String, Result<String, String>)> {
+pub(super) async fn run_json_llm(cfg: &AiEngineConfig, clis: &[DetectedCli], system: &str, prompt: &str) -> Option<(String, crate::Result<String>)> {
     let key_pair = resolve_provider_key(cfg.api_provider);
     let active = resolve_active_backend(cfg, clis, key_pair.is_some());
     let mut primary_err = None;
@@ -111,7 +112,7 @@ pub(super) async fn run_json_llm(cfg: &AiEngineConfig, clis: &[DetectedCli], sys
         && let Some(bin) = clis.iter().find(|c| c.kind == kind).and_then(|c| c.binary_path.clone())
     {
         let (full, pref) = (format!("{system}\n\n{prompt}"), fast_metadata_cli_pref(kind, cfg.cli_model(kind)));
-        let res = tokio::task::spawn_blocking(move || call_cli_text(kind, &bin, &full, pref.as_ref())).await.unwrap_or_else(|e| Err(e.to_string()));
+        let res = tokio::task::spawn_blocking(move || call_cli_text(kind, &bin, &full, pref.as_ref())).await.unwrap_or_else(|e| Err(e.into()));
         match res {
             Ok(out) => return Some((kind.label().into(), Ok(out))),
             Err(err) if cfg.mode == AiEngineMode::Cli => return Some((kind.label().into(), Err(err))),
@@ -142,7 +143,9 @@ pub(super) async fn run_json_llm(cfg: &AiEngineConfig, clis: &[DetectedCli], sys
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests;
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod identity_tests;

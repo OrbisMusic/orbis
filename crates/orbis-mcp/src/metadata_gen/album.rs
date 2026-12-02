@@ -1,6 +1,7 @@
-use super::identity::{album_total_from_tags, identify_release, local_track_count};
+use super::identity::{identify_release, local_track_count};
 use super::merge::{apply_online_track, apply_release, apply_tag_facts, catalog_credits, link_ai_tracklist, stamp_ai_album, stamp_ai_track};
 use super::{AlbumIdentity, AlbumMetadataBundle, META_SYSTEM, TRACK_SCHEMA, now_unix, run_json_llm};
+use crate::Error;
 use crate::ai_engine::DetectedCli;
 use crate::lyrics_fetch::fetch_lrclib_lyrics;
 use crate::metadata_online::{download_image, lookup_release_with_credits, match_tracks};
@@ -22,9 +23,9 @@ pub async fn generate_album_bundle(
     local_lyrics: &HashMap<String, (String, String)>,
     media_dir: &Path,
     ident: &AlbumIdentity,
-) -> Result<AlbumMetadataBundle, String> {
+) -> crate::Result<AlbumMetadataBundle> {
     let Some(lead) = tracks.first() else {
-        return Err("Album has no tracks".into());
+        return Err(Error::NoAlbumTracks);
     };
     let tracklist = tracks
         .iter()
@@ -74,7 +75,7 @@ pub async fn generate_album_bundle(
             Some(url) => download_image(url, &media_dir.join("covers")).await,
             None => None,
         };
-        Ok::<_, String>(Some((rel, cover, conf)))
+        Ok::<_, Error>(Some((rel, cover, conf)))
     };
     let (llm_res, lyrics_vec, online) = tokio::join!(run_json_llm(cfg, clis, system, &prompt), lyrics_fut, online_fut);
     // A pinned release that no longer resolves fails the run, so the caller keeps the old record.
@@ -100,12 +101,13 @@ pub async fn generate_album_bundle(
     let ts = now_unix();
     let (mut album, raw_tracks, backend) = match llm_res {
         Some((backend, Ok(raw))) => {
-            let (mut a, tms) = parse_album_bundle_json(&raw).map_err(|e| format!("Failed to parse album metadata JSON from {backend}: {e}"))?;
+            let (mut a, tms) =
+                parse_album_bundle_json(&raw).map_err(|source| Error::ParseMetadata { what: "album metadata", backend: backend.clone(), source })?;
             a.generated_by = backend.clone();
             stamp_ai_album(&mut a);
             (a, tms, backend)
         }
-        Some((backend, Err(err))) => return Err(format!("{backend}: {err}")),
+        Some((backend, Err(err))) => return Err(Error::Backend { backend, source: Box::new(err) }),
         None if online.is_some() => (fallback_album_metadata(tracks), Vec::new(), "Online catalog".into()),
         None => (fallback_album_metadata(tracks), Vec::new(), "Local Audio Inspector".into()),
     };
@@ -135,7 +137,7 @@ pub async fn generate_album_tracks(
     album: &AlbumMetadata,
     batch: &[Track],
     local_lyrics: &HashMap<String, (String, String)>,
-) -> Result<Vec<TrackMetadata>, String> {
+) -> crate::Result<Vec<TrackMetadata>> {
     let lines = batch.iter().map(|t| format!("[id={}] {} ({})", t.id, t.title, format_clock(t.duration))).collect::<Vec<_>>().join("\n");
     let title = album.canonical_title.as_deref().unwrap_or(&album.album_title);
     let artist = album.canonical_artist.as_deref().unwrap_or(&album.artist);
@@ -152,8 +154,10 @@ pub async fn generate_album_tracks(
     let (llm_res, lyrics_vec) = tokio::join!(run_json_llm(cfg, clis, META_SYSTEM, &prompt), lyrics_fut);
     let lyrics_map: HashMap<String, (String, String)> = lyrics_vec.into_iter().filter_map(|(id, v)| v.map(|x| (id, x))).collect();
     let (raw_tracks, backend) = match llm_res {
-        Some((backend, Ok(raw))) => (parse_album_tracks_json(&raw).map_err(|e| format!("Failed to parse track metadata JSON from {backend}: {e}"))?, backend),
-        Some((backend, Err(err))) => return Err(format!("{backend}: {err}")),
+        Some((backend, Ok(raw))) => {
+            (parse_album_tracks_json(&raw).map_err(|source| Error::ParseMetadata { what: "track metadata", backend: backend.clone(), source })?, backend)
+        }
+        Some((backend, Err(err))) => return Err(Error::Backend { backend, source: Box::new(err) }),
         None => (Vec::new(), "Local + LRCLIB".to_string()),
     };
     Ok(assemble_tracks(album, raw_tracks, batch, lyrics_map, &backend, now_unix()))

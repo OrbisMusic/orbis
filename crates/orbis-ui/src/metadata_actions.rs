@@ -379,7 +379,7 @@ impl OrbisApp {
         let key = req.key.clone();
         self.remote_bridge.spawn_bg(async move {
             let ctx = ArtistContext { artist_key: &req.key, name: &req.name, genres: &req.genres, albums: &req.albums, track_titles: &req.track_titles };
-            let _ = tx.send(generate_artist_metadata(&cfg, &clis, &ctx, &OrbisStore::app_support_dir()).await).await;
+            let _ = tx.send(generate_artist_metadata(&cfg, &clis, &ctx, &OrbisStore::app_support_dir()).await.map_err(|e| e.to_string())).await;
         });
         cx.spawn(async move |this, cx| {
             let outcome = rx.recv().await;
@@ -638,7 +638,7 @@ impl OrbisApp {
                     bundle.album
                 }
                 Err(err) => {
-                    let _ = tx.send(AlbumGenEvent::Album(Err(err))).await;
+                    let _ = tx.send(AlbumGenEvent::Album(Err(err.to_string()))).await;
                     return;
                 }
             };
@@ -800,7 +800,13 @@ impl OrbisApp {
         self.remote_bridge.spawn_bg(async move {
             let local = read_local_lyrics(&track.audio_path);
             let key = orbis_mcp::keychain::acoustid_key();
-            let _ = tx.send(generate_track_metadata(&cfg, &clis, &track, local, &OrbisStore::app_support_dir(), album.as_ref(), key.as_deref()).await).await;
+            let _ = tx
+                .send(
+                    generate_track_metadata(&cfg, &clis, &track, local, &OrbisStore::app_support_dir(), album.as_ref(), key.as_deref())
+                        .await
+                        .map_err(|e| e.to_string()),
+                )
+                .await;
         });
 
         cx.spawn(async move |this, cx| {

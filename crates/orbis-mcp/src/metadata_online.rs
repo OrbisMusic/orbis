@@ -123,8 +123,10 @@ pub struct OnlineArtist {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests;
 
 /// Live catalog check: `cargo test -p orbis-mcp live_catalog -- --ignored --nocapture`.
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod live;

@@ -1,6 +1,6 @@
 use crate::ai_engine::{is_local_endpoint, no_redirect_client, read_response_bounded};
 use crate::voice_whisper::{MAX_WHISPER_RESPONSE_BYTES, transcribe_via_local_whisper_cli};
-use anyhow::{Result, bail};
+use crate::{Error, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use orbis_types::AudioTargetInfo;
 use std::sync::{
@@ -61,7 +61,7 @@ pub fn select_isolated_input_device(active_output: &AudioTargetInfo) -> Result<(
             return Ok((dev, name));
         }
     }
-    bail!("No isolated non-Bluetooth microphone found (Bluetooth HFP inputs are blocked to protect DAC/A2DP)")
+    Err(Error::NoIsolatedMic)
 }
 
 /// Records microphone audio via `cpal` from an isolated non-BT input and returns `(device_name, 16kHz mono WAV)`.
@@ -94,7 +94,7 @@ pub fn record_isolated_wav(active_output: &AudioTargetInfo, stop: Arc<AtomicBool
             |_| {},
             None,
         )?,
-        other => bail!("Unsupported microphone sample format: {other:?}"),
+        other => return Err(Error::UnsupportedSampleFormat(other)),
     };
 
     stream.play()?;
@@ -156,9 +156,9 @@ impl VoicePttController {
         match &self.backend {
             PttBackend::LocalWhisperHttp(url) => {
                 if !is_local_endpoint(url) {
-                    bail!("LocalWhisperHttp only allows localhost endpoints (127.0.0.1 / localhost / [::1])");
+                    return Err(Error::WhisperNotLocal);
                 }
-                let client = no_redirect_client(Duration::from_secs(5)).map_err(|e| anyhow::anyhow!(e))?;
+                let client = no_redirect_client(Duration::from_secs(5))?;
                 if let Ok(resp) = client.post(url).header("content-type", "audio/wav").body(wav_bytes.clone()).send().await
                     && resp.status().is_success()
                     && let Ok(text) = read_response_bounded(resp, MAX_WHISPER_RESPONSE_BYTES).await
@@ -176,7 +176,7 @@ impl VoicePttController {
                 if let Ok(Ok(Some(cli_text))) = cli_res {
                     return Ok(cli_text);
                 }
-                bail!("No local Whisper server ({url}) or whisper-cli available")
+                Err(Error::NoWhisper(url.clone()))
             }
         }
     }

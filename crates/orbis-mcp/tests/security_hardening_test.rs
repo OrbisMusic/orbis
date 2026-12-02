@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 use orbis_control::{OrbisCore, TokioRuntimeHost};
 use orbis_mcp::ai_cli_runner::build_cli_invocation;
 use orbis_mcp::ai_engine::validate_api_endpoint_for_provider;

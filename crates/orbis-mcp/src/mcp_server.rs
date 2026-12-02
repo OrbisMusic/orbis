@@ -1,7 +1,6 @@
 use crate::prompts::{builtin_prompts, render_prompt_messages};
 use crate::resources::{URI_ACTIVE_DECK, URI_FIDELITY_LEDGER, URI_NOW_PLAYING, URI_QUEUE, list_resources, read_resource, updated_uris_for_event};
 use crate::tools::{dispatch_tool, tool_schemas};
-use anyhow::Result;
 use orbis_control::CoreHandle;
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -50,7 +49,7 @@ async fn read_bounded_line<R: AsyncBufRead + Unpin>(reader: &mut R, max_bytes: u
     }
 }
 
-async fn write_json_line(stdout: &Mutex<tokio::io::Stdout>, val: &Value) -> Result<()> {
+async fn write_json_line(stdout: &Mutex<tokio::io::Stdout>, val: &Value) -> crate::Result<()> {
     let mut out = serde_json::to_string(val)?;
     out.push('\n');
     let mut w = stdout.lock().await;
@@ -116,7 +115,7 @@ impl OrbisMcpServer {
                             "text": serde_json::to_string_pretty(&val).unwrap_or_default()
                         }]
                     })),
-                    Err(e) => Err((-32602, e)),
+                    Err(e) => Err((-32602, e.to_string())),
                 }
             }
             "resources/subscribe" => {
@@ -156,7 +155,7 @@ impl OrbisMcpServer {
     }
 
     /// Runs the MCP server over `Stdio` with live `notifications/resources/updated` push.
-    pub async fn serve_stdio(&self) -> Result<()> {
+    pub async fn serve_stdio(&self) -> crate::Result<()> {
         let stdout = Arc::new(Mutex::new(tokio::io::stdout()));
         let events_rx = self.core.subscribe_events();
         let subs = Arc::clone(&self.subscriptions);
@@ -210,6 +209,7 @@ impl OrbisMcpServer {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::read_bounded_line;
 

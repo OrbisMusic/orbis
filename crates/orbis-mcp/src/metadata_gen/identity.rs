@@ -98,7 +98,7 @@ pub fn majority_release(facts: &HashMap<String, orbis_types::TagFacts>) -> Optio
 }
 
 /// Finds the release for these tracks, strongest evidence first. `Err` only when a pinned release no longer resolves.
-pub(super) async fn identify_release(tracks: &[Track], ident: &AlbumIdentity) -> Result<Option<(OnlineRelease, MatchConfidence)>, String> {
+pub(super) async fn identify_release(tracks: &[Track], ident: &AlbumIdentity) -> crate::Result<Option<(OnlineRelease, MatchConfidence)>> {
     let Some(lead) = tracks.first() else { return Ok(None) };
     let hints = ident.hints(local_track_count(tracks));
     for rung in rungs(ident) {
@@ -111,7 +111,9 @@ pub(super) async fn identify_release(tracks: &[Track], ident: &AlbumIdentity) ->
                     },
                     _ => mb_release_by_id(&p.id).await,
                 };
-                return rel.map(|r| Some((r, MatchConfidence::Exact))).ok_or_else(|| format!("Pinned release {} {} not found", p.source, p.id));
+                return rel
+                    .map(|r| Some((r, MatchConfidence::Exact)))
+                    .ok_or_else(|| crate::Error::PinnedReleaseGone { catalog: p.source.clone(), id: p.id.clone() });
             }
             Rung::TagMbid(id) => {
                 if let Some(r) = mb_release_by_id(&id).await {

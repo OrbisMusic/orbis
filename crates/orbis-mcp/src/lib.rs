@@ -6,6 +6,7 @@ mod ai_http;
 pub mod ai_models;
 pub mod ai_runtime;
 pub mod deck_tool;
+mod error;
 pub mod http_transport;
 pub mod keychain;
 pub mod lyrics_fetch;
@@ -23,6 +24,7 @@ mod voice_whisper;
 
 pub use ai_guard::{guard_ai_command, guard_ai_command_strict};
 pub use deck_tool::apply_generated_deck_safe;
+pub use error::{Error, Result};
 pub use http_transport::{serve_http_mcp, serve_http_mcp_with_token};
 pub use mcp_server::OrbisMcpServer;
 pub use prompts::{McpPromptDef, builtin_prompts, render_prompt_messages};

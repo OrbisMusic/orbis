@@ -42,7 +42,7 @@ fn signature_check_refuses_empty_key_and_tampered_data() {
     let key = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
     let sig = "untrusted comment: signature from minisign secret key\nRUQf6LRCGA9i559r3g7V1qNyJDApGip8MfqcadIgT9CuhV3EMhHoN1mGTkUidF/z7SrlQgXdy8ofjb7bNJJylDOocrCo8KLzZwo=\ntrusted comment: timestamp:1556193335\tfile:test\ny/rUw2y8/hOUYjZU71eHp/Wo1KZ40fGy2VJEDl34XMJM+TX48Ss/17u3IvIfbVR1FkZZSNCisQbuQY+bHwhEBg==";
     // Valid signature, but its trusted comment names no Orbis version.
-    assert!(verify_update_signature(key, b"test", sig, "1.2.3").unwrap_err().contains("not for v1.2.3"));
+    assert!(verify_update_signature(key, b"test", sig, "1.2.3").unwrap_err().to_string().contains("not for v1.2.3"));
     assert!(verify_update_signature("", b"test", sig, "1.2.3").is_err());
     assert!(verify_update_signature(key, b"Test", sig, "1.2.3").is_err());
     assert!(verify_update_signature(key, b"test", "garbage", "1.2.3").is_err());

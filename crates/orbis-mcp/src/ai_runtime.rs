@@ -139,8 +139,8 @@ pub async fn run_ai_turn_stream(
     let provider = cfg.api_provider;
     let key_pair = tokio::task::spawn_blocking(move || resolve_provider_key(provider)).await.ok().flatten();
     let active = resolve_active_backend(cfg, clis, key_pair.is_some());
-    let mut llm_res: Option<(String, Result<String, String>)> = None;
-    let mut primary_err: Option<(String, String)> = None;
+    let mut llm_res: Option<(String, crate::Result<String>)> = None;
+    let mut primary_err: Option<(String, crate::Error)> = None;
 
     if let ActiveBackend::Cli(kind) = active
         && let Some(bin) = clis.iter().find(|c| c.kind == kind).and_then(|c| c.binary_path.clone())
@@ -155,7 +155,7 @@ pub async fn run_ai_turn_stream(
         let cb = Arc::clone(&emit);
         let res = tokio::task::spawn_blocking(move || call_cli_stream(kind, &bin, &full, pref.as_ref(), |d| cb(AiStreamEvent::Delta(d.to_string()))))
             .await
-            .unwrap_or_else(|e| Err(e.to_string()));
+            .unwrap_or_else(|e| Err(e.into()));
         match res {
             Ok(out) => llm_res = Some((display_backend, Ok(out))),
             Err(err) if cfg.mode == AiEngineMode::Cli => llm_res = Some((display_backend, Err(err))),

@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 use orbis_mcp::ai_engine::{ActiveBackend, DetectedCli, build_probe_url, is_local_endpoint, mask_secret, probe_cli_version, resolve_active_backend};
 use orbis_mcp::ai_models::{parse_agy_models_output, parse_api_models_json, parse_codex_models_cache};
 use orbis_mcp::ai_runtime::{

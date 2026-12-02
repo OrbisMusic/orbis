@@ -1,4 +1,5 @@
 use super::{MAX_CLI_STDERR_BYTES, build_cli_invocation};
+use crate::Error;
 use crate::ai_engine::command_with_parent_path;
 use orbis_types::{AiCliKind, AiCliModelPref};
 use serde_json::Value;
@@ -47,7 +48,7 @@ pub fn parse_cli_stream_line(kind: AiCliKind, line: &str) -> Option<CliStreamChu
     }
 }
 
-pub fn call_cli_text(kind: AiCliKind, bin: &Path, prompt: &str, pref: Option<&AiCliModelPref>) -> Result<String, String> {
+pub fn call_cli_text(kind: AiCliKind, bin: &Path, prompt: &str, pref: Option<&AiCliModelPref>) -> crate::Result<String> {
     call_cli_stream(kind, bin, prompt, pref, |_| {})
 }
 
@@ -65,7 +66,7 @@ fn scrub_unrelated_cli_keys(kind: AiCliKind, cmd: &mut std::process::Command) {
     }
 }
 
-pub fn call_cli_stream(kind: AiCliKind, bin: &Path, prompt: &str, pref: Option<&AiCliModelPref>, mut on_delta: impl FnMut(&str)) -> Result<String, String> {
+pub fn call_cli_stream(kind: AiCliKind, bin: &Path, prompt: &str, pref: Option<&AiCliModelPref>, mut on_delta: impl FnMut(&str)) -> crate::Result<String> {
     let (exe, args, stdin_data) = build_cli_invocation(kind, bin, prompt, pref);
     let mut cmd = command_with_parent_path(&exe);
     scrub_unrelated_cli_keys(kind, &mut cmd);
@@ -74,7 +75,7 @@ pub fn call_cli_stream(kind: AiCliKind, bin: &Path, prompt: &str, pref: Option<&
         .stdin(if stdin_data.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| format!("Failed to start {}: {e}", exe.display()))?;
+    let mut child = cmd.spawn().map_err(|source| Error::Spawn { bin: exe.clone(), source })?;
 
     // Spawn bounded stdout/stderr readers AND stdin writer concurrently to avoid pipe deadlocks.
     let (line_tx, line_rx) = mpsc::channel::<String>();
@@ -130,7 +131,7 @@ pub fn call_cli_stream(kind: AiCliKind, bin: &Path, prompt: &str, pref: Option<&
         while let Ok(line) = line_rx.try_recv() {
             consume(line, &mut acc, &mut fallback_final, &mut raw_lines);
         }
-        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+        if let Some(status) = child.try_wait()? {
             if let Some(h) = out_h {
                 let _ = h.join();
             }
@@ -141,7 +142,7 @@ pub fn call_cli_stream(kind: AiCliKind, bin: &Path, prompt: &str, pref: Option<&
             if !status.success() {
                 let src = if stderr.trim().is_empty() { &raw_lines } else { &stderr };
                 let msg: String = src.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("non-zero exit").chars().take(120).collect();
-                return Err(format!("{} error: {msg}", kind.label()));
+                return Err(Error::CliFailed { cli: kind.label(), detail: msg });
             }
             let final_text = if !acc.trim().is_empty() {
                 acc.trim().to_string()
@@ -151,12 +152,12 @@ pub fn call_cli_stream(kind: AiCliKind, bin: &Path, prompt: &str, pref: Option<&
             } else {
                 String::new()
             };
-            return if final_text.is_empty() { Err(format!("{} returned empty response", kind.label())) } else { Ok(final_text) };
+            return if final_text.is_empty() { Err(Error::CliEmpty(kind.label())) } else { Ok(final_text) };
         }
         if Instant::now() >= deadline {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(format!("{} timed out after {CLI_STREAM_TIMEOUT_SECS}s", kind.label()));
+            return Err(Error::CliTimeout { cli: kind.label(), secs: CLI_STREAM_TIMEOUT_SECS });
         }
         if let Ok(line) = line_rx.recv_timeout(Duration::from_millis(30)) {
             consume(line, &mut acc, &mut fallback_final, &mut raw_lines);

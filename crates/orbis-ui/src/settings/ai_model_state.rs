@@ -89,7 +89,7 @@ impl OrbisApp {
         let endpoint = self.session.ai.effective_endpoint().to_string();
         self.ai_ui.model_menu.loading = true;
         cx.spawn(async move |this, cx| {
-            let res = cx.background_executor().spawn(async move { fetch_api_models_sync(prov, &endpoint) }).await;
+            let res = cx.background_executor().spawn(async move { fetch_api_models_sync(prov, &endpoint).map_err(|e| e.to_string()) }).await;
             let _ = this.update(cx, |app, cx| {
                 app.ai_ui.model_menu.loading = false;
                 match res {

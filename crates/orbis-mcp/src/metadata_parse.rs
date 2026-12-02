@@ -60,26 +60,26 @@ fn scrub_artist(mut m: ArtistMetadata) -> ArtistMetadata {
     m
 }
 
-pub fn parse_track_metadata_json(raw: &str) -> Result<TrackMetadata, String> {
-    serde_json::from_str::<TrackMetadata>(clean_json_slice(raw)).map(scrub_track).map_err(|e| e.to_string())
+pub fn parse_track_metadata_json(raw: &str) -> serde_json::Result<TrackMetadata> {
+    serde_json::from_str::<TrackMetadata>(clean_json_slice(raw)).map(scrub_track)
 }
 
-pub fn parse_artist_metadata_json(raw: &str) -> Result<ArtistMetadata, String> {
-    serde_json::from_str(clean_json_slice(raw)).map(scrub_artist).map_err(|e| e.to_string())
+pub fn parse_artist_metadata_json(raw: &str) -> serde_json::Result<ArtistMetadata> {
+    serde_json::from_str(clean_json_slice(raw)).map(scrub_artist)
 }
 
-pub fn parse_album_bundle_json(raw: &str) -> Result<(AlbumMetadata, Vec<TrackMetadata>), String> {
+pub fn parse_album_bundle_json(raw: &str) -> serde_json::Result<(AlbumMetadata, Vec<TrackMetadata>)> {
     let slice = clean_json_slice(raw);
     let (album, tracks) = match serde_json::from_str::<RawAlbumBundle>(slice) {
         Ok(bundle) => (bundle.album, bundle.tracks),
-        Err(_) => (serde_json::from_str::<AlbumMetadata>(slice).map_err(|e| e.to_string())?, Vec::new()),
+        Err(_) => (serde_json::from_str::<AlbumMetadata>(slice)?, Vec::new()),
     };
     Ok((scrub_album(album), tracks.into_iter().map(scrub_track).collect()))
 }
 
 /// `{"tracks":[...]}` from a tracks-only album batch.
-pub fn parse_album_tracks_json(raw: &str) -> Result<Vec<TrackMetadata>, String> {
-    serde_json::from_str::<RawTracks>(clean_json_slice(raw)).map(|r| r.tracks.into_iter().map(scrub_track).collect()).map_err(|e| e.to_string())
+pub fn parse_album_tracks_json(raw: &str) -> serde_json::Result<Vec<TrackMetadata>> {
+    serde_json::from_str::<RawTracks>(clean_json_slice(raw)).map(|r| r.tracks.into_iter().map(scrub_track).collect())
 }
 
 pub(crate) fn finalize_track_meta(mut meta: TrackMetadata, track: &Track, real_lyrics: Option<(String, String)>, ts: u64) -> TrackMetadata {
@@ -141,6 +141,7 @@ pub(crate) fn fallback_track_metadata(track: &Track, source: &str) -> TrackMetad
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod album_tracks_tests {
     use super::{parse_album_bundle_json, parse_album_tracks_json, parse_artist_metadata_json};
 

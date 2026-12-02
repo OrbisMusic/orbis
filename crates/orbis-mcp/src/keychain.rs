@@ -1,83 +1,16 @@
+// Calls Security.framework and CoreFoundation (Apple APIs) to keep API keys in the macOS Keychain.
+#![allow(unsafe_code)]
+
+use crate::Error;
+
 const SERVICE_NAME: &str = "app.orbis.music.byok";
 
 #[cfg(target_os = "macos")]
-mod mac_sec {
-    use std::ffi::{c_char, c_void};
-    use std::ptr;
-
-    pub const ERR_SEC_SUCCESS: i32 = 0;
-    pub const ERR_SEC_DUPLICATE_ITEM: i32 = -25299;
-
-    #[link(name = "Security", kind = "framework")]
-    unsafe extern "C" {
-        pub fn SecKeychainAddGenericPassword(
-            keychain: *mut c_void,
-            service_name_len: u32,
-            service_name: *const c_char,
-            account_name_len: u32,
-            account_name: *const c_char,
-            password_len: u32,
-            password_data: *const c_void,
-            item_ref: *mut *mut c_void,
-        ) -> i32;
-
-        pub fn SecKeychainFindGenericPassword(
-            keychain_or_array: *mut c_void,
-            service_name_len: u32,
-            service_name: *const c_char,
-            account_name_len: u32,
-            account_name: *const c_char,
-            password_len: *mut u32,
-            password_data: *mut *mut c_void,
-            item_ref: *mut *mut c_void,
-        ) -> i32;
-
-        pub fn SecKeychainItemDelete(item_ref: *mut c_void) -> i32;
-        pub fn SecKeychainItemFreeContent(attr_list: *mut c_void, data: *mut c_void) -> i32;
-    }
-
-    #[link(name = "CoreFoundation", kind = "framework")]
-    unsafe extern "C" {
-        pub fn CFRelease(cf: *mut c_void);
-    }
-
-    pub struct CfItemGuard(pub *mut c_void);
-    impl Drop for CfItemGuard {
-        fn drop(&mut self) {
-            if !self.0.is_null() {
-                // SAFETY: `self.0` is an owned CF/SecKeychainItemRef from a Create/Copy/Find API.
-                unsafe {
-                    CFRelease(self.0);
-                }
-                self.0 = ptr::null_mut();
-            }
-        }
-    }
-
-    pub struct SecContentGuard {
-        pub ptr: *mut c_void,
-        pub len: usize,
-    }
-    impl Drop for SecContentGuard {
-        fn drop(&mut self) {
-            if !self.ptr.is_null() {
-                // SAFETY: Wipe secret bytes before releasing Security.framework buffer.
-                unsafe {
-                    let bytes = std::slice::from_raw_parts_mut(self.ptr.cast::<u8>(), self.len);
-                    for b in bytes {
-                        std::ptr::write_volatile(b, 0);
-                    }
-                    SecKeychainItemFreeContent(ptr::null_mut(), self.ptr);
-                }
-                self.ptr = ptr::null_mut();
-            }
-        }
-    }
-}
+mod mac_sec;
 
 /// Stores a Cloud BYOK API key via macOS Security.framework FFI.
 /// On duplicate items, deletes and recreates rather than updating in place so pre-squatted ACLs are never inherited.
-pub fn store_api_key(provider: &str, api_key: &str) -> anyhow::Result<()> {
+pub fn store_api_key(provider: &str, api_key: &str) -> crate::Result<()> {
     #[cfg(target_os = "macos")]
     {
         use std::ffi::{c_char, c_void};
@@ -85,10 +18,11 @@ pub fn store_api_key(provider: &str, api_key: &str) -> anyhow::Result<()> {
         let svc = SERVICE_NAME.as_bytes();
         let acct = provider.as_bytes();
         let pass = api_key.as_bytes();
-        let svc_len = u32::try_from(svc.len()).map_err(|_| anyhow::anyhow!("service name too long"))?;
-        let acct_len = u32::try_from(acct.len()).map_err(|_| anyhow::anyhow!("account name too long"))?;
-        let pass_len = u32::try_from(pass.len()).map_err(|_| anyhow::anyhow!("API key too long"))?;
+        let svc_len = u32::try_from(svc.len()).map_err(|_| Error::KeychainFieldTooLong("service name"))?;
+        let acct_len = u32::try_from(acct.len()).map_err(|_| Error::KeychainFieldTooLong("account name"))?;
+        let pass_len = u32::try_from(pass.len()).map_err(|_| Error::KeychainFieldTooLong("API key"))?;
 
+        // SAFETY: every pointer is valid for the u32 length passed beside it for this call; the item ref out-param is null.
         let add_once = || unsafe {
             mac_sec::SecKeychainAddGenericPassword(
                 ptr::null_mut(),
@@ -108,6 +42,7 @@ pub fn store_api_key(provider: &str, api_key: &str) -> anyhow::Result<()> {
         }
         if status == mac_sec::ERR_SEC_DUPLICATE_ITEM {
             let mut item_ref: *mut c_void = ptr::null_mut();
+            // SAFETY: name pointers are valid for their lengths; `item_ref` is a live out-param; password out-params are null.
             let find_st = unsafe {
                 mac_sec::SecKeychainFindGenericPassword(
                     ptr::null_mut(),
@@ -121,26 +56,27 @@ pub fn store_api_key(provider: &str, api_key: &str) -> anyhow::Result<()> {
                 )
             };
             if find_st != mac_sec::ERR_SEC_SUCCESS || item_ref.is_null() {
-                anyhow::bail!("macOS Keychain lookup for replace failed (OSStatus {find_st})");
+                return Err(Error::Keychain { op: "lookup for replace", status: find_st });
             }
             let _guard = mac_sec::CfItemGuard(item_ref);
+            // SAFETY: `item_ref` is the non-null item just found, still owned by `_guard`.
             let del_st = unsafe { mac_sec::SecKeychainItemDelete(item_ref) };
             drop(_guard);
             if del_st != mac_sec::ERR_SEC_SUCCESS {
-                anyhow::bail!("macOS Keychain delete before replace failed (OSStatus {del_st})");
+                return Err(Error::Keychain { op: "delete before replace", status: del_st });
             }
             let readd_st = add_once();
             if readd_st != mac_sec::ERR_SEC_SUCCESS {
-                anyhow::bail!("macOS Keychain store after delete failed (OSStatus {readd_st})");
+                return Err(Error::Keychain { op: "store after delete", status: readd_st });
             }
             return Ok(());
         }
-        anyhow::bail!("macOS Keychain store failed (OSStatus {status})")
+        Err(Error::Keychain { op: "store", status })
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (provider, api_key);
-        anyhow::bail!("Keychain storage is only supported on macOS")
+        Err(Error::KeychainUnsupported)
     }
 }
 
@@ -156,6 +92,7 @@ pub fn load_api_key_from_keychain(provider: &str) -> Option<String> {
         let acct_len = u32::try_from(acct.len()).ok()?;
         let mut len: u32 = 0;
         let mut data: *mut c_void = ptr::null_mut();
+        // SAFETY: name pointers are valid for their lengths; `len` and `data` are live out-params; the item ref is null.
         let st = unsafe {
             mac_sec::SecKeychainFindGenericPassword(
                 ptr::null_mut(),
@@ -207,6 +144,7 @@ pub fn delete_api_key(provider: &str) -> bool {
             return false;
         };
         let mut item_ref: *mut c_void = ptr::null_mut();
+        // SAFETY: name pointers are valid for their lengths; `item_ref` is a live out-param; password out-params are null.
         let st = unsafe {
             mac_sec::SecKeychainFindGenericPassword(
                 ptr::null_mut(),
@@ -223,6 +161,7 @@ pub fn delete_api_key(provider: &str) -> bool {
             return false;
         }
         let _guard = mac_sec::CfItemGuard(item_ref);
+        // SAFETY: `item_ref` is the non-null item just found, still owned by `_guard`.
         unsafe { mac_sec::SecKeychainItemDelete(item_ref) == mac_sec::ERR_SEC_SUCCESS }
     }
     #[cfg(not(target_os = "macos"))]
@@ -233,6 +172,7 @@ pub fn delete_api_key(provider: &str) -> bool {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod acoustid_tests {
     #[test]
     fn acoustid_key_prefers_keychain_and_ignores_blank_values() {

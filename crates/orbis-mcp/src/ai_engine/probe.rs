@@ -1,3 +1,6 @@
+// Calls libc `geteuid` (an OS API) to trust only CLIs owned by root or this user.
+#![allow(unsafe_code)]
+
 use super::DetectedCli;
 use orbis_types::AiCliKind;
 use std::collections::HashSet;
@@ -54,9 +57,11 @@ pub(crate) fn is_trusted_executable(path: &Path) -> bool {
         if (mode & 0o111) == 0 || (mode & 0o002) != 0 {
             return false;
         }
+        // SAFETY: `geteuid` has this exact libc signature.
         unsafe extern "C" {
             fn geteuid() -> u32;
         }
+        // SAFETY: `geteuid` takes no arguments, cannot fail and touches no memory of ours.
         let uid = unsafe { geteuid() };
         if meta.uid() != 0 && meta.uid() != uid {
             return false;

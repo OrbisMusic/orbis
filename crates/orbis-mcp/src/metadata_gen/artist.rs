@@ -1,4 +1,5 @@
 use super::{now_unix, run_json_llm};
+use crate::Error;
 use crate::ai_engine::DetectedCli;
 use crate::metadata_online::{download_image, lookup_artist};
 use crate::metadata_parse::clean_json_slice;
@@ -17,7 +18,7 @@ pub struct ArtistContext<'a> {
 
 /// Artist dossier: AI profile and verified facts + portrait fetched in parallel. The AI is told the
 /// verified facts are coming separately, so it must not guess dates, places or members.
-pub async fn generate_artist_metadata(cfg: &AiEngineConfig, clis: &[DetectedCli], ctx: &ArtistContext<'_>, media_dir: &Path) -> Result<ArtistMetadata, String> {
+pub async fn generate_artist_metadata(cfg: &AiEngineConfig, clis: &[DetectedCli], ctx: &ArtistContext<'_>, media_dir: &Path) -> crate::Result<ArtistMetadata> {
     let system = "You are an expert music journalist and audiophile musicologist. Return ONLY one valid JSON object in English with no prose outside JSON. Answer directly from your knowledge without calling any external tools, web search, file reads, or MCP servers. Library tags often hold an uploader or channel name (\"XyzOfficial\", \"Xyz VEVO\", \"XyzTV\") instead of the real artist: use the name, albums and track titles to recognise who it really is, and write the whole profile about that artist. Never invent biography facts: if you cannot recognise the artist, say so plainly in \"biography\", describe only what the library data shows, and leave the factual lists empty.";
     let albums = ctx.albums.iter().take(30).cloned().collect::<Vec<_>>().join("; ");
     let titles = ctx.track_titles.iter().take(40).cloned().collect::<Vec<_>>().join("; ");
@@ -38,7 +39,11 @@ pub async fn generate_artist_metadata(cfg: &AiEngineConfig, clis: &[DetectedCli]
     };
     let mut meta = match llm {
         Some((backend, Ok(raw))) => {
-            let mut m = crate::metadata_parse::parse_artist_metadata_json(&raw).map_err(|e| format!("Failed to parse artist JSON from {backend}: {e}"))?;
+            let mut m = crate::metadata_parse::parse_artist_metadata_json(&raw).map_err(|source| Error::ParseMetadata {
+                what: "artist",
+                backend: backend.clone(),
+                source,
+            })?;
             // Drop schema placeholders the model may echo back.
             m.lineup.retain(|c| !c.name.trim().is_empty() && c.name != "...");
             if m.artist_type.as_deref().is_some_and(|t| t.contains('|') || t.trim().is_empty()) {
@@ -47,9 +52,9 @@ pub async fn generate_artist_metadata(cfg: &AiEngineConfig, clis: &[DetectedCli]
             m.generated_by = backend;
             m
         }
-        Some((backend, Err(err))) if online.is_none() => return Err(format!("{backend}: {err}")),
+        Some((backend, Err(err))) if online.is_none() => return Err(Error::Backend { backend, source: Box::new(err) }),
         _ if online.is_some() => ArtistMetadata { generated_by: "Online catalog".into(), ..Default::default() },
-        _ => return Err("No AI engine or online data available for this artist".into()),
+        _ => return Err(Error::NoArtistData),
     };
     (meta.artist_key, meta.name, meta.updated_at_unix) = (ctx.artist_key.to_string(), ctx.name.to_string(), now_unix());
     if meta.genres.is_empty() {

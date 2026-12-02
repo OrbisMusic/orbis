@@ -1,5 +1,6 @@
 mod probe;
 
+use crate::Error;
 pub use crate::ai_http::{build_probe_url, is_local_endpoint, validate_api_endpoint, validate_api_endpoint_for_provider};
 pub(crate) use crate::ai_http::{no_redirect_client, read_response_bounded, run_sync_future};
 use crate::keychain;
@@ -69,10 +70,10 @@ pub fn resolve_provider_key(provider: AiApiProvider) -> Option<(String, ApiKeySo
     None
 }
 
-pub fn save_provider_key(provider: AiApiProvider, api_key: &str) -> anyhow::Result<ApiKeySource> {
+pub fn save_provider_key(provider: AiApiProvider, api_key: &str) -> crate::Result<ApiKeySource> {
     let clean = api_key.trim();
     if clean.is_empty() {
-        anyhow::bail!("API key cannot be empty");
+        return Err(Error::EmptyApiKey);
     }
     keychain::store_api_key(provider.keychain_account(), clean)?;
     Ok(ApiKeySource::Keychain { masked: mask_secret(clean) })
@@ -107,16 +108,15 @@ pub fn resolve_active_backend(cfg: &AiEngineConfig, clis: &[DetectedCli], has_ap
     }
 }
 
-pub fn test_connection_sync(cfg: &AiEngineConfig, clis: &[DetectedCli]) -> Result<String, String> {
+pub fn test_connection_sync(cfg: &AiEngineConfig, clis: &[DetectedCli]) -> crate::Result<String> {
     let key_pair = resolve_provider_key(cfg.api_provider);
     let active = resolve_active_backend(cfg, clis, key_pair.is_some());
     let started = Instant::now();
     match active {
-        ActiveBackend::Offline => Err("No installed CLI or API key configured".into()),
+        ActiveBackend::Offline => Err(Error::NoBackend),
         ActiveBackend::Cli(kind) => {
-            let bin =
-                clis.iter().find(|c| c.kind == kind).and_then(|c| c.binary_path.as_deref()).ok_or_else(|| format!("{} binary not found", kind.label()))?;
-            let ver = probe_cli_version(bin).ok_or_else(|| format!("{} did not respond", kind.label()))?;
+            let bin = clis.iter().find(|c| c.kind == kind).and_then(|c| c.binary_path.as_deref()).ok_or(Error::CliNotFound(kind.label()))?;
+            let ver = probe_cli_version(bin).ok_or(Error::CliSilent(kind.label()))?;
             Ok(format!("{} · {} ({}ms)", kind.label(), ver, started.elapsed().as_millis()))
         }
         ActiveBackend::Api(provider) => {
@@ -133,14 +133,14 @@ pub fn test_connection_sync(cfg: &AiEngineConfig, clis: &[DetectedCli]) -> Resul
                         req.bearer_auth(k)
                     };
                 }
-                let resp = req.send().await.map_err(|e| format!("Network error: {e}"))?;
+                let resp = req.send().await.map_err(Error::Network)?;
                 let code = resp.status().as_u16();
                 if resp.status().is_success() {
                     Ok(format!("{} API reachable ({}ms)", provider.label(), started.elapsed().as_millis()))
                 } else if code == 401 || code == 403 {
-                    Err(format!("{} rejected API key (HTTP {code})", provider.label()))
+                    Err(Error::KeyRejected { provider: provider.label(), status: code })
                 } else {
-                    Err(format!("{} returned HTTP {code}", provider.label()))
+                    Err(Error::ProbeStatus { provider: provider.label(), status: code })
                 }
             })
         }

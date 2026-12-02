@@ -234,7 +234,7 @@ impl OrbisApp {
         };
         self.ai_ui.testing = true;
         cx.spawn(async move |this, cx| {
-            let res = cx.background_executor().spawn(async move { register_mcp_in_cli(kind, &cli_bin, &orbis_bin) }).await;
+            let res = cx.background_executor().spawn(async move { register_mcp_in_cli(kind, &cli_bin, &orbis_bin).map_err(|e| e.to_string()) }).await;
             let _ = this.update(cx, |app, cx| {
                 app.ai_ui.testing = false;
                 match &res {
