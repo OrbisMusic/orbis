@@ -11,8 +11,13 @@ use std::collections::BTreeMap;
 
 pub type Ratings = BTreeMap<String, u8>;
 
-/// Where star rows show: pages, track lists in modals (⌘K, album), and the lens drawer.
-const STARS_SHOWN: [Dirty; 3] = [Dirty::Pages, Dirty::Layer(LayerKind::Modal), Dirty::Local(ViewKey::Slot(NativeSlot::LensDrawer))];
+/// Where star rows show: pages, track lists in modals (⌘K, album), the lens drawer and the Up Next widget.
+const STARS_SHOWN: [Dirty; 4] = [
+    Dirty::Pages,
+    Dirty::Layer(LayerKind::Modal),
+    Dirty::Local(ViewKey::Slot(NativeSlot::LensDrawer)),
+    Dirty::Local(ViewKey::Slot(NativeSlot::UpNext)),
+];
 
 pub fn track_key(id: &str) -> String {
     format!("t:{id}")
