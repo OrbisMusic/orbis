@@ -118,13 +118,14 @@ fn genre_statements_seek_the_genre_index() {
     raw.execute_batch("ANALYZE").unwrap();
     let q = LibraryQuery { focus_genre: Some("Jazz".into()), local_only: true, sort: QuerySort::Index, ..Default::default() };
     let (fw, _) = crate::library_query::from_where(&q);
-    // Ordering and grouping one genre's rows may use a temp b-tree (the rows are the genre's only); none may scan the table.
+    // Ordering and grouping one genre's rows may use a temp b-tree (the rows are the genre's only); none may scan `tracks`
+    // (the local-library rule's one-off subquery over `t2` is not per row).
     for sql in statements(&fw) {
         let mut stmt = raw.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
         let mut rows = stmt.raw_query();
         while let Some(row) = rows.next().unwrap() {
             let detail: String = row.get(3).unwrap();
-            assert!(!(detail.starts_with("SCAN") && !detail.contains("INDEX")), "{detail}\n{sql}");
+            assert!(!(detail.starts_with("SCAN tracks") && !detail.contains("INDEX")), "{detail}\n{sql}");
         }
     }
 }
