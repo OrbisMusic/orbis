@@ -52,6 +52,7 @@ pub fn fill_missing_tags(path: &Path, req: &DownloadRequest) {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::fill_missing_tags;
     use crate::downloader::DownloadRequest;

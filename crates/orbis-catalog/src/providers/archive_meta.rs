@@ -1,9 +1,9 @@
 //! Internet Archive `/metadata/{identifier}` release tracklist parser pairing lossless masters with light previews.
 
 use super::archive::de_opt_first_string;
+use crate::Result;
 use crate::security::{encode_url_path, validate_allowed_url};
 use crate::types::{AudioFormat, ReleaseTrack};
-use anyhow::Result;
 use reqwest::Client;
 use serde::Deserialize;
 use std::collections::BTreeMap;

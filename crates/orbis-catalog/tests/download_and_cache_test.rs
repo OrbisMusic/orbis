@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, StatusCode, header};

@@ -1,8 +1,8 @@
 //! Wikimedia Commons (`commons.wikimedia.org`) Public Domain & CC audio provider.
 
+use crate::Result;
 use crate::security::validate_allowed_url;
 use crate::types::{AudioFormat, OnlineItem, OnlineLicense, OnlineSource};
-use anyhow::Result;
 use reqwest::Client;
 use serde::Deserialize;
 use std::collections::HashMap;

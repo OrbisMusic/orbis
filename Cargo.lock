@@ -4620,7 +4620,6 @@ dependencies = [
 name = "orbis-catalog"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "async-channel 2.5.0",
  "axum",
  "blake3",
@@ -4633,6 +4632,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
  "tokio",
 ]
 

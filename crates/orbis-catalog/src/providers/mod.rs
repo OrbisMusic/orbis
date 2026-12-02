@@ -5,9 +5,9 @@ mod archive_meta;
 pub mod openverse;
 pub mod wikimedia;
 
+use crate::Result;
 use crate::security::shared_client;
 use crate::types::{OnlineItem, OnlineSearchResult, OnlineSource, ProviderStatus, ReleaseTrack, SearchFilter};
-use anyhow::Result;
 
 /// Executes enabled zero-key open-licensed providers concurrently and ranks combined hits.
 pub async fn search_all(query: &str, filter: SearchFilter, per_source_limit: usize) -> OnlineSearchResult {

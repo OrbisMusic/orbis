@@ -1,7 +1,7 @@
 //! Size-bounded LRU caches for instant online audio previews (`<= 3 MiB`) and cover thumbnails (`<= 4 MiB`).
 
 use crate::security::{shared_client, validate_allowed_url};
-use anyhow::{Result, bail};
+use crate::{Error, Result};
 use reqwest::Client;
 use std::fs::{self, File};
 use std::io::Write;
@@ -67,7 +67,7 @@ pub async fn fetch_preview_with_client(client: &Client, url: reqwest::Url, ext: 
     }
     if written == 0 {
         let _ = fs::remove_file(&tmp);
-        bail!("empty preview audio response");
+        return Err(Error::EmptyPreview);
     }
     fs::rename(&tmp, &dest)?;
     let _ = prune_cache_dir(cache_dir, cap_bytes);
@@ -94,17 +94,17 @@ pub async fn fetch_thumb_with_client(client: &Client, url: reqwest::Url, cache_d
 
     let mut resp = client.get(url).timeout(THUMB_TIMEOUT).send().await?.error_for_status()?;
     if resp.content_length().is_some_and(|n| n > max_bytes as u64) {
-        bail!("thumbnail exceeds size limit");
+        return Err(Error::ThumbTooLarge);
     }
     let mut buf = Vec::new();
     while let Some(chunk) = resp.chunk().await? {
         if buf.len() + chunk.len() > max_bytes {
-            bail!("thumbnail exceeded size limit while reading");
+            return Err(Error::ThumbGrewTooLarge);
         }
         buf.extend_from_slice(&chunk);
     }
     if buf.is_empty() {
-        bail!("empty thumbnail response");
+        return Err(Error::EmptyThumb);
     }
     let seq = CACHE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp = cache_dir.join(format!(".{key}.{}.{seq}.thumb-part", std::process::id()));

@@ -1,6 +1,6 @@
 //! Collision-safe placement of finished `.part` download files.
 
-use anyhow::{Result, bail};
+use crate::{Error, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -40,7 +40,7 @@ pub(crate) fn place_part(part: &Path, dest: &Path) -> Result<PathBuf> {
             Err(e) => return Err(e.into()),
         }
     }
-    bail!("no free file name for {}", dest.display())
+    Err(Error::NoFreeName(dest.to_path_buf()))
 }
 
 pub(crate) fn part_path_for(dest: &Path) -> PathBuf {

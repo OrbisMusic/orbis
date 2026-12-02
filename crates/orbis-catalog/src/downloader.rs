@@ -1,10 +1,10 @@
 //! Bounded concurrent 1-click track downloader with atomic `.part` writes, cover fetch, and `lofty` tagging.
 
 use crate::part_files::{part_path_for, place_part};
-use crate::security::{build_download_path, read_response_bounded, shared_client, validate_allowed_url};
+use crate::security::{build_download_path, read_body_bounded, shared_client, validate_allowed_url};
 use crate::tagger::fill_missing_tags;
 use crate::types::{AudioFormat, OnlineLicense, TransferEvent};
-use anyhow::{Result, bail};
+use crate::{Error, Result};
 use async_channel::Sender;
 use orbis_db::scanner::read_track_from_path;
 use reqwest::Client;
@@ -131,7 +131,7 @@ async fn run_transfer(
     let _ = events.send(TransferEvent::Tagging).await;
     let (part_clone, req_clone) = (part.clone(), req.clone());
     let tagged = tokio::task::spawn_blocking(move || fill_missing_tags(&part_clone, &req_clone)).await;
-    let placed = tagged.map_err(anyhow::Error::from).and_then(|()| place_part(&part, &dest));
+    let placed = tagged.map_err(Error::from).and_then(|()| place_part(&part, &dest));
     let dest = match placed {
         Ok(p) => p,
         Err(err) => {
@@ -150,9 +150,7 @@ async fn run_transfer(
     }
 
     let dest_clone = dest.clone();
-    let track = tokio::task::spawn_blocking(move || read_track_from_path(&dest_clone))
-        .await?
-        .ok_or_else(|| anyhow::anyhow!("Downloaded file could not be scanned as supported audio"))?;
+    let track = tokio::task::spawn_blocking(move || read_track_from_path(&dest_clone)).await?.ok_or(Error::NotAudio)?;
 
     Ok(Some(track))
 }
@@ -164,7 +162,7 @@ async fn stream_to_part(client: &Client, url: reqwest::Url, part: &Path, cancel:
     if let Some(len) = total
         && len > MAX_AUDIO_DOWNLOAD_BYTES
     {
-        bail!("file exceeds 500 MB safety limit");
+        return Err(Error::DownloadTooLarge);
     }
     let mut file = File::create(part)?;
     let mut done: u64 = 0;
@@ -177,7 +175,7 @@ async fn stream_to_part(client: &Client, url: reqwest::Url, part: &Path, cancel:
         }
         done = done.saturating_add(chunk.len() as u64);
         if done > MAX_AUDIO_DOWNLOAD_BYTES {
-            bail!("download exceeded 500 MB safety limit");
+            return Err(Error::DownloadGrewTooLarge);
         }
         file.write_all(&chunk)?;
         if last_emit.elapsed() >= Duration::from_millis(80) {
@@ -196,7 +194,7 @@ async fn fetch_cover_best_effort(client: &Client, url: reqwest::Url, dest: &Path
     if resp.content_length().is_some_and(|n| n > MAX_COVER_BYTES) {
         return Ok(());
     }
-    let Ok(buf) = read_response_bounded(resp, MAX_COVER_BYTES as usize).await else { return Ok(()) };
+    let Ok(buf) = read_body_bounded(resp, MAX_COVER_BYTES as usize).await else { return Ok(()) };
     if !buf.is_empty() {
         let tmp = part_path_for(dest);
         fs::write(&tmp, &buf)?;

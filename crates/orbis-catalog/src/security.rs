@@ -1,6 +1,6 @@
 //! SSRF host allowlist, hardened HTTP client builder, and safe download path sanitization.
 
-use anyhow::{Result, bail};
+use crate::{Error, Result};
 use reqwest::redirect::{Attempt, Policy};
 use reqwest::{Client, Url};
 use std::net::IpAddr;
@@ -34,16 +34,16 @@ pub fn is_allowed_host(host: &str) -> bool {
 /// # Errors
 /// Returns an error if the URL cannot be parsed, is not HTTPS, contains credentials, or targets a disallowed host.
 pub fn validate_allowed_url(raw: &str) -> Result<Url> {
-    let url = Url::parse(raw.trim()).map_err(|e| anyhow::anyhow!("invalid URL: {e}"))?;
+    let url = Url::parse(raw.trim()).map_err(|e| Error::InvalidUrl(e.to_string()))?;
     if url.scheme() != "https" {
-        bail!("disallowed URL scheme: {}", url.scheme());
+        return Err(Error::DisallowedScheme(url.scheme().to_string()));
     }
     if !url.username().is_empty() || url.password().is_some() {
-        bail!("URL credentials are not allowed");
+        return Err(Error::UrlCredentials);
     }
-    let host = url.host_str().ok_or_else(|| anyhow::anyhow!("missing URL host"))?;
+    let host = url.host_str().ok_or(Error::MissingHost)?;
     if !is_allowed_host(host) {
-        bail!("disallowed catalog host: {host}");
+        return Err(Error::DisallowedHost(host.to_string()));
     }
     Ok(url)
 }
@@ -65,15 +65,21 @@ pub fn ensure_tls_provider() {
 }
 
 /// Reads the whole body, refusing (instead of truncating) one larger than `max_bytes`.
-pub async fn read_response_bounded(mut resp: reqwest::Response, max_bytes: usize) -> std::result::Result<Vec<u8>, String> {
+pub async fn read_body_bounded(mut resp: reqwest::Response, max_bytes: usize) -> Result<Vec<u8>> {
     let mut out = Vec::new();
-    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Network read error: {e}"))? {
+    while let Some(chunk) = resp.chunk().await.map_err(Error::NetworkRead)? {
         if out.len().saturating_add(chunk.len()) > max_bytes {
-            return Err(format!("Response exceeded {max_bytes} byte safety limit"));
+            return Err(Error::ResponseTooLarge(max_bytes));
         }
         out.extend_from_slice(&chunk);
     }
     Ok(out)
+}
+
+/// [`read_body_bounded`] with the error as text, for callers in other lanes (removed in wave C).
+#[deprecated(note = "removed in wave C: use read_body_bounded")]
+pub async fn read_response_bounded(resp: reqwest::Response, max_bytes: usize) -> std::result::Result<Vec<u8>, String> {
+    read_body_bounded(resp, max_bytes).await.map_err(|e| e.to_string())
 }
 
 /// Returns a lazily initialized shared `reqwest::Client` reusing TLS roots and HTTP connection pools.
@@ -95,7 +101,7 @@ pub fn shared_client() -> Result<&'static Client> {
                 .map_err(|e| e.to_string())
         })
         .as_ref()
-        .map_err(|e| anyhow::anyhow!("{e}"))
+        .map_err(|e| Error::HttpClient(e.clone()))
 }
 
 /// Sanitizes an untrusted artist, album, or track title into a safe single path component.
@@ -142,11 +148,11 @@ pub fn build_download_path(base_dir: &Path, artist: &str, album: &str, title: &s
     };
     let rel = PathBuf::from(safe_artist).join(safe_album).join(format!("{stem}.{ext_final}"));
     if rel.components().any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_))) {
-        bail!("unsafe relative download path");
+        return Err(Error::UnsafePath);
     }
     let full = base_dir.join(&rel);
     if !full.starts_with(base_dir) {
-        bail!("download path escaped base directory");
+        return Err(Error::PathEscapesBase);
     }
     Ok(full)
 }

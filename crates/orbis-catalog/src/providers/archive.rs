@@ -1,8 +1,8 @@
 //! Internet Archive (`archive.org`) open-licensed audio & lossless FLAC release search provider.
 
+use crate::Result;
 use crate::security::encode_url_path;
 use crate::types::{AudioFormat, OnlineItem, OnlineLicense, OnlineSource};
-use anyhow::Result;
 use reqwest::Client;
 use serde::Deserialize;
 use std::time::Duration;
