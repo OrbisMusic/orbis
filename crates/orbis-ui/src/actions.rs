@@ -213,8 +213,6 @@ impl OrbisApp {
         self.mark_persist_dirty();
     }
 
-    pub fn toggle_save_mix(&mut self, key: &str) {
-        let loc = self.session.locale;
     /// [`Self::toggle_like`] from a click: redraws the hearts (rows, widgets, modals, the lens drawer, and the player
     /// while `id` plays) and the toast.
     pub(crate) fn toggle_like_now(&mut self, id: &str, cx: &mut Context<'_, Self>) {
@@ -223,6 +221,8 @@ impl OrbisApp {
         self.invalidate_each([Dirty::Library, Dirty::Local(ViewKey::Slot(NativeSlot::LensDrawer)), Dirty::Toast, player], cx);
     }
 
+    pub fn toggle_save_mix(&mut self, key: &str) {
+        let loc = self.session.locale;
         if let Some(pos) = self.session.saved_mix_keys.iter().position(|k| k == key) {
             self.session.saved_mix_keys.remove(pos);
             self.notify_toast(t(loc, "toast.mix_removed"));

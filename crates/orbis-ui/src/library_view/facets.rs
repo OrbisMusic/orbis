@@ -76,6 +76,8 @@ impl LibraryPages {
             shown |= self.artists.invalidate() | self.artist_tracks.invalidate() | self.artist_page.invalidate();
             // The album grid filters on likes and sorts on album ratings; the album table like the Tracks table.
             shown |= self.albums.invalidate() | self.album_tracks.invalidate();
+            // Composers and Compositions filter on likes (and liked works); an open work's rank follows the list.
+            shown |= self.composers.invalidate() | self.compositions.invalidate() | self.work_group.invalidate();
         }
         if moved || listed {
             shown |= self.playlist.invalidate() | self.user.invalidate();
