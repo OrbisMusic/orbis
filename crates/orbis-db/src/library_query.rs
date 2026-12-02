@@ -31,6 +31,7 @@ pub(crate) fn from_where(q: &LibraryQuery) -> (String, Vec<Value>) {
     if q.playlist.is_some() {
         // A playlist's rows: `playlist_items` stays the outer loop, so its primary key `(playlist_key, slot)` drives "#".
         sql = String::from(" FROM playlist_items p CROSS JOIN tracks ON tracks.id = p.track_id");
+    }
     sql.push_str(" WHERE tracks.visible = 1");
     let mut args: Vec<Value> = Vec::new();
     let mut push = |sql: &mut String, clause: &str, arg: Option<Value>| {
@@ -38,9 +39,10 @@ pub(crate) fn from_where(q: &LibraryQuery) -> (String, Vec<Value>) {
         sql.push_str(clause);
         args.extend(arg);
     };
-    if q.liked_only {
     if let Some(key) = &q.playlist {
         push(&mut sql, "p.playlist_key = ?", Some(key.clone().into()));
+    }
+    if q.liked_only {
         push(&mut sql, "tracks.id IN (SELECT track_id FROM likes)", None);
     }
     if let Some(k) = &q.artist_key {
@@ -87,12 +89,12 @@ pub(crate) fn from_where(q: &LibraryQuery) -> (String, Vec<Value>) {
 /// ascending. The last key is unique among visible rows, which keyset pages (`listing`) rely on.
 pub(crate) fn sort_keys(q: &LibraryQuery) -> Vec<(&'static str, bool)> {
     let d = !q.asc;
-    let mut keys = match q.sort {
-        QuerySort::Index if q.liked_order => return vec![("likes.liked_at", q.asc)],
     // A playlist's last key is its slot: the same track can sit in it twice, so `lib_order` is not unique there.
     let unique = if q.playlist.is_some() { "p.slot" } else { "tracks.lib_order" };
-        QuerySort::Index => return vec![("tracks.lib_order", d)],
+    let mut keys = match q.sort {
         QuerySort::Index if q.playlist.is_some() => return vec![("p.slot", d)],
+        QuerySort::Index if q.liked_order => return vec![("likes.liked_at", q.asc)],
+        QuerySort::Index => return vec![("tracks.lib_order", d)],
         QuerySort::Title => vec![("tracks.title_sort", d)],
         QuerySort::Duration => vec![("tracks.duration", d)],
         QuerySort::Artist => vec![("tracks.artist_sort", d), ("tracks.album_sort", d), ("tracks.title_sort", d)],
@@ -103,9 +105,8 @@ pub(crate) fn sort_keys(q: &LibraryQuery) -> Vec<(&'static str, bool)> {
         QuerySort::Rating => vec![("(tracks.rating = 0)", false), ("tracks.rating", !d)],
         QuerySort::Plays => vec![("tracks.play_count", !d)],
     };
-    keys.push(("tracks.lib_order", false));
-    keys
     keys.push((unique, false));
+    keys
 }
 
 /// `" ORDER BY a ASC, b DESC"` for `keys`.

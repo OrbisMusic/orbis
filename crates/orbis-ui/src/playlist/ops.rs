@@ -59,7 +59,8 @@ impl OrbisApp {
         let then_key = key.clone();
         self.refresh_smart_playlist(&key, move |app| {
             let query = playlist_all(&then_key);
-            let n = app.pages.summary(&query).map(|s| s.count).or_else(|| app.session.playlists.iter().find(|p| p.key == then_key).map(|p| p.songs.len() as u64));
+            let n =
+                app.pages.summary(&query).map(|s| s.count).or_else(|| app.session.playlists.iter().find(|p| p.key == then_key).map(|p| p.songs.len() as u64));
             if n.unwrap_or(0) == 0 {
                 return;
             }

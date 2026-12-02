@@ -14,14 +14,20 @@ fn bookmarks_match_old_selection() {
     let tracks = fixture(2_000);
     let lib = library_of("bookmarks", tracks.clone(), Default::default());
     let cases: [(String, Box<dyn Fn(&Track) -> bool>); 5] = [
-        (format!("albums/{}", tracks[0].cluster_key()), Box::new({
-            let key = tracks[0].cluster_key();
-            move |t| t.cluster_key() == key
-        })),
-        (format!("artists/{}", artist_key(&tracks[0].artist)), Box::new({
-            let key = artist_key(&tracks[0].artist);
-            move |t| artist_key(&t.artist) == key
-        })),
+        (
+            format!("albums/{}", tracks[0].cluster_key()),
+            Box::new({
+                let key = tracks[0].cluster_key();
+                move |t| t.cluster_key() == key
+            }),
+        ),
+        (
+            format!("artists/{}", artist_key(&tracks[0].artist)),
+            Box::new({
+                let key = artist_key(&tracks[0].artist);
+                move |t| artist_key(&t.artist) == key
+            }),
+        ),
         ("artists/nobody".into(), Box::new(|t| artist_key(&t.artist) == "nobody")),
         ("albums/missing-album".into(), Box::new(|t| t.cluster_key() == "missing-album")),
         ("genres/jazz".into(), Box::new(|t| t.genre.eq_ignore_ascii_case("jazz"))),

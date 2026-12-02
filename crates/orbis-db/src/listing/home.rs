@@ -70,10 +70,8 @@ impl OrbisStore {
     // shortcut: one pass over the visible rows and one grouping of every artist per read, on a reader, once per catalog
     // or history change while Home shows these modules; keep the counts in a table if Home lags at 1M.
     pub fn home_facts(&self, history: &[String], top: usize) -> Result<HomeFacts> {
-        let (tracks, seconds, hires, artists) = self
-            .conn
-            .prepare_cached(STATS_SQL)?
-            .query_row([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?)))?;
+        let (tracks, seconds, hires, artists) =
+            self.conn.prepare_cached(STATS_SQL)?.query_row([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?)))?;
         let mut stmt = self.conn.prepare_cached(&top_artists_sql())?;
         let top_artists = stmt
             .query_map(params![serde_json::to_string(history)?, i64::try_from(top).unwrap_or(i64::MAX)], |r| {

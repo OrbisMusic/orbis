@@ -10,7 +10,9 @@ use crate::theme::Palette;
 use crate::tracks::page_rows::{row_range, windowed_rows};
 use crate::view_controls::render_sort_select;
 use card::{card_size, genre_card, placeholder_card};
-use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*, rgba};
+use gpui::{
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*, rgba,
+};
 use orbis_types::library_query::{GenreCards, Listing};
 
 /// Space between card rows.

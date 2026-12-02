@@ -3,17 +3,18 @@
 
 pub(crate) mod albums;
 mod anchors;
-pub(crate) mod search;
 pub(crate) mod artists;
-mod home;
+mod classical;
 mod genre_facts;
-mod user;
 mod genres;
+mod home;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod plan_tests;
+pub(crate) mod search;
 #[cfg(test)]
 mod tests;
+mod user;
 
 pub(crate) use anchors::Listings;
 
@@ -44,8 +45,8 @@ impl Order {
             Listing::Groups(kind) => Self { from_where: groups_from(*kind), args: Vec::new(), keys: GROUP_KEYS.to_vec() },
             Listing::Genres(cards) => genres::order(*cards),
             Listing::Albums(q) => albums::order(q),
-            Listing::Artists(q) => artists::order(q),
             Listing::LikedAlbums(filter) => user::liked_albums(filter),
+            Listing::Artists(q) => artists::order(q),
         }
     }
 
@@ -173,8 +174,8 @@ impl OrbisStore {
         let select = |l: &Listing| match l {
             Listing::Groups(kind) => Some(group_select(*kind)),
             Listing::Genres(_) => Some(group_select(GroupKind::Genre)),
-            Listing::Artists(_) => Some(group_select(GroupKind::Artist)),
             Listing::LikedAlbums(_) => Some(user::SELECT.to_owned()),
+            Listing::Artists(_) => Some(group_select(GroupKind::Artist)),
             Listing::Tracks(_) | Listing::Albums(_) => None,
         };
         self.listings.borrow_mut().page(&self.conn, id, page, select, |r| Ok(group_row(r)?))

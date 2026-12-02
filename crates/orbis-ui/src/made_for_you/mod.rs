@@ -1,6 +1,8 @@
 //! "Made for you" hub (daylist card + one shelf per section); the mix detail page lives in `detail`.
 pub mod cards;
 mod detail;
+#[cfg(test)]
+mod oracle_tests;
 
 pub use detail::render_mix_page;
 
@@ -21,7 +23,7 @@ const SHELVES: [(MixSection, &str); 6] = [
     (MixSection::Other, "mfy.section.more"),
 ];
 
-pub fn render_made_for_you_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_made_for_you_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let visible: Vec<_> = app.visible_mixes().collect();
     let cols = app.layout.album_cols();

@@ -35,9 +35,19 @@ pub enum UserRead {
     /// The ids of each source in order, a track once (its first place), those not in the library left out.
     Ids(Vec<IdSource>, Reply<Vec<String>>),
     /// The tracks matching `rules`, sorted and limited as the rules say. `last` is `(track id, last played unix)`.
-    SmartIds { rules: SmartRules, last: Vec<(String, u64)>, now: u64, reply: Reply<Vec<String>> },
+    SmartIds {
+        rules: SmartRules,
+        last: Vec<(String, u64)>,
+        now: u64,
+        reply: Reply<Vec<String>>,
+    },
     /// How many tracks match the rule tree, whatever the sort and limit.
-    SmartCount { rules: SmartRules, last: Vec<(String, u64)>, now: u64, reply: Reply<u64> },
+    SmartCount {
+        rules: SmartRules,
+        last: Vec<(String, u64)>,
+        now: u64,
+        reply: Reply<u64>,
+    },
     /// Up to `n` values of the field the user listens to most (plays, likes x3, stars), best first.
     TopValues(RuleField, usize, Reply<Vec<String>>),
 }

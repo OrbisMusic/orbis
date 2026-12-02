@@ -1,4 +1,6 @@
 mod ops;
+#[cfg(test)]
+mod oracle_tests;
 mod row;
 pub mod state;
 
@@ -17,7 +19,7 @@ use gpui::{
 use row::{HISTORY_ROW_H, render_history_row, render_history_table_header};
 use state::{filter_history, now_unix_secs};
 
-pub fn render_history_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_history_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let total = app.session.play_history.len();
     let visible_ids: Vec<u64> =
@@ -95,7 +97,7 @@ pub fn render_history_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
         .into_any_element()
 }
 
-fn render_filter_control(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_filter_control(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.history_view;
     if st.filter_active || !st.filter.is_empty() {
@@ -159,7 +161,7 @@ fn render_filter_control(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         .into_any_element()
 }
 
-fn render_header_menu_btn(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_header_menu_btn(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let open = app.history_view.header_menu_open;
     let popover = open.then(|| {
@@ -185,7 +187,7 @@ fn render_header_menu_btn(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .into_any_element()
 }
 
-fn render_empty_state(has_history: bool, p: Palette, app: &OrbisApp, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_empty_state(has_history: bool, p: Palette, app: &OrbisApp, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let title = t(loc, if has_history { "history.empty_filtered" } else { "history.empty_title" });
     let btn_lbl = t(loc, if has_history { "tracks.clear_filters" } else { "favs.browse_tracks" });

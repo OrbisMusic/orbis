@@ -3,12 +3,12 @@
 //! `&OrbisApp`), calls `set_listing` with its filter and sort and `want` with the rows on screen.
 
 mod album_order;
-mod classical;
 mod artist;
+mod classical;
 mod facets;
 mod fetch;
-mod home;
 mod genre;
+mod home;
 mod lru;
 mod page_cache;
 mod page_source;
@@ -53,7 +53,6 @@ pub struct LibraryPages {
     pub playlist: PageSource<SlotTrack>,
     /// The user-list pages' other sources and reads.
     pub user: UserPages,
-    pub playlist: PageSource<Track>,
     pub search: PageSource<Track>,
     /// The tracks of a detail view (the open track's album).
     pub detail: PageSource<Track>,
@@ -92,8 +91,8 @@ impl LibraryPages {
             artists: PageSource::new(Listing::Artists(ArtistQuery::default()), queries.clone(), |p| &mut p.artists),
             genres: PageSource::new(Listing::Groups(GroupKind::Genre), queries.clone(), |p| &mut p.genres),
             favorites: PageSource::new(liked, queries.clone(), |p| &mut p.favorites),
-            user: UserPages::new(queries),
             playlist: PageSource::new(all(), queries.clone(), |p| &mut p.playlist),
+            user: UserPages::new(queries),
             search: PageSource::new(all(), queries.clone(), |p| &mut p.search),
             detail: PageSource::new(all(), queries.clone(), |p| &mut p.detail),
             genre_tracks: PageSource::new(all(), queries.clone(), |p| &mut p.genre_tracks),
@@ -116,9 +115,9 @@ impl LibraryPages {
     /// again. True when something shown may be stale, so the owner repaints the stage once.
     pub fn invalidate(&mut self) -> bool {
         self.facets.invalidate();
-        self.offline.invalidate();
         self.home.invalidate();
         self.genre_page.invalidate();
+        self.offline.invalidate();
         // Non-short-circuit `|`: every source must be marked.
         self.tracks.invalidate()
             | self.albums.invalidate()
@@ -130,10 +129,10 @@ impl LibraryPages {
             | self.favorites.invalidate()
             | self.playlist.invalidate()
             | self.search.invalidate()
+            | self.detail.invalidate()
             | self.genre_tracks.invalidate()
             | self.artist_tracks.invalidate()
             | self.artist_page.invalidate()
-            | self.detail.invalidate()
             | self.composers.invalidate()
             | self.compositions.invalidate()
             | self.album_orders.invalidate()

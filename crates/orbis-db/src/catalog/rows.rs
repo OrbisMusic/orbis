@@ -11,8 +11,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 /// before the schema files, which then recreate the indexes the old table took with it (idempotent after a crash).
 pub(crate) fn ensure_monotonic_rows(conn: &Connection) -> Result<()> {
     let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-    let sql: Option<String> =
-        tx.query_row("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'tracks'", [], |r| r.get(0)).optional()?;
+    let sql: Option<String> = tx.query_row("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'tracks'", [], |r| r.get(0)).optional()?;
     if sql.is_none_or(|s| s.contains("AUTOINCREMENT")) {
         return Ok(());
     }

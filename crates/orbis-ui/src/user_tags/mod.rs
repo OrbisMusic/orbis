@@ -2,6 +2,8 @@ mod cards;
 mod detail;
 mod new_modal;
 mod ops;
+#[cfg(test)]
+mod oracle_tests;
 pub mod state;
 
 pub use new_modal::render_new_tag_body;
@@ -17,7 +19,7 @@ use detail::render_tag_detail;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
 use state::filter_and_sort_tags;
 
-pub fn render_tags_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_tags_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     if let Some(sel_id) = app.user_tags_view.selected_tag_id.as_deref()
         && let Some(tag) = app.user_tags_view.tags.iter().find(|t| t.id == sel_id)
     {
@@ -26,7 +28,7 @@ pub fn render_tags_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) 
     render_tags_grid(app, p, cx)
 }
 
-fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.user_tags_view;
     let visible = filter_and_sort_tags(&st.tags, st.sort, &st.filter);

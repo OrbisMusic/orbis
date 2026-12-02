@@ -6,8 +6,8 @@ use crate::theme::Palette;
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    Bounds, Div, EntityId, Hsla, InteractiveElement, MouseButton, ParentElement, Pixels, Rgba, SharedString, Styled, TextRun, UnderlineStyle, Window, canvas, div, fill,
-    point, px, size,
+    Bounds, Div, EntityId, Hsla, InteractiveElement, MouseButton, ParentElement, Pixels, Rgba, SharedString, Styled, TextRun, UnderlineStyle, Window, canvas,
+    div, fill, point, px, size,
 };
 
 /// Value or placeholder. The active field paints its caret (before the placeholder when empty), selection,

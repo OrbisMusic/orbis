@@ -152,13 +152,8 @@ fn every_view_has_its_own_bit() {
         LayerKind::MiniPlayer,
     ];
     let fixed = [ViewKey::Root, ViewKey::PlayerBar, ViewKey::PlayerMeta, ViewKey::PlayerTransport, ViewKey::PlayerClock, ViewKey::PlayerRight];
-    let keys: Vec<ViewKey> = NativeSlot::ALL
-        .iter()
-        .map(|s| ViewKey::Slot(*s))
-        .chain(fixed)
-        .chain(layers.map(ViewKey::Layer))
-        .chain([ViewKey::Mod("a".into())])
-        .collect();
+    let keys: Vec<ViewKey> =
+        NativeSlot::ALL.iter().map(|s| ViewKey::Slot(*s)).chain(fixed).chain(layers.map(ViewKey::Layer)).chain([ViewKey::Mod("a".into())]).collect();
     let all = keys.iter().fold(Region::NONE, |all, k| {
         assert!(!all.contains(k), "{k:?} shares a bit");
         all | Region::of(k)

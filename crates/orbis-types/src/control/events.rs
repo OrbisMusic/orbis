@@ -46,7 +46,9 @@ pub struct CoreSnapshot {
 #[serde(tag = "status", content = "data", rename_all = "snake_case")]
 #[allow(clippy::large_enum_variant)] // short-lived channel message; boxing would churn every caller and the serde shape
 pub enum OrbisResponse {
-    Ok { message: String },
+    Ok {
+        message: String,
+    },
     Snapshot(CoreSnapshot),
     Ledger(FidelityLedger),
     Meter(MeterTapSnapshot),
@@ -60,14 +62,32 @@ pub enum OrbisResponse {
     Bookmarks(Vec<LensBookmark>),
     Tags(Vec<FacetBucket>),
     TrackTags(Vec<String>),
-    TagPreview { applied: bool, diffs: Vec<TagDiff> },
+    TagPreview {
+        applied: bool,
+        diffs: Vec<TagDiff>,
+    },
     AuPlugins(Vec<crate::AuPluginInfo>),
-    AuChain { chain: crate::AuChainConfig, slots: Vec<crate::AuSlotStatus> },
-    QueueWindow { start: u64, ids: Vec<String> },
-    Stored { changed: bool },
+    AuChain {
+        chain: crate::AuChainConfig,
+        slots: Vec<crate::AuSlotStatus>,
+    },
+    QueueWindow {
+        start: u64,
+        ids: Vec<String>,
+    },
+    Stored {
+        changed: bool,
+    },
     /// Tracks a scan imported since the last `ScanFolders`; `done` once it ended, `saved` false when a batch failed to save.
-    Scanned { tracks: Vec<Track>, done: bool, saved: bool },
-    Error { code: String, message: String },
+    Scanned {
+        tracks: Vec<Track>,
+        done: bool,
+        saved: bool,
+    },
+    Error {
+        code: String,
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

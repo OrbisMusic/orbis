@@ -51,11 +51,8 @@ pub fn render_versions_lab_body(app: &OrbisApp, cluster_key: &str, p: Palette, c
         })
         .collect();
     let ordered_ids: Vec<Vec<String>> = editions.iter().zip(&orders).map(|(ed, o)| o.iter().map(|&i| ed.track_ids[i].clone()).collect()).collect();
-    let titles: Vec<Vec<&str>> = ordered_ids
-        .iter()
-        .zip(&lib)
-        .map(|(ids, pos)| ids.iter().filter_map(|id| pos.get(id.as_str()).map(|r| r.1.title.as_str())).collect())
-        .collect();
+    let titles: Vec<Vec<&str>> =
+        ordered_ids.iter().zip(&lib).map(|(ids, pos)| ids.iter().filter_map(|id| pos.get(id.as_str()).map(|r| r.1.title.as_str())).collect()).collect();
     let rows = align_versions(&titles);
 
     let most_dynamic = editions.iter().enumerate().filter_map(|(i, e)| e.avg_dr.map(|d| (i, d))).max_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0);

@@ -38,7 +38,7 @@ impl AiModelMenuState {
 }
 
 impl OrbisApp {
-    pub fn open_cli_model_menu(&mut self, kind: AiCliKind, force: bool, cx: &mut Context<Self>) {
+    pub fn open_cli_model_menu(&mut self, kind: AiCliKind, force: bool, cx: &mut Context<'_, Self>) {
         let target = AiModelMenuTarget::Cli(kind);
         if !force && self.ai_ui.model_menu.open == Some(target) {
             self.ai_ui.model_menu.close();
@@ -72,7 +72,7 @@ impl OrbisApp {
         .detach();
     }
 
-    pub fn open_api_model_menu(&mut self, prov: AiApiProvider, force: bool, cx: &mut Context<Self>) {
+    pub fn open_api_model_menu(&mut self, prov: AiApiProvider, force: bool, cx: &mut Context<'_, Self>) {
         let target = AiModelMenuTarget::Api(prov);
         if !force && self.ai_ui.model_menu.open == Some(target) {
             self.ai_ui.model_menu.close();

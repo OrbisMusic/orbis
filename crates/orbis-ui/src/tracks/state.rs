@@ -180,7 +180,6 @@ impl Default for TracksViewState {
     }
 }
 
-
 pub fn format_spec_label(t: &Track) -> (String, String) {
     if t.is_dsd {
         return (t.format.to_uppercase(), format!("{:.1} MHz", f64::from(t.sample_rate) / 1_000_000.0));

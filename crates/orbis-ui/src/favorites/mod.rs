@@ -10,22 +10,22 @@ pub use state::{FavoritesViewState, format_total_duration};
 
 use crate::actions::next_playlist_key;
 use crate::i18n::{t, tf};
+use crate::library_view::after_render;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tracks::TableScope;
-use crate::library_view::after_render;
 use crate::tracks::page_rows::{self, render_page_table_rows};
 use crate::tracks::render_tracks_toolbar;
 use crate::tracks::table_header::render_table_header;
+use albums::render_albums_section;
 use empty::{render_empty_filtered, render_empty_tab, render_empty_vault};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, StatefulInteractiveElement, Styled, deferred, div, prelude::*,
 };
 use header::{render_favorites_collage, render_favorites_header, render_favorites_toolbar};
 use orbis_types::Mix;
-use albums::render_albums_section;
-use sections::render_mixes_section;
 use orbis_types::library_query::Listing;
+use sections::render_mixes_section;
 use state::{FavoritesTab, liked_all};
 
 impl OrbisApp {

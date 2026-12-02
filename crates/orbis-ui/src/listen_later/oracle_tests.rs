@@ -15,7 +15,8 @@ fn item(kind: ListenLaterKind, key: &str, title: &str, added: u64) -> ListenLate
 }
 
 fn items(tracks: &[Track]) -> Vec<ListenLaterItem> {
-    let mut items: Vec<ListenLaterItem> = (0..24).map(|k| item(ListenLaterKind::Track, &tracks[k * 73].id, &tracks[k * 73].title, NOW - k as u64 * 1_900)).collect();
+    let mut items: Vec<ListenLaterItem> =
+        (0..24).map(|k| item(ListenLaterKind::Track, &tracks[k * 73].id, &tracks[k * 73].title, NOW - k as u64 * 1_900)).collect();
     for (k, tr) in [&tracks[0], &tracks[1], &tracks[5]].iter().enumerate() {
         items.push(item(ListenLaterKind::Album, &tr.cluster_key().to_uppercase(), &tr.album, NOW - (k as u64 + 1) * 7_200));
     }

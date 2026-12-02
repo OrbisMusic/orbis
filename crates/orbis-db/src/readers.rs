@@ -74,20 +74,21 @@ fn serve(store: &OrbisStore, request: QueryRequest) {
         QueryRequest::UserTags(r) => answer(&r, || Some(store.load_user_tags())),
         QueryRequest::TagFacts(ids, r) => answer(&r, || Some(store.load_tag_facts(&ids))),
         QueryRequest::LibraryFacets(r) => answer(&r, || store.library_facets().ok()),
-        QueryRequest::SearchSection(q, hits, r) => answer(&r, || store.search_section(&q, &hits).ok()),
+        QueryRequest::MixCandidates(history, r) => answer(&r, || store.mix_candidates(&history).ok()),
+        QueryRequest::HomeFacts(history, top, r) => answer(&r, || store.home_facts(&history, top).ok()),
         QueryRequest::ArtistDetail(key, r) => answer(&r, || store.artist_detail(&key).ok()),
         QueryRequest::ArtistsPresent(keys, r) => answer(&r, || store.artists_present(&keys).ok()),
         QueryRequest::ArtistTotal(r) => answer(&r, || store.artist_total().ok()),
-        QueryRequest::MixCandidates(history, r) => answer(&r, || store.mix_candidates(&history).ok()),
-        QueryRequest::HomeFacts(history, top, r) => answer(&r, || store.home_facts(&history, top).ok()),
+        QueryRequest::GenreFacts(name, albums, r) => answer(&r, || store.genre_facts(&name, albums).ok()),
+        QueryRequest::ClassicalTracks(only, r) => answer(&r, || store.classical_tracks(only).ok()),
         QueryRequest::SlotPage(id, page, r) => answer(&r, || store.slot_page(id, page).ok()),
         QueryRequest::User(read) => user::serve(store, read),
-        QueryRequest::ClassicalTracks(only, r) => answer(&r, || store.classical_tracks(only).ok()),
-        QueryRequest::GenreFacts(name, albums, r) => answer(&r, || store.genre_facts(&name, albums).ok()),
+        QueryRequest::SearchSection(q, hits, r) => answer(&r, || store.search_section(&q, &hits).ok()),
     }
 }
 
 mod smart;
 mod user;
+
 #[cfg(test)]
 mod tests;

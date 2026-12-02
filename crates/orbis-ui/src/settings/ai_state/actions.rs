@@ -13,7 +13,7 @@ impl OrbisApp {
         }
     }
 
-    pub fn scan_ai_engines(&mut self, show_toast: bool, cx: &mut Context<Self>) {
+    pub fn scan_ai_engines(&mut self, show_toast: bool, cx: &mut Context<'_, Self>) {
         if self.ai_ui.scanning {
             return;
         }
@@ -40,7 +40,7 @@ impl OrbisApp {
         .detach();
     }
 
-    pub fn test_ai_connection(&mut self, cx: &mut Context<Self>) {
+    pub fn test_ai_connection(&mut self, cx: &mut Context<'_, Self>) {
         if self.ai_ui.testing {
             return;
         }
@@ -63,7 +63,7 @@ impl OrbisApp {
         .detach();
     }
 
-    pub fn save_ai_api_key(&mut self, cx: &mut Context<Self>) {
+    pub fn save_ai_api_key(&mut self, cx: &mut Context<'_, Self>) {
         let raw = self.ai_ui.key_draft.trim().to_string();
         if raw.is_empty() {
             self.toast_error(t(self.session.locale, "settings.ai_toast_key_empty"));
@@ -99,7 +99,7 @@ impl OrbisApp {
         .detach();
     }
 
-    pub fn clear_ai_api_key(&mut self, cx: &mut Context<Self>) {
+    pub fn clear_ai_api_key(&mut self, cx: &mut Context<'_, Self>) {
         let provider = self.session.ai.api_provider;
         cx.spawn(async move |this, cx| {
             let (deleted, next_src) = cx
@@ -147,7 +147,7 @@ impl OrbisApp {
     }
 
     /// Saves the typed AcoustID key to the Keychain (off the UI thread) and clears the draft.
-    pub fn save_acoustid_key(&mut self, cx: &mut Context<Self>) {
+    pub fn save_acoustid_key(&mut self, cx: &mut Context<'_, Self>) {
         let raw = self.ai_ui.acoustid_draft.trim().to_string();
         if raw.is_empty() {
             self.toast_error(t(self.session.locale, "settings.ai_toast_key_empty"));
@@ -172,7 +172,7 @@ impl OrbisApp {
         .detach();
     }
 
-    pub fn clear_acoustid_key(&mut self, cx: &mut Context<Self>) {
+    pub fn clear_acoustid_key(&mut self, cx: &mut Context<'_, Self>) {
         cx.spawn(async move |this, cx| {
             let still = cx
                 .background_executor()
@@ -190,7 +190,7 @@ impl OrbisApp {
         .detach();
     }
 
-    pub fn paste_into_ai_field(&mut self, field: AiInputField, cx: &mut Context<Self>) {
+    pub fn paste_into_ai_field(&mut self, field: AiInputField, cx: &mut Context<'_, Self>) {
         if field == AiInputField::Endpoint && self.session.ai.api_provider != AiApiProvider::Custom {
             return;
         }

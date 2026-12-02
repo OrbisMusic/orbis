@@ -2,9 +2,9 @@
 
 //! The liked tracks table and the liked albums read from the catalog equal what the in-memory selection listed.
 
-use super::state::{liked_all, FavoritesViewState};
-use crate::tracks::query_equivalence_tests::{Library, fixture, library_of, query_ids};
+use super::state::{FavoritesViewState, liked_all};
 use crate::tracks::TrackSortColumn;
+use crate::tracks::query_equivalence_tests::{Library, fixture, library_of, query_ids};
 use orbis_types::library_query::{GroupRow, Listing};
 use orbis_types::{PersistedSession, Track};
 use std::collections::HashMap;
@@ -40,8 +40,13 @@ fn favorites_match_old_selection() {
 
     // The liked albums: first seen newest-liked first, counting the liked tracks, led by the newest-liked one.
     for filter in ["", "miles", "nhạc", "blue"] {
-        let liked: Vec<&Track> =
-            session.liked.iter().rev().filter_map(|id| idx.get(id.as_str()).copied()).filter(|t| filter.is_empty() || crate::library_logic::track_matches_query(t, filter)).collect();
+        let liked: Vec<&Track> = session
+            .liked
+            .iter()
+            .rev()
+            .filter_map(|id| idx.get(id.as_str()).copied())
+            .filter(|t| filter.is_empty() || crate::library_logic::track_matches_query(t, filter))
+            .collect();
         let mut old: Vec<(String, usize, String)> = Vec::new();
         for t in liked {
             match old.iter_mut().find(|(k, _, _)| *k == t.cluster_key()) {
@@ -68,7 +73,8 @@ fn favorites_match_old_selection() {
         table.sort_asc = asc;
         table.title_query = tq.into();
         table.focus_format = fmt.map(str::to_string);
-        let old: Vec<String> = table.visible_indices(&tracks, 1, &session.liked, &session.ratings, &session.play_counts).iter().map(|&i| tracks[i].id.clone()).collect();
+        let old: Vec<String> =
+            table.visible_indices(&tracks, 1, &session.liked, &session.ratings, &session.play_counts).iter().map(|&i| tracks[i].id.clone()).collect();
         assert_eq!(query_ids(&lib, &table.to_query()), old, "table:{name}");
     }
     let live = session.liked.iter().filter(|id| idx.contains_key(id.as_str())).count();

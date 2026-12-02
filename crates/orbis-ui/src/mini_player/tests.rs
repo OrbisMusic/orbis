@@ -1,6 +1,6 @@
-use super::lcd::{MARQUEE_GAP, MARQUEE_PAUSE_SECS, MARQUEE_PT_PER_SEC};
 use super::actions::{knob_turn, pointer_deg, spring_step};
 use super::lcd::marquee_offset;
+use super::lcd::{MARQUEE_GAP, MARQUEE_PAUSE_SECS, MARQUEE_PT_PER_SEC};
 
 #[test]
 fn knob_turns_relative_and_wraps() {

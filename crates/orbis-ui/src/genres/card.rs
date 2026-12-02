@@ -25,7 +25,14 @@ pub(super) fn placeholder_card(card_h: f32, p: Palette) -> AnyElement {
     div().flex_1().min_w(p.px(0.0)).h(p.px(card_h)).rounded(p.r(12.0)).bg(p.card).into_any_element()
 }
 
-pub(super) fn genre_card(app: &OrbisApp, g: &GroupRow, is_wide: bool, (card_h, title_sz): (f32, f32), p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+pub(super) fn genre_card(
+    app: &OrbisApp,
+    g: &GroupRow,
+    is_wide: bool,
+    (card_h, title_sz): (f32, f32),
+    p: Palette,
+    cx: &mut Context<'_, OrbisApp>,
+) -> AnyElement {
     let loc = app.session.locale;
     let name = g.name.clone();
     let seed = format!("genre-{}", g.name.to_lowercase());
@@ -68,9 +75,15 @@ pub(super) fn genre_card(app: &OrbisApp, g: &GroupRow, is_wide: bool, (card_h, t
             )
         })
         .child(
-            div().absolute().left_0().right_0().bottom(p.px(20.0)).px(p.px(18.0)).flex().justify_center().child(
-                div().text_size(p.text(title_sz)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xf8f6fc)).truncate().child(name.clone()),
-            ),
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom(p.px(20.0))
+                .px(p.px(18.0))
+                .flex()
+                .justify_center()
+                .child(div().text_size(p.text(title_sz)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xf8f6fc)).truncate().child(name.clone())),
         )
         .on_click(cx.listener(move |this, _, _, cx| {
             this.selected_genre = Some(name.clone());

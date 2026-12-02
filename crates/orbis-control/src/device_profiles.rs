@@ -115,7 +115,7 @@ impl OrbisCore {
             let switched = fallback.is_some_and(|fb| self.audio.switch_output(&fb.uid).is_ok());
             if switched {
                 let _ = self.restore_device_profile();
-                if let Some(tr) = self.current_track().cloned() {
+                if let Some(tr) = self.current_track() {
                     self.audio.load(tr.audio_path, self.audio.elapsed(), tr.duration, false);
                 }
             }

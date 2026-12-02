@@ -10,7 +10,7 @@ use std::time::Duration;
 
 impl OrbisApp {
     /// Starts or stops real Push-to-Talk microphone capture isolated from the output DAC clock.
-    pub fn toggle_voice_ptt(&mut self, cx: &mut Context<Self>) {
+    pub fn toggle_voice_ptt(&mut self, cx: &mut Context<'_, Self>) {
         if self.engine_ui.voice_listening {
             if let Some(stop) = self.engine_ui.voice_stop.take() {
                 stop.store(true, Ordering::Relaxed);

@@ -9,6 +9,7 @@ use crate::i18n::{t, tf};
 use crate::library_view::after_render;
 use crate::listen_later::state::{format_added_ago, now_unix_secs};
 use crate::nav_history::NavLocation;
+use crate::playlist::state::playlist_all;
 use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -16,7 +17,6 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
     rgb,
 };
-use crate::playlist::state::playlist_all;
 use orbis_types::library_query::{LibraryQuery, QuerySort};
 use orbis_types::user_reads::UserRead;
 use orbis_types::{Bookmark, QueryRequest, Track};
@@ -131,7 +131,14 @@ impl OrbisApp {
                     ActiveNav::Artists => {
                         let lead = lead?;
                         let n = s.count.to_string();
-                        Some(info(lead.artist.clone(), t(l, "later.kind_artist"), Some(&tf(l, "modal.tracks_count", &[("n", &n)])), "users", cover_lead(Some(lead)), None))
+                        Some(info(
+                            lead.artist.clone(),
+                            t(l, "later.kind_artist"),
+                            Some(&tf(l, "modal.tracks_count", &[("n", &n)])),
+                            "users",
+                            cover_lead(Some(lead)),
+                            None,
+                        ))
                     }
                     _ => Some(info(d.to_string(), t(l, "bookmarks.kind_genre"), None, "guitar", cover_lead(lead), None)),
                 }

@@ -39,6 +39,8 @@ pub mod graph_credits_panel;
 pub mod hero;
 pub mod history;
 pub mod home_modules;
+#[cfg(test)]
+mod home_oracle_tests;
 pub mod i18n;
 pub mod karaoke_view;
 pub mod keymap;
@@ -144,7 +146,7 @@ use state::{OrbisApp, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH};
 use std::time::Instant;
 
 /// Root pointer tracking for drags and shell `window_mouse_move`.
-fn root_mouse_move(this: &mut OrbisApp, ev: &MouseMoveEvent, zoom: f32, window: &mut Window, cx: &mut Context<OrbisApp>) {
+fn root_mouse_move(this: &mut OrbisApp, ev: &MouseMoveEvent, zoom: f32, window: &mut Window, cx: &mut Context<'_, OrbisApp>) {
     if this.viz_pointer(f32::from(ev.position.y), f32::from(window.viewport_size().height)) {
         cx.notify();
     }
@@ -194,7 +196,7 @@ fn root_mouse_move(this: &mut OrbisApp, ev: &MouseMoveEvent, zoom: f32, window: 
     }
 }
 
-fn finish_drag(this: &mut OrbisApp, cx: &mut Context<OrbisApp>) {
+fn finish_drag(this: &mut OrbisApp, cx: &mut Context<'_, OrbisApp>) {
     if !this.shell.listeners.is_empty() {
         this.shell_window_event(None, "window_mouse_up", serde_json::json!({}), cx);
     }
@@ -233,7 +235,7 @@ impl Focusable for OrbisApp {
 }
 
 impl Render for OrbisApp {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         self.counters.bump(ViewKey::Root);
         if window.focused(cx).is_none() {
             window.focus(&self.focus_handle);

@@ -23,22 +23,46 @@ pub enum QueryRequest {
     UserTags(Reply<Vec<UserTag>>),
     TagFacts(Vec<String>, Reply<HashMap<String, TagFacts>>),
     LibraryFacets(Reply<LibraryFacets>),
-    /// The Search page's local section besides its listing: the lowercased query and the index's track hits.
-    SearchSection(String, Vec<String>, Reply<SearchSection>),
+    /// The mixes' candidates: these recently played ids, then one page of each user-state listing.
+    MixCandidates(Vec<String>, Reply<Vec<crate::home_view::MixCandidate>>),
+    /// The Home modules' facts: history track ids (one per play) and how many top artists to read.
+    HomeFacts(Vec<String>, usize, Reply<crate::home_view::HomeFacts>),
     /// One artist's page by artist key; `None` when the library has no such artist.
     ArtistDetail(String, Reply<Option<crate::artist_view::ArtistDetail>>),
     /// Of these artist keys, the ones the library has.
     ArtistsPresent(Vec<String>, Reply<Vec<String>>),
     /// How many artists the library has, whatever the grid filters.
     ArtistTotal(Reply<u64>),
-    /// The mixes' candidates: these recently played ids, then one page of each user-state listing.
-    MixCandidates(Vec<String>, Reply<Vec<crate::home_view::MixCandidate>>),
-    /// The Home modules' facts: history track ids (one per play) and how many top artists to read.
-    HomeFacts(Vec<String>, usize, Reply<crate::home_view::HomeFacts>),
-    /// The Composers/Compositions pages' candidate tracks in library order; `true` keeps only classical ones (works or genre).
-    ClassicalTracks(bool, Reply<Vec<Track>>),
     /// The genre page's hero and leading albums: the genre's name and how many album cards to read.
     GenreFacts(String, usize, Reply<GenreFacts>),
+    /// The Composers/Compositions pages' candidate tracks in library order; `true` keeps only classical ones (works or genre).
+    ClassicalTracks(bool, Reply<Vec<Track>>),
+    /// The Search page's local section besides its listing: the lowercased query and the index's track hits.
+    SearchSection(String, Vec<String>, Reply<SearchSection>),
+}
+
+/// The Search page's local matches are the index's track hits, then the tracks the text matches (`any_q`) in
+/// library order; this is what the section shows of them besides that listing.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SearchSection {
+    /// The hits the library shows, in hit order, each once.
+    pub hits: Vec<Track>,
+    /// How many of `hits` the text matches too (the listing has them already).
+    pub hits_in_listing: u64,
+    /// The first 6 albums by first appearance among the matches.
+    pub albums: Vec<SearchAlbum>,
+    /// The first 8 artists the text matches, by first appearance, each once ignoring case.
+    pub artists: Vec<String>,
+}
+
+/// One album among the Search page's matches.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SearchAlbum {
+    pub key: String,
+    /// The album's first match.
+    pub lead: Track,
+    /// The album's matches, in match order.
+    pub track_ids: std::sync::Arc<[String]>,
 }
 
 /// The whole visible library's size and the Tracks page's Focus chips.
@@ -73,30 +97,6 @@ pub struct GenreAlbum {
     /// The album's first track with a cover, else its first.
     pub lead: Track,
     /// The album's tracks within the genre, in library order.
-    pub track_ids: std::sync::Arc<[String]>,
-}
-
-/// The Search page's local matches are the index's track hits, then the tracks the text matches (`any_q`) in
-/// library order; this is what the section shows of them besides that listing.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct SearchSection {
-    /// The hits the library shows, in hit order, each once.
-    pub hits: Vec<Track>,
-    /// How many of `hits` the text matches too (the listing has them already).
-    pub hits_in_listing: u64,
-    /// The first 6 albums by first appearance among the matches.
-    pub albums: Vec<SearchAlbum>,
-    /// The first 8 artists the text matches, by first appearance, each once ignoring case.
-    pub artists: Vec<String>,
-}
-
-/// One album among the Search page's matches.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SearchAlbum {
-    pub key: String,
-    /// The album's first match.
-    pub lead: Track,
-    /// The album's matches, in match order.
     pub track_ids: std::sync::Arc<[String]>,
 }
 

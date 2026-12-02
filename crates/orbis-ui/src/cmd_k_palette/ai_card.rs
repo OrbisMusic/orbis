@@ -8,8 +8,7 @@ use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, Par
 
 /// The two turns before the last one; a click shows that answer again.
 pub(super) fn render_prev_turns(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Vec<AnyElement> {
-    app
-        .engine_ui
+    app.engine_ui
         .ai_history
         .iter()
         .rev()

@@ -29,8 +29,7 @@ impl OrbisDb {
 
     /// How many tracks the catalog holds.
     pub fn track_count(&self) -> Result<usize> {
-        self.with_reader(|c| Ok(c.query_row("SELECT COUNT(*) FROM tracks", [], |r| r.get::<_, i64>(0))?))
-            .map(|n| usize::try_from(n).unwrap_or(0))
+        self.with_reader(|c| Ok(c.query_row("SELECT COUNT(*) FROM tracks", [], |r| r.get::<_, i64>(0))?)).map(|n| usize::try_from(n).unwrap_or(0))
     }
 
     /// `(id, file)` of every catalog track whose analysis is not settled for `dim`-long vectors.

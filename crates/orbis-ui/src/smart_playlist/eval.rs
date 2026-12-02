@@ -70,7 +70,8 @@ impl OrbisApp {
         let Some(rules) = self.session.playlists.iter().find(|p| p.key == key).and_then(|p| p.smart.clone()) else { return then(self) };
         let (key, read) = (key.to_string(), self.smart_ids(rules));
         self.audio.when(read, move |app, ids, _| {
-            let changed = ids.and_then(|songs| app.session.playlists.iter_mut().find(|p| p.key == key).filter(|pl| pl.songs != songs).map(|pl| pl.songs = songs));
+            let changed =
+                ids.and_then(|songs| app.session.playlists.iter_mut().find(|p| p.key == key).filter(|pl| pl.songs != songs).map(|pl| pl.songs = songs));
             if changed.is_none() {
                 return then(app);
             }

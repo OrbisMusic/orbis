@@ -8,7 +8,6 @@ mod mixes;
 #[cfg(test)]
 mod tests;
 
-
 pub fn next_playlist_key(playlists: &[Playlist]) -> String {
     let max_n = playlists.iter().filter_map(|p| p.key.strip_prefix("pl-").and_then(|s| s.parse::<usize>().ok())).max().unwrap_or(0);
     format!("pl-{}", max_n + 1)

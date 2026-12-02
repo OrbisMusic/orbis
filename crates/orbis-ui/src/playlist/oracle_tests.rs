@@ -19,7 +19,8 @@ fn inputs() -> (Vec<Track>, Vec<String>, PersistedSession) {
     songs.push(tracks[0].id.clone());
     songs.push(tracks[6].id.clone());
     songs.push("missing-end".into());
-    let mut session = PersistedSession { playlists: vec![Playlist { key: KEY.into(), name: "P".into(), songs: songs.clone(), smart: None }], ..Default::default() };
+    let mut session =
+        PersistedSession { playlists: vec![Playlist { key: KEY.into(), name: "P".into(), songs: songs.clone(), smart: None }], ..Default::default() };
     for (i, t) in tracks.iter().enumerate() {
         if i % 6 != 0 {
             session.ratings.insert(format!("t:{}", t.id), (i % 6) as u8);
@@ -34,12 +35,7 @@ fn inputs() -> (Vec<Track>, Vec<String>, PersistedSession) {
 /// Every page of the listing as `slot:id`, like the page source reads them.
 fn slots(lib: &Library, table: &TracksViewState) -> Vec<String> {
     let info = lib.store.open_listing(&Listing::Tracks(playlist_query(table, KEY))).unwrap();
-    (0..)
-        .map(|p| lib.store.slot_page(info.id, p).unwrap())
-        .take_while(|page| !page.is_empty())
-        .flatten()
-        .map(|(slot, id)| format!("{slot}:{id}"))
-        .collect()
+    (0..).map(|p| lib.store.slot_page(info.id, p).unwrap()).take_while(|page| !page.is_empty()).flatten().map(|(slot, id)| format!("{slot}:{id}")).collect()
 }
 
 #[test]

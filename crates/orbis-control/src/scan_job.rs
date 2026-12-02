@@ -17,7 +17,9 @@ const INDEX_SYNC_EVERY: Duration = Duration::from_secs(5);
 enum ScanMsg {
     /// Saved and ingested; the core adopts it like `IngestTracks`, with the rows it had ingested before the save.
     Batch(Vec<Track>, HashMap<String, Track>),
-    Done { saved: bool },
+    Done {
+        saved: bool,
+    },
 }
 
 enum ReconcileMsg {

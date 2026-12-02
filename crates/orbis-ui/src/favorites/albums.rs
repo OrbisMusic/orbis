@@ -8,7 +8,9 @@ use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::tracks::page_rows;
-use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*, rgba};
+use gpui::{
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*, rgba,
+};
 
 /// The liked albums grid, read a screenful of cards at a time; a card whose row or lead track has not landed draws a
 /// blank of the same size.

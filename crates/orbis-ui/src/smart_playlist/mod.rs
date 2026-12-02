@@ -7,15 +7,17 @@ pub mod logic;
 use crate::assets::icon_svg;
 use crate::history::state::now_unix_secs;
 use crate::i18n::{t, tf};
+use crate::library_view::after_render;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
+use eval::fill_from_preset;
 use gpui::{
     AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString, StatefulInteractiveElement, Styled, div,
     prelude::FluentBuilder, rgb, rgba,
 };
-use crate::library_view::after_render;
-use eval::fill_from_preset;
-use logic::{FIELDS, ICONS, PRESETS, SORTS, SWATCHES, cond, mentions_last_played, cond_at, field_key, group_at, op_key, ops_for, preset_rules, sort_key, takes_value};
+use logic::{
+    FIELDS, ICONS, PRESETS, SORTS, SWATCHES, cond, cond_at, field_key, group_at, mentions_last_played, op_key, ops_for, preset_rules, sort_key, takes_value,
+};
 use orbis_types::{Rule, RuleField, RuleGroup, RuleOp, SmartRules};
 use std::rc::Rc;
 

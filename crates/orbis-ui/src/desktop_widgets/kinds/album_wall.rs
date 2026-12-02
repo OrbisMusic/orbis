@@ -1,11 +1,11 @@
 //! Album wall: recent or favorite albums as a cover grid; click a cover to play the album.
 
 use super::WidgetCtx;
-use crate::library_view::{WallKey, album_tracks_query};
-use crate::state::OrbisApp;
 use crate::cover::render_cover_fill;
 use crate::desktop_widgets::model::{WidgetSize, WidgetSpec};
 use crate::i18n::t;
+use crate::library_view::{WallKey, album_tracks_query};
+use crate::state::OrbisApp;
 use gpui::{AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, px};
 use std::collections::HashSet;
 

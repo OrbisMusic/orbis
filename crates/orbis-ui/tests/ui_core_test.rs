@@ -112,9 +112,9 @@ fn core_facade_drives_queue_editions_lens_search_decks_and_dop_interlock() {
     ));
 
     // 3. SeaQuery Lens & Tantivy Search work through CoreAudioFacade.
-    let lens = facade.handle().send_blocking(OrbisCommand::QueryLens {
-        criteria: LensCriteria { include_formats: vec!["FLAC".into()], limit: 20, ..Default::default() },
-    });
+    let lens = facade
+        .handle()
+        .send_blocking(OrbisCommand::QueryLens { criteria: LensCriteria { include_formats: vec!["FLAC".into()], limit: 20, ..Default::default() } });
     assert!(matches!(lens, OrbisResponse::Lens(r) if r.total_tracks >= 1));
 
     let search = facade.handle().send_blocking(OrbisCommand::Search { query: "Miles".into(), limit: 10 });

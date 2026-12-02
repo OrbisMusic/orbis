@@ -9,11 +9,8 @@ use orbis_types::Track;
 const LOCAL: &str = "(t.id LIKE 'local-%' OR NOT EXISTS (SELECT 1 FROM tracks t2 WHERE t2.visible = 1 AND t2.id LIKE 'local-%'))";
 
 fn ids_sql(classical_only: bool) -> String {
-    let classical = if classical_only {
-        " AND (t.genre_resolved = 'Classical' COLLATE NOCASE OR EXISTS (SELECT 1 FROM movements m WHERE m.track_id = t.id))"
-    } else {
-        ""
-    };
+    let classical =
+        if classical_only { " AND (t.genre_resolved = 'Classical' COLLATE NOCASE OR EXISTS (SELECT 1 FROM movements m WHERE m.track_id = t.id))" } else { "" };
     format!("SELECT t.id FROM tracks t WHERE t.visible = 1 AND {LOCAL}{classical} ORDER BY t.lib_order")
 }
 

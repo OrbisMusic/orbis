@@ -28,9 +28,8 @@ impl OrbisDb {
     pub fn orbit_candidates(&self, seed_id: &str, also: &[&str], limit: usize) -> Result<Vec<EmbeddingRow>> {
         self.with_reader(|c| {
             let rows: Vec<i64> = candidate_rows(c, seed_id, also, 0, limit)?.into_keys().collect();
-            let mut stmt = c.prepare_cached(
-                "SELECT id, curation_state, is_online, mel_json FROM tracks WHERE rowid IN (SELECT value FROM json_each(?1)) ORDER BY rowid",
-            )?;
+            let mut stmt =
+                c.prepare_cached("SELECT id, curation_state, is_online, mel_json FROM tracks WHERE rowid IN (SELECT value FROM json_each(?1)) ORDER BY rowid")?;
             let found = stmt.query_map([serde_json::to_string(&rows)?], |r| {
                 let mel: String = r.get(3)?;
                 Ok((r.get(0)?, CurationState::parse(&r.get::<_, String>(1)?), r.get::<_, i64>(2)? != 0, serde_json::from_str(&mel).unwrap_or_default()))

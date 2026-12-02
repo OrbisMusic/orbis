@@ -2,6 +2,7 @@ mod toolbar;
 
 pub use toolbar::render_listen_later_toolbar;
 
+use super::ops::item_query;
 use crate::assets::icon_svg;
 use crate::cover::render_track_cover;
 use crate::i18n::{t, tf};
@@ -9,7 +10,6 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
-use super::ops::item_query;
 use orbis_types::ListenLaterKind;
 use std::collections::HashSet;
 
@@ -184,13 +184,7 @@ pub fn render_listen_later_hero(app: &OrbisApp, total: usize, shown: usize, p: P
                     .flex_wrap()
                     .items_center()
                     .gap(p.px(8.0))
-                    .child(action_pill(
-                        "later-queue-all",
-                        "list-music",
-                        t(loc, "favs.queue_all"),
-                        OrbisApp::enqueue_all_listen_later,
-                        cx,
-                    ))
+                    .child(action_pill("later-queue-all", "list-music", t(loc, "favs.queue_all"), OrbisApp::enqueue_all_listen_later, cx))
                     .child(action_pill("later-save-playlist", "plus", t(loc, "later.save_playlist"), OrbisApp::save_listen_later_as_playlist, cx)),
             )
         });

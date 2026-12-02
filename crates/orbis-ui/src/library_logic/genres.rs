@@ -98,7 +98,10 @@ mod oracle {
         }
         match sort {
             GenreSort::ByAlbums => out.sort_by(|a, b| {
-                b.album_count.cmp(&a.album_count).then_with(|| b.tracks.len().cmp(&a.tracks.len())).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+                b.album_count
+                    .cmp(&a.album_count)
+                    .then_with(|| b.tracks.len().cmp(&a.tracks.len()))
+                    .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
             }),
             GenreSort::Alphabetical => {
                 out.sort_by_key(|a| a.name.to_lowercase());

@@ -7,12 +7,12 @@
 //! every view (each `RegionView` observes the app), so a change not yet named can never leave a view stale.
 
 mod dirty;
-mod place;
-mod snapshot_dirty;
 #[cfg(test)]
 mod harness_tests;
 #[cfg(test)]
 mod layer_tests;
+mod place;
+mod snapshot_dirty;
 #[cfg(test)]
 mod tests;
 

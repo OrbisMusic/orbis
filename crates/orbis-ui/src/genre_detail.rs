@@ -122,11 +122,7 @@ pub fn render_genre_detail(app: &OrbisApp, name: &str, p: Palette, cx: &mut Cont
                 .items_center()
                 .justify_between()
                 .gap(p.px(14.0))
-                .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(13.0)).text_color(p.muted).child(tf(
-                    loc,
-                    "genres.empty_hint",
-                    &[("name", name)],
-                )))
+                .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(13.0)).text_color(p.muted).child(tf(loc, "genres.empty_hint", &[("name", name)])))
                 .child(
                     div()
                         .id("genre-empty-import")

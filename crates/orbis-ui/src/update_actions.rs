@@ -21,21 +21,21 @@ impl OrbisApp {
         self.modal = Some(ModalKind::Search);
     }
 
-    pub fn set_locale(&mut self, loc: orbis_types::LocaleId, cx: &mut Context<Self>) {
+    pub fn set_locale(&mut self, loc: orbis_types::LocaleId, cx: &mut Context<'_, Self>) {
         self.session.locale = loc;
         self.persist();
         crate::app_menus::set_localized_menus(cx, loc);
         self.notify_toast(crate::i18n::locale_name(loc));
     }
 
-    pub fn spawn_startup_tasks(&mut self, cx: &mut Context<Self>) {
+    pub fn spawn_startup_tasks(&mut self, cx: &mut Context<'_, Self>) {
         self.sync_library_watcher();
         self.scan_ai_engines(false, cx);
         self.check_for_updates(false, cx);
     }
 
     /// Auto-checks GitHub Releases and spawns a persistent update toast if newer.
-    pub fn check_for_updates(&mut self, manual: bool, cx: &mut Context<Self>) {
+    pub fn check_for_updates(&mut self, manual: bool, cx: &mut Context<'_, Self>) {
         if matches!(self.engine_ui.update_status, UpdateStatus::Checking | UpdateStatus::Downloading(_)) {
             return;
         }
@@ -82,7 +82,7 @@ impl OrbisApp {
     }
 
     /// Downloads the verified update archive (.zip / .dmg), installs it over the running bundle, relaunches and quits.
-    pub fn install_available_update(&mut self, cx: &mut Context<Self>) {
+    pub fn install_available_update(&mut self, cx: &mut Context<'_, Self>) {
         let info = match &self.engine_ui.update_status {
             UpdateStatus::Available(i) => i.clone(),
             _ => return,

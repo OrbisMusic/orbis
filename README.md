@@ -108,9 +108,22 @@ just --list     # list every recipe
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) to see how the crates fit together.
 
+## How Orbis is built
+
+Orbis is developed by one maintainer working with AI coding agents (Claude). Most commits are co-authored by an agent, and the `Co-Authored-By` trailers in the history say which.
+
+The checks that hold that work to a standard are in the repository:
+
+- [AGENTS.md](AGENTS.md) holds the rules that bind agents and people alike: the crate dependency graph, the thread rules, the performance budgets, and where `unsafe` is allowed.
+- CI runs `cargo fmt`, `cargo clippy -D warnings`, the workspace tests and `cargo deny` on every push and pull request, and a release is tagged only after they pass.
+- The workspace has more than 600 tests, and the audio, DSP and library crates do not depend on the UI, so they are tested without a window.
+- The Fidelity Ledger reports what the audio path did for each track, so you can check a bit-perfect claim on your own DAC.
+
+If the app does something this README says it does not, or the other way round, please [open an issue](https://github.com/vunamhung/orbis-music/issues/new/choose).
+
 ## Contributing
 
-Bug reports and pull requests are welcome. For a larger change, open an issue first so we can agree on the approach. Please run `just test` before sending a pull request.
+Bug reports and pull requests are welcome. For a larger change, open an issue first so we can agree on the approach. Please run `just test` before sending a pull request. Security problems go through [SECURITY.md](.github/SECURITY.md), not a public issue.
 
 ## License
 
