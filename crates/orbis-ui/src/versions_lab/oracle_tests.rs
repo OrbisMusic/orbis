@@ -1,7 +1,32 @@
 #![allow(clippy::unwrap_used)]
 
 use super::logic::align_versions;
-use crate::composers::oracle_tests::{Fnv, classical_fixture};
+use crate::composers::oracle_fixture::classical_fixture;
+
+struct Fnv(u64);
+
+impl Fnv {
+    fn new() -> Self {
+        Self(0xcbf2_9ce4_8422_2325)
+    }
+
+    fn u64(&mut self, v: u64) {
+        for b in v.to_le_bytes() {
+            self.0 = (self.0 ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+
+    fn str(&mut self, s: &str) {
+        self.u64(s.len() as u64);
+        for b in s.as_bytes() {
+            self.0 = (self.0 ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+
+    fn finish(self) -> u64 {
+        self.0
+    }
+}
 
 #[test]
 fn versions_lab_match_old_grouping() {

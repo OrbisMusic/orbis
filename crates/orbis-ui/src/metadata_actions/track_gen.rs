@@ -1,0 +1,176 @@
+use super::with_measured;
+use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
+use crate::state::{ModalKind, OrbisApp};
+use crate::toast::ToastKind;
+use gpui::Context;
+use orbis_control::db::OrbisStore;
+use orbis_control::library::read_local_lyrics;
+use orbis_mcp::metadata_gen::generate_track_metadata;
+use orbis_types::{OrbisCommand, OrbisResponse, ParsedLyrics, TagPatch, TrackMetadata};
+
+impl OrbisApp {
+    pub fn open_track_metadata(&mut self, track_id: &str, cx: &mut Context<'_, Self>) {
+        self.probe_local_lyrics_async(track_id.to_string(), cx);
+        self.modal = Some(ModalKind::TrackMetadata(track_id.to_string()));
+    }
+
+    /// Probes `.lrc` / embedded tag lyrics off the GPUI UI thread so slow external/NAS drives never stall frames.
+    pub fn probe_local_lyrics_async(&mut self, track_id: String, cx: &mut Context<'_, Self>) {
+        if self.engine_ui.meta.local_lyrics.contains_key(&track_id) || !self.engine_ui.meta.probing_lyrics.insert(track_id.clone()) {
+            return;
+        }
+        let Some(path) = self.track_by_id(&track_id).map(|t| t.audio_path.clone()) else {
+            self.engine_ui.meta.probing_lyrics.remove(&track_id);
+            self.engine_ui.meta.local_lyrics.insert(track_id, None);
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let found = cx.background_executor().spawn(async move { read_local_lyrics(&path) }).await;
+            let _ = this.update(cx, |app, cx| {
+                app.engine_ui.meta.probing_lyrics.remove(&track_id);
+                app.engine_ui.meta.local_lyrics.insert(track_id.clone(), found);
+                app.engine_ui.meta.refresh_parsed_lyrics(&track_id);
+                app.invalidate_each(Dirty::meta(), cx);
+            });
+        })
+        .detach();
+    }
+
+    pub fn track_parsed_lyrics(&self, track_id: &str) -> Option<(&str, &ParsedLyrics)> {
+        self.engine_ui.meta.parsed_lyrics.get(track_id).map(|(src, p)| (src.as_str(), p.as_ref()))
+    }
+    pub fn track_has_lyrics(&self, track_id: &str) -> bool {
+        self.engine_ui.meta.parsed_lyrics.contains_key(track_id)
+    }
+    pub fn current_track_has_lyrics(&self) -> bool {
+        self.current_track().is_some_and(|t| self.track_has_lyrics(&t.id))
+    }
+
+    pub fn toggle_karaoke(&mut self, cx: &mut Context<'_, Self>) {
+        if self.karaoke_open {
+            self.karaoke_open = false;
+            return;
+        }
+        if let Some(id) = self.current_track().map(|t| t.id.clone()) {
+            self.probe_local_lyrics_async(id, cx);
+        }
+        self.close_modal();
+        self.close_avatar_menu();
+        self.close_output_picker();
+        self.karaoke_open = true;
+        self.visualizer.open = false;
+    }
+
+    pub fn generate_track_metadata_ai(&mut self, track_id: String, open_modal: bool, cx: &mut Context<'_, Self>) {
+        if open_modal {
+            self.open_track_metadata(&track_id, cx);
+        }
+        if !self.engine_ui.meta.busy_tracks.insert(track_id.clone()) {
+            return;
+        }
+        let Some(track) = self.track_by_id(&track_id).cloned() else {
+            self.engine_ui.meta.busy_tracks.remove(&track_id);
+            return;
+        };
+        let toast_id = self.toast_loading(tf(self.session.locale, "toast.meta_track_generating", &[("title", &track.title)]));
+        let (cfg, clis) = (self.session.ai.clone(), self.ai_ui.clis.clone());
+        let album = self.engine_ui.meta.album_meta.get(&track.cluster_key()).cloned();
+        let (tx, rx) = async_channel::bounded::<Result<TrackMetadata, String>>(1);
+
+        self.remote_bridge.spawn_bg(async move {
+            let local = read_local_lyrics(&track.audio_path);
+            let key = orbis_mcp::keychain::acoustid_key();
+            let _ = tx
+                .send(
+                    generate_track_metadata(&cfg, &clis, &track, local, &OrbisStore::app_support_dir(), album.as_ref(), key.as_deref())
+                        .await
+                        .map(|mut m| {
+                            with_measured(std::slice::from_mut(&mut m));
+                            m
+                        })
+                        .map_err(|e| e.to_string()),
+                )
+                .await;
+        });
+
+        cx.spawn(async move |this, cx| {
+            let outcome = rx.recv().await;
+            // The metadata shows at once; the "ready" toast waits for the write.
+            let pending = this.update(cx, |app, cx| {
+                app.engine_ui.meta.busy_tracks.remove(&track_id);
+                let pending = match outcome {
+                    Ok(Ok(meta)) => {
+                        let (has_lrc, src, by) = (meta.has_lyrics(), meta.lyrics_source.clone().unwrap_or_default(), meta.generated_by.clone());
+                        let write = app.writes.write(orbis_types::StoreWrite::TrackMetadata(meta.clone()));
+                        app.engine_ui.meta.insert_track_meta(meta);
+                        app.engine_ui.meta.refresh_parsed_lyrics(&track_id);
+                        Some((write, has_lrc, src, by))
+                    }
+                    Ok(Err(err)) => {
+                        app.resolve_toast(toast_id, ToastKind::Error, err);
+                        None
+                    }
+                    Err(_) => {
+                        app.resolve_toast(toast_id, ToastKind::Error, t(app.session.locale, "toast.meta_worker_stopped"));
+                        None
+                    }
+                };
+                app.invalidate_each(Dirty::meta(), cx);
+                pending
+            });
+            let Ok(Some((write, has_lrc, src, by))) = pending else { return };
+            let saved = write.await.is_ok();
+            let _ = this.update(cx, |app, cx| {
+                if !saved {
+                    app.resolve_toast(toast_id, ToastKind::Error, t(app.session.locale, "toast.meta_save_failed"));
+                } else if has_lrc {
+                    app.resolve_toast(toast_id, ToastKind::Success, tf(app.session.locale, "toast.meta_track_ready_lyrics", &[("src", &src), ("by", &by)]));
+                } else {
+                    app.resolve_toast(toast_id, ToastKind::Success, tf(app.session.locale, "toast.meta_track_ready", &[("by", &by)]));
+                }
+                app.invalidate_each(Dirty::meta(), cx);
+            });
+        })
+        .detach();
+    }
+
+    pub fn apply_track_metadata_tags(&mut self, track_id: &str) {
+        let Some(meta) = self.engine_ui.meta.track_meta.get(track_id).cloned() else { return };
+        let Some(orig) = self.track_by_id(track_id).cloned() else { return };
+        let Some(genre) = meta.genre.as_deref().map(str::trim).filter(|g| !g.is_empty() && *g != orig.genre) else {
+            self.notify_toast(t(self.session.locale, "toast.meta_tags_up_to_date"));
+            return;
+        };
+        let patch = TagPatch { track_id: orig.id.clone(), title: None, artist: None, album: None, genre: Some(genre.to_string()) };
+        let genre = genre.to_string();
+        self.audio.request(OrbisCommand::StageTagEdits { patches: vec![patch], dry_run: false }, move |app, r, _| match r {
+            OrbisResponse::TagPreview { applied: true, .. } => {
+                let mut tr = orig;
+                tr.genre.clone_from(&genre);
+                app.store_write(orbis_types::StoreWrite::UserTracks(vec![tr]), move |app, res| match res {
+                    Ok(_) => app.toast_success(tf(app.session.locale, "toast.meta_genre_applied", &[("genre", &genre)])),
+                    Err(_) => app.toast_error(t(app.session.locale, "toast.meta_tag_persist_failed")),
+                });
+            }
+            OrbisResponse::Error { message, .. } => app.toast_error(message),
+            _ => {}
+        });
+    }
+
+    /// Reads the analyzer's BPM/key of the track page that opens: its strip shows them while it has no AI profile.
+    pub(crate) fn read_measured(&mut self, track_id: String, cx: &mut Context<'_, Self>) {
+        self.engine_ui.meta.measured = None;
+        let queries = self.queries.clone();
+        cx.spawn(async move |this, cx| {
+            let Some(Some((bpm, key))) = queries.ask(|r| orbis_types::QueryRequest::Measured(track_id.clone(), r)).await else { return };
+            let _ = this.update(cx, |app, cx| {
+                if app.tracks_view.selected_track.as_deref() == Some(track_id.as_str()) {
+                    app.engine_ui.meta.measured = Some((track_id, bpm, key));
+                    app.invalidate_each(Dirty::meta(), cx);
+                }
+            });
+        })
+        .detach();
+    }
+}
