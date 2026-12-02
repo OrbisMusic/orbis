@@ -1,3 +1,5 @@
+// Owns the NSStatusItem through AppKit (objc).
+#![allow(unsafe_code)]
 #[cfg(target_os = "macos")]
 #[allow(deprecated, unexpected_cfgs)]
 mod macos;
@@ -21,6 +23,7 @@ enum StripSlot {
 #[cfg(target_os = "macos")]
 #[allow(unexpected_cfgs)]
 fn is_main_thread() -> bool {
+    // SAFETY: class message with no arguments, valid on any thread.
     let ok: BOOL = unsafe { msg_send![class!(NSThread), isMainThread] };
     ok != NO
 }
@@ -101,6 +104,7 @@ impl MenuBarMarquee {
         #[cfg(target_os = "macos")]
         {
             self.strip_cache = StripSlot::Empty;
+            // SAFETY: main thread (checked above); `remove_item` nils both ids, so they are released once.
             unsafe {
                 macos::remove_item(&mut self.status_item, &mut self.target);
             }
@@ -113,6 +117,7 @@ impl MenuBarMarquee {
             return;
         }
         if !self.active || self.status_item == nil {
+            // SAFETY: main thread (checked above); the new item and target are owned by `self` until `hide`.
             unsafe {
                 let (item, target) = macos::create_item();
                 self.status_item = item;
@@ -125,12 +130,14 @@ impl MenuBarMarquee {
             }
         }
         if self.state.text != label || matches!(self.strip_cache, StripSlot::Empty) {
+            // SAFETY: main thread (checked above); only AppKit text drawing into an owned bitmap.
             let (text_w, strip) = unsafe { macos::measure_and_cache_strip(&label) };
             self.strip_cache = match strip {
                 Some(cache) => StripSlot::Ready(cache),
                 None => StripSlot::Failed,
             };
             self.state.set_text(label, text_w, now);
+            // SAFETY: main thread; `self.status_item` is the live item created above.
             unsafe {
                 macos::set_length(self.status_item, self.state.item_width() + 8.0);
             }
@@ -140,6 +147,7 @@ impl MenuBarMarquee {
         let StripSlot::Ready(ref cache) = self.strip_cache else { return };
         let scroll_x = self.state.advance(now);
         if self.needs_paint || (scroll_x - self.last_x).abs() >= 0.45 {
+            // SAFETY: main thread; `self.status_item` is the live item and `cache` the strip measured for it.
             unsafe {
                 macos::paint_item(self.status_item, &self.state, Some(cache), scroll_x);
             }

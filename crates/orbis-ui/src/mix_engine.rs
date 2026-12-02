@@ -2,6 +2,8 @@
 //! personal mixes / Plexamp Time Travel: favourites, heavy rotation, new additions, forgotten
 //! favourites, per-genre blends, a decade and two tempo moods. Rebuilt once a day (seeded by date),
 //! so the selection changes daily but stays put within a day.
+// Reads the local UTC offset through libc `localtime_r`: the `time` crate refuses it in multi-threaded processes.
+#![allow(unsafe_code)]
 
 use crate::album_logic::AlbumDates;
 use crate::genre_catalog::resolve_track_genre;
@@ -281,7 +283,7 @@ fn local_utc_offset_secs(now_unix: u64) -> i64 {
     }
     let t = now_unix as i64;
     let mut tm = Tm { ints: [0; 9], gmtoff: 0, zone: std::ptr::null() };
-    // SAFETY: `Tm` matches the BSD/glibc `struct tm` layout; `localtime_r` only writes into `tm`.
+    // SAFETY: `Tm` matches the BSD/glibc `struct tm` layout; `localtime_r` is thread-safe and only writes into `tm`.
     if unsafe { localtime_r(&t, &mut tm) }.is_null() { 0 } else { tm.gmtoff }
 }
 
@@ -313,7 +315,9 @@ fn spread_artists(mut rest: Vec<&Track>) -> Vec<&Track> {
             .max_by_key(|&(i, t)| (left[t.artist.as_str()], std::cmp::Reverse(i)))
             .map_or(0, |(i, _)| i);
         let t = rest.remove(i);
-        *left.get_mut(t.artist.as_str()).expect("counted") -= 1;
+        if let Some(n) = left.get_mut(t.artist.as_str()) {
+            *n -= 1;
+        }
         out.push(t);
     }
     out

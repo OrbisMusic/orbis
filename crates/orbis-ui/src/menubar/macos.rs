@@ -1,3 +1,5 @@
+// Draws the status item through AppKit (objc).
+#![allow(unsafe_code)]
 #[path = "status_item.rs"]
 mod status_item;
 
@@ -28,7 +30,10 @@ pub struct StripCache {
     text_rgba: Vec<u8>,
 }
 
+/// # Safety
+/// Main thread only (AppKit).
 unsafe fn make_attrs() -> id {
+    // SAFETY: class messages with AppKit's static attribute keys; both arrays outlive the dictionary call (it copies them).
     unsafe {
         let font: id = msg_send![class!(NSFont), menuBarFontOfSize: 13.5_f64];
         let black: id = msg_send![class!(NSColor), blackColor];
@@ -44,6 +49,8 @@ unsafe fn make_attrs() -> id {
 }
 
 unsafe fn alloc_bitmap(px_w: isize, px_h: isize, pt_w: f64) -> Option<(id, *mut u8, usize)> {
+    // SAFETY: size and stride are validated before AppKit allocates the rep; `write_bytes` clears exactly `stride * px_h`
+    // bytes of the buffer the rep owns.
     unsafe {
         if !pt_w.is_finite() || pt_w <= 0.0 || px_w <= 0 || px_h <= 0 || px_w > MAX_STRIP_PX || px_h > MAX_STRIP_PX {
             return None;
@@ -81,6 +88,8 @@ unsafe fn alloc_bitmap(px_w: isize, px_h: isize, pt_w: f64) -> Option<(id, *mut 
 }
 
 unsafe fn rasterize_text(text: &str, pt_w: f64, draw_x: f64) -> Option<(Vec<u8>, usize, usize)> {
+    // SAFETY: main thread (caller contract); the context draws into the rep from `alloc_bitmap`, read back within its
+    // `stride * h` bytes before the rep is released once.
     unsafe {
         if !pt_w.is_finite() || pt_w <= 0.0 || !draw_x.is_finite() {
             return None;
@@ -121,7 +130,10 @@ unsafe fn rasterize_text(text: &str, pt_w: f64, draw_x: f64) -> Option<(Vec<u8>,
     }
 }
 
+/// # Safety
+/// Main thread only (AppKit text drawing).
 pub unsafe fn measure_and_cache_strip(text: &str) -> (f64, Option<StripCache>) {
+    // SAFETY: main thread (caller contract); the string we alloc is released and the pool drained before returning.
     unsafe {
         let pool = NSAutoreleasePool::new(nil);
         let ns = NSString::alloc(nil).init_str(text);
@@ -139,8 +151,12 @@ pub unsafe fn measure_and_cache_strip(text: &str) -> (f64, Option<StripCache>) {
     }
 }
 
+/// # Safety
+/// Main thread only; `item` must be the live status item from `create_item`.
 pub unsafe fn paint_item(item: id, state: &MarqueeState, strip: Option<&StripCache>, scroll_x: f64) {
     let Some(cache) = strip else { return };
+    // SAFETY: main thread (caller contract); `dst` covers the rep's own `stride * dst_h` bytes, `item` is the live status
+    // item, and every early return releases what it made.
     unsafe {
         let pool = NSAutoreleasePool::new(nil);
         let pt_w = state.item_width();
