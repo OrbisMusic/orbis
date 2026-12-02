@@ -1,3 +1,5 @@
+mod drag;
+
 use super::logic::{PlayedMeta, format_relative_ago};
 use super::menu::render_row_popover;
 use crate::assets::icon_svg;
@@ -8,9 +10,10 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::tracks::hover_actions::bind_row_hover;
+use drag::DraggedQueueSlot;
 use gpui::{
-    AnyElement, Context, CursorStyle, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Render, Rgba, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::*, px,
+    AnyElement, Context, CursorStyle, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Rgba, SharedString, StatefulInteractiveElement,
+    Styled, div, prelude::*,
 };
 use orbis_types::{Track, format_clock};
 
@@ -19,38 +22,6 @@ pub enum QueueRowRole {
     History,
     Current,
     Upcoming,
-}
-
-#[derive(Clone)]
-pub struct DraggedQueueSlot {
-    pub slot: usize,
-    pub title: SharedString,
-    pub artist: SharedString,
-    pub p: Palette,
-}
-
-impl Render for DraggedQueueSlot {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .px(px(12.0))
-            .py(px(8.0))
-            .rounded(px(10.0))
-            .bg(self.p.modal)
-            .border_1()
-            .border_color(self.p.accent)
-            .shadow_lg()
-            .flex()
-            .items_center()
-            .gap(px(8.0))
-            .child(icon_svg("grip-vertical", 14.0, self.p.accent))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(div().text_size(px(12.8)).font_weight(FontWeight::SEMIBOLD).text_color(self.p.ink).child(self.title.clone()))
-                    .child(div().text_size(px(11.0)).text_color(self.p.muted).child(self.artist.clone())),
-            )
-    }
 }
 
 pub fn render_queue_row(app: &OrbisApp, tr: &Track, slot: usize, role: QueueRowRole, liked: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {

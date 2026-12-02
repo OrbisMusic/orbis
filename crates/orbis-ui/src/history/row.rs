@@ -1,3 +1,9 @@
+mod header;
+mod menu;
+
+pub use header::render_history_table_header;
+use menu::render_row_menu;
+
 use super::state::{calc_played_pct, format_played_ago};
 use crate::assets::icon_svg;
 use crate::cover::render_track_cover;
@@ -24,75 +30,6 @@ pub fn history_col_flags(content_w: f32) -> (bool, bool, f32, f32, f32) {
     let prog_w = if content_w >= 640.0 { COL_PROG_W } else { 88.0 };
     let track_min = if content_w >= 820.0 { 180.0 } else { 136.0 };
     (show_artist, show_album, played_w, prog_w, track_min)
-}
-
-pub fn render_history_table_header(app: &OrbisApp, p: Palette) -> AnyElement {
-    let loc = app.session.locale;
-    let (show_artist, show_album, played_w, prog_w, track_min) = history_col_flags(app.layout.content_w);
-
-    let mut track_hdr = div()
-        .flex_1()
-        .min_w(p.px(track_min))
-        .pr(p.px(10.0))
-        .overflow_hidden()
-        .flex()
-        .items_center()
-        .child(div().w(p.px(COL_COVER_SLOT_W)).flex_shrink_0())
-        .child(
-            div().min_w(p.px(0.0)).text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.muted).truncate().child(t(loc, "history.col_track")),
-        );
-    track_hdr.style().flex_grow = Some(2.2);
-
-    let mut artist_hdr = div()
-        .flex_1()
-        .min_w(p.px(110.0))
-        .px(p.px(10.0))
-        .overflow_hidden()
-        .text_size(p.text(12.2))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(p.muted)
-        .truncate()
-        .child(t(loc, "history.col_artist"));
-    artist_hdr.style().flex_grow = Some(1.1);
-
-    let mut album_hdr = div()
-        .flex_1()
-        .min_w(p.px(120.0))
-        .px(p.px(10.0))
-        .overflow_hidden()
-        .text_size(p.text(12.2))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(p.muted)
-        .truncate()
-        .child(t(loc, "history.col_album"));
-    album_hdr.style().flex_grow = Some(1.3);
-
-    div()
-        .w_full()
-        .h(p.px(36.0))
-        .border_b(p.bw())
-        .border_color(p.edge)
-        .flex()
-        .items_center()
-        .child(
-            div()
-                .w(p.px(played_w))
-                .pl(p.px(14.0))
-                .pr(p.px(10.0))
-                .flex_shrink_0()
-                .overflow_hidden()
-                .text_size(p.text(12.2))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(p.muted)
-                .truncate()
-                .child(t(loc, "history.col_played")),
-        )
-        .child(track_hdr)
-        .child(div().w(p.px(prog_w)).flex_shrink_0())
-        .when(show_artist, |el| el.child(artist_hdr))
-        .when(show_album, |el| el.child(album_hdr))
-        .child(div().w(p.px(COL_OPT_W)).flex_shrink_0())
-        .into_any_element()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -243,59 +180,4 @@ pub fn render_history_row(
             cx.notify();
         }))
         .into_any_element()
-}
-
-fn render_row_menu(app: &OrbisApp, entry_id: u64, tr: &Track, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let loc = app.session.locale;
-    let liked = app.is_liked(&tr.id);
-    let (id_q, id_like, id_pl, alb_key) = (tr.id.clone(), tr.id.clone(), tr.id.clone(), tr.cluster_key());
-
-    let item = |id: String, ico: &'static str, lbl: &'static str, danger: bool, on_press: Box<dyn Fn(&mut OrbisApp)>, cx: &mut Context<OrbisApp>| {
-        menu_item(
-            id,
-            ico,
-            lbl,
-            danger,
-            p,
-            move |this, _| {
-                this.history_view.close_menus();
-                on_press(this)
-            },
-            cx,
-        )
-    };
-
-    let card = menu_card(format!("hist-row-pop-{entry_id}"), p, cx)
-        .child(item(format!("hm-play-{entry_id}"), "play-fill", t(loc, "hero.play"), false, Box::new(move |a| a.play_from_history(entry_id)), cx))
-        .child(item(format!("hm-q-{entry_id}"), "list-music", t(loc, "modal.add_to_queue"), false, Box::new(move |a| a.enqueue(&id_q)), cx))
-        .child(item(
-            format!("hm-like-{entry_id}"),
-            if liked { "heart-fill" } else { "heart" },
-            t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }),
-            false,
-            Box::new(move |a| a.toggle_like(&id_like)),
-            cx,
-        ))
-        .child(item(
-            format!("hm-pl-{entry_id}"),
-            "plus",
-            t(loc, "modal.add_to_playlist"),
-            false,
-            Box::new(move |a| a.modal = Some(ModalKind::AddToPlaylist(id_pl.clone()))),
-            cx,
-        ))
-        .child(item(
-            format!("hm-alb-{entry_id}"),
-            "disc-3",
-            t(loc, "modal.view_album"),
-            false,
-            Box::new(move |a| {
-                a.open_albums();
-                a.selected_album = Some(alb_key.clone());
-            }),
-            cx,
-        ))
-        .child(menu_sep(p))
-        .child(item(format!("hm-rm-{entry_id}"), "trash-2", t(loc, "history.remove_entry"), true, Box::new(move |a| a.remove_history_entry(entry_id)), cx));
-    anchored_menu(30.0, card, p)
 }
