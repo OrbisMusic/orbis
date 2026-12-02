@@ -215,8 +215,6 @@ impl OrbisApp {
                                 if res.is_err() {
                                     app.toast_error(t(loc, "toast.save_tracks_failed"));
                                 } else {
-                                    // The new track shows once the display mirror has it.
-                                    app.mirror_display();
                                     app.toast_success(tf(loc, "search.toast_downloaded", &[("title", &title)]));
                                 }
                             });

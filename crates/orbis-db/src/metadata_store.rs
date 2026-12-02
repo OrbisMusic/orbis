@@ -63,16 +63,32 @@ impl OrbisStore {
         self.load_meta(ALBUM_PREFIX, |m: &AlbumMetadata| m.cluster_key.clone())
     }
 
+    /// Every track profile, with the analyzer's measurements laid over it ([`Self::apply_measured`]).
     pub fn load_all_track_metadata(&self) -> HashMap<String, TrackMetadata> {
-        self.load_meta(TRACK_PREFIX, |m: &TrackMetadata| m.track_id.clone())
+        let mut all = self.load_meta(TRACK_PREFIX, |m: &TrackMetadata| m.track_id.clone());
+        for m in all.values_mut() {
+            self.apply_measured(m);
+        }
+        all
     }
 
-    /// BPM/key measured from the audio by the analyzer, keyed by track id (preferred over the AI guess).
-    pub fn load_measured_tempo_key(&self) -> HashMap<String, (Option<f32>, Option<String>)> {
-        let Ok(mut stmt) = self.conn.prepare("SELECT id, bpm, musical_key FROM tracks WHERE bpm IS NOT NULL OR musical_key IS NOT NULL") else {
-            return HashMap::new();
-        };
-        stmt.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?)))).map(|rows| rows.flatten().collect()).unwrap_or_default()
+    /// BPM/key the analyzer measured from the audio of `id`; `None` when it measured neither.
+    pub fn measured_tempo_key(&self, id: &str) -> Option<(Option<f32>, Option<String>)> {
+        let mut stmt = self.conn.prepare_cached("SELECT bpm, musical_key FROM tracks WHERE id = ?1 AND (bpm IS NOT NULL OR musical_key IS NOT NULL)").ok()?;
+        stmt.query_row([id], |r| Ok((r.get(0)?, r.get(1)?))).ok()
+    }
+
+    /// The measured BPM wins over the AI guess; the measured key (less stable than BPM) only fills a missing one.
+    pub fn apply_measured(&self, m: &mut TrackMetadata) {
+        let Some((bpm, key)) = self.measured_tempo_key(&m.track_id) else { return };
+        if bpm.is_some() {
+            m.bpm = bpm;
+            m.field_sources.insert("bpm".into(), "measured".into());
+        }
+        if m.musical_key.as_deref().is_none_or(|k| k.trim().is_empty()) && key.is_some() {
+            m.musical_key = key;
+            m.field_sources.insert("musical_key".into(), "measured".into());
+        }
     }
 
     pub fn load_all_artist_metadata(&self) -> HashMap<String, ArtistMetadata> {

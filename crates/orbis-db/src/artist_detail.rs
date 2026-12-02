@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 mod tests;
 
 /// The artist's tracks in library order: id, album key, has an album, has a cover, resolved genre, seconds, shown artist,
-/// liked. The shown values are the display mirror once `sync_display` wrote the row.
+/// liked. The shown values are the display columns once `catalog::display` computed the row.
 const ARTIST_ROWS: &str = "SELECT id, album_key, COALESCE(has_album, 0), IIF(disp_sig IS NULL, cover_path, disp_cover) IS NOT NULL, \
      COALESCE(genre_resolved, ''), COALESCE(duration, 0.0), COALESCE(trim(IIF(disp_sig IS NULL, artist, disp_artist)), ''), id IN (SELECT track_id FROM likes) \
      FROM tracks WHERE visible = 1 AND artist_key = ?1 ORDER BY lib_order";

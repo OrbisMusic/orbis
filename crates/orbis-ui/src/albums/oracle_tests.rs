@@ -64,7 +64,7 @@ fn oracle_data() -> (Vec<Track>, Vec<String>, Ratings, PlayCounts) {
 }
 
 /// The oracle library saved as the app saves it (tags with release years, the display mirror, the session), and the
-/// dates the old page read at boot (`track_added_and_year`).
+/// dates the old page read at boot.
 struct Lib {
     db: OrbisDb,
     store: OrbisStore,
@@ -101,7 +101,8 @@ fn library(tag: &str) -> Lib {
     db.sync_display(std::sync::Arc::new(tracks.clone())).unwrap();
     let session = PersistedSession { liked, ratings, play_counts, ..Default::default() };
     db.store(StoreWrite::Session(Box::new(session.clone()))).unwrap();
-    let dates = store.track_added_and_year();
+    let dates: AlbumDates =
+        tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), (i as i64 + 1, (i % 4 != 0).then(|| 1955 + (i % 70) as u16), 0))).collect();
     Lib { db, store, tracks, session, dates, dir }
 }
 

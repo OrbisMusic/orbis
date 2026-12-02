@@ -160,6 +160,7 @@ impl OrbisApp {
         self.tracks_view.open_detail(&nav, track_id);
         self.nav = ActiveNav::Tracks;
         self.probe_local_lyrics_async(track_id.to_string(), cx);
+        self.read_measured(track_id.to_string(), cx);
     }
 
     pub fn close_track_detail(&mut self) {

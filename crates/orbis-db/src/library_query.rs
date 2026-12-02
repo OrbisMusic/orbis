@@ -1,4 +1,4 @@
-//! Track-list questions answered in SQL over the display mirror (`catalog::sync_display`), with the same result and
+//! Track-list questions answered in SQL over the display columns (`catalog::display`), with the same result and
 //! tie order as the UI's in-memory `TracksViewState::visible_indices`.
 
 use crate::Result;

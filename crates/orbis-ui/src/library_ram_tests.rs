@@ -31,7 +31,9 @@ fn no_whole_library_structures() {
     assert!(files.len() > 100, "the walk found the sources");
     for (path, src) in &files {
         let path = path.display();
-        for banned in ["app.tracks", "track_index", "load_catalog", "Arc<Vec<Track>>"] {
+        // C15b: the display columns are the writer's, and no per-track map of the whole catalog is read.
+        let banned = ["app.tracks", "track_index", "load_catalog", "Arc<Vec<Track>>", "display_candidates", "track_added_and_year", "load_measured_tempo_key"];
+        for banned in banned {
             assert!(!has_word(src, banned), "{path} still holds the whole library: {banned}");
         }
     }

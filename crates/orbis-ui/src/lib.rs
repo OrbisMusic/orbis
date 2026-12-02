@@ -25,7 +25,6 @@ pub mod desktop_widgets;
 pub mod detail_page;
 pub mod device_actions;
 pub mod display_mirror;
-pub mod display_sync;
 pub mod dock_icon;
 pub mod favorites;
 pub mod frame_loop;

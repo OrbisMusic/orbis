@@ -16,9 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const DEFAULT_NEW_PLAYLIST_NAME: &str = "playlist.default_name";
 
 /// Lowercase letters and digits only, so "Blue in Green" == "blue in green" and "02 Freddie" == "02_freddie".
-pub fn norm_key(s: &str) -> String {
-    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
-}
+pub use orbis_types::catalog_keys::norm_key;
 
 pub fn is_hires_track(t: &Track) -> bool {
     t.is_dsd || t.bit_depth >= 24 || t.sample_rate > 48_000

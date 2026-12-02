@@ -4,12 +4,15 @@ use orbis_types::Track;
 use orbis_types::catalog_keys::{artist_key, resolve_track_genre, sort_key};
 use rusqlite::{Connection, params};
 
+mod album_order;
+pub(crate) mod display;
 mod indexes;
+mod overlay;
 mod rows;
 
 pub(crate) use rows::ensure_monotonic_rows;
 
-const COLUMNS: [(&str, &str); 20] = [
+const COLUMNS: [(&str, &str); 22] = [
     ("scan_order", "INTEGER"),
     ("title_sort", "TEXT"),
     ("artist_sort", "TEXT"),
@@ -17,7 +20,7 @@ const COLUMNS: [(&str, &str); 20] = [
     ("artist_key", "TEXT"),
     ("genre_resolved", "TEXT"),
     ("has_album", "INTEGER"),
-    // Display mirror (`sync_display`): what the UI shows after the online overlay, its "#" order and visibility.
+    // Display columns (`display`): what the UI shows after the online overlay, its "#" order and visibility.
     ("disp_title", "TEXT"),
     ("disp_album", "TEXT"),
     ("disp_artist", "TEXT"),
@@ -32,6 +35,9 @@ const COLUMNS: [(&str, &str); 20] = [
     ("is_hires", "INTEGER NOT NULL DEFAULT 0"),
     // The file is gone (`reconcile`): the row is kept but never visible, so a returning file keeps its id and history.
     ("missing", "INTEGER NOT NULL DEFAULT 0"),
+    // The track's (disc, number) on its release, which orders its album (`display`).
+    ("rel_disc", "INTEGER"),
+    ("rel_no", "INTEGER"),
 ];
 
 /// Idempotently adds the catalog columns and sort/filter indexes to `tracks`; `scan_order` NULL means "not in the user catalog".
@@ -44,13 +50,13 @@ pub(crate) fn ensure_catalog_schema(conn: &Connection) -> Result<()> {
         }
     }
     indexes::ensure(conn)?;
+    conn.execute_batch(crate::classical_index::SCHEMA)?;
     conn.execute_batch(crate::user_state::SCHEMA)?;
     conn.execute_batch("CREATE INDEX IF NOT EXISTS idx_likes_liked_at ON likes(liked_at);")?;
-    // Column search prefilter: trigrams of the displayed title/artist/album, keyed by tracks.rowid (kept by sync_display).
+    // Column search prefilter: trigrams of the displayed title/artist/album, keyed by tracks.rowid (kept by `display`).
     conn.execute_batch(
         "CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts USING fts5(disp_title, disp_artist, disp_album, \
            content='', contentless_delete=1, tokenize='trigram');",
-    conn.execute_batch(crate::classical_index::SCHEMA)?;
     )?;
     // The saved play queue (see `queue_store`): catalog rows (`tracks.rowid`) at dense positions `0..len`; `queue_state`
     // holds `slot` and `shuffled`. The id-string tables of older releases are dropped (owner ruling: no compatibility).
@@ -89,7 +95,7 @@ pub(crate) fn upsert_catalog_track(tx: &Connection, t: &Track, scan_order: Optio
     Ok(())
 }
 
-/// Sort keys and grouping values from raw tags, until `sync_display` mirrors the row: from then on only the displayed
+/// Sort keys and grouping values from raw tags, until `display` computes the row: from then on only the displayed
 /// (overlaid) values drive them, so an ingest of the raw tags must not overwrite them.
 pub(crate) fn set_derived_columns(tx: &Connection, t: &Track) -> Result<()> {
     tx.prepare_cached(
@@ -111,10 +117,9 @@ pub(crate) fn set_derived_columns(tx: &Connection, t: &Track) -> Result<()> {
 /// Rows written per transaction: short write locks, so session saves and core writes are never held up for long.
 const SYNC_BATCH: usize = 5_000;
 
-/// Mirrors the library exactly as the UI shows it (after the online overlay), in display order: display values,
-/// their sort/group keys, `lib_order` = position, `visible` = shown. Rows the UI does not show (offline volume,
-/// missing file) become invisible; rows flagged `missing` stay invisible. Unchanged rows are skipped, so a repeat call
-/// writes nothing.
+/// Test fixture: writes exactly this display list (the app computes it in `display`): display values, their sort/group
+/// keys, `lib_order` = position, `visible` = listed. Unlisted rows become invisible; rows flagged `missing` stay
+/// invisible. Unchanged rows are skipped, so a repeat call writes nothing. Holds the whole list: never call it in the app.
 pub(crate) fn sync_display(conn: &Connection, tracks: &[Track]) -> Result<()> {
     sync_display_batched(conn, tracks, SYNC_BATCH)
 }
@@ -133,7 +138,7 @@ pub(crate) fn sync_display_batched(conn: &Connection, tracks: &[Track], batch: u
     let mut ops = Vec::new();
     for (i, t) in tracks.iter().enumerate() {
         let Some((sig, order, visible)) = current.remove(&t.id) else { continue };
-        let new_sig = display_sig(t, t.cover_path.as_ref().map(|p| p.to_string_lossy()).as_deref());
+        let new_sig = display::display_sig(t, 0, None);
         if sig != Some(new_sig) || order != Some(i as i64) || visible != 1 {
             ops.push(DisplayOp::Show { t, pos: i as i64, sig: new_sig, text_changed: sig != Some(new_sig) });
         }
@@ -141,12 +146,12 @@ pub(crate) fn sync_display_batched(conn: &Connection, tracks: &[Track], batch: u
     // Whatever is left was not shown by the UI.
     ops.extend(current.into_iter().filter(|(_, (_, _, visible))| *visible == 1).map(|(id, _)| DisplayOp::Hide(id)));
     fill_fts_if_empty(conn, batch)?;
+    crate::classical_index::fill_if_empty(conn, batch)?;
     for chunk in ops.chunks(batch.max(1)) {
         let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
         {
             let mut update = tx.prepare_cached(
                 "UPDATE tracks SET disp_title = ?2, disp_album = ?3, disp_artist = ?4, disp_cover = ?5, disp_sig = ?6, \
-    crate::classical_index::fill_if_empty(conn, batch)?;
                    title_sort = ?7, artist_sort = ?8, album_sort = ?9, artist_key = ?10, genre_resolved = ?11, genre_sort = ?12, \
                    album_key = ?13, has_album = ?14, is_hires = ?15, lib_order = ?16, visible = 1, \
                    rating = COALESCE((SELECT value FROM ratings WHERE key = 't:' || ?1), 0), \
@@ -182,12 +187,12 @@ pub(crate) fn sync_display_batched(conn: &Connection, tracks: &[Track], batch: u
                         if *text_changed {
                             fts_del.execute([&t.id])?;
                             fts_add.execute(params![t.id, t.title, t.artist, t.album])?;
+                            crate::classical_index::refresh_track(&tx, &t.id)?;
                         }
                     }
                     DisplayOp::Hide(id) => {
                         hide.execute([id])?;
                     }
-                            crate::classical_index::refresh_track(&tx, &t.id)?;
                 }
             }
         }
@@ -219,12 +224,6 @@ fn fill_fts_if_empty(conn: &Connection, batch: usize) -> Result<()> {
         last = end;
     }
     Ok(())
-}
-
-/// A stable fingerprint of every input the display columns are computed from.
-fn display_sig(t: &Track, cover: Option<&str>) -> i64 {
-    let joined = format!("{}\0{}\0{}\0{}\0{}\0{}\0{}\0{}", t.title, t.album, t.artist, t.genre, cover.unwrap_or(""), t.sample_rate, t.bit_depth, t.is_dsd);
-    crate::fnv1a(joined.as_bytes()) as i64
 }
 
 #[cfg(test)]
@@ -324,7 +323,7 @@ mod tests {
             year: None,
             facts: Default::default(),
         };
-        crate::writer_ops::exec_ingest_batch(&mut conn, &[item]).unwrap();
+        crate::writer_ops::exec_ingest_batch(&mut conn, &[item], &mut super::display::Refreshed::default()).unwrap();
         assert_eq!(scan_order(&dir.join("db.sqlite"), "new"), None);
         let artist_key: Option<String> = conn.query_row("SELECT artist_key FROM tracks WHERE id = 'new'", [], |r| r.get(0)).unwrap();
         assert_eq!(artist_key.as_deref(), Some("z"), "ingest fills the derived columns");
@@ -380,7 +379,7 @@ mod tests {
             year: None,
             facts: Default::default(),
         };
-        crate::writer_ops::exec_ingest_batch(&mut conn, &[item]).unwrap();
+        crate::writer_ops::exec_ingest_batch(&mut conn, &[item], &mut super::display::Refreshed::default()).unwrap();
         assert_eq!(display_row(&conn, "a").1.as_deref(), Some("zed"), "raw tags must not overwrite display sort keys");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -402,9 +401,10 @@ mod tests {
             .unwrap()
             .flatten()
             .collect();
-        assert_eq!(rows, ["t0:4:1:T", "t1:3:1:T", "t2:2:1:T", "t3:1:1:Renamed", "t4:0:1:T", "t5:-:0:-", "t6:-:0:-"]);
+        // t5 and t6 keep what the save computed (newest first: -scan_order), hidden.
+        assert_eq!(rows, ["t0:4:1:T", "t1:3:1:T", "t2:2:1:T", "t3:1:1:Renamed", "t4:0:1:T", "t5:-6:0:T", "t6:-7:0:T"]);
         let fts: i64 = conn.query_row("SELECT COUNT(*) FROM tracks_fts", [], |r| r.get(0)).unwrap();
-        assert_eq!(fts, 5);
+        assert_eq!(fts, 7);
         // Hiding works across batches too.
         super::sync_display_batched(&s.conn, &shown[..1], 2).unwrap();
         let visible: i64 = conn.query_row("SELECT COUNT(*) FROM tracks WHERE visible = 1", [], |r| r.get(0)).unwrap();

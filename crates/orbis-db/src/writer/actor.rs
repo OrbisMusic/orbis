@@ -4,12 +4,14 @@
 use super::{ANALYSIS_FAILED, IngestTrack};
 use crate::Result;
 use crate::bookmarks_and_profiles::{exec_delete_bookmark, exec_save_bookmark, exec_save_credits_batch, exec_save_device_profile, exec_set_track_tag};
+use crate::catalog::display::{self, Refreshed};
 use crate::editions::set_preferred_edition;
 use crate::queue_store::{QueueModel, QueueSave, QueueStore, SAVE_BATCH};
 use crate::user_state::SyncedState;
 use crate::writer_ops::{
     exec_ingest_batch, exec_reenqueue_all_search, exec_relink_path, exec_remove_tracks, exec_save_analysis, exec_save_work, exec_set_volumes_online,
 };
+use orbis_types::catalog_keys::Renames;
 use orbis_types::{Credit, CurationState, DeviceAudioProfile, LensBookmark, LensCriteria, Movement, PairedDevice, StoreWrite, Track, TrackAnalysis, Work};
 use rusqlite::{Connection, params};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -20,6 +22,9 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 
 /// Runs on the writer thread with the op's outcome.
 pub(super) type Done<T> = Box<dyn FnOnce(Result<T>) + Send>;
+
+/// Told on the writer thread, after each write that changed display columns, the keys the overlay renamed.
+pub(super) type Watch = Box<dyn Fn(Renames) + Send>;
 
 pub(super) enum WriteOp {
     IngestBatch(Vec<IngestTrack>, Sender<Result<u64>>),
@@ -45,6 +50,9 @@ pub(super) enum WriteOp {
     /// Answered through the callback, so whoever waits (the UI, a socket client) is told directly.
     Store(StoreWrite, Done<bool>),
     SyncDisplay(Arc<Vec<Track>>, Sender<Result<()>>),
+    /// One step of the launch pass over the display columns: the rows after this `track_row`; the next one, or `None` at the end.
+    RefreshDisplay(i64, Sender<Result<Option<i64>>>),
+    WatchDisplay(Watch),
     SaveQueue(Arc<QueueModel>, u64, Sender<Result<()>>),
     SaveQueueSlot(u64, Sender<Result<()>>),
 }
@@ -57,6 +65,7 @@ pub(super) fn run(mut conn: Connection, rx: &Receiver<WriteOp>, generation: &Ato
     // What the session's table mirror holds after the last save (see `user_state`).
     let mut synced = None;
     let mut job: Option<QueueJob> = None;
+    let mut watch: Option<Watch> = None;
     loop {
         let op = if job.is_some() {
             match rx.try_recv() {
@@ -79,7 +88,7 @@ pub(super) fn run(mut conn: Connection, rx: &Receiver<WriteOp>, generation: &Ato
             }
         };
         // A panicking op drops its reply (the caller gets an error); the actor keeps serving.
-        if catch_unwind(AssertUnwindSafe(|| exec(&mut conn, &mut synced, generation, &mut job, op))).is_err() {
+        if catch_unwind(AssertUnwindSafe(|| exec(&mut conn, &mut synced, generation, &mut job, &mut watch, op))).is_err() {
             eprintln!("orbis: db writer op panicked; continuing");
         }
     }
@@ -106,14 +115,34 @@ fn catalog_moved(conn: &Connection, before: u64, generation: &AtomicU64) {
     }
 }
 
-fn exec(conn: &mut Connection, synced: &mut Option<SyncedState>, generation: &AtomicU64, job: &mut Option<QueueJob>, op: WriteOp) {
+/// Tells the watcher what a write changed on screen.
+fn shown(watch: &Option<Watch>, out: Refreshed) {
+    if out.changed
+        && let Some(w) = watch
+    {
+        w(out.renames);
+    }
+}
+
+fn with_display<T>(
+    conn: &mut Connection,
+    before: u64,
+    generation: &AtomicU64,
+    watch: &Option<Watch>,
+    r: Sender<Result<T>>,
+    f: impl FnOnce(&mut Connection, &mut Refreshed) -> Result<T>,
+) {
+    let mut out = Refreshed::default();
+    let done = f(conn, &mut out);
+    catalog_moved(conn, before, generation);
+    shown(watch, out);
+    let _ = r.send(done);
+}
+
+fn exec(conn: &mut Connection, synced: &mut Option<SyncedState>, generation: &AtomicU64, job: &mut Option<QueueJob>, watch: &mut Option<Watch>, op: WriteOp) {
     let before = conn.total_changes();
     match op {
-        WriteOp::IngestBatch(items, r) => {
-            let done = exec_ingest_batch(conn, &items);
-            catalog_moved(conn, before, generation);
-            let _ = r.send(done);
-        }
+        WriteOp::IngestBatch(items, r) => with_display(conn, before, generation, watch, r, |c, out| exec_ingest_batch(c, &items, out)),
         WriteOp::SaveAnalysis(an, r) => {
             let _ = r.send(exec_save_analysis(conn, &an));
         }
@@ -129,25 +158,15 @@ fn exec(conn: &mut Connection, synced: &mut Option<SyncedState>, generation: &At
         WriteOp::SetOnline(id, on, r) => {
             let _ = r.send(conn.execute("UPDATE tracks SET is_online = ?1 WHERE id = ?2", params![i64::from(on), id]).map(|_| ()).map_err(Into::into));
         }
-        WriteOp::RelinkPath(fp, path, r) => {
-            let _ = r.send(exec_relink_path(conn, &fp, &path));
-        }
-        WriteOp::RemoveTracks(ids, force, r) => {
-            let done = exec_remove_tracks(conn, &ids, force);
-            catalog_moved(conn, before, generation);
-            let _ = r.send(done);
-        }
+        WriteOp::RelinkPath(fp, path, r) => with_display(conn, before, generation, watch, r, |c, out| exec_relink_path(c, &fp, &path, out)),
+        WriteOp::RemoveTracks(ids, force, r) => with_display(conn, before, generation, watch, r, |c, out| exec_remove_tracks(c, &ids, force, out)),
         WriteOp::SetPreferredEdition(ck, ed, r) => {
             let _ = r.send(set_preferred_edition(conn, &ck, &ed));
         }
         WriteOp::SetVolumesOnline(vols, r) => {
             let _ = r.send(exec_set_volumes_online(conn, &vols));
         }
-        WriteOp::MarkMissing(flags, r) => {
-            let done = crate::reconcile::exec_mark_missing(conn, &flags);
-            catalog_moved(conn, before, generation);
-            let _ = r.send(done);
-        }
+        WriteOp::MarkMissing(flags, r) => with_display(conn, before, generation, watch, r, |c, out| crate::reconcile::exec_mark_missing(c, &flags, out)),
         WriteOp::ReenqueueAllSearch(r) => {
             let _ = r.send(exec_reenqueue_all_search(conn));
         }
@@ -183,12 +202,25 @@ fn exec(conn: &mut Connection, synced: &mut Option<SyncedState>, generation: &At
             let capped = max_seq.min(i64::MAX as u64) as i64;
             let _ = r.send(conn.execute("DELETE FROM search_outbox WHERE seq <= ?1", params![capped]).map(|_| ()).map_err(Into::into));
         }
-        WriteOp::Store(w, done) => done(crate::store_ops::exec_store(conn, synced, generation, &w)),
+        WriteOp::Store(w, done) => {
+            let mut out = Refreshed::default();
+            let result = crate::store_ops::exec_store(conn, synced, generation, &w, &mut out);
+            shown(watch, out);
+            done(result);
+        }
         WriteOp::SyncDisplay(tracks, r) => {
             let done = crate::catalog::sync_display(conn, &tracks);
             catalog_moved(conn, before, generation);
             let _ = r.send(done);
         }
+        WriteOp::RefreshDisplay(after, r) => {
+            let mut out = Refreshed::default();
+            let done = display::refresh_after(conn, after, &mut out);
+            catalog_moved(conn, before, generation);
+            shown(watch, out);
+            let _ = r.send(done);
+        }
+        WriteOp::WatchDisplay(w) => *watch = Some(w),
         WriteOp::SaveQueue(model, slot, r) => {
             // A newer copy supersedes one still being written.
             if let Some((_, older)) = job.take() {

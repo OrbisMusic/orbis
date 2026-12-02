@@ -37,9 +37,7 @@ pub use reconcile::reconcile_missing;
 pub use session::COUNTED_PLAY_PCT;
 pub use writer::{EmbeddingRow, IngestTrack, OrbisDb, SearchOutboxDoc};
 
-use orbis_types::Track;
 use rusqlite::Connection;
-use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// Read-only access to the store (one connection); every write goes through the writer actor, [`OrbisDb`].
@@ -103,48 +101,6 @@ impl OrbisStore {
         Ok(Self { conn: readers::open_read_only(db_path)?, app_dir, listings })
     }
 
-    /// Every track the library shows, in "#" order, before the UI's online overlay: the seed's, then the catalog's newest
-    /// first, each id and each file once, without the tracks of an unmounted volume. Only the display mirror reads it.
-    pub fn display_candidates(&self) -> Vec<Track> {
-        let mut tracks = self.load_seed().0;
-        let mut seen_ids: HashSet<String> = tracks.iter().map(|t| t.id.clone()).collect();
-        // Relink can point an old id at a file a later import saved under a new id: show that file once, newest first.
-        let mut seen_paths = HashSet::new();
-        let mut keep = |t: &Track| seen_ids.insert(t.id.clone()) && seen_paths.insert(fnv1a(t.audio_path.as_os_str().as_encoded_bytes()));
-        // Catalog rows without their waves: only the playing track shows one, so it is read on demand
-        // (`waveform`) instead of parsing a JSON array per track at startup.
-        if let Ok(mut stmt) = self.conn.prepare(
-            "SELECT id, title, album, artist, genre, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, cover_path, audio_path \
-             FROM tracks WHERE scan_order IS NOT NULL AND missing = 0 ORDER BY scan_order DESC",
-        ) && let Ok(rows) = stmt.query_map([], |r| {
-            Ok(Track {
-                id: r.get(0)?,
-                title: r.get(1)?,
-                album: r.get(2)?,
-                artist: r.get(3)?,
-                genre: r.get(4)?,
-                duration: r.get(5)?,
-                sample_rate: r.get(6)?,
-                bit_depth: r.get(7)?,
-                format: r.get(8)?,
-                is_lossy: r.get(9)?,
-                is_dsd: r.get(10)?,
-                wave: Vec::new(),
-                cover_path: r.get::<_, Option<String>>(11)?.map(PathBuf::from),
-                audio_path: PathBuf::from(r.get::<_, String>(12)?),
-            })
-        }) {
-            let rows: Vec<Track> = rows.flatten().collect();
-            let up = volumes_available(&rows);
-            tracks.extend(rows.into_iter().zip(up).filter(|(t, up)| *up && keep(t)).map(|(t, _)| t));
-        }
-        // Titles already stored before capitalization existed get it on load too.
-        for t in &mut tracks {
-            scanner::capitalize_words(&mut t.title);
-        }
-        tracks
-    }
-
     /// One track's waveform and whether it is the analysed one (else the scanner's placeholder, until the
     /// background analysis saves the real 256-band wave).
     pub fn waveform(&self, id: &str) -> Option<(Vec<u8>, bool)> {
@@ -153,27 +109,20 @@ impl OrbisStore {
         serde_json::from_str::<Vec<u8>>(&json).ok().filter(|w| !w.is_empty()).map(|w| (w, analysed))
     }
 
-    /// Per track id: (scan order, release year). `tracks.rowid` is fixed at first ingest (upserts keep it), so it orders "date added".
-    /// Per track id: (scan order, release year, unix seconds it joined the library or 0 when unknown).
-    pub fn track_added_and_year(&self) -> HashMap<String, (i64, Option<u16>, u64)> {
-        let Ok(mut stmt) = self.conn.prepare("SELECT id, rowid, year, COALESCE(added_at, 0) FROM tracks") else { return HashMap::new() };
-        stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)?, r.get::<_, Option<u16>>(2)?, r.get::<_, i64>(3)?.max(0) as u64))))
-            .map(|rows| rows.flatten().collect())
-            .unwrap_or_default()
+    /// The year most of these tracks were released (the later one on a tie); `None` when none has one.
+    pub fn most_common_year(&self, ids: &[String]) -> Option<u16> {
+        self.conn
+            .query_row(
+                "SELECT year FROM tracks WHERE year IS NOT NULL AND id IN (SELECT value FROM json_each(?1)) \
+                 GROUP BY year ORDER BY COUNT(*) DESC, year DESC LIMIT 1",
+                [serde_json::to_string(ids).ok()?],
+                |r| r.get(0),
+            )
+            .ok()
     }
 
     /// Where `id` sits in the answer to `q`, or `None` when it is not part of it.
     pub fn query_position(&self, q: &orbis_types::library_query::LibraryQuery, id: &str) -> Result<Option<u64>> {
         library_query::position(&self.conn, q, id)
     }
-}
-
-/// Whether each track's volume is up: one check per `/Volumes/<name>` root, not per file (a dead NAS would block startup
-/// on every track). Other files are not stat'ed here; the core's background `reconcile_missing` hides the gone ones.
-fn volumes_available(tracks: &[Track]) -> Vec<bool> {
-    let mut volume_up: HashMap<PathBuf, bool> = HashMap::new();
-    tracks
-        .iter()
-        .map(|t| reconcile::volume_root(&t.audio_path).is_none_or(|root| *volume_up.entry(root).or_insert_with_key(|r| reconcile::volume_online(r))))
-        .collect()
 }

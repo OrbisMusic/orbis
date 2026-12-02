@@ -34,18 +34,18 @@ fn catalog_track(id: &str, title: &str, audio: PathBuf) -> Track {
 fn load_skips_rows_without_scan_order() {
     let dir = unique_temp_dir("load-ingest-only");
     let db_path = dir.join("orbis.sqlite");
-    let (db, store) = open_pair(&db_path, &dir);
+    let (db, _store) = open_pair(&db_path, &dir);
     let audio = dir.join("x.flac");
     fs::write(&audio, b"fLaC").unwrap();
     ingest(&db, "core-only", audio, "fp");
-    assert!(store.display_candidates().iter().all(|t| t.id != "core-only"));
+    assert!(visible_ids(&db_path).is_empty());
     let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn load_hides_offline_volume() {
     let dir = unique_temp_dir("load-offline");
-    let (db, store) = open_pair(&dir.join("orbis.sqlite"), &dir);
+    let (db, _store) = open_pair(&dir.join("orbis.sqlite"), &dir);
     let present = dir.join("here.flac");
     fs::write(&present, b"fLaC").unwrap();
     db.store(StoreWrite::UserTracks(vec![
@@ -53,8 +53,7 @@ fn load_hides_offline_volume() {
         catalog_track("here", "here", present),
     ]))
     .unwrap();
-    let ids: Vec<String> = store.display_candidates().into_iter().map(|t| t.id).collect();
-    assert_eq!(ids, ["here"]);
+    assert_eq!(visible_ids(&dir.join("orbis.sqlite")), ["here"]);
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -78,14 +77,13 @@ fn resave_after_analysis_keeps_wave() {
 fn load_shows_relinked_file_once() {
     let dir = unique_temp_dir("load-relinked");
     let db_path = dir.join("orbis.sqlite");
-    let (db, store) = open_pair(&db_path, &dir);
+    let (db, _store) = open_pair(&db_path, &dir);
     let moved = dir.join("moved.flac");
     fs::write(&moved, b"fLaC").unwrap();
     db.store(StoreWrite::UserTracks(vec![catalog_track("old", "song", dir.join("gone.flac"))])).unwrap();
     // Relink points the old id at the moved file; a later import saves that file under its own id.
     rusqlite::Connection::open(&db_path).unwrap().execute("UPDATE tracks SET audio_path = ?1 WHERE id = 'old'", [moved.to_string_lossy()]).unwrap();
     db.store(StoreWrite::UserTracks(vec![catalog_track("new", "song", moved)])).unwrap();
-    let ids: Vec<String> = store.display_candidates().into_iter().map(|t| t.id).collect();
-    assert_eq!(ids, ["new"]);
+    assert_eq!(visible_ids(&db_path), ["new"], "the older id of the same file hides");
     let _ = fs::remove_dir_all(&dir);
 }

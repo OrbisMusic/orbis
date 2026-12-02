@@ -11,6 +11,13 @@ fn unique_temp_dir(tag: &str) -> PathBuf {
     dir
 }
 
+/// The ids the library shows, in "#" order.
+fn visible_ids(db_path: &std::path::Path) -> Vec<String> {
+    let conn = rusqlite::Connection::open(db_path).expect("open raw db");
+    let mut stmt = conn.prepare("SELECT id FROM tracks WHERE visible = 1 ORDER BY lib_order").expect("prepare");
+    stmt.query_map([], |r| r.get(0)).expect("query").collect::<rusqlite::Result<_>>().expect("rows")
+}
+
 /// The writer, then a read-only store on the same file (the order the app opens them in).
 fn open_pair(db_path: &std::path::Path, dir: &std::path::Path) -> (OrbisDb, OrbisStore) {
     let db = OrbisDb::open(db_path).expect("open writer");
@@ -80,10 +87,9 @@ fn save_user_tracks_batches_in_transaction_and_reloads() {
     let saved = db.store(StoreWrite::UserTracks(vec![tr.clone()])).expect("save tracks");
     assert!(saved);
 
-    let loaded = store.display_candidates();
-    assert_eq!(loaded.len(), 1);
-    assert_eq!(loaded[0].id, "t-1");
-    assert!(loaded[0].wave.is_empty(), "waves are read per track, not at load");
+    assert_eq!(visible_ids(&db_path), ["t-1"], "the save shows the row at once");
+    let loaded = store.rows(&["t-1".to_string()]).expect("read the row");
+    assert!(loaded[0].wave.is_empty(), "waves are read per track, not with the row");
     assert_eq!(store.waveform("t-1"), Some((vec![100; 16], false)), "no analysis yet: scanner placeholder");
 
     // Once the background analysis has saved its waveform, it replaces the placeholder.

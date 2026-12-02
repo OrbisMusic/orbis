@@ -124,7 +124,7 @@ impl Order {
 /// Visible tracks per resolved genre: a scan of the covering `idx_cards_genre` (no track row), grouped by a sort.
 pub(crate) const GENRE_FACETS: &str = "SELECT COALESCE(genre_resolved, ''), COUNT(*) FROM tracks WHERE visible = 1 GROUP BY 1";
 
-/// Catalog columns of a `Track` as the UI shows it: the display mirror once `sync_display` wrote the row.
+/// Catalog columns of a `Track` as the UI shows it: the display columns once `catalog::display` computed the row.
 const ROW_SQL: &str = "SELECT id, IIF(disp_sig IS NULL, title, disp_title), IIF(disp_sig IS NULL, album, disp_album), \
      IIF(disp_sig IS NULL, artist, disp_artist), genre, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, \
      IIF(disp_sig IS NULL, cover_path, disp_cover), audio_path, disp_sig IS NULL \
@@ -151,7 +151,7 @@ pub(crate) fn track_rows(conn: &Connection, ids: &[String], filter: &str) -> Res
             cover_path: r.get::<_, Option<String>>(11)?.map(PathBuf::from),
             audio_path: PathBuf::from(r.get::<_, String>(12)?),
         };
-        // Like `display_candidates`: raw titles get their capitalization; mirrored ones already have it.
+        // Like `catalog::display`: raw titles get their capitalization; computed ones already have it.
         if r.get(13)? {
             crate::scanner::capitalize_words(&mut t.title);
         }

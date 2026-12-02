@@ -32,7 +32,7 @@ use std::time::Instant;
 impl OrbisApp {
     /// The window's root state from a successful [`OrbisApp::boot`].
     pub(crate) fn new(cx: &mut Context<'_, Self>, boot: Boot) -> Self {
-        let Boot { mut toasts, db, store, decks_dir, mixes, album_dates, display_sync, mirrored, session, is_remote, remote_bridge } = boot;
+        let Boot { mut toasts, db, store, decks_dir, mixes, mirrored, session, is_remote, remote_bridge } = boot;
         let history_view = HistoryViewState::from_existing(&session.play_history);
 
         let mut audio = CoreAudioFacade::from_handle(remote_bridge.core_handle(), is_remote);
@@ -117,7 +117,6 @@ impl OrbisApp {
             audio,
             classical_graph,
             tracks_rev: 0,
-            display_sync,
             liked_rev: 0,
             stats_rev: 0,
             mixes,
@@ -131,7 +130,6 @@ impl OrbisApp {
             genre_bio_expanded: false,
             album_sort: AlbumSort::ByAdded,
             shelf_sort: AlbumSort::ByAdded,
-            album_dates,
             album_fav_only: false,
             album_filter: String::new(),
             album_filter_active: false,
@@ -226,16 +224,20 @@ impl OrbisApp {
             held_mods: Default::default(),
         };
         app.start_ui_socket(cx);
-        // Each display mirror pass (the first one now) reports the keys its overlay moved: idempotent, the new key's own data wins.
+        // Each write that changed what the library shows reports the keys its overlay moved: idempotent, the new key's own data wins.
         cx.spawn(async move |this, cx| {
-            while let Ok(moved) = mirrored.recv().await {
+            while let Ok(mut moved) = mirrored.recv().await {
+                // A scan sends one notice per batch: the ones already waiting repaint once.
+                while let Ok(more) = mirrored.try_recv() {
+                    moved.albums.extend(more.albums);
+                    moved.artists.extend(more.artists);
+                }
                 if this.update(cx, |app, cx| app.display_mirrored(&moved, cx)).is_err() {
                     break;
                 }
             }
         })
         .detach();
-        app.mirror_display();
         app
     }
 }

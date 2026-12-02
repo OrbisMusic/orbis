@@ -125,10 +125,8 @@ pub struct OrbisApp {
     pub pages: crate::library_view::LibraryPages,
     pub audio: CoreAudioFacade,
     pub classical_graph: ClassicalGraphIndex,
-    /// Bumped whenever the catalog's rows may have changed (a display mirror pass, saved credits).
+    /// Bumped whenever the catalog's rows may have changed (a write that changed what the library shows, saved credits).
     pub tracks_rev: u64,
-    /// Keeps the catalog's display mirror current (`None` on the throwaway fallback db); see `mirror_display`.
-    pub display_sync: Option<crate::display_mirror::DisplayMirror>,
     pub liked_rev: u64,
     /// Bumped on every rating or counted-play change; track tables key their sort on it.
     pub stats_rev: u64,
@@ -144,8 +142,6 @@ pub struct OrbisApp {
     pub genre_bio_expanded: bool,
     pub album_sort: AlbumSort,
     pub shelf_sort: AlbumSort,
-    // shortcut: loaded once at startup; tracks scanned later sort as newest and show no year until restart.
-    pub album_dates: std::sync::Arc<crate::album_logic::AlbumDates>,
     pub album_fav_only: bool,
     pub album_filter: String,
     pub album_filter_active: bool,

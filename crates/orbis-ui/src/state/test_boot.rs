@@ -45,7 +45,7 @@ fn test_boot(core: CoreHandle) -> Boot {
     std::fs::create_dir_all(&dir).expect("create the test dir");
     let path = dir.join("orbis.sqlite");
     let db = OrbisDb::open(&path).expect("open the test db");
-    // The library lives in the catalog: its rows, and the display mirror in this order ("#" = t000 first).
+    // The library lives in the catalog: its rows, and a fixture display order ("#" = t000 first).
     let tracks: Vec<_> = (0..TRACKS).map(synthetic_track).collect();
     db.store(StoreWrite::UserTracks(tracks.clone())).expect("save the test tracks");
     db.sync_display(Arc::new(tracks)).expect("mirror the test tracks");
@@ -56,8 +56,6 @@ fn test_boot(core: CoreHandle) -> Boot {
         store,
         decks_dir: dir.join("decks"),
         mixes: Vec::new(),
-        album_dates: Arc::default(),
-        display_sync: None,
         mirrored: async_channel::unbounded().1,
         session: PersistedSession::default(),
         is_remote: false,

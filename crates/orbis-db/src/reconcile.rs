@@ -44,25 +44,29 @@ fn file_missing(path: &Path, volumes: &mut HashMap<PathBuf, bool>) -> Option<boo
     }
 }
 
-/// Sets `missing` on the rows whose flag changed. A missing row is also made invisible (listings show `visible = 1`
-/// only); a returning one the UI had shown before (`lib_order` set) is visible again at its old place. Never deletes a
-/// row. Returns how many rows changed.
-pub(crate) fn exec_mark_missing(conn: &mut Connection, flags: &[(String, bool)]) -> Result<u64> {
+/// Sets `missing` on the rows whose flag changed and recomputes their display columns (visibility, twin rows, album
+/// order) in the same transaction. Never deletes a row. Returns how many rows changed.
+pub(crate) fn exec_mark_missing(conn: &mut Connection, flags: &[(String, bool)], shown: &mut crate::catalog::display::Refreshed) -> Result<u64> {
     let tx = conn.transaction()?;
     let mut n = 0_u64;
+    let mut changed_ids = Vec::new();
     {
         let mut path = tx.prepare_cached("SELECT audio_path FROM tracks WHERE id = ?1")?;
-        let mut stmt = tx.prepare_cached(
-            "UPDATE tracks SET missing = ?2, visible = CASE WHEN ?2 = 1 THEN 0 WHEN lib_order IS NOT NULL THEN 1 ELSE visible END \
-             WHERE id = ?1 AND missing != ?2",
-        )?;
+        let mut stmt = tx.prepare_cached("UPDATE tracks SET missing = ?2 WHERE id = ?1 AND missing != ?2")?;
         for (id, gone) in flags {
             // Checked again here, after any relink queued before it, so a file moved meanwhile is not hidden.
             if *gone && !path.query_row([id], |r| r.get::<_, String>(0)).optional()?.is_some_and(|p| definitely_missing(Path::new(&p))) {
                 continue;
             }
-            n += stmt.execute(params![id, i64::from(*gone)])? as u64;
+            let hits = stmt.execute(params![id, i64::from(*gone)])?;
+            if hits > 0 {
+                n += hits as u64;
+                changed_ids.push(id.clone());
+            }
         }
+    }
+    if !changed_ids.is_empty() {
+        crate::catalog::display::refresh(&tx, &changed_ids, shown)?;
     }
     tx.commit()?;
     Ok(n)

@@ -1,4 +1,5 @@
 use crate::Result;
+use crate::catalog::display::Refreshed;
 use crate::editions::edition_label_for;
 use crate::writer::IngestTrack;
 use orbis_types::{Movement, TrackAnalysis, Work};
@@ -27,11 +28,23 @@ pub(crate) fn open_rw_connection(db_path: &Path) -> Result<Connection> {
     Ok(conn)
 }
 
-pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack]) -> Result<u64> {
+pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack], shown: &mut Refreshed) -> Result<u64> {
     let tx = conn.transaction()?;
     let mut last_seq = 0_u64;
+    let mut retagged = Vec::new();
     for item in items {
         let t = &item.track;
+        let new_cover = t.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned());
+        let prev_tags: Option<(String, String, String, String, Option<String>)> = tx
+            .prepare_cached("SELECT title, album, artist, genre, cover_path FROM tracks WHERE id = ?1 AND scan_order IS NOT NULL")?
+            .query_row(params![t.id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+            .optional()?;
+        if let Some((pt, pal, par, pg, pc)) = prev_tags
+            && (pt.as_str(), pal.as_str(), par.as_str(), pg.as_str(), pc.as_deref())
+                != (t.title.as_str(), t.album.as_str(), t.artist.as_str(), t.genre.as_str(), new_cover.as_deref().or(pc.as_deref()))
+        {
+            retagged.push(t.id.clone());
+        }
         let ck = t.cluster_key();
         let ed = edition_label_for(t);
         let wave_json = serde_json::to_string(&t.wave)?;
@@ -108,6 +121,9 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack]) ->
         )?;
         last_seq = tx.last_insert_rowid().max(0) as u64;
     }
+    if !retagged.is_empty() {
+        crate::catalog::display::refresh(&tx, &retagged, shown)?;
+    }
     tx.commit()?;
     Ok(last_seq)
 }
@@ -143,22 +159,28 @@ pub(crate) fn exec_save_work(conn: &mut Connection, w: &Work, movements: &[Movem
 }
 
 /// Relinks a moved file by fingerprint, but never steals a row whose current file still exists (a copy, not a move).
-pub(crate) fn exec_relink_path(conn: &Connection, fp: &str, path: &Path) -> Result<bool> {
+pub(crate) fn exec_relink_path(conn: &mut Connection, fp: &str, path: &Path, shown: &mut Refreshed) -> Result<bool> {
     if fp.trim().is_empty() {
         return Ok(false);
     }
+    let tx = conn.transaction()?;
     let new_path = path.to_string_lossy();
-    let mut stmt = conn.prepare("SELECT id, audio_path FROM tracks WHERE fingerprint_blake3 = ?1 AND audio_path != ?2")?;
-    let gone: Vec<String> = stmt
-        .query_map(params![fp, new_path], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
-        .flatten()
-        .filter(|(_, old)| !PathBuf::from(old).exists())
-        .map(|(id, _)| id)
-        .collect();
+    let gone: Vec<String> = {
+        let mut stmt = tx.prepare("SELECT id, audio_path FROM tracks WHERE fingerprint_blake3 = ?1 AND audio_path != ?2")?;
+        stmt.query_map(params![fp, new_path], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+            .flatten()
+            .filter(|(_, old)| !PathBuf::from(old).exists())
+            .map(|(id, _)| id)
+            .collect()
+    };
     let mut n = 0;
-    for id in gone {
-        n += conn.execute("UPDATE tracks SET audio_path = ?1, is_online = 1, missing = 0 WHERE id = ?2", params![new_path, id])?;
+    for id in &gone {
+        n += tx.execute("UPDATE tracks SET audio_path = ?1, is_online = 1, missing = 0 WHERE id = ?2", params![new_path, id])?;
     }
+    if !gone.is_empty() {
+        crate::catalog::display::refresh(&tx, &gone, shown)?;
+    }
+    tx.commit()?;
     Ok(n > 0)
 }
 
@@ -173,15 +195,20 @@ pub(crate) fn definitely_missing(path: &Path) -> bool {
 
 /// Drops tracks whose files were deleted (DB rows + search docs). Ids whose current `audio_path` is not
 /// [`definitely_missing`] are skipped, so a relinked move or an offline volume never loses its row.
-/// `force` drops them regardless (the user removed them from the library on purpose).
-pub(crate) fn exec_remove_tracks(conn: &mut Connection, ids: &[String], force: bool) -> Result<u64> {
+/// `force` drops them regardless (the user removed them from the library on purpose). A removed file's other row shows
+/// again and the removed rows' albums deal their "#" slots again, in the same transaction (`shown`).
+pub(crate) fn exec_remove_tracks(conn: &mut Connection, ids: &[String], force: bool, shown: &mut crate::catalog::display::Refreshed) -> Result<u64> {
     let tx = conn.transaction()?;
     let mut removed = 0_u64;
+    let (mut paths, mut albums) = (Vec::new(), Vec::new());
     for id in ids {
-        let path: Option<String> = tx.query_row("SELECT audio_path FROM tracks WHERE id = ?1", params![id], |r| r.get(0)).optional()?;
-        if !path.is_some_and(|p| force || definitely_missing(Path::new(&p))) {
+        let row: Option<(String, Option<String>)> =
+            tx.query_row("SELECT audio_path, album_key FROM tracks WHERE id = ?1", params![id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+        let Some((path, album)) = row.filter(|(p, _)| force || definitely_missing(Path::new(p))) else {
             continue;
-        }
+        };
+        paths.push(path);
+        albums.extend(album);
         removed += tx.execute("DELETE FROM tracks WHERE id = ?1", params![id])? as u64;
         for table in ["credits", "movements", "track_tags"] {
             tx.execute(&format!("DELETE FROM {table} WHERE track_id = ?1"), params![id])?;
@@ -191,6 +218,8 @@ pub(crate) fn exec_remove_tracks(conn: &mut Connection, ids: &[String], force: b
             params![id],
         )?;
     }
+    crate::catalog::display::refresh_after_removal(&tx, &paths, &albums, shown)?;
+    shown.changed |= removed > 0;
     tx.commit()?;
     Ok(removed)
 }
@@ -266,7 +295,7 @@ mod added_at_tests {
             year: None,
             facts: Default::default(),
         };
-        exec_ingest_batch(conn, &[item]).unwrap();
+        exec_ingest_batch(conn, &[item], &mut crate::catalog::display::Refreshed::default()).unwrap();
     }
 
     #[test]

@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 pub use orbis_types::library_query::AlbumSort;
 
-/// Per track id: (scan order from the DB, release year). See `OrbisStore::track_added_and_year`.
+/// Per track id of a bounded set (the mixes' candidates): (catalog row, release year, unix seconds added or 0).
 pub type AlbumDates = HashMap<String, (i64, Option<u16>, u64)>;
 
 pub fn filter_and_sort_albums<'a>(

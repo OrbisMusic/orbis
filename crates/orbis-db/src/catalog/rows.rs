@@ -109,7 +109,8 @@ mod tests {
             year: None,
             facts: Default::default(),
         };
-        crate::writer_ops::exec_ingest_batch(&mut s.conn, &[ingest(track("a", "Again")), ingest(track("b", "Again"))]).unwrap();
+        crate::writer_ops::exec_ingest_batch(&mut s.conn, &[ingest(track("a", "Again")), ingest(track("b", "Again"))], &mut super::display::Refreshed::default())
+            .unwrap();
         assert_eq!((row(&s.conn, "a"), row(&s.conn, "b")), (a, b), "retag, display sync and ingest keep the row");
         let _ = std::fs::remove_dir_all(&dir);
     }

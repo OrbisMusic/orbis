@@ -31,7 +31,7 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
         if let Some(yr) = m.release_year {
             strip_items.push(yr.to_string());
         }
-    } else if let Some((bpm, key)) = app.engine_ui.meta.measured.get(&tr.id) {
+    } else if let Some((_, bpm, key)) = app.engine_ui.meta.measured.as_ref().filter(|(id, ..)| *id == tr.id) {
         // No AI metadata yet: the analyzer's own BPM/key still show.
         strip_items.extend(bpm.map(|b| format!("{b:.0} BPM")).into_iter().chain(key.clone()));
     }

@@ -41,6 +41,8 @@ pub enum QueryRequest {
     ClassicalGroup(crate::classical_view::ClassicalKind, crate::classical_view::ClassicalQuery, String, Reply<crate::classical_view::ClassicalGroupRows>),
     /// The Search page's local section besides its listing: the lowercased query and the index's track hits.
     SearchSection(String, Vec<String>, Reply<SearchSection>),
+    /// The BPM and key the analyzer measured for one track; `None` when it measured neither.
+    Measured(String, Reply<Option<(Option<f32>, Option<String>)>>),
 }
 
 /// The Search page's local matches are the index's track hits, then the tracks the text matches (`any_q`) in

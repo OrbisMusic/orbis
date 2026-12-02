@@ -1,14 +1,12 @@
 use super::OrbisApp;
-use crate::display_mirror::DisplayMirror;
 use crate::i18n::{t, tf};
-use crate::metadata_actions::Renames;
 use crate::remote_bridge::{RemoteBridge, RemoteConnectSession};
 use crate::toast::{ToastKind, ToastQueue};
 use anyhow::Context as _;
 use orbis_control::OrbisCore;
 use orbis_control::db::{OrbisDb, OrbisStore};
+use orbis_types::catalog_keys::Renames;
 use orbis_types::{Mix, PersistedSession};
-use std::sync::Arc;
 
 /// The startup steps that can fail (opening the db, starting the core), run before the window opens so a failure
 /// stops the launch with an error instead of a panic inside the window builder.
@@ -20,9 +18,7 @@ pub(crate) struct Boot {
     /// Deck presets (`EngineUiState::init`).
     pub(super) decks_dir: std::path::PathBuf,
     pub(super) mixes: Vec<Mix>,
-    pub(super) album_dates: Arc<crate::album_logic::AlbumDates>,
-    /// The display mirror's worker (`None` on the throwaway fallback db) and the keys each of its passes moved.
-    pub(super) display_sync: Option<DisplayMirror>,
+    /// The keys each write that changed what the library shows moved (see `display_mirror::watch`).
     pub(super) mirrored: async_channel::Receiver<Renames>,
     pub(super) session: PersistedSession,
     pub(super) is_remote: bool,
@@ -48,10 +44,8 @@ impl OrbisApp {
         };
         // The demo seed only: the library itself stays in the catalog, read a page at a time.
         let (seed, mixes) = store.load_seed();
-        let album_dates = Arc::new(store.track_added_and_year());
-        // The catalog's display mirror is written off the UI thread; the window asks for its first pass.
-        let (mirrored_tx, mirrored) = async_channel::unbounded();
-        let display_sync = (!db_fallback).then(|| crate::display_mirror::spawn(db.clone(), mirrored_tx));
+        // The writer computes what the library shows with each write; the launch pass catches up on volumes and old rows.
+        let mirrored = crate::display_mirror::watch(&db, !db_fallback);
         let ids: Vec<String> = seed.iter().map(|t| t.id.clone()).collect();
         let session = store.load_session(&ids);
         orbis_control::db::separators::set_extra_separators(&session.extra_separators);
@@ -73,6 +67,6 @@ impl OrbisApp {
             }
         };
         let decks_dir = OrbisStore::app_support_dir().join("decks");
-        Ok(Boot { toasts, db, store, decks_dir, mixes, album_dates, display_sync, mirrored, session, is_remote, remote_bridge })
+        Ok(Boot { toasts, db, store, decks_dir, mixes, mirrored, session, is_remote, remote_bridge })
     }
 }

@@ -32,6 +32,7 @@ pub(super) fn ensure(conn: &Connection) -> Result<()> {
          CREATE INDEX IF NOT EXISTS idx_tracks_genre_resolved ON tracks(genre_resolved); \
          CREATE INDEX IF NOT EXISTS idx_tracks_lib_order ON tracks(visible, lib_order); \
          CREATE INDEX IF NOT EXISTS idx_tracks_year ON tracks(year, track_row, id); \
+         CREATE INDEX IF NOT EXISTS idx_tracks_audio_path ON tracks(audio_path); \
          CREATE INDEX IF NOT EXISTS idx_cards_artist ON tracks(visible, artist_key, lib_order, album_key); \
          CREATE INDEX IF NOT EXISTS idx_cards_album ON tracks(visible, album_key, lib_order, has_album); \
          CREATE INDEX IF NOT EXISTS idx_cards_genre ON tracks(visible, genre_sort, lib_order, genre_resolved, has_album, album_key, id); \
@@ -41,6 +42,7 @@ pub(super) fn ensure(conn: &Connection) -> Result<()> {
     // `idx_cards_*` hold every column a grid (`library_query::groups_from`) groups and counts, in "#" order per key: a
     // page re-groups from the index alone and a card's lead stops at the first cover. Album/artist pages and the Focus
     // genre counts read them too. Dropped: no statement uses them (`genre`, `credits.person`; tags compare `LOWER(tag)`).
+    // `idx_tracks_audio_path` finds a file's other rows when display columns are recomputed (a relinked twin hides).
     // `idx_tracks_year` serves Orbit's same-decade candidates (`radio_reads`): seeks by `(year, row)` and reads the id
     // from the index alone. One more index to keep on every write, deliberately: a decade is a range, no other index helps.
     // One index per sort and direction (`library_query::sort_keys`), so keyset pages never sort: "#" ties stay

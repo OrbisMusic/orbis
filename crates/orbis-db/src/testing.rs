@@ -25,7 +25,8 @@ impl RawWriter {
         Self { conn: crate::writer_ops::open_rw_connection(path).unwrap(), synced: None }
     }
     pub(crate) fn store(&mut self, write: orbis_types::StoreWrite) -> crate::Result<bool> {
-        crate::store_ops::exec_store(&self.conn, &mut self.synced, &std::sync::atomic::AtomicU64::new(0), &write)
+        let mut shown = crate::catalog::display::Refreshed::default();
+        crate::store_ops::exec_store(&self.conn, &mut self.synced, &std::sync::atomic::AtomicU64::new(0), &write, &mut shown)
     }
     pub(crate) fn sync_display(&self, tracks: &[orbis_types::Track]) -> crate::Result<()> {
         crate::catalog::sync_display(&self.conn, tracks)

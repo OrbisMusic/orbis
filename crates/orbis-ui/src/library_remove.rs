@@ -68,7 +68,6 @@ impl OrbisApp {
         let gone: HashSet<&str> = ids.iter().map(String::as_str).collect();
         let is_gone = |id: &String| gone.contains(id.as_str());
 
-        self.mirror_display();
         self.classical_graph = self.store.load_classical_graph();
         self.engine_ui.ipc_cache.borrow_mut().clear();
 

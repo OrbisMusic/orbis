@@ -125,6 +125,27 @@ pub fn sort_key(s: &str) -> String {
     s.chars().flat_map(char::to_lowercase).collect()
 }
 
+/// Letters and digits only, lowercased: "Blue in Green" == "blue-in-green".
+pub fn norm_key(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// An album or artist whose key changed because of an in-app rename, with its new display names.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct KeyMove {
+    pub old: String,
+    pub new: String,
+    pub title: String,
+    pub subtitle: String,
+}
+
+/// Keys the online overlay moved while the writer recomputed display columns (a placeholder album can split).
+#[derive(Debug, Default)]
+pub struct Renames {
+    pub albums: std::collections::HashSet<KeyMove>,
+    pub artists: std::collections::HashSet<KeyMove>,
+}
+
 /// `hay.to_lowercase().contains(needle_lower)` without allocating: filters run over every track per keystroke.
 pub fn contains_ci(hay: &str, needle_lower: &str) -> bool {
     if hay.is_ascii() && needle_lower.is_ascii() {

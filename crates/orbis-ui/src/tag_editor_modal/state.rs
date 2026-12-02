@@ -100,7 +100,7 @@ impl OrbisApp {
             self.notify_toast(t(loc, "tags.no_changes"));
             return;
         };
-        self.audio.request(OrbisCommand::StageTagEdits { patches: vec![patch.clone()], dry_run: false }, move |app, resp, _| match resp {
+        self.audio.request(OrbisCommand::StageTagEdits { patches: vec![patch.clone()], dry_run: false }, move |app, resp, cx| match resp {
             OrbisResponse::TagPreview { applied: true, .. } => {
                 let mut tr = orig;
                 if let Some(v) = patch.title {
@@ -116,12 +116,11 @@ impl OrbisApp {
                     tr.genre = v;
                 }
                 app.engine_ui.tag_editor = None;
-                app.close_modal();
+                app.close_modal_now(cx);
                 // The file tags are written either way; only the library copy failed to save.
                 app.store_write(orbis_types::StoreWrite::UserTracks(vec![tr]), move |app, res| {
                     if res.is_ok() {
-                        // The library shows the new tags once the display mirror has them.
-                        app.mirror_display();
+                        // The writer computed the shown tags in the same write; the library repaints on its notice.
                         app.toast_success(t(loc, "tags.applied_toast"));
                     } else {
                         app.toast_error(t(loc, "toast.meta_tag_persist_failed"));
@@ -132,6 +131,7 @@ impl OrbisApp {
                 if let Some(ref mut e) = app.engine_ui.tag_editor {
                     e.error = Some(message.clone());
                 }
+                app.invalidate_each(Dirty::modal(), cx);
                 app.toast_error(message);
             }
             _ => {}

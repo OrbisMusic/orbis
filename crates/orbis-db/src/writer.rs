@@ -1,4 +1,5 @@
 mod actor;
+mod display_ops;
 
 use crate::OrbisStore;
 use crate::bookmarks_and_profiles::{query_bookmarks, query_device_profile, query_track_tags, query_user_tags};
@@ -113,7 +114,7 @@ impl OrbisDb {
             Err(_) => {}
         }
     }
-    /// Mirrors the library as the UI shows it into the catalog (see `catalog::sync_display`).
+    /// Test fixture: writes exactly this display list (see `catalog::sync_display`); the app's writes compute it themselves.
     pub fn sync_display(&self, tracks: Arc<Vec<Track>>) -> Result<()> {
         self.send_op(|tx| WriteOp::SyncDisplay(tracks, tx))
     }
@@ -139,9 +140,13 @@ impl OrbisDb {
     pub fn fill_queue_artists(&self, q: &orbis_types::artist_view::ArtistQuery, keep: impl FnMut(&str) -> bool) -> Result<Vec<QueueEntry>> {
         self.with_reader(|c| crate::listing::artists::fill_entries(c, q, keep))
     }
-    /// `(id, row, duration)` of each of `ids` with a catalog row, in their order (duplicates kept): ids enter the queue here.
     /// The tracks of the composers `q` lists (or of `only`), composer by composer in the grid's order, as queue rows; only those whose id `keep` accepts.
-    pub fn fill_queue_composers(&self, q: &orbis_types::classical_view::ClassicalQuery, only: Option<&str>, keep: impl FnMut(&str) -> bool) -> Result<Vec<QueueEntry>> {
+    pub fn fill_queue_composers(
+        &self,
+        q: &orbis_types::classical_view::ClassicalQuery,
+        only: Option<&str>,
+        keep: impl FnMut(&str) -> bool,
+    ) -> Result<Vec<QueueEntry>> {
         self.with_reader(|c| crate::listing::composers::fill_entries(c, q, only, keep))
     }
     /// One recording of each work `q` lists as queue rows (see `listing::compositions::fill_entries`).
@@ -155,6 +160,7 @@ impl OrbisDb {
     ) -> Result<Vec<QueueEntry>> {
         self.with_reader(|c| crate::listing::compositions::fill_entries(c, q, pinned, work_shuffle, only, keep))
     }
+    /// `(id, row, duration)` of each of `ids` with a catalog row, in their order (duplicates kept): ids enter the queue here.
     pub fn rows_for_ids(&self, ids: &[String]) -> Result<Vec<(String, i64, f32)>> {
         self.with_reader(|c| QueueStore::rows_for_ids(c, ids))
     }
