@@ -13,7 +13,7 @@ VERSION="$(sed -n 's/^## \[\{0,1\}v\{0,1\}\([0-9][0-9]*\.[0-9][0-9]*\.[0-9A-Za-z
 [ -n "$VERSION" ] || { echo "No version heading in CHANGELOG.md" >&2; exit 1; }
 
 command -v minisign >/dev/null || { echo "minisign not found: brew install minisign" >&2; exit 1; }
-[ -d "$APP" ] || { echo "Missing $APP — run: make mac" >&2; exit 1; }
+[ -d "$APP" ] || { echo "Missing $APP — run: just mac" >&2; exit 1; }
 
 rm -f "$OUT" "$OUT.minisig"
 ditto -c -k --keepParent "$APP" "$OUT"
