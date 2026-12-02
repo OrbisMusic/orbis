@@ -88,7 +88,7 @@ pub fn render_native_slot(app: &OrbisApp, slot: NativeSlot, p: Palette, live_met
         NativeSlot::UpNext => slots.show_up_next.then(|| render_up_next(app, p, cx)),
         NativeSlot::VuRack => Some(match theme.shader_mode {
             ShaderMode::RetroLcd => render_retro_lcd_strip(app, live_meter, p),
-            _ => render_analog_vu_card(&theme.name, live_meter, p),
+            _ => render_analog_vu_card(&theme.name, live_meter, p, app.session.locale),
         }),
         NativeSlot::Spectrum => Some(render_spectrum_canvas(live_meter.clone(), 48, p)),
         NativeSlot::Waveform => Some(render_waveform(app, p, cx)),

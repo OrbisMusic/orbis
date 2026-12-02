@@ -78,7 +78,7 @@ pub fn render_deck_stage_widgets(app: &OrbisApp, snap: &MeterTapSnapshot, p: Pal
             SlotKind::VuRack => {
                 let card = match bundle.theme.shader_mode {
                     ShaderMode::RetroLcd => render_retro_lcd_strip(app, snap, p),
-                    _ => render_analog_vu_card(&bundle.theme.name, snap, p),
+                    _ => render_analog_vu_card(&bundle.theme.name, snap, p, app.session.locale),
                 };
                 out.push(div().id(("deck-slot-vu", idx)).mb(p.px(14.0)).child(card).into_any_element());
             }
@@ -140,7 +140,7 @@ pub(crate) fn render_sandboxed_widget(app: &OrbisApp, script: &str, snap: &Meter
         .bg(p.card)
         .border(p.bw())
         .border_color(p.edge)
-        .child(materialize_virtual_node(&evaluated.node, "w", snap, p, cx))
+        .child(materialize_virtual_node(&evaluated.node, "w", snap, p, app.session.locale, cx))
         .into_any_element()
 }
 

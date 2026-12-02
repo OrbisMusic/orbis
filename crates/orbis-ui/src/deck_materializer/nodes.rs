@@ -3,15 +3,22 @@ use crate::theme::Palette;
 use crate::vu_spectrum_canvas::{render_analog_vu_card, render_spectrum_canvas};
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, rgb};
 use orbis_deck::VirtualNode;
-use orbis_types::MeterTapSnapshot;
+use orbis_types::{LocaleId, MeterTapSnapshot};
 
 const MAX_RENDER_DEPTH: usize = 16;
 const MAX_RENDER_NODES: usize = 128;
 
 /// Materializes a QuickJS `VirtualNode` tree directly into 100% native 120Hz GPUI elements (zero WebView).
-pub fn materialize_virtual_node(node: &VirtualNode, path: &str, snap: &MeterTapSnapshot, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+pub fn materialize_virtual_node(
+    node: &VirtualNode,
+    path: &str,
+    snap: &MeterTapSnapshot,
+    p: Palette,
+    loc: LocaleId,
+    cx: &mut Context<'_, OrbisApp>,
+) -> AnyElement {
     let mut budget = MAX_RENDER_NODES;
-    materialize_inner(node, path, 0, &mut budget, snap, p, cx)
+    materialize_inner(node, path, 0, &mut budget, snap, p, loc, cx)
 }
 
 fn materialize_inner(
@@ -21,6 +28,7 @@ fn materialize_inner(
     budget: &mut usize,
     snap: &MeterTapSnapshot,
     p: Palette,
+    loc: LocaleId,
     cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     if depth > MAX_RENDER_DEPTH || *budget == 0 {
@@ -36,7 +44,7 @@ fn materialize_inner(
                 if *budget == 0 {
                     break;
                 }
-                el = el.child(materialize_inner(child, &format!("{path}-{i}"), depth + 1, budget, snap, p, cx));
+                el = el.child(materialize_inner(child, &format!("{path}-{i}"), depth + 1, budget, snap, p, loc, cx));
             }
             el.into_any_element()
         }
@@ -110,7 +118,7 @@ fn materialize_inner(
                 }))
                 .into_any_element()
         }
-        VirtualNode::VuMeter { label } => render_analog_vu_card(if label.is_empty() { "VU METER" } else { label }, snap, p),
+        VirtualNode::VuMeter { label } => render_analog_vu_card(if label.is_empty() { "VU METER" } else { label }, snap, p, loc),
         VirtualNode::SpectrumBar { bins } => render_spectrum_canvas(snap.clone(), usize::from((*bins).clamp(4, 64)), p),
         VirtualNode::ActionButton { label, command } => {
             let cmd = command.clone();

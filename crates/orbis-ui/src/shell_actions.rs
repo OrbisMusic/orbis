@@ -109,7 +109,7 @@ impl OrbisApp {
                     self.toasts.push(kind, msg);
                 }
                 ModActionRequest::RunCommand { name, .. } if mod_may_not_run(&name) => {
-                    self.toasts.push(ToastKind::Error, format!("{name}: not available to mods"));
+                    self.toasts.push(ToastKind::Error, crate::i18n::tf(self.session.locale, "shell.cmd_unavailable", &[("name", &name)]));
                 }
                 // Mods get the AI volume cap (+10 per command, no unmute); the user's own volume paths stay direct.
                 ModActionRequest::RunCommand { name, args } if name == "playback.volume" => {

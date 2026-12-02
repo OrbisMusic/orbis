@@ -1,7 +1,8 @@
+use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Bounds, FontWeight, IntoElement, ParentElement, Rgba, Styled, canvas, div, fill, point, px, rgb, size};
-use orbis_types::MeterTapSnapshot;
+use orbis_types::{LocaleId, MeterTapSnapshot};
 use std::f32::consts::PI;
 
 /// 120Hz native GPUI Metal 64-bin Phosphor Spectrum canvas driven by lock-free `MeterTapSnapshot`.
@@ -54,7 +55,7 @@ pub fn render_spectrum_canvas(snap: MeterTapSnapshot, bins: usize, p: Palette) -
 }
 
 /// 120Hz Ballistic Analog VU Needle Meter Card (dual pivoted L/R needles + `-20..+3 dB` arc scale).
-pub fn render_analog_vu_card(label: &str, snap: &MeterTapSnapshot, p: Palette) -> AnyElement {
+pub fn render_analog_vu_card(label: &str, snap: &MeterTapSnapshot, p: Palette, loc: LocaleId) -> AnyElement {
     let needle_dial = |ch: &'static str, lin: f32, db: f32| {
         let norm = lin.sqrt().clamp(0.0, 1.0);
         div()
@@ -121,7 +122,7 @@ pub fn render_analog_vu_card(label: &str, snap: &MeterTapSnapshot, p: Palette) -
         .flex()
         .flex_col()
         .gap(p.px(8.0))
-        .child(div().text_size(p.text(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(format!("{label} · BALLISTIC ANALOG VU")))
+        .child(div().text_size(p.text(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(tf(loc, "vu.analog_header", &[("label", label)])))
         .child(div().flex().gap(p.px(10.0)).child(needle_dial("L", snap.peak_linear[0], snap.peak_db[0])).child(needle_dial(
             "R",
             snap.peak_linear[1],
@@ -132,7 +133,7 @@ pub fn render_analog_vu_card(label: &str, snap: &MeterTapSnapshot, p: Palette) -
 
 /// Retro Phosphor LCD telemetry strip for `ShaderMode::RetroLcd` decks.
 pub fn render_retro_lcd_strip(app: &OrbisApp, snap: &MeterTapSnapshot, p: Palette) -> AnyElement {
-    let title = app.current_track().map(|t| t.title.as_str()).unwrap_or("IDLE");
+    let title = app.current_track().map(|t| t.title.as_str()).unwrap_or_else(|| t(app.session.locale, "vu.idle"));
     let rate = format!("{:.1}kHz", f64::from(app.audio.device_rate) / 1000.0);
     div()
         .w_full()

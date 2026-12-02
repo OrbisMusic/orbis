@@ -99,7 +99,7 @@ pub fn materialize_ui_node(c: &MatCtx<'_>, node: &UiNodeSpec, path: &str, cx: &m
         UiNodeKind::NativeSlot { slot } => render_native_slot(c.app, *slot, p, c.meter, cx),
         UiNodeKind::VuMeter { label, style } => Some(match style.as_deref() {
             Some("lcd" | "retro") => render_retro_lcd_strip(c.app, c.meter, p),
-            _ => render_analog_vu_card(label.as_deref().unwrap_or("VU"), c.meter, p),
+            _ => render_analog_vu_card(label.as_deref().unwrap_or("VU"), c.meter, p, c.app.session.locale),
         }),
         UiNodeKind::Spectrum { bins } => Some(render_spectrum_canvas(c.meter.clone(), usize::from(bins.unwrap_or(48).max(4)), p)),
         UiNodeKind::Waveform { .. } => Some(render_waveform(c.app, p, cx)),
