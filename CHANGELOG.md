@@ -5,28 +5,33 @@ Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the ve
 
 ## [0.9.13] - 2026-12-02
 
-### Fixed
-- CI license checks (`cargo-about` and `cargo-deny`): marked all 17 workspace crates `publish = false` and allowed `CDLA-Permissive-2.0` (`webpki-roots` / `webpki-root-certs`).
-- Workspace `cargo clippy --all-targets -- -D warnings` lints across crates, tests, and examples.
-- Conformance checks: split `render_up_next` out of `track_list.rs` to stay under 250 lines and exempted `cover/cache.rs` texture-eviction `window.refresh()`.
-- `orbis-db` unit tests for FTS5 contentless display queries, user summary lead cover fixture, and `GENRE_FACETS` covering-index plan check.
-
-## [0.9.12] - 2026-12-02
-
 ### Added
-- Karaoke: smooth trailing fade-out on line transitions, edge gradients, manual scroll peek, `[` / `]` sync offset shortcuts, and a sliding word-highlight window for long lines.
-- Format filter popover with live search in tracks tables, alongside sticky active-filter pills.
+- **SQLite-backed queue & windowed queue views**: `QueueStore` and `OrbisCore` own the queue in SQLite using 16-byte catalog row IDs; the UI, PWA (`orbis-remote`), and MCP (`orbis-mcp`) read bounded queue windows and dispatch non-blocking queue edit commands.
+- **SQLite catalog & keyset pagination**: `tracks`, `album_meta`, `artist_meta`, `user_tags`, playlists, and FTS5 trigram search tables with covering indexes; `LibraryPages`, `PageSource`, and `TrackCache` page directly from non-blocking `QueryHandle` readers without `OFFSET` or full-table scans.
+- **Karaoke enhancements**: smooth trailing fade-out on line transitions, top/bottom edge gradients, smoother scroll glide, manual scroll peek with a one-shot hide timer, `[` / `]` sync offset shortcuts, and a sliding word-highlight window for long lines.
+- **Tracks table format filter**: format filter popover with live search alongside sticky active-filter pills.
+- **Tooling, CI & conformance**: `justfile` (`dev`, `lint`, `fmt`, `deny`, `doc`, `dist`, profiling profile), GitHub Actions CI (`fmt`, `clippy --all-targets -- -D warnings`, `test --workspace --locked`, `cargo-about` / `cargo-deny`, manual `x86_64` Intel build), `AGENTS.md` architecture and 1M-track budgets, 1M-track synthetic benchmarks, and conformance ratchets (250-line file limit, zero raw `cx.notify()`, no `window.refresh()`).
+
+### Performance & Architecture
+- **Zero whole-library RAM**: neither `OrbisCore` nor `OrbisApp` holds the library in RAM; Tracks, Albums, Artists, Genres, Search, Home, Mixes, Composers, Compositions, and User Lists all page from SQLite via `LocalCatalog` and `QueryHandle`.
+- **Targeted region invalidation (`RegionView`)**: eliminated all raw `cx.notify()` calls (`MAX_RAW_APP_NOTIFY = 0`) so core events, playback clock ticks, overlays, widgets, mod blocks, and chrome interactions repaint only the affected views (with GPUI `AnyView::prepaint` preserving self-invalidation across cached frames).
+- **Single-writer / multi-reader DB & non-blocking UI**: `orbis-db-writer` computes display columns, batches migrations and saves in 5k-row transactions, and owns the generation counter; `OrbisCore` wakes on commands instead of polling; artwork textures are bounded to 160.
+- **Dedicated QuickJS mod thread (`orbis-shell`)**: mods run off the UI thread with per-VM (`32 MiB` heap, `16 ms` render, `250 ms` close) and global (`8` VMs, `128 MiB` heap, `25%` CPU) budgets plus deadline-driven timers.
+- **Allocator & audio/radio scaling**: `mimalloc` enabled in the `orbis` binary, throttled batched scans (`25%` CPU share), and Orbit Radio ranking over bounded candidate sets with indexed year/decade queries.
+- **Crate boundaries & code hygiene**: strict dependency graph enforced by tests (`orbis-types` owns shared domain/query types), typed `thiserror` errors across library crates, zero `unwrap`/`expect` outside tests, contained `unsafe` with `SAFETY` comments, and oversize files split under 250 lines.
 
 ### Changed
-- Library views (Tracks, Albums, Artists, Genres, Search, Home, Mixes, Composers, Compositions, and User Lists) now page directly from SQLite via keyset pagination with a single writer and non-blocking readers—no whole-library copy in RAM.
-- QuickJS mods run on a dedicated thread with global memory and time budgets; core events, playback clock ticks, overlays, and chrome interactions repaint only the affected views.
-- Output device selection, device profiles, and DoP consent are keyed by CoreAudio UID; repository licensed under GPL-3.0-only (sample packs MIT).
+- Output device selection, device profiles, and DoP consent are keyed by CoreAudio UID to disambiguate identically named devices.
+- Repository licensed under `GPL-3.0-only` (sample packs MIT) and repository URLs updated to `OrbisMusic/orbis` and `OrbisMusic/tap`.
+- Removed the macOS menu bar marquee feature and settings toggle.
+- Completed and updated Vietnamese and Japanese translations across UI and dynamic strings.
 
 ### Fixed
-- Mid-track read errors report once as a notice instead of ending silently or skipping/rejecting queue entries.
-- Volume is capped before switching devices and never inherits Fixed mode.
-- Karaoke line layout stays stable across active/inactive transitions, and returning scanned files reappear cleanly.
-- Completed and updated Vietnamese and Japanese translations.
+- Mid-track read errors report once as a notice via `CoreEvent::ReadFailed` without skipping or rejecting queue entries.
+- Volume is capped before switching output devices and never inherits Fixed mode.
+- Returning scanned files reappear cleanly with one index commit per poll; catalog schema migrations preserve user data atomically in background batches.
+- Karaoke active/inactive lines share per-word flex layout; compositions rows scale cleanly with theme font; texture eviction defers release until untouched.
+- Fixed genre canonicalization (`resolve_track_genre`), `AlbumWall::landed` stale-epoch guard, FTS5 contentless display joins, `GENRE_FACETS` covering index, CI license config (`webpki-root-certs` `CDLA-Permissive-2.0`), and headless UI / `orbis-control` test reliability.
 
 ## [0.9.11] - 2026-11-30
 

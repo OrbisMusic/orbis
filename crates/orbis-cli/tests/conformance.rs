@@ -100,7 +100,7 @@ fn raw_app_notify_count_only_shrinks() {
         .filter(|(path, _)| !is_test_file(path) && !OTHER_ENTITIES.iter().any(|p| path.starts_with(p)))
         .map(|(_, src)| code_lines(src).map(|l| l.matches("cx.notify()").count()).sum::<usize>())
         .sum();
-    assert!(count <= MAX_RAW_APP_NOTIFY, "{count} raw app notifies (max {MAX_RAW_APP_NOTIFY}): name what changed with `invalidate(Dirty::…)`");
+    assert_eq!(count, MAX_RAW_APP_NOTIFY, "{count} raw app notifies (max {MAX_RAW_APP_NOTIFY}): name what changed with `invalidate(Dirty::…)`");
 }
 
 #[test]
