@@ -2,11 +2,13 @@
 //! (always at fixed volume) comes out as full-scale noise. So DoP stays off until the user confirms
 //! it for that device.
 //!
-//! Keyed by CoreAudio device name, like `DeviceAudioProfile`: `AudioTargetInfo` carries no UID.
+//! Keyed by CoreAudio device UID, like `DeviceAudioProfile`: two DACs with the same name never
+//! share a confirmation, and a device without a UID never gets one.
 
 use std::path::PathBuf;
 
-const FILE_NAME: &str = "dop_devices.txt";
+// A new file: the old name-keyed `dop_devices.txt` is deliberately ignored (no migration).
+const FILE_NAME: &str = "dop_device_uids.txt";
 
 /// Same precedence as `orbis-deck` `resolve_home_dir`: `$ORBIS_HOME` > `$XDG_CONFIG_HOME/orbis-music` > `~/.config/orbis-music`.
 fn store_path() -> Option<PathBuf> {
@@ -25,28 +27,28 @@ fn read_devices() -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The DoP gate: the user confirmed this device, and it can carry a DoP carrier rate at all.
-pub fn dop_allowed(device: &str, supported_rates: &[u32]) -> bool {
-    gate(device, supported_rates, &read_devices())
+/// The DoP gate: the user confirmed this device UID, and it can carry a DoP carrier rate at all.
+pub fn dop_allowed(uid: &str, supported_rates: &[u32]) -> bool {
+    gate(uid, supported_rates, &read_devices())
 }
 
-fn gate(device: &str, supported_rates: &[u32], confirmed: &[String]) -> bool {
+fn gate(uid: &str, supported_rates: &[u32], confirmed: &[String]) -> bool {
     let carrier = supported_rates.contains(&176_400) || supported_rates.contains(&352_800);
-    let device = device.trim();
-    carrier && !device.is_empty() && confirmed.iter().any(|c| c == device)
+    let uid = uid.trim();
+    carrier && !uid.is_empty() && confirmed.iter().any(|c| c == uid)
 }
 
-/// Remembers (or forgets) the user's "this DAC decodes DoP" confirmation.
-pub fn set_confirmed(device: &str, confirmed: bool) -> std::io::Result<()> {
-    let device = device.trim();
-    if device.is_empty() {
-        return Err(std::io::Error::other("empty device name"));
+/// Remembers (or forgets) the user's "this DAC decodes DoP" confirmation for one device UID.
+pub fn set_confirmed(uid: &str, confirmed: bool) -> std::io::Result<()> {
+    let uid = uid.trim();
+    if uid.is_empty() {
+        return Err(std::io::Error::other("device has no UID"));
     }
     let path = store_path().ok_or_else(|| std::io::Error::other("no config directory"))?;
     let mut list = read_devices();
-    list.retain(|d| d != device);
+    list.retain(|d| d != uid);
     if confirmed {
-        list.push(device.to_string());
+        list.push(uid.to_string());
     }
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
@@ -61,12 +63,23 @@ mod tests {
     #[test]
     fn dop_is_off_unless_this_device_was_confirmed() {
         let rates = [44_100, 48_000, 88_200, 96_000, 176_400, 192_000];
-        let confirmed = vec!["Holo Audio May".to_string()];
+        let confirmed = vec!["AppleUSBAudioEngine:Holo:May:1".to_string()];
         // 176.4 kHz PCM support alone is no longer enough.
-        assert!(!gate("Focusrite Scarlett 2i2", &rates, &confirmed));
+        assert!(!gate("AppleUSBAudioEngine:Focusrite:2i2:1", &rates, &confirmed));
         assert!(!gate("", &rates, &[String::new()]));
-        assert!(gate("Holo Audio May", &rates, &confirmed));
+        assert!(gate("AppleUSBAudioEngine:Holo:May:1", &rates, &confirmed));
         // Even a confirmed device needs a DoP carrier rate.
-        assert!(!gate("Holo Audio May", &[44_100, 48_000, 96_000], &confirmed));
+        assert!(!gate("AppleUSBAudioEngine:Holo:May:1", &[44_100, 48_000, 96_000], &confirmed));
+    }
+
+    #[test]
+    fn same_name_devices_do_not_share_dop_consent() {
+        let rates = [44_100, 176_400];
+        // Two "USB Audio DAC"s: only the confirmed UID gets DoP; a display name is never a key.
+        let confirmed = vec!["AppleUSBAudioEngine:Generic:USB Audio DAC:1".to_string()];
+        assert!(gate("AppleUSBAudioEngine:Generic:USB Audio DAC:1", &rates, &confirmed));
+        assert!(!gate("AppleUSBAudioEngine:Generic:USB Audio DAC:2", &rates, &confirmed));
+        // A device without a UID gets no consent at all.
+        assert!(!gate("", &rates, &confirmed));
     }
 }

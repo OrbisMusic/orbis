@@ -26,6 +26,8 @@ impl Default for MeterTapSnapshot {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AudioTargetInfo {
     pub id: String,
+    /// CoreAudio `kAudioDevicePropertyDeviceUID`: the key for profiles and DoP consent (names can repeat). Empty when unknown.
+    pub uid: String,
     pub name: String,
     pub nominal_rate: u32,
     pub supported_rates: Vec<u32>,
@@ -39,6 +41,7 @@ impl Default for AudioTargetInfo {
     fn default() -> Self {
         Self {
             id: "default".into(),
+            uid: String::new(),
             name: "Mac System Audio".into(),
             nominal_rate: 48_000,
             supported_rates: vec![44_100, 48_000, 88_200, 96_000, 176_400, 192_000],
@@ -94,7 +97,8 @@ pub struct PairedDevice {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DeviceAudioProfile {
-    pub device_name: String,
+    /// CoreAudio device UID; profiles are never keyed by display name.
+    pub device_uid: String,
     pub exclusive_hog: bool,
     pub resync_delay_ms: u16,
     pub volume_mode: VolumeMode,

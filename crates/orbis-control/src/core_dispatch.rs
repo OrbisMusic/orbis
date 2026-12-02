@@ -231,7 +231,7 @@ impl OrbisCore {
                 if !name.eq_ignore_ascii_case(&self.audio.device_name) {
                     self.save_active_device_profile();
                     let _ = self.audio.switch_output(&name);
-                    let prof = self.db.get_device_profile(&name).ok().flatten();
+                    let prof = self.device_profile(&self.audio.current_target().uid);
                     self.adopt_device_volume(prof.as_ref());
                 }
                 let info = self.audio.select_target(&name, exclusive, resync_delay_ms);

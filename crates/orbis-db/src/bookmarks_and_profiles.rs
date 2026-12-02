@@ -80,7 +80,7 @@ pub fn ensure_v3_schema(conn: &Connection) -> Result<()> {
 }
 
 pub(crate) fn exec_save_device_profile(conn: &Connection, profile: &DeviceAudioProfile) -> Result<()> {
-    let key = profile.device_name.trim();
+    let key = profile.device_uid.trim();
     if key.is_empty() {
         return Ok(());
     }
@@ -89,9 +89,9 @@ pub(crate) fn exec_save_device_profile(conn: &Connection, profile: &DeviceAudioP
     Ok(())
 }
 
-pub(crate) fn query_device_profile(conn: &Connection, device_name: &str) -> Result<Option<DeviceAudioProfile>> {
+pub(crate) fn query_device_profile(conn: &Connection, device_uid: &str) -> Result<Option<DeviceAudioProfile>> {
     let raw: Option<String> =
-        conn.query_row("SELECT payload FROM device_profiles WHERE LOWER(device_name) = LOWER(?1)", params![device_name.trim()], |r| r.get(0)).ok();
+        conn.query_row("SELECT payload FROM device_profiles WHERE LOWER(device_name) = LOWER(?1)", params![device_uid.trim()], |r| r.get(0)).ok();
     Ok(raw.and_then(|j| serde_json::from_str::<DeviceAudioProfile>(&j).ok()).map(|mut p| {
         if let Some(d) = p.dsp.as_mut() {
             *d = d.sanitized();

@@ -199,7 +199,7 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
     assert!(db.list_lens_bookmarks().unwrap().is_empty());
 
     let dev_prof = orbis_types::DeviceAudioProfile {
-        device_name: "Chord Mojo 2".into(),
+        device_uid: "AppleUSBAudioEngine:Chord:Mojo2:1".into(),
         exclusive_hog: true,
         resync_delay_ms: 150,
         volume_mode: orbis_types::VolumeMode::Fixed,
@@ -207,7 +207,7 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
         volume: Some(40),
     };
     db.save_device_profile(dev_prof.clone()).unwrap();
-    assert_eq!(db.get_device_profile("chord mojo 2").unwrap(), Some(dev_prof));
+    assert_eq!(db.get_device_profile("AppleUSBAudioEngine:Chord:Mojo2:1").unwrap(), Some(dev_prof));
 
     let _ = fs::remove_dir_all(&dir);
 }

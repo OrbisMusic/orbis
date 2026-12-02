@@ -204,4 +204,14 @@ mod wireless_tests {
         assert!(!is_builtin_speaker(code(b"bltn"), code(b"hdpn")));
         assert!(!is_builtin_speaker(code(b"usb "), code(b"ispk")));
     }
+
+    #[test]
+    fn dop_needs_both_exclusive_and_consent_for_this_device() {
+        let mut hal = MacAudioHal::open_default();
+        for (exclusive, consent, dop) in [(false, false, false), (false, true, false), (true, false, false), (true, true, true)] {
+            hal.target.exclusive_hog = exclusive;
+            hal.target.dop_capable = consent;
+            assert_eq!(hal.dop_allowed(), dop, "exclusive={exclusive} consent={consent}");
+        }
+    }
 }

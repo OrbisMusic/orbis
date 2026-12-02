@@ -30,10 +30,19 @@ pub(crate) mod ffi {
     }
 
     pub fn read_device_name(dev_id: AudioObjectID) -> Option<String> {
-        let a = addr(K_AUDIO_OBJECT_PROP_NAME, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
+        read_cf_string(dev_id, K_AUDIO_OBJECT_PROP_NAME)
+    }
+
+    /// `kAudioDevicePropertyDeviceUID`: stable across reboots and replugs, unlike the display name.
+    pub fn read_device_uid(dev_id: AudioObjectID) -> Option<String> {
+        read_cf_string(dev_id, K_AUDIO_DEVICE_PROP_DEVICE_UID).filter(|u| !u.trim().is_empty())
+    }
+
+    fn read_cf_string(dev_id: AudioObjectID, selector: AudioObjectPropertySelector) -> Option<String> {
+        let a = addr(selector, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
         let mut cf_str: *const c_void = std::ptr::null();
         let mut sz = std::mem::size_of::<*const c_void>() as u32;
-        // SAFETY: `cf_str` is a pointer-sized out slot and `sz` says so; CoreAudio returns a +1 CFString.
+        // SAFETY: `cf_str` is a pointer-sized out slot and `sz` says so; both callers pass a CFString selector (name, UID) that CoreAudio returns at +1.
         let st = unsafe { AudioObjectGetPropertyData(dev_id, &a, 0, std::ptr::null(), &mut sz, (&mut cf_str as *mut *const c_void).cast()) };
         if st != 0 || cf_str.is_null() {
             return None;
@@ -137,13 +146,15 @@ pub fn list_output_devices() -> Vec<AudioTargetInfo> {
             continue;
         }
         let name = read_device_name(id).unwrap_or_else(|| format!("CoreAudio Device #{id}"));
+        let uid = read_device_uid(id).unwrap_or_default();
         let Some(nominal_rate) = read_nominal_rate(id) else { continue };
         let supported_rates = read_supported_rates(id);
         let integer_mode = probe_integer_stream(&streams);
         // DoP only on user confirmation: 176.4 kHz PCM support does not mean the DAC decodes DoP.
-        let dop_capable = orbis_types::dop_consent::dop_allowed(&name, &supported_rates);
+        let dop_capable = orbis_types::dop_consent::dop_allowed(&uid, &supported_rates);
         targets.push(AudioTargetInfo {
             id: id.to_string(),
+            uid,
             name,
             nominal_rate,
             supported_rates,
@@ -179,4 +190,16 @@ pub fn default_output_target() -> AudioTargetInfo {
 #[cfg(not(target_os = "macos"))]
 pub fn default_output_target() -> AudioTargetInfo {
     AudioTargetInfo::default()
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    #[test]
+    #[ignore = "reads the real CoreAudio device list"]
+    fn every_output_device_has_a_distinct_uid() {
+        let devices = super::list_output_devices();
+        let uids: std::collections::HashSet<&str> = devices.iter().map(|d| d.uid.as_str()).collect();
+        assert!(devices.iter().all(|d| !d.uid.is_empty()), "{devices:?}");
+        assert_eq!(uids.len(), devices.len());
+    }
 }

@@ -138,7 +138,7 @@ pub(super) fn render_output_and_gear_cards(app: &OrbisApp, p: Palette, cx: &mut 
         target.dop_capable,
         p,
         |a, _| {
-            let dev = a.audio.current_target().name;
+            let dev = a.audio.current_target().uid;
             let want = !a.audio.current_target().dop_capable;
             let loc = a.session.locale;
             if orbis_types::dop_consent::set_confirmed(&dev, want).is_err() {
