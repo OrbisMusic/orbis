@@ -47,7 +47,7 @@ impl WorkerState {
                         if let Ok(mut hal) = self.hal.write() {
                             self.direct_hal = match opened {
                                 // The user may have switched device meanwhile; a stream on the old one is dropped.
-                                Some((dev_id, res)) if hal.target.id == dev_id.to_string() => res.map_err(|e| hal.direct_error = Some(e)).ok(),
+                                Some((dev_id, res)) if hal.target.id == dev_id.to_string() => res.map_err(|e| hal.direct_error = Some(e.to_string())).ok(),
                                 _ => None,
                             };
                             // Only the Direct HAL stream runs at the device rate; the cpal stream keeps the rate it was built at.

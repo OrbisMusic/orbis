@@ -116,6 +116,7 @@ pub fn finish_crossfade(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::{CrossfadeState, fade_gains, finish_crossfade, should_start_crossfade};
     use crate::decoder::DecodedStream;

@@ -1,3 +1,6 @@
+// `set_audio_qos` calls pthread_set_qos_class_self_np (OS API).
+#![allow(unsafe_code)]
+
 use super::WorkerState;
 use crate::au_rack::AuRack;
 use crate::crossfade::{CrossfadeState, maybe_mix_smart_crossfade};

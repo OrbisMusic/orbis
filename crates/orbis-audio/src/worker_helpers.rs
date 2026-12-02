@@ -1,5 +1,6 @@
 mod direct_hal;
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests;
 
 use crate::decoder::DecodedStream;

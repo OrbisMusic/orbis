@@ -141,4 +141,5 @@ pub(crate) fn build_fidelity_ledger(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests;

@@ -39,9 +39,9 @@ impl DirectHalChannel {
         expected_hw_rate: u32,
         active_gen: Arc<AtomicU32>,
         playing: Arc<AtomicBool>,
-    ) -> Result<Self, String> {
+    ) -> orbis_audio_mac::Result<Self> {
         let (producer, consumer) = RingBuffer::<HalWordFrame>::new(ring_frames_for(expected_hw_rate));
-        let stream = HalOutputStream::open(dev_id, consumer, active_gen, playing, is_dop).map_err(|e| e.to_string())?;
+        let stream = HalOutputStream::open(dev_id, consumer, active_gen, playing, is_dop)?;
         Ok(Self { _stream: stream, producer, packer: DoPPacker::new(), sdm: pcm_to_dop.then(StereoSdm::new), is_dop })
     }
 
