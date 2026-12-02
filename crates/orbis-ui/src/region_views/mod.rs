@@ -6,6 +6,8 @@
 //! (which renders on every drawn frame) covers whatever draws inline. A raw `cx.notify()` on the app still repaints
 //! every view (each `RegionView` observes the app), so a change not yet named can never leave a view stale.
 
+#[cfg(test)]
+mod chrome_tests;
 mod dirty;
 mod dirty_sets;
 #[cfg(test)]
@@ -135,7 +137,9 @@ impl OrbisApp {
 
     /// Redraws only the views that draw what `d` changed (see [`OrbisApp::dirty_regions`]).
     pub(crate) fn invalidate(&mut self, d: Dirty, cx: &mut Context<'_, Self>) {
-        let r = self.dirty_regions(d);
+        // A page that opened or closed a detail on its own moved the titlebar's arrows and bookmark star (and history).
+        let moved = matches!(d, Dirty::Local(_) | Dirty::Pages | Dirty::Library | Dirty::Layer(_)) && !self.nav_history.is_current(&self.current_location());
+        let r = self.dirty_regions(d) | if moved { self.dirty_regions(Dirty::Nav) } else { Region::NONE };
         self.notify_region(r, cx);
     }
 

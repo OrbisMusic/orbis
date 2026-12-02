@@ -129,6 +129,8 @@ pub enum Dirty {
     Layer(LayerKind),
     /// State only one view draws; a page slot means that page wherever it shows.
     Local(ViewKey),
+    /// Page state shared by every page (popover menus, selects, filters): whichever page slots are placed.
+    Pages,
     /// Live audio levels.
     Meter,
     /// One mod block's tree.
@@ -216,8 +218,8 @@ impl OrbisApp {
                 let avatar = if self.avatar_menu_open { layer(L::Menus) } else { Region::NONE };
                 Region::stage() | slot(S::Hero) | slot(S::Shelf) | slot(S::UpNext) | layer(L::Modal) | Region::MOD_ALL | avatar
             }
-            // The player's queue button lights up on the queue page.
-            Dirty::Nav => slot(S::Sidebar) | Region::stage() | key(ViewKey::PlayerRight) | layer(L::Titlebar),
+            // The player's queue button lights up on the queue page; opening a page closes the menus.
+            Dirty::Nav => slot(S::Sidebar) | Region::stage() | key(ViewKey::PlayerRight) | layer(L::Titlebar) | layer(L::Menus),
             Dirty::Toast => layer(L::Toast) | layer(L::NotifPanel) | layer(L::Titlebar),
             Dirty::Layer(l) => layer(l),
             Dirty::Local(ViewKey::Slot(s)) => match classify_slot(s) {
@@ -225,6 +227,7 @@ impl OrbisApp {
                 _ => slot(s),
             },
             Dirty::Local(k) => Region::of(&k),
+            Dirty::Pages => Region::stage(),
             Dirty::Meter => slot(S::VuRack) | slot(S::Spectrum) | slot(S::Waveform) | layer(L::MiniPlayer) | Region::MOD_ALL,
             Dirty::Mod(_) => Region::MOD_ALL,
             Dirty::All => Region::ALL,
