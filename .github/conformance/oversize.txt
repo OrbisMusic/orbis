@@ -1,10 +1,5 @@
 crates/orbis-analysis/src/orbit_matrix.rs
 crates/orbis-analysis/src/spectrogram.rs
-crates/orbis-audio-mac/src/au_host.rs
-crates/orbis-audio/src/ledger.rs
-crates/orbis-audio/src/lib.rs
-crates/orbis-audio/src/worker.rs
-crates/orbis-audio/src/worker_helpers.rs
 crates/orbis-cli/src/main.rs
 crates/orbis-control/src/core_bus.rs
 crates/orbis-control/src/core_dispatch.rs
@@ -21,9 +16,6 @@ crates/orbis-db/src/writer_ops.rs
 crates/orbis-db/tests/bench_catalog.rs
 crates/orbis-db/tests/db_test.rs
 crates/orbis-db/tests/graph_and_lens_test.rs
-crates/orbis-dsp/src/headspace.rs
-crates/orbis-dsp/src/lib.rs
-crates/orbis-dsp/src/resampler.rs
 crates/orbis-mcp/src/ai_cli_runner.rs
 crates/orbis-mcp/src/ai_engine.rs
 crates/orbis-mcp/src/ai_models.rs
