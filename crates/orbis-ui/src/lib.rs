@@ -73,6 +73,9 @@ pub mod radio;
 pub mod rating;
 pub mod remote_bridge;
 pub mod remote_pair_modal;
+pub mod render_counters;
+#[cfg(test)]
+mod render_tests;
 pub mod responsive;
 #[cfg(test)]
 mod scale_bench;
@@ -233,6 +236,7 @@ impl Focusable for OrbisApp {
 
 impl Render for OrbisApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.counters.bump(render_counters::ViewKey::Root);
         if window.focused(cx).is_none() {
             window.focus(&self.focus_handle);
         }

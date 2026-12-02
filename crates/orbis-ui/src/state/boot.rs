@@ -17,6 +17,8 @@ pub(crate) struct Boot {
     /// The process's one writer: the core's (local) or this Mac's own while the core is remote.
     pub(super) db: OrbisDb,
     pub(super) store: OrbisStore,
+    /// Deck presets (`EngineUiState::init`).
+    pub(super) decks_dir: std::path::PathBuf,
     pub(super) mixes: Vec<Mix>,
     pub(super) album_dates: Arc<crate::album_logic::AlbumDates>,
     pub(super) renames: Renames,
@@ -82,6 +84,7 @@ impl OrbisApp {
                 RemoteBridge::local(core)
             }
         };
-        Ok(Boot { toasts, db, store, mixes, album_dates, renames, display_sync, tracks, session, is_remote, remote_bridge })
+        let decks_dir = OrbisStore::app_support_dir().join("decks");
+        Ok(Boot { toasts, db, store, decks_dir, mixes, album_dates, renames, display_sync, tracks, session, is_remote, remote_bridge })
     }
 }

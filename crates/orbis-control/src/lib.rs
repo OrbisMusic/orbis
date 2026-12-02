@@ -1,6 +1,8 @@
 mod core_au;
 pub mod core_bus;
 mod core_dispatch;
+#[cfg(any(test, feature = "test-support"))]
+mod core_fake;
 mod core_loop;
 mod core_ops;
 mod device_profiles;
@@ -16,6 +18,8 @@ pub mod uds_client;
 pub mod uds_server;
 
 pub use core_bus::{CoreHandle, OrbisCore, RpcRequest};
+#[cfg(any(test, feature = "test-support"))]
+pub use core_fake::{CoreFake, detached};
 pub use error::{Error, Result};
 pub use gear_profiles::{GearProfileStore, enforce_safe_headroom, required_headroom_db};
 pub use slash_parser::{parse_lens_args, parse_slash_command};

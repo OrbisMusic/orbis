@@ -34,7 +34,7 @@ use std::time::Instant;
 impl OrbisApp {
     /// The window's root state from a successful [`OrbisApp::boot`].
     pub(crate) fn new(cx: &mut Context<'_, Self>, boot: Boot) -> Self {
-        let Boot { mut toasts, db, store, mixes, album_dates, renames, display_sync, tracks, session, is_remote, remote_bridge } = boot;
+        let Boot { mut toasts, db, store, decks_dir, mixes, album_dates, renames, display_sync, tracks, session, is_remote, remote_bridge } = boot;
         let track_index: HashMap<String, usize> = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
         let history_view = HistoryViewState::from_existing(&session.play_history);
 
@@ -75,18 +75,23 @@ impl OrbisApp {
         let (wake_tx, wake_rx) = async_channel::bounded(1);
         let core_events = remote_bridge.core_handle().subscribe_events();
         crate::frame_loop::spawn_event_loop(cx, core_events, wake_tx.clone(), wake_rx);
-        crate::media_remote::install(wake_tx.clone());
+        // Tests (`render_tests`) open headless windows: no AppKit, network or user files from here.
+        if !cfg!(test) {
+            crate::media_remote::install(wake_tx.clone());
+        }
         if !is_remote && !session.au_chain.slots.is_empty() {
             OrbisApp::poll_au_status(cx);
         }
 
-        cx.spawn(async move |this, cx| {
-            let _ = this.update(cx, |app, cx| app.spawn_startup_tasks(cx));
-        })
-        .detach();
+        if !cfg!(test) {
+            cx.spawn(async move |this, cx| {
+                let _ = this.update(cx, |app, cx| app.spawn_startup_tasks(cx));
+            })
+            .detach();
+        }
 
-        let mut engine_ui = EngineUiState::init(&store);
-        let (home, rescued) = crate::workspace_sync::startup_sync(&format!("{:?}", session.theme));
+        let mut engine_ui = EngineUiState::init(&store, &decks_dir);
+        let (home, rescued) = if cfg!(test) { (None, Vec::new()) } else { crate::workspace_sync::startup_sync(&format!("{:?}", session.theme)) };
         if !rescued.is_empty() {
             let files = rescued.join(", ");
             toasts.push(ToastKind::Blank, tf(session.locale, "toast.rescued_edits", &[("files", &files)]));
@@ -153,6 +158,7 @@ impl OrbisApp {
             wave_probe: None,
             current_wave: None,
             slot_views: Default::default(),
+            counters: Default::default(),
             avatar_menu_open: false,
             notif_open: false,
             avatar_submenu: None,

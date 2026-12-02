@@ -9,6 +9,7 @@ use orbis_db::OrbisStore;
 use orbis_deck::{DeckBundle, DeckHotWatcher, DeckStore, export_orbis_deck_dts, register_deck_font};
 use orbis_mcp::updater::UpdateStatus;
 use orbis_types::{AlbumEdition, LensCriteria, LensResult, OrbisCommand, OrbisResponse, SearchHit};
+use std::path::Path;
 use std::sync::{Arc, atomic::AtomicBool};
 use std::time::{Duration, Instant};
 
@@ -53,16 +54,16 @@ pub struct EngineUiState {
 }
 
 impl EngineUiState {
-    pub fn init(store: &OrbisStore) -> Self {
-        let decks_dir = OrbisStore::app_support_dir().join("decks");
-        let deck_store = DeckStore::open(&decks_dir).ok();
-        let _ = export_orbis_deck_dts(&decks_dir);
+    pub fn init(store: &OrbisStore, decks_dir: &Path) -> Self {
+        let deck_store = DeckStore::open(decks_dir).ok();
+        let _ = export_orbis_deck_dts(decks_dir);
         let deck_bundle = deck_store.as_ref().map(|s| s.load("studio-reference")).unwrap_or_else(|| DeckBundle {
             layout: orbis_deck::studio_reference_layout(),
             theme: orbis_deck::DeckTheme::default(),
             widget_js: None,
         });
-        let deck_watcher = DeckHotWatcher::start(&decks_dir).ok();
+        // Tests: a file event from the watcher thread would repaint at a random point of a render count.
+        let deck_watcher = if cfg!(test) { None } else { DeckHotWatcher::start(decks_dir).ok() };
         Self {
             lens_criteria: LensCriteria { exclude_hidden: true, online_only: true, limit: 50, ..Default::default() },
             lens_result: None,
@@ -227,7 +228,10 @@ impl OrbisApp {
         if self.toasts.tick(now) || self.mini_player.tick_hud(now) || self.pump_shell(cx) {
             dirty = true;
         }
-        self.sync_menubar();
+        // The menu bar item and dock icon are AppKit; headless tests (`render_tests`) leave them alone.
+        if !cfg!(test) {
+            self.sync_menubar();
+        }
         if dirty {
             cx.notify();
         }

@@ -5,6 +5,7 @@
 //! only frames requested through [`OrbisApp::repaint`] for specific regions skip the others.
 
 use crate::native_slots::{SlotSurface, classify_slot, render_native_slot};
+use crate::render_counters::ViewKey;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -45,6 +46,7 @@ impl Render for SlotView {
         let body = self
             .app
             .update(cx, |app, cx| {
+                app.counters.bump(ViewKey::Slot(slot));
                 let meter = app.audio.meter_snapshot();
                 render_native_slot(app, slot, app.render_palette(), &meter, cx)
             })

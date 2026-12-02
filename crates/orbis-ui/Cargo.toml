@@ -45,6 +45,8 @@ visualizer = ["dep:lactea", "dep:wgpu", "dep:reqwest"]
 usvg = { version = "0.45", default-features = false }
 # VisualTestContext (draw + debug_bounds) for layout regression tests.
 gpui = { workspace = true, features = ["test-support"] }
+# `orbis_control::detached` for the headless app harness.
+orbis-control = { path = "../orbis-control", features = ["test-support"] }
 
 [lints]
 workspace = true

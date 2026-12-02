@@ -50,7 +50,9 @@ impl OrbisApp {
         let lights = tree.titlebar != TitlebarMode::None && !self.mini_player.active;
         if self.shell.traffic_lights != Some(lights) {
             self.shell.traffic_lights = Some(lights);
-            set_traffic_lights_visible(lights);
+            if !cfg!(test) {
+                set_traffic_lights_visible(lights);
+            }
         }
         if self.audio.is_playing() {
             self.session.elapsed = self.audio.elapsed();

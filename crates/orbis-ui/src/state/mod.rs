@@ -1,6 +1,8 @@
 mod boot;
 mod init;
 mod store_sink;
+#[cfg(test)]
+pub(crate) mod test_boot;
 
 pub use store_sink::StoreSink;
 
@@ -183,6 +185,8 @@ pub struct OrbisApp {
     pub current_wave: Option<(String, Vec<u8>)>,
     /// Cached region views (sidebar, stage, player bar); see `slot_view`.
     pub slot_views: std::cell::RefCell<crate::slot_view::SlotViews>,
+    /// Renders per view, for tests that prove only changed regions redraw.
+    pub counters: crate::render_counters::RenderCounters,
     pub avatar_menu_open: bool,
     /// Notification center panel under the titlebar bell.
     pub notif_open: bool,

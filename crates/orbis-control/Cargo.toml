@@ -19,5 +19,9 @@ serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 
+[features]
+# `detached()`: a CoreHandle with no audio or database behind it, for UI tests.
+test-support = []
+
 [lints]
 workspace = true
