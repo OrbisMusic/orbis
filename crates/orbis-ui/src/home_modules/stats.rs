@@ -6,8 +6,7 @@ use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, BoxShadow, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, Styled, div, linear_color_stop, linear_gradient, point,
-    prelude::*, px,
+    AnyElement, BoxShadow, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, Styled, div, linear_color_stop, linear_gradient, point, px,
 };
 use orbis_types::home_view::HomeFacts;
 

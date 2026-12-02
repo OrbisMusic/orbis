@@ -44,7 +44,8 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
     // GPUI has no `position: sticky`: the whole page scrolls (title leaves), and the tab column is pushed
     // down so it never rises above 56px from the viewport top (clear of the title-bar arrows). Its natural
     // top is the header height: 42 + 58 + 22.
-    let scrolled = -f32::from(page_scroll.offset().y);
+    let max_scroll = f32::from(page_scroll.max_offset().height).max(0.0);
+    let scrolled = (-f32::from(page_scroll.offset().y)).clamp(0.0, max_scroll);
     let nav_pin = if stacked { 0.0 } else { (scrolled - (122.0 - 56.0) * p.m.zoom).max(0.0) };
     let nav_items: Vec<_> = tabs
         .into_iter()
@@ -72,6 +73,7 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
                     this.flush_ai_config();
                     this.settings_tab = tab;
                     this.ai_ui.active_field = None;
+                    this.shell.scroll_handle("settings-pane").set_offset(gpui::Point::default());
                     if tab == SettingsTab::AiEngine && !this.ai_ui.scanned_once {
                         this.scan_ai_engines(false, cx);
                     }
@@ -98,7 +100,6 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
         .overflow_y_scroll()
         // The offset changes on every wheel tick; re-render so the tab column follows.
         .on_scroll_wheel(cx.listener(|this, _, _, cx| this.invalidate_each(Dirty::settings(), cx)))
-        .pb(p.px(36.0))
         .flex()
         .flex_col()
         .child(
@@ -155,7 +156,7 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
                         .when(!stacked, |el| el.relative().top(px(nav_pin)).w(p.px(196.0)).flex_col().gap(p.px(4.0)))
                         .children(nav_items),
                 )
-                .child(div().flex_1().min_w(p.px(0.0)).w_full().max_w(p.px(740.0)).flex().flex_col().gap(p.px(20.0)).child(pane)),
+                .child(div().flex_1().min_w(p.px(0.0)).w_full().max_w(p.px(740.0)).pb(p.px(64.0)).flex().flex_col().gap(p.px(20.0)).child(pane)),
         )
         .into_any_element()
 }

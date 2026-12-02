@@ -14,6 +14,7 @@ use std::path::PathBuf;
 #[derive(Debug, Clone)]
 pub(crate) struct AlbumCardData {
     pub key: String,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub lead_id: String,
     pub album: String,
     pub artist: String,

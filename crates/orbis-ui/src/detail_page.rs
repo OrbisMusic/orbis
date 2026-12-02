@@ -1,11 +1,8 @@
-//! What an artist or genre page shows from its (possibly huge) set of tracks, built once per catalog edit,
-//! page and like instead of on every frame: a genre can hold half a million tracks.
+//! What an artist or genre page showed from its in-memory set of tracks: the oracle the paged artist and genre pages
+//! are tested against.
 
-use crate::album_card::AlbumCardData;
 use crate::library_logic::album_index_groups;
-use crate::state::OrbisApp;
 use orbis_types::Track;
-use std::rc::Rc;
 use std::sync::Arc;
 
 pub struct DetailPage {
@@ -19,24 +16,9 @@ pub struct DetailPage {
 /// One album edition among the page's tracks.
 pub struct DetailAlbum {
     pub key: String,
-    /// Position in `OrbisApp::tracks` of the track whose cover stands for the album.
+    /// Position in the oracle's library of the track whose cover stands for the album.
     pub lead: usize,
     pub ids: Arc<[String]>,
-}
-
-impl DetailAlbum {
-    /// The card for this album; `subtitle` is the line under the title (artist, or format on an artist page).
-    pub(crate) fn card(&self, tracks: &[Track], subtitle: impl FnOnce(&Track) -> String) -> AlbumCardData {
-        let lead = &tracks[self.lead];
-        AlbumCardData {
-            key: self.key.clone(),
-            lead_id: lead.id.clone(),
-            album: lead.album.clone(),
-            artist: subtitle(lead),
-            cover_path: lead.cover_path.clone(),
-            track_ids: Arc::clone(&self.ids),
-        }
-    }
 }
 
 pub fn build_detail_page(tracks: &[Track], members: &[usize], is_liked: impl Fn(&str) -> bool) -> DetailPage {
@@ -53,16 +35,6 @@ pub fn build_detail_page(tracks: &[Track], members: &[usize], is_liked: impl Fn(
         total_secs: refs.iter().map(|t| t.duration).sum(),
         any_liked: refs.iter().any(|t| is_liked(&t.id)),
         albums,
-    }
-}
-
-impl OrbisApp {
-    /// The page `page` ("artist:<key>", "genre:<name>") over the tracks at `members`; one page is cached at a time.
-    pub fn detail_page(&self, page: &str, members: &[usize]) -> Rc<DetailPage> {
-        let fp = crate::tracks::TracksViewState::tracks_fingerprint(&self.tracks, self.tracks_rev);
-        let liked = self.liked_set();
-        self.detail_page_cache
-            .get((fp, page, members.len(), self.liked_rev, self.session.liked.len()), || build_detail_page(&self.tracks, members, |id| liked.contains(id)))
     }
 }
 

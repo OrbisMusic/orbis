@@ -27,7 +27,7 @@ pub use page_source::PageSource;
 pub use read_all::{album_tracks_query, artist_tracks_query, read_query_tracks};
 pub use track_cache::TrackCache;
 pub use user_reads::{SlotTrack, UserPages};
-pub use wall::{AlbumWall, WallKey, WallTile};
+pub use wall::{AlbumWall, WallKey};
 
 use crate::composers::logic::CachedComposerGroup;
 use crate::compositions::logic::CachedCompositionGroup;

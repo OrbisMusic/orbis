@@ -1510,5 +1510,7 @@
   "settings.slot_player_spectrogram_desc": "プレーヤーバーのカラオケマイクの横に、再生中の曲のスペクトログラムを開くボタンを表示します。",
   "shell.cmd_unavailable": "{name}: Mod では使用できません",
   "vu.analog_header": "{label} · バリスティック・アナログ VU",
-  "vu.idle": "待機中"
+  "vu.idle": "待機中",
+  "karaoke.follow": "追従",
+  "mod.classic_amp.desc": "2000年代のデスクトップアンプ風スキン：スペクトラム表示付きLCDメインウィンドウ、パラメトリックEQ、黒地に緑文字のプレイリスト編集、ツリー形式メディアライブラリを搭載。"
 }

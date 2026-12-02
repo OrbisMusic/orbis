@@ -1510,5 +1510,7 @@
   "settings.slot_player_spectrogram_desc": "Show a button next to the karaoke mic in the player bar that opens the playing track's spectrogram.",
   "shell.cmd_unavailable": "{name}: not available to mods",
   "vu.analog_header": "{label} · BALLISTIC ANALOG VU",
-  "vu.idle": "IDLE"
+  "vu.idle": "IDLE",
+  "karaoke.follow": "Follow",
+  "mod.classic_amp.desc": "A 2000s desktop-amp skin: LCD main window with spectrum, a parametric EQ window, a green-on-black playlist editor, and a tree-driven media library."
 }

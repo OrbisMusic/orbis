@@ -49,7 +49,7 @@ pub fn validate_allowed_url(raw: &str) -> Result<Url> {
 }
 
 fn redirect_policy() -> Policy {
-    Policy::custom(|attempt: Attempt| {
+    Policy::custom(|attempt: Attempt<'_>| {
         if attempt.previous().len() >= MAX_REDIRECT_HOPS {
             return attempt.error("too many redirects");
         }

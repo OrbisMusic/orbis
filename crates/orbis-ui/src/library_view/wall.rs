@@ -1,7 +1,6 @@
 //! The Album wall widgets' tiles: recent or favourite albums, found by reading the rows of a bounded run of track ids
 //! and the first row of each album, so a widget never needs the library in RAM.
 
-use super::LibraryPages;
 use super::read_all::{album_tracks_query, read_query_tracks};
 use crate::region_views::Dirty;
 use crate::state::OrbisApp;

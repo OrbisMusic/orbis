@@ -91,7 +91,8 @@ fn render_mod_row(app: &OrbisApp, home: &OrbisHome, m: &ModManifest, is_last: bo
         title = format!("{title} · {}", t(loc, "settings.tm_active"));
     }
     let control = div().flex().items_center().gap(p.px(8.0)).children(controls);
-    let row = setting_row(title, m.description.clone(), control.into_any_element(), is_last, p);
+    let desc = if m.name == "classic-amp" { t(loc, "mod.classic_amp.desc").to_string() } else { m.description.clone() };
+    let row = setting_row(title, desc, control.into_any_element(), is_last, p);
     let badges = capability_badges(m);
     if badges.is_empty() {
         return row;

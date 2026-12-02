@@ -1510,5 +1510,7 @@
   "settings.slot_player_spectrogram_desc": "Hiện nút cạnh mic karaoke trên thanh phát nhạc để mở phổ đồ của bài đang phát.",
   "shell.cmd_unavailable": "{name}: không khả dụng cho mod",
   "vu.analog_header": "{label} · ĐỒNG HỒ VU ANALOG",
-  "vu.idle": "CHỜ"
+  "vu.idle": "CHỜ",
+  "karaoke.follow": "Theo lời",
+  "mod.classic_amp.desc": "Giao diện máy nghe nhạc thập niên 2000: cửa sổ chính LCD kèm phổ tần, cửa sổ EQ tham số, trình sửa danh sách phát nền đen chữ xanh lá và thư viện nhạc dạng cây."
 }
