@@ -164,6 +164,7 @@ impl OrbisApp {
             karaoke_offset: None,
             karaoke_hovered: false,
             karaoke_controls_alpha: 0.0,
+            karaoke_peek_until: None,
             wave_probe: None,
             current_wave: None,
             region_views: Default::default(),

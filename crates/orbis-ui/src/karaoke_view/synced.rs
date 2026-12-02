@@ -21,7 +21,7 @@ pub(super) fn render_synced_karaoke(
     let scroll = app.shell.scroll_handle("karaoke-lyrics");
     let half_h = scroll.bounds().size.height / 2.0;
 
-    let dim = Rgba { a: 0.5, ..p.ink };
+    let dim = Rgba { a: 0.7, ..p.ink };
     let intro = has_intro.then(|| {
         let prog = active.is_none().then(|| (elapsed / first_start).clamp(0.0, 1.0) as f32);
         render_music_row(prog, dim, p)
@@ -80,7 +80,7 @@ pub(super) fn render_synced_karaoke(
             .into_any_element()
         } else {
             // Share the exact same per-word flex layout so lines never reflow or flash when leaving active state.
-            let color = Rgba { a: if past { 0.35 } else { 0.5 }, ..p.ink };
+            let color = Rgba { a: if past { 0.35 } else { 0.7 }, ..p.ink };
             row.text_color(color).children(line_words(line).into_iter().map(|w| div().child(w))).into_any_element()
         }
     });
@@ -115,7 +115,16 @@ pub(crate) fn render_topbar_controls(app: &OrbisApp, p: Palette, cx: &mut Contex
     let off = app.karaoke_extra_offset(&cur.id);
     let label = if off.abs() < 0.01 { "0.00s".to_string() } else { format!("{off:+.2}s") };
     let pill = |id: &'static str, text: String| {
-        div().id(id).px(p.px(8.0)).py(p.px(3.0)).rounded(p.r(999.0)).cursor_pointer().hover(|s| s.bg(p.badge_bg)).text_size(p.text(11.0)).child(text)
+        div()
+            .id(id)
+            .px(p.px(8.0))
+            .py(p.px(3.0))
+            .rounded(p.r(999.0))
+            .cursor_pointer()
+            .hover(|s| s.bg(p.badge_bg))
+            .active(|s| s.bg(p.active_glass).opacity(0.75))
+            .text_size(p.text(11.0))
+            .child(text)
     };
     let (tid_m, tid_r, tid_p) = (tid.clone(), tid.clone(), tid);
     let mut bar = div().flex().items_center().gap(p.px(6.0));
@@ -133,6 +142,7 @@ pub(crate) fn render_topbar_controls(app: &OrbisApp, p: Palette, cx: &mut Contex
                 .text_size(p.text(11.2))
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
+                .active(|s| s.opacity(0.8))
                 .child("Follow")
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.karaoke_manual_until = None;

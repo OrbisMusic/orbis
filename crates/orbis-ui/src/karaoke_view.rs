@@ -27,6 +27,7 @@ impl OrbisApp {
     pub(crate) fn bump_karaoke_offset(&mut self, track_id: &str, delta: f64) {
         let next = if delta == 0.0 { 0.0 } else { (self.karaoke_extra_offset(track_id) + delta).clamp(-5.0, 5.0) };
         self.karaoke_offset = (next.abs() >= 0.01).then(|| (track_id.to_string(), next));
+        self.karaoke_peek_until = Some(Instant::now() + Duration::from_millis(1400));
     }
 
     /// Scrolls the lyrics in step with playback: in the last moments of a line the view eases toward the
@@ -38,11 +39,16 @@ impl OrbisApp {
             self.karaoke_manual_until = None;
             self.karaoke_hovered = false;
             self.karaoke_controls_alpha = 0.0;
+            self.karaoke_peek_until = None;
             return false;
         }
         let dt = self.karaoke_glide_at.map_or(1.0 / 120.0, |t| now.duration_since(t).as_secs_f32()).min(1.0 / 30.0);
         self.karaoke_glide_at = Some(now);
-        let target_alpha = if self.karaoke_hovered { 1.0 } else { 0.0 };
+        let peeking = self.karaoke_peek_until.is_some_and(|u| now < u);
+        if !peeking {
+            self.karaoke_peek_until = None;
+        }
+        let target_alpha = if self.karaoke_hovered || peeking { 1.0 } else { 0.0 };
         let da = target_alpha - self.karaoke_controls_alpha;
         let fading = da.abs() >= 0.01;
         if fading {
@@ -94,7 +100,7 @@ impl OrbisApp {
                 off.y = target;
                 scroll.set_offset(off);
             }
-            in_glide || arming || fading
+            in_glide || arming || fading || peeking
         }
     }
 }
@@ -130,14 +136,17 @@ pub fn render_karaoke_overlay(app: &OrbisApp, p: Palette, cx: &mut Context<'_, O
     };
     let left = if app.layout.sidebar_pinned() { app.layout.sidebar_w } else { 0.0 };
     let edge_fade = |top: bool| {
-        let soft = Rgba { a: 0.92, ..p.canvas };
-        let (h1, h2, a0, a1, b0, bp0, b1, bp1) =
-            if top { (64.0, 140.0, p.canvas, clear, soft, 0.28, clear, 1.0) } else { (52.0, 116.0, clear, p.canvas, clear, 0.0, soft, 0.78) };
+        let (h1, p0a, h2, p0b, c2, p1b) =
+            if top { (104.0, 0.52, 168.0, 0.33, clear, 1.0) } else { (52.0, 0.0, 116.0, 0.0, Rgba { a: 0.92, ..p.canvas }, 0.78) };
         let layer = |h: f32, c0: Rgba, p0: f32, c1: Rgba, p1: f32| {
             let d = div().absolute().left_0().right_0().h(p.px(h)).bg(linear_gradient(180.0, linear_color_stop(c0, p0), linear_color_stop(c1, p1)));
             if top { d.top_0() } else { d.bottom_0() }
         };
-        div().child(layer(h1, a0, 0.0, a1, 1.0)).child(layer(h2, b0, bp0, b1, bp1))
+        if top {
+            div().child(layer(h1, p.canvas, p0a, clear, 1.0)).child(layer(h2, Rgba { a: 0.96, ..p.canvas }, p0b, c2, p1b))
+        } else {
+            div().child(layer(h1, clear, p0a, p.canvas, 1.0)).child(layer(h2, clear, p0b, c2, p1b))
+        }
     };
 
     div()

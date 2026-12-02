@@ -115,6 +115,12 @@ impl OrbisApp {
                 self.viz_step(key == "]");
                 cx.notify();
             }
+            "]" | "[" if self.karaoke_open => {
+                if let Some(id) = self.current_track().map(|t| t.id.clone()) {
+                    self.bump_karaoke_offset(&id, if key == "]" { 0.25 } else { -0.25 });
+                    cx.notify();
+                }
+            }
             "l" | "L" if self.visualizer.open => {
                 self.viz_toggle_lock();
                 cx.notify();

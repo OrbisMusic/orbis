@@ -189,6 +189,7 @@ pub struct OrbisApp {
     pub karaoke_offset: Option<(String, f64)>,
     pub karaoke_hovered: bool,
     pub karaoke_controls_alpha: f32,
+    pub karaoke_peek_until: Option<std::time::Instant>,
     /// Track id and time of the last DB look-up for its analysed waveform (the scanner's placeholder is shown until then).
     pub wave_probe: Option<(String, std::time::Instant)>,
     /// The playing track's waveform (track id, wave), read on demand: the catalog loads without waves.
