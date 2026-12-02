@@ -1,4 +1,4 @@
-use anyhow::Result;
+use crate::Result;
 use ebur128::{EbuR128, Mode};
 
 /// Streaming ITU-R BS.1770-4 / EBU R128 loudness + compact 256-band waveform accumulator
@@ -128,6 +128,7 @@ fn fold_blocks_to_256(blocks: &[(f32, f32, usize)]) -> Vec<u8> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::{StreamingR128Waveform, compute_dr_score};
     use std::f32::consts::PI;

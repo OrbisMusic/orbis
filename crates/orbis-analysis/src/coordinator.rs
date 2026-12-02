@@ -1,7 +1,9 @@
+// set_utility_qos calls pthread_set_qos_class_self_np (a macOS API).
+#![allow(unsafe_code)]
+use crate::Result;
 use crate::mel_vector::StreamingMel64;
 use crate::r128_waveform::StreamingR128Waveform;
 use crate::tempo_key::{TEMPO_RATE, TEMPO_SECONDS, tempo_key_chroma};
-use anyhow::Result;
 use orbis_db::OrbisDb;
 use orbis_decoder::AudioSource;
 use orbis_types::TrackAnalysis;
@@ -108,7 +110,7 @@ impl AnalysisCoordinator {
 /// A panic in any analysis library (stratum-dsp, ebur128, chromaprint...) only fails this file, and a
 /// failure is recorded so the next boot doesn't put the same file first in line again.
 fn analyze_and_store(db: &OrbisDb, id: &str, path: &Path) {
-    let res = std::panic::catch_unwind(|| analyze_track_file(id, path)).unwrap_or_else(|_| Err(anyhow::anyhow!("analysis panicked")));
+    let res = std::panic::catch_unwind(|| analyze_track_file(id, path)).unwrap_or(Err(crate::Error::Panicked));
     let saved = match res {
         Ok(analysis) => db.save_analysis(analysis),
         // An unplugged volume is not a broken file: leave it for a later run.
@@ -132,9 +134,11 @@ impl Drop for AnalysisCoordinator {
 #[cfg(target_os = "macos")]
 pub fn set_utility_qos() {
     const QOS_CLASS_UTILITY: u32 = 0x11;
+    // SAFETY: the signature matches pthread_set_qos_class_self_np in <pthread/qos.h>.
     unsafe extern "C" {
         fn pthread_set_qos_class_self_np(qos_class: u32, relative_priority: i32) -> i32;
     }
+    // SAFETY: takes plain integers, touches only the calling thread's QoS, and a failure is just ignored.
     unsafe {
         let _ = pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
     }
@@ -144,6 +148,7 @@ pub fn set_utility_qos() {
 pub fn set_utility_qos() {}
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     #[test]
     fn undecodable_file_is_marked_failed_not_retried_at_boot() {

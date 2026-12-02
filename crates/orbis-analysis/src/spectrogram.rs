@@ -1,4 +1,4 @@
-use anyhow::{Result, bail};
+use crate::{Error, Result};
 use orbis_decoder::AudioSource;
 use orbis_dsp::convolution::{Complex64, fft_radix2};
 use std::path::Path;
@@ -44,7 +44,7 @@ pub fn compute_spectrogram(
 ) -> Result<Spectrogram> {
     let (cols, rows) = (cols.max(1), rows.max(1));
     if !(duration_s.is_finite() && duration_s > 0.0) {
-        bail!("unknown track duration");
+        return Err(Error::UnknownDuration);
     }
     let probe = AudioSource::open(path, 44_100)?;
     let rate = analysis_rate(probe.src_rate, probe.is_dsd);
@@ -60,7 +60,7 @@ pub fn compute_spectrogram(
     let (mut all_16bit, mut any_signal) = (true, false);
     loop {
         if cancel.load(Ordering::Relaxed) {
-            bail!("cancelled");
+            return Err(Error::Cancelled);
         }
         let frames = src.fill_stereo(&mut chunk);
         if frames == 0 {
@@ -193,4 +193,5 @@ impl Accumulator {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests;

@@ -80,6 +80,7 @@ fn find_cutoff(s: &Spectrogram) -> (Option<u32>, bool) {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

@@ -5,7 +5,6 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-anyhow.workspace = true
 base64.workspace = true
 ebur128.workspace = true
 orbis-db = { path = "../orbis-db" }
@@ -14,3 +13,7 @@ orbis-dsp = { path = "../orbis-dsp" }
 orbis-types = { path = "../orbis-types" }
 rusty-chromaprint.workspace = true
 stratum-dsp.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -85,7 +85,7 @@ fn cancel_returns_error() {
     let wav = write_wav("cancel", 44_100, 44_100, |_| (0, 0));
     let r = compute_spectrogram(&wav, 1.0, 200, 64, &AtomicBool::new(true), |_, _| {});
     let _ = std::fs::remove_file(&wav);
-    assert!(r.is_err());
+    assert!(matches!(r, Err(crate::Error::Cancelled)));
 }
 
 #[test]
@@ -93,7 +93,7 @@ fn unknown_duration_is_an_error() {
     let wav = write_wav("nodur", 44_100, 44_100, |_| (0, 0));
     let r = compute_spectrogram(&wav, 0.0, 200, 64, &AtomicBool::new(false), |_, _| {});
     let _ = std::fs::remove_file(&wav);
-    assert!(r.is_err(), "duration 0 would smear the whole track into one column");
+    assert!(matches!(r, Err(crate::Error::UnknownDuration)), "duration 0 would smear the whole track into one column");
 }
 
 fn write_wav24(name: &str, sr: u32, frames: u32, f: impl Fn(u32) -> i32) -> std::path::PathBuf {
