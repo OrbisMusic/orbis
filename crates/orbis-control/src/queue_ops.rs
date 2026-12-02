@@ -10,14 +10,14 @@ mod tests;
 
 use crate::core_bus::OrbisCore;
 use orbis_db::queue_store::QueueEntry;
+use orbis_types::queue_rules::pick_radio_from;
 use orbis_types::{OrbisResponse, Track};
+use std::collections::HashSet;
 
 pub(crate) use save::{QueueSaver, restore_queue};
 
 /// Ids after the slot that every snapshot carries.
 pub(crate) const UPCOMING: u64 = 50;
-/// Catalog rows read per query when the core walks the whole library.
-const LIBRARY_PAGE: u32 = 500;
 /// Queue rows whose ids are read per query when looking for the next playable one (the window cap).
 const LOOKUP_BATCH: u64 = 500;
 
@@ -93,20 +93,16 @@ impl OrbisCore {
         Ok(None)
     }
 
-    /// Every catalog track in row order, `LIBRARY_PAGE` per read; a failed read ends the walk.
-    // shortcut: walks the whole catalog on the core thread (Orbit Radio's fallbacks), C6b bounds it to candidates.
-    pub(crate) fn library_tracks(&self) -> impl Iterator<Item = Track> + '_ {
-        let (mut after, mut page) = (Some(0_i64), Vec::new().into_iter());
-        std::iter::from_fn(move || {
-            loop {
-                if let Some(t) = page.next() {
-                    return Some(t);
-                }
-                let (tracks, last) = self.db.tracks_after(after?, LIBRARY_PAGE).ok()?;
-                after = last;
-                page = tracks.into_iter();
-            }
-        })
+    /// Up to `count` Orbit Radio picks after `seed`: `pick_radio_from`'s ranking over a bounded sample of the catalog
+    /// around the seed (`radio_candidates`, moved by `salt`), never every track. Queued candidates are found with one
+    /// pass over the in-memory queue rows, no id reads.
+    pub(crate) fn radio_picks(&self, seed: Option<&str>, salt: u64, count: usize) -> orbis_db::Result<Vec<String>> {
+        let found = self.db.radio_candidates(seed.unwrap_or(""), salt, orbis_db::ORBIT_CANDIDATES)?;
+        let rows: HashSet<i64> = found.iter().map(|(row, _)| *row).collect();
+        let queued_rows: HashSet<i64> = (0..self.queue.len()).filter_map(|i| self.queue.row_at(i)).filter(|r| rows.contains(r)).collect();
+        let queued: Vec<&str> = found.iter().filter(|(row, _)| queued_rows.contains(row)).map(|(_, t)| t.id.as_str()).collect();
+        let seed_track = seed.and_then(|id| found.iter().map(|(_, t)| t).find(|t| t.id == id));
+        Ok(pick_radio_from(found.iter().map(|(_, t)| t), seed_track, &queued, seed, count))
     }
 
     /// The ids of `entries`, aligned with them ("" for a row that left the catalog).

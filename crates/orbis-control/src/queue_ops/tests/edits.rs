@@ -21,6 +21,19 @@ fn append_radio_adds_unqueued_picks_and_starts_an_empty_queue() {
 }
 
 #[test]
+fn radio_ranks_within_candidates_only() {
+    let dir = fresh_dir("radio-cap");
+    let n = orbis_db::ORBIT_CANDIDATES + 52;
+    let all: Vec<String> = (0..n).map(|i| format!("t{i}")).collect();
+    let core = OrbisCore::start(&dir, open_db(&dir), all.iter().map(|id| track(id)).collect::<Vec<_>>()).unwrap();
+    set_queue(&core, &["t0"], 0);
+    // Asked for every track: only the sample around the seed (the seed itself left out) is ranked.
+    let s = edit(&core, QueueEdit::AppendRadio { count: n as u64 });
+    assert_eq!(s.queue_len, orbis_db::ORBIT_CANDIDATES as u64, "the seed plus the other candidates, never the whole catalog");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn remove_current_reloads_keeps_play_state() {
     let dir = fresh_dir("rm-cur");
     let core = OrbisCore::start(&dir, open_db(&dir), all_playable(&dir, &["a", "b", "c"])).unwrap();

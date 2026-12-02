@@ -290,27 +290,11 @@ impl OrbisDb {
         })
     }
 
-    /// Rows holding an analysis result (or failure marker); cheap change signal for cached Orbit indexes.
-    pub fn analysis_count(&self) -> Result<u64> {
-        self.with_reader(|c| Ok(c.query_row("SELECT COUNT(*) FROM tracks WHERE mel_json != '[]'", [], |r| r.get::<_, i64>(0))?.max(0) as u64))
-    }
-
     /// Ids that need no (re-)analysis: a `dim`-long vector, or a recorded failure.
     pub fn settled_analysis_ids(&self, dim: usize) -> Result<std::collections::HashSet<String>> {
         self.with_reader(|c| {
             let mut stmt = c.prepare(&format!("SELECT id FROM tracks WHERE {}", crate::library_reads::SETTLED))?;
             let rows = stmt.query_map(params![ANALYSIS_FAILED, dim as i64], |r| r.get(0))?;
-            Ok(rows.flatten().collect())
-        })
-    }
-
-    pub fn list_tracks_with_embeddings(&self) -> Result<Vec<EmbeddingRow>> {
-        self.with_reader(|conn| {
-            let mut stmt = conn.prepare("SELECT id, curation_state, is_online, mel_json FROM tracks")?;
-            let rows = stmt.query_map([], |r| {
-                let mel_str: String = r.get(3)?;
-                Ok((r.get(0)?, CurationState::parse(&r.get::<_, String>(1)?), r.get::<_, i64>(2)? != 0, serde_json::from_str(&mel_str).unwrap_or_default()))
-            })?;
             Ok(rows.flatten().collect())
         })
     }

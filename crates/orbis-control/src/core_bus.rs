@@ -6,7 +6,7 @@ use crate::error::Result;
 use crate::gear_profiles::GearProfileStore;
 use crate::queue_ops::{QueueSaver, restore_queue};
 use async_channel::{Receiver, Sender};
-use orbis_analysis::{AnalysisCoordinator, OrbitIndex};
+use orbis_analysis::AnalysisCoordinator;
 use orbis_audio::{AudioDeviceWatcher, AudioEngine};
 use orbis_db::OrbisDb;
 use orbis_db::queue_store::QueueModel;
@@ -28,8 +28,6 @@ const READERS: usize = 2;
 const TRACK_CACHE: usize = 64;
 
 pub type RpcRequest = (OrbisCommand, Sender<OrbisResponse>);
-/// (analysed row count, listening pairs, index) the cached Orbit Radio index was built from.
-pub(crate) type OrbitCache = (u64, Vec<(String, String, bool)>, OrbitIndex);
 
 /// Executor-agnostic handle (`async-channel`) shared by GPUI UI, UDS daemon, MCP server, and Remote WS.
 /// Backed transparently by local `OrbisCore`, UDS `orbis.sock`, or remote Mac WebSocket (`orbis --connect`).
@@ -100,8 +98,6 @@ pub struct OrbisCore {
     track_cache_at: std::cell::Cell<u64>,
     /// `LibraryUpdated`'s count: catalog rows at start, plus what the core ingested, minus what it removed.
     pub(crate) library_len: usize,
-    /// `None` forces a rebuild on the next Orbit Radio request.
-    pub(crate) orbit_cache: Option<OrbitCache>,
     pub queue: QueueModel,
     pub slot: u64,
     pub(crate) queue_saver: Option<QueueSaver>,
@@ -164,7 +160,6 @@ impl OrbisCore {
                 track_cache: RefCell::default(),
                 track_cache_at: std::cell::Cell::new(0),
                 library_len: 0,
-                orbit_cache: None,
                 queue: QueueModel::default(),
                 slot: 0,
                 queue_saver: None,

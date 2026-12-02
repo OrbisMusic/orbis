@@ -47,26 +47,25 @@ impl OrbisCore {
         } else {
             seed
         };
-        // Parsing every analysed track's vector is too slow per request at 300K tracks: rebuild only on change.
-        let count = self.db.analysis_count().unwrap_or(0);
+        // An index over a bounded sample around the seed, built per request and dropped: never every embedding. The
+        // listening pairs' tracks join the sample so the learned weights see them.
         let pairs = orbis_analysis::orbit_pairs(&self.db.play_history().unwrap_or_default());
-        let cache = match self.orbit_cache.take() {
-            Some(c) if c.0 == count && c.1 == pairs => c,
-            _ => {
-                let idx = OrbitIndex::build_personalized(self.db.list_tracks_with_embeddings().unwrap_or_default(), &pairs);
-                (count, pairs, idx)
-            }
-        };
+        let also: Vec<&str> = pairs.iter().flat_map(|(a, b, _)| [a.as_str(), b.as_str()]).collect();
+        let rows = self.db.orbit_candidates(&seed_id, &also, orbis_db::ORBIT_CANDIDATES).unwrap_or_default();
         let cap = if limit == 0 { 15 } else { limit.min(100) };
-        let mut picks: Vec<String> = cache.2.nearest(&seed_id, cap).into_iter().map(|(id, _)| id).collect();
-        self.orbit_cache = Some(cache);
+        let mut picks: Vec<String> = OrbitIndex::build_personalized(rows, &pairs).nearest(&seed_id, cap).into_iter().map(|(id, _)| id).collect();
         // Fallback when tracks are still undergoing background analysis: match same genre/different track.
         if picks.is_empty() {
             let seed_genre = self.track(&seed_id).map(|t| t.primary_genre().to_string()).unwrap_or_default();
             if seed_genre.is_empty() {
                 return OrbisResponse::Error { code: "orbit_no_seed".into(), message: "seed track is not analysed yet and has no genre to match".into() };
             }
-            picks = self.library_tracks().filter(|t| t.id != seed_id && t.primary_genre().eq_ignore_ascii_case(&seed_genre)).take(cap).map(|t| t.id).collect();
+            let found = match self.db.radio_candidates(&seed_id, 0, orbis_db::ORBIT_CANDIDATES) {
+                Ok(found) => found,
+                Err(e) => return queue_read_failed(&e),
+            };
+            let same_genre = found.into_iter().map(|(_, t)| t).filter(|t| t.id != seed_id && t.primary_genre().eq_ignore_ascii_case(&seed_genre));
+            picks = same_genre.take(cap).map(|t| t.id).collect();
         }
         let (entries, _) = match self.queue_entries(&picks) {
             Ok(found) => found,

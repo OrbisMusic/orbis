@@ -1,5 +1,5 @@
-//! What the core reads of the library on demand, since it keeps no copy of it: tracks by id, the catalog in row
-//! order, the analysis still to do, and the volumes the files live on.
+//! What the core reads of the library on demand, since it keeps no copy of it: tracks by id, the analysis still to
+//! do, and the volumes the files live on (Orbit Radio's sample is in `radio_reads`).
 
 use crate::listing::track_rows;
 use crate::writer::ANALYSIS_FAILED;
@@ -31,18 +31,6 @@ impl OrbisDb {
     pub fn track_count(&self) -> Result<usize> {
         self.with_reader(|c| Ok(c.query_row("SELECT COUNT(*) FROM tracks", [], |r| r.get::<_, i64>(0))?))
             .map(|n| usize::try_from(n).unwrap_or(0))
-    }
-
-    /// Up to `limit` catalog tracks after row `after`, in row order (the order they first joined the catalog), and the
-    /// last row read, to go on from; `None` past the end.
-    pub fn tracks_after(&self, after: i64, limit: u32) -> Result<(Vec<Track>, Option<i64>)> {
-        self.with_reader(|c| {
-            let mut stmt = c.prepare_cached("SELECT rowid, id FROM tracks WHERE rowid > ?1 ORDER BY rowid LIMIT ?2")?;
-            let page: Vec<(i64, String)> = stmt.query_map(params![after, limit], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
-            let last = page.last().map(|(row, _)| *row);
-            let ids: Vec<String> = page.into_iter().map(|(_, id)| id).collect();
-            Ok((track_rows(c, &ids, "")?, last))
-        })
     }
 
     /// `(id, file)` of every catalog track whose analysis is not settled for `dim`-long vectors.
@@ -97,7 +85,7 @@ mod tests {
     }
 
     #[test]
-    fn the_core_reads_tracks_by_id_by_row_and_by_volume() {
+    fn the_core_reads_tracks_by_id_and_by_volume() {
         let dir = std::env::temp_dir().join(format!("orbis-db-library-reads-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let (db, ..) = crate::testing::open(&dir, "orbis.sqlite");
@@ -117,11 +105,6 @@ mod tests {
         let asked = ["c", "nope", "a", "c"].map(String::from);
         assert_eq!(ids(db.tracks(&asked).unwrap()), ["c", "a", "c"], "in the asked order, unknown ids left out");
         assert_eq!(ids(db.ingested_tracks(&["a".into(), "b".into()]).unwrap()), ["b"], "only rows the core ingested");
-
-        let (first, last) = db.tracks_after(0, 2).unwrap();
-        let (rest, end) = db.tracks_after(last.unwrap(), 2).unwrap();
-        assert_eq!([ids(first), ids(rest)].concat(), ["a", "b", "c"], "row order, page after page");
-        assert_eq!(db.tracks_after(end.unwrap(), 2).unwrap(), (Vec::new(), None));
 
         assert_eq!(db.library_volumes().unwrap(), ["/Volumes/Ext", "/Volumes/Nas"].map(std::path::PathBuf::from));
         assert_eq!(db.pending_analysis(83).unwrap().len(), 3, "nothing analysed yet");

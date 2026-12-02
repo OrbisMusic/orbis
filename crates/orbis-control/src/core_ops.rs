@@ -121,7 +121,6 @@ impl OrbisCore {
         self.library_len = self.library_len.saturating_sub(usize::try_from(removed).unwrap_or(usize::MAX));
         self.forget_cached_tracks();
         let _ = self.search.sync_from_db(&self.db);
-        self.orbit_cache = None;
         let len = self.queue.len();
         let positions = self.queue.remove_ids(&rows);
         if !positions.is_empty() {

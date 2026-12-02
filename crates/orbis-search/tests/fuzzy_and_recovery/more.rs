@@ -127,7 +127,7 @@ fn removed_tracks_leave_db_and_index_but_offline_and_present_files_stay() {
     fs::remove_file(&gone).unwrap();
     let removed = db.remove_tracks(vec!["gone".into(), "kept".into(), "nas".into()]).unwrap();
     assert_eq!(removed, 1, "only the deleted file on a mounted volume goes");
-    let ids: Vec<String> = db.list_tracks_with_embeddings().unwrap().into_iter().map(|r| r.0).collect();
+    let ids: Vec<String> = db.orbit_candidates("kept", &[], orbis_db::ORBIT_CANDIDATES).unwrap().into_iter().map(|r| r.0).collect();
     assert!(!ids.contains(&"gone".to_string()) && ids.contains(&"kept".to_string()) && ids.contains(&"nas".to_string()), "{ids:?}");
     assert!(db.album_graph(&["gone".into()]).unwrap().credits.is_empty(), "credits of removed track stay");
 

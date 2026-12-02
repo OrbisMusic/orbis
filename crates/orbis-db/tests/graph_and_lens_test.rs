@@ -143,7 +143,7 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
     .expect("re-ingest analyzed track");
     let lens_after = db.query_lens(&criteria).expect("query lens after re-ingest");
     assert_eq!(lens_after.track_ids, vec!["ed-cd".to_string()], "re-ingest must preserve LRA");
-    let embs = db.list_tracks_with_embeddings().unwrap();
+    let embs = db.orbit_candidates("ed-cd", &[], orbis_db::ORBIT_CANDIDATES).unwrap();
     let cd_emb = embs.iter().find(|(id, _, _, _)| id == "ed-cd").expect("ed-cd row");
     assert_eq!(cd_emb.3.len(), 64, "re-ingest must preserve 64-D Mel embedding");
 

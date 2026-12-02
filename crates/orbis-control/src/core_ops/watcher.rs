@@ -65,9 +65,6 @@ impl OrbisCore {
         if volumes_changed || !gone_ids.is_empty() || moved {
             self.spawn_reconcile();
         }
-        if volumes_changed || !gone_ids.is_empty() {
-            self.orbit_cache = None;
-        }
     }
 }
 

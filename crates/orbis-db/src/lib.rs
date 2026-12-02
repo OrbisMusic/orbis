@@ -11,6 +11,7 @@ mod listing;
 pub mod metadata_store;
 mod qos;
 pub mod queue_store;
+mod radio_reads;
 mod readers;
 mod reconcile;
 pub mod scanner;
@@ -26,6 +27,7 @@ mod writer_ops;
 
 pub use error::{Error, Result};
 pub use queue_store::QueueStore;
+pub use radio_reads::ORBIT_CANDIDATES;
 pub use readers::start_readers;
 pub use reconcile::reconcile_missing;
 pub use session::COUNTED_PLAY_PCT;

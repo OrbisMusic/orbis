@@ -2,7 +2,6 @@
 
 use super::{queue_read_failed, slot_after_removal, with_rejected};
 use crate::core_bus::OrbisCore;
-use orbis_types::queue_rules::pick_radio_from;
 use orbis_types::{OrbisResponse, QueueEdit};
 use std::collections::HashSet;
 
@@ -113,11 +112,11 @@ impl OrbisCore {
                     Ok(seed) => seed,
                     Err(e) => return queue_read_failed(&e),
                 };
-                // shortcut: every queued id is read back and every catalog track scored per request; C6b bounds both.
-                let rows: Vec<i64> = (0..len).filter_map(|i| self.queue.row_at(i)).collect();
-                let queued = self.db.ids_for_rows(&rows).unwrap_or_default();
-                let seed_track = seed.as_deref().and_then(|id| self.track(id));
-                let picks = pick_radio_from(self.library_tracks(), seed_track.as_ref(), &queued, seed.as_deref(), count as usize);
+                // The queue length moves the sample, so each append sees other tracks of the catalog.
+                let picks = match self.radio_picks(seed.as_deref(), len, count as usize) {
+                    Ok(picks) => picks,
+                    Err(e) => return queue_read_failed(&e),
+                };
                 let (entries, _) = match self.queue_entries(&picks) {
                     Ok(found) => found,
                     Err(e) => return queue_read_failed(&e),
