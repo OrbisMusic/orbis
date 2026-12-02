@@ -1,8 +1,11 @@
 use crate::assets::icon_svg;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, StatefulInteractiveElement, Styled, div};
+use gpui::{
+    AnyElement, Context, FontWeight, HighlightStyle, InteractiveElement, IntoElement, ParentElement, Rgba, StatefulInteractiveElement, Styled, StyledText, div,
+};
 use orbis_types::ParsedLyrics;
+use std::ops::Range;
 
 pub(super) fn render_synced_karaoke(
     app: &OrbisApp,
@@ -55,14 +58,10 @@ pub(super) fn render_synced_karaoke(
             .line_height(p.px(34.0))
             .font_weight(FontWeight::MEDIUM);
         if is_active {
-            // Each word fades from dim to accent as it is sung. Colour is the only effect.
+            // Highlight words inside one StyledText so active and inactive lines share identical layout and wrapping.
             let words = parsed.karaoke_words(i, elapsed, duration);
-            row.flex()
-                .flex_wrap()
-                .justify_center()
-                .gap_x(p.px(7.0))
-                .children(words.into_iter().map(|(w, fill)| div().text_color(mix(dim, p.accent, fill)).child(w)))
-                .into_any_element()
+            let highlights = word_highlights(&line.text, &words, dim, p.accent);
+            row.text_color(dim).child(StyledText::new(line.text.clone()).with_highlights(highlights)).into_any_element()
         } else {
             row.text_color(Rgba { a: if past { 0.35 } else { 0.6 }, ..p.ink }).child(line.text.clone()).into_any_element()
         }
@@ -98,6 +97,23 @@ fn render_music_row(progress: Option<f32>, dim: Rgba, p: Palette) -> gpui::Div {
             let fill = progress.map_or(0.0, |t| (t * 3.0 - k as f32).clamp(0.0, 1.0));
             div().size(p.px(9.0)).rounded(p.r(999.0)).bg(mix(dim, p.accent, fill))
         }))
+}
+
+pub(super) fn word_highlights(text: &str, words: &[(String, f32)], dim: Rgba, accent: Rgba) -> Vec<(Range<usize>, HighlightStyle)> {
+    let mut cursor = 0;
+    let mut out = Vec::with_capacity(words.len());
+    for (w, fill) in words {
+        if w.is_empty() {
+            continue;
+        }
+        if let Some(rel) = text[cursor..].find(w.as_str()) {
+            let start = cursor + rel;
+            let end = start + w.len();
+            out.push((start..end, HighlightStyle { color: Some(mix(dim, accent, *fill).into()), ..Default::default() }));
+            cursor = end;
+        }
+    }
+    out
 }
 
 fn mix(a: Rgba, b: Rgba, t: f32) -> Rgba {

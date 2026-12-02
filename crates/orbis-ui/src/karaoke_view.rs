@@ -50,16 +50,18 @@ impl OrbisApp {
         let mut off = scroll.offset();
         let gap = f32::from(target - off.y);
         let in_glide = t > 0.0 && t < 1.0 && self.is_playing();
-        // Only the time-driven glide may set the offset outright; seeks, clicks and resizes catch up softly.
-        if gap.abs() > f32::from(row.size.height) * 1.5 || (!in_glide && gap.abs() >= 0.1) {
-            off.y += (target - off.y) * (1.0 - (-10.0 * dt).exp());
-        } else if in_glide {
-            off.y = target;
+        // Always ease the scroll offset toward `target` so audio-clock jitter and 30Hz->120Hz wakeups never step raw pixels.
+        if gap.abs() >= 0.25 {
+            off.y += (target - off.y) * (1.0 - (-14.0 * dt).exp());
+            scroll.set_offset(off);
+            true
         } else {
-            return in_glide;
+            if gap != 0.0 {
+                off.y = target;
+                scroll.set_offset(off);
+            }
+            in_glide
         }
-        scroll.set_offset(off);
-        true
     }
 }
 
