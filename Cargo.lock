@@ -4856,6 +4856,7 @@ dependencies = [
  "objc",
  "orbis-catalog",
  "orbis-control",
+ "orbis-db",
  "orbis-deck",
  "orbis-mcp",
  "orbis-remote",

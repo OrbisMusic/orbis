@@ -1,5 +1,5 @@
-use image::Limits;
 use crate::vimage::{RgbaImage, scale_rgba_vimage};
+use image::Limits;
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Cursor, Read};
