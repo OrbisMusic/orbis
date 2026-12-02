@@ -1,5 +1,5 @@
 use super::thumbs::Thumbs;
-use gpui::{App, Bounds, Canvas, Corners, Pixels, RenderImage, Window, canvas};
+use gpui::{App, Bounds, Canvas, Corners, Pixels, RenderImage, Window, WindowId, canvas};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -31,14 +31,15 @@ const MAX_SOURCE_SIDE: u32 = 1024;
 struct CropCache {
     tick: u64,
     sources: HashMap<CoverSrc, (Option<Arc<image::RgbaImage>>, u64)>,
-    crops: Thumbs<(CoverSrc, u32)>,
+    /// Per window: each window's atlas releases only its own sprites.
+    crops: HashMap<WindowId, Thumbs<(CoverSrc, u32)>>,
 }
 
 thread_local! {
     static CROPS: RefCell<CropCache> = RefCell::new(CropCache::default());
 }
 
-pub(super) fn evict_oldest<K: Clone + Eq + std::hash::Hash, V>(map: &mut HashMap<K, (V, u64)>, cap: usize) -> Option<V> {
+fn evict_oldest<K: Clone + Eq + std::hash::Hash, V>(map: &mut HashMap<K, (V, u64)>, cap: usize) -> Option<V> {
     if map.len() < cap {
         return None;
     }
@@ -82,7 +83,8 @@ impl CropCache {
         let tick = self.tick;
         let bucket = (aspect * ASPECT_STEPS).round().max(1.0) as u32;
         let key = (src.clone(), bucket);
-        if let Some(img) = self.crops.get(&key) {
+        let win = window.window_handle().window_id();
+        if let Some(img) = self.crops.entry(win).or_default().get(&key) {
             return Some(img);
         }
         let source = match self.sources.get_mut(src) {
@@ -100,13 +102,35 @@ impl CropCache {
         }?;
         let cropped = crop_to_aspect(&source, bucket as f32 / ASPECT_STEPS, matches!(src, CoverSrc::Pattern { .. }));
         let img = Arc::new(RenderImage::new([image::Frame::new(cropped)]));
-        // shortcut: frees the sprite in this window's atlas only; a crop also shown in another
-        // window (mini player) stays in that atlas until the window closes.
-        self.crops.insert(key, Arc::clone(&img), |old| {
-            let _ = window.drop_image(old);
-        });
+        // shortcut: thumbs of a closed window stay (<= the caps) until the app exits.
+        if self.crops.entry(win).or_default().insert(key, Arc::clone(&img)) {
+            release_when_idle(window, win);
+        }
         Some(img)
     }
+}
+
+/// Never release inside a frame: a cached view replays its sprite without painting, so a freed texture
+/// would crash the atlas. Frame callbacks run before the next draw: mark what was painted so far, force
+/// a full repaint (`refresh` disables view reuse), and flush on the frame after it.
+fn release_when_idle(window: &Window, win: WindowId) {
+    window.on_next_frame(move |window, _| {
+        CROPS.with(|c| {
+            if let Some(t) = c.borrow_mut().crops.get_mut(&win) {
+                t.mark();
+            }
+        });
+        window.refresh();
+        window.on_next_frame(move |window, _| {
+            CROPS.with(|c| {
+                if let Some(t) = c.borrow_mut().crops.get_mut(&win) {
+                    t.flush(|old| {
+                        let _ = window.drop_image(old);
+                    });
+                }
+            });
+        });
+    });
 }
 
 /// `ObjectFit::Cover` image with real rounded corners, whatever is behind it.
