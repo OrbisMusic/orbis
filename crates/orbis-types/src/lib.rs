@@ -9,9 +9,12 @@ pub mod headspace;
 pub mod library_query;
 pub mod lyrics;
 pub mod metadata;
+pub mod queries;
 pub mod queue_rules;
+mod session;
 pub mod signal;
 pub mod speaker;
+pub mod store_write;
 pub mod version;
 
 use serde::{Deserialize, Serialize};
@@ -35,10 +38,13 @@ pub use graph::{
     SearchHitKind, TrackAnalysis, TrackStat, Work, parse_key_token,
 };
 pub use headspace::{DitherBits, DitherConfig, HeadSpaceConfig, NoiseShaping};
+pub use queries::{ClassicalGraphIndex, QueryHandle, QueryRequest, Reply};
+pub use session::{PersistedSession, default_music_dir};
 pub use signal::{
     ChainStage, DspConfig, FidelityLedger, IntegrityTier, LoudnessNormMode, MAX_PEQ_BANDS, PeqBand, PeqFilterKind, StreamMode, UpsampleMode, VolumeMode,
 };
 pub use speaker::{DsdModulatorMode, SpeakerSetupConfig};
+pub use store_write::StoreWrite;
 pub use version::{APP_VERSION, CHANGELOG_MD, ChangelogEntry, is_newer_version, parse_changelog_entries, parse_latest_version_from_changelog};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

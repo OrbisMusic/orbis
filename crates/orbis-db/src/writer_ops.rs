@@ -9,9 +9,14 @@ fn now_unix_secs() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
-pub fn open_rw_connection(db_path: &Path) -> Result<Connection> {
+/// The writer's connection: WAL, a 16 MiB page cache, no mmap (per-connection RSS), the WAL capped at 64 MiB.
+pub(crate) const WRITER_PRAGMAS: &str = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; \
+     PRAGMA cache_size = -16000; PRAGMA temp_store = MEMORY; PRAGMA optimize = 0x10002; PRAGMA journal_size_limit = 67108864;";
+
+/// A read-write connection with the schema applied; only the writer actor (`OrbisDb::open`) holds one.
+pub(crate) fn open_rw_connection(db_path: &Path) -> Result<Connection> {
     let conn = Connection::open(db_path)?;
-    conn.execute_batch("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA mmap_size = 67108864;")?;
+    conn.execute_batch(WRITER_PRAGMAS)?;
     conn.execute_batch(include_str!("../sql/0001_init.sql"))?;
     conn.execute_batch(include_str!("../sql/0002_graph_and_outbox.sql"))?;
     crate::bookmarks_and_profiles::ensure_v3_schema(&conn)?;

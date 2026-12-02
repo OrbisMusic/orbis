@@ -114,7 +114,7 @@ impl OrbisApp {
                     if let Some(v) = patch.genre {
                         tr.genre = v;
                     }
-                    saved = self.store.save_user_tracks(std::slice::from_ref(tr)).is_ok();
+                    saved = self.writes.write(orbis_types::StoreWrite::UserTracks(vec![tr.clone()])).is_ok();
                 }
                 self.tracks_rev = self.tracks_rev.wrapping_add(1);
                 self.engine_ui.tag_editor = None;

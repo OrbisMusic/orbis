@@ -5,16 +5,18 @@ use crate::bookmarks_and_profiles::{
 use crate::editions::{list_album_editions, set_preferred_edition};
 use crate::graph_queries::{query_album_graph, query_track_loudness_db};
 use crate::lens::query_lens;
+use crate::queue_store::{QueueEntry, QueueModel, QueueStore};
 use crate::writer_ops::{
     exec_ingest_batch, exec_reenqueue_all_search, exec_relink_path, exec_remove_tracks, exec_save_analysis, exec_save_work, exec_set_volumes_online,
     open_rw_connection,
 };
 use crate::{Error, Result};
+use orbis_types::library_query::LibraryQuery;
 use orbis_types::{
     AlbumEdition, AlbumGraphDetails, Credit, CurationState, DeviceAudioProfile, FacetBucket, LensBookmark, LensCriteria, LensResult, LoudnessNormMode,
-    Movement, PairedDevice, Track, TrackAnalysis, Work,
+    Movement, PairedDevice, StoreWrite, Track, TrackAnalysis, Work,
 };
-use rusqlite::{Connection, OpenFlags, params};
+use rusqlite::{Connection, params};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
@@ -62,11 +64,16 @@ enum WriteOp {
     SaveRemoteDevice(PairedDevice, String, Sender<Result<()>>),
     RevokeRemoteDevice(String, Sender<Result<()>>),
     PruneOutbox(u64, Sender<Result<()>>),
+    Store(StoreWrite, Sender<Result<bool>>),
+    SyncDisplay(Arc<Vec<Track>>, Sender<Result<()>>),
+    SaveQueue(Arc<QueueModel>, u64, Sender<Result<()>>),
+    SaveQueueSlot(u64, Sender<Result<()>>),
 }
 
-/// Zero-`SQLITE_BUSY` Single-Writer Actor paired with a persistent `64MB mmap` read-only handle.
+/// The single writer: an actor thread owns the only read-write connection; clones share it and one read-only handle.
 #[derive(Clone)]
 pub struct OrbisDb {
+    path: Arc<PathBuf>,
     reader: Arc<Mutex<Connection>>,
     writer_tx: SyncSender<WriteOp>,
 }
@@ -87,10 +94,11 @@ impl OrbisDb {
         }
         let mut conn = open_rw_connection(db_path)?;
         crate::restrict_private_file(db_path);
-        let ro_conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        ro_conn.execute_batch("PRAGMA busy_timeout = 5000; PRAGMA mmap_size = 67108864;")?;
+        let ro_conn = crate::readers::open_read_only(db_path)?;
         let (tx, rx) = mpsc::sync_channel::<WriteOp>(256);
-        thread::spawn(move || {
+        thread::Builder::new().name("orbis-db-writer".into()).spawn(move || {
+            // What the session's table mirror holds after the last save (see `user_state`).
+            let mut synced = None;
             while let Ok(op) = rx.recv() {
                 // A panicking op drops its reply sender (the caller gets an error); the actor keeps serving.
                 let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match op {
@@ -163,13 +171,53 @@ impl OrbisDb {
                         let capped = max_seq.min(i64::MAX as u64) as i64;
                         let _ = r.send(conn.execute("DELETE FROM search_outbox WHERE seq <= ?1", params![capped]).map(|_| ()).map_err(Into::into));
                     }
+                    WriteOp::Store(w, r) => {
+                        let _ = r.send(crate::store_ops::exec_store(&conn, &mut synced, &w));
+                    }
+                    WriteOp::SyncDisplay(tracks, r) => {
+                        let _ = r.send(crate::catalog::sync_display(&conn, &tracks));
+                    }
+                    WriteOp::SaveQueue(model, slot, r) => {
+                        let _ = r.send(QueueStore::save(&conn, &model, slot));
+                    }
+                    WriteOp::SaveQueueSlot(slot, r) => {
+                        let _ = r.send(QueueStore::save_slot(&conn, slot));
+                    }
                 }));
                 if run.is_err() {
                     eprintln!("orbis: db writer op panicked; continuing");
                 }
             }
-        });
-        Ok(Self { reader: Arc::new(Mutex::new(ro_conn)), writer_tx: tx })
+        })?;
+        Ok(Self { path: Arc::new(db_path.to_path_buf()), reader: Arc::new(Mutex::new(ro_conn)), writer_tx: tx })
+    }
+
+    /// The database file, for opening readers on it (`start_readers`, `OrbisStore::open`).
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// One UI write (`OrbisCommand::Store`); `Ok(false)` when it changed nothing.
+    pub fn store(&self, write: StoreWrite) -> Result<bool> {
+        self.send_op(|tx| WriteOp::Store(write, tx))
+    }
+    /// Mirrors the library as the UI shows it into the catalog (see `catalog::sync_display`).
+    pub fn sync_display(&self, tracks: Arc<Vec<Track>>) -> Result<()> {
+        self.send_op(|tx| WriteOp::SyncDisplay(tracks, tx))
+    }
+    pub fn save_queue(&self, model: Arc<QueueModel>, slot: u64) -> Result<()> {
+        self.send_op(|tx| WriteOp::SaveQueue(model, slot, tx))
+    }
+    pub fn save_queue_slot(&self, slot: u64) -> Result<()> {
+        self.send_op(|tx| WriteOp::SaveQueueSlot(slot, tx))
+    }
+    /// The saved queue and slot, or `None` when none was saved.
+    pub fn load_queue(&self) -> Result<Option<(QueueModel, u64)>> {
+        self.with_reader(QueueStore::load)
+    }
+    /// The tracks answering `q`, in its order, as queue rows.
+    pub fn fill_queue(&self, q: &LibraryQuery) -> Result<Vec<QueueEntry>> {
+        self.with_reader(|c| QueueStore::fill_from_query(c, q))
     }
 
     fn with_reader<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {

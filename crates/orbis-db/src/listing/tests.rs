@@ -1,7 +1,8 @@
 use super::Order;
-use crate::{Error, OrbisStore, PersistedSession};
+use crate::{Error, OrbisDb, OrbisStore};
 use orbis_types::Track;
 use orbis_types::library_query::{GroupKind, GroupRow, LibraryQuery, Listing, ListingId, PAGE_ROWS, QuerySort};
+use orbis_types::{PersistedSession, StoreWrite};
 use std::path::PathBuf;
 
 const TITLES: [&str; 9] = ["Ngủ ngon", "Hương Sen", "So What", "so what", "Đồi Cỏ Non", "Anh ơi", "", "Thanh xuân", "Ångström"];
@@ -53,6 +54,7 @@ fn fixture(n: usize) -> Vec<Track> {
 }
 
 struct Lib {
+    db: OrbisDb,
     store: OrbisStore,
     tracks: Vec<Track>,
     dir: PathBuf,
@@ -68,11 +70,10 @@ impl Drop for Lib {
 fn lib(tag: &str, n: usize) -> Lib {
     let dir = std::env::temp_dir().join(format!("orbis-listing-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let store = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap();
+    let (db, store, _) = crate::testing::open(&dir, "db.sqlite");
     let tracks = fixture(n);
-    store.save_user_tracks(&tracks).unwrap();
-    store.sync_display(&tracks).unwrap();
+    db.store(StoreWrite::UserTracks(tracks.clone())).unwrap();
+    db.sync_display(std::sync::Arc::new(tracks.clone())).unwrap();
     let mut session = PersistedSession { liked: tracks.iter().step_by(7).map(|t| t.id.clone()).collect(), ..Default::default() };
     for (i, t) in tracks.iter().enumerate() {
         if i % 6 != 0 {
@@ -82,8 +83,8 @@ fn lib(tag: &str, n: usize) -> Lib {
             session.play_counts.insert(t.id.clone(), (i % 4) as u32);
         }
     }
-    store.save_session(&session).unwrap();
-    Lib { store, tracks, dir }
+    db.store(StoreWrite::Session(Box::new(session))).unwrap();
+    Lib { db, store, tracks, dir }
 }
 
 /// Every page of a fresh listing joined, checking each full page but the last.
@@ -179,13 +180,15 @@ fn listing_order_is_unchanged() {
 #[test]
 fn every_listing_query_uses_an_index() {
     let l = lib("plan", 2_000);
-    l.store.conn.execute_batch("ANALYZE").unwrap();
+    // The read-only store cannot ANALYZE; plans are checked on a connection that sees the fresh statistics.
+    let raw = crate::writer_ops::open_rw_connection(&l.dir.join("db.sqlite")).unwrap();
+    raw.execute_batch("ANALYZE").unwrap();
     let liked = LibraryQuery { liked_only: true, liked_order: true, sort: QuerySort::Index, ..Default::default() };
     let unfiltered = SORTS.into_iter().flat_map(|sort| [true, false].map(|asc| LibraryQuery { sort, asc, ..Default::default() }));
     for q in unfiltered.chain([liked.clone(), LibraryQuery { asc: false, ..liked }]) {
         let order = Order::of(&Listing::Tracks(q.clone()));
         for sql in order.statements("tracks.id").into_iter().chain(order.statements(&order.key_columns())) {
-            let mut stmt = l.store.conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+            let mut stmt = raw.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
             let mut rows = stmt.raw_query();
             while let Some(row) = rows.next().unwrap() {
                 let detail: String = row.get(3).unwrap();
@@ -204,7 +207,7 @@ fn page_after_edit_reports_new_generation() {
     assert_eq!(l.store.track_page(before.id, 2).unwrap().len(), 600 - 2 * PAGE_ROWS as usize);
     // The display order flips: anchors kept from before would start page 1 at the wrong row.
     let reversed: Vec<Track> = l.tracks.iter().rev().cloned().collect();
-    l.store.sync_display(&reversed).unwrap();
+    l.db.sync_display(std::sync::Arc::new(reversed.clone())).unwrap();
     let after = l.store.open_listing(&Listing::Tracks(q.clone())).unwrap();
     assert!(after.generation > before.generation);
     assert_eq!(l.store.track_page(before.id, 1).unwrap(), l.store.track_page(after.id, 1).unwrap());

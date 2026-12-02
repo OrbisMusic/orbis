@@ -62,7 +62,7 @@ impl OrbisApp {
             self.engine_ui.au_status = status;
         }
         self.last_persist = Instant::now();
-        if self.store.save_session(&self.session).is_err() {
+        if self.writes.write(orbis_types::StoreWrite::Session(Box::new(self.session.clone()))).is_err() {
             self.toast_error(t(self.session.locale, "toast.save_session_failed"));
         }
     }

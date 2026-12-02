@@ -1,0 +1,77 @@
+//! Read-only connections: the one opener and the reader threads behind `QueryHandle`.
+
+use crate::{OrbisStore, Result};
+use orbis_types::{QueryHandle, QueryRequest, Reply};
+use rusqlite::{Connection, OpenFlags};
+use std::path::{Path, PathBuf};
+use std::thread;
+
+/// Every read-only connection: an 8 MiB page cache and no mmap (budget: writer 16 MiB + 8 MiB per reader).
+pub(crate) const READER_PRAGMAS: &str = "PRAGMA busy_timeout = 5000; PRAGMA cache_size = -8000;";
+
+/// Requests waiting for a reader; senders wait (backpressure) once it is full.
+const QUEUED_READS: usize = 64;
+
+pub(crate) fn open_read_only(db_path: &Path) -> Result<Connection> {
+    let conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+    conn.execute_batch(READER_PRAGMAS)?;
+    crate::library_query::register_functions(&conn)?;
+    Ok(conn)
+}
+
+/// Starts `n` reader threads (at least one), each with its own read-only connection; they stop once every
+/// `QueryHandle` is dropped. Listing pages need their listing's anchors, which live on one connection, so the first
+/// reader serves every listing request and hands the rest to the others.
+pub fn start_readers(db_path: &Path, n: usize) -> Result<QueryHandle> {
+    let (tx, rx) = async_channel::bounded::<QueryRequest>(QUEUED_READS);
+    let (side_tx, side_rx) = async_channel::bounded::<QueryRequest>(QUEUED_READS);
+    let n = n.max(1);
+    for i in 0..n {
+        let store = OrbisStore::open(db_path, PathBuf::new())?;
+        let (rx, side_rx) = (rx.clone(), side_rx.clone());
+        // Only the first reader forwards: the side lane closes when it stops.
+        let side_tx = (i == 0 && n > 1).then(|| side_tx.clone());
+        thread::Builder::new().name(format!("orbis-db-reader-{i}")).spawn(move || {
+            crate::qos::set_user_initiated_qos();
+            let lane = if i == 0 { rx } else { side_rx };
+            while let Ok(request) = lane.recv_blocking() {
+                match &side_tx {
+                    Some(side) if !request.is_listing() => {
+                        let _ = side.send_blocking(request);
+                    }
+                    _ => serve_guarded(&store, request),
+                }
+            }
+        })?;
+    }
+    Ok(QueryHandle(tx))
+}
+
+fn serve_guarded(store: &OrbisStore, request: QueryRequest) {
+    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| serve(store, request))).is_err() {
+        eprintln!("orbis: db reader request panicked; continuing");
+    }
+}
+
+/// Answers `reply` unless nobody waits for it any more; a failed read answers `None`.
+fn answer<T>(reply: &Reply<T>, read: impl FnOnce() -> Option<T>) {
+    if !reply.is_closed() {
+        let _ = reply.try_send(read());
+    }
+}
+
+fn serve(store: &OrbisStore, request: QueryRequest) {
+    match request {
+        QueryRequest::Open(listing, r) => answer(&r, || store.open_listing(&listing).ok()),
+        QueryRequest::TrackPage(id, page, r) => answer(&r, || store.track_page(id, page).ok()),
+        QueryRequest::GroupPage(id, page, r) => answer(&r, || store.group_page(id, page).ok()),
+        QueryRequest::Rows(ids, r) => answer(&r, || store.rows(&ids).ok()),
+        QueryRequest::Waveform(id, r) => answer(&r, || Some(store.waveform(&id))),
+        QueryRequest::ClassicalGraph(r) => answer(&r, || Some(store.load_classical_graph())),
+        QueryRequest::UserTags(r) => answer(&r, || Some(store.load_user_tags())),
+        QueryRequest::TagFacts(ids, r) => answer(&r, || Some(store.load_tag_facts(&ids))),
+    }
+}
+
+#[cfg(test)]
+mod tests;

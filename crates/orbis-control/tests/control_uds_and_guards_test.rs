@@ -105,7 +105,7 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
     write_silent_wav(&wav1);
     let mut t1 = mk_track("t1");
     t1.audio_path = wav1;
-    let core = OrbisCore::start(&dir, vec![t1, mk_track("t2")]).expect("start core");
+    let core = OrbisCore::start(&dir, orbis_db::OrbisDb::open(&dir.join("orbis.sqlite")).unwrap(), vec![t1, mk_track("t2")]).expect("start core");
     let rt = TokioRuntimeHost::start().expect("start tokio");
     let sock = dir.join("orbis.sock");
     let _daemon = UdsDaemon::start(&rt, core.clone(), &sock).expect("start uds");
@@ -208,7 +208,7 @@ fn uds_refuses_live_socket_takeover_and_pushes_events_to_attached_handle() {
     let dir = std::env::temp_dir().join(format!("orbis-ctrl-uds2-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    let core = OrbisCore::start(&dir, vec![mk_track("t1")]).expect("start core");
+    let core = OrbisCore::start(&dir, orbis_db::OrbisDb::open(&dir.join("orbis.sqlite")).unwrap(), vec![mk_track("t1")]).expect("start core");
     let rt = TokioRuntimeHost::start().expect("start tokio");
     let sock = dir.join("orbis.sock");
     let daemon = UdsDaemon::start(&rt, core.clone(), &sock).expect("start uds");

@@ -1,6 +1,6 @@
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
-use orbis_types::{OrbisCommand, OrbisResponse};
+use orbis_types::{OrbisCommand, OrbisResponse, StoreWrite};
 
 impl OrbisApp {
     pub fn refresh_user_tags(&mut self) {
@@ -27,7 +27,7 @@ impl OrbisApp {
             return;
         }
         let color_hex = self.user_tags_view.active_color();
-        match self.store.create_user_tag(&name, color_hex) {
+        match self.writes.write(StoreWrite::CreateUserTag { name: name.clone(), color_hex }) {
             Ok(true) => {
                 self.user_tags_view.draft_name.clear();
                 self.close_modal();
@@ -44,7 +44,7 @@ impl OrbisApp {
         let Some(target_name) = self.user_tags_view.tags.iter().find(|tg| tg.id == tag_id).map(|tg| tg.name.clone()) else {
             return;
         };
-        if self.store.delete_user_tag(&target_name).unwrap_or(false) {
+        if self.writes.write(StoreWrite::DeleteUserTag(target_name)).unwrap_or(false) {
             if self.user_tags_view.selected_tag_id.as_deref() == Some(tag_id) {
                 self.user_tags_view.selected_tag_id = None;
                 self.user_tags_view.adding_tracks = false;
@@ -63,7 +63,7 @@ impl OrbisApp {
         };
         let attached = !currently_in;
         if self.remote_bridge.is_remote_client() {
-            if let Err(err) = self.store.set_track_tag(track_id, &tag_name, attached) {
+            if let Err(err) = self.writes.write(StoreWrite::TrackTag { track: track_id.to_string(), tag: tag_name.clone(), on: attached }) {
                 self.toast_error(err.to_string());
                 return;
             }

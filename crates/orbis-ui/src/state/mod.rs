@@ -1,5 +1,8 @@
 mod boot;
 mod init;
+mod store_sink;
+
+pub use store_sink::StoreSink;
 
 use crate::album_logic::AlbumSort;
 use crate::artists::ArtistsViewState;
@@ -26,8 +29,9 @@ use crate::toast::ToastQueue;
 use crate::tracks::TracksViewState;
 use crate::user_tags::UserTagsViewState;
 use gpui::{Bounds, FocusHandle, Pixels};
-use orbis_db::{ClassicalGraphIndex, OrbisStore, PersistedSession};
+use orbis_db::OrbisStore;
 use orbis_remote::PairingManager;
+use orbis_types::{ClassicalGraphIndex, PersistedSession};
 use orbis_types::{Mix, Track};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -113,6 +117,8 @@ pub enum ConfirmAction {
 pub struct OrbisApp {
     pub focus_handle: FocusHandle,
     pub store: OrbisStore,
+    /// Every write the UI makes (see `StoreSink`); `store` only reads.
+    pub writes: StoreSink,
     pub audio: CoreAudioFacade,
     /// Shared copy-on-write: workers (display sync, background builds) take a snapshot by cloning the `Arc`;
     /// edits go through `Arc::make_mut`, which copies only while a worker still holds the old snapshot.

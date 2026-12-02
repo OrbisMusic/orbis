@@ -1,7 +1,7 @@
 use crate::composers::logic::{ClassicalGroup, ClassicalSort, ClassicalViewState};
 use crate::genre_catalog::resolve_track_genre;
 use crate::library_logic::{fisher_yates_shuffle, is_hires_track};
-use orbis_db::ClassicalGraphIndex;
+use orbis_types::ClassicalGraphIndex;
 use orbis_types::Track;
 use std::collections::{HashMap, HashSet};
 

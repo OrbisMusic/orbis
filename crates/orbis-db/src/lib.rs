@@ -8,22 +8,25 @@ pub mod lens;
 mod library_query;
 mod listing;
 pub mod metadata_store;
+mod qos;
 pub mod queue_store;
+mod readers;
 pub mod scanner;
 pub mod separators;
 mod session;
+mod store_ops;
 pub mod tag_credits;
+#[cfg(test)]
+mod testing;
 mod user_state;
 pub mod writer;
 mod writer_ops;
 
-pub use catalog_graph::ClassicalGraphIndex;
 pub use error::{Error, Result};
 pub use queue_store::QueueStore;
-pub use session::{COUNTED_PLAY_PCT, PersistedSession, default_music_dir};
+pub use readers::start_readers;
+pub use session::COUNTED_PLAY_PCT;
 pub use writer::{EmbeddingRow, IngestTrack, OrbisDb, SearchOutboxDoc};
-/// A read-write connection with the schema applied (the core's queue saver owns one).
-pub use writer_ops::open_rw_connection;
 
 use orbis_types::{Mix, Track};
 use rusqlite::Connection;
@@ -60,11 +63,10 @@ struct SeedMix {
     cover_path: PathBuf,
 }
 
+/// Read-only access to the store (one connection); every write goes through the writer actor, [`OrbisDb`].
 pub struct OrbisStore {
     conn: Connection,
     app_dir: PathBuf,
-    /// What the user-state tables hold after the last `save_session` (see `user_state`).
-    synced_user_state: std::cell::RefCell<Option<user_state::SyncedState>>,
     /// Open listings and their page anchors (see `listing`).
     listings: std::cell::RefCell<listing::Listings>,
 }
@@ -101,17 +103,18 @@ impl OrbisStore {
         dirs::data_dir().unwrap_or_else(|| std::env::temp_dir().join(format!("orbis-data-{}", std::process::id()))).join("app.orbis.music")
     }
 
-    pub fn open_default() -> Result<Self> {
-        let dir = Self::app_support_dir();
-        std::fs::create_dir_all(&dir)?;
-        restrict_private_dir(&dir);
-        Self::open(&dir.join("orbis.sqlite"), dir)
+    /// The app's database, `orbis.sqlite` in [`Self::app_support_dir`].
+    pub fn default_path() -> PathBuf {
+        Self::app_support_dir().join("orbis.sqlite")
     }
 
+    pub fn open_default() -> Result<Self> {
+        Self::open(&Self::default_path(), Self::app_support_dir())
+    }
+
+    /// Opens a read-only connection; the writer ([`OrbisDb::open`]) must have created the database first.
     pub fn open(db_path: &Path, app_dir: PathBuf) -> Result<Self> {
-        let conn = writer_ops::open_rw_connection(db_path)?;
-        restrict_private_file(db_path);
-        Ok(Self { conn, app_dir, synced_user_state: Default::default(), listings: Default::default() })
+        Ok(Self { conn: readers::open_read_only(db_path)?, app_dir, listings: Default::default() })
     }
 
     pub fn load_catalog(&self) -> (Vec<Track>, Vec<Mix>) {
@@ -217,23 +220,6 @@ impl OrbisStore {
     /// Where `id` sits in the answer to `q`, or `None` when it is not part of it.
     pub fn query_position(&self, q: &orbis_types::library_query::LibraryQuery, id: &str) -> Result<Option<u64>> {
         library_query::position(&self.conn, q, id)
-    }
-
-    /// Mirrors the library as the UI shows it into the catalog (see `catalog::sync_display`); run it off the UI thread.
-    pub fn sync_display(&self, tracks: &[Track]) -> Result<()> {
-        catalog::sync_display(&self.conn, tracks)
-    }
-
-    /// Saves tracks into the catalog; each becomes the newest in "#" order (a re-save moves it to the top).
-    pub fn save_user_tracks(&self, tracks: &[Track]) -> Result<usize> {
-        let tx = rusqlite::Transaction::new_unchecked(&self.conn, rusqlite::TransactionBehavior::Immediate)?;
-        let mut next: i64 = tx.query_row("SELECT COALESCE(MAX(scan_order), 0) FROM tracks", [], |r| r.get(0))?;
-        for t in tracks {
-            next += 1;
-            catalog::upsert_catalog_track(&tx, t, Some(next))?;
-        }
-        tx.commit()?;
-        Ok(tracks.len())
     }
 }
 

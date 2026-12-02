@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 //! Synthetic-library generator and on-demand `load_catalog` benchmark (Phase 1 baseline).
-use orbis_db::OrbisStore;
+use orbis_db::{OrbisDb, OrbisStore};
+use orbis_types::StoreWrite;
 use orbis_types::{Track, catalog_keys::artist_key};
 use std::{fs, path::PathBuf, time::Instant};
 
@@ -26,7 +27,7 @@ fn is_offline(i: usize) -> bool {
 /// Builds `n` tracks in batches of 10_000; returns the offline count.
 /// Online tracks need distinct paths (load shows each file once) that count as available without 1M real files:
 /// under a mounted `/Volumes/<name>` only the volume root is checked; elsewhere each file is written.
-fn generate_library(store: &OrbisStore, n: usize, seed: u64, dir: &std::path::Path) -> usize {
+fn generate_library(db: &OrbisDb, n: usize, seed: u64, dir: &std::path::Path) -> usize {
     let mounted = fs::read_dir("/Volumes").ok().and_then(|mut d| d.find_map(|e| e.ok())).map(|e| e.path());
     let mut rng = Xorshift(seed | 1);
     let (albums, artists) = ((n / 12).max(1), (n / 120).max(1));
@@ -69,7 +70,7 @@ fn generate_library(store: &OrbisStore, n: usize, seed: u64, dir: &std::path::Pa
                 }
             })
             .collect();
-        store.save_user_tracks(&batch).expect("save batch");
+        db.store(StoreWrite::UserTracks(batch)).expect("save batch");
     }
     offline
 }
@@ -83,8 +84,9 @@ fn bench_dir(tag: &str) -> PathBuf {
 
 fn setup(tag: &str, n: usize) -> (PathBuf, OrbisStore, usize) {
     let dir = bench_dir(tag);
+    let db = OrbisDb::open(&dir.join("db.sqlite")).expect("open writer");
     let store = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).expect("open store");
-    let offline = generate_library(&store, n, 0x9E37_79B9_7F4A_7C15, &dir);
+    let offline = generate_library(&db, n, 0x9E37_79B9_7F4A_7C15, &dir);
     (dir, store, offline)
 }
 
@@ -135,11 +137,12 @@ fn bench_queries_1m() {
     use orbis_types::library_query::{GroupKind, LibraryQuery, Listing, QuerySort};
     let n = std::env::var("ORBIS_BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(1_000_000);
     let dir = bench_dir("queries");
+    let db = OrbisDb::open(&dir.join("db.sqlite")).expect("open writer");
     let store = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).expect("open store");
-    generate_library(&store, n, 0xC0FFEE, &dir);
-    let shown = store.load_catalog().0;
-    store.sync_display(&shown).expect("sync display");
-    let mut session = orbis_db::PersistedSession::default();
+    generate_library(&db, n, 0xC0FFEE, &dir);
+    let shown = std::sync::Arc::new(store.load_catalog().0);
+    db.sync_display(shown.clone()).expect("sync display");
+    let mut session = orbis_types::PersistedSession::default();
     session.liked = shown.iter().step_by((shown.len() / 5_000).max(1)).map(|t| t.id.clone()).collect();
     for (i, t) in shown.iter().enumerate().step_by((shown.len() / 100_000).max(1)) {
         session.play_counts.insert(t.id.clone(), (i % 9 + 1) as u32);
@@ -147,7 +150,7 @@ fn bench_queries_1m() {
             session.ratings.insert(format!("t:{}", t.id), (i % 5 + 1) as u8);
         }
     }
-    store.save_session(&session).expect("save session");
+    db.store(StoreWrite::Session(Box::new(session))).expect("save session");
 
     let probe = &shown[shown.len() / 2];
     let filters: Vec<(&str, LibraryQuery)> = vec![
@@ -235,8 +238,9 @@ fn bench_queue_1m() {
         std::hint::black_box(q.remaining_secs(1));
     });
     let dir = bench_dir("queue");
-    let conn = orbis_db::open_rw_connection(&dir.join("db.sqlite")).expect("db");
-    let save_ms = timed(1, || orbis_db::QueueStore::save(&conn, &q, 0).expect("save"));
+    let db = OrbisDb::open(&dir.join("db.sqlite")).expect("db");
+    let saved = std::sync::Arc::new(q.persist_copy());
+    let save_ms = timed(1, || db.save_queue(saved.clone(), 0).expect("save"));
     println!(
         "replace {replace:.0} shuffle {shuffle:.0} move {move_ms:.1} insert {insert_ms:.1} remove {remove_ms:.1} \
               shuffled-remove {shuffled_edit:.1} dedupe {dedupe_ms:.1} window {window_ms:.2} remaining {remaining_ms:.1} save {save_ms:.0} (ms)"

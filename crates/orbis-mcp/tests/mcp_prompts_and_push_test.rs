@@ -31,7 +31,7 @@ fn mcp_exposes_9_tools_4_resources_3_prompts_and_pushes_live_subscriptions() {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
 
-    let core = OrbisCore::start(&dir, vec![mk_track("t1"), mk_track("t2")]).unwrap();
+    let core = OrbisCore::start(&dir, orbis_db::OrbisDb::open(&dir.join("orbis.sqlite")).unwrap(), vec![mk_track("t1"), mk_track("t2")]).unwrap();
     let rt = TokioRuntimeHost::start().unwrap();
     let server = OrbisMcpServer::new(core.clone());
 

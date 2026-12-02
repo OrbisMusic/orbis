@@ -1,6 +1,5 @@
 use crate::remote_cmd::flag_value;
-use orbis_control::{OrbisCore, TokioRuntimeHost, UdsDaemon, default_socket_path};
-use orbis_db::{OrbisDb, OrbisStore};
+use orbis_control::{TokioRuntimeHost, UdsDaemon, default_socket_path};
 use orbis_remote::{PIN_TTL_SECS, PairingManager, RemoteConfig, RemoteServer};
 use std::net::SocketAddr;
 use std::process::ExitCode;
@@ -23,9 +22,7 @@ pub(crate) fn cmd_daemon(args: &[String]) -> ExitCode {
         eprintln!("orbis daemon: --no-tls is only allowed with a loopback --bind (e.g. --bind 127.0.0.1:47675)");
         return ExitCode::FAILURE;
     }
-    let app_dir = OrbisStore::app_support_dir();
-    let tracks = OrbisStore::open_default().map(|s| s.load_catalog().0).unwrap_or_default();
-    let Ok(core) = OrbisCore::start(&app_dir, tracks) else {
+    let Some((core, db)) = crate::start_local_core() else {
         eprintln!("orbis daemon: failed to start OrbisCore");
         return ExitCode::FAILURE;
     };
@@ -38,8 +35,7 @@ pub(crate) fn cmd_daemon(args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let db = OrbisDb::open(&app_dir.join("orbis.sqlite")).ok();
-    let auth = Arc::new(PairingManager::new(db));
+    let auth = Arc::new(PairingManager::new(Some(db)));
     let server = match RemoteServer::start(
         &rt,
         core,
@@ -49,7 +45,7 @@ pub(crate) fn cmd_daemon(args: &[String]) -> ExitCode {
             instance_name: "Orbis Music".into(),
             advertise_mdns: !bind.ip().is_loopback(),
             enable_tls,
-            tls_dir: Some(app_dir.join("remote-tls")),
+            tls_dir: Some(orbis_db::OrbisStore::app_support_dir().join("remote-tls")),
         },
     ) {
         Ok(s) => s,

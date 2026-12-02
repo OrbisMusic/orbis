@@ -11,12 +11,15 @@ use orbis_deck::DeckStore;
 use orbis_dsp::MeterTap;
 use orbis_library::MacLibraryWatcher;
 use orbis_search::SearchIndex;
-use orbis_types::{CoreEvent, CoreSnapshot, DspConfig, MeterTapSnapshot, OrbisCommand, OrbisResponse, Track, VolumeMode};
+use orbis_types::{CoreEvent, CoreSnapshot, DspConfig, MeterTapSnapshot, OrbisCommand, OrbisResponse, QueryHandle, Track, VolumeMode};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
+
+/// Catalog reader threads behind `CoreHandle::queries`.
+const READERS: usize = 2;
 
 pub type RpcRequest = (OrbisCommand, Sender<OrbisResponse>);
 /// (analysed row count, listening pairs, index) the cached Orbit Radio index was built from.
@@ -29,11 +32,17 @@ pub struct CoreHandle {
     req_tx: Sender<RpcRequest>,
     event_subs: Arc<Mutex<Vec<Sender<CoreEvent>>>>,
     meter_tap: Option<Arc<MeterTap>>,
+    /// The local core's catalog readers; `None` for a core reached over a socket.
+    queries: Option<QueryHandle>,
 }
 
 impl CoreHandle {
     pub fn from_channel(req_tx: Sender<RpcRequest>, event_subs: Arc<Mutex<Vec<Sender<CoreEvent>>>>) -> Self {
-        Self { req_tx, event_subs, meter_tap: None }
+        Self { req_tx, event_subs, meter_tap: None, queries: None }
+    }
+    /// Reads of the local catalog, served off the core thread.
+    pub fn queries(&self) -> Option<QueryHandle> {
+        self.queries.clone()
     }
     pub fn with_meter_tap(mut self, tap: Arc<MeterTap>) -> Self {
         self.meter_tap = Some(tap);
@@ -100,8 +109,6 @@ pub struct OrbisCore {
     pub queue: QueueModel,
     pub slot: u64,
     pub(crate) queue_saver: Option<QueueSaver>,
-    /// The library database, for materialising query-filled queues (`ReplaceQueue::Query`).
-    pub(crate) db_path: PathBuf,
     pub volume: u8,
     pub volume_mode: VolumeMode,
     pub muted: bool,
@@ -117,11 +124,11 @@ pub struct OrbisCore {
 }
 
 impl OrbisCore {
-    /// `initial_tracks` may be the UI's shared library: the core's own copy is made on the core thread.
-    pub fn start(app_dir: &Path, initial_tracks: impl Into<Arc<Vec<Track>>>) -> Result<CoreHandle> {
+    /// `db` is the process's one writer (the caller opened it to read the catalog first). `initial_tracks` may be
+    /// the UI's shared library: the core's own copy is made on the core thread.
+    pub fn start(app_dir: &Path, db: OrbisDb, initial_tracks: impl Into<Arc<Vec<Track>>>) -> Result<CoreHandle> {
         let initial_tracks: Arc<Vec<Track>> = initial_tracks.into();
-        let db_path = app_dir.join("orbis.sqlite");
-        let db = OrbisDb::open(&db_path)?;
+        let queries = orbis_db::start_readers(db.path(), READERS)?;
         let search = SearchIndex::open(&app_dir.join("search_idx"))?;
         let decks = DeckStore::open(&app_dir.join("decks"))?;
         let gear = GearProfileStore::new();
@@ -139,12 +146,12 @@ impl OrbisCore {
             let _ = tap_tx.send(audio.meter_tap());
             let analyzer = AnalysisCoordinator::start(db.clone(), audio.headroom_atomic());
             // The UI replaces this with the user's folder list via WatchFolders.
-            let default_roots: Vec<PathBuf> = orbis_db::default_music_dir().into_iter().collect();
+            let default_roots: Vec<PathBuf> = orbis_types::default_music_dir().into_iter().collect();
             let watcher = MacLibraryWatcher::start(&default_roots, 800).ok();
 
             let initial_tracks = Arc::unwrap_or_clone(initial_tracks);
             let track_index: HashMap<String, usize> = initial_tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
-            let (queue, slot, queue_saver) = restore_queue(&db_path, &initial_tracks, &track_index);
+            let (queue, slot, queue_saver) = restore_queue(&db, &initial_tracks, &track_index);
             let known_device_uids = audio.list_targets().into_iter().map(|d| d.uid).collect();
             let device_watcher = AudioDeviceWatcher::start();
             let mut core = Self {
@@ -164,7 +171,6 @@ impl OrbisCore {
                 queue,
                 slot,
                 queue_saver,
-                db_path: db_path.clone(),
                 volume: 72,
                 volume_mode: VolumeMode::Dsp64Bit,
                 muted: false,
@@ -190,7 +196,7 @@ impl OrbisCore {
             core.close_queue_saver();
         })?;
 
-        let mut handle = CoreHandle::from_channel(req_tx, event_subs);
+        let mut handle = CoreHandle { queries: Some(queries), ..CoreHandle::from_channel(req_tx, event_subs) };
         if let Ok(tap) = tap_rx.recv_timeout(Duration::from_secs(3)) {
             handle = handle.with_meter_tap(tap);
         }

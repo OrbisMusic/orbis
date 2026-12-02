@@ -83,7 +83,7 @@ fn mcp_transport_errors_keep_their_texts() {
     let dir = std::env::temp_dir().join(format!("orbis-mcp-err-core-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let core = OrbisCore::start(&dir, Vec::new()).unwrap();
+    let core = OrbisCore::start(&dir, orbis_db::OrbisDb::open(&dir.join("orbis.sqlite")).unwrap(), Vec::new()).unwrap();
     let rt = TokioRuntimeHost::start().unwrap();
 
     let err = rt.block_on(read_resource(&core, "orbis://nope")).unwrap_err();

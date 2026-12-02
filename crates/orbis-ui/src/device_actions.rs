@@ -3,7 +3,6 @@ use crate::state::OrbisApp;
 use crate::toast::ToastKind;
 use gpui::{Context, PathPromptOptions};
 use orbis_control::enforce_safe_headroom;
-use orbis_db::OrbisStore;
 use orbis_db::scanner::{MAX_SCAN_FILES, scan_music_folder};
 use orbis_deck::{AppearanceMode, save_settings_atomic};
 use orbis_types::{ColorMode, DeckThemeId, DspConfig, LayoutSlots, OrbisCommand};
@@ -214,6 +213,7 @@ impl OrbisApp {
         let prev_scan = self.session.last_library_scan_unix;
         let unchanged_since = std::time::UNIX_EPOCH + std::time::Duration::from_secs(prev_scan.saturating_sub(3600));
         let toast_id = self.toast_loading(t(loc, "toast.scanning_music"));
+        let writes = self.writes.clone();
         cx.spawn(async move |this, cx| {
             let (found, saved_ok, scan_started) = cx
                 .background_executor()
@@ -236,7 +236,7 @@ impl OrbisApp {
                     if list.len() >= MAX_SCAN_FILES {
                         eprintln!("orbis: music scan stopped at {MAX_SCAN_FILES} files; library truncated");
                     }
-                    let ok = if list.is_empty() { true } else { OrbisStore::open_default().and_then(|st| st.save_user_tracks(&list)).is_ok() };
+                    let ok = if list.is_empty() { true } else { writes.write(orbis_types::StoreWrite::UserTracks(list.clone())).is_ok() };
                     (list, ok, scan_started)
                 })
                 .await;

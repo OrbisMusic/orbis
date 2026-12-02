@@ -194,7 +194,7 @@ impl OrbisApp {
                         TransferEvent::Completed { track } => {
                             let track = *track;
                             let remote_only = app.remote_bridge.is_remote_client();
-                            let db_saved = app.store.save_user_tracks(std::slice::from_ref(&track));
+                            let db_saved = app.writes.write(orbis_types::StoreWrite::UserTracks(vec![track.clone()]));
                             if !remote_only {
                                 let _ = app.audio.send(OrbisCommand::IngestTracks { tracks: vec![track.clone()], append_to_queue: false });
                             }

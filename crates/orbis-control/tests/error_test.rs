@@ -48,7 +48,7 @@ fn an_oversized_reply_is_rejected_with_its_text() {
 #[test]
 fn daemon_refuses_bad_socket_paths_with_their_text() {
     let dir = temp("daemon");
-    let core = OrbisCore::start(&dir, Vec::new()).unwrap();
+    let core = OrbisCore::start(&dir, orbis_db::OrbisDb::open(&dir.join("orbis.sqlite")).unwrap(), Vec::new()).unwrap();
     let rt = TokioRuntimeHost::start().unwrap();
 
     let err = UdsDaemon::start(&rt, core.clone(), Path::new("/")).err().unwrap();
@@ -69,8 +69,9 @@ fn daemon_refuses_bad_socket_paths_with_their_text() {
 }
 
 #[test]
-fn core_on_an_unusable_app_dir_reports_the_store_error() {
+fn core_on_an_unusable_app_dir_reports_the_index_error() {
     let file = temp("core").join("not-a-dir");
     std::fs::write(&file, b"x").unwrap();
-    assert!(matches!(OrbisCore::start(&file, Vec::new()), Err(Error::Db(_))));
+    let db = orbis_db::OrbisDb::open(&temp("core-db").join("orbis.sqlite")).unwrap();
+    assert!(matches!(OrbisCore::start(&file, db, Vec::new()), Err(Error::Search(_))));
 }

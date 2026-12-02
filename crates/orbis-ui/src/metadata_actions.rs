@@ -257,7 +257,7 @@ fn title_is_placeholder(tr: &Track) -> bool {
 pub(crate) fn carry_renamed_keys(
     r: &Renames,
     album_meta: &mut HashMap<String, AlbumMetadata>,
-    session: &mut orbis_db::PersistedSession,
+    session: &mut orbis_types::PersistedSession,
 ) -> (Vec<AlbumMetadata>, bool) {
     let mut to_save = Vec::new();
     let mut dirty = false;
@@ -323,7 +323,7 @@ impl OrbisApp {
             self.stats_rev = self.stats_rev.wrapping_add(1);
         }
         for m in &to_save {
-            let _ = self.store.save_album_metadata(m);
+            let _ = self.writes.write(orbis_types::StoreWrite::AlbumMetadata(m.clone()));
         }
         if let Some(m) = r.albums.iter().find(|m| self.selected_album.as_deref() == Some(m.old.as_str())) {
             self.selected_album = Some(m.new.clone());
@@ -388,13 +388,13 @@ impl OrbisApp {
                 match outcome {
                     Ok(Ok(meta)) => {
                         let by = meta.generated_by.clone();
-                        let mut saved = app.store.save_artist_metadata(&meta).is_ok();
+                        let mut saved = app.writes.write(orbis_types::StoreWrite::ArtistMetadata(meta.clone())).is_ok();
                         // Verified new name: the profile also lives under the merged artist's key, and the
                         // raw-key copy stays as the alias that renames the tracks on every launch.
                         let renamed = meta.canonical_name.as_deref().map(|c| (c.trim().to_string(), artist_key(c))).filter(|(_, k)| *k != key);
                         if let Some((_, new_key)) = &renamed {
                             let copy = ArtistMetadata { artist_key: new_key.clone(), ..meta.clone() };
-                            saved &= app.store.save_artist_metadata(&copy).is_ok();
+                            saved &= app.writes.write(orbis_types::StoreWrite::ArtistMetadata(copy.clone())).is_ok();
                             app.engine_ui.meta.artist_meta.insert(new_key.clone(), copy);
                         }
                         app.engine_ui.meta.artist_meta.insert(key.clone(), meta);
@@ -674,7 +674,7 @@ impl OrbisApp {
                         AlbumGenEvent::Album(Ok(meta)) => {
                             let meta = merge_album_rerun(meta, app.engine_ui.meta.album_meta.get(&cluster_key));
                             backend = meta.generated_by.clone();
-                            if app.store.save_album_metadata(&meta).is_err() {
+                            if app.writes.write(orbis_types::StoreWrite::AlbumMetadata(meta.clone())).is_err() {
                                 save_err = true;
                             }
                             app.engine_ui.meta.album_meta.insert(cluster_key.clone(), meta);
@@ -689,7 +689,7 @@ impl OrbisApp {
                             if tm.has_lyrics() {
                                 lyric_hits += 1;
                             }
-                            if app.store.save_track_metadata(&tm).is_err() {
+                            if app.writes.write(orbis_types::StoreWrite::TrackMetadata(tm.clone())).is_err() {
                                 save_err = true;
                             }
                             let id = tm.track_id.clone();
@@ -775,7 +775,7 @@ impl OrbisApp {
             .entry(cluster_key.clone())
             .or_insert_with(|| AlbumMetadata { cluster_key: cluster_key.clone(), ..Default::default() });
         meta.pinned_release = pin;
-        let _ = self.store.save_album_metadata(meta);
+        let _ = self.writes.write(orbis_types::StoreWrite::AlbumMetadata(meta.clone()));
         self.engine_ui.meta.release_picker = None;
         self.close_modal();
         self.generate_album_metadata_ai(cluster_key, cx);
@@ -816,7 +816,7 @@ impl OrbisApp {
                 match outcome {
                     Ok(Ok(meta)) => {
                         let (has_lrc, src, by) = (meta.has_lyrics(), meta.lyrics_source.clone().unwrap_or_default(), meta.generated_by.clone());
-                        let saved = app.store.save_track_metadata(&meta).is_ok();
+                        let saved = app.writes.write(orbis_types::StoreWrite::TrackMetadata(meta.clone())).is_ok();
                         app.engine_ui.meta.insert_track_meta(meta);
                         app.engine_ui.meta.refresh_parsed_lyrics(&track_id);
                         app.refresh_online_overlay();
@@ -855,7 +855,7 @@ impl OrbisApp {
                     && let Some(tr) = std::sync::Arc::make_mut(&mut self.tracks).get_mut(idx)
                 {
                     tr.genre = genre.to_string();
-                    if self.store.save_user_tracks(std::slice::from_ref(tr)).is_err() {
+                    if self.writes.write(orbis_types::StoreWrite::UserTracks(vec![tr.clone()])).is_err() {
                         self.toast_error(t(self.session.locale, "toast.meta_tag_persist_failed"));
                         return;
                     }
@@ -1148,7 +1148,7 @@ mod overlay_tests {
             ("x::other".to_string(), AlbumMetadata { cluster_key: "x::other".into(), review_summary: "old".into(), ..Default::default() }),
             ("bond::taken".to_string(), AlbumMetadata { cluster_key: "bond::taken".into(), review_summary: "mine".into(), ..Default::default() }),
         ]);
-        let mut s = orbis_db::PersistedSession::default();
+        let mut s = orbis_types::PersistedSession::default();
         s.ratings.insert("al:x::local".into(), 4);
         s.ratings.insert("al:x::other".into(), 2);
         s.ratings.insert("al:bond::taken".into(), 5);

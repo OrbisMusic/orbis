@@ -2,7 +2,7 @@
 //! and sort on them. The session blob stays the authority (and is still written in full, for safe downgrades).
 
 use crate::Result;
-use crate::session::PersistedSession;
+use orbis_types::PersistedSession;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -114,9 +114,9 @@ pub(crate) fn sync_user_state(tx: &Connection, s: &PersistedSession, last: &Sync
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use crate::OrbisStore;
-    use crate::session::PersistedSession;
-    use orbis_types::{Playlist, Track};
+    use crate::testing::RawWriter as Writer;
+    use orbis_types::PersistedSession;
+    use orbis_types::{Playlist, StoreWrite, Track};
     use rusqlite::Connection;
 
     fn track(id: &str) -> Track {
@@ -138,12 +138,12 @@ mod tests {
         }
     }
 
-    fn setup(tag: &str) -> (OrbisStore, std::path::PathBuf, Connection) {
+    fn setup(tag: &str) -> (Writer, std::path::PathBuf, Connection) {
         let dir = std::env::temp_dir().join(format!("orbis-user-state-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let store = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap();
-        store.save_user_tracks(&[track("a"), track("b")]).unwrap();
+        let mut store = Writer::open(&dir.join("db.sqlite"));
+        store.store(StoreWrite::UserTracks(vec![track("a"), track("b")])).unwrap();
         let conn = Connection::open(dir.join("db.sqlite")).unwrap();
         (store, dir, conn)
     }
@@ -163,8 +163,8 @@ mod tests {
 
     #[test]
     fn save_session_mirrors_user_state() {
-        let (store, dir, conn) = setup("mirror");
-        store.save_session(&session()).unwrap();
+        let (mut store, dir, conn) = setup("mirror");
+        store.store(StoreWrite::Session(Box::new(session()))).unwrap();
         assert_eq!(rows(&conn, "SELECT track_id || ':' || liked_at FROM likes ORDER BY liked_at"), ["b:0", "a:1"]);
         assert_eq!(rows(&conn, "SELECT key || '=' || value FROM ratings ORDER BY key"), ["al:x=5", "t:a=4"]);
         assert_eq!(rows(&conn, "SELECT track_id || '=' || n FROM play_counts"), ["a=3"]);
@@ -175,39 +175,39 @@ mod tests {
 
     #[test]
     fn playlist_duplicates_keep_slots() {
-        let (store, dir, conn) = setup("dupes");
+        let (mut store, dir, conn) = setup("dupes");
         let mut s = session();
         s.playlists[0].songs = vec!["a".into(), "b".into(), "a".into()];
-        store.save_session(&s).unwrap();
+        store.store(StoreWrite::Session(Box::new(s.clone()))).unwrap();
         assert_eq!(rows(&conn, "SELECT slot || track_id FROM playlist_items ORDER BY slot"), ["0a", "1b", "2a"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn unchanged_save_writes_nothing_but_the_blob() {
-        let (store, dir, _conn) = setup("unchanged");
+        let (mut store, dir, _conn) = setup("unchanged");
         let s = session();
-        store.save_session(&s).unwrap();
+        store.store(StoreWrite::Session(Box::new(s.clone()))).unwrap();
         let before = store.conn.total_changes();
-        store.save_session(&s).unwrap();
+        store.store(StoreWrite::Session(Box::new(s.clone()))).unwrap();
         assert_eq!(store.conn.total_changes() - before, 1, "only the session blob row");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn play_count_diff_only_touches_changed() {
-        let (store, dir, conn) = setup("plays");
+        let (mut store, dir, conn) = setup("plays");
         let mut s = session();
         s.play_counts.insert("b".into(), 1);
-        store.save_session(&s).unwrap();
+        store.store(StoreWrite::Session(Box::new(s.clone()))).unwrap();
         *s.play_counts.get_mut("b").unwrap() += 1;
         let before = store.conn.total_changes();
-        store.save_session(&s).unwrap();
+        store.store(StoreWrite::Session(Box::new(s.clone()))).unwrap();
         // blob + play_counts row + tracks.play_count for "b"
         assert_eq!(store.conn.total_changes() - before, 3);
         assert_eq!(rows(&conn, "SELECT id || ':' || play_count FROM tracks ORDER BY id"), ["a:3", "b:2"]);
         s.play_counts.remove("a");
-        store.save_session(&s).unwrap();
+        store.store(StoreWrite::Session(Box::new(s.clone()))).unwrap();
         assert_eq!(rows(&conn, "SELECT track_id FROM play_counts"), ["b"]);
         assert_eq!(rows(&conn, "SELECT id || ':' || play_count FROM tracks ORDER BY id"), ["a:0", "b:2"]);
         let _ = std::fs::remove_dir_all(&dir);
@@ -215,16 +215,16 @@ mod tests {
 
     #[test]
     fn rating_change_touches_only_changed_rows() {
-        let (store, dir, conn) = setup("rating-diff");
+        let (mut store, dir, conn) = setup("rating-diff");
         let mut s = session();
-        store.save_session(&s).unwrap();
+        store.store(StoreWrite::Session(Box::new(s.clone()))).unwrap();
         s.ratings.insert("t:b".into(), 2);
         let before = store.conn.total_changes();
-        store.save_session(&s).unwrap();
+        store.store(StoreWrite::Session(Box::new(s.clone()))).unwrap();
         assert_eq!(store.conn.total_changes() - before, 3, "blob + ratings row + tracks.rating of b");
         s.ratings.insert("al:y".into(), 1);
         let before = store.conn.total_changes();
-        store.save_session(&s).unwrap();
+        store.store(StoreWrite::Session(Box::new(s.clone()))).unwrap();
         assert_eq!(store.conn.total_changes() - before, 2, "an album rating touches no track row");
         assert_eq!(rows(&conn, "SELECT id || ':' || rating FROM tracks ORDER BY id"), ["a:4", "b:2"]);
         let _ = std::fs::remove_dir_all(&dir);
@@ -232,13 +232,13 @@ mod tests {
 
     #[test]
     fn first_save_after_reopen_writes_only_the_blob() {
-        let (store, dir, _conn) = setup("reopen");
+        let (mut store, dir, _conn) = setup("reopen");
         let s = session();
-        store.save_session(&s).unwrap();
+        store.store(StoreWrite::Session(Box::new(s.clone()))).unwrap();
         drop(store);
-        let store = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap();
+        let mut store = Writer::open(&dir.join("db.sqlite"));
         let before = store.conn.total_changes();
-        store.save_session(&s).unwrap();
+        store.store(StoreWrite::Session(Box::new(s.clone()))).unwrap();
         assert_eq!(store.conn.total_changes() - before, 1, "only the blob: the mirror already matches the tables");
         let _ = std::fs::remove_dir_all(&dir);
     }

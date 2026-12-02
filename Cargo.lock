@@ -4698,6 +4698,7 @@ dependencies = [
 name = "orbis-db"
 version = "0.1.0"
 dependencies = [
+ "async-channel 2.5.0",
  "dirs 6.0.0",
  "lofty",
  "orbis-types",
@@ -4764,6 +4765,7 @@ dependencies = [
  "orbis-analysis",
  "orbis-catalog",
  "orbis-control",
+ "orbis-db",
  "orbis-deck",
  "orbis-types",
  "reqwest",

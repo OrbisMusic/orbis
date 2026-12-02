@@ -63,7 +63,7 @@ fn mcp_rejects_unknown_subscription_uri_and_live_tag_writes() {
     let dir = std::env::temp_dir().join(format!("orbis-mcp-sec-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let core = OrbisCore::start(&dir, Vec::new()).unwrap();
+    let core = OrbisCore::start(&dir, orbis_db::OrbisDb::open(&dir.join("orbis.sqlite")).unwrap(), Vec::new()).unwrap();
     let srv = OrbisMcpServer::new(core);
     let rt = TokioRuntimeHost::start().unwrap();
     rt.block_on(async {

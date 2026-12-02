@@ -3,9 +3,9 @@
 
 use super::state::{TrackSortColumn, TracksViewState};
 use crate::rating::Ratings;
-use orbis_db::{OrbisStore, PersistedSession};
-use orbis_types::Track;
+use orbis_db::{OrbisDb, OrbisStore};
 use orbis_types::library_query::Listing;
+use orbis_types::{PersistedSession, StoreWrite, Track};
 use std::path::PathBuf;
 
 const TITLES: [&str; 9] = ["Ngủ ngon", "Hương Sen", "So What", "so what", "Đồi Cỏ Non", "Blue in Green", "ab", "Zed", "Ångström"];
@@ -62,10 +62,11 @@ pub(crate) fn library(tag: &str, n: usize) -> Library {
     let dir = std::env::temp_dir().join(format!("orbis-ui-query-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
+    let db = OrbisDb::open(&dir.join("db.sqlite")).unwrap();
     let store = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap();
     let tracks = fixture(n);
-    store.save_user_tracks(&tracks).unwrap();
-    store.sync_display(&tracks).unwrap();
+    db.store(StoreWrite::UserTracks(tracks.clone())).unwrap();
+    db.sync_display(std::sync::Arc::new(tracks.clone())).unwrap();
     let mut session = PersistedSession { liked: tracks.iter().step_by(7).map(|t| t.id.clone()).collect(), ..Default::default() };
     session.liked.push("gone-offline".into());
     for (i, t) in tracks.iter().enumerate() {
@@ -76,7 +77,7 @@ pub(crate) fn library(tag: &str, n: usize) -> Library {
             session.play_counts.insert(t.id.clone(), (i % 4) as u32);
         }
     }
-    store.save_session(&session).unwrap();
+    db.store(StoreWrite::Session(Box::new(session.clone()))).unwrap();
     Library { store, tracks, session, dir }
 }
 

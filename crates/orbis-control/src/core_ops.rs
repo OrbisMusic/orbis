@@ -276,7 +276,7 @@ fn build_ingest_batch(tracks: &[Track]) -> (Vec<IngestTrack>, Vec<(Work, Vec<Mov
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::tracks_needing_ingest;
-    use orbis_db::{IngestTrack, OrbisDb, OrbisStore};
+    use orbis_db::{IngestTrack, OrbisDb};
     use orbis_types::Track;
 
     fn track(id: &str) -> Track {
@@ -309,7 +309,7 @@ mod tests {
         let ids = |v: Vec<Track>| v.into_iter().map(|t| t.id).collect::<Vec<_>>();
         assert_eq!(ids(tracks_needing_ingest(&db, &all)), ["ingested", "ui-only"], "an empty table ingests everything");
 
-        OrbisStore::open(&path, dir.clone()).unwrap().save_user_tracks(&all).unwrap();
+        db.store(orbis_types::StoreWrite::UserTracks(all.to_vec())).unwrap();
         db.ingest_batch(vec![IngestTrack {
             track: all[0].clone(),
             label: String::new(),

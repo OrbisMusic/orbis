@@ -61,6 +61,7 @@ pub enum OrbisResponse {
     AuPlugins(Vec<crate::AuPluginInfo>),
     AuChain { chain: crate::AuChainConfig, slots: Vec<crate::AuSlotStatus> },
     QueueWindow { start: u64, ids: Vec<String> },
+    Stored { changed: bool },
     Error { code: String, message: String },
 }
 

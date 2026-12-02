@@ -8,7 +8,7 @@ fn ai_volume_steps_up_at_most_ten_keeps_mute_and_uds_replies_to_list_commands() 
     let dir = std::env::temp_dir().join(format!("orbis-ctrl-aivol-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    let core = OrbisCore::start(&dir, vec![mk_track("t1")]).expect("start core");
+    let core = OrbisCore::start(&dir, orbis_db::OrbisDb::open(&dir.join("orbis.sqlite")).unwrap(), vec![mk_track("t1")]).expect("start core");
     let vol = |r: OrbisResponse| match r {
         OrbisResponse::Snapshot(s) => (s.volume, s.muted),
         other => panic!("unexpected: {other:?}"),
@@ -36,7 +36,8 @@ fn orbit_fallback_without_seed_genre_errors_and_keeps_queue() {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let no_genre = Track { genre: String::new(), ..mk_track("t2") };
-    let core = OrbisCore::start(&dir, vec![mk_track("t1"), no_genre, mk_track("t3")]).expect("start core");
+    let core = OrbisCore::start(&dir, orbis_db::OrbisDb::open(&dir.join("orbis.sqlite")).unwrap(), vec![mk_track("t1"), no_genre, mk_track("t3")])
+        .expect("start core");
     let orbit =
         |seed: &str| core.send_blocking(OrbisCommand::StartOrbitRadio { seed_track_id: seed.into(), limit: 0, policy: PlaybackPolicy::InterruptCurrent });
 

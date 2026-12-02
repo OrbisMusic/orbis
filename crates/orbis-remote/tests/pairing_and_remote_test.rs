@@ -78,7 +78,8 @@ fn mac_to_mac_remote_core_handle_controls_host_and_enforces_dop_interlock() {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
 
-    let core = OrbisCore::start(&dir, vec![mk_track("dsd-1", true), mk_track("pcm-2", false)]).unwrap();
+    let core =
+        OrbisCore::start(&dir, orbis_db::OrbisDb::open(&dir.join("orbis.sqlite")).unwrap(), vec![mk_track("dsd-1", true), mk_track("pcm-2", false)]).unwrap();
     let rt = TokioRuntimeHost::start().unwrap();
     let auth = Arc::new(PairingManager::new(None));
     let pin = auth.current_pin();
@@ -153,7 +154,8 @@ fn tls_1_3_wss_remote_server_and_client_handshake_and_dispatch() {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
 
-    let core = OrbisCore::start(&dir, vec![mk_track("pcm-1", false), mk_track("pcm-2", false)]).unwrap();
+    let core =
+        OrbisCore::start(&dir, orbis_db::OrbisDb::open(&dir.join("orbis.sqlite")).unwrap(), vec![mk_track("pcm-1", false), mk_track("pcm-2", false)]).unwrap();
     let rt = TokioRuntimeHost::start().unwrap();
     let auth = Arc::new(PairingManager::new(None));
     let pin = auth.current_pin();

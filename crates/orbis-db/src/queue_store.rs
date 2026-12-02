@@ -388,6 +388,7 @@ impl QueueStore {
 mod tests {
     use super::{QueueEntry, QueueModel, QueueStore};
     use crate::OrbisStore;
+    use crate::testing::RawWriter;
     use orbis_types::Track;
     use orbis_types::catalog_keys::build_shuffled_queue;
     use orbis_types::library_query::{LibraryQuery, QuerySort};
@@ -579,13 +580,13 @@ mod tests {
         }
     }
 
-    fn store(tag: &str, tracks: &[Track]) -> (OrbisStore, std::path::PathBuf) {
+    fn store(tag: &str, tracks: &[Track]) -> (RawWriter, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!("orbis-qs-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let s = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap();
+        let mut s = RawWriter::open(&dir.join("db.sqlite"));
         if !tracks.is_empty() {
-            s.save_user_tracks(tracks).unwrap();
+            s.store(orbis_types::StoreWrite::UserTracks(tracks.to_vec())).unwrap();
             s.sync_display(tracks).unwrap();
         }
         (s, dir)
@@ -777,7 +778,7 @@ mod tests {
         qm
     }
 
-    fn assert_loaded(s: &OrbisStore, want: &QueueModel, slot: u64) {
+    fn assert_loaded(s: &RawWriter, want: &QueueModel, slot: u64) {
         let (got, got_slot) = QueueStore::load(&s.conn).unwrap().expect("saved");
         assert_eq!(got_slot, slot);
         assert_eq!(got.shuffled(), want.shuffled());
@@ -820,7 +821,7 @@ mod tests {
     fn fill_from_query_freezes_order() {
         let tracks: Vec<Track> =
             ["Delta", "Alpha", "Echo", "Charlie", "Bravo"].iter().enumerate().map(|(i, t)| track(&format!("t{i}"), t, 10.0 + i as f64)).collect();
-        let (s, dir) = store("from-query", &tracks);
+        let (mut s, dir) = store("from-query", &tracks);
         let q = LibraryQuery { sort: QuerySort::Title, ..Default::default() };
         let filled = QueueStore::fill_from_query(&s.conn, &q).unwrap();
         let order = ids(&["t1", "t4", "t3", "t0", "t2"]);
@@ -833,10 +834,11 @@ mod tests {
         let mut changed = tracks.clone();
         changed[2].title = "Aardvark".into();
         changed.push(track("t5", "Zulu", 1.0));
-        s.save_user_tracks(&changed).unwrap();
+        s.store(orbis_types::StoreWrite::UserTracks(changed.clone())).unwrap();
         s.sync_display(&changed).unwrap();
-        let listing = s.open_listing(&orbis_types::library_query::Listing::Tracks(q.clone())).unwrap().id;
-        assert_ne!(s.track_page(listing, 0).unwrap(), order, "the library order moved");
+        let r = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap();
+        let listing = r.open_listing(&orbis_types::library_query::Listing::Tracks(q.clone())).unwrap().id;
+        assert_ne!(r.track_page(listing, 0).unwrap(), order, "the library order moved");
         assert_loaded(&s, &qm, 2);
         assert_eq!(queue_of(&qm), order, "the queue did not");
         let _ = std::fs::remove_dir_all(&dir);

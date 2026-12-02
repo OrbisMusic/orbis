@@ -1,6 +1,6 @@
 use crate::genre_catalog::resolve_track_genre;
 use crate::library_logic::is_hires_track;
-use orbis_db::ClassicalGraphIndex;
+use orbis_types::ClassicalGraphIndex;
 use orbis_types::Track;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};

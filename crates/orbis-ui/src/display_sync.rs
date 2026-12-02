@@ -12,11 +12,11 @@ pub struct DisplaySync {
 }
 
 impl DisplaySync {
-    /// `prepare` runs once on the worker (open the store, catch the catalog up); `None` stops the worker.
+    /// `prepare` runs once on the worker; `None` stops the worker.
     /// `sync` mirrors one snapshot; on error it is retried after `retry` unless a newer snapshot arrived.
     pub fn spawn<S: 'static>(
         prepare: impl FnOnce() -> Option<S> + Send + 'static,
-        mut sync: impl FnMut(&S, &[Track]) -> anyhow::Result<()> + Send + 'static,
+        mut sync: impl FnMut(&S, &Arc<Vec<Track>>) -> anyhow::Result<()> + Send + 'static,
         retry: Duration,
     ) -> Self {
         let slot: Slot = Arc::default();
@@ -93,7 +93,7 @@ mod tests {
         let log = seen.clone();
         let worker = DisplaySync::spawn(
             || Some(()),
-            move |_, t: &[Track]| {
+            move |_, t: &Arc<Vec<Track>>| {
                 log.lock().unwrap().push(t.len());
                 started_tx.send(()).unwrap();
                 release_rx.lock().unwrap().recv().unwrap();
@@ -118,7 +118,7 @@ mod tests {
         let log = seen.clone();
         let worker = DisplaySync::spawn(
             || Some(()),
-            move |_, t: &[Track]| {
+            move |_, t: &Arc<Vec<Track>>| {
                 let mut s = log.lock().unwrap();
                 s.push(t.as_ptr() as usize);
                 if s.len() == 1 {

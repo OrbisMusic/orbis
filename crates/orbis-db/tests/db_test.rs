@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
-use orbis_db::{OrbisStore, PersistedSession, scanner::scan_music_folder};
-use orbis_types::{AiApiProvider, AiEngineConfig, AiEngineMode, DeckThemeId, Track};
+use orbis_db::{OrbisDb, OrbisStore, scanner::scan_music_folder};
+use orbis_types::{AiApiProvider, AiEngineConfig, AiEngineMode, DeckThemeId, PersistedSession, StoreWrite, Track};
 use std::fs;
 use std::path::PathBuf;
 
@@ -11,11 +11,17 @@ fn unique_temp_dir(tag: &str) -> PathBuf {
     dir
 }
 
+/// The writer, then a read-only store on the same file (the order the app opens them in).
+fn open_pair(db_path: &std::path::Path, dir: &std::path::Path) -> (OrbisDb, OrbisStore) {
+    let db = OrbisDb::open(db_path).expect("open writer");
+    (db, OrbisStore::open(db_path, dir.to_path_buf()).expect("open store"))
+}
+
 #[test]
 fn sqlite_session_roundtrips_and_sanitizes_partial_json() {
     let dir = unique_temp_dir("session");
     let db_path = dir.join("orbis.sqlite");
-    let store = OrbisStore::open(&db_path, dir.clone()).expect("open store");
+    let (db, store) = open_pair(&db_path, &dir);
     let ids = vec!["blue-hour".to_string(), "solaris".to_string()];
     let mut session = PersistedSession::default_for(&ids);
     session.volume = 88;
@@ -24,7 +30,7 @@ fn sqlite_session_roundtrips_and_sanitizes_partial_json() {
     session.ai.mode = AiEngineMode::Api;
     session.ai.api_provider = AiApiProvider::DeepSeek;
     session.liked.push("solaris".into());
-    store.save_session(&session).expect("save session");
+    db.store(StoreWrite::Session(Box::new(session))).expect("save session");
 
     let loaded = store.load_session(&ids);
     assert_eq!(loaded.volume, 88);
@@ -54,7 +60,7 @@ fn save_user_tracks_batches_in_transaction_and_reloads() {
     let audio = dir.join("demo.wav");
     fs::write(&audio, b"RIFF").expect("write dummy file");
 
-    let store = OrbisStore::open(&db_path, dir.clone()).expect("open store");
+    let (db, store) = open_pair(&db_path, &dir);
     let tr = Track {
         id: "t-1".into(),
         title: "Track One".into(),
@@ -71,8 +77,8 @@ fn save_user_tracks_batches_in_transaction_and_reloads() {
         cover_path: None,
         audio_path: audio,
     };
-    let saved = store.save_user_tracks(std::slice::from_ref(&tr)).expect("save tracks");
-    assert_eq!(saved, 1);
+    let saved = db.store(StoreWrite::UserTracks(vec![tr.clone()])).expect("save tracks");
+    assert!(saved);
 
     let (loaded, _) = store.load_catalog();
     assert_eq!(loaded.len(), 1);
@@ -117,11 +123,13 @@ fn scanner_skips_symlink_loops_and_unsupported_dsd_extensions() {
 fn corrupt_session_json_is_backed_up_before_defaults() {
     let dir = unique_temp_dir("badsession");
     let db_path = dir.join("orbis.sqlite");
-    let store = OrbisStore::open(&db_path, dir.clone()).expect("open store");
+    let (db, store) = open_pair(&db_path, &dir);
     let raw = rusqlite::Connection::open(&db_path).unwrap();
     raw.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1', '{\"volume\": oops')", []).unwrap();
     let loaded = store.load_session(&[]);
     assert_eq!(loaded.volume, PersistedSession::default().volume);
+    // The writer keeps the unreadable blob before its first save replaces it.
+    db.store(StoreWrite::Session(Box::new(loaded))).unwrap();
     let backup: String = raw.query_row("SELECT val FROM kv_state WHERE key = 'session_v1_bad'", [], |r| r.get(0)).unwrap();
     assert_eq!(backup, "{\"volume\": oops");
     let _ = fs::remove_dir_all(&dir);
@@ -179,7 +187,7 @@ fn relink_ignores_copies_and_volume_reconcile_is_per_prefix() {
 #[test]
 fn session_without_library_folders_defaults_to_music_dir() {
     let s: PersistedSession = serde_json::from_str(r#"{"volume": 50}"#).unwrap();
-    assert_eq!(s.library_folders, orbis_db::default_music_dir().into_iter().collect::<Vec<_>>());
+    assert_eq!(s.library_folders, orbis_types::default_music_dir().into_iter().collect::<Vec<_>>());
     let cleared: PersistedSession = serde_json::from_str(r#"{"library_folders": []}"#).unwrap();
     assert!(cleared.library_folders.is_empty(), "a user who removed every folder must stay at zero");
 }

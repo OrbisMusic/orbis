@@ -13,7 +13,7 @@ use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*, rgba,
 };
-use orbis_db::ClassicalGraphIndex;
+use orbis_types::ClassicalGraphIndex;
 use orbis_types::{ListenLaterKind, Track};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};

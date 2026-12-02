@@ -6,8 +6,8 @@ mod remote_cmd;
 mod ui_cmds;
 
 use daemon_cmd::cmd_daemon;
-use orbis_control::{OrbisCore, TokioRuntimeHost, UdsClient, connect_uds_handle, default_socket_path, parse_slash_command};
-use orbis_db::OrbisStore;
+use orbis_control::{CoreHandle, OrbisCore, TokioRuntimeHost, UdsClient, connect_uds_handle, default_socket_path, parse_slash_command};
+use orbis_db::{OrbisDb, OrbisStore};
 use orbis_mcp::{OrbisMcpServer, serve_http_mcp};
 use orbis_remote::discover_remote_hosts;
 use orbis_types::OrbisCommand;
@@ -64,6 +64,14 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
     }
+}
+
+/// Opens the store's one writer, reads the catalog through a read-only store, and starts the core on that writer.
+fn start_local_core() -> Option<(CoreHandle, OrbisDb)> {
+    let db = OrbisDb::open(&OrbisStore::default_path()).ok()?;
+    let tracks = OrbisStore::open_default().map(|s| s.load_catalog().0).unwrap_or_default();
+    let core = OrbisCore::start(&OrbisStore::app_support_dir(), db.clone(), tracks).ok()?;
+    Some((core, db))
 }
 
 fn cmd_discover() -> ExitCode {
@@ -137,9 +145,7 @@ fn cmd_mcp(args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
         Err(_) => {
-            let app_dir = OrbisStore::app_support_dir();
-            let tracks = OrbisStore::open_default().map(|s| s.load_catalog().0).unwrap_or_default();
-            let Ok(c) = OrbisCore::start(&app_dir, tracks) else { return ExitCode::FAILURE };
+            let Some((c, _)) = start_local_core() else { return ExitCode::FAILURE };
             c
         }
     };

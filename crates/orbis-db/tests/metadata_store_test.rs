@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
-use orbis_db::OrbisStore;
-use orbis_types::{AlbumMetadata, TrackMetadata};
+use orbis_db::{OrbisDb, OrbisStore};
+use orbis_types::{AlbumMetadata, StoreWrite, TrackMetadata};
 
 #[test]
 fn persists_and_reloads_rich_album_and_track_metadata() {
@@ -9,6 +9,7 @@ fn persists_and_reloads_rich_album_and_track_metadata() {
     std::fs::create_dir_all(&dir).unwrap();
     let db_path = dir.join("orbis.sqlite");
 
+    let db = OrbisDb::open(&db_path).expect("open writer");
     let store = OrbisStore::open(&db_path, dir.clone()).expect("open store");
     let album = AlbumMetadata {
         cluster_key: "astervale::solaris".into(),
@@ -32,8 +33,8 @@ fn persists_and_reloads_rich_album_and_track_metadata() {
         ..Default::default()
     };
 
-    store.save_album_metadata(&album).expect("save album meta");
-    store.save_track_metadata(&track).expect("save track meta");
+    db.store(StoreWrite::AlbumMetadata(album.clone())).expect("save album meta");
+    db.store(StoreWrite::TrackMetadata(track.clone())).expect("save track meta");
 
     let albums = store.load_all_album_metadata();
     let tracks = store.load_all_track_metadata();

@@ -25,7 +25,6 @@ use crate::toast::ToastKind;
 use crate::tracks::TracksViewState;
 use crate::user_tags::UserTagsViewState;
 use gpui::Context;
-use orbis_db::{OrbisDb, OrbisStore};
 use orbis_deck::HomeHotWatcher;
 use orbis_remote::PairingManager;
 use std::collections::HashMap;
@@ -35,10 +34,9 @@ use std::time::Instant;
 impl OrbisApp {
     /// The window's root state from a successful [`OrbisApp::boot`].
     pub(crate) fn new(cx: &mut Context<'_, Self>, boot: Boot) -> Self {
-        let Boot { mut toasts, store, mixes, album_dates, renames, display_sync, tracks, session, is_remote, remote_bridge } = boot;
+        let Boot { mut toasts, db, store, mixes, album_dates, renames, display_sync, tracks, session, is_remote, remote_bridge } = boot;
         let track_index: HashMap<String, usize> = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
         let history_view = HistoryViewState::from_existing(&session.play_history);
-        let app_dir = OrbisStore::app_support_dir();
 
         let mut audio = CoreAudioFacade::from_handle(remote_bridge.core_handle(), is_remote);
         if !is_remote {
@@ -63,7 +61,8 @@ impl OrbisApp {
                 queue.apply(&s);
             }
         }
-        let remote_db = OrbisDb::open(&app_dir.join("orbis.sqlite")).ok();
+        let writes = if is_remote { super::StoreSink::Local(db.clone()) } else { super::StoreSink::Core(remote_bridge.core_handle()) };
+        let remote_db = Some(db);
 
         let (wake_tx, wake_rx) = async_channel::bounded(1);
         let core_events = remote_bridge.core_handle().subscribe_events();
@@ -100,6 +99,7 @@ impl OrbisApp {
         let mut app = Self {
             focus_handle: cx.focus_handle(),
             store,
+            writes,
             audio,
             tracks,
             track_index,

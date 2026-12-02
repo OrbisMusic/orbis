@@ -6,14 +6,16 @@ use crate::remote_bridge::{RemoteBridge, RemoteConnectSession};
 use crate::toast::{ToastKind, ToastQueue};
 use anyhow::Context as _;
 use orbis_control::OrbisCore;
-use orbis_db::{OrbisStore, PersistedSession};
-use orbis_types::{Mix, Track};
+use orbis_db::{OrbisDb, OrbisStore};
+use orbis_types::{Mix, PersistedSession, Track};
 use std::sync::Arc;
 
 /// The startup steps that can fail (opening the db, starting the core), run before the window opens so a failure
 /// stops the launch with an error instead of a panic inside the window builder.
 pub(crate) struct Boot {
     pub(super) toasts: ToastQueue,
+    /// The process's one writer: the core's (local) or this Mac's own while the core is remote.
+    pub(super) db: OrbisDb,
     pub(super) store: OrbisStore,
     pub(super) mixes: Vec<Mix>,
     pub(super) album_dates: Arc<crate::album_logic::AlbumDates>,
@@ -29,12 +31,17 @@ impl OrbisApp {
     pub(crate) fn boot(remote_session: Option<RemoteConnectSession>) -> anyhow::Result<Boot> {
         let mut toasts = ToastQueue::new();
         let mut db_fallback = false;
-        let store = match OrbisStore::open_default() {
-            Ok(s) => s,
+        // The writer opens (and creates) the database before anything reads it.
+        let open = |path: &std::path::Path| -> orbis_db::Result<(OrbisDb, OrbisStore)> {
+            let db = OrbisDb::open(path)?;
+            Ok((db, OrbisStore::open(path, OrbisStore::app_support_dir())?))
+        };
+        let (db, store) = match open(OrbisStore::default_path().as_path()) {
+            Ok(opened) => opened,
             Err(_) => {
                 db_fallback = true;
                 let fallback = std::env::temp_dir().join(format!("orbis-fallback-{}.sqlite", std::process::id()));
-                OrbisStore::open(&fallback, OrbisStore::app_support_dir()).context("the fallback sqlite database could not be opened")?
+                open(fallback.as_path()).context("the fallback sqlite database could not be opened")?
             }
         };
         let (mut tracks, mixes) = store.load_catalog();
@@ -49,11 +56,8 @@ impl OrbisApp {
         );
         // The catalog's display mirror is written off the UI thread.
         let display_sync = (!db_fallback).then(|| {
-            DisplaySync::spawn(
-                || OrbisStore::open_default().inspect_err(|e| eprintln!("orbis: catalog worker could not open the db: {e}")).ok(),
-                |store, shown| Ok(store.sync_display(shown)?),
-                std::time::Duration::from_secs(2),
-            )
+            let db = db.clone();
+            DisplaySync::spawn(move || Some(db), |db, shown| Ok(db.sync_display(Arc::clone(shown))?), std::time::Duration::from_secs(2))
         });
         let tracks = Arc::new(tracks);
         if let Some(sync) = &display_sync {
@@ -74,10 +78,10 @@ impl OrbisApp {
                 RemoteBridge::from_remote(sess)
             }
             None => {
-                let core = OrbisCore::start(&OrbisStore::app_support_dir(), Arc::clone(&tracks)).context("the playback core could not start")?;
+                let core = OrbisCore::start(&OrbisStore::app_support_dir(), db.clone(), Arc::clone(&tracks)).context("the playback core could not start")?;
                 RemoteBridge::local(core)
             }
         };
-        Ok(Boot { toasts, store, mixes, album_dates, renames, display_sync, tracks, session, is_remote, remote_bridge })
+        Ok(Boot { toasts, db, store, mixes, album_dates, renames, display_sync, tracks, session, is_remote, remote_bridge })
     }
 }

@@ -185,6 +185,8 @@ pub enum OrbisCommand {
     GetSnapshot,
     GetLedger,
     GetMeter,
+    /// One UI write for the store's single writer; answered with `OrbisResponse::Stored`.
+    Store(crate::StoreWrite),
 }
 
 fn default_dry_run() -> bool {

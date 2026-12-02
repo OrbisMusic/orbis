@@ -265,6 +265,10 @@ impl OrbisCore {
                 None => OrbisResponse::Error { code: "no_track".into(), message: "no active track".into() },
             },
             OrbisCommand::GetMeter => OrbisResponse::Meter(self.audio.meter_snapshot()),
+            OrbisCommand::Store(write) => match self.db.store(write) {
+                Ok(changed) => OrbisResponse::Stored { changed },
+                Err(e) => OrbisResponse::Error { code: "db_error".into(), message: e.to_string() },
+            },
         }
     }
 

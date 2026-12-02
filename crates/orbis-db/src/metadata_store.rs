@@ -1,14 +1,14 @@
 use crate::OrbisStore;
 use crate::Result;
 use orbis_types::{AlbumMetadata, ArtistMetadata, TrackMetadata};
-use rusqlite::params;
+use rusqlite::{Connection, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use std::collections::HashMap;
 
-const ALBUM_PREFIX: &str = "meta:album:";
-const TRACK_PREFIX: &str = "meta:track:";
-const ARTIST_PREFIX: &str = "meta:artist:";
+pub(crate) const ALBUM_PREFIX: &str = "meta:album:";
+pub(crate) const TRACK_PREFIX: &str = "meta:track:";
+pub(crate) const ARTIST_PREFIX: &str = "meta:artist:";
 
 impl OrbisStore {
     /// Tag facts for these tracks; tracks without a row (or a database without the table yet) are absent.
@@ -43,12 +43,6 @@ impl OrbisStore {
         out
     }
 
-    fn save_meta<T: Serialize>(&self, prefix: &str, id: &str, meta: &T) -> Result<()> {
-        let json = serde_json::to_string(meta)?;
-        self.conn.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES (?1, ?2)", params![format!("{prefix}{id}"), json])?;
-        Ok(())
-    }
-
     /// Rows that no longer parse (older/newer schema) are skipped, not fatal.
     fn load_meta<T: DeserializeOwned>(&self, prefix: &str, id_of: impl Fn(&T) -> String) -> HashMap<String, T> {
         let mut out = HashMap::new();
@@ -63,18 +57,6 @@ impl OrbisStore {
             }
         }
         out
-    }
-
-    pub fn save_album_metadata(&self, meta: &AlbumMetadata) -> Result<()> {
-        self.save_meta(ALBUM_PREFIX, &meta.cluster_key, meta)
-    }
-
-    pub fn save_track_metadata(&self, meta: &TrackMetadata) -> Result<()> {
-        self.save_meta(TRACK_PREFIX, &meta.track_id, meta)
-    }
-
-    pub fn save_artist_metadata(&self, meta: &ArtistMetadata) -> Result<()> {
-        self.save_meta(ARTIST_PREFIX, &meta.artist_key, meta)
     }
 
     pub fn load_all_album_metadata(&self) -> HashMap<String, AlbumMetadata> {
@@ -96,4 +78,11 @@ impl OrbisStore {
     pub fn load_all_artist_metadata(&self) -> HashMap<String, ArtistMetadata> {
         self.load_meta(ARTIST_PREFIX, |m: &ArtistMetadata| m.artist_key.clone())
     }
+}
+
+/// One `kv_state` row per album, track or artist profile, keyed by its id.
+pub(crate) fn save_meta<T: Serialize>(conn: &Connection, prefix: &str, id: &str, meta: &T) -> Result<()> {
+    let json = serde_json::to_string(meta)?;
+    conn.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES (?1, ?2)", params![format!("{prefix}{id}"), json])?;
+    Ok(())
 }

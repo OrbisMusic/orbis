@@ -1,28 +1,10 @@
 use crate::OrbisStore;
 use crate::Result;
-use crate::bookmarks_and_profiles::exec_set_track_tag;
-use orbis_types::UserTag;
-use rusqlite::params;
+use orbis_types::{ClassicalGraphIndex, UserTag};
+use rusqlite::{Connection, params};
 use std::collections::{HashMap, HashSet};
 
 const DEFAULT_TAG_SWATCHES: &[u32] = &[0x9c82f2, 0xe6a145, 0x38bdf8, 0x34d399, 0xf472b6, 0xf97316];
-
-/// Cached SQLite classical metadata (`credits` composer roles and `works`/`movements` relations).
-#[derive(Debug, Clone, Default)]
-pub struct ClassicalGraphIndex {
-    /// `track_id` -> deduplicated composer names from `credits` (`role = 'composer'`).
-    pub composers_by_track: HashMap<String, Vec<String>>,
-    /// `track_id` -> `(work_id, work_title, work_composer)` from `works` + `movements`.
-    pub work_by_track: HashMap<String, (String, String, String)>,
-    /// `track_id` -> who performs it: conductor, then orchestra, soloist, performer credits.
-    pub performers_by_track: HashMap<String, Vec<String>>,
-    /// `track_id` -> release/recording year, for tracks that belong to a work.
-    pub year_by_track: HashMap<String, u16>,
-    /// `track_id` -> its movement number within the work, for playing movements in order.
-    pub movement_idx_by_track: HashMap<String, u32>,
-    /// `work_id` -> catalogue number from the tags ("BWV 1007", "K. 550", "Op. 125"), when tagged.
-    pub catalog_by_work: HashMap<String, String>,
-}
 
 fn default_swatch_for(name: &str) -> u32 {
     let hash = name.bytes().fold(0_usize, |acc, b| acc.wrapping_mul(31).wrapping_add(usize::from(b.to_ascii_lowercase())));
@@ -69,43 +51,6 @@ impl OrbisStore {
         let mut out: Vec<UserTag> = by_key.into_values().collect();
         out.sort_by_key(|t| t.id.clone());
         out
-    }
-
-    /// Creates a new tag definition if no tag with the same case-insensitive name exists yet.
-    pub fn create_user_tag(&self, name: &str, color_hex: u32) -> Result<bool> {
-        let clean: String = name.trim().chars().take(48).collect();
-        if clean.is_empty() {
-            return Ok(false);
-        }
-        let exists: i64 = self.conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM user_tag_defs WHERE LOWER(name) = LOWER(?1)) \
-             OR EXISTS(SELECT 1 FROM track_tags WHERE LOWER(tag) = LOWER(?1))",
-            params![clean],
-            |r| r.get(0),
-        )?;
-        if exists != 0 {
-            return Ok(false);
-        }
-        self.conn.execute("INSERT OR IGNORE INTO user_tag_defs (name, color_hex) VALUES (?1, ?2)", params![clean, i64::from(color_hex)])?;
-        Ok(true)
-    }
-
-    /// Deletes a user tag from both `user_tag_defs` and `track_tags` atomically.
-    pub fn delete_user_tag(&self, name_or_id: &str) -> Result<bool> {
-        let clean = name_or_id.trim();
-        if clean.is_empty() {
-            return Ok(false);
-        }
-        let tx = self.conn.unchecked_transaction()?;
-        let d1 = tx.execute("DELETE FROM user_tag_defs WHERE LOWER(name) = LOWER(?1)", params![clean])?;
-        let d2 = tx.execute("DELETE FROM track_tags WHERE LOWER(tag) = LOWER(?1)", params![clean])?;
-        tx.commit()?;
-        Ok(d1 + d2 > 0)
-    }
-
-    /// Direct fallback write for `track_tags` (used when operating without local core dispatch).
-    pub fn set_track_tag(&self, track_id: &str, tag: &str, attached: bool) -> Result<()> {
-        exec_set_track_tag(&self.conn, track_id, tag, attached)
     }
 
     /// Loads real composer credits and classical works/movements from SQLite for fast UI grouping.
@@ -172,26 +117,59 @@ impl OrbisStore {
     }
 }
 
+/// Creates a new tag definition if no tag with the same case-insensitive name exists yet.
+pub(crate) fn create_user_tag(conn: &Connection, name: &str, color_hex: u32) -> Result<bool> {
+    let clean: String = name.trim().chars().take(48).collect();
+    if clean.is_empty() {
+        return Ok(false);
+    }
+    let exists: i64 = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM user_tag_defs WHERE LOWER(name) = LOWER(?1)) \
+         OR EXISTS(SELECT 1 FROM track_tags WHERE LOWER(tag) = LOWER(?1))",
+        params![clean],
+        |r| r.get(0),
+    )?;
+    if exists != 0 {
+        return Ok(false);
+    }
+    conn.execute("INSERT OR IGNORE INTO user_tag_defs (name, color_hex) VALUES (?1, ?2)", params![clean, i64::from(color_hex)])?;
+    Ok(true)
+}
+
+/// Deletes a user tag from both `user_tag_defs` and `track_tags` atomically.
+pub(crate) fn delete_user_tag(conn: &Connection, name_or_id: &str) -> Result<bool> {
+    let clean = name_or_id.trim();
+    if clean.is_empty() {
+        return Ok(false);
+    }
+    let tx = conn.unchecked_transaction()?;
+    let d1 = tx.execute("DELETE FROM user_tag_defs WHERE LOWER(name) = LOWER(?1)", params![clean])?;
+    let d2 = tx.execute("DELETE FROM track_tags WHERE LOWER(tag) = LOWER(?1)", params![clean])?;
+    tx.commit()?;
+    Ok(d1 + d2 > 0)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use crate::bookmarks_and_profiles::query_user_tags;
+    use orbis_types::StoreWrite;
 
-    fn temp_store(label: &str) -> OrbisStore {
+    fn temp_store(label: &str) -> (crate::OrbisDb, OrbisStore, rusqlite::Connection) {
         let dir = std::env::temp_dir().join(format!("orbis-cg-{label}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        OrbisStore::open(&dir.join("test.sqlite"), dir).unwrap()
+        crate::testing::open(&dir, "test.sqlite")
     }
 
     #[test]
     fn user_tags_stay_unified_between_defs_and_track_tags() {
-        let st = temp_store("utags");
-        assert!(st.create_user_tag("Audiophile", 0x38bdf8).unwrap());
-        assert!(!st.create_user_tag("audiophile", 0x9c82f2).unwrap());
-        st.set_track_tag("tr-1", "Late Night", true).unwrap();
-        st.set_track_tag("tr-2", "Audiophile", true).unwrap();
+        let (db, st, _) = temp_store("utags");
+        let create = |name: &str, color_hex| db.store(StoreWrite::CreateUserTag { name: name.into(), color_hex }).unwrap();
+        assert!(create("Audiophile", 0x38bdf8));
+        assert!(!create("audiophile", 0x9c82f2));
+        db.set_track_tag("tr-1", "Late Night", true).unwrap();
+        db.set_track_tag("tr-2", "Audiophile", true).unwrap();
 
         let all = st.load_user_tags();
         assert_eq!(all.len(), 2);
@@ -202,30 +180,29 @@ mod tests {
         assert_eq!(all[1].track_ids, vec!["tr-1"]);
 
         // Empty newly-created tag also surfaces in query_user_tags (Track Options / Facet Lens)
-        assert!(st.create_user_tag("Vinyl", 0xe6a145).unwrap());
+        assert!(create("Vinyl", 0xe6a145));
         let buckets = query_user_tags(&st.conn).unwrap();
         assert!(buckets.iter().any(|b| b.label == "Vinyl" && b.count == 0));
 
-        assert!(st.delete_user_tag("audiophile").unwrap());
+        assert!(db.store(StoreWrite::DeleteUserTag("audiophile".into())).unwrap());
         assert_eq!(st.load_user_tags().len(), 2);
         assert!(!st.load_user_tags().iter().any(|t| t.id == "audiophile"));
     }
 
     #[test]
     fn loads_real_composer_credits_and_works() {
-        let st = temp_store("classical");
-        st.conn.execute("INSERT INTO credits (track_id, person, role) VALUES ('t1', 'Ludwig van Beethoven', 'composer')", []).unwrap();
-        st.conn.execute("INSERT INTO credits (track_id, person, role) VALUES ('t1', 'Herbert von Karajan', 'conductor')", []).unwrap();
-        st.conn.execute("INSERT INTO works (id, title, composer, catalog_no) VALUES ('w1', 'Symphony No. 9', 'Ludwig van Beethoven', 'Op. 125')", []).unwrap();
-        st.conn.execute("INSERT INTO movements (work_id, idx, title, track_id) VALUES ('w1', 1, 'Allegro', 't1')", []).unwrap();
+        let (_db, st, raw) = temp_store("classical");
+        raw.execute("INSERT INTO credits (track_id, person, role) VALUES ('t1', 'Ludwig van Beethoven', 'composer')", []).unwrap();
+        raw.execute("INSERT INTO credits (track_id, person, role) VALUES ('t1', 'Herbert von Karajan', 'conductor')", []).unwrap();
+        raw.execute("INSERT INTO works (id, title, composer, catalog_no) VALUES ('w1', 'Symphony No. 9', 'Ludwig van Beethoven', 'Op. 125')", []).unwrap();
+        raw.execute("INSERT INTO movements (work_id, idx, title, track_id) VALUES ('w1', 1, 'Allegro', 't1')", []).unwrap();
 
-        st.conn
-            .execute(
-                "INSERT INTO tracks (id, title, album, artist, genre, duration, sample_rate, bit_depth, format, cluster_key, edition_label, audio_path, year) \
+        raw.execute(
+            "INSERT INTO tracks (id, title, album, artist, genre, duration, sample_rate, bit_depth, format, cluster_key, edition_label, audio_path, year) \
              VALUES ('t1', 'Allegro', 'Alb', 'BPO', 'Classical', 60, 44100, 16, 'FLAC', 'k', '', '/a.flac', 1963)",
-                [],
-            )
-            .unwrap();
+            [],
+        )
+        .unwrap();
 
         let g = st.load_classical_graph();
         assert_eq!(g.year_by_track.get("t1"), Some(&1963));

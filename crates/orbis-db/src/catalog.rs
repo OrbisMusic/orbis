@@ -248,7 +248,8 @@ fn display_sig(t: &Track, cover: Option<&str>) -> i64 {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use crate::OrbisStore;
+    use crate::testing::RawWriter;
+    use orbis_types::StoreWrite;
     use rusqlite::Connection;
 
     #[test]
@@ -256,8 +257,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("orbis-catalog-schema-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("db.sqlite");
-        OrbisStore::open(&db, dir.clone()).unwrap();
-        OrbisStore::open(&db, dir.clone()).unwrap();
+        crate::OrbisDb::open(&db).unwrap();
+        crate::OrbisDb::open(&db).unwrap();
         let conn = Connection::open(&db).unwrap();
         let names = |sql: &str| -> Vec<String> { conn.prepare(sql).unwrap().query_map([], |r| r.get(0)).unwrap().flatten().collect() };
         let cols = names("SELECT name FROM pragma_table_info('tracks')");
@@ -290,11 +291,11 @@ mod tests {
         }
     }
 
-    fn store(tag: &str) -> (OrbisStore, std::path::PathBuf) {
+    fn store(tag: &str) -> (RawWriter, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!("orbis-catalog-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        (OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap(), dir)
+        (RawWriter::open(&dir.join("db.sqlite")), dir)
     }
 
     fn scan_order(db: &std::path::Path, id: &str) -> Option<i64> {
@@ -303,9 +304,9 @@ mod tests {
 
     #[test]
     fn save_fills_derived_columns() {
-        let (s, dir) = store("derived");
+        let (mut s, dir) = store("derived");
         let t = track("a", " Miles Davis ", "Lossless");
-        s.save_user_tracks(std::slice::from_ref(&t)).unwrap();
+        s.store(StoreWrite::UserTracks(vec![t.clone()])).unwrap();
         let (key, genre): (String, String) = Connection::open(dir.join("db.sqlite"))
             .unwrap()
             .query_row("SELECT artist_key, genre_resolved FROM tracks WHERE id = 'a'", [], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -318,11 +319,11 @@ mod tests {
 
     #[test]
     fn resave_moves_track_to_top() {
-        let (s, dir) = store("resave");
+        let (mut s, dir) = store("resave");
         let (a, b) = (track("a", "X", "Jazz"), track("b", "Y", "Jazz"));
-        s.save_user_tracks(std::slice::from_ref(&a)).unwrap();
-        s.save_user_tracks(std::slice::from_ref(&b)).unwrap();
-        s.save_user_tracks(std::slice::from_ref(&a)).unwrap();
+        s.store(StoreWrite::UserTracks(vec![a.clone()])).unwrap();
+        s.store(StoreWrite::UserTracks(vec![b.clone()])).unwrap();
+        s.store(StoreWrite::UserTracks(vec![a.clone()])).unwrap();
         let db = dir.join("db.sqlite");
         assert!(scan_order(&db, "a") > scan_order(&db, "b"));
         let _ = std::fs::remove_dir_all(&dir);
@@ -357,9 +358,9 @@ mod tests {
 
     #[test]
     fn sync_display_mirrors_order_and_visibility() {
-        let (s, dir) = store("display");
+        let (mut s, dir) = store("display");
         let (a, b, c) = (track("a", "X", "Jazz"), track("b", "Y", "Jazz"), track("c", "Z", "Jazz"));
-        s.save_user_tracks(&[a.clone(), b, c.clone()]).unwrap();
+        s.store(StoreWrite::UserTracks(vec![a.clone(), b, c.clone()])).unwrap();
         let shown_c = orbis_types::Track { title: "Zed Overlay".into(), ..c };
         s.sync_display(&[shown_c, a]).unwrap();
         let conn = Connection::open(dir.join("db.sqlite")).unwrap();
@@ -371,9 +372,9 @@ mod tests {
 
     #[test]
     fn sync_display_is_idempotent() {
-        let (s, dir) = store("display-idem");
+        let (mut s, dir) = store("display-idem");
         let tracks = [track("a", "X", "Jazz"), track("b", "Y", "Jazz")];
-        s.save_user_tracks(&tracks).unwrap();
+        s.store(StoreWrite::UserTracks(tracks.to_vec())).unwrap();
         s.sync_display(&tracks).unwrap();
         let before = s.conn.total_changes();
         s.sync_display(&tracks).unwrap();
@@ -383,9 +384,9 @@ mod tests {
 
     #[test]
     fn ingest_keeps_display_keys() {
-        let (s, dir) = store("display-ingest");
+        let (mut s, dir) = store("display-ingest");
         let raw = track("a", "X", "Jazz");
-        s.save_user_tracks(std::slice::from_ref(&raw)).unwrap();
+        s.store(StoreWrite::UserTracks(vec![raw.clone()])).unwrap();
         s.sync_display(&[orbis_types::Track { title: "Zed".into(), ..raw.clone() }]).unwrap();
         let mut conn = crate::writer_ops::open_rw_connection(&dir.join("db.sqlite")).unwrap();
         let item = crate::writer::IngestTrack {
@@ -404,9 +405,9 @@ mod tests {
 
     #[test]
     fn sync_display_in_small_batches_matches_one_pass() {
-        let (s, dir) = store("display-batches");
+        let (mut s, dir) = store("display-batches");
         let tracks: Vec<orbis_types::Track> = (0..7).map(|i| track(&format!("t{i}"), "X", "Jazz")).collect();
-        s.save_user_tracks(&tracks).unwrap();
+        s.store(StoreWrite::UserTracks(tracks.to_vec())).unwrap();
         // Show 5 of 7 in reverse, with one overlaid title, two batches of 2 rows at a time and more.
         let mut shown: Vec<orbis_types::Track> = tracks[..5].iter().rev().cloned().collect();
         shown[1].title = "Renamed".into();

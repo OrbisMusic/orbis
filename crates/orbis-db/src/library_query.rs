@@ -204,9 +204,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("orbis-lq-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let s = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap();
-        s.save_user_tracks(tracks).unwrap();
-        s.sync_display(tracks).unwrap();
+        let (_db, s, _) = crate::testing::open(&dir, "db.sqlite");
+        let mut w = crate::testing::RawWriter::open(&dir.join("db.sqlite"));
+        w.store(orbis_types::StoreWrite::UserTracks(tracks.to_vec())).unwrap();
+        w.sync_display(tracks).unwrap();
         (s, dir)
     }
 
@@ -233,7 +234,7 @@ mod tests {
         let tracks = vec![track("a", "Blue in Green"), track("b", "So What")];
         let (s, dir) = store("fts-follow", &tracks);
         assert_eq!(titled(&s, "green"), ["a"]);
-        s.sync_display(&[track("a", "Flamenco Sketches"), tracks[1].clone()]).unwrap();
+        crate::testing::RawWriter::open(&dir.join("db.sqlite")).sync_display(&[track("a", "Flamenco Sketches"), tracks[1].clone()]).unwrap();
         assert!(titled(&s, "green").is_empty());
         assert_eq!(titled(&s, "sketch"), ["a"]);
         let fts_rows: i64 = s.conn.query_row("SELECT COUNT(*) FROM tracks_fts", [], |r| r.get(0)).unwrap();

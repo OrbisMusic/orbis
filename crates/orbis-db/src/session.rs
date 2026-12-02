@@ -1,171 +1,17 @@
 use crate::OrbisStore;
 use crate::Result;
-use orbis_types::{
-    AiEngineConfig, ColorMode, DeckThemeId, DspConfig, LayoutSlots, ListenLaterItem, LocaleId, PlayHistoryEntry, Playlist, RadioStation, RepeatMode, VolumeMode,
-};
-use rusqlite::params;
-use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
-pub struct PersistedSession {
-    // The queue (and its slot) is the core's: `queue_store`.
-    pub elapsed: f64,
-    pub source: String,
-    /// `Mix::key` of the mix that filled the queue (older sessions stored an index, now ignored).
-    #[serde(default)]
-    pub mix_key: Option<String>,
-    pub feature_index: usize,
-    pub volume: u8,
-    pub volume_mode: VolumeMode,
-    pub muted: bool,
-    pub shuffle: bool,
-    pub repeat: RepeatMode,
-    pub orbit_radio: bool,
-    pub liked: Vec<String>,
-    #[serde(default)]
-    pub saved_mix_keys: Vec<String>,
-    /// Mixes the user hid from the hub.
-    #[serde(default)]
-    pub hidden_mix_keys: Vec<String>,
-    /// Mix key -> refresh count; mixed into the mix seed so Refresh reshuffles.
-    #[serde(default)]
-    pub mix_nonces: std::collections::BTreeMap<String, u32>,
-    pub playlists: Vec<Playlist>,
-    pub play_history: Vec<PlayHistoryEntry>,
-    pub listen_later: Vec<ListenLaterItem>,
-    pub radio_stations: Vec<RadioStation>,
-    #[serde(deserialize_with = "lenient_theme")]
-    pub theme: DeckThemeId,
-    pub color_mode: ColorMode,
-    pub locale: LocaleId,
-    pub slots: LayoutSlots,
-    pub dsp: DspConfig,
-    pub ai: AiEngineConfig,
-    /// Audio Unit effect chain, with each plugin's saved parameter state.
-    pub au_chain: orbis_types::AuChainConfig,
-    #[serde(default)]
-    pub recent_searches: Vec<String>,
-    /// "t:<track id>" / "al:<album key>" / "ar:<artist key>" -> 1..=5 stars.
-    #[serde(default)]
-    pub ratings: std::collections::BTreeMap<String, u8>,
-    /// Track id -> lifetime plays (listens that reached `COUNTED_PLAY_PCT`). `play_history` is capped, so this
-    /// counts on its own; sessions saved before it existed are seeded once from their history.
-    #[serde(default)]
-    pub play_counts: std::collections::BTreeMap<String, u32>,
-    #[serde(default)]
-    pub bookmarks: Vec<orbis_types::Bookmark>,
-    /// Folders scanned on import and watched for changes. Sessions saved before this field get ~/Music.
-    pub library_folders: Vec<std::path::PathBuf>,
-    /// Unix seconds when the last import scan started; files unchanged since then are not re-read.
-    #[serde(default)]
-    pub last_library_scan_unix: u64,
-    /// Extra genre/credit separators beyond `;` (see `orbis_db::separators::SEPARATOR_CHOICES`).
-    #[serde(default)]
-    pub extra_separators: Vec<String>,
-    /// Compositions: work key -> the recording key the user pinned as its reference performance.
-    #[serde(default)]
-    pub reference_recordings: std::collections::BTreeMap<String, String>,
-    /// Compositions: keys of works the user marked as favourites.
-    #[serde(default)]
-    pub liked_works: Vec<String>,
-    /// Track ids removed from the library (files kept); folder scans skip them.
-    #[serde(default)]
-    pub removed_tracks: Vec<String>,
-    /// Seconds each visualizer preset runs before blending into the next.
-    pub visualizer_secs: u16,
-    /// The visualizer feature itself (player-bar button, shortcut). Off until the user turns it on.
-    pub visualizer_enabled: bool,
-    /// Visualizer presets starred by the user, as paths relative to the preset folder (`Group/name.milk`).
-    pub visualizer_favorites: Vec<String>,
-    /// Rotate only through `visualizer_favorites` (all installed presets when it is empty).
-    pub visualizer_favorites_only: bool,
-    /// A preset pinned on screen: no rotation while set.
-    pub visualizer_locked: Option<String>,
-}
+use crate::user_state::SyncedState;
+use orbis_types::PersistedSession;
+use rusqlite::{Connection, OptionalExtension, params};
 
 /// A listen counts as a play once this much of the track was heard.
 pub const COUNTED_PLAY_PCT: u8 = 30;
 
-/// The OS music folder (~/Music), the first entry of a fresh library.
-pub fn default_music_dir() -> Option<std::path::PathBuf> {
-    dirs::audio_dir().or_else(|| dirs::home_dir().map(|h| h.join("Music")))
-}
-
-impl Default for PersistedSession {
-    fn default() -> Self {
-        Self::default_for(&[])
-    }
-}
-
-impl PersistedSession {
-    pub fn default_for(track_ids: &[String]) -> Self {
-        let pick = |idx: usize| track_ids.get(idx).cloned();
-        let after_dark: Vec<String> = [0, 3, 5].into_iter().filter_map(pick).collect();
-        let deep_focus: Vec<String> = [2, 4].into_iter().filter_map(pick).collect();
-        Self {
-            elapsed: 0.0,
-            source: "Your Shelf".into(),
-            mix_key: None,
-            feature_index: 0,
-            volume: 72,
-            volume_mode: VolumeMode::Dsp64Bit,
-            muted: false,
-            shuffle: false,
-            repeat: RepeatMode::Off,
-            orbit_radio: true,
-            liked: Vec::new(),
-            saved_mix_keys: Vec::new(),
-            playlists: vec![
-                Playlist { key: "afterdark".into(), name: "After Midnight".into(), songs: after_dark, smart: None },
-                Playlist { key: "focus".into(), name: "Deep Focus".into(), songs: deep_focus, smart: None },
-            ],
-            play_history: Vec::new(),
-            listen_later: Vec::new(),
-            radio_stations: Vec::new(),
-            theme: DeckThemeId::ObsidianLavender,
-            color_mode: ColorMode::Dark,
-            locale: LocaleId::En,
-            slots: LayoutSlots::default(),
-            dsp: DspConfig::default(),
-            ai: AiEngineConfig::default(),
-            au_chain: Default::default(),
-            recent_searches: Vec::new(),
-            ratings: Default::default(),
-            play_counts: Default::default(),
-            bookmarks: Vec::new(),
-            library_folders: default_music_dir().into_iter().collect(),
-            last_library_scan_unix: 0,
-            extra_separators: Vec::new(),
-            reference_recordings: Default::default(),
-            liked_works: Vec::new(),
-            removed_tracks: Vec::new(),
-            hidden_mix_keys: Vec::new(),
-            mix_nonces: Default::default(),
-            visualizer_secs: 20,
-            visualizer_enabled: false,
-            visualizer_favorites: Vec::new(),
-            visualizer_favorites_only: false,
-            visualizer_locked: None,
-        }
-    }
-}
-
-/// A theme name from a newer build falls back to the default instead of failing the whole session
-/// (playlists, likes, history all live in the same blob).
-fn lenient_theme<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<DeckThemeId, D::Error> {
-    Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).unwrap_or_default())
-}
-
 impl OrbisStore {
     pub fn load_session(&self, track_ids: &[String]) -> PersistedSession {
         let raw: Option<String> = self.conn.query_row("SELECT val FROM kv_state WHERE key = 'session_v1'", [], |r| r.get(0)).ok();
-        let Some(json) = raw else {
-            return PersistedSession::default_for(track_ids);
-        };
-        let Ok(mut s) = serde_json::from_str::<PersistedSession>(&json) else {
-            // Keep the unreadable blob so the next save_session cannot destroy it irrecoverably.
-            let _ = self.conn.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1_bad', ?1)", params![json]);
+        // An unreadable blob is kept by the first save of the run (`exec_save_session`).
+        let Some(mut s) = raw.and_then(|json| serde_json::from_str::<PersistedSession>(&json).ok()) else {
             return PersistedSession::default_for(track_ids);
         };
         if s.play_counts.is_empty() {
@@ -180,29 +26,37 @@ impl OrbisStore {
         }
         s
     }
+}
 
-    pub fn save_session(&self, session: &PersistedSession) -> Result<()> {
-        // One transaction: the blob (still the authority) and its table mirror never disagree after a crash.
-        let tx = rusqlite::Transaction::new_unchecked(&self.conn, rusqlite::TransactionBehavior::Immediate)?;
-        let json = serde_json::to_string(session)?;
-        tx.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1', ?1)", params![json])?;
-        let mut synced = self.synced_user_state.borrow_mut();
-        // On an error the cache stays empty and the next save reloads it from the committed rows.
-        let last = match synced.take() {
-            Some(last) => last,
-            None => crate::user_state::load_synced(&tx)?,
-        };
-        let next = crate::user_state::sync_user_state(&tx, session, &last)?;
-        tx.commit()?;
-        *synced = Some(next.unwrap_or(last));
-        Ok(())
-    }
+/// Writes the session blob and its table mirror; `synced` is what the tables held after the writer's last save.
+pub(crate) fn exec_save_session(conn: &Connection, session: &PersistedSession, synced: &mut Option<SyncedState>) -> Result<()> {
+    // One transaction: the blob (still the authority) and its table mirror never disagree after a crash.
+    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
+    // On an error the cache stays empty and the next save reloads it from the committed rows.
+    let last = match synced.take() {
+        Some(last) => last,
+        None => {
+            // First save of the run: keep an unreadable blob so this save cannot destroy it irrecoverably.
+            let old: Option<String> = tx.query_row("SELECT val FROM kv_state WHERE key = 'session_v1'", [], |r| r.get(0)).optional()?;
+            if let Some(bad) = old.filter(|j| serde_json::from_str::<PersistedSession>(j).is_err()) {
+                tx.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1_bad', ?1)", params![bad])?;
+            }
+            crate::user_state::load_synced(&tx)?
+        }
+    };
+    let json = serde_json::to_string(session)?;
+    tx.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1', ?1)", params![json])?;
+    let next = crate::user_state::sync_user_state(&tx, session, &last)?;
+    tx.commit()?;
+    *synced = Some(next.unwrap_or(last));
+    Ok(())
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use orbis_types::{PlayHistoryEntry, StoreWrite};
 
     #[test]
     fn old_session_without_mix_fields_loads_empty() {
@@ -213,16 +67,16 @@ mod tests {
     #[test]
     fn play_counts_are_seeded_once_from_history() {
         let dir = std::env::temp_dir().join(format!("orbis-plays-{}", std::process::id()));
-        let st = {
-            std::fs::create_dir_all(&dir).unwrap();
-            OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap()
-        };
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = crate::OrbisDb::open(&dir.join("db.sqlite")).unwrap();
+        let st = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap();
+        let save = |s: &PersistedSession| db.store(StoreWrite::Session(Box::new(s.clone()))).unwrap();
         let entry = |pct: u8| PlayHistoryEntry { id: 0, track_id: "t".into(), played_at_unix: 1, played_pct: pct, duration: 1.0 };
         let mut s = PersistedSession { play_history: vec![entry(100), entry(31), entry(10)], ..Default::default() };
-        st.save_session(&s).unwrap();
+        save(&s);
         assert_eq!(st.load_session(&[]).play_counts.get("t"), Some(&2), "only listens past the threshold count");
         s.play_counts.insert("t".into(), 40);
-        st.save_session(&s).unwrap();
+        save(&s);
         assert_eq!(st.load_session(&[]).play_counts.get("t"), Some(&40), "existing counts are not re-seeded");
         let _ = std::fs::remove_dir_all(&dir);
     }
