@@ -1,4 +1,5 @@
 use super::glide_progress;
+use super::synced::word_intensity;
 
 #[test]
 fn glide_holds_then_eases_and_lands_on_the_flip() {
@@ -8,4 +9,16 @@ fn glide_holds_then_eases_and_lands_on_the_flip() {
     // A 0.6s line glides over its second half only.
     assert_eq!(glide_progress(0.25, 0.0, 0.6), 0.0);
     assert!(glide_progress(0.45, 0.0, 0.6) > 0.0 && glide_progress(0.45, 0.0, 0.6) < 1.0);
+}
+
+#[test]
+fn long_line_fades_leading_words_past_window() {
+    // Head at word 8 (head = 8.0): words 3..=7 stay fully lit, word 2 fades halfway, words 0..=1 return to dim.
+    assert_eq!(word_intensity(7, 8.0, 1.0), 1.0);
+    assert_eq!(word_intensity(3, 8.0, 1.0), 1.0);
+    assert_eq!(word_intensity(2, 8.0, 1.0), 0.5);
+    assert_eq!(word_intensity(1, 8.0, 1.0), 0.0);
+    assert_eq!(word_intensity(0, 8.0, 1.0), 0.0);
+    // Short line (<= 5 words) never fades its start.
+    assert_eq!(word_intensity(0, 5.0, 1.0), 1.0);
 }

@@ -56,9 +56,14 @@ pub(super) fn render_synced_karaoke(
             .font_weight(FontWeight::MEDIUM);
         let row = row.flex().flex_wrap().justify_center().gap_x(p.px(7.0));
         if is_active {
-            // Each word fades from dim to accent as it is sung. Colour is the only effect.
+            // Keep a sliding window of ~5 lit words so long lines fade back at the start instead of lighting the whole sentence.
             let words = parsed.karaoke_words(i, elapsed, duration);
-            row.children(words.into_iter().map(|(w, fill)| div().text_color(mix(dim, p.accent, fill)).child(w))).into_any_element()
+            let head: f32 = words.iter().map(|(_, f)| *f).sum();
+            row.children(words.into_iter().enumerate().map(|(idx, (w, fill))| {
+                let intensity = word_intensity(idx, head, fill);
+                div().text_color(mix(dim, p.accent, intensity)).child(w)
+            }))
+            .into_any_element()
         } else {
             // Share the exact same per-word flex layout so lines never reflow or flash when leaving active state.
             let color = Rgba { a: if past { 0.35 } else { 0.6 }, ..p.ink };
@@ -101,6 +106,14 @@ fn render_music_row(progress: Option<f32>, dim: Rgba, p: Palette) -> gpui::Div {
             let fill = progress.map_or(0.0, |t| (t * 3.0 - k as f32).clamp(0.0, 1.0));
             div().size(p.px(9.0)).rounded(p.r(999.0)).bg(mix(dim, p.accent, fill))
         }))
+}
+
+pub(super) fn word_intensity(idx: usize, head: f32, fill: f32) -> f32 {
+    const KEEP_WORDS: f32 = 4.0;
+    const FADE_WORDS: f32 = 2.0;
+    let behind = (head - (idx as f32 + 1.0)).max(0.0);
+    let trail = (1.0 - (behind - KEEP_WORDS).max(0.0) / FADE_WORDS).clamp(0.0, 1.0);
+    fill * trail
 }
 
 fn mix(a: Rgba, b: Rgba, t: f32) -> Rgba {
