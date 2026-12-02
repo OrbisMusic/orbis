@@ -60,12 +60,12 @@ pub(super) fn render_synced_karaoke(
             .font_weight(FontWeight::MEDIUM);
         let row = row.flex().flex_wrap().justify_center().gap_x(p.px(7.0));
         if is_active {
-            // Keep a sliding window of ~5 lit words with subtle micro-lift, fading the leading words on long lines.
+            // Keep a sliding window of ~5 lit words, fading the leading words on long lines.
             let words = parsed.karaoke_words(i, elapsed, duration);
             let head: f32 = words.iter().map(|(_, f)| *f).sum();
             row.children(words.into_iter().enumerate().map(|(idx, (w, fill))| {
                 let intensity = word_intensity(idx, head, fill);
-                div().relative().top(p.px(-1.5 * intensity)).text_color(mix(dim, p.accent, intensity)).child(w)
+                div().text_color(mix(dim, p.accent, intensity)).child(w)
             }))
             .into_any_element()
         } else if past && let Some((fade, extra_head)) = trailing_state(elapsed, parsed.lines.get(i + 1).map(|l| l.start_sec - parsed.offset_sec - 0.04)) {
@@ -75,12 +75,12 @@ pub(super) fn render_synced_karaoke(
             let head = words.len() as f32 + extra_head;
             row.children(words.into_iter().enumerate().map(|(idx, w)| {
                 let intensity = word_intensity(idx, head, 1.0) * fade;
-                div().relative().top(p.px(-1.5 * intensity)).text_color(mix(base, p.accent, intensity)).child(w)
+                div().text_color(mix(base, p.accent, intensity)).child(w)
             }))
             .into_any_element()
         } else {
             // Share the exact same per-word flex layout so lines never reflow or flash when leaving active state.
-            let color = Rgba { a: inactive_alpha(i, active, past), ..p.ink };
+            let color = Rgba { a: if past { 0.35 } else { 0.5 }, ..p.ink };
             row.text_color(color).children(line_words(line).into_iter().map(|w| div().child(w))).into_any_element()
         }
     });
@@ -206,24 +206,6 @@ pub(super) fn trailing_state(elapsed: f64, ended_at: Option<f64>) -> Option<(f32
     let t = 1.0 - u;
     let fade = t * t * (3.0 - 2.0 * t);
     Some((fade, u * (KEEP_WORDS + FADE_WORDS)))
-}
-
-pub(super) fn inactive_alpha(idx: usize, active: Option<usize>, past: bool) -> f32 {
-    let dist = active.map_or(idx, |a| idx.abs_diff(a));
-    if past {
-        match dist {
-            1 => 0.36,
-            2 => 0.26,
-            _ => 0.18,
-        }
-    } else {
-        match dist {
-            0..=1 => 0.56,
-            2 => 0.40,
-            3 => 0.28,
-            _ => 0.18,
-        }
-    }
 }
 
 pub(super) fn word_intensity(idx: usize, head: f32, fill: f32) -> f32 {
