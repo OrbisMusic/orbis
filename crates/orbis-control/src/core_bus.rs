@@ -1,6 +1,6 @@
+use crate::error::Result;
 use crate::gear_profiles::GearProfileStore;
 use crate::queue_ops::{QueueSaver, UPCOMING, gapless_slot, restore_queue};
-use anyhow::Result;
 use async_channel::{Receiver, Sender};
 use orbis_analysis::{AnalysisCoordinator, OrbitIndex};
 use orbis_audio::{AudioDeviceWatcher, AudioEngine};

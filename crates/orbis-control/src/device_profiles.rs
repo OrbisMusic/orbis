@@ -146,6 +146,7 @@ fn pick_known_plugged(newly: &[String], has_profile: impl Fn(&str) -> bool, acti
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::pick_known_plugged;
 

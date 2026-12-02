@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 mod uds_guards;
 
 use orbis_control::{GearProfileStore, OrbisCore, TokioRuntimeHost, UdsClient, UdsDaemon, enforce_safe_headroom, parse_slash_command};

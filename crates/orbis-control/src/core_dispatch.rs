@@ -269,7 +269,7 @@ impl OrbisCore {
     }
 
     /// Lens text query goes through the tantivy index; falls back to the SQL `LIKE` scan if the index fails.
-    fn lens_with_index(&self, criteria: &orbis_types::LensCriteria) -> anyhow::Result<orbis_types::LensResult> {
+    fn lens_with_index(&self, criteria: &orbis_types::LensCriteria) -> crate::Result<orbis_types::LensResult> {
         if let Some(q) = criteria.query.as_deref().filter(|q| !q.trim().is_empty()) {
             let _ = self.search.sync_from_db(&self.db);
             match self.search.track_ids_matching(q) {

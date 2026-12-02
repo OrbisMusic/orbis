@@ -126,6 +126,7 @@ fn builtin_gear_profiles() -> Vec<GearProfile> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod headroom_tests {
     use super::*;
 

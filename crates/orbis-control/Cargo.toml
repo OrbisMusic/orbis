@@ -5,7 +5,6 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-anyhow.workspace = true
 async-channel.workspace = true
 dirs.workspace = true
 orbis-analysis = { path = "../orbis-analysis" }
@@ -17,4 +16,8 @@ orbis-library = { path = "../orbis-library" }
 orbis-search = { path = "../orbis-search" }
 orbis-types = { path = "../orbis-types" }
 serde_json.workspace = true
+thiserror.workspace = true
 tokio.workspace = true
+
+[lints]
+workspace = true

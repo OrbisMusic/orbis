@@ -144,6 +144,7 @@ pub fn parse_lens_args(args: &[&str]) -> LensCriteria {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

@@ -273,6 +273,7 @@ fn build_ingest_batch(tracks: &[Track]) -> (Vec<IngestTrack>, Vec<(Work, Vec<Mov
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::tracks_needing_ingest;
     use orbis_db::{IngestTrack, OrbisDb, OrbisStore};

@@ -43,8 +43,8 @@ pub(crate) fn gapless_slot(len: u64, slot: u64) -> Option<u64> {
 fn run_save_jobs(
     jobs: impl IntoIterator<Item = SaveJob>,
     retry: &mut Option<(QueueModel, u64)>,
-    mut save_full: impl FnMut(&QueueModel, u64) -> anyhow::Result<()>,
-    mut save_slot: impl FnMut(u64) -> anyhow::Result<()>,
+    mut save_full: impl FnMut(&QueueModel, u64) -> orbis_db::Result<()>,
+    mut save_slot: impl FnMut(u64) -> orbis_db::Result<()>,
 ) {
     let (mut full, mut slot, mut acks) = (retry.take(), None, Vec::new());
     for job in jobs {
@@ -143,7 +143,7 @@ pub(crate) fn restore_queue(db_path: &Path, tracks: &[Track], index: &HashMap<St
         let mut retry = None;
         while let Ok(first) = rx.recv() {
             let jobs = std::iter::once(first).chain(rx.try_iter()).collect::<Vec<_>>();
-            run_save_jobs(jobs, &mut retry, |m, at| Ok(QueueStore::save(&conn, m, at)?), |at| Ok(QueueStore::save_slot(&conn, at)?));
+            run_save_jobs(jobs, &mut retry, |m, at| QueueStore::save(&conn, m, at), |at| QueueStore::save_slot(&conn, at));
         }
     });
     // What is on disk already counts as saved; a fresh fill or a pruned queue is written by the first poll.
@@ -474,6 +474,7 @@ impl OrbisCore {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::gapless_slot;
     use crate::{CoreHandle, OrbisCore};
@@ -867,7 +868,7 @@ mod tests {
         let mut full = |m: &QueueModel, at: u64| {
             log.push(format!("full {} @{at}", m.len()));
             if std::mem::take(&mut fail_next) {
-                anyhow::bail!("database is locked")
+                return Err(orbis_db::Error::WriterGone);
             }
             Ok(())
         };

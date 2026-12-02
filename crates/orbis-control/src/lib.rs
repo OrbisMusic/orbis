@@ -3,6 +3,7 @@ pub mod core_bus;
 mod core_dispatch;
 mod core_ops;
 mod device_profiles;
+mod error;
 pub mod gear_profiles;
 mod graph_dispatch;
 mod preview;
@@ -13,6 +14,7 @@ pub mod uds_client;
 pub mod uds_server;
 
 pub use core_bus::{CoreHandle, OrbisCore, RpcRequest};
+pub use error::{Error, Result};
 pub use gear_profiles::{GearProfileStore, enforce_safe_headroom, required_headroom_db};
 pub use slash_parser::{parse_lens_args, parse_slash_command};
 pub use tokio_bridge::TokioRuntimeHost;

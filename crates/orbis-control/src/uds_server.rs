@@ -1,6 +1,9 @@
+// Calls libc `geteuid` (an OS API) to key the socket fallback dir and peer check to this user.
+#![allow(unsafe_code)]
+
 use crate::core_bus::CoreHandle;
+use crate::error::{Error, Result};
 use crate::tokio_bridge::TokioRuntimeHost;
-use anyhow::{Result, bail};
 use orbis_types::{OrbisCommand, OrbisResponse};
 use std::fs;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
@@ -16,9 +19,11 @@ const MAX_UDS_CONNS: usize = 32;
 const UDS_IO_TIMEOUT: Duration = Duration::from_secs(10);
 
 fn current_euid() -> u32 {
+    // SAFETY: `geteuid` has this exact libc signature.
     unsafe extern "C" {
         fn geteuid() -> u32;
     }
+    // SAFETY: `geteuid` takes no arguments, cannot fail and touches no memory of ours.
     unsafe { geteuid() }
 }
 
@@ -46,7 +51,7 @@ pub struct UdsDaemon {
 impl UdsDaemon {
     pub fn start(rt: &TokioRuntimeHost, core: CoreHandle, sock_path: &Path) -> Result<Self> {
         let Some(parent) = sock_path.parent() else {
-            bail!("invalid socket path without parent directory");
+            return Err(Error::NoSocketParent);
         };
         if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent)?;
@@ -54,10 +59,10 @@ impl UdsDaemon {
         }
         if let Ok(meta) = fs::symlink_metadata(sock_path) {
             if !meta.file_type().is_socket() {
-                bail!("refusing to replace non-socket path {}", sock_path.display());
+                return Err(Error::NotASocket(sock_path.to_path_buf()));
             }
             if std::os::unix::net::UnixStream::connect(sock_path).is_ok() {
-                bail!("another Orbis instance is already running on {}", sock_path.display());
+                return Err(Error::AlreadyRunning(sock_path.to_path_buf()));
             }
             let _ = fs::remove_file(sock_path);
         }

@@ -94,8 +94,8 @@ pub(crate) fn cmd_do(args: &[String]) -> ExitCode {
 }
 
 /// True only when no GUI is listening on `ui.sock`, so the command certainly never reached it.
-fn gui_not_running(e: &anyhow::Error) -> bool {
-    e.downcast_ref::<std::io::Error>().is_some_and(|e| matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused))
+fn gui_not_running(e: &orbis_control::Error) -> bool {
+    matches!(e, orbis_control::Error::Io(e) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused))
 }
 
 pub(crate) fn cmd_check(args: &[String]) -> ExitCode {

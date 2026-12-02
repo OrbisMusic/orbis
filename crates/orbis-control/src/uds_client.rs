@@ -1,7 +1,7 @@
 use crate::core_bus::{CoreHandle, RpcRequest};
+use crate::error::{Error, Result};
 use crate::tokio_bridge::TokioRuntimeHost;
 use crate::uds_server::UDS_SUBSCRIBE_LINE;
-use anyhow::{Result, bail};
 use orbis_types::{CoreEvent, OrbisCommand, OrbisResponse};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
@@ -35,7 +35,7 @@ impl UdsClient {
         let mut reply = String::new();
         reader.read_line(&mut reply)?;
         if reply.len() as u64 > MAX_UDS_REPLY_BYTES {
-            bail!("UDS reply exceeded maximum allowed size");
+            return Err(Error::ReplyTooLarge);
         }
         Ok(serde_json::from_str(&reply)?)
     }
