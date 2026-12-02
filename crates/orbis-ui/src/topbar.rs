@@ -155,8 +155,25 @@ pub fn render_titlebar(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp
                         .items_center()
                         .gap(p.px(8.0))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .when(app.karaoke_open, |el| el.children(crate::karaoke_view::render_refresh_sync_btn(app, p, cx)))
-                        .child(if app.karaoke_open || app.visualizer.open { render_karaoke_close_btn(p, loc, cx) } else { render_bookmark_btn(app, p, cx) })
+                        .when(app.karaoke_open, |el| {
+                            el.child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(p.px(6.0))
+                                    .opacity(app.karaoke_controls_alpha)
+                                    .children(crate::karaoke_view::render_topbar_controls(app, p, cx))
+                                    .children(crate::karaoke_view::render_refresh_sync_btn(app, p, cx)),
+                            )
+                        })
+                        .child(if app.karaoke_open || app.visualizer.open {
+                            div()
+                                .when(app.karaoke_open, |el| el.opacity(app.karaoke_controls_alpha))
+                                .child(render_karaoke_close_btn(p, loc, cx))
+                                .into_any_element()
+                        } else {
+                            render_bookmark_btn(app, p, cx)
+                        })
                         .child(div().pr(p.px(4.0)).child(render_volume_morph(app, eff_vol, p, cx)))
                         .when_some(render_update_badge(app, p, cx), |el, badge| el.child(badge))
                         .child(crate::toast::render_notif_bell(app, p, std::time::Instant::now(), cx))

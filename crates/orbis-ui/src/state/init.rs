@@ -48,33 +48,30 @@ impl OrbisApp {
             }
         }
         // The core restored its own queue; show it, and resume the current track where it was left.
-        let queue = crate::queue::view::QueueView::default();
-        if !is_remote {
+        // The first frame already shows the queue (from the facade's boot snapshot); only the jump that loads the track
+        // answers later.
+        let mut queue = crate::queue::view::QueueView::default();
+        if let Some(s) = audio.take_boot_snapshot() {
+            queue.apply(&s);
             let elapsed = session.elapsed;
-            audio.request(orbis_types::OrbisCommand::GetSnapshot, move |app, resp, _| {
-                let orbis_types::OrbisResponse::Snapshot(s) = resp else { return };
-                if s.queue_len == 0 {
-                    app.queue.apply(&s);
-                    return;
-                }
-                app.audio.request(orbis_types::OrbisCommand::QueueJump { slot: s.slot as u64, autoplay: false }, move |app, resp, _| match resp {
-                    orbis_types::OrbisResponse::Snapshot(s) => {
+            if s.queue_len > 0 {
+                audio.request(orbis_types::OrbisCommand::QueueJump { slot: s.slot as u64, autoplay: false }, move |app, resp, _| {
+                    if let orbis_types::OrbisResponse::Snapshot(s) = resp {
                         app.audio.apply_snapshot(&s);
                         app.queue.apply(&s);
                         if elapsed > 0.0 {
                             app.audio.seek(elapsed);
                         }
                     }
-                    _ => app.queue.apply(&s),
                 });
-            });
+            }
         }
         let writes = if is_remote { super::StoreSink::Local(db.clone()) } else { super::StoreSink::Core(remote_bridge.core_handle()) };
         let queries = match remote_bridge.core_handle().queries() {
             Some(q) => q,
             // A remote core serves no catalog reads: page this Mac's own catalog. If its readers cannot start, every
             // read answers `None` and the pages draw placeholders.
-            None => orbis_db::start_readers(db.path(), 2).unwrap_or_else(|_| orbis_types::QueryHandle(async_channel::bounded(1).0)),
+            None => orbis_db::start_readers(&db, 2).unwrap_or_else(|_| orbis_types::QueryHandle(async_channel::bounded(1).0)),
         };
         let remote_db = Some(db);
 
@@ -163,9 +160,13 @@ impl OrbisApp {
             karaoke_open: false,
             visualizer: Default::default(),
             karaoke_glide_at: None,
+            karaoke_manual_until: None,
+            karaoke_offset: None,
+            karaoke_hovered: false,
+            karaoke_controls_alpha: 0.0,
             wave_probe: None,
             current_wave: None,
-            slot_views: Default::default(),
+            region_views: Default::default(),
             counters: Default::default(),
             avatar_menu_open: false,
             notif_open: false,

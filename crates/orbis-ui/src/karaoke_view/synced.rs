@@ -1,14 +1,12 @@
 use crate::assets::icon_svg;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, StatefulInteractiveElement, Styled, div, linear_color_stop,
-    linear_gradient,
-};
+use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, StatefulInteractiveElement, Styled, div};
 use orbis_types::{LyricLine, ParsedLyrics};
 
 pub(super) fn render_synced_karaoke(
     app: &OrbisApp,
+    track_id: &str,
     parsed: &ParsedLyrics,
     elapsed: f64,
     duration: f64,
@@ -16,6 +14,7 @@ pub(super) fn render_synced_karaoke(
     cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let active = parsed.active_index(elapsed);
+    let extra_off = app.karaoke_extra_offset(track_id);
     let first_start = parsed.lines.first().map_or(0.0, |l| l.start_sec - parsed.offset_sec);
     // A music row before the first line when the song opens with an instrumental intro.
     let has_intro = first_start > 1.0;
@@ -29,6 +28,7 @@ pub(super) fn render_synced_karaoke(
             .id("kar-intro")
             .cursor_pointer()
             .on_click(cx.listener(|this, _, _, cx| {
+                this.karaoke_manual_until = None;
                 this.seek_to(0.0);
                 cx.notify();
             }))
@@ -37,8 +37,9 @@ pub(super) fn render_synced_karaoke(
 
     let rows = parsed.lines.iter().enumerate().map(|(i, line)| {
         let is_active = active == Some(i);
-        let seek_ts = (line.start_sec - parsed.offset_sec).max(0.0);
+        let seek_ts = (line.start_sec - parsed.offset_sec - extra_off).max(0.0);
         let seek = cx.listener(move |this, _, _, cx| {
+            this.karaoke_manual_until = None;
             this.seek_to(seek_ts);
             cx.notify();
         });
@@ -59,12 +60,12 @@ pub(super) fn render_synced_karaoke(
             .font_weight(FontWeight::MEDIUM);
         let row = row.flex().flex_wrap().justify_center().gap_x(p.px(7.0));
         if is_active {
-            // Keep a sliding window of ~5 lit words so long lines fade back at the start instead of lighting the whole sentence.
+            // Keep a sliding window of ~5 lit words with subtle micro-lift, fading the leading words on long lines.
             let words = parsed.karaoke_words(i, elapsed, duration);
             let head: f32 = words.iter().map(|(_, f)| *f).sum();
             row.children(words.into_iter().enumerate().map(|(idx, (w, fill))| {
                 let intensity = word_intensity(idx, head, fill);
-                div().text_color(mix(dim, p.accent, intensity)).child(w)
+                div().relative().top(p.px(-1.5 * intensity)).text_color(mix(dim, p.accent, intensity)).child(w)
             }))
             .into_any_element()
         } else if past && let Some((fade, extra_head)) = trailing_state(elapsed, parsed.lines.get(i + 1).map(|l| l.start_sec - parsed.offset_sec - 0.04)) {
@@ -74,17 +75,17 @@ pub(super) fn render_synced_karaoke(
             let head = words.len() as f32 + extra_head;
             row.children(words.into_iter().enumerate().map(|(idx, w)| {
                 let intensity = word_intensity(idx, head, 1.0) * fade;
-                div().text_color(mix(base, p.accent, intensity)).child(w)
+                div().relative().top(p.px(-1.5 * intensity)).text_color(mix(base, p.accent, intensity)).child(w)
             }))
             .into_any_element()
         } else {
             // Share the exact same per-word flex layout so lines never reflow or flash when leaving active state.
-            let color = Rgba { a: if past { 0.35 } else { 0.5 }, ..p.ink };
+            let color = Rgba { a: inactive_alpha(i, active, past), ..p.ink };
             row.text_color(color).children(line_words(line).into_iter().map(|w| div().child(w))).into_any_element()
         }
     });
 
-    let scroller = div()
+    div()
         .id("kar-lyrics-scroll")
         .size_full()
         .overflow_hidden()
@@ -94,14 +95,80 @@ pub(super) fn render_synced_karaoke(
         .flex()
         .flex_col()
         .children(intro)
-        .children(rows);
-    let clear = Rgba { a: 0.0, ..p.canvas };
-    let edge_fade = |top: bool| {
-        let (c0, c1) = if top { (p.canvas, clear) } else { (clear, p.canvas) };
-        let d = div().absolute().left_0().right_0().h(p.px(72.0)).bg(linear_gradient(180.0, linear_color_stop(c0, 0.0), linear_color_stop(c1, 1.0)));
-        if top { d.top_0() } else { d.bottom_0() }
+        .children(rows)
+        .into_any_element()
+}
+
+pub(super) fn render_plain_lyrics(parsed: &ParsedLyrics, p: Palette) -> AnyElement {
+    let lines =
+        parsed.lines.iter().map(|l| div().w_full().text_center().text_size(p.text(20.0)).line_height(p.px(30.0)).text_color(p.ink).child(l.text.clone()));
+    div().id("kar-plain-scroll").w_full().h_full().overflow_y_scroll().pr(p.px(12.0)).flex().flex_col().gap(p.px(8.0)).children(lines).into_any_element()
+}
+
+pub(crate) fn render_topbar_controls(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
+    let cur = app.current_track()?;
+    let (_, parsed) = app.track_parsed_lyrics(&cur.id)?;
+    if !parsed.synced {
+        return None;
+    }
+    let tid = cur.id.clone();
+    let off = app.karaoke_extra_offset(&cur.id);
+    let label = if off.abs() < 0.01 { "0.00s".to_string() } else { format!("{off:+.2}s") };
+    let pill = |id: &'static str, text: String| {
+        div().id(id).px(p.px(8.0)).py(p.px(3.0)).rounded(p.r(999.0)).cursor_pointer().hover(|s| s.bg(p.badge_bg)).text_size(p.text(11.0)).child(text)
     };
-    div().relative().size_full().child(scroller).child(edge_fade(true)).child(edge_fade(false)).into_any_element()
+    let (tid_m, tid_r, tid_p) = (tid.clone(), tid.clone(), tid);
+    let mut bar = div().flex().items_center().gap(p.px(6.0));
+    if app.karaoke_manual_until.is_some() {
+        bar = bar.child(
+            div()
+                .id("kar-follow")
+                .h(p.px(28.0))
+                .px(p.px(11.0))
+                .rounded(p.r(999.0))
+                .bg(p.primary_btn)
+                .text_color(p.primary_ink)
+                .flex()
+                .items_center()
+                .text_size(p.text(11.2))
+                .font_weight(FontWeight::SEMIBOLD)
+                .cursor_pointer()
+                .child("Follow")
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.karaoke_manual_until = None;
+                    cx.notify();
+                })),
+        );
+    }
+    Some(
+        bar.child(
+            div()
+                .h(p.px(28.0))
+                .px(p.px(4.0))
+                .rounded(p.r(999.0))
+                .bg(p.badge_bg)
+                .border(p.bw())
+                .border_color(p.badge_border)
+                .text_color(p.subtle)
+                .flex()
+                .items_center()
+                .child(pill("kar-off-minus", "-0.25s".into()).on_click(cx.listener(move |this, _, _, cx| {
+                    this.bump_karaoke_offset(&tid_m, -0.25);
+                    cx.notify();
+                })))
+                .child(pill("kar-off-reset", label).text_color(if off.abs() >= 0.01 { p.accent } else { p.subtle }).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.bump_karaoke_offset(&tid_r, 0.0);
+                        cx.notify();
+                    },
+                )))
+                .child(pill("kar-off-plus", "+0.25s".into()).on_click(cx.listener(move |this, _, _, cx| {
+                    this.bump_karaoke_offset(&tid_p, 0.25);
+                    cx.notify();
+                }))),
+        )
+        .into_any_element(),
+    )
 }
 
 /// Instrumental row: a note and three dots that light up in turn while the break plays.
@@ -139,6 +206,24 @@ pub(super) fn trailing_state(elapsed: f64, ended_at: Option<f64>) -> Option<(f32
     let t = 1.0 - u;
     let fade = t * t * (3.0 - 2.0 * t);
     Some((fade, u * (KEEP_WORDS + FADE_WORDS)))
+}
+
+pub(super) fn inactive_alpha(idx: usize, active: Option<usize>, past: bool) -> f32 {
+    let dist = active.map_or(idx, |a| idx.abs_diff(a));
+    if past {
+        match dist {
+            1 => 0.36,
+            2 => 0.26,
+            _ => 0.18,
+        }
+    } else {
+        match dist {
+            0..=1 => 0.56,
+            2 => 0.40,
+            3 => 0.28,
+            _ => 0.18,
+        }
+    }
 }
 
 pub(super) fn word_intensity(idx: usize, head: f32, fill: f32) -> f32 {

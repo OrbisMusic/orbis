@@ -1,5 +1,5 @@
 use super::glide_progress;
-use super::synced::{trailing_state, word_intensity};
+use super::synced::{inactive_alpha, trailing_state, word_intensity};
 
 #[test]
 fn glide_holds_then_eases_and_lands_on_the_flip() {
@@ -30,4 +30,11 @@ fn past_line_trails_out_smoothly_and_clears_after_window() {
     assert!((fade_mid - 0.5).abs() < 1e-4 && (adv_mid - 3.0).abs() < 1e-4);
     assert_eq!(trailing_state(10.6, Some(10.0)), None);
     assert_eq!(trailing_state(9.5, Some(10.0)), None);
+}
+
+#[test]
+fn spotlight_alpha_falls_off_with_distance_from_active_line() {
+    assert!(inactive_alpha(6, Some(5), false) > inactive_alpha(7, Some(5), false));
+    assert!(inactive_alpha(7, Some(5), false) > inactive_alpha(9, Some(5), false));
+    assert!(inactive_alpha(4, Some(5), true) > inactive_alpha(2, Some(5), true));
 }

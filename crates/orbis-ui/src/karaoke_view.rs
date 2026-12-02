@@ -1,33 +1,65 @@
+mod empty;
 mod synced;
 #[cfg(test)]
 mod tests;
 
-use crate::assets::icon_svg;
-use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div};
-use orbis_types::{LocaleId, ParsedLyrics};
-use std::time::Instant;
-use synced::render_synced_karaoke;
+use empty::render_no_lyrics;
+pub use empty::render_refresh_sync_btn;
+use gpui::{
+    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Rgba, ScrollWheelEvent, StatefulInteractiveElement, Styled, div, linear_color_stop,
+    linear_gradient, prelude::FluentBuilder, px,
+};
+use std::time::{Duration, Instant};
+pub(crate) use synced::render_topbar_controls;
+use synced::{render_plain_lyrics, render_synced_karaoke};
 
 impl OrbisApp {
+    pub(crate) fn karaoke_extra_offset(&self, track_id: &str) -> f64 {
+        self.karaoke_offset.as_ref().filter(|(id, _)| id == track_id).map_or(0.0, |(_, off)| *off)
+    }
+
+    pub(crate) fn karaoke_elapsed(&self, track_id: &str) -> f64 {
+        (self.audio.elapsed() + self.karaoke_extra_offset(track_id)).max(0.0)
+    }
+
+    pub(crate) fn bump_karaoke_offset(&mut self, track_id: &str, delta: f64) {
+        let next = if delta == 0.0 { 0.0 } else { (self.karaoke_extra_offset(track_id) + delta).clamp(-5.0, 5.0) };
+        self.karaoke_offset = (next.abs() >= 0.01).then(|| (track_id.to_string(), next));
+    }
+
     /// Scrolls the lyrics in step with playback: in the last moments of a line the view eases toward the
     /// next one, so the move is as continuous as the word fill. Big jumps (seek, opening) glide in instead.
     /// Returns `true` while it moves, so frames keep coming at display rate.
     pub(crate) fn step_karaoke_glide(&mut self, now: Instant) -> bool {
         if !self.karaoke_open {
             self.karaoke_glide_at = None;
+            self.karaoke_manual_until = None;
+            self.karaoke_hovered = false;
+            self.karaoke_controls_alpha = 0.0;
             return false;
         }
         let dt = self.karaoke_glide_at.map_or(1.0 / 120.0, |t| now.duration_since(t).as_secs_f32()).min(1.0 / 30.0);
         self.karaoke_glide_at = Some(now);
-        let Some(cur) = self.current_track() else { return false };
-        let Some((_, parsed)) = self.track_parsed_lyrics(&cur.id) else { return false };
-        if !parsed.synced || parsed.lines.is_empty() {
-            return false;
+        let target_alpha = if self.karaoke_hovered { 1.0 } else { 0.0 };
+        let da = target_alpha - self.karaoke_controls_alpha;
+        let fading = da.abs() >= 0.01;
+        if fading {
+            self.karaoke_controls_alpha += da * (1.0 - (-12.0 * dt).exp());
+        } else {
+            self.karaoke_controls_alpha = target_alpha;
         }
-        let elapsed = self.audio.elapsed();
+        if self.karaoke_manual_until.is_some_and(|u| now < u) {
+            return fading;
+        }
+        self.karaoke_manual_until = None;
+        let Some(cur) = self.current_track() else { return fading };
+        let Some((_, parsed)) = self.track_parsed_lyrics(&cur.id) else { return fading };
+        if !parsed.synced || parsed.lines.is_empty() {
+            return fading;
+        }
+        let elapsed = self.karaoke_elapsed(&cur.id);
         let active = parsed.active_index(elapsed);
         let has_intro = parsed.lines[0].start_sec - parsed.offset_sec > 1.0;
         // Elapsed time at which `active_index` flips to line `i` (it adds the offset and a 40ms lead).
@@ -62,7 +94,7 @@ impl OrbisApp {
                 off.y = target;
                 scroll.set_offset(off);
             }
-            in_glide || arming
+            in_glide || arming || fading
         }
     }
 }
@@ -86,17 +118,36 @@ pub fn render_karaoke_overlay(app: &OrbisApp, p: Palette, cx: &mut Context<'_, O
         return div().into_any_element();
     };
     let busy = app.engine_ui.meta.busy_tracks.contains(&cur.id);
-    let elapsed = app.audio.elapsed();
+    let elapsed = app.karaoke_elapsed(&cur.id);
+    let clear = Rgba { a: 0.0, ..p.canvas };
+    let parsed_opt = app.track_parsed_lyrics(&cur.id);
+    let has_synced = parsed_opt.is_some_and(|(_, l)| l.synced);
 
-    let stage_body = match app.track_parsed_lyrics(&cur.id) {
-        Some((_, parsed)) if parsed.synced => render_synced_karaoke(app, parsed, elapsed, cur.duration, p, cx),
+    let stage_body = match parsed_opt {
+        Some((_, parsed)) if parsed.synced => render_synced_karaoke(app, &cur.id, parsed, elapsed, cur.duration, p, cx),
         Some((_, parsed)) => render_plain_lyrics(parsed, p),
         None => render_no_lyrics(&cur.id, busy, app.session.locale, p, cx),
     };
     let left = if app.layout.sidebar_pinned() { app.layout.sidebar_w } else { 0.0 };
+    let edge_fade = |top: bool| {
+        let soft = Rgba { a: 0.92, ..p.canvas };
+        let (h1, h2, a0, a1, b0, bp0, b1, bp1) =
+            if top { (64.0, 140.0, p.canvas, clear, soft, 0.28, clear, 1.0) } else { (52.0, 116.0, clear, p.canvas, clear, 0.0, soft, 0.78) };
+        let layer = |h: f32, c0: Rgba, p0: f32, c1: Rgba, p1: f32| {
+            let d = div().absolute().left_0().right_0().h(p.px(h)).bg(linear_gradient(180.0, linear_color_stop(c0, p0), linear_color_stop(c1, p1)));
+            if top { d.top_0() } else { d.bottom_0() }
+        };
+        div().child(layer(h1, a0, 0.0, a1, 1.0)).child(layer(h2, b0, bp0, b1, bp1))
+    };
 
     div()
         .id("karaoke-overlay")
+        .on_hover(cx.listener(|this, hovered, _, cx| {
+            if this.karaoke_hovered != *hovered {
+                this.karaoke_hovered = *hovered;
+                cx.notify();
+            }
+        }))
         // Nothing underneath gets clicks or hover; root drags track at window level, so they survive this.
         .occlude()
         .absolute()
@@ -108,101 +159,22 @@ pub fn render_karaoke_overlay(app: &OrbisApp, p: Palette, cx: &mut Context<'_, O
         .flex()
         .flex_col()
         .overflow_hidden()
-        .on_scroll_wheel(|_, _, cx| cx.stop_propagation()) // lyrics auto-scroll only; keep the grid underneath still
-        .child(div().flex_1().min_h(p.px(0.0)).w_full().px(p.px(32.0)).pt(p.px(56.0)).pb(p.px(20.0)).flex().flex_col().child(stage_body))
-        .into_any_element()
-}
-
-fn render_plain_lyrics(parsed: &ParsedLyrics, p: Palette) -> AnyElement {
-    let lines: Vec<AnyElement> = parsed
-        .lines
-        .iter()
-        .map(|l| div().w_full().text_center().text_size(p.text(20.0)).line_height(p.px(30.0)).text_color(p.ink).child(l.text.clone()).into_any_element())
-        .collect();
-    div().id("kar-plain-scroll").w_full().h_full().overflow_y_scroll().pr(p.px(12.0)).flex().flex_col().gap(p.px(8.0)).children(lines).into_any_element()
-}
-
-/// Title-bar "Refresh Sync" (left of the karaoke ✕): only while karaoke shows plain, unsynced lyrics.
-pub fn render_refresh_sync_btn(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Option<AnyElement> {
-    let cur = app.current_track()?;
-    let (_, parsed) = app.track_parsed_lyrics(&cur.id)?;
-    if parsed.synced {
-        return None;
-    }
-    let loc = app.session.locale;
-    let busy = app.engine_ui.meta.busy_tracks.contains(&cur.id);
-    let tid = cur.id.clone();
-    Some(
-        div()
-            .id("kar-sync-ai")
-            .h(p.px(28.0))
-            .px(p.px(12.0))
-            .rounded(p.r(999.0))
-            .flex_shrink_0()
-            .bg(p.badge_bg)
-            .border(p.bw())
-            .border_color(p.badge_border)
-            .flex()
-            .items_center()
-            .gap(p.px(5.0))
-            .cursor_pointer()
-            .hover(|s| s.border_color(p.accent))
-            .child(icon_svg("sparkles", 11.5 * p.m.zoom, p.accent))
-            .child(div().text_size(p.text(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(if busy {
-                t(loc, "karaoke.syncing")
-            } else {
-                t(loc, "karaoke.refresh_sync")
-            }))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.generate_track_metadata_ai(tid.clone(), false, cx);
-                cx.notify();
-            }))
-            .into_any_element(),
-    )
-}
-
-fn render_no_lyrics(track_id: &str, busy: bool, loc: LocaleId, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
-    let tid = track_id.to_string();
-    div()
-        .w_full()
-        .py(p.px(48.0))
-        .px(p.px(24.0))
-        .rounded(p.r(14.0))
-        .bg(p.card)
-        .border(p.bw())
-        .border_color(p.edge)
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .gap(p.px(12.0))
-        .child(icon_svg("mic-vocal", 30.0 * p.m.zoom, p.accent))
-        .child(div().text_size(p.text(16.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "karaoke.none")))
-        .child(div().text_size(p.text(12.8)).text_color(p.subtle).child(t(loc, "karaoke.none_hint")))
-        .child(
-            div()
-                .id("kar-fetch-btn")
-                .mt(p.px(4.0))
-                .h(p.px(36.0))
-                .px(p.px(18.0))
-                .rounded(p.r(999.0))
-                .bg(p.primary_btn)
-                .text_color(p.primary_ink)
-                .flex()
-                .items_center()
-                .gap(p.px(7.0))
-                .cursor_pointer()
-                .hover(|s| s.opacity(0.9))
-                .child(icon_svg("sparkles", 13.5 * p.m.zoom, p.primary_ink))
-                .child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).child(if busy {
-                    t(loc, "karaoke.fetching")
-                } else {
-                    t(loc, "karaoke.fetch")
-                }))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.generate_track_metadata_ai(tid.clone(), false, cx);
-                    cx.notify();
-                })),
-        )
+        .child(div().absolute().inset_0().bg(linear_gradient(225.0, linear_color_stop(Rgba { a: 0.08, ..p.accent }, 0.0), linear_color_stop(clear, 0.62))))
+        .on_scroll_wheel(cx.listener(|this, ev: &ScrollWheelEvent, _, cx| {
+            cx.stop_propagation();
+            let dy = f32::from(ev.delta.pixel_delta(px(20.0)).y);
+            if dy.abs() < 0.01 {
+                return;
+            }
+            let scroll = this.shell.scroll_handle("karaoke-lyrics");
+            let min_y = -f32::from(scroll.max_offset().height).max(0.0);
+            let mut off = scroll.offset();
+            off.y = px((f32::from(off.y) + dy).clamp(min_y, 0.0));
+            scroll.set_offset(off);
+            this.karaoke_manual_until = Some(Instant::now() + Duration::from_secs(3));
+            cx.notify();
+        }))
+        .child(div().relative().flex_1().min_h(p.px(0.0)).w_full().px(p.px(32.0)).pt(p.px(56.0)).pb(p.px(20.0)).flex().flex_col().child(stage_body))
+        .when(has_synced, |el| el.child(edge_fade(true)).child(edge_fade(false)))
         .into_any_element()
 }

@@ -183,12 +183,18 @@ pub struct OrbisApp {
     pub visualizer: crate::visualizer::VisualizerState,
     /// Time of the last karaoke glide step, for a frame-rate independent glide.
     pub karaoke_glide_at: Option<std::time::Instant>,
+    /// Pause auto-scroll until this instant while the user manually scrolls karaoke lyrics.
+    pub karaoke_manual_until: Option<std::time::Instant>,
+    /// Per-track manual sync offset `(track_id, seconds)` adjusted from the karaoke controls.
+    pub karaoke_offset: Option<(String, f64)>,
+    pub karaoke_hovered: bool,
+    pub karaoke_controls_alpha: f32,
     /// Track id and time of the last DB look-up for its analysed waveform (the scanner's placeholder is shown until then).
     pub wave_probe: Option<(String, std::time::Instant)>,
     /// The playing track's waveform (track id, wave), read on demand: the catalog loads without waves.
     pub current_wave: Option<(String, Vec<u8>)>,
-    /// Cached region views (sidebar, stage, player bar); see `slot_view`.
-    pub slot_views: std::cell::RefCell<crate::slot_view::SlotViews>,
+    /// Cached region views (sidebar, stage, player bar); see `region_views`.
+    pub region_views: std::cell::RefCell<crate::region_views::RegionViews>,
     /// Renders per view, for tests that prove only changed regions redraw.
     pub counters: crate::render_counters::RenderCounters,
     pub avatar_menu_open: bool,
