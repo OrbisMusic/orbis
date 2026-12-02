@@ -4,7 +4,6 @@ use crate::path_guard::{is_protected_write_target, is_sensitive_user_path, resol
 use orbis_deck::{FsAccess, ModManifest, OrbisHome, UserSettings, valid_slug};
 use std::error::Error;
 use std::fmt;
-use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 /// Capability enforcement and bounded async I/O errors.
@@ -163,107 +162,9 @@ impl CapabilityEnforcer {
     }
 }
 
-pub(crate) fn check_net_allowlist(url: &str, allowlist: &[String]) -> Result<(), CapError> {
-    if url.chars().any(char::is_control) {
-        return Err(CapError::DomainNotAllowed);
-    }
-    let parsed = reqwest::Url::parse(url).map_err(|_| CapError::DomainNotAllowed)?;
-    if !matches!(parsed.scheme(), "http" | "https") || parsed.cannot_be_a_base() {
-        return Err(CapError::DomainNotAllowed);
-    }
-    if !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err(CapError::DomainNotAllowed);
-    }
-    let Some(host) = parsed.host_str() else {
-        return Err(CapError::DomainNotAllowed);
-    };
-    let host = host.to_ascii_lowercase();
-    if host.is_empty() || host.ends_with('.') || host.contains("..") {
-        return Err(CapError::DomainNotAllowed);
-    }
-    if allowlist.iter().any(|pat| domain_matches(&host, pat)) { Ok(()) } else { Err(CapError::DomainNotAllowed) }
-}
+mod net;
 
-fn domain_matches(host: &str, pattern: &str) -> bool {
-    let pat = pattern.trim().to_ascii_lowercase();
-    if pat.is_empty() || pat.ends_with('.') {
-        return false;
-    }
-    if let Some(base) = pat.strip_prefix("*.") {
-        if base.is_empty() || base.contains('*') || base.starts_with('.') {
-            return false;
-        }
-        let Some(prefix) = host.strip_suffix(base) else {
-            return false;
-        };
-        return prefix.ends_with('.') && prefix.len() > 1;
-    }
-    !pat.contains('*') && host == pat
-}
-
-/// `false` for loopback, private (RFC 1918 / ULA), link-local, CGNAT, multicast, and other
-/// non-global addresses that an allowlisted domain must not resolve to (DNS-rebinding SSRF).
-pub(crate) fn is_public_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            let [a, b, ..] = v4.octets();
-            !(v4.is_loopback()
-                || v4.is_private()
-                || v4.is_link_local()
-                || v4.is_unspecified()
-                || v4.is_broadcast()
-                || v4.is_multicast()
-                || v4.is_documentation()
-                || a == 0
-                || (a == 100 && (64..128).contains(&b))
-                || a >= 240)
-        }
-        IpAddr::V6(v6) => {
-            if let Some(v4) = v6.to_ipv4_mapped() {
-                return is_public_ip(IpAddr::V4(v4));
-            }
-            let seg0 = v6.segments()[0];
-            !(v6.is_loopback()
-                || v6.is_unspecified()
-                || v6.is_multicast()
-                || (seg0 & 0xfe00) == 0xfc00
-                || (seg0 & 0xffc0) == 0xfe80
-                || seg0 == 0x2001 && v6.segments()[1] == 0x0db8)
-        }
-    }
-}
-
-/// System DNS resolution that drops non-public addresses. IP-literal URLs never reach a resolver,
-/// so a manifest that allowlists e.g. `127.0.0.1` explicitly still works.
-pub(crate) struct PublicOnlyResolver;
-
-impl reqwest::dns::Resolve for PublicOnlyResolver {
-    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
-        let host = name.as_str().to_string();
-        Box::pin(async move {
-            let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), 0)).await?.filter(|a| is_public_ip(a.ip())).collect();
-            if addrs.is_empty() {
-                return Err(format!("{host} resolves only to non-public addresses").into());
-            }
-            Ok(Box::new(addrs.into_iter()) as reqwest::dns::Addrs)
-        })
-    }
-}
+pub(crate) use net::{PublicOnlyResolver, check_net_allowlist};
 
 #[cfg(test)]
-mod tests {
-    use super::is_public_ip;
-
-    #[test]
-    fn public_ip_filter_rejects_local_and_private_ranges() {
-        let blocked = "127.0.0.1 10.1.2.3 172.16.0.1 172.31.255.255 192.168.1.1 169.254.169.254 \
-            100.64.0.1 0.0.0.0 255.255.255.255 224.0.0.1 ::1 :: fc00::1 fd12::1 fe80::1 \
-            ::ffff:127.0.0.1 ::ffff:192.168.0.1 ff02::1";
-        for ip in blocked.split_whitespace() {
-            assert!(!is_public_ip(ip.parse().unwrap()), "{ip}");
-        }
-        for ip in ["1.1.1.1", "93.184.216.34", "172.32.0.1", "100.128.0.1", "2606:4700::1111"] {
-            assert!(is_public_ip(ip.parse().unwrap()), "{ip}");
-        }
-    }
-}
+mod tests;

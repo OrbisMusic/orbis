@@ -10,9 +10,6 @@ crates/orbis-db/src/scanner.rs
 crates/orbis-db/src/writer.rs
 crates/orbis-db/src/writer_ops.rs
 crates/orbis-db/tests/bench_catalog.rs
-crates/orbis-shell/src/capabilities.rs
-crates/orbis-shell/src/vm_instance.rs
-crates/orbis-shell/tests/vm_async_and_timers_test.rs
 crates/orbis-ui/src/actions.rs
 crates/orbis-ui/src/ai_actions.rs
 crates/orbis-ui/src/album_detail.rs
