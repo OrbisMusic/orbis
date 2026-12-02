@@ -57,9 +57,9 @@ pub fn dedupe_upcoming<T: Clone + Eq + Hash>(queue: &mut Vec<T>, slot: usize) ->
 }
 
 /// Shuffle-mode removals: drop base entries whose id no longer appears anywhere in the live queue.
-pub fn retain_queued<T: AsRef<str>>(base: &mut Vec<T>, queue: &[T]) {
-    let live: HashSet<&str> = queue.iter().map(AsRef::as_ref).collect();
-    base.retain(|id| live.contains(id.as_ref()));
+pub fn retain_queued<T: Eq + Hash>(base: &mut Vec<T>, queue: &[T]) {
+    let live: HashSet<&T> = queue.iter().collect();
+    base.retain(|id| live.contains(id));
 }
 
 /// Orbit Radio picks: unqueued first, then the seed's genre, then other artists; the seed itself never.

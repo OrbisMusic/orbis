@@ -25,6 +25,7 @@ fn every_response_variant_round_trips_through_json() {
             upcoming: Vec::new(),
             remaining_secs: 0.0,
             queue_can_undo: false,
+            rejected: 2,
         }),
         OrbisResponse::Ledger(ledger),
         OrbisResponse::Meter(MeterTapSnapshot::default()),

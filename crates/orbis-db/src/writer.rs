@@ -219,9 +219,17 @@ impl OrbisDb {
     pub fn load_queue(&self) -> Result<Option<(QueueModel, u64)>> {
         self.with_reader(QueueStore::load)
     }
-    /// The tracks answering `q`, in its order, as queue rows.
-    pub fn fill_queue(&self, q: &LibraryQuery) -> Result<Vec<QueueEntry>> {
-        self.with_reader(|c| QueueStore::fill_from_query(c, q))
+    /// The tracks answering `q`, in its order, as queue rows; only those whose id `keep` accepts.
+    pub fn fill_queue(&self, q: &LibraryQuery, keep: impl FnMut(&str) -> bool) -> Result<Vec<QueueEntry>> {
+        self.with_reader(|c| QueueStore::fill_from_query(c, q, keep))
+    }
+    /// `(id, row, duration)` of each of `ids` with a catalog row, in their order (duplicates kept): ids enter the queue here.
+    pub fn rows_for_ids(&self, ids: &[String]) -> Result<Vec<(String, i64, f32)>> {
+        self.with_reader(|c| QueueStore::rows_for_ids(c, ids))
+    }
+    /// The id of each of `rows`, aligned with it ("" for a row that left the catalog): ids leave the queue here.
+    pub fn ids_for_rows(&self, rows: &[i64]) -> Result<Vec<String>> {
+        self.with_reader(|c| QueueStore::ids_for_rows(c, rows))
     }
 
     pub(crate) fn with_reader<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {

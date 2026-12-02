@@ -2,9 +2,7 @@ crates/orbis-analysis/src/orbit_matrix.rs
 crates/orbis-control/src/core_bus.rs
 crates/orbis-control/src/core_dispatch.rs
 crates/orbis-control/src/core_ops.rs
-crates/orbis-control/src/queue_ops.rs
 crates/orbis-db/src/catalog.rs
-crates/orbis-db/src/queue_store.rs
 crates/orbis-db/src/scanner.rs
 crates/orbis-db/src/writer.rs
 crates/orbis-db/src/writer_ops.rs

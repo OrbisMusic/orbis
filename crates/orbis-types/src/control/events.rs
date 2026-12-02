@@ -36,6 +36,9 @@ pub struct CoreSnapshot {
     /// The last queue-page edit can be undone (one level, kept by the core).
     #[serde(default)]
     pub queue_can_undo: bool,
+    /// In the answer to an enqueue: ids left out because they have no catalog row (or are not in the library). 0 elsewhere.
+    #[serde(default)]
+    pub rejected: u32,
 }
 
 /// Wire shape: `{"status": "<variant>", "data": <payload>}` (adjacently tagged; internal tagging cannot carry the `Vec` variants).

@@ -215,7 +215,7 @@ fn bench_queries_1m() {
 fn bench_queue_1m() {
     use orbis_db::queue_store::{QueueEntry, QueueModel};
     let n: u64 = std::env::var("ORBIS_BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(1_000_000);
-    let entries = || (0..n).map(|i| QueueEntry::new(format!("local-{i:016x}"), 180.0)).collect::<Vec<_>>();
+    let entries = || (0..n).map(|i| QueueEntry::new(i as i64, 180.0)).collect::<Vec<_>>();
     let mut q = QueueModel::default();
     let replace = timed(1, || {
         q.replace(entries(), None);
@@ -225,7 +225,7 @@ fn bench_queue_1m() {
         shuffled.replace(entries(), Some((n / 2, 0xC0FFEE)));
     });
     let move_ms = timed(5, || q.move_row(2, 3));
-    let insert_ms = timed(5, || q.insert_next(QueueEntry::new("x", 1.0), 1));
+    let insert_ms = timed(5, || q.insert_next(QueueEntry::new(-1, 1.0), 1));
     let remove_ms = timed(5, || q.remove_rows(&[2]));
     let shuffled_edit = timed(5, || shuffled.remove_rows(&[2]));
     let dedupe_ms = timed(3, || {

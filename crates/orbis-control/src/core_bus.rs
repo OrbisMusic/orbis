@@ -152,7 +152,6 @@ impl OrbisCore {
 
             let initial_tracks = Arc::unwrap_or_clone(initial_tracks);
             let track_index: HashMap<String, usize> = initial_tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
-            let (queue, slot, queue_saver) = restore_queue(&db, &initial_tracks, &track_index);
             let known_device_uids = audio.list_targets().into_iter().map(|d| d.uid).collect();
             let device_watcher = AudioDeviceWatcher::start();
             let mut core = Self {
@@ -169,9 +168,9 @@ impl OrbisCore {
                 tracks: initial_tracks,
                 track_index,
                 orbit_cache: None,
-                queue,
-                slot,
-                queue_saver,
+                queue: QueueModel::default(),
+                slot: 0,
+                queue_saver: None,
                 volume: 72,
                 volume_mode: VolumeMode::Dsp64Bit,
                 muted: false,
@@ -186,8 +185,10 @@ impl OrbisCore {
                 last_reconcile: Instant::now(),
                 background: Default::default(),
             };
-            let _ = core.restore_device_profile();
             core.bootstrap_graph_and_analysis();
+            // After the ingest above: the queue holds catalog rows, which a fresh catalog only has from there.
+            (core.queue, core.slot, core.queue_saver) = restore_queue(&core.db, &core.tracks, &core.track_index);
+            let _ = core.restore_device_profile();
             core.spawn_reconcile();
             if let Some(first) = core.current_track().cloned() {
                 core.audio.load(first.audio_path, 0.0, first.duration, false);
@@ -219,7 +220,7 @@ impl OrbisCore {
     }
 
     pub(crate) fn current_track(&self) -> Option<&Track> {
-        self.track(self.queue.id_at(self.slot)?)
+        self.queue_track_at(self.slot)
     }
 
     pub(crate) fn snapshot(&self) -> CoreSnapshot {
@@ -244,9 +245,10 @@ impl OrbisCore {
             protocol: 2,
             queue_len: self.queue.len(),
             queue_rev: self.queue.rev(),
-            upcoming: self.queue.window(self.slot + 1, UPCOMING).iter().map(|e| e.id.to_string()).collect(),
+            upcoming: self.queue_ids(self.queue.window(self.slot + 1, UPCOMING)),
             remaining_secs: self.queue.remaining_secs(self.slot),
             queue_can_undo: self.queue.can_undo(),
+            rejected: 0,
         }
     }
 
@@ -279,9 +281,7 @@ impl OrbisCore {
     }
 
     pub(crate) fn preload_next_slot(&self) {
-        if let Some(next_id) = self.queue.id_at(self.slot + 1)
-            && let Some(tr) = self.track(next_id)
-        {
+        if let Some(tr) = self.queue_track_at(self.slot + 1) {
             let same_album = self.current_track().is_some_and(|cur| cur.cluster_key() == tr.cluster_key());
             self.audio.preload_next(tr.audio_path.clone(), tr.duration, same_album);
         }
@@ -318,7 +318,7 @@ impl OrbisCore {
             && let Some(next) = gapless_slot(self.queue.len(), self.slot)
         {
             self.slot = next;
-            self.loaded_track_id = self.queue.id_at(self.slot).map(String::from);
+            self.loaded_track_id = self.queue_id_at(self.slot);
             self.sync_dsp();
             self.preload_next_slot();
             self.emit_state_and_ledger();

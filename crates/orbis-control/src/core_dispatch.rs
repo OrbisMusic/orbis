@@ -79,17 +79,16 @@ impl OrbisCore {
             OrbisCommand::QueueEdit { edit } => self.handle_queue_edit(edit),
             OrbisCommand::QueueJump { slot, autoplay } => self.handle_queue_jump(slot, autoplay),
             OrbisCommand::QueueIdsFrom { start } => {
-                OrbisResponse::QueueWindow { start, ids: (start..self.queue.len()).filter_map(|i| self.queue.id_at(i)).map(String::from).collect() }
+                let rows: Vec<i64> = (start..self.queue.len()).filter_map(|i| self.queue.row_at(i)).collect();
+                OrbisResponse::QueueWindow { start, ids: self.db.ids_for_rows(&rows).unwrap_or_default() }
             }
-            OrbisCommand::QueueWindow { start, limit } => {
-                OrbisResponse::QueueWindow { start, ids: self.queue.window(start, limit).iter().map(|e| e.id.to_string()).collect() }
-            }
+            OrbisCommand::QueueWindow { start, limit } => OrbisResponse::QueueWindow { start, ids: self.queue_ids(self.queue.window(start, limit)) },
             OrbisCommand::EnqueueTrack { track_id } => {
-                let entry = self.queue_entry(track_id);
-                self.queue.append(vec![entry]);
+                let (entries, rejected) = self.queue_entries(&[track_id], false);
+                self.queue.append(entries);
                 self.preload_next_slot();
                 self.emit_state_and_ledger();
-                OrbisResponse::Snapshot(self.snapshot())
+                crate::queue_ops::with_rejected(OrbisResponse::Snapshot(self.snapshot()), rejected)
             }
             OrbisCommand::IngestTracks { tracks, append_to_queue } => self.handle_ingest_tracks(tracks, append_to_queue, true),
             OrbisCommand::ScanFolders { paths, unchanged_since, skip_ids } => self.handle_scan_folders(paths, unchanged_since, skip_ids),

@@ -61,14 +61,13 @@ impl OrbisCore {
                 None => {
                     self.track_index.insert(tr.id.clone(), self.tracks.len());
                     if append_to_queue {
-                        queued.push(orbis_db::queue_store::QueueEntry::new(tr.id.as_str(), tr.duration as f32));
+                        queued.push(tr.id.clone());
                     }
                     fresh.push(tr.clone());
                     self.tracks.push(tr);
                 }
             }
         }
-        self.queue.append(queued);
         if !fresh.is_empty() || !retagged.is_empty() {
             if persist {
                 let all: Vec<Track> = fresh.iter().chain(&retagged).cloned().collect();
@@ -82,11 +81,16 @@ impl OrbisCore {
             }
             self.emit(CoreEvent::LibraryUpdated { track_count: self.tracks.len() });
         }
+        // After the ingest: the queue holds catalog rows, which it just wrote.
+        let (entries, _) = self.queue_entries(&queued, false);
+        self.queue.append(entries);
         OrbisResponse::Ok { message: format!("ingested {} tracks, refreshed {}", fresh.len(), retagged.len()) }
     }
 
-    /// The UI owns the queue and re-syncs it after this; here only the library copy and DB shrink.
+    /// The library copy and DB shrink. The queue drops the tracks here, while their rows still map to these ids (the
+    /// UI's `RemoveIds` that follows finds none left).
     pub(crate) fn handle_remove_tracks(&mut self, ids: Vec<String>) -> OrbisResponse {
+        let rows: HashSet<i64> = self.db.rows_for_ids(&ids).unwrap_or_default().into_iter().map(|(_, row, _)| row).collect();
         let removed = match self.db.forget_tracks(ids.clone()) {
             Ok(n) => n,
             Err(e) => return OrbisResponse::Error { code: "remove_failed".into(), message: e.to_string() },
@@ -96,6 +100,12 @@ impl OrbisCore {
         self.track_index = self.tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
         let _ = self.search.sync_from_db(&self.db);
         self.orbit_cache = None;
+        let len = self.queue.len();
+        let positions = self.queue.remove_ids(&rows);
+        if !positions.is_empty() {
+            self.slot = crate::queue_ops::slot_after_removal(len, self.slot, &positions);
+            self.load_current_at(0.0, false);
+        }
         self.emit(CoreEvent::LibraryUpdated { track_count: self.tracks.len() });
         OrbisResponse::Ok { message: format!("removed {removed} tracks") }
     }

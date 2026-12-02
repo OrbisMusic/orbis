@@ -77,11 +77,13 @@ pub(crate) fn ensure_catalog_schema(conn: &Connection) -> Result<()> {
         "CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts USING fts5(disp_title, disp_artist, disp_album, \
            content='', contentless_delete=1, tokenize='trigram');",
     )?;
-    // The saved play queue (see `queue_store`): positions are dense `0..len`; `queue_meta` holds `slot` and `shuffled`.
+    // The saved play queue (see `queue_store`): catalog rows (`tracks.rowid`) at dense positions `0..len`; `queue_state`
+    // holds `slot` and `shuffled`. The id-string tables of older releases are dropped (owner ruling: no compatibility).
     conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS queue_items(pos INTEGER PRIMARY KEY, track_id TEXT NOT NULL, dur REAL NOT NULL); \
-         CREATE TABLE IF NOT EXISTS queue_base(pos INTEGER PRIMARY KEY, track_id TEXT NOT NULL); \
-         CREATE TABLE IF NOT EXISTS queue_meta(key TEXT PRIMARY KEY, val INTEGER NOT NULL);",
+        "DROP TABLE IF EXISTS queue_items; DROP TABLE IF EXISTS queue_base; DROP TABLE IF EXISTS queue_meta; \
+         CREATE TABLE IF NOT EXISTS queue_rows(pos INTEGER PRIMARY KEY, track_row INTEGER NOT NULL, dur REAL NOT NULL); \
+         CREATE TABLE IF NOT EXISTS queue_base_rows(pos INTEGER PRIMARY KEY, track_row INTEGER NOT NULL); \
+         CREATE TABLE IF NOT EXISTS queue_state(key TEXT PRIMARY KEY, val INTEGER NOT NULL);",
     )?;
     Ok(())
 }
