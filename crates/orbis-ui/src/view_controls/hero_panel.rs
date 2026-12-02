@@ -85,7 +85,7 @@ pub fn render_hero_btn(
         .child(label)
         .on_click(cx.listener(move |this, _, _, cx| {
             on_click(this, cx);
-            cx.notify();
+            this.invalidate_each([crate::region_views::Dirty::Pages, crate::region_views::Dirty::Queue, crate::region_views::Dirty::Nav], cx);
         }))
         .into_any_element()
 }

@@ -81,7 +81,7 @@ pub(super) fn artist_chips(prefix: &str, names: &[String], app: &OrbisApp, p: Pa
                     .hover(|s| s.border_color(p.accent))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.artists_view.selected_artist = Some(key.clone());
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                     }))
                     .into_any_element()
             } else {
@@ -164,7 +164,7 @@ pub(super) fn member_row(i: usize, name: &str, detail: Option<String>, app: &Orb
             .hover(|s| s.bg(p.active_glass))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.artists_view.selected_artist = Some(key.clone());
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::stage_page(), cx);
             }))
             .into_any_element()
     } else {

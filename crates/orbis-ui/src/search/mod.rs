@@ -102,7 +102,7 @@ fn render_discovery_empty(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.search_view.set_query_end(run_q.clone());
                         this.on_search_query_changed(true, cx);
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                     }))
                     .child(icon_svg("history", 12.5 * p.m.zoom, p.muted))
                     .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(term.clone()))
@@ -120,7 +120,7 @@ fn render_discovery_empty(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.remove_recent_search(&rm_q);
-                                cx.notify();
+                                this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                             })),
                     )
                     .into_any_element()
@@ -159,7 +159,7 @@ fn render_discovery_empty(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.search_view.set_query_end(q_run.clone());
                     this.on_search_query_changed(true, cx);
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                 }))
                 .child(
                     div()

@@ -48,7 +48,7 @@ pub fn render_tracks_header(app: &OrbisApp, visible_count: u64, total_count: u64
                             this.tracks_view.close_popovers();
                             this.tracks_view.active_search = None;
                             this.play_tracks_view(false);
-                            cx.notify();
+                            this.invalidate_each([crate::region_views::Dirty::Pages, crate::region_views::Dirty::Queue], cx);
                         })),
                 )
                 .child(div().w(p.px(1.0)).h(p.px(20.0)).bg(Rgba { a: 0.25, ..p.primary_ink }))
@@ -70,7 +70,7 @@ pub fn render_tracks_header(app: &OrbisApp, visible_count: u64, total_count: u64
                             cx.stop_propagation();
                             this.tracks_view.active_search = None;
                             this.tracks_view.toggle_popover(TracksPopover::PlayMenu);
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Pages, cx);
                         })),
                 ),
         )

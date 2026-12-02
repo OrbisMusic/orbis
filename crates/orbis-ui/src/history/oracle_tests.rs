@@ -55,7 +55,15 @@ fn collect_cases() -> Vec<String> {
     rows
 }
 
-const GOLDEN: &str = "";
+const GOLDEN: &str = "\
+filter:|485|081872a9fa2d3269|500,499,498,497,496,494,493,492,491,490,489,488,487,486,485,484,483,482,481,480
+filter:miles|139|dab38ad60ee05d97|500,493,488,486,481,479,474,472,467,465,460,458,453,451,446,444,439,437,432,430
+filter:nhạc|162|c606d2ea9d174825|498,497,492,491,486,485,480,479,474,473,468,467,461,456,455,450,449,444,443,438
+filter:blue|218|bcab63d928b21692|500,497,494,492,491,488,485,483,482,479,476,474,473,470,467,465,464,461,458,456
+filter:local|83|afcd7f4aa13ae1f2|499,493,487,481,475,469,463,457,451,445,439,433,427,421,415,409,403,397,391,385
+unique_tracks|485|af587ce5a67339d1|seed-0,local-17,local-34,seed-51,local-68,seed-102,local-119,local-136,seed-153,local-170,local-187,seed-204,local-221,local-238,seed-255,local-272,local-289,seed-306,local-323,local-340
+meta|500|501|Just now,30 minutes ago,2 hours ago,Yesterday,4 days ago|[0, 60, 100, 0]
+";
 
 #[test]
 fn history_match_old_selection() {

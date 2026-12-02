@@ -74,7 +74,7 @@ pub(super) fn shortcut_row(app: &OrbisApp, s: &'static Shortcut, is_last: bool, 
             el.cursor_pointer().hover(|s| s.bg(p.active_glass)).child(icon_svg("undo-2", 13.0 * p.m.zoom, p.subtle)).on_click(cx.listener(
                 move |this, _, _, cx| {
                     this.set_shortcut(id, None);
-                    cx.notify();
+                    this.invalidate_each(crate::region_views::Dirty::settings(), cx);
                 },
             ))
         },

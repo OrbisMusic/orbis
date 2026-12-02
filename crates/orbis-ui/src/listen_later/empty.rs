@@ -37,7 +37,7 @@ pub(super) fn render_empty_state(filtered: bool, app: &OrbisApp, p: Palette, cx:
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.listen_later_view.kind_filter = ListenLaterFilterKind::All;
                         this.listen_later_view.clear_filter();
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::ListenLater)), cx);
                     })),
             )
             .into_any_element();
@@ -98,7 +98,7 @@ pub(super) fn render_empty_state(filtered: bool, app: &OrbisApp, p: Palette, cx:
                         .child(div().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "nav.albums")))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.open_albums();
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Nav, cx);
                         })),
                 )
                 .child(
@@ -119,7 +119,7 @@ pub(super) fn render_empty_state(filtered: bool, app: &OrbisApp, p: Palette, cx:
                         .child(div().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "nav.tracks")))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.open_tracks();
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Nav, cx);
                         })),
                 ),
         )

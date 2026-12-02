@@ -71,7 +71,7 @@ fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) 
                             .child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "mytags.new_tag")))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.open_new_tag_modal();
-                                cx.notify();
+                                this.invalidate_each(crate::region_views::Dirty::modal(), cx);
                             })),
                     ),
             )
@@ -186,7 +186,7 @@ fn render_tags_grid(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) 
                                 .child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "mytags.new_tag")))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.open_new_tag_modal();
-                                    cx.notify();
+                                    this.invalidate_each(crate::region_views::Dirty::modal(), cx);
                                 })),
                         ),
                 ),

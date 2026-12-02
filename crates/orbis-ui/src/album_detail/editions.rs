@@ -39,7 +39,7 @@ pub(super) fn render_edition_pills(app: &OrbisApp, cluster_key: &str, p: Palette
                     this.audio.dispatch(OrbisCommand::SwitchEdition { cluster_key: ck.clone(), edition_label: lbl.clone() });
                     this.engine_ui.ipc_cache.borrow_mut().album_editions = None;
                     this.toast_success(tf(this.session.locale, "toast.edition_switched", &[("name", &lbl)]));
-                    cx.notify();
+                    this.invalidate_each([crate::region_views::Dirty::Library, crate::region_views::Dirty::Toast], cx);
                 }))
                 .into_any_element()
         })
@@ -66,7 +66,7 @@ pub(super) fn render_edition_pills(app: &OrbisApp, cluster_key: &str, p: Palette
                 .child(t(loc, "versions.compare"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.modal = Some(ModalKind::VersionsLab(ck.clone()));
-                    cx.notify();
+                    this.invalidate_each(crate::region_views::Dirty::modal(), cx);
                 }))
                 .into_any_element(),
         );

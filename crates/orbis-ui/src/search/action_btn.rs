@@ -46,7 +46,7 @@ pub fn render_download_action_btn(
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.cancel_download(&cancel_id);
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                     }))
                     .child(render_spinner(12.0, secs, p.edge, p.accent))
                     .child(div().text_size(p.text(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(t(loc, "search.dl_queued")))
@@ -80,7 +80,7 @@ pub fn render_download_action_btn(
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.cancel_download(&cancel_id);
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                     }))
                     // GPUI's overflow_hidden clips to a rectangle, not the pill, so the fill rounds itself.
                     .child(div().absolute().left_0().top_0().bottom_0().w(relative(pct)).rounded(p.r(999.0)).bg(Rgba { a: 0.28, ..p.accent }))
@@ -127,7 +127,7 @@ pub fn render_download_action_btn(
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         on_download(this, cx);
-                        cx.notify();
+                        this.invalidate_each([crate::region_views::Dirty::stage_page(), crate::region_views::Dirty::Toast], cx);
                     }))
                     .into_any_element();
             }
@@ -157,7 +157,7 @@ pub fn render_download_action_btn(
         .on_click(cx.listener(move |this, _, _, cx| {
             cx.stop_propagation();
             on_download(this, cx);
-            cx.notify();
+            this.invalidate_each([crate::region_views::Dirty::stage_page(), crate::region_views::Dirty::Toast], cx);
         }))
         .into_any_element()
 }
@@ -199,7 +199,7 @@ fn render_in_library_btn(id_key: &str, track_id: String, remote_only: bool, loc:
             cx.stop_propagation();
             this.stop_online_preview();
             this.start_track_from_shelf(&track_id);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Queue, cx);
         }))
         .into_any_element()
 }

@@ -111,7 +111,7 @@ pub fn render_search_header(app: &OrbisApp, offline_count: usize, online_count: 
                         cx.stop_propagation();
                         this.search_view.clear_query();
                         this.search_view.input_focused = true;
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                     })),
             )
         })

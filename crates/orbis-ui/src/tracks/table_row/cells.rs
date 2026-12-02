@@ -101,7 +101,7 @@ pub(super) fn render_title_group(
                     let tv = app.table_view_mut(scope);
                     if tv.title_hover.as_deref() == Some(key.as_str()) {
                         tv.actions_row = Some(key);
-                        cx.notify();
+                        app.invalidate(crate::region_views::Dirty::Pages, cx);
                     }
                 });
             })
@@ -147,7 +147,7 @@ pub(crate) fn render_filter_link_cell(
         .on_click(cx.listener(move |this, _, _, cx| {
             cx.stop_propagation();
             on_filter(this);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Pages, cx);
         }))
         .child(
             div()
@@ -178,7 +178,7 @@ pub(crate) fn render_filter_link_cell(
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     on_detail(this, cx);
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Nav, cx);
                 })),
         )
 }

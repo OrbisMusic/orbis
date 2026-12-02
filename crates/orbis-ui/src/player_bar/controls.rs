@@ -1,6 +1,7 @@
 use crate::assets::icon_svg;
 use crate::i18n::{repeat_toast, t};
 use crate::play_morph::play_pause_icon;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -44,7 +45,7 @@ pub(super) fn render_transport(app: &OrbisApp, p: Palette, cx: &mut Context<'_, 
             .child(icon_svg(ico, 15.0 * p.m.zoom, if active { p.accent } else { p.subtle }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 on_press(this);
-                cx.notify();
+                this.invalidate(Dirty::Track, cx);
             }))
     };
 
@@ -90,7 +91,7 @@ pub(super) fn render_transport(app: &OrbisApp, p: Palette, cx: &mut Context<'_, 
                 })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     on_press(this);
-                    cx.notify();
+                    this.invalidate(Dirty::Track, cx);
                 }))
         };
 
@@ -117,7 +118,7 @@ pub(super) fn render_transport(app: &OrbisApp, p: Palette, cx: &mut Context<'_, 
                 .child(play_pause_icon("player-play-morph", is_live, if compact { 16.5 } else { 18.5 }, p.play_btn_ink))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.toggle_play();
-                    cx.notify();
+                    this.invalidate(Dirty::Transport, cx);
                 })),
         )
         .child(icon_btn("btn-next", "next-fill", false, |a| a.move_track(1, false), cx).icon_tip(t(loc, "tip.next"), p))

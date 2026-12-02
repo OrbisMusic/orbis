@@ -64,7 +64,7 @@ impl OrbisApp {
                 } else if latest != app.search_view.committed_query {
                     app.execute_committed_search(latest, req_gen, cx);
                 }
-                cx.notify();
+                app.invalidate(crate::region_views::Dirty::stage_page(), cx);
             });
         })
         .detach();
@@ -112,7 +112,7 @@ impl OrbisApp {
                     app.search_view.provider_statuses = res.statuses;
                     app.record_recent_search(&q);
                     app.fetch_online_thumbs(thumb_urls, cx);
-                    cx.notify();
+                    app.invalidate(crate::region_views::Dirty::stage_page(), cx);
                 });
             }
         })
@@ -153,7 +153,7 @@ impl OrbisApp {
                     app.search_view.thumbs_pending.remove(&url);
                     if let Some(path) = outcome {
                         app.search_view.thumbs.insert(url, path);
-                        cx.notify();
+                        app.invalidate(crate::region_views::Dirty::stage_page(), cx);
                     }
                 });
             })
@@ -222,7 +222,7 @@ impl OrbisApp {
                         app.search_view.expanded_releases.insert(identifier, ReleaseExpandState::Error("Worker interrupted".into()));
                     }
                 }
-                cx.notify();
+                app.invalidate(crate::region_views::Dirty::stage_page(), cx);
             });
         })
         .detach();

@@ -69,7 +69,7 @@ pub(super) fn render_composer_card(
                             } else {
                                 this.play_composer(queue_key.clone(), queue_name.clone());
                             }
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Queue, cx);
                         })),
                 ),
         )
@@ -91,7 +91,7 @@ pub(super) fn render_composer_card(
         )))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.composers_view.selected = Some(name.clone());
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::stage_page(), cx);
         }))
         .into_any_element()
 }

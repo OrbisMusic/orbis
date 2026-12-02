@@ -64,7 +64,7 @@ pub(super) fn render_tag_picker(app: &OrbisApp, tag: &UserTag, tagged_set: &Hash
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.toggle_track_in_user_tag(&tgid, &tid);
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Library, cx);
                 }))
                 .into_any_element(),
         );
@@ -124,7 +124,7 @@ pub(super) fn render_tag_picker(app: &OrbisApp, tag: &UserTag, tagged_set: &Hash
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.user_tags_view.adding_tracks = false;
                             this.user_tags_view.picker_query.clear();
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                         })),
                 ),
         )

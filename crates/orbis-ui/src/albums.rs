@@ -153,7 +153,7 @@ pub fn render_albums_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
                             this.album_fav_only = false;
                             this.album_filter.clear();
                             this.album_filter_active = false;
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Albums)), cx);
                         })),
                 )
             })

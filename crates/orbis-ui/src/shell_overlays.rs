@@ -102,7 +102,7 @@ pub fn render_settings_modal(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Or
             MouseButton::Left,
             cx.listener(|this, _, _, cx| {
                 this.go_home();
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::Nav, cx);
             }),
         )
         .child(
@@ -134,7 +134,7 @@ pub fn render_settings_modal(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Or
                         .child(icon_svg("x", 16.0 * p.m.zoom, p.muted))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.go_home();
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Nav, cx);
                         })),
                 ),
         )

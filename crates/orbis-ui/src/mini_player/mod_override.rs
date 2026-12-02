@@ -2,6 +2,8 @@
 
 use super::state::{MINI_HEIGHT, MINI_WIDTH};
 use super::window_ctl;
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::shell_materializer::{MatCtx, materialize_ui_node, render_error_card};
 use crate::shell_state::MINI_MOUNT_KEY;
 use crate::state::OrbisApp;
@@ -93,7 +95,7 @@ pub(super) fn render_mini_override(app: &OrbisApp, p: Palette, cx: &mut Context<
                         .child(crate::i18n::t(app.session.locale, "mini.use_native"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.use_native_mini();
-                            cx.notify();
+                            this.invalidate(Dirty::Layer(LayerKind::MiniPlayer), cx);
                         })),
                 )
                 .into_any_element(),

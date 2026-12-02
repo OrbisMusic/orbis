@@ -44,7 +44,10 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
                 .child(format!("{}{tag}", if has { "✓ " } else { "# " }))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.toggle_track_user_tag(&tid_tag, &tag_click, has);
-                    cx.notify();
+                    this.invalidate_each(
+                        [crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal), crate::region_views::Dirty::Library],
+                        cx,
+                    );
                 }))
                 .into_any_element()
         })
@@ -77,7 +80,7 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
                 p,
                 move |this, cx| {
                     this.generate_track_metadata_ai(id7.clone(), true, cx);
-                    cx.notify();
+                    this.invalidate_each(crate::region_views::Dirty::meta(), cx);
                 },
                 cx,
             ))
@@ -90,7 +93,8 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
             move |this, cx| {
                 this.enqueue(&id1);
                 this.close_modal();
-                cx.notify();
+                this.invalidate_each(crate::region_views::Dirty::modal(), cx);
+                this.invalidate(crate::region_views::Dirty::Queue, cx);
             },
             cx,
         ))
@@ -102,7 +106,8 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
             move |this, cx| {
                 this.toggle_listen_later_track(&id5);
                 this.close_modal();
-                cx.notify();
+                this.invalidate_each(crate::region_views::Dirty::modal(), cx);
+                this.invalidate(crate::region_views::Dirty::Library, cx);
             },
             cx,
         ))
@@ -114,7 +119,8 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
             move |this, cx| {
                 this.toggle_listen_later_artist(&artist_name);
                 this.close_modal();
-                cx.notify();
+                this.invalidate_each(crate::region_views::Dirty::modal(), cx);
+                this.invalidate(crate::region_views::Dirty::Library, cx);
             },
             cx,
         ))
@@ -157,7 +163,14 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
             p,
             move |this, cx| {
                 this.open_spectrogram(&id9);
-                cx.notify();
+                this.invalidate_each(
+                    [
+                        crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::VizOverlay),
+                        crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal),
+                        crate::region_views::Dirty::player_right(),
+                    ],
+                    cx,
+                );
             },
             cx,
         ))

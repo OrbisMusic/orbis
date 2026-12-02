@@ -114,7 +114,13 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -
             if this.carousel_drag.is_some_and(|d| d.kind == CarouselKind::Hero && d.moved()) {
                 this.finish_carousel_drag();
                 cx.stop_propagation();
-                cx.notify();
+                this.invalidate_each(
+                    [
+                        crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Hero)),
+                        crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Home)),
+                    ],
+                    cx,
+                );
             }
         }))
         .child(slide)
@@ -161,7 +167,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -
                         .child(mix_title_text(&mix.first, &mix.last, app.engine_ui.theme_metrics.ui_font.clone(), backdrop_ink(p, 1.0), accent_tint))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.open_mix(open_key.clone());
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Nav, cx);
                         })),
                 )
                 .child(

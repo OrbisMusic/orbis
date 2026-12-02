@@ -69,7 +69,7 @@ impl OrbisApp {
                         }
                     }
                 }
-                cx.notify();
+                app.invalidate(crate::region_views::Dirty::All, cx);
             });
         })
         .detach();

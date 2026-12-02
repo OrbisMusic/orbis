@@ -50,6 +50,7 @@ fn test_boot(core: CoreHandle) -> Boot {
     db.store(StoreWrite::UserTracks(tracks.clone())).expect("save the test tracks");
     db.sync_display(Arc::new(tracks)).expect("mirror the test tracks");
     let catalog = LocalCatalog::from_writer(db, dir.clone()).expect("open the test catalog");
+    let core = catalog.attach(core, false);
     Boot {
         toasts: ToastQueue::new(),
         catalog,

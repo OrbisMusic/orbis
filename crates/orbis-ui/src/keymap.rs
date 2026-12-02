@@ -79,14 +79,16 @@ impl OrbisApp {
             if matches!(modal, ModalKind::SmartPlaylist(_)) {
                 if key == "enter" {
                     self.save_smart_playlist();
-                    cx.notify();
+                    self.invalidate_each(Dirty::modal(), cx);
+                    self.invalidate_each([Dirty::Library, Dirty::Nav], cx);
                 }
                 return;
             }
             if matches!(modal, ModalKind::Search | ModalKind::NewPlaylist(_) | ModalKind::NewTag) {
                 if key == "enter" {
                     self.submit_modal_input(modal, cx);
-                    cx.notify();
+                    self.invalidate_each(Dirty::modal(), cx);
+                    self.invalidate_each([Dirty::Library, Dirty::Nav], cx);
                 }
                 return;
             }
@@ -121,15 +123,15 @@ impl OrbisApp {
             }
             "space" => {
                 self.toggle_play();
-                cx.notify();
+                self.invalidate(Dirty::Transport, cx);
             }
             "right" => {
                 self.seek_to(self.session.elapsed + 5.0);
-                cx.notify();
+                self.invalidate(Dirty::ClockSecond, cx);
             }
             "left" => {
                 self.seek_to(self.session.elapsed - 5.0);
-                cx.notify();
+                self.invalidate(Dirty::ClockSecond, cx);
             }
             "m" | "M" => {
                 self.toggle_mute();
@@ -187,10 +189,10 @@ impl OrbisApp {
     }
 
     /// Redraws the view that shows the active field: the modal, or a page (Settings also in its modal); a Spotlight
-    /// field is in another window, which only a raw notify reaches.
+    /// field is in another window.
     pub(crate) fn repaint_text_field(&mut self, cx: &mut Context<'_, Self>) {
         match (self.spotlight.window.is_some(), self.modal.is_some()) {
-            (true, _) => cx.notify(),
+            (true, _) => self.notify_other_windows(cx),
             (false, true) => self.invalidate(Dirty::Layer(LayerKind::Modal), cx),
             (false, false) => self.invalidate(Dirty::Pages, cx),
         }

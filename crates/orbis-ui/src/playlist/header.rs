@@ -129,7 +129,7 @@ pub fn render_playlist_hero(app: &OrbisApp, pl: &Playlist, summary: Option<&SetS
                                     .child(div().text_size(p.text(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "smart.edit_rules")))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.open_smart_editor(Some(key.clone()));
-                                        cx.notify();
+                                        this.invalidate(crate::region_views::Dirty::Nav, cx);
                                     })),
                             )
                         })
@@ -167,7 +167,10 @@ pub fn render_playlist_hero(app: &OrbisApp, pl: &Playlist, summary: Option<&SetS
                                         if !this.playlist_view.add_drawer_open {
                                             this.playlist_view.add_query.clear();
                                         }
-                                        cx.notify();
+                                        this.invalidate(
+                                            crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Playlist)),
+                                            cx,
+                                        );
                                     })),
                             )
                         })

@@ -102,7 +102,14 @@ pub(crate) fn render_track_meta_actions(app: &OrbisApp, tr: &Track, host: MetaAc
                             this.close_modal();
                         }
                         this.karaoke_open = true;
-                        cx.notify();
+                        this.invalidate_each(
+                            [
+                                crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Karaoke),
+                                crate::region_views::Dirty::player_right(),
+                                crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Titlebar),
+                            ],
+                            cx,
+                        );
                     })),
             )
         })

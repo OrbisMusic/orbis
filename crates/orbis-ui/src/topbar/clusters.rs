@@ -164,7 +164,10 @@ pub(super) fn render_update_badge(app: &OrbisApp, p: Palette, cx: &mut Context<'
             .on_click(cx.listener(move |this, _, _, cx| {
                 if !busy {
                     this.install_available_update(cx);
-                    cx.notify();
+                    this.invalidate_each(
+                        [crate::region_views::Dirty::Toast, crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Titlebar)],
+                        cx,
+                    );
                 }
             }))
             .into_any_element(),

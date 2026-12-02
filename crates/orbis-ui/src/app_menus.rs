@@ -157,7 +157,7 @@ pub fn install_app_menus(cx: &mut App, handle: WindowHandle<OrbisApp>, loc: Loca
                 cx.defer(move |cx| {
                     let _ = handle.update(cx, |$app, $win, $cx| {
                         $body
-                        $cx.notify();
+                        $app.invalidate(crate::region_views::Dirty::All, $cx);
                     });
                 });
             });
@@ -187,7 +187,7 @@ pub fn install_app_menus(cx: &mut App, handle: WindowHandle<OrbisApp>, loc: Loca
         cx.defer(move |cx| {
             let _ = handle.update(cx, |app, _w, cx| {
                 app.set_sleep_timer(minutes, cx);
-                cx.notify();
+                app.invalidate(crate::region_views::Dirty::All, cx);
             });
         });
     });

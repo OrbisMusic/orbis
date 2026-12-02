@@ -158,7 +158,7 @@ fn render_recent(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> 
             )))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.start_queue(ids.clone(), i, t(this.session.locale, "home.recent_title"), None);
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::Queue, cx);
             }))
             .into_any_element()
     });
@@ -204,7 +204,7 @@ fn render_top_rated(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) 
             .child(div().flex().gap(px(2.0)).flex_shrink_0().children(stars))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.start_queue(ids.clone(), i, t(this.session.locale, "home.rated_title"), None);
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::Queue, cx);
             }))
             .into_any_element()
     });

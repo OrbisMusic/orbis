@@ -123,7 +123,7 @@ impl EntityInputHandler for OrbisApp {
 
     fn unmark_text(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) {
         if self.search_view.marked_range.take().is_some() | crate::text_field::ime_unmark() {
-            cx.notify();
+            self.repaint_text_field(cx);
         }
     }
 
@@ -132,7 +132,7 @@ impl EntityInputHandler for OrbisApp {
             if let Some(buf) = self.active_text_buf() {
                 crate::text_field::ime_replace(buf, range, text, false);
                 self.on_text_field_edited(cx);
-                cx.notify();
+                self.repaint_text_field(cx);
             }
             return;
         }
@@ -145,7 +145,7 @@ impl EntityInputHandler for OrbisApp {
             text,
         );
         self.on_search_query_changed(false, cx);
-        cx.notify();
+        self.invalidate(crate::region_views::Dirty::stage_page(), cx);
     }
 
     fn replace_and_mark_text_in_range(
@@ -160,7 +160,7 @@ impl EntityInputHandler for OrbisApp {
             if let Some(buf) = self.active_text_buf() {
                 crate::text_field::ime_replace(buf, range, new_text, true);
                 self.on_text_field_edited(cx);
-                cx.notify();
+                self.repaint_text_field(cx);
             }
             return;
         }
@@ -173,7 +173,7 @@ impl EntityInputHandler for OrbisApp {
             new_text,
         );
         self.on_search_query_changed(false, cx);
-        cx.notify();
+        self.invalidate(crate::region_views::Dirty::stage_page(), cx);
     }
 
     fn bounds_for_range(&mut self, _: Range<usize>, element_bounds: Bounds<Pixels>, _: &mut Window, _: &mut Context<'_, Self>) -> Option<Bounds<Pixels>> {

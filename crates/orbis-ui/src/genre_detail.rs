@@ -100,7 +100,7 @@ pub fn render_genre_detail(app: &OrbisApp, name: &str, p: Palette, cx: &mut Cont
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
                     this.genre_table.close_popovers();
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Genres)), cx);
                 }),
             );
             page = page.child(deferred(backdrop).with_priority(2));

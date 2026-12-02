@@ -31,7 +31,7 @@ fn bookmarks_match_old_selection() {
         ),
         ("artists/nobody".into(), Box::new(|t| artist_key(&t.artist) == "nobody")),
         ("albums/missing-album".into(), Box::new(|t| t.cluster_key() == "missing-album")),
-        ("genres/jazz".into(), Box::new(|t| t.genre.eq_ignore_ascii_case("jazz"))),
+        ("genres/jazz".into(), Box::new(|t| crate::genre_catalog::resolve_track_genre(t).eq_ignore_ascii_case("jazz"))),
     ];
     for (route, old) in &cases {
         let loc = NavLocation::parse(route).unwrap();

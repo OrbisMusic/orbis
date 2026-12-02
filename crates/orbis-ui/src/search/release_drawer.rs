@@ -60,7 +60,7 @@ pub fn render_release_drawer(
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.search_view.expanded_releases.remove(&retry_id);
                             this.toggle_release_expand(retry_id.clone(), cx);
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                         })),
                 )
                 .into_any_element()

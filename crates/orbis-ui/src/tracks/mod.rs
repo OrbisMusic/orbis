@@ -144,7 +144,7 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
         MouseButton::Left,
         cx.listener(|this, _, _, cx| {
             this.tracks_view.close_popovers();
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Pages, cx);
         }),
     );
 

@@ -68,7 +68,7 @@ pub(super) fn render_loaded_tracks(
                 .child(div().text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).child(album_btn_lbl))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.download_full_release(&item_all, &tracks_all, cx);
-                    cx.notify();
+                    this.invalidate_each([crate::region_views::Dirty::stage_page(), crate::region_views::Dirty::Toast], cx);
                 })),
         );
 
@@ -106,7 +106,7 @@ pub(super) fn render_loaded_tracks(
                 })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.start_online_preview(pid.clone(), ptitle.clone(), partist.clone(), purl.clone(), pext.clone(), cx);
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                 }));
 
             let dl_btn = render_download_action_btn(

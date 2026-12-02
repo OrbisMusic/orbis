@@ -165,7 +165,7 @@ pub(super) fn render_album_hero(
                                         .child(lead.artist.clone())
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.open_artist_detail(&artist_link_name, cx);
-                                            cx.notify();
+                                            this.invalidate(crate::region_views::Dirty::Nav, cx);
                                         })),
                                 )
                                 .child(div().truncate().child(meta_rest)),
@@ -198,7 +198,10 @@ pub(super) fn render_album_hero(
                                 })
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.ask_ai_with_prompt(ai_curate_prompt.clone(), true, cx);
-                                    cx.notify();
+                                    this.invalidate_each(
+                                        [crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal), crate::region_views::Dirty::Toast],
+                                        cx,
+                                    );
                                 })),
                         )
                         .child(
@@ -218,7 +221,7 @@ pub(super) fn render_album_hero(
                                 })
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.generate_album_metadata_ai(cluster_key_ai.clone(), cx);
-                                    cx.notify();
+                                    this.invalidate_each(crate::region_views::Dirty::meta(), cx);
                                 })),
                         )
                         .when(!ai_meta_busy, |el| {
@@ -237,7 +240,7 @@ pub(super) fn render_album_hero(
                                     })
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.generate_album_tracks_ai(cluster_key_all.clone(), cx);
-                                        cx.notify();
+                                        this.invalidate_each(crate::region_views::Dirty::meta(), cx);
                                     })),
                             )
                         }),

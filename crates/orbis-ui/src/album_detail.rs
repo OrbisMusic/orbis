@@ -131,7 +131,7 @@ fn render_album_page(app: &OrbisApp, grp: &AlbumGroup<'_>, table_n: usize, p: Pa
                 .icon_tip(t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }), p)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.toggle_like(&lead_id_like);
-                    cx.notify();
+                    this.invalidate_each([crate::region_views::Dirty::Track, crate::region_views::Dirty::Library], cx);
                 })),
         )
         .child(
@@ -139,12 +139,12 @@ fn render_album_page(app: &OrbisApp, grp: &AlbumGroup<'_>, table_n: usize, p: Pa
                 .icon_tip(t(loc, if in_later { "later.remove_track" } else { "later.add_track" }), p)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.toggle_listen_later_album(&later_key, &later_alb, &later_art);
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Library, cx);
                 })),
         )
         .child(icon_btn("alb-detail-pl", "plus", false).icon_tip(t(loc, "modal.add_to_playlist"), p).on_click(cx.listener(move |this, _, _, cx| {
             this.modal = Some(ModalKind::AddToPlaylist(lead_id_pl.clone()));
-            cx.notify();
+            this.invalidate_each(crate::region_views::Dirty::modal(), cx);
         })))
         .child(crate::popover_menu::detail_menu(
             app,
@@ -196,7 +196,7 @@ fn render_album_page(app: &OrbisApp, grp: &AlbumGroup<'_>, table_n: usize, p: Pa
                     MouseButton::Left,
                     cx.listener(|this, _, _, cx| {
                         this.album_table.close_popovers();
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Albums)), cx);
                     }),
                 ))
                 .with_priority(2),

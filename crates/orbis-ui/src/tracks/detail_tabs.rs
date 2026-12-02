@@ -92,7 +92,7 @@ pub fn render_tracks_tab(app: &OrbisApp, selected: &Track, cur_id: &str, is_live
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.play_track_in_album(&tid_play);
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Queue, cx);
                         })),
                 )
                 .child(
@@ -131,7 +131,7 @@ pub fn render_tracks_tab(app: &OrbisApp, selected: &Track, cur_id: &str, is_live
                                 } else {
                                     this.generate_track_metadata_ai(tid_ai.clone(), false, cx);
                                 }
-                                cx.notify();
+                                this.invalidate_each(crate::region_views::Dirty::meta(), cx);
                             })),
                     )
                 })
@@ -151,7 +151,7 @@ pub fn render_tracks_tab(app: &OrbisApp, selected: &Track, cur_id: &str, is_live
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.toggle_like(&tid_like);
-                            cx.notify();
+                            this.invalidate_each([crate::region_views::Dirty::Track, crate::region_views::Dirty::Library], cx);
                         })),
                 )
                 .child(
@@ -160,7 +160,7 @@ pub fn render_tracks_tab(app: &OrbisApp, selected: &Track, cur_id: &str, is_live
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.modal = Some(ModalKind::TrackOptions(tid_opt.clone()));
-                            cx.notify();
+                            this.invalidate_each(crate::region_views::Dirty::modal(), cx);
                         })),
                 )
                 .when(is_hovered, |el| {
@@ -168,7 +168,7 @@ pub fn render_tracks_tab(app: &OrbisApp, selected: &Track, cur_id: &str, is_live
                 })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.open_track_detail(&tid_open, cx);
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Nav, cx);
                 }))
                 .into_any_element()
         })

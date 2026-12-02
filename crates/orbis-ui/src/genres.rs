@@ -45,7 +45,7 @@ fn scope_pill(id: &'static str, label: &'static str, active: bool, only_lib: boo
         .child(label)
         .on_click(cx.listener(move |this, _, _, cx| {
             this.genre_only_library = only_lib;
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Genres)), cx);
         }))
         .into_any_element()
 }

@@ -21,7 +21,7 @@ pub fn render_new_tag_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbi
                 .border_color(if active { p.ink } else { rgba(0x00000000) })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.user_tags_view.draft_color_idx = idx;
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal), cx);
                 }))
                 .into_any_element(),
         );
@@ -61,7 +61,8 @@ pub fn render_new_tag_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbi
                 .child(t(loc, "mytags.create_btn"))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.create_user_tag_from_draft();
-                    cx.notify();
+                    this.invalidate_each(crate::region_views::Dirty::modal(), cx);
+                    this.invalidate(crate::region_views::Dirty::Library, cx);
                 })),
         )
         .into_any_element();

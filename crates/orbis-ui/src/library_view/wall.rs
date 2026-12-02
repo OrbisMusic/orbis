@@ -86,7 +86,9 @@ impl AlbumWall {
     }
 
     fn landed(&mut self, key: &WallKey, epoch: u64, tiles: Vec<WallTile>) -> bool {
-        let Some(e) = self.entries.get_mut(&(key.favorites, key.n)).filter(|e| e.key == *key && e.epoch == epoch) else { return false };
+        let Some(e) = self.entries.get_mut(&(key.favorites, key.n)).filter(|e| epoch == self.epoch && e.key == *key && e.epoch == epoch) else {
+            return false;
+        };
         let changed = *e.tiles != tiles;
         e.tiles = Rc::new(tiles);
         changed

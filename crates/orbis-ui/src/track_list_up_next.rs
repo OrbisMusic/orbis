@@ -50,7 +50,7 @@ pub fn render_up_next(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>
                         .child(t(loc, "upnext.open_queue"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.open_queue();
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Nav, cx);
                         })),
                 ),
         )

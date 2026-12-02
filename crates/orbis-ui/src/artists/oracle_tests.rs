@@ -69,7 +69,7 @@ const FILTERS: [(&str, bool, &str); 9] = [
 fn oracle_inputs() -> (Vec<Track>, Vec<String>, Ratings) {
     let mut tracks = crate::tracks::query_equivalence_tests::fixture(2_000);
     for (i, tr) in tracks.iter_mut().enumerate().skip(500) {
-        tr.artist = EXTRA_ARTISTS[(i * 7) % EXTRA_ARTISTS.len()].into();
+        tr.artist = EXTRA_ARTISTS[(i * 5) % EXTRA_ARTISTS.len()].into();
         tr.album = EXTRA_ALBUMS[(i * 11) % EXTRA_ALBUMS.len()].into();
         tr.genre = EXTRA_GENRES[(i * 13) % EXTRA_GENRES.len()].into();
         if i % 5 == 0 {

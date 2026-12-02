@@ -108,7 +108,13 @@ pub fn render_listen_later_hero(app: &OrbisApp, total: usize, shown: usize, p: P
             .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(label))
             .on_click(cx.listener(move |this, _, _, cx| {
                 on_press(this);
-                cx.notify();
+                this.invalidate_each(
+                    [
+                        crate::region_views::Dirty::Queue,
+                        crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::ListenLater)),
+                    ],
+                    cx,
+                );
             }))
     };
 

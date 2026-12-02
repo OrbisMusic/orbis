@@ -83,12 +83,12 @@ pub(super) fn render_recording_header(
                         refs.insert(wk.clone(), rk.clone());
                     }
                     this.persist();
-                    cx.notify();
+                    this.invalidate_each([crate::region_views::Dirty::Library, crate::region_views::Dirty::stage_page()], cx);
                 })),
         )
         .on_click(cx.listener(move |this, _, _, cx| {
             this.start_queue(ids.clone(), 0, label.clone(), None);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Queue, cx);
         }))
         .into_any_element()
 }

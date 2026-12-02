@@ -33,7 +33,8 @@ impl OrbisApp {
                 }
                 app.library_folders_changed();
                 app.import_library_folders(cx);
-                cx.notify();
+                app.invalidate(crate::region_views::Dirty::Library, cx);
+                app.invalidate_each(crate::region_views::Dirty::settings(), cx);
             });
         })
         .detach();

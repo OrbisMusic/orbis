@@ -151,7 +151,7 @@ pub fn render_track_row_with(
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.generate_track_metadata_ai(tid_ai.clone(), true, cx);
-                        cx.notify();
+                        this.invalidate_each(crate::region_views::Dirty::meta(), cx);
                     })),
             )
         })
@@ -162,7 +162,7 @@ pub fn render_track_row_with(
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         this.modal = Some(ModalKind::TrackOptions(tid_opt.clone()));
-                        cx.notify();
+                        this.invalidate_each(crate::region_views::Dirty::modal(), cx);
                     })),
             )
         })
@@ -190,7 +190,7 @@ pub fn render_track_row_with(
         })
         .on_click(cx.listener(move |this, _, _, cx| {
             this.open_track_detail(&tid_detail, cx);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Nav, cx);
         }))
         .into_any_element()
 }

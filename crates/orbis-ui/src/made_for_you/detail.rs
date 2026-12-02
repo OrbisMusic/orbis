@@ -44,7 +44,7 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<'
                     .child(t(loc, "mfy.title"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.open_made_for_you();
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::Nav, cx);
                     })),
             )
             .into_any_element();
@@ -168,14 +168,14 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<'
                             )
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.toggle_save_mix(&k_save);
-                                cx.notify();
+                                this.invalidate(crate::region_views::Dirty::Library, cx);
                             })),
                         )
                         .when(can_refresh(key), |el| {
                             el.child(round_btn("mix-refresh-btn", "refresh-cw", t(loc, "mfy.menu.refresh"), false).on_click(cx.listener(
                                 move |this, _, _, cx| {
                                     this.refresh_mix(&k_ref);
-                                    cx.notify();
+                                    this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                                 },
                             )))
                         }),
@@ -204,7 +204,7 @@ pub fn render_mix_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<'
                     MouseButton::Left,
                     cx.listener(|this, _, _, cx| {
                         this.mix_table.close_popovers();
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                     }),
                 ))
                 .with_priority(2),

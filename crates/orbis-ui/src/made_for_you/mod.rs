@@ -91,7 +91,7 @@ pub fn render_made_for_you_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_,
                     .child(tf(loc, "mfy.show_hidden", &[("n", &hidden.to_string())]))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.unhide_all_mixes();
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                     })),
             ),
         )

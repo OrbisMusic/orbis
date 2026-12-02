@@ -14,6 +14,7 @@ pub use window_ctl::{resize_main_window, set_traffic_lights_visible};
 
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use faceplate::{render_base_strip, render_fx_row, render_transport_row};
@@ -49,7 +50,7 @@ pub fn render_mini_player(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Con
         .overflow_hidden()
         .on_scroll_wheel(cx.listener(|this, ev: &ScrollWheelEvent, _, cx| {
             this.handle_mini_scroll(ev);
-            cx.notify();
+            this.invalidate(Dirty::Volume, cx);
         }))
         .child(render_mini_titlebar(app, hud_label, p, cx))
         .child(
@@ -110,10 +111,11 @@ fn render_empty_mini(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>)
             if has_tracks {
                 let library = orbis_types::library_query::LibraryQuery { sort: orbis_types::library_query::QuerySort::Index, ..Default::default() };
                 this.start_query_queue(library, None, false, "Your Shelf");
+                this.invalidate(Dirty::Queue, cx);
             } else {
                 this.exit_mini_player();
+                this.invalidate(Dirty::All, cx);
             }
-            cx.notify();
         }))
         .into_any_element()
 }

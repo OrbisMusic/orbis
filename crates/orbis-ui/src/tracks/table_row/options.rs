@@ -44,7 +44,7 @@ pub(super) fn render_options_cell(
                 cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     this.generate_track_metadata_ai(tid_ai.clone(), true, cx);
-                    cx.notify();
+                    this.invalidate_each(crate::region_views::Dirty::meta(), cx);
                 }),
             ))
         })
@@ -54,14 +54,17 @@ pub(super) fn render_options_cell(
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     this.open_spectrogram(&tid_spectro);
-                    cx.notify();
+                    this.invalidate_each(
+                        [crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::VizOverlay), crate::region_views::Dirty::player_right()],
+                        cx,
+                    );
                 })),
         )
         .child(opt_icon_btn(format!("tr-later-{uid}"), "clock-check", in_later, p).icon_tip(t(app.session.locale, "nav.listen_later"), p).on_click(
             cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.toggle_listen_later_track(&tid_later);
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::Library, cx);
             }),
         ))
         .child(
@@ -71,7 +74,7 @@ pub(super) fn render_options_cell(
                     el.on_hover(cx.listener(move |this, h: &bool, _, cx| {
                         if *h {
                             open_row_menu(this, s);
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Pages, cx);
                         }
                     }))
                 })
@@ -85,7 +88,7 @@ pub(super) fn render_options_cell(
                             this.modal = Some(ModalKind::TrackOptions(tid_opt.clone()));
                         }
                     }
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Pages, cx);
                 })),
         )
 }

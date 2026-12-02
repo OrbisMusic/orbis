@@ -86,7 +86,8 @@ pub(super) fn render_cmd_k_panel(app: &OrbisApp, rows: Vec<AnyElement>, p: Palet
             this.open_settings();
             this.settings_tab = SettingsTab::AiEngine;
             this.scan_ai_engines(false, cx);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal), cx);
+            this.invalidate_each(crate::region_views::Dirty::settings(), cx);
         }));
 
     let quick_chips: Vec<AnyElement> = [

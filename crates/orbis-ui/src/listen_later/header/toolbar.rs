@@ -38,7 +38,7 @@ pub fn render_listen_later_toolbar(app: &OrbisApp, total: usize, p: Palette, cx:
             .when_some(badge, |el, n| el.child(div().text_size(p.text(10.8)).text_color(if active { p.accent } else { p.muted }).child(n.to_string())))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.listen_later_view.kind_filter = kind;
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::ListenLater)), cx);
             }))
     };
 
@@ -74,13 +74,13 @@ pub fn render_listen_later_toolbar(app: &OrbisApp, total: usize, p: Palette, cx:
                     .on_click(cx.listener(|this, _, _, cx| {
                         cx.stop_propagation();
                         this.listen_later_view.clear_filter();
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::ListenLater)), cx);
                     })),
             )
             .on_click(cx.listener(|this, _, _, cx| {
                 this.listen_later_view.close_menus();
                 this.listen_later_view.filter_active = true;
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::ListenLater)), cx);
             }))
             .into_any_element()
     } else {
@@ -102,7 +102,7 @@ pub fn render_listen_later_toolbar(app: &OrbisApp, total: usize, p: Palette, cx:
             .on_click(cx.listener(|this, _, _, cx| {
                 this.listen_later_view.close_menus();
                 this.listen_later_view.filter_active = true;
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::ListenLater)), cx);
             }))
             .into_any_element()
     };

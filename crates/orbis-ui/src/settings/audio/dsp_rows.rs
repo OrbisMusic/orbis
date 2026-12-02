@@ -191,7 +191,10 @@ pub(super) fn render_ai_eq_control(app: &OrbisApp, p: Palette, cx: &mut Context<
             .child(label)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.ask_ai_with_prompt(prompt.to_string(), false, cx);
-                cx.notify();
+                this.invalidate_each(
+                    [crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal), crate::region_views::Dirty::Toast],
+                    cx,
+                );
             }))
             .into_any_element()
     })
@@ -223,7 +226,8 @@ pub(super) fn stepper_btn(
         .child(icon_svg(ico, 13.0 * p.m.zoom, p.ink))
         .on_click(cx.listener(move |this, _, _, cx| {
             on_press(this);
-            cx.notify();
+            this.invalidate_each(crate::region_views::Dirty::settings(), cx);
+            this.invalidate(crate::region_views::Dirty::Fidelity, cx);
         }))
         .into_any_element()
 }

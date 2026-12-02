@@ -118,7 +118,10 @@ pub fn render_toaster(app: &OrbisApp, p: Palette, now: Instant, cx: &mut Context
                             this.toasts.dismiss(id);
                             this.install_available_update(cx);
                             cx.stop_propagation();
-                            cx.notify();
+                            this.invalidate_each(
+                                [crate::region_views::Dirty::Toast, crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Titlebar)],
+                                cx,
+                            );
                         })),
                 )
             })

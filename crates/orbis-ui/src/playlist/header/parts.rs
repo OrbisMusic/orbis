@@ -53,7 +53,7 @@ pub(super) fn render_playlist_title_block(app: &OrbisApp, pl: &Playlist, stacked
                     .child(icon_svg("check", 15.0 * p.m.zoom, p.primary_ink))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.commit_playlist_rename(&key_save);
-                        cx.notify();
+                        this.invalidate_each([crate::region_views::Dirty::Library, crate::region_views::Dirty::Nav], cx);
                     })),
             )
             .child(
@@ -73,7 +73,7 @@ pub(super) fn render_playlist_title_block(app: &OrbisApp, pl: &Playlist, stacked
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.playlist_view.renaming = false;
                         this.playlist_view.rename_buf.clear();
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Playlist)), cx);
                     })),
             )
             .into_any_element()
@@ -107,7 +107,7 @@ pub(super) fn render_playlist_title_block(app: &OrbisApp, pl: &Playlist, stacked
                     .child(icon_svg("pencil", 13.0 * p.m.zoom, p.subtle))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.begin_playlist_rename(&key_ren);
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Playlist)), cx);
                     })),
             )
             .into_any_element()

@@ -59,7 +59,7 @@ pub(super) fn render_empty_vault(app: &OrbisApp, p: Palette, cx: &mut Context<'_
                         .child(div().text_size(p.text(12.8)).font_weight(FontWeight::SEMIBOLD).child(t(loc, "favs.browse_tracks")))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.open_tracks();
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Nav, cx);
                         })),
                 )
                 .child(
@@ -79,7 +79,7 @@ pub(super) fn render_empty_vault(app: &OrbisApp, p: Palette, cx: &mut Context<'_
                         .child(div().text_size(p.text(12.8)).text_color(p.ink).child(t(loc, "favs.browse_albums")))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.open_albums();
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Nav, cx);
                         })),
                 ),
         )
@@ -115,7 +115,7 @@ pub(super) fn render_empty_filtered(app: &OrbisApp, p: Palette, cx: &mut Context
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.favorites_view.clear_filter();
                     this.favorites_view.table.clear_filters();
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Favorites)), cx);
                 })),
         )
         .into_any_element()
@@ -149,7 +149,7 @@ pub(super) fn render_empty_tab(app: &OrbisApp, key: &'static str, p: Palette, cx
                 .child(t(loc, "favs.explore_home"))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.go_home();
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Nav, cx);
                 })),
         )
         .into_any_element()

@@ -29,7 +29,7 @@ pub(super) fn scope_pill(p: Palette, id: &'static str, label: String, active: bo
             if target != SearchScope::Offline && !this.search_view.query.trim().is_empty() && this.search_view.online_items.is_empty() {
                 this.on_search_query_changed(true, cx);
             }
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::stage_page(), cx);
         }))
 }
 
@@ -62,7 +62,7 @@ pub(super) fn src_pill(
             if this.search_view.source != target {
                 this.search_view.source = target;
                 this.on_search_query_changed(true, cx);
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::stage_page(), cx);
             }
         }))
 }
@@ -92,6 +92,6 @@ pub(super) fn lossless_btn(p: Palette, st: &SearchViewState, loc: LocaleId, cx: 
         .on_click(cx.listener(|this, _, _, cx| {
             this.search_view.lossless_only = !this.search_view.lossless_only;
             this.on_search_query_changed(true, cx);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::stage_page(), cx);
         }))
 }

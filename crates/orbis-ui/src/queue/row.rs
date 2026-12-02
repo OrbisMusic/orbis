@@ -217,7 +217,7 @@ pub fn render_queue_row(app: &OrbisApp, tr: &Track, slot: usize, role: QueueRowR
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.toggle_like(&tid_like);
-                    cx.notify();
+                    this.invalidate_each([crate::region_views::Dirty::Track, crate::region_views::Dirty::Library], cx);
                 })),
         )
         .child(

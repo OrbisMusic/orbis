@@ -57,7 +57,7 @@ pub fn render_track_detail(app: &OrbisApp, tr: &Track, p: Palette, cx: &mut Cont
             .child(div().w(p.px(28.0)).h(p.px(2.5)).rounded(p.r(999.0)).bg(if on { p.accent } else { rgba(0x00000000) }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.tracks_view.detail_tab = tab;
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::Pages, cx);
             }))
     };
 

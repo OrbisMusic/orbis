@@ -35,7 +35,8 @@ pub(super) fn pill_btn(
         .child(label)
         .on_click(cx.listener(move |this, _, _, cx| {
             on_press(this, cx);
-            cx.notify();
+            this.invalidate_each(crate::region_views::Dirty::settings(), cx);
+            this.invalidate(crate::region_views::Dirty::Toast, cx);
         }))
         .into_any_element()
 }

@@ -353,7 +353,7 @@ impl OrbisApp {
             let _ = this.update(cx, |app, cx| {
                 if app.engine_ui.search_gen == search_gen && matches!(app.modal, Some(crate::state::ModalKind::Search)) {
                     app.refresh_search();
-                    cx.notify();
+                    app.invalidate(Dirty::Layer(LayerKind::Modal), cx);
                 }
             });
         })

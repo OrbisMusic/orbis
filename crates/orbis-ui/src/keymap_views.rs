@@ -72,7 +72,7 @@ impl OrbisApp {
                 }
                 if key == "enter" {
                     self.submit_custom_radio_station();
-                    cx.notify();
+                    self.invalidate(Dirty::stage_page(), cx);
                 }
                 return true;
             }

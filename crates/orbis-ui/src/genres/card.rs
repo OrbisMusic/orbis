@@ -88,7 +88,7 @@ pub(super) fn genre_card(
         .on_click(cx.listener(move |this, _, _, cx| {
             this.selected_genre = Some(name.clone());
             this.genre_bio_expanded = false;
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Genres)), cx);
         }));
     if is_wide {
         card.style().flex_grow = Some(2.0);

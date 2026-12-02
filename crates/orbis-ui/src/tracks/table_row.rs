@@ -151,7 +151,7 @@ pub fn render_track_table_row(
                         let tv = this.table_view_mut(scope);
                         tv.focus_format = Some(fmt_filter.clone());
                         tv.active_search = None;
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::Pages, cx);
                     })),
             )
         })
@@ -191,7 +191,7 @@ pub fn render_track_table_row(
         })
         .on_click(cx.listener(move |this, _, _, cx| {
             this.open_track_detail(&tid_detail, cx);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Nav, cx);
         }))
         .into_any_element()
 }

@@ -2,6 +2,7 @@ use crate::assets::icon_svg;
 use crate::cover::render_track_cover;
 use crate::i18n::{localize_dsp_preset, t, tf, tier_badge, tier_subtitle};
 use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, StatefulInteractiveElement, Styled, div, prelude::*};
@@ -193,7 +194,7 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
                         .child(t(loc, "track.spectrogram"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.open_spectrogram(&spectro_id);
-                            cx.notify();
+                            this.invalidate_each([Dirty::Layer(LayerKind::VizOverlay), Dirty::Layer(LayerKind::Modal), Dirty::player_right()], cx);
                         })),
                 )
                 .child(
@@ -218,7 +219,7 @@ pub fn render_fidelity_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
                         .child(t(loc, "signal.ai_explain"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.ask_ai_with_prompt(explain_prompt.clone(), true, cx);
-                            cx.notify();
+                            this.invalidate_each([Dirty::Layer(LayerKind::Modal), Dirty::Toast], cx);
                         })),
                 ),
         );

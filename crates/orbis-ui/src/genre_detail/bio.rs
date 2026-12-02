@@ -83,7 +83,7 @@ pub(super) fn genre_bio_block(app: &OrbisApp, name: &str, has_tracks: bool, p: P
                             .child(icon_svg(if expanded { "chevron-up" } else { "chevron-down" }, 13.0 * p.m.zoom, p.accent))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.genre_bio_expanded = !this.genre_bio_expanded;
-                                cx.notify();
+                                this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Genres)), cx);
                             })),
                     )
                 }),

@@ -39,7 +39,7 @@ fn play_listener(key: String, cx: &mut Context<'_, OrbisApp>) -> impl Fn(&gpui::
     cx.listener(move |this, _, _, cx| {
         cx.stop_propagation();
         this.play_mix(&key);
-        cx.notify();
+        this.invalidate(crate::region_views::Dirty::Queue, cx);
     })
 }
 
@@ -51,7 +51,7 @@ pub(crate) fn can_refresh(key: &str) -> bool {
 fn open_listener(key: String, cx: &mut Context<'_, OrbisApp>) -> impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static {
     cx.listener(move |this, _, _, cx| {
         this.open_mix(key.clone());
-        cx.notify();
+        this.invalidate(crate::region_views::Dirty::Nav, cx);
     })
 }
 

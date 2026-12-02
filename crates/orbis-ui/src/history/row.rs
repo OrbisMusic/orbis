@@ -170,7 +170,7 @@ pub fn render_history_row(
         )
         .on_click(cx.listener(move |this, _, _, cx| {
             this.play_from_history(entry_id);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Queue, cx);
         }))
         .into_any_element()
 }

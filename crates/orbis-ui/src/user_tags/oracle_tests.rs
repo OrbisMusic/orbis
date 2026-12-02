@@ -69,7 +69,16 @@ fn collect_cases() -> Vec<String> {
     rows
 }
 
-const GOLDEN: &str = "";
+const GOLDEN: &str = "\
+tags:by_name|24|d745ac35e44a8792|tag-11,tag-17,tag-23,tag-05,tag-15,tag-21,tag-03,tag-09,tag-14,tag-02,tag-20,tag-08,tag-00,tag-12,tag-18,tag-06,tag-01,tag-13,tag-19,tag-07
+tags:by_tracks|24|61bf7ee201004588|tag-00,tag-05,tag-15,tag-20,tag-10,tag-06,tag-01,tag-16,tag-11,tag-21,tag-02,tag-12,tag-07,tag-17,tag-03,tag-08,tag-22,tag-13,tag-04,tag-23
+tags:filter_night|4|8dcf038095597de4|tag-00,tag-12,tag-18,tag-06
+tags:filter_nhac|4|577f49a49efa28eb|tag-01,tag-07,tag-13,tag-19
+detail:tag-00|69|14870b5d460c2f67|seed-0,local-29,local-58,seed-87,local-116,local-145,seed-174,local-203,local-232,seed-261,local-290,local-319,seed-348,local-377,local-406,seed-435,local-464,local-493,seed-522,local-551
+detail:tag-01|67|238baa5d49191371|seed-3,seed-33,seed-63,seed-93,seed-123,seed-153,seed-183,seed-213,seed-243,seed-273,seed-303,seed-333,seed-363,seed-393,seed-423,seed-453,seed-483,seed-513,seed-543,seed-573
+detail:tag-08|62|ecb36fca27ae57cd|seed-24,local-56,local-88,seed-120,local-152,local-184,seed-216,local-248,local-280,seed-312,local-344,local-376,seed-408,local-440,local-472,seed-504,local-536,local-568,seed-600,local-632
+vault|24|1546|seed-0,local-29,local-58,seed-87
+";
 
 #[test]
 fn user_tags_match_old_selection() {

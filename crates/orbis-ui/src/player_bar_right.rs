@@ -1,6 +1,8 @@
 //! Right cluster of the player bar: queue shortcut, karaoke / visualizer / spectrogram toggles and the fidelity pill.
 use crate::assets::icon_svg;
 use crate::i18n::{t, tier_badge};
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::{ActiveNav, ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -116,37 +118,37 @@ pub(crate) fn render_right(app: &OrbisApp, cur: &Track, p: Palette, cx: &mut Con
                     } else {
                         this.open_queue();
                     }
-                    cx.notify();
+                    this.invalidate(Dirty::Nav, cx);
                 })))
                 .when(has_lyrics, |el| {
                     el.child(toggle("btn-player-karaoke", "mic-vocal", t(loc, "tip.karaoke"), app.karaoke_open, p).on_click(cx.listener(|this, _, _, cx| {
                         this.toggle_karaoke(cx);
-                        cx.notify();
+                        this.invalidate_each([Dirty::Layer(LayerKind::Karaoke), Dirty::player_right(), Dirty::Layer(LayerKind::Titlebar)], cx);
                     })))
                 })
                 .when(viz, |el| {
                     el.child(toggle("btn-player-visualizer", "aperture", viz_tip, app.visualizer.open, p).on_click(cx.listener(|this, _, _, cx| {
                         this.toggle_visualizer();
-                        cx.notify();
+                        this.invalidate_each([Dirty::Layer(LayerKind::VizOverlay), Dirty::player_right()], cx);
                     })))
                 })
                 .when(spectro, |el| {
                     el.child(toggle("btn-player-spectrogram", "activity", t(loc, "tip.spectrogram"), spectro_on, p).on_click(cx.listener(
                         move |this, _, _, cx| {
                             this.open_spectrogram(&cur_id);
-                            cx.notify();
+                            this.invalidate_each([Dirty::Layer(LayerKind::VizOverlay), Dirty::player_right()], cx);
                         },
                     )))
                 }),
         )
         .child(fidelity.hover(move |s| s.border_color(p_fg)).on_click(cx.listener(|this, _, _, cx| {
             this.modal = Some(ModalKind::FidelityLedger);
-            cx.notify();
+            this.invalidate_each(Dirty::modal(), cx);
         })))
         .when(clipped, |el| {
             el.child(clip_button(p).id("btn-clip-headroom").cursor_pointer().hover(|s| s.bg(gpui::rgba(0xef444444))).on_click(cx.listener(|this, _, _, cx| {
                 this.lower_headroom();
-                cx.notify();
+                this.invalidate(Dirty::Fidelity, cx);
             })))
         })
         .into_any_element()

@@ -98,7 +98,10 @@ impl OrbisApp {
                             } else {
                                 app.notify_toast(tf(loc, "ai.replied", &[("name", &out.backend_label)]));
                             }
-                            cx.notify();
+                            app.invalidate_each(
+                                [crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal), crate::region_views::Dirty::Toast],
+                                cx,
+                            );
                         });
                     }
                 }

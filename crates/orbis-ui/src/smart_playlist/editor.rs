@@ -84,7 +84,7 @@ pub fn render_smart_body(app: &OrbisApp, ed: &SmartEditor, p: Palette, cx: &mut 
                     } else if let Some(ed) = this.smart_editor_mut() {
                         fill_from_preset(ed, preset_rules(id, &[]), label);
                     }
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                 }))
         })
         .collect::<Vec<_>>();
@@ -122,7 +122,7 @@ pub fn render_smart_body(app: &OrbisApp, ed: &SmartEditor, p: Palette, cx: &mut 
                 if let Some(ed) = this.smart_editor_mut()
                     && ed.open_select.take().is_some()
                 {
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                 }
             }),
         )
@@ -176,7 +176,7 @@ pub fn render_smart_body(app: &OrbisApp, ed: &SmartEditor, p: Palette, cx: &mut 
                 .child(pill("smart-cancel").text_color(p.ink).hover(|s| s.bg(p.active_bg)).child(t(loc, "common.cancel")).on_click(cx.listener(
                     |this, _, _, cx| {
                         this.close_modal();
-                        cx.notify();
+                        this.invalidate_each(crate::region_views::Dirty::modal(), cx);
                     },
                 )))
                 .child(
@@ -187,7 +187,7 @@ pub fn render_smart_body(app: &OrbisApp, ed: &SmartEditor, p: Palette, cx: &mut 
                         .child(t(loc, if editing { "settings.ai_save" } else { "smart.create" }))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.save_smart_playlist();
-                            cx.notify();
+                            this.invalidate_each([crate::region_views::Dirty::Library, crate::region_views::Dirty::Nav], cx);
                         })),
                 ),
         )

@@ -132,7 +132,7 @@ fn replace_jump_and_window() {
 #[test]
 fn query_fill_plays_start_id() {
     let dir = fresh_dir("query");
-    let all = tracks(&["a", "b", "c", "d"]);
+    let all = all_playable(&dir, &["a", "b", "c", "d"]);
     let db = open_db(&dir);
     db.store(orbis_types::StoreWrite::UserTracks(all.clone())).unwrap();
     db.sync_display(Arc::new(all.clone())).unwrap();
@@ -147,7 +147,7 @@ fn query_fill_plays_start_id() {
 #[test]
 fn append_query_adds_the_listing_in_its_order() {
     let dir = fresh_dir("append-query");
-    let all = tracks(&["a", "b", "c"]);
+    let all = all_playable(&dir, &["a", "b", "c"]);
     let db = open_db(&dir);
     db.store(orbis_types::StoreWrite::UserTracks(all.clone())).unwrap();
     db.sync_display(Arc::new(all.clone())).unwrap();

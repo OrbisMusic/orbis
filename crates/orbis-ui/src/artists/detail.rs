@@ -89,7 +89,7 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, key: &str, p: Palette, cx: &m
                 .icon_tip(t(loc, if liked { "modal.remove_favorite" } else { "modal.add_favorite" }), p)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.toggle_like(&lead_like);
-                    cx.notify();
+                    this.invalidate_each([crate::region_views::Dirty::Track, crate::region_views::Dirty::Library], cx);
                 })),
         )
         .child(
@@ -97,16 +97,16 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, key: &str, p: Palette, cx: &m
                 .icon_tip(t(loc, if in_later { "later.remove_artist" } else { "later.add_artist" }), p)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.toggle_listen_later_artist(&later_name);
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Library, cx);
                 })),
         )
         .child(icon_btn("art-detail-pl", "plus", false).icon_tip(t(loc, "modal.add_to_playlist"), p).on_click(cx.listener(move |this, _, _, cx| {
             this.modal = Some(ModalKind::AddToPlaylist(lead_pl.clone()));
-            cx.notify();
+            this.invalidate_each(crate::region_views::Dirty::modal(), cx);
         })))
         .child(icon_btn("art-detail-radio", "radio", false).icon_tip(t(loc, "tracks.orbit_radio"), p).on_click(cx.listener(move |this, _, _, cx| {
             this.start_orbit_radio_from(&seed_id);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Queue, cx);
         })))
         .child(crate::popover_menu::detail_menu(
             app,
@@ -203,7 +203,7 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, key: &str, p: Palette, cx: &m
                     MouseButton::Left,
                     cx.listener(|this, _, _, cx| {
                         this.artists_view.table.close_popovers();
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                     }),
                 ))
                 .with_priority(2),

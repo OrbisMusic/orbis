@@ -39,7 +39,7 @@ pub(super) fn simple_sort_header(
             this.table_view_mut(scope).toggle_sort(col);
             this.table_view_mut(scope).close_popovers();
             this.table_view_mut(scope).active_search = None;
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Pages, cx);
         }))
 }
 
@@ -100,7 +100,7 @@ pub(super) fn filterable_header(
                             cx.stop_propagation();
                             this.table_view_mut(scope).query_mut(filter_col).clear();
                             this.table_view_mut(scope).active_search = None;
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Pages, cx);
                         })),
                 ),
         )
@@ -130,7 +130,7 @@ pub(super) fn filterable_header(
                         this.table_view_mut(scope).toggle_sort(sort_col);
                         this.table_view_mut(scope).close_popovers();
                         this.table_view_mut(scope).active_search = None;
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::Pages, cx);
                     })),
             )
             .child(
@@ -153,7 +153,7 @@ pub(super) fn filterable_header(
                         cx.stop_propagation();
                         this.table_view_mut(scope).close_popovers();
                         this.table_view_mut(scope).active_search = Some(filter_col);
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::Pages, cx);
                     })),
             )
     };
@@ -200,7 +200,7 @@ pub(super) fn format_header(scope: TableScope, app: &OrbisApp, width: f32, p: Pa
                     this.table_view_mut(scope).toggle_sort(TrackSortColumn::Format);
                     this.table_view_mut(scope).close_popovers();
                     this.table_view_mut(scope).active_search = None;
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Pages, cx);
                 })),
         )
         .child(
@@ -224,7 +224,7 @@ pub(super) fn format_header(scope: TableScope, app: &OrbisApp, width: f32, p: Pa
                     tv.active_search = None;
                     tv.format_search.clear();
                     tv.toggle_popover(TracksPopover::FormatSelect);
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Pages, cx);
                 })),
         )
         .when(pop_open, |el| el.child(render_format_select_popover(scope, app, p, cx)))

@@ -62,7 +62,8 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
         )
         .on_click(cx.listener(|this, _, _, cx| {
             this.import_library_folders(cx);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Library, cx);
+            this.invalidate_each(crate::region_views::Dirty::settings(), cx);
         }));
 
     // Undo for "Remove from Orbis only": forget the skip list and rescan.
@@ -86,7 +87,8 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
             this.session.removed_tracks.clear();
             this.persist();
             this.import_library_folders(cx);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Library, cx);
+            this.invalidate_each(crate::region_views::Dirty::settings(), cx);
         }));
 
     let add_btn = div()
@@ -152,7 +154,8 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
                     .child(icon_svg("x", 13.0 * p.m.zoom, p.subtle))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.remove_library_folder(idx);
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::Library, cx);
+                        this.invalidate_each(crate::region_views::Dirty::settings(), cx);
                     })),
             )
             .into_any_element()

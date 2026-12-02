@@ -26,7 +26,13 @@ pub(super) fn render_hero_dots(mix_count: usize, idx: usize, p: Palette, cx: &mu
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.session.feature_index = i;
                     this.persist();
-                    cx.notify();
+                    this.invalidate_each(
+                        [
+                            crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Hero)),
+                            crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Home)),
+                        ],
+                        cx,
+                    );
                 }))
                 .into_any_element(),
         );
@@ -69,7 +75,7 @@ pub(super) fn render_hero_actions(
                 .child(div().text_size(p.text(13.6)).font_weight(FontWeight::SEMIBOLD).child(t(loc, if is_mix_live { "hero.pause" } else { "hero.play" })))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.play_mix(&play_key);
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Queue, cx);
                 })),
         )
         .child(
@@ -91,7 +97,13 @@ pub(super) fn render_hero_actions(
                     if let Some(key) = this.mixes.get(mix_idx).map(|m| m.key.clone()) {
                         this.toggle_save_mix(&key);
                     }
-                    cx.notify();
+                    this.invalidate_each(
+                        [
+                            crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Hero)),
+                            crate::region_views::Dirty::Library,
+                        ],
+                        cx,
+                    );
                 })),
         )
         .child(
@@ -115,7 +127,7 @@ pub(super) fn render_hero_actions(
                 .child(icon_svg("chevron-right", 14.0 * p.m.zoom, backdrop_ink(p, 0.95)))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.open_made_for_you();
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Nav, cx);
                 })),
         )
 }

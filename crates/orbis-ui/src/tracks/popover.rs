@@ -75,7 +75,7 @@ pub fn render_columns_popover(scope: TableScope, app: &OrbisApp, p: Palette, cx:
                     cx.stop_propagation();
                     toggle(&mut this.table_view_mut(scope).columns);
                     sync_scope_column_pref(this, scope);
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Pages, cx);
                 }))
                 .into_any_element()
         })
@@ -141,7 +141,7 @@ fn pop_action(
             cx.stop_propagation();
             this.table_view_mut(scope).close_popovers();
             action(this);
-            cx.notify();
+            this.invalidate_each([crate::region_views::Dirty::Pages, crate::region_views::Dirty::Queue], cx);
         }))
         .into_any_element()
 }

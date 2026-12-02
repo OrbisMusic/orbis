@@ -88,7 +88,7 @@ impl OrbisApp {
                         app.search_view.preview = PreviewStatus::Idle;
                     }
                 }
-                cx.notify();
+                app.invalidate_each([crate::region_views::Dirty::stage_page(), crate::region_views::Dirty::Library, crate::region_views::Dirty::Toast], cx);
             });
         })
         .detach();
@@ -227,7 +227,7 @@ impl OrbisApp {
                             app.toast_error(msg);
                         }
                     }
-                    cx.notify();
+                    app.invalidate_each([crate::region_views::Dirty::stage_page(), crate::region_views::Dirty::Library, crate::region_views::Dirty::Toast], cx);
                 });
             }
         })

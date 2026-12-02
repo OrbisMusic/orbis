@@ -167,7 +167,7 @@ pub(super) fn render_work_row(
                             }
                             this.liked_rev = this.liked_rev.wrapping_add(1);
                             this.persist();
-                            cx.notify();
+                            this.invalidate_each([crate::region_views::Dirty::Library, crate::region_views::Dirty::stage_page()], cx);
                         })),
                 )
                 .child(
@@ -188,7 +188,7 @@ pub(super) fn render_work_row(
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.play_work(k_play.clone(), title_play.clone());
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Queue, cx);
                         })),
                 )
                 .child(icon_svg(if expanded { "chevron-up" } else { "chevron-down" }, 14.0 * p.m.zoom, p.muted))
@@ -198,7 +198,7 @@ pub(super) fn render_work_row(
                     } else {
                         this.compositions_view.selected = Some(k_tog.clone());
                     }
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                 })),
         )
         .when(expanded, |el| el.child(div().pl(p.px(28.0)).pb(p.px(6.0)).flex().flex_col().children(rec_rows)))

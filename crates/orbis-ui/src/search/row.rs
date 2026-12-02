@@ -56,7 +56,7 @@ pub fn render_online_row(app: &OrbisApp, idx: usize, item: &OnlineItem, secs: f3
         .on_click(cx.listener(move |this, _, _, cx| {
             cx.stop_propagation();
             this.preview_online_item(item_prev.clone(), cx);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::stage_page(), cx);
         }));
 
     let tracks_btn = ia_id_expand.map(|ia_id| {
@@ -86,7 +86,7 @@ pub fn render_online_row(app: &OrbisApp, idx: usize, item: &OnlineItem, secs: f3
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.toggle_release_expand(ia_id.clone(), cx);
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::stage_page(), cx);
             }))
     });
 
@@ -165,7 +165,7 @@ pub fn render_online_row(app: &OrbisApp, idx: usize, item: &OnlineItem, secs: f3
         .when_some(ia_row_click, |el, ia_id| {
             el.on_click(cx.listener(move |this, _, _, cx| {
                 this.toggle_release_expand(ia_id.clone(), cx);
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::stage_page(), cx);
             }))
         })
         .child(

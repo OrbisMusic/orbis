@@ -47,7 +47,7 @@ pub fn render_composer_detail(app: &OrbisApp, name: &str, group: &GroupTracks, p
                 .child(div().mt(p.px(7.0)).text_size(p.text(13.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone()))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.modal = Some(ModalKind::AlbumDetail(tid.clone()));
-                    cx.notify();
+                    this.invalidate_each(crate::region_views::Dirty::modal(), cx);
                 }))
                 .into_any_element()
         })
@@ -76,7 +76,7 @@ pub fn render_composer_detail(app: &OrbisApp, name: &str, group: &GroupTracks, p
                 .child(div().text_size(p.text(11.4)).text_color(p.accent).child(tf(loc, "compositions.recordings_count", &[("n", &n)])))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.open_composition(&wid_c, &title_c);
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Nav, cx);
                 }))
                 .into_any_element()
         })
@@ -156,7 +156,7 @@ pub fn render_composer_detail(app: &OrbisApp, name: &str, group: &GroupTracks, p
                                             .child(icon_svg("clock-check", 15.0 * p.m.zoom, if in_later { p.accent } else { p.subtle }))
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.toggle_listen_later_artist(&name_l);
-                                                cx.notify();
+                                                this.invalidate(crate::region_views::Dirty::Library, cx);
                                             })),
                                     ),
                             ),

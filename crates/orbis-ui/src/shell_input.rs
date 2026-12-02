@@ -53,7 +53,7 @@ impl OrbisApp {
             return false;
         };
         if key == "escape" {
-            cx.notify();
+            self.invalidate(crate::region_views::Dirty::Mod(inp.key.into()), cx);
             return true;
         }
         if apply_text_key(&mut inp.buf, ev, cx) {
@@ -62,8 +62,9 @@ impl OrbisApp {
         if let Some(id) = inp.key_down {
             self.shell_dispatch(&inp.key, id, payload(Some(&inp.buf)));
         }
+        let mod_key = inp.key.clone();
         self.shell.input = Some(inp);
-        cx.notify();
+        self.invalidate(crate::region_views::Dirty::Mod(mod_key.into()), cx);
         true
     }
 
@@ -100,7 +101,7 @@ pub(crate) fn render_input(
         }
         this.shell.input = Some(FocusedInput { key: key.clone(), state_id: sid.clone(), buf: initial.clone(), key_down });
         this.shell.focused_mod = Some(key.clone());
-        cx.notify();
+        this.invalidate(crate::region_views::Dirty::Mod(key.clone().into()), cx);
     }));
     (el, leaf)
 }

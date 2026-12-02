@@ -61,7 +61,7 @@ pub(crate) fn toggle_switch(
         .child(div().size(p.px(16.0)).rounded(p.r(999.0)).bg(if on { p.primary_ink } else { p.subtle }))
         .on_click(cx.listener(move |this, _, _, cx| {
             on_toggle(this, cx);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::All, cx);
         }))
         .into_any_element()
 }
@@ -105,7 +105,7 @@ pub(crate) fn segment_btn(
         .child(label.into())
         .on_click(cx.listener(move |this, _, _, cx| {
             on_press(this, cx);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::All, cx);
         }))
         .into_any_element()
 }

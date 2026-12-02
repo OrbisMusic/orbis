@@ -1,5 +1,6 @@
 use super::{BTN, EXTRA_W};
 use crate::assets::icon_svg;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -59,7 +60,7 @@ pub fn render_volume_morph(app: &OrbisApp, eff_vol: u8, p: Palette, cx: &mut Con
         .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
             this.vol_ui.hovered = *hovered;
             this.vol_ui.left_at = (!*hovered).then(Instant::now);
-            cx.notify();
+            this.invalidate(Dirty::player_right(), cx);
         }))
         .child(
             div()
@@ -76,7 +77,7 @@ pub fn render_volume_morph(app: &OrbisApp, eff_vol: u8, p: Palette, cx: &mut Con
                 .child(icon_svg(icon, 15.0 * p.m.zoom, if oc > 0.5 { p.accent } else { p.subtle }))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.toggle_mute();
-                    cx.notify();
+                    this.invalidate(Dirty::Volume, cx);
                 })),
         )
         .child(
@@ -103,7 +104,7 @@ pub fn render_volume_morph(app: &OrbisApp, eff_vol: u8, p: Palette, cx: &mut Con
                                 this.vol_ui.dragging = true;
                                 this.set_volume_at_x(ev.position.x);
                                 cx.stop_propagation();
-                                cx.notify();
+                                this.invalidate(Dirty::Volume, cx);
                             }),
                         )
                         .child(

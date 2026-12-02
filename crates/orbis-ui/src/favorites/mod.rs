@@ -166,7 +166,7 @@ pub fn render_favorites_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Or
                         .child(tf(loc, "common.show_more", &[("n", &n)]))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.favorites_view.visible_limit = this.favorites_view.visible_cap() + 100;
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Favorites)), cx);
                         })),
                 )
             })
@@ -231,7 +231,7 @@ pub fn render_favorites_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Or
             MouseButton::Left,
             cx.listener(|this, _, _, cx| {
                 this.favorites_view.table.close_popovers();
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Favorites)), cx);
             }),
         );
         page = page.child(deferred(backdrop).with_priority(2));

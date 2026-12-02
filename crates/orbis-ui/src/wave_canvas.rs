@@ -1,3 +1,4 @@
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
@@ -25,7 +26,7 @@ pub fn render_waveform_seekbar(wave_bars: Vec<u8>, progress: f32, p: Palette, cx
                         let rel_x = ratio.clamp(0.0, 1.0);
                         let dur = this.current_track().map(|t| t.duration).unwrap_or(0.0);
                         this.seek_to(f64::from(rel_x) * dur);
-                        cx.notify();
+                        this.invalidate(Dirty::ClockSecond, cx);
                     }
                 }
             }),

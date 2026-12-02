@@ -150,7 +150,7 @@ pub(crate) fn handle_search_mouse_down(app: &mut OrbisApp, ev: &MouseDownEvent, 
             app.search_view.selecting = false;
         }
     }
-    cx.notify();
+    app.invalidate(crate::region_views::Dirty::stage_page(), cx);
 }
 
 pub(crate) fn handle_search_mouse_drag(app: &mut OrbisApp, pos: Point<Pixels>) {
@@ -237,6 +237,6 @@ pub(crate) fn handle_search_key_down(app: &mut OrbisApp, ev: &KeyDownEvent, cx: 
         return !mods.platform && !mods.control;
     }
     cx.stop_propagation();
-    cx.notify();
+    app.invalidate(crate::region_views::Dirty::stage_page(), cx);
     true
 }

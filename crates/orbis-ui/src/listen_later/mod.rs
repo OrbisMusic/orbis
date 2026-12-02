@@ -40,7 +40,7 @@ pub fn render_listen_later_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_,
         MouseButton::Left,
         cx.listener(|this, _, _, cx| {
             this.listen_later_view.close_menus();
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::ListenLater)), cx);
         }),
     );
 

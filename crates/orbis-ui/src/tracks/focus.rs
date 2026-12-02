@@ -123,7 +123,7 @@ fn facet_chip(id: String, label: String, active: bool, p: Palette, on_press: imp
         .child(label)
         .on_click(cx.listener(move |this, _, _, cx| {
             on_press(this);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Pages, cx);
         }))
         .into_any_element()
 }

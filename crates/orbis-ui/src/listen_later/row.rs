@@ -98,7 +98,7 @@ pub(super) fn render_item_row(app: &OrbisApp, idx: usize, item: &ListenLaterItem
                     } else {
                         this.play_listen_later_item(kind, &k_play);
                     }
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Queue, cx);
                 })),
         )
         .child(
@@ -138,7 +138,7 @@ pub(super) fn render_item_row(app: &OrbisApp, idx: usize, item: &ListenLaterItem
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.open_albums();
                         this.selected_album = Some(k_alb.clone());
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::Nav, cx);
                     })),
             )
         })
@@ -156,7 +156,7 @@ pub(super) fn render_item_row(app: &OrbisApp, idx: usize, item: &ListenLaterItem
                 .child(icon_svg("list-music", 14.5 * p.m.zoom, p.subtle))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.enqueue_listen_later_item(&item_q);
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Queue, cx);
                 })),
         )
         .child(
@@ -173,7 +173,7 @@ pub(super) fn render_item_row(app: &OrbisApp, idx: usize, item: &ListenLaterItem
                 .child(icon_svg("check", 14.5 * p.m.zoom, p.accent))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.remove_listen_later(kind, &k_rem);
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Library, cx);
                 })),
         )
         // Sits left of the queue + done buttons (2 x 30px + 2 x 12px gap + 8px padding), over the badge/date.

@@ -74,7 +74,7 @@ pub(super) fn render_offline_row(app: &OrbisApp, tr: &Track, from: &Rc<PlayFrom>
         .on_hover(bind_row_hover(row_key.clone(), cx))
         .on_click(cx.listener(move |this, _, _, cx| {
             from_click.play(this, &tid_click);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Queue, cx);
         }))
         .child(
             div()
@@ -136,7 +136,7 @@ pub(super) fn render_offline_row(app: &OrbisApp, tr: &Track, from: &Rc<PlayFrom>
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.toggle_like(&tid_like);
-                            cx.notify();
+                            this.invalidate_each([crate::region_views::Dirty::Track, crate::region_views::Dirty::Library], cx);
                         })),
                 ),
         )

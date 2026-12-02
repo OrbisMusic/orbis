@@ -125,7 +125,7 @@ pub(crate) fn render_artist_card(
                             } else {
                                 this.start_query_queue(artist_tracks_query(&play_key), None, false, artist_name.clone());
                             }
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Queue, cx);
                         })),
                 ),
         )
@@ -145,7 +145,7 @@ pub(crate) fn render_artist_card(
         .on_click(cx.listener(move |this, _, _, cx| {
             this.artists_view.filter_active = false;
             this.artists_view.selected_artist = Some(key.clone());
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::stage_page(), cx);
         }))
         .into_any_element()
 }

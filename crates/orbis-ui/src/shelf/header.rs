@@ -59,7 +59,13 @@ pub(super) fn render_shelf_header(app: &OrbisApp, count_str: &str, offset: usize
                         .child(icon_svg("chevron-left", 14.0 * p.m.zoom, p.subtle))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.shelf_offset = this.shelf_offset.saturating_sub(1);
-                            cx.notify();
+                            this.invalidate_each(
+                                [
+                                    crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Shelf)),
+                                    crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Home)),
+                                ],
+                                cx,
+                            );
                         })),
                 )
                 .child(
@@ -80,7 +86,13 @@ pub(super) fn render_shelf_header(app: &OrbisApp, count_str: &str, offset: usize
                         .child(icon_svg("chevron-right", 14.0 * p.m.zoom, p.subtle))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.shelf_offset = (this.shelf_offset + 1).min(max_offset);
-                            cx.notify();
+                            this.invalidate_each(
+                                [
+                                    crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Shelf)),
+                                    crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Home)),
+                                ],
+                                cx,
+                            );
                         })),
                 ),
         )

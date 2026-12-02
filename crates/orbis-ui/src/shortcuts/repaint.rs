@@ -21,7 +21,7 @@ impl OrbisApp {
                 self.invalidate_each([Dirty::Layer(LayerKind::Menus), Dirty::Toast], cx);
             }
             "app.mini_player" | "app.appearance" | "app.next_layout" | "app.widgets" => self.invalidate(Dirty::All, cx),
-            _ => cx.notify(),
+            _ => self.invalidate(Dirty::All, cx),
         }
     }
 }

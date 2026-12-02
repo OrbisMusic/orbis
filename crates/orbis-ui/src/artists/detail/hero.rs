@@ -211,7 +211,7 @@ pub(super) fn render_artist_hero(
                 .on_click(cx.listener(move |this, _, _, cx| {
                     // Built on click, not per frame: it copies every album and title of the artist.
                     this.request_artist_metadata_ai(gen_key.clone(), gen_name.clone(), gen_genres.clone(), cx);
-                    cx.notify();
+                    this.invalidate_each(crate::region_views::Dirty::meta(), cx);
                 })),
         )
 }

@@ -132,7 +132,7 @@ fn pill(id: &'static str, label: &'static str, p: Palette, cx: &mut Context<'_, 
         .child(div().text_size(p.text(11.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(label))
         .on_click(cx.listener(move |this, _, _, cx| {
             on_click(this);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::All, cx);
         }))
         .into_any_element()
 }

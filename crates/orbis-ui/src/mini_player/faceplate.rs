@@ -1,6 +1,7 @@
 use super::ROW_H;
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -135,7 +136,7 @@ fn seg_btn(
         .child(content)
         .on_click(cx.listener(move |this, _, _, cx| {
             on_press(this);
-            cx.notify();
+            this.invalidate(Dirty::Track, cx);
         }))
 }
 
@@ -173,7 +174,7 @@ pub(super) fn render_fx_row(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
                 let mut cfg = this.session.dsp.clone();
                 toggle(&mut cfg);
                 this.apply_dsp_silent(cfg);
-                cx.notify();
+                this.invalidate(Dirty::Fidelity, cx);
             }))
     };
     let eq_on = dsp.bands.iter().any(|b| b.gain_db.abs() > 0.01);

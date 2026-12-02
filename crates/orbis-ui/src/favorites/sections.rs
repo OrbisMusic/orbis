@@ -84,7 +84,7 @@ pub fn render_mixes_section(app: &OrbisApp, mixes: &[(usize, &Mix)], show_headin
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.play_mix(&key);
-                                cx.notify();
+                                this.invalidate(crate::region_views::Dirty::Queue, cx);
                             })),
                     )
                     .child(
@@ -103,12 +103,12 @@ pub fn render_mixes_section(app: &OrbisApp, mixes: &[(usize, &Mix)], show_headin
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.toggle_save_mix(&unsave_key);
-                                cx.notify();
+                                this.invalidate(crate::region_views::Dirty::Library, cx);
                             })),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.open_mix(open_key.clone());
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::Nav, cx);
                     }))
                     .into_any_element()
             })

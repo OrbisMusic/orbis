@@ -68,7 +68,7 @@ pub fn render_avatar_menu(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.close_avatar_menu();
                     on_press(this, cx);
-                    cx.notify();
+                    this.invalidate(Dirty::All, cx);
                 }))
         };
 

@@ -143,7 +143,7 @@ pub fn render_table_header(scope: TableScope, app: &OrbisApp, p: Palette, cx: &m
                             cx.stop_propagation();
                             this.table_view_mut(scope).active_search = None;
                             this.table_view_mut(scope).toggle_popover(TracksPopover::Columns);
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Pages, cx);
                         })),
                 )
                 .when(gear_open, |el| el.child(render_columns_popover(scope, app, p, cx))),

@@ -88,7 +88,7 @@ pub(super) fn render_tag_card(app: &OrbisApp, tag: &UserTag, r_idx: usize, c_idx
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.play_user_tag(&tid_play, false);
-                                cx.notify();
+                                this.invalidate(crate::region_views::Dirty::Queue, cx);
                             })),
                     )
                 }),
@@ -118,7 +118,7 @@ pub(super) fn render_tag_card(app: &OrbisApp, tag: &UserTag, r_idx: usize, c_idx
         )
         .on_click(cx.listener(move |this, _, _, cx| {
             this.user_tags_view.selected_tag_id = Some(tid_open.clone());
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::stage_page(), cx);
         }))
         .into_any_element()
 }

@@ -51,7 +51,7 @@ pub(super) fn render_artists_grid_body(app: &OrbisApp, fav_on: bool, p: Palette,
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.artists_view.fav_only = false;
                             this.artists_view.clear_filter();
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                         })),
                 )
             })
@@ -144,7 +144,7 @@ pub(super) fn render_missing_artist_fallback(loc: LocaleId, p: Palette, cx: &mut
                 .child(div().text_size(p.text(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(t(loc, "artists.title")))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.artists_view.selected_artist = None;
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                 })),
         )
         .into_any_element()

@@ -1,5 +1,7 @@
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::settings::keycap;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -54,7 +56,7 @@ pub(super) fn key_rows(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<'_, Or
                     .child(div().ml(p.px(6.0)).child(icon_svg("chevron-right", 12.0 * p.m.zoom, p.subtle)))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.open_settings_tab(crate::state::SettingsTab::Shortcuts);
-                        cx.notify();
+                        this.invalidate_each([Dirty::Nav, Dirty::Layer(LayerKind::SettingsModal), Dirty::Layer(LayerKind::VizOverlay)], cx);
                     })),
             )
             .into_any_element(),

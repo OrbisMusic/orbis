@@ -90,7 +90,7 @@ fn materialize_inner(
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.run_widget_command(&cmd, cx);
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::All, cx);
                 }))
                 .into_any_element()
         }
@@ -115,7 +115,7 @@ fn materialize_inner(
                 .child(div().text_size(p.text(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(format!("{v:.1}{unit}")))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.run_widget_command(&cmd, cx);
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::All, cx);
                 }))
                 .into_any_element()
         }
@@ -141,7 +141,7 @@ fn materialize_inner(
                 .child(label.clone())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.run_widget_command(&cmd, cx);
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::All, cx);
                 }))
                 .into_any_element()
         }

@@ -81,7 +81,7 @@ impl OrbisApp {
         if self.shell.viewport.0 < crate::responsive::FULL_WIN_MIN_W * self.shell.zoom {
             crate::mini_player::resize_main_window(1360.0, 860.0);
         }
-        cx.notify();
+        self.invalidate(crate::region_views::Dirty::All, cx);
     }
 }
 

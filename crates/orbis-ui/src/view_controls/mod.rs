@@ -163,7 +163,7 @@ pub fn render_play_shuffle_pill(
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if enabled {
                         on_play(this);
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::Queue, cx);
                     }
                 })),
         )
@@ -183,7 +183,7 @@ pub fn render_play_shuffle_pill(
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if enabled {
                         on_shuffle(this);
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::Queue, cx);
                     }
                 })),
         )

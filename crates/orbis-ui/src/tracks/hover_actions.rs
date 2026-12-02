@@ -77,7 +77,7 @@ pub fn row_hover_bar(
         .on_click(cx.listener(move |this, _, _, cx| {
             cx.stop_propagation();
             on_play(this);
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Queue, cx);
         }));
 
     let sec_btn = |suffix: &str, ico: &'static str, label: String, action: fn(&mut OrbisApp, &str), cx: &mut Context<'_, OrbisApp>| {
@@ -101,7 +101,7 @@ pub fn row_hover_bar(
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 action(this, &tid);
-                cx.notify();
+                this.invalidate_each([crate::region_views::Dirty::Pages, crate::region_views::Dirty::Queue, crate::region_views::Dirty::Library], cx);
             }))
     };
 
@@ -145,12 +145,13 @@ pub fn bind_row_hover(row_key: String, cx: &mut Context<'_, OrbisApp>) -> impl F
         if *hovered {
             if this.hovered_track_row.as_deref() != Some(row_key.as_str()) {
                 this.hovered_track_row = Some(row_key.clone());
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::Pages, cx);
             }
         } else if this.hovered_track_row.as_deref() == Some(row_key.as_str()) {
             this.hovered_track_row = None;
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Pages, cx);
         }
+        let mut changed = false;
         for tv in [
             &mut this.tracks_view,
             &mut this.favorites_view.table,
@@ -162,8 +163,11 @@ pub fn bind_row_hover(row_key: String, cx: &mut Context<'_, OrbisApp>) -> impl F
         ] {
             if !*hovered && tv.actions_row.as_deref() == Some(row_key.as_str()) {
                 tv.actions_row = None;
-                cx.notify();
+                changed = true;
             }
+        }
+        if changed {
+            this.invalidate(crate::region_views::Dirty::Pages, cx);
         }
     })
 }

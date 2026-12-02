@@ -170,7 +170,7 @@ fn render_composers_grid(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisA
                                         .child(t(loc, toggle_key))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.composers_view.classical_only = !this.composers_view.classical_only;
-                                            cx.notify();
+                                            this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                                         })),
                                 ),
                         )

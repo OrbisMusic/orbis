@@ -50,7 +50,8 @@ pub fn render_new_playlist_body(app: &OrbisApp, track_id: Option<String>, p: Pal
                     let name =
                         if this.input_text.trim().is_empty() { t(this.session.locale, DEFAULT_NEW_PLAYLIST_NAME).into() } else { this.input_text.clone() };
                     this.create_playlist(&name, track_id.clone());
-                    cx.notify();
+                    this.invalidate_each(crate::region_views::Dirty::modal(), cx);
+                    this.invalidate_each([crate::region_views::Dirty::Library, crate::region_views::Dirty::Nav], cx);
                 })),
         )
         .into_any_element();
@@ -121,13 +122,15 @@ pub fn render_confirm_body(app: &OrbisApp, action: &ConfirmAction, p: Palette, c
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.close_modal();
                                 this.remove_library_tracks(ids.clone(), false);
-                                cx.notify();
+                                this.invalidate_each(crate::region_views::Dirty::modal(), cx);
+                                this.invalidate(crate::region_views::Dirty::Library, cx);
                             })),
                     )
                 })
                 .child(pill("confirm-ok").bg(p.danger).text_color(gpui::rgb(0xffffff)).child(title).on_click(cx.listener(move |this, _, _, cx| {
                     this.run_confirmed(action.clone());
-                    cx.notify();
+                    this.invalidate_each(crate::region_views::Dirty::modal(), cx);
+                    this.invalidate_each([crate::region_views::Dirty::Library, crate::region_views::Dirty::Queue, crate::region_views::Dirty::Nav], cx);
                 }))),
         )
         .into_any_element();
@@ -154,7 +157,7 @@ pub fn render_add_to_playlist_body(app: &OrbisApp, track_id: &str, p: Palette, c
                     this.toast_success(tf(this.session.locale, "toast.added_to_playlist", &[("name", &name)]));
                 }
                 this.close_modal();
-                cx.notify();
+                this.invalidate_each(crate::region_views::Dirty::modal(), cx);
             },
             cx,
         ));

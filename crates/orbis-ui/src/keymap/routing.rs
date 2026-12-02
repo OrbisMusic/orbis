@@ -157,7 +157,7 @@ impl OrbisApp {
                         self.ai_ui.active_field = None;
                     }
                 }
-                cx.notify();
+                self.invalidate_each(Dirty::settings(), cx);
             }
             return true;
         }

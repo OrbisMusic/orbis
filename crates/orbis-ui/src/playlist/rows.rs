@@ -82,14 +82,14 @@ pub fn bind_playlist_drop(el: Stateful<Div>, pl_key: String, slot: usize, cx: &m
         let gap = slot + usize::from(ev.event.position.y > ev.bounds.center().y);
         if this.playlist_view.drag != Some((from, gap)) {
             this.playlist_view.drag = Some((from, gap));
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Playlist)), cx);
         }
     }))
     .on_drop(cx.listener(move |this, dragged: &DraggedPlaylistRow, _, cx| {
         if let Some(to) = this.playlist_view.drag.take().and_then(|(_, gap)| drop_target(dragged.from, gap)) {
             this.move_playlist_track(&pl_key, dragged.from, to);
         }
-        cx.notify();
+        this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Playlist)), cx);
     }))
 }
 

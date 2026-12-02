@@ -146,7 +146,7 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_,
                                         .child(t(loc, toggle_key))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.compositions_view.classical_only = !this.compositions_view.classical_only;
-                                            cx.notify();
+                                            this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                                         })),
                                 ),
                         )

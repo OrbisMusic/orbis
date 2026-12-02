@@ -40,7 +40,14 @@ pub fn render_about_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisA
             .child(t(loc, "update.install_btn"))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.install_available_update(cx);
-                cx.notify();
+                this.invalidate_each(
+                    [
+                        crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal),
+                        crate::region_views::Dirty::Toast,
+                        crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Titlebar),
+                    ],
+                    cx,
+                );
             }))
     } else {
         div()
@@ -63,7 +70,7 @@ pub fn render_about_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisA
             .child(t(loc, if busy { "update.checking_short" } else { "update.check_btn" }))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.check_for_updates(true, cx);
-                cx.notify();
+                this.invalidate_each([crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal), crate::region_views::Dirty::Toast], cx);
             }))
     };
 

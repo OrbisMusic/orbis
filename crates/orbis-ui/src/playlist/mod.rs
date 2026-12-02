@@ -54,7 +54,7 @@ pub fn render_playlist_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Cont
         cx.listener(|this, _, _, cx| {
             this.playlist_view.close_menus();
             this.playlist_table.close_popovers();
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Playlist)), cx);
         }),
     );
 
@@ -122,7 +122,7 @@ fn render_empty_state(has_songs: bool, smart_key: Option<String>, p: Palette, ap
                     } else {
                         this.playlist_view.add_drawer_open = true;
                     }
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Playlist)), cx);
                 })),
         )
         .into_any_element()

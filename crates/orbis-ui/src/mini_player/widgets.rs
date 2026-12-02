@@ -1,6 +1,8 @@
 use super::TITLE_H;
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::region_views::Dirty;
+use crate::render_counters::LayerKind;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -39,7 +41,7 @@ pub fn render_mini_titlebar(app: &OrbisApp, hud_label: Option<String>, p: Palett
                 if ev.click_count >= 2 {
                     this.exit_mini_player();
                     cx.stop_propagation();
-                    cx.notify();
+                    this.invalidate(Dirty::All, cx);
                 }
             }),
         )
@@ -86,7 +88,7 @@ pub fn render_mini_titlebar(app: &OrbisApp, hud_label: Option<String>, p: Palett
                         .child(icon_svg(if sticky { "pin-fill" } else { "pin" }, 11.0 * p.m.zoom, ink))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.toggle_mini_sticky();
-                            cx.notify();
+                            this.invalidate(Dirty::Layer(LayerKind::MiniPlayer), cx);
                         })),
                 )
                 .child(
@@ -103,7 +105,7 @@ pub fn render_mini_titlebar(app: &OrbisApp, hud_label: Option<String>, p: Palett
                         .child(icon_svg("maximize-2", 11.0 * p.m.zoom, ink))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.exit_mini_player();
-                            cx.notify();
+                            this.invalidate(Dirty::All, cx);
                         })),
                 ),
         )
@@ -125,7 +127,7 @@ pub fn render_lcd_wave(wave: Vec<u8>, progress: f32, ink: Rgba, p: Palette, cx: 
                 cx.stop_propagation();
                 this.wave_dragging = true;
                 this.scrub_waveform_at(ev.position.x);
-                cx.notify();
+                this.invalidate(Dirty::ClockSecond, cx);
             }),
         )
         .child(
@@ -187,7 +189,7 @@ pub fn render_volume_knob(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
             cx.listener(|this, ev: &MouseDownEvent, _, cx| {
                 cx.stop_propagation();
                 this.begin_mini_knob(f32::from(ev.position.x), f32::from(ev.position.y));
-                cx.notify();
+                this.invalidate(Dirty::Volume, cx);
             }),
         )
         .child(img("mini/knob-body.svg").absolute().inset_0().size_full())

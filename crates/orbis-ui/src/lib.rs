@@ -224,15 +224,31 @@ fn finish_drag(this: &mut OrbisApp, cx: &mut Context<'_, OrbisApp>) {
         this.persist();
         this.invalidate(Dirty::Fidelity, cx);
     }
-    if this.resizing_sidebar || this.wave_dragging || this.vol_ui.dragging || this.engine_ui.peq_dragging_band.is_some() || this.search_view.selecting {
+    let mut dirty = Region::NONE;
+    if this.resizing_sidebar {
         this.resizing_sidebar = false;
+        dirty = Region::ALL;
+    }
+    if this.wave_dragging {
         this.wave_dragging = false;
+        dirty |= this.dirty_regions(Dirty::BarColumn);
+    }
+    if this.vol_ui.dragging {
         this.vol_ui.dragging = false;
+        dirty |= this.dirty_regions(Dirty::Volume);
+    }
+    if this.search_view.selecting {
         this.search_view.selecting = false;
-        if this.engine_ui.peq_dragging_band.take().is_some() {
-            this.persist();
+        dirty |= this.dirty_regions(Dirty::stage_page());
+    }
+    if this.engine_ui.peq_dragging_band.take().is_some() {
+        this.persist();
+        for d in Dirty::peq() {
+            dirty |= this.dirty_regions(d);
         }
-        cx.notify();
+    }
+    if !dirty.is_empty() {
+        this.notify_region(dirty, cx);
     }
 }
 
@@ -327,11 +343,11 @@ impl Render for OrbisApp {
                                 // Mouse back / forward side buttons walk page history, like a browser.
                                 (gpui::DispatchPhase::Bubble, MouseButton::Navigate(NavigationDirection::Back)) => {
                                     this.go_back(cx);
-                                    cx.notify();
+                                    this.invalidate(Dirty::Nav, cx);
                                 }
                                 (gpui::DispatchPhase::Bubble, MouseButton::Navigate(NavigationDirection::Forward)) => {
                                     this.go_forward(cx);
-                                    cx.notify();
+                                    this.invalidate(Dirty::Nav, cx);
                                 }
                                 _ => {}
                             })

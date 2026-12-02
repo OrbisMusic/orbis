@@ -81,7 +81,8 @@ pub fn render_cmd_k_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisA
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.close_modal();
                         this.open_search_hit(&hit_c);
-                        cx.notify();
+                        this.invalidate_each(crate::region_views::Dirty::modal(), cx);
+                        this.invalidate(crate::region_views::Dirty::Nav, cx);
                     }))
                     .into_any_element(),
             );
@@ -122,7 +123,8 @@ pub fn render_full_search_btn(app: &OrbisApp, p: Palette, cx: &mut Context<'_, O
             let q = this.input_text.trim().to_string();
             let init = (!q.is_empty() && !q.starts_with('/')).then_some(q);
             this.open_search(init, cx);
-            cx.notify();
+            this.invalidate_each(crate::region_views::Dirty::modal(), cx);
+            this.invalidate(crate::region_views::Dirty::Nav, cx);
         }))
         .into_any_element()
 }

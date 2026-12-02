@@ -44,7 +44,7 @@ pub(super) fn render_track_detail_header(
             .child(div().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(lbl))
             .on_click(cx.listener(move |this, _, _, cx| {
                 act(this, &tid);
-                cx.notify();
+                this.invalidate_each([crate::region_views::Dirty::Queue, crate::region_views::Dirty::Nav], cx);
             }))
     };
 
@@ -115,7 +115,7 @@ pub(super) fn render_track_detail_header(
                                 cx.listener(move |this, _, _, cx| {
                                     this.open_albums();
                                     this.selected_album = Some(alb_key.clone());
-                                    cx.notify();
+                                    this.invalidate(crate::region_views::Dirty::Nav, cx);
                                 }),
                             ),
                         )
@@ -149,7 +149,7 @@ pub(super) fn render_track_detail_header(
                                 }))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.play_track_in_album(&tid_play);
-                                    cx.notify();
+                                    this.invalidate(crate::region_views::Dirty::Queue, cx);
                                 })),
                         )
                         .child(action_pill("trd-next", "list-music", t(loc, "track.add_next"), OrbisApp::play_track_next, cx))
@@ -172,7 +172,7 @@ pub(super) fn render_track_detail_header(
                                 .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.0 * p.m.zoom, if liked { p.accent } else { p.subtle }))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.toggle_like(&tid_like);
-                                    cx.notify();
+                                    this.invalidate_each([crate::region_views::Dirty::Track, crate::region_views::Dirty::Library], cx);
                                 })),
                         )
                         .child(
@@ -192,7 +192,7 @@ pub(super) fn render_track_detail_header(
                                 .child(icon_svg("clock-check", 15.0 * p.m.zoom, if in_later { p.accent } else { p.subtle }))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.toggle_listen_later_track(&tid_later);
-                                    cx.notify();
+                                    this.invalidate(crate::region_views::Dirty::Library, cx);
                                 })),
                         )
                         .child(crate::popover_menu::detail_menu(

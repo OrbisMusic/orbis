@@ -90,7 +90,7 @@ fn sidebar_drawer(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) ->
             cx.listener(|this, _, _, cx| {
                 this.compact_sidebar_open = false;
                 this.close_output_picker();
-                cx.notify();
+                this.invalidate_each([crate::region_views::Dirty::Layer(LayerKind::Drawers), crate::region_views::Dirty::Layer(LayerKind::Menus)], cx);
             }),
         )
         .child(

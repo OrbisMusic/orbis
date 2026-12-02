@@ -39,7 +39,7 @@ pub fn render_favorites_toolbar(app: &OrbisApp, counts: (usize, usize, usize), p
                 this.favorites_view.clear_filter();
                 this.favorites_view.table.close_popovers();
                 this.favorites_view.table.active_search = None;
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Favorites)), cx);
             }))
     };
 
@@ -75,12 +75,12 @@ pub fn render_favorites_toolbar(app: &OrbisApp, counts: (usize, usize, usize), p
                     .on_click(cx.listener(|this, _, _, cx| {
                         cx.stop_propagation();
                         this.favorites_view.clear_filter();
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Favorites)), cx);
                     })),
             )
             .on_click(cx.listener(|this, _, _, cx| {
                 this.favorites_view.filter_active = true;
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Favorites)), cx);
             }))
             .into_any_element()
     } else {
@@ -101,7 +101,7 @@ pub fn render_favorites_toolbar(app: &OrbisApp, counts: (usize, usize, usize), p
             .child(t(loc, "albums.filter"))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.favorites_view.filter_active = true;
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Favorites)), cx);
             }))
             .into_any_element()
     };

@@ -181,7 +181,10 @@ fn render_row(app: &OrbisApp, idx: usize, b: &Bookmark, now: u64, p: Palette, cx
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     this.remove_bookmark(&r_rm);
-                    cx.notify();
+                    this.invalidate_each(
+                        [crate::region_views::Dirty::stage_page(), crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Titlebar)],
+                        cx,
+                    );
                 })),
         )
         .child(
@@ -197,7 +200,7 @@ fn render_row(app: &OrbisApp, idx: usize, b: &Bookmark, now: u64, p: Palette, cx
         .when(available, |el| {
             el.on_click(cx.listener(move |this, _, _, cx| {
                 this.open_bookmark(&r_open, cx);
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::Nav, cx);
             }))
         })
         .into_any_element()

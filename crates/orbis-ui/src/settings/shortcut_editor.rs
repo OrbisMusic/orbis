@@ -29,7 +29,7 @@ pub fn render_shortcuts_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
         .when(any_custom, |el| {
             el.cursor_pointer().text_color(p.ink).hover(|s| s.border_color(p.accent).bg(p.active_glass)).on_click(cx.listener(|this, _, _, cx| {
                 this.reset_all_shortcuts();
-                cx.notify();
+                this.invalidate_each(crate::region_views::Dirty::settings(), cx);
             }))
         })
         .when(!any_custom, |el| el.text_color(p.dim))

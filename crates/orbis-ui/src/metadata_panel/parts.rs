@@ -143,7 +143,7 @@ pub(super) fn similar(m: &AlbumMetadata, p: Palette, cx: &mut Context<'_, OrbisA
                 .child(artist.clone())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.open_search(Some(q.clone()), cx);
-                    cx.notify();
+                    this.invalidate_each([crate::region_views::Dirty::Nav, crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal)], cx);
                 }))
                 .into_any_element()
         })

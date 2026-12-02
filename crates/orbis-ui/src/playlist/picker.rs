@@ -94,7 +94,13 @@ pub fn render_add_tracks_panel(app: &OrbisApp, pl: &Playlist, p: Palette, cx: &m
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if !already {
                                 this.add_track_to_playlist(&key_add, &tid);
-                                cx.notify();
+                                this.invalidate_each(
+                                    [
+                                        crate::region_views::Dirty::Library,
+                                        crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Playlist)),
+                                    ],
+                                    cx,
+                                );
                             }
                         })),
                 )
@@ -147,7 +153,10 @@ pub fn render_add_tracks_panel(app: &OrbisApp, pl: &Playlist, p: Palette, cx: &m
                                     .child(icon_svg("x", 11.5 * p.m.zoom, p.muted))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.playlist_view.add_query.clear();
-                                        cx.notify();
+                                        this.invalidate(
+                                            crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Playlist)),
+                                            cx,
+                                        );
                                     })),
                             )
                         }),
@@ -167,7 +176,7 @@ pub fn render_add_tracks_panel(app: &OrbisApp, pl: &Playlist, p: Palette, cx: &m
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.playlist_view.add_drawer_open = false;
                             this.playlist_view.add_query.clear();
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Playlist)), cx);
                         })),
                 ),
         )

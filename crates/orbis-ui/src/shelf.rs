@@ -87,7 +87,13 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) 
                     if this.carousel_drag.is_some_and(|d| d.kind == CarouselKind::Shelf && d.moved()) {
                         this.finish_carousel_drag();
                         cx.stop_propagation();
-                        cx.notify();
+                        this.invalidate_each(
+                            [
+                                crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Shelf)),
+                                crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Home)),
+                            ],
+                            cx,
+                        );
                     }
                 }))
                 .on_scroll_wheel(cx.listener(move |this, ev: &ScrollWheelEvent, _, cx| {
@@ -101,7 +107,13 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) 
                     let next = this.shelf_offset.min(max_offset).saturating_add_signed(step).min(max_offset);
                     if next != this.shelf_offset {
                         this.shelf_offset = next;
-                        cx.notify();
+                        this.invalidate_each(
+                            [
+                                crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Shelf)),
+                                crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::Home)),
+                            ],
+                            cx,
+                        );
                     }
                 }))
                 // Measures the visible row so a released drag snaps by one real card width.
@@ -172,13 +184,13 @@ fn render_card(lead: &Track, live_key: Option<&str>, card_h: f32, app: &OrbisApp
                                 let start = this.session.shuffle.then(|| lead_id.clone());
                                 this.start_query_queue(album_tracks_query(&play_key), start, false, album_name.clone());
                             }
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Queue, cx);
                         })),
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.open_albums();
                     this.selected_album = Some(open_key.clone());
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Nav, cx);
                 })),
         )
         .child(div().mt(p.px(10.0)).text_size(p.text(14.8)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(lead.album.clone()))

@@ -19,7 +19,7 @@ impl OrbisApp {
         if cmd.starts_with("widgets.") {
             self.flush_widget_sync(cx);
         }
-        cx.notify();
+        self.invalidate(crate::region_views::Dirty::All, cx);
         match out {
             Ok(result) => json!({ "ok": true, "result": result }),
             Err(error) => json!({ "ok": false, "error": error }),

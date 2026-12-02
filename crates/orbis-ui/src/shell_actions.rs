@@ -119,7 +119,7 @@ impl OrbisApp {
                 // Mods get the AI volume cap (+10 per command, no unmute); the user's own volume paths stay direct.
                 ModActionRequest::RunCommand { name, args } if name == "playback.volume" => {
                     self.set_volume_capped(args.get("volume").and_then(Value::as_f64).unwrap_or(0.0) as u8);
-                    cx.notify();
+                    self.invalidate(crate::region_views::Dirty::Volume, cx);
                 }
                 ModActionRequest::RunCommand { name, args } => {
                     let out = self.execute_ui_command(&name, args, cx);

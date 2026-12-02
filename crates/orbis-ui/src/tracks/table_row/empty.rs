@@ -39,7 +39,7 @@ pub fn render_empty_state(has_tracks: bool, p: Palette, app: &OrbisApp, cx: &mut
                     } else {
                         this.import_library_folders(cx);
                     }
-                    cx.notify();
+                    this.invalidate_each([crate::region_views::Dirty::Pages, crate::region_views::Dirty::Library], cx);
                 })),
         )
         .into_any_element()
@@ -73,7 +73,7 @@ pub fn render_filtered_empty(scope: TableScope, app: &OrbisApp, p: Palette, cx: 
                 .child(t(loc, "albums.clear_filters"))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.table_view_mut(scope).reset_page_transient();
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Pages, cx);
                 })),
         )
         .into_any_element()

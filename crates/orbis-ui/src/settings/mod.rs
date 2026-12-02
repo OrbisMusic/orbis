@@ -138,7 +138,10 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orb
                         .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "topbar.title")))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.go_home();
-                            cx.notify();
+                            this.invalidate_each(
+                                [crate::region_views::Dirty::Nav, crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::SettingsModal)],
+                                cx,
+                            );
                         })),
                 ),
         )

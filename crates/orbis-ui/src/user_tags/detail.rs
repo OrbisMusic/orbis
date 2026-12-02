@@ -46,7 +46,7 @@ pub fn render_tag_detail(app: &OrbisApp, tag: &UserTag, p: Palette, cx: &mut Con
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.toggle_track_in_user_tag(&tgid, &tid);
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::Library, cx);
             }))
             .into_any_element();
         render_track_row_with(app, tr, &format!("utag-{idx}-{}", tr.id), None, true, Some(remove), p, cx)
@@ -150,7 +150,7 @@ pub fn render_tag_detail(app: &OrbisApp, tag: &UserTag, p: Palette, cx: &mut Con
                                             )
                                             .on_click(cx.listener(|this, _, _, cx| {
                                                 this.user_tags_view.adding_tracks = !this.user_tags_view.adding_tracks;
-                                                cx.notify();
+                                                this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                                             })),
                                     )
                                     .child(
@@ -169,7 +169,7 @@ pub fn render_tag_detail(app: &OrbisApp, tag: &UserTag, p: Palette, cx: &mut Con
                                             .child(icon_svg("trash-2", 14.0 * p.m.zoom, p.muted))
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.modal = Some(ModalKind::Confirm(ConfirmAction::DeleteTag(id_del.clone())));
-                                                cx.notify();
+                                                this.invalidate_each(crate::region_views::Dirty::modal(), cx);
                                             })),
                                     ),
                             ),

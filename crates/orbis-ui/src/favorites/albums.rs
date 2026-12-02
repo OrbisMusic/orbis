@@ -114,7 +114,7 @@ pub fn render_albums_section(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Or
                                             let query = liked_album(&play_key, &this.favorites_view.filter);
                                             this.start_query_queue(query, None, false, play_name.clone());
                                         }
-                                        cx.notify();
+                                        this.invalidate(crate::region_views::Dirty::Queue, cx);
                                     }))
                             }),
                     )
@@ -124,7 +124,7 @@ pub fn render_albums_section(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Or
                         this.favorites_view.filter_active = false;
                         this.selected_album = Some(key.clone());
                         this.nav = ActiveNav::Albums;
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::Nav, cx);
                     }))
                     .into_any_element()
             })

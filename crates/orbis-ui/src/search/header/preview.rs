@@ -65,7 +65,7 @@ pub(super) fn preview_banner(st: &SearchViewState, loc: LocaleId, secs: f32, p: 
                     .child(div().text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "radio.stop")))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.stop_online_preview();
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                     })),
             )
     })

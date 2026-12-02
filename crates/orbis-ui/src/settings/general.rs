@@ -39,7 +39,7 @@ pub(super) fn render_theme_pack_row(app: &OrbisApp, p: Palette, cx: &mut Context
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.session.theme = th;
                     this.persist();
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::All, cx);
                 }))
                 .into_any_element()
         })
@@ -149,7 +149,7 @@ pub fn render_general_tab(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
         .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "settings.reset_btn")))
         .on_click(cx.listener(|this, _, _, cx| {
             this.reset_deck_safe();
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::All, cx);
         }))
         .into_any_element();
 

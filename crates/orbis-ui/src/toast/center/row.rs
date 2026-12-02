@@ -91,7 +91,10 @@ pub(super) fn render_row(e: &InboxEntry, loc: LocaleId, p: Palette, now: Instant
                                     this.close_notif_panel();
                                     this.install_available_update(cx);
                                     cx.stop_propagation();
-                                    cx.notify();
+                                    this.invalidate_each(
+                                        [crate::region_views::Dirty::Toast, crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Titlebar)],
+                                        cx,
+                                    );
                                 })),
                         ),
                     )

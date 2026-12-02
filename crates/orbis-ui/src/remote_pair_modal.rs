@@ -79,7 +79,7 @@ pub fn render_remote_pair_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, 
         .on_click(cx.listener(|this, _, _, cx| {
             let _ = this.remote_auth.rotate_pin();
             this.notify_toast(t(this.session.locale, "remote.toast_pin_rotated"));
-            cx.notify();
+            this.invalidate_each([crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal), crate::region_views::Dirty::Toast], cx);
         }));
 
     let dev_rows: Vec<AnyElement> = devices
@@ -122,7 +122,10 @@ pub fn render_remote_pair_body(app: &OrbisApp, p: Palette, cx: &mut Context<'_, 
                                 Ok(false) => return,
                                 Err(e) => this.toast_error(tf(this.session.locale, "remote.toast_revoke_failed", &[("error", &e.to_string())])),
                             }
-                            cx.notify();
+                            this.invalidate_each(
+                                [crate::region_views::Dirty::Layer(crate::render_counters::LayerKind::Modal), crate::region_views::Dirty::Toast],
+                                cx,
+                            );
                         })),
                 )
                 .into_any_element()

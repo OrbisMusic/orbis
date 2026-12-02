@@ -42,7 +42,7 @@ pub(super) fn render_top_artists(app: &OrbisApp, facts: &HomeFacts, p: Palette, 
             .child(div().text_size(px(11.0)).text_color(p.muted).child(meta))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.open_artist_detail(&name, cx);
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::Nav, cx);
             }))
             .into_any_element()
     });

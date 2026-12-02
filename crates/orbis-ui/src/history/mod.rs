@@ -80,7 +80,7 @@ pub fn render_history_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbi
         MouseButton::Left,
         cx.listener(|this, _, _, cx| {
             this.history_view.close_menus();
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::History)), cx);
         }),
     );
 
@@ -131,12 +131,12 @@ fn render_filter_control(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisA
                     .on_click(cx.listener(|this, _, _, cx| {
                         cx.stop_propagation();
                         this.history_view.clear_filter();
-                        cx.notify();
+                        this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::History)), cx);
                     })),
             )
             .on_click(cx.listener(|this, _, _, cx| {
                 this.history_view.filter_active = true;
-                cx.notify();
+                this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::History)), cx);
             }))
             .into_any_element();
     }
@@ -156,7 +156,7 @@ fn render_filter_control(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisA
         .on_click(cx.listener(|this, _, _, cx| {
             this.history_view.close_menus();
             this.history_view.filter_active = true;
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Local(crate::render_counters::ViewKey::Slot(orbis_deck::NativeSlot::History)), cx);
         }))
         .into_any_element()
 }
@@ -222,7 +222,7 @@ fn render_empty_state(has_history: bool, p: Palette, app: &OrbisApp, cx: &mut Co
                     } else {
                         this.open_tracks();
                     }
-                    cx.notify();
+                    this.invalidate(crate::region_views::Dirty::Nav, cx);
                 })),
         )
         .into_any_element()

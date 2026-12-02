@@ -5,6 +5,7 @@ use crate::assets::icon_svg;
 use crate::cover::render_track_cover;
 use crate::i18n::t;
 use crate::player_bar_right::{render_right, right_sizer};
+use crate::region_views::Dirty;
 use crate::render_counters::ViewKey;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
@@ -137,7 +138,7 @@ fn render_meta(app: &OrbisApp, cur: &Track, p: Palette, cx: &mut Context<'_, Orb
                 .child(render_track_cover(cur, p.r(8.0)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.modal = Some(ModalKind::AlbumDetail(cur_id_album.clone()));
-                    cx.notify();
+                    this.invalidate_each(Dirty::modal(), cx);
                 })),
         )
         .child(
@@ -145,13 +146,13 @@ fn render_meta(app: &OrbisApp, cur: &Track, p: Palette, cx: &mut Context<'_, Orb
                 .child(m.title(cur, p).id("now-title-link").cursor_pointer().hover(|s| s.text_color(p.accent)).text_color(p.ink).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.open_track_detail(&cur_id_detail, cx);
-                        cx.notify();
+                        this.invalidate(Dirty::Nav, cx);
                     },
                 )))
                 .child(artist_line(cur, p).id("now-artist-link").cursor_pointer().hover(|s| s.text_color(p.accent)).text_color(p.muted).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.open_artist_detail(&cur_artist, cx);
-                        cx.notify();
+                        this.invalidate(Dirty::Nav, cx);
                     },
                 ))),
         )
@@ -170,7 +171,7 @@ fn render_meta(app: &OrbisApp, cur: &Track, p: Palette, cx: &mut Context<'_, Orb
                 .child(icon_svg(if liked { "heart-fill" } else { "heart" }, 15.5 * p.m.zoom, if liked { p.accent } else { p.subtle }))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.toggle_like(&cur_id_like);
-                    cx.notify();
+                    this.invalidate(Dirty::Track, cx);
                 })),
         )
         .into_any_element()

@@ -92,7 +92,7 @@ pub(crate) fn album_card(
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             on_play(this);
-                            cx.notify();
+                            this.invalidate(crate::region_views::Dirty::Queue, cx);
                         })),
                 ),
         )
@@ -103,7 +103,7 @@ pub(crate) fn album_card(
             this.album_filter_active = false;
             this.nav = ActiveNav::Albums;
             this.selected_album = Some(key.clone());
-            cx.notify();
+            this.invalidate(crate::region_views::Dirty::Nav, cx);
         }))
         .into_any_element()
 }
@@ -153,12 +153,12 @@ pub(crate) fn render_filter_control(app: &OrbisApp, spec: FilterControlSpec<'_>,
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
                         on_clear(this);
-                        cx.notify();
+                        this.invalidate_each([crate::region_views::Dirty::Pages, crate::region_views::Dirty::Library], cx);
                     })),
             )
             .on_click(cx.listener(move |this, _, _, cx| {
                 on_activate(this);
-                cx.notify();
+                this.invalidate_each([crate::region_views::Dirty::Pages, crate::region_views::Dirty::Nav], cx);
             }))
             .into_any_element();
     }
@@ -181,7 +181,7 @@ pub(crate) fn render_filter_control(app: &OrbisApp, spec: FilterControlSpec<'_>,
         .child(t(loc, "albums.filter"))
         .on_click(cx.listener(move |this, _, _, cx| {
             on_activate(this);
-            cx.notify();
+            this.invalidate_each([crate::region_views::Dirty::Pages, crate::region_views::Dirty::Nav], cx);
         }))
         .into_any_element()
 }

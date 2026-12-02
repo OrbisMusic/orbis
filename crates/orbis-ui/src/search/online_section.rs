@@ -146,7 +146,7 @@ pub fn render_online_section(app: &OrbisApp, items: &[&OnlineItem], secs: f32, p
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.search_view.lossless_only = false;
                                     this.on_search_query_changed(true, cx);
-                                    cx.notify();
+                                    this.invalidate(crate::region_views::Dirty::stage_page(), cx);
                                 })),
                         )
                     }),
