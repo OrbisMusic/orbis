@@ -71,13 +71,15 @@ impl OrbisApp {
         }
     }
 
-    /// Quitting is the one place the UI waits on the core: what is not on disk now is lost.
+    /// Quitting is the one place the UI waits on the core (at most a second per answer): what is not on disk now is
+    /// lost. The session write is queued before `FlushQueue`, so the core has taken it once that answer is back.
     pub(crate) fn save_before_quit(&mut self) {
-        let core = (!self.remote_bridge.is_remote_client()).then(|| self.audio.handle());
+        const LIMIT: Duration = Duration::from_secs(1);
+        let local = !self.remote_bridge.is_remote_client();
         // Plugin parameters edited in AU windows since the last save (`persist` captures them without waiting).
-        if let Some(core) = &core
+        if local
             && !self.session.au_chain.slots.is_empty()
-            && let OrbisResponse::AuChain { chain, slots } = core.send_blocking(OrbisCommand::CaptureAuChain { status_only: false })
+            && let Some(OrbisResponse::AuChain { chain, slots }) = self.audio.wait_at_quit(OrbisCommand::CaptureAuChain { status_only: false }, LIMIT)
             && chain.slots.len() == self.session.au_chain.slots.len()
         {
             self.engine_ui.au_status = slots;
@@ -88,15 +90,17 @@ impl OrbisApp {
         }
         self.flush_persist_if_due(Instant::now(), true);
         // The core saves the queue a second after a change; quitting must not lose that second.
-        if let Some(core) = core {
-            let _ = core.send_blocking(OrbisCommand::FlushQueue);
+        if local {
+            let _ = self.audio.wait_at_quit(OrbisCommand::FlushQueue, LIMIT);
         }
     }
 
     fn write_session(&mut self) {
-        if self.writes.write(orbis_types::StoreWrite::Session(Box::new(self.session.clone()))).is_err() {
-            self.toast_error(t(self.session.locale, "toast.save_session_failed"));
-        }
+        self.store_write(orbis_types::StoreWrite::Session(Box::new(self.session.clone())), |app, res| {
+            if res.is_err() {
+                app.toast_error(t(app.session.locale, "toast.save_session_failed"));
+            }
+        });
     }
 
     pub fn mark_persist_dirty(&mut self) {

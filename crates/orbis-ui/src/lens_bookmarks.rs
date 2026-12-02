@@ -18,7 +18,7 @@ pub fn render_bookmarks_and_tags_section(app: &OrbisApp, p: Palette, cx: &mut Co
     let criteria = &app.engine_ui.lens_criteria;
     let (bookmarks, user_tags) = {
         let mut cache = app.engine_ui.ipc_cache.borrow_mut();
-        (cache.bookmarks(&app.audio), cache.user_tags(&app.audio))
+        (cache.bookmarks(&app.audio).unwrap_or_default(), cache.user_tags(&app.audio).unwrap_or_default())
     };
 
     let mut bm_pills: Vec<AnyElement> = bookmarks
@@ -67,7 +67,7 @@ pub fn render_bookmarks_and_tags_section(app: &OrbisApp, p: Palette, cx: &mut Co
                         .child(icon_svg("x", 10.0 * p.m.zoom, p.muted))
                         .on_click(cx.listener(move |this, _, _, _| {
                             this.audio.request(OrbisCommand::DeleteLensBookmark { id: id_del.clone() }, |app, r, _| {
-                                app.engine_ui.ipc_cache.borrow_mut().bookmarks = if let OrbisResponse::Bookmarks(list) = r { Some(list) } else { None };
+                                app.engine_ui.ipc_cache.borrow_mut().bookmarks = if let OrbisResponse::Bookmarks(list) = r { Some(Some(list)) } else { None };
                             });
                         })),
                 )

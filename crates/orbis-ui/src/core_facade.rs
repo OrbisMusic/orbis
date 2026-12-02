@@ -6,8 +6,8 @@ use orbis_control::CoreHandle;
 use orbis_types::{
     AudioTargetInfo, ChainStage, CoreSnapshot, DspConfig, FidelityLedger, IntegrityTier, MeterTapSnapshot, OrbisCommand, OrbisResponse, Track, VolumeMode,
 };
-use std::cell::Cell;
-use std::time::Instant;
+use std::future::Future;
+use std::time::{Duration, Instant};
 
 /// GPUI-side facade talking strictly to `orbis-control::CoreHandle` (in-process or remote WSS).
 /// Keeps zero direct `AudioEngine` / CoreAudio / Tokio coupling inside `orbis-ui`.
@@ -27,9 +27,8 @@ pub struct CoreAudioFacade {
     pub active_ir: Option<String>,
     /// The root entity and the app's async context, once bound (`bind_ui`).
     ui: Option<(WeakEntity<OrbisApp>, AsyncApp)>,
-    /// Sequence number of the last `request`, and of the newest snapshot reply applied.
-    issued: Cell<u64>,
-    applied: u64,
+    /// The constructor's snapshot, until `OrbisApp::new` shows its queue.
+    boot: Option<CoreSnapshot>,
 }
 
 impl CoreAudioFacade {
@@ -48,14 +47,32 @@ impl CoreAudioFacade {
             last_meter: MeterTapSnapshot::default(),
             active_ir: None,
             ui: None,
-            issued: Cell::new(0),
-            applied: 0,
+            boot: None,
         };
         // The one wait allowed: the first snapshot, before the window exists.
         if !is_remote && let OrbisResponse::Snapshot(snap) = me.core.send_blocking(OrbisCommand::GetSnapshot) {
             me.apply_snapshot(&snap);
+            me.boot = Some(snap);
         }
         me
+    }
+
+    /// The snapshot taken when the facade was built (`None` for a remote core, or once taken).
+    pub fn take_boot_snapshot(&mut self) -> Option<CoreSnapshot> {
+        self.boot.take()
+    }
+
+    /// Quitting only: waits at most `limit` for the answer, so a stuck core cannot hang Cmd-Q.
+    pub fn wait_at_quit(&self, cmd: OrbisCommand, limit: Duration) -> Option<OrbisResponse> {
+        let rx = self.core.post(cmd);
+        let start = Instant::now();
+        loop {
+            match rx.try_recv() {
+                Ok(resp) => return Some(resp),
+                Err(e) if e.is_empty() && start.elapsed() < limit => std::thread::sleep(Duration::from_millis(2)),
+                Err(_) => return None,
+            }
+        }
     }
 
     pub fn handle(&self) -> CoreHandle {
@@ -78,36 +95,32 @@ impl CoreAudioFacade {
         self.ui = Some((cx.weak_entity(), cx.to_async()));
     }
 
-    /// Posts `cmd` and runs `then` on the UI thread when the reply lands; a snapshot reply older than one already
-    /// applied is dropped. Remote cores get `Ok "dispatched"` without a send, as before.
+    /// Posts `cmd` and runs `then` on the UI thread when the reply lands. Remote cores get `Ok "dispatched"`
+    /// without a send, as before.
     pub fn request(&self, cmd: OrbisCommand, then: impl FnOnce(&mut OrbisApp, OrbisResponse, &mut Context<'_, OrbisApp>) + 'static) {
-        let seq = self.issued.get() + 1;
-        self.issued.set(seq);
         let reply = (!self.is_remote).then(|| self.core.post(cmd));
+        self.when(
+            async move {
+                match reply {
+                    Some(rx) => rx.recv().await.unwrap_or_else(|_| OrbisResponse::Error { code: "dropped".into(), message: "OrbisCore dropped reply".into() }),
+                    None => OrbisResponse::Ok { message: "dispatched".into() },
+                }
+            },
+            then,
+        );
+    }
+
+    /// Runs `then` on the UI thread with what `fut` yields (dropped if the window is gone).
+    pub fn when<T: 'static>(&self, fut: impl Future<Output = T> + 'static, then: impl FnOnce(&mut OrbisApp, T, &mut Context<'_, OrbisApp>) + 'static) {
         let Some((this, ui)) = self.ui.clone() else { return };
         ui.spawn(async move |cx| {
-            let resp = match reply {
-                Some(rx) => rx.recv().await.unwrap_or_else(|_| OrbisResponse::Error { code: "dropped".into(), message: "OrbisCore dropped reply".into() }),
-                None => OrbisResponse::Ok { message: "dispatched".into() },
-            };
+            let value = fut.await;
             let _ = this.update(cx, |app, cx| {
-                if matches!(resp, OrbisResponse::Snapshot(_)) && !app.audio.accept_snapshot_reply(seq) {
-                    return;
-                }
-                then(app, resp, cx);
+                then(app, value, cx);
                 cx.notify();
             });
         })
         .detach();
-    }
-
-    /// False for a snapshot reply to a request older than the one whose snapshot was applied last.
-    fn accept_snapshot_reply(&mut self, seq: u64) -> bool {
-        if seq < self.applied {
-            return false;
-        }
-        self.applied = seq;
-        true
     }
 
     pub fn apply_snapshot(&mut self, snap: &CoreSnapshot) {
@@ -202,7 +215,6 @@ impl CoreAudioFacade {
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
-    use std::time::Duration;
 
     /// A local facade on a request channel of one slot that nobody reads.
     fn unread_facade() -> (CoreAudioFacade, async_channel::Receiver<orbis_control::RpcRequest>) {
@@ -224,11 +236,10 @@ mod tests {
     }
 
     #[test]
-    fn stale_reply_is_ignored_after_newer_snapshot() {
-        let (mut facade, _rx) = unread_facade();
-        // Requests 1 and 2 are in flight; 2's snapshot lands first.
-        assert!(facade.accept_snapshot_reply(2));
-        assert!(!facade.accept_snapshot_reply(1));
-        assert!(facade.accept_snapshot_reply(3));
+    fn quit_wait_gives_up_on_a_stuck_core() {
+        let (facade, _rx) = unread_facade();
+        let start = Instant::now();
+        assert!(facade.wait_at_quit(OrbisCommand::FlushQueue, Duration::from_millis(50)).is_none());
+        assert!(start.elapsed() < Duration::from_secs(1));
     }
 }

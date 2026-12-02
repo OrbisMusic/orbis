@@ -15,7 +15,7 @@ pub fn render_album_graph_section(
     cx: &mut Context<'_, OrbisApp>,
 ) -> Option<AnyElement> {
     let key = format!("{}::{}::{}", artist.to_ascii_lowercase(), album.to_ascii_lowercase(), album_ids.len());
-    let details = app.engine_ui.ipc_cache.borrow_mut().album_graph(&app.audio, &key, album_ids);
+    let details = app.engine_ui.ipc_cache.borrow_mut().album_graph(&app.audio, &key, album_ids)?;
     render_album_graph_details(app, &details, p, cx)
 }
 

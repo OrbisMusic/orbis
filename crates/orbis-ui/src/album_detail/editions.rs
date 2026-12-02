@@ -7,7 +7,7 @@ use orbis_types::OrbisCommand;
 
 pub(super) fn render_edition_pills(app: &OrbisApp, cluster_key: &str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Vec<AnyElement> {
     let loc = app.session.locale;
-    let editions = app.engine_ui.ipc_cache.borrow_mut().album_editions(&app.audio, cluster_key);
+    let editions = app.engine_ui.ipc_cache.borrow_mut().album_editions(&app.audio, cluster_key).unwrap_or_default();
     let compare_ck = (editions.len() >= 2).then(|| cluster_key.to_string());
     let mut edition_pills: Vec<AnyElement> = editions
         .into_iter()

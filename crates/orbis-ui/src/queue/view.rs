@@ -36,6 +36,8 @@ pub struct QueueView {
     wanted: RefCell<BTreeSet<u64>>,
     /// A fetched page landed since the last tick (repaint).
     landed: Arc<AtomicBool>,
+    /// Queue actions waiting for the command in flight (see `gate`).
+    pub(crate) gate: super::gate::Gate<crate::state::OrbisApp>,
 }
 
 /// Where a fetch puts its page: the shared cache plus the revision it was asked for.

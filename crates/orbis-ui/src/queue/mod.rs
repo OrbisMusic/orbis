@@ -1,4 +1,5 @@
 mod footer;
+pub(crate) mod gate;
 mod header;
 pub(crate) mod logic;
 mod menu;

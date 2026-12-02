@@ -15,20 +15,22 @@ impl OrbisApp {
 
     /// Appends `count` Orbit Radio picks (the core chooses them, skipping what is queued); an empty queue starts them.
     pub fn queue_orbit_radio_batch(&mut self, count: usize) {
-        self.queue_ui.close_menus();
-        let before = self.queue.len;
-        self.queue_edit_then(QueueEdit::AppendRadio { count: count as u64 }, move |app| {
-            let added = app.queue.len.saturating_sub(before);
-            if added == 0 && !app.remote_bridge.is_remote_client() {
-                app.notify_toast(t(app.session.locale, "queue.toast_radio_empty"));
-                return;
-            }
-            if before == 0 {
-                app.session.source = "Orbit Radio".into();
-            }
-            // A remote host's answer arrives later, so its count is the one asked for.
-            let n = if app.remote_bridge.is_remote_client() { count as u64 } else { added }.to_string();
-            app.toast_success(tf(app.session.locale, "queue.toast_radio_added", &[("n", &n)]));
+        self.queue_serial(move |app| {
+            app.queue_ui.close_menus();
+            let before = app.queue.len;
+            app.queue_edit_then(QueueEdit::AppendRadio { count: count as u64 }, move |app| {
+                let added = app.queue.len.saturating_sub(before);
+                if added == 0 && !app.remote_bridge.is_remote_client() {
+                    app.notify_toast(t(app.session.locale, "queue.toast_radio_empty"));
+                    return;
+                }
+                if before == 0 {
+                    app.session.source = "Orbit Radio".into();
+                }
+                // A remote host's answer arrives later, so its count is the one asked for.
+                let n = if app.remote_bridge.is_remote_client() { count as u64 } else { added }.to_string();
+                app.toast_success(tf(app.session.locale, "queue.toast_radio_added", &[("n", &n)]));
+            });
         });
     }
 

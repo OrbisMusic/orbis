@@ -57,37 +57,43 @@ impl OrbisApp {
     }
 
     pub fn start_queue(&mut self, ids: Vec<String>, pos: usize, source: impl Into<String>, mix: Option<String>) {
-        let valid_ids: Vec<String> = ids.into_iter().filter(|id| self.track_by_id(id).is_some()).collect();
-        if valid_ids.is_empty() {
-            return;
-        }
-        self.sync_active_history_progress(false);
-        self.reset_active_history_session();
-        let pos = pos.min(valid_ids.len() - 1) as u64;
-        let shuffle_seed = self.session.shuffle.then(fresh_shuffle_seed);
-        self.queue_cmd(OrbisCommand::ReplaceQueue { fill: QueueFill::Ids { ids: valid_ids, pos, shuffle_seed }, autoplay: true, start_sec: 0.0 }, |app| {
-            app.load_current(true, 0.0);
+        let source: String = source.into();
+        self.queue_serial(move |app| {
+            let valid_ids: Vec<String> = ids.into_iter().filter(|id| app.track_by_id(id).is_some()).collect();
+            if valid_ids.is_empty() {
+                return;
+            }
+            app.sync_active_history_progress(false);
+            app.reset_active_history_session();
+            let pos = pos.min(valid_ids.len() - 1) as u64;
+            let shuffle_seed = app.session.shuffle.then(fresh_shuffle_seed);
+            app.queue_cmd(OrbisCommand::ReplaceQueue { fill: QueueFill::Ids { ids: valid_ids, pos, shuffle_seed }, autoplay: true, start_sec: 0.0 }, |app| {
+                app.load_current(true, 0.0);
+            });
+            app.session.source = source;
+            app.session.mix_key = mix;
         });
-        self.session.source = source.into();
-        self.session.mix_key = mix;
     }
 
     pub fn start_shuffled_queue(&mut self, ids: Vec<String>, source: impl Into<String>, mix: Option<String>) {
-        let valid_ids: Vec<String> = ids.into_iter().filter(|id| self.track_by_id(id).is_some()).collect();
-        if valid_ids.is_empty() {
-            return;
-        }
-        self.sync_active_history_progress(false);
-        self.reset_active_history_session();
-        let seed = fresh_shuffle_seed();
-        let anchor = seed % valid_ids.len() as u64;
-        self.session.shuffle = true;
-        self.queue_cmd(
-            OrbisCommand::ReplaceQueue { fill: QueueFill::Ids { ids: valid_ids, pos: anchor, shuffle_seed: Some(seed) }, autoplay: true, start_sec: 0.0 },
-            |app| app.load_current(true, 0.0),
-        );
-        self.session.source = source.into();
-        self.session.mix_key = mix;
+        let source: String = source.into();
+        self.queue_serial(move |app| {
+            let valid_ids: Vec<String> = ids.into_iter().filter(|id| app.track_by_id(id).is_some()).collect();
+            if valid_ids.is_empty() {
+                return;
+            }
+            app.sync_active_history_progress(false);
+            app.reset_active_history_session();
+            let seed = fresh_shuffle_seed();
+            let anchor = seed % valid_ids.len() as u64;
+            app.session.shuffle = true;
+            app.queue_cmd(
+                OrbisCommand::ReplaceQueue { fill: QueueFill::Ids { ids: valid_ids, pos: anchor, shuffle_seed: Some(seed) }, autoplay: true, start_sec: 0.0 },
+                |app| app.load_current(true, 0.0),
+            );
+            app.session.source = source;
+            app.session.mix_key = mix;
+        });
     }
 
     pub fn start_track_from_shelf(&mut self, id: &str) {
@@ -99,39 +105,41 @@ impl OrbisApp {
     }
 
     pub fn move_track(&mut self, delta: isize, automatic: bool) {
-        if self.remote_bridge.is_remote_client() {
-            self.remote_bridge.send_async(if delta >= 0 { OrbisCommand::Next } else { OrbisCommand::Prev });
-            return;
-        }
-        if self.queue.is_empty() {
-            return;
-        }
-        if automatic && self.session.repeat == RepeatMode::One {
-            self.sync_active_history_progress(true);
-            self.seek_to(0.0);
-            self.audio.set_playing(true);
-            self.record_history_start();
-            self.mark_persist_dirty();
-            return;
-        }
-        if delta < 0 && self.session.elapsed > 3.0 {
-            self.seek_to(0.0);
-            return;
-        }
-        let len = self.queue.len as isize;
-        let next = self.queue.slot as isize + delta;
-        self.record_current_played();
-        self.sync_active_history_progress(automatic);
-        self.reset_active_history_session();
-        if automatic && next >= len && self.session.repeat == RepeatMode::Off {
-            self.end_of_queue();
-            return;
-        }
-        self.queue_cmd(OrbisCommand::QueueJump { slot: next.rem_euclid(len) as u64, autoplay: true }, move |app| {
-            app.load_current(true, 0.0);
-            if !automatic {
-                app.follow_sleep_timer_track();
+        self.queue_serial(move |app| {
+            if app.remote_bridge.is_remote_client() {
+                app.remote_bridge.send_async(if delta >= 0 { OrbisCommand::Next } else { OrbisCommand::Prev });
+                return;
             }
+            if app.queue.is_empty() {
+                return;
+            }
+            if automatic && app.session.repeat == RepeatMode::One {
+                app.sync_active_history_progress(true);
+                app.seek_to(0.0);
+                app.audio.set_playing(true);
+                app.record_history_start();
+                app.mark_persist_dirty();
+                return;
+            }
+            if delta < 0 && app.session.elapsed > 3.0 {
+                app.seek_to(0.0);
+                return;
+            }
+            let len = app.queue.len as isize;
+            let next = app.queue.slot as isize + delta;
+            app.record_current_played();
+            app.sync_active_history_progress(automatic);
+            app.reset_active_history_session();
+            if automatic && next >= len && app.session.repeat == RepeatMode::Off {
+                app.end_of_queue();
+                return;
+            }
+            app.queue_cmd(OrbisCommand::QueueJump { slot: next.rem_euclid(len) as u64, autoplay: true }, move |app| {
+                app.load_current(true, 0.0);
+                if !automatic {
+                    app.follow_sleep_timer_track();
+                }
+            });
         });
     }
 

@@ -27,31 +27,35 @@ impl OrbisApp {
             return;
         }
         let color_hex = self.user_tags_view.active_color();
-        match self.writes.write(StoreWrite::CreateUserTag { name: name.clone(), color_hex }) {
+        self.store_write(StoreWrite::CreateUserTag { name: name.clone(), color_hex }, move |app, res| match res {
             Ok(true) => {
-                self.user_tags_view.draft_name.clear();
-                self.close_modal();
-                self.user_tags_view.draft_color_idx = (self.user_tags_view.draft_color_idx + 1) % super::state::TAG_SWATCHES.len();
-                self.refresh_user_tags();
-                self.toast_success(tf(loc, "mytags.toast_created", &[("name", &name)]));
+                app.user_tags_view.draft_name.clear();
+                app.close_modal();
+                app.user_tags_view.draft_color_idx = (app.user_tags_view.draft_color_idx + 1) % super::state::TAG_SWATCHES.len();
+                app.refresh_user_tags();
+                app.toast_success(tf(loc, "mytags.toast_created", &[("name", &name)]));
             }
-            Ok(false) => self.notify_toast(t(loc, "mytags.toast_exists")),
-            Err(err) => self.toast_error(err.to_string()),
-        }
+            Ok(false) => app.notify_toast(t(loc, "mytags.toast_exists")),
+            Err(err) => app.toast_error(err.to_string()),
+        });
     }
 
     pub fn delete_user_tag(&mut self, tag_id: &str) {
         let Some(target_name) = self.user_tags_view.tags.iter().find(|tg| tg.id == tag_id).map(|tg| tg.name.clone()) else {
             return;
         };
-        if self.writes.write(StoreWrite::DeleteUserTag(target_name)).unwrap_or(false) {
-            if self.user_tags_view.selected_tag_id.as_deref() == Some(tag_id) {
-                self.user_tags_view.selected_tag_id = None;
-                self.user_tags_view.adding_tracks = false;
+        let tag_id = tag_id.to_string();
+        self.store_write(StoreWrite::DeleteUserTag(target_name), move |app, res| {
+            if !res.unwrap_or(false) {
+                return;
             }
-            self.refresh_user_tags();
-            self.notify_toast(t(self.session.locale, "mytags.toast_deleted"));
-        }
+            if app.user_tags_view.selected_tag_id.as_deref() == Some(tag_id.as_str()) {
+                app.user_tags_view.selected_tag_id = None;
+                app.user_tags_view.adding_tracks = false;
+            }
+            app.refresh_user_tags();
+            app.notify_toast(t(app.session.locale, "mytags.toast_deleted"));
+        });
     }
 
     pub fn toggle_track_in_user_tag(&mut self, tag_id: &str, track_id: &str) {
@@ -73,12 +77,13 @@ impl OrbisApp {
             }
         };
         if self.remote_bridge.is_remote_client() {
-            if let Err(err) = self.writes.write(write) {
-                self.toast_error(err.to_string());
-                return;
-            }
-            self.remote_bridge.send_async(cmd);
-            done(self);
+            self.store_write(write, move |app, res| match res {
+                Err(err) => app.toast_error(err.to_string()),
+                Ok(_) => {
+                    app.remote_bridge.send_async(cmd);
+                    done(app);
+                }
+            });
         } else {
             self.audio.request(cmd, move |app, r, _| match r {
                 OrbisResponse::Error { message, .. } => app.toast_error(message),

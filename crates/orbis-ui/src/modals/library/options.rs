@@ -13,7 +13,7 @@ pub fn render_track_options_body(app: &OrbisApp, id: &str, p: Palette, cx: &mut 
     let id9 = tr.id.clone();
     let (attached_tags, existing_tags) = {
         let mut cache = app.engine_ui.ipc_cache.borrow_mut();
-        (cache.track_tags(&app.audio, &tr.id), cache.user_tags(&app.audio))
+        (cache.track_tags(&app.audio, &tr.id).unwrap_or_default(), cache.user_tags(&app.audio).unwrap_or_default())
     };
     let mut all_tags: Vec<String> = crate::lens_bookmarks::QUICK_USER_TAGS.iter().map(|s| (*s).to_string()).collect();
     for b in existing_tags {

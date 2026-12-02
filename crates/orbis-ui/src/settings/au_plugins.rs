@@ -17,14 +17,21 @@ impl OrbisApp {
     /// Sends the edited chain to the engine, persists it, and polls until every slot settles.
     fn apply_au_chain(&mut self, chain: AuChainConfig) {
         let chain = chain.sanitized();
+        // Applied at once, so a second quick edit builds on this one (order, fresh slot ids); undone if refused.
+        let before = std::mem::replace(&mut self.session.au_chain, chain.clone());
         self.audio.set_au_chain(chain.clone(), move |app, res, cx| match res {
             Ok(status) => {
-                app.session.au_chain = chain;
                 app.engine_ui.au_status = status;
                 app.persist();
                 Self::poll_au_status(cx);
             }
-            Err(msg) => app.toast_error(msg),
+            Err(msg) => {
+                // A later edit already replaced it: that one's answer decides.
+                if app.session.au_chain == chain {
+                    app.session.au_chain = before;
+                }
+                app.toast_error(msg);
+            }
         });
     }
 
@@ -142,4 +149,24 @@ pub(super) fn render_au_card(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Or
         }
     }
     section_card(t(loc, "au.section"), vec![body.into_any_element()], p)
+}
+
+#[cfg(test)]
+mod tests {
+    use orbis_types::{AuChainConfig, AuSlotConfig};
+
+    /// Two quick "add plugin" clicks: each edit starts from the chain the previous one left in the session (applied
+    /// before the engine answers), so the second never reuses the first's slot id.
+    #[test]
+    fn double_au_edit_builds_on_the_first() {
+        let mut session = AuChainConfig::default();
+        for _ in 0..2 {
+            let mut chain = session.clone();
+            let slot_id = chain.fresh_slot_id();
+            chain.slots.push(AuSlotConfig { slot_id, ..Default::default() });
+            session = chain.sanitized();
+        }
+        assert_eq!(session.slots.len(), 2);
+        assert_ne!(session.slots[0].slot_id, session.slots[1].slot_id);
+    }
 }

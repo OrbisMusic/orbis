@@ -21,7 +21,10 @@ fn fmt_opt(v: Option<f32>, digits: usize) -> String {
 pub fn render_versions_lab_body(app: &OrbisApp, cluster_key: &str, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let title = t(loc, "versions.title").to_string();
-    let editions = app.engine_ui.ipc_cache.borrow_mut().album_editions(&app.audio, cluster_key);
+    // Nothing until the core answers, so "needs two editions" never flashes.
+    let Some(editions) = app.engine_ui.ipc_cache.borrow_mut().album_editions(&app.audio, cluster_key) else {
+        return (title, div().into_any_element());
+    };
     if editions.len() < 2 {
         return (title, div().text_size(p.text(12.6)).text_color(p.muted).child(t(loc, "versions.need_two")).into_any_element());
     }

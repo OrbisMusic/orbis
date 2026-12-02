@@ -1,3 +1,4 @@
+use super::gate::{self, Gate};
 use super::logic::PlayedMeta;
 use crate::actions::next_playlist_key;
 use crate::i18n::{t, tf};
@@ -14,20 +15,29 @@ impl OrbisApp {
     }
 
     /// Sends a queue command to the core. Locally `then` runs once the answer is applied, so the current track and
-    /// history follow it; a remote host's answer arrives as a state event, so `then` runs at once.
+    /// history follow it, and queue actions issued meanwhile (`queue_serial`) run after it; a remote host's answer
+    /// arrives as a state event, so `then` runs at once.
     pub fn queue_cmd(&mut self, cmd: OrbisCommand, then: impl FnOnce(&mut OrbisApp) + 'static) {
         if self.remote_bridge.is_remote_client() {
             self.remote_bridge.send_async(cmd);
             then(self);
         } else {
+            self.queue.gate.start();
             self.audio.request(cmd, |app, resp, _| {
+                app.queue.gate.finish();
                 if let OrbisResponse::Snapshot(s) = resp {
                     app.audio.apply_snapshot(&s);
                     app.queue.apply(&s);
                 }
                 then(app);
+                gate::drain(app, queue_gate);
             });
         }
+    }
+
+    /// Runs `f` now, or once the queue command in flight is answered, so it reads the queue the previous action left.
+    pub(crate) fn queue_serial(&mut self, f: impl FnOnce(&mut OrbisApp) + 'static) {
+        gate::run(self, queue_gate, f);
     }
 
     /// One queue-page edit; when it changed the current track the UI follows like `load_current` (elapsed, history).
@@ -37,18 +47,20 @@ impl OrbisApp {
 
     /// `queue_edit`, then `then` once the queue shows the edit.
     pub fn queue_edit_then(&mut self, edit: QueueEdit, then: impl FnOnce(&mut OrbisApp) + 'static) {
-        let before = self.queue.current.clone();
-        self.queue_cmd(OrbisCommand::QueueEdit { edit }, move |app| {
-            if app.queue.current != before {
-                app.clear_online_preview_ui();
-                app.session.elapsed = 0.0;
-                if app.is_playing() {
-                    app.stop_live_radio(true);
-                    app.record_history_start();
+        self.queue_serial(move |app| {
+            let before = app.queue.current.clone();
+            app.queue_cmd(OrbisCommand::QueueEdit { edit }, move |app| {
+                if app.queue.current != before {
+                    app.clear_online_preview_ui();
+                    app.session.elapsed = 0.0;
+                    if app.is_playing() {
+                        app.stop_live_radio(true);
+                        app.record_history_start();
+                    }
                 }
-            }
-            app.mark_persist_dirty();
-            then(app);
+                app.mark_persist_dirty();
+                then(app);
+            });
         });
     }
 
@@ -69,44 +81,52 @@ impl OrbisApp {
     }
 
     pub fn jump_to_queue_slot(&mut self, slot: usize) {
-        if slot as u64 >= self.queue.len {
-            return;
-        }
-        self.queue_ui.close_menus();
-        if slot as u64 == self.queue.slot {
-            self.toggle_play();
-            return;
-        }
-        self.record_current_played();
-        self.sync_active_history_progress(false);
-        self.reset_active_history_session();
-        self.queue_cmd(OrbisCommand::QueueJump { slot: slot as u64, autoplay: true }, |app| app.load_current(true, 0.0));
+        self.queue_serial(move |app| {
+            if slot as u64 >= app.queue.len {
+                return;
+            }
+            app.queue_ui.close_menus();
+            if slot as u64 == app.queue.slot {
+                app.toggle_play();
+                return;
+            }
+            app.record_current_played();
+            app.sync_active_history_progress(false);
+            app.reset_active_history_session();
+            app.queue_cmd(OrbisCommand::QueueJump { slot: slot as u64, autoplay: true }, |app| app.load_current(true, 0.0));
+        });
     }
 
     pub fn move_queue_slot(&mut self, from: usize, to: usize) {
-        if from == to || from as u64 <= self.queue.slot || to as u64 <= self.queue.slot {
-            return;
-        }
-        self.queue_ui.row_menu_slot = None;
-        self.queue_edit(QueueEdit::Move { from: from as u64, to: to as u64 });
+        self.queue_serial(move |app| {
+            if from == to || from as u64 <= app.queue.slot || to as u64 <= app.queue.slot {
+                return;
+            }
+            app.queue_ui.row_menu_slot = None;
+            app.queue_edit(QueueEdit::Move { from: from as u64, to: to as u64 });
+        });
     }
 
     pub fn play_slot_next(&mut self, idx: usize) {
-        self.queue_ui.close_menus();
-        if idx as u64 >= self.queue.len || idx as u64 == self.queue.slot {
-            return;
-        }
-        self.queue_edit(QueueEdit::CopyOrMoveNext { idx: idx as u64 });
-        self.toast_success(t(self.session.locale, "queue.toast_play_next"));
+        self.queue_serial(move |app| {
+            app.queue_ui.close_menus();
+            if idx as u64 >= app.queue.len || idx as u64 == app.queue.slot {
+                return;
+            }
+            app.queue_edit(QueueEdit::CopyOrMoveNext { idx: idx as u64 });
+            app.toast_success(t(app.session.locale, "queue.toast_play_next"));
+        });
     }
 
     pub fn remove_queue_slot(&mut self, idx: usize) {
-        self.queue_ui.close_menus();
-        if idx as u64 >= self.queue.len {
-            return;
-        }
-        self.queue_edit(QueueEdit::Remove { positions: vec![idx as u64] });
-        self.notify_toast(t(self.session.locale, "queue.toast_removed"));
+        self.queue_serial(move |app| {
+            app.queue_ui.close_menus();
+            if idx as u64 >= app.queue.len {
+                return;
+            }
+            app.queue_edit(QueueEdit::Remove { positions: vec![idx as u64] });
+            app.notify_toast(t(app.session.locale, "queue.toast_removed"));
+        });
     }
 
     pub fn clear_upcoming(&mut self) {
@@ -138,16 +158,18 @@ impl OrbisApp {
     }
 
     pub fn dedupe_queue_upcoming(&mut self) {
-        self.queue_ui.close_menus();
-        let before = self.queue.len;
-        self.queue_edit_then(QueueEdit::Dedupe, move |app| {
-            let removed = before.saturating_sub(app.queue.len);
-            if removed == 0 {
-                app.notify_toast(t(app.session.locale, "queue.toast_no_dupes"));
-                return;
-            }
-            let n = removed.to_string();
-            app.toast_success(tf(app.session.locale, "queue.toast_deduped", &[("n", &n)]));
+        self.queue_serial(move |app| {
+            app.queue_ui.close_menus();
+            let before = app.queue.len;
+            app.queue_edit_then(QueueEdit::Dedupe, move |app| {
+                let removed = before.saturating_sub(app.queue.len);
+                if removed == 0 {
+                    app.notify_toast(t(app.session.locale, "queue.toast_no_dupes"));
+                    return;
+                }
+                let n = removed.to_string();
+                app.toast_success(tf(app.session.locale, "queue.toast_deduped", &[("n", &n)]));
+            });
         });
     }
 
@@ -167,14 +189,20 @@ impl OrbisApp {
     }
 
     pub fn undo_queue_change(&mut self) {
-        if !self.queue.can_undo {
-            return;
-        }
-        self.queue_edit_then(QueueEdit::Undo, |app| {
-            if app.queue.is_empty() {
-                app.session.elapsed = 0.0;
+        self.queue_serial(move |app| {
+            if !app.queue.can_undo {
+                return;
             }
+            app.queue_edit_then(QueueEdit::Undo, |app| {
+                if app.queue.is_empty() {
+                    app.session.elapsed = 0.0;
+                }
+            });
+            app.notify_toast(t(app.session.locale, "queue.toast_undone"));
         });
-        self.notify_toast(t(self.session.locale, "queue.toast_undone"));
     }
+}
+
+fn queue_gate(app: &mut OrbisApp) -> &mut Gate<OrbisApp> {
+    &mut app.queue.gate
 }

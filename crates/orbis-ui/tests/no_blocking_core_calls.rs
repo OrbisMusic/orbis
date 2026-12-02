@@ -1,5 +1,6 @@
 //! The UI thread never waits on the core (AGENTS.md, Threads): every blocking call in `src/` is listed here, with the
-//! reason it may block. Commands go through `CoreAudioFacade::dispatch` / `request` instead.
+//! reason it may block. Commands go through `CoreAudioFacade::dispatch` / `request`, store writes through
+//! `OrbisApp::store_write`; quitting waits a bounded time with `CoreAudioFacade::wait_at_quit`.
 #![allow(clippy::unwrap_used)]
 
 use std::collections::BTreeMap;
@@ -11,10 +12,6 @@ const PATTERNS: [&str; 3] = ["send_blocking(", "recv_blocking(", "block_on("];
 const ALLOWED: &[(&str, &str, usize)] = &[
     // The first snapshot, taken before the window exists.
     ("core_facade.rs", "send_blocking(", 1),
-    // Quitting: plugin state and the queue must reach disk before the process ends.
-    ("nav_state/session_ops.rs", "send_blocking(", 2),
-    // Store writes wait for the writer (the UI's own SQLite path; moves off the UI thread with the store work).
-    ("state/store_sink.rs", "send_blocking(", 1),
     // Worker threads, not the UI thread.
     ("remote_bridge.rs", "block_on(", 1),
     ("remote_bridge.rs", "send_blocking(", 1),

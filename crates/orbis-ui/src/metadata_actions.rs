@@ -323,7 +323,7 @@ impl OrbisApp {
             self.stats_rev = self.stats_rev.wrapping_add(1);
         }
         for m in &to_save {
-            let _ = self.writes.write(orbis_types::StoreWrite::AlbumMetadata(m.clone()));
+            self.store_write(orbis_types::StoreWrite::AlbumMetadata(m.clone()), |_, _| {});
         }
         if let Some(m) = r.albums.iter().find(|m| self.selected_album.as_deref() == Some(m.old.as_str())) {
             self.selected_album = Some(m.new.clone());
@@ -383,18 +383,19 @@ impl OrbisApp {
         });
         cx.spawn(async move |this, cx| {
             let outcome = rx.recv().await;
-            let _ = this.update(cx, |app, cx| {
+            // The profile shows at once; the "ready" toast waits for the writes.
+            let pending = this.update(cx, |app, cx| {
                 app.engine_ui.meta.busy_artists.remove(&key);
-                match outcome {
+                let pending = match outcome {
                     Ok(Ok(meta)) => {
                         let by = meta.generated_by.clone();
-                        let mut saved = app.writes.write(orbis_types::StoreWrite::ArtistMetadata(meta.clone())).is_ok();
+                        let mut writes = vec![app.writes.write(orbis_types::StoreWrite::ArtistMetadata(meta.clone()))];
                         // Verified new name: the profile also lives under the merged artist's key, and the
                         // raw-key copy stays as the alias that renames the tracks on every launch.
                         let renamed = meta.canonical_name.as_deref().map(|c| (c.trim().to_string(), artist_key(c))).filter(|(_, k)| *k != key);
                         if let Some((_, new_key)) = &renamed {
                             let copy = ArtistMetadata { artist_key: new_key.clone(), ..meta.clone() };
-                            saved &= app.writes.write(orbis_types::StoreWrite::ArtistMetadata(copy.clone())).is_ok();
+                            writes.push(app.writes.write(orbis_types::StoreWrite::ArtistMetadata(copy.clone())));
                             app.engine_ui.meta.artist_meta.insert(new_key.clone(), copy);
                         }
                         app.engine_ui.meta.artist_meta.insert(key.clone(), meta);
@@ -402,14 +403,30 @@ impl OrbisApp {
                         if let Some((name, _)) = renamed {
                             app.toast_success(tf(app.session.locale, "toast.meta_artist_renamed", &[("name", &name)]));
                         }
-                        if saved {
-                            app.resolve_toast(toast_id, ToastKind::Success, tf(app.session.locale, "toast.meta_artist_ready", &[("by", &by)]));
-                        } else {
-                            app.resolve_toast(toast_id, ToastKind::Error, t(app.session.locale, "toast.meta_artist_save_failed"));
-                        }
+                        Some((writes, by))
                     }
-                    Ok(Err(err)) => app.resolve_toast(toast_id, ToastKind::Error, err),
-                    Err(_) => app.resolve_toast(toast_id, ToastKind::Error, t(app.session.locale, "toast.meta_worker_stopped")),
+                    Ok(Err(err)) => {
+                        app.resolve_toast(toast_id, ToastKind::Error, err);
+                        None
+                    }
+                    Err(_) => {
+                        app.resolve_toast(toast_id, ToastKind::Error, t(app.session.locale, "toast.meta_worker_stopped"));
+                        None
+                    }
+                };
+                cx.notify();
+                pending
+            });
+            let Ok(Some((writes, by))) = pending else { return };
+            let mut saved = true;
+            for w in writes {
+                saved &= w.await.is_ok();
+            }
+            let _ = this.update(cx, |app, cx| {
+                if saved {
+                    app.resolve_toast(toast_id, ToastKind::Success, tf(app.session.locale, "toast.meta_artist_ready", &[("by", &by)]));
+                } else {
+                    app.resolve_toast(toast_id, ToastKind::Error, t(app.session.locale, "toast.meta_artist_save_failed"));
                 }
                 cx.notify();
             });
@@ -690,14 +707,13 @@ impl OrbisApp {
                     });
                     continue;
                 }
-                let _ = this.update(cx, |app, cx| {
+                let written = this.update(cx, |app, cx| {
+                    let mut write = None;
                     match ev {
                         AlbumGenEvent::Album(Ok(meta)) => {
                             let meta = merge_album_rerun(meta, app.engine_ui.meta.album_meta.get(&cluster_key));
                             backend = meta.generated_by.clone();
-                            if app.writes.write(orbis_types::StoreWrite::AlbumMetadata(meta.clone())).is_err() {
-                                save_err = true;
-                            }
+                            write = Some(app.writes.write(orbis_types::StoreWrite::AlbumMetadata(meta.clone())));
                             app.engine_ui.meta.album_meta.insert(cluster_key.clone(), meta);
                             album_ok = true;
                         }
@@ -710,9 +726,7 @@ impl OrbisApp {
                             if tm.has_lyrics() {
                                 lyric_hits += 1;
                             }
-                            if app.writes.write(orbis_types::StoreWrite::TrackMetadata(tm.clone())).is_err() {
-                                save_err = true;
-                            }
+                            write = Some(app.writes.write(orbis_types::StoreWrite::TrackMetadata(tm.clone())));
                             let id = tm.track_id.clone();
                             app.engine_ui.meta.busy_tracks.remove(&id);
                             app.engine_ui.meta.insert_track_meta(tm);
@@ -723,7 +737,13 @@ impl OrbisApp {
                         AlbumGenEvent::Credits(_) => {}
                     }
                     cx.notify();
+                    write
                 });
+                if let Ok(Some(write)) = written
+                    && write.await.is_err()
+                {
+                    save_err = true;
+                }
             }
             let _ = this.update(cx, |app, cx| {
                 app.engine_ui.meta.busy_albums.remove(&cluster_key);
@@ -789,7 +809,8 @@ impl OrbisApp {
             .entry(cluster_key.clone())
             .or_insert_with(|| AlbumMetadata { cluster_key: cluster_key.clone(), ..Default::default() });
         meta.pinned_release = pin;
-        let _ = self.writes.write(orbis_types::StoreWrite::AlbumMetadata(meta.clone()));
+        let write = orbis_types::StoreWrite::AlbumMetadata(meta.clone());
+        self.store_write(write, |_, _| {});
         self.engine_ui.meta.release_picker = None;
         self.close_modal();
         self.generate_album_metadata_ai(cluster_key, cx);
@@ -825,29 +846,39 @@ impl OrbisApp {
 
         cx.spawn(async move |this, cx| {
             let outcome = rx.recv().await;
-            let _ = this.update(cx, |app, cx| {
+            // The metadata shows at once; the "ready" toast waits for the write.
+            let pending = this.update(cx, |app, cx| {
                 app.engine_ui.meta.busy_tracks.remove(&track_id);
-                match outcome {
+                let pending = match outcome {
                     Ok(Ok(meta)) => {
                         let (has_lrc, src, by) = (meta.has_lyrics(), meta.lyrics_source.clone().unwrap_or_default(), meta.generated_by.clone());
-                        let saved = app.writes.write(orbis_types::StoreWrite::TrackMetadata(meta.clone())).is_ok();
+                        let write = app.writes.write(orbis_types::StoreWrite::TrackMetadata(meta.clone()));
                         app.engine_ui.meta.insert_track_meta(meta);
                         app.engine_ui.meta.refresh_parsed_lyrics(&track_id);
                         app.refresh_online_overlay();
-                        if !saved {
-                            app.resolve_toast(toast_id, ToastKind::Error, t(app.session.locale, "toast.meta_save_failed"));
-                        } else if has_lrc {
-                            app.resolve_toast(
-                                toast_id,
-                                ToastKind::Success,
-                                tf(app.session.locale, "toast.meta_track_ready_lyrics", &[("src", &src), ("by", &by)]),
-                            );
-                        } else {
-                            app.resolve_toast(toast_id, ToastKind::Success, tf(app.session.locale, "toast.meta_track_ready", &[("by", &by)]));
-                        }
+                        Some((write, has_lrc, src, by))
                     }
-                    Ok(Err(err)) => app.resolve_toast(toast_id, ToastKind::Error, err),
-                    Err(_) => app.resolve_toast(toast_id, ToastKind::Error, t(app.session.locale, "toast.meta_worker_stopped")),
+                    Ok(Err(err)) => {
+                        app.resolve_toast(toast_id, ToastKind::Error, err);
+                        None
+                    }
+                    Err(_) => {
+                        app.resolve_toast(toast_id, ToastKind::Error, t(app.session.locale, "toast.meta_worker_stopped"));
+                        None
+                    }
+                };
+                cx.notify();
+                pending
+            });
+            let Ok(Some((write, has_lrc, src, by))) = pending else { return };
+            let saved = write.await.is_ok();
+            let _ = this.update(cx, |app, cx| {
+                if !saved {
+                    app.resolve_toast(toast_id, ToastKind::Error, t(app.session.locale, "toast.meta_save_failed"));
+                } else if has_lrc {
+                    app.resolve_toast(toast_id, ToastKind::Success, tf(app.session.locale, "toast.meta_track_ready_lyrics", &[("src", &src), ("by", &by)]));
+                } else {
+                    app.resolve_toast(toast_id, ToastKind::Success, tf(app.session.locale, "toast.meta_track_ready", &[("by", &by)]));
                 }
                 cx.notify();
             });
@@ -870,10 +901,13 @@ impl OrbisApp {
                     && let Some(tr) = std::sync::Arc::make_mut(&mut app.tracks).get_mut(idx)
                 {
                     tr.genre.clone_from(&genre);
-                    if app.writes.write(orbis_types::StoreWrite::UserTracks(vec![tr.clone()])).is_err() {
-                        app.toast_error(t(app.session.locale, "toast.meta_tag_persist_failed"));
-                        return;
-                    }
+                    let write = orbis_types::StoreWrite::UserTracks(vec![tr.clone()]);
+                    app.tracks_rev = app.tracks_rev.wrapping_add(1);
+                    app.store_write(write, move |app, res| match res {
+                        Ok(_) => app.toast_success(tf(app.session.locale, "toast.meta_genre_applied", &[("genre", &genre)])),
+                        Err(_) => app.toast_error(t(app.session.locale, "toast.meta_tag_persist_failed")),
+                    });
+                    return;
                 }
                 app.tracks_rev = app.tracks_rev.wrapping_add(1);
                 app.toast_success(tf(app.session.locale, "toast.meta_genre_applied", &[("genre", &genre)]));

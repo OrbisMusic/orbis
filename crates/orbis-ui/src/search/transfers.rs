@@ -200,7 +200,7 @@ impl OrbisApp {
                         TransferEvent::Completed { track } => {
                             let track = *track;
                             let remote_only = app.remote_bridge.is_remote_client();
-                            let db_saved = app.writes.write(orbis_types::StoreWrite::UserTracks(vec![track.clone()]));
+                            let write = orbis_types::StoreWrite::UserTracks(vec![track.clone()]);
                             if !remote_only {
                                 app.audio.dispatch(OrbisCommand::IngestTracks { tracks: vec![track.clone()], append_to_queue: false });
                             }
@@ -210,12 +210,15 @@ impl OrbisApp {
                                 app.tracks_rev = app.tracks_rev.wrapping_add(1);
                             }
                             app.search_view.downloads.insert(id.clone(), DownloadState::Completed { track_id: track.id, remote_only });
-                            let loc = app.session.locale;
-                            if db_saved.is_err() {
-                                app.toast_error(t(loc, "toast.save_tracks_failed"));
-                            } else {
-                                app.toast_success(tf(loc, "search.toast_downloaded", &[("title", &title_for_toast)]));
-                            }
+                            let title = title_for_toast.clone();
+                            app.store_write(write, move |app, res| {
+                                let loc = app.session.locale;
+                                if res.is_err() {
+                                    app.toast_error(t(loc, "toast.save_tracks_failed"));
+                                } else {
+                                    app.toast_success(tf(loc, "search.toast_downloaded", &[("title", &title)]));
+                                }
+                            });
                         }
                         TransferEvent::Cancelled => {
                             app.search_view.downloads.remove(&id);

@@ -99,7 +99,7 @@ impl OrbisApp {
         };
         self.audio.request(OrbisCommand::StageTagEdits { patches: vec![patch.clone()], dry_run: false }, move |app, resp, _| match resp {
             OrbisResponse::TagPreview { applied: true, .. } => {
-                let mut saved = true;
+                let mut write = None;
                 if let Some(&idx) = app.track_index.get(&patch.track_id)
                     && let Some(tr) = std::sync::Arc::make_mut(&mut app.tracks).get_mut(idx)
                 {
@@ -115,16 +115,22 @@ impl OrbisApp {
                     if let Some(v) = patch.genre {
                         tr.genre = v;
                     }
-                    saved = app.writes.write(orbis_types::StoreWrite::UserTracks(vec![tr.clone()])).is_ok();
+                    write = Some(orbis_types::StoreWrite::UserTracks(vec![tr.clone()]));
                 }
                 app.tracks_rev = app.tracks_rev.wrapping_add(1);
                 app.engine_ui.tag_editor = None;
                 app.close_modal();
                 // The file tags are written either way; only the library copy failed to save.
-                if saved {
-                    app.toast_success(t(loc, "tags.applied_toast"));
-                } else {
-                    app.toast_error(t(loc, "toast.meta_tag_persist_failed"));
+                let toast = move |app: &mut OrbisApp, saved: bool| {
+                    if saved {
+                        app.toast_success(t(loc, "tags.applied_toast"));
+                    } else {
+                        app.toast_error(t(loc, "toast.meta_tag_persist_failed"));
+                    }
+                };
+                match write {
+                    Some(w) => app.store_write(w, move |app, res| toast(app, res.is_ok())),
+                    None => toast(app, true),
                 }
             }
             OrbisResponse::Error { message, .. } => {
