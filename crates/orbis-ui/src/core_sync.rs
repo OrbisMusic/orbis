@@ -48,7 +48,7 @@ pub struct EngineUiState {
     pub deck_store: Option<DeckStore>,
     pub deck_bundle: DeckBundle,
     pub deck_watcher: Option<DeckHotWatcher>,
-    pub hp_form_filter: Option<orbis_control::dsp::HeadphoneForm>,
+    pub hp_form_filter: Option<orbis_types::HeadphoneForm>,
     pub update_status: UpdateStatus,
     pub ipc_cache: std::cell::RefCell<crate::lens_bookmarks::UiIpcCache>,
     pub theme_metrics: ThemeMetrics,

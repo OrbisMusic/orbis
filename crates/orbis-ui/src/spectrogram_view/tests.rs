@@ -93,7 +93,7 @@ fn ready_carries_verdict() {
     settle(&mut st);
     let _ = std::fs::remove_file(&wav);
     let SpectroStatus::Ready(_, v) = st.status("v") else { panic!("not ready") };
-    assert_eq!(v.findings, vec![orbis_control::analysis::spectro_verdict::Finding::Consistent], "silence: nothing to flag");
+    assert_eq!(v.findings, vec![orbis_types::spectro_verdict::Finding::Consistent], "silence: nothing to flag");
 }
 
 #[test]

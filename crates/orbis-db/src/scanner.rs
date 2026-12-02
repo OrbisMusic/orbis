@@ -1,10 +1,10 @@
 mod metadata;
 
-pub use metadata::{capitalize_words, read_track_from_path, track_id_for_path};
+pub use metadata::{capitalize_words, read_track_from_path};
 pub(crate) use metadata::{find_folder_cover, pseudo_waveform_from_file};
 
 use metadata::read_track_guarded;
-use orbis_types::Track;
+use orbis_types::{Track, track_id_for_path};
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};

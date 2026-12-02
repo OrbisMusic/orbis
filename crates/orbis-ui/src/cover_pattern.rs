@@ -53,7 +53,7 @@ pub fn tint() -> (u32, u32) {
 }
 
 pub fn pattern_index(seed: &str) -> u8 {
-    (orbis_control::db::fnv1a(seed.as_bytes()) % u64::from(PATTERN_COUNT)) as u8
+    (orbis_types::fnv1a(seed.as_bytes()) % u64::from(PATTERN_COUNT)) as u8
 }
 
 fn path(out: &mut String, d: &str, width: f32, opacity: f32, stroke: &str) {

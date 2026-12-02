@@ -1,5 +1,4 @@
 use image::Limits;
-use orbis_control::db::OrbisStore;
 use orbis_control::library::{ArtworkStore, RgbaImage, scale_rgba_vimage};
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
@@ -71,7 +70,7 @@ fn atomic_write_png(dir: &Path, out_path: &Path, img: &image::RgbaImage) -> bool
 
 impl ThumbManager {
     fn open() -> Self {
-        let dir = OrbisStore::app_support_dir().join("thumbs");
+        let dir = orbis_types::app_support_dir().join("thumbs");
         ensure_private_dir(&dir);
         let store = ArtworkStore::new(&dir).ok().or_else(|| {
             let tmp = std::env::temp_dir().join(format!("orbis-thumbs-{}", std::process::id()));

@@ -1,4 +1,4 @@
-use orbis_types::{DspConfig, PeqBand, PeqFilterKind};
+use crate::{DspConfig, PeqBand, PeqFilterKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HeadphoneForm {

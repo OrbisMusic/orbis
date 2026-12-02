@@ -89,7 +89,7 @@ impl OrbisApp {
             // First batch: dossier + catalog lookup + its tracks, in one call (an empty batch makes the dossier alone).
             let mut batches = tracks_needing_meta.chunks(BATCH);
             let first = batches.next().unwrap_or(&[]);
-            let album = match generate_album_bundle(&cfg, &clis, &ck_bg, &album_tracks, first, &lyrics_of(first), &OrbisStore::app_support_dir(), &ident).await
+            let album = match generate_album_bundle(&cfg, &clis, &ck_bg, &album_tracks, first, &lyrics_of(first), &orbis_types::app_support_dir(), &ident).await
             {
                 Ok(bundle) => {
                     let _ = tx.send(AlbumGenEvent::Album(Ok(bundle.album.clone()))).await;

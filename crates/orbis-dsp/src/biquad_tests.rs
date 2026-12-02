@@ -1,4 +1,5 @@
-use super::{BiquadCoeffs, SlewedSection};
+use super::SlewedSection;
+use orbis_types::BiquadCoeffs;
 
 #[test]
 fn section_stops_slewing_once_settled_and_bypasses_identity() {

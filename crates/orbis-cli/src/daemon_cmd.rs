@@ -45,7 +45,7 @@ pub(crate) fn cmd_daemon(args: &[String]) -> ExitCode {
             instance_name: "Orbis Music".into(),
             advertise_mdns: !bind.ip().is_loopback(),
             enable_tls,
-            tls_dir: Some(orbis_db::OrbisStore::app_support_dir().join("remote-tls")),
+            tls_dir: Some(orbis_types::app_support_dir().join("remote-tls")),
         },
     ) {
         Ok(s) => s,

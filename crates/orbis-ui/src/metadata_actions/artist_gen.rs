@@ -5,7 +5,6 @@ use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::toast::ToastKind;
 use gpui::Context;
-use orbis_control::db::OrbisStore;
 use orbis_mcp::metadata_gen::{ArtistContext, generate_artist_metadata};
 use orbis_types::ArtistMetadata;
 
@@ -50,7 +49,7 @@ impl OrbisApp {
         let key = req.key.clone();
         self.remote_bridge.spawn_bg(async move {
             let ctx = ArtistContext { artist_key: &req.key, name: &req.name, genres: &req.genres, albums: &req.albums, track_titles: &req.track_titles };
-            let _ = tx.send(generate_artist_metadata(&cfg, &clis, &ctx, &OrbisStore::app_support_dir()).await.map_err(|e| e.to_string())).await;
+            let _ = tx.send(generate_artist_metadata(&cfg, &clis, &ctx, &orbis_types::app_support_dir()).await.map_err(|e| e.to_string())).await;
         });
         cx.spawn(async move |this, cx| {
             let outcome = rx.recv().await;

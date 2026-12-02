@@ -14,7 +14,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use controls::{group_title, slider};
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div};
-use orbis_control::dsp::HeadModel;
+use orbis_types::HeadModel;
 use orbis_control::enforce_safe_headroom;
 use orbis_types::{DspConfig, HeadSpaceConfig, OrbisCommand};
 

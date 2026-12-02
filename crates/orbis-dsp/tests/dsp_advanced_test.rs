@@ -1,10 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
-use orbis_dsp::{
-    DOP_MARKER_EVEN, DOP_MARKER_ODD, DSD_SILENCE_BYTE, DoPPacker, DsdToPcm64, DspProcessor, PartitionedConvolver, SincResampler, magnitude_response_curve,
-    parse_autoeq_parametric,
-};
-use orbis_types::{DspConfig, PeqBand};
+use orbis_dsp::{DOP_MARKER_EVEN, DOP_MARKER_ODD, DSD_SILENCE_BYTE, DoPPacker, DsdToPcm64, DspProcessor, PartitionedConvolver, SincResampler};
+use orbis_types::{DspConfig, PeqBand, magnitude_response_curve, parse_autoeq_parametric};
 use std::f64::consts::PI;
 
 #[test]

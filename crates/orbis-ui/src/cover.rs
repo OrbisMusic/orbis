@@ -30,7 +30,7 @@ const COVER_GRADIENTS: &[(u32, u32)] = &[
 const ANGLES: &[f32] = &[125.0, 135.0, 145.0, 160.0];
 
 pub fn cover_palette(seed: &str) -> (u32, u32, f32) {
-    let h = orbis_control::db::fnv1a(seed.as_bytes());
+    let h = orbis_types::fnv1a(seed.as_bytes());
     let (c1, c2) = COVER_GRADIENTS[(h as usize) % COVER_GRADIENTS.len()];
     let angle = ANGLES[((h >> 16) as usize) % ANGLES.len()];
     (c1, c2, angle)

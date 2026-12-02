@@ -109,7 +109,7 @@ impl OrbisApp {
     /// shortcut: matches the download's path only; the old same-title-and-artist match needs a catalog read by title.
     pub fn existing_download(&self, artist: &str, album: &str, title: &str, track_num: Option<u16>, format: &AudioFormat) -> Option<&Track> {
         let path = build_download_path(&default_downloads_dir(), artist, album, title, track_num, format.extension()).ok()?;
-        self.track_by_id(&orbis_control::db::scanner::track_id_for_path(&path))
+        self.track_by_id(&orbis_types::track_id_for_path(&path))
     }
 }
 

@@ -5,7 +5,6 @@ use crate::render_counters::ViewKey;
 use crate::state::OrbisApp;
 use gpui::Context;
 use orbis_catalog::{DownloadRequest, OnlineItem, ReleaseTrack, TransferEvent, default_downloads_dir, fetch_preview_clip};
-use orbis_control::db::OrbisStore;
 use orbis_deck::NativeSlot;
 use orbis_types::OrbisCommand;
 use std::sync::Arc;
@@ -54,7 +53,7 @@ impl OrbisApp {
         self.search_view.preview_gen = self.search_view.preview_gen.wrapping_add(1);
         let pv_gen = self.search_view.preview_gen;
         self.search_view.preview = PreviewStatus::Buffering { id: id.clone(), title: title.clone(), artist: artist.clone() };
-        let cache_dir = OrbisStore::app_support_dir().join("preview-cache");
+        let cache_dir = orbis_types::app_support_dir().join("preview-cache");
         let (tx, rx) = async_channel::bounded(1);
         self.remote_bridge.spawn_bg(async move {
             let _ = tx.send(fetch_preview_clip(&url, &ext, &cache_dir).await.map_err(|e| e.to_string())).await;

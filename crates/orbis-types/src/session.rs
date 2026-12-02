@@ -59,7 +59,7 @@ pub struct PersistedSession {
     /// Unix seconds when the last import scan started; files unchanged since then are not re-read.
     #[serde(default)]
     pub last_library_scan_unix: u64,
-    /// Extra genre/credit separators beyond `;` (see `orbis_db::separators::SEPARATOR_CHOICES`).
+    /// Extra genre/credit separators beyond `;` (see [`SEPARATOR_CHOICES`]).
     #[serde(default)]
     pub extra_separators: Vec<String>,
     /// Compositions: work key -> the recording key the user pinned as its reference performance.
@@ -81,6 +81,17 @@ pub struct PersistedSession {
     pub visualizer_favorites_only: bool,
     /// A preset pinned on screen: no rotation while set.
     pub visualizer_locked: Option<String>,
+}
+
+/// A listen counts as a play once this much of the track was heard.
+pub const COUNTED_PLAY_PCT: u8 = 30;
+
+/// The separators a user may turn on. A fixed list keeps typos like an empty string out of the scanner.
+pub const SEPARATOR_CHOICES: [&str; 4] = ["/", ",", "&", "+"];
+
+/// The app's own folder (`~/Library/Application Support/app.orbis.music`): database, caches, decks.
+pub fn app_support_dir() -> std::path::PathBuf {
+    dirs::data_dir().unwrap_or_else(|| std::env::temp_dir().join(format!("orbis-data-{}", std::process::id()))).join("app.orbis.music")
 }
 
 /// The OS music folder (~/Music), the first entry of a fresh library.

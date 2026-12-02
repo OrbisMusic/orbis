@@ -119,7 +119,7 @@ fn split_people(raw: &str) -> Vec<String> {
 }
 
 fn fnv1a_pair(a: &str, b: &str) -> u64 {
-    crate::fnv1a(format!("{}::{}", a.to_ascii_lowercase(), b.to_ascii_lowercase()).as_bytes())
+    orbis_types::fnv1a(format!("{}::{}", a.to_ascii_lowercase(), b.to_ascii_lowercase()).as_bytes())
 }
 
 #[cfg(test)]

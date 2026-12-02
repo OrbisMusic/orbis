@@ -34,7 +34,6 @@ pub use queue_store::QueueStore;
 pub use radio_reads::ORBIT_CANDIDATES;
 pub use readers::start_readers;
 pub use reconcile::reconcile_missing;
-pub use session::COUNTED_PLAY_PCT;
 pub use writer::{EmbeddingRow, IngestTrack, OrbisDb, SearchOutboxDoc};
 
 use rusqlite::Connection;
@@ -46,16 +45,6 @@ pub struct OrbisStore {
     app_dir: PathBuf,
     /// Open listings and their page anchors (see `listing`).
     listings: std::cell::RefCell<listing::Listings>,
-}
-
-/// 64-bit FNV-1a; stable across releases because track/work ids are derived from it.
-pub fn fnv1a(bytes: &[u8]) -> u64 {
-    let mut h = 0xcbf2_9ce4_8422_2325_u64;
-    for b in bytes {
-        h ^= u64::from(*b);
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    h
 }
 
 pub fn restrict_private_dir(path: &Path) {
@@ -76,17 +65,13 @@ fn restrict_mode(path: &Path, mode: u32) {
 }
 
 impl OrbisStore {
-    pub fn app_support_dir() -> PathBuf {
-        dirs::data_dir().unwrap_or_else(|| std::env::temp_dir().join(format!("orbis-data-{}", std::process::id()))).join("app.orbis.music")
-    }
-
-    /// The app's database, `orbis.sqlite` in [`Self::app_support_dir`].
+    /// The app's database, `orbis.sqlite` in [`orbis_types::app_support_dir`].
     pub fn default_path() -> PathBuf {
-        Self::app_support_dir().join("orbis.sqlite")
+        orbis_types::app_support_dir().join("orbis.sqlite")
     }
 
     pub fn open_default() -> Result<Self> {
-        Self::open(&Self::default_path(), Self::app_support_dir())
+        Self::open(&Self::default_path(), orbis_types::app_support_dir())
     }
 
     /// Opens a read-only connection; the writer ([`OrbisDb::open`]) must have created the database first. Its listings

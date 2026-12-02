@@ -1,4 +1,4 @@
-use orbis_dsp::{BiquadCoeffs, magnitude_response_curve};
+use orbis_types::{BiquadCoeffs, magnitude_response_curve};
 use orbis_types::{DspConfig, GearProfile, MAX_PEQ_BANDS, PeqBand};
 
 /// Manages per-headphone/speaker/DAC Gear Profiles with automatic anti-clip preamp headroom.

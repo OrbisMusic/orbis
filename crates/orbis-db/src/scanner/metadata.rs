@@ -4,7 +4,7 @@ use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::mp4::{Mp4Codec, Mp4File};
 use lofty::probe::Probe;
 use lofty::tag::{Accessor, ItemKey};
-use orbis_types::Track;
+use orbis_types::{Track, track_id_for_path};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
@@ -153,10 +153,6 @@ pub(crate) fn find_folder_cover(dir: Option<&Path>) -> Option<std::path::PathBuf
     None
 }
 
-/// The id a scanned file gets: the same path always maps to the same track.
-pub fn track_id_for_path(path: &Path) -> String {
-    format!("local-{:x}", crate::fnv1a(path.to_string_lossy().as_bytes()))
-}
 
 pub(crate) fn pseudo_waveform_from_file(path: &Path) -> Vec<u8> {
     // shortcut: fast byte-entropy preview until background AnalysisCoordinator writes full EBU R128 waveform.

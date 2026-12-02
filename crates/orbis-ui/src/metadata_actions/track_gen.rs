@@ -4,7 +4,6 @@ use crate::region_views::Dirty;
 use crate::state::{ModalKind, OrbisApp};
 use crate::toast::ToastKind;
 use gpui::Context;
-use orbis_control::db::OrbisStore;
 use orbis_control::library::read_local_lyrics;
 use orbis_mcp::metadata_gen::generate_track_metadata;
 use orbis_types::{OrbisCommand, OrbisResponse, ParsedLyrics, TagPatch, TrackMetadata};
@@ -83,7 +82,7 @@ impl OrbisApp {
             let key = orbis_mcp::keychain::acoustid_key();
             let _ = tx
                 .send(
-                    generate_track_metadata(&cfg, &clis, &track, local, &OrbisStore::app_support_dir(), album.as_ref(), key.as_deref())
+                    generate_track_metadata(&cfg, &clis, &track, local, &orbis_types::app_support_dir(), album.as_ref(), key.as_deref())
                         .await
                         .map(|mut m| {
                             with_measured(std::slice::from_mut(&mut m));

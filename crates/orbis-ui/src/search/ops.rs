@@ -5,7 +5,6 @@ use crate::render_counters::ViewKey;
 use crate::state::{ActiveNav, OrbisApp};
 use gpui::{Context, Timer};
 use orbis_catalog::{OnlineItem, fetch_online_thumb, fetch_release_tracks, search_all};
-use orbis_control::db::OrbisStore;
 use orbis_deck::NativeSlot;
 use orbis_types::{OrbisCommand, OrbisResponse};
 use std::time::Duration;
@@ -137,7 +136,7 @@ impl OrbisApp {
     }
 
     fn fetch_online_thumbs(&mut self, urls: Vec<String>, cx: &mut Context<'_, Self>) {
-        let cache_dir = OrbisStore::app_support_dir().join("online-thumbs");
+        let cache_dir = orbis_types::app_support_dir().join("online-thumbs");
         for url in urls.into_iter().take(18) {
             if self.search_view.thumbs.contains_key(&url) || !self.search_view.thumbs_pending.insert(url.clone()) {
                 continue;

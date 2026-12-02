@@ -6,7 +6,7 @@ use gpui::{
     AnyElement, Bounds, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Rgba, Styled, canvas, div, fill,
     point, px, size,
 };
-use orbis_control::dsp::magnitude_response_curve;
+use orbis_types::magnitude_response_curve;
 use orbis_control::enforce_safe_headroom;
 use orbis_types::{OrbisCommand, PeqBand};
 

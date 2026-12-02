@@ -32,7 +32,7 @@ impl OrbisApp {
         // The writer opens (and creates) the database before anything reads it.
         let open = |path: &std::path::Path| -> orbis_control::db::Result<(OrbisDb, OrbisStore)> {
             let db = OrbisDb::open(path)?;
-            Ok((db, OrbisStore::open(path, OrbisStore::app_support_dir())?))
+            Ok((db, OrbisStore::open(path, orbis_types::app_support_dir())?))
         };
         let (db, store) = match open(OrbisStore::default_path().as_path()) {
             Ok(opened) => opened,
@@ -62,11 +62,11 @@ impl OrbisApp {
             }
             None => {
                 // The seed only fills an empty catalog; the core reads everything else from it.
-                let core = OrbisCore::start(&OrbisStore::app_support_dir(), db.clone(), seed).context("the playback core could not start")?;
+                let core = OrbisCore::start(&orbis_types::app_support_dir(), db.clone(), seed).context("the playback core could not start")?;
                 RemoteBridge::local(core)
             }
         };
-        let decks_dir = OrbisStore::app_support_dir().join("decks");
+        let decks_dir = orbis_types::app_support_dir().join("decks");
         Ok(Boot { toasts, db, store, decks_dir, mixes, mirrored, session, is_remote, remote_bridge })
     }
 }

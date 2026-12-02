@@ -1,7 +1,7 @@
 mod render;
 
-use crate::{BiquadCoeffs, HeadSpace, MeterTap, MeterWriter, PartitionedConvolver, Requantizer, SlewedSection, SpeakerSetupProcessor};
-use orbis_types::{DspConfig, MAX_PEQ_BANDS};
+use crate::{HeadSpace, MeterTap, MeterWriter, PartitionedConvolver, Requantizer, SlewedSection, SpeakerSetupProcessor};
+use orbis_types::{BiquadCoeffs, DspConfig, MAX_PEQ_BANDS};
 use std::sync::Arc;
 
 pub struct DspProcessor {

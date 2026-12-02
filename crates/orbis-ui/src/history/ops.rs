@@ -138,7 +138,7 @@ impl OrbisApp {
 /// One more lifetime play for `track_id` when this listen first crosses the counted threshold.
 /// Counts a listen once, when it crosses the threshold; `true` when it did (tables sorted by plays re-sort).
 fn count_play(counts: &mut std::collections::BTreeMap<String, u32>, track_id: &str, was_pct: u8, now_pct: u8) -> bool {
-    let crossed = was_pct < orbis_control::db::COUNTED_PLAY_PCT && now_pct >= orbis_control::db::COUNTED_PLAY_PCT;
+    let crossed = was_pct < orbis_types::COUNTED_PLAY_PCT && now_pct >= orbis_types::COUNTED_PLAY_PCT;
     if crossed {
         *counts.entry(track_id.to_string()).or_default() += 1;
     }

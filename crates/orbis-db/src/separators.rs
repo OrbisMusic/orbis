@@ -1,10 +1,9 @@
 //! Extra multi-value separators for genre and credit tags, chosen in Settings › Library.
 //! `;` always splits; these add to it.
 
+use orbis_types::SEPARATOR_CHOICES;
 use std::sync::RwLock;
 
-/// The separators a user may turn on. A fixed list keeps typos like an empty string out of the scanner.
-pub const SEPARATOR_CHOICES: [&str; 4] = ["/", ",", "&", "+"];
 
 static EXTRA: RwLock<Vec<&'static str>> = RwLock::new(Vec::new());
 

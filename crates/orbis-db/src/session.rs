@@ -1,11 +1,8 @@
 use crate::OrbisStore;
 use crate::Result;
 use crate::user_state::SyncedState;
-use orbis_types::PersistedSession;
+use orbis_types::{COUNTED_PLAY_PCT, PersistedSession};
 use rusqlite::{Connection, OptionalExtension, params};
-
-/// A listen counts as a play once this much of the track was heard.
-pub const COUNTED_PLAY_PCT: u8 = 30;
 
 impl OrbisStore {
     pub fn load_session(&self, track_ids: &[String]) -> PersistedSession {

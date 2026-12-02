@@ -69,7 +69,7 @@ fn main() -> ExitCode {
 /// Opens the store's one writer and starts the core on it; the core reads the catalog itself.
 fn start_local_core() -> Option<(CoreHandle, OrbisDb)> {
     let db = OrbisDb::open(&OrbisStore::default_path()).ok()?;
-    let core = OrbisCore::start(&OrbisStore::app_support_dir(), db.clone(), Vec::new()).ok()?;
+    let core = OrbisCore::start(&orbis_types::app_support_dir(), db.clone(), Vec::new()).ok()?;
     Some((core, db))
 }
 

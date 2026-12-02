@@ -3,7 +3,6 @@ mod error;
 pub mod mel_vector;
 pub mod orbit_matrix;
 pub mod r128_waveform;
-pub mod spectro_verdict;
 pub mod spectrogram;
 pub mod tempo_key;
 

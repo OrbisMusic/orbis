@@ -7,11 +7,10 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div,
     prelude::FluentBuilder,
 };
-use orbis_control::db::OrbisStore;
 
 pub(super) fn render_extra_cards(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (AnyElement, AnyElement, AnyElement) {
     let loc = app.session.locale;
-    let support_dir = OrbisStore::app_support_dir();
+    let support_dir = orbis_types::app_support_dir();
     let db_path = support_dir.join("orbis.sqlite").display().to_string();
     let locale_dir = support_dir.join("locales").display().to_string();
 
@@ -31,7 +30,7 @@ pub(super) fn render_extra_cards(app: &OrbisApp, p: Palette, cx: &mut Context<'_
             .into_any_element()
     };
 
-    let sep_chips = div().flex().gap(p.px(6.0)).children(orbis_control::db::separators::SEPARATOR_CHOICES.into_iter().map(|sep| {
+    let sep_chips = div().flex().gap(p.px(6.0)).children(orbis_types::SEPARATOR_CHOICES.into_iter().map(|sep| {
         let on = app.session.extra_separators.iter().any(|s| s == sep);
         div()
             .id(SharedString::from(format!("set-sep-{sep}")))

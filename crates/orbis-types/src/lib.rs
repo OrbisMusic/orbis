@@ -1,12 +1,16 @@
 pub mod ai;
 pub mod artist_view;
+pub mod autoeq;
 pub mod au;
+pub mod biquad;
 pub mod catalog_keys;
 pub mod classical_view;
 pub mod control;
 pub mod deck;
 pub mod dop_consent;
 pub mod graph;
+pub mod head_model;
+pub mod headphone_catalog;
 pub mod headspace;
 pub mod home_view;
 pub mod library_query;
@@ -17,7 +21,10 @@ pub mod queue_rules;
 mod session;
 pub mod signal;
 pub mod speaker;
+pub mod spectro_verdict;
+pub mod spectrogram;
 pub mod store_write;
+pub mod track_ids;
 pub mod user_reads;
 pub mod version;
 
@@ -31,6 +38,8 @@ pub use metadata::{
     is_mbid, is_verified_source,
 };
 
+pub use autoeq::parse_autoeq_parametric;
+pub use biquad::{BiquadCoeffs, magnitude_response_curve};
 pub use au::{AuChainConfig, AuPluginId, AuPluginInfo, AuSlotConfig, AuSlotStatus, MAX_AU_SLOTS};
 pub use control::{
     AudioTargetInfo, CoreEvent, CoreSnapshot, DeviceAudioProfile, GearProfile, MeterTapSnapshot, OrbisCommand, OrbisResponse, PairedDevice, PlaybackPolicy,
@@ -41,14 +50,17 @@ pub use graph::{
     AlbumEdition, AlbumGraphDetails, Credit, CreditRole, CurationState, FacetBucket, LensBookmark, LensCriteria, LensResult, Movement, SearchHit,
     SearchHitKind, TrackAnalysis, TrackStat, Work, parse_key_token,
 };
+pub use head_model::HeadModel;
+pub use headphone_catalog::{HeadphoneForm, HeadphonePreset, builtin_headphone_catalog};
 pub use headspace::{DitherBits, DitherConfig, HeadSpaceConfig, NoiseShaping};
 pub use queries::{ClassicalGraphIndex, GenreAlbum, GenreFacts, LibraryFacets, QueryHandle, QueryRequest, Reply};
-pub use session::{PersistedSession, default_music_dir};
+pub use session::{COUNTED_PLAY_PCT, PersistedSession, SEPARATOR_CHOICES, app_support_dir, default_music_dir};
 pub use signal::{
     ChainStage, DspConfig, FidelityLedger, IntegrityTier, LoudnessNormMode, MAX_PEQ_BANDS, PeqBand, PeqFilterKind, StreamMode, UpsampleMode, VolumeMode,
 };
 pub use speaker::{DsdModulatorMode, SpeakerSetupConfig};
 pub use store_write::StoreWrite;
+pub use track_ids::{fnv1a, track_id_for_path};
 pub use version::{APP_VERSION, CHANGELOG_MD, ChangelogEntry, is_newer_version, parse_changelog_entries, parse_latest_version_from_changelog};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

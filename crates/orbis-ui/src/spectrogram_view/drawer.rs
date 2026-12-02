@@ -22,7 +22,7 @@ pub fn render_spectro_drawer(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Or
         SpectroStatus::Missing => (None, 0.0, None, None),
     };
     let analysing = verdict.is_none() && failed.is_none();
-    let sample_rate = image.as_ref().map_or(orbis_control::analysis::spectrogram::analysis_rate(tr.sample_rate, tr.is_dsd), |s| s.sample_rate);
+    let sample_rate = image.as_ref().map_or(orbis_types::spectrogram::analysis_rate(tr.sample_rate, tr.is_dsd), |s| s.sample_rate);
     let nyquist = sample_rate / 2;
     let duration = image.as_ref().map_or(tr.duration as f32, |s| s.duration_s);
     let y_of = |hz: f32| (1.0 - hz / nyquist as f32) * PLOT_H;

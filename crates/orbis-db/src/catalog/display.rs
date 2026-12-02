@@ -104,7 +104,7 @@ pub(crate) fn display_sig(t: &Track, scan_order: i64, pos: Option<(Option<u16>, 
         t.bit_depth,
         t.is_dsd
     );
-    crate::fnv1a(joined.as_bytes()) as i64
+    orbis_types::fnv1a(joined.as_bytes()) as i64
 }
 
 /// One profile from `kv_state`; one that no longer parses (older/newer schema) is skipped, like `load_meta`.

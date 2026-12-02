@@ -59,7 +59,7 @@ fn slash_parser_and_gear_anti_clip_work_deterministically() {
 
     // Peak-curve headroom preserves curated headphone catalog preamp instead of over-attenuating disjoint bands.
     for id in ["hd650", "lcd2c"] {
-        let preset = orbis_dsp::builtin_headphone_catalog().into_iter().find(|p| p.id == id).expect("preset");
+        let preset = orbis_types::builtin_headphone_catalog().into_iter().find(|p| p.id == id).expect("preset");
         let mut cfg = preset.to_dsp_config();
         let expected = cfg.preamp_db;
         enforce_safe_headroom(&mut cfg);
