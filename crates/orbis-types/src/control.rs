@@ -123,6 +123,13 @@ pub enum QueueFill {
         start_id: Option<String>,
         shuffle_seed: Option<u64>,
     },
+    /// The tracks of the artists the grid lists, artist by artist in the grid's order, each artist in library order.
+    Artists {
+        query: crate::artist_view::ArtistQuery,
+        /// A shuffle anchors on the first track (Play with shuffle on) instead of the seed's pick (Shuffle all).
+        from_start: bool,
+        shuffle_seed: Option<u64>,
+    },
 }
 
 /// The queue page's edits (positions are queue rows, history included).

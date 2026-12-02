@@ -1,15 +1,15 @@
 mod hero;
 
-use super::state::ArtistIndexGroup;
-use crate::album_card::render_album_card;
+use super::grid::render_missing_artist_fallback;
+use crate::album_card::{AlbumCardData, render_album_card};
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::library_view::{after_render, artist_tracks_query};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::tracks::TableScope;
-use crate::tracks::page_rows::render_page_table_rows;
-use crate::tracks::page_rows::windowed_rows;
+use crate::tracks::page_rows::{TABLE_ROW_H, render_page_table_rows, row_range, windowed_rows};
 use crate::tracks::render_tracks_toolbar;
 use crate::tracks::table_header::render_table_header;
 use crate::view_controls::render_play_shuffle_pill;
@@ -17,20 +17,37 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, StatefulInteractiveElement, Styled, deferred, div, prelude::*,
 };
 use orbis_types::ListenLaterKind;
+use orbis_types::library_query::{LibraryQuery, Listing};
+use std::sync::Arc;
 
-pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistIndexGroup, all: &[ArtistIndexGroup], p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+pub(crate) fn render_artist_detail(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
+    // The tracks table is a listing of this artist; the page itself is one read, repeated after a catalog change.
+    let (table, src) = (&app.artists_view.table, &app.pages.artist_tracks);
+    let rows = usize::try_from(src.total().unwrap_or(0)).unwrap_or(usize::MAX);
+    let (top, vh) = table.row_window.get();
+    let shown = row_range(top, vh, f32::from(p.px(TABLE_ROW_H)), rows);
+    let (query, page_key) = (LibraryQuery { artist_key: Some(key.to_string()), ..table.to_query() }, key.to_string());
+    after_render(cx, move |pages, cx| {
+        pages.want_artist_detail(&page_key, cx);
+        pages.artist_tracks.set_listing(Listing::Tracks(query));
+        pages.artist_tracks.want(shown.start as u64..shown.end as u64, cx);
+    });
+    let grp = match app.pages.artist_detail(key) {
+        Some(Some(grp)) => grp,
+        Some(None) => return render_missing_artist_fallback(loc, p, cx),
+        None => return div().id("artist-loading").w_full().into_any_element(),
+    };
     let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
     let is_live = app.is_playing();
-    let meta = app.engine_ui.meta.artist_meta.get(&grp.key);
-    let busy = app.engine_ui.meta.busy_artists.contains(&grp.key);
-    let page = app.detail_page(&format!("artist:{}", grp.key), &grp.tracks);
-    let lead = &app.tracks[grp.lead];
-    let (track_ids, track_ids_shuf) = (page.ids.clone(), page.ids.clone());
-    let seed_id = lead.id.clone();
+    let meta = app.engine_ui.meta.artist_meta.get(key);
+    let busy = app.engine_ui.meta.busy_artists.contains(key);
+    let lead = &grp.lead;
+    let (play_key, shuf_key) = (key.to_string(), key.to_string());
+    let (first_id, seed_id) = (grp.ids.first().cloned(), lead.id.clone());
     let (play_lbl, shuf_lbl) = (grp.name.clone(), grp.name.clone());
 
-    let header_card = hero::render_artist_hero(app, grp, meta, busy, page.total_secs, lead.cover_path.as_deref(), p, cx);
+    let header_card = hero::render_artist_hero(app, key, grp, meta, busy, p, cx);
 
     // Same action bar as the album page: one big play, then borderless icon actions.
     let icon_btn = |id: &'static str, icon: &'static str, on: bool| {
@@ -47,10 +64,10 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistIndexGroup, all: 
     };
     let about_tab = app.artists_view.about_tab;
     // Same actions as the album page; like / playlist act on the lead track there too.
-    let liked = page.any_liked;
+    let liked = grp.any_liked;
     let in_later = app.is_in_listen_later(ListenLaterKind::Artist, &grp.name.trim().to_lowercase());
     let (lead_like, lead_pl, later_name) = (lead.id.clone(), lead.id.clone(), grp.name.clone());
-    let rm_ids = page.ids.clone();
+    let rm_ids = Arc::clone(&grp.ids);
     let action_btns = div()
         .flex()
         .flex_wrap()
@@ -63,8 +80,9 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistIndexGroup, all: 
             t(loc, "genres.shuffle"),
             true,
             p,
-            move |this| this.start_queue(track_ids.to_vec(), 0, play_lbl.clone(), None),
-            move |this| this.start_shuffled_queue(track_ids_shuf.to_vec(), shuf_lbl.clone(), None),
+            // Play keeps the first track as the shuffle's anchor, as the id list did.
+            move |this| this.start_query_queue(artist_tracks_query(&play_key), first_id.clone(), false, play_lbl.clone()),
+            move |this| this.start_query_queue(artist_tracks_query(&shuf_key), None, true, shuf_lbl.clone()),
             cx,
         ))
         .child(
@@ -110,7 +128,7 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistIndexGroup, all: 
         .items_center()
         .gap(p.px(12.0))
         .child(action_btns.flex_1().min_w(p.px(0.0)))
-        .child(div().flex_shrink_0().child(crate::rating::render_rating(app, crate::rating::artist_key(&grp.key), 16.0, p, cx)));
+        .child(div().flex_shrink_0().child(crate::rating::render_rating(app, crate::rating::artist_key(key), 16.0, p, cx)));
     let header_card = div().relative().pb(p.px(18.0)).child(header_card).child(crate::view_controls::render_hero_tab_pill(
         "art",
         [t(loc, "artists.tab_overview"), t(loc, "artists.about")],
@@ -121,11 +139,11 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistIndexGroup, all: 
     ));
 
     let profile_section = match meta {
-        Some(m) => super::profile::render_profile(app, m, all, p, cx),
+        Some(m) => super::profile::render_profile(app, m, p, cx),
         None => super::profile::render_profile_cta(busy, loc, p),
     };
 
-    let albums = &page.albums;
+    let albums = &grp.albums;
     let cols = app.layout.album_cols().max(1);
     let gap = if app.layout.content_w < 640.0 { 12.0 } else { 18.0 };
     let card_h = app.layout.album_card_h(cols, gap);
@@ -136,7 +154,14 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistIndexGroup, all: 
             .iter()
             .enumerate()
             .map(|(c_idx, a)| {
-                let card = a.card(&app.tracks, |lead| format!("{} · {}-bit", lead.format, lead.bit_depth));
+                let card = AlbumCardData {
+                    key: a.key.clone(),
+                    lead_id: a.lead.id.clone(),
+                    album: a.lead.album.clone(),
+                    artist: format!("{} · {}-bit", a.lead.format, a.lead.bit_depth),
+                    cover_path: a.lead.cover_path.clone(),
+                    track_ids: Arc::clone(&a.ids),
+                };
                 render_album_card((r_idx, c_idx), card_h, &card, (cur_id, is_live), app.rating(&crate::rating::album_key(&card.key)), p, cx)
             })
             .collect();
@@ -145,9 +170,8 @@ pub(crate) fn render_artist_detail(app: &OrbisApp, grp: &ArtistIndexGroup, all: 
     });
 
     // Same table as the Tracks page (header with sort / column search / columns, rows, hover bar).
-    let table_rows = app.table_rows(&app.artists_view.table);
-    let track_rows =
-        render_page_table_rows(TableScope::Artist, table_rows.len(), |n| table_rows.get(n).and_then(|&i| app.tracks.get(i)).map(|tr| (tr, None)), app, p, cx);
+    // Rows not read yet draw a placeholder of the same height.
+    let track_rows = render_page_table_rows(TableScope::Artist, rows, |n| src.row(n as u64).map(|tr| (tr, None)), app, p, cx);
 
     let heading = |text: &str| div().text_size(p.text(22.0)).font_weight(FontWeight::BOLD).text_color(p.ink).child(text.to_string());
     // Overview tab: tracks then discography; About tab: the long-form profile.

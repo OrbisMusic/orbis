@@ -100,6 +100,11 @@ impl OrbisApp {
     /// answering `query` itself, so no page holds the list. `start_id` plays first (the shuffle's anchor); without it
     /// the first row plays, or the seed picks the anchor when shuffling all.
     pub fn start_query_queue(&mut self, query: LibraryQuery, start_id: Option<String>, shuffle_all: bool, source: impl Into<String>) {
+        self.start_fill_queue(shuffle_all, source, move |shuffle_seed| QueueFill::Query { query, start_id, shuffle_seed });
+    }
+
+    /// `start_query_queue` for any fill the core reads itself; `fill` is given the shuffle seed.
+    pub fn start_fill_queue(&mut self, shuffle_all: bool, source: impl Into<String>, fill: impl FnOnce(Option<u64>) -> QueueFill + 'static) {
         let source: String = source.into();
         self.queue_serial(move |app| {
             app.sync_active_history_progress(false);
@@ -108,7 +113,7 @@ impl OrbisApp {
                 app.session.shuffle = true;
             }
             let shuffle_seed = app.session.shuffle.then(fresh_shuffle_seed);
-            let fill = QueueFill::Query { query, start_id, shuffle_seed };
+            let fill = fill(shuffle_seed);
             app.queue_cmd(OrbisCommand::ReplaceQueue { fill, autoplay: true, start_sec: 0.0 }, |app| app.load_current(true, 0.0));
             app.session.source = source;
             app.session.mix_key = None;

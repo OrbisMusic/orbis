@@ -4,6 +4,7 @@
 
 mod album_order;
 mod classical;
+mod artist;
 mod facets;
 mod fetch;
 mod home;
@@ -28,6 +29,7 @@ pub use wall::{AlbumWall, WallKey, WallTile};
 
 use crate::composers::logic::CachedComposerGroup;
 use crate::compositions::logic::CachedCompositionGroup;
+use orbis_types::artist_view::ArtistQuery;
 use orbis_types::library_query::{GroupKind, GroupRow, LibraryQuery, Listing};
 use orbis_types::{QueryHandle, Track};
 
@@ -44,6 +46,8 @@ pub struct LibraryPages {
     pub detail: PageSource<Track>,
     /// The tracks table of the open genre page.
     pub genre_tracks: PageSource<Track>,
+    /// The tracks table of the open artist page.
+    pub artist_tracks: PageSource<Track>,
     /// The Composers and Compositions groupings.
     pub composers: Classical<CachedComposerGroup>,
     pub compositions: Classical<CachedCompositionGroup>,
@@ -55,6 +59,7 @@ pub struct LibraryPages {
     facets: facets::Facets,
     home: home::HomeRead,
     genre_page: genre::GenrePage,
+    artist_page: artist::ArtistPage,
     /// `(liked_rev, stats_rev)` of the last session the writer took (`user_state_saved`).
     user_revs: Option<(u64, u64)>,
 }
@@ -66,13 +71,14 @@ impl LibraryPages {
         Self {
             tracks: PageSource::new(all(), queries.clone(), |p| &mut p.tracks),
             albums: PageSource::new(Listing::Groups(GroupKind::Album), queries.clone(), |p| &mut p.albums),
-            artists: PageSource::new(Listing::Groups(GroupKind::Artist), queries.clone(), |p| &mut p.artists),
+            artists: PageSource::new(Listing::Artists(ArtistQuery::default()), queries.clone(), |p| &mut p.artists),
             genres: PageSource::new(Listing::Groups(GroupKind::Genre), queries.clone(), |p| &mut p.genres),
             favorites: PageSource::new(liked, queries.clone(), |p| &mut p.favorites),
             playlist: PageSource::new(all(), queries.clone(), |p| &mut p.playlist),
             search: PageSource::new(all(), queries.clone(), |p| &mut p.search),
             detail: PageSource::new(all(), queries.clone(), |p| &mut p.detail),
             genre_tracks: PageSource::new(all(), queries.clone(), |p| &mut p.genre_tracks),
+            artist_tracks: PageSource::new(all(), queries.clone(), |p| &mut p.artist_tracks),
             composers: Classical::new(queries.clone(), |p| &mut p.composers),
             compositions: Classical::new(queries.clone(), |p| &mut p.compositions),
             album_orders: AlbumOrders::new(queries.clone()),
@@ -81,6 +87,7 @@ impl LibraryPages {
             facets: facets::Facets::default(),
             home: home::HomeRead::default(),
             genre_page: genre::GenrePage::default(),
+            artist_page: artist::ArtistPage::default(),
             user_revs: None,
         }
     }
@@ -105,6 +112,8 @@ impl LibraryPages {
             | self.album_orders.invalidate()
             | self.wall.invalidate()
             | self.genre_tracks.invalidate()
+            | self.artist_tracks.invalidate()
+            | self.artist_page.invalidate()
             | self.cache.invalidate()
     }
 }

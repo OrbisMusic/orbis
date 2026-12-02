@@ -7,7 +7,6 @@ crates/orbis-db/src/writer_ops.rs
 crates/orbis-db/tests/bench_catalog.rs
 crates/orbis-ui/src/ai_actions.rs
 crates/orbis-ui/src/album_logic.rs
-crates/orbis-ui/src/artists/state.rs
 crates/orbis-ui/src/bookmarks.rs
 crates/orbis-ui/src/cmd_k_palette.rs
 crates/orbis-ui/src/compositions/logic.rs

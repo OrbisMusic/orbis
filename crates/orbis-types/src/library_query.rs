@@ -94,6 +94,8 @@ pub struct ListingInfo {
 pub enum Listing {
     Tracks(LibraryQuery),
     Groups(GroupKind),
+    /// The artist grid with its filter and sort.
+    Artists(crate::artist_view::ArtistQuery),
     /// The genre grid, sorted and scoped as the Genres page offers.
     Genres(GenreCards),
 }

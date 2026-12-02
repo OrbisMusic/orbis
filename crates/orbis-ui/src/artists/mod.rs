@@ -1,6 +1,10 @@
 pub mod card;
 pub mod detail;
 mod grid;
+#[cfg(test)]
+mod old_grid;
+#[cfg(test)]
+mod oracle_tests;
 mod profile;
 pub mod state;
 #[cfg(test)]
@@ -9,55 +13,58 @@ mod tests;
 pub use state::ArtistsViewState;
 
 use self::detail::render_artist_detail;
-use self::grid::{render_artists_grid_body, render_missing_artist_fallback};
-use self::state::{ArtistIndexGroup, ArtistSort, artist_index_groups, filter_sorted_artists, sort_artists, visible_artist_track_ids};
+use self::grid::render_artists_grid_body;
+use self::state::{next_sort, sort_label_key};
 use crate::album_card::{FilterControlSpec, render_filter_control};
 use crate::i18n::{t, tf};
+use crate::library_view::after_render;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::view_controls::{render_focus_fav_controls, render_play_shuffle_pill, render_sort_select};
 use gpui::{AnyElement, Context, FontWeight, ParentElement, Styled, div, prelude::*};
-use std::rc::Rc;
+use orbis_types::QueueFill;
 
 impl OrbisApp {
-    /// Every artist in the library, grouped once per catalog edit. Resolve only the ones drawn.
-    pub fn artist_groups(&self) -> Rc<Vec<ArtistIndexGroup>> {
-        let fp = crate::tracks::TracksViewState::tracks_fingerprint(&self.tracks, self.tracks_rev);
-        self.artist_groups_cache.get(fp, || artist_index_groups(&self.tracks))
+    /// Plays the artists the grid lists, artist by artist in its order; Shuffle starts anywhere, Play on its first track.
+    fn play_artists(&mut self, shuffle: bool) {
+        if self.pages.artists.total().unwrap_or(0) == 0 {
+            return;
+        }
+        let (query, source) = (self.artists_view.query(), t(self.session.locale, "artists.title").to_string());
+        self.start_fill_queue(shuffle, source, move |shuffle_seed| QueueFill::Artists { query, from_start: !shuffle, shuffle_seed });
     }
 
-    /// Positions in `artist_groups()` the Artists grid shows, filtered and sorted once per change of its controls.
-    pub fn artist_order(&self, groups: &[ArtistIndexGroup]) -> Rc<Vec<usize>> {
-        let v = &self.artists_view;
-        let fp = crate::tracks::TracksViewState::tracks_fingerprint(&self.tracks, self.tracks_rev);
-        let liked = v.fav_only.then_some((self.liked_rev, self.session.liked.len()));
-        let ratings = (v.sort == ArtistSort::ByRating).then_some(self.stats_rev);
-        let sorted = v.sorted_cache.get((fp, v.sort, ratings), || sort_artists(groups, v.sort, &self.session.ratings));
-        v.order_cache
-            .get((fp, liked, &v.filter, v.sort, ratings), || filter_sorted_artists(groups, &sorted, &self.tracks, &self.session.liked, v.fav_only, &v.filter))
+    /// Plays `track_id` within the artist page table's current sort and column filters.
+    pub fn play_from_artist_table(&mut self, track_id: &str) {
+        if self.current_track().is_some_and(|cur| cur.id == track_id) {
+            self.toggle_play();
+            return;
+        }
+        let Some(key) = self.artists_view.selected_artist.clone() else { return };
+        let query = orbis_types::library_query::LibraryQuery { artist_key: Some(key), ..self.artists_view.table.to_query() };
+        let source = self.track_by_id(track_id).map(|t| t.artist.clone()).unwrap_or_default();
+        self.start_query_queue(query, Some(track_id.to_string()), false, source);
     }
 }
 
-pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
-    let all_artists = app.artist_groups();
+pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     if let Some(selected_key) = app.artists_view.selected_artist.as_deref() {
-        if let Some(grp) = all_artists.iter().find(|g| g.key == selected_key) {
-            return render_artist_detail(app, grp, &all_artists, p, cx);
-        }
-        return render_missing_artist_fallback(loc, p, cx);
+        return render_artist_detail(app, selected_key, p, cx);
     }
 
-    let total_n = all_artists.len();
-    let artists = app.artist_order(&all_artists);
-    let can_play = !artists.is_empty();
-    let count_arg = if artists.len() == total_n { total_n.to_string() } else { format!("{} / {}", artists.len(), total_n) };
+    let v = &app.artists_view;
+    let shown = app.pages.artists.total().unwrap_or(0);
+    let filtered = v.fav_only || !v.filter.trim().is_empty();
+    // The library's artist count, once read, while the grid keeps fewer of them.
+    let total_n = if filtered { app.pages.artist_total().unwrap_or(shown) } else { shown };
+    if filtered {
+        after_render(cx, |pages, cx| pages.want_artist_total(cx));
+    }
+    let can_play = shown > 0;
+    let count_arg = if shown == total_n { total_n.to_string() } else { format!("{shown} / {total_n}") };
     let count_text = tf(loc, "artists.count", &[("n", &count_arg)]);
 
-    let artist_ids = |this: &OrbisApp| {
-        let groups = this.artist_groups();
-        visible_artist_track_ids(&groups, &this.artist_order(&groups), &this.tracks)
-    };
     let play_pill = render_play_shuffle_pill(
         "artists",
         None,
@@ -65,18 +72,8 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
         t(loc, "genres.shuffle"),
         can_play,
         p,
-        move |this| {
-            let ids = artist_ids(this);
-            if !ids.is_empty() {
-                this.start_queue(ids, 0, t(this.session.locale, "artists.title"), None);
-            }
-        },
-        move |this| {
-            let ids = artist_ids(this);
-            if !ids.is_empty() {
-                this.start_shuffled_queue(ids, t(this.session.locale, "artists.title"), None);
-            }
-        },
+        |this| this.play_artists(false),
+        |this| this.play_artists(true),
         cx,
     );
 
@@ -100,17 +97,7 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
             p,
             cx,
         ))
-        .child(render_sort_select(
-            "artists-sort",
-            app.artists_view.sort,
-            ArtistSort::next,
-            ArtistSort::label_key,
-            |a, v| a.artists_view.sort = v,
-            36.0,
-            app,
-            p,
-            cx,
-        ))
+        .child(render_sort_select("artists-sort", app.artists_view.sort, next_sort, sort_label_key, |a, v| a.artists_view.sort = v, 36.0, app, p, cx))
         .child(render_focus_fav_controls(
             "artists",
             false,
@@ -127,7 +114,7 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
         ))
         .child(play_pill);
 
-    let grid_body = render_artists_grid_body(app, &all_artists, &artists, fav_on, p, cx);
+    let grid_body = render_artists_grid_body(app, fav_on, p, cx);
 
     div()
         .id("artists-page")

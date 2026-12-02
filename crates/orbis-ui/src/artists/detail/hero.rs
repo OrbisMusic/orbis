@@ -1,5 +1,4 @@
 use super::super::profile::active_span;
-use super::super::state::ArtistIndexGroup;
 use crate::assets::icon_svg;
 use crate::cover::{hero_height, render_hero_backdrop};
 use crate::i18n::{t, tf};
@@ -8,24 +7,23 @@ use crate::theme::Palette;
 use gpui::{
     Context, FontWeight, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, linear_color_stop, linear_gradient, prelude::*, rgb, rgba,
 };
+use orbis_types::artist_view::ArtistDetail;
 use orbis_types::{ArtistMetadata, format_clock};
-use std::path::Path;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_artist_hero(
     app: &OrbisApp,
-    grp: &ArtistIndexGroup,
+    key: &str,
+    grp: &ArtistDetail,
     meta: Option<&ArtistMetadata>,
     busy: bool,
-    total_secs: f64,
-    lead_cover: Option<&Path>,
     p: Palette,
     cx: &mut Context<'_, OrbisApp>,
 ) -> gpui::Div {
     let loc = app.session.locale;
     let alb_n = grp.album_count.to_string();
-    let tr_n = grp.tracks.len().to_string();
-    let mut meta_bits = vec![tf(loc, "shelf.albums_count", &[("n", &alb_n)]), tf(loc, "modal.tracks_count", &[("n", &tr_n)]), format_clock(total_secs)];
+    let tr_n = grp.track_count.to_string();
+    let mut meta_bits = vec![tf(loc, "shelf.albums_count", &[("n", &alb_n)]), tf(loc, "modal.tracks_count", &[("n", &tr_n)]), format_clock(grp.total_secs)];
     if let Some(span) = meta.and_then(|m| active_span(m, loc)) {
         meta_bits.insert(0, span);
     }
@@ -33,7 +31,7 @@ pub(super) fn render_artist_hero(
 
     // Verified portrait first, else the lead album cover; both are local files.
     let portrait = meta.and_then(|m| m.image_path.as_deref()).map(std::path::PathBuf::from).filter(|p| p.is_file());
-    let backdrop = portrait.clone().or_else(|| lead_cover.map(Path::to_path_buf));
+    let backdrop = portrait.clone().or_else(|| grp.lead.cover_path.clone());
     // The tracks' artist already carries any allowed catalog rename (placeholders only), so the page
     // agrees with the user's tags instead of showing a catalog name the tracks don't use.
     let display_name = grp.name.clone();
@@ -53,7 +51,7 @@ pub(super) fn render_artist_hero(
         .unwrap_or_else(|| grp.genres.clone());
     let photo_credit = portrait.as_ref().and(meta).and_then(|m| m.image_credit.clone());
 
-    let gen_key = grp.key.clone();
+    let gen_key = key.to_string();
     let (gen_name, gen_genres) = (grp.name.clone(), grp.genres.clone());
     let stacked = app.layout.album_detail_stacked();
     let hero_h = hero_height(stacked);
@@ -77,7 +75,7 @@ pub(super) fn render_artist_hero(
         .rounded(p.r(18.0))
         .overflow_hidden()
         .bg(rgb(0x17151f))
-        .child(render_hero_backdrop(backdrop.as_deref(), &grp.key, p.r(18.0)))
+        .child(render_hero_backdrop(backdrop.as_deref(), key, p.r(18.0)))
         // Bottom-heavy scrim so the name reads over any photo.
         .child(div().absolute().inset_0().rounded(p.r(18.0)).bg(linear_gradient(
             180.0,

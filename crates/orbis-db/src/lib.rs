@@ -1,3 +1,4 @@
+mod artist_detail;
 pub mod bookmarks_and_profiles;
 mod catalog;
 pub mod catalog_graph;

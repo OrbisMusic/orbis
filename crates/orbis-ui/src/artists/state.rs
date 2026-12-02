@@ -1,38 +1,28 @@
 use crate::genre_catalog::resolve_track_genre;
-use crate::library_logic::cmp_ci;
-use crate::rating::{self, Ratings, rating_in, sort_by_rating};
 use orbis_types::Track;
+use orbis_types::artist_view::ArtistQuery;
 use std::collections::{HashMap, HashSet};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum ArtistSort {
-    #[default]
-    ByName,
-    ByAlbums,
-    ByTracks,
-    ByFormat,
-    ByRating,
+pub use orbis_types::artist_view::ArtistSort;
+
+/// The sort the button cycles to after `sort`.
+pub fn next_sort(sort: ArtistSort) -> ArtistSort {
+    match sort {
+        ArtistSort::ByName => ArtistSort::ByAlbums,
+        ArtistSort::ByAlbums => ArtistSort::ByTracks,
+        ArtistSort::ByTracks => ArtistSort::ByFormat,
+        ArtistSort::ByFormat => ArtistSort::ByRating,
+        ArtistSort::ByRating => ArtistSort::ByName,
+    }
 }
 
-impl ArtistSort {
-    pub fn next(self) -> Self {
-        match self {
-            Self::ByName => Self::ByAlbums,
-            Self::ByAlbums => Self::ByTracks,
-            Self::ByTracks => Self::ByFormat,
-            Self::ByFormat => Self::ByRating,
-            Self::ByRating => Self::ByName,
-        }
-    }
-
-    pub fn label_key(self) -> &'static str {
-        match self {
-            Self::ByName => "artists.sort_name",
-            Self::ByAlbums => "artists.sort_albums",
-            Self::ByTracks => "artists.sort_tracks",
-            Self::ByFormat => "artists.sort_format",
-            Self::ByRating => "artists.sort_rating",
-        }
+pub fn sort_label_key(sort: ArtistSort) -> &'static str {
+    match sort {
+        ArtistSort::ByName => "artists.sort_name",
+        ArtistSort::ByAlbums => "artists.sort_albums",
+        ArtistSort::ByTracks => "artists.sort_tracks",
+        ArtistSort::ByFormat => "artists.sort_format",
+        ArtistSort::ByRating => "artists.sort_rating",
     }
 }
 
@@ -48,14 +38,15 @@ pub struct ArtistsViewState {
     /// The artist page's tracks table (same as the Tracks page); `only_artist` follows `selected_artist`.
     pub table: crate::tracks::TracksViewState,
     pub grid_window: crate::tracks::page_rows::RowWindow,
-    /// Filtered, sorted artist positions for the grid; keyed on the catalog and the controls above.
-    pub order_cache: crate::library_logic::KeyedCache<Vec<usize>>,
-    /// Every artist in the current sort, so a filter keystroke only filters.
-    pub sorted_cache: crate::library_logic::KeyedCache<Vec<usize>>,
     pub albums_window: crate::tracks::page_rows::RowWindow,
 }
 
 impl ArtistsViewState {
+    /// The artists the grid lists, as the catalog is asked for them.
+    pub fn query(&self) -> ArtistQuery {
+        ArtistQuery { fav_only: self.fav_only, filter: self.filter.clone(), sort: self.sort }
+    }
+
     pub fn clear_filter(&mut self) {
         self.filter.clear();
         self.filter_active = false;
@@ -64,17 +55,6 @@ impl ArtistsViewState {
     pub fn reset_transient(&mut self) {
         self.filter_active = false;
     }
-}
-
-pub struct ArtistGroup<'a> {
-    pub key: String,
-    pub name: String,
-    pub monogram: String,
-    pub album_count: usize,
-    pub best_quality: (bool, u32, u8),
-    pub lead: &'a Track,
-    pub tracks: Vec<&'a Track>,
-    pub genres: Vec<String>,
 }
 
 pub use orbis_types::catalog_keys::artist_key;
@@ -106,15 +86,14 @@ struct ArtistAcc {
     key: String,
     name: String,
     albums: HashSet<String>,
-    /// Lowercased album names, for the filter's search text.
-    album_names: HashSet<String>,
     genres: Vec<String>,
     genres_seen: HashSet<String>,
     best_quality: (bool, u32, u8),
     tracks: Vec<usize>,
 }
 
-/// An [`ArtistGroup`] with track positions instead of borrows, so it can be cached across frames.
+/// One artist of the in-memory library, with track positions: what `OrbisApp::artist_groups_cache` is typed with until
+/// `app.tracks` goes.
 pub struct ArtistIndexGroup {
     pub key: String,
     pub name: String,
@@ -124,23 +103,6 @@ pub struct ArtistIndexGroup {
     pub lead: usize,
     pub tracks: Vec<usize>,
     pub genres: Vec<String>,
-    /// Key, genres and album names, lowercased: what the filter matches.
-    search_text: String,
-}
-
-impl ArtistIndexGroup {
-    pub fn resolve<'a>(&self, tracks: &'a [Track]) -> ArtistGroup<'a> {
-        ArtistGroup {
-            key: self.key.clone(),
-            name: self.name.clone(),
-            monogram: self.monogram.clone(),
-            album_count: self.album_count,
-            best_quality: self.best_quality,
-            lead: &tracks[self.lead],
-            tracks: self.tracks.iter().map(|&i| &tracks[i]).collect(),
-            genres: self.genres.clone(),
-        }
-    }
 }
 
 pub fn artist_index_groups(tracks: &[Track]) -> Vec<ArtistIndexGroup> {
@@ -157,7 +119,6 @@ pub fn artist_index_groups(tracks: &[Track]) -> Vec<ArtistIndexGroup> {
         if let Some(&idx) = idx_by_key.get(&key) {
             let entry = &mut raw[idx];
             entry.albums.insert(alb);
-            entry.album_names.insert(tr.album.to_lowercase());
             if entry.genres_seen.insert(g_key) {
                 entry.genres.push(genre);
             }
@@ -171,8 +132,7 @@ pub fn artist_index_groups(tracks: &[Track]) -> Vec<ArtistIndexGroup> {
             albums.insert(alb);
             let mut genres_seen = HashSet::new();
             genres_seen.insert(g_key);
-            let album_names = HashSet::from([tr.album.to_lowercase()]);
-            raw.push(ArtistAcc { key, name, albums, album_names, genres: vec![genre], genres_seen, best_quality: quality, tracks: vec![ti] });
+            raw.push(ArtistAcc { key, name, albums, genres: vec![genre], genres_seen, best_quality: quality, tracks: vec![ti] });
         }
     }
 
@@ -180,15 +140,7 @@ pub fn artist_index_groups(tracks: &[Track]) -> Vec<ArtistIndexGroup> {
         .map(|acc| {
             let lead = acc.tracks.iter().copied().find(|&i| tracks[i].cover_path.is_some()).unwrap_or(acc.tracks[0]);
             let monogram = artist_monogram(&acc.name);
-            // One haystack per artist so a filter keystroke is one `contains` per artist, not one per track.
-            // Lines are joined by '\n', which a typed query cannot contain, so no match spans two of them.
-            let mut search_text = acc.key.clone();
-            for part in acc.genres.iter().map(|g| g.to_lowercase()).chain(acc.album_names) {
-                search_text.push('\n');
-                search_text.push_str(&part);
-            }
             ArtistIndexGroup {
-                search_text,
                 key: acc.key,
                 name: acc.name,
                 monogram,
@@ -199,61 +151,5 @@ pub fn artist_index_groups(tracks: &[Track]) -> Vec<ArtistIndexGroup> {
                 genres: acc.genres,
             }
         })
-        .collect()
-}
-
-/// Track ids of the artists in `order`, in that order (Play / Shuffle on the Artists page).
-pub fn visible_artist_track_ids(groups: &[ArtistIndexGroup], order: &[usize], tracks: &[Track]) -> Vec<String> {
-    order.iter().flat_map(|&g| groups[g].tracks.iter().map(|&i| tracks[i].id.clone())).collect()
-}
-
-/// Positions in `groups` of the artists the filters keep, in display order.
-pub fn filter_and_sort_artists(
-    groups: &[ArtistIndexGroup],
-    tracks: &[Track],
-    liked: &[String],
-    fav_only: bool,
-    query: &str,
-    sort: ArtistSort,
-    ratings: &Ratings,
-) -> Vec<usize> {
-    filter_sorted_artists(groups, &sort_artists(groups, sort, ratings), tracks, liked, fav_only, query)
-}
-
-/// Every artist in display order. Cached per sort by the page, so typing a filter never re-sorts.
-pub fn sort_artists(groups: &[ArtistIndexGroup], sort: ArtistSort, ratings: &Ratings) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..groups.len()).collect();
-    let g = |i: &usize| &groups[*i];
-    match sort {
-        ArtistSort::ByName => order.sort_by(|a, b| cmp_ci(&g(a).name, &g(b).name)),
-        ArtistSort::ByRating => {
-            order.sort_by(|a, b| cmp_ci(&g(a).name, &g(b).name));
-            sort_by_rating(&mut order, |i| rating_in(ratings, &rating::artist_key(&g(i).key)));
-        }
-        ArtistSort::ByAlbums => order.sort_by(|a, b| {
-            let (a, b) = (g(a), g(b));
-            b.album_count.cmp(&a.album_count).then_with(|| b.tracks.len().cmp(&a.tracks.len())).then_with(|| cmp_ci(&a.name, &b.name))
-        }),
-        ArtistSort::ByTracks => order.sort_by(|a, b| {
-            let (a, b) = (g(a), g(b));
-            b.tracks.len().cmp(&a.tracks.len()).then_with(|| b.album_count.cmp(&a.album_count)).then_with(|| cmp_ci(&a.name, &b.name))
-        }),
-        ArtistSort::ByFormat => order.sort_by(|a, b| {
-            let (a, b) = (g(a), g(b));
-            b.best_quality.cmp(&a.best_quality).then_with(|| cmp_ci(&a.name, &b.name))
-        }),
-    }
-    order
-}
-
-/// The artists of `sorted` the filters keep, still in its order.
-pub fn filter_sorted_artists(groups: &[ArtistIndexGroup], sorted: &[usize], tracks: &[Track], liked: &[String], fav_only: bool, query: &str) -> Vec<usize> {
-    let q = query.trim().to_lowercase();
-    let liked_set: HashSet<&str> = if fav_only { liked.iter().map(String::as_str).collect() } else { HashSet::new() };
-    sorted
-        .iter()
-        .copied()
-        .filter(|&g| !fav_only || groups[g].tracks.iter().any(|&i| liked_set.contains(tracks[i].id.as_str())))
-        .filter(|&g| q.is_empty() || groups[g].search_text.contains(&q))
         .collect()
 }

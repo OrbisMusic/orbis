@@ -1,4 +1,4 @@
-use super::super::state::{ArtistIndexGroup, artist_key, artist_monogram};
+use super::super::state::{artist_key, artist_monogram};
 use crate::assets::icon_svg;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -55,14 +55,14 @@ pub(super) fn link_btn(id: impl Into<SharedString>, label: &str, url: String, ic
 }
 
 /// Name chips; names that are artists in the library open that artist's page.
-pub(super) fn artist_chips(prefix: &str, names: &[String], all: &[ArtistIndexGroup], p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+pub(super) fn artist_chips(prefix: &str, names: &[String], app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     div()
         .flex()
         .flex_wrap()
         .gap(p.px(8.0))
         .children(names.iter().take(12).enumerate().map(|(i, name)| {
             let key = artist_key(name);
-            let in_library = all.iter().any(|g| g.key == key);
+            let in_library = app.pages.artist_named(&key);
             let chip = div()
                 .id(gpui::ElementId::Name(format!("{prefix}-{i}").into()))
                 .px(p.px(11.0))
@@ -123,9 +123,9 @@ pub(super) fn fact_row(label: String, value: String, p: Palette) -> AnyElement {
 }
 
 /// One band member: monogram, name, role/instrument; opens the member's page when they are in the library.
-pub(super) fn member_row(i: usize, name: &str, detail: Option<String>, all: &[ArtistIndexGroup], p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+pub(super) fn member_row(i: usize, name: &str, detail: Option<String>, app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let key = artist_key(name);
-    let in_library = all.iter().any(|g| g.key == key);
+    let in_library = app.pages.artist_named(&key);
     let row = div()
         .id(gpui::ElementId::Name(format!("art-member-{i}").into()))
         .w_full()

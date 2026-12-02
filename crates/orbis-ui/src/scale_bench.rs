@@ -3,7 +3,7 @@
 //!   ORBIS_BENCH_N=1000000 cargo test -p orbis-ui --release --lib scale_bench -- --ignored --nocapture
 //! Each line is one build: the time it takes on the UI thread when its cache misses (catalog edit, filter, sort).
 
-use crate::artists::state::{ArtistSort, artist_index_groups, filter_sorted_artists, sort_artists};
+use crate::artists::state::artist_index_groups;
 use crate::library_logic::{GenreSort, album_index_groups, genre_index_groups};
 use crate::rating::Ratings;
 use crate::tracks::{TrackSortColumn, TracksViewState};
@@ -73,10 +73,6 @@ fn scale_bench() {
         st.classical_only = false;
         crate::compositions::logic::group_compositions(&tracks, &liked, &[], &graph, &st.spec())
     });
-
-    // Artists: a sort change, then a filter keystroke.
-    let sorted = time("sort_artists (by name)", || sort_artists(&artists, ArtistSort::ByName, &ratings));
-    time("filter_sorted_artists (\"album 1\")", || filter_sorted_artists(&artists, &sorted, &tracks, &liked, false, "album 1"));
 
     // Track table: these run on a worker above 20k tracks; the page keeps its rows meanwhile.
     let mut table = TracksViewState::default();

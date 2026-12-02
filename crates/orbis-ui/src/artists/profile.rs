@@ -5,9 +5,10 @@ mod sections;
 
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
+use crate::library_view::after_render;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use about::render_about_card;
+use about::{named_keys, render_about_card};
 use gpui::{AnyElement, Context, FontWeight, IntoElement, ParentElement, Styled, div, prelude::*};
 use orbis_types::{ArtistMetadata, LocaleId};
 use sections::{artist_chips, bullet_list, card, prose, section_title};
@@ -60,16 +61,13 @@ pub(crate) fn render_profile_cta(busy: bool, loc: LocaleId, p: Palette) -> AnyEl
 
 /// About section, Spotify / Apple Music style: one wide "About" card (story left, facts and lineup right),
 /// a two-up "Sound" row, the era timeline, then a grid of compact connection cards.
-pub(crate) fn render_profile(
-    app: &OrbisApp,
-    meta: &ArtistMetadata,
-    all: &[super::state::ArtistIndexGroup],
-    p: Palette,
-    cx: &mut Context<'_, OrbisApp>,
-) -> AnyElement {
+pub(crate) fn render_profile(app: &OrbisApp, meta: &ArtistMetadata, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let narrow = app.layout.content_w < 900.0;
-    let about = render_about_card(meta, all, narrow, loc, p, cx);
+    // Which of the named artists the library has comes from the catalog, asked once per profile.
+    let keys = named_keys(meta);
+    after_render(cx, move |pages, cx| pages.want_artists_named(keys, cx));
+    let about = render_about_card(app, meta, narrow, loc, p, cx);
 
     // --- Sound: signature + listening notes side by side ---
     let sound: Vec<AnyElement> = [("artists.signature", "audio-lines", &meta.musical_signature), ("artists.listening", "headphones", &meta.listening_notes)]
@@ -141,7 +139,7 @@ pub(crate) fn render_profile(
                     .flex_1()
                     .min_w(p.px(280.0))
                     .child(section_title(t(loc, key), icon, p))
-                    .child(artist_chips(prefix, names, all, p, cx))
+                    .child(artist_chips(prefix, names, app, p, cx))
                     .into_any_element(),
             );
         }

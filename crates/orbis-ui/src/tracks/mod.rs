@@ -96,6 +96,9 @@ impl OrbisApp {
 
     /// Plays `track_id` within the artist/album page table's current sort and column filters.
     pub fn play_from_page_table(&mut self, scope: TableScope, track_id: &str) {
+        if scope == TableScope::Artist {
+            return self.play_from_artist_table(track_id);
+        }
         if self.current_track().is_some_and(|cur| cur.id == track_id) {
             self.toggle_play();
             return;

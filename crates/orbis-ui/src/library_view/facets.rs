@@ -69,7 +69,15 @@ impl LibraryPages {
             return false;
         }
         // Non-short-circuit `|`: every source must be marked.
-        self.tracks.invalidate() | self.favorites.invalidate() | self.playlist.invalidate() | self.search.invalidate() | self.genre_tracks.invalidate()
+        self.tracks.invalidate()
+            | self.favorites.invalidate()
+            | self.playlist.invalidate()
+            | self.search.invalidate()
+            | self.genre_tracks.invalidate()
+            // The artist grid filters on likes and sorts on ratings; the artist page shows whether any track is liked.
+            | self.artists.invalidate()
+            | self.artist_tracks.invalidate()
+            | self.artist_page.invalidate()
     }
 }
 

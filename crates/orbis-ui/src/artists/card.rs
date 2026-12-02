@@ -1,6 +1,7 @@
 use super::state::artist_key;
 use crate::cover::render_cover_fill;
 use crate::i18n::tf;
+use crate::library_view::artist_tracks_query;
 use crate::play_morph::play_pause_icon;
 use crate::rating::render_stars;
 use crate::state::OrbisApp;
@@ -122,10 +123,7 @@ pub(crate) fn render_artist_card(
                             if is_cur {
                                 this.toggle_play();
                             } else {
-                                let ids: Vec<String> = this.tracks.iter().filter(|t| artist_key(&t.artist) == play_key).map(|t| t.id.clone()).collect();
-                                if !ids.is_empty() {
-                                    this.start_queue(ids, 0, artist_name.clone(), None);
-                                }
+                                this.start_query_queue(artist_tracks_query(&play_key), None, false, artist_name.clone());
                             }
                             cx.notify();
                         })),

@@ -26,7 +26,7 @@ pub fn is_remote_command_allowed(cmd: &OrbisCommand) -> bool {
         OrbisCommand::GetAlbumGraph { track_ids } => track_ids.len() <= MAX_REMOTE_QUEUE_IDS,
         OrbisCommand::ReplaceQueue { fill: QueueFill::Ids { ids, .. }, .. } => ids.len() <= MAX_REMOTE_QUEUE_IDS,
         OrbisCommand::QueueEdit { edit: QueueEdit::Append { ids } } => ids.len() <= MAX_REMOTE_QUEUE_IDS,
-        OrbisCommand::ReplaceQueue { fill: QueueFill::Query { .. }, .. }
+        OrbisCommand::ReplaceQueue { fill: QueueFill::Query { .. } | QueueFill::Artists { .. }, .. }
         | OrbisCommand::QueueEdit { .. }
         | OrbisCommand::QueueJump { .. }
         | OrbisCommand::QueueWindow { .. } => true,

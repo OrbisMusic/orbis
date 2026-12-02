@@ -19,6 +19,12 @@ pub enum QueryRequest {
     UserTags(Reply<Vec<UserTag>>),
     TagFacts(Vec<String>, Reply<HashMap<String, TagFacts>>),
     LibraryFacets(Reply<LibraryFacets>),
+    /// One artist's page by artist key; `None` when the library has no such artist.
+    ArtistDetail(String, Reply<Option<crate::artist_view::ArtistDetail>>),
+    /// Of these artist keys, the ones the library has.
+    ArtistsPresent(Vec<String>, Reply<Vec<String>>),
+    /// How many artists the library has, whatever the grid filters.
+    ArtistTotal(Reply<u64>),
     /// The mixes' candidates: these recently played ids, then one page of each user-state listing.
     MixCandidates(Vec<String>, Reply<Vec<crate::home_view::MixCandidate>>),
     /// The Home modules' facts: history track ids (one per play) and how many top artists to read.

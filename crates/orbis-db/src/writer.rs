@@ -131,6 +131,10 @@ impl OrbisDb {
     pub fn fill_queue(&self, q: &LibraryQuery, keep: impl FnMut(&str) -> bool) -> Result<Vec<QueueEntry>> {
         self.with_reader(|c| QueueStore::fill_from_query(c, q, keep))
     }
+    /// The tracks of the artists `q` keeps, artist by artist in the grid's order, as queue rows; only those whose id `keep` accepts.
+    pub fn fill_queue_artists(&self, q: &orbis_types::artist_view::ArtistQuery, keep: impl FnMut(&str) -> bool) -> Result<Vec<QueueEntry>> {
+        self.with_reader(|c| crate::listing::artists::fill_entries(c, q, keep))
+    }
     /// `(id, row, duration)` of each of `ids` with a catalog row, in their order (duplicates kept): ids enter the queue here.
     pub fn rows_for_ids(&self, ids: &[String]) -> Result<Vec<(String, i64, f32)>> {
         self.with_reader(|c| QueueStore::rows_for_ids(c, ids))

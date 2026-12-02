@@ -2,6 +2,7 @@
 //! scans from the nearest known anchor (`anchors`), and is read with index seeks from there, never `OFFSET`.
 
 mod anchors;
+pub(crate) mod artists;
 mod home;
 mod genre_facts;
 mod genres;
@@ -39,6 +40,7 @@ impl Order {
             }
             Listing::Groups(kind) => Self { from_where: groups_from(*kind), args: Vec::new(), keys: GROUP_KEYS.to_vec() },
             Listing::Genres(cards) => genres::order(*cards),
+            Listing::Artists(q) => artists::order(q),
         }
     }
 
@@ -162,6 +164,7 @@ impl OrbisStore {
         let select = |l: &Listing| match l {
             Listing::Groups(kind) => Some(group_select(*kind)),
             Listing::Genres(_) => Some(group_select(GroupKind::Genre)),
+            Listing::Artists(_) => Some(group_select(GroupKind::Artist)),
             Listing::Tracks(_) => None,
         };
         self.listings.borrow_mut().page(&self.conn, id, page, select, |r| Ok(group_row(r)?))

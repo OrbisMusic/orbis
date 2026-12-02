@@ -1,23 +1,21 @@
 use super::card::{ArtistCardData, render_artist_card};
-use super::state::{ArtistIndexGroup, artist_key};
+use super::state::{artist_key, artist_monogram};
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::library_view::after_render;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use crate::tracks::page_rows::windowed_rows;
+use crate::tracks::page_rows::{row_range, windowed_rows};
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
 use orbis_types::LocaleId;
+use orbis_types::library_query::Listing;
 
-pub(super) fn render_artists_grid_body(
-    app: &OrbisApp,
-    all_artists: &[ArtistIndexGroup],
-    artists: &[usize],
-    fav_on: bool,
-    p: Palette,
-    cx: &mut Context<'_, OrbisApp>,
-) -> AnyElement {
+/// The artist cards the catalog lists, a page at a time: cards not read yet leave their cell blank in a row of the same
+/// height, and the lead track of each drawn card (its cover) comes from the track cache.
+pub(super) fn render_artists_grid_body(app: &OrbisApp, fav_on: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
-    if artists.is_empty() {
+    let src = &app.pages.artists;
+    if src.is_empty() {
         return div()
             .w_full()
             .py(p.px(54.0))
@@ -63,33 +61,47 @@ pub(super) fn render_artists_grid_body(
     let cols = app.layout.artist_cols().max(1);
     let gap = if app.layout.content_w < 640.0 { 16.0 } else { 24.0 };
     let avatar_sz = app.layout.artist_avatar_sz(cols, gap);
-    // Card data for the drawn rows only: a million-track library has ~100k artists.
-    let card = |i: usize| {
-        let g = &all_artists[artists[i]];
-        let lead = &app.tracks[g.lead];
-        ArtistCardData {
-            rating: app.rating(&crate::rating::artist_key(&g.key)),
-            key: g.key.clone(),
-            name: g.name.clone(),
-            monogram: g.monogram.clone(),
-            album_count: g.album_count,
-            track_count: g.tracks.len(),
-            lead_id: lead.id.clone(),
-            cover_path: lead.cover_path.clone(),
-        }
-    };
-    let row_count = artists.len().div_ceil(cols);
+    let count = usize::try_from(src.total().unwrap_or(0)).unwrap_or(usize::MAX);
+    let row_count = count.div_ceil(cols);
     let cur_artist = app.current_track().map(|t| artist_key(&t.artist)).unwrap_or_default();
     let is_live = app.is_playing();
     // Avatar + margins + stars + 26px gap (px), plus name and meta lines (font-scaled, line-height 1.618);
     // fixed so the windowed spacers stay exact.
     let row_h = p.px(avatar_sz + 53.0) + p.text((13.8 + 11.8) * 1.618);
+
+    // The cards on screen (and the covers they need) are read after this frame; a page landing repaints.
+    let (top, vh) = app.artists_view.grid_window.get();
+    let rows = row_range(top, vh, f32::from(row_h), row_count);
+    let wanted = (rows.start * cols) as u64..((rows.end * cols).min(count)) as u64;
+    let leads: Vec<String> = (wanted.start..wanted.end).filter_map(|n| src.row(n)).map(|g| g.lead_id.clone()).collect();
+    let listing = Listing::Artists(app.artists_view.query());
+    after_render(cx, move |pages, cx| {
+        pages.artists.set_listing(listing);
+        pages.artists.want(wanted, cx);
+        for id in &leads {
+            pages.cache.get(id, cx);
+        }
+    });
+
     windowed_rows(&app.artists_view.grid_window, row_count, row_h, |row_idx| {
         let start = row_idx * cols;
-        let end = (start + cols).min(artists.len());
+        let end = (start + cols).min(count);
         let mut row_cards: Vec<AnyElement> = (start..end)
             .enumerate()
-            .map(|(col_idx, i)| render_artist_card((row_idx, col_idx), avatar_sz, &card(i), &cur_artist, is_live, loc, p, cx))
+            .map(|(col_idx, i)| {
+                let Some(g) = src.row(i as u64) else { return div().flex_1().min_w(p.px(0.0)).into_any_element() };
+                let card = ArtistCardData {
+                    rating: app.rating(&crate::rating::artist_key(&g.key)),
+                    key: g.key.clone(),
+                    name: g.name.clone(),
+                    monogram: artist_monogram(&g.name),
+                    album_count: usize::try_from(g.album_count).unwrap_or(usize::MAX),
+                    track_count: usize::try_from(g.track_count).unwrap_or(usize::MAX),
+                    lead_id: g.lead_id.clone(),
+                    cover_path: app.pages.cache.cached(&g.lead_id).and_then(|t| t.cover_path.clone()),
+                };
+                render_artist_card((row_idx, col_idx), avatar_sz, &card, &cur_artist, is_live, loc, p, cx)
+            })
             .collect();
         row_cards.resize_with(cols, || div().flex_1().min_w(p.px(0.0)).into_any_element());
         div().w_full().h(row_h).flex().gap(p.px(gap)).children(row_cards).into_any_element()
