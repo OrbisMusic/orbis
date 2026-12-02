@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-anyhow.workspace = true
 orbis-dsp = { path = "../orbis-dsp" }
 symphonia.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

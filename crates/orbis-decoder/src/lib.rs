@@ -1,12 +1,13 @@
 mod audio_toolbox_dec;
 mod dsd_parse;
 pub mod dsf_dff;
+mod error;
 mod symphonia_dec;
 
 pub use audio_toolbox_dec::{AudioToolboxInfo, ExtAudioDecoder, probe_native_audio};
 pub use dsf_dff::{DsdContainer, DsdMeta, DsdStream};
+pub use error::{Error, Result};
 
-use anyhow::Result;
 use orbis_dsp::SincResampler;
 use std::path::Path;
 use symphonia_dec::SymphoniaInner;

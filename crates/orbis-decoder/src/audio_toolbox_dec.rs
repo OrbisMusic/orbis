@@ -1,5 +1,8 @@
+// Calls AudioToolbox and CoreFoundation through FFI.
+#![allow(unsafe_code)]
+
 #[cfg(not(target_os = "macos"))]
-use anyhow::{Result, bail};
+use crate::{Error, Result};
 use std::path::Path;
 
 #[derive(Debug, Clone)]
@@ -13,7 +16,7 @@ pub struct AudioToolboxInfo {
 #[cfg(target_os = "macos")]
 mod mac {
     use super::AudioToolboxInfo;
-    use anyhow::{Result, bail};
+    use crate::{Error, Result};
     use std::ffi::c_void;
     use std::os::unix::ffi::OsStrExt;
     use std::path::Path;
@@ -77,7 +80,8 @@ mod mac {
         pub src_rate: u32,
     }
 
-    // ExtAudioFileRef is owned exclusively by one audio worker thread.
+    // SAFETY: the ExtAudioFileRef is owned by this value alone (disposed once in Drop) and is not tied to
+    // the thread that opened it; one audio worker thread uses it at a time.
     unsafe impl Send for ExtAudioDecoder {}
 
     impl ExtAudioDecoder {
@@ -85,18 +89,21 @@ mod mac {
         fn open_native(path: &Path) -> Result<(Self, AudioStreamBasicDescription)> {
             let bytes = path.as_os_str().as_bytes();
             if bytes.is_empty() {
-                bail!("empty path");
+                return Err(Error::BadPath);
             }
+            // SAFETY: `bytes` is valid for `bytes.len()` bytes and is copied by CFURL (null selects the default
+            // allocator); `url` is non-null-checked, released exactly once after the open; `file_ref` and the
+            // property out-pointers are live locals whose sizes are passed alongside them.
             unsafe {
                 let url = CFURLCreateFromFileSystemRepresentation(std::ptr::null(), bytes.as_ptr(), bytes.len() as isize, 0);
                 if url.is_null() {
-                    bail!("CFURL creation failed");
+                    return Err(Error::BadPath);
                 }
                 let mut file_ref: ExtAudioFileRef = std::ptr::null_mut();
                 let st = ExtAudioFileOpenURL(url, &mut file_ref);
                 CFRelease(url);
                 if st != 0 || file_ref.is_null() {
-                    bail!("ExtAudioFileOpenURL failed: OSStatus {st}");
+                    return Err(Error::AudioToolbox { call: "ExtAudioFileOpenURL", status: st });
                 }
                 let mut dec = Self { file_ref, src_rate: 0 };
                 let mut asbd = AudioStreamBasicDescription::default();
@@ -118,6 +125,7 @@ mod mac {
             }
             let mut frames = 0_i64;
             let mut frames_sz = std::mem::size_of::<i64>() as u32;
+            // SAFETY: `dec.file_ref` is open (owned by `dec`); `frames` is a live i64 and `frames_sz` its size.
             let _ =
                 unsafe { ExtAudioFileGetProperty(dec.file_ref, K_EXT_AUDIO_FILE_PROP_FILE_LENGTH_FRAMES, &mut frames_sz, (&mut frames as *mut i64).cast()) };
             Some(AudioToolboxInfo {
@@ -145,6 +153,7 @@ mod mac {
                 bits_per_channel: 32,
                 reserved: 0,
             };
+            // SAFETY: `dec.file_ref` is open; `client_asbd` is a live, correctly sized ASBD read during the call.
             let s2 = unsafe {
                 ExtAudioFileSetProperty(
                     dec.file_ref,
@@ -154,7 +163,7 @@ mod mac {
                 )
             };
             if s2 != 0 {
-                bail!("ExtAudioFileSetProperty client format failed: OSStatus {s2}");
+                return Err(Error::AudioToolbox { call: "ExtAudioFileSetProperty client format", status: s2 });
             }
             Ok(dec)
         }
@@ -162,6 +171,7 @@ mod mac {
         pub fn seek(&mut self, seconds: f64) -> bool {
             let safe = if seconds.is_finite() { seconds.clamp(0.0, 86_400.0 * 7.0) } else { 0.0 };
             let frame = (safe * f64::from(self.src_rate)).round() as i64;
+            // SAFETY: `self.file_ref` stays open for the life of `self`.
             unsafe { ExtAudioFileSeek(self.file_ref, frame) == 0 }
         }
 
@@ -176,6 +186,8 @@ mod mac {
             let mut frames = max_frames;
             let mut list =
                 AudioBufferList { num_buffers: 1, buffers: [AudioBuffer { num_channels: 2, data_byte_size: byte_size, data: out.as_mut_ptr().cast() }] };
+            // SAFETY: `self.file_ref` is open; `list` describes `out`, which is writable for `byte_size` bytes
+            // (`max_frames` stereo f32 frames), and `frames` never asks for more than that.
             let st = unsafe { ExtAudioFileRead(self.file_ref, &mut frames, &mut list) };
             if st != 0 {
                 return 0;
@@ -187,6 +199,7 @@ mod mac {
     impl Drop for ExtAudioDecoder {
         fn drop(&mut self) {
             if !self.file_ref.is_null() {
+                // SAFETY: the handle is non-null, open, and nulled right after so it is disposed exactly once.
                 unsafe {
                     ExtAudioFileDispose(self.file_ref);
                 }
@@ -217,7 +230,7 @@ pub struct ExtAudioDecoder {
 #[cfg(not(target_os = "macos"))]
 impl ExtAudioDecoder {
     pub fn open(_path: &Path, _out_rate: u32) -> Result<Self> {
-        bail!("AudioToolbox is only available on macOS")
+        Err(Error::NoAudioToolbox)
     }
     pub fn seek(&mut self, _seconds: f64) -> bool {
         false

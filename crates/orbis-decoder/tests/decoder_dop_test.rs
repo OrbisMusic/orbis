@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use orbis_decoder::{AudioSource, DsdContainer, DsdStream, probe_native_audio};
 use orbis_dsp::{DOP_MARKER_EVEN, DOP_MARKER_ODD};
 use std::fs;

@@ -1,5 +1,5 @@
 use crate::dsd_parse::{parse_dff, parse_dsf};
-use anyhow::{Context, Result, bail};
+use crate::{Error, Result};
 use orbis_dsp::{DoPPacker, DsdToPcm64};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -46,14 +46,14 @@ pub struct DsdStream {
 
 impl DsdStream {
     pub fn open(path: &Path) -> Result<Self> {
-        let mut file = File::open(path).with_context(|| format!("open DSD {}", path.display()))?;
+        let mut file = File::open(path).map_err(|source| Error::Open { path: path.to_path_buf(), source })?;
         let mut magic = [0_u8; 4];
         file.read_exact(&mut magic)?;
         file.seek(SeekFrom::Start(0))?;
         let meta = match &magic {
             b"DSD " => parse_dsf(&mut file)?,
             b"FRM8" => parse_dff(&mut file)?,
-            _ => bail!("unsupported DSD header"),
+            _ => return Err(Error::InvalidDsd("unsupported DSD header".into())),
         };
         file.seek(SeekFrom::Start(meta.data_offset))?;
         // 4 bytes (32 DSD bits) per PCM frame: DSD64 (2.8224 MHz) -> 88.2 kHz PCM.
