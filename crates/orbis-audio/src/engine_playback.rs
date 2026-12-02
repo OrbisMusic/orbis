@@ -13,7 +13,6 @@ impl AudioEngine {
     pub fn load(&self, path: PathBuf, start_sec: f64, duration_secs: f64, autoplay: bool) {
         self.telemetry.load_failed.store(false, Ordering::Relaxed);
         self.telemetry.ended.store(false, Ordering::Relaxed);
-        self.take_read_failed();
         self.send_cmd(AudioCmd::Load { path, start_sec, duration_secs, autoplay });
     }
     pub fn preload_next(&self, path: PathBuf, duration_secs: f64, same_album: bool) {
@@ -87,8 +86,8 @@ impl AudioEngine {
     pub fn take_load_failed(&self) -> bool {
         self.telemetry.load_failed.swap(false, Ordering::Relaxed)
     }
-    /// Why the track that just ended could not be read to its end, once.
-    pub fn take_read_failed(&self) -> Option<String> {
+    /// `(file, error)` of the track that just ended because it could not be read to its end, once.
+    pub fn take_read_failed(&self) -> Option<(PathBuf, String)> {
         self.telemetry.read_failed.lock().ok().and_then(|mut slot| slot.take())
     }
     pub fn elapsed(&self) -> f64 {

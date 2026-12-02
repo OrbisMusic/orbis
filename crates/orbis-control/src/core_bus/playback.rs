@@ -111,12 +111,11 @@ impl OrbisCore {
                 self.emit_state_and_ledger();
             }
         }
-        // Before the slot moves on, so the toast names the track that failed; a preview's failure stays silent.
-        if let Some(error) = self.audio.take_read_failed()
-            && self.preview_path.is_none()
-            && let Some(tr) = self.current_track()
+        // Named after the file the worker was reading, wherever the slot is now; a preview's failure stays silent.
+        if let Some((path, error)) = self.audio.take_read_failed()
+            && self.preview_path.as_ref() != Some(&path)
         {
-            self.emit(CoreEvent::read_failed(&tr.audio_path, error));
+            self.emit(CoreEvent::read_failed(&path, error));
         }
         if self.preview_path.is_none()
             && self.audio.take_gapless_advanced()

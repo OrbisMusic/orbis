@@ -1,33 +1,16 @@
 use super::direct_hal::{f32_to_i32_msb, push_pending_dop};
 use super::ring_frames_for;
 use orbis_audio_mac::HalWordFrame;
+use orbis_decoder::test_wav::{CutReader, wav};
 use rtrb::RingBuffer;
+use std::io::ErrorKind;
 
 #[test]
 fn ir_tap_sum_does_not_scale_with_resample_ratio() {
     // 48 kHz stereo 16-bit WAV holding a single full-scale impulse mid-file.
-    let frames = 4_000_u32;
-    let mut wav = Vec::new();
-    for chunk in [
-        &b"RIFF"[..],
-        &(36 + frames * 4).to_le_bytes(),
-        b"WAVEfmt ",
-        &16_u32.to_le_bytes(),
-        &1_u16.to_le_bytes(),
-        &2_u16.to_le_bytes(),
-        &48_000_u32.to_le_bytes(),
-        &(48_000_u32 * 4).to_le_bytes(),
-        &4_u16.to_le_bytes(),
-        &16_u16.to_le_bytes(),
-        b"data",
-        &(frames * 4).to_le_bytes(),
-    ] {
-        wav.extend_from_slice(chunk);
-    }
-    for i in 0..frames {
-        let s: i16 = if i == 1_000 { i16::MAX } else { 0 };
-        wav.extend_from_slice(&[s.to_le_bytes(), s.to_le_bytes()].concat());
-    }
+    let mut samples = [0_i16; 8_000];
+    samples[2_000..2_002].fill(i16::MAX);
+    let wav = wav(48_000, 2, &samples);
     let path = std::env::temp_dir().join(format!("orbis-ir-impulse-{}.wav", std::process::id()));
     std::fs::write(&path, wav).unwrap();
     for rate in [96_000, 24_000, 48_000] {
@@ -79,25 +62,21 @@ fn f32_to_i32_msb_scales_and_guards_nan() {
 }
 
 #[test]
-fn a_read_failure_is_reported_once_and_the_track_ends() {
-    /// A WAV header promising a second of 48 kHz mono audio, then a dropped connection after a few bytes of it.
-    struct Dropped(std::io::Cursor<Vec<u8>>);
-    impl std::io::Read for Dropped {
-        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-            match self.0.read(buf)? {
-                0 => Err(std::io::ErrorKind::BrokenPipe.into()),
-                n => Ok(n),
-            }
-        }
-    }
-    let mut wav = [&b"RIFF"[..], &96_036_u32.to_le_bytes(), b"WAVEfmt ", &[16, 0, 0, 0, 1, 0, 1, 0], &48_000_u32.to_le_bytes()].concat();
-    wav.extend_from_slice(&[&96_000_u32.to_le_bytes()[..], &[2, 0, 16, 0], b"data", &96_000_u32.to_le_bytes(), &[0; 4_000]].concat());
-    let mut dec = crate::decoder::DecodedStream::open_stream(Dropped(std::io::Cursor::new(wav)), "wav", 48_000).unwrap();
+fn a_read_failure_is_reported_once_for_the_track_that_failed() {
+    // A second of 48 kHz mono audio promised, then a dropped connection 4,000 bytes into it.
+    let mut wav = wav(48_000, 1, &[0; 48_000]);
+    wav.truncate(44 + 4_000);
+    let mut dec = crate::decoder::DecodedStream::open_stream(CutReader::new(wav, Some(ErrorKind::BrokenPipe)), "wav", 48_000).unwrap();
+    dec.path = "/Volumes/NAS/a.flac".into();
     let mut block = vec![0.0_f32; 1_024];
     while dec.fill_stereo(&mut block) > 0 {}
     assert!(dec.ended, "the worker takes its usual end-of-track path");
     let tel = super::SharedTelemetry::default();
-    super::report_read_error(&dec, &tel);
-    assert!(tel.read_failed.lock().unwrap().take().is_some());
-    assert_eq!(tel.read_failed.lock().unwrap().take(), None, "one failure, one report");
+    super::report_read_error(&mut dec, &tel);
+    let (path, error) = tel.read_failed.lock().unwrap().take().unwrap();
+    assert_eq!(path, std::path::Path::new("/Volumes/NAS/a.flac"), "named after the stream that failed, not the core's slot");
+    assert!(!error.is_empty());
+    assert_eq!(dec.read_error(), None, "the decoder's error is consumed");
+    super::report_read_error(&mut dec, &tel);
+    assert_eq!(tel.read_failed.lock().unwrap().take(), None, "pressing Play again does not report it again");
 }

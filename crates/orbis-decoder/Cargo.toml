@@ -9,5 +9,9 @@ orbis-dsp = { path = "../orbis-dsp" }
 symphonia.workspace = true
 thiserror.workspace = true
 
+[features]
+# Test helpers (`test_wav`) for dependent crates' tests.
+test-support = []
+
 [lints]
 workspace = true

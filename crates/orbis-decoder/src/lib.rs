@@ -3,13 +3,15 @@ mod dsd_parse;
 pub mod dsf_dff;
 mod error;
 mod symphonia_dec;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_wav;
 
 pub use audio_toolbox_dec::{AudioToolboxInfo, ExtAudioDecoder, probe_native_audio};
 pub use dsf_dff::{DsdContainer, DsdMeta, DsdStream};
 pub use error::{Error, Result};
 
 use orbis_dsp::SincResampler;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use symphonia_dec::SymphoniaInner;
 
 #[allow(clippy::large_enum_variant)] // one value per open track, never moved in a hot path
@@ -21,6 +23,8 @@ enum SourceKind {
 
 pub struct AudioSource {
     kind: SourceKind,
+    /// The file being read; empty for a live stream.
+    pub path: PathBuf,
     pub src_rate: u32,
     pub out_rate: u32,
     pub is_dsd: bool,
@@ -34,7 +38,7 @@ impl AudioSource {
         let out_rate = out_rate.max(8_000);
         let source = Box::new(symphonia::core::io::ReadOnlySource::new(reader));
         let (inner, src_rate) = SymphoniaInner::open_stream(source, ext, out_rate)?;
-        Ok(Self { kind: SourceKind::Symphonia(inner), src_rate, out_rate, is_dsd: false, position_secs: 0.0, ended: false })
+        Ok(Self { kind: SourceKind::Symphonia(inner), path: PathBuf::new(), src_rate, out_rate, is_dsd: false, position_secs: 0.0, ended: false })
     }
 
     pub fn open(path: &Path, out_rate: u32) -> Result<Self> {
@@ -52,6 +56,7 @@ impl AudioSource {
                     out_frames: Vec::new(),
                     out_idx: 0,
                 },
+                path: path.to_path_buf(),
                 src_rate: dsd_rate,
                 out_rate,
                 is_dsd: true,
@@ -60,11 +65,13 @@ impl AudioSource {
             });
         }
         match SymphoniaInner::open(path, &ext, out_rate) {
-            Ok((inner, src_rate)) => Ok(Self { kind: SourceKind::Symphonia(inner), src_rate, out_rate, is_dsd: false, position_secs: 0.0, ended: false }),
+            Ok((inner, src_rate)) => {
+                Ok(Self { kind: SourceKind::Symphonia(inner), path: path.to_path_buf(), src_rate, out_rate, is_dsd: false, position_secs: 0.0, ended: false })
+            }
             Err(sym_err) => {
                 let dec = ExtAudioDecoder::open(path, out_rate).map_err(|_| sym_err)?;
                 let src_rate = dec.src_rate;
-                Ok(Self { kind: SourceKind::AudioToolbox(dec), src_rate, out_rate, is_dsd: false, position_secs: 0.0, ended: false })
+                Ok(Self { kind: SourceKind::AudioToolbox(dec), path: path.to_path_buf(), src_rate, out_rate, is_dsd: false, position_secs: 0.0, ended: false })
             }
         }
     }
@@ -95,6 +102,15 @@ impl AudioSource {
             SourceKind::Symphonia(s) => s.read_error.as_deref(),
             SourceKind::AudioToolbox(at) => at.read_error.as_deref(),
             SourceKind::Dsd { stream, .. } => stream.read_error.as_deref(),
+        }
+    }
+
+    /// Takes [`Self::read_error`], so one failure is reported once.
+    pub fn take_read_error(&mut self) -> Option<String> {
+        match &mut self.kind {
+            SourceKind::Symphonia(s) => s.read_error.take(),
+            SourceKind::AudioToolbox(at) => at.read_error.take(),
+            SourceKind::Dsd { stream, .. } => stream.read_error.take(),
         }
     }
 
@@ -181,21 +197,4 @@ fn next_dsd_pcm_frame(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_seek_forgets_the_read_error() {
-        // 48 kHz mono 16-bit WAV holding one second of silence.
-        let mut wav = [&b"RIFF"[..], &96_036_u32.to_le_bytes(), b"WAVEfmt ", &[16, 0, 0, 0, 1, 0, 1, 0], &48_000_u32.to_le_bytes()].concat();
-        wav.extend_from_slice(&[&96_000_u32.to_le_bytes()[..], &[2, 0, 16, 0], b"data", &96_000_u32.to_le_bytes(), &[0; 96_000]].concat());
-        let path = std::env::temp_dir().join(format!("orbis-dec-seek-{}.wav", std::process::id()));
-        std::fs::write(&path, wav).unwrap();
-        let mut source = AudioSource::open(&path, 48_000).unwrap();
-        let _ = std::fs::remove_file(&path);
-        let SourceKind::Symphonia(s) = &mut source.kind else { panic!("WAV opens with Symphonia") };
-        s.read_error = Some("host is down".into());
-        assert!(source.seek(0.0));
-        assert_eq!(source.read_error(), None);
-    }
-}
+mod read_failure_tests;

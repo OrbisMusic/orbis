@@ -52,8 +52,9 @@ pub struct SharedTelemetry {
     pub peak_r_bits: AtomicU32,
     pub convolver_active: AtomicBool,
     pub au_active: AtomicBool,
-    /// Why the track that just ended could not be read to its end; set by the worker, never by the output callback.
-    pub read_failed: Mutex<Option<String>>,
+    /// `(file, error)` of the track that just ended because it could not be read to its end; set by the worker, never
+    /// by the output callback.
+    pub read_failed: Mutex<Option<(PathBuf, String)>>,
 }
 
 impl Default for SharedTelemetry {
@@ -82,11 +83,11 @@ impl Default for SharedTelemetry {
 
 /// Reports why `dec`, now over, stopped early, if a read failed; called once where the worker sees the track end.
 /// shortcut: a track that fails inside its final crossfade window is promoted away unreported; report there too if users hit it.
-pub fn report_read_error(dec: &DecodedStream, tel: &SharedTelemetry) {
-    if let Some(error) = dec.read_error()
+pub fn report_read_error(dec: &mut DecodedStream, tel: &SharedTelemetry) {
+    if let Some(error) = dec.take_read_error()
         && let Ok(mut slot) = tel.read_failed.lock()
     {
-        *slot = Some(error.to_owned());
+        *slot = Some((dec.path.clone(), error));
     }
 }
 
