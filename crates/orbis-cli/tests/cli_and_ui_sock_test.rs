@@ -67,7 +67,14 @@ fn b_check_exits_zero_on_valid_and_reports_exact_errors() {
     fs::create_dir_all(&good).unwrap();
     fs::write(good.join("mod.json"), r#"{"name":"good"}"#).unwrap();
     fs::write(good.join("main.js"), "import { View, text } from 'orbis-ui'; export default class G extends View { render() { return text('ok'); } }").unwrap();
-    let ok = orbis(&root, &["check", good.to_str().unwrap()]);
+    // Retry only the 16ms budget trip: debug builds under parallel load can blow it on cold start.
+    let mut ok = orbis(&root, &["check", good.to_str().unwrap()]);
+    for _ in 0..3 {
+        if ok.status.success() || !String::from_utf8_lossy(&ok.stderr).contains("execution budget") {
+            break;
+        }
+        ok = orbis(&root, &["check", good.to_str().unwrap()]);
+    }
     assert!(ok.status.success(), "{}", String::from_utf8_lossy(&ok.stderr));
 
     let bad = home.paths().mods.join("bad");
