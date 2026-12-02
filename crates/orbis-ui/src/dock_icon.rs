@@ -1,4 +1,6 @@
 //! Dock icon follows the playing track's album cover; the app icon comes back when playback stops.
+// Sets the Dock icon through AppKit (objc).
+#![allow(unsafe_code)]
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
@@ -74,6 +76,8 @@ fn set_icon(png: Option<&[u8]>) {
     use cocoa::base::{id, nil};
     use objc::{class, msg_send, sel, sel_impl};
 
+    // SAFETY: `bytes` outlives the call (NSData copies them); the NSImage we alloc is released after AppKit retains
+    // it, and a nil image is AppKit's documented way to restore the bundle icon.
     unsafe {
         let mut image: id = nil;
         if let Some(bytes) = png {
@@ -92,6 +96,7 @@ fn set_icon(png: Option<&[u8]>) {
 fn set_icon(_png: Option<&[u8]>) {}
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     #[test]
     fn thumbnail_is_round_square_icon_and_rejects_missing_file() {

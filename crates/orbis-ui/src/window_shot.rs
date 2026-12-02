@@ -1,4 +1,6 @@
 //! `orbis shot`: captures Orbis's own window via `CGWindowListCreateImage` and writes a PNG.
+// Captures the window through AppKit and CoreGraphics (C/objc APIs).
+#![allow(unsafe_code)]
 
 use serde_json::{Value, json};
 use std::path::Path;
@@ -76,16 +78,23 @@ mod mac {
 
     /// First visible main-capable NSWindow number; must run on the main (GPUI) thread.
     fn own_window_number() -> Option<u32> {
+        // SAFETY: called on the main thread (see the doc comment), where NSApp is valid.
         let app = unsafe { NSApp() };
         if app == nil {
             return None;
         }
+        // SAFETY: `app` is the non-nil NSApp.
         let list: id = unsafe { msg_send![app, windows] };
+        // SAFETY: `list` is checked non-nil before `count`.
         let count: usize = if list == nil { 0 } else { unsafe { msg_send![list, count] } };
         (0..count).find_map(|i| {
+            // SAFETY: `i < count`, so `objectAtIndex:` stays in bounds.
             let win: id = unsafe { msg_send![list, objectAtIndex: i] };
+            // SAFETY: `win` is an NSWindow from the app's window list.
             let visible: BOOL = unsafe { msg_send![win, isVisible] };
+            // SAFETY: `win` is an NSWindow from the app's window list.
             let main: BOOL = unsafe { msg_send![win, canBecomeMainWindow] };
+            // SAFETY: `win` is an NSWindow from the app's window list.
             let n: isize = unsafe { msg_send![win, windowNumber] };
             (visible != NO && main != NO && n > 0).then_some(n as u32)
         })
@@ -93,31 +102,44 @@ mod mac {
 
     pub fn capture_own_window() -> Result<(u32, u32, Vec<u8>), String> {
         let wid = own_window_number().ok_or("shot: no visible Orbis window (headless or before first frame)")?;
+        // SAFETY: CoreGraphics call with plain values; the result is null-checked below.
         let img = unsafe { CGWindowListCreateImage(NULL_RECT, INCLUDING_WINDOW, wid, BOUNDS_IGNORE_FRAMING) };
         if img.is_null() {
             return Err("shot: CGWindowListCreateImage returned no image".into());
         }
+        // SAFETY: `img` is a non-null CGImage owned here.
         let out = unsafe { to_rgba(img) };
+        // SAFETY: balances the +1 from `CGWindowListCreateImage`, after `to_rgba` is done with it.
         unsafe { CGImageRelease(img) };
         out
     }
 
+    /// # Safety
+    /// `img` must be a valid CGImage that outlives the call.
     unsafe fn to_rgba(img: *mut c_void) -> Result<(u32, u32, Vec<u8>), String> {
+        // SAFETY: `img` is the non-null CGImage from `capture_own_window`, released only after `to_rgba` returns.
         let (w, h) = unsafe { (CGImageGetWidth(img), CGImageGetHeight(img)) };
+        // SAFETY: `img` is the non-null CGImage from `capture_own_window`, released only after `to_rgba` returns.
         let stride = unsafe { CGImageGetBytesPerRow(img) };
+        // SAFETY: `img` is the non-null CGImage from `capture_own_window`, released only after `to_rgba` returns.
         if w == 0 || h == 0 || unsafe { CGImageGetBitsPerPixel(img) } != 32 {
             return Err("shot: window has no 32-bit frame yet".into());
         }
+        // SAFETY: `img` is the non-null CGImage from `capture_own_window`, released only after `to_rgba` returns.
         let little = unsafe { CGImageGetBitmapInfo(img) } & BYTE_ORDER_MASK == BYTE_ORDER_32_LITTLE;
+        // SAFETY: `img` is the non-null CGImage from `capture_own_window`, released only after `to_rgba` returns.
         let data = unsafe { CGDataProviderCopyData(CGImageGetDataProvider(img)) };
         if data.is_null() {
             return Err("shot: no pixel data".into());
         }
+        // SAFETY: `data` is the non-null CFData copied above.
         let len = unsafe { CFDataGetLength(data) } as usize;
         if len < stride * (h - 1) + w * 4 {
+            // SAFETY: `data` is the CFData copied above, released once on this path.
             unsafe { CFRelease(data) };
             return Err("shot: truncated pixel data".into());
         }
+        // SAFETY: `data` is alive until the release below and holds `len` bytes at its byte pointer.
         let src = unsafe { std::slice::from_raw_parts(CFDataGetBytePtr(data), len) };
         let mut rgba = Vec::with_capacity(w * h * 4);
         for row in 0..h {
@@ -127,6 +149,7 @@ mod mac {
                 rgba.extend_from_slice(&[r, g, b, a]);
             }
         }
+        // SAFETY: `data` is the CFData copied above, released once on this path after `src` is no longer used.
         unsafe { CFRelease(data) };
         Ok((w as u32, h as u32, rgba))
     }

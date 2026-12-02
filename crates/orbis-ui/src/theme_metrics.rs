@@ -1,3 +1,5 @@
+// Sets the app appearance through AppKit (objc).
+#![allow(unsafe_code)]
 use gpui::{Pixels, Rgba, SharedString, px};
 use orbis_deck::ResolvedTheme;
 use orbis_types::ColorMode;
@@ -161,6 +163,8 @@ pub fn sync_native_appearance(mode: ColorMode) {
         foundation::{NSAutoreleasePool, NSString},
     };
     use objc::{class, msg_send, sel, sel_impl};
+    // SAFETY: plain AppKit messages to class objects and NSApp; returns before touching NSApp off the main thread,
+    // and the string we alloc is released inside the pool.
     unsafe {
         let is_main: BOOL = msg_send![class!(NSThread), isMainThread];
         if is_main == NO {

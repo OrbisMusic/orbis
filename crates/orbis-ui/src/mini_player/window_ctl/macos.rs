@@ -1,3 +1,5 @@
+// Drives the main NSWindow through AppKit (objc) and libdispatch.
+#![allow(unsafe_code)]
 use super::*;
 use cocoa::appkit::{NSApp, NSScreen, NSWindow, NSWindowButton, NSWindowCollectionBehavior, NSWindowStyleMask};
 use cocoa::base::{BOOL, NO, YES, id, nil};
@@ -9,13 +11,17 @@ use std::ptr::addr_of;
 
 struct PoolGuard(id);
 impl PoolGuard {
+    /// # Safety
+    /// Main thread only; the guard must drop on the thread that made it.
     unsafe fn new() -> Self {
+        // SAFETY: the caller is on the main thread, so the pool nests in its run loop.
         Self(unsafe { NSAutoreleasePool::new(nil) })
     }
 }
 impl Drop for PoolGuard {
     fn drop(&mut self) {
         if self.0 != nil {
+            // SAFETY: `self.0` is the pool made in `new`, drained once on the same thread.
             unsafe {
                 let _: () = msg_send![self.0, drain];
             }
@@ -24,6 +30,7 @@ impl Drop for PoolGuard {
 }
 
 unsafe fn is_main_thread() -> bool {
+    // SAFETY: class message with no arguments, valid on any thread.
     let is_main: BOOL = unsafe { msg_send![class!(NSThread), isMainThread] };
     is_main != NO
 }
@@ -43,7 +50,9 @@ unsafe extern "C" {
 
 extern "C" fn run_deferred(ctx: *mut c_void) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `ctx` is the `Box::into_raw` from `defer_on_main_queue`, handed to this callback exactly once.
         let work = unsafe { Box::from_raw(ctx as *mut Box<dyn FnOnce() + Send>) };
+        // SAFETY: GCD runs this on the main queue, i.e. the main thread.
         let _pool = unsafe { PoolGuard::new() };
         work();
     }));
@@ -51,6 +60,7 @@ extern "C" fn run_deferred(ctx: *mut c_void) {
 
 fn defer_on_main_queue(f: impl FnOnce() + Send + 'static) {
     let boxed: Box<Box<dyn FnOnce() + Send>> = Box::new(Box::new(f));
+    // SAFETY: the main queue is a static libdispatch object; ownership of `boxed` passes to `run_deferred`.
     unsafe {
         dispatch_async_f(addr_of!(_dispatch_main_q), Box::into_raw(boxed) as *mut c_void, run_deferred);
     }
@@ -64,76 +74,79 @@ fn to_ns_rect(f: WindowFrame) -> NSRect {
 }
 
 unsafe fn active_window() -> Option<id> {
-    let app = unsafe { NSApp() };
-    if app == nil {
-        return None;
-    }
-    let is_main_candidate = |w: id| -> bool {
-        if w == nil {
-            return false;
+    // SAFETY: main thread (callers check or run on the main queue); every receiver is NSApp, its window list or a
+    // window from it, nil-checked, and indices stay below `count`.
+    unsafe {
+        let app = NSApp();
+        if app == nil {
+            return None;
         }
-        let can_main: BOOL = unsafe { msg_send![w, canBecomeMainWindow] };
-        can_main != NO
-    };
-    let main: id = unsafe { msg_send![app, mainWindow] };
-    if is_main_candidate(main) {
-        return Some(main);
-    }
-    let key: id = unsafe { msg_send![app, keyWindow] };
-    if is_main_candidate(key) {
-        return Some(key);
-    }
-    let list: id = unsafe { msg_send![app, windows] };
-    if list == nil {
-        return None;
-    }
-    let count: usize = unsafe { msg_send![list, count] };
-    for i in 0..count {
-        let win: id = unsafe { msg_send![list, objectAtIndex: i] };
-        if is_main_candidate(win) {
-            return Some(win);
+        let is_main_candidate = |w: id| -> bool {
+            if w == nil {
+                return false;
+            }
+            let can_main: BOOL = msg_send![w, canBecomeMainWindow];
+            can_main != NO
+        };
+        let main: id = msg_send![app, mainWindow];
+        if is_main_candidate(main) {
+            return Some(main);
         }
+        let key: id = msg_send![app, keyWindow];
+        if is_main_candidate(key) {
+            return Some(key);
+        }
+        let list: id = msg_send![app, windows];
+        if list == nil {
+            return None;
+        }
+        let count: usize = msg_send![list, count];
+        (0..count).map(|i| -> id { msg_send![list, objectAtIndex: i] }).find(|&win| is_main_candidate(win))
     }
-    None
 }
 
 unsafe fn visible_screen_frame(win: id) -> WindowFrame {
-    let mut screen: id = unsafe { win.screen() };
-    if screen == nil {
-        screen = unsafe { NSScreen::mainScreen(nil) };
+    // SAFETY: `win` is a live NSWindow (caller contract); screens are nil-checked before use.
+    unsafe {
+        let mut screen: id = win.screen();
+        if screen == nil {
+            screen = NSScreen::mainScreen(nil);
+        }
+        if screen == nil {
+            return WindowFrame { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 };
+        }
+        from_ns_rect(NSScreen::visibleFrame(screen))
     }
-    if screen == nil {
-        return WindowFrame { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 };
-    }
-    from_ns_rect(unsafe { NSScreen::visibleFrame(screen) })
 }
 
 unsafe fn set_zoom_enabled(win: id, enabled: bool) {
-    let btn: id = unsafe { msg_send![win, standardWindowButton: NSWindowButton::NSWindowZoomButton] };
-    if btn != nil {
-        let flag: BOOL = if enabled { YES } else { NO };
-        let _: () = unsafe { msg_send![btn, setEnabled: flag] };
+    // SAFETY: `win` is a live NSWindow (caller contract); the button is nil-checked.
+    unsafe {
+        let btn: id = msg_send![win, standardWindowButton: NSWindowButton::NSWindowZoomButton];
+        if btn != nil {
+            let _: () = msg_send![btn, setEnabled: if enabled { YES } else { NO }];
+        }
     }
 }
 
 unsafe fn apply_sticky_level(win: id, sticky: bool, restored_behavior: u64) {
-    if sticky {
+    let (level, behavior) = if sticky {
         let sticky_bits: u64 = (NSWindowCollectionBehavior::NSWindowCollectionBehaviorCanJoinAllSpaces
             | NSWindowCollectionBehavior::NSWindowCollectionBehaviorFullScreenAuxiliary)
             .bits();
-        unsafe {
-            win.setLevel_(NS_FLOATING_WINDOW_LEVEL);
-            let _: () = msg_send![win, setCollectionBehavior: sticky_bits];
-        }
+        (NS_FLOATING_WINDOW_LEVEL, sticky_bits)
     } else {
-        unsafe {
-            win.setLevel_(NS_NORMAL_WINDOW_LEVEL);
-            let _: () = msg_send![win, setCollectionBehavior: restored_behavior];
-        }
+        (NS_NORMAL_WINDOW_LEVEL, restored_behavior)
+    };
+    // SAFETY: `win` is a live NSWindow (caller contract), on the main thread.
+    unsafe {
+        win.setLevel_(level);
+        let _: () = msg_send![win, setCollectionBehavior: behavior];
     }
 }
 
 pub fn enter_mini_window(target_w: f32, target_h: f32, sticky: bool) -> Option<SavedWindowState> {
+    // SAFETY: returns before any AppKit call off the main thread; the window comes from `active_window`.
     let saved = unsafe {
         if !is_main_thread() {
             return None;
@@ -142,6 +155,7 @@ pub fn enter_mini_window(target_w: f32, target_h: f32, sticky: bool) -> Option<S
         active_window().map(|win| SavedWindowState { frame: from_ns_rect(NSWindow::frame(win)), collection_behavior: msg_send![win, collectionBehavior] })
     };
     let orig_behavior = saved.map(|s| s.collection_behavior).unwrap_or(0);
+    // SAFETY: runs on the main queue; `active_window` yields a live NSWindow for the AppKit calls.
     defer_on_main_queue(move || unsafe {
         let Some(win) = active_window() else { return };
         let raw_mask: u64 = msg_send![win, styleMask];
@@ -159,8 +173,9 @@ pub fn enter_mini_window(target_w: f32, target_h: f32, sticky: bool) -> Option<S
 unsafe fn apply_mini_frame(win: id, target_w: f32, target_h: f32) {
     let (w, h) = (f64::from(target_w), f64::from(target_h));
     let ((min_w, min_h), (max_w, max_h)) = mini_size_limits(w, h);
-    let next = anchor_top_left_frame(from_ns_rect(unsafe { NSWindow::frame(win) }), w, h, unsafe { visible_screen_frame(win) });
+    // SAFETY: `win` is a live NSWindow (caller contract), on the main thread.
     unsafe {
+        let next = anchor_top_left_frame(from_ns_rect(NSWindow::frame(win)), w, h, visible_screen_frame(win));
         win.setMinSize_(NSSize::new(min_w, min_h));
         win.setMaxSize_(NSSize::new(max_w, max_h));
         win.setFrame_display_animate_(to_ns_rect(next), YES, YES);
@@ -169,6 +184,7 @@ unsafe fn apply_mini_frame(win: id, target_w: f32, target_h: f32) {
 
 /// Resizes an active mini window in place (e.g. falling back from a mod to the native capsule).
 pub fn resize_mini_window(target_w: f32, target_h: f32) {
+    // SAFETY: runs on the main queue; `active_window` yields a live NSWindow for the AppKit calls.
     defer_on_main_queue(move || unsafe {
         if let Some(win) = active_window() {
             apply_mini_frame(win, target_w, target_h);
@@ -178,6 +194,7 @@ pub fn resize_mini_window(target_w: f32, target_h: f32) {
 
 /// Resizes the main window keeping its top-left corner; `target_h <= 0` keeps the height.
 pub fn resize_main_window(target_w: f32, target_h: f32) {
+    // SAFETY: runs on the main queue; `active_window` yields a live NSWindow for the AppKit calls.
     defer_on_main_queue(move || unsafe {
         let Some(win) = active_window() else { return };
         let cur = from_ns_rect(NSWindow::frame(win));
@@ -190,6 +207,7 @@ pub fn resize_main_window(target_w: f32, target_h: f32) {
 
 /// Shows or hides the three standard macOS window buttons (`titlebar: "none"`).
 pub fn set_traffic_lights_visible(visible: bool) {
+    // SAFETY: runs on the main queue; `active_window` yields a live NSWindow for the AppKit calls.
     defer_on_main_queue(move || unsafe {
         let Some(win) = active_window() else { return };
         let hidden: BOOL = if visible { NO } else { YES };
@@ -203,6 +221,7 @@ pub fn set_traffic_lights_visible(visible: bool) {
 }
 
 pub fn set_window_sticky(sticky: bool, saved_behavior: Option<u64>) {
+    // SAFETY: runs on the main queue; `active_window` yields a live NSWindow for the AppKit calls.
     defer_on_main_queue(move || unsafe {
         if let Some(win) = active_window() {
             apply_sticky_level(win, sticky, saved_behavior.unwrap_or(0));
@@ -211,6 +230,7 @@ pub fn set_window_sticky(sticky: bool, saved_behavior: Option<u64>) {
 }
 
 pub fn exit_mini_window(saved: Option<SavedWindowState>) {
+    // SAFETY: runs on the main queue; `active_window` yields a live NSWindow for the AppKit calls.
     defer_on_main_queue(move || unsafe {
         let Some(win) = active_window() else { return };
         apply_sticky_level(win, false, saved.map(|s| s.collection_behavior).unwrap_or(0));

@@ -1,3 +1,5 @@
+// Moves files to the Trash through NSFileManager (objc).
+#![allow(unsafe_code)]
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use orbis_types::{ListenLaterKind, OrbisCommand, OrbisResponse};
@@ -88,6 +90,8 @@ fn trash(path: &Path) -> bool {
     use cocoa::foundation::NSString;
     use objc::{class, msg_send, sel, sel_impl};
     let Some(s) = path.to_str() else { return false };
+    // SAFETY: Foundation messages with valid receivers (class objects, the string we alloc and release); nil is an
+    // accepted value for resultingItemURL and error.
     unsafe {
         let ns = NSString::alloc(nil).init_str(s);
         let url: id = msg_send![class!(NSURL), fileURLWithPath: ns];
