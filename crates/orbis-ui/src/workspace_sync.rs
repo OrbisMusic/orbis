@@ -2,16 +2,14 @@
 
 use crate::shell_state::{ShellHostState, installed_mods, mount_specs};
 use anyhow::Result;
-use orbis_control::TokioRuntimeHost;
 use orbis_deck::{
-    ComposedWorkspace, HomeChangeKind, OrbisHome, SHIPPED_ASSETS, SharedStore, UserSettings, load_keymap_or_last_good, load_settings_or_last_good,
-    migrate_legacy_theme_id, register_custom_font, resolve_home_dir, resolve_workspace, save_settings_atomic, sync_shipped_workspace, write_agent_docs,
+    ComposedWorkspace, HomeChangeKind, OrbisHome, SHIPPED_ASSETS, UserSettings, load_keymap_or_last_good, load_settings_or_last_good, migrate_legacy_theme_id,
+    register_custom_font, resolve_home_dir, resolve_workspace, save_settings_atomic, sync_shipped_workspace, write_agent_docs,
 };
-use orbis_shell::{CapabilityEnforcer, ModMountSpec, OrbisHostSnapshot, ShellRuntime};
+use orbis_shell::{ModMountSpec, OrbisHostSnapshot, ShellRequest, ShellThread};
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Startup: open the home, sync shipped files, regenerate agent docs, register fonts, migrate theme.
@@ -105,9 +103,7 @@ impl ShellHostState {
         let mods = installed_mods(&home);
         let ws = resolve_workspace(&home, &self.settings, self.is_light, &mods, Some(&self.workspace));
         self.workspace = ws;
-        if let Some(rt) = self.runtime.as_mut() {
-            rt.set_settings(self.settings.clone());
-        }
+        self.send(ShellRequest::Settings(Box::new(self.settings.clone())));
         self.sync_runtime(snap);
     }
 
@@ -123,9 +119,8 @@ impl ShellHostState {
                 }
                 HomeChangeKind::Mod(name) => {
                     register_bundled_fonts(&home);
-                    if let Some(rt) = self.runtime.as_mut() {
-                        let _ = rt.reload_mod(name, snap);
-                    }
+                    self.send_snapshot(snap);
+                    self.send(ShellRequest::Reload { mod_name: name.clone(), report: false });
                 }
                 HomeChangeKind::Asset(path) if is_font(path) => {
                     register_bundled_fonts(&home);
@@ -150,17 +145,14 @@ impl ShellHostState {
             && !specs.is_empty()
             && let Some(home) = self.home.clone()
         {
-            let enforcer = Arc::new(CapabilityEnforcer::new(home.clone()));
-            let tokio = TokioRuntimeHost::start().ok().map(Arc::new);
-            let mut rt = ShellRuntime::with_tokio(home.clone(), enforcer, tokio, self.settings.clone());
-            rt.set_shared_store(SharedStore::load(&home.paths().shared));
-            self.runtime = Some(rt);
+            self.runtime = ShellThread::spawn(home, self.settings.clone(), crate::bg_cache::wake_ui).ok();
         }
-        if let Some(rt) = self.runtime.as_mut() {
-            rt.sync_mounts(&specs, snap);
-        }
+        self.send_snapshot(snap);
+        self.send(ShellRequest::Mounts(specs.clone()));
         self.trees.retain(|k, _| specs.iter().any(|s| &s.mount_key == k));
+        self.errors.retain(|k, _| specs.iter().any(|s| &s.mount_key == k));
         self.mounts = specs;
+        self.refresh_tree_facts();
     }
 
     /// Keymap lookup for `chord` (escape hatches > mod > theme > player > global).

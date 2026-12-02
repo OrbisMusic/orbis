@@ -21,6 +21,13 @@ pub fn set_waker(tx: async_channel::Sender<()>) {
     let _ = WAKE.set(tx);
 }
 
+/// Wakes the UI event loop from any thread (no-op before the event loop starts).
+pub fn wake_ui() {
+    if let Some(w) = WAKE.get() {
+        let _ = w.try_send(());
+    }
+}
+
 /// `true` once per batch of landed builds: the next frame shows them.
 pub fn take_landed() -> bool {
     LANDED.swap(false, Ordering::AcqRel)
@@ -114,9 +121,7 @@ impl<T: Send + Sync + Default + 'static> BgCache<T> {
             std::thread::spawn(move || {
                 if tx.send(build()).is_ok() {
                     LANDED.store(true, Ordering::Release);
-                    if let Some(w) = WAKE.get() {
-                        let _ = w.try_send(());
-                    }
+                    wake_ui();
                 }
             });
             st.job = Some(Job { key, valid, rx });

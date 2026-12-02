@@ -46,7 +46,8 @@ pub fn resolve_mini_view(ov: Option<&MiniPlayerOverride>, mount_error: Option<&s
 impl OrbisApp {
     pub fn mini_view(&self) -> MiniView {
         let shell = &self.shell;
-        let missing = (!shell.trees.contains_key(MINI_MOUNT_KEY)).then_some("mod is not mounted");
+        // A mount whose first tree is still on the shell thread is not an error yet.
+        let missing = (!shell.trees.contains_key(MINI_MOUNT_KEY) && shell.mod_name_of(MINI_MOUNT_KEY).is_none()).then_some("mod is not mounted");
         let err = shell.mount_error(MINI_MOUNT_KEY).or(missing);
         resolve_mini_view(shell.workspace.theme.mini_player.as_ref(), err, shell.mini_fallback)
     }

@@ -25,7 +25,7 @@ pub struct MatCtx<'a> {
     pub key: &'a str,
 }
 
-/// Renders `node` (and children) as GPUI elements; events dispatch back into `ShellRuntime`.
+/// Renders `node` (and children) as GPUI elements; events go to the mod VMs on the `orbis-shell` thread.
 pub fn materialize_ui_node(c: &MatCtx<'_>, node: &UiNodeSpec, path: &str, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let (p, colors) = (c.p, &c.app.shell.workspace.theme.colors);
     let id = SharedString::from(match &node.id {
@@ -115,34 +115,25 @@ fn wire_events(mut el: gpui::Stateful<gpui::Div>, node: &UiNodeSpec, key: &str, 
     let ev = &node.events;
     if let Some(id) = ev.click {
         let key = key.to_string();
-        el = el.on_click(cx.listener(move |this, _, _, cx| {
-            this.shell_dispatch(&key, id, json!({}), cx);
-            cx.notify();
-        }));
+        el = el.on_click(cx.listener(move |this, _, _, _| this.shell_dispatch(&key, id, json!({}))));
     }
     if let Some(id) = ev.mouse_down {
         let key = key.to_string();
-        let listener = cx.listener(move |this, e: &MouseDownEvent, _, cx| {
+        let listener = cx.listener(move |this, e: &MouseDownEvent, _, _| {
             let pos = json!({ "x": f32::from(e.position.x), "y": f32::from(e.position.y) });
-            this.shell_dispatch(&key, id, pos, cx);
-            cx.notify();
+            this.shell_dispatch(&key, id, pos);
         });
         el = el.on_mouse_down(MouseButton::Left, listener);
     }
     if let Some(id) = ev.hover {
         let key = key.to_string();
-        el = el.on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-            this.shell_dispatch(&key, id, json!({ "hovered": *hovered }), cx);
-            cx.notify();
-        }));
+        el = el.on_hover(cx.listener(move |this, hovered: &bool, _, _| this.shell_dispatch(&key, id, json!({ "hovered": *hovered }))));
     }
     if let Some(id) = ev.scroll_wheel {
         let key = key.to_string();
-        el = el.on_scroll_wheel(cx.listener(move |this, e: &ScrollWheelEvent, _, cx| {
+        el = el.on_scroll_wheel(cx.listener(move |this, e: &ScrollWheelEvent, _, _| {
             let d = e.delta.pixel_delta(gpui::px(16.0));
-            let delta = json!({ "dx": f32::from(d.x), "dy": f32::from(d.y) });
-            this.shell_dispatch(&key, id, delta, cx);
-            cx.notify();
+            this.shell_dispatch(&key, id, json!({ "dx": f32::from(d.x), "dy": f32::from(d.y) }));
         }));
     }
     // key_down / window_mouse_* / size_change are window-level: see `shell_input`.

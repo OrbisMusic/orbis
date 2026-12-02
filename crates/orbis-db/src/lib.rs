@@ -27,6 +27,7 @@ pub mod writer;
 mod writer_ops;
 
 pub use error::{Error, Result};
+pub use qos::set_user_initiated_qos;
 pub use queue_store::QueueStore;
 pub use radio_reads::ORBIT_CANDIDATES;
 pub use readers::start_readers;

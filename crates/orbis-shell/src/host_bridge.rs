@@ -10,6 +10,9 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+/// Most track or album rows a host snapshot carries: mods see a page, never the whole library.
+pub const SNAPSHOT_ROWS: usize = 200;
+
 /// Host-supplied read-only snapshot exposed synchronously to `"orbis"` readers.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]

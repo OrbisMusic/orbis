@@ -6,14 +6,14 @@ mod snapshot;
 use crate::deck_materializer::apply_deck_theme;
 use crate::mini_player::set_traffic_lights_visible;
 use crate::shell_host::{settings_as_modal, tree_has_slot};
+use crate::shell_state::WindowListener;
 use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
 use crate::toast::ToastKind;
 use gpui::{Context, CursorStyle, Window};
 use orbis_deck::{NativeSlot, TitlebarMode};
-use orbis_shell::ModActionRequest;
+use orbis_shell::{ModActionRequest, ShellRequest};
 use serde_json::{Value, json};
-use std::time::Instant;
 
 /// Per-frame layout facts the window body needs.
 pub struct ShellFrame {
@@ -58,18 +58,22 @@ impl OrbisApp {
             self.session.elapsed = self.audio.elapsed();
         }
         let snap = self.cached_snapshot();
-        self.shell.render_trees(&snap);
+        self.shell.send_snapshot(&snap);
         self.shell.snap_cache = Some(snap);
         let vp = window.viewport_size();
         let size = (f32::from(vp.width), f32::from(vp.height));
         if self.shell.viewport != size {
             self.shell.viewport = size;
-            let zoom = self.shell.zoom.max(0.1);
-            let payload = json!({ "w": size.0 / zoom, "h": size.1 / zoom });
             // shortcut: size_change fires on window resize, not per-element bounds changes.
-            self.shell_window_event(None, "size_change", payload, cx);
+            self.shell_window_event(None, "size_change", self.size_payload());
         }
         frame
+    }
+
+    /// The window size mods see in `size_change`, in unzoomed points.
+    fn size_payload(&self) -> Value {
+        let ((w, h), zoom) = (self.shell.viewport, self.shell.zoom.max(0.1));
+        json!({ "w": w / zoom, "h": h / zoom })
     }
 
     pub(crate) fn resize_cursor(&self) -> Option<CursorStyle> {
@@ -80,23 +84,24 @@ impl OrbisApp {
         }
     }
 
-    pub(crate) fn shell_dispatch(&mut self, key: &str, handler: u32, payload: Value, cx: &mut Context<'_, Self>) {
-        let actions = match self.shell.runtime_mut() {
-            Some(rt) => rt.dispatch_event(key, handler, payload),
-            None => return,
-        };
-        self.apply_mod_actions(actions, cx);
+    /// Sends a rendered UI callback to the mod's VM; its new tree and actions come back through [`Self::pump_shell`].
+    pub(crate) fn shell_dispatch(&self, key: &str, handler: u32, payload: Value) {
+        self.shell.send(ShellRequest::Event { mount_key: key.to_string(), handler, payload });
     }
 
-    /// Fires mod timers and settles async I/O; returns `true` when a redraw is needed.
+    /// Takes the trees and actions the shell thread sent; returns `true` when a redraw is needed.
     pub(crate) fn pump_shell(&mut self, cx: &mut Context<'_, Self>) -> bool {
-        let Some(rt) = self.shell.runtime_mut() else {
-            return false;
-        };
-        let mut actions = rt.tick_timers(Instant::now());
-        actions.extend(rt.poll_async());
-        actions.extend(rt.drain_actions());
-        !actions.is_empty() && self.apply_mod_actions(actions, cx)
+        let sized = |l: &&WindowListener| l.1 == "size_change";
+        let before: Vec<String> = self.shell.listeners.iter().filter(sized).map(|l| l.0.clone()).collect();
+        let (trees, actions) = self.shell.apply_replies();
+        // A mod that starts listening hears the current size, as it did when mods rendered inside the frame.
+        let mut fresh: Vec<String> = self.shell.listeners.iter().filter(sized).filter(|l| !before.contains(&l.0)).map(|l| l.0.clone()).collect();
+        fresh.dedup();
+        if self.shell.viewport != (0.0, 0.0) {
+            fresh.iter().for_each(|key| self.shell_window_event(Some(key), "size_change", self.size_payload()));
+        }
+        let acted = !actions.is_empty() && self.apply_mod_actions(actions, cx);
+        trees || acted
     }
 
     fn apply_mod_actions(&mut self, actions: Vec<ModActionRequest>, cx: &mut Context<'_, Self>) -> bool {

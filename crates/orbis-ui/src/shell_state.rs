@@ -1,15 +1,18 @@
-//! Retained Layout v2 workspace + `ShellRuntime` mounts owned by `OrbisApp`.
+//! Retained Layout v2 workspace + the `orbis-shell` thread's mod mounts owned by `OrbisApp`.
 
-use crate::frame_loop::tree_motion;
 use gpui::ScrollHandle;
 use orbis_deck::{
     BlockContent, ComposedWorkspace, HomeChangeKind, HomeHotWatcher, KeymapConfig, LayoutNodeV2, ModManifest, OrbisHome, UserSettings, load_mod_manifest,
 };
-use orbis_shell::{ModMountSpec, OrbisHostSnapshot, ShellRuntime, UiNodeSpec};
+use orbis_shell::{ModMountSpec, ShellThread, UiNodeSpec};
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 use std::time::Instant;
+
+#[path = "shell_replies.rs"]
+mod replies;
 
 /// Mount key of the optional Mini Player replacement mod.
 pub const MINI_MOUNT_KEY: &str = "mini_player";
@@ -45,13 +48,17 @@ pub struct ShellHostState {
     pub settings: UserSettings,
     pub keymap: KeymapConfig,
     pub is_light: bool,
-    pub(crate) runtime: Option<ShellRuntime>,
+    /// The thread running every mod's QuickJS VM; started with the first mod.
+    pub(crate) runtime: Option<ShellThread>,
     pub(crate) mounts: Vec<ModMountSpec>,
     /// Mods opened via `mod.open` / `openOverlay`: (overlay id, mod name, props).
     pub overlays: Vec<(String, String, Value)>,
-    pub trees: HashMap<String, UiNodeSpec>,
-    /// A tree changed in the last `render_trees` (this root pass): views showing mod trees render uncached once.
-    pub(crate) trees_changed: bool,
+    /// The last tree the shell thread sent per mount; drawn until a newer one lands.
+    pub trees: HashMap<String, Arc<UiNodeSpec>>,
+    /// Mount or runtime error per mount, as the shell thread last reported it.
+    pub(crate) errors: HashMap<String, String>,
+    /// Revision of the last host snapshot sent to the shell thread.
+    pub(crate) sent_rev: Option<u64>,
     pub listeners: Vec<WindowListener>,
     pub tree_anims: bool,
     pub tree_meters: bool,
@@ -85,7 +92,8 @@ impl ShellHostState {
             mounts: Vec::new(),
             overlays: Vec::new(),
             trees: HashMap::new(),
-            trees_changed: false,
+            errors: HashMap::new(),
+            sent_rev: None,
             listeners: Vec::new(),
             tree_anims: false,
             tree_meters: false,
@@ -106,43 +114,13 @@ impl ShellHostState {
         }
     }
 
-    /// Re-renders dirty mod views into `trees` (QuickJS only runs on dirty/revision change); copies a tree only when it
-    /// changed, and records whether any did in `trees_changed`.
-    pub fn render_trees(&mut self, snap: &OrbisHostSnapshot) {
-        self.trees_changed = false;
-        let Some(rt) = self.runtime.as_mut() else {
-            return;
-        };
-        self.listeners.clear();
-        (self.tree_anims, self.tree_meters) = (false, false);
-        for m in &self.mounts {
-            let tree = rt.render_block(&m.mount_key, snap);
-            if self.trees.get(&m.mount_key) != Some(tree) {
-                self.trees.insert(m.mount_key.clone(), tree.clone());
-                self.trees_changed = true;
-            }
-            let (anims, meters) = tree_motion(tree);
-            self.tree_anims |= anims;
-            self.tree_meters |= meters;
-            collect_listeners(&m.mount_key, tree, &mut self.listeners);
-        }
-    }
-
     /// Mod name mounted at `key`, if any.
     pub fn mod_name_of(&self, key: &str) -> Option<&str> {
         self.mounts.iter().find(|m| m.mount_key == key).map(|m| m.mod_name.as_str())
     }
 
-    pub fn has_pending_work(&self) -> bool {
-        self.runtime.as_ref().is_some_and(ShellRuntime::has_pending_work)
-    }
-
-    pub(crate) fn runtime_mut(&mut self) -> Option<&mut ShellRuntime> {
-        self.runtime.as_mut()
-    }
-
     pub fn mount_error(&self, key: &str) -> Option<&str> {
-        self.runtime.as_ref().and_then(|rt| rt.mount_error(key))
+        self.errors.get(key).map(String::as_str)
     }
 
     pub fn elapsed_ms(&self) -> u64 {
@@ -197,18 +175,6 @@ pub fn visit_nodes<'a>(node: &'a LayoutNodeV2, f: &mut impl FnMut(&'a LayoutNode
         }
         LayoutNodeV2::Block { .. } => {}
     }
-}
-
-fn collect_listeners(key: &str, node: &UiNodeSpec, out: &mut Vec<WindowListener>) {
-    let ev = &node.events;
-    for (name, id) in
-        [("window_mouse_move", ev.window_mouse_move), ("window_mouse_up", ev.window_mouse_up), ("size_change", ev.size_change), ("key_down", ev.key_down)]
-    {
-        if let Some(id) = id {
-            out.push((key.to_string(), name, id));
-        }
-    }
-    node.children.iter().for_each(|c| collect_listeners(key, c, out));
 }
 
 pub(crate) fn installed_mods(home: &OrbisHome) -> BTreeMap<String, ModManifest> {

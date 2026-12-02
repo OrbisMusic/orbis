@@ -152,7 +152,7 @@ fn root_mouse_move(this: &mut OrbisApp, ev: &MouseMoveEvent, zoom: f32, window: 
     }
     if !this.shell.listeners.is_empty() {
         let pos = serde_json::json!({ "x": f32::from(ev.position.x), "y": f32::from(ev.position.y) });
-        this.shell_window_event(None, "window_mouse_move", pos, cx);
+        this.shell_window_event(None, "window_mouse_move", pos);
     }
     if this.shell.drag_divider_to(f32::from(ev.position.x), f32::from(ev.position.y)) {
         cx.notify();
@@ -198,7 +198,7 @@ fn root_mouse_move(this: &mut OrbisApp, ev: &MouseMoveEvent, zoom: f32, window: 
 
 fn finish_drag(this: &mut OrbisApp, cx: &mut Context<'_, OrbisApp>) {
     if !this.shell.listeners.is_empty() {
-        this.shell_window_event(None, "window_mouse_up", serde_json::json!({}), cx);
+        this.shell_window_event(None, "window_mouse_up", serde_json::json!({}));
     }
     if this.shell.finish_divider() {
         cx.notify();

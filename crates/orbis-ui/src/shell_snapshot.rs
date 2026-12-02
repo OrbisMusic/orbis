@@ -1,7 +1,7 @@
 //! Host snapshot handed to mods, rebuilt only when its cheap revision key changes.
 
 use crate::state::OrbisApp;
-use orbis_shell::OrbisHostSnapshot;
+use orbis_shell::{OrbisHostSnapshot, SNAPSHOT_ROWS};
 use orbis_types::library_query::PAGE_ROWS;
 use orbis_types::{RepeatMode, Track};
 use serde_json::{Value, json};
@@ -23,9 +23,9 @@ impl OrbisApp {
         })
     }
 
-    /// The rows of the Tracks table's first page that have landed.
+    /// The rows of the Tracks table's first page that have landed, at most [`SNAPSHOT_ROWS`].
     fn first_page(&self) -> impl Iterator<Item = &Track> {
-        (0..PAGE_ROWS).map_while(|n| self.pages.tracks.row(n))
+        (0..PAGE_ROWS).map_while(|n| self.pages.tracks.row(n)).take(SNAPSHOT_ROWS)
     }
 
     /// Cheap key over everything the snapshot exposes; a change forces a rebuild and mod re-render.
@@ -56,7 +56,7 @@ impl OrbisApp {
     }
 
     /// Reuses the last snapshot while nothing visible to mods changed (frames run up to 120Hz).
-    /// The library list (thousands of JSON objects) is carried over too unless the catalog or likes changed:
+    /// The library list (up to `SNAPSHOT_ROWS` JSON objects) is carried over too unless the catalog or likes changed:
     /// the clock alone changes the revision every second while playing.
     pub(crate) fn cached_snapshot(&mut self) -> OrbisHostSnapshot {
         let rev = self.snapshot_revision();

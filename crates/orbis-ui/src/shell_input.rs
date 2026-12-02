@@ -6,6 +6,7 @@ use crate::text_field::apply_text_key;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, CursorStyle, IntoElement, KeyDownEvent, Keystroke, ParentElement, Stateful, StatefulInteractiveElement, Styled, div};
 use orbis_deck::normalize_chord;
+use orbis_shell::ShellRequest;
 use serde_json::{Value, json};
 
 /// keys.json chord for a GPUI keystroke (`ctrl-alt-shift-cmd-<key>`).
@@ -47,7 +48,7 @@ impl OrbisApp {
         }
         let Some(mut inp) = self.shell.input.take() else {
             if let Some(focused) = self.shell.focused_mod.clone() {
-                self.shell_window_event(Some(&focused), "key_down", payload(None), cx);
+                self.shell_window_event(Some(&focused), "key_down", payload(None));
             }
             return false;
         };
@@ -55,13 +56,11 @@ impl OrbisApp {
             cx.notify();
             return true;
         }
-        if apply_text_key(&mut inp.buf, ev, cx)
-            && let Some(rt) = self.shell.runtime_mut()
-        {
-            rt.set_input_value(&inp.key, &inp.state_id, &inp.buf);
+        if apply_text_key(&mut inp.buf, ev, cx) {
+            self.shell.send(ShellRequest::InputValue { mount_key: inp.key.clone(), state_id: inp.state_id.clone(), value: inp.buf.clone() });
         }
         if let Some(id) = inp.key_down {
-            self.shell_dispatch(&inp.key, id, payload(Some(&inp.buf)), cx);
+            self.shell_dispatch(&inp.key, id, payload(Some(&inp.buf)));
         }
         self.shell.input = Some(inp);
         cx.notify();
@@ -70,11 +69,9 @@ impl OrbisApp {
 
     /// Dispatches a window-level mod event (`window_mouse_*`, `size_change`, `key_down`),
     /// optionally limited to one mount key.
-    pub(crate) fn shell_window_event(&mut self, only: Option<&str>, name: &str, payload: Value, cx: &mut Context<'_, Self>) {
-        let targets: Vec<(String, u32)> =
-            self.shell.listeners.iter().filter(|(k, n, _)| *n == name && only.is_none_or(|o| o == k)).map(|(k, _, id)| (k.clone(), *id)).collect();
-        for (key, id) in targets {
-            self.shell_dispatch(&key, id, payload.clone(), cx);
+    pub(crate) fn shell_window_event(&self, only: Option<&str>, name: &str, payload: Value) {
+        for (key, _, id) in self.shell.listeners.iter().filter(|(k, n, _)| *n == name && only.is_none_or(|o| o == k)) {
+            self.shell_dispatch(key, *id, payload.clone());
         }
     }
 }

@@ -145,9 +145,7 @@ impl OrbisApp {
     /// Next timer wake for host bookkeeping; `None` sleeps until a core or file event arrives.
     pub(crate) fn next_tick_delay(&self) -> Option<Duration> {
         let playing = self.is_playing() || self.audio.preview_active || self.radio_player.active_id().is_some();
-        // shortcut: mod timers poll at 33ms instead of exposing per-timer deadlines from orbis-shell.
-        let busy = self.shell.has_pending_work()
-            || self.shell.reload_due.is_some()
+        let busy = self.shell.reload_due.is_some()
             || self.remote_bridge.is_booting()
             || self.persist_dirty
             || !self.toasts.is_empty()

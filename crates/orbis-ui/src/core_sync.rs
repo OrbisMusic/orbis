@@ -238,12 +238,14 @@ impl OrbisApp {
             self.invalidate(Dirty::All, cx);
         }
         self.flush_persist_if_due(now, false);
-        // Mod actions run any UI command, so they redraw everything.
         if self.toasts.tick(now) {
             self.invalidate(Dirty::Toast, cx);
         } else if self.mini_player.tick_hud(now) {
             self.invalidate(Dirty::Layer(LayerKind::MiniPlayer), cx);
-        } else if self.pump_shell(cx) {
+        }
+        // Mod trees and actions land from the shell thread whenever it wakes us; actions run any UI command, so they
+        // redraw everything.
+        if self.pump_shell(cx) {
             self.invalidate(Dirty::All, cx);
         }
         // The menu bar item and dock icon are AppKit; headless tests (`render_tests`) leave them alone.

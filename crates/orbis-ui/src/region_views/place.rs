@@ -63,16 +63,12 @@ impl OrbisApp {
         self.place(ViewKey::Layer(l), style, cx).unwrap_or_else(|| div().children(crate::layers::render_layer(self, l, p, cx)).into_any_element())
     }
 
-    /// Places the view `key` this frame (`None` if it already is). A view that shows a mod tree which changed during
-    /// this root pass renders uncached this once: it was notified before the tree changed, and a notify inside the
-    /// draw lands only on the next one.
+    /// Places the view `key` this frame (`None` if it already is).
     fn place(&self, key: ViewKey, style: StyleRefinement, cx: &mut Context<'_, Self>) -> Option<AnyElement> {
         let mut views = self.region_views.borrow_mut();
         if !views.placed.insert(key.clone()) {
             return None;
         }
-        let reads_trees = matches!(key, ViewKey::Mod(_) | ViewKey::Layer(LayerKind::MiniPlayer) | ViewKey::Slot(NativeSlot::MiniPlayer));
-        let fresh = reads_trees && self.shell.trees_changed;
         let app = cx.entity();
         let view = views
             .views
@@ -86,13 +82,6 @@ impl OrbisApp {
                 })
             })
             .clone();
-        let view = AnyView::from(view);
-        Some(if fresh {
-            let mut outer = div();
-            *outer.style() = style;
-            outer.child(view).into_any_element()
-        } else {
-            view.cached(style).into_any_element()
-        })
+        Some(AnyView::from(view).cached(style).into_any_element())
     }
 }

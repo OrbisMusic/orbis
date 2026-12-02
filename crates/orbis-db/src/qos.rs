@@ -1,9 +1,9 @@
 // set_user_initiated_qos calls pthread_set_qos_class_self_np (a macOS API).
 #![allow(unsafe_code)]
 
-/// Runs the calling thread at `QOS_CLASS_USER_INITIATED`: reads the user is waiting for, below the UI thread.
+/// Runs the calling thread at `QOS_CLASS_USER_INITIATED`: work the user is waiting for (database reads, mod renders), below the UI thread.
 #[cfg(target_os = "macos")]
-pub(crate) fn set_user_initiated_qos() {
+pub fn set_user_initiated_qos() {
     const QOS_CLASS_USER_INITIATED: u32 = 0x19;
     // SAFETY: the signature matches pthread_set_qos_class_self_np in <pthread/qos.h>.
     unsafe extern "C" {
@@ -16,4 +16,4 @@ pub(crate) fn set_user_initiated_qos() {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub(crate) fn set_user_initiated_qos() {}
+pub fn set_user_initiated_qos() {}

@@ -6,7 +6,7 @@ use orbis_deck::{
     LayoutNodeV2, OrbisHome, StackActive, ThemePack, UserSettings, ZOOM_MAX, ZOOM_MIN, load_layout_click_state, save_layout_click_state, save_settings_atomic,
     studio_reference_layout_v2,
 };
-use orbis_shell::OrbisHostSnapshot;
+use orbis_shell::{OrbisHostSnapshot, ShellRequest};
 use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
@@ -106,14 +106,13 @@ impl ShellHostState {
                     Some(n) => vec![n.to_string()],
                     None => self.mounts.iter().map(|m| m.mod_name.clone()).collect(),
                 };
-                let mut errors = Vec::new();
+                self.send_snapshot(snap);
                 for n in &names {
-                    if let Some(Err(e)) = self.runtime.as_mut().map(|rt| rt.reload_mod(n, snap)) {
-                        errors.push(format!("{n}: {e}"));
-                    }
+                    // A failed reload keeps the last good VM and comes back as an error toast.
+                    self.send(ShellRequest::Reload { mod_name: n.clone(), report: true });
                 }
                 self.reload(snap);
-                if errors.is_empty() { Ok(json!({ "reloaded": names })) } else { Err(errors.join("; ")) }
+                Ok(json!({ "reloaded": names }))
             }
             "mod.clone" => clone_mod(home, arg(a, "name"), arg(a, "slug")),
             "window.reload" => Ok(self.reload_all(snap)),
