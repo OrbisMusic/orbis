@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! Synthetic-library generator and on-demand `load_catalog` benchmark (Phase 1 baseline).
 use orbis_db::OrbisStore;
 use orbis_types::{Track, catalog_keys::artist_key};

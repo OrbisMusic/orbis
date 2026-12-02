@@ -1,5 +1,5 @@
+use crate::Result;
 use crate::editions::edition_label_for;
-use anyhow::Result;
 use orbis_types::Track;
 use orbis_types::catalog_keys::{artist_key, resolve_track_genre, sort_key};
 use rusqlite::{Connection, params};
@@ -227,6 +227,7 @@ fn display_sig(t: &Track, cover: Option<&str>) -> i64 {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use crate::OrbisStore;
     use rusqlite::Connection;

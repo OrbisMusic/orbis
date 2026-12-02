@@ -123,6 +123,7 @@ fn fnv1a_pair(a: &str, b: &str) -> u64 {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::{extract_file_tag_graph, parse_year, split_people};
 

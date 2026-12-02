@@ -1,4 +1,4 @@
-use anyhow::Result;
+use crate::Result;
 use orbis_types::{AlbumGraphDetails, Credit, CreditRole, LoudnessNormMode, Movement, Work};
 use rusqlite::{Connection, params};
 use std::collections::BTreeMap;

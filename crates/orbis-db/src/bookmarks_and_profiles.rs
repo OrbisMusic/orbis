@@ -1,4 +1,4 @@
-use anyhow::Result;
+use crate::Result;
 use orbis_types::{Credit, DeviceAudioProfile, FacetBucket, LensBookmark, LensCriteria};
 use rusqlite::{Connection, params};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -202,6 +202,7 @@ pub(crate) fn exec_save_credits_batch(conn: &mut Connection, credits: &[Credit])
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::ensure_v3_schema;
     use rusqlite::Connection;

@@ -5,7 +5,6 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-anyhow.workspace = true
 dirs.workspace = true
 lofty.workspace = true
 orbis-types = { path = "../orbis-types" }
@@ -13,3 +12,7 @@ rusqlite.workspace = true
 sea-query.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

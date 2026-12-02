@@ -1,6 +1,6 @@
 //! The play queue held in memory (`QueueModel`, today's Vec rules, a million entries) and persisted by `QueueStore`.
 
-use anyhow::Result;
+use crate::Result;
 use orbis_types::catalog_keys::build_shuffled_queue;
 use orbis_types::library_query::LibraryQuery;
 use orbis_types::queue_rules::{dedupe_upcoming, reorder_slot, retain_queued};
@@ -384,6 +384,7 @@ impl QueueStore {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::{QueueEntry, QueueModel, QueueStore};
     use crate::OrbisStore;

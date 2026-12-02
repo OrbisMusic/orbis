@@ -1,8 +1,8 @@
 //! Likes, ratings, play counts and playlists mirrored from the session into tables, so catalog queries can filter
 //! and sort on them. The session blob stays the authority (and is still written in full, for safe downgrades).
 
+use crate::Result;
 use crate::session::PersistedSession;
-use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -112,6 +112,7 @@ pub(crate) fn sync_user_state(tx: &Connection, s: &PersistedSession, last: &Sync
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use crate::OrbisStore;
     use crate::session::PersistedSession;

@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 use orbis_db::{IngestTrack, OrbisDb};
 use orbis_types::{Credit, CreditRole, CurationState, LensCriteria, LoudnessNormMode, Movement, Track, TrackAnalysis, Work};
 use std::fs;

@@ -273,12 +273,12 @@ impl OrbisCore {
         if let Some(q) = criteria.query.as_deref().filter(|q| !q.trim().is_empty()) {
             let _ = self.search.sync_from_db(&self.db);
             match self.search.track_ids_matching(q) {
-                Ok(Some(ids)) => return self.db.query_lens_in(criteria, &ids),
+                Ok(Some(ids)) => return Ok(self.db.query_lens_in(criteria, &ids)?),
                 Ok(None) => {}
                 Err(e) => eprintln!("orbis: lens search index failed, using SQL scan: {e}"),
             }
         }
-        self.db.query_lens(criteria)
+        Ok(self.db.query_lens(criteria)?)
     }
 
     fn handle_load_ir(&mut self, path: Option<String>) -> OrbisResponse {

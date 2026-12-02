@@ -1,7 +1,7 @@
 //! Track-list questions answered in SQL over the display mirror (`catalog::sync_display`), with the same result and
 //! tie order as the UI's in-memory `TracksViewState::visible_indices`.
 
-use anyhow::Result;
+use crate::Result;
 use orbis_types::catalog_keys::{contains_ci, sort_key};
 use orbis_types::library_query::{GroupKind, GroupRow, LibraryQuery, QuerySort};
 use rusqlite::functions::FunctionFlags;
@@ -159,6 +159,7 @@ pub(crate) fn groups(conn: &Connection, kind: GroupKind, offset: u64, limit: u64
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use crate::OrbisStore;
     use orbis_types::Track;

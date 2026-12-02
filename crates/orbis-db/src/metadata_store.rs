@@ -1,5 +1,5 @@
 use crate::OrbisStore;
-use anyhow::Result;
+use crate::Result;
 use orbis_types::{AlbumMetadata, ArtistMetadata, TrackMetadata};
 use rusqlite::params;
 use serde::Serialize;

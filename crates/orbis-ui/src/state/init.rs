@@ -63,7 +63,7 @@ impl OrbisApp {
         let display_sync = (!db_fallback).then(|| {
             crate::display_sync::DisplaySync::spawn(
                 || OrbisStore::open_default().inspect_err(|e| eprintln!("orbis: catalog worker could not open the db: {e}")).ok(),
-                |store, shown| store.sync_display(shown),
+                |store, shown| Ok(store.sync_display(shown)?),
                 std::time::Duration::from_secs(2),
             )
         });

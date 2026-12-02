@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 use orbis_db::OrbisStore;
 use orbis_types::{AlbumMetadata, TrackMetadata};
 

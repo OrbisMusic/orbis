@@ -1,5 +1,5 @@
 use crate::OrbisStore;
-use anyhow::Result;
+use crate::Result;
 use orbis_types::{
     AiEngineConfig, ColorMode, DeckThemeId, DspConfig, LayoutSlots, ListenLaterItem, LocaleId, PlayHistoryEntry, Playlist, RadioStation, RepeatMode, VolumeMode,
 };
@@ -153,7 +153,7 @@ impl PersistedSession {
 
 /// A theme name from a newer build falls back to the default instead of failing the whole session
 /// (playlists, likes, history all live in the same blob).
-fn lenient_theme<'de, D: serde::Deserializer<'de>>(d: D) -> Result<DeckThemeId, D::Error> {
+fn lenient_theme<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<DeckThemeId, D::Error> {
     Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).unwrap_or_default())
 }
 
@@ -187,19 +187,20 @@ impl OrbisStore {
         let json = serde_json::to_string(session)?;
         tx.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1', ?1)", params![json])?;
         let mut synced = self.synced_user_state.borrow_mut();
-        if synced.is_none() {
-            *synced = Some(crate::user_state::load_synced(&tx)?);
-        }
-        let next = crate::user_state::sync_user_state(&tx, session, synced.as_ref().expect("loaded above"))?;
+        // On an error the cache stays empty and the next save reloads it from the committed rows.
+        let last = match synced.take() {
+            Some(last) => last,
+            None => crate::user_state::load_synced(&tx)?,
+        };
+        let next = crate::user_state::sync_user_state(&tx, session, &last)?;
         tx.commit()?;
-        if next.is_some() {
-            *synced = next;
-        }
+        *synced = Some(next.unwrap_or(last));
         Ok(())
     }
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

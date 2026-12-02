@@ -1,4 +1,4 @@
-use anyhow::Result;
+use crate::Result;
 use orbis_types::{FacetBucket, LensCriteria, LensResult};
 use rusqlite::Connection;
 use sea_query::{Alias, Cond, Expr, ExprTrait, LikeExpr, Order, Query, SqliteQueryBuilder, Value};

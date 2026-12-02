@@ -32,7 +32,7 @@ fn format_label(track: &Track) -> String {
     }
 }
 
-pub fn list_album_editions(conn: &Connection) -> anyhow::Result<Vec<AlbumEdition>> {
+pub fn list_album_editions(conn: &Connection) -> crate::Result<Vec<AlbumEdition>> {
     let mut preferred_map = BTreeMap::<String, String>::new();
     {
         let mut st = conn.prepare("SELECT cluster_key, preferred_edition FROM album_clusters")?;
@@ -133,7 +133,7 @@ pub fn list_album_editions(conn: &Connection) -> anyhow::Result<Vec<AlbumEdition
     Ok(out)
 }
 
-pub fn set_preferred_edition(conn: &Connection, cluster_key: &str, edition_label: &str) -> anyhow::Result<()> {
+pub fn set_preferred_edition(conn: &Connection, cluster_key: &str, edition_label: &str) -> crate::Result<()> {
     conn.execute(
         "INSERT INTO album_clusters (cluster_key, title, artist, preferred_edition) \
          VALUES (?1, '', '', ?2) \

@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 use orbis_db::{OrbisStore, PersistedSession, scanner::scan_music_folder};
 use orbis_types::{AiApiProvider, AiEngineConfig, AiEngineMode, DeckThemeId, Track};
 use std::fs;

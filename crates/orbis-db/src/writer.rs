@@ -9,7 +9,7 @@ use crate::writer_ops::{
     exec_ingest_batch, exec_reenqueue_all_search, exec_relink_path, exec_remove_tracks, exec_save_analysis, exec_save_work, exec_set_volumes_online,
     open_rw_connection,
 };
-use anyhow::Result;
+use crate::{Error, Result};
 use orbis_types::{
     AlbumEdition, AlbumGraphDetails, Credit, CurationState, DeviceAudioProfile, FacetBucket, LensBookmark, LensCriteria, LensResult, LoudnessNormMode,
     Movement, PairedDevice, Track, TrackAnalysis, Work,
@@ -179,8 +179,8 @@ impl OrbisDb {
 
     fn send_op<T>(&self, build: impl FnOnce(Sender<Result<T>>) -> WriteOp) -> Result<T> {
         let (tx, rx) = mpsc::channel();
-        self.writer_tx.send(build(tx)).map_err(|_| anyhow::anyhow!("db writer actor stopped"))?;
-        rx.recv().map_err(|_| anyhow::anyhow!("db writer actor dropped reply"))?
+        self.writer_tx.send(build(tx)).map_err(|_| Error::WriterGone)?;
+        rx.recv().map_err(|_| Error::WriterGone)?
     }
 
     pub fn ingest_batch(&self, items: Vec<IngestTrack>) -> Result<u64> {

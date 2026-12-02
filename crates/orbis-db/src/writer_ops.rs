@@ -1,6 +1,6 @@
+use crate::Result;
 use crate::editions::edition_label_for;
 use crate::writer::IngestTrack;
-use anyhow::Result;
 use orbis_types::{Movement, TrackAnalysis, Work};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::{Component, Path, PathBuf};
@@ -228,6 +228,7 @@ pub(crate) fn exec_reenqueue_all_search(conn: &mut Connection) -> Result<u64> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod added_at_tests {
     use super::exec_ingest_batch;
     use crate::bookmarks_and_profiles::ensure_v3_schema;

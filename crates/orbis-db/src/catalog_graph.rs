@@ -1,6 +1,6 @@
 use crate::OrbisStore;
+use crate::Result;
 use crate::bookmarks_and_profiles::exec_set_track_tag;
-use anyhow::Result;
 use orbis_types::UserTag;
 use rusqlite::params;
 use std::collections::{HashMap, HashSet};
@@ -173,6 +173,7 @@ impl OrbisStore {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use crate::bookmarks_and_profiles::query_user_tags;
