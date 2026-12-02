@@ -16,6 +16,9 @@ use std::net::SocketAddr;
 use std::process::ExitCode;
 use ui_cmds::{cmd_check, cmd_commands, cmd_do, cmd_shot, cmd_skill, cmd_status};
 
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() -> ExitCode {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let args: Vec<String> = std::env::args().skip(1).collect();

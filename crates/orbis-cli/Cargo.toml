@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
+mimalloc.workspace = true
 orbis-control = { path = "../orbis-control" }
 orbis-db = { path = "../orbis-db" }
 orbis-mcp = { path = "../orbis-mcp" }

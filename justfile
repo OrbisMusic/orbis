@@ -49,6 +49,10 @@ doc:
 release:
     cargo build --release -p orbis-cli
 
+# Build release binary with line-table debug symbols for flamegraphs/samply
+profile:
+    cargo build --profile profiling -p orbis-cli
+
 # Build the smallest distribution binary (what CI ships)
 dist:
     cargo build --profile dist -p orbis-cli
