@@ -1,3 +1,6 @@
+// Calls Apple Accelerate (vDSP) through FFI.
+#![allow(unsafe_code)]
+
 use crate::convolution::Complex64;
 
 /// Runs an in-place power-of-two double-precision FFT using Apple `Accelerate` (`vDSP_fft_zipD`).
@@ -35,6 +38,8 @@ pub fn vdsp_fft_inplace(buf: &mut [Complex64], inverse: bool) -> bool {
     }
 
     static FFT_SETUP: OnceLock<usize> = OnceLock::new();
+    // SAFETY: `vDSP_create_fftsetupD` takes plain integers and returns an owned setup (or null, checked below);
+    // it is created once per process and never destroyed, so the address stays valid for every later call.
     let setup_addr = *FFT_SETUP.get_or_init(|| unsafe { vDSP_create_fftsetupD(MAX_LOG2N, K_FFT_RADIX2) as usize });
     if setup_addr == 0 {
         return false;

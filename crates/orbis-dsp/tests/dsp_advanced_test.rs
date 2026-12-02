@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use orbis_dsp::{
     DOP_MARKER_EVEN, DOP_MARKER_ODD, DSD_SILENCE_BYTE, DoPPacker, DsdToPcm64, DspProcessor, PartitionedConvolver, SincResampler, magnitude_response_curve,
     parse_autoeq_parametric,
