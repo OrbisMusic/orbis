@@ -1,6 +1,7 @@
 use crate::i18n::t;
 use crate::library_logic::fresh_shuffle_seed;
 use crate::state::OrbisApp;
+use orbis_types::library_query::LibraryQuery;
 use orbis_types::{OrbisCommand, Playlist, QueueEdit, QueueFill, RepeatMode};
 
 mod mixes;
@@ -93,6 +94,25 @@ impl OrbisApp {
             );
             app.session.source = source;
             app.session.mix_key = mix;
+        });
+    }
+
+    /// `start_queue` (or with `shuffle_all`, `start_shuffled_queue`) over a whole listing: the core reads the tracks
+    /// answering `query` itself, so no page holds the list. `start_id` plays first (the shuffle's anchor); without it
+    /// the first row plays, or the seed picks the anchor when shuffling all.
+    pub fn start_query_queue(&mut self, query: LibraryQuery, start_id: Option<String>, shuffle_all: bool, source: impl Into<String>) {
+        let source: String = source.into();
+        self.queue_serial(move |app| {
+            app.sync_active_history_progress(false);
+            app.reset_active_history_session();
+            if shuffle_all {
+                app.session.shuffle = true;
+            }
+            let shuffle_seed = app.session.shuffle.then(fresh_shuffle_seed);
+            let fill = QueueFill::Query { query, start_id, shuffle_seed };
+            app.queue_cmd(OrbisCommand::ReplaceQueue { fill, autoplay: true, start_sec: 0.0 }, |app| app.load_current(true, 0.0));
+            app.session.source = source;
+            app.session.mix_key = None;
         });
     }
 

@@ -73,6 +73,7 @@ fn serve(store: &OrbisStore, request: QueryRequest) {
         QueryRequest::ClassicalGraph(r) => answer(&r, || Some(store.load_classical_graph())),
         QueryRequest::UserTags(r) => answer(&r, || Some(store.load_user_tags())),
         QueryRequest::TagFacts(ids, r) => answer(&r, || Some(store.load_tag_facts(&ids))),
+        QueryRequest::LibraryFacets(r) => answer(&r, || store.library_facets().ok()),
     }
 }
 

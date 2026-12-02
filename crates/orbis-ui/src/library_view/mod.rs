@@ -1,7 +1,8 @@
 //! Library pages read from the catalog readers a page at a time, so no page holds the whole library in RAM.
-//! A page calls `want(visible rows, cx)` on its source each render, draws `row(n)` or a same-height placeholder,
-//! and calls `set_listing` when its filter or sort changes.
+//! Each render a page draws `row(n)` or a same-height placeholder and, through `after_render` (a render sees only
+//! `&OrbisApp`), calls `set_listing` with its filter and sort and `want` with the rows on screen.
 
+mod facets;
 mod fetch;
 mod lru;
 mod page_cache;
@@ -11,6 +12,7 @@ mod track_cache;
 #[cfg(test)]
 mod tests;
 
+pub use fetch::after_render;
 pub use page_source::PageSource;
 pub use track_cache::TrackCache;
 
@@ -26,7 +28,12 @@ pub struct LibraryPages {
     pub favorites: PageSource<Track>,
     pub playlist: PageSource<Track>,
     pub search: PageSource<Track>,
+    /// The tracks of a detail view (the open track's album).
+    pub detail: PageSource<Track>,
     pub cache: TrackCache,
+    facets: facets::Facets,
+    /// `(liked_rev, stats_rev)` of the last session the writer took (`user_state_saved`).
+    user_revs: Option<(u64, u64)>,
 }
 
 impl LibraryPages {
@@ -41,13 +48,17 @@ impl LibraryPages {
             favorites: PageSource::new(liked, queries.clone(), |p| &mut p.favorites),
             playlist: PageSource::new(all(), queries.clone(), |p| &mut p.playlist),
             search: PageSource::new(all(), queries.clone(), |p| &mut p.search),
+            detail: PageSource::new(all(), queries.clone(), |p| &mut p.detail),
             cache: TrackCache::new(queries.clone()),
+            facets: facets::Facets::default(),
+            user_revs: None,
         }
     }
 
     /// The catalog changed (`CoreEvent::LibraryUpdated`): every listing reopens on next use and cached rows are read
     /// again. True when something shown may be stale, so the owner repaints the stage once.
     pub fn invalidate(&mut self) -> bool {
+        self.facets.invalidate();
         // Non-short-circuit `|`: every source must be marked.
         self.tracks.invalidate()
             | self.albums.invalidate()
@@ -56,6 +67,7 @@ impl LibraryPages {
             | self.favorites.invalidate()
             | self.playlist.invalidate()
             | self.search.invalidate()
+            | self.detail.invalidate()
             | self.cache.invalidate()
     }
 }

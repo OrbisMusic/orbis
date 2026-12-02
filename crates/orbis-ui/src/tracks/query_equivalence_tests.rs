@@ -57,16 +57,9 @@ impl Drop for Library {
     }
 }
 
-/// Tracks saved, mirrored in display order, and user state saved — the same state the UI would hold.
+/// `fixture(n)` with likes, ratings and play counts, as `library_of` saves it.
 pub(crate) fn library(tag: &str, n: usize) -> Library {
-    let dir = std::env::temp_dir().join(format!("orbis-ui-query-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let db = OrbisDb::open(&dir.join("db.sqlite")).unwrap();
-    let store = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap();
     let tracks = fixture(n);
-    db.store(StoreWrite::UserTracks(tracks.clone())).unwrap();
-    db.sync_display(std::sync::Arc::new(tracks.clone())).unwrap();
     let mut session = PersistedSession { liked: tracks.iter().step_by(7).map(|t| t.id.clone()).collect(), ..Default::default() };
     session.liked.push("gone-offline".into());
     for (i, t) in tracks.iter().enumerate() {
@@ -77,6 +70,18 @@ pub(crate) fn library(tag: &str, n: usize) -> Library {
             session.play_counts.insert(t.id.clone(), (i % 4) as u32);
         }
     }
+    library_of(tag, tracks, session)
+}
+
+/// Tracks saved, mirrored in display order, and user state saved — the same state the UI would hold.
+pub(crate) fn library_of(tag: &str, tracks: Vec<Track>, session: PersistedSession) -> Library {
+    let dir = std::env::temp_dir().join(format!("orbis-ui-query-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = OrbisDb::open(&dir.join("db.sqlite")).unwrap();
+    let store = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap();
+    db.store(StoreWrite::UserTracks(tracks.clone())).unwrap();
+    db.sync_display(std::sync::Arc::new(tracks.clone())).unwrap();
     db.store(StoreWrite::Session(Box::new(session.clone()))).unwrap();
     Library { store, tracks, session, dir }
 }
@@ -90,8 +95,8 @@ fn sql_ids(lib: &Library, view: &TracksViewState) -> Vec<String> {
     query_ids(lib, &view.to_query())
 }
 
-/// Every page of the listing, joined.
-fn query_ids(lib: &Library, q: &orbis_types::library_query::LibraryQuery) -> Vec<String> {
+/// Every page of the listing, joined: what the page source shows, row by row.
+pub(crate) fn query_ids(lib: &Library, q: &orbis_types::library_query::LibraryQuery) -> Vec<String> {
     let id = lib.store.open_listing(&Listing::Tracks(q.clone())).unwrap().id;
     (0..).map(|p| lib.store.track_page(id, p).unwrap()).take_while(|page| !page.is_empty()).flatten().collect()
 }

@@ -1,13 +1,9 @@
-use crate::genre_catalog::resolve_track_genre;
 use crate::state::ActiveNav;
 use orbis_types::{AlbumGraphDetails, Track};
 use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
-/// `(label, count)` buckets for a focus facet.
-pub type FacetCounts = Vec<(String, usize)>;
+mod filters;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TrackSortColumn {
@@ -80,11 +76,6 @@ pub(crate) struct TracksCache {
     /// Playlist tables' rows (`playlist_slots`).
     pub(super) list_key: u64,
     pub(super) indices: Arc<Vec<usize>>,
-    pub(super) facet_key: u64,
-    pub(super) formats: Vec<(String, usize)>,
-    pub(super) genres: Vec<(String, usize)>,
-    pub(super) sib_key: (u64, String),
-    pub(super) siblings: Arc<Vec<usize>>,
     pub(super) graph_id: String,
     pub(super) graph: Option<Arc<AlbumGraphDetails>>,
 }
@@ -189,146 +180,6 @@ impl Default for TracksViewState {
     }
 }
 
-impl TracksViewState {
-    /// The same question `visible_indices` answers, for the catalog to answer in SQL.
-    pub fn to_query(&self) -> orbis_types::library_query::LibraryQuery {
-        use orbis_types::library_query::{LibraryQuery, QuerySort};
-        let sort = match self.sort_col {
-            TrackSortColumn::Index => QuerySort::Index,
-            TrackSortColumn::Title => QuerySort::Title,
-            TrackSortColumn::Duration => QuerySort::Duration,
-            TrackSortColumn::Artist => QuerySort::Artist,
-            TrackSortColumn::Album => QuerySort::Album,
-            TrackSortColumn::Format => QuerySort::Format,
-            TrackSortColumn::Genre => QuerySort::Genre,
-            TrackSortColumn::Rating => QuerySort::Rating,
-            TrackSortColumn::Plays => QuerySort::Plays,
-        };
-        let norm = |s: &str| s.trim().to_lowercase();
-        LibraryQuery {
-            liked_only: self.favorites_only || self.liked_table,
-            liked_order: self.liked_table,
-            artist_key: self.only_artist.clone(),
-            album_key: self.only_album.clone(),
-            local_only: self.local_only,
-            focus_format: self.focus_format.clone(),
-            focus_genre: self.focus_genre.clone(),
-            min_rating: self.min_rating,
-            title_q: norm(&self.title_query),
-            artist_q: norm(&self.artist_query),
-            album_q: norm(&self.album_query),
-            sort,
-            asc: self.sort_asc,
-        }
-    }
-
-    pub fn liked_table() -> Self {
-        Self { sort_col: TrackSortColumn::Index, liked_table: true, ..Self::default() }
-    }
-
-    pub fn toggle_sort(&mut self, col: TrackSortColumn) {
-        if self.sort_col == col {
-            self.sort_asc = !self.sort_asc;
-        } else {
-            self.sort_col = col;
-            self.sort_asc = true;
-        }
-    }
-
-    pub fn close_popovers(&mut self) {
-        self.popover = None;
-    }
-    /// Page tables (artist / album / genre) are shared across pages: drop what was typed or opened for the last one.
-    /// A playlist or mix opened anew: its own order, no column filters.
-    pub fn reset_to_own_order(&mut self) {
-        self.reset_page_transient();
-        self.sort_col = TrackSortColumn::Index;
-        self.sort_asc = true;
-    }
-
-    pub fn reset_page_transient(&mut self) {
-        self.popover = None;
-        self.active_search = None;
-        self.title_query.clear();
-        self.artist_query.clear();
-        self.album_query.clear();
-    }
-    pub fn toggle_popover(&mut self, kind: TracksPopover) {
-        self.popover = if self.popover == Some(kind) { None } else { Some(kind) };
-    }
-
-    pub fn query_for(&self, col: TrackFilterColumn) -> &str {
-        match col {
-            TrackFilterColumn::Title => &self.title_query,
-            TrackFilterColumn::Artist => &self.artist_query,
-            TrackFilterColumn::Album => &self.album_query,
-        }
-    }
-
-    pub fn query_mut(&mut self, col: TrackFilterColumn) -> &mut String {
-        match col {
-            TrackFilterColumn::Title => &mut self.title_query,
-            TrackFilterColumn::Artist => &mut self.artist_query,
-            TrackFilterColumn::Album => &mut self.album_query,
-        }
-    }
-
-    pub fn has_active_filters(&self) -> bool {
-        self.favorites_only
-            || self.focus_format.is_some()
-            || self.focus_genre.is_some()
-            || self.min_rating > 0
-            || !self.title_query.trim().is_empty()
-            || !self.artist_query.trim().is_empty()
-            || !self.album_query.trim().is_empty()
-    }
-
-    pub fn clear_filters(&mut self) {
-        self.favorites_only = false;
-        self.focus_format = None;
-        self.focus_genre = None;
-        self.min_rating = 0;
-        self.title_query.clear();
-        self.artist_query.clear();
-        self.album_query.clear();
-        self.active_search = None;
-    }
-
-    /// `rev` is `OrbisApp::tracks_rev`, bumped on every catalog edit (len + ends alone miss in-place retags).
-    pub(crate) fn tracks_fingerprint(tracks: &[Track], rev: u64) -> u64 {
-        let mut h = DefaultHasher::new();
-        rev.hash(&mut h);
-        tracks.len().hash(&mut h);
-        if let Some(first) = tracks.first() {
-            first.id.hash(&mut h);
-        }
-        if let Some(last) = tracks.last() {
-            last.id.hash(&mut h);
-        }
-        h.finish()
-    }
-
-    pub fn focus_facets(&self, tracks: &[Track], rev: u64) -> (FacetCounts, FacetCounts) {
-        let key = Self::tracks_fingerprint(tracks, rev).max(1);
-        let mut cache = self.cache.borrow_mut();
-        if cache.facet_key == key {
-            return (cache.formats.clone(), cache.genres.clone());
-        }
-        let mut format_counts = BTreeMap::<String, usize>::new();
-        let mut genre_counts = BTreeMap::<String, usize>::new();
-        for tr in tracks {
-            *format_counts.entry(tr.format.to_uppercase()).or_insert(0) += 1;
-            *genre_counts.entry(resolve_track_genre(tr)).or_insert(0) += 1;
-        }
-        let mut genres: Vec<(String, usize)> = genre_counts.into_iter().collect();
-        genres.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        genres.truncate(10);
-        cache.formats = format_counts.into_iter().collect();
-        cache.genres = genres;
-        cache.facet_key = key;
-        (cache.formats.clone(), cache.genres.clone())
-    }
-}
 
 pub fn format_spec_label(t: &Track) -> (String, String) {
     if t.is_dsd {

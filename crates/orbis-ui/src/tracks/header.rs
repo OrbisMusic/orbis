@@ -10,7 +10,7 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Rgba, StatefulInteractiveElement, Styled, div, prelude::*,
 };
 
-pub fn render_tracks_header(app: &OrbisApp, visible_count: usize, total_count: usize, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+pub fn render_tracks_header(app: &OrbisApp, visible_count: u64, total_count: u64, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let (vis_s, tot_s) = (visible_count.to_string(), total_count.to_string());
     let count_label = if visible_count == total_count {

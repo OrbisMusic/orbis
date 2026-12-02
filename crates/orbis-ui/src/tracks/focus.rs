@@ -7,7 +7,8 @@ pub fn render_focus_panel(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
     let loc = app.session.locale;
     let active_fmt = app.tracks_view.focus_format.as_deref();
     let active_gen = app.tracks_view.focus_genre.as_deref();
-    let (format_counts, sorted_genres) = app.tracks_view.focus_facets(&app.tracks, app.tracks_rev);
+    // Counted in SQL over the whole library; the chips appear once the first count lands.
+    let (format_counts, sorted_genres) = app.pages.facets().map(|f| (f.formats.as_slice(), f.genres.as_slice())).unwrap_or_default();
 
     let mut fmt_chips = Vec::new();
     for (key, label) in [("lossless", t(loc, "tracks.focus_lossless").to_string()), ("hires", t(loc, "tracks.focus_hires").to_string())] {
@@ -25,7 +26,7 @@ pub fn render_focus_panel(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
         ));
     }
     for (fmt, cnt) in format_counts {
-        let on = active_fmt.is_some_and(|v| v.eq_ignore_ascii_case(&fmt));
+        let on = active_fmt.is_some_and(|v| v.eq_ignore_ascii_case(fmt));
         let f_val = fmt.clone();
         fmt_chips.push(facet_chip(
             format!("fc-f-{fmt}"),
@@ -40,9 +41,9 @@ pub fn render_focus_panel(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
     }
 
     let gen_chips: Vec<AnyElement> = sorted_genres
-        .into_iter()
+        .iter()
         .map(|(g, cnt)| {
-            let on = active_gen.is_some_and(|v| v.eq_ignore_ascii_case(&g));
+            let on = active_gen.is_some_and(|v| v.eq_ignore_ascii_case(g));
             let g_val = g.clone();
             facet_chip(
                 format!("fc-g-{g}"),

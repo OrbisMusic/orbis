@@ -62,6 +62,10 @@ impl OrbisCore {
                 rejected = r;
                 self.queue.append(entries);
             }
+            QueueEdit::AppendQuery { query } => match self.db.fill_queue(&query, |_| true) {
+                Ok(entries) => self.queue.append(entries),
+                Err(e) => return OrbisResponse::Error { code: "queue_query_failed".into(), message: e.to_string() },
+            },
             QueueEdit::InsertNext { id } => {
                 let (entries, r) = match self.queue_entries(&[id]) {
                     Ok(found) => found,

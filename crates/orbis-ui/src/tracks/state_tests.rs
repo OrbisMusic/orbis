@@ -69,12 +69,7 @@ fn sorts_and_filters_by_rating_and_refreshes_after_rating_change() {
 }
 
 #[test]
-fn detail_navigation_preserves_return_nav_and_caches_album_siblings() {
-    let tracks = vec![
-        mk("1", "Track A", "Artist X", "Album One", 210.0, "FLAC", false),
-        mk("2", "Track B", "Artist X", "Album One", 195.0, "FLAC", false),
-        mk("3", "Track C", "Artist Y", "Album Two", 180.0, "MP3", true),
-    ];
+fn detail_navigation_preserves_return_nav() {
     let mut st = TracksViewState::default();
     st.open_detail(&ActiveNav::Albums, "1");
     assert_eq!(st.selected_track.as_deref(), Some("1"));
@@ -86,10 +81,6 @@ fn detail_navigation_preserves_return_nav_and_caches_album_siblings() {
     assert_eq!(st.selected_track.as_deref(), Some("2"));
     assert_eq!(st.detail_return_nav, Some(ActiveNav::Albums));
     assert_eq!(st.detail_tab, TrackDetailTab::Tracks);
-
-    let sibs = st.sibling_indices(&tracks, 0, "2");
-    assert_eq!(*sibs, vec![0, 1]);
-    assert_eq!(*st.sibling_indices(&tracks, 0, "3"), vec![2]);
 
     assert_eq!(st.close_detail(), Some(ActiveNav::Albums));
     assert!(st.selected_track.is_none());

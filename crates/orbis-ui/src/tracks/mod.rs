@@ -17,6 +17,7 @@ pub(crate) mod table_row;
 pub use state::{TableScope, TrackDetailTab, TrackFilterColumn, TrackSortColumn, TracksPopover, TracksViewState};
 
 use crate::i18n::{t, tf};
+use crate::library_view::after_render;
 use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
 pub use filter_sort::{InputRevs, PlayCounts, play_count};
@@ -24,6 +25,7 @@ use focus::render_focus_panel;
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Styled, deferred, div, prelude::*};
 use header::render_tracks_header;
 pub use header::render_tracks_toolbar;
+use orbis_types::library_query::Listing;
 use table_header::render_table_header;
 use table_row::render_empty_state;
 
@@ -73,21 +75,14 @@ impl OrbisApp {
         Some(self.table_view_mut(scope))
     }
 
-    pub fn visible_track_ids(&self) -> Vec<String> {
-        self.table_rows(&self.tracks_view).iter().map(|&i| self.tracks[i].id.clone()).collect()
-    }
-
+    /// Plays the whole table (Play, Shuffle all) from its listing; shuffle (when on) still starts on the first row.
     pub fn play_tracks_view(&mut self, shuffle: bool) {
-        let ids = self.visible_track_ids();
-        if ids.is_empty() {
+        if self.pages.tracks.total().unwrap_or(0) == 0 {
             return;
         }
-        let source = t(self.session.locale, "tracks.title").to_string();
-        if shuffle {
-            self.start_shuffled_queue(ids, source, None);
-        } else {
-            self.start_queue(ids, 0, source, None);
-        }
+        let first = self.pages.tracks.row(0).map(|tr| tr.id.clone()).filter(|_| self.session.shuffle && !shuffle);
+        let (query, source) = (self.tracks_view.to_query(), t(self.session.locale, "tracks.title").to_string());
+        self.start_query_queue(query, first, shuffle, source);
     }
 
     pub fn play_from_tracks_view(&mut self, track_id: &str) {
@@ -95,10 +90,8 @@ impl OrbisApp {
             self.toggle_play();
             return;
         }
-        let ids = self.visible_track_ids();
-        let pos = ids.iter().position(|id| id == track_id).unwrap_or(0);
-        let source = t(self.session.locale, "tracks.title").to_string();
-        self.start_queue(ids, pos, source, None);
+        let (query, source) = (self.tracks_view.to_query(), t(self.session.locale, "tracks.title").to_string());
+        self.start_query_queue(query, Some(track_id.to_string()), false, source);
     }
 
     /// Plays `track_id` within the artist/album page table's current sort and column filters.
@@ -124,23 +117,19 @@ impl OrbisApp {
             self.toggle_play();
             return;
         }
-        let album_tracks = crate::library_logic::tracks_in_album(&self.tracks, track_id);
-        let Some(&lead) = album_tracks.first() else { return };
-        let source = lead.album.clone();
-        let ids: Vec<String> = album_tracks.into_iter().map(|tr| tr.id.clone()).collect();
-        let pos = ids.iter().position(|id| id == track_id).unwrap_or(0);
-        self.start_queue(ids, pos, source, None);
+        let Some(seed) = self.track_by_id(track_id) else { return };
+        let (query, source) = (detail_tabs::album_query(seed), seed.album.clone());
+        self.start_query_queue(query, Some(track_id.to_string()), false, source);
     }
 
     pub fn enqueue_tracks_view(&mut self) {
-        let ids = self.visible_track_ids();
-        if ids.is_empty() {
+        let n = self.pages.tracks.total().unwrap_or(0);
+        if n == 0 {
             return;
         }
-        let count = ids.len().to_string();
-        self.queue_edit(orbis_types::QueueEdit::Append { ids });
+        self.queue_edit(orbis_types::QueueEdit::AppendQuery { query: self.tracks_view.to_query() });
         self.persist();
-        self.toast_success(tf(self.session.locale, "tracks.queued_all", &[("n", &count)]));
+        self.toast_success(tf(self.session.locale, "tracks.queued_all", &[("n", &n.to_string())]));
     }
 }
 
@@ -150,9 +139,24 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
     {
         return detail::render_track_detail(app, tr, p, cx);
     }
-    let visible = app.table_rows(&app.tracks_view);
-    let visible_len = visible.len();
-    let has_popover = app.tracks_view.popover.is_some();
+    let st = &app.tracks_view;
+    let src = &app.pages.tracks;
+    let count = src.total().unwrap_or(0);
+    let rows = usize::try_from(count).unwrap_or(usize::MAX);
+    let filtered = st.has_active_filters();
+    let (top, vh) = st.row_window.get();
+    let shown = page_rows::row_range(top, vh, f32::from(p.px(page_rows::TABLE_ROW_H)), rows);
+    let (listing, facets) = (Listing::Tracks(st.to_query()), filtered || st.focus_open);
+    after_render(cx, move |pages, cx| {
+        pages.tracks.set_listing(listing);
+        pages.tracks.want(shown.start as u64..shown.end as u64, cx);
+        if facets {
+            pages.want_facets(cx);
+        }
+    });
+    // The whole library: this listing when nothing filters it, else the facets' count (until they land, this one's).
+    let library = if filtered { app.pages.facets().map_or(count, |f| f.total) } else { count };
+    let has_popover = st.popover.is_some();
 
     let backdrop = div().id("tracks-popover-backdrop").block_mouse_except_scroll().absolute().inset_0().on_mouse_down(
         MouseButton::Left,
@@ -162,11 +166,12 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
         }),
     );
 
-    let body = if visible_len == 0 {
-        render_empty_state(!app.tracks.is_empty(), p, app, cx)
+    let body = if src.is_empty() {
+        render_empty_state(filtered && app.pages.facets().is_none_or(|f| f.total > 0), p, app, cx)
     } else {
-        let row_at = |n: usize| visible.get(n).and_then(|&i| app.tracks.get(i)).map(|tr| (tr, None));
-        page_rows::render_page_table_rows(TableScope::Library, visible_len, row_at, app, p, cx).pb(p.px(36.0)).into_any_element()
+        // Rows not read yet draw a placeholder of the same height.
+        let row_at = |n: usize| src.row(n as u64).map(|tr| (tr, None));
+        page_rows::render_page_table_rows(TableScope::Library, rows, row_at, app, p, cx).pb(p.px(36.0)).into_any_element()
     };
 
     div()
@@ -175,9 +180,9 @@ pub fn render_tracks_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
         .w_full()
         .flex()
         .flex_col()
-        .child(render_tracks_header(app, visible_len, app.tracks.len(), p, cx))
+        .child(render_tracks_header(app, count, library, p, cx))
         .child(render_tracks_toolbar(TableScope::Library, app, p, cx))
-        .when(app.tracks_view.focus_open, |el| el.child(render_focus_panel(app, p, cx)))
+        .when(st.focus_open, |el| el.child(render_focus_panel(app, p, cx)))
         .child(render_table_header(TableScope::Library, app, p, cx))
         .child(body)
         .when(has_popover, |el| el.child(deferred(backdrop).with_priority(2)))

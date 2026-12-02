@@ -22,8 +22,6 @@ crates/orbis-ui/src/search/offline_section.rs
 crates/orbis-ui/src/smart_playlist/logic.rs
 crates/orbis-ui/src/smart_playlist/mod.rs
 crates/orbis-ui/src/state/mod.rs
-crates/orbis-ui/src/tracks/detail_tabs.rs
 crates/orbis-ui/src/tracks/filter_sort.rs
-crates/orbis-ui/src/tracks/state.rs
 crates/orbis-ui/src/versions_lab/mod.rs
 crates/orbis-ui/src/view_controls.rs

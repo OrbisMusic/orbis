@@ -18,6 +18,17 @@ pub enum QueryRequest {
     ClassicalGraph(Reply<ClassicalGraphIndex>),
     UserTags(Reply<Vec<UserTag>>),
     TagFacts(Vec<String>, Reply<HashMap<String, TagFacts>>),
+    LibraryFacets(Reply<LibraryFacets>),
+}
+
+/// The whole visible library's size and the Tracks page's Focus chips.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LibraryFacets {
+    pub total: u64,
+    /// `(FORMAT, tracks)` by format name.
+    pub formats: Vec<(String, u64)>,
+    /// The 10 largest resolved genres: most tracks first, then by name.
+    pub genres: Vec<(String, u64)>,
 }
 
 impl QueryRequest {

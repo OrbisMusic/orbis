@@ -1,6 +1,7 @@
 //! Sends the reads of `PageSource` and `TrackCache` to the catalog readers and hands the replies back on the UI thread.
 //! Only a wanted page or a new row count repaints, and only the stage.
 
+use super::LibraryPages;
 use super::page_source::{Landed, PageSource};
 use super::track_cache::TrackCache;
 use crate::region_views::Dirty;
@@ -78,6 +79,13 @@ impl<T: PageRow> PageSource<T> {
             .detach();
         }
     }
+}
+
+/// From a render, which sees only `&OrbisApp`: runs `f` on the pages once this frame is built (set listings, `want`
+/// rows). Nothing repaints unless a read it starts lands rows on screen.
+pub fn after_render(cx: &mut Context<'_, OrbisApp>, f: impl FnOnce(&mut LibraryPages, &mut Context<'_, OrbisApp>) + 'static) {
+    let this = cx.entity();
+    cx.defer(move |cx| this.update(cx, |app, cx| f(&mut app.pages, cx)));
 }
 
 impl TrackCache {

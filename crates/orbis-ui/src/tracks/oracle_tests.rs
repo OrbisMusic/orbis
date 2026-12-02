@@ -1,9 +1,15 @@
 #![allow(clippy::unwrap_used)]
 
-use super::filter_sort::PlayCounts;
+//! The Tracks page as it showed before it read the catalog page by page: the arrays below were recorded from the old
+//! in-memory filter and sort, and the paged SQL listing must give the same rows, counts and Focus chips.
+
+use super::query_equivalence_tests::{Library, fixture, library_of, query_ids};
 use super::state::{TrackSortColumn, TracksViewState};
-use crate::rating::{Ratings, track_key};
-use orbis_types::Track;
+use crate::genre_catalog::resolve_track_genre;
+use crate::rating::track_key;
+use orbis_types::library_query::{LibraryQuery, QuerySort};
+use orbis_types::{LibraryFacets, PersistedSession};
+use std::collections::BTreeMap;
 
 const ANH_TITLES: [&str; 5] = ["Anh Còn Nợ Em", "Thành phố buồn", "Bức Tranh", "Thanh Xuân", "Ánh Trăng"];
 
@@ -21,26 +27,25 @@ const SORTS: [(&str, TrackSortColumn); 9] = [
 
 const FILTERS: [&str; 5] = ["none", "liked", "anh", "flac", "rate3"];
 
-fn oracle_inputs() -> (Vec<Track>, Vec<String>, Ratings, PlayCounts) {
-    let mut tracks = super::query_equivalence_tests::fixture(2_000);
+/// 2,000 tracks (every 23rd retitled with Vietnamese "anh" words), every 7th liked plus one offline, ratings and plays.
+fn oracle_library(tag: &str) -> Library {
+    let mut tracks = fixture(2_000);
     for (i, tr) in tracks.iter_mut().enumerate() {
         if i % 23 == 0 {
             tr.title = ANH_TITLES[(i / 23) % ANH_TITLES.len()].into();
         }
     }
-    let mut liked: Vec<String> = tracks.iter().step_by(7).map(|t| t.id.clone()).collect();
-    liked.push("gone-offline".into());
-    let mut ratings = Ratings::new();
-    let mut plays = PlayCounts::new();
+    let mut session = PersistedSession { liked: tracks.iter().step_by(7).map(|t| t.id.clone()).collect(), ..Default::default() };
+    session.liked.push("gone-offline".into());
     for (i, t) in tracks.iter().enumerate() {
         if i % 6 != 0 {
-            ratings.insert(track_key(&t.id), (i % 6) as u8);
+            session.ratings.insert(track_key(&t.id), (i % 6) as u8);
         }
         if i % 4 != 0 {
-            plays.insert(t.id.clone(), ((i * 3) % 19 + 1) as u32);
+            session.play_counts.insert(t.id.clone(), ((i * 3) % 19 + 1) as u32);
         }
     }
-    (tracks, liked, ratings, plays)
+    library_of(tag, tracks, session)
 }
 
 fn make_view(filter: &str, sort: TrackSortColumn, asc: bool) -> TracksViewState {
@@ -162,7 +167,7 @@ rate3|plays|false|999|e491bef11c519169|local-4,local-16,local-28,local-40,local-
 
 #[test]
 fn tracks_match_old_order() {
-    let (tracks, liked, ratings, plays) = oracle_inputs();
+    let lib = oracle_library("oracle");
     let lines: Vec<&str> = GOLDEN.lines().filter(|l| !l.is_empty()).collect();
     assert_eq!(lines.len(), FILTERS.len() * SORTS.len() * 2);
     for line in lines {
@@ -170,9 +175,37 @@ fn tracks_match_old_order() {
         assert_eq!(p.len(), 6, "bad golden row: {line}");
         let (filter, sname, asc, total, digest, first20) = (p[0], p[1], p[2].parse::<bool>().unwrap(), p[3].parse::<usize>().unwrap(), p[4], p[5]);
         let view = make_view(filter, sort_by_name(sname), asc);
-        let ids: Vec<String> = view.visible_indices(&tracks, 1, &liked, &ratings, &plays).iter().map(|&i| tracks[i].id.clone()).collect();
+        let ids = query_ids(&lib, &view.to_query());
         assert!(total > 0 && ids.len() == total, "{filter}/{sname}/{asc}: count");
         assert_eq!(digest_ids(&ids), digest, "{filter}/{sname}/{asc}: digest");
         assert_eq!(ids.iter().take(20).cloned().collect::<Vec<_>>().join(","), first20, "{filter}/{sname}/{asc}: first 20");
+    }
+}
+
+#[test]
+fn focus_facets_match_old_counts() {
+    let lib = oracle_library("facets");
+    // The old Focus panel: formats upper-cased by name; the 10 biggest resolved genres, then by name.
+    let mut formats = BTreeMap::<String, u64>::new();
+    let mut genre_counts = BTreeMap::<String, u64>::new();
+    for tr in &lib.tracks {
+        *formats.entry(tr.format.to_uppercase()).or_default() += 1;
+        *genre_counts.entry(resolve_track_genre(tr)).or_default() += 1;
+    }
+    let mut genres: Vec<(String, u64)> = genre_counts.into_iter().collect();
+    genres.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    genres.truncate(10);
+    let old = LibraryFacets { total: lib.tracks.len() as u64, formats: formats.into_iter().collect(), genres };
+    assert_eq!(lib.store.library_facets().unwrap(), old);
+}
+
+#[test]
+fn detail_tab_lists_the_old_album_siblings() {
+    let lib = oracle_library("siblings");
+    for seed in [&lib.tracks[1], &lib.tracks[805], &lib.tracks[1999]] {
+        let old: Vec<String> = lib.tracks.iter().filter(|t| t.cluster_key() == seed.cluster_key()).map(|t| t.id.clone()).collect();
+        let q = LibraryQuery { album_key: Some(seed.cluster_key()), sort: QuerySort::Index, ..LibraryQuery::default() };
+        assert_eq!(super::detail_tabs::album_query(seed), q);
+        assert_eq!(query_ids(&lib, &q), old, "{}", seed.id);
     }
 }

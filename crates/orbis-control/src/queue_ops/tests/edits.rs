@@ -145,6 +145,22 @@ fn query_fill_plays_start_id() {
 }
 
 #[test]
+fn append_query_adds_the_listing_in_its_order() {
+    let dir = fresh_dir("append-query");
+    let all = tracks(&["a", "b", "c"]);
+    let db = open_db(&dir);
+    db.store(orbis_types::StoreWrite::UserTracks(all.clone())).unwrap();
+    db.sync_display(Arc::new(all.clone())).unwrap();
+    let core = OrbisCore::start(&dir, db, all).unwrap();
+    set_queue(&core, &["c"], 0);
+    let query = orbis_types::library_query::LibraryQuery { sort: orbis_types::library_query::QuerySort::Index, asc: false, ..Default::default() };
+    let s = edit(&core, QueueEdit::AppendQuery { query });
+    assert_eq!((s.queue_len, s.slot), (4, 0));
+    assert_eq!(ids(&core), ["c", "c", "b", "a"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn remove_ids_drops_every_copy_and_follows_the_slot() {
     let dir = fresh_dir("rm-ids");
     let core = OrbisCore::start(&dir, open_db(&dir), all_playable(&dir, &["a", "b", "c", "d"])).unwrap();

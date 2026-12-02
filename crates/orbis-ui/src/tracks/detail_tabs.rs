@@ -1,97 +1,51 @@
 use super::hover_actions::{bind_row_hover, render_row_hover_actions};
-use super::state::{TrackDetailTab, TracksViewState};
 use crate::assets::icon_svg;
 use crate::graph_credits_panel::render_album_graph_details;
 use crate::i18n::{t, tf};
+use crate::library_view::after_render;
 use crate::metadata_modal::{MetaActionHost, render_empty_prompt, render_lyrics_preview, render_rich_details, render_track_meta_actions};
 use crate::region_views::Dirty;
-use crate::state::{ActiveNav, ModalKind, OrbisApp};
+use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
     rgba,
 };
+use orbis_types::library_query::{LibraryQuery, Listing, QuerySort};
 use orbis_types::{AlbumGraphDetails, OrbisCommand, OrbisResponse, Track, format_clock};
-use std::sync::Arc;
 
-impl TracksViewState {
-    pub fn open_detail(&mut self, current_nav: &ActiveNav, track_id: &str) {
-        let already_in_detail = *current_nav == ActiveNav::Tracks && self.selected_track.is_some();
-        if !already_in_detail {
-            self.detail_return_nav = (*current_nav != ActiveNav::Tracks).then(|| current_nav.clone());
-        }
-        self.selected_track = Some(track_id.to_string());
-        self.detail_tab = TrackDetailTab::Tracks;
-    }
+mod view_state;
 
-    pub fn close_detail(&mut self) -> Option<ActiveNav> {
-        self.selected_track = None;
-        self.detail_return_nav.take()
-    }
+/// Rows the Tracks tab draws at most.
+// shortcut: albums and box sets stay far below this; window the list (like `page_rows`) if a bigger cluster shows up.
+const MAX_SIBLINGS: usize = 2_048;
 
-    /// Cached indices of all tracks sharing `selected_id`'s album cluster (`O(1)` on frame redraws).
-    pub fn sibling_indices(&self, tracks: &[Track], rev: u64, selected_id: &str) -> Arc<Vec<usize>> {
-        let fp = Self::tracks_fingerprint(tracks, rev).max(1);
-        {
-            let c = self.cache.borrow();
-            if c.sib_key.0 == fp && c.sib_key.1 == selected_id {
-                return Arc::clone(&c.siblings);
-            }
-        }
-        let indices: Vec<usize> = tracks
-            .iter()
-            .find(|t| t.id == selected_id)
-            .map(|seed| {
-                let target = seed.cluster_key();
-                tracks.iter().enumerate().filter(|(_, t)| t.cluster_key() == target).map(|(i, _)| i).collect()
-            })
-            .unwrap_or_default();
-        let arc = Arc::new(indices);
-        let mut c = self.cache.borrow_mut();
-        c.sib_key = (fp, selected_id.to_string());
-        c.siblings = Arc::clone(&arc);
-        arc
-    }
-
-    /// Cached graph credits for `track_id` so UI ticks never issue blocking SQLite queries per frame.
-    pub fn cached_track_graph(&self, track_id: &str, fetch: impl FnOnce() -> AlbumGraphDetails) -> Arc<AlbumGraphDetails> {
-        {
-            let c = self.cache.borrow();
-            if c.graph_id == track_id
-                && let Some(ref g) = c.graph
-            {
-                return Arc::clone(g);
-            }
-        }
-        let arc = Arc::new(fetch());
-        let mut c = self.cache.borrow_mut();
-        c.graph_id = track_id.to_string();
-        c.graph = Some(Arc::clone(&arc));
-        arc
-    }
-
-    /// The core's answer to a `cached_track_graph` fetch, kept only while that track is still the cached one.
-    pub fn store_track_graph(&self, track_id: &str, g: AlbumGraphDetails) {
-        let mut c = self.cache.borrow_mut();
-        if c.graph_id == track_id {
-            c.graph = Some(Arc::new(g));
-        }
-    }
+/// The tracks of `tr`'s album (its cluster), in library order.
+pub(super) fn album_query(tr: &Track) -> LibraryQuery {
+    LibraryQuery { album_key: Some(tr.cluster_key()), sort: QuerySort::Index, ..LibraryQuery::default() }
 }
 
 pub fn render_tracks_tab(app: &OrbisApp, selected: &Track, cur_id: &str, is_live: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
-    let sib_indices = app.tracks_view.sibling_indices(&app.tracks, app.tracks_rev, &selected.id);
-    let count_s = sib_indices.len().to_string();
+    let src = &app.pages.detail;
+    let total = src.total().unwrap_or(0);
+    let shown = usize::try_from(total).unwrap_or(usize::MAX).min(MAX_SIBLINGS);
+    let listing = Listing::Tracks(album_query(selected));
+    after_render(cx, move |pages, cx| {
+        pages.detail.set_listing(listing);
+        pages.detail.want(0..shown as u64, cx);
+    });
+    let count_s = total.to_string();
     // Untagged singles list only themselves; their placeholder album name would mislead.
     let group_name = if selected.has_album() { &selected.album } else { &selected.artist };
     let heading = format!("{} · {}", group_name, tf(app.session.locale, "modal.tracks_count", &[("n", &count_s)]));
 
-    let rows: Vec<AnyElement> = sib_indices
-        .iter()
-        .filter_map(|&idx| app.tracks.get(idx))
-        .enumerate()
-        .map(|(i, tr)| {
+    let rows: Vec<AnyElement> = (0..shown)
+        .map(|i| {
+            // Not read yet: a placeholder of the row's height.
+            let Some(tr) = src.row(i as u64) else {
+                return div().w_full().h(p.px(54.0)).border_b(p.bw()).border_color(p.row_border).into_any_element();
+            };
             let row_key = format!("trd-sib-{i}-{}", tr.id);
             let is_sel = tr.id == selected.id;
             let is_playing = is_live && tr.id == cur_id;

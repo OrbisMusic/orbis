@@ -9,11 +9,11 @@ pub(crate) use anchors::Listings;
 
 use crate::library_query::{GROUP_KEYS, from_where, group_row, group_select, groups_from, order_clause, sort_keys};
 use crate::{OrbisStore, Result};
-use orbis_types::Track;
 use orbis_types::library_query::{GroupRow, Listing, ListingId, ListingInfo};
+use orbis_types::{LibraryFacets, Track};
 use rusqlite::types::Value;
 use rusqlite::{Connection, Row, params_from_iter};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 /// One listing's rows: `FROM … WHERE …`, its parameters, and its sort keys `(expression, descending)`, the last
@@ -156,5 +156,22 @@ impl OrbisStore {
     /// The catalog rows of `ids`, in the order of `ids`; ids without a row are left out.
     pub fn rows(&self, ids: &[String]) -> Result<Vec<Track>> {
         track_rows(&self.conn, ids, "")
+    }
+
+    /// The visible library's size, its tracks per format (upper-cased, by name) and its 10 largest resolved genres,
+    /// as the Tracks page's Focus panel counted them. `lower(format)` groups on the format sort index.
+    // shortcut: the genre count scans every visible row; add an index on (visible, genre_resolved) if Focus is slow at 1M.
+    pub fn library_facets(&self) -> Result<LibraryFacets> {
+        let mut formats = BTreeMap::<String, u64>::new();
+        let mut stmt = self.conn.prepare_cached("SELECT lower(format), COUNT(*) FROM tracks WHERE visible = 1 GROUP BY lower(format)")?;
+        for row in stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))? {
+            let (format, n) = row?;
+            *formats.entry(format.to_uppercase()).or_default() += n as u64;
+        }
+        let mut stmt = self.conn.prepare_cached("SELECT COALESCE(genre_resolved, ''), COUNT(*) FROM tracks WHERE visible = 1 GROUP BY 1")?;
+        let mut genres = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        genres.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        genres.truncate(10);
+        Ok(LibraryFacets { total: formats.values().sum(), formats: formats.into_iter().collect(), genres })
     }
 }

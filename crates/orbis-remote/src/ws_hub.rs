@@ -69,7 +69,11 @@ fn grows_queue(cmd: &OrbisCommand) -> bool {
             | OrbisCommand::EnqueueTrack { .. }
             | OrbisCommand::StartOrbitRadio { .. }
             | OrbisCommand::QueueEdit {
-                edit: QueueEdit::Append { .. } | QueueEdit::InsertNext { .. } | QueueEdit::CopyOrMoveNext { .. } | QueueEdit::AppendRadio { .. }
+                edit: QueueEdit::Append { .. }
+                    | QueueEdit::AppendQuery { .. }
+                    | QueueEdit::InsertNext { .. }
+                    | QueueEdit::CopyOrMoveNext { .. }
+                    | QueueEdit::AppendRadio { .. }
             }
     )
 }

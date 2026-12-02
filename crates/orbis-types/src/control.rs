@@ -132,6 +132,10 @@ pub enum QueueEdit {
     Append {
         ids: Vec<String>,
     },
+    /// The tracks answering `query`, in its order (a page's "add all to queue" without holding the list).
+    AppendQuery {
+        query: crate::library_query::LibraryQuery,
+    },
     InsertNext {
         id: String,
     },
