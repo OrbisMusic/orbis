@@ -44,15 +44,17 @@ fn file_missing(path: &Path, volumes: &mut HashMap<PathBuf, bool>) -> Option<boo
     }
 }
 
-/// Sets `missing` on the rows whose flag changed; a missing row is also made invisible (listings show `visible = 1`
-/// only), and the next display sync shows a returning one. Never deletes a row. Returns how many rows changed.
+/// Sets `missing` on the rows whose flag changed. A missing row is also made invisible (listings show `visible = 1`
+/// only); a returning one the UI had shown before (`lib_order` set) is visible again at its old place. Never deletes a
+/// row. Returns how many rows changed.
 pub(crate) fn exec_mark_missing(conn: &mut Connection, flags: &[(String, bool)]) -> Result<u64> {
     let tx = conn.transaction()?;
     let mut n = 0_u64;
     {
         let mut path = tx.prepare_cached("SELECT audio_path FROM tracks WHERE id = ?1")?;
         let mut stmt = tx.prepare_cached(
-            "UPDATE tracks SET missing = ?2, visible = CASE WHEN ?2 = 1 THEN 0 ELSE visible END WHERE id = ?1 AND missing != ?2",
+            "UPDATE tracks SET missing = ?2, visible = CASE WHEN ?2 = 1 THEN 0 WHEN lib_order IS NOT NULL THEN 1 ELSE visible END \
+             WHERE id = ?1 AND missing != ?2",
         )?;
         for (id, gone) in flags {
             // Checked again here, after any relink queued before it, so a file moved meanwhile is not hidden.
@@ -67,8 +69,9 @@ pub(crate) fn exec_mark_missing(conn: &mut Connection, flags: &[(String, bool)])
 }
 
 /// One pass over the catalog in `rowid` order, `RECONCILE_BATCH` rows at a time, at the scan's CPU share: stats each
-/// file and sends the changed flags to the writer. Run it on a background thread; returns how many rows changed.
-pub fn reconcile_missing(db: &OrbisDb) -> Result<u64> {
+/// file and sends the changed flags to the writer. The ids of files that came back go to `returned`, a batch at a time,
+/// after their rows were flagged. Run it on a background thread; returns how many rows changed.
+pub fn reconcile_missing(db: &OrbisDb, returned: &mut dyn FnMut(Vec<String>)) -> Result<u64> {
     let mut volumes = HashMap::new();
     let (mut last, mut changed) = (0_i64, 0_u64);
     loop {
@@ -84,8 +87,12 @@ pub fn reconcile_missing(db: &OrbisDb) -> Result<u64> {
             .into_iter()
             .filter_map(|(_, id, path, was)| file_missing(Path::new(&path), &mut volumes).filter(|now| *now != was).map(|now| (id, now)))
             .collect();
+        let back: Vec<String> = flags.iter().filter(|(_, gone)| !gone).map(|(id, _)| id.clone()).collect();
         if !flags.is_empty() {
             changed += db.mark_missing(flags)?;
+        }
+        if !back.is_empty() {
+            returned(back);
         }
         std::thread::sleep(crate::scanner::throttle(started.elapsed()));
     }

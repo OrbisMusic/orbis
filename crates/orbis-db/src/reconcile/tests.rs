@@ -38,6 +38,13 @@ fn shown(dir: &Path) -> Vec<String> {
     store.track_page(info.id, 0).unwrap()
 }
 
+/// One pass; the ids it reported as back.
+fn pass(db: &crate::OrbisDb) -> (u64, Vec<String>) {
+    let mut back = Vec::new();
+    let changed = reconcile_missing(db, &mut |ids: Vec<String>| back.extend(ids)).unwrap();
+    (changed, back)
+}
+
 fn missing(conn: &Connection, id: &str) -> Option<i64> {
     conn.query_row("SELECT missing FROM tracks WHERE id = ?1", [id], |r| r.get(0)).ok()
 }
@@ -55,17 +62,20 @@ fn missing_files_are_hidden_not_deleted() {
     assert_eq!(shown(&dir).len(), 2);
 
     std::fs::remove_file(&gone).unwrap();
-    assert_eq!(reconcile_missing(&db).unwrap(), 1);
+    assert_eq!(pass(&db), (1, Vec::new()));
     assert_eq!(missing(&raw, "local-gone"), Some(1), "the row is kept, flagged");
     assert_eq!(shown(&dir), ["local-kept"]);
     // A UI that still lists the track does not bring it back.
     db.sync_display(Arc::new(tracks)).unwrap();
     assert_eq!(shown(&dir), ["local-kept"]);
-    assert_eq!(reconcile_missing(&db).unwrap(), 0, "a second pass changes nothing");
+    assert_eq!(pass(&db), (0, Vec::new()), "a second pass changes nothing");
 
     std::fs::write(&gone, b"fLaC").unwrap();
-    assert_eq!(reconcile_missing(&db).unwrap(), 1);
+    assert_eq!(pass(&db), (1, vec!["local-gone".to_owned()]), "reported back, for the core to adopt");
     assert_eq!(missing(&raw, "local-gone"), Some(0), "same id, back");
+    let mut back = shown(&dir);
+    back.sort();
+    assert_eq!(back, ["local-gone", "local-kept"], "listed again in this session, without a restart");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -75,7 +85,7 @@ fn offline_root_never_prunes() {
     let (db, _store, raw) = crate::testing::open(&dir, "db.sqlite");
     let offline = PathBuf::from(format!("/Volumes/OrbisNotMounted-{}/a.flac", std::process::id()));
     db.store(StoreWrite::UserTracks(vec![track("local-offline", offline)])).unwrap();
-    assert_eq!(reconcile_missing(&db).unwrap(), 0);
+    assert_eq!(pass(&db), (0, Vec::new()));
     assert_eq!(missing(&raw, "local-offline"), Some(0), "an unmounted volume is offline, not missing");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -91,7 +101,7 @@ fn an_unreadable_folder_hides_nothing() {
     std::fs::write(locked.join("a.flac"), b"fLaC").unwrap();
     db.store(StoreWrite::UserTracks(vec![track("local-locked", locked.join("a.flac"))])).unwrap();
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
-    let changed = reconcile_missing(&db);
+    let changed = reconcile_missing(&db, &mut |_: Vec<String>| {});
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(changed.unwrap(), 0);
     assert_eq!(missing(&raw, "local-locked"), Some(0), "a permission error is not a deletion");

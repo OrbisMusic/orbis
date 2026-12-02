@@ -55,7 +55,8 @@ impl OrbisCore {
     }
 
     /// `known`: the incoming tracks the core had ingested before, as the catalog held them (`ingested_by_id`); the
-    /// others are new. `persist: false` when the caller already wrote the tracks' rows (a folder scan, `scan_job`).
+    /// others are new. `persist: false` when the caller already wrote the tracks' rows and commits the search index
+    /// itself (a folder scan, `scan_job`, which commits it at most every few seconds).
     pub(crate) fn handle_ingest_tracks(
         &mut self,
         incoming: Vec<Track>,
@@ -86,9 +87,9 @@ impl OrbisCore {
             if persist {
                 let all: Vec<Track> = fresh.iter().chain(&retagged).cloned().collect();
                 ingest_into_db(&self.db, &all);
+                let _ = self.search.sync_from_db(&self.db);
             }
             self.forget_cached_tracks();
-            let _ = self.search.sync_from_db(&self.db);
             for tr in &fresh {
                 if std::fs::symlink_metadata(&tr.audio_path).is_ok_and(|m| m.file_type().is_file()) {
                     self.analyzer.enqueue(tr.id.clone(), tr.audio_path.clone());

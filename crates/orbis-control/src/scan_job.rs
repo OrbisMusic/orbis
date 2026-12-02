@@ -9,12 +9,22 @@ use orbis_types::{CoreEvent, OrbisResponse, StoreWrite, Track};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
+
+/// During a scan the search index commits at most this often; the end of the scan always commits.
+const INDEX_SYNC_EVERY: Duration = Duration::from_secs(5);
 
 enum ScanMsg {
     /// Saved and ingested; the core adopts it like `IngestTracks`, with the rows it had ingested before the save.
     Batch(Vec<Track>, HashMap<String, Track>),
     Done { saved: bool },
+}
+
+enum ReconcileMsg {
+    /// Files came back: their rows are listed again.
+    Back,
+    /// The pass ended; how many rows it changed.
+    Done(u64),
 }
 
 /// A running scan, and the tracks the core adopted that the caller has not collected yet.
@@ -23,14 +33,17 @@ pub(crate) struct ScanJob {
     found: Vec<Track>,
     done: bool,
     saved: bool,
+    /// Adopted batches the search index has not committed yet, and when it last did.
+    index_behind: bool,
+    index_synced: Instant,
 }
 
 /// The core's background library work; each kind runs once at a time.
 #[derive(Default)]
 pub(crate) struct Background {
     scan: Option<ScanJob>,
-    /// The running missing-file check; it answers with how many rows changed.
-    reconcile: Option<Receiver<u64>>,
+    /// The running missing-file check.
+    reconcile: Option<Receiver<ReconcileMsg>>,
 }
 
 impl OrbisCore {
@@ -63,9 +76,11 @@ impl OrbisCore {
         let db = self.db.clone();
         let spawned = std::thread::Builder::new().name("orbis-reconcile".into()).spawn(move || {
             orbis_analysis::set_utility_qos();
-            match orbis_db::reconcile_missing(&db) {
+            match orbis_db::reconcile_missing(&db, &mut |_: Vec<String>| {
+                let _ = tx.send(ReconcileMsg::Back);
+            }) {
                 Ok(changed) => {
-                    let _ = tx.send(changed);
+                    let _ = tx.send(ReconcileMsg::Done(changed));
                 }
                 Err(e) => eprintln!("orbis: missing-file check stopped: {e}"),
             }
@@ -77,26 +92,32 @@ impl OrbisCore {
 
     /// Adopts the scan's new batches and notes finished work; runs on every background poll.
     pub(crate) fn poll_library_jobs(&mut self) {
-        if let Some(rx) = &self.background.reconcile {
+        let mut library_changed = false;
+        while let Some(rx) = &self.background.reconcile {
             match rx.try_recv() {
-                Ok(changed) => {
+                // Returning files show at once (listings reopen on `LibraryUpdated`), not at the end of a long pass.
+                Ok(ReconcileMsg::Back) => library_changed = true,
+                Ok(ReconcileMsg::Done(changed)) => {
                     self.background.reconcile = None;
-                    if changed > 0 {
-                        self.forget_cached_tracks();
-                        self.emit(CoreEvent::LibraryUpdated { track_count: self.library_len });
-                    }
+                    library_changed |= changed > 0;
                 }
                 Err(TryRecvError::Disconnected) => self.background.reconcile = None,
-                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Empty) => break,
             }
         }
+        if library_changed {
+            self.forget_cached_tracks();
+            self.emit(CoreEvent::LibraryUpdated { track_count: self.library_len });
+        }
         let Some(job) = self.background.scan.as_mut() else { return };
-        let mut batches = Vec::new();
+        // Every batch that arrived since the last poll is adopted at once: one ingest, one library event.
+        let (mut batch, mut known) = (Vec::new(), HashMap::new());
         loop {
             match job.rx.try_recv() {
-                Ok(ScanMsg::Batch(batch, known)) => {
-                    job.found.extend_from_slice(&batch);
-                    batches.push((batch, known));
+                Ok(ScanMsg::Batch(more, more_known)) => {
+                    job.found.extend_from_slice(&more);
+                    batch.extend(more);
+                    known.extend(more_known);
                 }
                 Ok(ScanMsg::Done { saved }) => {
                     job.done = true;
@@ -113,8 +134,15 @@ impl OrbisCore {
                 }
             }
         }
-        for (batch, known) in batches {
+        if !batch.is_empty() {
+            job.index_behind = true;
             let _ = self.handle_ingest_tracks(batch, known, true, false);
+        }
+        let Some(job) = self.background.scan.as_mut() else { return };
+        if job.index_behind && (job.done || job.index_synced.elapsed() >= INDEX_SYNC_EVERY) {
+            job.index_behind = false;
+            job.index_synced = Instant::now();
+            let _ = self.search.sync_from_db(&self.db);
         }
     }
 }
@@ -153,7 +181,7 @@ fn start_scan(db: OrbisDb, roots: Vec<PathBuf>, unchanged_since: u64, skip: Hash
         }
         let _ = tx.send(ScanMsg::Done { saved });
     })?;
-    Ok(ScanJob { rx, found: Vec::new(), done: false, saved: true })
+    Ok(ScanJob { rx, found: Vec::new(), done: false, saved: true, index_behind: false, index_synced: Instant::now() })
 }
 
 /// The folders without repeats and without those inside another one, so no file is imported twice.
