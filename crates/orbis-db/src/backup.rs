@@ -1,0 +1,107 @@
+//! Online SQLite backup (`VACUUM INTO`) and safe live restore (`rusqlite::backup::Backup`) through the writer actor.
+
+use crate::user_state::SyncedState;
+use crate::writer::WriteOp;
+use crate::{OrbisDb, Result};
+use rusqlite::{Connection, OpenFlags};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::Sender;
+use std::time::Duration;
+
+pub(crate) enum BackupOp {
+    Vacuum(PathBuf),
+    Restore(PathBuf),
+}
+
+impl OrbisDb {
+    /// Writes a consistent standalone SQLite snapshot of the database to `dest` without blocking readers.
+    pub fn backup_to(&self, dest: PathBuf) -> Result<()> {
+        self.send_op(|tx| WriteOp::Backup(BackupOp::Vacuum(dest), tx))
+    }
+
+    /// Replaces the live database contents from the SQLite snapshot at `src` on the writer actor.
+    pub fn restore_from(&self, src: PathBuf) -> Result<()> {
+        self.send_op(|tx| WriteOp::Backup(BackupOp::Restore(src), tx))
+    }
+}
+
+pub(super) fn exec_op(conn: &mut Connection, op: BackupOp, synced: &mut Option<SyncedState>, generation: &AtomicU64, r: Sender<Result<()>>) {
+    let res = match op {
+        BackupOp::Vacuum(dest) => exec_vacuum_into(conn, &dest),
+        BackupOp::Restore(src) => {
+            let res = exec_restore_from(conn, &src);
+            if res.is_ok() {
+                *synced = None;
+                generation.fetch_add(1, Ordering::Release);
+            }
+            res
+        }
+    };
+    let _ = r.send(res);
+}
+
+pub(super) fn exec_vacuum_into(conn: &Connection, dest: &Path) -> Result<()> {
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let _ = std::fs::remove_file(dest);
+    conn.execute("VACUUM INTO ?1", [dest.to_string_lossy().as_ref()])?;
+    Ok(())
+}
+
+pub(super) fn exec_restore_from(conn: &mut Connection, src_path: &Path) -> Result<()> {
+    let src = Connection::open_with_flags(src_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    {
+        let backup = rusqlite::backup::Backup::new(&src, conn)?;
+        backup.run_to_completion(256, Duration::from_millis(5), None)?;
+    }
+    crate::catalog::ensure_catalog_schema(conn)?;
+    crate::catalog::display::refresh_after(conn, 0, &mut crate::catalog::display::Refreshed::default())?;
+    Ok(())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use orbis_types::{StoreWrite, Track};
+
+    fn track(id: &str, title: &str) -> Track {
+        Track {
+            id: id.into(),
+            title: title.into(),
+            album: "A".into(),
+            artist: "Ar".into(),
+            genre: "Rock".into(),
+            duration: 120.0,
+            sample_rate: 44_100,
+            bit_depth: 16,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: Vec::new(),
+            cover_path: None,
+            audio_path: format!("/m/{id}.flac").into(),
+        }
+    }
+
+    #[test]
+    fn vacuum_backup_and_live_restore_roundtrip() {
+        let dir = std::env::temp_dir().join(format!("orbis-db-backup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (db, store, ..) = crate::testing::open(&dir, "orbis.sqlite");
+        db.store(StoreWrite::UserTracks(vec![track("t1", "Original")])).unwrap();
+        assert_eq!(store.library_facets().unwrap().total, 1);
+
+        let snap = dir.join("snap.sqlite");
+        db.backup_to(snap.clone()).unwrap();
+
+        db.store(StoreWrite::UserTracks(vec![track("t2", "Extra")])).unwrap();
+        assert_eq!(store.library_facets().unwrap().total, 2);
+
+        db.restore_from(snap).unwrap();
+        assert_eq!(store.library_facets().unwrap().total, 1);
+        assert_eq!(db.tracks(&["t1".into()]).unwrap()[0].title, "Original");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -10,6 +10,7 @@ async-channel.workspace = true
 base64.workspace = true
 dirs.workspace = true
 flate2.workspace = true
+futures-util.workspace = true
 getrandom.workspace = true
 orbis-analysis = { path = "../orbis-analysis" }
 orbis-audio = { path = "../orbis-audio" }

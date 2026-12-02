@@ -96,11 +96,15 @@ impl OrbisApp {
             // The library as shown before this scan (the display mirror takes the new tracks after it).
             let had_local = queries.ask(orbis_types::QueryRequest::LibraryFacets).await.is_some_and(|f| f.total > 0);
             let scan_started = std::time::SystemTime::now();
-            let mut found = Vec::new();
+            let mut added = 0_usize;
+            let mut restored_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
             let saved_ok = loop {
                 match core.send(scan.clone()).await {
                     OrbisResponse::Scanned { tracks, done, saved } => {
-                        found.extend(tracks);
+                        added += tracks.len();
+                        if reimport && !tracks.is_empty() {
+                            restored_ids.extend(tracks.into_iter().map(|t| t.id));
+                        }
                         if done {
                             break saved;
                         }
@@ -116,23 +120,22 @@ impl OrbisApp {
                     app.session.last_library_scan_unix = scan_started.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
                     app.persist();
                 }
-                if reimport && !found.is_empty() && !app.session.removed_tracks.is_empty() {
-                    let restored: std::collections::HashSet<&str> = found.iter().map(|t| t.id.as_str()).collect();
+                if reimport && !restored_ids.is_empty() && !app.session.removed_tracks.is_empty() {
                     let before = app.session.removed_tracks.len();
-                    app.session.removed_tracks.retain(|id| !restored.contains(id.as_str()));
+                    app.session.removed_tracks.retain(|id| !restored_ids.contains(id));
                     if app.session.removed_tracks.len() != before {
                         app.persist();
                     }
                 }
                 let loc = app.session.locale;
-                if !saved_ok && found.is_empty() {
+                if !saved_ok && added == 0 {
                     app.resolve_toast(toast_id, ToastKind::Error, t(loc, "toast.save_tracks_failed"));
                     // The scan button on the Settings page stops spinning.
                     app.invalidate(Dirty::Toast, cx);
                     app.invalidate_each(Dirty::settings(), cx);
                     return;
                 }
-                if found.is_empty() && !had_local {
+                if added == 0 && !had_local {
                     app.resolve_toast(toast_id, ToastKind::Blank, t(loc, "toast.music_empty"));
                     // The scan button on the Settings page stops spinning.
                     app.invalidate(Dirty::Toast, cx);
@@ -140,8 +143,6 @@ impl OrbisApp {
                     return;
                 }
                 let had_current = app.queue.current.is_some();
-                // The core saved every new or edited file it read; each save showed its rows at once.
-                let added = found.len();
                 if added > 0 {
                     let queries = app.queries.clone();
                     app.audio.when(async move { queries.ask(orbis_types::QueryRequest::ClassicalGraph).await }, |app, g, cx| {
