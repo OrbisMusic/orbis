@@ -32,7 +32,13 @@ fn count_files(dir: &Path) -> usize {
         .flatten()
         .map(|e| {
             let p = e.path();
-            if p.is_dir() { count_files(&p) } else { 1 }
+            if p.is_dir() {
+                count_files(&p)
+            } else if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("LICENSE")) {
+                0 // the licence of the sample packs is not an embedded asset
+            } else {
+                1
+            }
         })
         .sum()
 }
