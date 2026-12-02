@@ -14,6 +14,7 @@ mod page_cache;
 mod page_source;
 mod read_all;
 mod track_cache;
+mod user_reads;
 mod wall;
 
 #[cfg(test)]
@@ -25,6 +26,7 @@ pub use fetch::after_render;
 pub use page_source::PageSource;
 pub use read_all::{album_tracks_query, artist_tracks_query, read_query_tracks};
 pub use track_cache::TrackCache;
+pub use user_reads::{SlotTrack, UserPages};
 pub use wall::{AlbumWall, WallKey, WallTile};
 
 use crate::composers::logic::CachedComposerGroup;
@@ -38,6 +40,8 @@ pub struct LibraryPages {
     pub tracks: PageSource<Track>,
     /// The Albums grid: one lead track per album.
     pub albums: PageSource<Track>,
+    /// The Home shelf's albums (lead tracks) in the shelf's sort.
+    pub shelf: PageSource<Track>,
     /// The open album page's tracks in library order (its hero, Play and Remove).
     pub album: PageSource<Track>,
     /// The tracks table of the open album page.
@@ -45,6 +49,10 @@ pub struct LibraryPages {
     pub artists: PageSource<GroupRow>,
     pub genres: PageSource<GroupRow>,
     pub favorites: PageSource<Track>,
+    /// The open playlist's rows with their slots.
+    pub playlist: PageSource<SlotTrack>,
+    /// The user-list pages' other sources and reads.
+    pub user: UserPages,
     pub playlist: PageSource<Track>,
     pub search: PageSource<Track>,
     /// The tracks of a detail view (the open track's album).
@@ -78,11 +86,13 @@ impl LibraryPages {
         Self {
             tracks: PageSource::new(all(), queries.clone(), |p| &mut p.tracks),
             albums: PageSource::new(Listing::Albums(AlbumQuery::default()), queries.clone(), |p| &mut p.albums),
+            shelf: PageSource::new(Listing::Albums(AlbumQuery::default()), queries.clone(), |p| &mut p.shelf),
             album: PageSource::new(all(), queries.clone(), |p| &mut p.album),
             album_tracks: PageSource::new(all(), queries.clone(), |p| &mut p.album_tracks),
             artists: PageSource::new(Listing::Artists(ArtistQuery::default()), queries.clone(), |p| &mut p.artists),
             genres: PageSource::new(Listing::Groups(GroupKind::Genre), queries.clone(), |p| &mut p.genres),
             favorites: PageSource::new(liked, queries.clone(), |p| &mut p.favorites),
+            user: UserPages::new(queries),
             playlist: PageSource::new(all(), queries.clone(), |p| &mut p.playlist),
             search: PageSource::new(all(), queries.clone(), |p| &mut p.search),
             detail: PageSource::new(all(), queries.clone(), |p| &mut p.detail),
@@ -112,6 +122,7 @@ impl LibraryPages {
         // Non-short-circuit `|`: every source must be marked.
         self.tracks.invalidate()
             | self.albums.invalidate()
+            | self.shelf.invalidate()
             | self.album.invalidate()
             | self.album_tracks.invalidate()
             | self.artists.invalidate()
@@ -119,14 +130,15 @@ impl LibraryPages {
             | self.favorites.invalidate()
             | self.playlist.invalidate()
             | self.search.invalidate()
+            | self.genre_tracks.invalidate()
+            | self.artist_tracks.invalidate()
+            | self.artist_page.invalidate()
             | self.detail.invalidate()
             | self.composers.invalidate()
             | self.compositions.invalidate()
             | self.album_orders.invalidate()
             | self.wall.invalidate()
-            | self.genre_tracks.invalidate()
-            | self.artist_tracks.invalidate()
-            | self.artist_page.invalidate()
+            | self.user.invalidate()
             | self.cache.invalidate()
     }
 }

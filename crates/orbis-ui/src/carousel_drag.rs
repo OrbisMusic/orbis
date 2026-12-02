@@ -68,7 +68,7 @@ impl OrbisApp {
             }
             CarouselKind::Shelf => {
                 let cols = self.layout.shelf_cols().max(1);
-                let max_offset = self.album_cache.groups(&self.tracks, self.tracks_rev).len().div_ceil(crate::shelf::SHELF_ROWS).saturating_sub(cols);
+                let max_offset = usize::try_from(self.pages.shelf.total().unwrap_or(0)).unwrap_or(usize::MAX).div_ceil(crate::shelf::SHELF_ROWS).saturating_sub(cols);
                 // Measured by the shelf; falls back to the main content width before the first paint.
                 let card_w = if self.shelf_step_px > 0.0 { self.shelf_step_px } else { self.layout.content_w / cols as f32 };
                 let cur = self.shelf_offset.min(max_offset);
