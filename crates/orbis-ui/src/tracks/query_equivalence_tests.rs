@@ -12,8 +12,11 @@ const ARTISTS: [&str; 7] = ["Miles Davis", "miles davis", "Đạt", "", "Unknown
 const ALBUMS: [&str; 6] = ["Kind of Blue", "Local Library", "Nhạc Trẻ 2", "Kind of Blue (Remaster)", "Zed", "A"];
 const GENRES: [&str; 6] = ["Jazz", "Lossless", "rock", "Nhạc Trẻ", "", "Classical"];
 const FORMATS: [(&str, u32, u8, bool, bool); 5] = [
-    ("FLAC", 44_100, 16, false, false), ("flac", 96_000, 24, false, false), ("MP3", 44_100, 16, true, false),
-    ("DSF", 2_822_400, 1, false, true), ("WAV", 48_000, 24, false, false),
+    ("FLAC", 44_100, 16, false, false),
+    ("flac", 96_000, 24, false, false),
+    ("MP3", 44_100, 16, true, false),
+    ("DSF", 2_822_400, 1, false, true),
+    ("WAV", 48_000, 24, false, false),
 ];
 
 pub(crate) fn fixture(n: usize) -> Vec<Track> {
@@ -27,7 +30,11 @@ pub(crate) fn fixture(n: usize) -> Vec<Track> {
                 artist: ARTISTS[i % 7].into(),
                 genre: GENRES[i * 11 % 6].into(),
                 duration: (i % 13) as f64 * 10.0,
-                sample_rate, bit_depth, format: format.into(), is_lossy, is_dsd,
+                sample_rate,
+                bit_depth,
+                format: format.into(),
+                is_lossy,
+                is_dsd,
                 wave: Vec::new(),
                 cover_path: (i % 4 == 0).then(|| PathBuf::from(format!("/covers/{i}.jpg"))),
                 audio_path: PathBuf::from(format!("/music/{i}.flac")),
@@ -44,7 +51,9 @@ pub(crate) struct Library {
 }
 
 impl Drop for Library {
-    fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.dir); }
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
 }
 
 /// Tracks saved, mirrored in display order, and user state saved — the same state the UI would hold.
@@ -59,8 +68,12 @@ pub(crate) fn library(tag: &str, n: usize) -> Library {
     let mut session = PersistedSession { liked: tracks.iter().step_by(7).map(|t| t.id.clone()).collect(), ..Default::default() };
     session.liked.push("gone-offline".into());
     for (i, t) in tracks.iter().enumerate() {
-        if i % 6 != 0 { session.ratings.insert(format!("t:{}", t.id), (i % 6) as u8); }
-        if i % 4 != 0 { session.play_counts.insert(t.id.clone(), (i % 4) as u32); }
+        if i % 6 != 0 {
+            session.ratings.insert(format!("t:{}", t.id), (i % 6) as u8);
+        }
+        if i % 4 != 0 {
+            session.play_counts.insert(t.id.clone(), (i % 4) as u32);
+        }
     }
     store.save_session(&session).unwrap();
     Library { store, tracks, session, dir }
@@ -68,10 +81,7 @@ pub(crate) fn library(tag: &str, n: usize) -> Library {
 
 fn ui_ids(lib: &Library, view: &TracksViewState) -> Vec<String> {
     let ratings: &Ratings = &lib.session.ratings;
-    view.visible_indices(&lib.tracks, 1, &lib.session.liked, ratings, &lib.session.play_counts)
-        .iter()
-        .map(|&i| lib.tracks[i].id.clone())
-        .collect()
+    view.visible_indices(&lib.tracks, 1, &lib.session.liked, ratings, &lib.session.play_counts).iter().map(|&i| lib.tracks[i].id.clone()).collect()
 }
 
 fn sql_ids(lib: &Library, view: &TracksViewState) -> Vec<String> {
@@ -82,8 +92,15 @@ fn sql_ids(lib: &Library, view: &TracksViewState) -> Vec<String> {
 fn query_matches_visible_indices() {
     let lib = library("equiv", 300);
     let sorts = [
-        TrackSortColumn::Index, TrackSortColumn::Title, TrackSortColumn::Duration, TrackSortColumn::Artist, TrackSortColumn::Album,
-        TrackSortColumn::Format, TrackSortColumn::Genre, TrackSortColumn::Rating, TrackSortColumn::Plays,
+        TrackSortColumn::Index,
+        TrackSortColumn::Title,
+        TrackSortColumn::Duration,
+        TrackSortColumn::Artist,
+        TrackSortColumn::Album,
+        TrackSortColumn::Format,
+        TrackSortColumn::Genre,
+        TrackSortColumn::Rating,
+        TrackSortColumn::Plays,
     ];
     let filters: Vec<(&str, TracksViewState)> = vec![
         ("none", TracksViewState::default()),
@@ -150,7 +167,7 @@ fn query_position_matches_index() {
 
 #[test]
 fn groups_match_ui_grouping() {
-    use crate::library_logic::{cmp_ci, genre_index_groups, album_index_groups, GenreSort};
+    use crate::library_logic::{GenreSort, album_index_groups, cmp_ci, genre_index_groups};
     use orbis_types::library_query::GroupKind;
     let lib = library("groups", 300);
     let t = &lib.tracks;
@@ -165,19 +182,21 @@ fn groups_match_ui_grouping() {
         lib.store.query_groups(kind, 0, u64::MAX).unwrap().into_iter().map(|g| (g.key, g.name, g.track_count, g.album_count, g.lead_id)).collect()
     };
 
-    let artists = crate::artists::state::artist_index_groups(t).into_iter()
+    let artists = crate::artists::state::artist_index_groups(t)
+        .into_iter()
         .map(|g| (g.key, g.name, g.tracks.len() as u64, g.album_count as u64, t[lead(&g.tracks)].id.clone(), g.tracks[0]))
         .collect();
     assert_eq!(sql(GroupKind::Artist), sorted(artists));
 
-    let genres = genre_index_groups(t, GenreSort::Alphabetical, false).into_iter()
-        .map(|g| (orbis_types::catalog_keys::sort_key(&g.name), g.name, g.tracks.len() as u64, g.album_count as u64, t[lead(&g.tracks)].id.clone(), g.tracks[0]))
+    let genres = genre_index_groups(t, GenreSort::Alphabetical, false)
+        .into_iter()
+        .map(|g| {
+            (orbis_types::catalog_keys::sort_key(&g.name), g.name, g.tracks.len() as u64, g.album_count as u64, t[lead(&g.tracks)].id.clone(), g.tracks[0])
+        })
         .collect();
     assert_eq!(sql(GroupKind::Genre), sorted(genres));
 
-    let albums = album_index_groups(t).into_iter()
-        .map(|(k, ix)| (k, t[ix[0]].album.clone(), ix.len() as u64, 1, t[lead(&ix)].id.clone(), ix[0]))
-        .collect();
+    let albums = album_index_groups(t).into_iter().map(|(k, ix)| (k, t[ix[0]].album.clone(), ix.len() as u64, 1, t[lead(&ix)].id.clone(), ix[0])).collect();
     assert_eq!(sql(GroupKind::Album), sorted(albums));
     assert_eq!(lib.store.query_groups(GroupKind::Album, 2, 3).unwrap().len(), 3);
 }

@@ -15,17 +15,12 @@ const MAX_STORAGE_BYTES: usize = 5 * 1024 * 1024;
 
 impl LocalStorageState {
     pub fn load(home: Option<&OrbisHome>, mod_name: &str, checking: bool) -> Self {
-        let path = home
-            .filter(|_| valid_slug(mod_name))
-            .map(|h| h.paths().data.join(format!("{mod_name}.json")));
+        let path = home.filter(|_| valid_slug(mod_name)).map(|h| h.paths().data.join(format!("{mod_name}.json")));
         let mut entries = BTreeMap::new();
         if let Some(ref p) = path {
             // `orbis check` must not rename a corrupt file aside, so it skips SharedStore::load.
             let raw: BTreeMap<String, Value> = if checking {
-                std::fs::read(p)
-                    .ok()
-                    .and_then(|b| serde_json::from_slice(&b).ok())
-                    .unwrap_or_default()
+                std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
             } else {
                 SharedStore::load(p).entries().clone()
             };
@@ -35,12 +30,7 @@ impl LocalStorageState {
                 }
             }
         }
-        Self {
-            writer: path.map(BackgroundWriter::new),
-            checking,
-            entries,
-            dirty: false,
-        }
+        Self { writer: path.map(BackgroundWriter::new), checking, entries, dirty: false }
     }
 
     pub fn get(&self, key: &str) -> Option<String> {
@@ -51,7 +41,9 @@ impl LocalStorageState {
     pub fn set(&mut self, key: String, val: String) {
         let old = self.entries.get(&key).map_or(0, |v| key.len() + v.len());
         let used: usize = self.entries.iter().map(|(k, v)| k.len() + v.len()).sum();
-        if used - old + key.len() + val.len() > MAX_STORAGE_BYTES { return; }
+        if used - old + key.len() + val.len() > MAX_STORAGE_BYTES {
+            return;
+        }
         self.entries.insert(key, val);
         self.dirty = true;
     }

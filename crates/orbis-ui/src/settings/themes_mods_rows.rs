@@ -19,12 +19,7 @@ enum ModChoice {
     Off,
 }
 
-pub(super) fn render_mods_card(
-    app: &OrbisApp,
-    home: &OrbisHome,
-    p: Palette,
-    cx: &mut Context<OrbisApp>,
-) -> AnyElement {
+pub(super) fn render_mods_card(app: &OrbisApp, home: &OrbisHome, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let mods = installed_mods(home);
     let last = mods.len().saturating_sub(1);
@@ -39,14 +34,7 @@ pub(super) fn render_mods_card(
     section_card(t(loc, "settings.tm_sec_mods"), rows, p)
 }
 
-fn render_mod_row(
-    app: &OrbisApp,
-    home: &OrbisHome,
-    m: &ModManifest,
-    is_last: bool,
-    p: Palette,
-    cx: &mut Context<OrbisApp>,
-) -> AnyElement {
+fn render_mod_row(app: &OrbisApp, home: &OrbisHome, m: &ModManifest, is_last: bool, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let s = &app.shell.settings;
     let choice = if s.mods.enable.contains(&m.name) {
@@ -56,24 +44,13 @@ fn render_mod_row(
     } else {
         ModChoice::Theme
     };
-    let tri = [
-        (ModChoice::Theme, "settings.tm_mod_theme"),
-        (ModChoice::On, "settings.tm_mod_on"),
-        (ModChoice::Off, "settings.tm_mod_off"),
-    ]
-    .into_iter()
-    .map(|(c, key)| {
-        let name = m.name.clone();
-        segment_btn(
-            format!("tm-mod-{}-{key}", m.name),
-            t(loc, key),
-            choice == c,
-            p,
-            move |a, _| set_mod_choice(a, &name, c),
-            cx,
-        )
-    })
-    .collect();
+    let tri = [(ModChoice::Theme, "settings.tm_mod_theme"), (ModChoice::On, "settings.tm_mod_on"), (ModChoice::Off, "settings.tm_mod_off")]
+        .into_iter()
+        .map(|(c, key)| {
+            let name = m.name.clone();
+            segment_btn(format!("tm-mod-{}-{key}", m.name), t(loc, key), choice == c, p, move |a, _| set_mod_choice(a, &name, c), cx)
+        })
+        .collect();
     let dup_name = m.name.clone();
     let mut controls = vec![
         segment_group(tri, p),
@@ -103,55 +80,24 @@ fn render_mod_row(
             move |a, _| {
                 let (name, digest) = (name.clone(), digest.clone());
                 a.edit_shell_settings(|s| {
-                    s.capability_grants.insert(
-                        name,
-                        CapabilityGrant {
-                            digest,
-                            granted: !approved,
-                        },
-                    );
+                    s.capability_grants.insert(name, CapabilityGrant { digest, granted: !approved });
                 });
             },
             cx,
         ));
     }
-    let mut title = if m.title.is_empty() {
-        m.name.clone()
-    } else {
-        m.title.clone()
-    };
+    let mut title = if m.title.is_empty() { m.name.clone() } else { m.title.clone() };
     if app.shell.workspace.enabled_mods.contains(&m.name) {
         title = format!("{title} · {}", t(loc, "settings.tm_active"));
     }
-    let control = div()
-        .flex()
-        .items_center()
-        .gap(p.px(8.0))
-        .children(controls);
-    let row = setting_row(
-        title,
-        m.description.clone(),
-        control.into_any_element(),
-        is_last,
-        p,
-    );
+    let control = div().flex().items_center().gap(p.px(8.0)).children(controls);
+    let row = setting_row(title, m.description.clone(), control.into_any_element(), is_last, p);
     let badges = capability_badges(m);
     if badges.is_empty() {
         return row;
     }
     let badges = badges.into_iter().map(|b| badge(b, p));
-    div()
-        .child(row)
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(p.px(4.0))
-                .px(p.px(16.0))
-                .pb(p.px(10.0))
-                .children(badges),
-        )
-        .into_any_element()
+    div().child(row).child(div().flex().flex_wrap().gap(p.px(4.0)).px(p.px(16.0)).pb(p.px(10.0)).children(badges)).into_any_element()
 }
 
 fn set_mod_choice(a: &mut OrbisApp, name: &str, c: ModChoice) {
@@ -174,12 +120,7 @@ fn capability_badges(m: &ModManifest) -> Vec<String> {
         FsAccess::ReadOnly => "fs: read only".to_string(),
         FsAccess::ReadWrite => "fs: read/write".to_string(),
     });
-    c.net
-        .iter()
-        .map(|d| format!("net: {d}"))
-        .chain(fs)
-        .chain(c.exec.iter().map(|b| format!("exec: {b}")))
-        .collect()
+    c.net.iter().map(|d| format!("net: {d}")).chain(fs).chain(c.exec.iter().map(|b| format!("exec: {b}"))).collect()
 }
 
 fn badge(label: String, p: Palette) -> AnyElement {

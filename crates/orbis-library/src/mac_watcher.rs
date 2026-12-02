@@ -67,9 +67,7 @@ impl MacLibraryWatcher {
 
     /// Returns `true` on the first call and whenever the set of entries under `/Volumes` changed since the last call.
     pub fn volumes_changed(&mut self) -> bool {
-        let mut now: Vec<OsString> = std::fs::read_dir("/Volumes")
-            .map(|rd| rd.flatten().map(|e| e.file_name()).collect())
-            .unwrap_or_default();
+        let mut now: Vec<OsString> = std::fs::read_dir("/Volumes").map(|rd| rd.flatten().map(|e| e.file_name()).collect()).unwrap_or_default();
         now.sort();
         let changed = self.mounted.as_ref() != Some(&now);
         self.mounted = Some(now);
@@ -83,8 +81,7 @@ pub fn reconcile_online_volumes(db: &OrbisDb, tracks: &[Track]) -> Result<usize>
     let mut per_volume: HashMap<OsString, usize> = HashMap::new();
     for tr in tracks {
         let mut comps = tr.audio_path.components();
-        if let (Some(Component::RootDir), Some(Component::Normal(v)), Some(Component::Normal(name))) =
-            (comps.next(), comps.next(), comps.next())
+        if let (Some(Component::RootDir), Some(Component::Normal(v)), Some(Component::Normal(name))) = (comps.next(), comps.next(), comps.next())
             && v == "Volumes"
         {
             *per_volume.entry(name.to_os_string()).or_default() += 1;

@@ -76,25 +76,41 @@ impl OrbisApp {
                 return true;
             }
             if self.radio_view.filter_active {
-                if key == "enter" { self.radio_view.filter_active = false; cx.notify(); }
+                if key == "enter" {
+                    self.radio_view.filter_active = false;
+                    cx.notify();
+                }
                 return true;
             }
         }
         if self.nav == ActiveNav::Composers && self.composers_view.filter_active {
-            if key == "enter" { self.composers_view.filter_active = false; cx.notify(); }
+            if key == "enter" {
+                self.composers_view.filter_active = false;
+                cx.notify();
+            }
             return true;
         }
         if self.nav == ActiveNav::Compositions && self.compositions_view.filter_active {
-            if key == "enter" { self.compositions_view.filter_active = false; cx.notify(); }
+            if key == "enter" {
+                self.compositions_view.filter_active = false;
+                cx.notify();
+            }
             return true;
         }
         if self.nav == ActiveNav::Tags {
             if self.user_tags_view.adding_tracks {
-                if key == "enter" { self.user_tags_view.adding_tracks = false; self.user_tags_view.picker_query.clear(); cx.notify(); }
+                if key == "enter" {
+                    self.user_tags_view.adding_tracks = false;
+                    self.user_tags_view.picker_query.clear();
+                    cx.notify();
+                }
                 return true;
             }
             if self.user_tags_view.filter_active {
-                if key == "enter" { self.user_tags_view.filter_active = false; cx.notify(); }
+                if key == "enter" {
+                    self.user_tags_view.filter_active = false;
+                    cx.notify();
+                }
                 return true;
             }
         }

@@ -47,11 +47,7 @@ pub fn sync_shipped_workspace(home: &OrbisHome, assets: &[ShippedAsset]) -> Resu
         if !is_safe_rel_path(asset.rel_path) {
             bail!("unsafe shipped asset path: {}", asset.rel_path);
         }
-        validated.push((
-            *asset,
-            classify_asset(asset.rel_path),
-            blake3_hex(asset.bytes),
-        ));
+        validated.push((*asset, classify_asset(asset.rel_path), blake3_hex(asset.bytes)));
     }
 
     rescue_edited_mods(home, &validated, &installed, &mut report)?;
@@ -97,14 +93,8 @@ fn classify_asset(rel_path: &str) -> AssetKind<'_> {
     };
     match (first, parts.next()) {
         ("mods", Some(_)) if valid_slug(second) => AssetKind::Mod(second),
-        ("layouts", None) => second
-            .strip_suffix(".json")
-            .filter(|name| valid_slug(name))
-            .map_or(AssetKind::Other, AssetKind::Layout),
-        ("themes", None) => second
-            .strip_suffix(".json")
-            .filter(|name| valid_slug(name))
-            .map_or(AssetKind::Other, AssetKind::Theme),
+        ("layouts", None) => second.strip_suffix(".json").filter(|name| valid_slug(name)).map_or(AssetKind::Other, AssetKind::Layout),
+        ("themes", None) => second.strip_suffix(".json").filter(|name| valid_slug(name)).map_or(AssetKind::Other, AssetKind::Theme),
         _ => AssetKind::Other,
     }
 }
@@ -114,16 +104,11 @@ fn is_safe_rel_path(rel_path: &str) -> bool {
         && !rel_path.contains('\0')
         && !rel_path.contains('\\')
         && !Path::new(rel_path).is_absolute()
-        && Path::new(rel_path)
-            .components()
-            .all(|c| matches!(c, Component::Normal(_)))
+        && Path::new(rel_path).components().all(|c| matches!(c, Component::Normal(_)))
 }
 
 fn load_installed_map(path: &Path) -> BTreeMap<String, String> {
-    fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+    fs::read(path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
 }
 
 fn blake3_hex(bytes: &[u8]) -> String {

@@ -25,11 +25,14 @@ impl OrbisApp {
         self.playlist_view.close_menus();
         self.refresh_smart_playlist(key);
         let Some(pl) = self.session.playlists.iter().find(|p| p.key == key).cloned() else { return };
-        let ids: Vec<String> = resolve_playlist_rows(&pl.songs, &self.playlist_table, &self.session.ratings, &self.session.play_counts, |id| self.track_by_id(id))
-        .into_iter()
-        .map(|(_, tr)| tr.id.clone())
-        .collect();
-        if ids.is_empty() { return; }
+        let ids: Vec<String> =
+            resolve_playlist_rows(&pl.songs, &self.playlist_table, &self.session.ratings, &self.session.play_counts, |id| self.track_by_id(id))
+                .into_iter()
+                .map(|(_, tr)| tr.id.clone())
+                .collect();
+        if ids.is_empty() {
+            return;
+        }
 
         if let Some(tid) = start_track_id
             && self.session.source == pl.name
@@ -46,9 +49,7 @@ impl OrbisApp {
         if shuffle {
             self.start_shuffled_queue(ids, pl.name, None);
         } else {
-            let pos = start_track_id
-                .and_then(|tid| ids.iter().position(|id| id == tid))
-                .unwrap_or(0);
+            let pos = start_track_id.and_then(|tid| ids.iter().position(|id| id == tid)).unwrap_or(0);
             self.start_queue(ids, pos, pl.name, None);
         }
     }
@@ -58,14 +59,18 @@ impl OrbisApp {
         self.refresh_smart_playlist(key);
         let Some(pl) = self.session.playlists.iter().find(|p| p.key == key).cloned() else { return };
         let ids: Vec<String> = pl.songs.into_iter().filter(|id| self.track_by_id(id).is_some()).collect();
-        if ids.is_empty() { return; }
+        if ids.is_empty() {
+            return;
+        }
         let n = ids.len().to_string();
         self.queue_edit(orbis_types::QueueEdit::Append { ids });
         self.toast_success(tf(self.session.locale, "playlist.toast_queued_all", &[("n", &n)]));
     }
 
     pub fn play_track_next(&mut self, track_id: &str) {
-        if self.track_by_id(track_id).is_none() { return; }
+        if self.track_by_id(track_id).is_none() {
+            return;
+        }
         if self.queue.is_empty() {
             self.start_queue(vec![track_id.to_string()], 0, "Up Next", None);
             return;
@@ -75,10 +80,16 @@ impl OrbisApp {
     }
 
     pub fn add_track_to_playlist(&mut self, key: &str, track_id: &str) {
-        if self.is_smart_playlist(key) { return; }
-        if self.track_by_id(track_id).is_none() { return; }
+        if self.is_smart_playlist(key) {
+            return;
+        }
+        if self.track_by_id(track_id).is_none() {
+            return;
+        }
         let Some(pl) = self.session.playlists.iter_mut().find(|p| p.key == key) else { return };
-        if pl.songs.iter().any(|id| id == track_id) { return; }
+        if pl.songs.iter().any(|id| id == track_id) {
+            return;
+        }
         let name = pl.name.clone();
         pl.songs.push(track_id.to_string());
         self.mark_persist_dirty();
@@ -87,20 +98,28 @@ impl OrbisApp {
 
     /// `track_id` guards against a stale slot (the playlist changed since the menu opened).
     pub fn remove_track_from_playlist(&mut self, key: &str, song_idx: usize, track_id: &str) {
-        if self.is_smart_playlist(key) { return; }
+        if self.is_smart_playlist(key) {
+            return;
+        }
         self.playlist_view.close_menus();
         let Some(pl) = self.session.playlists.iter_mut().find(|p| p.key == key) else { return };
-        if pl.songs.get(song_idx).is_none_or(|id| id != track_id) { return; }
+        if pl.songs.get(song_idx).is_none_or(|id| id != track_id) {
+            return;
+        }
         pl.songs.remove(song_idx);
         self.mark_persist_dirty();
         self.notify_toast(t(self.session.locale, "playlist.toast_removed_track"));
     }
 
     pub fn move_playlist_track(&mut self, key: &str, from: usize, to: usize) {
-        if self.is_smart_playlist(key) { return; }
+        if self.is_smart_playlist(key) {
+            return;
+        }
         self.playlist_view.close_menus();
         let Some(pl) = self.session.playlists.iter_mut().find(|p| p.key == key) else { return };
-        if from == to || from >= pl.songs.len() || to >= pl.songs.len() { return; }
+        if from == to || from >= pl.songs.len() || to >= pl.songs.len() {
+            return;
+        }
         let item = pl.songs.remove(from);
         pl.songs.insert(to, item);
         self.mark_persist_dirty();
@@ -120,9 +139,13 @@ impl OrbisApp {
         let clean = self.playlist_view.rename_buf.trim().to_string();
         self.playlist_view.renaming = false;
         self.playlist_view.rename_buf.clear();
-        if clean.is_empty() { return; }
+        if clean.is_empty() {
+            return;
+        }
         let Some(pl) = self.session.playlists.iter_mut().find(|p| p.key == key) else { return };
-        if pl.name == clean { return; }
+        if pl.name == clean {
+            return;
+        }
         let old = std::mem::replace(&mut pl.name, clean.clone());
         if self.session.source == old {
             self.session.source = clean;
@@ -143,7 +166,9 @@ impl OrbisApp {
     }
 
     pub fn dedupe_playlist(&mut self, key: &str) {
-        if self.is_smart_playlist(key) { return; }
+        if self.is_smart_playlist(key) {
+            return;
+        }
         self.playlist_view.close_menus();
         let Some(pl) = self.session.playlists.iter_mut().find(|p| p.key == key) else { return };
         let mut seen = HashSet::new();

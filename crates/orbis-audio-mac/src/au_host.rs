@@ -44,32 +44,76 @@ mod imp {
 
     #[repr(C)]
     #[derive(Default, Clone, Copy)]
-    struct ComponentDesc { kind: u32, subtype: u32, manufacturer: u32, flags: u32, flags_mask: u32 }
+    struct ComponentDesc {
+        kind: u32,
+        subtype: u32,
+        manufacturer: u32,
+        flags: u32,
+        flags_mask: u32,
+    }
 
     #[repr(C)]
     #[derive(Default, Clone, Copy)]
-    struct Asbd { rate: f64, format: u32, flags: u32, bytes_per_packet: u32, frames_per_packet: u32, bytes_per_frame: u32, channels: u32, bits: u32, reserved: u32 }
+    struct Asbd {
+        rate: f64,
+        format: u32,
+        flags: u32,
+        bytes_per_packet: u32,
+        frames_per_packet: u32,
+        bytes_per_frame: u32,
+        channels: u32,
+        bits: u32,
+        reserved: u32,
+    }
 
     #[repr(C)]
     #[derive(Clone, Copy)]
-    struct AudioBuffer { channels: u32, bytes: u32, data: *mut c_void }
+    struct AudioBuffer {
+        channels: u32,
+        bytes: u32,
+        data: *mut c_void,
+    }
 
     /// `AudioBufferList` with room for two buffers (one per channel, non-interleaved).
     #[repr(C)]
-    struct StereoBufferList { count: u32, buffers: [AudioBuffer; 2] }
+    struct StereoBufferList {
+        count: u32,
+        buffers: [AudioBuffer; 2],
+    }
 
     #[repr(C)]
     #[derive(Default)]
-    struct SmpteTime { subframes: i16, divisor: i16, counter: u32, kind: u32, flags: u32, hours: i16, minutes: i16, seconds: i16, frames: i16 }
+    struct SmpteTime {
+        subframes: i16,
+        divisor: i16,
+        counter: u32,
+        kind: u32,
+        flags: u32,
+        hours: i16,
+        minutes: i16,
+        seconds: i16,
+        frames: i16,
+    }
 
     #[repr(C)]
     #[derive(Default)]
-    struct AudioTimeStamp { sample_time: f64, host_time: u64, rate_scalar: f64, word_clock: u64, smpte: SmpteTime, flags: u32, reserved: u32 }
+    struct AudioTimeStamp {
+        sample_time: f64,
+        host_time: u64,
+        rate_scalar: f64,
+        word_clock: u64,
+        smpte: SmpteTime,
+        flags: u32,
+        reserved: u32,
+    }
 
     type RenderProc = extern "C" fn(*mut c_void, *mut u32, *const AudioTimeStamp, u32, u32, *mut StereoBufferList) -> OSStatus;
 
     #[repr(C)]
-    struct RenderCallback { proc_: RenderProc, ref_con: *mut c_void }
+    struct RenderCallback {
+        proc_: RenderProc,
+        ref_con: *mut c_void,
+    }
 
     #[link(name = "AudioToolbox", kind = "framework")]
     unsafe extern "C" {
@@ -99,12 +143,16 @@ mod imp {
 
     /// Takes ownership of a CF string (+1) and converts it.
     unsafe fn take_cf_string(s: CFTypeRef) -> String {
-        if s.is_null() { return String::new(); }
+        if s.is_null() {
+            return String::new();
+        }
         let mut buf = [0_u8; 512];
         // SAFETY: `s` is a live CFString; the buffer length is passed.
         let ok = unsafe { CFStringGetCString(s, buf.as_mut_ptr(), buf.len() as isize, CF_UTF8) } != 0;
         unsafe { CFRelease(s) };
-        if !ok { return String::new(); }
+        if !ok {
+            return String::new();
+        }
         std::ffi::CStr::from_bytes_until_nul(&buf).map(|c| c.to_string_lossy().into_owned()).unwrap_or_default()
     }
 
@@ -124,9 +172,13 @@ mod imp {
                 // SAFETY: iterating the component registry; every out-pointer is a valid local.
                 unsafe {
                     comp = AudioComponentFindNext(comp, &desc);
-                    if comp.is_null() { break; }
+                    if comp.is_null() {
+                        break;
+                    }
                     let mut d = ComponentDesc::default();
-                    if AudioComponentGetDescription(comp, &mut d) != 0 { continue; }
+                    if AudioComponentGetDescription(comp, &mut d) != 0 {
+                        continue;
+                    }
                     let mut name_ref: CFTypeRef = null();
                     let full = if AudioComponentCopyName(comp, &mut name_ref) == 0 { take_cf_string(name_ref) } else { String::new() };
                     let (manufacturer, name) = split_component_name(&full, d.manufacturer);
@@ -164,11 +216,15 @@ mod imp {
         /// the main run loop to finish loading.
         pub fn new(id: AuPluginId, name: &str) -> Result<Arc<Self>, String> {
             let comp = find_component(id);
-            if comp.is_null() { return Err("plugin is not installed".into()); }
+            if comp.is_null() {
+                return Err("plugin is not installed".into());
+            }
             let mut unit: AudioUnit = null_mut();
             // SAFETY: `comp` came from the registry; `unit` is a valid out-pointer.
             let st = unsafe { AudioComponentInstanceNew(comp, &mut unit) };
-            if st != 0 || unit.is_null() { return Err(format!("could not load plugin (OSStatus {st})")); }
+            if st != 0 || unit.is_null() {
+                return Err(format!("could not load plugin (OSStatus {st})"));
+            }
             Ok(Arc::new(Self { unit, id, name: name.to_string() }))
         }
 
@@ -192,7 +248,9 @@ mod imp {
                 }
                 let data = CFPropertyListCreateData(null(), plist, CF_PLIST_BINARY, 0, null_mut());
                 CFRelease(plist);
-                if data.is_null() { return None; }
+                if data.is_null() {
+                    return None;
+                }
                 let bytes = std::slice::from_raw_parts(CFDataGetBytePtr(data), CFDataGetLength(data).max(0) as usize).to_vec();
                 CFRelease(data);
                 Some(bytes)
@@ -203,10 +261,14 @@ mod imp {
             // SAFETY: CFData/CFPropertyList are created and released here; ClassInfo copies the plist.
             unsafe {
                 let data = CFDataCreate(null(), bytes.as_ptr(), bytes.len() as isize);
-                if data.is_null() { return Err("out of memory".into()); }
+                if data.is_null() {
+                    return Err("out of memory".into());
+                }
                 let plist = CFPropertyListCreateWithData(null(), data, 0, null_mut(), null_mut());
                 CFRelease(data);
-                if plist.is_null() { return Err("saved state is not a property list".into()); }
+                if plist.is_null() {
+                    return Err("saved state is not a property list".into());
+                }
                 let st = AudioUnitSetProperty(self.unit, PROP_CLASS_INFO, SCOPE_GLOBAL, 0, (&raw const plist).cast(), size_of::<CFTypeRef>() as u32);
                 CFRelease(plist);
                 if st == 0 { Ok(()) } else { Err(format!("plugin rejected saved state (OSStatus {st})")) }
@@ -215,7 +277,9 @@ mod imp {
     }
 
     impl Drop for AuInstance {
-        fn drop(&mut self) { crate::au_editor::dispose_unit(self.unit); }
+        fn drop(&mut self) {
+            crate::au_editor::dispose_unit(self.unit);
+        }
     }
 
     /// Worker-side render state for one instance. Owns the input buffers the render callback reads.
@@ -226,9 +290,19 @@ mod imp {
         sample_time: f64,
     }
 
-    struct RenderIo { input: [Vec<f32>; 2], frames: usize }
+    struct RenderIo {
+        input: [Vec<f32>; 2],
+        frames: usize,
+    }
 
-    extern "C" fn render_input(ref_con: *mut c_void, _flags: *mut u32, _ts: *const AudioTimeStamp, _bus: u32, frames: u32, data: *mut StereoBufferList) -> OSStatus {
+    extern "C" fn render_input(
+        ref_con: *mut c_void,
+        _flags: *mut u32,
+        _ts: *const AudioTimeStamp,
+        _bus: u32,
+        frames: u32,
+        data: *mut StereoBufferList,
+    ) -> OSStatus {
         // SAFETY: `ref_con` is the worker-owned `RenderIo` set in `configure`; the AU calls this
         // synchronously from inside `AudioUnitRender` on that same worker thread.
         let (io, list) = unsafe { (&mut *ref_con.cast::<RenderIo>(), &mut *data) };
@@ -250,12 +324,24 @@ mod imp {
             Self { inst, io: Box::new(RenderIo { input: [vec![0.0; AU_MAX_FRAMES], vec![0.0; AU_MAX_FRAMES]], frames: 0 }), rate: 0, sample_time: 0.0 }
         }
 
-        pub fn rate(&self) -> u32 { self.rate }
+        pub fn rate(&self) -> u32 {
+            self.rate
+        }
 
         /// (Re)initialises the plugin for stereo f32 at `rate`. Errors name the failing step.
         pub fn configure(&mut self, rate: u32) -> Result<(), String> {
             let u = self.inst.unit;
-            let asbd = Asbd { rate: f64::from(rate), format: LPCM, flags: F32_NONINTERLEAVED, bytes_per_packet: 4, frames_per_packet: 1, bytes_per_frame: 4, channels: 2, bits: 32, reserved: 0 };
+            let asbd = Asbd {
+                rate: f64::from(rate),
+                format: LPCM,
+                flags: F32_NONINTERLEAVED,
+                bytes_per_packet: 4,
+                frames_per_packet: 1,
+                bytes_per_frame: 4,
+                channels: 2,
+                bits: 32,
+                reserved: 0,
+            };
             let max = AU_MAX_FRAMES as u32;
             let cb = RenderCallback { proc_: render_input, ref_con: (&raw mut *self.io).cast() };
             // SAFETY: every property payload points at a correctly sized local that outlives the call.
@@ -264,12 +350,18 @@ mod imp {
                 let _ = AudioUnitSetProperty(u, PROP_MAX_FRAMES, SCOPE_GLOBAL, 0, (&raw const max).cast(), 4);
                 for scope in [SCOPE_INPUT, SCOPE_OUTPUT] {
                     let st = AudioUnitSetProperty(u, PROP_STREAM_FORMAT, scope, 0, (&raw const asbd).cast(), size_of::<Asbd>() as u32);
-                    if st != 0 { return Err(format!("plugin does not accept stereo float audio (OSStatus {st})")); }
+                    if st != 0 {
+                        return Err(format!("plugin does not accept stereo float audio (OSStatus {st})"));
+                    }
                 }
                 let st = AudioUnitSetProperty(u, PROP_RENDER_CALLBACK, SCOPE_INPUT, 0, (&raw const cb).cast(), size_of::<RenderCallback>() as u32);
-                if st != 0 { return Err(format!("plugin refused audio input (OSStatus {st})")); }
+                if st != 0 {
+                    return Err(format!("plugin refused audio input (OSStatus {st})"));
+                }
                 let st = AudioUnitInitialize(u);
-                if st != 0 { return Err(format!("plugin failed to initialise (OSStatus {st})")); }
+                if st != 0 {
+                    return Err(format!("plugin failed to initialise (OSStatus {st})"));
+                }
             }
             self.rate = rate;
             self.sample_time = 0.0;
@@ -280,15 +372,17 @@ mod imp {
         /// the input passes through unchanged and `false` is returned.
         pub fn render(&mut self, l: &mut [f32], r: &mut [f32]) -> bool {
             let n = l.len().min(r.len()).min(AU_MAX_FRAMES);
-            if n == 0 || self.rate == 0 { return true; }
+            if n == 0 || self.rate == 0 {
+                return true;
+            }
             self.io.input[0][..n].copy_from_slice(&l[..n]);
             self.io.input[1][..n].copy_from_slice(&r[..n]);
             self.io.frames = n;
             let bytes = (n * 4) as u32;
-            let mut list = StereoBufferList { count: 2, buffers: [
-                AudioBuffer { channels: 1, bytes, data: l.as_mut_ptr().cast() },
-                AudioBuffer { channels: 1, bytes, data: r.as_mut_ptr().cast() },
-            ] };
+            let mut list = StereoBufferList {
+                count: 2,
+                buffers: [AudioBuffer { channels: 1, bytes, data: l.as_mut_ptr().cast() }, AudioBuffer { channels: 1, bytes, data: r.as_mut_ptr().cast() }],
+            };
             let ts = AudioTimeStamp { sample_time: self.sample_time, flags: 1, ..Default::default() };
             let mut flags = 0_u32;
             // SAFETY: the buffer list points at `n` writable samples per channel; the callback reads `io`.
@@ -312,7 +406,9 @@ mod imp {
         /// Clears tails and internal history (seek / new track).
         pub fn reset(&mut self) {
             // SAFETY: plain reset on a live instance.
-            unsafe { let _ = AudioUnitReset(self.inst.unit, SCOPE_GLOBAL, 0); }
+            unsafe {
+                let _ = AudioUnitReset(self.inst.unit, SCOPE_GLOBAL, 0);
+            }
             self.sample_time = 0.0;
         }
     }
@@ -323,22 +419,45 @@ mod stub {
     use orbis_types::{AuPluginId, AuPluginInfo};
     use std::sync::Arc;
 
-    pub fn list_effects() -> Vec<AuPluginInfo> { Vec::new() }
-
-    pub struct AuInstance { pub id: AuPluginId, pub name: String }
-    impl AuInstance {
-        pub fn new(_id: AuPluginId, _name: &str) -> Result<Arc<Self>, String> { Err("Audio Units need macOS".into()) }
-        pub fn latency_secs(&self) -> f64 { 0.0 }
-        pub fn state(&self) -> Option<Vec<u8>> { None }
-        pub fn set_state(&self, _b: &[u8]) -> Result<(), String> { Err("Audio Units need macOS".into()) }
+    pub fn list_effects() -> Vec<AuPluginInfo> {
+        Vec::new()
     }
 
-    pub struct AuRender { pub inst: Arc<AuInstance> }
+    pub struct AuInstance {
+        pub id: AuPluginId,
+        pub name: String,
+    }
+    impl AuInstance {
+        pub fn new(_id: AuPluginId, _name: &str) -> Result<Arc<Self>, String> {
+            Err("Audio Units need macOS".into())
+        }
+        pub fn latency_secs(&self) -> f64 {
+            0.0
+        }
+        pub fn state(&self) -> Option<Vec<u8>> {
+            None
+        }
+        pub fn set_state(&self, _b: &[u8]) -> Result<(), String> {
+            Err("Audio Units need macOS".into())
+        }
+    }
+
+    pub struct AuRender {
+        pub inst: Arc<AuInstance>,
+    }
     impl AuRender {
-        pub fn new(inst: Arc<AuInstance>) -> Self { Self { inst } }
-        pub fn rate(&self) -> u32 { 0 }
-        pub fn configure(&mut self, _rate: u32) -> Result<(), String> { Err("Audio Units need macOS".into()) }
-        pub fn render(&mut self, _l: &mut [f32], _r: &mut [f32]) -> bool { true }
+        pub fn new(inst: Arc<AuInstance>) -> Self {
+            Self { inst }
+        }
+        pub fn rate(&self) -> u32 {
+            0
+        }
+        pub fn configure(&mut self, _rate: u32) -> Result<(), String> {
+            Err("Audio Units need macOS".into())
+        }
+        pub fn render(&mut self, _l: &mut [f32], _r: &mut [f32]) -> bool {
+            true
+        }
         pub fn reset(&mut self) {}
     }
 }

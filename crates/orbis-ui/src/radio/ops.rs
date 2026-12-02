@@ -1,17 +1,12 @@
 use super::player::RadioPlayError;
-use super::state::{
-    RadioTab, is_valid_stream_url, next_custom_station_id, remove_station_matching,
-};
+use super::state::{RadioTab, is_valid_stream_url, next_custom_station_id, remove_station_matching};
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use orbis_types::{OrbisCommand, RadioStation};
 
 impl OrbisApp {
     pub fn has_saved_station(&self, id: &str, url: &str) -> bool {
-        self.session
-            .radio_stations
-            .iter()
-            .any(|s| s.id == id || s.stream_url.eq_ignore_ascii_case(url))
+        self.session.radio_stations.iter().any(|s| s.id == id || s.stream_url.eq_ignore_ascii_case(url))
     }
 
     pub fn effective_radio_volume(&self) -> f32 {
@@ -23,7 +18,9 @@ impl OrbisApp {
     }
 
     pub fn stop_live_radio(&mut self, silent: bool) {
-        if !self.radio_player.is_playing() { return; }
+        if !self.radio_player.is_playing() {
+            return;
+        }
         self.radio_player.stop();
         if !silent {
             self.notify_toast(t(self.session.locale, "radio.toast_stopped"));
@@ -79,9 +76,7 @@ impl OrbisApp {
 
     pub fn remove_radio_station(&mut self, id: &str, url: Option<&str>) {
         if let Some(removed_id) = remove_station_matching(&mut self.session.radio_stations, id, url) {
-            if self.radio_player.active_id() == Some(removed_id.as_str())
-                || self.radio_player.active_id() == Some(id)
-            {
+            if self.radio_player.active_id() == Some(removed_id.as_str()) || self.radio_player.active_id() == Some(id) {
                 self.radio_player.stop();
             }
             self.persist();

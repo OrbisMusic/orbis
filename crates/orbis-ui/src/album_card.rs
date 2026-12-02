@@ -7,8 +7,7 @@ use crate::state::{ActiveNav, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::*, rgba,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*, rgba,
 };
 use std::path::PathBuf;
 
@@ -39,23 +38,45 @@ pub(crate) fn render_album_card(
 
     div()
         .id(SharedString::from(format!("alb-card-{row_idx}-{col_idx}")))
-        .group("alb-card").flex_1().min_w(p.px(0.0)).flex().flex_col().cursor_pointer()
+        .group("alb-card")
+        .flex_1()
+        .min_w(p.px(0.0))
+        .flex()
+        .flex_col()
+        .cursor_pointer()
         .child(
             div()
-                .relative().w_full().h(p.px(card_h)).rounded(p.r(10.0)).overflow_hidden().bg(p.card)
+                .relative()
+                .w_full()
+                .h(p.px(card_h))
+                .rounded(p.r(10.0))
+                .overflow_hidden()
+                .bg(p.card)
                 .child(render_cover_fill(card.cover_path.as_deref(), &card.key, p.r(10.0)))
                 .child(div().absolute().inset_0().rounded(p.r(10.0)).border(p.bw()).border_color(rgba(0xffffff18)).hover(|s| s.border_color(p.accent)))
                 .child(
                     div()
                         .id(SharedString::from(format!("alb-play-{row_idx}-{col_idx}")))
-                        .absolute().right(p.px(10.0)).bottom(p.px(10.0)).size(p.px(34.0)).rounded(p.r(999.0))
-                        .bg(p.accent).flex().items_center().justify_center().hover(|s| s.opacity(0.9))
+                        .absolute()
+                        .right(p.px(10.0))
+                        .bottom(p.px(10.0))
+                        .size(p.px(34.0))
+                        .rounded(p.r(999.0))
+                        .bg(p.accent)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .hover(|s| s.opacity(0.9))
                         .when(!playing, |el| el.opacity(0.0).group_hover("alb-card", |s| s.opacity(1.0)))
                         .child(play_pause_icon(SharedString::from(format!("alb-morph-{row_idx}-{col_idx}")), playing, 15.5, p.primary_ink))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             let is_cur = this.current_track().is_some_and(|c| album_ids.iter().any(|id| id == &c.id));
-                            if is_cur { this.toggle_play(); } else { this.start_queue(album_ids.to_vec(), 0, album_name.clone(), None); }
+                            if is_cur {
+                                this.toggle_play();
+                            } else {
+                                this.start_queue(album_ids.to_vec(), 0, album_name.clone(), None);
+                            }
                             cx.notify();
                         })),
                 ),
@@ -81,12 +102,7 @@ pub(crate) struct FilterControlSpec<'a> {
     pub on_clear: fn(&mut OrbisApp),
 }
 
-pub(crate) fn render_filter_control(
-    app: &OrbisApp,
-    spec: FilterControlSpec<'_>,
-    p: Palette,
-    cx: &mut Context<OrbisApp>,
-) -> AnyElement {
+pub(crate) fn render_filter_control(app: &OrbisApp, spec: FilterControlSpec<'_>, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let filter_w = (app.layout.content_w - 40.0).clamp(140.0, 216.0);
     let on_activate = spec.on_activate;
@@ -94,16 +110,29 @@ pub(crate) fn render_filter_control(
     if spec.active || !spec.query.is_empty() {
         return div()
             .id(SharedString::from(format!("{}-filter-box", spec.id_prefix)))
-            .w(p.px(filter_w)).h(p.px(36.0)).px(p.px(12.0)).rounded(p.r(999.0))
-            .bg(p.card).border(p.bw()).border_color(if spec.active { p.accent } else { p.edge })
-            .flex().items_center().gap(p.px(7.0)).cursor_pointer()
+            .w(p.px(filter_w))
+            .h(p.px(36.0))
+            .px(p.px(12.0))
+            .rounded(p.r(999.0))
+            .bg(p.card)
+            .border(p.bw())
+            .border_color(if spec.active { p.accent } else { p.edge })
+            .flex()
+            .items_center()
+            .gap(p.px(7.0))
+            .cursor_pointer()
             .child(icon_svg("search", 13.0 * p.m.zoom, if spec.active { p.accent } else { p.muted }))
             .child(crate::text_field::field_text(spec.query, t(loc, spec.placeholder_key), spec.active, 13.0, p).text_size(p.text(12.2)))
             .child(
                 div()
                     .id(SharedString::from(format!("{}-filter-clear", spec.id_prefix)))
                     .icon_tip(t(loc, "tracks.clear_filters"), p)
-                    .size(p.px(18.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
+                    .size(p.px(18.0))
+                    .rounded(p.r(999.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
                     .hover(|s| s.bg(p.active_glass))
                     .child(icon_svg("x", 11.5 * p.m.zoom, p.muted))
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -112,17 +141,32 @@ pub(crate) fn render_filter_control(
                         cx.notify();
                     })),
             )
-            .on_click(cx.listener(move |this, _, _, cx| { on_activate(this); cx.notify(); }))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                on_activate(this);
+                cx.notify();
+            }))
             .into_any_element();
     }
     div()
         .id(SharedString::from(format!("{}-filter-btn", spec.id_prefix)))
-        .h(p.px(36.0)).px(p.px(12.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
-        .flex().items_center().gap(p.px(6.0))
-        .cursor_pointer().text_size(p.text(12.6)).font_weight(FontWeight::MEDIUM).text_color(p.subtle)
+        .h(p.px(36.0))
+        .px(p.px(12.0))
+        .rounded(p.r(999.0))
+        .border(p.bw())
+        .border_color(p.edge)
+        .flex()
+        .items_center()
+        .gap(p.px(6.0))
+        .cursor_pointer()
+        .text_size(p.text(12.6))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(p.subtle)
         .hover(|s| s.bg(p.active_glass).border_color(p.accent).text_color(p.ink))
         .child(icon_svg("search", 13.5 * p.m.zoom, p.muted))
         .child(t(loc, "albums.filter"))
-        .on_click(cx.listener(move |this, _, _, cx| { on_activate(this); cx.notify(); }))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            on_activate(this);
+            cx.notify();
+        }))
         .into_any_element()
 }

@@ -58,35 +58,16 @@ mod mac {
 
     #[link(name = "CoreFoundation", kind = "framework")]
     unsafe extern "C" {
-        fn CFURLCreateFromFileSystemRepresentation(
-            allocator: *const c_void,
-            buffer: *const u8,
-            buf_len: isize,
-            is_directory: u8,
-        ) -> CFURLRef;
+        fn CFURLCreateFromFileSystemRepresentation(allocator: *const c_void, buffer: *const u8, buf_len: isize, is_directory: u8) -> CFURLRef;
         fn CFRelease(cf: *const c_void);
     }
 
     #[link(name = "AudioToolbox", kind = "framework")]
     unsafe extern "C" {
         fn ExtAudioFileOpenURL(in_url: CFURLRef, out_file: *mut ExtAudioFileRef) -> OSStatus;
-        fn ExtAudioFileGetProperty(
-            in_file: ExtAudioFileRef,
-            prop_id: u32,
-            io_size: *mut u32,
-            out_data: *mut c_void,
-        ) -> OSStatus;
-        fn ExtAudioFileSetProperty(
-            in_file: ExtAudioFileRef,
-            prop_id: u32,
-            in_size: u32,
-            in_data: *const c_void,
-        ) -> OSStatus;
-        fn ExtAudioFileRead(
-            in_file: ExtAudioFileRef,
-            io_number_frames: *mut u32,
-            io_data: *mut AudioBufferList,
-        ) -> OSStatus;
+        fn ExtAudioFileGetProperty(in_file: ExtAudioFileRef, prop_id: u32, io_size: *mut u32, out_data: *mut c_void) -> OSStatus;
+        fn ExtAudioFileSetProperty(in_file: ExtAudioFileRef, prop_id: u32, in_size: u32, in_data: *const c_void) -> OSStatus;
+        fn ExtAudioFileRead(in_file: ExtAudioFileRef, io_number_frames: *mut u32, io_data: *mut AudioBufferList) -> OSStatus;
         fn ExtAudioFileSeek(in_file: ExtAudioFileRef, in_frame_offset: i64) -> OSStatus;
         fn ExtAudioFileDispose(in_file: ExtAudioFileRef) -> OSStatus;
     }
@@ -107,12 +88,7 @@ mod mac {
                 bail!("empty path");
             }
             unsafe {
-                let url = CFURLCreateFromFileSystemRepresentation(
-                    std::ptr::null(),
-                    bytes.as_ptr(),
-                    bytes.len() as isize,
-                    0,
-                );
+                let url = CFURLCreateFromFileSystemRepresentation(std::ptr::null(), bytes.as_ptr(), bytes.len() as isize, 0);
                 if url.is_null() {
                     bail!("CFURL creation failed");
                 }
@@ -125,12 +101,8 @@ mod mac {
                 let mut dec = Self { file_ref, src_rate: 0 };
                 let mut asbd = AudioStreamBasicDescription::default();
                 let mut sz = std::mem::size_of::<AudioStreamBasicDescription>() as u32;
-                let s1 = ExtAudioFileGetProperty(
-                    file_ref,
-                    K_EXT_AUDIO_FILE_PROP_FILE_DATA_FORMAT,
-                    &mut sz,
-                    (&mut asbd as *mut AudioStreamBasicDescription).cast(),
-                );
+                let s1 =
+                    ExtAudioFileGetProperty(file_ref, K_EXT_AUDIO_FILE_PROP_FILE_DATA_FORMAT, &mut sz, (&mut asbd as *mut AudioStreamBasicDescription).cast());
                 if s1 == 0 && asbd.sample_rate.is_finite() && (8_000.0..=768_000.0).contains(&asbd.sample_rate) {
                     dec.src_rate = asbd.sample_rate.round() as u32;
                 }
@@ -146,14 +118,8 @@ mod mac {
             }
             let mut frames = 0_i64;
             let mut frames_sz = std::mem::size_of::<i64>() as u32;
-            let _ = unsafe {
-                ExtAudioFileGetProperty(
-                    dec.file_ref,
-                    K_EXT_AUDIO_FILE_PROP_FILE_LENGTH_FRAMES,
-                    &mut frames_sz,
-                    (&mut frames as *mut i64).cast(),
-                )
-            };
+            let _ =
+                unsafe { ExtAudioFileGetProperty(dec.file_ref, K_EXT_AUDIO_FILE_PROP_FILE_LENGTH_FRAMES, &mut frames_sz, (&mut frames as *mut i64).cast()) };
             Some(AudioToolboxInfo {
                 sample_rate: dec.src_rate,
                 channels: asbd.channels_per_frame.max(1),
@@ -208,14 +174,8 @@ mod mac {
                 return 0;
             }
             let mut frames = max_frames;
-            let mut list = AudioBufferList {
-                num_buffers: 1,
-                buffers: [AudioBuffer {
-                    num_channels: 2,
-                    data_byte_size: byte_size,
-                    data: out.as_mut_ptr().cast(),
-                }],
-            };
+            let mut list =
+                AudioBufferList { num_buffers: 1, buffers: [AudioBuffer { num_channels: 2, data_byte_size: byte_size, data: out.as_mut_ptr().cast() }] };
             let st = unsafe { ExtAudioFileRead(self.file_ref, &mut frames, &mut list) };
             if st != 0 {
                 return 0;
@@ -259,6 +219,10 @@ impl ExtAudioDecoder {
     pub fn open(_path: &Path, _out_rate: u32) -> Result<Self> {
         bail!("AudioToolbox is only available on macOS")
     }
-    pub fn seek(&mut self, _seconds: f64) -> bool { false }
-    pub fn fill_stereo(&mut self, _out: &mut [f32]) -> usize { 0 }
+    pub fn seek(&mut self, _seconds: f64) -> bool {
+        false
+    }
+    pub fn fill_stereo(&mut self, _out: &mut [f32]) -> usize {
+        0
+    }
 }

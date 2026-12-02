@@ -20,10 +20,7 @@ pub fn shot_command(args: &Value) -> Value {
 fn validate_png_path(p: &Path) -> Result<&Path, String> {
     let png = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"));
     if !p.is_absolute() || !png || p.parent().is_none_or(|d| !d.is_dir()) {
-        return Err(format!(
-            "shot: {} must be an absolute .png path in an existing directory",
-            p.display()
-        ));
+        return Err(format!("shot: {} must be an absolute .png path in an existing directory", p.display()));
     }
     Ok(p)
 }
@@ -37,8 +34,7 @@ fn capture_png(_: &Path) -> Result<Value, String> {
 fn capture_png(path: &Path) -> Result<Value, String> {
     let (w, h, rgba) = mac::capture_own_window()?;
     let img = image::RgbaImage::from_raw(w, h, rgba).ok_or("shot: bad pixel buffer")?;
-    img.save_with_format(path, image::ImageFormat::Png)
-        .map_err(|e| format!("shot: write {}: {e}", path.display()))?;
+    img.save_with_format(path, image::ImageFormat::Png).map_err(|e| format!("shot: write {}: {e}", path.display()))?;
     Ok(json!({ "path": path, "width": w, "height": h }))
 }
 
@@ -85,11 +81,7 @@ mod mac {
             return None;
         }
         let list: id = unsafe { msg_send![app, windows] };
-        let count: usize = if list == nil {
-            0
-        } else {
-            unsafe { msg_send![list, count] }
-        };
+        let count: usize = if list == nil { 0 } else { unsafe { msg_send![list, count] } };
         (0..count).find_map(|i| {
             let win: id = unsafe { msg_send![list, objectAtIndex: i] };
             let visible: BOOL = unsafe { msg_send![win, isVisible] };
@@ -100,11 +92,8 @@ mod mac {
     }
 
     pub fn capture_own_window() -> Result<(u32, u32, Vec<u8>), String> {
-        let wid = own_window_number()
-            .ok_or("shot: no visible Orbis window (headless or before first frame)")?;
-        let img = unsafe {
-            CGWindowListCreateImage(NULL_RECT, INCLUDING_WINDOW, wid, BOUNDS_IGNORE_FRAMING)
-        };
+        let wid = own_window_number().ok_or("shot: no visible Orbis window (headless or before first frame)")?;
+        let img = unsafe { CGWindowListCreateImage(NULL_RECT, INCLUDING_WINDOW, wid, BOUNDS_IGNORE_FRAMING) };
         if img.is_null() {
             return Err("shot: CGWindowListCreateImage returned no image".into());
         }
@@ -134,11 +123,7 @@ mod mac {
         for row in 0..h {
             for px in src[row * stride..].chunks_exact(4).take(w) {
                 // shortcut: assumes alpha-first (window captures are premultiplied-first BGRA/ARGB).
-                let [r, g, b, a] = if little {
-                    [px[2], px[1], px[0], px[3]]
-                } else {
-                    [px[1], px[2], px[3], px[0]]
-                };
+                let [r, g, b, a] = if little { [px[2], px[1], px[0], px[3]] } else { [px[1], px[2], px[3], px[0]] };
                 rgba.extend_from_slice(&[r, g, b, a]);
             }
         }

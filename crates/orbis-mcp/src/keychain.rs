@@ -46,7 +46,9 @@ mod mac_sec {
         fn drop(&mut self) {
             if !self.0.is_null() {
                 // SAFETY: `self.0` is an owned CF/SecKeychainItemRef from a Create/Copy/Find API.
-                unsafe { CFRelease(self.0); }
+                unsafe {
+                    CFRelease(self.0);
+                }
                 self.0 = ptr::null_mut();
             }
         }

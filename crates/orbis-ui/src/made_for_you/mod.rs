@@ -9,10 +9,7 @@ use crate::mix_engine::{MixSection, mix_section};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use cards::{render_daylist_card, render_mix_card};
-use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div,
-    prelude::*,
-};
+use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
 
 /// Shelves in hub order, with their header keys.
 const SHELVES: [(MixSection, &str); 6] = [
@@ -31,9 +28,17 @@ pub fn render_made_for_you_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
 
     let mut page = div()
         // 42 clears the top bar, + 8 like every other page header.
-        .w_full().pt(p.px(50.0)).pb(p.px(40.0)).flex().flex_col().gap(p.px(30.0))
+        .w_full()
+        .pt(p.px(50.0))
+        .pb(p.px(40.0))
+        .flex()
+        .flex_col()
+        .gap(p.px(30.0))
         .child(
-            div().flex().flex_col().gap(p.px(4.0))
+            div()
+                .flex()
+                .flex_col()
+                .gap(p.px(4.0))
                 .child(div().text_size(p.text(30.0)).font_weight(FontWeight::BOLD).text_color(p.ink).child(t(loc, "mfy.title")))
                 .child(div().text_size(p.text(13.4)).text_color(p.muted).child(t(loc, "mfy.subtitle"))),
         );
@@ -55,7 +60,11 @@ pub fn render_made_for_you_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
             })
             .collect();
         page = page.child(
-            div().w_full().flex().flex_col().gap(p.px(14.0))
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .gap(p.px(14.0))
                 .child(div().text_size(p.text(20.0)).font_weight(FontWeight::BOLD).text_color(p.ink).child(t(loc, header)))
                 .child(div().w_full().flex().flex_col().gap(p.px(22.0)).children(rows)),
         );
@@ -64,19 +73,26 @@ pub fn render_made_for_you_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
     // Count only hidden keys that still have a mix, so the link never promises mixes that won't reappear.
     let hidden = app.mixes.iter().filter(|m| app.session.hidden_mix_keys.contains(&m.key)).count();
     page.when(hidden > 0, |el| {
-        el.child(div().flex().justify_center().child(
-            div()
-                .id("mfy-show-hidden")
-                .px(p.px(14.0)).py(p.px(7.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge)
-                .text_size(p.text(12.6)).text_color(p.subtle).cursor_pointer()
-                .hover(|s| s.border_color(p.accent).text_color(p.accent))
-                .child(tf(loc, "mfy.show_hidden", &[("n", &hidden.to_string())]))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.unhide_all_mixes();
-                    cx.notify();
-                })),
-        ))
+        el.child(
+            div().flex().justify_center().child(
+                div()
+                    .id("mfy-show-hidden")
+                    .px(p.px(14.0))
+                    .py(p.px(7.0))
+                    .rounded(p.r(999.0))
+                    .border(p.bw())
+                    .border_color(p.edge)
+                    .text_size(p.text(12.6))
+                    .text_color(p.subtle)
+                    .cursor_pointer()
+                    .hover(|s| s.border_color(p.accent).text_color(p.accent))
+                    .child(tf(loc, "mfy.show_hidden", &[("n", &hidden.to_string())]))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.unhide_all_mixes();
+                        cx.notify();
+                    })),
+            ),
+        )
     })
     .into_any_element()
 }
-

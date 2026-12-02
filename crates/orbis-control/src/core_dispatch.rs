@@ -8,19 +8,45 @@ use std::path::PathBuf;
 impl OrbisCore {
     pub fn handle_command(&mut self, cmd: OrbisCommand) -> OrbisResponse {
         match cmd {
-            OrbisCommand::Play => { self.clear_preview_state(); self.playing = self.queue.len() > 0; self.sync_loaded_play_state(); self.emit_state_and_ledger(); OrbisResponse::Snapshot(self.snapshot()) }
-            OrbisCommand::Pause => {
-                if self.preview_path.is_some() { return self.handle_stop_preview(); }
-                self.playing = false; self.audio.set_playing(false); self.emit_state_and_ledger(); OrbisResponse::Snapshot(self.snapshot())
+            OrbisCommand::Play => {
+                self.clear_preview_state();
+                self.playing = self.queue.len() > 0;
+                self.sync_loaded_play_state();
+                self.emit_state_and_ledger();
+                OrbisResponse::Snapshot(self.snapshot())
             }
-            OrbisCommand::TogglePlay => { self.clear_preview_state(); self.playing = !self.playing && self.queue.len() > 0; self.sync_loaded_play_state(); self.emit_state_and_ledger(); OrbisResponse::Snapshot(self.snapshot()) }
-            OrbisCommand::Next => { self.clear_preview_state(); self.resume_elapsed = None; self.step_queue(1) }
-            OrbisCommand::Prev => { self.clear_preview_state(); self.resume_elapsed = None; self.step_queue(-1) }
+            OrbisCommand::Pause => {
+                if self.preview_path.is_some() {
+                    return self.handle_stop_preview();
+                }
+                self.playing = false;
+                self.audio.set_playing(false);
+                self.emit_state_and_ledger();
+                OrbisResponse::Snapshot(self.snapshot())
+            }
+            OrbisCommand::TogglePlay => {
+                self.clear_preview_state();
+                self.playing = !self.playing && self.queue.len() > 0;
+                self.sync_loaded_play_state();
+                self.emit_state_and_ledger();
+                OrbisResponse::Snapshot(self.snapshot())
+            }
+            OrbisCommand::Next => {
+                self.clear_preview_state();
+                self.resume_elapsed = None;
+                self.step_queue(1)
+            }
+            OrbisCommand::Prev => {
+                self.clear_preview_state();
+                self.resume_elapsed = None;
+                self.step_queue(-1)
+            }
             OrbisCommand::Seek { seconds } => self.handle_seek(seconds),
             OrbisCommand::SetVolume { volume } => self.handle_set_volume(volume, false),
             OrbisCommand::AiSetVolume { volume } => self.handle_set_volume(volume, true),
             OrbisCommand::SetVolumeMode { mode } => {
-                if self.muted && self.current_track().is_some_and(|t| t.is_dsd)
+                if self.muted
+                    && self.current_track().is_some_and(|t| t.is_dsd)
                     && matches!(mode, orbis_types::VolumeMode::Fixed | orbis_types::VolumeMode::DeviceHardware)
                 {
                     return Self::dop_locked_error("dop_volume_locked", "Fixed/Hardware mode while muted");
@@ -35,13 +61,19 @@ impl OrbisCore {
                 OrbisResponse::Snapshot(self.snapshot())
             }
             OrbisCommand::SetMute { muted } => {
-                if muted && self.is_dop_locked() { return Self::dop_locked_error("dop_volume_locked", "software mute"); }
+                if muted && self.is_dop_locked() {
+                    return Self::dop_locked_error("dop_volume_locked", "software mute");
+                }
                 self.muted = muted;
                 self.sync_dsp();
                 self.emit_state_and_ledger();
                 OrbisResponse::Snapshot(self.snapshot())
             }
-            OrbisCommand::PlayTrack { track_id, policy } => { self.clear_preview_state(); self.resume_elapsed = None; self.handle_play_track(track_id, policy) }
+            OrbisCommand::PlayTrack { track_id, policy } => {
+                self.clear_preview_state();
+                self.resume_elapsed = None;
+                self.handle_play_track(track_id, policy)
+            }
             OrbisCommand::FlushQueue => self.flush_queue(),
             OrbisCommand::ReplaceQueue { fill, autoplay, start_sec } => self.handle_replace_queue(fill, autoplay, start_sec),
             OrbisCommand::QueueEdit { edit } => self.handle_queue_edit(edit),
@@ -64,7 +96,10 @@ impl OrbisCore {
             OrbisCommand::WatchFolders { paths } => {
                 let roots: Vec<PathBuf> = paths.into_iter().map(Into::into).collect();
                 match orbis_library::MacLibraryWatcher::start(&roots, 800) {
-                    Ok(w) => { self.watcher = Some(w); OrbisResponse::Ok { message: format!("watching {} folders", roots.len()) } }
+                    Ok(w) => {
+                        self.watcher = Some(w);
+                        OrbisResponse::Ok { message: format!("watching {} folders", roots.len()) }
+                    }
                     Err(e) => OrbisResponse::Error { code: "watch_failed".into(), message: e.to_string() },
                 }
             }
@@ -82,13 +117,17 @@ impl OrbisCore {
                 let rate_changed = self.dsp.upsample_mode != config.upsample_mode || self.dsp.dsd_modulator != config.dsd_modulator;
                 self.dsp = config;
                 self.sync_dsp();
-                if rate_changed { self.reload_active_audio(); }
+                if rate_changed {
+                    self.reload_active_audio();
+                }
                 self.save_active_device_profile();
                 self.emit_state_and_ledger();
                 OrbisResponse::Snapshot(self.snapshot())
             }
             OrbisCommand::LoadIr { path } => self.handle_load_ir(path),
-            cmd @ (OrbisCommand::ListAuPlugins | OrbisCommand::SetAuChain { .. } | OrbisCommand::CaptureAuChain { .. } | OrbisCommand::OpenAuEditor { .. }) => self.handle_au_command(cmd),
+            cmd @ (OrbisCommand::ListAuPlugins | OrbisCommand::SetAuChain { .. } | OrbisCommand::CaptureAuChain { .. } | OrbisCommand::OpenAuEditor { .. }) => {
+                self.handle_au_command(cmd)
+            }
             OrbisCommand::ApplyGearProfile { profile_id } => {
                 let Some(mut gp) = self.gear.get(&profile_id).cloned() else {
                     return OrbisResponse::Error { code: "not_found".into(), message: format!("unknown gear profile: {profile_id}") };
@@ -109,12 +148,17 @@ impl OrbisCore {
                 OrbisResponse::Snapshot(self.snapshot())
             }
             OrbisCommand::SwitchEdition { cluster_key, edition_label } => match self.db.set_preferred_edition(&cluster_key, &edition_label) {
-                Ok(()) => { self.emit_state_and_ledger(); OrbisResponse::Ok { message: format!("switched {cluster_key} to {edition_label}") } }
+                Ok(()) => {
+                    self.emit_state_and_ledger();
+                    OrbisResponse::Ok { message: format!("switched {cluster_key} to {edition_label}") }
+                }
                 Err(e) => OrbisResponse::Error { code: "db_error".into(), message: e.to_string() },
             },
             OrbisCommand::ListEditions { cluster_key } => match self.db.list_album_editions() {
                 Ok(mut eds) => {
-                    if let Some(ref ck) = cluster_key { eds.retain(|e| &e.cluster_key == ck); }
+                    if let Some(ref ck) = cluster_key {
+                        eds.retain(|e| &e.cluster_key == ck);
+                    }
                     OrbisResponse::Editions(eds)
                 }
                 Err(e) => OrbisResponse::Error { code: "db_error".into(), message: e.to_string() },
@@ -240,17 +284,26 @@ impl OrbisCore {
     fn handle_load_ir(&mut self, path: Option<String>) -> OrbisResponse {
         match path {
             Some(p) if !p.trim().is_empty() => {
-                if self.is_dop_locked() { return Self::dop_locked_error("dop_dsp_locked", "convolution IR"); }
+                if self.is_dop_locked() {
+                    return Self::dop_locked_error("dop_dsp_locked", "convolution IR");
+                }
                 let candidate = PathBuf::from(p.trim());
-                let valid_ext = candidate.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "wav" | "flac" | "aif" | "aiff"));
+                let valid_ext =
+                    candidate.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "wav" | "flac" | "aif" | "aiff"));
                 let valid_file = std::fs::symlink_metadata(&candidate).is_ok_and(|m| m.file_type().is_file() && m.len() <= 32 * 1024 * 1024);
                 if !valid_ext || !valid_file {
-                    return OrbisResponse::Error { code: "invalid_ir_path".into(), message: "IR path must be an existing regular WAV/FLAC/AIFF file <= 32 MiB".into() };
+                    return OrbisResponse::Error {
+                        code: "invalid_ir_path".into(),
+                        message: "IR path must be an existing regular WAV/FLAC/AIFF file <= 32 MiB".into(),
+                    };
                 }
                 self.audio.load_ir(candidate);
                 OrbisResponse::Ok { message: "loaded impulse response".into() }
             }
-            _ => { self.audio.clear_ir(); OrbisResponse::Ok { message: "cleared impulse response".into() } }
+            _ => {
+                self.audio.clear_ir();
+                OrbisResponse::Ok { message: "cleared impulse response".into() }
+            }
         }
     }
 }

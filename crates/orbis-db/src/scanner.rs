@@ -46,9 +46,7 @@ pub fn scan_music_folder(root: &Path, max_files: usize, known: &HashSet<String>,
             if !SUPPORTED_EXTS.contains(&ext.as_str()) {
                 continue;
             }
-            if known.contains(&format!("local-{:x}", fnv1a_path(&path)))
-                && entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < unchanged_since)
-            {
+            if known.contains(&format!("local-{:x}", fnv1a_path(&path))) && entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < unchanged_since) {
                 continue;
             }
             todo.push((path, ext));
@@ -57,10 +55,8 @@ pub fn scan_music_folder(root: &Path, max_files: usize, known: &HashSet<String>,
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     let chunk = todo.len().div_ceil(threads).max(1);
     std::thread::scope(|s| {
-        let handles: Vec<_> = todo
-            .chunks(chunk)
-            .map(|part| s.spawn(move || part.iter().filter_map(|(p, e)| read_track_guarded(p, e)).collect::<Vec<_>>()))
-            .collect();
+        let handles: Vec<_> =
+            todo.chunks(chunk).map(|part| s.spawn(move || part.iter().filter_map(|(p, e)| read_track_guarded(p, e)).collect::<Vec<_>>())).collect();
         handles.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect()
     })
 }
@@ -97,7 +93,9 @@ pub fn capitalize_words(s: &mut String) {
             at_word_start = false;
         } else {
             // Leading punctuation like "(" or "\"" keeps us waiting for the word's first letter.
-            if c.is_alphanumeric() { at_word_start = false; }
+            if c.is_alphanumeric() {
+                at_word_start = false;
+            }
             out.push(c);
         }
     }
@@ -109,7 +107,9 @@ pub fn capitalize_words(s: &mut String) {
 fn join_genres<'a>(values: impl Iterator<Item = &'a str>) -> String {
     let mut out: Vec<&str> = Vec::new();
     for g in values.flat_map(crate::separators::split_values) {
-        if !out.iter().any(|o| o.eq_ignore_ascii_case(g)) { out.push(g); }
+        if !out.iter().any(|o| o.eq_ignore_ascii_case(g)) {
+            out.push(g);
+        }
     }
     out.join("; ")
 }
@@ -121,7 +121,9 @@ fn read_track_guarded(path: &Path, ext: &str) -> Option<Track> {
 
 pub fn read_track_from_path(path: &Path) -> Option<Track> {
     let ext = path.extension()?.to_str()?.to_ascii_lowercase();
-    if !SUPPORTED_EXTS.contains(&ext.as_str()) { return None; }
+    if !SUPPORTED_EXTS.contains(&ext.as_str()) {
+        return None;
+    }
     read_track_metadata(path, &ext)
 }
 
@@ -130,11 +132,7 @@ fn read_track_metadata(path: &Path, ext: &str) -> Option<Track> {
         return read_dsd_metadata(path, ext);
     }
     let file_stem = path.file_stem()?.to_string_lossy().to_string();
-    let (format, is_lossy) = if ext == "m4a" {
-        classify_m4a(path)
-    } else {
-        (ext.to_uppercase(), matches!(ext, "mp3" | "ogg"))
-    };
+    let (format, is_lossy) = if ext == "m4a" { classify_m4a(path) } else { (ext.to_uppercase(), matches!(ext, "mp3" | "ogg")) };
 
     let mut title = file_stem;
     let mut artist = String::from("Unknown Artist");
@@ -157,13 +155,19 @@ fn read_track_metadata(path: &Path, ext: &str) -> Option<Track> {
             bit_depth = bd;
         }
         if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
-            if let Some(v) = tag.title() && !v.trim().is_empty() {
+            if let Some(v) = tag.title()
+                && !v.trim().is_empty()
+            {
                 title = v.into_owned();
             }
-            if let Some(v) = tag.artist() && !v.trim().is_empty() {
+            if let Some(v) = tag.artist()
+                && !v.trim().is_empty()
+            {
                 artist = v.into_owned();
             }
-            if let Some(v) = tag.album() && !v.trim().is_empty() {
+            if let Some(v) = tag.album()
+                && !v.trim().is_empty()
+            {
                 album = v.into_owned();
             }
             genre = join_genres(tag.get_strings(&ItemKey::Genre));
@@ -222,12 +226,10 @@ fn read_dsd_metadata(path: &Path, ext: &str) -> Option<Track> {
     let mut f = File::open(path).ok()?;
     let mut hdr = [0_u8; 96];
     let n = f.read(&mut hdr).ok()?;
-    if n < 60 { return None; }
-    let dsd_rate = if ext == "dsf" && &hdr[0..4] == b"DSD " {
-        u32::from_le_bytes(hdr[56..60].try_into().ok()?)
-    } else {
-        2_822_400
-    };
+    if n < 60 {
+        return None;
+    }
+    let dsd_rate = if ext == "dsf" && &hdr[0..4] == b"DSD " { u32::from_le_bytes(hdr[56..60].try_into().ok()?) } else { 2_822_400 };
     let mult = (dsd_rate / 44_100).max(64);
     let file_bytes = f.metadata().ok().map(|m| m.len()).unwrap_or(0);
     let dur = (file_bytes as f64 / ((f64::from(dsd_rate.max(1)) / 8.0) * 2.0)).max(1.0);

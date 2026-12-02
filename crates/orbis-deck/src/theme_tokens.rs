@@ -54,21 +54,9 @@ impl Default for DeckTheme {
 
 impl DeckTheme {
     pub fn normalize(&mut self) {
-        self.corner_radius_px = if self.corner_radius_px.is_finite() {
-            self.corner_radius_px.clamp(0.0, 32.0)
-        } else {
-            12.0
-        };
-        self.vibrancy_opacity = if self.vibrancy_opacity.is_finite() {
-            self.vibrancy_opacity.clamp(0.2, 1.0)
-        } else {
-            0.82
-        };
-        self.bevel_px = if self.bevel_px.is_finite() {
-            self.bevel_px.clamp(0.0, 8.0)
-        } else {
-            1.0
-        };
+        self.corner_radius_px = if self.corner_radius_px.is_finite() { self.corner_radius_px.clamp(0.0, 32.0) } else { 12.0 };
+        self.vibrancy_opacity = if self.vibrancy_opacity.is_finite() { self.vibrancy_opacity.clamp(0.2, 1.0) } else { 0.82 };
+        self.bevel_px = if self.bevel_px.is_finite() { self.bevel_px.clamp(0.0, 8.0) } else { 1.0 };
         if self.name.len() > 128 {
             self.name = self.name.chars().take(128).collect();
         }
@@ -128,21 +116,12 @@ pub fn register_custom_font(font_path: &Path) -> bool {
     const K_CT_FONT_MANAGER_SCOPE_PROCESS: u32 = 1;
     #[link(name = "CoreFoundation", kind = "framework")]
     unsafe extern "C" {
-        fn CFURLCreateFromFileSystemRepresentation(
-            alloc: *const c_void,
-            buf: *const u8,
-            len: isize,
-            is_dir: u8,
-        ) -> *const c_void;
+        fn CFURLCreateFromFileSystemRepresentation(alloc: *const c_void, buf: *const u8, len: isize, is_dir: u8) -> *const c_void;
         fn CFRelease(cf: *const c_void);
     }
     #[link(name = "CoreText", kind = "framework")]
     unsafe extern "C" {
-        fn CTFontManagerRegisterFontsForURL(
-            font_url: *const c_void,
-            scope: u32,
-            error: *mut *const c_void,
-        ) -> u8;
+        fn CTFontManagerRegisterFontsForURL(font_url: *const c_void, scope: u32, error: *mut *const c_void) -> u8;
     }
     let bytes = font_path.as_os_str().as_bytes();
     unsafe {
@@ -152,7 +131,9 @@ pub fn register_custom_font(font_path: &Path) -> bool {
         }
         let mut err: *const c_void = std::ptr::null();
         let ok = CTFontManagerRegisterFontsForURL(url, K_CT_FONT_MANAGER_SCOPE_PROCESS, &mut err) != 0;
-        if !err.is_null() { CFRelease(err); }
+        if !err.is_null() {
+            CFRelease(err);
+        }
         CFRelease(url);
         ok
     }

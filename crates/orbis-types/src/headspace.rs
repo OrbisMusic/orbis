@@ -86,10 +86,18 @@ pub enum DitherBits {
 
 impl DitherBits {
     pub fn bits(self) -> u32 {
-        match self { Self::Bits16 => 16, Self::Bits20 => 20, Self::Bits24 => 24 }
+        match self {
+            Self::Bits16 => 16,
+            Self::Bits20 => 20,
+            Self::Bits24 => 24,
+        }
     }
     pub fn label(self) -> &'static str {
-        match self { Self::Bits16 => "16-bit", Self::Bits20 => "20-bit", Self::Bits24 => "24-bit" }
+        match self {
+            Self::Bits16 => "16-bit",
+            Self::Bits20 => "20-bit",
+            Self::Bits24 => "24-bit",
+        }
     }
 }
 
@@ -108,7 +116,11 @@ pub enum NoiseShaping {
 
 impl NoiseShaping {
     pub fn label(self) -> &'static str {
-        match self { Self::Off => "Flat", Self::Light => "Light", Self::Psychoacoustic => "Psychoacoustic" }
+        match self {
+            Self::Off => "Flat",
+            Self::Light => "Light",
+            Self::Psychoacoustic => "Psychoacoustic",
+        }
     }
 }
 

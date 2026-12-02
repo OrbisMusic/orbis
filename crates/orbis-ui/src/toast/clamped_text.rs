@@ -1,6 +1,6 @@
 use gpui::{
-    App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, LayoutId,
-    Pixels, SharedString, Size, TextAlign, TextStyle, Window, WrappedLine, px, size,
+    App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, SharedString, Size, TextAlign, TextStyle, Window,
+    WrappedLine, px, size,
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -41,7 +41,9 @@ impl ClampedToastText {
 
 impl IntoElement for ClampedToastText {
     type Element = Self;
-    fn into_element(self) -> Self::Element { self }
+    fn into_element(self) -> Self::Element {
+        self
+    }
 }
 
 fn shape_clamped_lines(
@@ -82,19 +84,12 @@ fn shape_clamped_lines(
     let tail_raw = &text[tail_start..];
     let lead = tail_raw.len() - tail_raw.trim_start().len();
     let tail = &tail_raw[lead..];
-    let next_bound = byte_at(max_lines - 1)
-        .and_then(|ix| ix.checked_sub(tail_start + lead))
-        .unwrap_or(tail.len())
-        .min(tail.len());
+    let next_bound = byte_at(max_lines - 1).and_then(|ix| ix.checked_sub(tail_start + lead)).unwrap_or(tail.len()).min(tail.len());
 
     let last_line = truncate_tail_with_ellipsis(tail, next_bound, text_style, font_size, w, window, cx);
     let combined: SharedString = if head.is_empty() { last_line.into() } else { format!("{head}\n{last_line}").into() };
     let run = text_style.to_run(combined.len());
-    window
-        .text_system()
-        .shape_text(combined, font_size, &[run], Some(w), Some(max_lines))
-        .map(|ls| ls.into_iter().collect())
-        .unwrap_or(lines)
+    window.text_system().shape_text(combined, font_size, &[run], Some(w), Some(max_lines)).map(|ls| ls.into_iter().collect()).unwrap_or(lines)
 }
 
 fn truncate_tail_with_ellipsis(
@@ -132,8 +127,12 @@ impl Element for ClampedToastText {
     type RequestLayoutState = ();
     type PrepaintState = ();
 
-    fn id(&self) -> Option<ElementId> { None }
-    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> { None }
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
 
     fn request_layout(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, window: &mut Window, _: &mut App) -> (LayoutId, ()) {
         let text_style = window.text_style();
@@ -161,14 +160,7 @@ impl Element for ClampedToastText {
             if lines.is_empty() {
                 measured = size(px(0.0), line_height);
             }
-            *state.borrow_mut() = Some(ClampedLayout {
-                wrap_width,
-                size: measured,
-                bounds: None,
-                line_height,
-                text_align: text_style.text_align,
-                lines,
-            });
+            *state.borrow_mut() = Some(ClampedLayout { wrap_width, size: measured, bounds: None, line_height, text_align: text_style.text_align, lines });
             measured
         });
         (layout_id, ())
@@ -180,7 +172,16 @@ impl Element for ClampedToastText {
         }
     }
 
-    fn paint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut (), _: &mut (), window: &mut Window, cx: &mut App) {
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         let borrow = self.layout.borrow();
         let (Some(st), Some(bounds)) = (borrow.as_ref(), borrow.as_ref().and_then(|s| s.bounds)) else { return };
         let mut origin = bounds.origin;
@@ -197,10 +198,7 @@ mod tests {
 
     #[test]
     fn normalize_toast_text_collapses_newlines_and_spaces() {
-        assert_eq!(
-            normalize_toast_text("  Google Gemini:\n  error:   invalid\tmodel  \n"),
-            "Google Gemini: error: invalid model"
-        );
+        assert_eq!(normalize_toast_text("  Google Gemini:\n  error:   invalid\tmodel  \n"), "Google Gemini: error: invalid model");
         assert_eq!(normalize_toast_text("   \n\t "), "");
     }
 }

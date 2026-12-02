@@ -72,7 +72,12 @@ pub fn build_mixes(inp: &MixInputs) -> Vec<Mix> {
         out.push(Mix {
             genre: artist_line(&ids, loc),
             ids: ids.iter().map(|t| t.id.clone()).collect(),
-            key, art, first, last: last.to_string(), description: desc, cover_path: None,
+            key,
+            art,
+            first,
+            last: last.to_string(),
+            description: desc,
+            cover_path: None,
         });
     };
 
@@ -83,7 +88,12 @@ pub fn build_mixes(inp: &MixInputs) -> Vec<Mix> {
     let local = inp.now_unix.saturating_add_signed(inp.utc_offset_secs);
     let slot = day_slot(local);
     // shortcut: today's UTC offset is applied to all history, so a DST change can misplace a play by an hour; store the offset per play if it matters.
-    let in_slot: HashSet<&str> = inp.history.iter().filter(|h| h.played_pct >= 30 && day_slot(h.played_at_unix.saturating_add_signed(inp.utc_offset_secs)) == slot).map(|h| h.track_id.as_str()).collect();
+    let in_slot: HashSet<&str> = inp
+        .history
+        .iter()
+        .filter(|h| h.played_pct >= 30 && day_slot(h.played_at_unix.saturating_add_signed(inp.utc_offset_secs)) == slot)
+        .map(|h| h.track_id.as_str())
+        .collect();
     let mut pool: Vec<&Track> = all.iter().copied().filter(|t| in_slot.contains(t.id.as_str())).collect();
     if pool.len() < MIN_TRACKS {
         pool = all.clone();
@@ -128,11 +138,25 @@ pub fn build_mixes(inp: &MixInputs) -> Vec<Mix> {
 
     // Repeat Rewind: played on repeat 2–12 months ago, nothing since last month.
     let rewind: Vec<&Track> = all.iter().copied().filter(|t| stat(t).old >= 3 && stat(t).recent == 0).collect();
-    push("rediscover".into(), 3, t(loc, "mix.rewind.first").into(), t(loc, "mix.rewind.last"), t(loc, "mix.rewind.desc").into(), daily_cut(rewind, "rediscover", day, nonce("rediscover"), &affinity));
+    push(
+        "rediscover".into(),
+        3,
+        t(loc, "mix.rewind.first").into(),
+        t(loc, "mix.rewind.last"),
+        t(loc, "mix.rewind.desc").into(),
+        daily_cut(rewind, "rediscover", day, nonce("rediscover"), &affinity),
+    );
 
     // Favourites: liked, highly rated or played often.
     let favs: Vec<&Track> = all.iter().copied().filter(|t| liked.contains(t.id.as_str()) || stars(t) >= 4 || stat(t).plays >= 3).collect();
-    push("favorites".into(), 0, t(loc, "mix.favorites.first").into(), t(loc, "mix.favorites.last"), t(loc, "mix.favorites.desc").into(), daily_cut(favs, "favorites", day, nonce("favorites"), &affinity));
+    push(
+        "favorites".into(),
+        0,
+        t(loc, "mix.favorites.first").into(),
+        t(loc, "mix.favorites.last"),
+        t(loc, "mix.favorites.desc").into(),
+        daily_cut(favs, "favorites", day, nonce("favorites"), &affinity),
+    );
 
     // Discover Weekly: barely-played tracks from the artists and genres you love most; changes every Monday.
     let mut by_artist: HashMap<String, f64> = HashMap::new();
@@ -147,14 +171,29 @@ pub fn build_mixes(inp: &MixInputs) -> Vec<Mix> {
         m.into_iter().take(n).map(|e| e.0).collect()
     };
     let (fav_artists, fav_genres) = (top(by_artist, 10), top(genre_aff, 3));
-    let unheard: Vec<&Track> = all.iter().copied().filter(|t| stat(t).plays <= 1 && (fav_artists.contains(&t.artist) || fav_genres.contains(&resolve_track_genre(t)))).collect();
-    push("discover".into(), 6, t(loc, "mix.discover.first").into(), t(loc, "mix.discover.last"), t(loc, "mix.discover.desc").into(), daily_cut(unheard, "discover", (day + 3) / 7, nonce("discover"), &|_| 0.0));
+    let unheard: Vec<&Track> =
+        all.iter().copied().filter(|t| stat(t).plays <= 1 && (fav_artists.contains(&t.artist) || fav_genres.contains(&resolve_track_genre(t)))).collect();
+    push(
+        "discover".into(),
+        6,
+        t(loc, "mix.discover.first").into(),
+        t(loc, "mix.discover.last"),
+        t(loc, "mix.discover.desc").into(),
+        daily_cut(unheard, "discover", (day + 3) / 7, nonce("discover"), &|_| 0.0),
+    );
 
     // Release Radar: the most recently added tracks.
     let mut fresh = all.clone();
     fresh.sort_by_key(|t| std::cmp::Reverse(inp.dates.get(&t.id).map_or(i64::MIN, |d| d.0)));
     fresh.truncate(MAX_TRACKS);
-    push("fresh".into(), 2, t(loc, "mix.fresh.first").into(), t(loc, "mix.fresh.last"), t(loc, "mix.fresh.desc").into(), daily_cut(fresh, "fresh", day, nonce("fresh"), &|_| 0.0));
+    push(
+        "fresh".into(),
+        2,
+        t(loc, "mix.fresh.first").into(),
+        t(loc, "mix.fresh.last"),
+        t(loc, "mix.fresh.desc").into(),
+        daily_cut(fresh, "fresh", day, nonce("fresh"), &|_| 0.0),
+    );
 
     // Time Capsule: one mix per decade the library covers.
     let mut decades: BTreeMap<u16, Vec<&Track>> = BTreeMap::new();
@@ -174,10 +213,24 @@ pub fn build_mixes(inp: &MixInputs) -> Vec<Mix> {
     // Tempo moods from the analyser's measured BPM.
     let slow: Vec<&Track> = all.iter().copied().filter(|t| bpm(t).is_some_and(|b| b < SLOW_BPM)).collect();
     let n = (SLOW_BPM as u32).to_string();
-    push("slow".into(), 8, t(loc, "mix.slow.first").into(), t(loc, "mix.slow.last"), tf(loc, "mix.slow.desc", &[("bpm", &n)]), daily_cut(slow, "slow", day, nonce("slow"), &affinity));
+    push(
+        "slow".into(),
+        8,
+        t(loc, "mix.slow.first").into(),
+        t(loc, "mix.slow.last"),
+        tf(loc, "mix.slow.desc", &[("bpm", &n)]),
+        daily_cut(slow, "slow", day, nonce("slow"), &affinity),
+    );
     let fast: Vec<&Track> = all.iter().copied().filter(|t| bpm(t).is_some_and(|b| b >= FAST_BPM)).collect();
     let n = (FAST_BPM as u32).to_string();
-    push("energy".into(), 9, t(loc, "mix.energy.first").into(), t(loc, "mix.energy.last"), tf(loc, "mix.energy.desc", &[("bpm", &n)]), daily_cut(fast, "energy", day, nonce("energy"), &affinity));
+    push(
+        "energy".into(),
+        9,
+        t(loc, "mix.energy.first").into(),
+        t(loc, "mix.energy.last"),
+        tf(loc, "mix.energy.desc", &[("bpm", &n)]),
+        daily_cut(fast, "energy", day, nonce("energy"), &affinity),
+    );
 
     out
 }
@@ -300,18 +353,35 @@ impl crate::state::OrbisApp {
         if self.mixes_stamp == Some(stamp) {
             return;
         }
-        let key = { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); (stamp.0, stamp.1, stamp.2, stamp.3 as u8).hash(&mut h); h.finish() };
+        let key = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            (stamp.0, stamp.1, stamp.2, stamp.3 as u8).hash(&mut h);
+            h.finish()
+        };
         let inline = self.tracks.len() < crate::bg_cache::BG_MIN_ITEMS;
         let Some(built) = self.mixes_bg.try_get(key, 0, inline, || {
             let tracks = std::sync::Arc::clone(&self.tracks);
             let (liked, ratings, history) = (self.session.liked.clone(), self.session.ratings.clone(), self.session.play_history.clone());
             let (dates, measured) = (std::sync::Arc::clone(&self.album_dates), self.engine_ui.meta.measured.clone());
             let (nonces, locale) = (self.session.mix_nonces.clone(), self.session.locale);
-            move || build_mixes(&MixInputs {
-                tracks: &tracks, liked: &liked, ratings: &ratings, history: &history, dates: &dates, measured: &measured,
-                now_unix: now, utc_offset_secs: offset, nonces: &nonces, locale,
-            })
-        }) else { return };
+            move || {
+                build_mixes(&MixInputs {
+                    tracks: &tracks,
+                    liked: &liked,
+                    ratings: &ratings,
+                    history: &history,
+                    dates: &dates,
+                    measured: &measured,
+                    now_unix: now,
+                    utc_offset_secs: offset,
+                    nonces: &nonces,
+                    locale,
+                })
+            }
+        }) else {
+            return;
+        };
         self.mixes_stamp = Some(stamp);
         let built = (*built).clone();
         // A library too small for any mix keeps the bundled demo mixes.
@@ -334,9 +404,20 @@ mod tests {
 
     fn track(i: usize, artist: &str, genre: &str) -> Track {
         Track {
-            id: format!("t{i}"), title: format!("Song {i}"), album: format!("Album {}", i / 4), artist: artist.into(),
-            genre: genre.into(), duration: 200.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(),
-            is_lossy: false, is_dsd: false, wave: Vec::new(), cover_path: None, audio_path: format!("/x/{i}.flac").into(),
+            id: format!("t{i}"),
+            title: format!("Song {i}"),
+            album: format!("Album {}", i / 4),
+            artist: artist.into(),
+            genre: genre.into(),
+            duration: 200.0,
+            sample_rate: 44_100,
+            bit_depth: 16,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: Vec::new(),
+            cover_path: None,
+            audio_path: format!("/x/{i}.flac").into(),
         }
     }
 
@@ -346,12 +427,31 @@ mod tests {
         let liked: Vec<String> = (0..12).map(|i| format!("t{i}")).collect();
         let now = 1_800_000_000;
         let history: Vec<PlayHistoryEntry> = (0..20)
-            .flat_map(|i| (0..3).map(move |k| PlayHistoryEntry { id: i * 3 + k, track_id: format!("t{i}"), played_at_unix: now - 3600 * (k + 1), played_pct: 90, duration: 200.0 }))
+            .flat_map(|i| {
+                (0..3).map(move |k| PlayHistoryEntry {
+                    id: i * 3 + k,
+                    track_id: format!("t{i}"),
+                    played_at_unix: now - 3600 * (k + 1),
+                    played_pct: 90,
+                    duration: 200.0,
+                })
+            })
             .collect();
         let dates: AlbumDates = (0..60).map(|i| (format!("t{i}"), (i as i64, Some(1990 + (i as u16 % 2) * 10), 0))).collect();
         let measured = HashMap::new();
         let ratings = BTreeMap::new();
-        let inp = MixInputs { tracks: &tracks, liked: &liked, ratings: &ratings, history: &history, dates: &dates, measured: &measured, now_unix: now, utc_offset_secs: 0, nonces: &BTreeMap::new(), locale: LocaleId::En };
+        let inp = MixInputs {
+            tracks: &tracks,
+            liked: &liked,
+            ratings: &ratings,
+            history: &history,
+            dates: &dates,
+            measured: &measured,
+            now_unix: now,
+            utc_offset_secs: 0,
+            nonces: &BTreeMap::new(),
+            locale: LocaleId::En,
+        };
         let a = build_mixes(&inp);
         let keys: Vec<&str> = a.iter().map(|m| m.key.as_str()).collect();
         for k in ["daylist", "favorites", "repeat", "genre:Jazz", "genre:Classical", "fresh", "decade:1990", "decade:2000"] {
@@ -372,7 +472,18 @@ mod tests {
 
     fn mixes(tracks: &[Track], liked: &[String], history: &[PlayHistoryEntry], now: u64, nonces: &BTreeMap<String, u32>) -> Vec<Mix> {
         let (dates, measured, ratings) = (AlbumDates::new(), HashMap::new(), BTreeMap::new());
-        build_mixes(&MixInputs { tracks, liked, ratings: &ratings, history, dates: &dates, measured: &measured, now_unix: now, utc_offset_secs: 0, nonces, locale: LocaleId::En })
+        build_mixes(&MixInputs {
+            tracks,
+            liked,
+            ratings: &ratings,
+            history,
+            dates: &dates,
+            measured: &measured,
+            now_unix: now,
+            utc_offset_secs: 0,
+            nonces,
+            locale: LocaleId::En,
+        })
     }
 
     fn plays(id: &str, n: u64, age_days: u64) -> Vec<PlayHistoryEntry> {
@@ -459,9 +570,17 @@ mod tests {
     #[test]
     fn mix_section_mapping() {
         for (k, s) in [
-            ("daylist", MixSection::Daylist), ("genre:Jazz", MixSection::Daily), ("repeat", MixSection::Top), ("rediscover", MixSection::Top),
-            ("favorites", MixSection::Top), ("discover", MixSection::Discover), ("fresh", MixSection::Discover), ("decade:1990", MixSection::TimeCapsule),
-            ("slow", MixSection::Moods), ("energy", MixSection::Moods), ("seed:1", MixSection::Other),
+            ("daylist", MixSection::Daylist),
+            ("genre:Jazz", MixSection::Daily),
+            ("repeat", MixSection::Top),
+            ("rediscover", MixSection::Top),
+            ("favorites", MixSection::Top),
+            ("discover", MixSection::Discover),
+            ("fresh", MixSection::Discover),
+            ("decade:1990", MixSection::TimeCapsule),
+            ("slow", MixSection::Moods),
+            ("energy", MixSection::Moods),
+            ("seed:1", MixSection::Other),
         ] {
             assert_eq!(mix_section(k), s, "{k}");
         }

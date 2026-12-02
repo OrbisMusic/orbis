@@ -1,16 +1,14 @@
 use super::ime::{apply_ime_replace, valid_utf8_range};
 use super::text_edit::{
-    InputLayoutSnapshot, clamp_utf8_range, cursor_offset, delete_backward, delete_forward,
-    index_for_window_x, move_cursor, next_char_boundary, next_word_boundary, prev_char_boundary,
-    prev_word_boundary, word_range_at,
+    InputLayoutSnapshot, clamp_utf8_range, cursor_offset, delete_backward, delete_forward, index_for_window_x, move_cursor, next_char_boundary,
+    next_word_boundary, prev_char_boundary, prev_word_boundary, word_range_at,
 };
 use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Bounds, ClipboardItem, Context, ElementInputHandler, Font, FontWeight, Hsla,
-    IntoElement, KeyDownEvent, MouseDownEvent, Pixels, Point, Rgba, SharedString, Styled,
-    TextRun, UnderlineStyle, Window, canvas, div, fill, point, prelude::*, px, size,
+    AnyElement, Bounds, ClipboardItem, Context, ElementInputHandler, Font, FontWeight, Hsla, IntoElement, KeyDownEvent, MouseDownEvent, Pixels, Point, Rgba,
+    SharedString, Styled, TextRun, UnderlineStyle, Window, canvas, div, fill, point, prelude::*, px, size,
 };
 use std::ops::Range;
 
@@ -29,7 +27,10 @@ pub(super) fn render_search_input_canvas(app: &OrbisApp, p: Palette, cx: &mut Co
     let entity = cx.entity();
 
     div()
-        .flex_1().h_full().min_w(p.px(0.0)).overflow_hidden()
+        .flex_1()
+        .h_full()
+        .min_w(p.px(0.0))
+        .overflow_hidden()
         .child(
             canvas(
                 |_, _, _| {},
@@ -101,14 +102,13 @@ pub(super) fn render_search_input_canvas(app: &OrbisApp, p: Palette, cx: &mut Co
 }
 
 fn paint_caret(x: Pixels, y: Pixels, line_h: Pixels, color: Rgba, window: &mut Window) {
-    window.paint_quad(fill(
-        Bounds { origin: point(x, y + px(1.0)), size: size(px(2.0), line_h - px(2.0)) },
-        color,
-    ));
+    window.paint_quad(fill(Bounds { origin: point(x, y + px(1.0)), size: size(px(2.0), line_h - px(2.0)) }, color));
 }
 
 fn build_query_runs(query: &str, marked: Option<&Range<usize>>, font: Font, ink: Hsla, accent: Hsla) -> Vec<TextRun> {
-    if let Some(m) = marked && !m.is_empty() {
+    if let Some(m) = marked
+        && !m.is_empty()
+    {
         let mut runs = Vec::with_capacity(3);
         if m.start > 0 {
             runs.push(TextRun { len: m.start, font: font.clone(), color: ink, background_color: None, underline: None, strikethrough: None });
@@ -154,7 +154,9 @@ pub(crate) fn handle_search_mouse_down(app: &mut OrbisApp, ev: &MouseDownEvent, 
 }
 
 pub(crate) fn handle_search_mouse_drag(app: &mut OrbisApp, pos: Point<Pixels>) {
-    if !app.search_view.selecting { return; }
+    if !app.search_view.selecting {
+        return;
+    }
     let len = app.search_view.query.len();
     let idx = index_for_window_x(&app.search_view.input_layout.borrow(), pos.x).min(len);
     move_cursor(&mut app.search_view.selected_range, &mut app.search_view.selection_reversed, len, idx, true);
@@ -192,13 +194,17 @@ pub(crate) fn handle_search_key_down(app: &mut OrbisApp, ev: &KeyDownEvent, cx: 
             } else {
                 delete_forward(&mut st.query, &mut st.selected_range, &mut st.selection_reversed)
             };
-            if changed { app.on_search_query_changed(false, cx); }
+            if changed {
+                app.on_search_query_changed(false, cx);
+            }
         }
     } else if key == "enter" {
         st.marked_range = None;
         app.on_search_query_changed(true, cx);
     } else if matches!(key, "left" | "right" | "home" | "end" | "up" | "down" | "tab") {
-        if st.marked_range.is_some() { return true; }
+        if st.marked_range.is_some() {
+            return true;
+        }
         let len = st.query.len();
         let cur = cursor_offset(&st.selected_range, st.selection_reversed, len);
         let target = match key {
@@ -208,11 +214,25 @@ pub(crate) fn handle_search_key_down(app: &mut OrbisApp, ev: &KeyDownEvent, cx: 
             "end" | "down" => len,
             "left" if mods.alt => prev_word_boundary(&st.query, cur),
             "right" if mods.alt => next_word_boundary(&st.query, cur),
-            "left" => if !st.selected_range.is_empty() && !mods.shift { st.selected_range.start } else { prev_char_boundary(&st.query, cur) },
-            "right" => if !st.selected_range.is_empty() && !mods.shift { st.selected_range.end } else { next_char_boundary(&st.query, cur) },
+            "left" => {
+                if !st.selected_range.is_empty() && !mods.shift {
+                    st.selected_range.start
+                } else {
+                    prev_char_boundary(&st.query, cur)
+                }
+            }
+            "right" => {
+                if !st.selected_range.is_empty() && !mods.shift {
+                    st.selected_range.end
+                } else {
+                    next_char_boundary(&st.query, cur)
+                }
+            }
             _ => cur,
         };
-        if key != "tab" { move_cursor(&mut st.selected_range, &mut st.selection_reversed, len, target, mods.shift); }
+        if key != "tab" {
+            move_cursor(&mut st.selected_range, &mut st.selection_reversed, len, target, mods.shift);
+        }
     } else {
         return !mods.platform && !mods.control;
     }

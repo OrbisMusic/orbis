@@ -17,7 +17,9 @@ pub enum HalFormatKind {
 /// rate or was released by another app can refuse its first start (seen on macOS 26) and accept the next.
 pub fn retry_start(mut start: impl FnMut() -> bool) -> bool {
     [0_u64, 25, 75, 200].into_iter().any(|ms| {
-        if ms > 0 { std::thread::sleep(std::time::Duration::from_millis(ms)); }
+        if ms > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+        }
         start()
     })
 }
@@ -61,9 +63,7 @@ mod mac {
     }
 
     fn safe_to_free_ctx(destroy_status: OSStatus) -> bool {
-        destroy_status == 0
-            || destroy_status == K_AUDIO_HARDWARE_BAD_OBJECT_ERROR
-            || destroy_status == K_AUDIO_HARDWARE_BAD_DEVICE_ERROR
+        destroy_status == 0 || destroy_status == K_AUDIO_HARDWARE_BAD_OBJECT_ERROR || destroy_status == K_AUDIO_HARDWARE_BAD_DEVICE_ERROR
     }
 
     pub struct HalOutputStream {
@@ -81,27 +81,31 @@ mod mac {
             playing: Arc<AtomicBool>,
             dop_mode: bool,
         ) -> Result<Self, String> {
-            let (fmt_kind, channels) = detect_stream_format(device_id)
-                .ok_or_else(|| "Unable to read supported CoreAudio virtual stream format".to_string())?;
+            let (fmt_kind, channels) = detect_stream_format(device_id).ok_or_else(|| "Unable to read supported CoreAudio virtual stream format".to_string())?;
             if dop_mode && fmt_kind == HalFormatKind::Float32 {
                 return Err("DoP v1.1 requires integer CoreAudio virtual stream; refusing float output".into());
             }
-            let ctx = Box::new(IoProcContext {
-                consumer, active_gen, playing, dop_mode, odd_marker: false, fmt_kind, channels,
-            });
+            let ctx = Box::new(IoProcContext { consumer, active_gen, playing, dop_mode, odd_marker: false, fmt_kind, channels });
             let ctx_ptr = Box::into_raw(ctx);
             let mut proc_id: AudioDeviceIOProcID = std::ptr::null_mut();
             let st = unsafe { AudioDeviceCreateIOProcID(device_id, hal_io_proc, ctx_ptr.cast(), &mut proc_id) };
             if st != 0 || proc_id.is_null() {
-                unsafe { drop(Box::from_raw(ctx_ptr)); }
+                unsafe {
+                    drop(Box::from_raw(ctx_ptr));
+                }
                 return Err(format!("AudioDeviceCreateIOProcID failed: OSStatus {st}"));
             }
             let mut st2 = 0;
-            let started = retry_start(|| { st2 = unsafe { AudioDeviceStart(device_id, proc_id) }; st2 == 0 });
+            let started = retry_start(|| {
+                st2 = unsafe { AudioDeviceStart(device_id, proc_id) };
+                st2 == 0
+            });
             if !started {
                 unsafe {
                     let dst = AudioDeviceDestroyIOProcID(device_id, proc_id);
-                    if safe_to_free_ctx(dst) { drop(Box::from_raw(ctx_ptr)); }
+                    if safe_to_free_ctx(dst) {
+                        drop(Box::from_raw(ctx_ptr));
+                    }
                 }
                 return Err(format!("AudioDeviceStart refused 4 times: OSStatus {st2} ({})", orbis_types::AuPluginId::fourcc(st2 as u32)));
             }
@@ -141,10 +145,16 @@ mod tests {
     #[test]
     fn retry_start_stops_on_first_success_and_gives_up_after_four() {
         let mut calls = 0;
-        assert!(super::retry_start(|| { calls += 1; calls == 2 }));
+        assert!(super::retry_start(|| {
+            calls += 1;
+            calls == 2
+        }));
         assert_eq!(calls, 2);
         calls = 0;
-        assert!(!super::retry_start(|| { calls += 1; false }));
+        assert!(!super::retry_start(|| {
+            calls += 1;
+            false
+        }));
         assert_eq!(calls, 4);
     }
 }

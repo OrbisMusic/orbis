@@ -8,8 +8,8 @@ use crate::native_slots::{SlotSurface, classify_slot, render_native_slot};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, AnyView, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, StyleRefinement,
-    Styled, Subscription, WeakEntity, Window, div, px,
+    AnyElement, AnyView, App, AppContext, Context, Entity, IntoElement, ParentElement, Render, StyleRefinement, Styled, Subscription, WeakEntity, Window, div,
+    px,
 };
 use orbis_deck::NativeSlot;
 use std::collections::{HashMap, HashSet};
@@ -58,7 +58,9 @@ impl Render for SlotView {
 pub struct FrameTick;
 
 impl Render for FrameTick {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement { gpui::Empty }
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        gpui::Empty
+    }
 }
 
 #[derive(Default)]
@@ -70,7 +72,9 @@ pub struct SlotViews {
 }
 
 impl SlotViews {
-    pub fn begin_frame(&mut self) { self.placed.clear(); }
+    pub fn begin_frame(&mut self) {
+        self.placed.clear();
+    }
 
     pub fn tick_view(&mut self, cx: &mut App) -> AnyView {
         self.tick.get_or_insert_with(|| cx.new(|_| FrameTick)).clone().into()
@@ -78,7 +82,9 @@ impl SlotViews {
 
     /// Notifies the views covering `mask`; `false` when some requested region is not on screen as a view (caller repaints all).
     fn notify(&self, mask: u8, cx: &mut App) -> bool {
-        if !covered(mask, &self.placed, self.tick.is_some()) { return false; }
+        if !covered(mask, &self.placed, self.tick.is_some()) {
+            return false;
+        }
         for (slot, view) in &self.views {
             if self.placed.contains(slot) && slot_region(*slot).is_some_and(|r| mask & r != 0) {
                 view.update(cx, |_, cx| cx.notify());
@@ -94,7 +100,9 @@ impl SlotViews {
 /// Whether the views placed last frame (plus the root tick) can repaint every region in `mask`.
 /// A view from an earlier layout, the mini player or a hidden sidebar does not count: its content now draws inline.
 fn covered(mask: u8, placed: &HashSet<NativeSlot>, has_tick: bool) -> bool {
-    if mask == region::ALL { return false; }
+    if mask == region::ALL {
+        return false;
+    }
     let on_screen = placed.iter().filter_map(|s| slot_region(*s)).fold(if has_tick { region::ROOT } else { 0 }, |a, r| a | r);
     mask & !on_screen == 0
 }
@@ -107,9 +115,13 @@ impl OrbisApp {
 
     /// Repaints only `mask` regions (see [`region`]); falls back to a full app notify when a region is not cached.
     pub(crate) fn repaint(&self, mask: u8, cx: &mut Context<Self>) {
-        if mask == 0 { return; }
+        if mask == 0 {
+            return;
+        }
         let ok = self.slot_views.borrow().notify(mask, cx);
-        if !ok { cx.notify(); }
+        if !ok {
+            cx.notify();
+        }
     }
 
     /// The cached view for `slot`, or `None` when it renders inline (not a heavy slot, hidden, or already placed).
@@ -117,14 +129,18 @@ impl OrbisApp {
         slot_region(slot)?;
         let style = match slot {
             NativeSlot::Sidebar => {
-                if !self.layout.sidebar_pinned() { return None; }
+                if !self.layout.sidebar_pinned() {
+                    return None;
+                }
                 StyleRefinement::default().w(p.px(self.layout.sidebar_w)).h_full().flex_shrink_0()
             }
             NativeSlot::PlayerBar => StyleRefinement::default().h(p.px(self.layout.player_h)).w_full(),
             _ => StyleRefinement::default().flex_1().size_full().min_w(px(0.0)).min_h(px(0.0)),
         };
         let mut views = self.slot_views.borrow_mut();
-        if !views.placed.insert(slot) { return None; }
+        if !views.placed.insert(slot) {
+            return None;
+        }
         let app = cx.entity();
         let view = views
             .views

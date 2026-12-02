@@ -1,7 +1,4 @@
-use orbis_deck::{
-    ComposedWorkspace, LayoutTree, MiniPlayerOverride, NativeSlot, NodeSize, OrbisHome,
-    load_layout_click_state,
-};
+use orbis_deck::{ComposedWorkspace, LayoutTree, MiniPlayerOverride, NativeSlot, NodeSize, OrbisHome, load_layout_click_state};
 use orbis_ui::mini_player::{MINI_HEIGHT, MINI_WIDTH, MiniView, resolve_mini_view};
 use orbis_ui::native_slots::{SlotSurface, classify_slot};
 use orbis_ui::shell_host::{clamp_divider, persist_divider_size, settings_as_modal};
@@ -21,14 +18,8 @@ fn all_25_native_slots_map_to_a_renderer_surface() {
     assert_eq!(classify_slot(NativeSlot::Sidebar), SlotSurface::Chrome);
     assert_eq!(classify_slot(NativeSlot::PlayerBar), SlotSurface::Chrome);
     assert_eq!(classify_slot(NativeSlot::Stage), SlotSurface::Stage);
-    assert_eq!(
-        classify_slot(NativeSlot::Tracks),
-        SlotSurface::Page(ActiveNav::Tracks)
-    );
-    assert_eq!(
-        classify_slot(NativeSlot::Settings),
-        SlotSurface::Page(ActiveNav::Settings)
-    );
+    assert_eq!(classify_slot(NativeSlot::Tracks), SlotSurface::Page(ActiveNav::Tracks));
+    assert_eq!(classify_slot(NativeSlot::Settings), SlotSurface::Page(ActiveNav::Settings));
     assert_eq!(classify_slot(NativeSlot::VuRack), SlotSurface::Widget);
     assert_eq!(classify_slot(NativeSlot::Empty), SlotSurface::Empty);
 }
@@ -49,9 +40,7 @@ fn takeover_layout() -> LayoutTree {
 #[test]
 fn takeover_layout_without_stage_opens_settings_as_modal() {
     assert!(settings_as_modal(&takeover_layout()));
-    assert!(!settings_as_modal(
-        &ComposedWorkspace::studio_reference(false).layout
-    ));
+    assert!(!settings_as_modal(&ComposedWorkspace::studio_reference(false).layout));
     let mut ws = ComposedWorkspace::studio_reference(false);
     ws.layout = takeover_layout();
     ws.theme.takeover = true;
@@ -62,28 +51,15 @@ fn takeover_layout_without_stage_opens_settings_as_modal() {
 #[test]
 fn mini_player_override_resolves_size_and_falls_back_on_error() {
     assert_eq!(resolve_mini_view(None, None, false), MiniView::Native);
-    let ov = MiniPlayerOverride {
-        mod_name: "retro-mini".into(),
-        props: json!({}),
-        size: Some([420.0, 140.0]),
-    };
+    let ov = MiniPlayerOverride { mod_name: "retro-mini".into(), props: json!({}), size: Some([420.0, 140.0]) };
     let view = resolve_mini_view(Some(&ov), None, false);
     assert_eq!(view, MiniView::Mod { w: 420.0, h: 140.0 });
     assert_eq!(view.window_size(), (420.0, 140.0));
-    let absurd = MiniPlayerOverride {
-        size: Some([99_999.0, -3.0]),
-        ..ov.clone()
-    };
+    let absurd = MiniPlayerOverride { size: Some([99_999.0, -3.0]), ..ov.clone() };
     let (w, h) = resolve_mini_view(Some(&absurd), None, false).window_size();
     assert!(w <= 1200.0 && h >= 60.0);
-    let sized_default = MiniPlayerOverride {
-        size: None,
-        ..ov.clone()
-    };
-    assert_eq!(
-        resolve_mini_view(Some(&sized_default), None, false).window_size(),
-        (MINI_WIDTH, MINI_HEIGHT)
-    );
+    let sized_default = MiniPlayerOverride { size: None, ..ov.clone() };
+    assert_eq!(resolve_mini_view(Some(&sized_default), None, false).window_size(), (MINI_WIDTH, MINI_HEIGHT));
     match resolve_mini_view(Some(&ov), Some("render budget exceeded"), false) {
         MiniView::Error { detail, w, h } => {
             assert!(detail.contains("budget"));
@@ -119,10 +95,7 @@ fn divider_drag_persists_clamped_size_into_state_dir() {
     let node = ws.layout.root.find_by_id("stage").unwrap();
     assert_eq!(node.props().size, Some(NodeSize::Px { px: 640.0 }));
 
-    assert_eq!(
-        persist_divider_size(&home, &mut ws, "stage", 10.0).unwrap(),
-        200.0
-    );
+    assert_eq!(persist_divider_size(&home, &mut ws, "stage", 10.0).unwrap(), 200.0);
     assert!(persist_divider_size(&home, &mut ws, "missing", 10.0).is_err());
     let _ = std::fs::remove_dir_all(&root);
 }

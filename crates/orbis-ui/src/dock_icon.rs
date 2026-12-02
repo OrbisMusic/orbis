@@ -26,14 +26,19 @@ impl DockIcon {
                 Some(p) => {
                     let (tx, rx) = mpsc::channel();
                     let p = p.to_path_buf();
-                    std::thread::spawn(move || { let _ = tx.send(thumbnail_png(&p)); });
+                    std::thread::spawn(move || {
+                        let _ = tx.send(thumbnail_png(&p));
+                    });
                     self.pending = Some(rx);
                 }
             }
         }
         if let Some(rx) = &self.pending {
             match rx.try_recv() {
-                Ok(png) => { self.pending = None; set_icon(png.as_deref()); }
+                Ok(png) => {
+                    self.pending = None;
+                    set_icon(png.as_deref());
+                }
                 Err(TryRecvError::Disconnected) => self.pending = None,
                 Err(TryRecvError::Empty) => {}
             }
@@ -45,10 +50,7 @@ impl DockIcon {
 fn thumbnail_png(path: &Path) -> Option<Vec<u8>> {
     let img = image::open(path).ok()?;
     let side = img.width().min(img.height());
-    let disc = img
-        .crop_imm((img.width() - side) / 2, (img.height() - side) / 2, side, side)
-        .thumbnail_exact(DISC_PX, DISC_PX)
-        .to_rgba8();
+    let disc = img.crop_imm((img.width() - side) / 2, (img.height() - side) / 2, side, side).thumbnail_exact(DISC_PX, DISC_PX).to_rgba8();
     let mut canvas = image::RgbaImage::new(ICON_PX, ICON_PX);
     let (r, pad) = (DISC_PX as f32 / 2.0, (ICON_PX - DISC_PX) / 2);
     for (x, y, px) in disc.enumerate_pixels() {
@@ -80,7 +82,9 @@ fn set_icon(png: Option<&[u8]>) {
             image = msg_send![alloc, initWithData: data];
         }
         let _: () = msg_send![NSApp(), setApplicationIconImage: image];
-        if image != nil { let _: () = msg_send![image, release]; }
+        if image != nil {
+            let _: () = msg_send![image, release];
+        }
     }
 }
 

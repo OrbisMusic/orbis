@@ -23,18 +23,13 @@ fn current_euid() -> u32 {
 }
 
 pub fn default_socket_path() -> PathBuf {
-    dirs::data_dir()
-        .unwrap_or_else(|| std::env::temp_dir().join(format!("orbis-uid-{}", current_euid())))
-        .join("app.orbis.music")
-        .join("orbis.sock")
+    dirs::data_dir().unwrap_or_else(|| std::env::temp_dir().join(format!("orbis-uid-{}", current_euid()))).join("app.orbis.music").join("orbis.sock")
 }
 
 /// JSON for a wire reply (UDS / WS / HTTP / MCP); a serialization failure becomes an `error` reply so a
 /// caller is never left waiting on a reply that was silently dropped.
 pub fn response_json(resp: &OrbisResponse) -> serde_json::Value {
-    serde_json::to_value(resp).unwrap_or_else(|e| {
-        serde_json::json!({ "status": "error", "data": { "code": "serialize_failed", "message": e.to_string() } })
-    })
+    serde_json::to_value(resp).unwrap_or_else(|e| serde_json::json!({ "status": "error", "data": { "code": "serialize_failed", "message": e.to_string() } }))
 }
 
 /// Request line that turns a connection into a one-way `CoreEvent` JSON-lines stream (used by `connect_uds_handle`).
@@ -101,11 +96,8 @@ impl UdsDaemon {
                             let mut buf = Vec::new();
                             loop {
                                 buf.clear();
-                                let read_res = tokio::time::timeout(
-                                    UDS_IO_TIMEOUT,
-                                    (&mut reader).take(MAX_UDS_LINE_BYTES + 1).read_until(b'\n', &mut buf),
-                                )
-                                .await;
+                                let read_res =
+                                    tokio::time::timeout(UDS_IO_TIMEOUT, (&mut reader).take(MAX_UDS_LINE_BYTES + 1).read_until(b'\n', &mut buf)).await;
                                 let Ok(Ok(n)) = read_res else { break };
                                 if n == 0 || buf.len() as u64 > MAX_UDS_LINE_BYTES {
                                     break;
@@ -116,10 +108,7 @@ impl UdsDaemon {
                                     while let Ok(ev) = events.recv().await {
                                         let Ok(mut out) = serde_json::to_string(&ev) else { continue };
                                         out.push('\n');
-                                        if tokio::time::timeout(UDS_IO_TIMEOUT, wr.write_all(out.as_bytes()))
-                                            .await
-                                            .map_or(true, |r| r.is_err())
-                                        {
+                                        if tokio::time::timeout(UDS_IO_TIMEOUT, wr.write_all(out.as_bytes())).await.map_or(true, |r| r.is_err()) {
                                             break;
                                         }
                                     }
@@ -127,17 +116,11 @@ impl UdsDaemon {
                                 }
                                 let resp = match serde_json::from_str::<OrbisCommand>(line.trim()) {
                                     Ok(cmd) => core_c.send(cmd).await,
-                                    Err(err) => OrbisResponse::Error {
-                                        code: "bad_json".into(),
-                                        message: err.to_string(),
-                                    },
+                                    Err(err) => OrbisResponse::Error { code: "bad_json".into(), message: err.to_string() },
                                 };
                                 let mut out = response_json(&resp).to_string();
                                 out.push('\n');
-                                if tokio::time::timeout(UDS_IO_TIMEOUT, wr.write_all(out.as_bytes()))
-                                    .await
-                                    .map_or(true, |r| r.is_err())
-                                {
+                                if tokio::time::timeout(UDS_IO_TIMEOUT, wr.write_all(out.as_bytes())).await.map_or(true, |r| r.is_err()) {
                                     break;
                                 }
                             }
@@ -156,9 +139,7 @@ impl UdsDaemon {
 impl Drop for UdsDaemon {
     fn drop(&mut self) {
         self.task.abort();
-        if fs::symlink_metadata(&self.sock_path)
-            .is_ok_and(|m| m.file_type().is_socket() && (m.dev(), m.ino()) == self.bound_id)
-        {
+        if fs::symlink_metadata(&self.sock_path).is_ok_and(|m| m.file_type().is_socket() && (m.dev(), m.ino()) == self.bound_id) {
             let _ = fs::remove_file(&self.sock_path);
         }
     }

@@ -1,14 +1,9 @@
-use crate::compose_load::{
-    load_active_layout, load_active_theme, resolve_auto_docked, resolve_enabled_mods,
-    resolve_mini_player, resolve_toast_mod,
-};
+use crate::compose_load::{load_active_layout, load_active_theme, resolve_auto_docked, resolve_enabled_mods, resolve_mini_player, resolve_toast_mod};
 use crate::config_home::OrbisHome;
 use crate::layout_v2::{LayoutTree, load_layout_click_state, studio_reference_layout_v2};
 use crate::mod_manifest::{ModManifest, ModPlace};
 use crate::settings_file::{AppearanceMode, UserSettings};
-use crate::theme_pack::{
-    MiniPlayerOverride, SemanticColors, ThemeChrome, ThemeLayoutRef, ThemePack, ThemeTypography,
-};
+use crate::theme_pack::{MiniPlayerOverride, SemanticColors, ThemeChrome, ThemeLayoutRef, ThemePack, ThemeTypography};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -101,8 +96,7 @@ pub fn resolve_workspace(
     };
     home.clear_error_file(&format!("themes/{}", settings.theme));
 
-    let (mut layout, state_slug, layout_hash) = match load_active_layout(home, &theme, &theme_bytes)
-    {
+    let (mut layout, state_slug, layout_hash) = match load_active_layout(home, &theme, &theme_bytes) {
         Ok(loaded) => loaded,
         Err((slug, err)) => {
             home.write_error_file(&format!("layouts/{slug}"), &format!("{err:#}"));
@@ -145,35 +139,13 @@ pub fn resolve_workspace(
     let mini_player = resolve_mini_player(&theme, &layout, &user_disabled);
     let widgets_skin = theme.widgets.skin.clone();
     let mounted = layout.mounted_mod_names();
-    let auto_docked = if theme.takeover {
-        Vec::new()
-    } else {
-        resolve_auto_docked(&enabled_mods, &mounted, installed_mods)
-    };
-    let active_toast_mod = resolve_toast_mod(
-        &theme,
-        &layout,
-        &enabled_mods,
-        &user_disabled,
-        installed_mods,
-    );
-    let active_context_menu_mod = layout
-        .context_menu_mod
-        .clone()
-        .filter(|m| !user_disabled.contains(m.as_str()));
+    let auto_docked = if theme.takeover { Vec::new() } else { resolve_auto_docked(&enabled_mods, &mounted, installed_mods) };
+    let active_toast_mod = resolve_toast_mod(&theme, &layout, &enabled_mods, &user_disabled, installed_mods);
+    let active_context_menu_mod = layout.context_menu_mod.clone().filter(|m| !user_disabled.contains(m.as_str()));
     let has_stage_or_settings = layout.has_stage_or_settings();
 
     ComposedWorkspace {
-        theme: ResolvedTheme {
-            id: theme.id,
-            name: theme.name,
-            colors,
-            typography,
-            chrome,
-            takeover: theme.takeover,
-            mini_player,
-            widgets_skin,
-        },
+        theme: ResolvedTheme { id: theme.id, name: theme.name, colors, typography, chrome, takeover: theme.takeover, mini_player, widgets_skin },
         layout,
         enabled_mods,
         auto_docked,
@@ -185,11 +157,7 @@ pub fn resolve_workspace(
     }
 }
 
-fn fallback_workspace(
-    prev: Option<&ComposedWorkspace>,
-    settings: &UserSettings,
-    is_light: bool,
-) -> ComposedWorkspace {
+fn fallback_workspace(prev: Option<&ComposedWorkspace>, settings: &UserSettings, is_light: bool) -> ComposedWorkspace {
     if let Some(p) = prev {
         return p.clone();
     }

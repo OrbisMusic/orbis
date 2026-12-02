@@ -7,11 +7,7 @@ use std::time::Instant;
 
 impl ModVmInstance {
     /// Invokes rendered event callback `handler_id` with `payload` and returns queued actions.
-    pub fn dispatch_event(
-        &mut self,
-        handler_id: u32,
-        payload: serde_json::Value,
-    ) -> Vec<ModActionRequest> {
+    pub fn dispatch_event(&mut self, handler_id: u32, payload: serde_json::Value) -> Vec<ModActionRequest> {
         if self.tripped || self.shut_down {
             return Vec::new();
         }
@@ -23,12 +19,7 @@ impl ModVmInstance {
         let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
             let b = SHELL_RENDER_BUDGET_MS;
             let invoke: Function = js_err(c, c.globals().get("__orbis_invoke_handler"), flag, b)?;
-            js_err(
-                c,
-                invoke.call::<_, bool>((handler_id, payload_json)),
-                flag,
-                b,
-            )?;
+            js_err(c, invoke.call::<_, bool>((handler_id, payload_json)), flag, b)?;
             Ok(())
         });
         let res = self.charge_cpu(t0, res);
@@ -141,7 +132,7 @@ impl ModVmInstance {
             // Budgeted like every other entry: the mod can override `__orbis_set_input`, and an
             // unbudgeted infinite loop here would hang the UI thread on each keystroke.
             let t0 = Instant::now();
-        let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
+            let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
                 let b = SHELL_RENDER_BUDGET_MS;
                 let f: Function = js_err(c, c.globals().get("__orbis_set_input"), flag, b)?;
                 js_err(c, f.call::<_, ()>((state_id, value)), flag, b)

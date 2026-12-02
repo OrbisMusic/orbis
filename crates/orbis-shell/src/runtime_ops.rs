@@ -30,11 +30,7 @@ pub(crate) fn sync_mounts_impl(
     snap: &OrbisHostSnapshot,
 ) {
     let wanted: BTreeSet<&str> = specs.iter().map(|m| m.mount_key.as_str()).collect();
-    let removed: Vec<String> = mounts
-        .keys()
-        .filter(|k| !wanted.contains(k.as_str()))
-        .cloned()
-        .collect();
+    let removed: Vec<String> = mounts.keys().filter(|k| !wanted.contains(k.as_str())).cloned().collect();
     for key in removed {
         if let Some(entry) = mounts.remove(&key) {
             shutdown_entry(entry, queued);
@@ -43,44 +39,30 @@ pub(crate) fn sync_mounts_impl(
 
     let (mut ok_mods, mut err_mods) = (BTreeSet::new(), BTreeSet::new());
     for spec in specs {
-        if mounts
-            .get(&spec.mount_key)
-            .is_some_and(|e| e.mod_name == spec.mod_name && e.props == spec.props)
-        {
+        if mounts.get(&spec.mount_key).is_some_and(|e| e.mod_name == spec.mod_name && e.props == spec.props) {
             continue;
         }
         if let Some(old) = mounts.remove(&spec.mount_key) {
             shutdown_entry(old, queued);
         }
-        let (vm, last_good_tree, error) =
-            match mount_fresh_vm(&env, &spec.mod_name, &spec.props, snap) {
-                Ok((vm, tree)) => {
-                    ok_mods.insert(spec.mod_name.clone());
-                    (Some(vm), tree, None)
-                }
-                Err(err) => {
-                    err_mods.insert(spec.mod_name.clone());
-                    set_mod_error(env.home, &spec.mod_name, Some(&err));
-                    let card =
-                        UiNodeSpec::error_card(format!("Mod Error ({})", spec.mod_name), &err);
-                    (None, card, Some(err))
-                }
-            };
-        let entry = MountedMod {
-            mod_name: spec.mod_name.clone(),
-            props: spec.props.clone(),
-            vm,
-            last_good_tree,
-            error,
+        let (vm, last_good_tree, error) = match mount_fresh_vm(&env, &spec.mod_name, &spec.props, snap) {
+            Ok((vm, tree)) => {
+                ok_mods.insert(spec.mod_name.clone());
+                (Some(vm), tree, None)
+            }
+            Err(err) => {
+                err_mods.insert(spec.mod_name.clone());
+                set_mod_error(env.home, &spec.mod_name, Some(&err));
+                let card = UiNodeSpec::error_card(format!("Mod Error ({})", spec.mod_name), &err);
+                (None, card, Some(err))
+            }
         };
+        let entry = MountedMod { mod_name: spec.mod_name.clone(), props: spec.props.clone(), vm, last_good_tree, error };
         mounts.insert(spec.mount_key.clone(), entry);
     }
 
     for name in ok_mods.difference(&err_mods) {
-        if !mounts
-            .values()
-            .any(|e| e.mod_name == *name && e.error.is_some())
-        {
+        if !mounts.values().any(|e| e.mod_name == *name && e.error.is_some()) {
             set_mod_error(env.home, name, None);
         }
     }
@@ -93,11 +75,7 @@ pub(crate) fn reload_mod_impl(
     mod_name: &str,
     snap: &OrbisHostSnapshot,
 ) -> Result<(), String> {
-    let keys: Vec<String> = mounts
-        .iter()
-        .filter(|(_, e)| e.mod_name == mod_name)
-        .map(|(k, _)| k.clone())
-        .collect();
+    let keys: Vec<String> = mounts.iter().filter(|(_, e)| e.mod_name == mod_name).map(|(k, _)| k.clone()).collect();
     if keys.is_empty() {
         return Ok(());
     }
@@ -132,12 +110,7 @@ pub(crate) fn reload_mod_impl(
     Ok(())
 }
 
-fn mount_fresh_vm(
-    env: &MountEnv<'_>,
-    mod_name: &str,
-    props: &Value,
-    snap: &OrbisHostSnapshot,
-) -> Result<(ModVmInstance, UiNodeSpec), String> {
+fn mount_fresh_vm(env: &MountEnv<'_>, mod_name: &str, props: &Value, snap: &OrbisHostSnapshot) -> Result<(ModVmInstance, UiNodeSpec), String> {
     if !valid_slug(mod_name) {
         return Err(format!("invalid mod slug {mod_name:?}"));
     }
@@ -151,14 +124,7 @@ fn mount_fresh_vm(
         settings: env.settings.clone(),
         shipped_verified: is_shipped_mod_verified(env.home, mod_name),
     };
-    let mut vm = ModVmInstance::mount_with_services(
-        &mod_dir,
-        manifest,
-        props.clone(),
-        false,
-        snap,
-        services,
-    );
+    let mut vm = ModVmInstance::mount_with_services(&mod_dir, manifest, props.clone(), false, snap, services);
     if vm.is_tripped() {
         let msg = vm.error_message().unwrap_or("mod init failed").to_string();
         vm.shutdown();
@@ -166,13 +132,10 @@ fn mount_fresh_vm(
     }
     let tree = vm.render_if_dirty(snap).clone();
     if vm.is_tripped() || matches!(tree.kind, UiNodeKind::ErrorCard { .. }) {
-        let msg = vm
-            .error_message()
-            .map(str::to_string)
-            .unwrap_or_else(|| match &tree.kind {
-                UiNodeKind::ErrorCard { detail, .. } => detail.clone(),
-                _ => "mod render failed".into(),
-            });
+        let msg = vm.error_message().map(str::to_string).unwrap_or_else(|| match &tree.kind {
+            UiNodeKind::ErrorCard { detail, .. } => detail.clone(),
+            _ => "mod render failed".into(),
+        });
         vm.shutdown();
         return Err(msg);
     }
@@ -207,20 +170,14 @@ pub(crate) fn record_runtime_trip(home: &OrbisHome, entry: &mut MountedMod, was_
         && let Some(ref vm) = entry.vm
         && vm.is_tripped()
     {
-        let msg = vm
-            .error_message()
-            .unwrap_or("mod runtime error")
-            .to_string();
+        let msg = vm.error_message().unwrap_or("mod runtime error").to_string();
         set_mod_error(home, &entry.mod_name, Some(&msg));
         entry.last_good_tree = vm.current_tree().clone();
         entry.error = Some(msg);
     }
 }
 
-pub(crate) fn apply_shared_actions(
-    shared_store: Option<&mut SharedStore>,
-    actions: &[ModActionRequest],
-) {
+pub(crate) fn apply_shared_actions(shared_store: Option<&mut SharedStore>, actions: &[ModActionRequest]) {
     if let Some(store) = shared_store {
         for act in actions {
             if let ModActionRequest::SetShared { key, value } = act {
@@ -231,10 +188,7 @@ pub(crate) fn apply_shared_actions(
     }
 }
 
-pub(crate) fn persist_shared_actions(
-    shared_store: Option<&mut SharedStore>,
-    actions: Vec<ModActionRequest>,
-) -> Vec<ModActionRequest> {
+pub(crate) fn persist_shared_actions(shared_store: Option<&mut SharedStore>, actions: Vec<ModActionRequest>) -> Vec<ModActionRequest> {
     apply_shared_actions(shared_store, &actions);
     actions
 }

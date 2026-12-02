@@ -16,21 +16,20 @@ pub(crate) fn render_logo(app: &OrbisApp, p: Palette) -> AnyElement {
     let ring = SIZE * (0.8 + ripple * 0.7);
     let centered = || div().absolute().inset_0().flex().items_center().justify_center();
     div()
-        .relative().size(p.px(SIZE)).flex_shrink_0()
+        .relative()
+        .size(p.px(SIZE))
+        .flex_shrink_0()
+        .child(centered().child(div().size(p.px(SIZE * 0.6)).rounded_full().shadow(vec![BoxShadow {
+            color: Rgba { a: 0.25 + 0.5 * level, ..p.accent }.into(),
+            offset: point(px(0.0), px(0.0)),
+            blur_radius: px(10.0 + 22.0 * level),
+            spread_radius: px(2.0 + 6.0 * level),
+        }])))
+        .child(
+            centered().child(div().size(p.px(ring)).flex_shrink_0().rounded_full().border(p.bw()).border_color(Rgba { a: 0.55 * (1.0 - ripple), ..p.accent })),
+        )
         .child(centered().child(
-            div().size(p.px(SIZE * 0.6)).rounded_full().shadow(vec![BoxShadow {
-                color: Rgba { a: 0.25 + 0.5 * level, ..p.accent }.into(),
-                offset: point(px(0.0), px(0.0)),
-                blur_radius: px(10.0 + 22.0 * level),
-                spread_radius: px(2.0 + 6.0 * level),
-            }]),
-        ))
-        .child(centered().child(
-            div().size(p.px(ring)).flex_shrink_0().rounded_full().border(p.bw()).border_color(Rgba { a: 0.55 * (1.0 - ripple), ..p.accent }),
-        ))
-        .child(centered().child(
-            icon_svg("orbit", SIZE * (1.0 + 0.06 * level), p.accent)
-                .with_transformation(Transformation::rotate(radians(secs * std::f32::consts::TAU / 9.0))),
+            icon_svg("orbit", SIZE * (1.0 + 0.06 * level), p.accent).with_transformation(Transformation::rotate(radians(secs * std::f32::consts::TAU / 9.0))),
         ))
         .into_any_element()
 }

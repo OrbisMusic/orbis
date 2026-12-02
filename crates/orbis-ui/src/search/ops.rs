@@ -114,7 +114,9 @@ impl OrbisApp {
 
     pub fn record_recent_search(&mut self, raw: &str) {
         let q = raw.trim();
-        if q.len() < 2 { return; }
+        if q.len() < 2 {
+            return;
+        }
         self.session.recent_searches.retain(|s| !s.eq_ignore_ascii_case(q));
         self.session.recent_searches.insert(0, q.to_string());
         self.session.recent_searches.truncate(MAX_RECENT_SEARCHES);
@@ -206,8 +208,12 @@ impl OrbisApp {
                             }
                         }
                     }
-                    Ok(Err(msg)) => { app.search_view.expanded_releases.insert(identifier, ReleaseExpandState::Error(msg)); }
-                    Err(_) => { app.search_view.expanded_releases.insert(identifier, ReleaseExpandState::Error("Worker interrupted".into())); }
+                    Ok(Err(msg)) => {
+                        app.search_view.expanded_releases.insert(identifier, ReleaseExpandState::Error(msg));
+                    }
+                    Err(_) => {
+                        app.search_view.expanded_releases.insert(identifier, ReleaseExpandState::Error("Worker interrupted".into()));
+                    }
                 }
                 cx.notify();
             });

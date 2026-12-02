@@ -5,15 +5,13 @@ pub fn target_hw_rate(src_rate: u32, is_dsd: bool, mode: StreamMode) -> u32 {
     if !is_dsd {
         return src_rate.clamp(8_000, 768_000);
     }
-    if mode == StreamMode::BitPerfectDoP {
-        (src_rate / 16).clamp(88_200, 768_000)
-    } else {
-        (src_rate / 32).clamp(44_100, 768_000)
-    }
+    if mode == StreamMode::BitPerfectDoP { (src_rate / 16).clamp(88_200, 768_000) } else { (src_rate / 32).clamp(44_100, 768_000) }
 }
 
 /// DoP packs 16 DSD bits per PCM word, so DSD above 16 x 768 kHz (DSD512+) has no valid DoP carrier.
-pub fn dop_carrier_fits(dsd_rate: u32) -> bool { dsd_rate / 16 <= 768_000 }
+pub fn dop_carrier_fits(dsd_rate: u32) -> bool {
+    dsd_rate / 16 <= 768_000
+}
 
 pub fn target_hw_rate_with_upsample(src_rate: u32, is_dsd: bool, mode: StreamMode, upsample: UpsampleMode, supported: &[u32]) -> u32 {
     let base = target_hw_rate(src_rate, is_dsd, mode);
@@ -25,7 +23,11 @@ pub fn target_hw_rate_with_upsample(src_rate: u32, is_dsd: bool, mode: StreamMod
 
 /// Resolves hardware rate accounting for PCM -> DSD DoP modulation (when Exclusive + DoP DAC supports carrier) and Max Pow2 upsampling.
 pub fn resolve_dsp_hw_rate(src_rate: u32, is_dsd: bool, mode: StreamMode, dsp: &DspConfig, supported: &[u32], can_dop: bool) -> (u32, bool) {
-    if !is_dsd && can_dop && let Some(carrier) = dsp.dsd_modulator.dop_carrier_rate() && supported.contains(&carrier) {
+    if !is_dsd
+        && can_dop
+        && let Some(carrier) = dsp.dsd_modulator.dop_carrier_rate()
+        && supported.contains(&carrier)
+    {
         return (carrier, true);
     }
     (target_hw_rate_with_upsample(src_rate, is_dsd, mode, dsp.upsample_mode, supported), false)
@@ -34,9 +36,18 @@ pub fn resolve_dsp_hw_rate(src_rate: u32, is_dsd: bool, mode: StreamMode, dsp: &
 /// Decides whether `next` can swap gaplessly into the active hardware stream (including PCM -> DSD DoP sessions).
 #[allow(clippy::too_many_arguments)]
 pub fn can_gapless_swap(
-    cur_src_rate: u32, cur_out_rate: u32, next_src_rate: u32, next_out_rate: u32, next_is_dsd: bool,
-    prev_rate: u32, prev_mode: StreamMode, next_mode: StreamMode, sdm_on: bool,
-    dsp: &DspConfig, supported: &[u32], can_dop: bool,
+    cur_src_rate: u32,
+    cur_out_rate: u32,
+    next_src_rate: u32,
+    next_out_rate: u32,
+    next_is_dsd: bool,
+    prev_rate: u32,
+    prev_mode: StreamMode,
+    next_mode: StreamMode,
+    sdm_on: bool,
+    dsp: &DspConfig,
+    supported: &[u32],
+    can_dop: bool,
 ) -> bool {
     let (next_hw_rate, next_pcm_to_dop) = resolve_dsp_hw_rate(next_src_rate, next_is_dsd, next_mode, dsp, supported, can_dop);
     let next_hw_mode = if next_pcm_to_dop { StreamMode::BitPerfectDoP } else { next_mode };
@@ -65,8 +76,34 @@ mod tests {
         let mut sdm_cfg = DspConfig { dsd_modulator: DsdModulatorMode::Dsd64DoP, ..Default::default() };
         assert_eq!(resolve_dsp_hw_rate(44_100, false, StreamMode::ActiveDspF64, &sdm_cfg, &dac_rates, true), (176_400, true));
         assert_eq!(resolve_dsp_hw_rate(44_100, false, StreamMode::ActiveDspF64, &sdm_cfg, &dac_rates, false), (44_100, false));
-        assert!(can_gapless_swap(44_100, 176_400, 48_000, 176_400, false, 176_400, StreamMode::BitPerfectDoP, StreamMode::ActiveDspF64, true, &sdm_cfg, &dac_rates, true));
-        assert!(!can_gapless_swap(44_100, 176_400, 2_822_400, 176_400, true, 176_400, StreamMode::BitPerfectDoP, StreamMode::BitPerfectDoP, true, &sdm_cfg, &dac_rates, true));
+        assert!(can_gapless_swap(
+            44_100,
+            176_400,
+            48_000,
+            176_400,
+            false,
+            176_400,
+            StreamMode::BitPerfectDoP,
+            StreamMode::ActiveDspF64,
+            true,
+            &sdm_cfg,
+            &dac_rates,
+            true
+        ));
+        assert!(!can_gapless_swap(
+            44_100,
+            176_400,
+            2_822_400,
+            176_400,
+            true,
+            176_400,
+            StreamMode::BitPerfectDoP,
+            StreamMode::BitPerfectDoP,
+            true,
+            &sdm_cfg,
+            &dac_rates,
+            true
+        ));
         sdm_cfg.dsd_modulator = DsdModulatorMode::Dsd128DoP;
         assert_eq!(resolve_dsp_hw_rate(48_000, false, StreamMode::ActiveDspF64, &sdm_cfg, &dac_rates, true), (352_800, true));
     }

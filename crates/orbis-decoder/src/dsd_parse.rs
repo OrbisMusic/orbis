@@ -62,8 +62,7 @@ pub(crate) fn parse_dff(f: &mut File) -> Result<DsdMeta> {
     if &top[0..4] != b"FRM8" || &top[12..16] != b"DSD " {
         bail!("invalid DFF header");
     }
-    let (mut dsd_rate, mut channels, mut data_offset, mut data_bytes) =
-        (2_822_400_u32, 2_u32, 0_u64, 0_u64);
+    let (mut dsd_rate, mut channels, mut data_offset, mut data_bytes) = (2_822_400_u32, 2_u32, 0_u64, 0_u64);
     let file_len = f.metadata()?.len();
     while f.stream_position()?.saturating_add(12) <= file_len {
         let mut ch_hdr = [0_u8; 12];

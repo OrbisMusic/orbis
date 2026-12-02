@@ -11,7 +11,8 @@ const FILE_NAME: &str = "dop_devices.txt";
 /// Same precedence as `orbis-deck` `resolve_home_dir`: `$ORBIS_HOME` > `$XDG_CONFIG_HOME/orbis-music` > `~/.config/orbis-music`.
 fn store_path() -> Option<PathBuf> {
     let env = |k: &str| std::env::var(k).ok().filter(|s| !s.trim().is_empty());
-    let dir = env("ORBIS_HOME").map(PathBuf::from)
+    let dir = env("ORBIS_HOME")
+        .map(PathBuf::from)
         .or_else(|| env("XDG_CONFIG_HOME").map(|x| PathBuf::from(x).join("orbis-music")))
         .or_else(|| env("HOME").map(|h| PathBuf::from(h).join(".config").join("orbis-music")))?;
     Some(dir.join(FILE_NAME))
@@ -38,12 +39,18 @@ fn gate(device: &str, supported_rates: &[u32], confirmed: &[String]) -> bool {
 /// Remembers (or forgets) the user's "this DAC decodes DoP" confirmation.
 pub fn set_confirmed(device: &str, confirmed: bool) -> std::io::Result<()> {
     let device = device.trim();
-    if device.is_empty() { return Err(std::io::Error::other("empty device name")); }
+    if device.is_empty() {
+        return Err(std::io::Error::other("empty device name"));
+    }
     let path = store_path().ok_or_else(|| std::io::Error::other("no config directory"))?;
     let mut list = read_devices();
     list.retain(|d| d != device);
-    if confirmed { list.push(device.to_string()); }
-    if let Some(dir) = path.parent() { std::fs::create_dir_all(dir)?; }
+    if confirmed {
+        list.push(device.to_string());
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
     std::fs::write(path, list.join("\n"))
 }
 

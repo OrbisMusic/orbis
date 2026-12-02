@@ -1,7 +1,4 @@
-use orbis_control::{
-    GearProfileStore, OrbisCore, TokioRuntimeHost, UdsClient, UdsDaemon, enforce_safe_headroom,
-    parse_slash_command,
-};
+use orbis_control::{GearProfileStore, OrbisCore, TokioRuntimeHost, UdsClient, UdsDaemon, enforce_safe_headroom, parse_slash_command};
 use orbis_types::{DspConfig, OrbisCommand, OrbisResponse, PeqBand, PlaybackPolicy, Track, VolumeMode};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -118,10 +115,7 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
     assert!(matches!(play_resp, OrbisResponse::Snapshot(ref s) if s.playing && s.current_track.as_ref().map(|t| t.id.as_str()) == Some("t1")));
 
     // Calling PlayTrack with default EnqueueNext while Playing must NOT interrupt t1.
-    let resp = client.send(&OrbisCommand::PlayTrack {
-        track_id: "t2".into(),
-        policy: PlaybackPolicy::EnqueueNext,
-    }).expect("enqueue next");
+    let resp = client.send(&OrbisCommand::PlayTrack { track_id: "t2".into(), policy: PlaybackPolicy::EnqueueNext }).expect("enqueue next");
     match resp {
         OrbisResponse::Snapshot(s) => {
             assert_eq!(s.slot, 0, "active playing track must not be interrupted");
@@ -131,16 +125,18 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
     }
 
     // Extreme PEQ boost gets clamped + negative preamp applied automatically.
-    let dsp_resp = client.send(&OrbisCommand::ApplyDsp {
-        config: DspConfig {
-            preamp_db: 0.0,
-            bands: vec![PeqBand::peaking(100.0, 99.0, 1.0, true)],
-            crossfeed_enabled: false,
-            dither_24bit: true,
-            preset_name: "Unsafe".into(),
-            ..Default::default()
-        },
-    }).expect("apply dsp");
+    let dsp_resp = client
+        .send(&OrbisCommand::ApplyDsp {
+            config: DspConfig {
+                preamp_db: 0.0,
+                bands: vec![PeqBand::peaking(100.0, 99.0, 1.0, true)],
+                crossfeed_enabled: false,
+                dither_24bit: true,
+                preset_name: "Unsafe".into(),
+                ..Default::default()
+            },
+        })
+        .expect("apply dsp");
     if let OrbisResponse::Snapshot(s) = dsp_resp {
         assert_eq!(s.dsp.bands[0].gain_db, 15.0);
         assert!(s.dsp.preamp_db <= -15.5);
@@ -175,9 +171,13 @@ fn uds_socket_enforces_0600_and_enqueue_next_protects_active_playback() {
         other => panic!("unexpected: {other:?}"),
     };
     let prev_ok = client.send(&OrbisCommand::PreviewFile { path: preview_wav.display().to_string() }).unwrap();
-    assert!(matches!(prev_ok, OrbisResponse::Snapshot(ref s) if s.preview_active && !s.playing && (s.queue_rev, s.queue_len) == (before.queue_rev, before.queue_len)));
+    assert!(
+        matches!(prev_ok, OrbisResponse::Snapshot(ref s) if s.preview_active && !s.playing && (s.queue_rev, s.queue_len) == (before.queue_rev, before.queue_len))
+    );
     let stop_ok = client.send(&OrbisCommand::StopPreview).unwrap();
-    assert!(matches!(stop_ok, OrbisResponse::Snapshot(ref s) if !s.preview_active && !s.playing && (s.queue_rev, s.queue_len) == (before.queue_rev, before.queue_len)));
+    assert!(
+        matches!(stop_ok, OrbisResponse::Snapshot(ref s) if !s.preview_active && !s.playing && (s.queue_rev, s.queue_len) == (before.queue_rev, before.queue_len))
+    );
     let _ = client.send(&OrbisCommand::IngestTracks { tracks: vec![mk_track("dl-only")], append_to_queue: false }).unwrap();
     let after = match client.send(&OrbisCommand::GetSnapshot).unwrap() {
         OrbisResponse::Snapshot(s) => s,
@@ -233,7 +233,10 @@ fn ai_volume_steps_up_at_most_ten_keeps_mute_and_uds_replies_to_list_commands() 
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let core = OrbisCore::start(&dir, vec![mk_track("t1")]).expect("start core");
-    let vol = |r: OrbisResponse| match r { OrbisResponse::Snapshot(s) => (s.volume, s.muted), other => panic!("unexpected: {other:?}") };
+    let vol = |r: OrbisResponse| match r {
+        OrbisResponse::Snapshot(s) => (s.volume, s.muted),
+        other => panic!("unexpected: {other:?}"),
+    };
 
     assert_eq!(vol(core.send_blocking(OrbisCommand::SetVolume { volume: 50 })), (50, false));
     let _ = core.send_blocking(OrbisCommand::SetMute { muted: true });
@@ -258,7 +261,8 @@ fn orbit_fallback_without_seed_genre_errors_and_keeps_queue() {
     fs::create_dir_all(&dir).unwrap();
     let no_genre = Track { genre: String::new(), ..mk_track("t2") };
     let core = OrbisCore::start(&dir, vec![mk_track("t1"), no_genre, mk_track("t3")]).expect("start core");
-    let orbit = |seed: &str| core.send_blocking(OrbisCommand::StartOrbitRadio { seed_track_id: seed.into(), limit: 0, policy: PlaybackPolicy::InterruptCurrent });
+    let orbit =
+        |seed: &str| core.send_blocking(OrbisCommand::StartOrbitRadio { seed_track_id: seed.into(), limit: 0, policy: PlaybackPolicy::InterruptCurrent });
 
     assert!(matches!(orbit("t2"), OrbisResponse::Error { ref code, .. } if code == "orbit_no_seed"));
     let OrbisResponse::Snapshot(s) = core.send_blocking(OrbisCommand::GetSnapshot) else { panic!("snapshot") };

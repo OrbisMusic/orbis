@@ -23,12 +23,21 @@ pub fn row(ctx: &WidgetCtx, slot: usize, w: f32, compact: bool) -> Option<AnyEle
     Some(
         div()
             .id(SharedString::from(format!("q-{slot}")))
-            .w(px(w)).flex().items_center().gap(px(10.0)).p(px(3.0)).rounded(px(8.0)).cursor_pointer()
+            .w(px(w))
+            .flex()
+            .items_center()
+            .gap(px(10.0))
+            .p(px(3.0))
+            .rounded(px(8.0))
+            .cursor_pointer()
             .hover(|s| s.bg(k.track))
             .on_click(ctx.act(move |a| a.jump_to_queue_slot(slot)))
             .child(div().size(px(cover)).rounded(px(6.0)).overflow_hidden().flex_shrink_0().child(render_track_cover(tr, px(6.0))))
             .child(
-                div().w(px(text_w)).flex().flex_col()
+                div()
+                    .w(px(text_w))
+                    .flex()
+                    .flex_col()
                     .child(div().w(px(text_w)).text_size(px(12.0)).font_weight(FontWeight::MEDIUM).text_color(k.ink).truncate().child(tr.title.clone()))
                     .child(div().w(px(text_w)).text_size(px(10.5)).text_color(k.subtle).truncate().child(tr.artist.clone())),
             )
@@ -40,15 +49,37 @@ pub fn row(ctx: &WidgetCtx, slot: usize, w: f32, compact: bool) -> Option<AnyEle
 pub fn render(ctx: &WidgetCtx) -> AnyElement {
     let k = ctx.ink;
     let app = ctx.app;
-    let n = match ctx.size() { WidgetSize::S => 2, WidgetSize::M => 3, WidgetSize::L => 7 };
+    let n = match ctx.size() {
+        WidgetSize::S => 2,
+        WidgetSize::M => 3,
+        WidgetSize::L => 7,
+    };
     let slots = upcoming_slots(app.queue.len as usize, app.queue.slot as usize, n);
     let w = ctx.w - 24.0;
-    let header = div().w(px(w)).flex().items_center().justify_between()
-        .child(div().flex().items_center().gap(px(6.0)).child(icon_svg("list-music", 13.0, k.accent))
-            .child(div().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(k.subtle).child(t(app.session.locale, "widgets.up_next"))))
+    let header = div()
+        .w(px(w))
+        .flex()
+        .items_center()
+        .justify_between()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .child(icon_svg("list-music", 13.0, k.accent))
+                .child(div().text_size(px(11.0)).font_weight(FontWeight::SEMIBOLD).text_color(k.subtle).child(t(app.session.locale, "widgets.up_next"))),
+        )
         .child(div().text_size(px(10.0)).text_color(k.subtle).child(format!("{}", app.queue.len.saturating_sub(app.queue.slot + 1))));
     let body: AnyElement = if slots.is_empty() {
-        div().flex_1().flex().items_center().justify_center().text_size(px(12.0)).text_color(k.subtle).child(t(app.session.locale, "widgets.queue_empty")).into_any_element()
+        div()
+            .flex_1()
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(12.0))
+            .text_color(k.subtle)
+            .child(t(app.session.locale, "widgets.queue_empty"))
+            .into_any_element()
     } else {
         div().flex().flex_col().gap(px(2.0)).children(slots.into_iter().filter_map(|s| row(ctx, s, w, ctx.size() == WidgetSize::S))).into_any_element()
     };

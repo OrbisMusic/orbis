@@ -4,8 +4,8 @@ use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    Rgba, SharedString, StatefulInteractiveElement, Styled, div, relative, rgb,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, div,
+    relative, rgb,
 };
 use orbis_catalog::format_bytes;
 use orbis_types::LocaleId;
@@ -31,8 +31,17 @@ pub fn render_download_action_btn(
                 let cancel_id = item_id.clone();
                 return div()
                     .id(SharedString::from(format!("dl-q-{id_key}")))
-                    .h(p.px(30.0)).px(p.px(11.0)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
-                    .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                    .h(p.px(30.0))
+                    .px(p.px(11.0))
+                    .rounded(p.r(999.0))
+                    .bg(p.badge_bg)
+                    .border(p.bw())
+                    .border_color(p.badge_border)
+                    .flex()
+                    .items_center()
+                    .gap(p.px(6.0))
+                    .cursor_pointer()
+                    .hover(|s| s.border_color(p.accent))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
@@ -53,9 +62,20 @@ pub fn render_download_action_btn(
                 let cancel_id = item_id.clone();
                 return div()
                     .id(SharedString::from(format!("dl-prog-{id_key}")))
-                    .relative().h(p.px(30.0)).min_w(p.px(112.0)).px(p.px(10.0)).rounded(p.r(999.0))
-                    .bg(p.canvas).border(p.bw()).border_color(p.accent).overflow_hidden()
-                    .flex().items_center().justify_between().gap(p.px(6.0)).cursor_pointer()
+                    .relative()
+                    .h(p.px(30.0))
+                    .min_w(p.px(112.0))
+                    .px(p.px(10.0))
+                    .rounded(p.r(999.0))
+                    .bg(p.canvas)
+                    .border(p.bw())
+                    .border_color(p.accent)
+                    .overflow_hidden()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(p.px(6.0))
+                    .cursor_pointer()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
@@ -71,8 +91,15 @@ pub fn render_download_action_btn(
             DownloadState::Tagging => {
                 return div()
                     .id(SharedString::from(format!("dl-tag-{id_key}")))
-                    .h(p.px(30.0)).px(p.px(11.0)).rounded(p.r(999.0)).bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
-                    .flex().items_center().gap(p.px(6.0))
+                    .h(p.px(30.0))
+                    .px(p.px(11.0))
+                    .rounded(p.r(999.0))
+                    .bg(p.badge_bg)
+                    .border(p.bw())
+                    .border_color(p.badge_border)
+                    .flex()
+                    .items_center()
+                    .gap(p.px(6.0))
                     .child(render_spinner(12.0, secs, p.edge, p.accent))
                     .child(div().text_size(p.text(11.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(t(loc, "search.dl_importing")))
                     .into_any_element();
@@ -83,13 +110,25 @@ pub fn render_download_action_btn(
             DownloadState::Failed(_) => {
                 return div()
                     .id(SharedString::from(format!("dl-retry-{id_key}")))
-                    .h(p.px(30.0)).px(p.px(11.0)).rounded(p.r(999.0))
-                    .bg(Rgba { r: 0.94, g: 0.32, b: 0.32, a: 0.14 }).border(p.bw()).border_color(rgb(0xf87171))
-                    .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.opacity(0.9))
+                    .h(p.px(30.0))
+                    .px(p.px(11.0))
+                    .rounded(p.r(999.0))
+                    .bg(Rgba { r: 0.94, g: 0.32, b: 0.32, a: 0.14 })
+                    .border(p.bw())
+                    .border_color(rgb(0xf87171))
+                    .flex()
+                    .items_center()
+                    .gap(p.px(5.0))
+                    .cursor_pointer()
+                    .hover(|s| s.opacity(0.9))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(icon_svg("download", 12.0 * p.m.zoom, rgb(0xf87171)))
                     .child(div().text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xf87171)).child(t(loc, "search.dl_retry")))
-                    .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); on_download(this, cx); cx.notify(); }))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        on_download(this, cx);
+                        cx.notify();
+                    }))
                     .into_any_element();
             }
         }
@@ -102,39 +141,57 @@ pub fn render_download_action_btn(
     let lbl = if is_release_unexpanded { t(loc, "search.dl_release") } else { t(loc, "search.download") };
     div()
         .id(SharedString::from(format!("dl-go-{id_key}")))
-        .h(p.px(30.0)).px(p.px(12.0)).rounded(p.r(999.0))
-        .bg(p.primary_btn).text_color(p.primary_ink)
-        .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.opacity(0.9))
+        .h(p.px(30.0))
+        .px(p.px(12.0))
+        .rounded(p.r(999.0))
+        .bg(p.primary_btn)
+        .text_color(p.primary_ink)
+        .flex()
+        .items_center()
+        .gap(p.px(6.0))
+        .cursor_pointer()
+        .hover(|s| s.opacity(0.9))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(icon_svg("download", 12.5 * p.m.zoom, p.primary_ink))
         .child(div().text_size(p.text(11.6)).font_weight(FontWeight::SEMIBOLD).child(lbl))
-        .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); on_download(this, cx); cx.notify(); }))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            cx.stop_propagation();
+            on_download(this, cx);
+            cx.notify();
+        }))
         .into_any_element()
 }
 
-fn render_in_library_btn(
-    id_key: &str,
-    track_id: String,
-    remote_only: bool,
-    loc: LocaleId,
-    p: Palette,
-    cx: &mut Context<OrbisApp>,
-) -> AnyElement {
+fn render_in_library_btn(id_key: &str, track_id: String, remote_only: bool, loc: LocaleId, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     if remote_only {
         return div()
             .id(SharedString::from(format!("dl-done-{id_key}")))
-            .h(p.px(30.0)).px(p.px(11.0)).rounded(p.r(999.0))
-            .bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
-            .flex().items_center().gap(p.px(5.0))
+            .h(p.px(30.0))
+            .px(p.px(11.0))
+            .rounded(p.r(999.0))
+            .bg(p.badge_bg)
+            .border(p.bw())
+            .border_color(p.badge_border)
+            .flex()
+            .items_center()
+            .gap(p.px(5.0))
             .child(icon_svg("check", 12.5 * p.m.zoom, p.accent))
             .child(div().text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "search.downloaded")))
             .into_any_element();
     }
     div()
         .id(SharedString::from(format!("dl-play-{id_key}")))
-        .h(p.px(30.0)).px(p.px(12.0)).rounded(p.r(999.0))
-        .bg(p.badge_bg).border(p.bw()).border_color(p.accent)
-        .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.bg(p.active_glass))
+        .h(p.px(30.0))
+        .px(p.px(12.0))
+        .rounded(p.r(999.0))
+        .bg(p.badge_bg)
+        .border(p.bw())
+        .border_color(p.accent)
+        .flex()
+        .items_center()
+        .gap(p.px(5.0))
+        .cursor_pointer()
+        .hover(|s| s.bg(p.active_glass))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(icon_svg("play-fill", 11.0 * p.m.zoom, p.accent))
         .child(div().text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t(loc, "search.in_library_play")))

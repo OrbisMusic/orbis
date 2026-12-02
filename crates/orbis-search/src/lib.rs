@@ -30,12 +30,7 @@ pub struct SearchIndex {
 }
 
 fn is_rebuildable_error(err: &TantivyError) -> bool {
-    matches!(
-        err,
-        TantivyError::SchemaError(_)
-            | TantivyError::DataCorruption(_)
-            | TantivyError::IncompatibleIndex(_)
-    )
+    matches!(err, TantivyError::SchemaError(_) | TantivyError::DataCorruption(_) | TantivyError::IncompatibleIndex(_))
 }
 
 impl SearchIndex {
@@ -71,10 +66,7 @@ impl SearchIndex {
         };
         // Tokenizers are not persisted in the index; register before any writer or query uses them.
         index.tokenizers().register(FOLD_TOKENIZER, fold_analyzer());
-        let reader: IndexReader = index
-            .reader_builder()
-            .reload_policy(ReloadPolicy::Manual)
-            .try_into()?;
+        let reader: IndexReader = index.reader_builder().reload_policy(ReloadPolicy::Manual).try_into()?;
         // An empty index may be one recreated by a run that crashed before its first sync (the outbox it
         // needs may be pruned already): refill from the DB. A no-op when the DB has no rows either.
         let recreated = recreated || reader.searcher().num_docs() == 0;
@@ -82,10 +74,7 @@ impl SearchIndex {
     }
 
     pub fn synced_seq(&self) -> u64 {
-        fs::read_to_string(self.dir.join("search_seq.txt"))
-            .ok()
-            .and_then(|s| s.trim().parse::<u64>().ok())
-            .unwrap_or(0)
+        fs::read_to_string(self.dir.join("search_seq.txt")).ok().and_then(|s| s.trim().parse::<u64>().ok()).unwrap_or(0)
     }
 
     fn write_synced_seq(&self, seq: u64) -> Result<()> {
@@ -115,7 +104,10 @@ impl SearchIndex {
             for d in docs {
                 if d.entity_kind == "credit_clear" {
                     let clear: Box<dyn Query> = Box::new(BooleanQuery::new(vec![
-                        (Occur::Must, Box::new(TermQuery::new(Term::from_field_text(self.fields.entity_kind, "credit"), IndexRecordOption::Basic)) as Box<dyn Query>),
+                        (
+                            Occur::Must,
+                            Box::new(TermQuery::new(Term::from_field_text(self.fields.entity_kind, "credit"), IndexRecordOption::Basic)) as Box<dyn Query>,
+                        ),
                         (Occur::Must, Box::new(TermQuery::new(Term::from_field_text(self.fields.entity_id, &d.entity_id), IndexRecordOption::Basic))),
                     ]));
                     writer.delete_query(clear)?;
@@ -189,10 +181,8 @@ impl SearchIndex {
         if tokens.is_empty() {
             return Ok(None);
         }
-        let mut clauses: Vec<(Occur, Box<dyn Query>)> = vec![(
-            Occur::Must,
-            Box::new(TermQuery::new(Term::from_field_text(self.fields.entity_kind, "track"), IndexRecordOption::Basic)),
-        )];
+        let mut clauses: Vec<(Occur, Box<dyn Query>)> =
+            vec![(Occur::Must, Box::new(TermQuery::new(Term::from_field_text(self.fields.entity_kind, "track"), IndexRecordOption::Basic)))];
         for tok in tokens {
             // Tokens are alphanumeric only (SimpleTokenizer), so they are literal in the regex.
             clauses.push((Occur::Must, Box::new(RegexQuery::from_pattern(&format!("{tok}.*"), self.fields.body)?)));
@@ -240,11 +230,7 @@ impl SearchIndex {
             let q_title = FuzzyTermQuery::new(Term::from_field_text(self.fields.title, &tok), dist, true);
             let q_sub = FuzzyTermQuery::new(Term::from_field_text(self.fields.subtitle, &tok), dist, true);
             let q_body = FuzzyTermQuery::new(Term::from_field_text(self.fields.body, &tok), dist, true);
-            let any_field = BooleanQuery::new(vec![
-                (Occur::Should, Box::new(q_title)),
-                (Occur::Should, Box::new(q_sub)),
-                (Occur::Should, Box::new(q_body)),
-            ]);
+            let any_field = BooleanQuery::new(vec![(Occur::Should, Box::new(q_title)), (Occur::Should, Box::new(q_sub)), (Occur::Should, Box::new(q_body))]);
             must_clauses.push((Occur::Must, Box::new(any_field)));
         }
         let combined = BooleanQuery::new(must_clauses);

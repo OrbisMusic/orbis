@@ -1,11 +1,7 @@
 use orbis_deck::{
-    OrbisHome, SHIPPED_ASSETS, ThemePack, UserSettings, load_mod_manifest, resolve_workspace,
-    studio_reference_layout_v2, sync_shipped_workspace,
+    OrbisHome, SHIPPED_ASSETS, ThemePack, UserSettings, load_mod_manifest, resolve_workspace, studio_reference_layout_v2, sync_shipped_workspace,
 };
-use orbis_shell::{
-    CapabilityEnforcer, ModMountSpec, OrbisHostSnapshot, ShellRuntime, UiNodeKind, UiNodeSpec,
-    check_path,
-};
+use orbis_shell::{CapabilityEnforcer, ModMountSpec, OrbisHostSnapshot, ShellRuntime, UiNodeKind, UiNodeSpec, check_path};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -53,15 +49,7 @@ fn every_shipped_layout_theme_and_mod_passes_check() {
     let _vm = VM_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (root, home) = synced_home("check");
     let p = home.paths();
-    let mut targets: Vec<PathBuf> = THEMES
-        .iter()
-        .flat_map(|t| {
-            [
-                p.layouts.join(format!("{t}.json")),
-                p.themes.join(format!("{t}.json")),
-            ]
-        })
-        .collect();
+    let mut targets: Vec<PathBuf> = THEMES.iter().flat_map(|t| [p.layouts.join(format!("{t}.json")), p.themes.join(format!("{t}.json"))]).collect();
     targets.extend(MODS.iter().map(|m| p.mods.join(m)));
     for target in &targets {
         // Retry only the 16ms budget trip: debug builds under parallel load can blow it on first mount.
@@ -105,10 +93,7 @@ fn classic_amp_is_a_takeover_theme_that_mounts_cleanly() {
             (man.name.clone(), man)
         })
         .collect();
-    let settings = UserSettings {
-        theme: "classic-amp".into(),
-        ..UserSettings::default()
-    };
+    let settings = UserSettings { theme: "classic-amp".into(), ..UserSettings::default() };
     let ws = resolve_workspace(&home, &settings, false, &mods, None);
     assert_eq!(ws.theme.id, "classic-amp");
     assert!(ws.theme.takeover);
@@ -123,18 +108,11 @@ fn classic_amp_is_a_takeover_theme_that_mounts_cleanly() {
     let snap = OrbisHostSnapshot::default();
     let specs: Vec<ModMountSpec> = ["main", "eq", "playlist", "tree", "library"]
         .iter()
-        .map(|role| ModMountSpec {
-            mount_key: (*role).into(),
-            mod_name: "classic-amp".into(),
-            props: serde_json::json!({ "role": role }),
-        })
+        .map(|role| ModMountSpec { mount_key: (*role).into(), mod_name: "classic-amp".into(), props: serde_json::json!({ "role": role }) })
         .collect();
     rt.sync_mounts(&specs, &snap);
     for _ in 0..3 {
-        let tripped = specs.iter().any(|s| {
-            rt.mount_error(&s.mount_key)
-                .is_some_and(|e| e.contains("execution budget"))
-        });
+        let tripped = specs.iter().any(|s| rt.mount_error(&s.mount_key).is_some_and(|e| e.contains("execution budget")));
         if !tripped {
             break;
         }

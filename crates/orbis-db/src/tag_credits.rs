@@ -28,8 +28,12 @@ pub fn extract_file_tag_graph(track_id: &str, artist: &str, title: &str, path: &
     if !std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file()) {
         return out;
     }
-    let Ok(tagged) = Probe::open(path).and_then(Probe::read) else { return out; };
-    let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) else { return out; };
+    let Ok(tagged) = Probe::open(path).and_then(Probe::read) else {
+        return out;
+    };
+    let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) else {
+        return out;
+    };
 
     let mut seen = HashSet::<(String, &'static str)>::new();
     let mut push_role = |key: ItemKey, role: CreditRole| {
@@ -60,9 +64,8 @@ pub fn extract_file_tag_graph(track_id: &str, artist: &str, title: &str, path: &
         total_discs: count(ItemKey::DiscTotal),
     };
 
-    out.year = [ItemKey::OriginalReleaseDate, ItemKey::RecordingDate, ItemKey::Year, ItemKey::ReleaseDate]
-        .iter()
-        .find_map(|k| tag.get_string(k).and_then(parse_year));
+    out.year =
+        [ItemKey::OriginalReleaseDate, ItemKey::RecordingDate, ItemKey::Year, ItemKey::ReleaseDate].iter().find_map(|k| tag.get_string(k).and_then(parse_year));
 
     push_role(ItemKey::Composer, CreditRole::Composer);
     push_role(ItemKey::Conductor, CreditRole::Conductor);
@@ -80,44 +83,19 @@ pub fn extract_file_tag_graph(track_id: &str, artist: &str, title: &str, path: &
     push_role(ItemKey::Performer, CreditRole::Performer);
     push_role(ItemKey::Arranger, CreditRole::Arranger);
 
-    if let Some(lbl) = tag
-        .get_string(&ItemKey::Label)
-        .or_else(|| tag.get_string(&ItemKey::Publisher))
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
+    if let Some(lbl) = tag.get_string(&ItemKey::Label).or_else(|| tag.get_string(&ItemKey::Publisher)).map(str::trim).filter(|s| !s.is_empty()) {
         out.label = lbl.chars().take(128).collect();
         out.facts.label = Some(out.label.clone());
         if seen.insert((out.label.to_ascii_lowercase(), CreditRole::Label.as_str())) {
-            out.credits.push(Credit {
-                track_id: track_id.to_string(),
-                person: out.label.clone(),
-                role: CreditRole::Label,
-            });
+            out.credits.push(Credit { track_id: track_id.to_string(), person: out.label.clone(), role: CreditRole::Label });
         }
     }
 
     if let Some(work_title) = tag.get_string(&ItemKey::Work).map(str::trim).filter(|s| !s.is_empty()) {
-        let composer = tag
-            .get_string(&ItemKey::Composer)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or(artist)
-            .to_string();
-        let catalog_no = tag
-            .get_string(&ItemKey::CatalogNumber)
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-        let mv_title = tag
-            .get_string(&ItemKey::Movement)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or(title)
-            .to_string();
-        let mv_idx = tag
-            .get_string(&ItemKey::MovementNumber)
-            .and_then(|s| s.trim().split('/').next()?.parse::<u16>().ok())
-            .unwrap_or(0); // 0 = unknown; build_ingest_batch gives it a free index
+        let composer = tag.get_string(&ItemKey::Composer).map(str::trim).filter(|s| !s.is_empty()).unwrap_or(artist).to_string();
+        let catalog_no = tag.get_string(&ItemKey::CatalogNumber).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        let mv_title = tag.get_string(&ItemKey::Movement).map(str::trim).filter(|s| !s.is_empty()).unwrap_or(title).to_string();
+        let mv_idx = tag.get_string(&ItemKey::MovementNumber).and_then(|s| s.trim().split('/').next()?.parse::<u16>().ok()).unwrap_or(0); // 0 = unknown; build_ingest_batch gives it a free index
         let work_id = format!("work-{:x}", fnv1a_pair(&composer, work_title));
         out.work = Some((
             Work { id: work_id.clone(), title: work_title.to_string(), composer, catalog_no },
@@ -182,7 +160,9 @@ mod tests {
         let path = std::env::temp_dir().join(format!("orbis-tagfacts-{name}-{}.wav", std::process::id()));
         std::fs::write(&path, minimal_wav()).unwrap();
         let mut tag = lofty::tag::Tag::new(lofty::tag::TagType::Id3v2);
-        for (k, v) in items { tag.insert_text(k.clone(), (*v).to_string()); }
+        for (k, v) in items {
+            tag.insert_text(k.clone(), (*v).to_string());
+        }
         tag.save_to_path(&path, WriteOptions::default()).unwrap();
         path
     }
@@ -190,18 +170,21 @@ mod tests {
     #[test]
     fn reads_musicbrainz_ids_and_release_facts() {
         use lofty::tag::ItemKey as K;
-        let path = tagged_wav("ids", &[
-            (K::MusicBrainzReleaseId, "F5093C06-23E3-404F-AEAA-40F72885EE3A"),
-            (K::MusicBrainzWorkId, "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29"),
-            (K::Isrc, "USSM15900113"),
-            (K::Barcode, "074646093522"),
-            (K::CatalogNumber, "CK 40579"),
-            (K::TrackNumber, "1"),
-            (K::TrackTotal, "5"),
-            (K::DiscNumber, "1"),
-            (K::DiscTotal, "1"),
-            (K::Label, "Columbia"),
-        ]);
+        let path = tagged_wav(
+            "ids",
+            &[
+                (K::MusicBrainzReleaseId, "F5093C06-23E3-404F-AEAA-40F72885EE3A"),
+                (K::MusicBrainzWorkId, "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29"),
+                (K::Isrc, "USSM15900113"),
+                (K::Barcode, "074646093522"),
+                (K::CatalogNumber, "CK 40579"),
+                (K::TrackNumber, "1"),
+                (K::TrackTotal, "5"),
+                (K::DiscNumber, "1"),
+                (K::DiscTotal, "1"),
+                (K::Label, "Columbia"),
+            ],
+        );
         let got = extract_file_tag_graph("t1", "A", "T", &path);
         let _ = std::fs::remove_file(&path);
         assert_eq!(got.facts.mb_release.as_deref(), Some("f5093c06-23e3-404f-aeaa-40f72885ee3a"), "lowercased");
@@ -241,10 +224,7 @@ mod tests {
 
     #[test]
     fn splits_multi_value_credit_tags_cleanly() {
-        assert_eq!(
-            split_people("Teo Macero ; Fred Plaut / Rudy Van Gelder"),
-            vec!["Teo Macero", "Fred Plaut", "Rudy Van Gelder"]
-        );
+        assert_eq!(split_people("Teo Macero ; Fred Plaut / Rudy Van Gelder"), vec!["Teo Macero", "Fred Plaut", "Rudy Van Gelder"]);
         assert_eq!(split_people("AC/DC; Brian Johnson"), vec!["AC/DC", "Brian Johnson"]);
     }
 }

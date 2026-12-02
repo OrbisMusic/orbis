@@ -60,10 +60,7 @@ impl HistoryViewState {
 }
 
 pub fn now_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
 pub fn calc_played_pct(elapsed: f64, duration: f64) -> u8 {
@@ -95,16 +92,9 @@ pub fn format_played_ago(played_at_unix: u64, now_unix: u64, loc: LocaleId) -> S
     }
 }
 
-pub fn filter_history<'a>(
-    entries: &'a [PlayHistoryEntry],
-    query: &str,
-    lookup: impl Fn(&str) -> Option<&'a Track>,
-) -> Vec<&'a PlayHistoryEntry> {
+pub fn filter_history<'a>(entries: &'a [PlayHistoryEntry], query: &str, lookup: impl Fn(&str) -> Option<&'a Track>) -> Vec<&'a PlayHistoryEntry> {
     let q = query.trim().to_lowercase();
-    entries
-        .iter()
-        .filter(|entry| lookup(&entry.track_id).is_some_and(|tr| q.is_empty() || track_matches_query(tr, &q)))
-        .collect()
+    entries.iter().filter(|entry| lookup(&entry.track_id).is_some_and(|tr| q.is_empty() || track_matches_query(tr, &q))).collect()
 }
 
 #[cfg(test)]
@@ -114,10 +104,20 @@ mod tests {
 
     fn mk_track(id: &str, title: &str, artist: &str, album: &str) -> Track {
         Track {
-            id: id.into(), title: title.into(), album: album.into(), artist: artist.into(),
-            genre: "Classical".into(), duration: 210.0, sample_rate: 44_100, bit_depth: 16,
-            format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: vec![64; 8],
-            cover_path: None, audio_path: PathBuf::from("demo.flac"),
+            id: id.into(),
+            title: title.into(),
+            album: album.into(),
+            artist: artist.into(),
+            genre: "Classical".into(),
+            duration: 210.0,
+            sample_rate: 44_100,
+            bit_depth: 16,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: vec![64; 8],
+            cover_path: None,
+            audio_path: PathBuf::from("demo.flac"),
         }
     }
 
@@ -143,7 +143,11 @@ mod tests {
             PlayHistoryEntry { id: 2, track_id: "2".into(), played_at_unix: 200, played_pct: 100, duration: 215.0 },
             PlayHistoryEntry { id: 1, track_id: "1".into(), played_at_unix: 100, played_pct: 60, duration: 210.0 },
         ];
-        let lookup = |id: &str| match id { "1" => Some(&t1), "2" => Some(&t2), _ => None };
+        let lookup = |id: &str| match id {
+            "1" => Some(&t1),
+            "2" => Some(&t2),
+            _ => None,
+        };
         assert_eq!(filter_history(&entries, "", lookup).len(), 2);
         assert_eq!(filter_history(&entries, "elephant", lookup)[0].id, 1);
         assert_eq!(filter_history(&entries, "hits", lookup)[0].id, 2);
@@ -152,15 +156,34 @@ mod tests {
     #[test]
     fn all_history_locale_keys_resolve_across_locales() {
         let keys = [
-            "nav.history", "history.title", "history.one_play", "history.many_plays",
-            "history.filtered_plays", "history.col_played", "history.col_track",
-            "history.col_artist", "history.col_album", "history.playing_now",
-            "history.just_now", "history.one_min_ago", "history.mins_ago",
-            "history.one_hour_ago", "history.hours_ago", "history.yesterday",
-            "history.days_ago", "history.filter_placeholder", "history.play_recent",
-            "history.shuffle_history", "history.save_playlist", "history.clear_all",
-            "history.remove_entry", "history.empty_title", "history.empty_desc",
-            "history.empty_filtered", "history.toast_removed", "history.toast_cleared",
+            "nav.history",
+            "history.title",
+            "history.one_play",
+            "history.many_plays",
+            "history.filtered_plays",
+            "history.col_played",
+            "history.col_track",
+            "history.col_artist",
+            "history.col_album",
+            "history.playing_now",
+            "history.just_now",
+            "history.one_min_ago",
+            "history.mins_ago",
+            "history.one_hour_ago",
+            "history.hours_ago",
+            "history.yesterday",
+            "history.days_ago",
+            "history.filter_placeholder",
+            "history.play_recent",
+            "history.shuffle_history",
+            "history.save_playlist",
+            "history.clear_all",
+            "history.remove_entry",
+            "history.empty_title",
+            "history.empty_desc",
+            "history.empty_filtered",
+            "history.toast_removed",
+            "history.toast_cleared",
             "history.toast_saved_playlist",
         ];
         for loc in [LocaleId::En, LocaleId::Vi, LocaleId::Ja] {

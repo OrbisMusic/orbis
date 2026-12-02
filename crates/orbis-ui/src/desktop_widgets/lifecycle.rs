@@ -5,7 +5,10 @@ use crate::state::OrbisApp;
 use gpui::{AnyWindowHandle, App, WindowHandle};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CloseAction { Quit, HideMain }
+pub enum CloseAction {
+    Quit,
+    HideMain,
+}
 
 /// Closing the main window quits only when no widget would be left behind and no Spotlight hotkey listens.
 pub fn quit_policy(widget_count: usize, spotlight: bool) -> CloseAction {
@@ -17,15 +20,18 @@ pub fn install(main: WindowHandle<OrbisApp>, cx: &mut App) {
     let main_any: AnyWindowHandle = main.into();
     let _ = main.update(cx, |_, window, cx| {
         let app = cx.entity();
-        window.on_window_should_close(cx, move |window, cx| {
-            match quit_policy(app.read(cx).desktop_widgets.count(), crate::spotlight::hotkey_active()) {
-                CloseAction::HideMain => { window_ctl::order_out(window); false }
-                CloseAction::Quit => true,
+        window.on_window_should_close(cx, move |window, cx| match quit_policy(app.read(cx).desktop_widgets.count(), crate::spotlight::hotkey_active()) {
+            CloseAction::HideMain => {
+                window_ctl::order_out(window);
+                false
             }
+            CloseAction::Quit => true,
         });
     });
     cx.on_window_closed(move |cx| {
-        if !cx.windows().contains(&main_any) { cx.quit(); }
+        if !cx.windows().contains(&main_any) {
+            cx.quit();
+        }
     })
     .detach();
     MAIN.with(|m| m.set(Some(main_any)));
@@ -37,7 +43,9 @@ thread_local! {
 
 /// Dock-icon reopen handler; register on `Application` before `run`.
 pub fn on_reopen(cx: &mut App) {
-    if let Some(main) = MAIN.with(|m| m.get()) { show_main(main, cx); }
+    if let Some(main) = MAIN.with(|m| m.get()) {
+        show_main(main, cx);
+    }
 }
 
 /// Brings the (possibly hidden) main window back.

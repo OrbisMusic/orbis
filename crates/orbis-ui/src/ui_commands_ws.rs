@@ -3,8 +3,7 @@
 use crate::shell_logic::persist_divider_size;
 use crate::shell_state::ShellHostState;
 use orbis_deck::{
-    LayoutNodeV2, OrbisHome, StackActive, ThemePack, UserSettings, ZOOM_MAX, ZOOM_MIN,
-    load_layout_click_state, save_layout_click_state, save_settings_atomic,
+    LayoutNodeV2, OrbisHome, StackActive, ThemePack, UserSettings, ZOOM_MAX, ZOOM_MIN, load_layout_click_state, save_layout_click_state, save_settings_atomic,
     studio_reference_layout_v2,
 };
 use orbis_shell::OrbisHostSnapshot;
@@ -20,17 +19,9 @@ fn arg<'a>(args: &'a Value, key: &str) -> &'a str {
 
 impl ShellHostState {
     /// Runs a workspace command; `None` when `cmd` is not one (app/core commands live elsewhere).
-    pub fn run_workspace_command(
-        &mut self,
-        cmd: &str,
-        args: &Value,
-        snap: &OrbisHostSnapshot,
-    ) -> Option<CmdResult> {
+    pub fn run_workspace_command(&mut self, cmd: &str, args: &Value, snap: &OrbisHostSnapshot) -> Option<CmdResult> {
         let group = cmd.split('.').next().unwrap_or_default();
-        if !matches!(group, "theme" | "layout" | "mod" | "overlay" | "window")
-            && !cmd.starts_with("app.zoom")
-            || cmd == "window.resize"
-        {
+        if !matches!(group, "theme" | "layout" | "mod" | "overlay" | "window") && !cmd.starts_with("app.zoom") || cmd == "window.resize" {
             return None;
         }
         let Some(home) = self.home.clone() else {
@@ -39,13 +30,7 @@ impl ShellHostState {
         Some(self.run_ws(&home, cmd, args, snap))
     }
 
-    fn run_ws(
-        &mut self,
-        home: &OrbisHome,
-        cmd: &str,
-        a: &Value,
-        snap: &OrbisHostSnapshot,
-    ) -> CmdResult {
+    fn run_ws(&mut self, home: &OrbisHome, cmd: &str, a: &Value, snap: &OrbisHostSnapshot) -> CmdResult {
         let edit = |st: &mut Self, f: &dyn Fn(&mut UserSettings)| -> CmdResult {
             let mut next = st.settings.clone();
             f(&mut next);
@@ -65,47 +50,29 @@ impl ShellHostState {
                 edit(self, &|s| {
                     s.mods.enable.retain(|m| *m != name);
                     s.mods.disable.retain(|m| *m != name);
-                    let list = if on {
-                        &mut s.mods.enable
-                    } else {
-                        &mut s.mods.disable
-                    };
+                    let list = if on { &mut s.mods.enable } else { &mut s.mods.disable };
                     list.push(name.clone());
                 })
             }
             "theme.clone" => {
-                let src = a
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .unwrap_or(&self.settings.theme);
+                let src = a.get("id").and_then(Value::as_str).unwrap_or(&self.settings.theme);
                 let from = home.paths().themes.join(format!("{src}.json"));
-                let fallback = (src == "studio-reference")
-                    .then(|| ThemePack::studio_reference())
-                    .map(|mut t| {
-                        t.id = arg(a, "slug").into();
-                        serde_json::to_vec_pretty(&t).unwrap_or_default()
-                    });
+                let fallback = (src == "studio-reference").then(|| ThemePack::studio_reference()).map(|mut t| {
+                    t.id = arg(a, "slug").into();
+                    serde_json::to_vec_pretty(&t).unwrap_or_default()
+                });
                 clone_json(&from, &home.paths().themes, arg(a, "slug"), fallback)
             }
             "layout.clone" => {
-                let src = a
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .unwrap_or(&self.workspace.layout_state_slug);
+                let src = a.get("id").and_then(Value::as_str).unwrap_or(&self.workspace.layout_state_slug);
                 let from = home.paths().layouts.join(format!("{src}.json"));
-                let fallback = (src == "studio-reference").then(|| {
-                    serde_json::to_vec_pretty(&studio_reference_layout_v2()).unwrap_or_default()
-                });
+                let fallback = (src == "studio-reference").then(|| serde_json::to_vec_pretty(&studio_reference_layout_v2()).unwrap_or_default());
                 clone_json(&from, &home.paths().layouts, arg(a, "slug"), fallback)
             }
-            "layout.toggle" | "layout.show" | "layout.hide" => {
-                self.set_hidden(home, cmd, arg(a, "node_id"))
-            }
+            "layout.toggle" | "layout.show" | "layout.hide" => self.set_hidden(home, cmd, arg(a, "node_id")),
             "layout.resize" => {
                 let size = a.get("size").and_then(Value::as_f64).unwrap_or_default() as f32;
-                persist_divider_size(home, &mut self.workspace, arg(a, "node_id"), size)
-                    .map(|v| json!({ "size": v }))
-                    .map_err(|e| format!("{cmd}: {e:#}"))
+                persist_divider_size(home, &mut self.workspace, arg(a, "node_id"), size).map(|v| json!({ "size": v })).map_err(|e| format!("{cmd}: {e:#}"))
             }
             "layout.select" => self.select_stack(home, arg(a, "stack_id"), &a["active"]),
             "layout.reset" => {
@@ -146,11 +113,7 @@ impl ShellHostState {
                     }
                 }
                 self.reload(snap);
-                if errors.is_empty() {
-                    Ok(json!({ "reloaded": names }))
-                } else {
-                    Err(errors.join("; "))
-                }
+                if errors.is_empty() { Ok(json!({ "reloaded": names })) } else { Err(errors.join("; ")) }
             }
             "mod.clone" => clone_mod(home, arg(a, "name"), arg(a, "slug")),
             "window.reload" => Ok(self.reload_all(snap)),
@@ -195,11 +158,7 @@ impl ShellHostState {
         Ok(json!({ "stack_id": id, "active": active }))
     }
 
-    fn save_clicks(
-        &self,
-        home: &OrbisHome,
-        f: impl FnOnce(&mut orbis_deck::LayoutClickState),
-    ) -> Result<(), String> {
+    fn save_clicks(&self, home: &OrbisHome, f: impl FnOnce(&mut orbis_deck::LayoutClickState)) -> Result<(), String> {
         let slug = &self.workspace.layout_state_slug;
         let mut state = load_layout_click_state(home, slug).unwrap_or_default();
         f(&mut state);
@@ -228,8 +187,7 @@ fn clone_mod(home: &OrbisHome, name: &str, slug: &str) -> CmdResult {
     }
     copy_dir(&from, &to).map_err(|e| format!("mod.clone: {e}"))?;
     let manifest = to.join("mod.json");
-    let mut v: Value =
-        serde_json::from_slice(&fs::read(&manifest).unwrap_or_default()).unwrap_or_default();
+    let mut v: Value = serde_json::from_slice(&fs::read(&manifest).unwrap_or_default()).unwrap_or_default();
     if v.is_object() {
         v["name"] = json!(slug);
         let bytes = serde_json::to_vec_pretty(&v).unwrap_or_default();

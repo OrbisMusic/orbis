@@ -1,9 +1,7 @@
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use gpui::Context;
-use orbis_mcp::ai_models::{
-    AiModelEntry, discover_cli_models, fetch_api_models_sync, format_effort_label,
-};
+use orbis_mcp::ai_models::{AiModelEntry, discover_cli_models, fetch_api_models_sync, format_effort_label};
 use orbis_types::{AiApiProvider, AiCliKind};
 use std::collections::HashMap;
 
@@ -95,8 +93,12 @@ impl OrbisApp {
             let _ = this.update(cx, |app, cx| {
                 app.ai_ui.model_menu.loading = false;
                 match res {
-                    Ok(list) => { app.ai_ui.model_menu.api_models.insert(prov, list); }
-                    Err(e) => { app.ai_ui.model_menu.error = Some(e); }
+                    Ok(list) => {
+                        app.ai_ui.model_menu.api_models.insert(prov, list);
+                    }
+                    Err(e) => {
+                        app.ai_ui.model_menu.error = Some(e);
+                    }
                 }
                 cx.notify();
             });

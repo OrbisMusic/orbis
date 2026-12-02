@@ -24,23 +24,10 @@ pub enum AnimProp {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AnimSpec {
-    Frames {
-        frames: Vec<String>,
-        period_ms: u32,
-    },
-    Spin {
-        period_ms: u32,
-    },
-    Loop {
-        prop: AnimProp,
-        from: f32,
-        to: f32,
-        period_ms: u32,
-    },
-    Transition {
-        prop: AnimProp,
-        duration_ms: u32,
-    },
+    Frames { frames: Vec<String>, period_ms: u32 },
+    Spin { period_ms: u32 },
+    Loop { prop: AnimProp, from: f32, to: f32, period_ms: u32 },
+    Transition { prop: AnimProp, duration_ms: u32 },
 }
 
 /// Deterministic sampled output produced by [`AnimClock::sample`].
@@ -61,15 +48,8 @@ impl AnimClock {
         match anim {
             AnimSpec::Frames { frames, period_ms } => sample_frames(frames, *period_ms, elapsed_ms),
             AnimSpec::Spin { period_ms } => sample_spin(*period_ms, elapsed_ms),
-            AnimSpec::Loop {
-                prop,
-                from,
-                to,
-                period_ms,
-            } => sample_loop(*prop, *from, *to, *period_ms, elapsed_ms),
-            AnimSpec::Transition { prop, duration_ms } => {
-                sample_transition(*prop, *duration_ms, elapsed_ms)
-            }
+            AnimSpec::Loop { prop, from, to, period_ms } => sample_loop(*prop, *from, *to, *period_ms, elapsed_ms),
+            AnimSpec::Transition { prop, duration_ms } => sample_transition(*prop, *duration_ms, elapsed_ms),
         }
     }
 }
@@ -103,27 +83,13 @@ fn sample_loop(prop: AnimProp, from: f32, to: f32, period_ms: u32, elapsed_ms: u
     let period = u64::from(period_ms);
     let phase = (elapsed_ms % period) as f64 / period as f64;
     // Triangle ping-pong wave returns smoothly to `from` at each period boundary.
-    let wave = if phase <= 0.5 {
-        phase * 2.0
-    } else {
-        (1.0 - phase) * 2.0
-    };
-    AnimSample::Scalar {
-        prop,
-        value: from + (to - from) * wave as f32,
-    }
+    let wave = if phase <= 0.5 { phase * 2.0 } else { (1.0 - phase) * 2.0 };
+    AnimSample::Scalar { prop, value: from + (to - from) * wave as f32 }
 }
 
 fn sample_transition(prop: AnimProp, duration_ms: u32, elapsed_ms: u64) -> AnimSample {
-    let progress = if duration_ms == 0 {
-        1.0
-    } else {
-        (elapsed_ms as f64 / f64::from(duration_ms)).clamp(0.0, 1.0) as f32
-    };
-    AnimSample::Scalar {
-        prop,
-        value: progress,
-    }
+    let progress = if duration_ms == 0 { 1.0 } else { (elapsed_ms as f64 / f64::from(duration_ms)).clamp(0.0, 1.0) as f32 };
+    AnimSample::Scalar { prop, value: progress }
 }
 
 /// Returns `true` when any node in `root` declares animations or a live audio visual primitive.
@@ -133,14 +99,7 @@ fn sample_transition(prop: AnimProp, duration_ms: u32, elapsed_ms: u64) -> AnimS
 pub fn tree_has_live_motion(root: &UiNodeSpec) -> bool {
     let mut stack = vec![root];
     while let Some(node) = stack.pop() {
-        if !node.anims.is_empty()
-            || matches!(
-                node.kind,
-                UiNodeKind::VuMeter { .. }
-                    | UiNodeKind::Spectrum { .. }
-                    | UiNodeKind::Waveform { .. }
-            )
-        {
+        if !node.anims.is_empty() || matches!(node.kind, UiNodeKind::VuMeter { .. } | UiNodeKind::Spectrum { .. } | UiNodeKind::Waveform { .. }) {
             return true;
         }
         stack.extend(node.children.iter());

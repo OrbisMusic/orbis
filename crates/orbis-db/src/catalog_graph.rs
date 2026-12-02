@@ -38,7 +38,9 @@ impl OrbisStore {
         {
             for (name, hex) in rows.flatten() {
                 let id = name.trim().to_lowercase();
-                if id.is_empty() { continue; }
+                if id.is_empty() {
+                    continue;
+                }
                 let color_hex = u32::try_from(hex).unwrap_or_else(|_| default_swatch_for(&name));
                 by_key.insert(id.clone(), UserTag { id, name: name.trim().to_string(), color_hex, track_ids: Vec::new() });
             }
@@ -50,7 +52,9 @@ impl OrbisStore {
             for (tag, tid) in rows.flatten() {
                 let clean = tag.trim();
                 let id = clean.to_lowercase();
-                if id.is_empty() || tid.trim().is_empty() { continue; }
+                if id.is_empty() || tid.trim().is_empty() {
+                    continue;
+                }
                 let entry = by_key.entry(id.clone()).or_insert_with(|| UserTag {
                     id,
                     name: clean.to_string(),
@@ -82,10 +86,7 @@ impl OrbisStore {
         if exists != 0 {
             return Ok(false);
         }
-        self.conn.execute(
-            "INSERT OR IGNORE INTO user_tag_defs (name, color_hex) VALUES (?1, ?2)",
-            params![clean, i64::from(color_hex)],
-        )?;
+        self.conn.execute("INSERT OR IGNORE INTO user_tag_defs (name, color_hex) VALUES (?1, ?2)", params![clean, i64::from(color_hex)])?;
         Ok(true)
     }
 
@@ -110,14 +111,15 @@ impl OrbisStore {
     /// Loads real composer credits and classical works/movements from SQLite for fast UI grouping.
     pub fn load_classical_graph(&self) -> ClassicalGraphIndex {
         let mut idx = ClassicalGraphIndex::default();
-        if let Ok(mut stmt) = self.conn.prepare(
-            "SELECT track_id, person FROM credits WHERE LOWER(role) = 'composer' ORDER BY person ASC",
-        ) && let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        if let Ok(mut stmt) = self.conn.prepare("SELECT track_id, person FROM credits WHERE LOWER(role) = 'composer' ORDER BY person ASC")
+            && let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
         {
             let mut seen: HashMap<String, HashSet<String>> = HashMap::new();
             for (tid, person) in rows.flatten() {
                 let p = person.trim();
-                if tid.is_empty() || p.is_empty() { continue; }
+                if tid.is_empty() || p.is_empty() {
+                    continue;
+                }
                 if seen.entry(tid.clone()).or_default().insert(p.to_lowercase()) {
                     idx.composers_by_track.entry(tid).or_default().push(p.to_string());
                 }
@@ -130,9 +132,13 @@ impl OrbisStore {
         {
             for (tid, person) in rows.flatten() {
                 let p = person.trim();
-                if tid.is_empty() || p.is_empty() { continue; }
+                if tid.is_empty() || p.is_empty() {
+                    continue;
+                }
                 let list = idx.performers_by_track.entry(tid).or_default();
-                if !list.iter().any(|x| x.eq_ignore_ascii_case(p)) { list.push(p.to_string()); }
+                if !list.iter().any(|x| x.eq_ignore_ascii_case(p)) {
+                    list.push(p.to_string());
+                }
             }
         }
         if let Ok(mut stmt) = self.conn.prepare(
@@ -143,18 +149,23 @@ impl OrbisStore {
         }) {
             for (tid, wid, title, composer, mv, catalog) in rows.flatten() {
                 if !tid.is_empty() && !title.trim().is_empty() {
-                    if let Ok(mv) = u32::try_from(mv) { idx.movement_idx_by_track.entry(tid.clone()).or_insert(mv); }
-                    if !catalog.trim().is_empty() { idx.catalog_by_work.entry(wid.clone()).or_insert_with(|| catalog.trim().to_string()); }
+                    if let Ok(mv) = u32::try_from(mv) {
+                        idx.movement_idx_by_track.entry(tid.clone()).or_insert(mv);
+                    }
+                    if !catalog.trim().is_empty() {
+                        idx.catalog_by_work.entry(wid.clone()).or_insert_with(|| catalog.trim().to_string());
+                    }
                     idx.work_by_track.entry(tid).or_insert((wid, title.trim().to_string(), composer.trim().to_string()));
                 }
             }
         }
-        if let Ok(mut stmt) = self.conn.prepare(
-            "SELECT DISTINCT t.id, t.year FROM tracks t JOIN movements m ON m.track_id = t.id WHERE t.year > 0",
-        ) && let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+        if let Ok(mut stmt) = self.conn.prepare("SELECT DISTINCT t.id, t.year FROM tracks t JOIN movements m ON m.track_id = t.id WHERE t.year > 0")
+            && let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
         {
             for (tid, year) in rows.flatten() {
-                if let Ok(y) = u16::try_from(year) { idx.year_by_track.insert(tid, y); }
+                if let Ok(y) = u16::try_from(year) {
+                    idx.year_by_track.insert(tid, y);
+                }
             }
         }
         idx
@@ -207,9 +218,13 @@ mod tests {
         st.conn.execute("INSERT INTO works (id, title, composer, catalog_no) VALUES ('w1', 'Symphony No. 9', 'Ludwig van Beethoven', 'Op. 125')", []).unwrap();
         st.conn.execute("INSERT INTO movements (work_id, idx, title, track_id) VALUES ('w1', 1, 'Allegro', 't1')", []).unwrap();
 
-        st.conn.execute(
-            "INSERT INTO tracks (id, title, album, artist, genre, duration, sample_rate, bit_depth, format, cluster_key, edition_label, audio_path, year) \
-             VALUES ('t1', 'Allegro', 'Alb', 'BPO', 'Classical', 60, 44100, 16, 'FLAC', 'k', '', '/a.flac', 1963)", []).unwrap();
+        st.conn
+            .execute(
+                "INSERT INTO tracks (id, title, album, artist, genre, duration, sample_rate, bit_depth, format, cluster_key, edition_label, audio_path, year) \
+             VALUES ('t1', 'Allegro', 'Alb', 'BPO', 'Classical', 60, 44100, 16, 'FLAC', 'k', '', '/a.flac', 1963)",
+                [],
+            )
+            .unwrap();
 
         let g = st.load_classical_graph();
         assert_eq!(g.year_by_track.get("t1"), Some(&1963));

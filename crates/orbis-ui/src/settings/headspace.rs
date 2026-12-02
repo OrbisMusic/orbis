@@ -5,8 +5,8 @@ use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Bounds, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Pixels, Rgba, SharedString, StatefulInteractiveElement, Styled, canvas, div, fill, point, prelude::*, px, size,
+    AnyElement, Bounds, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Rgba, SharedString,
+    StatefulInteractiveElement, Styled, canvas, div, fill, point, prelude::*, px, size,
 };
 use orbis_control::enforce_safe_headroom;
 use orbis_dsp::HeadModel;
@@ -14,7 +14,18 @@ use orbis_types::{DitherBits, DspConfig, HeadSpaceConfig, LocaleId, NoiseShaping
 use std::cell::RefCell;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HsParam { Angle, Amount, Reflector, Treble, TrebleHz, Bass, BassHz, Low, Mid, High }
+pub enum HsParam {
+    Angle,
+    Amount,
+    Reflector,
+    Treble,
+    TrebleHz,
+    Bass,
+    BassHz,
+    Low,
+    Mid,
+    High,
+}
 
 const PARAMS: usize = 10;
 
@@ -25,7 +36,9 @@ thread_local! {
 }
 
 impl HsParam {
-    fn idx(self) -> usize { self as usize }
+    fn idx(self) -> usize {
+        self as usize
+    }
 
     fn range(self) -> (f64, f64) {
         match self {
@@ -38,14 +51,25 @@ impl HsParam {
         }
     }
 
-    fn is_log(self) -> bool { matches!(self, Self::TrebleHz | Self::BassHz) }
-    fn is_bipolar(self) -> bool { matches!(self, Self::Treble | Self::Bass) }
+    fn is_log(self) -> bool {
+        matches!(self, Self::TrebleHz | Self::BassHz)
+    }
+    fn is_bipolar(self) -> bool {
+        matches!(self, Self::Treble | Self::Bass)
+    }
 
     fn get(self, c: &HeadSpaceConfig) -> f64 {
         match self {
-            Self::Angle => c.angle_deg, Self::Amount => c.amount, Self::Reflector => c.reflector,
-            Self::Treble => c.treble_db, Self::TrebleHz => c.treble_hz, Self::Bass => c.bass_db, Self::BassHz => c.bass_hz,
-            Self::Low => c.band_low, Self::Mid => c.band_mid, Self::High => c.band_high,
+            Self::Angle => c.angle_deg,
+            Self::Amount => c.amount,
+            Self::Reflector => c.reflector,
+            Self::Treble => c.treble_db,
+            Self::TrebleHz => c.treble_hz,
+            Self::Bass => c.bass_db,
+            Self::BassHz => c.bass_hz,
+            Self::Low => c.band_low,
+            Self::Mid => c.band_mid,
+            Self::High => c.band_high,
         }
     }
 
@@ -60,19 +84,36 @@ impl HsParam {
             _ => (v * 100.0).round() / 100.0,
         };
         let slot = match self {
-            Self::Angle => &mut c.angle_deg, Self::Amount => &mut c.amount, Self::Reflector => &mut c.reflector,
-            Self::Treble => &mut c.treble_db, Self::TrebleHz => &mut c.treble_hz, Self::Bass => &mut c.bass_db, Self::BassHz => &mut c.bass_hz,
-            Self::Low => &mut c.band_low, Self::Mid => &mut c.band_mid, Self::High => &mut c.band_high,
+            Self::Angle => &mut c.angle_deg,
+            Self::Amount => &mut c.amount,
+            Self::Reflector => &mut c.reflector,
+            Self::Treble => &mut c.treble_db,
+            Self::TrebleHz => &mut c.treble_hz,
+            Self::Bass => &mut c.bass_db,
+            Self::BassHz => &mut c.bass_hz,
+            Self::Low => &mut c.band_low,
+            Self::Mid => &mut c.band_mid,
+            Self::High => &mut c.band_high,
         };
         *slot = snapped;
     }
 
     fn label(self, loc: LocaleId) -> &'static str {
-        t(loc, match self {
-            Self::Angle => "hs.angle", Self::Amount => "hs.amount", Self::Reflector => "hs.reflector",
-            Self::Treble => "hs.treble", Self::TrebleHz => "hs.freq", Self::Bass => "hs.bass", Self::BassHz => "hs.freq",
-            Self::Low => "hs.low", Self::Mid => "hs.mid", Self::High => "hs.high",
-        })
+        t(
+            loc,
+            match self {
+                Self::Angle => "hs.angle",
+                Self::Amount => "hs.amount",
+                Self::Reflector => "hs.reflector",
+                Self::Treble => "hs.treble",
+                Self::TrebleHz => "hs.freq",
+                Self::Bass => "hs.bass",
+                Self::BassHz => "hs.freq",
+                Self::Low => "hs.low",
+                Self::Mid => "hs.mid",
+                Self::High => "hs.high",
+            },
+        )
     }
 
     fn format(self, v: f64) -> String {
@@ -98,18 +139,16 @@ impl HsParam {
     }
 }
 
-const PRESETS: [(&str, f64, f64, f64); 3] = [
-    ("hs.preset_near", 40.0, 0.6, 0.1),
-    ("hs.preset_studio", 60.0, 0.7, 0.25),
-    ("hs.preset_room", 90.0, 0.8, 0.5),
-];
+const PRESETS: [(&str, f64, f64, f64); 3] = [("hs.preset_near", 40.0, 0.6, 0.1), ("hs.preset_studio", 60.0, 0.7, 0.25), ("hs.preset_room", 90.0, 0.8, 0.5)];
 
 /// Applies a HeadSpace edit live. `persist` is false mid-drag; the drag end persists once.
 fn edit_headspace(app: &mut OrbisApp, persist: bool, f: impl FnOnce(&mut HeadSpaceConfig)) {
     let mut cfg: DspConfig = app.session.dsp.clone();
     f(&mut cfg.headspace);
     cfg.headspace = cfg.headspace.sanitized();
-    if cfg.headspace == app.session.dsp.headspace { return; }
+    if cfg.headspace == app.session.dsp.headspace {
+        return;
+    }
     if persist {
         app.apply_dsp_silent(cfg);
         return;
@@ -166,25 +205,42 @@ fn render_stage(cfg: HeadSpaceConfig, on: bool, model: HeadModel, loc: LocaleId,
     let accent = if on { p.accent } else { p.muted };
     let chip = |label: &str, value: String| {
         div()
-            .px(p.px(8.0)).py(p.px(3.0)).rounded(p.r(999.0)).bg(p.card).border(p.bw()).border_color(p.edge)
-            .flex().items_center().gap(p.px(5.0))
+            .px(p.px(8.0))
+            .py(p.px(3.0))
+            .rounded(p.r(999.0))
+            .bg(p.card)
+            .border(p.bw())
+            .border_color(p.edge)
+            .flex()
+            .items_center()
+            .gap(p.px(5.0))
             .child(div().text_size(p.text(9.8)).text_color(p.muted).child(label.to_string()))
             .child(div().text_size(p.text(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(value))
     };
     let refl_db = if cfg.reflector > 0.005 { format!("{:.0} dB", 20.0 * (cfg.reflector * 0.5).log10()) } else { "off".into() };
     div()
         .id("hs-stage")
-        .relative().w_full().h(p.px(236.0)).rounded(p.r(12.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
-        .overflow_hidden().cursor_pointer()
-        .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, _, cx| {
-            if ev.click_count >= 2 {
-                edit_headspace(this, true, |c| c.angle_deg = HeadSpaceConfig::default().angle_deg);
-            } else {
-                this.engine_ui.hs_drag = Some((HsParam::Angle, true));
-                this.drag_headspace_at(ev.position);
-            }
-            cx.notify();
-        }))
+        .relative()
+        .w_full()
+        .h(p.px(236.0))
+        .rounded(p.r(12.0))
+        .bg(p.canvas)
+        .border(p.bw())
+        .border_color(p.edge)
+        .overflow_hidden()
+        .cursor_pointer()
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, ev: &MouseDownEvent, _, cx| {
+                if ev.click_count >= 2 {
+                    edit_headspace(this, true, |c| c.angle_deg = HeadSpaceConfig::default().angle_deg);
+                } else {
+                    this.engine_ui.hs_drag = Some((HsParam::Angle, true));
+                    this.drag_headspace_at(ev.position);
+                }
+                cx.notify();
+            }),
+        )
         .child(
             canvas(
                 |bounds, _, _| STAGE.with(|s| *s.borrow_mut() = Some(bounds)),
@@ -234,7 +290,9 @@ fn render_stage(cfg: HeadSpaceConfig, on: bool, model: HeadModel, loc: LocaleId,
                     disc(window, (cxp, hy), hr + 1.5, p.edge);
                     disc(window, (cxp, hy), hr, p.raised);
                     disc(window, (cxp, hy - hr - 2.0), 3.2, p.edge);
-                    for e in ears { disc(window, e, 4.2, if on { p.ink } else { p.subtle }); }
+                    for e in ears {
+                        disc(window, e, 4.2, if on { p.ink } else { p.subtle });
+                    }
 
                     // Speakers: halo + cabinet + cone.
                     for s in spk {
@@ -245,25 +303,36 @@ fn render_stage(cfg: HeadSpaceConfig, on: bool, model: HeadModel, loc: LocaleId,
                     }
                 },
             )
-            .absolute().size_full(),
+            .absolute()
+            .size_full(),
         )
         .child(
-            div().absolute().top(p.px(10.0)).left(p.px(12.0)).flex().flex_wrap().gap(p.px(6.0))
+            div()
+                .absolute()
+                .top(p.px(10.0))
+                .left(p.px(12.0))
+                .flex()
+                .flex_wrap()
+                .gap(p.px(6.0))
                 .child(chip(t(loc, "hs.itd"), format!("{:.0} µs", model.itd_us)))
                 .child(chip(t(loc, "hs.shadow"), format!("{:.1} dB", model.shadow_db)))
                 .child(chip(t(loc, "hs.refl"), refl_db)),
         )
+        .child(div().absolute().top(p.px(10.0)).right(p.px(12.0)).text_size(p.text(10.0)).text_color(p.muted).child(t(loc, "hs.zero_latency")))
         .child(
-            div().absolute().top(p.px(10.0)).right(p.px(12.0))
-                .text_size(p.text(10.0)).text_color(p.muted).child(t(loc, "hs.zero_latency")),
-        )
-        .child(
-            div().absolute().bottom(p.px(8.0)).left_0().right_0().flex().justify_center()
-                .child(
-                    div().px(p.px(10.0)).py(p.px(3.0)).rounded(p.r(999.0)).bg(p.card).border(p.bw()).border_color(if on { p.accent } else { p.edge })
-                        .text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(if on { p.accent } else { p.subtle })
-                        .child(tf(loc, "hs.spread", &[("deg", &format!("{:.0}", cfg.angle_deg))])),
-                ),
+            div().absolute().bottom(p.px(8.0)).left_0().right_0().flex().justify_center().child(
+                div()
+                    .px(p.px(10.0))
+                    .py(p.px(3.0))
+                    .rounded(p.r(999.0))
+                    .bg(p.card)
+                    .border(p.bw())
+                    .border_color(if on { p.accent } else { p.edge })
+                    .text_size(p.text(11.4))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(if on { p.accent } else { p.subtle })
+                    .child(tf(loc, "hs.spread", &[("deg", &format!("{:.0}", cfg.angle_deg))])),
+            ),
         )
         .into_any_element()
 }
@@ -278,35 +347,61 @@ fn slider(param: HsParam, cfg: &HeadSpaceConfig, loc: LocaleId, active: bool, p:
     let track = div()
         .id(("hs-track", param.idx()))
         .group(group.clone())
-        .relative().flex_1().min_w(p.px(120.0)).h(p.px(24.0)).cursor_pointer()
-        .on_mouse_down(MouseButton::Left, cx.listener(move |this, ev: &MouseDownEvent, _, cx| {
-            if ev.click_count >= 2 {
-                let d = param.get(&HeadSpaceConfig::default());
-                edit_headspace(this, true, |c| param.set(c, d));
-            } else {
-                this.engine_ui.hs_drag = Some((param, false));
-                this.drag_headspace_at(ev.position);
-            }
-            cx.notify();
-        }))
+        .relative()
+        .flex_1()
+        .min_w(p.px(120.0))
+        .h(p.px(24.0))
+        .cursor_pointer()
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, ev: &MouseDownEvent, _, cx| {
+                if ev.click_count >= 2 {
+                    let d = param.get(&HeadSpaceConfig::default());
+                    edit_headspace(this, true, |c| param.set(c, d));
+                } else {
+                    this.engine_ui.hs_drag = Some((param, false));
+                    this.drag_headspace_at(ev.position);
+                }
+                cx.notify();
+            }),
+        )
         .child(canvas(move |b, _, _| TRACKS.with(|t| t.borrow_mut()[param.idx()] = Some(b)), |_, _, _, _| {}).absolute().size_full())
         // Rail, fill, centre tick, thumb.
         .child(div().absolute().left_0().right_0().top(p.px(10.0)).h(p.px(4.0)).rounded(p.r(999.0)).bg(p.vol_track))
-        .child(
-            div().absolute().top(p.px(10.0)).h(p.px(4.0)).rounded(p.r(999.0)).bg(accent)
-                .left(gpui::relative(lo)).w(gpui::relative(hi - lo)),
-        )
+        .child(div().absolute().top(p.px(10.0)).h(p.px(4.0)).rounded(p.r(999.0)).bg(accent).left(gpui::relative(lo)).w(gpui::relative(hi - lo)))
         .when(param.is_bipolar(), |el| el.child(div().absolute().top(p.px(7.0)).h(p.px(10.0)).w(p.px(1.0)).left(gpui::relative(0.5)).bg(p.muted)))
         .child(
-            div().absolute().top(p.px(5.0)).left(gpui::relative(u)).ml(p.px(-7.0)).size(p.px(14.0)).rounded(p.r(999.0))
-                .bg(p.ink).border(p.px(2.0)).border_color(accent)
+            div()
+                .absolute()
+                .top(p.px(5.0))
+                .left(gpui::relative(u))
+                .ml(p.px(-7.0))
+                .size(p.px(14.0))
+                .rounded(p.r(999.0))
+                .bg(p.ink)
+                .border(p.px(2.0))
+                .border_color(accent)
                 .group_hover(group, |s| s.border_color(p.ink).bg(accent)),
         );
     div()
-        .w_full().flex().items_center().gap(p.px(12.0)).py(p.px(3.0))
+        .w_full()
+        .flex()
+        .items_center()
+        .gap(p.px(12.0))
+        .py(p.px(3.0))
         .child(div().w(p.px(132.0)).flex_shrink_0().text_size(p.text(12.6)).text_color(p.ink).child(param.label(loc)))
         .child(track)
-        .child(div().w(p.px(72.0)).flex_shrink_0().flex().justify_end().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(if active { p.ink } else { p.subtle }).child(param.format(v)))
+        .child(
+            div()
+                .w(p.px(72.0))
+                .flex_shrink_0()
+                .flex()
+                .justify_end()
+                .text_size(p.text(12.2))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(if active { p.ink } else { p.subtle })
+                .child(param.format(v)),
+        )
         .into_any_element()
 }
 
@@ -321,16 +416,30 @@ pub(super) fn render_headspace_card(app: &OrbisApp, p: Palette, cx: &mut Context
     let cfg = dsp.headspace.sanitized();
     let model = HeadModel::from_config(&cfg);
 
-    let toggle = toggle_switch("hs-enable", on, p, |a, _| {
-        let mut cfg = a.session.dsp.clone();
-        cfg.crossfeed_enabled = !cfg.crossfeed_enabled;
-        a.apply_dsp_silent(cfg);
-    }, cx);
+    let toggle = toggle_switch(
+        "hs-enable",
+        on,
+        p,
+        |a, _| {
+            let mut cfg = a.session.dsp.clone();
+            cfg.crossfeed_enabled = !cfg.crossfeed_enabled;
+            a.apply_dsp_silent(cfg);
+        },
+        cx,
+    );
 
     let header = div()
-        .w_full().flex().items_start().justify_between().gap(p.px(12.0))
+        .w_full()
+        .flex()
+        .items_start()
+        .justify_between()
+        .gap(p.px(12.0))
         .child(
-            div().flex_1().min_w(p.px(0.0)).flex().flex_col()
+            div()
+                .flex_1()
+                .min_w(p.px(0.0))
+                .flex()
+                .flex_col()
                 .child(div().text_size(p.text(15.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "hs.title")))
                 .child(div().mt(p.px(3.0)).text_size(p.text(12.0)).text_color(p.muted).child(t(loc, "hs.desc"))),
         )
@@ -339,30 +448,70 @@ pub(super) fn render_headspace_card(app: &OrbisApp, p: Palette, cx: &mut Context
     let mut presets: Vec<AnyElement> = Vec::with_capacity(PRESETS.len() + 1);
     for (i, &(key, angle, amount, refl)) in PRESETS.iter().enumerate() {
         let active = (cfg.angle_deg - angle).abs() < 0.5 && (cfg.amount - amount).abs() < 0.005 && (cfg.reflector - refl).abs() < 0.005;
-        presets.push(segment_btn(format!("hs-preset-{i}"), t(loc, key), active, p, move |a, _| {
-            edit_headspace(a, true, |c| { c.angle_deg = angle; c.amount = amount; c.reflector = refl; });
-        }, cx));
+        presets.push(segment_btn(
+            format!("hs-preset-{i}"),
+            t(loc, key),
+            active,
+            p,
+            move |a, _| {
+                edit_headspace(a, true, |c| {
+                    c.angle_deg = angle;
+                    c.amount = amount;
+                    c.reflector = refl;
+                });
+            },
+            cx,
+        ));
     }
-    presets.push(segment_btn("hs-reset", t(loc, "hs.reset"), false, p, |a, _| {
-        edit_headspace(a, true, |c| *c = HeadSpaceConfig::default());
-    }, cx));
+    presets.push(segment_btn(
+        "hs-reset",
+        t(loc, "hs.reset"),
+        false,
+        p,
+        |a, _| {
+            edit_headspace(a, true, |c| *c = HeadSpaceConfig::default());
+        },
+        cx,
+    ));
 
     let bands_open = app.engine_ui.hs_bands_open;
     let bands_toggle = div()
         .id("hs-bands-toggle")
-        .pt(p.px(6.0)).flex().items_center().gap(p.px(6.0)).cursor_pointer()
-        .text_size(p.text(10.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).hover(|s| s.text_color(p.ink))
+        .pt(p.px(6.0))
+        .flex()
+        .items_center()
+        .gap(p.px(6.0))
+        .cursor_pointer()
+        .text_size(p.text(10.6))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(p.muted)
+        .hover(|s| s.text_color(p.ink))
         .child(if bands_open { "▾" } else { "▸" })
         .child(t(loc, "hs.sec_bands").to_uppercase())
-        .on_click(cx.listener(|this, _, _, cx| { this.engine_ui.hs_bands_open = !this.engine_ui.hs_bands_open; cx.notify(); }));
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.engine_ui.hs_bands_open = !this.engine_ui.hs_bands_open;
+            cx.notify();
+        }));
 
     let mut body = div()
-        .w_full().px(p.px(16.0)).py(p.px(14.0)).flex().flex_col().gap(p.px(10.0))
+        .w_full()
+        .px(p.px(16.0))
+        .py(p.px(14.0))
+        .flex()
+        .flex_col()
+        .gap(p.px(10.0))
         .child(header)
         .child(render_stage(cfg, on, model, loc, p, cx))
-        .child(div().flex().flex_wrap().items_center().justify_between().gap(p.px(8.0))
-            .child(segment_group(presets, p))
-            .child(div().text_size(p.text(10.8)).text_color(p.muted).child(t(loc, "hs.hint"))))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap(p.px(8.0))
+                .child(segment_group(presets, p))
+                .child(div().text_size(p.text(10.8)).text_color(p.muted).child(t(loc, "hs.hint"))),
+        )
         .child(group_title(t(loc, "hs.sec_space"), p))
         .child(slider(HsParam::Angle, &cfg, loc, on, p, cx))
         .child(slider(HsParam::Amount, &cfg, loc, on, p, cx))
@@ -388,30 +537,52 @@ pub(super) fn render_dither_control(app: &OrbisApp, p: Palette, cx: &mut Context
     let loc = app.session.locale;
     let dsp = &app.session.dsp;
     let d = dsp.dither;
-    let set = |f: fn(&mut orbis_types::DitherConfig)| move |a: &mut OrbisApp, _: &mut Context<OrbisApp>| {
-        let mut cfg = a.session.dsp.clone();
-        f(&mut cfg.dither);
-        cfg.dither_24bit = true;
-        a.apply_dsp_silent(cfg);
+    let set = |f: fn(&mut orbis_types::DitherConfig)| {
+        move |a: &mut OrbisApp, _: &mut Context<OrbisApp>| {
+            let mut cfg = a.session.dsp.clone();
+            f(&mut cfg.dither);
+            cfg.dither_24bit = true;
+            a.apply_dsp_silent(cfg);
+        }
     };
     let on = dsp.dither_24bit;
-    let bits = segment_group(vec![
-        segment_btn("dz-16", "16", on && d.bits == DitherBits::Bits16, p, set(|c| c.bits = DitherBits::Bits16), cx),
-        segment_btn("dz-20", "20", on && d.bits == DitherBits::Bits20, p, set(|c| c.bits = DitherBits::Bits20), cx),
-        segment_btn("dz-24", "24", on && d.bits == DitherBits::Bits24, p, set(|c| c.bits = DitherBits::Bits24), cx),
-    ], p);
-    let shaping = segment_group(vec![
-        segment_btn("dz-flat", t(loc, "dither.flat"), on && d.shaping == NoiseShaping::Off, p, set(|c| c.shaping = NoiseShaping::Off), cx),
-        segment_btn("dz-light", t(loc, "dither.light"), on && d.shaping == NoiseShaping::Light, p, set(|c| c.shaping = NoiseShaping::Light), cx),
-        segment_btn("dz-psy", t(loc, "dither.psycho"), on && d.shaping == NoiseShaping::Psychoacoustic, p, set(|c| c.shaping = NoiseShaping::Psychoacoustic), cx),
-    ], p);
-    let toggle = toggle_switch("set-dither", on, p, |a, _| {
-        let mut cfg = a.session.dsp.clone();
-        cfg.dither_24bit = !cfg.dither_24bit;
-        a.apply_dsp_silent(cfg);
-    }, cx);
+    let bits = segment_group(
+        vec![
+            segment_btn("dz-16", "16", on && d.bits == DitherBits::Bits16, p, set(|c| c.bits = DitherBits::Bits16), cx),
+            segment_btn("dz-20", "20", on && d.bits == DitherBits::Bits20, p, set(|c| c.bits = DitherBits::Bits20), cx),
+            segment_btn("dz-24", "24", on && d.bits == DitherBits::Bits24, p, set(|c| c.bits = DitherBits::Bits24), cx),
+        ],
+        p,
+    );
+    let shaping = segment_group(
+        vec![
+            segment_btn("dz-flat", t(loc, "dither.flat"), on && d.shaping == NoiseShaping::Off, p, set(|c| c.shaping = NoiseShaping::Off), cx),
+            segment_btn("dz-light", t(loc, "dither.light"), on && d.shaping == NoiseShaping::Light, p, set(|c| c.shaping = NoiseShaping::Light), cx),
+            segment_btn(
+                "dz-psy",
+                t(loc, "dither.psycho"),
+                on && d.shaping == NoiseShaping::Psychoacoustic,
+                p,
+                set(|c| c.shaping = NoiseShaping::Psychoacoustic),
+                cx,
+            ),
+        ],
+        p,
+    );
+    let toggle = toggle_switch(
+        "set-dither",
+        on,
+        p,
+        |a, _| {
+            let mut cfg = a.session.dsp.clone();
+            cfg.dither_24bit = !cfg.dither_24bit;
+            a.apply_dsp_silent(cfg);
+        },
+        cx,
+    );
     let fallback = on && d.shaping == NoiseShaping::Psychoacoustic && app.audio.device_rate > 50_000;
-    let desc = if fallback { format!("{} · {}", t(loc, "settings.dither_desc"), t(loc, "dither.fallback")) } else { t(loc, "settings.dither_desc").to_string() };
+    let desc =
+        if fallback { format!("{} · {}", t(loc, "settings.dither_desc"), t(loc, "dither.fallback")) } else { t(loc, "settings.dither_desc").to_string() };
     let ctrl = div().flex().items_center().gap(p.px(8.0)).child(bits).child(shaping).child(toggle).into_any_element();
     (desc, ctrl)
 }

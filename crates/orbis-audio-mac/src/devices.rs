@@ -5,14 +5,9 @@ pub(crate) mod ffi {
     pub use crate::coreaudio_ffi::*;
     use std::ffi::c_void;
 
-    pub fn read_prop_vec<T: Default + Clone>(
-        obj: AudioObjectID,
-        prop: &AudioObjectPropertyAddress,
-    ) -> Option<Vec<T>> {
+    pub fn read_prop_vec<T: Default + Clone>(obj: AudioObjectID, prop: &AudioObjectPropertyAddress) -> Option<Vec<T>> {
         let mut sz = 0_u32;
-        if unsafe { AudioObjectGetPropertyDataSize(obj, prop, 0, std::ptr::null(), &mut sz) } != 0
-            || sz == 0
-        {
+        if unsafe { AudioObjectGetPropertyDataSize(obj, prop, 0, std::ptr::null(), &mut sz) } != 0 || sz == 0 {
             return None;
         }
         let elem_sz = std::mem::size_of::<T>();
@@ -22,17 +17,7 @@ pub(crate) mod ffi {
         }
         let mut buf = vec![T::default(); count];
         let mut byte_sz = (count * elem_sz) as u32;
-        if unsafe {
-            AudioObjectGetPropertyData(
-                obj,
-                prop,
-                0,
-                std::ptr::null(),
-                &mut byte_sz,
-                buf.as_mut_ptr().cast(),
-            )
-        } != 0
-        {
+        if unsafe { AudioObjectGetPropertyData(obj, prop, 0, std::ptr::null(), &mut byte_sz, buf.as_mut_ptr().cast()) } != 0 {
             return None;
         }
         buf.truncate((byte_sz as usize / elem_sz).min(count));
@@ -43,16 +28,7 @@ pub(crate) mod ffi {
         let a = addr(K_AUDIO_OBJECT_PROP_NAME, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
         let mut cf_str: *const c_void = std::ptr::null();
         let mut sz = std::mem::size_of::<*const c_void>() as u32;
-        let st = unsafe {
-            AudioObjectGetPropertyData(
-                dev_id,
-                &a,
-                0,
-                std::ptr::null(),
-                &mut sz,
-                (&mut cf_str as *mut *const c_void).cast(),
-            )
-        };
+        let st = unsafe { AudioObjectGetPropertyData(dev_id, &a, 0, std::ptr::null(), &mut sz, (&mut cf_str as *mut *const c_void).cast()) };
         if st != 0 || cf_str.is_null() {
             return None;
         }
@@ -71,16 +47,7 @@ pub(crate) mod ffi {
         let a = addr(K_AUDIO_DEVICE_PROP_NOMINAL_RATE, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
         let mut rate = 0.0_f64;
         let mut sz = std::mem::size_of::<f64>() as u32;
-        let st = unsafe {
-            AudioObjectGetPropertyData(
-                dev_id,
-                &a,
-                0,
-                std::ptr::null(),
-                &mut sz,
-                (&mut rate as *mut f64).cast(),
-            )
-        };
+        let st = unsafe { AudioObjectGetPropertyData(dev_id, &a, 0, std::ptr::null(), &mut sz, (&mut rate as *mut f64).cast()) };
         (st == 0 && rate.is_finite() && rate >= 8_000.0).then(|| rate.round() as u32)
     }
 
@@ -114,8 +81,7 @@ pub(crate) mod ffi {
             };
             if descs.iter().any(|d| {
                 let fl = d.format.format_flags;
-                (fl & K_AUDIO_FORMAT_FLAG_IS_SIGNED_INTEGER) != 0
-                    && (fl & K_AUDIO_FORMAT_FLAG_IS_NON_MIXABLE) != 0
+                (fl & K_AUDIO_FORMAT_FLAG_IS_SIGNED_INTEGER) != 0 && (fl & K_AUDIO_FORMAT_FLAG_IS_NON_MIXABLE) != 0
             }) {
                 return true;
             }
@@ -129,14 +95,8 @@ pub(crate) mod ffi {
             return vec![44_100, 48_000];
         };
         let std_rates = [44_100_u32, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000];
-        let mut out: Vec<u32> = std_rates
-            .into_iter()
-            .filter(|&r| {
-                ranges
-                    .iter()
-                    .any(|rg| f64::from(r) >= rg.min - 1.0 && f64::from(r) <= rg.max + 1.0)
-            })
-            .collect();
+        let mut out: Vec<u32> =
+            std_rates.into_iter().filter(|&r| ranges.iter().any(|rg| f64::from(r) >= rg.min - 1.0 && f64::from(r) <= rg.max + 1.0)).collect();
         if out.is_empty() {
             out.push(read_nominal_rate(dev_id).unwrap_or(48_000));
         }
@@ -147,16 +107,7 @@ pub(crate) mod ffi {
         let a = addr(K_AUDIO_HARDWARE_PROP_DEFAULT_OUTPUT, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
         let mut id: AudioObjectID = 0;
         let mut sz = std::mem::size_of::<AudioObjectID>() as u32;
-        let st = unsafe {
-            AudioObjectGetPropertyData(
-                K_AUDIO_OBJECT_SYSTEM_OBJECT,
-                &a,
-                0,
-                std::ptr::null(),
-                &mut sz,
-                (&mut id as *mut u32).cast(),
-            )
-        };
+        let st = unsafe { AudioObjectGetPropertyData(K_AUDIO_OBJECT_SYSTEM_OBJECT, &a, 0, std::ptr::null(), &mut sz, (&mut id as *mut u32).cast()) };
         if st == 0 && id != 0 { Some(id) } else { None }
     }
 }

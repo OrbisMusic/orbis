@@ -49,12 +49,7 @@ impl Default for MarqueeState {
 
 impl MarqueeState {
     pub fn new() -> Self {
-        Self {
-            text: String::new(),
-            text_width: 0.0,
-            elapsed_secs: 0.0,
-            last_tick: Instant::now(),
-        }
+        Self { text: String::new(), text_width: 0.0, elapsed_secs: 0.0, last_tick: Instant::now() }
     }
 
     pub fn clear(&mut self) {
@@ -75,11 +70,7 @@ impl MarqueeState {
     }
 
     pub fn item_width(&self) -> f64 {
-        if self.is_scrolling() {
-            MAX_ITEM_WIDTH
-        } else {
-            (ICON_ZONE_W + self.text_width + RIGHT_PAD).ceil().clamp(44.0, MAX_ITEM_WIDTH)
-        }
+        if self.is_scrolling() { MAX_ITEM_WIDTH } else { (ICON_ZONE_W + self.text_width + RIGHT_PAD).ceil().clamp(44.0, MAX_ITEM_WIDTH) }
     }
 
     pub fn cycle_width(&self) -> f64 {
@@ -96,26 +87,14 @@ impl MarqueeState {
         let scroll_secs = cycle / SCROLL_PT_PER_SEC;
         let total_loop = START_PAUSE_SECS + scroll_secs;
         self.elapsed_secs = (self.elapsed_secs + dt) % total_loop;
-        if self.elapsed_secs <= START_PAUSE_SECS {
-            0.0
-        } else {
-            ((self.elapsed_secs - START_PAUSE_SECS) * SCROLL_PT_PER_SEC).min(cycle)
-        }
+        if self.elapsed_secs <= START_PAUSE_SECS { 0.0 } else { ((self.elapsed_secs - START_PAUSE_SECS) * SCROLL_PT_PER_SEC).min(cycle) }
     }
 }
 
 /// Applies smooth alpha fade on left and right edges of the scrolling text viewport
 /// inside a premultiplied 32-bit RGBA bitmap with explicit `row_stride` bytes per row,
 /// leaving the fixed music note icon untouched.
-pub fn apply_edge_fade_strided(
-    rgba: &mut [u8],
-    px_w: usize,
-    px_h: usize,
-    row_stride: usize,
-    clip_left_px: usize,
-    clip_right_px: usize,
-    fade_px: usize,
-) {
+pub fn apply_edge_fade_strided(rgba: &mut [u8], px_w: usize, px_h: usize, row_stride: usize, clip_left_px: usize, clip_right_px: usize, fade_px: usize) {
     if fade_px == 0 || px_w == 0 || px_h == 0 || row_stride < px_w * 4 || clip_right_px <= clip_left_px {
         return;
     }

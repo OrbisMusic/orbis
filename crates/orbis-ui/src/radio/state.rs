@@ -64,19 +64,13 @@ impl RadioViewState {
 
 pub fn is_valid_stream_url(url: &str) -> bool {
     let t = url.trim();
-    (t.starts_with("https://") || t.starts_with("http://"))
-        && t.len() > 10
-        && !t.chars().any(char::is_whitespace)
+    (t.starts_with("https://") || t.starts_with("http://")) && t.len() > 10 && !t.chars().any(char::is_whitespace)
 }
 
 /// Generates a monotonic non-colliding custom station ID (`custom-<max+1>-<slug>`).
 pub fn next_custom_station_id(stations: &[RadioStation], name: &str) -> String {
-    let max_n = stations
-        .iter()
-        .filter_map(|s| s.id.strip_prefix("custom-"))
-        .filter_map(|rest| rest.split('-').next()?.parse::<usize>().ok())
-        .max()
-        .unwrap_or(0);
+    let max_n =
+        stations.iter().filter_map(|s| s.id.strip_prefix("custom-")).filter_map(|rest| rest.split('-').next()?.parse::<usize>().ok()).max().unwrap_or(0);
     let slug: String = name
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == ' ' || *c == '-')
@@ -89,9 +83,7 @@ pub fn next_custom_station_id(stations: &[RadioStation], name: &str) -> String {
 
 /// Removes the first station matching `id` or (case-insensitively) `url`, returning its removed `id`.
 pub fn remove_station_matching(stations: &mut Vec<RadioStation>, id: &str, url: Option<&str>) -> Option<String> {
-    let pos = stations.iter().position(|s| {
-        s.id == id || url.is_some_and(|u| s.stream_url.eq_ignore_ascii_case(u))
-    })?;
+    let pos = stations.iter().position(|s| s.id == id || url.is_some_and(|u| s.stream_url.eq_ignore_ascii_case(u)))?;
     Some(stations.remove(pos).id)
 }
 
@@ -99,12 +91,7 @@ pub fn filter_saved_stations<'a>(stations: &'a [RadioStation], query: &str) -> V
     let q = query.trim().to_lowercase();
     stations
         .iter()
-        .filter(|s| {
-            q.is_empty()
-                || s.name.to_lowercase().contains(&q)
-                || s.genre.to_lowercase().contains(&q)
-                || s.location.to_lowercase().contains(&q)
-        })
+        .filter(|s| q.is_empty() || s.name.to_lowercase().contains(&q) || s.genre.to_lowercase().contains(&q) || s.location.to_lowercase().contains(&q))
         .collect()
 }
 
@@ -112,12 +99,7 @@ pub fn filter_directory_stations<'a>(stations: &'a [CuratedStation], query: &str
     let q = query.trim().to_lowercase();
     stations
         .iter()
-        .filter(|s| {
-            q.is_empty()
-                || s.name.to_lowercase().contains(&q)
-                || s.genre.to_lowercase().contains(&q)
-                || s.location.to_lowercase().contains(&q)
-        })
+        .filter(|s| q.is_empty() || s.name.to_lowercase().contains(&q) || s.genre.to_lowercase().contains(&q) || s.location.to_lowercase().contains(&q))
         .collect()
 }
 
@@ -145,10 +127,7 @@ mod tests {
 
     #[test]
     fn custom_station_id_never_collides_after_delete_and_url_removal_works() {
-        let mut stations = vec![
-            mk("custom-1-jazz", "Jazz", "https://stream.example.com/1"),
-            mk("custom-2-jazz", "Jazz", "https://stream.example.com/2"),
-        ];
+        let mut stations = vec![mk("custom-1-jazz", "Jazz", "https://stream.example.com/1"), mk("custom-2-jazz", "Jazz", "https://stream.example.com/2")];
         stations.remove(0);
         let third_id = next_custom_station_id(&stations, "Jazz");
         assert_eq!(third_id, "custom-3-jazz");

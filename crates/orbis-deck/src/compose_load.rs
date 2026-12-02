@@ -25,8 +25,7 @@ pub(crate) fn load_active_theme(home: &OrbisHome, slug: &str) -> Result<(ThemePa
             return Err(err).with_context(|| format!("read theme {}", path.display()));
         }
     };
-    let mut pack: ThemePack = serde_json::from_slice(&bytes)
-        .with_context(|| format!("parse theme {}", path.display()))?;
+    let mut pack: ThemePack = serde_json::from_slice(&bytes).with_context(|| format!("parse theme {}", path.display()))?;
     pack.validate(Some(slug))?;
     Ok((pack, bytes))
 }
@@ -45,8 +44,7 @@ pub(crate) fn load_active_layout(
             if tree.name.is_empty() {
                 tree.name = theme.name.clone();
             }
-            tree.validate_and_normalize()
-                .map_err(|e| (theme.id.clone(), e))?;
+            tree.validate_and_normalize().map_err(|e| (theme.id.clone(), e))?;
             let hash = blake3::hash(theme_bytes).to_hex().to_string();
             Ok((tree, theme.id.clone(), hash))
         }
@@ -54,10 +52,7 @@ pub(crate) fn load_active_layout(
     }
 }
 
-fn load_named_layout(
-    home: &OrbisHome,
-    slug: &str,
-) -> std::result::Result<(LayoutTree, String, String), (String, anyhow::Error)> {
+fn load_named_layout(home: &OrbisHome, slug: &str) -> std::result::Result<(LayoutTree, String, String), (String, anyhow::Error)> {
     let path = home.paths().layouts.join(format!("{slug}.json"));
     let bytes = match fs::read(&path) {
         Ok(b) => b,
@@ -68,29 +63,20 @@ fn load_named_layout(
             return Ok((builtin, slug.to_string(), hash));
         }
         Err(err) => {
-            return Err((
-                slug.to_string(),
-                anyhow::Error::new(err).context(format!("read layout {}", path.display())),
-            ));
+            return Err((slug.to_string(), anyhow::Error::new(err).context(format!("read layout {}", path.display()))));
         }
     };
     if bytes.len() > MAX_LAYOUT_BYTES {
-        return Err((
-            slug.to_string(),
-            anyhow::anyhow!("layout {} exceeds {MAX_LAYOUT_BYTES} bytes", path.display()),
-        ));
+        return Err((slug.to_string(), anyhow::anyhow!("layout {} exceeds {MAX_LAYOUT_BYTES} bytes", path.display())));
     }
-    let mut tree: LayoutTree = serde_json::from_slice(&bytes)
-        .with_context(|| format!("parse layout {}", path.display()))
-        .map_err(|e| (slug.to_string(), e))?;
+    let mut tree: LayoutTree = serde_json::from_slice(&bytes).with_context(|| format!("parse layout {}", path.display())).map_err(|e| (slug.to_string(), e))?;
     if tree.id.is_empty() {
         tree.id = slug.to_string();
     }
     if tree.name.is_empty() {
         tree.name = slug.to_string();
     }
-    tree.validate_and_normalize()
-        .map_err(|e| (slug.to_string(), e))?;
+    tree.validate_and_normalize().map_err(|e| (slug.to_string(), e))?;
     let hash = blake3::hash(&bytes).to_hex().to_string();
     Ok((tree, slug.to_string(), hash))
 }
@@ -104,8 +90,7 @@ pub(crate) fn resolve_enabled_mods(theme: &ThemePack, settings: &UserSettings) -
     let mut out = Vec::new();
     for name in theme.mods.enable.iter().chain(&settings.mods.enable) {
         let key = name.as_str();
-        if user_disable.contains(key) || (!user_enable.contains(key) && theme_disable.contains(key))
-        {
+        if user_disable.contains(key) || (!user_enable.contains(key) && theme_disable.contains(key)) {
             continue;
         }
         if seen.insert(name.clone()) {
@@ -115,27 +100,17 @@ pub(crate) fn resolve_enabled_mods(theme: &ThemePack, settings: &UserSettings) -
     out
 }
 
-pub(crate) fn resolve_mini_player(
-    theme: &ThemePack,
-    layout: &LayoutTree,
-    user_disabled: &BTreeSet<&str>,
-) -> Option<MiniPlayerOverride> {
+pub(crate) fn resolve_mini_player(theme: &ThemePack, layout: &LayoutTree, user_disabled: &BTreeSet<&str>) -> Option<MiniPlayerOverride> {
     let candidate = theme
         .mini_player
         .clone()
         .or_else(|| {
-            layout.mini_player_mod.as_ref().map(|m| MiniPlayerOverride {
-                mod_name: m.clone(),
-                props: serde_json::json!({}),
-                size: layout.mini_player_size,
-            })
+            layout.mini_player_mod.as_ref().map(|m| MiniPlayerOverride { mod_name: m.clone(), props: serde_json::json!({}), size: layout.mini_player_size })
         })
         .or_else(|| match theme.mods.slot_overrides.get("mini_player") {
-            Some(BlockContent::Mod { mod_name, props }) => Some(MiniPlayerOverride {
-                mod_name: mod_name.clone(),
-                props: props.clone(),
-                size: layout.mini_player_size,
-            }),
+            Some(BlockContent::Mod { mod_name, props }) => {
+                Some(MiniPlayerOverride { mod_name: mod_name.clone(), props: props.clone(), size: layout.mini_player_size })
+            }
             _ => None,
         });
     candidate.filter(|mp| !user_disabled.contains(mp.mod_name.as_str()))
@@ -154,14 +129,7 @@ pub(crate) fn resolve_auto_docked(
         let Some(manifest) = installed_mods.get(name) else {
             continue;
         };
-        if matches!(
-            manifest.place,
-            ModPlace::Left
-                | ModPlace::Right
-                | ModPlace::Top
-                | ModPlace::Bottom
-                | ModPlace::Floating
-        ) {
+        if matches!(manifest.place, ModPlace::Left | ModPlace::Right | ModPlace::Top | ModPlace::Bottom | ModPlace::Floating) {
             docked.push((manifest.place, name.clone()));
         }
     }
@@ -183,11 +151,7 @@ pub(crate) fn resolve_toast_mod(
     if theme.takeover {
         return None;
     }
-    enabled_mods.iter().find_map(|name| {
-        installed_mods
-            .get(name)
-            .and_then(|m| m.overlay.as_ref())
-            .filter(|o| o.kind == OverlayKind::Toast)
-            .map(|_| name.clone())
-    })
+    enabled_mods
+        .iter()
+        .find_map(|name| installed_mods.get(name).and_then(|m| m.overlay.as_ref()).filter(|o| o.kind == OverlayKind::Toast).map(|_| name.clone()))
 }

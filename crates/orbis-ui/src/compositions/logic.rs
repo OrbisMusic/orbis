@@ -100,18 +100,27 @@ fn is_disc_marker(s: &str) -> bool {
 pub(crate) fn album_without_disc(album: &str) -> &str {
     const SEP: [char; 6] = [' ', ',', '-', ':', '/', '–'];
     let trimmed = album.trim_end();
-    if trimmed.ends_with([')', ']']) && let Some(open) = trimmed.rfind(['(', '['])
+    if trimmed.ends_with([')', ']'])
+        && let Some(open) = trimmed.rfind(['(', '['])
         && is_disc_marker(&trimmed[open + 1..trimmed.len() - 1])
     {
         let head = trimmed[..open].trim_end();
-        if !head.is_empty() { return head; }
+        if !head.is_empty() {
+            return head;
+        }
     }
     // ASCII lowering keeps byte offsets valid for slicing `trimmed`.
     let lower = trimmed.to_ascii_lowercase();
     for marker in ["cd", "disc", "disk"] {
-        if let Some(at) = lower.rfind(marker) && at > 0 && trimmed[..at].ends_with(SEP) && is_disc_marker(&trimmed[at..]) {
+        if let Some(at) = lower.rfind(marker)
+            && at > 0
+            && trimmed[..at].ends_with(SEP)
+            && is_disc_marker(&trimmed[at..])
+        {
             let head = trimmed[..at].trim_end_matches(SEP);
-            if !head.is_empty() { return head; }
+            if !head.is_empty() {
+                return head;
+            }
         }
     }
     trimmed
@@ -134,7 +143,9 @@ fn group_recordings(tracks: &[Track], list: &[usize], graph: &ClassicalGraphInde
         let rec = &mut out[at];
         rec.track_indices.push(i);
         rec.duration += t.duration;
-        if let Some(&y) = graph.year_by_track.get(&t.id) { rec.year = Some(rec.year.map_or(y, |old| old.min(y))); }
+        if let Some(&y) = graph.year_by_track.get(&t.id) {
+            rec.year = Some(rec.year.map_or(y, |old| old.min(y)));
+        }
     }
     // Library order is not movement order (discs, odd track numbers); untagged movements keep theirs at the end.
     for rec in &mut out {
@@ -162,7 +173,9 @@ pub fn reference_recording<'a>(g: &'a CachedCompositionGroup, pinned: Option<&st
 /// in order. `shuffle_seed` shuffles the works, never the movements.
 pub fn work_queue(groups: &[CachedCompositionGroup], pinned: &std::collections::BTreeMap<String, String>, shuffle_seed: Option<u64>) -> Vec<usize> {
     let mut picks: Vec<&Recording> = groups.iter().filter_map(|g| reference_recording(g, pinned.get(&g.key).map(String::as_str))).collect();
-    if let Some(seed) = shuffle_seed { fisher_yates_shuffle(&mut picks, seed); }
+    if let Some(seed) = shuffle_seed {
+        fisher_yates_shuffle(&mut picks, seed);
+    }
     picks.into_iter().flat_map(|r| r.track_indices.iter().copied()).collect()
 }
 
@@ -197,21 +210,33 @@ pub fn group_compositions(
     let mut groups: Vec<(String, String, Option<String>, Vec<usize>)> = Vec::new();
 
     for (ti, tr) in tracks.iter().enumerate() {
-        if has_local && !tr.id.starts_with("local-") { continue; }
+        if has_local && !tr.id.starts_with("local-") {
+            continue;
+        }
         let work_meta = graph.work_by_track.get(&tr.id);
-        if st.classical_only && work_meta.is_none() && resolve_track_genre(tr) != "Classical" { continue; }
-        if st.focus_lossless && tr.is_lossy { continue; }
-        if st.focus_hires && !is_hires_track(tr) { continue; }
+        if st.classical_only && work_meta.is_none() && resolve_track_genre(tr) != "Classical" {
+            continue;
+        }
+        if st.focus_lossless && tr.is_lossy {
+            continue;
+        }
+        if st.focus_hires && !is_hires_track(tr) {
+            continue;
+        }
         let (key, title, work_composer) = if let Some((wid, wtitle, wcomp)) = work_meta {
             let comp = (!wcomp.is_empty()).then(|| wcomp.clone());
             (format!("work:{wid}"), wtitle.clone(), comp)
         } else {
             let title = normalize_composition_title(&tr.title);
-            if title.is_empty() { continue; }
+            if title.is_empty() {
+                continue;
+            }
             (title.to_lowercase(), title, None)
         };
         if let Some(&idx) = idx_by_key.get(&key) {
-            if groups[idx].2.is_none() && work_composer.is_some() { groups[idx].2 = work_composer; }
+            if groups[idx].2.is_none() && work_composer.is_some() {
+                groups[idx].2 = work_composer;
+            }
             groups[idx].3.push(ti);
         } else {
             idx_by_key.insert(key.clone(), groups.len());
@@ -227,13 +252,12 @@ pub fn group_compositions(
             }
             let lead_idx = list.iter().copied().find(|&i| tracks[i].cover_path.is_some()).unwrap_or(list[0]);
             let lead = &tracks[lead_idx];
-            let composer = work_comp
-                .or_else(|| graph.composers_by_track.get(&lead.id).and_then(|v| v.first().cloned()))
-                .unwrap_or_else(|| lead.artist.clone());
+            let composer = work_comp.or_else(|| graph.composers_by_track.get(&lead.id).and_then(|v| v.first().cloned())).unwrap_or_else(|| lead.artist.clone());
             let sort_key = title.to_lowercase();
             let catalog = key.strip_prefix("work:").and_then(|wid| graph.catalog_by_work.get(wid)).cloned().unwrap_or_default();
             // Catalogue search ignores spacing and dots ("bwv1007", "K550", "op 125"), in the tag or the title.
-            let cat_hit = q_cat.len() >= 2 && q_cat.chars().any(|c| c.is_ascii_digit())
+            let cat_hit = q_cat.len() >= 2
+                && q_cat.chars().any(|c| c.is_ascii_digit())
                 && (catalog_hit(&catalog_norm(&catalog), &q_cat) || catalog_hit(&catalog_norm(&title), &q_cat));
             if !q.is_empty()
                 && !cat_hit
@@ -247,7 +271,16 @@ pub fn group_compositions(
             let recordings = if key.starts_with("work:") {
                 group_recordings(tracks, &list, graph)
             } else {
-                list.iter().map(|&i| Recording { key: tracks[i].id.clone(), album: tracks[i].album.clone(), performer: tracks[i].artist.clone(), track_indices: vec![i], duration: tracks[i].duration, year: None }).collect()
+                list.iter()
+                    .map(|&i| Recording {
+                        key: tracks[i].id.clone(),
+                        album: tracks[i].album.clone(),
+                        performer: tracks[i].artist.clone(),
+                        track_indices: vec![i],
+                        duration: tracks[i].duration,
+                        year: None,
+                    })
+                    .collect()
             };
             let duration = recordings.first().map_or(lead.duration, |r| r.duration);
             Some(CachedCompositionGroup { key, title, sort_key, composer, duration, lead_idx, catalog, recording_indices: list, recordings })
@@ -256,9 +289,7 @@ pub fn group_compositions(
 
     match st.sort {
         ClassicalSort::ByName => out.sort_by(|a, b| a.sort_key.cmp(&b.sort_key)),
-        ClassicalSort::ByCount => out.sort_by(|a, b| {
-            b.recordings.len().cmp(&a.recordings.len()).then_with(|| a.sort_key.cmp(&b.sort_key))
-        }),
+        ClassicalSort::ByCount => out.sort_by(|a, b| b.recordings.len().cmp(&a.recordings.len()).then_with(|| a.sort_key.cmp(&b.sort_key))),
     }
     out
 }
@@ -266,15 +297,25 @@ pub fn group_compositions(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::rc::Rc;
     use std::path::PathBuf;
+    use std::rc::Rc;
 
     fn mk(id: &str, title: &str, artist: &str, genre: &str) -> Track {
         Track {
-            id: id.into(), title: title.into(), album: "Alb".into(), artist: artist.into(),
-            genre: genre.into(), duration: 210.0, sample_rate: 48_000, bit_depth: 24,
-            format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: vec![],
-            cover_path: None, audio_path: PathBuf::from("a.flac"),
+            id: id.into(),
+            title: title.into(),
+            album: "Alb".into(),
+            artist: artist.into(),
+            genre: genre.into(),
+            duration: 210.0,
+            sample_rate: 48_000,
+            bit_depth: 24,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: vec![],
+            cover_path: None,
+            audio_path: PathBuf::from("a.flac"),
         }
     }
 
@@ -309,7 +350,9 @@ mod tests {
             let mut t = mk(&format!("local-{n}"), &format!("Mvt {n}"), artist, "Classical");
             t.album = album.into();
             graph.work_by_track.insert(t.id.clone(), ("w-5".into(), "Symphony No. 5".into(), "Beethoven".into()));
-            if album == "B" { graph.performers_by_track.insert(t.id.clone(), vec!["Claudio Abbado".into(), "Wiener Philharmoniker".into()]); }
+            if album == "B" {
+                graph.performers_by_track.insert(t.id.clone(), vec!["Claudio Abbado".into(), "Wiener Philharmoniker".into()]);
+            }
             tracks.push(t);
         }
         tracks.push(mk("local-x", "Solo piece", "Someone", "Classical"));
@@ -343,13 +386,17 @@ mod tests {
             assert_eq!(album_without_disc(raw), want, "{raw}");
         }
         let mut graph = ClassicalGraphIndex::default();
-        let tracks: Vec<Track> = ["Box - CD 1", "Box - CD 2"].iter().enumerate().map(|(n, album)| {
-            let mut t = mk(&format!("local-{n}"), "Act", "Solti", "Classical");
-            t.album = (*album).into();
-            graph.work_by_track.insert(t.id.clone(), ("w".into(), "Götterdämmerung".into(), "Wagner".into()));
-            graph.year_by_track.insert(t.id.clone(), 1965 - n as u16);
-            t
-        }).collect();
+        let tracks: Vec<Track> = ["Box - CD 1", "Box - CD 2"]
+            .iter()
+            .enumerate()
+            .map(|(n, album)| {
+                let mut t = mk(&format!("local-{n}"), "Act", "Solti", "Classical");
+                t.album = (*album).into();
+                graph.work_by_track.insert(t.id.clone(), ("w".into(), "Götterdämmerung".into(), "Wagner".into()));
+                graph.year_by_track.insert(t.id.clone(), 1965 - n as u16);
+                t
+            })
+            .collect();
         let cl = group_compositions(&tracks, &[], &[], &graph, &CompositionsViewState::default());
         assert_eq!(cl[0].recordings.len(), 1);
         assert_eq!((cl[0].recordings[0].album.as_str(), cl[0].recordings[0].year), ("Box", Some(1964)));
@@ -357,7 +404,14 @@ mod tests {
 
     #[test]
     fn recording_sorts() {
-        let rec = |performer: &str, duration: f64, year: Option<u16>| Recording { key: performer.to_lowercase(), album: String::new(), performer: performer.into(), track_indices: vec![], duration, year };
+        let rec = |performer: &str, duration: f64, year: Option<u16>| Recording {
+            key: performer.to_lowercase(),
+            album: String::new(),
+            performer: performer.into(),
+            track_indices: vec![],
+            duration,
+            year,
+        };
         let recs = [rec("Karajan", 300.0, Some(1977)), rec("abbado", 280.0, None), rec("Furtwängler", 320.0, Some(1951))];
         let names = |s: RecordingSort| s.apply(&recs, None).iter().map(|r| r.performer.clone()).collect::<Vec<_>>();
         assert_eq!(names(RecordingSort::Library), ["Karajan", "abbado", "Furtwängler"]);
@@ -373,7 +427,9 @@ mod tests {
     fn classical_fixture() -> (Vec<Track>, ClassicalGraphIndex) {
         let mut graph = ClassicalGraphIndex::default();
         let mut tracks = Vec::new();
-        for (n, (album, artist, mv)) in [("A", "Karajan", 3), ("A", "Karajan", 1), ("A", "Karajan", 2), ("B", "Abbado", 1), ("B", "Abbado", 2), ("B", "Abbado", 3)].into_iter().enumerate() {
+        for (n, (album, artist, mv)) in
+            [("A", "Karajan", 3), ("A", "Karajan", 1), ("A", "Karajan", 2), ("B", "Abbado", 1), ("B", "Abbado", 2), ("B", "Abbado", 3)].into_iter().enumerate()
+        {
             let mut t = mk(&format!("local-{n}"), &format!("Mvt {mv}"), artist, "Classical");
             t.album = album.into();
             graph.work_by_track.insert(t.id.clone(), ("w-7".into(), "Symphony No. 7 in A major".into(), "Beethoven".into()));

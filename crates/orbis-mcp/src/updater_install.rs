@@ -5,7 +5,8 @@ const DEFAULT_INSTALL_PATH: &str = "/Applications/Orbis Music.app";
 
 /// The running `.app` bundle if we are inside one, else the default `/Applications` location.
 pub(crate) fn install_target() -> PathBuf {
-    std::env::current_exe().ok()
+    std::env::current_exe()
+        .ok()
         .and_then(|exe| exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")).map(Path::to_path_buf))
         .unwrap_or_else(|| PathBuf::from(DEFAULT_INSTALL_PATH))
 }
@@ -47,14 +48,22 @@ pub(crate) fn install_macos_archive(archive: &Path, work_dir: &Path, ver: &str, 
 /// (a DMG's `Applications` link would otherwise lead into the real /Applications).
 pub(crate) fn find_app_bundle(dir: &Path, depth: u8) -> Option<PathBuf> {
     for entry in std::fs::read_dir(dir).ok()?.flatten() {
-        if !entry.file_type().is_ok_and(|t| t.is_dir() && !t.is_symlink()) { continue; }
+        if !entry.file_type().is_ok_and(|t| t.is_dir() && !t.is_symlink()) {
+            continue;
+        }
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if name.starts_with('.') { continue; }
+        if name.starts_with('.') {
+            continue;
+        }
         let p = entry.path();
         if name.ends_with(".app") {
-            if is_orbis_bundle(&p) { return Some(p); }
-        } else if depth > 0 && let Some(nested) = find_app_bundle(&p, depth - 1) {
+            if is_orbis_bundle(&p) {
+                return Some(p);
+            }
+        } else if depth > 0
+            && let Some(nested) = find_app_bundle(&p, depth - 1)
+        {
             return Some(nested);
         }
     }
@@ -92,10 +101,14 @@ pub fn swap_app_dir_atomic(app_src: &Path, dst: &Path) -> Result<(), String> {
         return Err("cannot replace existing app bundle".into());
     }
     if let Err(e) = std::fs::rename(&staging, dst) {
-        if had_old { let _ = std::fs::rename(&backup, dst); }
+        if had_old {
+            let _ = std::fs::rename(&backup, dst);
+        }
         let _ = std::fs::remove_dir_all(&staging);
         return Err(format!("swap failed: {e}"));
     }
-    if had_old { let _ = std::fs::remove_dir_all(&backup); }
+    if had_old {
+        let _ = std::fs::remove_dir_all(&backup);
+    }
     Ok(())
 }

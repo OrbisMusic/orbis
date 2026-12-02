@@ -1,8 +1,16 @@
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct WindowFrame { pub x: f64, pub y: f64, pub w: f64, pub h: f64 }
+pub struct WindowFrame {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct SavedWindowState { pub frame: WindowFrame, pub collection_behavior: u64 }
+pub struct SavedWindowState {
+    pub frame: WindowFrame,
+    pub collection_behavior: u64,
+}
 
 const SCREEN_EDGE_PAD: f64 = 12.0;
 const MINI_MIN_W: f64 = 320.0;
@@ -18,7 +26,9 @@ pub fn mini_size_limits(w: f64, h: f64) -> ((f64, f64), (f64, f64)) {
     ((MINI_MIN_W.min(w), MINI_MIN_H.min(h)), (MINI_MAX_W.max(w), MINI_MAX_H.max(h)))
 }
 
-fn finite_or(v: f64, fallback: f64) -> f64 { if v.is_finite() { v } else { fallback } }
+fn finite_or(v: f64, fallback: f64) -> f64 {
+    if v.is_finite() { v } else { fallback }
+}
 
 /// Computes a top-left-anchored frame in AppKit bottom-left screen coordinates,
 /// clamped so the window never slides off the visible desktop.
@@ -51,9 +61,19 @@ mod macos {
     use std::ptr::addr_of;
 
     struct PoolGuard(id);
-    impl PoolGuard { unsafe fn new() -> Self { Self(unsafe { NSAutoreleasePool::new(nil) }) } }
+    impl PoolGuard {
+        unsafe fn new() -> Self {
+            Self(unsafe { NSAutoreleasePool::new(nil) })
+        }
+    }
     impl Drop for PoolGuard {
-        fn drop(&mut self) { if self.0 != nil { unsafe { let _: () = msg_send![self.0, drain]; } } }
+        fn drop(&mut self) {
+            if self.0 != nil {
+                unsafe {
+                    let _: () = msg_send![self.0, drain];
+                }
+            }
+        }
     }
 
     unsafe fn is_main_thread() -> bool {
@@ -65,7 +85,9 @@ mod macos {
     const NS_FLOATING_WINDOW_LEVEL: NSInteger = 3;
 
     #[repr(C)]
-    struct DispatchQueue { _private: [u8; 0] }
+    struct DispatchQueue {
+        _private: [u8; 0],
+    }
 
     unsafe extern "C" {
         static _dispatch_main_q: DispatchQueue;
@@ -82,38 +104,60 @@ mod macos {
 
     fn defer_on_main_queue(f: impl FnOnce() + Send + 'static) {
         let boxed: Box<Box<dyn FnOnce() + Send>> = Box::new(Box::new(f));
-        unsafe { dispatch_async_f(addr_of!(_dispatch_main_q), Box::into_raw(boxed) as *mut c_void, run_deferred); }
+        unsafe {
+            dispatch_async_f(addr_of!(_dispatch_main_q), Box::into_raw(boxed) as *mut c_void, run_deferred);
+        }
     }
 
-    fn from_ns_rect(r: NSRect) -> WindowFrame { WindowFrame { x: r.origin.x, y: r.origin.y, w: r.size.width, h: r.size.height } }
-    fn to_ns_rect(f: WindowFrame) -> NSRect { NSRect::new(NSPoint::new(f.x, f.y), NSSize::new(f.w, f.h)) }
+    fn from_ns_rect(r: NSRect) -> WindowFrame {
+        WindowFrame { x: r.origin.x, y: r.origin.y, w: r.size.width, h: r.size.height }
+    }
+    fn to_ns_rect(f: WindowFrame) -> NSRect {
+        NSRect::new(NSPoint::new(f.x, f.y), NSSize::new(f.w, f.h))
+    }
 
     unsafe fn active_window() -> Option<id> {
         let app = unsafe { NSApp() };
-        if app == nil { return None; }
+        if app == nil {
+            return None;
+        }
         let is_main_candidate = |w: id| -> bool {
-            if w == nil { return false; }
+            if w == nil {
+                return false;
+            }
             let can_main: BOOL = unsafe { msg_send![w, canBecomeMainWindow] };
             can_main != NO
         };
         let main: id = unsafe { msg_send![app, mainWindow] };
-        if is_main_candidate(main) { return Some(main); }
+        if is_main_candidate(main) {
+            return Some(main);
+        }
         let key: id = unsafe { msg_send![app, keyWindow] };
-        if is_main_candidate(key) { return Some(key); }
+        if is_main_candidate(key) {
+            return Some(key);
+        }
         let list: id = unsafe { msg_send![app, windows] };
-        if list == nil { return None; }
+        if list == nil {
+            return None;
+        }
         let count: usize = unsafe { msg_send![list, count] };
         for i in 0..count {
             let win: id = unsafe { msg_send![list, objectAtIndex: i] };
-            if is_main_candidate(win) { return Some(win); }
+            if is_main_candidate(win) {
+                return Some(win);
+            }
         }
         None
     }
 
     unsafe fn visible_screen_frame(win: id) -> WindowFrame {
         let mut screen: id = unsafe { win.screen() };
-        if screen == nil { screen = unsafe { NSScreen::mainScreen(nil) }; }
-        if screen == nil { return WindowFrame { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 }; }
+        if screen == nil {
+            screen = unsafe { NSScreen::mainScreen(nil) };
+        }
+        if screen == nil {
+            return WindowFrame { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 };
+        }
         from_ns_rect(unsafe { NSScreen::visibleFrame(screen) })
     }
 
@@ -128,7 +172,8 @@ mod macos {
     unsafe fn apply_sticky_level(win: id, sticky: bool, restored_behavior: u64) {
         if sticky {
             let sticky_bits: u64 = (NSWindowCollectionBehavior::NSWindowCollectionBehaviorCanJoinAllSpaces
-                | NSWindowCollectionBehavior::NSWindowCollectionBehaviorFullScreenAuxiliary).bits();
+                | NSWindowCollectionBehavior::NSWindowCollectionBehaviorFullScreenAuxiliary)
+                .bits();
             unsafe {
                 win.setLevel_(NS_FLOATING_WINDOW_LEVEL);
                 let _: () = msg_send![win, setCollectionBehavior: sticky_bits];
@@ -143,12 +188,11 @@ mod macos {
 
     pub fn enter_mini_window(target_w: f32, target_h: f32, sticky: bool) -> Option<SavedWindowState> {
         let saved = unsafe {
-            if !is_main_thread() { return None; }
+            if !is_main_thread() {
+                return None;
+            }
             let _pool = PoolGuard::new();
-            active_window().map(|win| SavedWindowState {
-                frame: from_ns_rect(NSWindow::frame(win)),
-                collection_behavior: msg_send![win, collectionBehavior],
-            })
+            active_window().map(|win| SavedWindowState { frame: from_ns_rect(NSWindow::frame(win)), collection_behavior: msg_send![win, collectionBehavior] })
         };
         let orig_behavior = saved.map(|s| s.collection_behavior).unwrap_or(0);
         defer_on_main_queue(move || unsafe {
@@ -178,7 +222,11 @@ mod macos {
 
     /// Resizes an active mini window in place (e.g. falling back from a mod to the native capsule).
     pub fn resize_mini_window(target_w: f32, target_h: f32) {
-        defer_on_main_queue(move || unsafe { if let Some(win) = active_window() { apply_mini_frame(win, target_w, target_h); } });
+        defer_on_main_queue(move || unsafe {
+            if let Some(win) = active_window() {
+                apply_mini_frame(win, target_w, target_h);
+            }
+        });
     }
 
     /// Resizes the main window keeping its top-left corner; `target_h <= 0` keeps the height.
@@ -200,14 +248,18 @@ mod macos {
             let hidden: BOOL = if visible { NO } else { YES };
             for kind in [NSWindowButton::NSWindowCloseButton, NSWindowButton::NSWindowMiniaturizeButton, NSWindowButton::NSWindowZoomButton] {
                 let btn: id = msg_send![win, standardWindowButton: kind];
-                if btn != nil { let _: () = msg_send![btn, setHidden: hidden]; }
+                if btn != nil {
+                    let _: () = msg_send![btn, setHidden: hidden];
+                }
             }
         });
     }
 
     pub fn set_window_sticky(sticky: bool, saved_behavior: Option<u64>) {
         defer_on_main_queue(move || unsafe {
-            if let Some(win) = active_window() { apply_sticky_level(win, sticky, saved_behavior.unwrap_or(0)); }
+            if let Some(win) = active_window() {
+                apply_sticky_level(win, sticky, saved_behavior.unwrap_or(0));
+            }
         });
     }
 
@@ -218,7 +270,9 @@ mod macos {
             set_zoom_enabled(win, true);
             win.setMinSize_(NSSize::new(FULL_MIN_W, FULL_MIN_H));
             win.setMaxSize_(NSSize::new(FULL_MAX_DIM, FULL_MAX_DIM));
-            if let Some(prev) = saved { win.setFrame_display_animate_(to_ns_rect(prev.frame), YES, YES); }
+            if let Some(prev) = saved {
+                win.setFrame_display_animate_(to_ns_rect(prev.frame), YES, YES);
+            }
         });
     }
 }
@@ -226,7 +280,9 @@ mod macos {
 #[cfg(not(target_os = "macos"))]
 mod macos {
     use super::SavedWindowState;
-    pub fn enter_mini_window(_w: f32, _h: f32, _sticky: bool) -> Option<SavedWindowState> { None }
+    pub fn enter_mini_window(_w: f32, _h: f32, _sticky: bool) -> Option<SavedWindowState> {
+        None
+    }
     pub fn set_window_sticky(_sticky: bool, _saved_behavior: Option<u64>) {}
     pub fn exit_mini_window(_saved: Option<SavedWindowState>) {}
     pub fn resize_mini_window(_w: f32, _h: f32) {}

@@ -112,9 +112,5 @@ impl DeckSandbox {
 
 fn err_out(title: &str, detail: impl Into<String>) -> SandboxOutput {
     let msg = detail.into();
-    SandboxOutput {
-        node: VirtualNode::error_card(title, msg.clone()),
-        tripped: true,
-        error: Some(msg),
-    }
+    SandboxOutput { node: VirtualNode::error_card(title, msg.clone()), tripped: true, error: Some(msg) }
 }

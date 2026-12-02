@@ -1,10 +1,7 @@
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::vu_spectrum_canvas::{render_analog_vu_card, render_retro_lcd_strip, render_spectrum_canvas};
-use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba,
-    SharedString, StatefulInteractiveElement, Styled, div, rgb,
-};
+use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, div, rgb};
 use orbis_control::parse_slash_command;
 use orbis_deck::{DeckSandbox, DeckTheme, SandboxOutput, ShaderMode, SlotKind, VirtualNode};
 use orbis_types::MeterTapSnapshot;
@@ -15,7 +12,12 @@ const MAX_RENDER_DEPTH: usize = 16;
 const MAX_RENDER_NODES: usize = 128;
 const WIDGET_EVAL_MIN_INTERVAL: Duration = Duration::from_millis(150);
 
-struct CachedWidget { script_hash: [u8; 32], state_key: String, evaluated_at: Instant, output: SandboxOutput }
+struct CachedWidget {
+    script_hash: [u8; 32],
+    state_key: String,
+    evaluated_at: Instant,
+    output: SandboxOutput,
+}
 
 fn widget_cache() -> &'static Mutex<Option<CachedWidget>> {
     static CACHE: OnceLock<Mutex<Option<CachedWidget>>> = OnceLock::new();
@@ -41,13 +43,25 @@ fn eval_widget_cached(script: &str, state_json: &str, state_key: String) -> Sand
 
 /// Applies a hot-swappable `DeckTheme` pack on top of the active GPUI palette (for non-default decks).
 pub fn apply_deck_theme(base: Palette, deck_id: &str, theme: &DeckTheme, is_light: bool) -> Palette {
-    if deck_id == "studio-reference" || is_light { return base; }
-    let (accent, canvas, surface, ink, muted) = (rgb(theme.accent_hex), rgb(theme.canvas_hex), rgb(theme.surface_hex), rgb(theme.text_hex), rgb(theme.muted_hex));
+    if deck_id == "studio-reference" || is_light {
+        return base;
+    }
+    let (accent, canvas, surface, ink, muted) =
+        (rgb(theme.accent_hex), rgb(theme.canvas_hex), rgb(theme.surface_hex), rgb(theme.text_hex), rgb(theme.muted_hex));
     let vib = if theme.vibrancy_opacity.is_finite() { theme.vibrancy_opacity.clamp(0.45, 0.96) } else { 0.85 };
     Palette {
-        accent, primary_btn: accent, canvas, card: surface, modal: surface, rail: surface,
-        rail_glass: Rgba { a: vib, ..surface }, active_glass: Rgba { a: 0.20, ..accent },
-        badge_bg: Rgba { a: 0.16, ..accent }, ink, muted, ..base
+        accent,
+        primary_btn: accent,
+        canvas,
+        card: surface,
+        modal: surface,
+        rail: surface,
+        rail_glass: Rgba { a: vib, ..surface },
+        active_glass: Rgba { a: 0.20, ..accent },
+        badge_bg: Rgba { a: 0.16, ..accent },
+        ink,
+        muted,
+        ..base
     }
 }
 
@@ -66,7 +80,9 @@ pub fn render_deck_stage_widgets(app: &OrbisApp, snap: &MeterTapSnapshot, p: Pal
                 };
                 out.push(div().id(("deck-slot-vu", idx)).mb(p.px(14.0)).child(card).into_any_element());
             }
-            SlotKind::Spectrum => out.push(div().id(("deck-slot-spec", idx)).mb(p.px(14.0)).child(render_spectrum_canvas(snap.clone(), 48, p)).into_any_element()),
+            SlotKind::Spectrum => {
+                out.push(div().id(("deck-slot-spec", idx)).mb(p.px(14.0)).child(render_spectrum_canvas(snap.clone(), 48, p)).into_any_element())
+            }
             SlotKind::JsWidget(_) if js_rendered < 2 => {
                 if let Some(ref js) = bundle.widget_js {
                     js_rendered += 1;
@@ -76,7 +92,9 @@ pub fn render_deck_stage_widgets(app: &OrbisApp, snap: &MeterTapSnapshot, p: Pal
             _ => {}
         }
     }
-    if let Some(ref js) = bundle.widget_js && js_rendered == 0 {
+    if let Some(ref js) = bundle.widget_js
+        && js_rendered == 0
+    {
         out.push(render_sandboxed_widget(app, js, snap, p, cx));
     }
     out
@@ -96,13 +114,30 @@ pub(crate) fn render_sandboxed_widget(app: &OrbisApp, script: &str, snap: &Meter
         "format": cur.map_or("", |t| t.format.as_str()), "sampleRate": cur.map_or(0, |t| t.sample_rate),
         "integrityTier": tier, "peakL": snap.peak_linear[0], "peakR": snap.peak_linear[1],
         "activeDeck": app.active_deck_id,
-    }).to_string();
-    let state_key = format!("{}|{}|{}|{}|{}|{:?}|{:.0}|{:.1}|{:.1}", app.is_playing(), title, artist, app.session.volume, app.active_deck_id, tier, app.session.elapsed, snap.peak_linear[0], snap.peak_linear[1]);
+    })
+    .to_string();
+    let state_key = format!(
+        "{}|{}|{}|{}|{}|{:?}|{:.0}|{:.1}|{:.1}",
+        app.is_playing(),
+        title,
+        artist,
+        app.session.volume,
+        app.active_deck_id,
+        tier,
+        app.session.elapsed,
+        snap.peak_linear[0],
+        snap.peak_linear[1]
+    );
     let evaluated = eval_widget_cached(script, &state_json, state_key);
     let radius = app.engine_ui.deck_bundle.theme.corner_radius_px;
     let r = if radius.is_finite() { radius.clamp(4.0, 24.0) } else { 12.0 };
     div()
-        .mb(p.px(14.0)).p(p.px(12.0)).rounded(p.r(r)).bg(p.card).border(p.bw()).border_color(p.edge)
+        .mb(p.px(14.0))
+        .p(p.px(12.0))
+        .rounded(p.r(r))
+        .bg(p.card)
+        .border(p.bw())
+        .border_color(p.edge)
         .child(materialize_virtual_node(&evaluated.node, "w", snap, p, cx))
         .into_any_element()
 }
@@ -113,7 +148,15 @@ pub fn materialize_virtual_node(node: &VirtualNode, path: &str, snap: &MeterTapS
     materialize_inner(node, path, 0, &mut budget, snap, p, cx)
 }
 
-fn materialize_inner(node: &VirtualNode, path: &str, depth: usize, budget: &mut usize, snap: &MeterTapSnapshot, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn materialize_inner(
+    node: &VirtualNode,
+    path: &str,
+    depth: usize,
+    budget: &mut usize,
+    snap: &MeterTapSnapshot,
+    p: Palette,
+    cx: &mut Context<OrbisApp>,
+) -> AnyElement {
     if depth > MAX_RENDER_DEPTH || *budget == 0 {
         return div().into_any_element();
     }
@@ -124,7 +167,9 @@ fn materialize_inner(node: &VirtualNode, path: &str, depth: usize, budget: &mut 
             let mut el = div().flex().gap(p.px(g));
             el = if direction.eq_ignore_ascii_case("row") { el.flex_row().items_center() } else { el.flex_col() };
             for (i, child) in children.iter().enumerate() {
-                if *budget == 0 { break; }
+                if *budget == 0 {
+                    break;
+                }
                 el = el.child(materialize_inner(child, &format!("{path}-{i}"), depth + 1, budget, snap, p, cx));
             }
             el.into_any_element()
@@ -135,48 +180,105 @@ fn materialize_inner(node: &VirtualNode, path: &str, depth: usize, budget: &mut 
         }
         VirtualNode::VirtualList { items, row_height } => {
             let h = if row_height.is_finite() { row_height.clamp(20.0, 64.0) } else { 28.0 };
-            div().flex().flex_col().gap(p.px(4.0)).children(items.iter().take(24).map(|item| {
-                div().h(p.px(h)).px(p.px(8.0)).rounded(p.r(6.0)).bg(p.canvas).flex().items_center().text_size(p.text(12.5)).text_color(p.ink).child(item.clone())
-            })).into_any_element()
+            div()
+                .flex()
+                .flex_col()
+                .gap(p.px(4.0))
+                .children(items.iter().take(24).map(|item| {
+                    div()
+                        .h(p.px(h))
+                        .px(p.px(8.0))
+                        .rounded(p.r(6.0))
+                        .bg(p.canvas)
+                        .flex()
+                        .items_center()
+                        .text_size(p.text(12.5))
+                        .text_color(p.ink)
+                        .child(item.clone())
+                }))
+                .into_any_element()
         }
         VirtualNode::Slider { label, value, min, max, command } => {
             let span = (max - min).abs().max(1e-3);
             let raw = (value - min) / span;
             let frac = if raw.is_finite() { raw.clamp(0.0, 1.0) } else { 0.0 };
             let cmd = command.clone();
-            div().id(SharedString::from(format!("deck-sl-{path}")))
-                .flex().items_center().gap(p.px(10.0)).cursor_pointer()
+            div()
+                .id(SharedString::from(format!("deck-sl-{path}")))
+                .flex()
+                .items_center()
+                .gap(p.px(10.0))
+                .cursor_pointer()
                 .child(div().text_size(p.text(12.0)).text_color(p.subtle).child(label.clone()))
-                .child(div().flex_1().h(p.px(6.0)).rounded(p.r(999.0)).bg(p.canvas).child(div().h_full().w(gpui::relative(frac)).rounded(p.r(999.0)).bg(p.accent)))
-                .on_click(cx.listener(move |this, _, _, cx| { this.run_widget_command(&cmd, cx); cx.notify(); }))
+                .child(
+                    div().flex_1().h(p.px(6.0)).rounded(p.r(999.0)).bg(p.canvas).child(div().h_full().w(gpui::relative(frac)).rounded(p.r(999.0)).bg(p.accent)),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.run_widget_command(&cmd, cx);
+                    cx.notify();
+                }))
                 .into_any_element()
         }
         VirtualNode::RotaryKnob { label, value, unit, command } => {
             let cmd = command.clone();
             let v = if value.is_finite() { *value } else { 0.0 };
-            div().id(SharedString::from(format!("deck-knob-{path}")))
-                .px(p.px(12.0)).py(p.px(8.0)).rounded(p.r(10.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
-                .flex().flex_col().items_center().gap(p.px(3.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+            div()
+                .id(SharedString::from(format!("deck-knob-{path}")))
+                .px(p.px(12.0))
+                .py(p.px(8.0))
+                .rounded(p.r(10.0))
+                .bg(p.canvas)
+                .border(p.bw())
+                .border_color(p.edge)
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(p.px(3.0))
+                .cursor_pointer()
+                .hover(|s| s.border_color(p.accent))
                 .child(div().text_size(p.text(10.5)).text_color(p.muted).child(label.clone()))
                 .child(div().text_size(p.text(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(format!("{v:.1}{unit}")))
-                .on_click(cx.listener(move |this, _, _, cx| { this.run_widget_command(&cmd, cx); cx.notify(); }))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.run_widget_command(&cmd, cx);
+                    cx.notify();
+                }))
                 .into_any_element()
         }
         VirtualNode::VuMeter { label } => render_analog_vu_card(if label.is_empty() { "VU METER" } else { label }, snap, p),
         VirtualNode::SpectrumBar { bins } => render_spectrum_canvas(snap.clone(), usize::from((*bins).clamp(4, 64)), p),
         VirtualNode::ActionButton { label, command } => {
             let cmd = command.clone();
-            div().id(SharedString::from(format!("deck-btn-{path}")))
-                .h(p.px(30.0)).px(p.px(13.0)).rounded(p.r(999.0)).bg(p.active_bg).border(p.bw()).border_color(p.accent)
-                .flex().items_center().justify_center().cursor_pointer()
-                .text_size(p.text(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
+            div()
+                .id(SharedString::from(format!("deck-btn-{path}")))
+                .h(p.px(30.0))
+                .px(p.px(13.0))
+                .rounded(p.r(999.0))
+                .bg(p.active_bg)
+                .border(p.bw())
+                .border_color(p.accent)
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .text_size(p.text(12.0))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(p.accent)
                 .child(label.clone())
-                .on_click(cx.listener(move |this, _, _, cx| { this.run_widget_command(&cmd, cx); cx.notify(); }))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.run_widget_command(&cmd, cx);
+                    cx.notify();
+                }))
                 .into_any_element()
         }
         VirtualNode::ErrorCard { title, detail } => div()
-            .p(p.px(10.0)).rounded(p.r(8.0)).bg(p.canvas).border(p.bw()).border_color(rgb(0xf87171))
-            .flex().flex_col().gap(p.px(4.0))
+            .p(p.px(10.0))
+            .rounded(p.r(8.0))
+            .bg(p.canvas)
+            .border(p.bw())
+            .border_color(rgb(0xf87171))
+            .flex()
+            .flex_col()
+            .gap(p.px(4.0))
             .child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(0xf87171)).child(title.clone()))
             .child(div().text_size(p.text(11.4)).text_color(p.muted).child(detail.clone()))
             .into_any_element(),
@@ -186,7 +288,9 @@ fn materialize_inner(node: &VirtualNode, path: &str, depth: usize, budget: &mut 
 impl OrbisApp {
     /// Strict sandboxed command dispatcher for QuickJS Deck widgets — never invokes AI, `/remote`, or `/import`.
     pub fn run_widget_command(&mut self, raw: &str, _cx: &mut Context<Self>) {
-        if !orbis_deck::is_safe_widget_command(raw) { return; }
+        if !orbis_deck::is_safe_widget_command(raw) {
+            return;
+        }
         if raw.trim().eq_ignore_ascii_case("/lens") {
             self.refresh_lens();
             self.modal = Some(ModalKind::FacetLens);

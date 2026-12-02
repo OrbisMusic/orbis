@@ -9,7 +9,7 @@ pub mod spectrum;
 pub mod up_next;
 pub mod vu;
 
-use super::model::{WidgetKind, WidgetSkin, WidgetSpec, WidgetSize};
+use super::model::{WidgetKind, WidgetSize, WidgetSkin, WidgetSpec};
 use super::skin::Ink;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -33,17 +33,23 @@ pub struct WidgetCtx<'a> {
 }
 
 impl WidgetCtx<'_> {
-    pub fn size(&self) -> WidgetSize { self.spec.size }
-    pub fn opt(&self, key: &str) -> Option<&str> { self.spec.opts.get(key).map(String::as_str) }
+    pub fn size(&self) -> WidgetSize {
+        self.spec.size
+    }
+    pub fn opt(&self, key: &str) -> Option<&str> {
+        self.spec.opts.get(key).map(String::as_str)
+    }
 
     /// Click handler that runs `f` on the app and repaints every window.
     pub fn act(&self, f: impl Fn(&mut OrbisApp) + 'static) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
         let h = self.handle.clone();
-        move |_, _, cx| h.update(cx, |app, cx| {
-            f(app);
-            app.flush_widget_sync(cx);
-            cx.notify();
-        })
+        move |_, _, cx| {
+            h.update(cx, |app, cx| {
+                f(app);
+                app.flush_widget_sync(cx);
+                cx.notify();
+            })
+        }
     }
 }
 

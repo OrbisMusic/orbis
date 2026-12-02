@@ -26,9 +26,7 @@ fn url_allowed(url: &reqwest::Url) -> bool {
 static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
     crate::ai_http::ensure_tls_provider();
     // Cover Art Archive and Commons answer with redirects to their storage hosts; only follow known hosts.
-    let policy = reqwest::redirect::Policy::custom(|a| {
-        if a.previous().len() >= 5 || !url_allowed(a.url()) { a.stop() } else { a.follow() }
-    });
+    let policy = reqwest::redirect::Policy::custom(|a| if a.previous().len() >= 5 || !url_allowed(a.url()) { a.stop() } else { a.follow() });
     reqwest::Client::builder()
         .user_agent(orbis_catalog::USER_AGENT)
         .redirect(policy)
@@ -108,10 +106,14 @@ fn strip_track_prefix(s: &str) -> &str {
     let lead = |x: &str| x.chars().take_while(char::is_ascii_digit).count();
     let t = s.trim_start();
     let digits = lead(t);
-    if !(1..=3).contains(&digits) { return s; }
+    if !(1..=3).contains(&digits) {
+        return s;
+    }
     if let Some(after) = t[digits..].strip_prefix('-') {
         let d2 = lead(after);
-        if (1..=3).contains(&d2) && after[d2..].starts_with(' ') { return after[d2..].trim_start(); }
+        if (1..=3).contains(&d2) && after[d2..].starts_with(' ') {
+            return after[d2..].trim_start();
+        }
     }
     t[digits..].trim_start().strip_prefix(['-', '.', '_']).map_or(s, str::trim_start)
 }
@@ -119,10 +121,18 @@ fn strip_track_prefix(s: &str) -> &str {
 /// Base letter of an accented lowercase letter, so "Tìm Em Là Của Anh" matches an unaccented "Tim Em La Cua Anh".
 fn fold_accent(c: char) -> char {
     const GROUPS: [(&str, char); 8] = [
-        ("àáạảãâầấậẩẫăằắặẳẵäåā", 'a'), ("èéẹẻẽêềếệểễëē", 'e'), ("ìíịỉĩïîī", 'i'),
-        ("òóọỏõôồốộổỗơờớợởỡöøō", 'o'), ("ùúụủũưừứựửữüûū", 'u'), ("ỳýỵỷỹÿ", 'y'), ("đ", 'd'), ("ñ", 'n'),
+        ("àáạảãâầấậẩẫăằắặẳẵäåā", 'a'),
+        ("èéẹẻẽêềếệểễëē", 'e'),
+        ("ìíịỉĩïîī", 'i'),
+        ("òóọỏõôồốộổỗơờớợởỡöøō", 'o'),
+        ("ùúụủũưừứựửữüûū", 'u'),
+        ("ỳýỵỷỹÿ", 'y'),
+        ("đ", 'd'),
+        ("ñ", 'n'),
     ];
-    if c.is_ascii() { return c; }
+    if c.is_ascii() {
+        return c;
+    }
     GROUPS.iter().find(|(set, _)| set.contains(c)).map_or(c, |&(_, base)| base)
 }
 
@@ -231,10 +241,16 @@ pub async fn lookup_release(artist: &str, album: &str, hints: &MatchHints) -> Op
 /// `lookup_release` plus MusicBrainz credits; costs an extra MB round trip when iTunes won the match.
 pub async fn lookup_release_with_credits(artist: &str, album: &str, hints: &MatchHints) -> Option<OnlineRelease> {
     let mut rel = lookup_release(artist, album, hints).await?;
-    if rel.source == "iTunes" && let Some(mb) = mb_release(artist, album, hints).await {
+    if rel.source == "iTunes"
+        && let Some(mb) = mb_release(artist, album, hints).await
+    {
         // shortcut: pairs tracks by disc+track number, so a different MB edition can misalign bonus tracks; match by title if that shows up.
         for t in &mut rel.tracks {
-            if let Some(m) = mb.tracks.iter().find(|m| m.disc_number.unwrap_or(1) == t.disc_number.unwrap_or(1) && m.track_number.is_some() && m.track_number == t.track_number) {
+            if let Some(m) = mb
+                .tracks
+                .iter()
+                .find(|m| m.disc_number.unwrap_or(1) == t.disc_number.unwrap_or(1) && m.track_number.is_some() && m.track_number == t.track_number)
+            {
                 t.credits.clone_from(&m.credits);
             }
         }
@@ -249,13 +265,21 @@ fn mb_relation_credits(rels: Option<&Value>) -> Vec<MetadataCredit> {
     let mut out: Vec<MetadataCredit> = Vec::new();
     for r in rels.and_then(Value::as_array).into_iter().flatten() {
         let (Some(name), Some(kind)) = (str_at(r, "/artist/name"), str_at(r, "/type")) else { continue };
-        let attrs: Vec<&str> = r.get("attributes").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str)
-            .filter(|a| !matches!(*a, "guest" | "additional" | "solo" | "minor")).collect();
+        let attrs: Vec<&str> = r
+            .get("attributes")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter(|a| !matches!(*a, "guest" | "additional" | "solo" | "minor"))
+            .collect();
         let (role, instrument) = match kind {
             "instrument" | "vocal" => ("performer", Some(attrs.join(", ")).filter(|s| !s.is_empty()).or_else(|| (kind == "vocal").then(|| "vocals".into()))),
             other => (other, None),
         };
-        if out.len() >= 40 { break; }
+        if out.len() >= 40 {
+            break;
+        }
         if !out.iter().any(|c| c.name.eq_ignore_ascii_case(name) && c.role == role && c.instrument == instrument) {
             out.push(MetadataCredit { name: name.to_string(), role: role.to_string(), instrument });
         }
@@ -271,7 +295,10 @@ fn itunes_big_artwork(url: &str) -> String {
 async fn itunes_release(artist: &str, album: &str, hints: &MatchHints) -> Option<OnlineRelease> {
     let term = format!("{artist} {album}");
     let found = get_json("https://itunes.apple.com/search", &[("term", &term), ("media", "music"), ("entity", "album"), ("limit", "15")]).await?;
-    let best = found.get("results")?.as_array()?.iter()
+    let best = found
+        .get("results")?
+        .as_array()?
+        .iter()
         .filter(|r| plausible(u16_at(r, "/trackCount"), year_at(r, "/releaseDate"), hints))
         .map(|r| {
             let a = similarity(str_at(r, "/collectionName").unwrap_or(""), album);
@@ -324,15 +351,19 @@ pub async fn itunes_release_by_id(id: u64) -> Option<OnlineRelease> {
 }
 
 fn mb_credit_name(v: &Value) -> String {
-    v.get("artist-credit").and_then(Value::as_array).map(|a| {
-        a.iter().map(|c| format!("{}{}", str_at(c, "/name").unwrap_or(""), c.get("joinphrase").and_then(Value::as_str).unwrap_or(""))).collect()
-    }).unwrap_or_default()
+    v.get("artist-credit")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().map(|c| format!("{}{}", str_at(c, "/name").unwrap_or(""), c.get("joinphrase").and_then(Value::as_str).unwrap_or(""))).collect())
+        .unwrap_or_default()
 }
 
 async fn mb_release(artist: &str, album: &str, hints: &MatchHints) -> Option<OnlineRelease> {
     let q = format!("release:\"{}\" AND artist:\"{}\"", mb_term(album), mb_term(artist));
     let found = get_json("https://musicbrainz.org/ws/2/release", &[("query", &q), ("fmt", "json"), ("limit", "8")]).await?;
-    let best = found.get("releases")?.as_array()?.iter()
+    let best = found
+        .get("releases")?
+        .as_array()?
+        .iter()
         .filter(|r| plausible(u16_at(r, "/track-count"), year_at(r, "/date"), hints))
         .map(|r| {
             let a = similarity(str_at(r, "/title").unwrap_or(""), album);
@@ -375,9 +406,12 @@ pub async fn mb_release_by_id(id: &str) -> Option<OnlineRelease> {
             });
         }
     }
-    let genre = d.get("genres").and_then(Value::as_array)
+    let genre = d
+        .get("genres")
+        .and_then(Value::as_array)
         .and_then(|g| g.iter().max_by_key(|x| x.get("count").and_then(Value::as_u64).unwrap_or(0)))
-        .and_then(|g| str_at(g, "/name")).map(str::to_string);
+        .and_then(|g| str_at(g, "/name"))
+        .map(str::to_string);
     let cover = format!("https://coverartarchive.org/release/{id}/front-1200");
     Some(OnlineRelease {
         source: "MusicBrainz",
@@ -460,7 +494,10 @@ pub async fn release_candidates(artist: &str, album: &str, limit: usize) -> Vec<
 /// whose artist tag is only the uploader, e.g. title "Bond - viva!", artist "BONDshineOficial".
 fn track_query_candidates(artist: &str, title: &str) -> Vec<(String, String)> {
     let mut out = vec![(artist.to_string(), title.to_string())];
-    if let Some((l, r)) = title.split_once(" - ").map(|(l, r)| (l.trim(), r.trim())) && !l.is_empty() && !r.is_empty() {
+    if let Some((l, r)) = title.split_once(" - ").map(|(l, r)| (l.trim(), r.trim()))
+        && !l.is_empty()
+        && !r.is_empty()
+    {
         out.push((l.to_string(), r.to_string()));
         out.push((r.to_string(), l.to_string()));
     }
@@ -518,7 +555,10 @@ async fn lookup_track_once(artist: &str, title: &str) -> Option<(OnlineTrack, On
     }
     let q = format!("recording:\"{}\" AND artist:\"{}\"", mb_term(title), mb_term(artist));
     let found = get_json("https://musicbrainz.org/ws/2/recording", &[("query", &q), ("fmt", "json"), ("limit", "8")]).await?;
-    let r = found.get("recordings")?.as_array()?.iter()
+    let r = found
+        .get("recordings")?
+        .as_array()?
+        .iter()
         .map(|r| (similarity(str_at(r, "/title").unwrap_or(""), title), similarity(&mb_credit_name(r), artist), r))
         .filter(|(a, b, _)| *a > 0 && *b > 0)
         .max_by_key(|(a, b, _)| a * 2 + b)?
@@ -535,7 +575,8 @@ pub async fn lookup_track_acoustic(path: &Path, duration_secs: f64, key: &str) -
     let p = path.to_path_buf();
     let fp = tokio::task::spawn_blocking(move || orbis_analysis::chromaprint_base64(&p)).await.ok()??;
     let dur = format!("{:.0}", duration_secs.max(1.0));
-    let found = get_json("https://api.acoustid.org/v2/lookup", &[("client", key.trim()), ("meta", "recordingids"), ("duration", &dur), ("fingerprint", &fp)]).await?;
+    let found =
+        get_json("https://api.acoustid.org/v2/lookup", &[("client", key.trim()), ("meta", "recordingids"), ("duration", &dur), ("fingerprint", &fp)]).await?;
     let id = acoustid_best_recording(&found)?;
     let r = get_json(&format!("https://musicbrainz.org/ws/2/recording/{id}"), &[("inc", "releases+artist-credits+isrcs"), ("fmt", "json")]).await?;
     mb_recording(&r)
@@ -543,7 +584,10 @@ pub async fn lookup_track_acoustic(path: &Path, duration_secs: f64, key: &str) -
 
 /// Recording id of the best AcoustID match; weak matches (< 0.8) are ignored so a wrong song never wins.
 fn acoustid_best_recording(found: &Value) -> Option<String> {
-    found.get("results")?.as_array()?.iter()
+    found
+        .get("results")?
+        .as_array()?
+        .iter()
         .filter(|r| r.get("score").and_then(Value::as_f64).unwrap_or(0.0) >= 0.8)
         .max_by(|a, b| a["score"].as_f64().unwrap_or(0.0).total_cmp(&b["score"].as_f64().unwrap_or(0.0)))
         .and_then(|r| str_at(r, "/recordings/0/id"))
@@ -584,7 +628,13 @@ pub fn match_tracks(local: &[Track], online: &[OnlineTrack]) -> Vec<Option<usize
             let mut s = similarity(&l.title, &o.title) * 2;
             if let Some(d) = o.duration_secs.filter(|_| l.duration > 0.0) {
                 let diff = (d - l.duration).abs();
-                s += if diff <= 2.0 { 2 } else if diff <= 6.0 { 1 } else { 0 };
+                s += if diff <= 2.0 {
+                    2
+                } else if diff <= 6.0 {
+                    1
+                } else {
+                    0
+                };
             }
             if same_len && li == oi {
                 s += 1;
@@ -661,7 +711,10 @@ pub async fn lookup_artist(name: &str) -> Option<OnlineArtist> {
     }
     let q = format!("artist:\"{}\"", mb_term(name));
     let found = get_json("https://musicbrainz.org/ws/2/artist", &[("query", &q), ("fmt", "json"), ("limit", "5")]).await?;
-    let best = found.get("artists")?.as_array()?.iter()
+    let best = found
+        .get("artists")?
+        .as_array()?
+        .iter()
         .filter(|a| similarity(str_at(a, "/name").unwrap_or(""), name) == 2)
         .max_by_key(|a| a.get("score").and_then(Value::as_u64).unwrap_or(0))?;
     let id = str_at(best, "/id")?.to_string();
@@ -669,11 +722,21 @@ pub async fn lookup_artist(name: &str) -> Option<OnlineArtist> {
     let d = detail.as_ref().unwrap_or(best);
     let rels = d.get("relations").and_then(Value::as_array).cloned().unwrap_or_default();
     let rel_url = |kind: &str| rels.iter().find(|r| str_at(r, "/type") == Some(kind)).and_then(|r| str_at(r, "/url/resource")).map(str::to_string);
-    let members: Vec<String> = rels.iter()
+    let members: Vec<String> = rels
+        .iter()
         .filter(|r| str_at(r, "/type") == Some("member of band") && str_at(r, "/direction") == Some("backward"))
         .filter_map(|r| str_at(r, "/artist/name").map(str::to_string))
-        .fold(Vec::new(), |mut acc, n| { if !acc.contains(&n) { acc.push(n); } acc });
-    let mut genres: Vec<(u64, String)> = d.get("genres").and_then(Value::as_array).into_iter().flatten()
+        .fold(Vec::new(), |mut acc, n| {
+            if !acc.contains(&n) {
+                acc.push(n);
+            }
+            acc
+        });
+    let mut genres: Vec<(u64, String)> = d
+        .get("genres")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
         .filter_map(|g| Some((g.get("count").and_then(Value::as_u64).unwrap_or(0), str_at(g, "/name")?.to_string())))
         .collect();
     genres.sort_by_key(|g| std::cmp::Reverse(g.0));
@@ -776,19 +839,33 @@ mod tests {
             {"type": "vocal", "artist": {"name": "Singer"}, "attributes": []}
         ]);
         let got: Vec<(String, String, Option<String>)> = mb_relation_credits(Some(&rels)).into_iter().map(|c| (c.name, c.role, c.instrument)).collect();
-        assert_eq!(got, vec![
-            ("Teo Macero".into(), "producer".into(), None),
-            ("Bill Evans".into(), "performer".into(), Some("piano".into())),
-            ("Singer".into(), "performer".into(), Some("vocals".into())),
-        ]);
+        assert_eq!(
+            got,
+            vec![
+                ("Teo Macero".into(), "producer".into(), None),
+                ("Bill Evans".into(), "performer".into(), Some("piano".into())),
+                ("Singer".into(), "performer".into(), Some("vocals".into())),
+            ]
+        );
         assert!(mb_relation_credits(None).is_empty());
     }
 
     fn tr(title: &str, dur: f64) -> Track {
         Track {
-            id: title.into(), title: title.into(), album: String::new(), artist: String::new(), genre: String::new(),
-            duration: dur, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false,
-            wave: vec![], cover_path: None, audio_path: std::path::PathBuf::new(),
+            id: title.into(),
+            title: title.into(),
+            album: String::new(),
+            artist: String::new(),
+            genre: String::new(),
+            duration: dur,
+            sample_rate: 44_100,
+            bit_depth: 16,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: vec![],
+            cover_path: None,
+            audio_path: std::path::PathBuf::new(),
         }
     }
 
@@ -830,7 +907,13 @@ mod tests {
 
     #[test]
     fn only_catalog_hosts_are_reachable() {
-        for ok in ["https://itunes.apple.com/search", "https://is1-ssl.mzstatic.com/a.jpg", "https://ia800.us.archive.org/x", "https://en.wikipedia.org/api", "https://thumb.wikimedia.org/x.jpg"] {
+        for ok in [
+            "https://itunes.apple.com/search",
+            "https://is1-ssl.mzstatic.com/a.jpg",
+            "https://ia800.us.archive.org/x",
+            "https://en.wikipedia.org/api",
+            "https://thumb.wikimedia.org/x.jpg",
+        ] {
             assert!(url_allowed(&reqwest::Url::parse(ok).unwrap()), "{ok}");
         }
         for bad in ["http://itunes.apple.com/search", "https://evil.com/x", "https://mzstatic.com.evil.com/x", "https://127.0.0.1/"] {
@@ -852,14 +935,31 @@ mod live {
         assert!(!it.tracks.is_empty());
         let mb = mb_release("Miles Davis", "Kind of Blue", &MatchHints::default()).await;
         if let Some(mb) = &mb {
-            println!("MB {} | {:?} | {:?} | {:?} | {} tracks | isrc0 {:?}", mb.album_title, mb.label, mb.catalog_number, mb.barcode, mb.tracks.len(), mb.tracks.first().and_then(|t| t.isrc.clone()));
+            println!(
+                "MB {} | {:?} | {:?} | {:?} | {} tracks | isrc0 {:?}",
+                mb.album_title,
+                mb.label,
+                mb.catalog_number,
+                mb.barcode,
+                mb.tracks.len(),
+                mb.tracks.first().and_then(|t| t.isrc.clone())
+            );
         } else {
             println!("MB release: none (server busy?)");
         }
         let (t, r) = lookup_track("Radiohead", "Karma Police").await.expect("track");
         println!("track {} #{:?} on {} ({:?})", t.title, t.track_number, r.album_title, r.release_date);
         let a = lookup_artist("Radiohead").await.expect("artist");
-        println!("artist {} {:?} {:?} from {:?} members {:?} img {:?} wiki {:?}", a.name, a.artist_type, a.active_from, a.origin, a.members, a.image_url, a.wiki_extract.as_deref().map(|s| &s[..s.len().min(80)]));
+        println!(
+            "artist {} {:?} {:?} from {:?} members {:?} img {:?} wiki {:?}",
+            a.name,
+            a.artist_type,
+            a.active_from,
+            a.origin,
+            a.members,
+            a.image_url,
+            a.wiki_extract.as_deref().map(|s| &s[..s.len().min(80)])
+        );
         assert!(a.image_url.is_some() && a.wiki_extract.is_some());
         let dir = std::env::temp_dir().join(format!("orbis-live-{}", std::process::id()));
         let img = download_image(a.image_url.as_deref().unwrap(), &dir).await;

@@ -1,8 +1,7 @@
 use crate::OrbisStore;
 use anyhow::Result;
 use orbis_types::{
-    AiEngineConfig, ColorMode, DeckThemeId, DspConfig, LayoutSlots, ListenLaterItem, LocaleId,
-    PlayHistoryEntry, Playlist, RadioStation, RepeatMode, VolumeMode,
+    AiEngineConfig, ColorMode, DeckThemeId, DspConfig, LayoutSlots, ListenLaterItem, LocaleId, PlayHistoryEntry, Playlist, RadioStation, RepeatMode, VolumeMode,
 };
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
@@ -93,7 +92,11 @@ pub fn default_music_dir() -> Option<std::path::PathBuf> {
     dirs::audio_dir().or_else(|| dirs::home_dir().map(|h| h.join("Music")))
 }
 
-impl Default for PersistedSession { fn default() -> Self { Self::default_for(&[]) } }
+impl Default for PersistedSession {
+    fn default() -> Self {
+        Self::default_for(&[])
+    }
+}
 
 impl PersistedSession {
     pub fn default_for(track_ids: &[String]) -> Self {
@@ -102,17 +105,35 @@ impl PersistedSession {
         let deep_focus: Vec<String> = [2, 4].into_iter().filter_map(pick).collect();
         Self {
             elapsed: 0.0,
-            source: "Your Shelf".into(), mix_key: None, feature_index: 0, volume: 72,
-            volume_mode: VolumeMode::Dsp64Bit, muted: false, shuffle: false, repeat: RepeatMode::Off,
-            orbit_radio: true, liked: Vec::new(), saved_mix_keys: Vec::new(),
+            source: "Your Shelf".into(),
+            mix_key: None,
+            feature_index: 0,
+            volume: 72,
+            volume_mode: VolumeMode::Dsp64Bit,
+            muted: false,
+            shuffle: false,
+            repeat: RepeatMode::Off,
+            orbit_radio: true,
+            liked: Vec::new(),
+            saved_mix_keys: Vec::new(),
             playlists: vec![
                 Playlist { key: "afterdark".into(), name: "After Midnight".into(), songs: after_dark, smart: None },
                 Playlist { key: "focus".into(), name: "Deep Focus".into(), songs: deep_focus, smart: None },
             ],
-            play_history: Vec::new(), listen_later: Vec::new(), radio_stations: Vec::new(),
-            theme: DeckThemeId::ObsidianLavender, color_mode: ColorMode::Dark,
-            locale: LocaleId::En, slots: LayoutSlots::default(), dsp: DspConfig::default(),
-            ai: AiEngineConfig::default(), au_chain: Default::default(), recent_searches: Vec::new(), ratings: Default::default(), play_counts: Default::default(), bookmarks: Vec::new(),
+            play_history: Vec::new(),
+            listen_later: Vec::new(),
+            radio_stations: Vec::new(),
+            theme: DeckThemeId::ObsidianLavender,
+            color_mode: ColorMode::Dark,
+            locale: LocaleId::En,
+            slots: LayoutSlots::default(),
+            dsp: DspConfig::default(),
+            ai: AiEngineConfig::default(),
+            au_chain: Default::default(),
+            recent_searches: Vec::new(),
+            ratings: Default::default(),
+            play_counts: Default::default(),
+            bookmarks: Vec::new(),
             library_folders: default_music_dir().into_iter().collect(),
             last_library_scan_unix: 0,
             extra_separators: Vec::new(),
@@ -138,11 +159,10 @@ fn lenient_theme<'de, D: serde::Deserializer<'de>>(d: D) -> Result<DeckThemeId, 
 
 impl OrbisStore {
     pub fn load_session(&self, track_ids: &[String]) -> PersistedSession {
-        let raw: Option<String> = self
-            .conn
-            .query_row("SELECT val FROM kv_state WHERE key = 'session_v1'", [], |r| r.get(0))
-            .ok();
-        let Some(json) = raw else { return PersistedSession::default_for(track_ids); };
+        let raw: Option<String> = self.conn.query_row("SELECT val FROM kv_state WHERE key = 'session_v1'", [], |r| r.get(0)).ok();
+        let Some(json) = raw else {
+            return PersistedSession::default_for(track_ids);
+        };
         let Ok(mut s) = serde_json::from_str::<PersistedSession>(&json) else {
             // Keep the unreadable blob so the next save_session cannot destroy it irrecoverably.
             let _ = self.conn.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES ('session_v1_bad', ?1)", params![json]);
@@ -192,7 +212,10 @@ mod tests {
     #[test]
     fn play_counts_are_seeded_once_from_history() {
         let dir = std::env::temp_dir().join(format!("orbis-plays-{}", std::process::id()));
-        let st = { std::fs::create_dir_all(&dir).unwrap(); OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap() };
+        let st = {
+            std::fs::create_dir_all(&dir).unwrap();
+            OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).unwrap()
+        };
         let entry = |pct: u8| PlayHistoryEntry { id: 0, track_id: "t".into(), played_at_unix: 1, played_pct: pct, duration: 1.0 };
         let mut s = PersistedSession { play_history: vec![entry(100), entry(31), entry(10)], ..Default::default() };
         st.save_session(&s).unwrap();
@@ -202,5 +225,4 @@ mod tests {
         assert_eq!(st.load_session(&[]).play_counts.get("t"), Some(&40), "existing counts are not re-seeded");
         let _ = std::fs::remove_dir_all(&dir);
     }
-
 }

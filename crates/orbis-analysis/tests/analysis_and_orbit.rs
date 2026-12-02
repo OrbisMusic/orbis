@@ -1,6 +1,6 @@
-use orbis_analysis::r128_waveform::StreamingR128Waveform;
 use orbis_analysis::OrbitIndex;
 use orbis_analysis::mel_vector::StreamingMel64;
+use orbis_analysis::r128_waveform::StreamingR128Waveform;
 use orbis_types::CurationState;
 use std::f32::consts::PI;
 use std::time::Instant;

@@ -17,10 +17,10 @@ use crate::playlist::PlaylistViewState;
 use crate::queue::QueueUiState;
 use crate::radio::{LiveRadioPlayer, RadioViewState};
 use crate::remote_bridge::RemoteBridge;
-use crate::shell_state::ShellHostState;
 use crate::responsive::LayoutMetrics;
 use crate::search::SearchViewState;
 use crate::settings::ai_state::AiEngineUiState;
+use crate::shell_state::ShellHostState;
 use crate::toast::ToastQueue;
 use crate::tracks::TracksViewState;
 use crate::user_tags::UserTagsViewState;
@@ -220,16 +220,36 @@ pub struct OrbisApp {
     pub exclusive_mode: bool,
     pub resync_delay_ms: u16,
     pub remote_auth: Arc<PairingManager>,
-    pub remote_port: u16, pub remote_bridge: RemoteBridge, pub shelf_offset: usize, pub shelf_wheel_accum: f32, pub carousel_drag: Option<crate::carousel_drag::CarouselDrag>, pub mfy_menu: Option<String>, pub detail_menu: Option<&'static str>, pub menu_hot: Option<bool>, pub shelf_step_px: f32, pub toasts: ToastQueue,
-    pub menubar: MenuBarMarquee, pub dock_icon: crate::dock_icon::DockIcon, pub spectro: crate::spectrogram_view::SpectroState, pub spectro_drawer: crate::spectrogram_view::SpectroDrawer, pub wave_bounds: Option<Bounds<Pixels>>, pub vol_bounds: Option<Bounds<Pixels>>,
-    pub wave_dragging: bool, pub sidebar_width: f32, pub resizing_sidebar: bool, pub compact_sidebar_open: bool,
-    pub layout: LayoutMetrics, pub(crate) applied_blur: bool, pub importing: bool,
+    pub remote_port: u16,
+    pub remote_bridge: RemoteBridge,
+    pub shelf_offset: usize,
+    pub shelf_wheel_accum: f32,
+    pub carousel_drag: Option<crate::carousel_drag::CarouselDrag>,
+    pub mfy_menu: Option<String>,
+    pub detail_menu: Option<&'static str>,
+    pub menu_hot: Option<bool>,
+    pub shelf_step_px: f32,
+    pub toasts: ToastQueue,
+    pub menubar: MenuBarMarquee,
+    pub dock_icon: crate::dock_icon::DockIcon,
+    pub spectro: crate::spectrogram_view::SpectroState,
+    pub spectro_drawer: crate::spectrogram_view::SpectroDrawer,
+    pub wave_bounds: Option<Bounds<Pixels>>,
+    pub vol_bounds: Option<Bounds<Pixels>>,
+    pub wave_dragging: bool,
+    pub sidebar_width: f32,
+    pub resizing_sidebar: bool,
+    pub compact_sidebar_open: bool,
+    pub layout: LayoutMetrics,
+    pub(crate) applied_blur: bool,
+    pub importing: bool,
     /// Wakes the demand-driven event loop (core events, config watcher).
     pub wake_tx: async_channel::Sender<()>,
     pub(crate) sleep_timer: Option<crate::sleep_timer::SleepTimer>,
     /// Live `ui.sock` control plane; dropping it removes the socket file.
     pub(crate) ui_socket: Option<crate::ui_socket::UiSocketServer>,
-    pub(crate) persist_dirty: bool, pub(crate) last_persist: Instant,
+    pub(crate) persist_dirty: bool,
+    pub(crate) last_persist: Instant,
     /// Shortcut overrides last bound to GPUI (`None` until the first frame binds them).
     pub(crate) applied_shortcuts: Option<std::collections::BTreeMap<String, String>>,
     /// Settings ▸ Shortcuts row waiting for a chord, and why the last one was refused.
@@ -239,4 +259,3 @@ pub struct OrbisApp {
     pub(crate) cmd_down_at: Option<Instant>,
     pub(crate) held_mods: gpui::Modifiers,
 }
-

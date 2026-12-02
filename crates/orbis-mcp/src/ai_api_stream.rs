@@ -35,10 +35,14 @@ pub fn extract_provider_text(val: &Value, is_anthropic: bool) -> Option<String> 
 
 pub fn extract_sse_delta(data: &str, is_anthropic: bool) -> Option<String> {
     let t = data.trim();
-    if t.is_empty() || t == "[DONE]" { return None; }
+    if t.is_empty() || t == "[DONE]" {
+        return None;
+    }
     let v: Value = serde_json::from_str(t).ok()?;
     let delta = if is_anthropic {
-        if v.get("type").and_then(Value::as_str) != Some("content_block_delta") { return None; }
+        if v.get("type").and_then(Value::as_str) != Some("content_block_delta") {
+            return None;
+        }
         v.pointer("/delta/text")?.as_str()?
     } else {
         v.pointer("/choices/0/delta/content")?.as_str()?
@@ -106,17 +110,24 @@ pub async fn call_api_stream(
     let mut req = client.post(url);
     if is_anthropic {
         let key = api_key.ok_or_else(|| "Missing Anthropic API key".to_string())?;
-        req = req.header("x-api-key", key).header("anthropic-version", "2023-06-01")
+        req = req
+            .header("x-api-key", key)
+            .header("anthropic-version", "2023-06-01")
             .json(&json!({ "model": model, "max_tokens": 1024, "stream": true, "system": system, "messages": [{ "role": "user", "content": user_prompt }] }));
     } else {
-        if let Some(key) = api_key { req = req.bearer_auth(key); }
+        if let Some(key) = api_key {
+            req = req.bearer_auth(key);
+        }
         req = req.json(&json!({ "model": model, "temperature": 0.2, "stream": true, "messages": [{ "role": "system", "content": system }, { "role": "user", "content": user_prompt }] }));
     }
     let mut resp = req.send().await.map_err(|e| format!("Network error: {e}"))?;
     let status = resp.status();
     if !status.is_success() {
         let raw = read_response_bounded(resp, MAX_ERROR_BODY_BYTES).await.unwrap_or_default();
-        let detail = serde_json::from_str::<Value>(&raw).ok().and_then(|v| v.pointer("/error/message").and_then(Value::as_str).map(str::to_string)).unwrap_or_else(|| "request rejected".into());
+        let detail = serde_json::from_str::<Value>(&raw)
+            .ok()
+            .and_then(|v| v.pointer("/error/message").and_then(Value::as_str).map(str::to_string))
+            .unwrap_or_else(|| "request rejected".into());
         return Err(format!("{} HTTP {}: {detail}", provider.label(), status.as_u16()));
     }
     let (mut buf, mut acc, mut raw_all, mut total_bytes) = (Vec::new(), String::new(), Vec::new(), 0_usize);
@@ -125,7 +136,9 @@ pub async fn call_api_stream(
         if total_bytes > MAX_STREAM_BYTES {
             break;
         }
-        if acc.is_empty() { raw_all.extend_from_slice(&chunk); }
+        if acc.is_empty() {
+            raw_all.extend_from_slice(&chunk);
+        }
         buf.extend_from_slice(&chunk);
         while let Some(line) = take_line(&mut buf) {
             if let Some(data) = line.trim().strip_prefix("data:")
@@ -136,7 +149,9 @@ pub async fn call_api_stream(
             }
         }
     }
-    if !acc.trim().is_empty() { return Ok(acc.trim().to_string()); }
+    if !acc.trim().is_empty() {
+        return Ok(acc.trim().to_string());
+    }
     let val: Value = serde_json::from_slice(&raw_all).map_err(|e| format!("Invalid API response: {e}"))?;
     let text = extract_provider_text(&val, is_anthropic).ok_or_else(|| format!("{} returned empty text", provider.label()))?;
     on_delta(&text);

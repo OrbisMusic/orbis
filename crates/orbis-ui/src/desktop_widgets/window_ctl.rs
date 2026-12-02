@@ -29,7 +29,9 @@ mod macos {
     }
 
     /// Level just above Finder's desktop icons, under every normal window.
-    pub fn widget_level() -> i64 { unsafe { CGWindowLevelForKey(DESKTOP_ICON_LEVEL_KEY) as i64 + 1 } }
+    pub fn widget_level() -> i64 {
+        unsafe { CGWindowLevelForKey(DESKTOP_ICON_LEVEL_KEY) as i64 + 1 }
+    }
 
     pub fn pin(window: &gpui::Window, level_offset: i64) {
         let Some(win) = ns_window(window) else { return };
@@ -46,7 +48,11 @@ mod macos {
     }
 
     pub fn drop_shadow(window: &gpui::Window) {
-        if let Some(win) = ns_window(window) { unsafe { let _: () = msg_send![win, setHasShadow: NO]; } }
+        if let Some(win) = ns_window(window) {
+            unsafe {
+                let _: () = msg_send![win, setHasShadow: NO];
+            }
+        }
     }
 
     pub fn is_occluded(window: &gpui::Window) -> bool {
@@ -56,15 +62,26 @@ mod macos {
     }
 
     pub fn order_out(window: &gpui::Window) {
-        if let Some(win) = ns_window(window) { unsafe { let _: () = msg_send![win, orderOut: nil]; } }
+        if let Some(win) = ns_window(window) {
+            unsafe {
+                let _: () = msg_send![win, orderOut: nil];
+            }
+        }
     }
 
     pub fn order_front(window: &gpui::Window) {
-        if let Some(win) = ns_window(window) { unsafe { let _: () = msg_send![win, makeKeyAndOrderFront: nil]; } }
+        if let Some(win) = ns_window(window) {
+            unsafe {
+                let _: () = msg_send![win, makeKeyAndOrderFront: nil];
+            }
+        }
     }
 
     pub fn is_visible(window: &gpui::Window) -> bool {
-        ns_window(window).is_some_and(|w| { let v: bool = unsafe { msg_send![w, isVisible] }; v })
+        ns_window(window).is_some_and(|w| {
+            let v: bool = unsafe { msg_send![w, isVisible] };
+            v
+        })
     }
 }
 
@@ -89,7 +106,10 @@ pub fn is_occluded(window: &Window) -> bool {
     #[cfg(target_os = "macos")]
     return macos::is_occluded(window);
     #[cfg(not(target_os = "macos"))]
-    { let _ = window; false }
+    {
+        let _ = window;
+        false
+    }
 }
 
 /// Hides a window without destroying it (main window while widgets live on).
@@ -111,5 +131,8 @@ pub fn is_visible(window: &Window) -> bool {
     #[cfg(target_os = "macos")]
     return macos::is_visible(window);
     #[cfg(not(target_os = "macos"))]
-    { let _ = window; true }
+    {
+        let _ = window;
+        true
+    }
 }

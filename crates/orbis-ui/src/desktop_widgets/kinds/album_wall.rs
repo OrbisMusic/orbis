@@ -15,7 +15,12 @@ pub fn distinct_keys<'a>(keys: impl IntoIterator<Item = &'a str>, n: usize) -> V
 
 /// One wall tile, detached from `app.tracks` so it can be cached across frames.
 #[derive(Clone)]
-struct Tile { key: String, cover: Option<std::path::PathBuf>, album: String, ids: Vec<String> }
+struct Tile {
+    key: String,
+    cover: Option<std::path::PathBuf>,
+    album: String,
+    ids: Vec<String>,
+}
 
 /// Inputs that change which albums the wall shows; the grouping is only redone when they change.
 type Fingerprint = (usize, usize, usize, bool, usize);
@@ -37,39 +42,55 @@ fn build_tiles(app: &crate::state::OrbisApp, favorites: bool, n: usize) -> Vec<T
         let mut out = distinct_keys(keys.iter().map(String::as_str), n);
         // Top up with library albums so a fresh install still shows a full wall.
         for (key, _) in groups.iter() {
-            if out.len() >= n { break; }
-            if !out.contains(key) { out.push(key.clone()); }
+            if out.len() >= n {
+                break;
+            }
+            if !out.contains(key) {
+                out.push(key.clone());
+            }
         }
         out
     };
-    ordered.iter().filter_map(|key| groups.iter().find(|(k, _)| k == key)).map(|(key, ix)| {
-        let lead = &app.tracks[ix[0]];
-        Tile {
-            key: key.clone(),
-            cover: lead.cover_path.clone(),
-            album: lead.album.clone(),
-            ids: ix.iter().map(|&i| app.tracks[i].id.clone()).collect(),
-        }
-    }).collect()
+    ordered
+        .iter()
+        .filter_map(|key| groups.iter().find(|(k, _)| k == key))
+        .map(|(key, ix)| {
+            let lead = &app.tracks[ix[0]];
+            Tile { key: key.clone(), cover: lead.cover_path.clone(), album: lead.album.clone(), ids: ix.iter().map(|&i| app.tracks[i].id.clone()).collect() }
+        })
+        .collect()
 }
 
 pub fn render(ctx: &WidgetCtx) -> AnyElement {
     let app = ctx.app;
-    let (cols, rows) = match ctx.size() { WidgetSize::S => (2, 2), WidgetSize::M => (4, 2), WidgetSize::L => (3, 3) };
+    let (cols, rows) = match ctx.size() {
+        WidgetSize::S => (2, 2),
+        WidgetSize::M => (4, 2),
+        WidgetSize::L => (3, 3),
+    };
     let favorites = ctx.opt("source") == Some("favorites");
     // shortcut: length-based fingerprint misses same-length edits (e.g. a tag rename); they show after the next play/like.
     let fp: Fingerprint = (app.tracks.len(), app.session.play_history.len(), app.session.liked.len(), favorites, cols * rows);
     let tiles = CACHE.with(|c| {
         let mut c = c.borrow_mut();
-        if let Some((_, t)) = c.iter().find(|(f, _)| *f == fp) { return t.clone(); }
+        if let Some((_, t)) = c.iter().find(|(f, _)| *f == fp) {
+            return t.clone();
+        }
         let t = build_tiles(app, favorites, cols * rows);
         c.retain(|(f, _)| (f.3, f.4) != (fp.3, fp.4));
         c.push((fp, t.clone()));
         t
     });
     if tiles.is_empty() {
-        return div().size_full().flex().items_center().justify_center().text_size(px(12.0)).text_color(ctx.ink.subtle)
-            .child(t(app.session.locale, "widgets.no_albums")).into_any_element();
+        return div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(12.0))
+            .text_color(ctx.ink.subtle)
+            .child(t(app.session.locale, "widgets.no_albums"))
+            .into_any_element();
     }
     let gap = 8.0;
     let cell = ((ctx.w - 24.0 - gap * (cols as f32 - 1.0)) / cols as f32).min((ctx.h - 24.0 - gap * (rows as f32 - 1.0)) / rows as f32);
@@ -79,7 +100,10 @@ pub fn render(ctx: &WidgetCtx) -> AnyElement {
         let (ids, name) = (tile.ids, tile.album);
         div()
             .id(SharedString::from(format!("aw-{}", tile.key)))
-            .size(px(cell)).rounded(px(8.0)).overflow_hidden().cursor_pointer()
+            .size(px(cell))
+            .rounded(px(8.0))
+            .overflow_hidden()
+            .cursor_pointer()
             .when(live, |el| el.border_2().border_color(ctx.ink.accent))
             .hover(|s| s.opacity(0.85))
             .on_click(ctx.act(move |a| a.start_queue(ids.clone(), 0, name.clone(), None)))

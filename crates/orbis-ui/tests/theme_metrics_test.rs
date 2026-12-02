@@ -17,16 +17,8 @@ fn resolved_with(
         id: "test-theme".into(),
         name: "Test Theme".into(),
         colors,
-        typography: ThemeTypography {
-            ui_font: ui_font.map(str::to_string),
-            mono_font: mono_font.map(str::to_string),
-            base_size,
-        },
-        chrome: ThemeChrome {
-            corner_radius,
-            border_width,
-            ..ThemeChrome::default()
-        },
+        typography: ThemeTypography { ui_font: ui_font.map(str::to_string), mono_font: mono_font.map(str::to_string), base_size },
+        chrome: ThemeChrome { corner_radius, border_width, ..ThemeChrome::default() },
         takeover: false,
         mini_player: None,
         widgets_skin: None,
@@ -36,19 +28,10 @@ fn resolved_with(
 #[test]
 fn parse_hex_rgba_supports_short_six_and_eight_digit_hex() {
     let short = parse_hex_rgba("#f0a").expect("#rgb parses");
-    assert!(
-        (short.r - 1.0).abs() < 1e-4
-            && short.g < 1e-4
-            && (short.b - 170.0 / 255.0).abs() < 1e-4
-            && (short.a - 1.0).abs() < 1e-4
-    );
+    assert!((short.r - 1.0).abs() < 1e-4 && short.g < 1e-4 && (short.b - 170.0 / 255.0).abs() < 1e-4 && (short.a - 1.0).abs() < 1e-4);
 
     let six = parse_hex_rgba("#112233").expect("#rrggbb parses");
-    assert!(
-        (six.r - 17.0 / 255.0).abs() < 1e-4
-            && (six.g - 34.0 / 255.0).abs() < 1e-4
-            && (six.b - 51.0 / 255.0).abs() < 1e-4
-    );
+    assert!((six.r - 17.0 / 255.0).abs() < 1e-4 && (six.g - 34.0 / 255.0).abs() < 1e-4 && (six.b - 51.0 / 255.0).abs() < 1e-4);
 
     let eight = parse_hex_rgba("#10203080").expect("#rrggbbaa parses");
     assert!((eight.a - 128.0 / 255.0).abs() < 1e-4);
@@ -71,19 +54,10 @@ fn palette_from_resolved_applies_custom_dark_and_light_tokens() {
     dark_colors.warning = "#f59e0b".into();
     dark_colors.success = "#10b981".into();
 
-    let dark_theme = resolved_with(
-        dark_colors,
-        14.0,
-        10.0,
-        1.5,
-        Some("Inter"),
-        Some("JetBrains Mono"),
-    );
+    let dark_theme = resolved_with(dark_colors, 14.0, 10.0, 1.5, Some("Inter"), Some("JetBrains Mono"));
     let dark_pal = Palette::from_resolved(&dark_theme);
     assert!((dark_pal.canvas.r - 5.0 / 255.0).abs() < 1e-4);
-    assert!(
-        (dark_pal.accent.r - 1.0).abs() < 1e-4 && (dark_pal.accent.g - 136.0 / 255.0).abs() < 1e-4
-    );
+    assert!((dark_pal.accent.r - 1.0).abs() < 1e-4 && (dark_pal.accent.g - 136.0 / 255.0).abs() < 1e-4);
     assert!((dark_pal.surface.b - 24.0 / 255.0).abs() < 1e-4);
     assert!((dark_pal.danger.r - 225.0 / 255.0).abs() < 1e-4);
     assert!((dark_pal.success.g - 185.0 / 255.0).abs() < 1e-4);
@@ -104,14 +78,7 @@ fn palette_from_resolved_applies_custom_dark_and_light_tokens() {
 
 #[test]
 fn theme_metrics_scales_text_px_radius_and_border_correctly() {
-    let theme = resolved_with(
-        SemanticColors::default_dark(),
-        13.5,
-        12.0,
-        1.0,
-        Some("Inter"),
-        Some("JetBrains Mono"),
-    );
+    let theme = resolved_with(SemanticColors::default_dark(), 13.5, 12.0, 1.0, Some("Inter"), Some("JetBrains Mono"));
     let m1 = ThemeMetrics::from_resolved(&theme, 1.5);
     assert_eq!(m1.ui_font.as_ref(), "Inter");
     assert_eq!(m1.mono_font.as_ref(), "JetBrains Mono");
@@ -146,29 +113,14 @@ fn layout_metrics_compute_zoomed_matches_logical_viewport() {
     let expected = LayoutMetrics::compute(1360.0 / 1.5, 860.0 / 1.5, true, 232.0, false);
     assert_eq!(zoomed, expected);
 
-    let all_cols = TrackColumnVisibility {
-        index: true,
-        length: true,
-        artist: true,
-        album: true,
-        format: true,
-        genre: true,
-        rating: true,
-        plays: true,
-    };
+    let all_cols = TrackColumnVisibility { index: true, length: true, artist: true, album: true, format: true, genre: true, rating: true, plays: true };
     assert_eq!(zoomed.album_cols(), expected.album_cols());
     assert_eq!(zoomed.shelf_cols(), expected.shelf_cols());
     assert_eq!(zoomed.genre_cols(), expected.genre_cols());
-    assert_eq!(
-        zoomed.tracks_visible_cols(all_cols),
-        expected.tracks_visible_cols(all_cols)
-    );
+    assert_eq!(zoomed.tracks_visible_cols(all_cols), expected.tracks_visible_cols(all_cols));
     assert_eq!(zoomed.player_compact(), expected.player_compact());
     assert_eq!(zoomed.settings_stacked(), expected.settings_stacked());
 
     let clamped_hi = LayoutMetrics::compute_zoomed(1360.0, 860.0, 9.0, true, 232.0, false);
-    assert_eq!(
-        clamped_hi,
-        LayoutMetrics::compute(1360.0 / 2.5, 860.0 / 2.5, true, 232.0, false)
-    );
+    assert_eq!(clamped_hi, LayoutMetrics::compute(1360.0 / 2.5, 860.0 / 2.5, true, 232.0, false));
 }

@@ -19,10 +19,7 @@ fn checked_rgba_bytes(w: u32, h: u32) -> Result<usize> {
     if w == 0 || h == 0 || w > MAX_IMAGE_DIM || h > MAX_IMAGE_DIM {
         bail!("invalid image dimensions: {w}x{h}");
     }
-    (w as usize)
-        .checked_mul(h as usize)
-        .and_then(|px| px.checked_mul(4))
-        .ok_or_else(|| anyhow::anyhow!("image buffer size overflow"))
+    (w as usize).checked_mul(h as usize).and_then(|px| px.checked_mul(4)).ok_or_else(|| anyhow::anyhow!("image buffer size overflow"))
 }
 
 /// Scales an `ARGB8888`/`RGBA8888` image using macOS `Accelerate` `vImageScale_ARGB8888` (Lanczos)
@@ -54,42 +51,16 @@ fn mac_vimage_scale(src: &RgbaImage, dst_w: u32, dst_h: u32, dst_bytes: usize) -
     }
     #[link(name = "Accelerate", kind = "framework")]
     unsafe extern "C" {
-        fn vImageScale_ARGB8888(
-            src: *const VImageBuffer,
-            dest: *const VImageBuffer,
-            temp_buffer: *mut c_void,
-            flags: u32,
-        ) -> isize;
+        fn vImageScale_ARGB8888(src: *const VImageBuffer, dest: *const VImageBuffer, temp_buffer: *mut c_void, flags: u32) -> isize;
     }
     const KV_IMAGE_HIGH_QUALITY_RESAMPLING: u32 = 32;
     let src_row_bytes = (src.width as usize).checked_mul(4)?;
     let dst_row_bytes = (dst_w as usize).checked_mul(4)?;
     let mut dst_pixels = vec![0_u8; dst_bytes];
-    let src_buf = VImageBuffer {
-        data: src.pixels.as_ptr() as *mut c_void,
-        height: src.height as usize,
-        width: src.width as usize,
-        row_bytes: src_row_bytes,
-    };
-    let dst_buf = VImageBuffer {
-        data: dst_pixels.as_mut_ptr().cast(),
-        height: dst_h as usize,
-        width: dst_w as usize,
-        row_bytes: dst_row_bytes,
-    };
-    let err = unsafe {
-        vImageScale_ARGB8888(
-            &src_buf,
-            &dst_buf,
-            std::ptr::null_mut(),
-            KV_IMAGE_HIGH_QUALITY_RESAMPLING,
-        )
-    };
-    if err == 0 {
-        Some(RgbaImage { width: dst_w, height: dst_h, pixels: dst_pixels })
-    } else {
-        None
-    }
+    let src_buf = VImageBuffer { data: src.pixels.as_ptr() as *mut c_void, height: src.height as usize, width: src.width as usize, row_bytes: src_row_bytes };
+    let dst_buf = VImageBuffer { data: dst_pixels.as_mut_ptr().cast(), height: dst_h as usize, width: dst_w as usize, row_bytes: dst_row_bytes };
+    let err = unsafe { vImageScale_ARGB8888(&src_buf, &dst_buf, std::ptr::null_mut(), KV_IMAGE_HIGH_QUALITY_RESAMPLING) };
+    if err == 0 { Some(RgbaImage { width: dst_w, height: dst_h, pixels: dst_pixels }) } else { None }
 }
 
 fn bilinear_scale(src: &RgbaImage, dst_w: u32, dst_h: u32, dst_bytes: usize) -> RgbaImage {
@@ -124,11 +95,7 @@ impl ArtworkStore {
 
     pub fn with_cap(cache_dir: &Path, cap_bytes: usize) -> Result<Self> {
         fs::create_dir_all(cache_dir)?;
-        Ok(Self {
-            cap_bytes: cap_bytes.max(1024),
-            used_bytes: 0,
-            lru: VecDeque::new(),
-        })
+        Ok(Self { cap_bytes: cap_bytes.max(1024), used_bytes: 0, lru: VecDeque::new() })
     }
 
     pub fn used_bytes(&self) -> usize {

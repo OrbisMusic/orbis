@@ -27,8 +27,5 @@ pub const SHIPPED_THEMES: [&str; 2] = ["studio-reference", "classic-amp"];
 /// Raw bytes of a shipped asset, e.g. `shipped_bytes("themes/classic-amp.json")`.
 #[must_use]
 pub fn shipped_bytes(rel_path: &str) -> Option<&'static [u8]> {
-    SHIPPED_ASSETS
-        .iter()
-        .find(|a| a.rel_path == rel_path)
-        .map(|a| a.bytes)
+    SHIPPED_ASSETS.iter().find(|a| a.rel_path == rel_path).map(|a| a.bytes)
 }

@@ -27,14 +27,7 @@ impl MdnsAdvertiser {
         let mut props = HashMap::new();
         props.insert("app".into(), "orbis-music".into());
         props.insert("ver".into(), "1".into());
-        let info = ServiceInfo::new(
-            ORBIS_MDNS_TYPE,
-            instance_name,
-            &host_label,
-            "",
-            port,
-            props,
-        )?.enable_addr_auto();
+        let info = ServiceInfo::new(ORBIS_MDNS_TYPE, instance_name, &host_label, "", port, props)?.enable_addr_auto();
         let fullname = info.get_fullname().to_string();
         daemon.register(info)?;
         Ok(Self { daemon, fullname })
@@ -64,11 +57,7 @@ pub fn discover_remote_hosts(timeout_ms: u64) -> Vec<DiscoveredHost> {
                     .next()
                     .map(|ip| ip.to_string())
                     .unwrap_or_else(|| info.get_hostname().trim_end_matches('.').to_string());
-                let entry = DiscoveredHost {
-                    fullname: info.get_fullname().to_string(),
-                    host: addr,
-                    port: info.get_port(),
-                };
+                let entry = DiscoveredHost { fullname: info.get_fullname().to_string(), host: addr, port: info.get_port() };
                 if !found.contains(&entry) {
                     found.push(entry);
                     if found.len() >= 64 {

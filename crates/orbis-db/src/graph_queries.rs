@@ -18,8 +18,7 @@ pub(crate) fn query_track_loudness_db(conn: &Connection, track_id: &str, mode: L
         }
     };
     let mut stmt = conn.prepare(sql).ok()?;
-    let rows: Vec<(f64, Option<f64>, Option<f64>)> =
-        stmt.query_map(params![track_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).ok()?.flatten().collect();
+    let rows: Vec<(f64, Option<f64>, Option<f64>)> = stmt.query_map(params![track_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).ok()?.flatten().collect();
     normalization_gain_db(&rows)
 }
 
@@ -32,9 +31,13 @@ fn normalization_gain_db(rows: &[(f64, Option<f64>, Option<f64>)]) -> Option<f64
         let w = dur.filter(|d| d.is_finite() && *d > 0.0).unwrap_or(1.0);
         energy += w * 10.0_f64.powf(lufs / 10.0);
         weight += w;
-        if let Some(tp) = tp.filter(|t| t.is_finite()) { peak = peak.max(tp); }
+        if let Some(tp) = tp.filter(|t| t.is_finite()) {
+            peak = peak.max(tp);
+        }
     }
-    if weight <= 0.0 { return None; }
+    if weight <= 0.0 {
+        return None;
+    }
     let gain = TARGET_LUFS - 10.0 * (energy / weight).log10();
     Some(gain.min(PEAK_CEILING_DBTP - peak).clamp(-12.0, 6.0))
 }
@@ -47,19 +50,11 @@ pub(crate) fn query_album_graph(conn: &Connection, track_ids: &[String]) -> Resu
     }
     let placeholders = (1..=track_ids.len()).map(|i| format!("?{i}")).collect::<Vec<_>>().join(",");
 
-    let cred_sql = format!(
-        "SELECT track_id, person, role FROM credits WHERE track_id IN ({placeholders}) ORDER BY role ASC, person ASC"
-    );
+    let cred_sql = format!("SELECT track_id, person, role FROM credits WHERE track_id IN ({placeholders}) ORDER BY role ASC, person ASC");
     let mut cstmt = conn.prepare(&cred_sql)?;
     let params_ref: Vec<&dyn rusqlite::ToSql> = track_ids.iter().map(|s| s as &dyn rusqlite::ToSql).collect();
     let credits: Vec<Credit> = cstmt
-        .query_map(params_ref.as_slice(), |r| {
-            Ok(Credit {
-                track_id: r.get(0)?,
-                person: r.get(1)?,
-                role: CreditRole::parse(&r.get::<_, String>(2)?),
-            })
-        })?
+        .query_map(params_ref.as_slice(), |r| Ok(Credit { track_id: r.get(0)?, person: r.get(1)?, role: CreditRole::parse(&r.get::<_, String>(2)?) }))?
         .flatten()
         .collect();
 
@@ -73,28 +68,15 @@ pub(crate) fn query_album_graph(conn: &Connection, track_ids: &[String]) -> Resu
     let mut grouped: BTreeMap<String, (Work, Vec<Movement>)> = BTreeMap::new();
     let rows = wstmt.query_map(params_ref.as_slice(), |r| {
         Ok((
-            Work {
-                id: r.get(0)?,
-                title: r.get(1)?,
-                composer: r.get(2)?,
-                catalog_no: r.get(3)?,
-            },
-            Movement {
-                work_id: r.get(0)?,
-                index: r.get::<_, i64>(4)?.max(0) as u16,
-                title: r.get(5)?,
-                track_id: r.get(6)?,
-            },
+            Work { id: r.get(0)?, title: r.get(1)?, composer: r.get(2)?, catalog_no: r.get(3)? },
+            Movement { work_id: r.get(0)?, index: r.get::<_, i64>(4)?.max(0) as u16, title: r.get(5)?, track_id: r.get(6)? },
         ))
     })?;
     for row in rows.flatten() {
         grouped.entry(row.0.id.clone()).or_insert_with(|| (row.0, Vec::new())).1.push(row.1);
     }
 
-    Ok(AlbumGraphDetails {
-        works: grouped.into_values().collect(),
-        credits,
-    })
+    Ok(AlbumGraphDetails { works: grouped.into_values().collect(), credits })
 }
 
 #[cfg(test)]

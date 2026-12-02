@@ -19,11 +19,7 @@ fn print_json(v: &Value) {
 
 fn exit_for(reply: &Value) -> ExitCode {
     print_json(reply);
-    if reply["ok"] == true {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
+    if reply["ok"] == true { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
 /// Catalog name -> `OrbisCommand` tag for core commands that `orbis.sock` can run headless.
@@ -99,8 +95,7 @@ pub(crate) fn cmd_do(args: &[String]) -> ExitCode {
 
 /// True only when no GUI is listening on `ui.sock`, so the command certainly never reached it.
 fn gui_not_running(e: &anyhow::Error) -> bool {
-    e.downcast_ref::<std::io::Error>()
-        .is_some_and(|e| matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused))
+    e.downcast_ref::<std::io::Error>().is_some_and(|e| matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused))
 }
 
 pub(crate) fn cmd_check(args: &[String]) -> ExitCode {
@@ -120,11 +115,7 @@ pub(crate) fn cmd_check(args: &[String]) -> ExitCode {
     for e in &report.errors {
         eprintln!("error: {e}");
     }
-    if report.ok {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
+    if report.ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
 fn core_status() -> Value {
@@ -185,19 +176,14 @@ pub(crate) fn cmd_status() -> ExitCode {
 
 pub(crate) fn cmd_commands() -> ExitCode {
     for c in COMMAND_CATALOG {
-        println!(
-            "{:<22} {:<9} {}  args: {}",
-            c.name, c.group, c.description, c.args_schema
-        );
+        println!("{:<22} {:<9} {}  args: {}", c.name, c.group, c.description, c.args_schema);
     }
     ExitCode::SUCCESS
 }
 
 pub(crate) fn cmd_shot(args: &[String]) -> ExitCode {
     let name = args.first().cloned().unwrap_or_else(|| {
-        let ts = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
+        let ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         format!("orbis-shot-{ts}.png")
     });
     let path = std::env::current_dir().unwrap_or_default().join(name);

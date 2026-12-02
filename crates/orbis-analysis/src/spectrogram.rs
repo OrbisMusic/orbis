@@ -200,9 +200,22 @@ mod tests {
     fn write_wav(name: &str, sr: u32, frames: u32, f: impl Fn(u32) -> (i16, i16)) -> std::path::PathBuf {
         let wav = std::env::temp_dir().join(format!("orbis-spectro-{name}-{}.wav", std::process::id()));
         let mut b = Vec::new();
-        for chunk in [&b"RIFF"[..], &(36 + frames * 4).to_le_bytes(), b"WAVEfmt ", &16_u32.to_le_bytes(), &1_u16.to_le_bytes(),
-            &2_u16.to_le_bytes(), &sr.to_le_bytes(), &(sr * 4).to_le_bytes(), &4_u16.to_le_bytes(),
-            &16_u16.to_le_bytes(), b"data", &(frames * 4).to_le_bytes()] { b.extend_from_slice(chunk); }
+        for chunk in [
+            &b"RIFF"[..],
+            &(36 + frames * 4).to_le_bytes(),
+            b"WAVEfmt ",
+            &16_u32.to_le_bytes(),
+            &1_u16.to_le_bytes(),
+            &2_u16.to_le_bytes(),
+            &sr.to_le_bytes(),
+            &(sr * 4).to_le_bytes(),
+            &4_u16.to_le_bytes(),
+            &16_u16.to_le_bytes(),
+            b"data",
+            &(frames * 4).to_le_bytes(),
+        ] {
+            b.extend_from_slice(chunk);
+        }
         for i in 0..frames {
             let (l, r) = f(i);
             b.extend_from_slice(&l.to_le_bytes());
@@ -222,7 +235,10 @@ mod tests {
 
     #[test]
     fn tone_lands_in_its_row_and_ultrasonic_is_dark() {
-        let wav = write_wav("tone", 96_000, 192_000, |i| { let s = sine(i, 1_000.0, 96_000); (s, s) });
+        let wav = write_wav("tone", 96_000, 192_000, |i| {
+            let s = sine(i, 1_000.0, 96_000);
+            (s, s)
+        });
         let s = compute_spectrogram(&wav, 2.0, 200, 512, &AtomicBool::new(false), |_, _| {}).unwrap();
         let _ = std::fs::remove_file(&wav);
         assert_eq!(s.sample_rate, 96_000);
@@ -237,7 +253,10 @@ mod tests {
 
     #[test]
     fn side_only_content_is_not_cancelled() {
-        let wav = write_wav("side", 48_000, 96_000, |i| { let s = sine(i, 5_000.0, 48_000); (s, -s) });
+        let wav = write_wav("side", 48_000, 96_000, |i| {
+            let s = sine(i, 5_000.0, 48_000);
+            (s, -s)
+        });
         let s = compute_spectrogram(&wav, 2.0, 100, 256, &AtomicBool::new(false), |_, _| {}).unwrap();
         let _ = std::fs::remove_file(&wav);
         let row_5k = row_of(5_000.0, 24_000.0, 256);
@@ -246,7 +265,10 @@ mod tests {
 
     #[test]
     fn short_file_fills_every_column() {
-        let wav = write_wav("short", 44_100, 2_205, |i| { let s = sine(i, 1_000.0, 44_100); (s, s) });
+        let wav = write_wav("short", 44_100, 2_205, |i| {
+            let s = sine(i, 1_000.0, 44_100);
+            (s, s)
+        });
         let s = compute_spectrogram(&wav, 0.05, 1200, 512, &AtomicBool::new(false), |_, _| {}).unwrap();
         let _ = std::fs::remove_file(&wav);
         assert_eq!(s.db.len(), 1200 * 512);
@@ -273,9 +295,22 @@ mod tests {
     fn write_wav24(name: &str, sr: u32, frames: u32, f: impl Fn(u32) -> i32) -> std::path::PathBuf {
         let wav = std::env::temp_dir().join(format!("orbis-spectro24-{name}-{}.wav", std::process::id()));
         let mut b = Vec::new();
-        for chunk in [&b"RIFF"[..], &(36 + frames * 6).to_le_bytes(), b"WAVEfmt ", &16_u32.to_le_bytes(), &1_u16.to_le_bytes(),
-            &2_u16.to_le_bytes(), &sr.to_le_bytes(), &(sr * 6).to_le_bytes(), &6_u16.to_le_bytes(),
-            &24_u16.to_le_bytes(), b"data", &(frames * 6).to_le_bytes()] { b.extend_from_slice(chunk); }
+        for chunk in [
+            &b"RIFF"[..],
+            &(36 + frames * 6).to_le_bytes(),
+            b"WAVEfmt ",
+            &16_u32.to_le_bytes(),
+            &1_u16.to_le_bytes(),
+            &2_u16.to_le_bytes(),
+            &sr.to_le_bytes(),
+            &(sr * 6).to_le_bytes(),
+            &6_u16.to_le_bytes(),
+            &24_u16.to_le_bytes(),
+            b"data",
+            &(frames * 6).to_le_bytes(),
+        ] {
+            b.extend_from_slice(chunk);
+        }
         for i in 0..frames {
             let v = f(i).to_le_bytes();
             b.extend_from_slice(&v[..3]);
@@ -309,9 +344,16 @@ mod tests {
 
     #[test]
     fn on_column_reports_every_column_in_order() {
-        let wav = write_wav("cols", 44_100, 88_200, |i| { let s = sine(i, 1_000.0, 44_100); (s, s) });
+        let wav = write_wav("cols", 44_100, 88_200, |i| {
+            let s = sine(i, 1_000.0, 44_100);
+            (s, s)
+        });
         let mut seen = Vec::new();
-        let s = compute_spectrogram(&wav, 2.0, 50, 32, &AtomicBool::new(false), |c, rows| { assert_eq!(rows.len(), 32); seen.push(c); }).unwrap();
+        let s = compute_spectrogram(&wav, 2.0, 50, 32, &AtomicBool::new(false), |c, rows| {
+            assert_eq!(rows.len(), 32);
+            seen.push(c);
+        })
+        .unwrap();
         let _ = std::fs::remove_file(&wav);
         assert!(seen.windows(2).all(|w| w[0] < w[1]), "in order");
         assert!(seen.len() >= 48, "the tail is analysed too, got {} of 50", seen.len());

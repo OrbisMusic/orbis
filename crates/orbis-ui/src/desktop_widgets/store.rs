@@ -35,13 +35,17 @@ pub fn placement(file: &WidgetsFile, live: &[String], main: &str, cols: u16, row
             out.extend(specs.iter().map(|s| {
                 let mut s = s.clone();
                 // shortcut: only the main display's grid is known here; other live displays keep saved cells.
-                if disp == main { clamp(&mut s); }
+                if disp == main {
+                    clamp(&mut s);
+                }
                 (disp.clone(), s)
             }));
         }
     }
     for (disp, specs) in &file.displays {
-        if live.iter().any(|d| d == disp) { continue; }
+        if live.iter().any(|d| d == disp) {
+            continue;
+        }
         for s in specs {
             let on_main: Vec<WidgetSpec> = out.iter().filter(|(d, _)| d == main).map(|(_, s)| s.clone()).collect();
             let mut moved = s.clone();

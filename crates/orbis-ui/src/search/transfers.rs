@@ -2,10 +2,7 @@ use super::state::{DownloadState, PreviewStatus, ReleaseExpandState, SearchViewS
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use gpui::Context;
-use orbis_catalog::{
-    DownloadRequest, OnlineItem, ReleaseTrack, TransferEvent, default_downloads_dir,
-    fetch_preview_clip,
-};
+use orbis_catalog::{DownloadRequest, OnlineItem, ReleaseTrack, TransferEvent, default_downloads_dir, fetch_preview_clip};
 use orbis_db::OrbisStore;
 use orbis_types::OrbisCommand;
 use std::sync::Arc;
@@ -22,7 +19,14 @@ impl OrbisApp {
         } else if let Some(ia_id) = item.ia_identifier.clone() {
             if let Some(ReleaseExpandState::Loaded(tracks)) = self.search_view.expanded_releases.get(&ia_id).cloned() {
                 if let Some(first) = tracks.first() {
-                    self.start_online_preview(item.id, first.title.clone(), first.artist.clone(), first.preview_url.clone(), first.preview_format.extension().to_string(), cx);
+                    self.start_online_preview(
+                        item.id,
+                        first.title.clone(),
+                        first.artist.clone(),
+                        first.preview_url.clone(),
+                        first.preview_format.extension().to_string(),
+                        cx,
+                    );
                 }
             } else {
                 self.load_release_tracks(ia_id, Some(super::ops::ReleaseFollowUp::PreviewFirst), cx);
@@ -55,14 +59,24 @@ impl OrbisApp {
         cx.spawn(async move |this, cx| {
             let outcome = rx.recv().await;
             let _ = this.update(cx, |app, cx| {
-                if app.search_view.preview_gen != pv_gen { return; }
+                if app.search_view.preview_gen != pv_gen {
+                    return;
+                }
                 match outcome {
                     Ok(Ok(path)) => match app.audio.preview_file(&path) {
                         Ok(()) => app.search_view.preview = PreviewStatus::Playing { id, title, artist },
-                        Err(err) => { app.search_view.preview = PreviewStatus::Idle; app.toast_error(err); }
+                        Err(err) => {
+                            app.search_view.preview = PreviewStatus::Idle;
+                            app.toast_error(err);
+                        }
                     },
-                    Ok(Err(err)) => { app.search_view.preview = PreviewStatus::Idle; app.toast_error(err); }
-                    Err(_) => { app.search_view.preview = PreviewStatus::Idle; }
+                    Ok(Err(err)) => {
+                        app.search_view.preview = PreviewStatus::Idle;
+                        app.toast_error(err);
+                    }
+                    Err(_) => {
+                        app.search_view.preview = PreviewStatus::Idle;
+                    }
                 }
                 cx.notify();
             });
@@ -86,10 +100,16 @@ impl OrbisApp {
     pub fn download_online_item(&mut self, item: OnlineItem, cx: &mut Context<Self>) {
         if let Some(url) = item.download_url.clone() {
             let req = DownloadRequest {
-                title: item.title.clone(), artist: item.artist.clone(), album: item.album.clone(),
-                genre: item.genre.clone(), track_num: None, format: item.format.clone(),
-                download_url: url, cover_url: item.cover_url.clone(),
-                license: item.license.clone(), source_label: item.source.badge().into(),
+                title: item.title.clone(),
+                artist: item.artist.clone(),
+                album: item.album.clone(),
+                genre: item.genre.clone(),
+                track_num: None,
+                format: item.format.clone(),
+                download_url: url,
+                cover_url: item.cover_url.clone(),
+                license: item.license.clone(),
+                source_label: item.source.badge().into(),
             };
             self.start_track_download(item.id, req, cx);
         } else if let Some(ia_id) = item.ia_identifier.clone() {
@@ -107,31 +127,30 @@ impl OrbisApp {
 
     pub fn download_release_track(&mut self, parent: &OnlineItem, tr: &ReleaseTrack, cx: &mut Context<Self>) {
         let req = DownloadRequest {
-            title: tr.title.clone(), artist: tr.artist.clone(), album: tr.album.clone(),
+            title: tr.title.clone(),
+            artist: tr.artist.clone(),
+            album: tr.album.clone(),
             genre: if tr.genre.is_empty() { parent.genre.clone() } else { tr.genre.clone() },
-            track_num: tr.track_num, format: tr.format.clone(),
-            download_url: tr.download_url.clone(), cover_url: parent.cover_url.clone(),
-            license: parent.license.clone(), source_label: parent.source.badge().into(),
+            track_num: tr.track_num,
+            format: tr.format.clone(),
+            download_url: tr.download_url.clone(),
+            cover_url: parent.cover_url.clone(),
+            license: parent.license.clone(),
+            source_label: parent.source.badge().into(),
         };
         self.start_track_download(tr.id.clone(), req, cx);
     }
 
     pub fn download_full_release(&mut self, parent: &OnlineItem, tracks: &[ReleaseTrack], cx: &mut Context<Self>) {
         let total_bytes: u64 = tracks.iter().filter_map(|t| t.file_size_bytes).sum();
-        if SearchViewState::needs_album_confirm(total_bytes)
-            && self.search_view.confirm_album_id.as_deref() != Some(parent.id.as_str())
-        {
+        if SearchViewState::needs_album_confirm(total_bytes) && self.search_view.confirm_album_id.as_deref() != Some(parent.id.as_str()) {
             self.search_view.confirm_album_id = Some(parent.id.clone());
             return;
         }
         self.search_view.confirm_album_id = None;
         self.search_view.local_index.sync(&self.tracks, self.tracks_rev);
         for tr in tracks {
-            let already = self
-                .search_view
-                .local_index
-                .find_existing(&tr.artist, &tr.album, &tr.title, tr.track_num, &tr.format)
-                .is_some();
+            let already = self.search_view.local_index.find_existing(&tr.artist, &tr.album, &tr.title, tr.track_num, &tr.format).is_some();
             if !already && !self.search_view.downloads.contains_key(&tr.id) {
                 self.download_release_track(parent, tr, cx);
             }
@@ -139,18 +158,13 @@ impl OrbisApp {
     }
 
     pub fn cancel_download(&mut self, id: &str) {
-        if let Some(DownloadState::Queued { cancel } | DownloadState::Downloading { cancel, .. }) =
-            self.search_view.downloads.get(id)
-        {
+        if let Some(DownloadState::Queued { cancel } | DownloadState::Downloading { cancel, .. }) = self.search_view.downloads.get(id) {
             cancel.store(true, Ordering::Relaxed);
         }
     }
 
     fn start_track_download(&mut self, id: String, req: DownloadRequest, cx: &mut Context<Self>) {
-        if matches!(
-            self.search_view.downloads.get(&id),
-            Some(DownloadState::Queued { .. } | DownloadState::Downloading { .. } | DownloadState::Tagging)
-        ) {
+        if matches!(self.search_view.downloads.get(&id), Some(DownloadState::Queued { .. } | DownloadState::Downloading { .. } | DownloadState::Tagging)) {
             return;
         }
         let cancel = Arc::new(AtomicBool::new(false));
@@ -174,7 +188,9 @@ impl OrbisApp {
                         TransferEvent::Progress { done, total } => {
                             app.search_view.downloads.insert(id.clone(), DownloadState::Downloading { done, total, cancel: Arc::clone(&cancel) });
                         }
-                        TransferEvent::Tagging => { app.search_view.downloads.insert(id.clone(), DownloadState::Tagging); }
+                        TransferEvent::Tagging => {
+                            app.search_view.downloads.insert(id.clone(), DownloadState::Tagging);
+                        }
                         TransferEvent::Completed { track } => {
                             let track = *track;
                             let remote_only = app.remote_bridge.is_remote_client();

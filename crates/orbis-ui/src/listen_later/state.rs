@@ -60,26 +60,15 @@ pub fn item_uid(kind: ListenLaterKind, key: &str) -> String {
 }
 
 pub fn now_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-pub fn filter_listen_later<'a>(
-    items: &'a [ListenLaterItem],
-    kind_filter: ListenLaterFilterKind,
-    query: &str,
-) -> Vec<&'a ListenLaterItem> {
+pub fn filter_listen_later<'a>(items: &'a [ListenLaterItem], kind_filter: ListenLaterFilterKind, query: &str) -> Vec<&'a ListenLaterItem> {
     let q = query.trim().to_lowercase();
     items
         .iter()
         .filter(|it| kind_filter.matches(it.kind))
-        .filter(|it| {
-            q.is_empty()
-                || it.title.to_lowercase().contains(&q)
-                || it.subtitle.to_lowercase().contains(&q)
-        })
+        .filter(|it| q.is_empty() || it.title.to_lowercase().contains(&q) || it.subtitle.to_lowercase().contains(&q))
         .collect()
 }
 
@@ -119,13 +108,7 @@ mod tests {
     use super::*;
 
     fn mk(kind: ListenLaterKind, key: &str, title: &str, sub: &str, ts: u64) -> ListenLaterItem {
-        ListenLaterItem {
-            kind,
-            key: key.into(),
-            title: title.into(),
-            subtitle: sub.into(),
-            added_at_unix: ts,
-        }
+        ListenLaterItem { kind, key: key.into(), title: title.into(), subtitle: sub.into(), added_at_unix: ts }
     }
 
     #[test]

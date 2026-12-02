@@ -1,14 +1,11 @@
 use super::row::QueueRowRole;
 use crate::assets::icon_svg;
-use crate::popover_menu::{anchored_menu, menu_card, menu_item, menu_sep};
 use crate::i18n::t;
+use crate::popover_menu::{anchored_menu, menu_card, menu_item, menu_sep};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
-use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::*,
-};
+use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
 
 pub(crate) fn toolbar_icon_btn(
     id: &'static str,
@@ -22,21 +19,23 @@ pub(crate) fn toolbar_icon_btn(
     div()
         .id(id)
         .icon_tip(tip, p)
-        .size(p.px(32.0)).rounded(p.r(999.0))
-        .flex().items_center().justify_center().cursor_pointer()
+        .size(p.px(32.0))
+        .rounded(p.r(999.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
         .when(active, |el| el.bg(p.active_glass))
         .hover(|s| s.bg(p.active_glass))
         .child(icon_svg(ico, 15.5 * p.m.zoom, if active { p.accent } else { p.subtle }))
-        .on_click(cx.listener(move |this, _, _, cx| { on_press(this); cx.notify(); }))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            on_press(this);
+            cx.notify();
+        }))
         .into_any_element()
 }
 
-pub(crate) fn render_header_popover(
-    app: &OrbisApp,
-    history_count: usize,
-    p: Palette,
-    cx: &mut Context<OrbisApp>,
-) -> AnyElement {
+pub(crate) fn render_header_popover(app: &OrbisApp, history_count: usize, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let mut items: Vec<AnyElement> = vec![
         menu_item("qh-save-pl", "plus", t(loc, "queue.save_playlist"), false, p, |this, _| this.save_queue_as_playlist(), cx),
@@ -68,12 +67,7 @@ pub(crate) fn render_row_popover(
     let can_up = is_upcoming && slot as u64 > app.queue.slot + 1;
     let can_down = is_upcoming && (slot as u64) + 1 < app.queue.len;
 
-    let (tid_pl, tid_alb, tid_rad, tid_end) = (
-        track_id.to_string(),
-        track_id.to_string(),
-        track_id.to_string(),
-        track_id.to_string(),
-    );
+    let (tid_pl, tid_alb, tid_rad, tid_end) = (track_id.to_string(), track_id.to_string(), track_id.to_string(), track_id.to_string());
 
     let mut items: Vec<AnyElement> = vec![menu_item(
         format!("qm-play-{slot}"),
@@ -91,14 +85,66 @@ pub(crate) fn render_row_popover(
         items.push(menu_item(format!("qm-up-{slot}"), "arrow-up", t(loc, "queue.move_up"), false, p, move |this, _| this.move_queue_slot(slot, slot - 1), cx));
     }
     if can_down {
-        items.push(menu_item(format!("qm-dn-{slot}"), "arrow-down", t(loc, "queue.move_down"), false, p, move |this, _| this.move_queue_slot(slot, slot + 1), cx));
+        items.push(menu_item(
+            format!("qm-dn-{slot}"),
+            "arrow-down",
+            t(loc, "queue.move_down"),
+            false,
+            p,
+            move |this, _| this.move_queue_slot(slot, slot + 1),
+            cx,
+        ));
     }
     if is_history {
-        items.push(menu_item(format!("qm-end-{slot}"), "plus", t(loc, "modal.add_to_queue"), false, p, move |this, _| { this.queue_ui.close_menus(); this.enqueue(&tid_end); }, cx));
+        items.push(menu_item(
+            format!("qm-end-{slot}"),
+            "plus",
+            t(loc, "modal.add_to_queue"),
+            false,
+            p,
+            move |this, _| {
+                this.queue_ui.close_menus();
+                this.enqueue(&tid_end);
+            },
+            cx,
+        ));
     }
-    items.push(menu_item(format!("qm-rad-{slot}"), "radio", t(loc, "queue.start_radio_track"), false, p, move |this, _| { this.queue_ui.close_menus(); this.start_orbit_radio_from(&tid_rad); }, cx));
-    items.push(menu_item(format!("qm-pl-{slot}"), "plus", t(loc, "modal.add_to_playlist"), false, p, move |this, _| { this.queue_ui.close_menus(); this.modal = Some(ModalKind::AddToPlaylist(tid_pl.clone())); }, cx));
-    items.push(menu_item(format!("qm-alb-{slot}"), "disc-3", t(loc, "modal.view_album"), false, p, move |this, _| { this.queue_ui.close_menus(); this.modal = Some(ModalKind::AlbumDetail(tid_alb.clone())); }, cx));
+    items.push(menu_item(
+        format!("qm-rad-{slot}"),
+        "radio",
+        t(loc, "queue.start_radio_track"),
+        false,
+        p,
+        move |this, _| {
+            this.queue_ui.close_menus();
+            this.start_orbit_radio_from(&tid_rad);
+        },
+        cx,
+    ));
+    items.push(menu_item(
+        format!("qm-pl-{slot}"),
+        "plus",
+        t(loc, "modal.add_to_playlist"),
+        false,
+        p,
+        move |this, _| {
+            this.queue_ui.close_menus();
+            this.modal = Some(ModalKind::AddToPlaylist(tid_pl.clone()));
+        },
+        cx,
+    ));
+    items.push(menu_item(
+        format!("qm-alb-{slot}"),
+        "disc-3",
+        t(loc, "modal.view_album"),
+        false,
+        p,
+        move |this, _| {
+            this.queue_ui.close_menus();
+            this.modal = Some(ModalKind::AlbumDetail(tid_alb.clone()));
+        },
+        cx,
+    ));
     items.push(menu_sep(p));
     items.push(menu_item(format!("qm-rm-{slot}"), "trash-2", t(loc, "queue.remove_track"), true, p, move |this, _| this.remove_queue_slot(slot), cx));
 

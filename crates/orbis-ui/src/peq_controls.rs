@@ -4,8 +4,7 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    PathPromptOptions, StatefulInteractiveElement, Styled, div, prelude::*,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, PathPromptOptions, StatefulInteractiveElement, Styled, div, prelude::*,
 };
 use orbis_dsp::parse_autoeq_parametric;
 use orbis_types::DspConfig;
@@ -18,28 +17,45 @@ pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
     let Some(&band) = bands.get(idx) else {
         return div().into_any_element();
     };
-    let freq_lbl = if band.freq_hz >= 1000.0 {
-        format!("{:.2} kHz", band.freq_hz / 1000.0)
-    } else {
-        format!("{:.0} Hz", band.freq_hz)
-    };
+    let freq_lbl = if band.freq_hz >= 1000.0 { format!("{:.2} kHz", band.freq_hz / 1000.0) } else { format!("{:.0} Hz", band.freq_hz) };
 
     div()
-        .w_full().px(p.px(12.0)).py(p.px(10.0)).rounded(p.r(9.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
-        .flex().flex_wrap().items_center().justify_between().gap(p.px(10.0))
+        .w_full()
+        .px(p.px(12.0))
+        .py(p.px(10.0))
+        .rounded(p.r(9.0))
+        .bg(p.canvas)
+        .border(p.bw())
+        .border_color(p.edge)
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .justify_between()
+        .gap(p.px(10.0))
         // EQ is saved per output device and comes back when that DAC is plugged in again.
         .when(!app.audio.device_name.trim().is_empty(), |el| {
             el.child(div().w_full().text_size(p.text(10.8)).text_color(p.muted).child(tf(loc, "settings.peq_saved_for", &[("device", &app.audio.device_name)])))
         })
         .child(
-            div().flex().flex_wrap().items_center().gap(p.px(10.0))
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(p.px(10.0))
                 .child(
                     div()
                         .id("peq-sel-toggle")
-                        .h(p.px(26.0)).px(p.px(10.0)).rounded(p.r(7.0))
+                        .h(p.px(26.0))
+                        .px(p.px(10.0))
+                        .rounded(p.r(7.0))
                         .bg(if band.enabled { p.active_bg } else { p.card })
-                        .border(p.bw()).border_color(if band.enabled { p.accent } else { p.edge })
-                        .flex().items_center().cursor_pointer().text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD)
+                        .border(p.bw())
+                        .border_color(if band.enabled { p.accent } else { p.edge })
+                        .flex()
+                        .items_center()
+                        .cursor_pointer()
+                        .text_size(p.text(11.4))
+                        .font_weight(FontWeight::SEMIBOLD)
                         .text_color(if band.enabled { p.accent } else { p.muted })
                         .child(format!("B{} · {}", idx + 1, if band.enabled { "ON" } else { "OFF" }))
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -50,28 +66,83 @@ pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                 .child(
                     div()
                         .id("peq-sel-kind")
-                        .h(p.px(26.0)).px(p.px(9.0)).rounded(p.r(7.0))
-                        .bg(p.card).border(p.bw()).border_color(p.edge)
-                        .flex().items_center().cursor_pointer().hover(|s| s.border_color(p.accent))
-                        .text_size(p.text(11.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink)
+                        .h(p.px(26.0))
+                        .px(p.px(9.0))
+                        .rounded(p.r(7.0))
+                        .bg(p.card)
+                        .border(p.bw())
+                        .border_color(p.edge)
+                        .flex()
+                        .items_center()
+                        .cursor_pointer()
+                        .hover(|s| s.border_color(p.accent))
+                        .text_size(p.text(11.2))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(p.ink)
                         .child(band.kind.short_label())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             edit_band(this, idx, |b| b.kind = b.kind.next());
                             cx.notify();
                         })),
                 )
-                .child(nudge_group("peq-f", &freq_lbl, p, loc, move |a| edit_band(a, idx, |b| b.freq_hz = (b.freq_hz * 0.92).round().clamp(20.0, 20_000.0)), move |a| edit_band(a, idx, |b| b.freq_hz = (b.freq_hz * 1.08).round().clamp(20.0, 20_000.0)), cx))
-                .child(nudge_group("peq-g", &format!("{:+.1} dB", band.gain_db), p, loc, move |a| edit_band(a, idx, |b| { b.enabled = true; b.gain_db = ((b.gain_db - 0.5) * 2.0).round() / 2.0; }), move |a| edit_band(a, idx, |b| { b.enabled = true; b.gain_db = ((b.gain_db + 0.5) * 2.0).round() / 2.0; }), cx))
-                .child(nudge_group("peq-q", &format!("Q {:.2}", band.q), p, loc, move |a| edit_band(a, idx, |b| b.q = ((b.q - 0.15) * 100.0).round() / 100.0), move |a| edit_band(a, idx, |b| b.q = ((b.q + 0.15) * 100.0).round() / 100.0), cx)),
+                .child(nudge_group(
+                    "peq-f",
+                    &freq_lbl,
+                    p,
+                    loc,
+                    move |a| edit_band(a, idx, |b| b.freq_hz = (b.freq_hz * 0.92).round().clamp(20.0, 20_000.0)),
+                    move |a| edit_band(a, idx, |b| b.freq_hz = (b.freq_hz * 1.08).round().clamp(20.0, 20_000.0)),
+                    cx,
+                ))
+                .child(nudge_group(
+                    "peq-g",
+                    &format!("{:+.1} dB", band.gain_db),
+                    p,
+                    loc,
+                    move |a| {
+                        edit_band(a, idx, |b| {
+                            b.enabled = true;
+                            b.gain_db = ((b.gain_db - 0.5) * 2.0).round() / 2.0;
+                        })
+                    },
+                    move |a| {
+                        edit_band(a, idx, |b| {
+                            b.enabled = true;
+                            b.gain_db = ((b.gain_db + 0.5) * 2.0).round() / 2.0;
+                        })
+                    },
+                    cx,
+                ))
+                .child(nudge_group(
+                    "peq-q",
+                    &format!("Q {:.2}", band.q),
+                    p,
+                    loc,
+                    move |a| edit_band(a, idx, |b| b.q = ((b.q - 0.15) * 100.0).round() / 100.0),
+                    move |a| edit_band(a, idx, |b| b.q = ((b.q + 0.15) * 100.0).round() / 100.0),
+                    cx,
+                )),
         )
         .child(
-            div().flex().items_center().gap(p.px(6.0))
+            div()
+                .flex()
+                .items_center()
+                .gap(p.px(6.0))
                 .child(
                     div()
                         .id("peq-reset-10")
-                        .h(p.px(26.0)).px(p.px(9.0)).rounded(p.r(7.0)).bg(p.card).border(p.bw()).border_color(p.edge)
-                        .flex().items_center().cursor_pointer().hover(|s| s.border_color(p.accent))
-                        .text_size(p.text(11.2)).text_color(p.subtle)
+                        .h(p.px(26.0))
+                        .px(p.px(9.0))
+                        .rounded(p.r(7.0))
+                        .bg(p.card)
+                        .border(p.bw())
+                        .border_color(p.edge)
+                        .flex()
+                        .items_center()
+                        .cursor_pointer()
+                        .hover(|s| s.border_color(p.accent))
+                        .text_size(p.text(11.2))
+                        .text_color(p.subtle)
                         .child(t(loc, "settings.peq_reset_10"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             let mut cfg = this.session.dsp.clone();
@@ -86,9 +157,19 @@ pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                 .child(
                     div()
                         .id("peq-import-autoeq")
-                        .h(p.px(26.0)).px(p.px(9.0)).rounded(p.r(7.0)).bg(p.card).border(p.bw()).border_color(p.edge)
-                        .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-                        .text_size(p.text(11.2)).text_color(p.ink)
+                        .h(p.px(26.0))
+                        .px(p.px(9.0))
+                        .rounded(p.r(7.0))
+                        .bg(p.card)
+                        .border(p.bw())
+                        .border_color(p.edge)
+                        .flex()
+                        .items_center()
+                        .gap(p.px(5.0))
+                        .cursor_pointer()
+                        .hover(|s| s.border_color(p.accent))
+                        .text_size(p.text(11.2))
+                        .text_color(p.ink)
                         .child(icon_svg("folder", 11.5 * p.m.zoom, p.accent))
                         .child(t(loc, "settings.peq_autoeq"))
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -112,7 +193,9 @@ pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
                                             parse_autoeq_parametric(stem, &text)
                                         });
                                     let _ = entity.update(cx, |app, cx| {
-                                        if let Some(cfg) = parsed && !cfg.bands.is_empty() {
+                                        if let Some(cfg) = parsed
+                                            && !cfg.bands.is_empty()
+                                        {
                                             app.engine_ui.peq_selected_band = 0;
                                             app.apply_dsp(app.session.dsp.with_eq_preset(cfg));
                                         } else {
@@ -139,7 +222,9 @@ fn nudge_group(
     cx: &mut Context<OrbisApp>,
 ) -> AnyElement {
     div()
-        .flex().items_center().gap(p.px(4.0))
+        .flex()
+        .items_center()
+        .gap(p.px(4.0))
         .child(mini_btn(format!("{prefix}-dec"), "minus", t(loc, "tip.decrease"), p, on_dec, cx))
         .child(div().min_w(p.px(58.0)).flex().justify_center().text_size(p.text(11.6)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(val.to_string()))
         .child(mini_btn(format!("{prefix}-inc"), "plus", t(loc, "tip.increase"), p, on_inc, cx))
@@ -157,8 +242,15 @@ fn mini_btn(
     div()
         .id(gpui::SharedString::from(id))
         .icon_tip(tip, p)
-        .size(p.px(24.0)).rounded(p.r(6.0)).bg(p.card).border(p.bw()).border_color(p.edge)
-        .flex().items_center().justify_center().cursor_pointer()
+        .size(p.px(24.0))
+        .rounded(p.r(6.0))
+        .bg(p.card)
+        .border(p.bw())
+        .border_color(p.edge)
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
         .hover(|s| s.bg(p.active_glass).border_color(p.accent))
         .child(icon_svg(ico, 11.5 * p.m.zoom, p.ink))
         .on_click(cx.listener(move |this, _, _, cx| {

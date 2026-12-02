@@ -99,8 +99,12 @@ impl AlbumCache {
     pub fn view(&self, slot: &'static str, tracks: &[Track], rev: u64, q: &AlbumViewQuery, ratings: &Ratings, dates: &AlbumDates) -> Rc<AlbumView> {
         let mut h = DefaultHasher::new();
         (TracksViewState::tracks_fingerprint(tracks, rev), q.fav_only, q.query, q.sort).hash(&mut h);
-        if q.fav_only { (q.liked_rev, q.liked.len()).hash(&mut h); }
-        if q.sort == AlbumSort::ByRating { q.stats_rev.hash(&mut h); }
+        if q.fav_only {
+            (q.liked_rev, q.liked.len()).hash(&mut h);
+        }
+        if q.sort == AlbumSort::ByRating {
+            q.stats_rev.hash(&mut h);
+        }
         let key = h.finish();
         if let Some((k, v)) = self.views.borrow().get(slot)
             && *k == key
@@ -150,11 +154,7 @@ pub fn filter_and_sort_grouped<'a>(
     dates: &AlbumDates,
 ) -> Vec<AlbumGroup<'a>> {
     let q = query.trim().to_lowercase();
-    let liked_set: HashSet<&str> = if fav_only {
-        liked.iter().map(String::as_str).collect()
-    } else {
-        HashSet::new()
-    };
+    let liked_set: HashSet<&str> = if fav_only { liked.iter().map(String::as_str).collect() } else { HashSet::new() };
     let mut albums: Vec<AlbumGroup<'a>> = grouped
         .into_iter()
         .map(|mut grp| {
@@ -177,32 +177,25 @@ pub fn filter_and_sort_grouped<'a>(
 
     match sort {
         // Newest first. Tracks the DB hasn't seen yet were just scanned, so they count as newest.
-        AlbumSort::ByAdded => albums.sort_by_cached_key(|g| {
-            std::cmp::Reverse(g.tracks.iter().map(|t| dates.get(&t.id).map_or(i64::MAX, |d| d.0)).min().unwrap_or(i64::MAX))
-        }),
+        AlbumSort::ByAdded => {
+            albums.sort_by_cached_key(|g| std::cmp::Reverse(g.tracks.iter().map(|t| dates.get(&t.id).map_or(i64::MAX, |d| d.0)).min().unwrap_or(i64::MAX)))
+        }
         // Newest release first; albums without a year tag go last.
         AlbumSort::ByRelease => {
             albums.sort_by(|a, b| cmp_ci(&a.lead.album, &b.lead.album));
             albums.sort_by_cached_key(|g| std::cmp::Reverse(g.tracks.iter().filter_map(|t| dates.get(&t.id)?.1).max()));
         }
-        AlbumSort::ByArtist => albums.sort_by(|a, b| {
-            cmp_ci(&a.lead.artist, &b.lead.artist)
-                .then_with(|| cmp_ci(&a.lead.album, &b.lead.album))
-        }),
+        AlbumSort::ByArtist => albums.sort_by(|a, b| cmp_ci(&a.lead.artist, &b.lead.artist).then_with(|| cmp_ci(&a.lead.album, &b.lead.album))),
         AlbumSort::ByRating => {
             albums.sort_by(|a, b| cmp_ci(&a.lead.album, &b.lead.album));
             sort_by_rating(&mut albums, |g| rating_in(ratings, &album_key(&g.key)));
         }
-        AlbumSort::ByTitle => albums.sort_by(|a, b| {
-            cmp_ci(&a.lead.album, &b.lead.album)
-                .then_with(|| cmp_ci(&a.lead.artist, &b.lead.artist))
-        }),
-        AlbumSort::ByTracks => albums.sort_by(|a, b| {
-            b.tracks.len().cmp(&a.tracks.len())
-                .then_with(|| cmp_ci(&a.lead.album, &b.lead.album))
-        }),
+        AlbumSort::ByTitle => albums.sort_by(|a, b| cmp_ci(&a.lead.album, &b.lead.album).then_with(|| cmp_ci(&a.lead.artist, &b.lead.artist))),
+        AlbumSort::ByTracks => albums.sort_by(|a, b| b.tracks.len().cmp(&a.tracks.len()).then_with(|| cmp_ci(&a.lead.album, &b.lead.album))),
         AlbumSort::ByFormat => albums.sort_by(|a, b| {
-            a.lead.is_lossy.cmp(&b.lead.is_lossy)
+            a.lead
+                .is_lossy
+                .cmp(&b.lead.is_lossy)
                 .then_with(|| b.lead.sample_rate.cmp(&a.lead.sample_rate))
                 .then_with(|| b.lead.bit_depth.cmp(&a.lead.bit_depth))
                 .then_with(|| cmp_ci(&a.lead.album, &b.lead.album))
@@ -237,11 +230,7 @@ mod tests {
 
     #[test]
     fn filters_by_favorite_and_query_and_sorts_deterministically() {
-        let tracks = vec![
-            mk("1", "Solaris", "Zeta", 44_100, true),
-            mk("2", "Blue Hour", "Alpha", 96_000, false),
-            mk("3", "Blue Hour", "Alpha", 96_000, false),
-        ];
+        let tracks = vec![mk("1", "Solaris", "Zeta", 44_100, true), mk("2", "Blue Hour", "Alpha", 96_000, false), mk("3", "Blue Hour", "Alpha", 96_000, false)];
         let by_artist = filter_and_sort_albums(&tracks, &[], false, "", AlbumSort::ByArtist, &Ratings::new(), &AlbumDates::new());
         assert_eq!(by_artist.len(), 2);
         assert_eq!(by_artist[0].lead.artist, "Alpha");

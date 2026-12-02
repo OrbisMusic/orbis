@@ -40,44 +40,18 @@ fn reset_siblings(dir: &Path, stem: &str) -> usize {
 fn frame_loop_is_0hz_idle_and_120hz_only_with_live_motion() {
     let idle = FrameDemand::default();
     assert!(!should_request_next_frame(idle));
-    let paused_meter = FrameDemand {
-        meter_visible: true,
-        ..idle
-    };
+    let paused_meter = FrameDemand { meter_visible: true, ..idle };
     assert!(!should_request_next_frame(paused_meter));
-    let playing_hidden = FrameDemand {
-        playing: true,
-        ..idle
-    };
+    let playing_hidden = FrameDemand { playing: true, ..idle };
     assert!(!should_request_next_frame(playing_hidden));
-    assert!(should_request_next_frame(FrameDemand {
-        playing: true,
-        meter_visible: true,
-        ..idle
-    }));
-    for d in [
-        FrameDemand {
-            native_anim: true,
-            ..idle
-        },
-        FrameDemand {
-            transient: true,
-            ..idle
-        },
-        FrameDemand {
-            dragging: true,
-            ..idle
-        },
-    ] {
+    assert!(should_request_next_frame(FrameDemand { playing: true, meter_visible: true, ..idle }));
+    for d in [FrameDemand { native_anim: true, ..idle }, FrameDemand { transient: true, ..idle }, FrameDemand { dragging: true, ..idle }] {
         assert!(should_request_next_frame(d));
     }
 
     let mut tree = UiNodeSpec::new(UiNodeKind::Div);
     assert_eq!(tree_motion(&tree), (false, false));
-    tree.children.push(UiNodeSpec::new(UiNodeKind::VuMeter {
-        label: None,
-        style: None,
-    }));
+    tree.children.push(UiNodeSpec::new(UiNodeKind::VuMeter { label: None, style: None }));
     assert_eq!(tree_motion(&tree), (false, true));
     let mut spinner = UiNodeSpec::new(UiNodeKind::Div);
     spinner.anims.push(AnimSpec::Spin { period_ms: 900 });
@@ -92,24 +66,13 @@ fn reset_workspace_safe_sets_broken_personal_files_aside_and_restores_studio_ref
     fs::write(root.join("layouts/mine.json"), "{ broken").unwrap();
     fs::write(root.join("layouts/.state/mine.json"), "{}").unwrap();
     fs::write(root.join("keys.json"), r#"{ "global": { "space": 42 } }"#).unwrap();
-    fs::write(
-        root.join("settings.json"),
-        r#"{ "theme": "mine", "zoom": 1.25 }"#,
-    )
-    .unwrap();
+    fs::write(root.join("settings.json"), r#"{ "theme": "mine", "zoom": 1.25 }"#).unwrap();
 
     let st = ShellHostState::open(Some(home.clone()), false);
-    assert_eq!(
-        st.workspace.theme.id, "studio-reference",
-        "broken layout falls back"
-    );
+    assert_eq!(st.workspace.theme.id, "studio-reference", "broken layout falls back");
 
     let moved = reset_workspace_safe(&home, "mine").unwrap();
-    assert_eq!(
-        moved.len(),
-        4,
-        "theme, layout, layout state, keys: {moved:?}"
-    );
+    assert_eq!(moved.len(), 4, "theme, layout, layout state, keys: {moved:?}");
     assert!(!root.join("themes/mine.json").exists());
     assert!(!root.join("layouts/mine.json").exists());
     assert!(!root.join("keys.json").exists());
@@ -117,13 +80,9 @@ fn reset_workspace_safe_sets_broken_personal_files_aside_and_restores_studio_ref
     assert_eq!(reset_siblings(&root.join("layouts"), "mine.json"), 1);
     assert_eq!(reset_siblings(&root, "keys.json"), 1);
 
-    let settings: serde_json::Value =
-        serde_json::from_slice(&fs::read(root.join("settings.json")).unwrap()).unwrap();
+    let settings: serde_json::Value = serde_json::from_slice(&fs::read(root.join("settings.json")).unwrap()).unwrap();
     assert_eq!(settings["theme"], "studio-reference");
-    assert_eq!(
-        settings["zoom"], 1.25,
-        "unrelated settings survive the reset"
-    );
+    assert_eq!(settings["zoom"], 1.25, "unrelated settings survive the reset");
 
     let st = ShellHostState::open(Some(home), false);
     assert_eq!(st.workspace.theme.id, "studio-reference");
@@ -141,10 +100,7 @@ fn live_reload_keeps_last_good_theme_when_an_edit_breaks_it() {
 
     fs::write(root.join("themes/mine.json"), "{ not json").unwrap();
     st.reload(&OrbisHostSnapshot::default());
-    assert_eq!(
-        st.workspace.theme.id, "mine",
-        "last good theme stays active"
-    );
+    assert_eq!(st.workspace.theme.id, "mine", "last good theme stays active");
     assert!(root.join("themes/mine.error").exists());
     let _ = fs::remove_dir_all(&root);
 }
@@ -169,31 +125,19 @@ fn scoped_keys_dispatch_ui_commands_and_escape_hatches_stay_unrebindable() {
     let chord = keystroke_chord(&Keystroke::parse("cmd-1").unwrap());
     let action = st.resolve_key(&chord, false).expect("theme scope wins");
     assert_eq!(action.command, "theme.switch");
-    let out = st
-        .run_workspace_command(&action.command, &action.args, &OrbisHostSnapshot::default())
-        .expect("workspace command")
-        .expect("ok");
+    let out = st.run_workspace_command(&action.command, &action.args, &OrbisHostSnapshot::default()).expect("workspace command").expect("ok");
     assert_eq!(out["theme"], "other");
     assert_eq!(st.workspace.theme.id, "other");
     assert_eq!(st.settings.theme, "other");
 
     let hide = st.resolve_key(&chord, false).expect("falls back to global");
     assert_eq!(hide.command, "layout.hide");
-    st.run_workspace_command(
-        "layout.hide",
-        &json!({ "node_id": "sidebar" }),
-        &OrbisHostSnapshot::default(),
-    )
-    .unwrap()
-    .unwrap();
+    st.run_workspace_command("layout.hide", &json!({ "node_id": "sidebar" }), &OrbisHostSnapshot::default()).unwrap().unwrap();
     let sidebar = st.workspace.layout.root.find_by_id("sidebar").unwrap();
     assert!(sidebar.props().hidden);
 
     let space = keystroke_chord(&Keystroke::parse("space").unwrap());
-    assert_eq!(
-        st.resolve_key(&space, true).unwrap().command,
-        "playback.toggle"
-    );
+    assert_eq!(st.resolve_key(&space, true).unwrap().command, "playback.toggle");
     assert!(st.resolve_key(&space, false).is_none());
 
     for hatch in ["cmd-shift-r", "ctrl-alt-shift-escape"] {

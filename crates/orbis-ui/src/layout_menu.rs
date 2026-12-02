@@ -2,9 +2,9 @@
 
 use crate::i18n::t;
 use crate::state::OrbisApp;
-use orbis_types::LocaleId;
 use gpui::{Context, Menu, MenuItem};
 use orbis_deck::{OrbisHome, UserSettings, load_settings_or_last_good, resolve_home_dir};
+use orbis_types::LocaleId;
 use serde_json::json;
 
 #[derive(Clone, PartialEq, Debug, gpui::Action)]
@@ -12,7 +12,6 @@ use serde_json::json;
 pub struct SwitchLayoutMenu {
     pub id: String,
 }
-
 
 /// Theme ids found in `themes/*.json`, sorted, plus the active theme id.
 fn theme_ids() -> (Vec<String>, String) {
@@ -36,16 +35,13 @@ fn display_name(id: &str, loc: LocaleId) -> String {
         return t(loc, "menu.layout_default").into();
     }
     let path = resolve_home_dir().join("themes").join(format!("{id}.json"));
-    let named = std::fs::read(path)
-        .ok()
-        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-        .and_then(|v| v["name"].as_str().map(str::to_string));
+    let named =
+        std::fs::read(path).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).and_then(|v| v["name"].as_str().map(str::to_string));
     named.unwrap_or_else(|| {
         id.split(['-', '_'])
             .filter_map(|w| {
                 let mut c = w.chars();
-                c.next()
-                    .map(|f| f.to_uppercase().chain(c).collect::<String>())
+                c.next().map(|f| f.to_uppercase().chain(c).collect::<String>())
             })
             .collect::<Vec<_>>()
             .join(" ")
@@ -59,20 +55,13 @@ pub fn layout_submenu(loc: LocaleId) -> MenuItem {
         .into_iter()
         .map(|id| {
             let name = display_name(&id, loc);
-            let label = if id == active {
-                format!("✓ {name}")
-            } else {
-                format!("    {name}")
-            };
+            let label = if id == active { format!("✓ {name}") } else { format!("    {name}") };
             MenuItem::action(label, SwitchLayoutMenu { id })
         })
         .collect();
     items.push(MenuItem::separator());
     items.push(MenuItem::action(t(loc, "menu.layout_next"), super::RunShortcut { id: "app.next_layout".into() }));
-    MenuItem::submenu(Menu {
-        name: t(loc, "menu.layout").into(),
-        items,
-    })
+    MenuItem::submenu(Menu { name: t(loc, "menu.layout").into(), items })
 }
 
 /// Theme after `current` in sorted order, wrapping around.

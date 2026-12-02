@@ -23,23 +23,12 @@ impl SleepAssertion {
         type CFStringRef = *const c_void;
         #[link(name = "CoreFoundation", kind = "framework")]
         unsafe extern "C" {
-            fn CFStringCreateWithBytes(
-                alloc: *const c_void,
-                bytes: *const u8,
-                num_bytes: isize,
-                encoding: u32,
-                is_external: u8,
-            ) -> CFStringRef;
+            fn CFStringCreateWithBytes(alloc: *const c_void, bytes: *const u8, num_bytes: isize, encoding: u32, is_external: u8) -> CFStringRef;
             fn CFRelease(cf: *const c_void);
         }
         #[link(name = "IOKit", kind = "framework")]
         unsafe extern "C" {
-            fn IOPMAssertionCreateWithName(
-                assertion_type: CFStringRef,
-                level: u32,
-                name: CFStringRef,
-                assertion_id: *mut u32,
-            ) -> i32;
+            fn IOPMAssertionCreateWithName(assertion_type: CFStringRef, level: u32, name: CFStringRef, assertion_id: *mut u32) -> i32;
         }
         const UTF8: u32 = 0x0800_0100;
         const KIND: &[u8] = b"PreventUserIdleSystemSleep";
@@ -48,13 +37,13 @@ impl SleepAssertion {
             let cf_type = CFStringCreateWithBytes(std::ptr::null(), KIND.as_ptr(), KIND.len() as isize, UTF8, 0);
             let cf_name = CFStringCreateWithBytes(std::ptr::null(), reason_bytes.as_ptr(), reason_bytes.len() as isize, UTF8, 0);
             let mut id = 0_u32;
-            let ok = if !cf_type.is_null() && !cf_name.is_null() {
-                IOPMAssertionCreateWithName(cf_type, 255, cf_name, &mut id) == 0
-            } else {
-                false
-            };
-            if !cf_type.is_null() { CFRelease(cf_type); }
-            if !cf_name.is_null() { CFRelease(cf_name); }
+            let ok = if !cf_type.is_null() && !cf_name.is_null() { IOPMAssertionCreateWithName(cf_type, 255, cf_name, &mut id) == 0 } else { false };
+            if !cf_type.is_null() {
+                CFRelease(cf_type);
+            }
+            if !cf_name.is_null() {
+                CFRelease(cf_name);
+            }
             Self { assertion_id: ok.then_some(id) }
         }
     }
@@ -66,9 +55,13 @@ impl SleepAssertion {
 
     pub fn is_active(&self) -> bool {
         #[cfg(target_os = "macos")]
-        { self.assertion_id.is_some() }
+        {
+            self.assertion_id.is_some()
+        }
         #[cfg(not(target_os = "macos"))]
-        { false }
+        {
+            false
+        }
     }
 }
 
@@ -80,7 +73,9 @@ impl Drop for SleepAssertion {
             unsafe extern "C" {
                 fn IOPMAssertionRelease(assertion_id: u32) -> i32;
             }
-            unsafe { let _ = IOPMAssertionRelease(id); }
+            unsafe {
+                let _ = IOPMAssertionRelease(id);
+            }
         }
     }
 }

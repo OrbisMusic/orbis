@@ -25,13 +25,7 @@ impl CrossfadeState {
 }
 
 /// Returns true only when crossfade is enabled, tracks belong to different albums, stream is PCM, and remaining time entered the fade window.
-pub fn should_start_crossfade(
-    crossfade_secs: u8,
-    same_album: bool,
-    is_dsd: bool,
-    remaining_secs: f64,
-    has_preloaded: bool,
-) -> bool {
+pub fn should_start_crossfade(crossfade_secs: u8, same_album: bool, is_dsd: bool, remaining_secs: f64, has_preloaded: bool) -> bool {
     if crossfade_secs == 0 || same_album || is_dsd || !has_preloaded || !remaining_secs.is_finite() {
         return false;
     }
@@ -47,13 +41,7 @@ fn fade_gains(t: f32) -> (f32, f32) {
 }
 
 /// Mixes `next` into `cur_interleaved` along [`fade_gains`]; returns `true` once the crossfade completes.
-pub fn mix_crossfade_chunk(
-    cur_interleaved: &mut [f32],
-    next: &mut DecodedStream,
-    next_scratch: &mut Vec<f32>,
-    frames: usize,
-    cf: &mut CrossfadeState,
-) -> bool {
+pub fn mix_crossfade_chunk(cur_interleaved: &mut [f32], next: &mut DecodedStream, next_scratch: &mut Vec<f32>, frames: usize, cf: &mut CrossfadeState) -> bool {
     if !cf.active || frames == 0 {
         return false;
     }
@@ -66,11 +54,7 @@ pub fn mix_crossfade_chunk(
     for f in 0..frames {
         let t = ((cf.done_frames + f) as f32 / total).clamp(0.0, 1.0);
         let (fade_out, fade_in) = fade_gains(t);
-        let (nl, nr) = if f < next_frames {
-            (next_scratch[f * 2], next_scratch[f * 2 + 1])
-        } else {
-            (0.0, 0.0)
-        };
+        let (nl, nr) = if f < next_frames { (next_scratch[f * 2], next_scratch[f * 2 + 1]) } else { (0.0, 0.0) };
         cur_interleaved[f * 2] = cur_interleaved[f * 2] * fade_out + nl * fade_in;
         cur_interleaved[f * 2 + 1] = cur_interleaved[f * 2 + 1] * fade_out + nr * fade_in;
     }
@@ -103,7 +87,8 @@ pub fn maybe_mix_smart_crossfade(
             cf.start(rem.min(f64::from(crossfade_secs)), device_rate);
         }
     }
-    if cf.active && let Some(next) = preloaded.as_mut()
+    if cf.active
+        && let Some(next) = preloaded.as_mut()
         && mix_crossfade_chunk(cur_buf, next, xfade_scratch, frames, cf)
     {
         return finish_crossfade(active, preloaded, active_duration, preloaded_duration, cf);
@@ -140,9 +125,22 @@ mod tests {
         let wav = std::env::temp_dir().join(format!("orbis-xfade-{}.wav", std::process::id()));
         let frames = 4_800_u32;
         let mut b = Vec::new();
-        for chunk in [&b"RIFF"[..], &(36 + frames * 4).to_le_bytes(), b"WAVEfmt ", &16_u32.to_le_bytes(), &1_u16.to_le_bytes(),
-            &2_u16.to_le_bytes(), &44_100_u32.to_le_bytes(), &(44_100_u32 * 4).to_le_bytes(), &4_u16.to_le_bytes(),
-            &16_u16.to_le_bytes(), b"data", &(frames * 4).to_le_bytes()] { b.extend_from_slice(chunk); }
+        for chunk in [
+            &b"RIFF"[..],
+            &(36 + frames * 4).to_le_bytes(),
+            b"WAVEfmt ",
+            &16_u32.to_le_bytes(),
+            &1_u16.to_le_bytes(),
+            &2_u16.to_le_bytes(),
+            &44_100_u32.to_le_bytes(),
+            &(44_100_u32 * 4).to_le_bytes(),
+            &4_u16.to_le_bytes(),
+            &16_u16.to_le_bytes(),
+            b"data",
+            &(frames * 4).to_le_bytes(),
+        ] {
+            b.extend_from_slice(chunk);
+        }
         b.resize(b.len() + (frames * 4) as usize, 0);
         std::fs::write(&wav, b).unwrap();
         // Next track has a different source rate than the device; it is already resampled to 48 kHz.

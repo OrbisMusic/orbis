@@ -8,25 +8,33 @@ pub struct Complex64 {
 
 impl Complex64 {
     #[inline]
-    pub fn new(re: f64, im: f64) -> Self { Self { re, im } }
+    pub fn new(re: f64, im: f64) -> Self {
+        Self { re, im }
+    }
 }
 
 impl std::ops::Mul for Complex64 {
     type Output = Self;
     #[inline]
-    fn mul(self, o: Self) -> Self { Self { re: self.re * o.re - self.im * o.im, im: self.re * o.im + self.im * o.re } }
+    fn mul(self, o: Self) -> Self {
+        Self { re: self.re * o.re - self.im * o.im, im: self.re * o.im + self.im * o.re }
+    }
 }
 
 impl std::ops::Add for Complex64 {
     type Output = Self;
     #[inline]
-    fn add(self, o: Self) -> Self { Self { re: self.re + o.re, im: self.im + o.im } }
+    fn add(self, o: Self) -> Self {
+        Self { re: self.re + o.re, im: self.im + o.im }
+    }
 }
 
 impl std::ops::Sub for Complex64 {
     type Output = Self;
     #[inline]
-    fn sub(self, o: Self) -> Self { Self { re: self.re - o.re, im: self.im - o.im } }
+    fn sub(self, o: Self) -> Self {
+        Self { re: self.re - o.re, im: self.im - o.im }
+    }
 }
 
 /// In-place power-of-two FFT: uses Apple `Accelerate` `vDSP_fft_zipD` on macOS with radix-2 fallback.
@@ -126,7 +134,9 @@ impl ChannelConvolver {
     }
 
     fn reset(&mut self) {
-        for slot in &mut self.fdl { slot.fill(Complex64::default()); }
+        for slot in &mut self.fdl {
+            slot.fill(Complex64::default());
+        }
         self.in_buf.fill(0.0);
         self.out_buf.fill(0.0);
         self.in_pos = 0;
@@ -187,18 +197,13 @@ pub struct PartitionedConvolver {
 impl PartitionedConvolver {
     pub fn new(ir_l: &[f64], ir_r: &[f64], block: usize, sample_rate: f64) -> Self {
         let fade_len = ((sample_rate.max(8_000.0) * 0.020).round() as usize).max(16);
-        Self {
-            block,
-            sample_rate,
-            active: [ChannelConvolver::new(ir_l, block), ChannelConvolver::new(ir_r, block)],
-            fading_from: None,
-            fade_pos: 0,
-            fade_len,
-        }
+        Self { block, sample_rate, active: [ChannelConvolver::new(ir_l, block), ChannelConvolver::new(ir_r, block)], fading_from: None, fade_pos: 0, fade_len }
     }
 
     /// Partition size, which is also the convolver's latency in frames.
-    pub fn block(&self) -> usize { self.block }
+    pub fn block(&self) -> usize {
+        self.block
+    }
 
     pub fn swap_ir(&mut self, ir_l: &[f64], ir_r: &[f64]) {
         let next = [ChannelConvolver::new(ir_l, self.block), ChannelConvolver::new(ir_r, self.block)];

@@ -18,10 +18,7 @@ pub async fn search_all(query: &str, filter: SearchFilter, per_source_limit: usi
     let client = match shared_client() {
         Ok(c) => c,
         Err(e) => {
-            return OnlineSearchResult {
-                items: Vec::new(),
-                statuses: vec![(OnlineSource::InternetArchive, ProviderStatus::Error(e.to_string()))],
-            };
+            return OnlineSearchResult { items: Vec::new(), statuses: vec![(OnlineSource::InternetArchive, ProviderStatus::Error(e.to_string()))] };
         }
     };
 
@@ -30,15 +27,21 @@ pub async fn search_all(query: &str, filter: SearchFilter, per_source_limit: usi
     let run_wm = filter.source.is_none() || filter.source == Some(OnlineSource::Wikimedia);
 
     let ia_fut = async {
-        if !run_ia { return None; }
+        if !run_ia {
+            return None;
+        }
         Some(archive::search(client, trimmed, filter.lossless_only, per_source_limit).await)
     };
     let ov_fut = async {
-        if !run_ov { return None; }
+        if !run_ov {
+            return None;
+        }
         Some(openverse::search(client, trimmed, per_source_limit).await)
     };
     let wm_fut = async {
-        if !run_wm { return None; }
+        if !run_wm {
+            return None;
+        }
         Some(wikimedia::search(client, trimmed, filter.lossless_only, per_source_limit).await)
     };
 
@@ -103,8 +106,14 @@ fn score_item(item: &OnlineItem, tokens: &[String]) -> i32 {
             score += 24;
         }
     }
-    if item.format.is_lossless() { score += 26; }
-    if item.cover_url.is_some() { score += 6; }
-    if !item.is_release { score += 4; }
+    if item.format.is_lossless() {
+        score += 26;
+    }
+    if item.cover_url.is_some() {
+        score += 6;
+    }
+    if !item.is_release {
+        score += 4;
+    }
     score
 }

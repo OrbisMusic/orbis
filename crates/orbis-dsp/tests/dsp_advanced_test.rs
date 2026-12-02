@@ -1,6 +1,5 @@
 use orbis_dsp::{
-    DOP_MARKER_EVEN, DOP_MARKER_ODD, DSD_SILENCE_BYTE, DoPPacker,
-    DsdToPcm64, DspProcessor, PartitionedConvolver, SincResampler, magnitude_response_curve,
+    DOP_MARKER_EVEN, DOP_MARKER_ODD, DSD_SILENCE_BYTE, DoPPacker, DsdToPcm64, DspProcessor, PartitionedConvolver, SincResampler, magnitude_response_curve,
     parse_autoeq_parametric,
 };
 use orbis_types::{DspConfig, PeqBand};
@@ -108,10 +107,12 @@ fn dop_packer_alternates_markers_and_emits_0x69_silence() {
 fn sinc_resampler_rejects_ultrasonic_aliasing_and_meter_tap_populates_spectrum() {
     let mut rs = SincResampler::new(96_000, 48_000);
     let mk_tone = |freq: f64| -> Vec<[f32; 2]> {
-        (0..4_096).map(|i| {
-            let s = (2.0 * PI * freq * i as f64 / 96_000.0).sin() as f32 * 0.5;
-            [s, s]
-        }).collect()
+        (0..4_096)
+            .map(|i| {
+                let s = (2.0 * PI * freq * i as f64 / 96_000.0).sin() as f32 * 0.5;
+                [s, s]
+            })
+            .collect()
     };
     let mut out_in = Vec::new();
     rs.process_stereo_f32(&mk_tone(1_000.0), &mut out_in);

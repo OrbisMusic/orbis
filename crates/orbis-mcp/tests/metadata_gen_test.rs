@@ -1,7 +1,5 @@
 use orbis_mcp::lyrics_fetch::select_lrclib_search_lyrics;
-use orbis_mcp::metadata_gen::{
-    fast_metadata_cli_pref, parse_album_bundle_json, parse_track_metadata_json,
-};
+use orbis_mcp::metadata_gen::{fast_metadata_cli_pref, parse_album_bundle_json, parse_track_metadata_json};
 use orbis_types::{AiCliKind, AiCliModelPref};
 
 #[test]

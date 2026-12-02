@@ -1,8 +1,7 @@
 use crate::capabilities::{CapError, check_net_allowlist};
 use crate::io_backend::{
-    DEFAULT_IO_TIMEOUT_MS, ExecOptions, ExecResult, FetchOptions, FetchResponse,
-    EXEC_DEFAULT_PATH, MAX_EXEC_OUTPUT_BYTES, MAX_FETCH_BODY_BYTES, MAX_IO_TIMEOUT_MS,
-    MAX_TEXT_FILE_BYTES, is_inherited_exec_env,
+    DEFAULT_IO_TIMEOUT_MS, EXEC_DEFAULT_PATH, ExecOptions, ExecResult, FetchOptions, FetchResponse, MAX_EXEC_OUTPUT_BYTES, MAX_FETCH_BODY_BYTES,
+    MAX_IO_TIMEOUT_MS, MAX_TEXT_FILE_BYTES, is_inherited_exec_env,
 };
 use reqwest::Method;
 use std::collections::BTreeMap;
@@ -29,12 +28,8 @@ pub(crate) fn read_regular_text_blocking(path: &Path) -> Result<String, CapError
         use std::os::unix::fs::OpenOptionsExt;
         opts.custom_flags(libc::O_NONBLOCK);
     }
-    let file = opts
-        .open(path)
-        .map_err(|e| CapError::IoError(e.to_string()))?;
-    let fd_meta = file
-        .metadata()
-        .map_err(|e| CapError::IoError(e.to_string()))?;
+    let file = opts.open(path).map_err(|e| CapError::IoError(e.to_string()))?;
+    let fd_meta = file.metadata().map_err(|e| CapError::IoError(e.to_string()))?;
     if !fd_meta.is_file() {
         return Err(CapError::NotRegularFile);
     }
@@ -43,9 +38,7 @@ pub(crate) fn read_regular_text_blocking(path: &Path) -> Result<String, CapError
     }
 
     let mut buf = Vec::new();
-    file.take((MAX_TEXT_FILE_BYTES + 1) as u64)
-        .read_to_end(&mut buf)
-        .map_err(|e| CapError::IoError(e.to_string()))?;
+    file.take((MAX_TEXT_FILE_BYTES + 1) as u64).read_to_end(&mut buf).map_err(|e| CapError::IoError(e.to_string()))?;
     if buf.len() > MAX_TEXT_FILE_BYTES {
         return Err(CapError::FileTooLarge);
     }
@@ -70,8 +63,7 @@ pub(crate) async fn run_fetch_with_redirects(
 ) -> Result<FetchResponse, CapError> {
     let timeout = clamped_timeout(opts.timeout_ms);
     let mut method = parse_method(opts.method.as_deref())?;
-    let mut current_url =
-        reqwest::Url::parse(&initial_url).map_err(|_| CapError::DomainNotAllowed)?;
+    let mut current_url = reqwest::Url::parse(&initial_url).map_err(|_| CapError::DomainNotAllowed)?;
     let headers = opts.headers;
     let mut body = opts.body;
 
@@ -84,10 +76,7 @@ pub(crate) async fn run_fetch_with_redirects(
             if let Some(ref payload) = body {
                 req = req.body(payload.clone());
             }
-            let mut resp = req
-                .send()
-                .await
-                .map_err(|e| CapError::IoError(e.to_string()))?;
+            let mut resp = req.send().await.map_err(|e| CapError::IoError(e.to_string()))?;
             let status = resp.status();
 
             if status.is_redirection()
@@ -97,13 +86,9 @@ pub(crate) async fn run_fetch_with_redirects(
                     return Err(CapError::IoError("too many HTTP redirects".into()));
                 }
                 let loc_str = loc.to_str().map_err(|_| CapError::DomainNotAllowed)?;
-                let next_url = current_url
-                    .join(loc_str)
-                    .map_err(|_| CapError::DomainNotAllowed)?;
+                let next_url = current_url.join(loc_str).map_err(|_| CapError::DomainNotAllowed)?;
                 check_net_allowlist(next_url.as_str(), &allowlist)?;
-                if status.as_u16() == 303
-                    || (matches!(status.as_u16(), 301 | 302) && method == Method::POST)
-                {
+                if status.as_u16() == 303 || (matches!(status.as_u16(), 301 | 302) && method == Method::POST) {
                     method = Method::GET;
                     body = None;
                 }
@@ -113,15 +98,9 @@ pub(crate) async fn run_fetch_with_redirects(
 
             let resp_headers = collect_headers(resp.headers());
             let mut raw = Vec::new();
-            while let Some(chunk) = resp
-                .chunk()
-                .await
-                .map_err(|e| CapError::IoError(e.to_string()))?
-            {
+            while let Some(chunk) = resp.chunk().await.map_err(|e| CapError::IoError(e.to_string()))? {
                 if raw.len().saturating_add(chunk.len()) > MAX_FETCH_BODY_BYTES {
-                    return Err(CapError::IoError(
-                        "response body exceeds 4 MiB limit".into(),
-                    ));
+                    return Err(CapError::IoError("response body exceeds 4 MiB limit".into()));
                 }
                 raw.extend_from_slice(&chunk);
             }
@@ -138,12 +117,7 @@ pub(crate) async fn run_fetch_with_redirects(
     .map_err(|_| CapError::IoError(format!("fetch timed out after {}ms", timeout.as_millis())))?
 }
 
-pub(crate) async fn run_bounded_exec(
-    bin: String,
-    args: Vec<String>,
-    resolved_cwd: Option<PathBuf>,
-    opts: ExecOptions,
-) -> Result<ExecResult, CapError> {
+pub(crate) async fn run_bounded_exec(bin: String, args: Vec<String>, resolved_cwd: Option<PathBuf>, opts: ExecOptions) -> Result<ExecResult, CapError> {
     let timeout = clamped_timeout(opts.timeout_ms);
     let mut cmd = Command::new(&bin);
     cmd.args(&args)
@@ -160,10 +134,7 @@ pub(crate) async fn run_bounded_exec(
     cmd.process_group(0);
     if let Some(ref cwd) = resolved_cwd {
         if !cwd.is_dir() {
-            return Err(CapError::IoError(format!(
-                "invalid working directory: {}",
-                cwd.display()
-            )));
+            return Err(CapError::IoError(format!("invalid working directory: {}", cwd.display())));
         }
         cmd.current_dir(cwd);
     }
@@ -174,11 +145,7 @@ pub(crate) async fn run_bounded_exec(
     let stderr = child.stderr.take();
 
     tokio::time::timeout(timeout, async {
-        let (status_res, out_res, err_res) = tokio::join!(
-            child.wait(),
-            read_capped_pipe(stdout),
-            read_capped_pipe(stderr)
-        );
+        let (status_res, out_res, err_res) = tokio::join!(child.wait(), read_capped_pipe(stdout), read_capped_pipe(stderr));
         let status = status_res.map_err(|e| CapError::IoError(e.to_string()))?;
         group.0 = None;
         let out = out_res.map_err(|e| CapError::IoError(e.to_string()))?;
@@ -228,8 +195,7 @@ async fn read_capped_pipe<R: AsyncRead + Unpin>(pipe: Option<R>) -> std::io::Res
 
 fn parse_method(method: Option<&str>) -> Result<Method, CapError> {
     let raw = method.unwrap_or("GET").trim().to_ascii_uppercase();
-    Method::from_bytes(raw.as_bytes())
-        .map_err(|e| CapError::IoError(format!("invalid HTTP method: {e}")))
+    Method::from_bytes(raw.as_bytes()).map_err(|e| CapError::IoError(format!("invalid HTTP method: {e}")))
 }
 
 fn collect_headers(map: &reqwest::header::HeaderMap) -> BTreeMap<String, String> {
@@ -243,8 +209,5 @@ fn collect_headers(map: &reqwest::header::HeaderMap) -> BTreeMap<String, String>
 }
 
 fn clamped_timeout(ms: Option<u64>) -> Duration {
-    Duration::from_millis(
-        ms.unwrap_or(DEFAULT_IO_TIMEOUT_MS)
-            .clamp(1, MAX_IO_TIMEOUT_MS),
-    )
+    Duration::from_millis(ms.unwrap_or(DEFAULT_IO_TIMEOUT_MS).clamp(1, MAX_IO_TIMEOUT_MS))
 }

@@ -28,20 +28,9 @@ pub async fn fetch_preview_clip(url_raw: &str, ext: &str, cache_dir: &Path) -> R
 }
 
 /// Internal preview fetcher allowing custom client/caps for deterministic offline tests.
-pub async fn fetch_preview_with_client(
-    client: &Client,
-    url: reqwest::Url,
-    ext: &str,
-    cache_dir: &Path,
-    max_bytes: usize,
-    cap_bytes: u64,
-) -> Result<PathBuf> {
+pub async fn fetch_preview_with_client(client: &Client, url: reqwest::Url, ext: &str, cache_dir: &Path, max_bytes: usize, cap_bytes: u64) -> Result<PathBuf> {
     fs::create_dir_all(cache_dir)?;
-    let clean_ext = ext
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .collect::<String>()
-        .to_ascii_lowercase();
+    let clean_ext = ext.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
     let final_ext = if clean_ext.is_empty() { "mp3" } else { &clean_ext };
     let key = blake3::hash(url.as_str().as_bytes()).to_hex();
     let dest = cache_dir.join(format!("{key}.{final_ext}"));
@@ -50,13 +39,7 @@ pub async fn fetch_preview_with_client(
     }
 
     let range_hdr = format!("bytes=0-{}", max_bytes.saturating_sub(1));
-    let mut resp = client
-        .get(url)
-        .timeout(PREVIEW_TIMEOUT)
-        .header(reqwest::header::RANGE, range_hdr)
-        .send()
-        .await?
-        .error_for_status()?;
+    let mut resp = client.get(url).timeout(PREVIEW_TIMEOUT).header(reqwest::header::RANGE, range_hdr).send().await?.error_for_status()?;
 
     let seq = CACHE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp = cache_dir.join(format!(".{key}.{}.{seq}.preview-part", std::process::id()));
@@ -101,13 +84,7 @@ pub async fn fetch_online_thumb(url_raw: &str, cache_dir: &Path) -> Result<PathB
 }
 
 /// Internal thumbnail fetcher allowing custom client/caps for deterministic offline tests.
-pub async fn fetch_thumb_with_client(
-    client: &Client,
-    url: reqwest::Url,
-    cache_dir: &Path,
-    max_bytes: usize,
-    cap_bytes: u64,
-) -> Result<PathBuf> {
+pub async fn fetch_thumb_with_client(client: &Client, url: reqwest::Url, cache_dir: &Path, max_bytes: usize, cap_bytes: u64) -> Result<PathBuf> {
     fs::create_dir_all(cache_dir)?;
     let key = blake3::hash(url.as_str().as_bytes()).to_hex();
     let dest = cache_dir.join(format!("{key}.img"));
@@ -144,7 +121,9 @@ pub fn prune_cache_dir(dir: &Path, cap_bytes: u64) -> Result<usize> {
     let mut total: u64 = 0;
     for entry in entries.flatten() {
         let path = entry.path();
-        if !path.is_file() { continue; }
+        if !path.is_file() {
+            continue;
+        }
         if path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.')) {
             continue;
         }
@@ -160,7 +139,9 @@ pub fn prune_cache_dir(dir: &Path, cap_bytes: u64) -> Result<usize> {
     files.sort_by_key(|(_, _, t)| *t);
     let mut removed = 0_usize;
     for (path, len, _) in files {
-        if total <= cap_bytes { break; }
+        if total <= cap_bytes {
+            break;
+        }
         if fs::remove_file(&path).is_ok() {
             total = total.saturating_sub(len);
             removed += 1;

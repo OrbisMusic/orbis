@@ -4,8 +4,8 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString, StatefulInteractiveElement, Styled, div,
+    prelude::*,
 };
 use orbis_types::format_clock;
 
@@ -15,11 +15,7 @@ pub fn remaining_queue_secs(app: &OrbisApp) -> f64 {
 }
 
 pub fn queue_action_label(base: &str, rem_secs: f64, show_time: bool) -> String {
-    if show_time && rem_secs >= 1.0 {
-        format!("{base} ({})", format_clock(rem_secs))
-    } else {
-        base.into()
-    }
+    if show_time && rem_secs >= 1.0 { format!("{base} ({})", format_clock(rem_secs)) } else { base.into() }
 }
 
 /// Shared inline quick-action bar revealed when hovering a track row:
@@ -70,12 +66,13 @@ pub fn row_hover_bar(
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(icon_svg(if is_playing { "pause-fill" } else { "play-fill" }, 11.5 * p.m.zoom, p.primary_ink))
         .when(!compact, |el| {
-            el.child(
-                div()
-                    .text_size(p.text(11.6))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(if is_playing { t(loc, "hero.pause") } else if wide { t(loc, "queue.play_now") } else { t(loc, "track.play") }),
-            )
+            el.child(div().text_size(p.text(11.6)).font_weight(FontWeight::SEMIBOLD).child(if is_playing {
+                t(loc, "hero.pause")
+            } else if wide {
+                t(loc, "queue.play_now")
+            } else {
+                t(loc, "track.play")
+            }))
         })
         .on_click(cx.listener(move |this, _, _, cx| {
             cx.stop_propagation();
@@ -83,11 +80,7 @@ pub fn row_hover_bar(
             cx.notify();
         }));
 
-    let sec_btn = |suffix: &str,
-                   ico: &'static str,
-                   label: String,
-                   action: fn(&mut OrbisApp, &str),
-                   cx: &mut Context<OrbisApp>| {
+    let sec_btn = |suffix: &str, ico: &'static str, label: String, action: fn(&mut OrbisApp, &str), cx: &mut Context<OrbisApp>| {
         let tid = track_id.to_string();
         div()
             .id(SharedString::from(format!("hact-{suffix}-{row_key}")))
@@ -104,9 +97,7 @@ pub fn row_hover_bar(
             .hover(|s| s.bg(p.active_glass))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(icon_svg(ico, 12.5 * p.m.zoom, p.accent))
-            .when(!compact, |el| {
-                el.child(div().text_size(p.text(11.6)).font_weight(FontWeight::MEDIUM).child(label))
-            })
+            .when(!compact, |el| el.child(div().text_size(p.text(11.6)).font_weight(FontWeight::MEDIUM).child(label)))
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 action(this, &tid);
@@ -149,10 +140,7 @@ pub fn row_hover_bar(
 }
 
 /// Reusable `.on_hover` handler factory to bind any track row to `OrbisApp::hovered_track_row`.
-pub fn bind_row_hover(
-    row_key: String,
-    cx: &mut Context<OrbisApp>,
-) -> impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static {
+pub fn bind_row_hover(row_key: String, cx: &mut Context<OrbisApp>) -> impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static {
     cx.listener(move |this, hovered: &bool, _, cx| {
         if *hovered {
             if this.hovered_track_row.as_deref() != Some(row_key.as_str()) {
@@ -163,7 +151,15 @@ pub fn bind_row_hover(
             this.hovered_track_row = None;
             cx.notify();
         }
-        for tv in [&mut this.tracks_view, &mut this.favorites_view.table, &mut this.artists_view.table, &mut this.album_table, &mut this.genre_table, &mut this.playlist_table, &mut this.mix_table] {
+        for tv in [
+            &mut this.tracks_view,
+            &mut this.favorites_view.table,
+            &mut this.artists_view.table,
+            &mut this.album_table,
+            &mut this.genre_table,
+            &mut this.playlist_table,
+            &mut this.mix_table,
+        ] {
             if !*hovered && tv.actions_row.as_deref() == Some(row_key.as_str()) {
                 tv.actions_row = None;
                 cx.notify();
@@ -182,5 +178,4 @@ mod tests {
         assert_eq!(queue_action_label("Queue", 81.0, true), "Queue (1:21)");
         assert_eq!(queue_action_label("Queue", 81.0, false), "Queue");
     }
-
 }

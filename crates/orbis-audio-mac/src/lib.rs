@@ -62,11 +62,7 @@ impl MacAudioHal {
             hog_guard: None,
             barrier: DrainBarrier::new(delay),
             sleep_assertion: None,
-            last_rate_lock: RateLockOutcome::FallbackShared {
-                requested: rate,
-                actual: rate,
-                reason: "shared output bus".into(),
-            },
+            last_rate_lock: RateLockOutcome::FallbackShared { requested: rate, actual: rate, reason: "shared output bus".into() },
             direct_error: None,
             transport,
             data_source,
@@ -75,9 +71,7 @@ impl MacAudioHal {
 
     pub fn select_target(&mut self, name_or_id: &str, exclusive: bool, resync_delay_ms: u16) -> AudioTargetInfo {
         let devices = list_output_devices();
-        if let Some(found) = devices.into_iter().find(|d| {
-            d.id == name_or_id || d.name.eq_ignore_ascii_case(name_or_id)
-        }) {
+        if let Some(found) = devices.into_iter().find(|d| d.id == name_or_id || d.name.eq_ignore_ascii_case(name_or_id)) {
             self.target = found;
         }
         self.exclusive_requested = exclusive;
@@ -101,28 +95,17 @@ impl MacAudioHal {
     /// Arms the drain barrier and returns the rate lock to run with no HAL lock held (it polls up to 1.5 s);
     /// hand its outcome to [`Self::finish_stream`]. Only an acquired hog may change the device's nominal rate:
     /// in shared mode that would retune every other app's output.
-    pub fn begin_stream(
-        &mut self,
-        prev_rate: u32,
-        next_rate: u32,
-        prev_mode: StreamMode,
-        next_mode: StreamMode,
-    ) -> Option<RateLockJob> {
+    pub fn begin_stream(&mut self, prev_rate: u32, next_rate: u32, prev_mode: StreamMode, next_mode: StreamMode) -> Option<RateLockJob> {
         self.barrier.trigger_if_needed(prev_rate, next_rate, prev_mode, next_mode);
         let dev_id = self.target.id.parse::<u32>().unwrap_or(0);
-        (self.target.exclusive_hog && dev_id > 0)
-            .then(|| RateLockJob { dev_id, rate: next_rate, supported: self.target.supported_rates.clone() })
+        (self.target.exclusive_hog && dev_id > 0).then(|| RateLockJob { dev_id, rate: next_rate, supported: self.target.supported_rates.clone() })
     }
 
     pub fn finish_stream(&mut self, next_rate: u32, outcome: Option<(u32, RateLockOutcome)>) {
         self.last_rate_lock = match outcome {
             // The device could have changed while the lock ran unlocked; never credit the new one with it.
             Some((dev_id, out)) if self.target.id == dev_id.to_string() && self.target.exclusive_hog => out,
-            _ => RateLockOutcome::FallbackShared {
-                requested: next_rate,
-                actual: self.target.nominal_rate,
-                reason: "CoreAudio shared bus".into(),
-            },
+            _ => RateLockOutcome::FallbackShared { requested: next_rate, actual: self.target.nominal_rate, reason: "CoreAudio shared bus".into() },
         };
         if let RateLockOutcome::LockedNative(r) = self.last_rate_lock {
             self.target.nominal_rate = r;
@@ -142,14 +125,8 @@ impl MacAudioHal {
     /// Produces the authoritative output stage for the Fidelity Ledger using the live active stream rate.
     pub fn build_output_stage(&self, stream_mode: StreamMode, active_rate: u32) -> ChainStage {
         let native_locked = matches!(self.last_rate_lock, RateLockOutcome::LockedNative(_));
-        let bit_perfect_out = self.target.exclusive_hog
-            && native_locked
-            && matches!(stream_mode, StreamMode::BitPerfectPcm | StreamMode::BitPerfectDoP);
-        let mut tier = if bit_perfect_out {
-            IntegrityTier::BitPerfect
-        } else {
-            IntegrityTier::SystemResampled
-        };
+        let bit_perfect_out = self.target.exclusive_hog && native_locked && matches!(stream_mode, StreamMode::BitPerfectPcm | StreamMode::BitPerfectDoP);
+        let mut tier = if bit_perfect_out { IntegrityTier::BitPerfect } else { IntegrityTier::SystemResampled };
         let mode_label = if bit_perfect_out {
             if stream_mode == StreamMode::BitPerfectDoP {
                 "CoreAudio Exclusive DoP v1.1"
@@ -163,7 +140,10 @@ impl MacAudioHal {
         };
         let shown_rate = if active_rate >= 8_000 { active_rate } else { self.target.nominal_rate };
         let mut detail = format!("{mode_label} · {:.1} kHz · Resync {}ms", f64::from(shown_rate) / 1000.0, self.target.resync_delay_ms);
-        if !bit_perfect_out && self.target.exclusive_hog && let Some(err) = &self.direct_error {
+        if !bit_perfect_out
+            && self.target.exclusive_hog
+            && let Some(err) = &self.direct_error
+        {
             detail.push_str(&format!(" · Exclusive start failed: {err}"));
         }
         if let Some((note, wireless_tier)) = wireless_note(self.transport) {
@@ -182,14 +162,20 @@ fn transport_of(target: &AudioTargetInfo) -> (u32, u32) {
     #[cfg(target_os = "macos")]
     return target.id.parse::<u32>().map_or((0, 0), |id| (devices::ffi::read_transport_type(id), devices::ffi::read_output_data_source(id)));
     #[cfg(not(target_os = "macos"))]
-    { let _ = target; (0, 0) }
+    {
+        let _ = target;
+        (0, 0)
+    }
 }
 
 /// Wireless outputs re-encode after CoreAudio, so no setting in Orbis can make them bit-perfect.
 fn wireless_note(transport: u32) -> Option<(&'static str, IntegrityTier)> {
     match &transport.to_be_bytes() {
         b"blue" | b"blea" => Some(("Bluetooth: macOS re-encodes to AAC or SBC (lossy, 48 kHz max) before it leaves the Mac", IntegrityTier::LossyDecoded)),
-        b"airp" => Some(("AirPlay: macOS resamples and sends ALAC over the network (typically 44.1 kHz/16-bit); exclusive mode is not possible", IntegrityTier::SystemResampled)),
+        b"airp" => Some((
+            "AirPlay: macOS resamples and sends ALAC over the network (typically 44.1 kHz/16-bit); exclusive mode is not possible",
+            IntegrityTier::SystemResampled,
+        )),
         _ => None,
     }
 }

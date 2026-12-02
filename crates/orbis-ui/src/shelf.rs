@@ -1,13 +1,13 @@
+use crate::album_logic::{AlbumSort, AlbumViewQuery};
 use crate::assets::icon_svg;
 use crate::carousel_drag::{CarouselKind, visual_dx};
 use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
-use crate::album_logic::{AlbumSort, AlbumViewQuery};
-use crate::view_controls::render_sort_select;
 use crate::play_morph::play_pause_icon;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
+use crate::view_controls::render_sort_select;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, ScrollWheelEvent, SharedString,
     StatefulInteractiveElement, Styled, canvas, div, prelude::FluentBuilder, relative, rgb, rgba,
@@ -83,9 +83,7 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                                     .child(play_pause_icon(SharedString::from(format!("shelf-play-morph-{tid}")), playing, 16.5, p.primary_ink))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         cx.stop_propagation();
-                                        let is_cur = this
-                                            .current_track()
-                                            .is_some_and(|c| album_ids.iter().any(|id| id == &c.id));
+                                        let is_cur = this.current_track().is_some_and(|c| album_ids.iter().any(|id| id == &c.id));
                                         if is_cur {
                                             this.toggle_play();
                                         } else {
@@ -139,8 +137,18 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                         .items_center()
                         .gap(p.px(8.0))
                         .child(render_sort_select(
-                            "shelf-sort", app.shelf_sort, AlbumSort::next, AlbumSort::label_key,
-                            |a, v| { a.shelf_sort = v; a.shelf_offset = 0; }, 29.0, app, p, cx,
+                            "shelf-sort",
+                            app.shelf_sort,
+                            AlbumSort::next,
+                            AlbumSort::label_key,
+                            |a, v| {
+                                a.shelf_sort = v;
+                                a.shelf_offset = 0;
+                            },
+                            29.0,
+                            app,
+                            p,
+                            cx,
                         ))
                         .child(
                             div()
@@ -191,9 +199,12 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                 .id("shelf-row")
                 .w_full()
                 .overflow_hidden()
-                .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, _, _| {
-                    this.begin_carousel_drag(CarouselKind::Shelf, ev.position.x);
-                }))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, ev: &MouseDownEvent, _, _| {
+                        this.begin_carousel_drag(CarouselKind::Shelf, ev.position.x);
+                    }),
+                )
                 // A real drag swallows the release so the card under the pointer doesn't open.
                 .capture_any_mouse_up(cx.listener(|this, _, _, cx| {
                     if this.carousel_drag.is_some_and(|d| d.kind == CarouselKind::Shelf && d.moved()) {
@@ -228,18 +239,10 @@ pub fn render_shelf(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> A
                     .absolute()
                     .inset_0(),
                 )
-                .child(
-                    div().relative().left(p.px(drag_dx)).child(
-                        // Bleeds gap/2 past each edge so the slots line up with the row edges.
-                        div().mx(p.px(-card_gap / 2.0)).child(
-                            div()
-                                .relative()
-                                .left(relative(-lead_extra * slot))
-                                .flex()
-                                .children(cols),
-                        ),
-                    ),
-                ),
+                .child(div().relative().left(p.px(drag_dx)).child(
+                    // Bleeds gap/2 past each edge so the slots line up with the row edges.
+                    div().mx(p.px(-card_gap / 2.0)).child(div().relative().left(relative(-lead_extra * slot)).flex().children(cols)),
+                )),
         )
         .into_any_element()
 }

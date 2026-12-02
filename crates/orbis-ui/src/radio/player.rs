@@ -53,17 +53,12 @@ impl LiveRadioPlayer {
     #[cfg(target_os = "macos")]
     pub fn play(&mut self, station_id: String, name: String, meta: String, url: &str, volume: f32) -> Result<(), RadioPlayError> {
         let trimmed = url.trim();
-        if !(trimmed.starts_with("https://") || trimmed.starts_with("http://"))
-            || trimmed.chars().any(char::is_whitespace)
-        {
+        if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) || trimmed.chars().any(char::is_whitespace) {
             return Err(RadioPlayError::InvalidUrl);
         }
         self.stop();
         if is_ogg_stream(trimmed) {
-            let Some(live) = orbis_catalog::open_live_stream(trimmed)
-                .ok()
-                .and_then(|r| orbis_audio::LiveStream::start(r, "ogg", volume))
-            else {
+            let Some(live) = orbis_catalog::open_live_stream(trimmed).ok().and_then(|r| orbis_audio::LiveStream::start(r, "ogg", volume)) else {
                 return Err(RadioPlayError::Output);
             };
             self.live = Some(live);
@@ -101,9 +96,7 @@ impl LiveRadioPlayer {
     #[cfg(not(target_os = "macos"))]
     pub fn play(&mut self, station_id: String, name: String, meta: String, url: &str, _volume: f32) -> Result<(), RadioPlayError> {
         let trimmed = url.trim();
-        if !(trimmed.starts_with("https://") || trimmed.starts_with("http://"))
-            || trimmed.chars().any(char::is_whitespace)
-        {
+        if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) || trimmed.chars().any(char::is_whitespace) {
             return Err(RadioPlayError::InvalidUrl);
         }
         self.active_station_id = Some(station_id);

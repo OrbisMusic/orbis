@@ -6,11 +6,7 @@ use orbis_types::{OrbisCommand, Playlist, QueueEdit, QueueFill, RepeatMode};
 const SHELF_WINDOW: usize = 500;
 
 pub fn next_playlist_key(playlists: &[Playlist]) -> String {
-    let max_n = playlists
-        .iter()
-        .filter_map(|p| p.key.strip_prefix("pl-").and_then(|s| s.parse::<usize>().ok()))
-        .max()
-        .unwrap_or(0);
+    let max_n = playlists.iter().filter_map(|p| p.key.strip_prefix("pl-").and_then(|s| s.parse::<usize>().ok())).max().unwrap_or(0);
     format!("pl-{}", max_n + 1)
 }
 
@@ -29,13 +25,21 @@ impl OrbisApp {
     }
 
     pub fn toggle_play(&mut self) {
-        if self.search_view.preview.active_id().is_some() { self.stop_online_preview(); return; }
-        if self.radio_player.is_playing() { self.stop_live_radio(false); return; }
+        if self.search_view.preview.active_id().is_some() {
+            self.stop_online_preview();
+            return;
+        }
+        if self.radio_player.is_playing() {
+            self.stop_live_radio(false);
+            return;
+        }
         if self.remote_bridge.is_remote_client() {
             self.remote_bridge.send_async(OrbisCommand::TogglePlay);
             return;
         }
-        if self.current_track().is_none() { return; }
+        if self.current_track().is_none() {
+            return;
+        }
         let next = !self.audio.is_playing();
         self.audio.set_playing(next);
         if next {
@@ -50,7 +54,9 @@ impl OrbisApp {
 
     pub fn start_queue(&mut self, ids: Vec<String>, pos: usize, source: impl Into<String>, mix: Option<String>) {
         let valid_ids: Vec<String> = ids.into_iter().filter(|id| self.track_by_id(id).is_some()).collect();
-        if valid_ids.is_empty() { return; }
+        if valid_ids.is_empty() {
+            return;
+        }
         self.sync_active_history_progress(false);
         self.reset_active_history_session();
         let pos = pos.min(valid_ids.len() - 1) as u64;
@@ -63,13 +69,19 @@ impl OrbisApp {
 
     pub fn start_shuffled_queue(&mut self, ids: Vec<String>, source: impl Into<String>, mix: Option<String>) {
         let valid_ids: Vec<String> = ids.into_iter().filter(|id| self.track_by_id(id).is_some()).collect();
-        if valid_ids.is_empty() { return; }
+        if valid_ids.is_empty() {
+            return;
+        }
         self.sync_active_history_progress(false);
         self.reset_active_history_session();
         let seed = fresh_shuffle_seed();
         let anchor = seed % valid_ids.len() as u64;
         self.session.shuffle = true;
-        self.queue_cmd(OrbisCommand::ReplaceQueue { fill: QueueFill::Ids { ids: valid_ids, pos: anchor, shuffle_seed: Some(seed) }, autoplay: true, start_sec: 0.0 });
+        self.queue_cmd(OrbisCommand::ReplaceQueue {
+            fill: QueueFill::Ids { ids: valid_ids, pos: anchor, shuffle_seed: Some(seed) },
+            autoplay: true,
+            start_sec: 0.0,
+        });
         self.session.source = source.into();
         self.session.mix_key = mix;
         self.load_current(true, 0.0);
@@ -88,7 +100,9 @@ impl OrbisApp {
             self.remote_bridge.send_async(if delta >= 0 { OrbisCommand::Next } else { OrbisCommand::Prev });
             return;
         }
-        if self.queue.is_empty() { return; }
+        if self.queue.is_empty() {
+            return;
+        }
         if automatic && self.session.repeat == RepeatMode::One {
             self.sync_active_history_progress(true);
             self.seek_to(0.0);
@@ -97,25 +111,34 @@ impl OrbisApp {
             self.mark_persist_dirty();
             return;
         }
-        if delta < 0 && self.session.elapsed > 3.0 { self.seek_to(0.0); return; }
+        if delta < 0 && self.session.elapsed > 3.0 {
+            self.seek_to(0.0);
+            return;
+        }
         let len = self.queue.len as isize;
         let next = self.queue.slot as isize + delta;
         self.record_current_played();
         self.sync_active_history_progress(automatic);
         self.reset_active_history_session();
         if automatic && next >= len && self.session.repeat == RepeatMode::Off {
-            if self.try_auto_orbit_radio() { return; }
+            if self.try_auto_orbit_radio() {
+                return;
+            }
             self.audio.set_playing(false);
             self.seek_to(0.0);
             return;
         }
         self.queue_cmd(OrbisCommand::QueueJump { slot: next.rem_euclid(len) as u64, autoplay: true });
         self.load_current(true, 0.0);
-        if !automatic { self.follow_sleep_timer_track(); }
+        if !automatic {
+            self.follow_sleep_timer_track();
+        }
     }
 
     pub fn seek_to(&mut self, sec: f64) {
-        if !sec.is_finite() { return; }
+        if !sec.is_finite() {
+            return;
+        }
         self.clear_online_preview_ui();
         let dur = self.current_track().map(|t| t.duration).unwrap_or(0.0);
         let clamped = sec.clamp(0.0, (dur - 0.05).max(0.0));
@@ -254,7 +277,9 @@ impl OrbisApp {
 
     pub fn create_playlist(&mut self, name: &str, initial_track: Option<String>) {
         let clean = name.trim();
-        if clean.is_empty() { return; }
+        if clean.is_empty() {
+            return;
+        }
         let key = next_playlist_key(&self.session.playlists);
         let songs = initial_track.into_iter().collect();
         self.session.playlists.push(Playlist { key: key.clone(), name: clean.into(), songs, smart: None });
@@ -277,7 +302,16 @@ mod hero_tests {
     use orbis_types::Mix;
 
     fn mix(key: &str) -> Mix {
-        Mix { key: key.into(), art: 0, first: String::new(), last: String::new(), genre: String::new(), description: String::new(), ids: Vec::new(), cover_path: None }
+        Mix {
+            key: key.into(),
+            art: 0,
+            first: String::new(),
+            last: String::new(),
+            genre: String::new(),
+            description: String::new(),
+            ids: Vec::new(),
+            cover_path: None,
+        }
     }
 
     #[test]

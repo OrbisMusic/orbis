@@ -54,7 +54,11 @@ impl LiveStream {
                             None => [0.0, 0.0],
                         };
                         for (i, s) in frame.iter_mut().enumerate() {
-                            *s = match i { 0 => l * vol, 1 => r * vol, _ => 0.0 };
+                            *s = match i {
+                                0 => l * vol,
+                                1 => r * vol,
+                                _ => 0.0,
+                            };
                         }
                     }
                 },
@@ -92,12 +96,16 @@ impl LiveStream {
                     for &pair in &buf.as_chunks::<2>().0[..n] {
                         while producer.is_full() {
                             dec.primed.store(true, Ordering::Release);
-                            if dec.stop.load(Ordering::Relaxed) { return; }
+                            if dec.stop.load(Ordering::Relaxed) {
+                                return;
+                            }
                             std::thread::sleep(Duration::from_millis(10));
                         }
                         let _ = producer.push(pair);
                     }
-                    if ring_cap - producer.slots() >= prime_frames { dec.primed.store(true, Ordering::Release); }
+                    if ring_cap - producer.slots() >= prime_frames {
+                        dec.primed.store(true, Ordering::Release);
+                    }
                 }
             })
             .ok()?;

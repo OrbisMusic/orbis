@@ -6,8 +6,8 @@ pub use ai_model_menu::render_ai_model_menu;
 mod audio;
 mod audio_hal;
 mod audio_studio;
-pub(crate) mod headspace;
 pub(crate) mod general;
+pub(crate) mod headspace;
 mod library;
 mod shortcut_editor;
 pub(crate) use shortcut_editor::keycap;
@@ -20,8 +20,8 @@ use crate::i18n::t;
 use crate::state::{OrbisApp, SettingsTab};
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::*, px, rgba,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*, px,
+    rgba,
 };
 
 pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
@@ -64,9 +64,7 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
                 .bg(if active { p.active_glass } else { rgba(0x00000000) })
                 .text_color(if active { p.accent } else { p.subtle })
                 .hover(|s| s.bg(p.active_glass).text_color(p.ink))
-                .when(active && !stacked, |el| {
-                    el.child(div().absolute().left(p.px(1.0)).w(p.px(2.5)).h(p.px(18.0)).rounded(p.r(4.0)).bg(p.accent))
-                })
+                .when(active && !stacked, |el| el.child(div().absolute().left(p.px(1.0)).w(p.px(2.5)).h(p.px(18.0)).rounded(p.r(4.0)).bg(p.accent)))
                 .child(icon_svg(ico, 15.5 * p.m.zoom, if active { p.accent } else { p.subtle }))
                 .child(div().text_size(p.text(13.2)).font_weight(FontWeight::MEDIUM).truncate().child(t(loc, key)))
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -123,9 +121,16 @@ pub fn render_settings_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisAp
                 .child(
                     div()
                         .id("settings-back-home")
-                        .h(p.px(32.0)).pl(p.px(9.0)).pr(p.px(12.0)).rounded(p.r(999.0))
-                        .border(p.bw()).border_color(p.edge)
-                        .flex().items_center().gap(p.px(5.0)).cursor_pointer()
+                        .h(p.px(32.0))
+                        .pl(p.px(9.0))
+                        .pr(p.px(12.0))
+                        .rounded(p.r(999.0))
+                        .border(p.bw())
+                        .border_color(p.edge)
+                        .flex()
+                        .items_center()
+                        .gap(p.px(5.0))
+                        .cursor_pointer()
                         .hover(|s| s.bg(p.active_glass).border_color(p.accent))
                         .child(icon_svg("chevron-left", 14.0 * p.m.zoom, p.subtle))
                         .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "topbar.title")))
@@ -166,13 +171,7 @@ pub(crate) fn section_card(title: &str, rows: Vec<AnyElement>, p: Palette) -> An
         .into_any_element()
 }
 
-pub(crate) fn setting_row(
-    title: impl Into<SharedString>,
-    desc: impl Into<SharedString>,
-    control: AnyElement,
-    is_last: bool,
-    p: Palette,
-) -> AnyElement {
+pub(crate) fn setting_row(title: impl Into<SharedString>, desc: impl Into<SharedString>, control: AnyElement, is_last: bool, p: Palette) -> AnyElement {
     div()
         .w_full()
         .px(p.px(16.0))

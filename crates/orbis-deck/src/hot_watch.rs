@@ -16,8 +16,7 @@ pub struct DeckHotWatcher {
 }
 
 fn is_reload_path(p: &Path, active_dir: Option<&Path>) -> bool {
-    active_dir.is_some_and(|dir| p.starts_with(dir))
-        && matches!(p.extension().and_then(|e| e.to_str()), Some("json" | "js"))
+    active_dir.is_some_and(|dir| p.starts_with(dir)) && matches!(p.extension().and_then(|e| e.to_str()), Some("json" | "js"))
 }
 
 impl DeckHotWatcher {
@@ -31,8 +30,7 @@ impl DeckHotWatcher {
                 && matches!(ev.kind, EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_))
                 && let Ok(dir) = active.lock()
             {
-                let reload: Vec<PathBuf> =
-                    ev.paths.into_iter().filter(|p| is_reload_path(p, dir.as_deref())).collect();
+                let reload: Vec<PathBuf> = ev.paths.into_iter().filter(|p| is_reload_path(p, dir.as_deref())).collect();
                 if !reload.is_empty()
                     && let Ok(mut set) = sink.lock()
                 {
@@ -54,10 +52,7 @@ impl DeckHotWatcher {
     }
 
     pub fn drain_changes(&self) -> Vec<PathBuf> {
-        self.pending
-            .lock()
-            .map(|mut set| std::mem::take(&mut *set).into_iter().collect())
-            .unwrap_or_default()
+        self.pending.lock().map(|mut set| std::mem::take(&mut *set).into_iter().collect()).unwrap_or_default()
     }
 }
 
@@ -115,10 +110,7 @@ fn strip_home_prefix(home_root: &Path, path: &Path) -> Option<PathBuf> {
         return Some(rel.to_path_buf());
     }
     let canon_path = fs::canonicalize(path).ok()?;
-    canon_path
-        .strip_prefix(&canon_root)
-        .ok()
-        .map(Path::to_path_buf)
+    canon_path.strip_prefix(&canon_root).ok().map(Path::to_path_buf)
 }
 
 fn is_ignored_filename(name: &str) -> bool {
@@ -172,9 +164,7 @@ impl HomeHotWatcher {
             let mut fresh = false;
             for path in ev.paths {
                 // Mods write `data/` and `shared.json` constantly; those must not wake the UI.
-                let kind = classify_home_path(&cb_root, &path).or_else(|| {
-                    canonical_root.as_deref().and_then(|cr| classify_home_path(cr, &path))
-                });
+                let kind = classify_home_path(&cb_root, &path).or_else(|| canonical_root.as_deref().and_then(|cr| classify_home_path(cr, &path)));
                 if let Some(kind) = kind
                     && let Ok(mut list) = sink.lock()
                     && !list.contains(&kind)
@@ -188,18 +178,12 @@ impl HomeHotWatcher {
             }
         })?;
         watcher.watch(&watch_target, RecursiveMode::Recursive)?;
-        Ok(Self {
-            _watcher: watcher,
-            pending,
-        })
+        Ok(Self { _watcher: watcher, pending })
     }
 
     /// Drains all pending filesystem events, ignores internal files, and deduplicates changes.
     pub fn drain_classified(&self) -> Vec<HomeChangeKind> {
-        self.pending
-            .lock()
-            .map(|mut list| std::mem::take(&mut *list))
-            .unwrap_or_default()
+        self.pending.lock().map(|mut list| std::mem::take(&mut *list)).unwrap_or_default()
     }
 }
 

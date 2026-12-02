@@ -51,11 +51,19 @@ pub fn list_album_editions(conn: &Connection) -> anyhow::Result<Vec<AlbumEdition
     )?;
     let rows = stmt.query_map([], |r| {
         Ok((
-            r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?,
-            r.get::<_, String>(3)?, r.get::<_, String>(4)?, r.get::<_, String>(5)?,
-            r.get::<_, u32>(6)?, r.get::<_, u8>(7)?, r.get::<_, i64>(8)? != 0,
-            r.get::<_, Option<f32>>(9)?, r.get::<_, Option<f32>>(10)?,
-            r.get::<_, Option<f32>>(11)?, r.get::<_, Option<f32>>(12)?,
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+            r.get::<_, String>(3)?,
+            r.get::<_, String>(4)?,
+            r.get::<_, String>(5)?,
+            r.get::<_, u32>(6)?,
+            r.get::<_, u8>(7)?,
+            r.get::<_, i64>(8)? != 0,
+            r.get::<_, Option<f32>>(9)?,
+            r.get::<_, Option<f32>>(10)?,
+            r.get::<_, Option<f32>>(11)?,
+            r.get::<_, Option<f32>>(12)?,
         ))
     })?;
     for row in rows.flatten() {
@@ -63,28 +71,50 @@ pub fn list_album_editions(conn: &Connection) -> anyhow::Result<Vec<AlbumEdition
         let key = (ck.clone(), ed.clone());
         let entry = groups.entry(key.clone()).or_insert_with(|| AlbumEdition {
             preferred: preferred_map.get(&ck).is_some_and(|p| p == &ed),
-            cluster_key: ck, album_title: album, artist, edition_label: ed,
-            format: fmt, sample_rate: sr, bit_depth: bd, is_dsd,
-            track_ids: Vec::new(), avg_lra: None, avg_dr: None, avg_lufs: None, track_stats: Vec::new(),
+            cluster_key: ck,
+            album_title: album,
+            artist,
+            edition_label: ed,
+            format: fmt,
+            sample_rate: sr,
+            bit_depth: bd,
+            is_dsd,
+            track_ids: Vec::new(),
+            avg_lra: None,
+            avg_dr: None,
+            avg_lufs: None,
+            track_stats: Vec::new(),
         });
         entry.track_ids.push(id);
         entry.track_stats.push(TrackStat { lufs, dr, true_peak_dbtp: peak });
         if let Some(val) = lra {
             let acc = lra_acc.entry(key.clone()).or_insert((0.0, 0));
-            acc.0 += val; acc.1 += 1;
+            acc.0 += val;
+            acc.1 += 1;
         }
         if let Some(val) = dr {
             let acc = dr_acc.entry(key).or_insert((0.0, 0));
-            acc.0 += val; acc.1 += 1;
+            acc.0 += val;
+            acc.1 += 1;
         }
     }
     let mut out: Vec<AlbumEdition> = groups
         .into_iter()
         .map(|(k, mut ed)| {
-            if let Some((sum, cnt)) = lra_acc.get(&k) && *cnt > 0 { ed.avg_lra = Some(sum / *cnt as f32); }
-            if let Some((sum, cnt)) = dr_acc.get(&k) && *cnt > 0 { ed.avg_dr = Some(sum / *cnt as f32); }
+            if let Some((sum, cnt)) = lra_acc.get(&k)
+                && *cnt > 0
+            {
+                ed.avg_lra = Some(sum / *cnt as f32);
+            }
+            if let Some((sum, cnt)) = dr_acc.get(&k)
+                && *cnt > 0
+            {
+                ed.avg_dr = Some(sum / *cnt as f32);
+            }
             let lufs: Vec<f32> = ed.track_stats.iter().filter_map(|s| s.lufs).collect();
-            if !lufs.is_empty() { ed.avg_lufs = Some(lufs.iter().sum::<f32>() / lufs.len() as f32); }
+            if !lufs.is_empty() {
+                ed.avg_lufs = Some(lufs.iter().sum::<f32>() / lufs.len() as f32);
+            }
             ed
         })
         .collect();
@@ -120,9 +150,20 @@ mod tests {
 
     fn tr(album: &str) -> Track {
         Track {
-            id: "t".into(), title: "So What".into(), album: album.into(), artist: "Miles Davis".into(), genre: String::new(),
-            duration: 1.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false,
-            wave: vec![], cover_path: None, audio_path: std::path::PathBuf::new(),
+            id: "t".into(),
+            title: "So What".into(),
+            album: album.into(),
+            artist: "Miles Davis".into(),
+            genre: String::new(),
+            duration: 1.0,
+            sample_rate: 44_100,
+            bit_depth: 16,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: vec![],
+            cover_path: None,
+            audio_path: std::path::PathBuf::new(),
         }
     }
 

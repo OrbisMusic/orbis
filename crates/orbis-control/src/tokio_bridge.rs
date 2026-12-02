@@ -12,11 +12,7 @@ pub struct TokioRuntimeHost {
 
 impl TokioRuntimeHost {
     pub fn start() -> Result<Self> {
-        let rt = Builder::new_multi_thread()
-            .worker_threads(2)
-            .thread_name("orbis-tokio")
-            .enable_all()
-            .build()?;
+        let rt = Builder::new_multi_thread().worker_threads(2).thread_name("orbis-tokio").enable_all().build()?;
         Ok(Self { rt: Arc::new(rt) })
     }
 

@@ -3,10 +3,20 @@ use std::path::PathBuf;
 
 fn mk_track(id: &str, artist: &str, genre: &str, duration: f64) -> Track {
     Track {
-        id: id.into(), title: id.into(), album: "A".into(), artist: artist.into(),
-        genre: genre.into(), duration, sample_rate: 96_000, bit_depth: 24,
-        format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: vec![],
-        cover_path: None, audio_path: PathBuf::new(),
+        id: id.into(),
+        title: id.into(),
+        album: "A".into(),
+        artist: artist.into(),
+        genre: genre.into(),
+        duration,
+        sample_rate: 96_000,
+        bit_depth: 24,
+        format: "FLAC".into(),
+        is_lossy: false,
+        is_dsd: false,
+        wave: vec![],
+        cover_path: None,
+        audio_path: PathBuf::new(),
     }
 }
 
@@ -26,11 +36,7 @@ fn reorder_remove_and_dedupe_keep_slot_consistent() {
 
 #[test]
 fn orbit_radio_prefers_unqueued_same_genre_different_artist() {
-    let tracks = vec![
-        mk_track("seed", "Artist1", "Jazz", 200.0),
-        mk_track("same_g", "Artist2", "Jazz", 200.0),
-        mk_track("other_g", "Artist3", "Rock", 200.0),
-    ];
+    let tracks = vec![mk_track("seed", "Artist1", "Jazz", 200.0), mk_track("same_g", "Artist2", "Jazz", 200.0), mk_track("other_g", "Artist3", "Rock", 200.0)];
     let picks = pick_orbit_radio_tracks(&tracks, &["seed"], Some("seed"), 2);
     assert_eq!(picks, vec!["same_g", "other_g"]);
     assert_eq!(count_orbit_radio_candidates(&tracks, Some("seed"), 8), 2);

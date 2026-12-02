@@ -19,9 +19,8 @@ pub fn validate_command_call(name: &str, args: &Value) -> Result<(), String> {
     };
 
     match name {
-        "playback.play" | "playback.pause" | "playback.toggle" | "playback.next"
-        | "playback.prev" | "theme.reset" | "layout.reset" | "window.reload" | "app.reset"
-        | "app.zoom_reset" => Ok(()),
+        "playback.play" | "playback.pause" | "playback.toggle" | "playback.next" | "playback.prev" | "theme.reset" | "layout.reset" | "window.reload"
+        | "app.reset" | "app.zoom_reset" => Ok(()),
         "playback.seek" => validate_seek(obj),
         "playback.volume" => {
             let v = req_num(obj, name, "volume")?;
@@ -44,9 +43,7 @@ pub fn validate_command_call(name: &str, args: &Value) -> Result<(), String> {
         "queue.orbit_radio" => {
             opt_non_empty_str(obj, name, "seed_track_id")?;
             if let Some(limit) = obj.get("limit") {
-                let n = limit
-                    .as_u64()
-                    .ok_or_else(|| "queue.orbit_radio: 'limit' must be an integer".to_string())?;
+                let n = limit.as_u64().ok_or_else(|| "queue.orbit_radio: 'limit' must be an integer".to_string())?;
                 if !(1..=100).contains(&n) {
                     return Err("queue.orbit_radio: 'limit' must be within 1..=100".into());
                 }
@@ -81,9 +78,7 @@ pub fn validate_command_call(name: &str, args: &Value) -> Result<(), String> {
             match obj.get("active") {
                 Some(Value::String(s)) if !s.trim().is_empty() => Ok(()),
                 Some(Value::Number(n)) if n.as_u64().is_some() => Ok(()),
-                _ => {
-                    Err("layout.select: 'active' must be a non-empty string or integer >= 0".into())
-                }
+                _ => Err("layout.select: 'active' must be a non-empty string or integer >= 0".into()),
             }
         }
         "mod.enable" | "mod.disable" => req_slug(obj, name, "name"),
@@ -148,10 +143,7 @@ fn validate_seek(obj: &Map<String, Value>) -> Result<(), String> {
 }
 
 fn req_num(obj: &Map<String, Value>, cmd: &str, key: &str) -> Result<f64, String> {
-    obj.get(key)
-        .and_then(Value::as_f64)
-        .filter(|n| n.is_finite())
-        .ok_or_else(|| format!("{cmd}: '{key}' must be a finite number"))
+    obj.get(key).and_then(Value::as_f64).filter(|n| n.is_finite()).ok_or_else(|| format!("{cmd}: '{key}' must be a finite number"))
 }
 
 fn req_str(obj: &Map<String, Value>, cmd: &str, key: &str) -> Result<(), String> {

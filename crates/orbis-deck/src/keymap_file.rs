@@ -90,11 +90,7 @@ impl KeymapConfig {
 
 impl Serialize for KeymapConfig {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        let out: BTreeMap<String, &BTreeMap<String, KeyBindingAction>> = self
-            .bindings
-            .iter()
-            .map(|(scope, map)| (scope.as_label(), map))
-            .collect();
+        let out: BTreeMap<String, &BTreeMap<String, KeyBindingAction>> = self.bindings.iter().map(|(scope, map)| (scope.as_label(), map)).collect();
         out.serialize(serializer)
     }
 }
@@ -107,15 +103,11 @@ impl<'de> Deserialize<'de> for KeymapConfig {
             let scope = KeyScope::parse_label(&scope_str).map_err(serde::de::Error::custom)?;
             let map = bindings.entry(scope).or_default();
             for (chord, entry) in entries {
-                let norm = normalize_chord(&chord)
-                    .ok_or_else(|| serde::de::Error::custom(format!("invalid chord {chord:?}")))?;
-                let action =
-                    parse_binding_entry(&chord, entry).map_err(serde::de::Error::custom)?;
+                let norm = normalize_chord(&chord).ok_or_else(|| serde::de::Error::custom(format!("invalid chord {chord:?}")))?;
+                let action = parse_binding_entry(&chord, entry).map_err(serde::de::Error::custom)?;
                 // Two spellings of one chord ("cmd+k" / "Cmd+K") would otherwise silently last-win.
                 if map.insert(norm, action).is_some() {
-                    return Err(serde::de::Error::custom(format!(
-                        "duplicate key chord {chord:?} in scope {scope_str:?}"
-                    )));
+                    return Err(serde::de::Error::custom(format!("duplicate key chord {chord:?} in scope {scope_str:?}")));
                 }
             }
         }
@@ -125,10 +117,7 @@ impl<'de> Deserialize<'de> for KeymapConfig {
 
 fn parse_binding_entry(chord: &str, entry: RawBindingEntry) -> Result<KeyBindingAction> {
     let action = match entry {
-        RawBindingEntry::Command(command) => KeyBindingAction {
-            command,
-            args: empty_args_object(),
-        },
+        RawBindingEntry::Command(command) => KeyBindingAction { command, args: empty_args_object() },
         RawBindingEntry::Full { command, args } => {
             if !args.is_object() {
                 bail!("binding args for {chord:?} must be a JSON object");
@@ -143,18 +132,9 @@ fn parse_binding_entry(chord: &str, entry: RawBindingEntry) -> Result<KeyBinding
 }
 
 /// Resolves a chord with precedence: un-rebindable escape hatches > `mod:<name>` > `theme:<name>` > `player` > `global`.
-pub fn resolve_key_action(
-    cfg: &KeymapConfig,
-    chord: &str,
-    active_theme: &str,
-    focused_mod: Option<&str>,
-    in_player: bool,
-) -> Option<KeyBindingAction> {
+pub fn resolve_key_action(cfg: &KeymapConfig, chord: &str, active_theme: &str, focused_mod: Option<&str>, in_player: bool) -> Option<KeyBindingAction> {
     if is_escape_hatch(chord) {
-        return Some(KeyBindingAction {
-            command: "app.reset".into(),
-            args: empty_args_object(),
-        });
+        return Some(KeyBindingAction { command: "app.reset".into(), args: empty_args_object() });
     }
     let norm = normalize_chord(chord)?;
     let candidates = [
@@ -163,11 +143,7 @@ pub fn resolve_key_action(
         in_player.then_some(KeyScope::Player),
         Some(KeyScope::Global),
     ];
-    candidates
-        .into_iter()
-        .flatten()
-        .find_map(|scope| cfg.bindings.get(&scope).and_then(|map| map.get(&norm)))
-        .cloned()
+    candidates.into_iter().flatten().find_map(|scope| cfg.bindings.get(&scope).and_then(|map| map.get(&norm))).cloned()
 }
 
 /// Loads `keys.json`, clearing `keys.error` on success or preserving `prev` and writing `keys.error`.

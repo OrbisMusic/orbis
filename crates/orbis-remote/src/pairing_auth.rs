@@ -1,5 +1,5 @@
-pub(crate) use crate::pairing_crypto::{ct_eq, random_hex, random_six_digit_pin};
 pub use crate::pairing_crypto::{build_qr_matrix, hash_token};
+pub(crate) use crate::pairing_crypto::{ct_eq, random_hex, random_six_digit_pin};
 use orbis_db::OrbisDb;
 use orbis_types::PairedDevice;
 use std::collections::{HashMap, VecDeque};
@@ -30,7 +30,9 @@ pub enum PairError {
     Expired,
     /// This client made `MAX_PIN_ATTEMPTS` wrong guesses and is locked out (other clients are unaffected).
     LockedOut,
-    InvalidPin { remaining_attempts: u8 },
+    InvalidPin {
+        remaining_attempts: u8,
+    },
     RateLimited,
     Storage,
 }
@@ -169,12 +171,7 @@ impl PairingManager {
                 if locks.len() >= MAX_TRACKED_CLIENTS {
                     locks.retain(|_, l| l.locked_until.is_some_and(|until| now < until));
                 }
-                let l = locks.entry(client).or_insert(ClientLockout {
-                    failed_attempts: 0,
-                    locked_until: None,
-                    lockout_level: 0,
-                    last_failure: now,
-                });
+                let l = locks.entry(client).or_insert(ClientLockout { failed_attempts: 0, locked_until: None, lockout_level: 0, last_failure: now });
                 l.last_failure = now;
                 l.failed_attempts = l.failed_attempts.saturating_add(1);
                 if l.failed_attempts >= MAX_PIN_ATTEMPTS {
@@ -193,12 +190,7 @@ impl PairingManager {
         }
         let token = format!("orb_{}", random_hex(32));
         let hash = hash_token(&token);
-        let clean_name: String = device_name
-            .trim()
-            .chars()
-            .filter(|c| !c.is_control())
-            .take(64)
-            .collect();
+        let clean_name: String = device_name.trim().chars().filter(|c| !c.is_control()).take(64).collect();
         let dev = PairedDevice {
             id: format!("dev-{}", random_hex(8)),
             name: if clean_name.is_empty() { "Orbis Remote".into() } else { clean_name },
@@ -247,7 +239,9 @@ impl PairingManager {
         self.tokens.lock().unwrap_or_else(|e| e.into_inner()).values().any(|d| d.id == device_id && !d.revoked)
     }
 
-    pub fn subscribe_revocations(&self) -> broadcast::Receiver<String> { self.revoked_tx.subscribe() }
+    pub fn subscribe_revocations(&self) -> broadcast::Receiver<String> {
+        self.revoked_tx.subscribe()
+    }
 
     pub fn list_devices(&self) -> Vec<PairedDevice> {
         let mut list: Vec<PairedDevice> = self.tokens.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect();

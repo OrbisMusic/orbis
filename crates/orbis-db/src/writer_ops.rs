@@ -11,9 +11,7 @@ fn now_unix_secs() -> i64 {
 
 pub fn open_rw_connection(db_path: &Path) -> Result<Connection> {
     let conn = Connection::open(db_path)?;
-    conn.execute_batch(
-        "PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA mmap_size = 67108864;",
-    )?;
+    conn.execute_batch("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA mmap_size = 67108864;")?;
     conn.execute_batch(include_str!("../sql/0001_init.sql"))?;
     conn.execute_batch(include_str!("../sql/0002_graph_and_outbox.sql"))?;
     crate::bookmarks_and_profiles::ensure_v3_schema(&conn)?;
@@ -32,12 +30,7 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack]) ->
         let wave_json = serde_json::to_string(&t.wave)?;
         tx.execute(
             "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('track', ?1, ?2, ?3, ?4)",
-            params![
-                t.id,
-                t.title,
-                format!("{} · {}", t.artist, t.album),
-                format!("{} {} {} {} {}", t.title, t.artist, t.album, t.genre, item.label)
-            ],
+            params![t.id, t.title, format!("{} · {}", t.artist, t.album), format!("{} {} {} {} {}", t.title, t.artist, t.album, t.genre, item.label)],
         )?;
         let seq = tx.last_insert_rowid().max(0) as u64;
         tx.execute(
@@ -99,10 +92,7 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack]) ->
                 params![c.track_id, c.person, c.role.as_str()],
             )?;
         }
-        tx.execute(
-            "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('credit_clear', ?1, '', '', '')",
-            params![t.id],
-        )?;
+        tx.execute("INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('credit_clear', ?1, '', '', '')", params![t.id])?;
         tx.execute(
             "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) \
              SELECT 'credit', track_id, person, role, person || ' ' || role || ' ' || ?2 FROM credits WHERE track_id = ?1",
@@ -126,10 +116,7 @@ pub(crate) fn exec_save_analysis(conn: &Connection, an: &TrackAnalysis) -> Resul
 
 pub(crate) fn exec_save_work(conn: &mut Connection, w: &Work, movements: &[Movement]) -> Result<u64> {
     let tx = conn.transaction()?;
-    tx.execute(
-        "INSERT OR REPLACE INTO works (id, title, composer, catalog_no) VALUES (?1, ?2, ?3, ?4)",
-        params![w.id, w.title, w.composer, w.catalog_no],
-    )?;
+    tx.execute("INSERT OR REPLACE INTO works (id, title, composer, catalog_no) VALUES (?1, ?2, ?3, ?4)", params![w.id, w.title, w.composer, w.catalog_no])?;
     for mv in movements {
         tx.execute(
             "INSERT OR REPLACE INTO movements (work_id, idx, title, track_id) VALUES (?1, ?2, ?3, ?4)",
@@ -170,8 +157,7 @@ pub(crate) fn exec_relink_path(conn: &Connection, fp: &str, path: &Path) -> Resu
 /// (an unmounted `/Volumes/<name>` or an I/O error is never treated as a deletion).
 pub(crate) fn definitely_missing(path: &Path) -> bool {
     let mut comps = path.components();
-    if let (Some(Component::RootDir), Some(Component::Normal(v)), Some(Component::Normal(name))) =
-        (comps.next(), comps.next(), comps.next())
+    if let (Some(Component::RootDir), Some(Component::Normal(v)), Some(Component::Normal(name))) = (comps.next(), comps.next(), comps.next())
         && v == "Volumes"
         && std::fs::symlink_metadata(Path::new("/Volumes").join(name)).is_err()
     {
@@ -187,9 +173,7 @@ pub(crate) fn exec_remove_tracks(conn: &mut Connection, ids: &[String], force: b
     let tx = conn.transaction()?;
     let mut removed = 0_u64;
     for id in ids {
-        let path: Option<String> = tx
-            .query_row("SELECT audio_path FROM tracks WHERE id = ?1", params![id], |r| r.get(0))
-            .optional()?;
+        let path: Option<String> = tx.query_row("SELECT audio_path FROM tracks WHERE id = ?1", params![id], |r| r.get(0)).optional()?;
         if !path.is_some_and(|p| force || definitely_missing(Path::new(&p))) {
             continue;
         }
@@ -211,10 +195,9 @@ pub(crate) fn exec_set_volumes_online(conn: &mut Connection, volumes: &[(String,
     let mut n = 0_u64;
     for (name, online) in volumes {
         let prefix = format!("/Volumes/{name}/");
-        n += tx.execute(
-            "UPDATE tracks SET is_online = ?1 WHERE substr(audio_path, 1, length(?2)) = ?2 AND is_online != ?1",
-            params![i64::from(*online), prefix],
-        )? as u64;
+        n += tx
+            .execute("UPDATE tracks SET is_online = ?1 WHERE substr(audio_path, 1, length(?2)) = ?2 AND is_online != ?1", params![i64::from(*online), prefix])?
+            as u64;
     }
     tx.commit()?;
     Ok(n)
@@ -247,17 +230,36 @@ pub(crate) fn exec_reenqueue_all_search(conn: &mut Connection) -> Result<u64> {
 #[cfg(test)]
 mod added_at_tests {
     use super::exec_ingest_batch;
-    use crate::writer::IngestTrack;
     use crate::bookmarks_and_profiles::ensure_v3_schema;
+    use crate::writer::IngestTrack;
     use rusqlite::Connection;
 
     fn ingest(conn: &mut Connection, path: &str) {
         let track = orbis_types::Track {
-            id: "t1".into(), title: "T".into(), album: "A".into(), artist: "R".into(), genre: "G".into(), duration: 1.0,
-            sample_rate: 44_100, bit_depth: 16, format: "flac".into(), is_lossy: false, is_dsd: false, wave: Vec::new(),
-            cover_path: None, audio_path: path.into(),
+            id: "t1".into(),
+            title: "T".into(),
+            album: "A".into(),
+            artist: "R".into(),
+            genre: "G".into(),
+            duration: 1.0,
+            sample_rate: 44_100,
+            bit_depth: 16,
+            format: "flac".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: Vec::new(),
+            cover_path: None,
+            audio_path: path.into(),
         };
-        let item = IngestTrack { track, label: String::new(), fingerprint_blake3: String::new(), curation: Default::default(), credits: Vec::new(), year: None, facts: Default::default() };
+        let item = IngestTrack {
+            track,
+            label: String::new(),
+            fingerprint_blake3: String::new(),
+            curation: Default::default(),
+            credits: Vec::new(),
+            year: None,
+            facts: Default::default(),
+        };
         exec_ingest_batch(conn, &[item]).unwrap();
     }
 

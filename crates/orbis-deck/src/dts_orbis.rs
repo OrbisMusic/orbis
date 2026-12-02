@@ -78,10 +78,7 @@ pub fn render_orbis_api_dts() -> String {
     let rows = COMMAND_CATALOG
         .chunks(4)
         .map(|row| {
-            let row = row
-                .iter()
-                .map(|x| format!("\"{}\"", x.name))
-                .collect::<Vec<_>>();
+            let row = row.iter().map(|x| format!("\"{}\"", x.name)).collect::<Vec<_>>();
             format!("    | {}", row.join(" | "))
         })
         .collect::<Vec<_>>();

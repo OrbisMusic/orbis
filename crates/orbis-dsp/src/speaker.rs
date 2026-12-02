@@ -54,10 +54,7 @@ impl SpeakerSetupProcessor {
         self.cfg = c;
         self.target_gain = [10.0_f64.powf(c.trim_l_db / 20.0), 10.0_f64.powf(c.trim_r_db / 20.0)];
         let max_d = (self.ring_l.len().saturating_sub(2)) as f64;
-        self.delay_samples = [
-            ((c.delay_l_ms / 1000.0) * self.sample_rate).clamp(0.0, max_d),
-            ((c.delay_r_ms / 1000.0) * self.sample_rate).clamp(0.0, max_d),
-        ];
+        self.delay_samples = [((c.delay_l_ms / 1000.0) * self.sample_rate).clamp(0.0, max_d), ((c.delay_r_ms / 1000.0) * self.sample_rate).clamp(0.0, max_d)];
         self.invert = [if c.invert_l { -1.0 } else { 1.0 }, if c.invert_r { -1.0 } else { 1.0 }];
         self.swap_lr = c.swap_lr;
     }
@@ -69,9 +66,7 @@ impl SpeakerSetupProcessor {
     }
 
     pub fn is_settled_identity(&self) -> bool {
-        self.cfg.is_identity()
-            && (self.cur_gain[0] - 1.0).abs() < 1e-9
-            && (self.cur_gain[1] - 1.0).abs() < 1e-9
+        self.cfg.is_identity() && (self.cur_gain[0] - 1.0).abs() < 1e-9 && (self.cur_gain[1] - 1.0).abs() < 1e-9
     }
 
     #[inline]

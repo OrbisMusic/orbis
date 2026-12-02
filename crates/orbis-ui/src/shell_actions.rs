@@ -36,20 +36,11 @@ impl OrbisApp {
         }
         let base = Palette::from_theme(self.session.theme, self.session.color_mode);
         let light = self.session.color_mode.is_light();
-        apply_deck_theme(
-            base,
-            &self.active_deck_id,
-            &self.engine_ui.deck_bundle.theme,
-            light,
-        )
+        apply_deck_theme(base, &self.active_deck_id, &self.engine_ui.deck_bundle.theme, light)
     }
 
     /// Syncs traffic lights, re-renders dirty mod trees, and keeps frames coming while animating.
-    pub(crate) fn prepare_shell_frame(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> ShellFrame {
+    pub(crate) fn prepare_shell_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> ShellFrame {
         let tree = &self.shell.workspace.layout;
         let frame = ShellFrame {
             has_sidebar: tree_has_slot(&tree.root, NativeSlot::Sidebar),
@@ -83,19 +74,11 @@ impl OrbisApp {
         match &self.shell.drag {
             Some(d) if d.vertical => Some(CursorStyle::ResizeUpDown),
             Some(_) => Some(CursorStyle::ResizeLeftRight),
-            None => self
-                .resizing_sidebar
-                .then_some(CursorStyle::ResizeLeftRight),
+            None => self.resizing_sidebar.then_some(CursorStyle::ResizeLeftRight),
         }
     }
 
-    pub(crate) fn shell_dispatch(
-        &mut self,
-        key: &str,
-        handler: u32,
-        payload: Value,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn shell_dispatch(&mut self, key: &str, handler: u32, payload: Value, cx: &mut Context<Self>) {
         let actions = match self.shell.runtime_mut() {
             Some(rt) => rt.dispatch_event(key, handler, payload),
             None => return,
@@ -114,23 +97,13 @@ impl OrbisApp {
         !actions.is_empty() && self.apply_mod_actions(actions, cx)
     }
 
-    fn apply_mod_actions(
-        &mut self,
-        actions: Vec<ModActionRequest>,
-        cx: &mut Context<Self>,
-    ) -> bool {
+    fn apply_mod_actions(&mut self, actions: Vec<ModActionRequest>, cx: &mut Context<Self>) -> bool {
         let dirty = !actions.is_empty();
         for action in actions {
             match action {
                 ModActionRequest::Notify { title, body, level } => {
-                    let kind = if level == "error" {
-                        ToastKind::Error
-                    } else {
-                        ToastKind::Blank
-                    };
-                    let msg = body
-                        .as_ref()
-                        .map_or(title.clone(), |b| format!("{title}: {b}"));
+                    let kind = if level == "error" { ToastKind::Error } else { ToastKind::Blank };
+                    let msg = body.as_ref().map_or(title.clone(), |b| format!("{title}: {b}"));
                     self.toasts.push(kind, msg);
                 }
                 ModActionRequest::RunCommand { name, .. } if mod_may_not_run(&name) => {
@@ -144,8 +117,7 @@ impl OrbisApp {
                 ModActionRequest::RunCommand { name, args } => {
                     let out = self.execute_ui_command(&name, args, cx);
                     if out["ok"] == false {
-                        self.toasts
-                            .push(ToastKind::Error, format!("{name}: {}", out["error"]));
+                        self.toasts.push(ToastKind::Error, format!("{name}: {}", out["error"]));
                     }
                 }
                 ModActionRequest::OpenOverlay { mod_name, props } => {
@@ -168,6 +140,5 @@ impl OrbisApp {
 
 /// Commands that change which mods run or wipe the user's setup; only the user may trigger them.
 fn mod_may_not_run(cmd: &str) -> bool {
-    matches!(cmd, "app.reset" | "window.reload" | "theme.clone" | "layout.clone")
-        || (cmd.starts_with("mod.") && cmd != "mod.open")
+    matches!(cmd, "app.reset" | "window.reload" | "theme.clone" | "layout.clone") || (cmd.starts_with("mod.") && cmd != "mod.open")
 }

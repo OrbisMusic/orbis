@@ -1,9 +1,7 @@
 //! Applies `orbis-shell` `StyleSpec` and Layout v2 box props onto GPUI elements.
 
 use crate::theme::{Palette, parse_hex_rgba};
-use gpui::{
-    CursorStyle, Div, FontWeight, Rgba, Styled, linear_color_stop, linear_gradient, px, relative,
-};
+use gpui::{CursorStyle, Div, FontWeight, Rgba, Styled, linear_color_stop, linear_gradient, px, relative};
 use orbis_deck::{BackgroundSpec, NodePadding, NodeProps, SemanticColors, ShadowSpec};
 use orbis_shell::{AnimClock, AnimProp, AnimSample, AnimSpec, StyleSpec, resolve_color};
 
@@ -136,12 +134,8 @@ pub fn apply_style<E: Styled>(mut el: E, s: &StyleSpec, c: &SemanticColors, p: P
     } else if s.position.as_deref() == Some("relative") {
         el = el.relative();
     }
-    let insets: [(Option<f32>, fn(E, gpui::Pixels) -> E); 4] = [
-        (s.top, |e, v| e.top(v)),
-        (s.right, |e, v| e.right(v)),
-        (s.bottom, |e, v| e.bottom(v)),
-        (s.left, |e, v| e.left(v)),
-    ];
+    let insets: [(Option<f32>, fn(E, gpui::Pixels) -> E); 4] =
+        [(s.top, |e, v| e.top(v)), (s.right, |e, v| e.right(v)), (s.bottom, |e, v| e.bottom(v)), (s.left, |e, v| e.left(v))];
     for (val, set) in insets {
         if let Some(v) = val {
             el = set(el, z(v));
@@ -187,10 +181,7 @@ pub fn apply_node_box(mut el: Div, n: &NodeProps, c: &SemanticColors, p: Palette
     if let Some(r) = n.radius {
         el = el.rounded(p.r(r)).overflow_hidden();
     }
-    if matches!(
-        &n.shadow,
-        Some(ShadowSpec::Enabled(true) | ShadowSpec::Preset(_))
-    ) {
+    if matches!(&n.shadow, Some(ShadowSpec::Enabled(true) | ShadowSpec::Preset(_))) {
         el = el.shadow_lg();
     }
     el
@@ -205,12 +196,7 @@ pub fn flex_weight<E: Styled>(mut el: E, weight: f32) -> E {
 }
 
 /// Samples native animations: scalar props apply to `el`; returns (frame text, rotation deg).
-pub fn apply_anims(
-    el: &mut gpui::Stateful<gpui::Div>,
-    anims: &[AnimSpec],
-    elapsed_ms: u64,
-    p: Palette,
-) -> (Option<String>, Option<f32>) {
+pub fn apply_anims(el: &mut gpui::Stateful<gpui::Div>, anims: &[AnimSpec], elapsed_ms: u64, p: Palette) -> (Option<String>, Option<f32>) {
     let (mut frame, mut rot) = (None, None);
     for anim in anims {
         let transition = matches!(anim, AnimSpec::Transition { .. });

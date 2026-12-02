@@ -19,13 +19,19 @@ pub const DEFAULT_WEIGHTS: [f32; 5] = [0.35, 0.20, 0.15, 0.15, 0.15];
 pub fn embed(mel: &[f32], spectral: &[f32; 8], tk: &TempoKey, lufs: f32, lra: f32, dr: Option<f32>) -> Vec<f32> {
     let felt_bpm = tk.bpm.map_or(0.0, |mut b| {
         // Half/double-time detections describe the same groove: fold into one octave.
-        while b < 80.0 { b *= 2.0; }
-        while b >= 160.0 { b /= 2.0; }
+        while b < 80.0 {
+            b *= 2.0;
+        }
+        while b >= 160.0 {
+            b /= 2.0;
+        }
         b
     });
     let sum: f32 = tk.chroma.iter().sum();
     let harmony = (1..=6).map(|k| {
-        if sum <= 1e-6 { return 0.0; }
+        if sum <= 1e-6 {
+            return 0.0;
+        }
         let (re, im) = tk.chroma.iter().enumerate().fold((0.0_f32, 0.0_f32), |(re, im), (n, c)| {
             let a = -2.0 * std::f32::consts::PI * (k * n) as f32 / 12.0;
             (re + c * a.cos(), im + c * a.sin())
@@ -33,7 +39,11 @@ pub fn embed(mel: &[f32], spectral: &[f32; 8], tk: &TempoKey, lufs: f32, lra: f3
         (re * re + im * im).sqrt() / sum
     });
     let finite = |x: f32| if x.is_finite() { x } else { 0.0 };
-    mel.iter().copied().chain(spectral.iter().copied()).chain([felt_bpm, tk.stability]).chain(harmony)
+    mel.iter()
+        .copied()
+        .chain(spectral.iter().copied())
+        .chain([felt_bpm, tk.stability])
+        .chain(harmony)
         .chain([finite(lufs), finite(lra), dr.filter(|d| d.is_finite()).unwrap_or(0.0)])
         .collect()
 }
@@ -198,11 +208,7 @@ impl OrbitIndex {
         let mut scores = vec![0.0_f32; n];
         gemv_cosine(&self.matrix, n, EMBEDDING_DIM, seed_vec, &mut scores);
 
-        let mut ranked: Vec<(usize, f32)> = scores
-            .into_iter()
-            .enumerate()
-            .filter(|&(i, s)| i != seed_row && s.is_finite())
-            .collect();
+        let mut ranked: Vec<(usize, f32)> = scores.into_iter().enumerate().filter(|&(i, s)| i != seed_row && s.is_finite()).collect();
         if ranked.is_empty() {
             return Vec::new();
         }
@@ -236,20 +242,7 @@ fn gemv_cosine(matrix: &[f32], rows: usize, cols: usize, x: &[f32], y: &mut [f32
         );
     }
     unsafe {
-        cblas_sgemv(
-            CBLAS_ROW_MAJOR,
-            CBLAS_NO_TRANS,
-            rows as i32,
-            cols as i32,
-            1.0,
-            matrix.as_ptr(),
-            cols as i32,
-            x.as_ptr(),
-            1,
-            0.0,
-            y.as_mut_ptr(),
-            1,
-        );
+        cblas_sgemv(CBLAS_ROW_MAJOR, CBLAS_NO_TRANS, rows as i32, cols as i32, 1.0, matrix.as_ptr(), cols as i32, x.as_ptr(), 1, 0.0, y.as_mut_ptr(), 1);
     }
 }
 
@@ -290,7 +283,10 @@ mod tests {
         // Timbre is random noise; rhythm (tempo) alone decides whether the next track was kept or skipped.
         let mut rows = Vec::new();
         let mut seed = 7_u32;
-        let mut rnd = || { seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223); (seed >> 8) as f32 / 16_777_216.0 };
+        let mut rnd = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / 16_777_216.0
+        };
         for i in 0..60 {
             let bpm = if i % 2 == 0 { 90.0 } else { 150.0 };
             let mel: Vec<f32> = (0..64).map(|_| rnd()).collect();

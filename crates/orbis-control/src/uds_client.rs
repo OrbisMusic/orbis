@@ -58,10 +58,7 @@ pub fn connect_uds_handle(rt: &TokioRuntimeHost, sock_path: &Path) -> Result<Cor
                 .await
                 .ok()
                 .and_then(Result::ok)
-                .unwrap_or_else(|| OrbisResponse::Error {
-                    code: "uds_error".into(),
-                    message: "failed to reach live Orbis daemon over orbis.sock".into(),
-                });
+                .unwrap_or_else(|| OrbisResponse::Error { code: "uds_error".into(), message: "failed to reach live Orbis daemon over orbis.sock".into() });
             let _ = reply_tx.send(resp).await;
         }
     });

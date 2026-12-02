@@ -4,7 +4,18 @@ use serde::{Deserialize, Serialize};
 
 /// The tracks table sort columns, in the order the UI offers them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
-pub enum QuerySort { Index, Title, Duration, #[default] Artist, Album, Format, Genre, Rating, Plays }
+pub enum QuerySort {
+    Index,
+    Title,
+    Duration,
+    #[default]
+    Artist,
+    Album,
+    Format,
+    Genre,
+    Rating,
+    Plays,
+}
 
 /// Filters are ANDed; column queries are already trimmed and lowercased.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -28,16 +39,30 @@ pub struct LibraryQuery {
 impl Default for LibraryQuery {
     fn default() -> Self {
         Self {
-            liked_only: false, liked_order: false, artist_key: None, album_key: None, local_only: false,
-            focus_format: None, focus_genre: None, min_rating: 0, title_q: String::new(), artist_q: String::new(),
-            album_q: String::new(), sort: QuerySort::Artist, asc: true,
+            liked_only: false,
+            liked_order: false,
+            artist_key: None,
+            album_key: None,
+            local_only: false,
+            focus_format: None,
+            focus_genre: None,
+            min_rating: 0,
+            title_q: String::new(),
+            artist_q: String::new(),
+            album_q: String::new(),
+            sort: QuerySort::Artist,
+            asc: true,
         }
     }
 }
 
 /// The grids that group tracks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum GroupKind { Album, Artist, Genre }
+pub enum GroupKind {
+    Album,
+    Artist,
+    Genre,
+}
 
 /// One card of a grid: its key, the name shown, its size and the track whose cover leads it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

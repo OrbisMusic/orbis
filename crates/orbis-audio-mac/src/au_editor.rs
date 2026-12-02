@@ -33,7 +33,9 @@ mod imp {
     }
 
     #[repr(C)]
-    struct DispatchQueue { _private: [u8; 0] }
+    struct DispatchQueue {
+        _private: [u8; 0],
+    }
     unsafe extern "C" {
         static _dispatch_main_q: DispatchQueue;
         fn dispatch_async_f(queue: *const DispatchQueue, context: *mut c_void, work: extern "C" fn(*mut c_void));
@@ -85,7 +87,9 @@ mod imp {
                 }
             }
             // SAFETY: last owner; no render state or view references it any more.
-            unsafe { let _ = AudioComponentInstanceDispose(key as AudioUnit); }
+            unsafe {
+                let _ = AudioComponentInstanceDispose(key as AudioUnit);
+            }
         };
         if EDITORS_USED.load(Ordering::Acquire) { on_main(dispose) } else { dispose() }
     }
@@ -101,7 +105,9 @@ mod imp {
             return;
         }
         let view = unsafe { make_view(unit) };
-        if view == nil { return; }
+        if view == nil {
+            return;
+        }
         unsafe {
             let frame: NSRect = msg_send![view, frame];
             let size = NSSize::new(frame.size.width.max(360.0), frame.size.height.max(160.0));
@@ -133,26 +139,40 @@ mod imp {
                 let class_name = unsafe { buf.as_ptr().cast::<*const c_void>().add(1).read_unaligned() };
                 let view = unsafe { cocoa_view(unit, url, class_name) };
                 unsafe {
-                    if !url.is_null() { CFRelease(url) }
-                    if !class_name.is_null() { CFRelease(class_name) }
+                    if !url.is_null() {
+                        CFRelease(url)
+                    }
+                    if !class_name.is_null() {
+                        CFRelease(class_name)
+                    }
                 }
-                if view != nil { return view; }
+                if view != nil {
+                    return view;
+                }
             }
         }
         unsafe { generic_view(unit) }
     }
 
     unsafe fn cocoa_view(unit: AudioUnit, url: *const c_void, class_name: *const c_void) -> id {
-        if url.is_null() || class_name.is_null() { return nil; }
+        if url.is_null() || class_name.is_null() {
+            return nil;
+        }
         unsafe {
             let bundle: id = msg_send![class!(NSBundle), bundleWithURL: url as id];
-            if bundle == nil { return nil; }
+            if bundle == nil {
+                return nil;
+            }
             let _: bool = msg_send![bundle, load];
             let cls: *const Class = msg_send![bundle, classNamed: class_name as id];
-            if cls.is_null() { return nil; }
+            if cls.is_null() {
+                return nil;
+            }
             let factory: id = msg_send![cls, alloc];
             let factory: id = msg_send![factory, init];
-            if factory == nil { return nil; }
+            if factory == nil {
+                return nil;
+            }
             let view: id = msg_send![factory, uiViewForAudioUnit: unit withSize: NSSize::new(0.0, 0.0)];
             let _: () = msg_send![factory, release];
             view
@@ -165,7 +185,9 @@ mod imp {
                 let path = NSString::alloc(nil).init_str("/System/Library/Frameworks/CoreAudioKit.framework");
                 let bundle: id = msg_send![class!(NSBundle), bundleWithPath: path];
                 let _: () = msg_send![path, release];
-                if bundle != nil { let _: bool = msg_send![bundle, load]; }
+                if bundle != nil {
+                    let _: bool = msg_send![bundle, load];
+                }
             }
             let Some(cls) = Class::get("AUGenericView") else { return nil };
             let view: id = msg_send![cls, alloc];

@@ -11,7 +11,11 @@ pub enum RackEntry {
     Reuse(Arc<AuInstance>, bool),
 }
 
-struct Slot { render: AuRender, bypass: bool, ok: bool }
+struct Slot {
+    render: AuRender,
+    bypass: bool,
+    ok: bool,
+}
 
 pub struct AuRack {
     slots: Vec<Slot>,
@@ -20,12 +24,16 @@ pub struct AuRack {
 }
 
 impl Default for AuRack {
-    fn default() -> Self { Self { slots: Vec::new(), l: vec![0.0; AU_MAX_FRAMES], r: vec![0.0; AU_MAX_FRAMES] } }
+    fn default() -> Self {
+        Self { slots: Vec::new(), l: vec![0.0; AU_MAX_FRAMES], r: vec![0.0; AU_MAX_FRAMES] }
+    }
 }
 
 impl AuRack {
     /// True when audio actually passes through a plugin.
-    pub fn is_active(&self) -> bool { self.slots.iter().any(|s| s.ok && !s.bypass) }
+    pub fn is_active(&self) -> bool {
+        self.slots.iter().any(|s| s.ok && !s.bypass)
+    }
 
     /// Swaps in a new chain. Reused instances keep their render state; anything not running at
     /// `rate` is reconfigured. Dropped slots release their instance here.
@@ -40,31 +48,43 @@ impl AuRack {
                 },
             };
             let mut slot = Slot { render, bypass, ok: true };
-            if slot.render.rate() != rate { slot.ok = slot.render.configure(rate).is_ok(); }
+            if slot.render.rate() != rate {
+                slot.ok = slot.render.configure(rate).is_ok();
+            }
             self.slots.push(slot);
         }
     }
 
     pub fn set_rate(&mut self, rate: u32) {
         for s in &mut self.slots {
-            if s.render.rate() != rate { s.ok = s.render.configure(rate).is_ok(); }
+            if s.render.rate() != rate {
+                s.ok = s.render.configure(rate).is_ok();
+            }
         }
     }
 
     pub fn reset(&mut self) {
-        for s in &mut self.slots { s.render.reset(); }
+        for s in &mut self.slots {
+            s.render.reset();
+        }
     }
 
     /// Runs the chain over interleaved stereo in place.
     pub fn process(&mut self, interleaved: &mut [f32]) {
-        if !self.is_active() { return; }
+        if !self.is_active() {
+            return;
+        }
         for chunk in interleaved.chunks_mut(AU_MAX_FRAMES * 2) {
             let n = chunk.len() / 2;
-            for (i, f) in chunk.as_chunks::<2>().0.iter().enumerate() { (self.l[i], self.r[i]) = (f[0], f[1]); }
+            for (i, f) in chunk.as_chunks::<2>().0.iter().enumerate() {
+                (self.l[i], self.r[i]) = (f[0], f[1]);
+            }
             for s in self.slots.iter_mut().filter(|s| s.ok && !s.bypass) {
                 s.render.render(&mut self.l[..n], &mut self.r[..n]);
             }
-            for (i, f) in chunk.as_chunks_mut::<2>().0.iter_mut().enumerate() { (f[0], f[1]) = (self.l[i], self.r[i]); }
+            for (i, f) in chunk.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+                (f[0], f[1]) = (self.l[i], self.r[i]);
+            }
         }
     }
 }

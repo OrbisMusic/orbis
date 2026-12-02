@@ -6,13 +6,7 @@ use std::process::ExitCode;
 
 const MAX_REMOTE_CTL_BYTES: usize = 2 * 1024 * 1024;
 
-pub(crate) fn send_remote_ctl(
-    host: &str,
-    token: &str,
-    use_tls: bool,
-    cert_fp: Option<String>,
-    cmd: &OrbisCommand,
-) -> ExitCode {
+pub(crate) fn send_remote_ctl(host: &str, token: &str, use_tls: bool, cert_fp: Option<String>, cmd: &OrbisCommand) -> ExitCode {
     let lower = host.trim().to_ascii_lowercase();
     if lower.starts_with("http://") && use_tls {
         eprintln!("orbis ctl: refusing cleartext http:// without explicit --no-tls");
@@ -25,9 +19,7 @@ pub(crate) fn send_remote_ctl(
     };
     let Ok(rt) = TokioRuntimeHost::start() else { return ExitCode::FAILURE };
     let res = rt.block_on(async {
-        let mut builder = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(6))
-            .redirect(reqwest::redirect::Policy::none());
+        let mut builder = reqwest::Client::builder().timeout(std::time::Duration::from_secs(6)).redirect(reqwest::redirect::Policy::none());
         if url.to_ascii_lowercase().starts_with("https://") {
             builder = builder.tls_backend_preconfigured(pinned_rustls_client_config(cert_fp));
         }
@@ -98,7 +90,9 @@ pub(crate) fn resolve_cli_token(args: &[String]) -> Option<String> {
         let t = s.trim().to_string();
         return (!t.is_empty()).then_some(t);
     }
-    if let Ok(env_tok) = std::env::var("ORBIS_TOKEN") && !env_tok.trim().is_empty() {
+    if let Ok(env_tok) = std::env::var("ORBIS_TOKEN")
+        && !env_tok.trim().is_empty()
+    {
         return Some(env_tok.trim().to_string());
     }
     if let Some(cli_tok) = flag_value(args, "--token") {

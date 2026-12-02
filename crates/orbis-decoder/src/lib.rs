@@ -15,13 +15,7 @@ use symphonia_dec::SymphoniaInner;
 enum SourceKind {
     Symphonia(SymphoniaInner),
     AudioToolbox(ExtAudioDecoder),
-    Dsd {
-        stream: DsdStream,
-        resampler: SincResampler,
-        scratch: Vec<f32>,
-        out_frames: Vec<[f32; 2]>,
-        out_idx: usize,
-    },
+    Dsd { stream: DsdStream, resampler: SincResampler, scratch: Vec<f32>, out_frames: Vec<[f32; 2]>, out_idx: usize },
 }
 
 pub struct AudioSource {
@@ -65,25 +59,11 @@ impl AudioSource {
             });
         }
         match SymphoniaInner::open(path, &ext, out_rate) {
-            Ok((inner, src_rate)) => Ok(Self {
-                kind: SourceKind::Symphonia(inner),
-                src_rate,
-                out_rate,
-                is_dsd: false,
-                position_secs: 0.0,
-                ended: false,
-            }),
+            Ok((inner, src_rate)) => Ok(Self { kind: SourceKind::Symphonia(inner), src_rate, out_rate, is_dsd: false, position_secs: 0.0, ended: false }),
             Err(sym_err) => {
                 let dec = ExtAudioDecoder::open(path, out_rate).map_err(|_| sym_err)?;
                 let src_rate = dec.src_rate;
-                Ok(Self {
-                    kind: SourceKind::AudioToolbox(dec),
-                    src_rate,
-                    out_rate,
-                    is_dsd: false,
-                    position_secs: 0.0,
-                    ended: false,
-                })
+                Ok(Self { kind: SourceKind::AudioToolbox(dec), src_rate, out_rate, is_dsd: false, position_secs: 0.0, ended: false })
             }
         }
     }
@@ -149,9 +129,7 @@ impl AudioSource {
             let next_frame = match &mut self.kind {
                 SourceKind::Symphonia(s) => s.next_frame(),
                 SourceKind::AudioToolbox(_) => None,
-                SourceKind::Dsd { stream, resampler, scratch, out_frames, out_idx } => {
-                    next_dsd_pcm_frame(stream, resampler, scratch, out_frames, out_idx)
-                }
+                SourceKind::Dsd { stream, resampler, scratch, out_frames, out_idx } => next_dsd_pcm_frame(stream, resampler, scratch, out_frames, out_idx),
             };
             match next_frame {
                 Some(f) => {

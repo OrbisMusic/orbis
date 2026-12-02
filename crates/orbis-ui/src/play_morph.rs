@@ -1,6 +1,5 @@
 use gpui::{
-    App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId, IntoElement,
-    LayoutId, Pixels, Style, TransformationMatrix, Window, px,
+    App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, Style, TransformationMatrix, Window, px,
 };
 use std::time::{Duration, Instant};
 
@@ -21,12 +20,7 @@ const PLAY_RIGHT: Quad = [(13.1, 7.1), (21.2, 12.0), (21.2, 12.0), (13.1, 16.9)]
 const PAUSE_LEFT: Quad = [(4.2, 2.6), (9.6, 2.6), (9.6, 21.4), (4.2, 21.4)];
 const PAUSE_RIGHT: Quad = [(14.4, 2.6), (19.8, 2.6), (19.8, 21.4), (14.4, 21.4)];
 
-pub fn play_pause_icon(
-    id: impl Into<ElementId>,
-    is_playing: bool,
-    size_px: f32,
-    color: impl Into<Hsla>,
-) -> PlayPauseIcon {
+pub fn play_pause_icon(id: impl Into<ElementId>, is_playing: bool, size_px: f32, color: impl Into<Hsla>) -> PlayPauseIcon {
     PlayPauseIcon { id: id.into(), is_playing, size_px, color: color.into() }
 }
 
@@ -143,8 +137,12 @@ impl Element for PlayPauseIcon {
 
 /// Material/YouTube standard easing: cubic-bezier(0.4, 0.0, 0.2, 1.0).
 fn ease_standard(t: f32) -> f32 {
-    if t <= 0.0 { return 0.0; }
-    if t >= 1.0 { return 1.0; }
+    if t <= 0.0 {
+        return 0.0;
+    }
+    if t >= 1.0 {
+        return 1.0;
+    }
     let mut u = t;
     for _ in 0..6 {
         let x = ((1.6 * u - 1.8) * u + 1.2) * u;

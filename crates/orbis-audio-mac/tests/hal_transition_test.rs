@@ -1,6 +1,5 @@
 use orbis_audio_mac::{
-    DiskVolumeWatcher, DrainBarrier, HogGuard, HogStatus, MacAudioHal, RateLockOutcome,
-    SleepAssertion, list_output_devices, lock_nominal_sample_rate,
+    DiskVolumeWatcher, DrainBarrier, HogGuard, HogStatus, MacAudioHal, RateLockOutcome, SleepAssertion, list_output_devices, lock_nominal_sample_rate,
 };
 use orbis_dsp::{DOP_MARKER_EVEN, DOP_MARKER_ODD, DSD_SILENCE_BYTE, DoPPacker};
 use orbis_types::{IntegrityTier, StreamMode};
@@ -19,10 +18,7 @@ fn enumerates_output_devices_and_respects_hog_safety() {
 #[test]
 fn drain_barrier_emits_exact_resync_delay_for_pcm_and_dop() {
     let mut barrier = DrainBarrier::new(50);
-    assert_eq!(
-        barrier.trigger_if_needed(44_100, 44_100, StreamMode::BitPerfectPcm, StreamMode::BitPerfectPcm),
-        0
-    );
+    assert_eq!(barrier.trigger_if_needed(44_100, 44_100, StreamMode::BitPerfectPcm, StreamMode::BitPerfectPcm), 0);
     let scheduled = barrier.trigger_if_needed(44_100, 192_000, StreamMode::BitPerfectPcm, StreamMode::BitPerfectPcm);
     assert_eq!(scheduled, 9_600);
 

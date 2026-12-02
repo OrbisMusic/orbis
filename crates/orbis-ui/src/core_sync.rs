@@ -57,14 +57,11 @@ impl EngineUiState {
         let decks_dir = OrbisStore::app_support_dir().join("decks");
         let deck_store = DeckStore::open(&decks_dir).ok();
         let _ = export_orbis_deck_dts(&decks_dir);
-        let deck_bundle = deck_store
-            .as_ref()
-            .map(|s| s.load("studio-reference"))
-            .unwrap_or_else(|| DeckBundle {
-                layout: orbis_deck::studio_reference_layout(),
-                theme: orbis_deck::DeckTheme::default(),
-                widget_js: None,
-            });
+        let deck_bundle = deck_store.as_ref().map(|s| s.load("studio-reference")).unwrap_or_else(|| DeckBundle {
+            layout: orbis_deck::studio_reference_layout(),
+            theme: orbis_deck::DeckTheme::default(),
+            widget_js: None,
+        });
         let deck_watcher = DeckHotWatcher::start(&decks_dir).ok();
         Self {
             lens_criteria: LensCriteria { exclude_hidden: true, online_only: true, limit: 50, ..Default::default() },
@@ -110,7 +107,9 @@ impl OrbisApp {
     pub(crate) fn on_tick(&mut self, cx: &mut Context<Self>) -> Option<Duration> {
         let mut dirty = self.apply_media_remote();
         dirty |= self.poll_sleep_timer(cx);
-        if self.desktop_widgets.displays_changed(cx) { self.sync_desktop_widgets(cx); }
+        if self.desktop_widgets.displays_changed(cx) {
+            self.sync_desktop_widgets(cx);
+        }
         if let Some(port_opt) = self.remote_bridge.poll_server_ready() {
             if let Some(port) = port_opt {
                 self.remote_port = port;
@@ -178,12 +177,22 @@ impl OrbisApp {
             // (Home deck widgets, queue, history). A full notify here rebuilt every page once a second.
             if old.floor() != new.floor() {
                 regions |= region::PLAYER | region::ROOT;
-                if matches!(self.nav, ActiveNav::Home | ActiveNav::Queue | ActiveNav::History) { regions |= region::STAGE; }
+                if matches!(self.nav, ActiveNav::Home | ActiveNav::Queue | ActiveNav::History) {
+                    regions |= region::STAGE;
+                }
             }
-            if elapsed_moved(old, new, dur) { regions |= region::PLAYER; }
-            if self.karaoke_open || self.spectro_drawer.open { regions |= region::ROOT; }
-            if self.session.slots.logo_pulse && self.layout.sidebar_shown() { regions |= region::SIDEBAR; }
-            if !dirty { self.repaint(regions, cx); }
+            if elapsed_moved(old, new, dur) {
+                regions |= region::PLAYER;
+            }
+            if self.karaoke_open || self.spectro_drawer.open {
+                regions |= region::ROOT;
+            }
+            if self.session.slots.logo_pulse && self.layout.sidebar_shown() {
+                regions |= region::SIDEBAR;
+            }
+            if !dirty {
+                self.repaint(regions, cx);
+            }
         }
         if let Some(cur_id) = self.current_track().map(|t| t.id.clone())
             && !self.engine_ui.meta.local_lyrics.contains_key(&cur_id)
@@ -215,7 +224,9 @@ impl OrbisApp {
             dirty = true;
         }
         self.sync_menubar();
-        if dirty { cx.notify(); }
+        if dirty {
+            cx.notify();
+        }
         self.next_tick_delay()
     }
 
@@ -226,7 +237,11 @@ impl OrbisApp {
             let sink = self.queue.window_sink();
             let cmd = OrbisCommand::QueueWindow { start, limit };
             if self.remote_bridge.is_remote_client() {
-                self.remote_bridge.request(cmd, move |r| if let OrbisResponse::QueueWindow { start, ids } = r { store_window(&sink, start, ids) });
+                self.remote_bridge.request(cmd, move |r| {
+                    if let OrbisResponse::QueueWindow { start, ids } = r {
+                        store_window(&sink, start, ids)
+                    }
+                });
             } else if let OrbisResponse::QueueWindow { start, ids } = self.audio.send(cmd) {
                 store_window(&sink, start, ids);
             }
@@ -239,11 +254,17 @@ impl OrbisApp {
         let Some(cur) = self.current_track() else { return false };
         let id = cur.id.clone();
         let analysed = |w: &[u8]| w.len() == 256;
-        if analysed(&cur.wave) || self.current_wave.as_ref().is_some_and(|(wid, w)| *wid == id && analysed(w)) { return false; }
-        if self.wave_probe.as_ref().is_some_and(|(pid, at)| *pid == id && at.elapsed() < Duration::from_secs(5)) { return false; }
+        if analysed(&cur.wave) || self.current_wave.as_ref().is_some_and(|(wid, w)| *wid == id && analysed(w)) {
+            return false;
+        }
+        if self.wave_probe.as_ref().is_some_and(|(pid, at)| *pid == id && at.elapsed() < Duration::from_secs(5)) {
+            return false;
+        }
         self.wave_probe = Some((id.clone(), Instant::now()));
         let Some((wave, _)) = self.store.waveform(&id) else { return false };
-        if self.current_wave.as_ref().is_some_and(|(wid, w)| *wid == id && *w == wave) { return false; }
+        if self.current_wave.as_ref().is_some_and(|(wid, w)| *wid == id && *w == wave) {
+            return false;
+        }
         self.current_wave = Some((id, wave));
         true
     }
@@ -251,7 +272,9 @@ impl OrbisApp {
     pub fn load_deck_bundle(&mut self, deck_id: &str) {
         self.active_deck_id = deck_id.to_string();
         if let Some(ref store) = self.engine_ui.deck_store {
-            if let Some(ref w) = self.engine_ui.deck_watcher { w.set_active_dir(store.deck_dir(deck_id).as_deref()); }
+            if let Some(ref w) = self.engine_ui.deck_watcher {
+                w.set_active_dir(store.deck_dir(deck_id).as_deref());
+            }
             let bundle = store.load(deck_id);
             if let Some(ref font_path) = bundle.theme.custom_font_path
                 && let Some(deck_dir) = store.deck_dir(deck_id)

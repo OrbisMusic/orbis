@@ -15,12 +15,9 @@ use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
-use crate::view_controls::{render_focus_fav_controls, render_play_shuffle_pill, render_sort_select};
 use crate::tracks::page_rows::windowed_rows;
-use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::*,
-};
+use crate::view_controls::{render_focus_fav_controls, render_play_shuffle_pill, render_sort_select};
+use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
 use orbis_types::LocaleId;
 use std::rc::Rc;
 
@@ -38,9 +35,8 @@ impl OrbisApp {
         let liked = v.fav_only.then_some((self.liked_rev, self.session.liked.len()));
         let ratings = (v.sort == ArtistSort::ByRating).then_some(self.stats_rev);
         let sorted = v.sorted_cache.get((fp, v.sort, ratings), || sort_artists(groups, v.sort, &self.session.ratings));
-        v.order_cache.get((fp, liked, &v.filter, v.sort, ratings), || {
-            filter_sorted_artists(groups, &sorted, &self.tracks, &self.session.liked, v.fav_only, &v.filter)
-        })
+        v.order_cache
+            .get((fp, liked, &v.filter, v.sort, ratings), || filter_sorted_artists(groups, &sorted, &self.tracks, &self.session.liked, v.fav_only, &v.filter))
     }
 }
 
@@ -60,16 +56,39 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
     let count_arg = if artists.len() == total_n { total_n.to_string() } else { format!("{} / {}", artists.len(), total_n) };
     let count_text = tf(loc, "artists.count", &[("n", &count_arg)]);
 
-    let artist_ids = |this: &OrbisApp| { let groups = this.artist_groups(); visible_artist_track_ids(&groups, &this.artist_order(&groups), &this.tracks) };
+    let artist_ids = |this: &OrbisApp| {
+        let groups = this.artist_groups();
+        visible_artist_track_ids(&groups, &this.artist_order(&groups), &this.tracks)
+    };
     let play_pill = render_play_shuffle_pill(
-        "artists", None, t(loc, "hero.play"), t(loc, "genres.shuffle"), can_play, p,
-        move |this| { let ids = artist_ids(this); if !ids.is_empty() { this.start_queue(ids, 0, t(this.session.locale, "artists.title"), None); } },
-        move |this| { let ids = artist_ids(this); if !ids.is_empty() { this.start_shuffled_queue(ids, t(this.session.locale, "artists.title"), None); } },
+        "artists",
+        None,
+        t(loc, "hero.play"),
+        t(loc, "genres.shuffle"),
+        can_play,
+        p,
+        move |this| {
+            let ids = artist_ids(this);
+            if !ids.is_empty() {
+                this.start_queue(ids, 0, t(this.session.locale, "artists.title"), None);
+            }
+        },
+        move |this| {
+            let ids = artist_ids(this);
+            if !ids.is_empty() {
+                this.start_shuffled_queue(ids, t(this.session.locale, "artists.title"), None);
+            }
+        },
         cx,
     );
 
     let fav_on = app.artists_view.fav_only;
-    let header_actions = div().flex().flex_wrap().items_center().justify_end().gap(p.px(8.0))
+    let header_actions = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .justify_end()
+        .gap(p.px(8.0))
         .child(render_filter_control(
             app,
             FilterControlSpec {
@@ -84,12 +103,27 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
             cx,
         ))
         .child(render_sort_select(
-            "artists-sort", app.artists_view.sort, ArtistSort::next, ArtistSort::label_key,
-            |a, v| a.artists_view.sort = v, 36.0, app, p, cx,
+            "artists-sort",
+            app.artists_view.sort,
+            ArtistSort::next,
+            ArtistSort::label_key,
+            |a, v| a.artists_view.sort = v,
+            36.0,
+            app,
+            p,
+            cx,
         ))
         .child(render_focus_fav_controls(
-            "artists", false, fav_on, p, loc,
-            |a| { a.artists_view.filter_active = false; a.refresh_lens(); a.modal = Some(ModalKind::FacetLens); },
+            "artists",
+            false,
+            fav_on,
+            p,
+            loc,
+            |a| {
+                a.artists_view.filter_active = false;
+                a.refresh_lens();
+                a.modal = Some(ModalKind::FacetLens);
+            },
             |a| a.artists_view.fav_only = !a.artists_view.fav_only,
             cx,
         ))
@@ -97,18 +131,36 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
 
     let grid_body: AnyElement = if artists.is_empty() {
         div()
-            .w_full().py(p.px(54.0)).rounded(p.r(14.0)).bg(p.card).border(p.bw()).border_color(p.edge)
-            .flex().flex_col().items_center().gap(p.px(10.0))
+            .w_full()
+            .py(p.px(54.0))
+            .rounded(p.r(14.0))
+            .bg(p.card)
+            .border(p.bw())
+            .border_color(p.edge)
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(p.px(10.0))
             .child(icon_svg("users", 30.0 * p.m.zoom, p.muted))
             .child(div().text_size(p.text(14.2)).font_weight(FontWeight::MEDIUM).text_color(p.subtle).child(t(loc, "artists.empty")))
             .when(fav_on || !app.artists_view.filter.is_empty(), |el| {
                 el.child(
                     div()
                         .id("artists-reset-filters")
-                        .mt(p.px(4.0)).h(p.px(32.0)).px(p.px(14.0)).rounded(p.r(999.0))
-                        .bg(p.active_glass).border(p.bw()).border_color(p.badge_border)
-                        .flex().items_center().cursor_pointer().hover(|s| s.border_color(p.accent))
-                        .text_size(p.text(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
+                        .mt(p.px(4.0))
+                        .h(p.px(32.0))
+                        .px(p.px(14.0))
+                        .rounded(p.r(999.0))
+                        .bg(p.active_glass)
+                        .border(p.bw())
+                        .border_color(p.badge_border)
+                        .flex()
+                        .items_center()
+                        .cursor_pointer()
+                        .hover(|s| s.border_color(p.accent))
+                        .text_size(p.text(12.4))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(p.accent)
                         .child(t(loc, "albums.clear_filters"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.artists_view.fav_only = false;
@@ -159,13 +211,31 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
 
     div()
         .id("artists-page")
-        .w_full().flex().flex_col()
+        .w_full()
+        .flex()
+        .flex_col()
         .child(
-            div().mt(p.px(42.0)).pt(p.px(8.0)).mb(p.px(16.0))
-                .flex().flex_wrap().items_center().justify_between().gap(p.px(12.0))
+            div()
+                .mt(p.px(42.0))
+                .pt(p.px(8.0))
+                .mb(p.px(16.0))
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap(p.px(12.0))
                 .child(
-                    div().flex().items_end()
-                        .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "artists.title")))
+                    div()
+                        .flex()
+                        .items_end()
+                        .child(
+                            div()
+                                .text_size(p.text(32.0))
+                                .line_height(p.px(36.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(p.ink)
+                                .child(t(loc, "artists.title")),
+                        )
                         .child(div().text_size(p.text(32.0)).line_height(p.px(36.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child("."))
                         .child(div().ml(p.px(12.0)).pb(p.px(4.5)).text_size(p.text(13.5)).line_height(p.px(16.0)).text_color(p.muted).child(count_text)),
                 )
@@ -177,16 +247,34 @@ pub fn render_artists_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp
 
 fn render_missing_artist_fallback(loc: LocaleId, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     div()
-        .w_full().mt(p.px(54.0)).py(p.px(54.0)).rounded(p.r(14.0)).bg(p.card).border(p.bw()).border_color(p.edge)
-        .flex().flex_col().items_center().gap(p.px(12.0))
+        .w_full()
+        .mt(p.px(54.0))
+        .py(p.px(54.0))
+        .rounded(p.r(14.0))
+        .bg(p.card)
+        .border(p.bw())
+        .border_color(p.edge)
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(p.px(12.0))
         .child(icon_svg("users", 30.0 * p.m.zoom, p.muted))
         .child(div().text_size(p.text(14.2)).font_weight(FontWeight::MEDIUM).text_color(p.subtle).child(t(loc, "artists.empty")))
         .child(
             div()
                 .id("art-missing-back")
-                .h(p.px(32.0)).pl(p.px(10.0)).pr(p.px(14.0)).rounded(p.r(999.0))
-                .bg(p.active_glass).border(p.bw()).border_color(p.badge_border)
-                .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                .h(p.px(32.0))
+                .pl(p.px(10.0))
+                .pr(p.px(14.0))
+                .rounded(p.r(999.0))
+                .bg(p.active_glass)
+                .border(p.bw())
+                .border_color(p.badge_border)
+                .flex()
+                .items_center()
+                .gap(p.px(6.0))
+                .cursor_pointer()
+                .hover(|s| s.border_color(p.accent))
                 .child(icon_svg("chevron-left", 14.0 * p.m.zoom, p.accent))
                 .child(div().text_size(p.text(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(t(loc, "artists.title")))
                 .on_click(cx.listener(|this, _, _, cx| {

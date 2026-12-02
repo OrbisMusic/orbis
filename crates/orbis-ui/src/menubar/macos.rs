@@ -3,9 +3,7 @@ mod status_item;
 
 pub use status_item::{create_item, remove_item, set_length};
 
-use super::marquee::{
-    FADE_PT, ICON_ZONE_W, ITEM_HEIGHT, MarqueeState, RIGHT_PAD, apply_edge_fade_strided,
-};
+use super::marquee::{FADE_PT, ICON_ZONE_W, ITEM_HEIGHT, MarqueeState, RIGHT_PAD, apply_edge_fade_strided};
 use cocoa::base::{id, nil};
 use cocoa::foundation::{NSAutoreleasePool, NSPoint, NSSize, NSString};
 use objc::runtime::{NO, YES};
@@ -193,17 +191,7 @@ pub unsafe fn paint_item(item: id, state: &MarqueeState, strip: Option<&StripCac
 }
 
 #[allow(clippy::too_many_arguments)] // raw pixel blit: buffer, stride, rect and clip are all independent
-fn blit_clipped(
-    dst: &mut [u8],
-    dst_stride: usize,
-    dst_w: usize,
-    h: usize,
-    src: &[u8],
-    src_w: usize,
-    dst_x: isize,
-    clip_l: usize,
-    clip_r: usize,
-) {
+fn blit_clipped(dst: &mut [u8], dst_stride: usize, dst_w: usize, h: usize, src: &[u8], src_w: usize, dst_x: isize, clip_l: usize, clip_r: usize) {
     let cl = clip_l.min(dst_w) as isize;
     let cr = clip_r.min(dst_w) as isize;
     let start_x = dst_x.max(cl);

@@ -31,8 +31,7 @@ impl OrbisApp {
             Ok(true) => {
                 self.user_tags_view.draft_name.clear();
                 self.close_modal();
-                self.user_tags_view.draft_color_idx =
-                    (self.user_tags_view.draft_color_idx + 1) % super::state::TAG_SWATCHES.len();
+                self.user_tags_view.draft_color_idx = (self.user_tags_view.draft_color_idx + 1) % super::state::TAG_SWATCHES.len();
                 self.refresh_user_tags();
                 self.toast_success(tf(loc, "mytags.toast_created", &[("name", &name)]));
             }
@@ -57,12 +56,8 @@ impl OrbisApp {
 
     pub fn toggle_track_in_user_tag(&mut self, tag_id: &str, track_id: &str) {
         let loc = self.session.locale;
-        let Some((tag_name, currently_in)) = self
-            .user_tags_view
-            .tags
-            .iter()
-            .find(|tg| tg.id == tag_id)
-            .map(|tg| (tg.name.clone(), tg.track_ids.iter().any(|id| id == track_id)))
+        let Some((tag_name, currently_in)) =
+            self.user_tags_view.tags.iter().find(|tg| tg.id == tag_id).map(|tg| (tg.name.clone(), tg.track_ids.iter().any(|id| id == track_id)))
         else {
             return;
         };
@@ -72,16 +67,10 @@ impl OrbisApp {
                 self.toast_error(err.to_string());
                 return;
             }
-            self.remote_bridge.send_async(OrbisCommand::SetTrackTag {
-                track_id: track_id.to_string(),
-                tag: tag_name.clone(),
-                attached,
-            });
-        } else if let OrbisResponse::Error { message, .. } = self.audio.send(OrbisCommand::SetTrackTag {
-            track_id: track_id.to_string(),
-            tag: tag_name.clone(),
-            attached,
-        }) {
+            self.remote_bridge.send_async(OrbisCommand::SetTrackTag { track_id: track_id.to_string(), tag: tag_name.clone(), attached });
+        } else if let OrbisResponse::Error { message, .. } =
+            self.audio.send(OrbisCommand::SetTrackTag { track_id: track_id.to_string(), tag: tag_name.clone(), attached })
+        {
             self.toast_error(message);
             return;
         }

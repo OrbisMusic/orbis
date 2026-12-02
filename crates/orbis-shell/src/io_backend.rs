@@ -1,10 +1,7 @@
 //! Capability-checked async network, filesystem, and subprocess I/O backed by `TokioRuntimeHost`.
 
 use crate::capabilities::{CapError, CapabilityEnforcer};
-use crate::io_ops::{
-    read_regular_text_blocking, run_bounded_exec, run_fetch_with_redirects,
-    write_regular_text_blocking,
-};
+use crate::io_ops::{read_regular_text_blocking, run_bounded_exec, run_fetch_with_redirects, write_regular_text_blocking};
 use orbis_control::TokioRuntimeHost;
 use orbis_deck::{ModManifest, UserSettings};
 use serde::{Deserialize, Serialize};
@@ -84,11 +81,7 @@ impl AsyncIoBackend {
             .dns_resolver(crate::capabilities::PublicOnlyResolver)
             .build()
             .map_err(|e| e.to_string());
-        Self {
-            rt: rt.clone(),
-            enforcer,
-            client,
-        }
+        Self { rt: rt.clone(), enforcer, client }
     }
 
     /// Returns the shared [`CapabilityEnforcer`].
@@ -117,16 +110,12 @@ impl AsyncIoBackend {
         url: &str,
         opts: FetchOptions,
     ) -> Result<FetchResponse, CapError> {
-        self.enforcer
-            .check_net(mod_name, manifest, shipped_verified, settings, url)?;
+        self.enforcer.check_net(mod_name, manifest, shipped_verified, settings, url)?;
         let client = self.client.clone().map_err(CapError::IoError)?;
         let allowlist = manifest.capabilities.net.clone();
         let url_owned = url.to_string();
 
-        self.rt
-            .spawn(run_fetch_with_redirects(client, url_owned, allowlist, opts))
-            .await
-            .map_err(|e| CapError::IoError(format!("fetch task failed: {e}")))?
+        self.rt.spawn(run_fetch_with_redirects(client, url_owned, allowlist, opts)).await.map_err(|e| CapError::IoError(format!("fetch task failed: {e}")))?
     }
 
     /// Reads a UTF-8 regular file up to [`MAX_TEXT_FILE_BYTES`] without blocking on FIFOs/devices.
@@ -142,14 +131,8 @@ impl AsyncIoBackend {
         settings: &UserSettings,
         path: &Path,
     ) -> Result<String, CapError> {
-        let resolved =
-            self.enforcer
-                .check_fs(mod_name, manifest, shipped_verified, settings, path, false)?;
-        self.rt
-            .handle()
-            .spawn_blocking(move || read_regular_text_blocking(&resolved))
-            .await
-            .map_err(|e| CapError::IoError(format!("read task failed: {e}")))?
+        let resolved = self.enforcer.check_fs(mod_name, manifest, shipped_verified, settings, path, false)?;
+        self.rt.handle().spawn_blocking(move || read_regular_text_blocking(&resolved)).await.map_err(|e| CapError::IoError(format!("read task failed: {e}")))?
     }
 
     /// Atomically writes `content` to a capability-verified regular file path.
@@ -166,9 +149,7 @@ impl AsyncIoBackend {
         path: &Path,
         content: &str,
     ) -> Result<(), CapError> {
-        let resolved =
-            self.enforcer
-                .check_fs(mod_name, manifest, shipped_verified, settings, path, true)?;
+        let resolved = self.enforcer.check_fs(mod_name, manifest, shipped_verified, settings, path, true)?;
         let owned = content.to_string();
         self.rt
             .handle()
@@ -185,10 +166,7 @@ impl AsyncIoBackend {
     /// Returns [`CapError`] if capability enforcement fails, `opts.env` sets a key outside
     /// the allowlist (`LANG`, `LC_*`, `TZ`, `TERM`, `NO_COLOR`, `COLUMNS`, `ORBIS_*`), `opts.cwd` fails [`CapabilityEnforcer::check_fs`], or
     /// spawning/timing out fails.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "aligns capability check context with JS orbis.exec(bin, args, opts) signature"
-    )]
+    #[expect(clippy::too_many_arguments, reason = "aligns capability check context with JS orbis.exec(bin, args, opts) signature")]
     pub async fn exec_async(
         &self,
         mod_name: &str,
@@ -199,26 +177,15 @@ impl AsyncIoBackend {
         args: &[String],
         opts: ExecOptions,
     ) -> Result<ExecResult, CapError> {
-        self.enforcer
-            .check_exec(mod_name, manifest, shipped_verified, settings, bin)?;
+        self.enforcer.check_exec(mod_name, manifest, shipped_verified, settings, bin)?;
         validate_exec_env(&opts.env)?;
         let resolved_cwd = match opts.cwd.as_deref() {
-            Some(cwd) => Some(self.enforcer.check_fs(
-                mod_name,
-                manifest,
-                shipped_verified,
-                settings,
-                Path::new(cwd),
-                false,
-            )?),
+            Some(cwd) => Some(self.enforcer.check_fs(mod_name, manifest, shipped_verified, settings, Path::new(cwd), false)?),
             None => None,
         };
         let bin_owned = bin.to_string();
         let args_owned = args.to_vec();
-        self.rt
-            .spawn(run_bounded_exec(bin_owned, args_owned, resolved_cwd, opts))
-            .await
-            .map_err(|e| CapError::IoError(format!("exec task failed: {e}")))?
+        self.rt.spawn(run_bounded_exec(bin_owned, args_owned, resolved_cwd, opts)).await.map_err(|e| CapError::IoError(format!("exec task failed: {e}")))?
     }
 }
 
@@ -233,20 +200,14 @@ pub(crate) fn is_inherited_exec_env(key: &str) -> bool {
 /// Keys a mod may set itself: locale/terminal hints plus its own `ORBIS_*` namespace. Tools read
 /// countless hook variables (`GIT_SSH_COMMAND`, `NODE_OPTIONS`, `PAGER`, …), so this is an allowlist.
 fn is_mod_settable_exec_env(key: &str) -> bool {
-    matches!(key, "LANG" | "TZ" | "TERM" | "NO_COLOR" | "COLUMNS")
-        || key.starts_with("LC_")
-        || key.starts_with("ORBIS_")
+    matches!(key, "LANG" | "TZ" | "TERM" | "NO_COLOR" | "COLUMNS") || key.starts_with("LC_") || key.starts_with("ORBIS_")
 }
 
 fn validate_exec_env(env: &BTreeMap<String, String>) -> Result<(), CapError> {
     for (key, val) in env {
-        let well_formed = !key.is_empty()
-            && key.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
-            && !val.contains('\0');
+        let well_formed = !key.is_empty() && key.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_') && !val.contains('\0');
         if !well_formed || !is_mod_settable_exec_env(key) {
-            return Err(CapError::IoError(format!(
-                "disallowed exec environment variable: {key}"
-            )));
+            return Err(CapError::IoError(format!("disallowed exec environment variable: {key}")));
         }
     }
     Ok(())

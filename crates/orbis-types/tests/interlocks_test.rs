@@ -1,43 +1,22 @@
-use orbis_types::{
-    ChainStage, DspConfig, FidelityLedger, IntegrityTier, PeqBand, StreamMode, Track, VolumeMode,
-};
+use orbis_types::{ChainStage, DspConfig, FidelityLedger, IntegrityTier, PeqBand, StreamMode, Track, VolumeMode};
 use std::path::PathBuf;
 
 #[test]
 fn dop_hardware_interlock_blocks_digital_volume_on_dsd() {
     let cfg = DspConfig::default();
-    assert_eq!(
-        cfg.resolve_stream_mode(true, VolumeMode::Fixed, 100),
-        StreamMode::BitPerfectDoP
-    );
-    assert_eq!(
-        cfg.resolve_stream_mode(true, VolumeMode::Dsp64Bit, 80),
-        StreamMode::ActiveDspF64
-    );
+    assert_eq!(cfg.resolve_stream_mode(true, VolumeMode::Fixed, 100), StreamMode::BitPerfectDoP);
+    assert_eq!(cfg.resolve_stream_mode(true, VolumeMode::Dsp64Bit, 80), StreamMode::ActiveDspF64);
 
     let active = DspConfig::warm_late_night();
-    assert_eq!(
-        active.resolve_stream_mode(true, VolumeMode::Fixed, 100),
-        StreamMode::ActiveDspF64
-    );
+    assert_eq!(active.resolve_stream_mode(true, VolumeMode::Fixed, 100), StreamMode::ActiveDspF64);
 }
 
 #[test]
 fn fidelity_ledger_rolls_up_lowest_integrity_stage() {
     let mut ledger = FidelityLedger {
         stages: vec![
-            ChainStage {
-                icon: "disc-3".into(),
-                title: "FLAC Source".into(),
-                detail: "24-bit / 192 kHz".into(),
-                tier: IntegrityTier::BitPerfect,
-            },
-            ChainStage {
-                icon: "speaker".into(),
-                title: "CoreAudio Exclusive".into(),
-                detail: "Direct Integer".into(),
-                tier: IntegrityTier::BitPerfect,
-            },
+            ChainStage { icon: "disc-3".into(), title: "FLAC Source".into(), detail: "24-bit / 192 kHz".into(), tier: IntegrityTier::BitPerfect },
+            ChainStage { icon: "speaker".into(), title: "CoreAudio Exclusive".into(), detail: "Direct Integer".into(), tier: IntegrityTier::BitPerfect },
         ],
         compute_headroom_x: 92.0,
         clipped_samples: 0,
@@ -46,12 +25,7 @@ fn fidelity_ledger_rolls_up_lowest_integrity_stage() {
 
     ledger.stages.insert(
         1,
-        ChainStage {
-            icon: "audio-lines".into(),
-            title: "64-Bit Matrix PEQ".into(),
-            detail: "5-band RBJ SOS".into(),
-            tier: IntegrityTier::StudioDsp64,
-        },
+        ChainStage { icon: "audio-lines".into(), title: "64-Bit Matrix PEQ".into(), detail: "5-band RBJ SOS".into(), tier: IntegrityTier::StudioDsp64 },
     );
     assert_eq!(ledger.derive_tier(), IntegrityTier::StudioDsp64);
 }

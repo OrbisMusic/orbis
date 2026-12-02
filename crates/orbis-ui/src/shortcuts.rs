@@ -8,7 +8,12 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Group { Navigate, Playlists, Playback, App }
+pub enum Group {
+    Navigate,
+    Playlists,
+    Playback,
+    App,
+}
 
 impl Group {
     pub const ALL: [Group; 4] = [Group::Navigate, Group::Playlists, Group::Playback, Group::App];
@@ -112,12 +117,12 @@ pub static CATALOG: [Shortcut; 49] = [
 ];
 
 /// Chords the system or the escape hatch own; recording them is refused.
-const RESERVED: [&str; 12] = [
-    "cmd-q", "cmd-h", "alt-cmd-h", "cmd-m", "cmd-w", "cmd-tab", "cmd-space", "ctrl-space",
-    "shift-cmd-3", "shift-cmd-4", "shift-cmd-5", "shift-cmd-r",
-];
+const RESERVED: [&str; 12] =
+    ["cmd-q", "cmd-h", "alt-cmd-h", "cmd-m", "cmd-w", "cmd-tab", "cmd-space", "ctrl-space", "shift-cmd-3", "shift-cmd-4", "shift-cmd-5", "shift-cmd-r"];
 
-pub fn find(id: &str) -> Option<&'static Shortcut> { CATALOG.iter().find(|s| s.id == id) }
+pub fn find(id: &str) -> Option<&'static Shortcut> {
+    CATALOG.iter().find(|s| s.id == id)
+}
 
 /// The chord `id` runs on now (`None` = unbound).
 pub fn effective(overrides: &BTreeMap<String, String>, id: &str) -> Option<String> {
@@ -131,10 +136,7 @@ pub fn effective(overrides: &BTreeMap<String, String>, id: &str) -> Option<Strin
 /// Every bound `(id, chord)`; when two ids claim one chord (hand-edited settings), the first wins.
 pub fn bindings(overrides: &BTreeMap<String, String>) -> Vec<(&'static str, String)> {
     let mut seen = std::collections::HashSet::new();
-    CATALOG.iter()
-        .filter_map(|s| effective(overrides, s.id).map(|c| (s.id, c)))
-        .filter(|(_, c)| seen.insert(c.clone()))
-        .collect()
+    CATALOG.iter().filter_map(|s| effective(overrides, s.id).map(|c| (s.id, c))).filter(|(_, c)| seen.insert(c.clone())).collect()
 }
 
 /// Chords a focused text field needs (caret moves, clipboard, submit): bound with `!editing` so typing keeps them.
@@ -160,20 +162,41 @@ fn split(chord: &str) -> (Vec<&'static str>, &str) {
 /// macOS glyphs in menu order (⌃⌥⇧⌘) then the key: `alt-cmd-down` → `["⌥", "⌘", "↓"]`.
 pub fn glyphs(chord: &str) -> Vec<String> {
     let (mods, key) = split(chord);
-    let mut out: Vec<String> = mods.iter().map(|m| match *m {
-        "ctrl" => "⌃", "alt" => "⌥", "shift" => "⇧", _ => "⌘",
-    }.to_string()).collect();
+    let mut out: Vec<String> = mods
+        .iter()
+        .map(|m| {
+            match *m {
+                "ctrl" => "⌃",
+                "alt" => "⌥",
+                "shift" => "⇧",
+                _ => "⌘",
+            }
+            .to_string()
+        })
+        .collect();
     out.push(match key {
-        "left" => "←".into(), "right" => "→".into(), "up" => "↑".into(), "down" => "↓".into(),
-        "enter" => "↩".into(), "backspace" => "⌫".into(), "delete" => "⌦".into(), "escape" => "⎋".into(),
-        "tab" => "⇥".into(), "space" => "Space".into(), "pageup" => "⇞".into(), "pagedown" => "⇟".into(),
-        "home" => "↖".into(), "end" => "↘".into(),
+        "left" => "←".into(),
+        "right" => "→".into(),
+        "up" => "↑".into(),
+        "down" => "↓".into(),
+        "enter" => "↩".into(),
+        "backspace" => "⌫".into(),
+        "delete" => "⌦".into(),
+        "escape" => "⎋".into(),
+        "tab" => "⇥".into(),
+        "space" => "Space".into(),
+        "pageup" => "⇞".into(),
+        "pagedown" => "⇟".into(),
+        "home" => "↖".into(),
+        "end" => "↘".into(),
         k => k.to_uppercase(),
     });
     out
 }
 
-pub fn display(chord: &str) -> String { glyphs(chord).concat() }
+pub fn display(chord: &str) -> String {
+    glyphs(chord).concat()
+}
 
 /// The key of a plain `⌘<key>` chord (`cmd-1` → `1`); `None` when other modifiers are involved.
 pub fn cmd_only_key(chord: &str) -> Option<String> {
@@ -185,9 +208,15 @@ pub fn reject_reason(chord: &str) -> Option<&'static str> {
     let (mods, key) = split(chord);
     let has_mod = mods.iter().any(|m| *m != "shift");
     let fn_key = key.len() > 1 && key.starts_with('f') && key[1..].parse::<u8>().is_ok();
-    if RESERVED.contains(&chord) { return Some("shortcuts.err_reserved"); }
-    if !has_mod && !fn_key { return Some("shortcuts.err_needs_mod"); }
-    if gpui::Keystroke::parse(chord).is_err() { return Some("shortcuts.err_invalid"); }
+    if RESERVED.contains(&chord) {
+        return Some("shortcuts.err_reserved");
+    }
+    if !has_mod && !fn_key {
+        return Some("shortcuts.err_needs_mod");
+    }
+    if gpui::Keystroke::parse(chord).is_err() {
+        return Some("shortcuts.err_invalid");
+    }
     None
 }
 
@@ -195,28 +224,37 @@ impl OrbisApp {
     pub(crate) fn shortcut_label(&self, s: &Shortcut) -> String {
         let loc = self.session.locale;
         match s.id.strip_prefix("nav.playlist.").and_then(|n| n.parse::<usize>().ok()) {
-            Some(n) => self.session.playlists.get(n - 1).map_or_else(
-                || tf(loc, s.label, &[("n", &n.to_string())]),
-                |pl| pl.name.clone(),
-            ),
+            Some(n) => self.session.playlists.get(n - 1).map_or_else(|| tf(loc, s.label, &[("n", &n.to_string())]), |pl| pl.name.clone()),
             None => t(loc, s.label).to_string(),
         }
     }
 
-    pub(crate) fn shortcut_chord(&self, id: &str) -> Option<String> { effective(&self.shell.settings.shortcuts, id) }
+    pub(crate) fn shortcut_chord(&self, id: &str) -> Option<String> {
+        effective(&self.shell.settings.shortcuts, id)
+    }
 
     /// Runs a catalog command (key binding or menu item).
     pub(crate) fn run_shortcut(&mut self, id: &str, cx: &mut Context<Self>) {
         match id {
             "nav.search" => self.open_search(None, cx),
-            "nav.settings" => if self.nav == ActiveNav::Settings { self.go_home() } else { self.open_settings() },
+            "nav.settings" => {
+                if self.nav == ActiveNav::Settings {
+                    self.go_home()
+                } else {
+                    self.open_settings()
+                }
+            }
             "nav.back" => self.go_back(cx),
             "nav.forward" => self.go_forward(cx),
             "playback.toggle" => self.toggle_play(),
             "playback.next" => self.move_track(1, false),
             "playback.prev" => self.move_track(-1, false),
-            "playback.volume_up" => { self.nudge_volume(5); }
-            "playback.volume_down" => { self.nudge_volume(-5); }
+            "playback.volume_up" => {
+                self.nudge_volume(5);
+            }
+            "playback.volume_down" => {
+                self.nudge_volume(-5);
+            }
             "playback.mute" => self.toggle_mute(),
             "playback.shuffle" => self.toggle_shuffle(),
             "playback.repeat" => {
@@ -225,18 +263,35 @@ impl OrbisApp {
                 self.mark_persist_dirty();
                 self.notify_toast(crate::i18n::repeat_toast(self.session.locale, next));
             }
-            "playback.like" => if let Some(id) = self.current_track().map(|t| t.id.clone()) { self.toggle_like(&id) },
+            "playback.like" => {
+                if let Some(id) = self.current_track().map(|t| t.id.clone()) {
+                    self.toggle_like(&id)
+                }
+            }
             "app.command_palette" => self.open_command_palette(),
             "app.mini_player" => self.toggle_mini_player(),
-            "app.visualizer" => if crate::visualizer::VisualizerState::AVAILABLE && !self.audio.is_remote() { self.toggle_visualizer() },
+            "app.visualizer" => {
+                if crate::visualizer::VisualizerState::AVAILABLE && !self.audio.is_remote() {
+                    self.toggle_visualizer()
+                }
+            }
             "app.bookmark" => self.toggle_bookmark_current(),
             "app.signal_path" => self.modal = Some(ModalKind::FidelityLedger),
-            "app.new_playlist" => { self.input_text.clear(); self.modal = Some(ModalKind::NewPlaylist(None)); }
+            "app.new_playlist" => {
+                self.input_text.clear();
+                self.modal = Some(ModalKind::NewPlaylist(None));
+            }
             "app.import" => self.import_library_folders(cx),
             "app.next_layout" => self.switch_layout_from_menu(None, cx),
             "app.appearance" => self.toggle_color_mode(),
-            "app.widgets" => { self.enter_widget_edit(); self.apply_widget_edit(cx); }
-            "app.lens" => { self.refresh_lens(); self.modal = Some(ModalKind::FacetLens); }
+            "app.widgets" => {
+                self.enter_widget_edit();
+                self.apply_widget_edit(cx);
+            }
+            "app.lens" => {
+                self.refresh_lens();
+                self.modal = Some(ModalKind::FacetLens);
+            }
             "app.shortcuts" => self.modal = Some(ModalKind::Shortcuts),
             _ => {
                 if let Some(n) = id.strip_prefix("nav.playlist.").and_then(|n| n.parse::<usize>().ok()) {
@@ -255,11 +310,17 @@ impl OrbisApp {
         self.reset_overlays();
         self.search_view.input_focused = nav == ActiveNav::Search;
         match nav {
-            ActiveNav::Tracks => { self.tracks_view.selected_track = None; self.tracks_view.detail_return_nav = None; }
+            ActiveNav::Tracks => {
+                self.tracks_view.selected_track = None;
+                self.tracks_view.detail_return_nav = None;
+            }
             ActiveNav::Genres => self.selected_genre = None,
             ActiveNav::Albums => self.selected_album = None,
             ActiveNav::Composers => self.composers_view.selected = None,
-            ActiveNav::Tags => { self.user_tags_view.selected_tag_id = None; self.refresh_user_tags(); }
+            ActiveNav::Tags => {
+                self.user_tags_view.selected_tag_id = None;
+                self.refresh_user_tags();
+            }
             ActiveNav::Artists => self.artists_view.selected_artist = None,
             _ => {}
         }
@@ -282,8 +343,12 @@ impl OrbisApp {
             }
         }
         match chord {
-            Some(c) if c != normalize_chord(def.default).unwrap_or_default() => { next.shortcuts.insert(id.into(), c); }
-            _ => { next.shortcuts.remove(id); }
+            Some(c) if c != normalize_chord(def.default).unwrap_or_default() => {
+                next.shortcuts.insert(id.into(), c);
+            }
+            _ => {
+                next.shortcuts.remove(id);
+            }
         }
         self.save_shortcut_settings(next);
     }
@@ -306,7 +371,9 @@ impl OrbisApp {
 
     /// Re-binds keys and menus when the overrides changed (UI edit or a hand-edited settings.json).
     pub(crate) fn sync_key_bindings(&mut self, cx: &mut Context<Self>) {
-        if self.applied_shortcuts.as_ref() == Some(&self.shell.settings.shortcuts) { return; }
+        if self.applied_shortcuts.as_ref() == Some(&self.shell.settings.shortcuts) {
+            return;
+        }
         let map = self.shell.settings.shortcuts.clone();
         crate::app_menus::bind_all_keys(cx, &map);
         crate::app_menus::set_localized_menus(cx, self.session.locale);
@@ -315,23 +382,35 @@ impl OrbisApp {
 
     /// Runs before key bindings: while recording it swallows every keystroke. `true` = stop dispatch.
     pub(crate) fn intercept_keystroke(&mut self, ks: &Keystroke, cx: &mut Context<Self>) -> bool {
-        if matches!(ks.key.as_str(), "shift" | "control" | "alt" | "platform" | "function") { return false; }
-        if self.cmd_down_at.take().is_some() { cx.notify(); }
+        if matches!(ks.key.as_str(), "shift" | "control" | "alt" | "platform" | "function") {
+            return false;
+        }
+        if self.cmd_down_at.take().is_some() {
+            cx.notify();
+        }
         let Some(id) = self.shortcut_rec else { return false };
         let m = &ks.modifiers;
         let plain = !(m.platform || m.control || m.alt || m.shift);
         match ks.key.as_str() {
             "escape" if plain => self.shortcut_rec = None,
-            "backspace" | "delete" if plain => { self.shortcut_rec = None; self.set_shortcut(id, Some(String::new())); }
+            "backspace" | "delete" if plain => {
+                self.shortcut_rec = None;
+                self.set_shortcut(id, Some(String::new()));
+            }
             _ => {
                 let chord = crate::keymap::keystroke_chord(ks);
                 match reject_reason(&chord) {
                     Some(key) => self.shortcut_rec_error = Some(tf(self.session.locale, key, &[("keys", &display(&chord))])),
-                    None => { self.shortcut_rec = None; self.set_shortcut(id, Some(chord)); }
+                    None => {
+                        self.shortcut_rec = None;
+                        self.set_shortcut(id, Some(chord));
+                    }
                 }
             }
         }
-        if self.shortcut_rec.is_none() { self.shortcut_rec_error = None; }
+        if self.shortcut_rec.is_none() {
+            self.shortcut_rec_error = None;
+        }
         cx.notify();
         true
     }
@@ -350,7 +429,9 @@ impl OrbisApp {
             self.cmd_down_at = cmd_alone.then(Instant::now);
             cx.notify();
         }
-        if self.shortcut_rec.is_some() { cx.notify(); }
+        if self.shortcut_rec.is_some() {
+            cx.notify();
+        }
     }
 
     pub(crate) fn cmd_hint_visible(&self) -> bool {
@@ -368,7 +449,9 @@ mod tests {
         let mut chords = std::collections::HashSet::new();
         for s in &CATALOG {
             assert!(ids.insert(s.id), "dup id {}", s.id);
-            if s.default.is_empty() { continue; }
+            if s.default.is_empty() {
+                continue;
+            }
             let c = normalize_chord(s.default).unwrap();
             assert_eq!(c, s.default, "default not normalized: {}", s.id);
             assert!(chords.insert(c.clone()), "dup default {c}");

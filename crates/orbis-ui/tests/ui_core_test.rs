@@ -1,13 +1,10 @@
 use orbis_control::OrbisCore;
 use orbis_deck::{DeckSandbox, DeckStore, DeckTheme};
 use orbis_library::ArtworkStore;
-use orbis_types::{
-    ColorMode, DeckThemeId, DspConfig, LensCriteria, OrbisCommand, OrbisResponse, PlaybackPolicy, QueueEdit,
-    QueueFill, Track, VolumeMode,
-};
+use orbis_types::{ColorMode, DeckThemeId, DspConfig, LensCriteria, OrbisCommand, OrbisResponse, PlaybackPolicy, QueueEdit, QueueFill, Track, VolumeMode};
 use orbis_ui::core_facade::CoreAudioFacade;
-use orbis_ui::shell_host::tree_has_slot;
 use orbis_ui::deck_materializer::apply_deck_theme;
+use orbis_ui::shell_host::tree_has_slot;
 use orbis_ui::tag_editor_modal::TagEditorState;
 use orbis_ui::theme::Palette;
 use orbis_ui::thumb_cache::resolve_thumbnail;
@@ -104,9 +101,20 @@ fn queue_commands_keep_the_old_vec_behaviour_on_a_big_queue() {
     let tracks: Vec<Track> = ids
         .iter()
         .map(|id| Track {
-            id: id.clone(), title: id.clone(), album: format!("Album {}", &id[..3]), artist: "A".into(), genre: "Jazz".into(),
-            duration: 30.0, sample_rate: 8_000, bit_depth: 16, format: "WAV".into(), is_lossy: false, is_dsd: false,
-            wave: Vec::new(), cover_path: None, audio_path: wav.clone(),
+            id: id.clone(),
+            title: id.clone(),
+            album: format!("Album {}", &id[..3]),
+            artist: "A".into(),
+            genre: "Jazz".into(),
+            duration: 30.0,
+            sample_rate: 8_000,
+            bit_depth: 16,
+            format: "WAV".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: Vec::new(),
+            cover_path: None,
+            audio_path: wav.clone(),
         })
         .collect();
     let facade = CoreAudioFacade::from_handle(OrbisCore::start(&dir, tracks).unwrap(), false);
@@ -156,10 +164,7 @@ fn core_facade_drives_queue_editions_lens_search_decks_and_dop_interlock() {
 
     // 1. SetQueue & EnqueueNext policy preserves currently playing slot.
     replace(&facade, &["tr-flac"], 0, true);
-    if let OrbisResponse::Snapshot(snap) = facade.send(OrbisCommand::PlayTrack {
-        track_id: "tr-dsd".into(),
-        policy: PlaybackPolicy::EnqueueNext,
-    }) {
+    if let OrbisResponse::Snapshot(snap) = facade.send(OrbisCommand::PlayTrack { track_id: "tr-dsd".into(), policy: PlaybackPolicy::EnqueueNext }) {
         assert_eq!((snap.queue_len, snap.upcoming.clone()), (2, vec!["tr-dsd".to_string()]));
         assert_eq!(snap.slot, 0);
     } else {
@@ -179,9 +184,7 @@ fn core_facade_drives_queue_editions_lens_search_decks_and_dop_interlock() {
     ));
 
     // 3. SeaQuery Lens & Tantivy Search work through CoreAudioFacade.
-    let lens = facade.send(OrbisCommand::QueryLens {
-        criteria: LensCriteria { include_formats: vec!["FLAC".into()], limit: 20, ..Default::default() },
-    });
+    let lens = facade.send(OrbisCommand::QueryLens { criteria: LensCriteria { include_formats: vec!["FLAC".into()], limit: 20, ..Default::default() } });
     assert!(matches!(lens, OrbisResponse::Lens(r) if r.total_tracks >= 1));
 
     let search = facade.send(OrbisCommand::Search { query: "Miles".into(), limit: 10 });

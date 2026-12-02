@@ -3,9 +3,7 @@ use orbis_mcp::ai_cli_runner::build_cli_invocation;
 use orbis_mcp::ai_engine::validate_api_endpoint_for_provider;
 use orbis_mcp::http_transport::{is_loopback_host, is_loopback_origin};
 use orbis_mcp::{OrbisMcpServer, guard_ai_command_strict};
-use orbis_types::{
-    AiApiProvider, AiCliKind, AiCliModelPref, DspConfig, MAX_PEQ_BANDS, OrbisCommand, PeqBand,
-};
+use orbis_types::{AiApiProvider, AiCliKind, AiCliModelPref, DspConfig, MAX_PEQ_BANDS, OrbisCommand, PeqBand};
 use serde_json::json;
 use std::path::Path;
 
@@ -13,9 +11,9 @@ use std::path::Path;
 fn strict_ai_command_guard_blocks_dangerous_commands_and_caps_peq() {
     assert!(guard_ai_command_strict(OrbisCommand::IngestTracks { tracks: Vec::new(), append_to_queue: false }).is_none());
     assert!(guard_ai_command_strict(OrbisCommand::StageTagEdits { patches: Vec::new(), dry_run: false }).is_none());
-    assert!(guard_ai_command_strict(OrbisCommand::ApplyGeneratedDeck {
-        slug: "x".into(), layout_json: "{}".into(), theme_json: None, widget_js: None,
-    }).is_none());
+    assert!(
+        guard_ai_command_strict(OrbisCommand::ApplyGeneratedDeck { slug: "x".into(), layout_json: "{}".into(), theme_json: None, widget_js: None }).is_none()
+    );
     assert!(guard_ai_command_strict(OrbisCommand::LoadIr { path: Some("/tmp/x.wav".into()) }).is_none());
     assert!(guard_ai_command_strict(OrbisCommand::SwitchOutput { name: "Built-in".into() }).is_none());
     // AI volume goes through the capped, mute-preserving core path.
@@ -47,11 +45,7 @@ fn endpoint_and_loopback_and_cli_invocation_guards_hold() {
     assert!(!is_loopback_origin("http://localhost/evil"));
     assert!(!is_loopback_origin("http://[::1]evil.com"));
 
-    let bad_pref = AiCliModelPref {
-        model_id: "--dangerously-skip-permissions".into(),
-        display_name: "Bad".into(),
-        effort: Some("--evil".into()),
-    };
+    let bad_pref = AiCliModelPref { model_id: "--dangerously-skip-permissions".into(), display_name: "Bad".into(), effort: Some("--evil".into()) };
     let (_, claude_args, _) = build_cli_invocation(AiCliKind::ClaudeCode, Path::new("/usr/bin/claude"), "hi", Some(&bad_pref));
     assert!(claude_args.contains(&"--strict-mcp-config".to_string()));
     assert!(claude_args.contains(&"dontAsk".to_string()));
@@ -72,16 +66,22 @@ fn mcp_rejects_unknown_subscription_uri_and_live_tag_writes() {
     let srv = OrbisMcpServer::new(core);
     let rt = TokioRuntimeHost::start().unwrap();
     rt.block_on(async {
-        let sub_err = srv.handle_rpc(json!({
-            "jsonrpc": "2.0", "id": 1, "method": "resources/subscribe",
-            "params": { "uri": "orbis://fake/arbitrary" }
-        })).await.unwrap();
+        let sub_err = srv
+            .handle_rpc(json!({
+                "jsonrpc": "2.0", "id": 1, "method": "resources/subscribe",
+                "params": { "uri": "orbis://fake/arbitrary" }
+            }))
+            .await
+            .unwrap();
         assert_eq!(sub_err["error"]["code"], -32602);
 
-        let write_err = srv.handle_rpc(json!({
-            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
-            "params": { "name": "stage_tag_edit", "arguments": { "patches": [], "dry_run": false } }
-        })).await.unwrap();
+        let write_err = srv
+            .handle_rpc(json!({
+                "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                "params": { "name": "stage_tag_edit", "arguments": { "patches": [], "dry_run": false } }
+            }))
+            .await
+            .unwrap();
         assert_eq!(write_err["result"]["isError"], true);
     });
     let _ = std::fs::remove_dir_all(&dir);

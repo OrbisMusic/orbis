@@ -16,28 +16,47 @@ fn main() {
     let t0 = Instant::now();
     let chunk = tracks.len().div_ceil(workers).max(1);
     let analysed: Vec<(Track, Vec<f32>, f64)> = std::thread::scope(|s| {
-        let hs: Vec<_> = tracks.chunks(chunk).map(|part| s.spawn(move || {
-            part.iter().filter_map(|t| {
-                let t1 = Instant::now();
-                let a = analyze_track_file(&t.id, &t.audio_path).ok()?;
-                Some((t.clone(), a.mel_64, t1.elapsed().as_secs_f64()))
-            }).collect::<Vec<_>>()
-        })).collect();
+        let hs: Vec<_> = tracks
+            .chunks(chunk)
+            .map(|part| {
+                s.spawn(move || {
+                    part.iter()
+                        .filter_map(|t| {
+                            let t1 = Instant::now();
+                            let a = analyze_track_file(&t.id, &t.audio_path).ok()?;
+                            Some((t.clone(), a.mel_64, t1.elapsed().as_secs_f64()))
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
         hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
     });
     let per_track: Vec<f64> = analysed.iter().map(|a| a.2 * 1e3).collect();
-    println!("analysed {} tracks in {:.1}s wall ({} threads); per track mean {:.0} ms, max {:.0} ms",
-        analysed.len(), t0.elapsed().as_secs_f64(), workers,
-        per_track.iter().sum::<f64>() / per_track.len().max(1) as f64, per_track.iter().cloned().fold(0.0, f64::max));
+    println!(
+        "analysed {} tracks in {:.1}s wall ({} threads); per track mean {:.0} ms, max {:.0} ms",
+        analysed.len(),
+        t0.elapsed().as_secs_f64(),
+        workers,
+        per_track.iter().sum::<f64>() / per_track.len().max(1) as f64,
+        per_track.iter().cloned().fold(0.0, f64::max)
+    );
 
     let rows = |dims: usize| analysed.iter().map(|(t, v, _)| (t.id.clone(), CurationState::Standard, true, v[..dims].to_vec())).collect();
-    let label = |t: &Track, k: usize| match k { 0 => t.artist.trim().to_lowercase(), 1 => format!("{}|{}", t.artist.trim().to_lowercase(), t.album.trim().to_lowercase()), _ => t.primary_genre().trim().to_lowercase() };
+    let label = |t: &Track, k: usize| match k {
+        0 => t.artist.trim().to_lowercase(),
+        1 => format!("{}|{}", t.artist.trim().to_lowercase(), t.album.trim().to_lowercase()),
+        _ => t.primary_genre().trim().to_lowercase(),
+    };
     let unknown = |s: &str| s.is_empty() || s.contains("unknown");
     // v1 exactly as shipped before: plain cosine of the stored (already L2-normalized) 64-D Mel vectors.
     let v1 = |seed: &str| -> Vec<String> {
         let Some((_, sv, _)) = analysed.iter().find(|(t, _, _)| t.id == seed) else { return Vec::new() };
-        let mut r: Vec<(f32, &str)> = analysed.iter().filter(|(t, _, _)| t.id != seed)
-            .map(|(t, v, _)| (v[..64].iter().zip(&sv[..64]).map(|(a, b)| a * b).sum(), t.id.as_str())).collect();
+        let mut r: Vec<(f32, &str)> = analysed
+            .iter()
+            .filter(|(t, _, _)| t.id != seed)
+            .map(|(t, v, _)| (v[..64].iter().zip(&sv[..64]).map(|(a, b)| a * b).sum(), t.id.as_str()))
+            .collect();
         r.sort_by(|a, b| b.0.total_cmp(&a.0));
         r.into_iter().take(10).map(|x| x.1.to_string()).collect()
     };
@@ -51,7 +70,9 @@ fn main() {
             for (t, _, _) in &analysed {
                 let l = label(t, k);
                 // Only score seeds whose label is known and shared by at least one other track.
-                if unknown(&l) || analysed.iter().filter(|(o, _, _)| label(o, k) == l).count() < 2 { continue; }
+                if unknown(&l) || analysed.iter().filter(|(o, _, _)| label(o, k) == l).count() < 2 {
+                    continue;
+                }
                 seeds += 1;
                 for id in rank(&t.id) {
                     total += 1;

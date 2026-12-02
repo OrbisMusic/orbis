@@ -6,8 +6,7 @@ pub const DOP_MARKER_ODD: u8 = 0xFA;
 pub const DSD_SILENCE_BYTE: u8 = 0x69;
 
 /// Packs 1-bit DSD bytes (2 bytes = 16 DSD bits per channel per PCM frame) into 24-bit-in-32-bit DoP v1.1 words.
-#[derive(Debug, Clone)]
-#[derive(Default)]
+#[derive(Debug, Clone, Default)]
 pub struct DoPPacker {
     odd_frame: bool,
 }

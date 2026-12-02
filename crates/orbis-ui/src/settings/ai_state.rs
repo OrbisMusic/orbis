@@ -3,8 +3,8 @@ use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
 use gpui::Context;
 use orbis_mcp::ai_engine::{
-    ActiveBackend, ApiKeySource, DetectedCli, clear_provider_key, probe_all,
-    resolve_active_backend, resolve_provider_key, save_provider_key, test_connection_sync,
+    ActiveBackend, ApiKeySource, DetectedCli, clear_provider_key, probe_all, resolve_active_backend, resolve_provider_key, save_provider_key,
+    test_connection_sync,
 };
 use orbis_types::{AiApiProvider, AiCliKind, AiEngineMode};
 
@@ -37,14 +37,8 @@ pub struct AiEngineUiState {
 impl Default for AiEngineUiState {
     fn default() -> Self {
         Self {
-            clis: AiCliKind::ALL
-                .into_iter()
-                .map(|kind| DetectedCli { kind, installed: false, binary_path: None, version: None })
-                .collect(),
-            api_keys: AiApiProvider::ALL
-                .into_iter()
-                .map(|p| (p, ApiKeySource::Missing))
-                .collect(),
+            clis: AiCliKind::ALL.into_iter().map(|kind| DetectedCli { kind, installed: false, binary_path: None, version: None }).collect(),
+            api_keys: AiApiProvider::ALL.into_iter().map(|p| (p, ApiKeySource::Missing)).collect(),
             scanning: false,
             scanned_once: false,
             testing: false,
@@ -62,11 +56,7 @@ impl Default for AiEngineUiState {
 
 impl AiEngineUiState {
     pub fn key_source(&self, provider: AiApiProvider) -> &ApiKeySource {
-        self.api_keys
-            .iter()
-            .find(|(p, _)| *p == provider)
-            .map(|(_, s)| s)
-            .unwrap_or(&ApiKeySource::Missing)
+        self.api_keys.iter().find(|(p, _)| *p == provider).map(|(_, s)| s).unwrap_or(&ApiKeySource::Missing)
     }
 
     pub fn set_key_source(&mut self, provider: AiApiProvider, src: ApiKeySource) {
@@ -127,10 +117,7 @@ impl OrbisApp {
         let cfg = self.session.ai.clone();
         let clis = self.ai_ui.clis.clone();
         cx.spawn(async move |this, cx| {
-            let res = cx
-                .background_executor()
-                .spawn(async move { test_connection_sync(&cfg, &clis) })
-                .await;
+            let res = cx.background_executor().spawn(async move { test_connection_sync(&cfg, &clis) }).await;
             let _ = this.update(cx, |app, cx| {
                 app.ai_ui.testing = false;
                 match &res {
@@ -153,10 +140,7 @@ impl OrbisApp {
         let provider = self.session.ai.api_provider;
         let expected = raw.clone();
         cx.spawn(async move |this, cx| {
-            let res = cx
-                .background_executor()
-                .spawn(async move { save_provider_key(provider, &raw) })
-                .await;
+            let res = cx.background_executor().spawn(async move { save_provider_key(provider, &raw) }).await;
             let _ = this.update(cx, |app, cx| {
                 let loc = app.session.locale;
                 match res {
@@ -258,10 +242,13 @@ impl OrbisApp {
 
     pub fn clear_acoustid_key(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let still = cx.background_executor().spawn(async move {
-                orbis_mcp::keychain::delete_api_key(orbis_mcp::keychain::ACOUSTID_ACCOUNT);
-                orbis_mcp::keychain::acoustid_key().is_some()
-            }).await;
+            let still = cx
+                .background_executor()
+                .spawn(async move {
+                    orbis_mcp::keychain::delete_api_key(orbis_mcp::keychain::ACOUSTID_ACCOUNT);
+                    orbis_mcp::keychain::acoustid_key().is_some()
+                })
+                .await;
             let _ = this.update(cx, |app, cx| {
                 app.ai_ui.acoustid_saved = still;
                 app.toast_success(t(app.session.locale, "settings.acoustid_cleared"));

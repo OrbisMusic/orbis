@@ -21,15 +21,10 @@ mod updater_install;
 pub mod voice_ptt;
 mod voice_whisper;
 
+pub use ai_guard::{guard_ai_command, guard_ai_command_strict};
 pub use deck_tool::apply_generated_deck_safe;
 pub use http_transport::{serve_http_mcp, serve_http_mcp_with_token};
 pub use mcp_server::OrbisMcpServer;
 pub use prompts::{McpPromptDef, builtin_prompts, render_prompt_messages};
-pub use resources::{
-    URI_ACTIVE_DECK, URI_FIDELITY_LEDGER, URI_NOW_PLAYING, URI_QUEUE, list_resources, read_resource,
-};
-pub use ai_guard::{guard_ai_command, guard_ai_command_strict};
-pub use voice_ptt::{
-    PttBackend, VoicePttController, encode_pcm16_wav, record_isolated_wav,
-    select_isolated_input_device, validate_ptt_input_isolation,
-};
+pub use resources::{URI_ACTIVE_DECK, URI_FIDELITY_LEDGER, URI_NOW_PLAYING, URI_QUEUE, list_resources, read_resource};
+pub use voice_ptt::{PttBackend, VoicePttController, encode_pcm16_wav, record_isolated_wav, select_isolated_input_device, validate_ptt_input_isolation};

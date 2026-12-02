@@ -60,13 +60,26 @@ mod tests {
     use std::time::Duration;
 
     fn tracks(n: usize) -> Arc<Vec<Track>> {
-        Arc::new((0..n)
-            .map(|i| Track {
-                id: format!("t{i}"), title: String::new(), album: String::new(), artist: String::new(), genre: String::new(),
-                duration: 0.0, sample_rate: 0, bit_depth: 0, format: String::new(), is_lossy: false, is_dsd: false,
-                wave: vec![1; 256], cover_path: None, audio_path: Default::default(),
-            })
-            .collect())
+        Arc::new(
+            (0..n)
+                .map(|i| Track {
+                    id: format!("t{i}"),
+                    title: String::new(),
+                    album: String::new(),
+                    artist: String::new(),
+                    genre: String::new(),
+                    duration: 0.0,
+                    sample_rate: 0,
+                    bit_depth: 0,
+                    format: String::new(),
+                    is_lossy: false,
+                    is_dsd: false,
+                    wave: vec![1; 256],
+                    cover_path: None,
+                    audio_path: Default::default(),
+                })
+                .collect(),
+        )
     }
 
     #[test]
@@ -76,12 +89,16 @@ mod tests {
         let (release, release_rx) = mpsc::channel::<()>();
         let release_rx = Mutex::new(release_rx);
         let log = seen.clone();
-        let worker = DisplaySync::spawn(|| Some(()), move |_, t: &[Track]| {
-            log.lock().unwrap().push(t.len());
-            started_tx.send(()).unwrap();
-            release_rx.lock().unwrap().recv().unwrap();
-            Ok(())
-        }, Duration::from_millis(1));
+        let worker = DisplaySync::spawn(
+            || Some(()),
+            move |_, t: &[Track]| {
+                log.lock().unwrap().push(t.len());
+                started_tx.send(()).unwrap();
+                release_rx.lock().unwrap().recv().unwrap();
+                Ok(())
+            },
+            Duration::from_millis(1),
+        );
         worker.submit(&tracks(1));
         started.recv().unwrap();
         worker.submit(&tracks(2));
@@ -97,13 +114,19 @@ mod tests {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let (done_tx, done) = mpsc::channel();
         let log = seen.clone();
-        let worker = DisplaySync::spawn(|| Some(()), move |_, t: &[Track]| {
-            let mut s = log.lock().unwrap();
-            s.push(t.as_ptr() as usize);
-            if s.len() == 1 { anyhow::bail!("database is locked") }
-            done_tx.send(()).unwrap();
-            Ok(())
-        }, Duration::from_millis(1));
+        let worker = DisplaySync::spawn(
+            || Some(()),
+            move |_, t: &[Track]| {
+                let mut s = log.lock().unwrap();
+                s.push(t.as_ptr() as usize);
+                if s.len() == 1 {
+                    anyhow::bail!("database is locked")
+                }
+                done_tx.send(()).unwrap();
+                Ok(())
+            },
+            Duration::from_millis(1),
+        );
         let lib = tracks(2);
         worker.submit(&lib);
         done.recv_timeout(Duration::from_secs(5)).expect("retried after the failure");

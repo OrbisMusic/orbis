@@ -1,9 +1,6 @@
-use crate::graph::{
-    AlbumEdition, AlbumGraphDetails, Credit, CurationState, FacetBucket, LensBookmark,
-    LensCriteria, LensResult, SearchHit,
-};
-use crate::signal::{DspConfig, FidelityLedger, VolumeMode};
 use crate::Track;
+use crate::graph::{AlbumEdition, AlbumGraphDetails, Credit, CurationState, FacetBucket, LensBookmark, LensCriteria, LensResult, SearchHit};
+use crate::signal::{DspConfig, FidelityLedger, VolumeMode};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -16,12 +13,7 @@ pub struct MeterTapSnapshot {
 
 impl Default for MeterTapSnapshot {
     fn default() -> Self {
-        Self {
-            rms_db: [-96.0, -96.0],
-            peak_db: [-96.0, -96.0],
-            peak_linear: [0.0, 0.0],
-            spectrum_64: vec![0; 64],
-        }
+        Self { rms_db: [-96.0, -96.0], peak_db: [-96.0, -96.0], peak_linear: [0.0, 0.0], spectrum_64: vec![0; 64] }
     }
 }
 
@@ -112,29 +104,54 @@ pub struct DeviceAudioProfile {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum QueueFill {
     /// `pos` plays first; with a shuffle seed it is the anchor that leads the shuffled order.
-    Ids { ids: Vec<String>, pos: u64, shuffle_seed: Option<u64> },
-    Query { query: crate::library_query::LibraryQuery, start_id: Option<String>, shuffle_seed: Option<u64> },
+    Ids {
+        ids: Vec<String>,
+        pos: u64,
+        shuffle_seed: Option<u64>,
+    },
+    Query {
+        query: crate::library_query::LibraryQuery,
+        start_id: Option<String>,
+        shuffle_seed: Option<u64>,
+    },
 }
 
 /// The queue page's edits (positions are queue rows, history included).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum QueueEdit {
-    Append { ids: Vec<String> },
-    InsertNext { id: String },
-    Move { from: u64, to: u64 },
-    CopyOrMoveNext { idx: u64 },
-    Remove { positions: Vec<u64> },
+    Append {
+        ids: Vec<String>,
+    },
+    InsertNext {
+        id: String,
+    },
+    Move {
+        from: u64,
+        to: u64,
+    },
+    CopyOrMoveNext {
+        idx: u64,
+    },
+    Remove {
+        positions: Vec<u64>,
+    },
     /// `count` Orbit Radio picks seeded by the current track (unqueued tracks first), appended; an empty queue starts playing them.
-    AppendRadio { count: u64 },
+    AppendRadio {
+        count: u64,
+    },
     /// Tracks that left the library, wherever they are queued.
-    RemoveIds { ids: Vec<String> },
+    RemoveIds {
+        ids: Vec<String>,
+    },
     ClearUpcoming,
     ClearHistory,
     ClearAll,
     Dedupe,
     Undo,
-    Reshuffle { seed: u64 },
+    Reshuffle {
+        seed: u64,
+    },
     Unshuffle,
 }
 
@@ -146,64 +163,154 @@ pub enum OrbisCommand {
     TogglePlay,
     Next,
     Prev,
-    Seek { seconds: f64 },
-    SetVolume { volume: u8 },
+    Seek {
+        seconds: f64,
+    },
+    SetVolume {
+        volume: u8,
+    },
     /// AI/MCP-originated volume: raises at most +10 over the current volume and never unmutes.
-    AiSetVolume { volume: u8 },
-    SetVolumeMode { mode: VolumeMode },
-    SetMute { muted: bool },
-    PlayTrack { track_id: String, #[serde(default)] policy: PlaybackPolicy },
-    EnqueueTrack { track_id: String },
+    AiSetVolume {
+        volume: u8,
+    },
+    SetVolumeMode {
+        mode: VolumeMode,
+    },
+    SetMute {
+        muted: bool,
+    },
+    PlayTrack {
+        track_id: String,
+        #[serde(default)]
+        policy: PlaybackPolicy,
+    },
+    EnqueueTrack {
+        track_id: String,
+    },
     /// Replaces the queue; nothing valid in `fill` leaves it alone (as `start_queue` does).
-    ReplaceQueue { fill: QueueFill, autoplay: bool, #[serde(default)] start_sec: f64 },
+    ReplaceQueue {
+        fill: QueueFill,
+        autoplay: bool,
+        #[serde(default)]
+        start_sec: f64,
+    },
     /// One queue-page edit, with today's rules (base sync, undo, reloading only when the current track changes).
-    QueueEdit { edit: QueueEdit },
+    QueueEdit {
+        edit: QueueEdit,
+    },
     /// Writes the queue now (app quit); answers once it is on disk.
     FlushQueue,
     /// Plays the row at `slot` from its start.
-    QueueJump { slot: u64, autoplay: bool },
+    QueueJump {
+        slot: u64,
+        autoplay: bool,
+    },
     /// Every id from `start` to the end in one answer (`QueueWindow`): saving the queue as a playlist.
-    QueueIdsFrom { start: u64 },
+    QueueIdsFrom {
+        start: u64,
+    },
     /// Up to 500 ids from `start`; answered with `OrbisResponse::QueueWindow`.
-    QueueWindow { start: u64, limit: u64 },
-    IngestTracks { tracks: Vec<Track>, #[serde(default = "default_true")] append_to_queue: bool },
+    QueueWindow {
+        start: u64,
+        limit: u64,
+    },
+    IngestTracks {
+        tracks: Vec<Track>,
+        #[serde(default = "default_true")]
+        append_to_queue: bool,
+    },
     /// Drops tracks from the library DB and search index; files on disk are left alone.
-    RemoveTracks { track_ids: Vec<String> },
+    RemoveTracks {
+        track_ids: Vec<String>,
+    },
     /// Replaces the set of library folders the core watches for file changes.
-    WatchFolders { paths: Vec<String> },
-    PreviewFile { path: String },
+    WatchFolders {
+        paths: Vec<String>,
+    },
+    PreviewFile {
+        path: String,
+    },
     StopPreview,
-    StartOrbitRadio { seed_track_id: String, #[serde(default)] limit: usize, #[serde(default)] policy: PlaybackPolicy },
-    ApplyDsp { config: DspConfig },
-    LoadIr { path: Option<String> },
+    StartOrbitRadio {
+        seed_track_id: String,
+        #[serde(default)]
+        limit: usize,
+        #[serde(default)]
+        policy: PlaybackPolicy,
+    },
+    ApplyDsp {
+        config: DspConfig,
+    },
+    LoadIr {
+        path: Option<String>,
+    },
     /// Installed Audio Unit effects (`aufx` / `aumf`).
     ListAuPlugins,
     /// Replace the Audio Unit chain; instances whose `slot_id` survives stay live.
-    SetAuChain { chain: crate::AuChainConfig },
+    SetAuChain {
+        chain: crate::AuChainConfig,
+    },
     /// The chain and slot status; `status_only` skips serialising every plugin's parameters.
     CaptureAuChain {
         #[serde(default)]
         status_only: bool,
     },
     /// Open the plugin's editor window on the host Mac.
-    OpenAuEditor { slot_id: u64 },
-    ApplyGearProfile { profile_id: String },
-    SwitchEdition { cluster_key: String, edition_label: String },
-    ListEditions { cluster_key: Option<String> },
-    GetAlbumGraph { track_ids: Vec<String> },
-    SaveTrackCredits { credits: Vec<Credit> },
-    SetCuration { track_id: String, state: CurationState },
-    QueryLens { criteria: LensCriteria },
-    SaveLensBookmark { name: String, criteria: LensCriteria },
-    DeleteLensBookmark { id: String },
+    OpenAuEditor {
+        slot_id: u64,
+    },
+    ApplyGearProfile {
+        profile_id: String,
+    },
+    SwitchEdition {
+        cluster_key: String,
+        edition_label: String,
+    },
+    ListEditions {
+        cluster_key: Option<String>,
+    },
+    GetAlbumGraph {
+        track_ids: Vec<String>,
+    },
+    SaveTrackCredits {
+        credits: Vec<Credit>,
+    },
+    SetCuration {
+        track_id: String,
+        state: CurationState,
+    },
+    QueryLens {
+        criteria: LensCriteria,
+    },
+    SaveLensBookmark {
+        name: String,
+        criteria: LensCriteria,
+    },
+    DeleteLensBookmark {
+        id: String,
+    },
     ListLensBookmarks,
-    SetTrackTag { track_id: String, tag: String, attached: bool },
-    ListTrackTags { track_id: String },
+    SetTrackTag {
+        track_id: String,
+        tag: String,
+        attached: bool,
+    },
+    ListTrackTags {
+        track_id: String,
+    },
     ListUserTags,
-    Search { query: String, #[serde(default)] limit: usize },
+    Search {
+        query: String,
+        #[serde(default)]
+        limit: usize,
+    },
     /// Library tracks by id, in the order asked; unknown ids are skipped (phone "Up next" list).
-    GetTracks { track_ids: Vec<String> },
-    SwitchDeck { deck_id: String },
+    GetTracks {
+        track_ids: Vec<String>,
+    },
+    SwitchDeck {
+        deck_id: String,
+    },
     ListDecks,
     ResetDeckSafe,
     ApplyGeneratedDeck {
@@ -212,9 +319,19 @@ pub enum OrbisCommand {
         theme_json: Option<String>,
         widget_js: Option<String>,
     },
-    StageTagEdits { patches: Vec<TagPatch>, #[serde(default = "default_dry_run")] dry_run: bool },
-    SelectTarget { name: String, exclusive: bool, resync_delay_ms: u16 },
-    SwitchOutput { name: String },
+    StageTagEdits {
+        patches: Vec<TagPatch>,
+        #[serde(default = "default_dry_run")]
+        dry_run: bool,
+    },
+    SelectTarget {
+        name: String,
+        exclusive: bool,
+        resync_delay_ms: u16,
+    },
+    SwitchOutput {
+        name: String,
+    },
     ListTargets,
     GetSnapshot,
     GetLedger,
@@ -314,10 +431,24 @@ mod wire_tests {
         let all = vec![
             OrbisResponse::Ok { message: "ok".into() },
             OrbisResponse::Snapshot(CoreSnapshot {
-                playing: true, preview_active: false, elapsed: 1.5, volume: 40, volume_mode: VolumeMode::Dsp64Bit,
-                muted: false, current_track: None, slot: 0, active_deck: "d".into(),
-                dsp: DspConfig::default(), ledger: Some(ledger.clone()), target: AudioTargetInfo::default(),
-                protocol: 2, queue_len: 1, queue_rev: 3, upcoming: Vec::new(), remaining_secs: 0.0, queue_can_undo: false,
+                playing: true,
+                preview_active: false,
+                elapsed: 1.5,
+                volume: 40,
+                volume_mode: VolumeMode::Dsp64Bit,
+                muted: false,
+                current_track: None,
+                slot: 0,
+                active_deck: "d".into(),
+                dsp: DspConfig::default(),
+                ledger: Some(ledger.clone()),
+                target: AudioTargetInfo::default(),
+                protocol: 2,
+                queue_len: 1,
+                queue_rev: 3,
+                upcoming: Vec::new(),
+                remaining_secs: 0.0,
+                queue_can_undo: false,
             }),
             OrbisResponse::Ledger(ledger),
             OrbisResponse::Meter(MeterTapSnapshot::default()),

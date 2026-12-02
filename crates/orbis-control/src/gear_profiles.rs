@@ -32,31 +32,15 @@ const MAX_PREAMP_CUT_DB: f64 = 24.0;
 /// Computes minimum safe negative preamp (dB) from true peak PEQ magnitude response plus speaker trim + 0.5 dB margin.
 pub fn required_headroom_db(dsp: &DspConfig) -> f64 {
     let peak_boost = peak_boost_db(dsp);
-    if peak_boost > 1e-6 {
-        -(((peak_boost + 0.5) * 10.0).ceil() / 10.0).clamp(0.0, MAX_PREAMP_CUT_DB)
-    } else {
-        0.0
-    }
+    if peak_boost > 1e-6 { -(((peak_boost + 0.5) * 10.0).ceil() / 10.0).clamp(0.0, MAX_PREAMP_CUT_DB) } else { 0.0 }
 }
 
 /// True peak PEQ boost (dB) over the band set plus positive speaker trim, unclamped.
 fn peak_boost_db(dsp: &DspConfig) -> f64 {
     const EVAL_SR: f64 = 96_000.0;
-    let coeffs: Vec<BiquadCoeffs> = dsp
-        .bands
-        .iter()
-        .take(MAX_PEQ_BANDS)
-        .copied()
-        .map(|b| BiquadCoeffs::from_band(b.clamped(), EVAL_SR))
-        .collect();
-    let mut peak_eq_db = magnitude_response_curve(&dsp.bands, EVAL_SR as u32, 128)
-        .into_iter()
-        .map(|(_, db)| f64::from(db))
-        .fold(0.0_f64, f64::max);
-    for f in [5.0_f64, 20.0, 20_000.0, 24_000.0]
-        .into_iter()
-        .chain(dsp.bands.iter().take(MAX_PEQ_BANDS).filter(|b| b.enabled).map(|b| b.clamped().freq_hz))
-    {
+    let coeffs: Vec<BiquadCoeffs> = dsp.bands.iter().take(MAX_PEQ_BANDS).copied().map(|b| BiquadCoeffs::from_band(b.clamped(), EVAL_SR)).collect();
+    let mut peak_eq_db = magnitude_response_curve(&dsp.bands, EVAL_SR as u32, 128).into_iter().map(|(_, db)| f64::from(db)).fold(0.0_f64, f64::max);
+    for f in [5.0_f64, 20.0, 20_000.0, 24_000.0].into_iter().chain(dsp.bands.iter().take(MAX_PEQ_BANDS).filter(|b| b.enabled).map(|b| b.clamped().freq_hz)) {
         let total: f64 = coeffs.iter().map(|c| c.magnitude_db(f, EVAL_SR)).sum();
         if total.is_finite() {
             peak_eq_db = peak_eq_db.max(total);
@@ -147,10 +131,7 @@ mod headroom_tests {
 
     #[test]
     fn stacked_boosts_beyond_preamp_range_are_scaled_to_fit() {
-        let mut dsp = DspConfig {
-            bands: vec![PeqBand::peaking(1_000.0, 15.0, 1.0, true), PeqBand::peaking(1_000.0, 15.0, 1.0, true)],
-            ..Default::default()
-        };
+        let mut dsp = DspConfig { bands: vec![PeqBand::peaking(1_000.0, 15.0, 1.0, true), PeqBand::peaking(1_000.0, 15.0, 1.0, true)], ..Default::default() };
         assert!(peak_boost_db(&dsp) > 24.0, "precondition: stacked +30 dB exceeds preamp range");
         enforce_safe_headroom(&mut dsp);
         let peak = peak_boost_db(&dsp);

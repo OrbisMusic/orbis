@@ -270,8 +270,23 @@ pub struct ArtistEra {
 
 /// Album fields that state facts (not prose), each shown with its source.
 pub const ALBUM_FACT_FIELDS: &[&str] = &[
-    "release_date", "record_label", "catalog_number", "country", "recording_studio", "release_type", "recording_period",
-    "genres", "producers", "engineers", "personnel", "awards", "chart_peaks", "barcode", "copyright", "total_tracks", "total_discs",
+    "release_date",
+    "record_label",
+    "catalog_number",
+    "country",
+    "recording_studio",
+    "release_type",
+    "recording_period",
+    "genres",
+    "producers",
+    "engineers",
+    "personnel",
+    "awards",
+    "chart_peaks",
+    "barcode",
+    "copyright",
+    "total_tracks",
+    "total_discs",
 ];
 
 /// Sources that come from the user's files, a catalog or the user; everything else (`ai`) is a guess.
@@ -281,11 +296,15 @@ pub fn is_verified_source(s: &str) -> bool {
 
 impl AlbumMetadata {
     /// Where `field` (a struct field name) came from, if recorded.
-    pub fn source_of(&self, field: &str) -> Option<&str> { self.field_sources.get(field).map(String::as_str) }
+    pub fn source_of(&self, field: &str) -> Option<&str> {
+        self.field_sources.get(field).map(String::as_str)
+    }
 }
 
 impl TrackMetadata {
-    pub fn source_of(&self, field: &str) -> Option<&str> { self.field_sources.get(field).map(String::as_str) }
+    pub fn source_of(&self, field: &str) -> Option<&str> {
+        self.field_sources.get(field).map(String::as_str)
+    }
 }
 
 /// How a record was matched to a catalog release, strongest first.
@@ -342,8 +361,7 @@ pub struct TagFacts {
 
 /// A MusicBrainz id as it may appear in a request URL: lowercase 8-4-4-4-12 hex.
 pub fn is_mbid(s: &str) -> bool {
-    s.len() == 36
-        && s.char_indices().all(|(i, c)| if matches!(i, 8 | 13 | 18 | 23) { c == '-' } else { c.is_ascii_digit() || matches!(c, 'a'..='f') })
+    s.len() == 36 && s.char_indices().all(|(i, c)| if matches!(i, 8 | 13 | 18 | 23) { c == '-' } else { c.is_ascii_digit() || matches!(c, 'a'..='f') })
 }
 
 #[cfg(test)]

@@ -5,7 +5,9 @@ use orbis_audio_mac::{AuInstance, AuRender, list_au_effects};
 use orbis_types::AuPluginId;
 use std::f32::consts::PI;
 
-const fn code(s: &[u8; 4]) -> u32 { u32::from_be_bytes(*s) }
+const fn code(s: &[u8; 4]) -> u32 {
+    u32::from_be_bytes(*s)
+}
 const LOWPASS: AuPluginId = AuPluginId { kind: code(b"aufx"), subtype: code(b"lpas"), manufacturer: code(b"appl") };
 const SR: u32 = 48_000;
 
@@ -14,10 +16,16 @@ fn rms_after(render: &mut AuRender, freq: f32) -> f32 {
     let mut n = 0;
     for block in 0..40 {
         let (mut l, mut r): (Vec<f32>, Vec<f32>) = (0..512)
-            .map(|i| { let s = 0.5 * (2.0 * PI * freq * (block * 512 + i) as f32 / SR as f32).sin(); (s, s) })
+            .map(|i| {
+                let s = 0.5 * (2.0 * PI * freq * (block * 512 + i) as f32 / SR as f32).sin();
+                (s, s)
+            })
             .unzip();
         assert!(render.render(&mut l, &mut r), "render failed");
-        if block >= 20 { acc += l.iter().map(|v| v * v).sum::<f32>(); n += l.len(); }
+        if block >= 20 {
+            acc += l.iter().map(|v| v * v).sum::<f32>();
+            n += l.len();
+        }
     }
     (acc / n as f32).sqrt()
 }

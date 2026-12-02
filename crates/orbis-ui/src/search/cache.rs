@@ -52,17 +52,20 @@ impl OfflineCache {
             (self.tracks_rev, self.hits_rev) = (tracks_rev, hits_rev);
             return;
         }
-        let key = { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); (&q, tracks_rev, hits_rev).hash(&mut h); h.finish() };
+        let key = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            (&q, tracks_rev, hits_rev).hash(&mut h);
+            h.finish()
+        };
         let inline = tracks.len() < crate::bg_cache::BG_MIN_ITEMS;
         let Some(m) = self.build.try_get(key, 0, inline, || {
-            let hits: Vec<usize> = offline_hits
-                .iter()
-                .filter(|h| h.kind == SearchHitKind::Track)
-                .filter_map(|h| track_index.get(&h.id).copied())
-                .collect();
+            let hits: Vec<usize> = offline_hits.iter().filter(|h| h.kind == SearchHitKind::Track).filter_map(|h| track_index.get(&h.id).copied()).collect();
             let (tracks, q) = (std::sync::Arc::clone(tracks), q.clone());
             move || offline_matches(&tracks, &hits, &q)
-        }) else { return };
+        }) else {
+            return;
+        };
         (self.query_norm, self.tracks_rev, self.hits_rev) = (q, tracks_rev, hits_rev);
         self.track_ids = std::sync::Arc::clone(&m.track_ids);
         self.albums = m.albums.clone();
@@ -75,7 +78,9 @@ pub(crate) fn offline_matches(tracks: &[Track], hits: &[usize], q: &str) -> Offl
     let mut seen_ids = HashSet::new();
     let mut matched: Vec<&Track> = Vec::new();
     for tr in hits.iter().filter_map(|&i| tracks.get(i)) {
-        if seen_ids.insert(tr.id.as_str()) { matched.push(tr); }
+        if seen_ids.insert(tr.id.as_str()) {
+            matched.push(tr);
+        }
     }
     for tr in tracks {
         if track_matches_query(tr, q) && seen_ids.insert(tr.id.as_str()) {
@@ -100,7 +105,9 @@ pub(crate) fn offline_matches(tracks: &[Track], hits: &[usize], q: &str) -> Offl
         let low = tr.artist.to_lowercase();
         if low.contains(q) && artist_seen.insert(low) {
             artists.push(tr.artist.clone());
-            if artists.len() >= 8 { break; }
+            if artists.len() >= 8 {
+                break;
+            }
         }
     }
     OfflineMatches { track_ids: matched.iter().map(|t| t.id.clone()).collect(), albums, artists }
@@ -148,24 +155,14 @@ impl LocalLibraryIndex {
             self.by_path.insert(tr.audio_path.clone(), tr.id.clone());
             let nt = norm_key(&tr.title);
             if nt.len() >= 3 {
-                self.by_title
-                    .entry(nt)
-                    .or_default()
-                    .push((norm_key(&tr.artist), tr.id.clone()));
+                self.by_title.entry(nt).or_default().push((norm_key(&tr.artist), tr.id.clone()));
             }
         }
         self.tracks_rev = tracks_rev;
         self.built = true;
     }
 
-    pub fn find_existing(
-        &self,
-        artist: &str,
-        album: &str,
-        title: &str,
-        track_num: Option<u16>,
-        format: &AudioFormat,
-    ) -> Option<&str> {
+    pub fn find_existing(&self, artist: &str, album: &str, title: &str, track_num: Option<u16>, format: &AudioFormat) -> Option<&str> {
         if !self.base_dir.as_os_str().is_empty()
             && let Ok(expected) = build_download_path(&self.base_dir, artist, album, title, track_num, format.extension())
             && let Some(id) = self.by_path.get(&expected)
@@ -177,8 +174,6 @@ impl LocalLibraryIndex {
             return None;
         }
         let n_artist = norm_key(artist);
-        self.by_title.get(&n_title)?.iter().find_map(|(a, id)| {
-            (n_artist.is_empty() || a == &n_artist).then_some(id.as_str())
-        })
+        self.by_title.get(&n_title)?.iter().find_map(|(a, id)| (n_artist.is_empty() || a == &n_artist).then_some(id.as_str()))
     }
 }

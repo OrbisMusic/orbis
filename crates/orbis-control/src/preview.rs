@@ -12,26 +12,17 @@ impl OrbisCore {
         }
         let file_path = PathBuf::from(path.trim());
         let Ok(meta) = std::fs::symlink_metadata(&file_path) else {
-            return OrbisResponse::Error {
-                code: "preview_not_found".into(),
-                message: "Preview audio file not found".into(),
-            };
+            return OrbisResponse::Error { code: "preview_not_found".into(), message: "Preview audio file not found".into() };
         };
         if !meta.file_type().is_file() || meta.len() == 0 || meta.len() > MAX_PREVIEW_FILE_BYTES {
-            return OrbisResponse::Error {
-                code: "invalid_preview_path".into(),
-                message: "Preview path must be a regular audio file <= 8 MiB".into(),
-            };
+            return OrbisResponse::Error { code: "invalid_preview_path".into(), message: "Preview path must be a regular audio file <= 8 MiB".into() };
         }
         let in_cache = std::fs::canonicalize(&self.preview_cache_dir)
             .ok()
             .and_then(|root| std::fs::canonicalize(&file_path).ok().map(|p| p.starts_with(&root)))
             .unwrap_or(false);
         if !in_cache {
-            return OrbisResponse::Error {
-                code: "invalid_preview_path".into(),
-                message: "Preview path must reside inside preview cache".into(),
-            };
+            return OrbisResponse::Error { code: "invalid_preview_path".into(), message: "Preview path must reside inside preview cache".into() };
         }
         if self.preview_path.is_none() {
             self.resume_elapsed = Some(self.audio.elapsed());

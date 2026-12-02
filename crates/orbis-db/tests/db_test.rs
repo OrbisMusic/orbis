@@ -34,10 +34,9 @@ fn sqlite_session_roundtrips_and_sanitizes_partial_json() {
     assert_eq!(loaded.liked, vec!["solaris".to_string()]);
 
     // Legacy JSON missing sidebar_blur and ai (and carrying the removed show_vu_strip) still deserializes.
-    let legacy: PersistedSession = serde_json::from_str(
-        r#"{"volume":61,"slots":{"show_sidebar":true,"show_hero":false,"show_shelf":true,"show_up_next":true,"show_vu_strip":true}}"#,
-    )
-    .expect("legacy session json should deserialize");
+    let legacy: PersistedSession =
+        serde_json::from_str(r#"{"volume":61,"slots":{"show_sidebar":true,"show_hero":false,"show_shelf":true,"show_up_next":true,"show_vu_strip":true}}"#)
+            .expect("legacy session json should deserialize");
     assert_eq!(legacy.volume, 61);
     assert!(legacy.slots.sidebar_blur);
     assert!(legacy.slots.show_menubar_marquee);
@@ -129,14 +128,31 @@ fn corrupt_session_json_is_backed_up_before_defaults() {
 
 fn ingest(db: &orbis_db::OrbisDb, id: &str, path: PathBuf, fp: &str) {
     let track = Track {
-        id: id.into(), title: id.into(), album: "A".into(), artist: "B".into(), genre: "".into(), duration: 1.0,
-        sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: vec![],
-        cover_path: None, audio_path: path,
+        id: id.into(),
+        title: id.into(),
+        album: "A".into(),
+        artist: "B".into(),
+        genre: "".into(),
+        duration: 1.0,
+        sample_rate: 44_100,
+        bit_depth: 16,
+        format: "FLAC".into(),
+        is_lossy: false,
+        is_dsd: false,
+        wave: vec![],
+        cover_path: None,
+        audio_path: path,
     };
-    db.ingest_batch(vec![orbis_db::IngestTrack { facts: Default::default(),
-        track, label: "".into(), fingerprint_blake3: fp.into(),
-        curation: orbis_types::CurationState::Standard, credits: vec![], year: None,
-    }]).unwrap();
+    db.ingest_batch(vec![orbis_db::IngestTrack {
+        facts: Default::default(),
+        track,
+        label: "".into(),
+        fingerprint_blake3: fp.into(),
+        curation: orbis_types::CurationState::Standard,
+        credits: vec![],
+        year: None,
+    }])
+    .unwrap();
 }
 
 #[test]
@@ -180,9 +196,20 @@ fn unknown_theme_name_keeps_the_rest_of_the_session() {
 
 fn catalog_track(id: &str, title: &str, audio: PathBuf) -> Track {
     Track {
-        id: id.into(), title: title.into(), album: "Album".into(), artist: "Artist".into(), genre: "Jazz".into(),
-        duration: 61.5, sample_rate: 96_000, bit_depth: 24, format: "flac".into(), is_lossy: false, is_dsd: false,
-        wave: vec![7, 8, 9], cover_path: None, audio_path: audio,
+        id: id.into(),
+        title: title.into(),
+        album: "Album".into(),
+        artist: "Artist".into(),
+        genre: "Jazz".into(),
+        duration: 61.5,
+        sample_rate: 96_000,
+        bit_depth: 24,
+        format: "flac".into(),
+        is_lossy: false,
+        is_dsd: false,
+        wave: vec![7, 8, 9],
+        cover_path: None,
+        audio_path: audio,
     }
 }
 
@@ -204,10 +231,7 @@ fn load_hides_offline_volume() {
     let store = OrbisStore::open(&dir.join("orbis.sqlite"), dir.clone()).expect("open store");
     let present = dir.join("here.flac");
     fs::write(&present, b"fLaC").unwrap();
-    store.save_user_tracks(&[
-        catalog_track("gone", "gone", PathBuf::from("/Volumes/OrbisNoSuchDisk/a.flac")),
-        catalog_track("here", "here", present),
-    ]).unwrap();
+    store.save_user_tracks(&[catalog_track("gone", "gone", PathBuf::from("/Volumes/OrbisNoSuchDisk/a.flac")), catalog_track("here", "here", present)]).unwrap();
     let ids: Vec<String> = store.load_catalog().0.into_iter().map(|t| t.id).collect();
     assert_eq!(ids, ["here"]);
     let _ = fs::remove_dir_all(&dir);
@@ -222,8 +246,7 @@ fn resave_after_analysis_keeps_wave() {
     fs::write(&audio, b"fLaC").unwrap();
     let mut t = catalog_track("a", "a", audio);
     store.save_user_tracks(std::slice::from_ref(&t)).unwrap();
-    rusqlite::Connection::open(&db_path).unwrap()
-        .execute("UPDATE tracks SET lufs = -14.0, waveform_json = '[1,2,3]' WHERE id = 'a'", []).unwrap();
+    rusqlite::Connection::open(&db_path).unwrap().execute("UPDATE tracks SET lufs = -14.0, waveform_json = '[1,2,3]' WHERE id = 'a'", []).unwrap();
     t.wave = vec![9, 9];
     store.save_user_tracks(std::slice::from_ref(&t)).unwrap();
     assert_eq!(store.waveform("a"), Some((vec![1, 2, 3], true)));
@@ -239,11 +262,9 @@ fn load_shows_relinked_file_once() {
     fs::write(&moved, b"fLaC").unwrap();
     store.save_user_tracks(&[catalog_track("old", "song", dir.join("gone.flac"))]).unwrap();
     // Relink points the old id at the moved file; a later import saves that file under its own id.
-    rusqlite::Connection::open(&db_path).unwrap()
-        .execute("UPDATE tracks SET audio_path = ?1 WHERE id = 'old'", [moved.to_string_lossy()]).unwrap();
+    rusqlite::Connection::open(&db_path).unwrap().execute("UPDATE tracks SET audio_path = ?1 WHERE id = 'old'", [moved.to_string_lossy()]).unwrap();
     store.save_user_tracks(&[catalog_track("new", "song", moved)]).unwrap();
     let ids: Vec<String> = store.load_catalog().0.into_iter().map(|t| t.id).collect();
     assert_eq!(ids, ["new"]);
     let _ = fs::remove_dir_all(&dir);
 }
-

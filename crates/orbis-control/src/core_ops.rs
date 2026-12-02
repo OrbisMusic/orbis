@@ -1,6 +1,6 @@
 use crate::core_bus::OrbisCore;
-use orbis_db::tag_credits::extract_file_tag_graph;
 use orbis_db::IngestTrack;
+use orbis_db::tag_credits::extract_file_tag_graph;
 use orbis_deck::{DeckLayout, DeckSandbox, DeckTheme};
 use orbis_library::{fingerprint_file, reconcile_online_volumes};
 use orbis_types::{CoreEvent, CurationState, Movement, OrbisResponse, Track, VolumeMode, Work};
@@ -11,15 +11,11 @@ const AI_MAX_VOLUME_STEP: u8 = 10;
 
 impl OrbisCore {
     pub(crate) fn is_dop_locked(&self) -> bool {
-        self.current_track().is_some_and(|t| t.is_dsd)
-            && matches!(self.volume_mode, VolumeMode::Fixed | VolumeMode::DeviceHardware)
+        self.current_track().is_some_and(|t| t.is_dsd) && matches!(self.volume_mode, VolumeMode::Fixed | VolumeMode::DeviceHardware)
     }
 
     pub(crate) fn dop_locked_error(code: &str, action: &str) -> OrbisResponse {
-        OrbisResponse::Error {
-            code: code.into(),
-            message: format!("DoP v1.1 interlock: {action} is blocked on BitPerfectDoP; switch to Dsp64Bit"),
-        }
+        OrbisResponse::Error { code: code.into(), message: format!("DoP v1.1 interlock: {action} is blocked on BitPerfectDoP; switch to Dsp64Bit") }
     }
 
     /// `from_ai`: raise at most `AI_MAX_VOLUME_STEP` per command and leave mute alone.
@@ -41,7 +37,9 @@ impl OrbisCore {
         if !pending.is_empty() {
             let (items, works) = build_ingest_batch(&pending);
             let _ = self.db.ingest_batch(items);
-            for (w, mvs) in works { let _ = self.db.save_work(w, mvs); }
+            for (w, mvs) in works {
+                let _ = self.db.save_work(w, mvs);
+            }
         }
         let _ = self.search.sync_from_db(&self.db);
         let analyzed = self.db.settled_analysis_ids(orbis_analysis::EMBEDDING_DIM).unwrap_or_default();
@@ -57,10 +55,12 @@ impl OrbisCore {
         for tr in incoming {
             match self.track_index.get(&tr.id) {
                 // Same file, new tags (retagged in another app): refresh DB and search, keep queue order.
-                Some(&i) => if self.tracks[i] != tr {
-                    self.tracks[i] = tr.clone();
-                    retagged.push(tr);
-                },
+                Some(&i) => {
+                    if self.tracks[i] != tr {
+                        self.tracks[i] = tr.clone();
+                        retagged.push(tr);
+                    }
+                }
                 None => {
                     self.track_index.insert(tr.id.clone(), self.tracks.len());
                     if append_to_queue {
@@ -76,7 +76,9 @@ impl OrbisCore {
             let all: Vec<Track> = fresh.iter().chain(&retagged).cloned().collect();
             let (items, works) = build_ingest_batch(&all);
             let _ = self.db.ingest_batch(items);
-            for (w, mvs) in works { let _ = self.db.save_work(w, mvs); }
+            for (w, mvs) in works {
+                let _ = self.db.save_work(w, mvs);
+            }
             let _ = self.search.sync_from_db(&self.db);
             for tr in &fresh {
                 if std::fs::symlink_metadata(&tr.audio_path).is_ok_and(|m| m.file_type().is_file()) {
@@ -103,48 +105,31 @@ impl OrbisCore {
         OrbisResponse::Ok { message: format!("removed {removed} tracks") }
     }
 
-    pub(crate) fn handle_generated_deck(
-        &mut self,
-        slug: String,
-        layout_json: String,
-        theme_json: Option<String>,
-        widget_js: Option<String>,
-    ) -> OrbisResponse {
-        if slug.len() > 64 || layout_json.len() > 64 * 1024
+    pub(crate) fn handle_generated_deck(&mut self, slug: String, layout_json: String, theme_json: Option<String>, widget_js: Option<String>) -> OrbisResponse {
+        if slug.len() > 64
+            || layout_json.len() > 64 * 1024
             || theme_json.as_ref().is_some_and(|s| s.len() > 32 * 1024)
             || widget_js.as_ref().is_some_and(|s| s.len() > 64 * 1024)
         {
-            return OrbisResponse::Error {
-                code: "deck_too_large".into(),
-                message: "generated deck payload exceeds size limits".into(),
-            };
+            return OrbisResponse::Error { code: "deck_too_large".into(), message: "generated deck payload exceeds size limits".into() };
         }
         if let Some(ref js) = widget_js {
             let check = DeckSandbox::default().render_widget(js, orbis_deck::PREVIEW_STATE_JSON);
             if check.tripped {
-                return OrbisResponse::Error {
-                    code: "sandbox_rejected".into(),
-                    message: check.error.unwrap_or_else(|| "widget failed sandbox".into()),
-                };
+                return OrbisResponse::Error { code: "sandbox_rejected".into(), message: check.error.unwrap_or_else(|| "widget failed sandbox".into()) };
             }
         }
         let layout = match serde_json::from_str::<DeckLayout>(&layout_json) {
             Ok(l) => l,
             Err(e) => {
-                return OrbisResponse::Error {
-                    code: "invalid_layout".into(),
-                    message: format!("invalid deck layout JSON: {e}"),
-                };
+                return OrbisResponse::Error { code: "invalid_layout".into(), message: format!("invalid deck layout JSON: {e}") };
             }
         };
         let mut theme = match theme_json.as_deref() {
             Some(raw) => match serde_json::from_str::<DeckTheme>(raw) {
                 Ok(t) => t,
                 Err(e) => {
-                    return OrbisResponse::Error {
-                        code: "invalid_theme".into(),
-                        message: format!("invalid deck theme JSON: {e}"),
-                    };
+                    return OrbisResponse::Error { code: "invalid_theme".into(), message: format!("invalid deck theme JSON: {e}") };
                 }
             },
             None => DeckTheme::default(),
@@ -152,8 +137,7 @@ impl OrbisCore {
         // Generated decks may never reference arbitrary filesystem font paths.
         if let Some(ref fp) = theme.custom_font_path {
             let rel = std::path::Path::new(fp.trim());
-            let simple_rel = !rel.is_absolute()
-                && rel.components().all(|c| matches!(c, std::path::Component::Normal(_)));
+            let simple_rel = !rel.is_absolute() && rel.components().all(|c| matches!(c, std::path::Component::Normal(_)));
             if !simple_rel {
                 theme.custom_font_path = None;
             }
@@ -173,17 +157,27 @@ impl OrbisCore {
         let mut updated = Vec::new();
         for patch in patches {
             if let Some(tr) = self.track_index.get(&patch.track_id).map(|&i| &mut self.tracks[i]) {
-                if let Some(ref v) = patch.title { tr.title = v.clone(); }
-                if let Some(ref v) = patch.artist { tr.artist = v.clone(); }
-                if let Some(ref v) = patch.album { tr.album = v.clone(); }
-                if let Some(ref v) = patch.genre { tr.genre = v.clone(); }
+                if let Some(ref v) = patch.title {
+                    tr.title = v.clone();
+                }
+                if let Some(ref v) = patch.artist {
+                    tr.artist = v.clone();
+                }
+                if let Some(ref v) = patch.album {
+                    tr.album = v.clone();
+                }
+                if let Some(ref v) = patch.genre {
+                    tr.genre = v.clone();
+                }
                 updated.push(tr.clone());
             }
         }
         if !updated.is_empty() {
             let (items, works) = build_ingest_batch(&updated);
             let _ = self.db.ingest_batch(items);
-            for (w, mvs) in works { let _ = self.db.save_work(w, mvs); }
+            for (w, mvs) in works {
+                let _ = self.db.save_work(w, mvs);
+            }
             let _ = self.search.sync_from_db(&self.db);
         }
     }
@@ -209,23 +203,35 @@ impl OrbisCore {
         drop(known);
         // Marked offline before the relink thread below queues its writes, so a move ends up online.
         let gone_ids: Vec<String> = self.tracks.iter().filter(|t| gone.contains(&t.audio_path)).map(|t| t.id.clone()).collect();
-        for id in &gone_ids { let _ = self.db.set_online(id, false); }
+        for id in &gone_ids {
+            let _ = self.db.set_online(id, false);
+        }
         let gone_ids_empty = gone_ids.is_empty();
         // A copy of thousands of files must not freeze play/pause: fingerprint moved files off the core thread.
         if !unknown.is_empty() || !gone_ids.is_empty() {
             let db = self.db.clone();
             std::thread::spawn(move || {
                 for path in unknown {
-                    if let Ok(fp) = fingerprint_file(&path) { let _ = db.relink_by_fingerprint(&fp, &path); }
+                    if let Ok(fp) = fingerprint_file(&path) {
+                        let _ = db.relink_by_fingerprint(&fp, &path);
+                    }
                 }
                 // After relinking so a moved file keeps its row; remove_tracks itself skips unmounted volumes
                 // and files that exist again.
-                if !gone_ids.is_empty() { let _ = db.remove_tracks(gone_ids); }
+                if !gone_ids.is_empty() {
+                    let _ = db.remove_tracks(gone_ids);
+                }
             });
         }
-        if !retagged.is_empty() { let _ = self.handle_ingest_tracks(retagged, false); }
-        if volumes_changed { let _ = reconcile_online_volumes(&self.db, &self.tracks); }
-        if volumes_changed || !gone_ids_empty { self.orbit_cache = None; }
+        if !retagged.is_empty() {
+            let _ = self.handle_ingest_tracks(retagged, false);
+        }
+        if volumes_changed {
+            let _ = reconcile_online_volumes(&self.db, &self.tracks);
+        }
+        if volumes_changed || !gone_ids_empty {
+            self.orbit_cache = None;
+        }
     }
 }
 
@@ -254,8 +260,13 @@ fn build_ingest_batch(tracks: &[Track]) -> (Vec<IngestTrack>, Vec<(Work, Vec<Mov
             mvs.push(mv);
         }
         items.push(IngestTrack {
-            track: t.clone(), label: extracted.label, fingerprint_blake3: fp,
-            curation: CurationState::Standard, credits: extracted.credits, year: extracted.year, facts: extracted.facts,
+            track: t.clone(),
+            label: extracted.label,
+            fingerprint_blake3: fp,
+            curation: CurationState::Standard,
+            credits: extracted.credits,
+            year: extracted.year,
+            facts: extracted.facts,
         });
     }
     (items, works_map.into_values().collect())
@@ -269,9 +280,20 @@ mod tests {
 
     fn track(id: &str) -> Track {
         Track {
-            id: id.into(), title: id.into(), album: "A".into(), artist: "B".into(), genre: "Jazz".into(), duration: 1.0,
-            sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: Vec::new(),
-            cover_path: None, audio_path: format!("/nonexistent/{id}.flac").into(),
+            id: id.into(),
+            title: id.into(),
+            album: "A".into(),
+            artist: "B".into(),
+            genre: "Jazz".into(),
+            duration: 1.0,
+            sample_rate: 44_100,
+            bit_depth: 16,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: Vec::new(),
+            cover_path: None,
+            audio_path: format!("/nonexistent/{id}.flac").into(),
         }
     }
 
@@ -288,9 +310,15 @@ mod tests {
 
         OrbisStore::open(&path, dir.clone()).unwrap().save_user_tracks(&all).unwrap();
         db.ingest_batch(vec![IngestTrack {
-            track: all[0].clone(), label: String::new(), fingerprint_blake3: String::new(), curation: Default::default(),
-            credits: Vec::new(), year: None, facts: Default::default(),
-        }]).unwrap();
+            track: all[0].clone(),
+            label: String::new(),
+            fingerprint_blake3: String::new(),
+            curation: Default::default(),
+            credits: Vec::new(),
+            year: None,
+            facts: Default::default(),
+        }])
+        .unwrap();
         assert_eq!(ids(tracks_needing_ingest(&db, &all)), ["ui-only"]);
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -49,28 +49,10 @@ impl StreamingR128Waveform {
     }
 
     pub fn finish_with_dr(self) -> (f32, f32, f32, Option<f32>, Vec<u8>) {
-        let lufs = self
-            .meter
-            .loudness_global()
-            .ok()
-            .filter(|v| v.is_finite())
-            .unwrap_or(-70.0) as f32;
-        let tp_lin = self
-            .meter
-            .true_peak(0)
-            .unwrap_or(0.0)
-            .max(self.meter.true_peak(1).unwrap_or(0.0));
-        let true_peak_dbtp = if tp_lin <= 1e-6 {
-            -96.0
-        } else {
-            (20.0 * tp_lin.log10()).clamp(-96.0, 12.0) as f32
-        };
-        let lra = self
-            .meter
-            .loudness_range()
-            .ok()
-            .filter(|v| v.is_finite())
-            .unwrap_or(0.0) as f32;
+        let lufs = self.meter.loudness_global().ok().filter(|v| v.is_finite()).unwrap_or(-70.0) as f32;
+        let tp_lin = self.meter.true_peak(0).unwrap_or(0.0).max(self.meter.true_peak(1).unwrap_or(0.0));
+        let true_peak_dbtp = if tp_lin <= 1e-6 { -96.0 } else { (20.0 * tp_lin.log10()).clamp(-96.0, 12.0) as f32 };
+        let lra = self.meter.loudness_range().ok().filter(|v| v.is_finite()).unwrap_or(0.0) as f32;
         let dr = compute_dr_score(&self.blocks, self.sample_rate);
         let waveform = fold_blocks_to_256(&self.blocks);
         (lufs, true_peak_dbtp, lra, dr, waveform)
@@ -142,9 +124,7 @@ fn fold_blocks_to_256(blocks: &[(f32, f32, usize)]) -> Vec<u8> {
         global_max = global_max.max(val);
         *slot = val;
     }
-    raw.into_iter()
-        .map(|v| ((v / global_max) * 255.0).round().clamp(0.0, 255.0) as u8)
-        .collect()
+    raw.into_iter().map(|v| ((v / global_max) * 255.0).round().clamp(0.0, 255.0) as u8).collect()
 }
 
 #[cfg(test)]

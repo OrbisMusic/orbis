@@ -40,18 +40,11 @@ impl ModModuleResolver {
 }
 
 impl Resolver for ModModuleResolver {
-    fn resolve<'js>(
-        &mut self,
-        _ctx: &Ctx<'js>,
-        base: &str,
-        name: &str,
-        _attributes: Option<ImportAttributes<'js>>,
-    ) -> Result<String> {
+    fn resolve<'js>(&mut self, _ctx: &Ctx<'js>, base: &str, name: &str, _attributes: Option<ImportAttributes<'js>>) -> Result<String> {
         if name == VIRTUAL_UI || name == VIRTUAL_ORBIS {
             return Ok(name.to_string());
         }
-        resolve_local_module(&self.canon_mod_dir, base, name)
-            .map_err(|msg| Error::new_resolving_message(base, name, msg))
+        resolve_local_module(&self.canon_mod_dir, base, name).map_err(|msg| Error::new_resolving_message(base, name, msg))
     }
 }
 
@@ -73,12 +66,7 @@ impl ModModuleLoader {
 }
 
 impl Loader for ModModuleLoader {
-    fn load<'js>(
-        &mut self,
-        ctx: &Ctx<'js>,
-        path: &str,
-        _attributes: Option<ImportAttributes<'js>>,
-    ) -> Result<Module<'js, Declared>> {
+    fn load<'js>(&mut self, ctx: &Ctx<'js>, path: &str, _attributes: Option<ImportAttributes<'js>>) -> Result<Module<'js, Declared>> {
         match path {
             VIRTUAL_UI => Module::declare(ctx.clone(), VIRTUAL_UI, JS_PRELUDE_UI),
             VIRTUAL_ORBIS => Module::declare(ctx.clone(), VIRTUAL_ORBIS, JS_PRELUDE_ORBIS),
@@ -88,41 +76,31 @@ impl Loader for ModModuleLoader {
 }
 
 fn canonicalize_mod_dir(mod_dir: &Path) -> std::result::Result<PathBuf, String> {
-    let canon = fs::canonicalize(mod_dir)
-        .map_err(|e| format!("failed to canonicalize mod dir {}: {e}", mod_dir.display()))?;
+    let canon = fs::canonicalize(mod_dir).map_err(|e| format!("failed to canonicalize mod dir {}: {e}", mod_dir.display()))?;
     if !canon.is_dir() {
         return Err(format!("mod path is not a directory: {}", canon.display()));
     }
     Ok(canon)
 }
 
-fn resolve_local_module(
-    canon_mod_dir: &Path,
-    base: &str,
-    name: &str,
-) -> std::result::Result<String, String> {
+fn resolve_local_module(canon_mod_dir: &Path, base: &str, name: &str) -> std::result::Result<String, String> {
     if name.is_empty() || name.contains('\0') || name.contains('\\') {
         return Err("invalid module specifier".into());
     }
     if !(name.starts_with("./") || name.starts_with("../")) {
-        return Err(format!(
-            "bare or absolute import '{name}' is forbidden; use relative './...' or virtual modules"
-        ));
+        return Err(format!("bare or absolute import '{name}' is forbidden; use relative './...' or virtual modules"));
     }
     let base_dir = resolve_base_dir(canon_mod_dir, base)?;
     let raw_target = base_dir.join(name);
     let candidate = match raw_target.extension().and_then(|e| e.to_str()) {
         Some("js" | "mjs") => raw_target,
         Some(other) => {
-            return Err(format!(
-                "unsupported module extension '.{other}' in '{name}'"
-            ));
+            return Err(format!("unsupported module extension '.{other}' in '{name}'"));
         }
         None => raw_target.with_extension("js"),
     };
 
-    let canon_target = fs::canonicalize(&candidate)
-        .map_err(|_| format!("module '{name}' not found or escapes mod directory"))?;
+    let canon_target = fs::canonicalize(&candidate).map_err(|_| format!("module '{name}' not found or escapes mod directory"))?;
     verify_target_inside_mod_dir(canon_mod_dir, &canon_target, name)?;
     Ok(canon_target.to_string_lossy().into_owned())
 }
@@ -138,53 +116,30 @@ fn resolve_base_dir(canon_mod_dir: &Path, base: &str) -> std::result::Result<Pat
     if !base_path.starts_with(canon_mod_dir) {
         return Err("base module outside mod directory".into());
     }
-    base_path
-        .parent()
-        .map(Path::to_path_buf)
-        .ok_or_else(|| "invalid base module directory".to_string())
+    base_path.parent().map(Path::to_path_buf).ok_or_else(|| "invalid base module directory".to_string())
 }
 
-fn verify_target_inside_mod_dir(
-    canon_mod_dir: &Path,
-    canon_target: &Path,
-    specifier: &str,
-) -> std::result::Result<(), String> {
+fn verify_target_inside_mod_dir(canon_mod_dir: &Path, canon_target: &Path, specifier: &str) -> std::result::Result<(), String> {
     if !canon_target.starts_with(canon_mod_dir) {
-        return Err(format!(
-            "module '{specifier}' escapes mod directory {}",
-            canon_mod_dir.display()
-        ));
+        return Err(format!("module '{specifier}' escapes mod directory {}", canon_mod_dir.display()));
     }
-    let meta =
-        fs::metadata(canon_target).map_err(|e| format!("cannot stat module '{specifier}': {e}"))?;
+    let meta = fs::metadata(canon_target).map_err(|e| format!("cannot stat module '{specifier}': {e}"))?;
     if !meta.is_file() {
         return Err(format!("module '{specifier}' is not a regular file"));
     }
     if meta.len() > MAX_JS_MODULE_BYTES {
         return Err(format!("module '{specifier}' exceeds 4 MiB limit"));
     }
-    let has_js_ext = matches!(
-        canon_target.extension().and_then(|e| e.to_str()),
-        Some("js" | "mjs")
-    );
+    let has_js_ext = matches!(canon_target.extension().and_then(|e| e.to_str()), Some("js" | "mjs"));
     if !has_js_ext {
-        return Err(format!(
-            "module '{specifier}' must have .js or .mjs extension"
-        ));
+        return Err(format!("module '{specifier}' must have .js or .mjs extension"));
     }
     Ok(())
 }
 
-fn load_local_module<'js>(
-    canon_mod_dir: &Path,
-    ctx: &Ctx<'js>,
-    path: &str,
-) -> Result<Module<'js, Declared>> {
-    let canon_target = fs::canonicalize(path)
-        .map_err(|e| Error::new_loading_message(path, format!("invalid module path: {e}")))?;
-    verify_target_inside_mod_dir(canon_mod_dir, &canon_target, path)
-        .map_err(|msg| Error::new_loading_message(path, msg))?;
-    let source = fs::read_to_string(&canon_target)
-        .map_err(|e| Error::new_loading_message(path, format!("read module failed: {e}")))?;
+fn load_local_module<'js>(canon_mod_dir: &Path, ctx: &Ctx<'js>, path: &str) -> Result<Module<'js, Declared>> {
+    let canon_target = fs::canonicalize(path).map_err(|e| Error::new_loading_message(path, format!("invalid module path: {e}")))?;
+    verify_target_inside_mod_dir(canon_mod_dir, &canon_target, path).map_err(|msg| Error::new_loading_message(path, msg))?;
+    let source = fs::read_to_string(&canon_target).map_err(|e| Error::new_loading_message(path, format!("read module failed: {e}")))?;
     Module::declare(ctx.clone(), path, source)
 }

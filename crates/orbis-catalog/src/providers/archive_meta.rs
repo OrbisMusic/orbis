@@ -89,14 +89,23 @@ pub fn parse_release_metadata(raw: &str, identifier: &str) -> Result<Vec<Release
 
         let dl_url = format!("https://archive.org/download/{id_enc}/{}", encode_url_path(&best.name));
         let prev_url = format!("https://archive.org/download/{id_enc}/{}", encode_url_path(&preview_entry.name));
-        let title = best.title.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
+        let title = best
+            .title
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
             .unwrap_or_else(|| stem.rsplit('/').next().unwrap_or(&stem).replace(['_', '-'], " "));
-        let artist = best.artist.as_deref().or(best.creator.as_deref()).map(str::trim).filter(|s| !s.is_empty())
-            .map(str::to_string).unwrap_or_else(|| fallback_artist.clone());
-        let album = best.album.as_deref().map(str::trim).filter(|s| !s.is_empty())
-            .map(str::to_string).unwrap_or_else(|| fallback_album.clone());
-        let genre = best.genre.as_deref().map(str::trim).filter(|s| !s.is_empty())
-            .map(str::to_string).unwrap_or_else(|| fallback_genre.clone());
+        let artist = best
+            .artist
+            .as_deref()
+            .or(best.creator.as_deref())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| fallback_artist.clone());
+        let album = best.album.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| fallback_album.clone());
+        let genre = best.genre.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| fallback_genre.clone());
         let track_num = best.track.as_deref().and_then(parse_track_num).or(Some((idx + 1) as u16));
 
         tracks.push(ReleaseTrack {
@@ -143,7 +152,10 @@ fn parse_track_num(raw: &str) -> Option<u16> {
 
 fn parse_duration_str(raw: &str) -> Option<f64> {
     let s = raw.trim();
-    if let Ok(v) = s.parse::<f64>() && v.is_finite() && v > 0.0 {
+    if let Ok(v) = s.parse::<f64>()
+        && v.is_finite()
+        && v > 0.0
+    {
         return Some(v);
     }
     let parts: Vec<f64> = s.split(':').filter_map(|p| p.parse().ok()).collect();

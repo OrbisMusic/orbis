@@ -66,9 +66,38 @@ fn infer_from_metadata(track: &Track) -> &'static str {
         "Punk"
     } else if has(&["christmas", "holiday", "jingle", "silent night"]) {
         "Holiday"
-    } else if has(&["sự kiện", "su kien", "hội trường", "vinh danh", "bế mạc", "đại biểu", "event", "hùng tráng", "celebration", "opening", "soundtrack", "ost", "power team", "quốc ca", "quoc ca"]) {
+    } else if has(&[
+        "sự kiện",
+        "su kien",
+        "hội trường",
+        "vinh danh",
+        "bế mạc",
+        "đại biểu",
+        "event",
+        "hùng tráng",
+        "celebration",
+        "opening",
+        "soundtrack",
+        "ost",
+        "power team",
+        "quốc ca",
+        "quoc ca",
+    ]) {
         "Soundtrack"
-    } else if has(&["quan họ", "quan ho", "hương sen", "mái tóc", "đồi cỏ non", "hòa bình", "hoa binh", "linedance", "금요동호회", "viet nam", "việt nam", "vn"]) {
+    } else if has(&[
+        "quan họ",
+        "quan ho",
+        "hương sen",
+        "mái tóc",
+        "đồi cỏ non",
+        "hòa bình",
+        "hoa binh",
+        "linedance",
+        "금요동호회",
+        "viet nam",
+        "việt nam",
+        "vn",
+    ]) {
         "International"
     } else if has(&["ambient", "meditation", "sleep"]) {
         "Ambient"
@@ -134,12 +163,7 @@ pub fn build_shuffled_queue<T: Clone>(base: &[T], anchor: usize, seed: u64) -> V
     }
     let idx = anchor.min(base.len() - 1);
     let chosen = base[idx].clone();
-    let mut rest: Vec<T> = base
-        .iter()
-        .enumerate()
-        .filter(|&(i, _)| i != idx)
-        .map(|(_, id)| id.clone())
-        .collect();
+    let mut rest: Vec<T> = base.iter().enumerate().filter(|&(i, _)| i != idx).map(|(_, id)| id.clone()).collect();
     fisher_yates_shuffle(&mut rest, seed);
     let mut out = Vec::with_capacity(base.len());
     out.push(chosen);
@@ -182,11 +206,14 @@ mod tests {
         assert_eq!(resolve_track_genre(&mk("Dream Tape", "Artist", "Lo-Fi")), "Lo-Fi / Chill");
     }
 
-
     #[test]
     fn sort_key_orders_like_cmp_ci() {
         let cmp_ci = |a: &str, b: &str| a.chars().flat_map(char::to_lowercase).cmp(b.chars().flat_map(char::to_lowercase));
         let names = ["Đồi Cỏ Non", "đồi cỏ non", "Zeta", "alpha", "ΟΔΥΣΣΕΥΣ", "Ångström", "02 Freddie", "B"];
-        for a in names { for b in names { assert_eq!(sort_key(a).cmp(&sort_key(b)), cmp_ci(a, b), "{a} vs {b}"); } }
+        for a in names {
+            for b in names {
+                assert_eq!(sort_key(a).cmp(&sort_key(b)), cmp_ci(a, b), "{a} vs {b}");
+            }
+        }
     }
 }

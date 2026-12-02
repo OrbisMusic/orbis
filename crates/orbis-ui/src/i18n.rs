@@ -32,11 +32,7 @@ fn dict_for(locale: LocaleId) -> &'static Dict {
 }
 
 pub fn t(locale: LocaleId, key: &'static str) -> &'static str {
-    dict_for(locale)
-        .get(key)
-        .or_else(|| en_dict().get(key))
-        .map(String::as_str)
-        .unwrap_or(key)
+    dict_for(locale).get(key).or_else(|| en_dict().get(key)).map(String::as_str).unwrap_or(key)
 }
 
 pub fn tf(locale: LocaleId, key: &'static str, vars: &[(&str, &str)]) -> String {

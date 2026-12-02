@@ -1,18 +1,11 @@
-pub use crate::ai_api_stream::{
-    ParsedAiResponse, call_api_stream, extract_provider_text, extract_sse_delta,
-    parse_ai_response_json, visible_stream_markdown,
-};
+pub use crate::ai_api_stream::{ParsedAiResponse, call_api_stream, extract_provider_text, extract_sse_delta, parse_ai_response_json, visible_stream_markdown};
 pub use crate::ai_cli_runner::{
-    CliStreamChunk, build_cli_invocation, build_mcp_register_command, call_cli_stream,
-    call_cli_text, parse_cli_stream_line, register_mcp_in_cli,
+    CliStreamChunk, build_cli_invocation, build_mcp_register_command, call_cli_stream, call_cli_text, parse_cli_stream_line, register_mcp_in_cli,
 };
 use crate::ai_engine::{ActiveBackend, DetectedCli, resolve_active_backend, resolve_provider_key};
 use crate::ai_guard::guard_ai_command_strict;
 use orbis_control::{CoreHandle, parse_slash_command};
-use orbis_types::{
-    AiApiProvider, AiEngineConfig, AiEngineMode, LensResult, OrbisCommand, OrbisResponse,
-    SearchHit,
-};
+use orbis_types::{AiApiProvider, AiEngineConfig, AiEngineMode, LensResult, OrbisCommand, OrbisResponse, SearchHit};
 use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;
@@ -43,10 +36,7 @@ pub enum AiStreamEvent {
 }
 
 fn clean_ctx_field(raw: &str, max_chars: usize) -> String {
-    raw.chars()
-        .filter(|c| !c.is_control() && *c != '`')
-        .take(max_chars)
-        .collect()
+    raw.chars().filter(|c| !c.is_control() && *c != '`').take(max_chars).collect()
 }
 
 fn build_system_prompt(ctx: &AiLiveContext) -> String {
@@ -86,8 +76,10 @@ fn action_label(cmd: &OrbisCommand) -> String {
         OrbisCommand::PlayTrack { track_id, .. } => format!("Queue: {track_id}"),
         OrbisCommand::SetVolume { volume } | OrbisCommand::AiSetVolume { volume } => format!("Volume {volume}%"),
         OrbisCommand::SwitchDeck { deck_id } => format!("Deck: {deck_id}"),
-        OrbisCommand::Play => "Play".into(), OrbisCommand::Pause => "Pause".into(),
-        OrbisCommand::Next => "Next".into(), OrbisCommand::Prev => "Previous".into(),
+        OrbisCommand::Play => "Play".into(),
+        OrbisCommand::Pause => "Pause".into(),
+        OrbisCommand::Next => "Next".into(),
+        OrbisCommand::Prev => "Previous".into(),
         _ => "Action".into(),
     }
 }
@@ -95,31 +87,57 @@ fn action_label(cmd: &OrbisCommand) -> String {
 pub async fn run_ai_turn(core: &CoreHandle, cfg: &AiEngineConfig, clis: &[DetectedCli], ctx: &AiLiveContext, input: &str) -> AiTurnOutput {
     let out = Arc::new(std::sync::Mutex::new(None));
     let cap = Arc::clone(&out);
-    run_ai_turn_stream(core, cfg, clis, ctx, input, Arc::new(move |ev| {
-        if let AiStreamEvent::Done(done) = ev && let Ok(mut g) = cap.lock() { *g = Some(done); }
-    })).await;
+    run_ai_turn_stream(
+        core,
+        cfg,
+        clis,
+        ctx,
+        input,
+        Arc::new(move |ev| {
+            if let AiStreamEvent::Done(done) = ev
+                && let Ok(mut g) = cap.lock()
+            {
+                *g = Some(done);
+            }
+        }),
+    )
+    .await;
     out.lock().ok().and_then(|mut g| g.take()).unwrap_or(AiTurnOutput {
-        backend_label: "Offline".into(), reply: "No response".into(), executed_actions: Vec::new(), search_hits: None, lens_result: None,
+        backend_label: "Offline".into(),
+        reply: "No response".into(),
+        executed_actions: Vec::new(),
+        search_hits: None,
+        lens_result: None,
     })
 }
 
 pub async fn run_ai_turn_stream(
-    core: &CoreHandle, cfg: &AiEngineConfig, clis: &[DetectedCli], ctx: &AiLiveContext,
-    input: &str, emit: Arc<dyn Fn(AiStreamEvent) + Send + Sync>,
+    core: &CoreHandle,
+    cfg: &AiEngineConfig,
+    clis: &[DetectedCli],
+    ctx: &AiLiveContext,
+    input: &str,
+    emit: Arc<dyn Fn(AiStreamEvent) + Send + Sync>,
 ) {
     let trimmed = input.trim();
     if let Some(cmd) = parse_slash_command(trimmed) {
         let resp = core.send(cmd).await;
-        let search_hits = match resp { OrbisResponse::Search(h) => Some(h), _ => None };
-        emit(AiStreamEvent::Done(AiTurnOutput { backend_label: "Slash".into(), reply: format!("Executed `{trimmed}`"), executed_actions: vec![trimmed.into()], search_hits, lens_result: None }));
+        let search_hits = match resp {
+            OrbisResponse::Search(h) => Some(h),
+            _ => None,
+        };
+        emit(AiStreamEvent::Done(AiTurnOutput {
+            backend_label: "Slash".into(),
+            reply: format!("Executed `{trimmed}`"),
+            executed_actions: vec![trimmed.into()],
+            search_hits,
+            lens_result: None,
+        }));
         return;
     }
     let sys = build_system_prompt(ctx);
     let provider = cfg.api_provider;
-    let key_pair = tokio::task::spawn_blocking(move || resolve_provider_key(provider))
-        .await
-        .ok()
-        .flatten();
+    let key_pair = tokio::task::spawn_blocking(move || resolve_provider_key(provider)).await.ok().flatten();
     let active = resolve_active_backend(cfg, clis, key_pair.is_some());
     let mut llm_res: Option<(String, Result<String, String>)> = None;
     let mut primary_err: Option<(String, String)> = None;
@@ -135,9 +153,9 @@ pub async fn run_ai_turn_stream(
         emit(AiStreamEvent::Started { backend_label: display_backend.clone() });
         let full = format!("{sys}\n\nUSER REQUEST:\n{trimmed}");
         let cb = Arc::clone(&emit);
-        let res = tokio::task::spawn_blocking(move || {
-            call_cli_stream(kind, &bin, &full, pref.as_ref(), |d| cb(AiStreamEvent::Delta(d.to_string())))
-        }).await.unwrap_or_else(|e| Err(e.to_string()));
+        let res = tokio::task::spawn_blocking(move || call_cli_stream(kind, &bin, &full, pref.as_ref(), |d| cb(AiStreamEvent::Delta(d.to_string()))))
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
         match res {
             Ok(out) => llm_res = Some((display_backend, Ok(out))),
             Err(err) if cfg.mode == AiEngineMode::Cli => llm_res = Some((display_backend, Err(err))),
@@ -147,14 +165,33 @@ pub async fn run_ai_turn_stream(
     if llm_res.is_none() && (matches!(active, ActiveBackend::Api(_)) || (cfg.mode == AiEngineMode::Auto && key_pair.is_some())) {
         emit(AiStreamEvent::Started { backend_label: cfg.api_provider.label().into() });
         let key = key_pair.as_ref().map(|(k, _)| k.as_str());
-        let res = call_api_stream(cfg.api_provider, cfg.effective_endpoint(), cfg.effective_model(), key, &sys, trimmed, Duration::from_secs(30), |d| emit(AiStreamEvent::Delta(d.to_string()))).await;
+        let res = call_api_stream(cfg.api_provider, cfg.effective_endpoint(), cfg.effective_model(), key, &sys, trimmed, Duration::from_secs(30), |d| {
+            emit(AiStreamEvent::Delta(d.to_string()))
+        })
+        .await;
         llm_res = Some((cfg.api_provider.label().into(), res));
     }
     if llm_res.is_none() && cfg.mode == AiEngineMode::Auto {
-        let res = call_api_stream(AiApiProvider::Custom, AiApiProvider::Custom.default_endpoint(), AiApiProvider::Custom.default_model(), None, &sys, trimmed, Duration::from_secs(4), |d| emit(AiStreamEvent::Delta(d.to_string()))).await;
-        if res.is_ok() { llm_res = Some(("Local LLM".into(), res)); }
+        let res = call_api_stream(
+            AiApiProvider::Custom,
+            AiApiProvider::Custom.default_endpoint(),
+            AiApiProvider::Custom.default_model(),
+            None,
+            &sys,
+            trimmed,
+            Duration::from_secs(4),
+            |d| emit(AiStreamEvent::Delta(d.to_string())),
+        )
+        .await;
+        if res.is_ok() {
+            llm_res = Some(("Local LLM".into(), res));
+        }
     }
-    if llm_res.is_none() && let Some((label, err)) = primary_err { llm_res = Some((label, Err(err))); }
+    if llm_res.is_none()
+        && let Some((label, err)) = primary_err
+    {
+        llm_res = Some((label, Err(err)));
+    }
 
     let done = match llm_res {
         Some((label, Ok(raw))) => {
@@ -163,15 +200,31 @@ pub async fn run_ai_turn_stream(
             for cmd in parsed.actions.into_iter().take(8) {
                 let Some(safe) = guard_ai_command_strict(cmd) else { continue };
                 executed_actions.push(action_label(&safe));
-                match core.send(safe).await { OrbisResponse::Search(h) => search_hits = Some(h), OrbisResponse::Lens(l) => lens_result = Some(l), _ => {} }
+                match core.send(safe).await {
+                    OrbisResponse::Search(h) => search_hits = Some(h),
+                    OrbisResponse::Lens(l) => lens_result = Some(l),
+                    _ => {}
+                }
             }
-            let reply = if parsed.reply.is_empty() && !executed_actions.is_empty() { format!("Executed: {}", executed_actions.join(" · ")) } else { parsed.reply };
+            let reply =
+                if parsed.reply.is_empty() && !executed_actions.is_empty() { format!("Executed: {}", executed_actions.join(" · ")) } else { parsed.reply };
             AiTurnOutput { backend_label: label, reply, executed_actions, search_hits, lens_result }
         }
-        Some((label, Err(err))) => AiTurnOutput { backend_label: label, reply: format!("AI error: {err}"), executed_actions: Vec::new(), search_hits: None, lens_result: None },
+        Some((label, Err(err))) => {
+            AiTurnOutput { backend_label: label, reply: format!("AI error: {err}"), executed_actions: Vec::new(), search_hits: None, lens_result: None }
+        }
         None => {
-            let hits = match core.send(OrbisCommand::Search { query: trimmed.to_string(), limit: 25 }).await { OrbisResponse::Search(h) => Some(h), _ => None };
-            AiTurnOutput { backend_label: "Offline Search".into(), reply: format!("No AI Engine active — ran local fuzzy search for \"{trimmed}\""), executed_actions: Vec::new(), search_hits: hits, lens_result: None }
+            let hits = match core.send(OrbisCommand::Search { query: trimmed.to_string(), limit: 25 }).await {
+                OrbisResponse::Search(h) => Some(h),
+                _ => None,
+            };
+            AiTurnOutput {
+                backend_label: "Offline Search".into(),
+                reply: format!("No AI Engine active — ran local fuzzy search for \"{trimmed}\""),
+                executed_actions: Vec::new(),
+                search_hits: hits,
+                lens_result: None,
+            }
         }
     };
     emit(AiStreamEvent::Done(done));

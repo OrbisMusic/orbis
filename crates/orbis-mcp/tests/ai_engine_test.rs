@@ -1,17 +1,11 @@
-use orbis_mcp::ai_engine::{
-    ActiveBackend, DetectedCli, build_probe_url, is_local_endpoint, mask_secret, probe_cli_version,
-    resolve_active_backend,
-};
+use orbis_mcp::ai_engine::{ActiveBackend, DetectedCli, build_probe_url, is_local_endpoint, mask_secret, probe_cli_version, resolve_active_backend};
 use orbis_mcp::ai_models::{parse_agy_models_output, parse_api_models_json, parse_codex_models_cache};
 use orbis_mcp::ai_runtime::{
-    CliStreamChunk, build_cli_invocation, build_mcp_register_command, extract_provider_text,
-    extract_sse_delta, parse_ai_response_json, parse_cli_stream_line, visible_stream_markdown,
+    CliStreamChunk, build_cli_invocation, build_mcp_register_command, extract_provider_text, extract_sse_delta, parse_ai_response_json, parse_cli_stream_line,
+    visible_stream_markdown,
 };
 use orbis_mcp::guard_ai_command;
-use orbis_types::{
-    AiApiProvider, AiCliKind, AiCliModelPref, AiEngineConfig, AiEngineMode, DspConfig,
-    OrbisCommand, PeqBand,
-};
+use orbis_types::{AiApiProvider, AiCliKind, AiCliModelPref, AiEngineConfig, AiEngineMode, DspConfig, OrbisCommand, PeqBand};
 use serde_json::json;
 use std::path::Path;
 

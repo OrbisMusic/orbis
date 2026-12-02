@@ -12,16 +12,31 @@ use std::time::Instant;
 
 fn library(n: usize) -> Vec<Track> {
     let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
-    let mut next = move |m: usize| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x % m as u64) as usize };
+    let mut next = move |m: usize| {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        (x % m as u64) as usize
+    };
     let (albums, artists) = ((n / 12).max(1), (n / 120).max(1));
     (0..n)
         .map(|i| {
             let album = next(albums);
             Track {
-                id: format!("local-{i}"), title: format!("Track {i} {}", next(1000)), album: format!("Album {album}"),
-                artist: format!("Artist {}", album % artists), genre: format!("Genre {}", next(24)), duration: 200.0,
-                sample_rate: [44_100, 96_000][next(2)], bit_depth: 24, format: "FLAC".into(), is_lossy: false, is_dsd: false,
-                wave: Vec::new(), cover_path: None, audio_path: format!("/m/{i}.flac").into(),
+                id: format!("local-{i}"),
+                title: format!("Track {i} {}", next(1000)),
+                album: format!("Album {album}"),
+                artist: format!("Artist {}", album % artists),
+                genre: format!("Genre {}", next(24)),
+                duration: 200.0,
+                sample_rate: [44_100, 96_000][next(2)],
+                bit_depth: 24,
+                format: "FLAC".into(),
+                is_lossy: false,
+                is_dsd: false,
+                wave: Vec::new(),
+                cover_path: None,
+                audio_path: format!("/m/{i}.flac").into(),
             }
         })
         .collect()

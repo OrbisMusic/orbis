@@ -125,9 +125,7 @@ pub fn parse_lrc(raw: &str) -> ParsedLyrics {
         }
         let (stamps, body) = extract_line_timestamps(trimmed);
         if stamps.is_empty() {
-            if plain.len() < MAX_LRC_LINES
-                && !(trimmed.starts_with('[') && trimmed.ends_with(']') && trimmed.contains(':'))
-            {
+            if plain.len() < MAX_LRC_LINES && !(trimmed.starts_with('[') && trimmed.ends_with(']') && trimmed.contains(':')) {
                 plain.push(LyricLine { start_sec: 0.0, end_sec: None, text: trimmed.to_string(), words: Vec::new() });
             }
             continue;
@@ -216,11 +214,7 @@ fn parse_enhanced_words(body: &str) -> (String, Vec<LyricWord>) {
     if !tail.is_empty() {
         clean_parts.push(tail.to_string());
     }
-    if words.is_empty() {
-        (body.trim().to_string(), Vec::new())
-    } else {
-        (clean_parts.join(" "), words)
-    }
+    if words.is_empty() { (body.trim().to_string(), Vec::new()) } else { (clean_parts.join(" "), words) }
 }
 
 fn parse_mm_ss(raw: &str) -> Option<f64> {
@@ -228,9 +222,5 @@ fn parse_mm_ss(raw: &str) -> Option<f64> {
     let mins: f64 = m_str.parse().ok()?;
     let secs: f64 = s_str.parse().ok()?;
     let total = mins * 60.0 + secs;
-    if mins.is_finite() && secs.is_finite() && mins >= 0.0 && secs >= 0.0 && total.is_finite() && total <= 86_400.0 {
-        Some(total)
-    } else {
-        None
-    }
+    if mins.is_finite() && secs.is_finite() && mins >= 0.0 && secs >= 0.0 && total.is_finite() && total <= 86_400.0 { Some(total) } else { None }
 }

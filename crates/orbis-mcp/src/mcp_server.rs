@@ -1,8 +1,5 @@
 use crate::prompts::{builtin_prompts, render_prompt_messages};
-use crate::resources::{
-    URI_ACTIVE_DECK, URI_FIDELITY_LEDGER, URI_NOW_PLAYING, URI_QUEUE, list_resources,
-    read_resource, updated_uris_for_event,
-};
+use crate::resources::{URI_ACTIVE_DECK, URI_FIDELITY_LEDGER, URI_NOW_PLAYING, URI_QUEUE, list_resources, read_resource, updated_uris_for_event};
 use crate::tools::{dispatch_tool, tool_schemas};
 use anyhow::Result;
 use orbis_control::CoreHandle;
@@ -25,7 +22,13 @@ async fn read_bounded_line<R: AsyncBufRead + Unpin>(reader: &mut R, max_bytes: u
     loop {
         let available = reader.fill_buf().await?;
         if available.is_empty() {
-            return Ok(if buf.is_empty() && !exceeded { None } else if exceeded { Some(None) } else { Some(Some(String::from_utf8_lossy(&buf).into_owned())) });
+            return Ok(if buf.is_empty() && !exceeded {
+                None
+            } else if exceeded {
+                Some(None)
+            } else {
+                Some(Some(String::from_utf8_lossy(&buf).into_owned()))
+            });
         }
         if let Some(pos) = available.iter().position(|&b| b == b'\n') {
             if !exceeded && buf.len().saturating_add(pos) <= max_bytes {
@@ -65,10 +68,7 @@ pub struct OrbisMcpServer {
 
 impl OrbisMcpServer {
     pub fn new(core: CoreHandle) -> Self {
-        Self {
-            core,
-            subscriptions: Arc::new(Mutex::new(HashSet::new())),
-        }
+        Self { core, subscriptions: Arc::new(Mutex::new(HashSet::new())) }
     }
 
     pub fn core(&self) -> &CoreHandle {
@@ -137,11 +137,7 @@ impl OrbisMcpServer {
             "prompts/list" => Ok(json!({ "prompts": builtin_prompts() })),
             "prompts/get" => {
                 let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-                let arg = params
-                    .get("arguments")
-                    .and_then(Value::as_object)
-                    .and_then(|m| m.values().next())
-                    .and_then(Value::as_str);
+                let arg = params.get("arguments").and_then(Value::as_object).and_then(|m| m.values().next()).and_then(Value::as_str);
                 match render_prompt_messages(name, arg) {
                     Some(msg) => Ok(json!({
                         "messages": [{ "role": "user", "content": { "type": "text", "text": msg } }]
@@ -169,7 +165,9 @@ impl OrbisMcpServer {
         tokio::spawn(async move {
             let mut stdin = BufReader::new(tokio::io::stdin());
             while let Ok(Some(line)) = read_bounded_line(&mut stdin, MAX_STDIO_LINE_BYTES).await {
-                if line_tx.send(line).await.is_err() { break; }
+                if line_tx.send(line).await.is_err() {
+                    break;
+                }
             }
         });
 

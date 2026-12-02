@@ -8,9 +8,8 @@ use crate::state::OrbisApp;
 use crate::theme::{Palette, lerp_rgba};
 use crate::tooltip::IconTip;
 use gpui::{
-    AnyElement, Context, Font, FontStyle, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, StyledText, div, linear_color_stop, linear_gradient, prelude::FluentBuilder,
-    Rgba, TextRun, font, relative, rgb, rgba,
+    AnyElement, Context, Font, FontStyle, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Rgba, SharedString,
+    StatefulInteractiveElement, Styled, StyledText, TextRun, div, font, linear_color_stop, linear_gradient, prelude::FluentBuilder, relative, rgb, rgba,
 };
 
 /// Accent tints for text/buttons over a mix backdrop: it is a dark photo in every mode, so mix toward white/near-black, not theme ink.
@@ -74,13 +73,7 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                 .flex()
                 .items_center()
                 .cursor_pointer()
-                .child(
-                    div()
-                        .h(p.px(5.5))
-                        .w(p.px(if on { 20.0 } else { 5.5 }))
-                        .rounded(p.r(99.0))
-                        .bg(if on { p.accent } else { rgba(0xdcd6e677) }),
-                )
+                .child(div().h(p.px(5.5)).w(p.px(if on { 20.0 } else { 5.5 })).rounded(p.r(99.0)).bg(if on { p.accent } else { rgba(0xdcd6e677) }))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.session.feature_index = i;
                     this.persist();
@@ -94,7 +87,13 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
     let compact = cw < 680.0;
     let hero_h = if compact { 256.0 } else { 292.0 };
     let pad_x = if compact { 22.0 } else { 36.0 };
-    let title_sz = if cw >= 820.0 { 54.0 } else if cw >= 620.0 { 40.0 } else { 30.0 };
+    let title_sz = if cw >= 820.0 {
+        54.0
+    } else if cw >= 620.0 {
+        40.0
+    } else {
+        30.0
+    };
 
     let raw_dx = app.carousel_dx(CarouselKind::Hero);
     let drag_dx = visual_dx(raw_dx, idx == 0, idx + 1 >= mix_count);
@@ -104,24 +103,16 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
         d if d > 0.0 => idx.checked_sub(1).and_then(|i| picks.get(i)).map(|&i| (&app.mixes[i], -1.0)),
         _ => None,
     };
-    let slide = div()
-        .absolute()
-        .top_0()
-        .bottom_0()
-        .w_full()
-        .left(p.px(drag_dx))
-        .child(render_mix_backdrop(mix, &mix_seed, p.r(16.0)))
-        .when_some(neighbour, |el, (m, side)| {
-            el.child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .w_full()
-                    .left(relative(side))
-                    .child(render_mix_backdrop(m, &format!("mix-{}", mix_title(m)), p.r(16.0))),
-            )
-        });
+    let slide = div().absolute().top_0().bottom_0().w_full().left(p.px(drag_dx)).child(render_mix_backdrop(mix, &mix_seed, p.r(16.0))).when_some(
+        neighbour,
+        |el, (m, side)| {
+            el.child(div().absolute().top_0().bottom_0().w_full().left(relative(side)).child(render_mix_backdrop(
+                m,
+                &format!("mix-{}", mix_title(m)),
+                p.r(16.0),
+            )))
+        },
+    );
 
     div()
         .relative()
@@ -131,9 +122,12 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
         .rounded(p.r(16.0))
         .overflow_hidden()
         .bg(rgb(0x242032))
-        .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, _, _| {
-            this.begin_carousel_drag(CarouselKind::Hero, ev.position.x);
-        }))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, ev: &MouseDownEvent, _, _| {
+                this.begin_carousel_drag(CarouselKind::Hero, ev.position.x);
+            }),
+        )
         // A real drag swallows the release so buttons/dots under the pointer don't fire.
         .capture_any_mouse_up(cx.listener(|this, _, _, cx| {
             if this.carousel_drag.is_some_and(|d| d.kind == CarouselKind::Hero && d.moved()) {
@@ -189,7 +183,9 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                             cx.notify();
                         })),
                 )
-                .child(div().mt(p.px(6.0)).text_size(p.text(if compact { 13.4 } else { 14.5 })).text_color(backdrop_ink(p, 0.88)).child(mix.description.clone()))
+                .child(
+                    div().mt(p.px(6.0)).text_size(p.text(if compact { 13.4 } else { 14.5 })).text_color(backdrop_ink(p, 0.88)).child(mix.description.clone()),
+                )
                 .child(
                     div()
                         .mt(p.px(8.0))
@@ -222,7 +218,12 @@ pub fn render_hero(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> An
                                 .cursor_pointer()
                                 .hover(|s| s.opacity(0.92))
                                 .child(play_pause_icon(SharedString::from(format!("hero-play-morph-{idx}")), is_mix_live, 16.5, p.primary_ink))
-                                .child(div().text_size(p.text(13.6)).font_weight(FontWeight::SEMIBOLD).child(t(loc, if is_mix_live { "hero.pause" } else { "hero.play" })))
+                                .child(
+                                    div()
+                                        .text_size(p.text(13.6))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(t(loc, if is_mix_live { "hero.pause" } else { "hero.play" })),
+                                )
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.play_mix(&play_key);
                                     cx.notify();

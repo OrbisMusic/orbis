@@ -12,7 +12,9 @@ static EXTRA: RwLock<Vec<&'static str>> = RwLock::new(Vec::new());
 /// `OrbisCommand` if the daemon ever scans on its own.
 pub fn set_extra_separators(chosen: &[String]) {
     let picked = pick(chosen);
-    if let Ok(mut g) = EXTRA.write() { *g = picked; }
+    if let Ok(mut g) = EXTRA.write() {
+        *g = picked;
+    }
 }
 
 fn pick(chosen: &[String]) -> Vec<&'static str> {

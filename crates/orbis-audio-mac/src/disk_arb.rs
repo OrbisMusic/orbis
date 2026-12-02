@@ -54,8 +54,8 @@ impl Drop for DiskVolumeWatcher {
 #[cfg(target_os = "macos")]
 mod mac {
     use std::ffi::c_void;
-    use std::sync::{Arc, Mutex};
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
     use std::thread::{self, JoinHandle};
 
     type DaSessionRef = *mut c_void;
@@ -95,63 +95,64 @@ mod mac {
         }
     }
 
-    pub fn spawn_da_thread(
-        dirty: Arc<AtomicBool>,
-        stop: Arc<AtomicBool>,
-        run_loop_slot: Arc<Mutex<Option<usize>>>,
-    ) -> Option<JoinHandle<()>> {
-        thread::Builder::new().name("orbis-disk-arb".into()).spawn(move || unsafe {
-            if stop.load(Ordering::Acquire) {
-                return;
-            }
-            let session = DASessionCreate(std::ptr::null());
-            if session.is_null() {
-                return;
-            }
-            let rl = CFRunLoopGetCurrent();
-            if rl.is_null() {
-                CFRelease(session);
-                return;
-            }
-            // Retain `rl` (CF Get Rule) so `CFRunLoopStop` never touches a freed RunLoop.
-            CFRetain(rl);
-            let ctx_ptr = Arc::into_raw(dirty) as *mut c_void;
-            DARegisterDiskAppearedCallback(session, std::ptr::null(), on_disk_event, ctx_ptr);
-            DARegisterDiskDisappearedCallback(session, std::ptr::null(), on_disk_event, ctx_ptr);
-            DASessionScheduleWithRunLoop(session, rl, kCFRunLoopDefaultMode);
-
-            let should_run = match run_loop_slot.lock() {
-                Ok(mut g) if !stop.load(Ordering::Acquire) => {
-                    *g = Some(rl as usize);
-                    true
+    pub fn spawn_da_thread(dirty: Arc<AtomicBool>, stop: Arc<AtomicBool>, run_loop_slot: Arc<Mutex<Option<usize>>>) -> Option<JoinHandle<()>> {
+        thread::Builder::new()
+            .name("orbis-disk-arb".into())
+            .spawn(move || unsafe {
+                if stop.load(Ordering::Acquire) {
+                    return;
                 }
-                _ => false,
-            };
+                let session = DASessionCreate(std::ptr::null());
+                if session.is_null() {
+                    return;
+                }
+                let rl = CFRunLoopGetCurrent();
+                if rl.is_null() {
+                    CFRelease(session);
+                    return;
+                }
+                // Retain `rl` (CF Get Rule) so `CFRunLoopStop` never touches a freed RunLoop.
+                CFRetain(rl);
+                let ctx_ptr = Arc::into_raw(dirty) as *mut c_void;
+                DARegisterDiskAppearedCallback(session, std::ptr::null(), on_disk_event, ctx_ptr);
+                DARegisterDiskDisappearedCallback(session, std::ptr::null(), on_disk_event, ctx_ptr);
+                DASessionScheduleWithRunLoop(session, rl, kCFRunLoopDefaultMode);
 
-            if should_run {
-                while !stop.load(Ordering::Acquire) {
-                    let res = CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, 0);
-                    if res == K_CF_RUN_LOOP_RUN_FINISHED || res == K_CF_RUN_LOOP_RUN_STOPPED {
-                        break;
+                let should_run = match run_loop_slot.lock() {
+                    Ok(mut g) if !stop.load(Ordering::Acquire) => {
+                        *g = Some(rl as usize);
+                        true
+                    }
+                    _ => false,
+                };
+
+                if should_run {
+                    while !stop.load(Ordering::Acquire) {
+                        let res = CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, 0);
+                        if res == K_CF_RUN_LOOP_RUN_FINISHED || res == K_CF_RUN_LOOP_RUN_STOPPED {
+                            break;
+                        }
                     }
                 }
-            }
 
-            if let Ok(mut g) = run_loop_slot.lock() {
-                *g = None;
-            }
-            DAUnregisterCallback(session, on_disk_event, ctx_ptr);
-            DASessionUnscheduleFromRunLoop(session, rl, kCFRunLoopDefaultMode);
-            CFRelease(session);
-            CFRelease(rl);
-            drop(Arc::from_raw(ctx_ptr as *const AtomicBool));
-        }).ok()
+                if let Ok(mut g) = run_loop_slot.lock() {
+                    *g = None;
+                }
+                DAUnregisterCallback(session, on_disk_event, ctx_ptr);
+                DASessionUnscheduleFromRunLoop(session, rl, kCFRunLoopDefaultMode);
+                CFRelease(session);
+                CFRelease(rl);
+                drop(Arc::from_raw(ctx_ptr as *const AtomicBool));
+            })
+            .ok()
     }
 
     pub fn stop_run_loop(rl_addr: usize) {
         if rl_addr != 0 {
             // SAFETY: Caller holds `run_loop` mutex, guaranteeing `rl` is retained until cleared.
-            unsafe { CFRunLoopStop(rl_addr as CfRunLoopRef); }
+            unsafe {
+                CFRunLoopStop(rl_addr as CfRunLoopRef);
+            }
         }
     }
 }

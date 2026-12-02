@@ -6,8 +6,8 @@ use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div,
+    prelude::FluentBuilder,
 };
 
 pub(crate) fn choice_btn(
@@ -113,7 +113,9 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
                         .items_center()
                         .justify_between()
                         .gap(p.px(10.0))
-                        .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(19.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(title))
+                        .child(
+                            div().flex_1().min_w(p.px(0.0)).text_size(p.text(19.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(title),
+                        )
                         .children(header_extra)
                         .child(
                             div()
@@ -134,7 +136,18 @@ pub fn render_modal(app: &OrbisApp, kind: &ModalKind, p: Palette, cx: &mut Conte
                                 })),
                         ),
                 )
-                .child(div().id("modal-scroll").flex_1().min_h(p.px(0.0)).w_full().min_w(p.px(0.0)).p(p.px(22.0)).overflow_y_scroll().overflow_x_hidden().child(body)),
+                .child(
+                    div()
+                        .id("modal-scroll")
+                        .flex_1()
+                        .min_h(p.px(0.0))
+                        .w_full()
+                        .min_w(p.px(0.0))
+                        .p(p.px(22.0))
+                        .overflow_y_scroll()
+                        .overflow_x_hidden()
+                        .child(body),
+                ),
         )
         .into_any_element()
 }

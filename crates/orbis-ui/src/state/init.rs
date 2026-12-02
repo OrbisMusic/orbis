@@ -34,7 +34,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 impl OrbisApp {
-    pub fn new(cx: &mut Context<Self>) -> Self { Self::new_with_remote(cx, None) }
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        Self::new_with_remote(cx, None)
+    }
 
     pub fn new_with_remote(cx: &mut Context<Self>, remote_session: Option<RemoteConnectSession>) -> Self {
         let mut toasts = ToastQueue::new();
@@ -50,7 +52,13 @@ impl OrbisApp {
         let (mut tracks, mixes) = store.load_catalog();
         let album_dates = std::sync::Arc::new(store.track_added_and_year());
         let mut renames = crate::metadata_actions::Renames::default();
-        crate::metadata_actions::apply_online_overlay(&mut tracks, &store.load_all_album_metadata(), &store.load_all_track_metadata(), &store.load_all_artist_metadata(), &mut renames);
+        crate::metadata_actions::apply_online_overlay(
+            &mut tracks,
+            &store.load_all_album_metadata(),
+            &store.load_all_track_metadata(),
+            &store.load_all_artist_metadata(),
+            &mut renames,
+        );
         // The catalog's display mirror is written off the UI thread.
         let display_sync = (!db_fallback).then(|| {
             crate::display_sync::DisplaySync::spawn(
@@ -90,15 +98,21 @@ impl OrbisApp {
         if !is_remote {
             audio.sync_dsp(session.dsp.clone(), session.volume_mode, session.volume, session.muted);
             // Nothing is queued yet, so the DoP interlock cannot refuse the saved chain here.
-            if !session.au_chain.slots.is_empty() { let _ = audio.set_au_chain(session.au_chain.clone()); }
+            if !session.au_chain.slots.is_empty() {
+                let _ = audio.set_au_chain(session.au_chain.clone());
+            }
         }
         // The core restored its own queue; show it, and resume the current track where it was left.
         let mut queue = crate::queue::view::QueueView::default();
         if !is_remote && let orbis_types::OrbisResponse::Snapshot(s) = audio.send(orbis_types::OrbisCommand::GetSnapshot) {
-            if s.queue_len > 0 && let orbis_types::OrbisResponse::Snapshot(s) = audio.send(orbis_types::OrbisCommand::QueueJump { slot: s.slot as u64, autoplay: false }) {
+            if s.queue_len > 0
+                && let orbis_types::OrbisResponse::Snapshot(s) = audio.send(orbis_types::OrbisCommand::QueueJump { slot: s.slot as u64, autoplay: false })
+            {
                 audio.apply_snapshot(&s);
                 queue.apply(&s);
-                if session.elapsed > 0.0 { audio.seek(session.elapsed); }
+                if session.elapsed > 0.0 {
+                    audio.seek(session.elapsed);
+                }
             } else {
                 queue.apply(&s);
             }
@@ -109,7 +123,9 @@ impl OrbisApp {
         let core_events = remote_bridge.core_handle().subscribe_events();
         crate::frame_loop::spawn_event_loop(cx, core_events, wake_tx.clone(), wake_rx);
         crate::media_remote::install(wake_tx.clone());
-        if !is_remote && !session.au_chain.slots.is_empty() { OrbisApp::poll_au_status(cx); }
+        if !is_remote && !session.au_chain.slots.is_empty() {
+            OrbisApp::poll_au_status(cx);
+        }
 
         cx.spawn(async move |this, cx| {
             let _ = this.update(cx, |app, cx| app.spawn_startup_tasks(cx));
@@ -137,37 +153,123 @@ impl OrbisApp {
         let user_tags_view = UserTagsViewState { tags: store.load_user_tags(), ..Default::default() };
         let mut app = Self {
             focus_handle: cx.focus_handle(),
-            store, audio, tracks, track_index, classical_graph, tracks_rev: 0, display_sync, display_synced_rev: 0, liked_rev: 0, stats_rev: 0, mixes, mixes_bg: Default::default(), mixes_stamp: None, session,
-            nav: ActiveNav::Home, settings_tab: SettingsTab::General,
-            genre_sort: GenreSort::ByAlbums, genre_only_library: false, selected_genre: None, genre_bio_expanded: false,
-            album_sort: AlbumSort::ByAdded, shelf_sort: AlbumSort::ByAdded, album_dates, album_cache: Default::default(), album_fav_only: false, album_filter: String::new(), album_filter_active: false, album_grid_window: Default::default(), selected_album: None, album_about: None, nav_history: Default::default(), page_info_cache: Default::default(), artist_groups_cache: Default::default(), genre_groups_cache: Default::default(), detail_page_cache: Default::default(), liked_set_cache: Default::default(), listen_later_cache: Default::default(), top_artists_cache: Default::default(),
+            store,
+            audio,
+            tracks,
+            track_index,
+            classical_graph,
+            tracks_rev: 0,
+            display_sync,
+            display_synced_rev: 0,
+            liked_rev: 0,
+            stats_rev: 0,
+            mixes,
+            mixes_bg: Default::default(),
+            mixes_stamp: None,
+            session,
+            nav: ActiveNav::Home,
+            settings_tab: SettingsTab::General,
+            genre_sort: GenreSort::ByAlbums,
+            genre_only_library: false,
+            selected_genre: None,
+            genre_bio_expanded: false,
+            album_sort: AlbumSort::ByAdded,
+            shelf_sort: AlbumSort::ByAdded,
+            album_dates,
+            album_cache: Default::default(),
+            album_fav_only: false,
+            album_filter: String::new(),
+            album_filter_active: false,
+            album_grid_window: Default::default(),
+            selected_album: None,
+            album_about: None,
+            nav_history: Default::default(),
+            page_info_cache: Default::default(),
+            artist_groups_cache: Default::default(),
+            genre_groups_cache: Default::default(),
+            detail_page_cache: Default::default(),
+            liked_set_cache: Default::default(),
+            listen_later_cache: Default::default(),
+            top_artists_cache: Default::default(),
             artists_view: ArtistsViewState::default(),
-            modal: None, karaoke_open: false, visualizer: Default::default(), karaoke_glide_at: None, wave_probe: None, current_wave: None, slot_views: Default::default(), avatar_menu_open: false, notif_open: false, avatar_submenu: None, open_select: None, select_hot: false,
-            output_picker: OutputPickerState::default(), vol_ui: Default::default(), rating_hover: None, mini_player: MiniPlayerState::default(), spotlight: Default::default(), desktop_widgets: Default::default(),
-            queue_ui: QueueUiState::default(), queue, tracks_view: TracksViewState::default(),
+            modal: None,
+            karaoke_open: false,
+            visualizer: Default::default(),
+            karaoke_glide_at: None,
+            wave_probe: None,
+            current_wave: None,
+            slot_views: Default::default(),
+            avatar_menu_open: false,
+            notif_open: false,
+            avatar_submenu: None,
+            open_select: None,
+            select_hot: false,
+            output_picker: OutputPickerState::default(),
+            vol_ui: Default::default(),
+            rating_hover: None,
+            mini_player: MiniPlayerState::default(),
+            spotlight: Default::default(),
+            desktop_widgets: Default::default(),
+            queue_ui: QueueUiState::default(),
+            queue,
+            tracks_view: TracksViewState::default(),
             album_table: TracksViewState::album_page(),
             genre_table: TracksViewState::genre_page(),
             playlist_table: TracksViewState::playlist_page(),
             mix_table: TracksViewState::playlist_page(),
             hovered_track_row: None,
-            favorites_view: FavoritesViewState::default(), history_view,
+            favorites_view: FavoritesViewState::default(),
+            history_view,
             listen_later_view: ListenLaterViewState::default(),
             composers_view: ComposersViewState::default(),
             compositions_view: CompositionsViewState::default(),
-            radio_view: RadioViewState::default(), radio_player: LiveRadioPlayer::default(),
-            user_tags_view, search_view: SearchViewState::default(),
-            playlist_view: PlaylistViewState::default(), ai_ui: AiEngineUiState::default(),
+            radio_view: RadioViewState::default(),
+            radio_player: LiveRadioPlayer::default(),
+            user_tags_view,
+            search_view: SearchViewState::default(),
+            playlist_view: PlaylistViewState::default(),
+            ai_ui: AiEngineUiState::default(),
             engine_ui,
             shell,
-            input_text: String::new(), lens_filter: String::new(),
-            active_deck_id: "studio-reference".into(), exclusive_mode: false, resync_delay_ms: 50,
+            input_text: String::new(),
+            lens_filter: String::new(),
+            active_deck_id: "studio-reference".into(),
+            exclusive_mode: false,
+            resync_delay_ms: 50,
             remote_auth: Arc::new(PairingManager::new(remote_db)),
-            remote_port: 47_675, remote_bridge, shelf_offset: 0, shelf_wheel_accum: 0.0, carousel_drag: None, mfy_menu: None, detail_menu: None, menu_hot: None, shelf_step_px: 0.0, toasts,
-            menubar: MenuBarMarquee::new(), dock_icon: Default::default(), spectro: Default::default(), spectro_drawer: Default::default(), wave_bounds: None, vol_bounds: None, wave_dragging: false,
-            sidebar_width: SIDEBAR_MIN_WIDTH, resizing_sidebar: false, compact_sidebar_open: false,
-            layout: LayoutMetrics::default(), applied_blur: true, importing: false, wake_tx, sleep_timer: None, ui_socket: None,
-            persist_dirty: false, last_persist: Instant::now(),
-            applied_shortcuts: None, shortcut_rec: None, shortcut_rec_error: None, cmd_down_at: None, held_mods: Default::default(),
+            remote_port: 47_675,
+            remote_bridge,
+            shelf_offset: 0,
+            shelf_wheel_accum: 0.0,
+            carousel_drag: None,
+            mfy_menu: None,
+            detail_menu: None,
+            menu_hot: None,
+            shelf_step_px: 0.0,
+            toasts,
+            menubar: MenuBarMarquee::new(),
+            dock_icon: Default::default(),
+            spectro: Default::default(),
+            spectro_drawer: Default::default(),
+            wave_bounds: None,
+            vol_bounds: None,
+            wave_dragging: false,
+            sidebar_width: SIDEBAR_MIN_WIDTH,
+            resizing_sidebar: false,
+            compact_sidebar_open: false,
+            layout: LayoutMetrics::default(),
+            applied_blur: true,
+            importing: false,
+            wake_tx,
+            sleep_timer: None,
+            ui_socket: None,
+            persist_dirty: false,
+            last_persist: Instant::now(),
+            applied_shortcuts: None,
+            shortcut_rec: None,
+            shortcut_rec_error: None,
+            cmd_down_at: None,
+            held_mods: Default::default(),
         };
         app.start_ui_socket(cx);
         // Renames from profiles saved before this launch: idempotent, the new key's own data wins.

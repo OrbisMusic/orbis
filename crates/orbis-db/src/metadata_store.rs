@@ -18,23 +18,34 @@ impl OrbisStore {
         let Ok(mut stmt) = self.conn.prepare(
             "SELECT track_id, mb_release, mb_recording, mb_work, isrc, barcode, label, catalog_number, total_tracks, total_discs \
              FROM track_tag_facts WHERE track_id IN (SELECT value FROM json_each(?1))",
-        ) else { return out };
+        ) else {
+            return out;
+        };
         let rows = stmt.query_map(params![ids], |r| {
-            Ok((r.get::<_, String>(0)?, orbis_types::TagFacts {
-                mb_release: r.get(1)?, mb_recording: r.get(2)?, mb_work: r.get(3)?, isrc: r.get(4)?, barcode: r.get(5)?,
-                label: r.get(6)?, catalog_number: r.get(7)?, total_tracks: r.get(8)?, total_discs: r.get(9)?,
-            }))
+            Ok((
+                r.get::<_, String>(0)?,
+                orbis_types::TagFacts {
+                    mb_release: r.get(1)?,
+                    mb_recording: r.get(2)?,
+                    mb_work: r.get(3)?,
+                    isrc: r.get(4)?,
+                    barcode: r.get(5)?,
+                    label: r.get(6)?,
+                    catalog_number: r.get(7)?,
+                    total_tracks: r.get(8)?,
+                    total_discs: r.get(9)?,
+                },
+            ))
         });
-        if let Ok(rows) = rows { out.extend(rows.flatten()); }
+        if let Ok(rows) = rows {
+            out.extend(rows.flatten());
+        }
         out
     }
 
     fn save_meta<T: Serialize>(&self, prefix: &str, id: &str, meta: &T) -> Result<()> {
         let json = serde_json::to_string(meta)?;
-        self.conn.execute(
-            "INSERT OR REPLACE INTO kv_state (key, val) VALUES (?1, ?2)",
-            params![format!("{prefix}{id}"), json],
-        )?;
+        self.conn.execute("INSERT OR REPLACE INTO kv_state (key, val) VALUES (?1, ?2)", params![format!("{prefix}{id}"), json])?;
         Ok(())
     }
 
@@ -79,9 +90,7 @@ impl OrbisStore {
         let Ok(mut stmt) = self.conn.prepare("SELECT id, bpm, musical_key FROM tracks WHERE bpm IS NOT NULL OR musical_key IS NOT NULL") else {
             return HashMap::new();
         };
-        stmt.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))
-            .map(|rows| rows.flatten().collect())
-            .unwrap_or_default()
+        stmt.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?)))).map(|rows| rows.flatten().collect()).unwrap_or_default()
     }
 
     pub fn load_all_artist_metadata(&self) -> HashMap<String, ArtistMetadata> {

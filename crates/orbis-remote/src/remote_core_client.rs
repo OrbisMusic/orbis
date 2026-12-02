@@ -28,12 +28,7 @@ impl RemoteCoreClient {
         Self::connect_pinned(rt, ws_base_url, bearer_token, None)
     }
 
-    pub fn connect_pinned(
-        rt: &TokioRuntimeHost,
-        ws_base_url: &str,
-        bearer_token: &str,
-        expected_cert_sha256: Option<&str>,
-    ) -> Result<CoreHandle> {
+    pub fn connect_pinned(rt: &TokioRuntimeHost, ws_base_url: &str, bearer_token: &str, expected_cert_sha256: Option<&str>) -> Result<CoreHandle> {
         let use_tls = ws_base_url.get(..6).is_some_and(|p| p.eq_ignore_ascii_case("wss://"));
         let is_plain = ws_base_url.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("ws://"));
         if !use_tls && !is_plain {
@@ -202,5 +197,7 @@ async fn drain_req_rx(req_rx: &async_channel::Receiver<RpcRequest>, code: &str, 
 fn broadcast(subs: &Arc<Mutex<Vec<async_channel::Sender<CoreEvent>>>>, ev: CoreEvent) {
     let mut list = subs.lock().unwrap_or_else(|e| e.into_inner());
     list.retain(|s| !s.is_closed());
-    for s in list.iter() { let _ = s.try_send(ev.clone()); }
+    for s in list.iter() {
+        let _ = s.try_send(ev.clone());
+    }
 }

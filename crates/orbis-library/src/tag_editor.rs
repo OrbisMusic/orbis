@@ -44,42 +44,22 @@ fn patch_one(track: &Track, patch: &TagPatch, dry_run: bool) -> Result<Vec<TagDi
     if let Some(ref title) = patch.title
         && title != &track.title
     {
-        local_diffs.push(TagDiff {
-            track_id: track.id.clone(),
-            field: "title".into(),
-            before: track.title.clone(),
-            after: title.clone(),
-        });
+        local_diffs.push(TagDiff { track_id: track.id.clone(), field: "title".into(), before: track.title.clone(), after: title.clone() });
     }
     if let Some(ref artist) = patch.artist
         && artist != &track.artist
     {
-        local_diffs.push(TagDiff {
-            track_id: track.id.clone(),
-            field: "artist".into(),
-            before: track.artist.clone(),
-            after: artist.clone(),
-        });
+        local_diffs.push(TagDiff { track_id: track.id.clone(), field: "artist".into(), before: track.artist.clone(), after: artist.clone() });
     }
     if let Some(ref album) = patch.album
         && album != &track.album
     {
-        local_diffs.push(TagDiff {
-            track_id: track.id.clone(),
-            field: "album".into(),
-            before: track.album.clone(),
-            after: album.clone(),
-        });
+        local_diffs.push(TagDiff { track_id: track.id.clone(), field: "album".into(), before: track.album.clone(), after: album.clone() });
     }
     if let Some(ref genre) = patch.genre
         && genre != &track.genre
     {
-        local_diffs.push(TagDiff {
-            track_id: track.id.clone(),
-            field: "genre".into(),
-            before: track.genre.clone(),
-            after: genre.clone(),
-        });
+        local_diffs.push(TagDiff { track_id: track.id.clone(), field: "genre".into(), before: track.genre.clone(), after: genre.clone() });
     }
     if !dry_run && !local_diffs.is_empty() {
         if !fs::symlink_metadata(&track.audio_path).is_ok_and(|m| m.file_type().is_file()) {
@@ -104,10 +84,18 @@ fn patch_one(track: &Track, patch: &TagPatch, dry_run: bool) -> Result<Vec<TagDi
 }
 
 fn set_fields(tag: &mut impl Accessor, patch: &TagPatch) {
-    if let Some(ref v) = patch.title { tag.set_title(v.clone()); }
-    if let Some(ref v) = patch.artist { tag.set_artist(v.clone()); }
-    if let Some(ref v) = patch.album { tag.set_album(v.clone()); }
-    if let Some(ref v) = patch.genre { tag.set_genre(v.clone()); }
+    if let Some(ref v) = patch.title {
+        tag.set_title(v.clone());
+    }
+    if let Some(ref v) = patch.artist {
+        tag.set_artist(v.clone());
+    }
+    if let Some(ref v) = patch.album {
+        tag.set_album(v.clone());
+    }
+    if let Some(ref v) = patch.genre {
+        tag.set_genre(v.clone());
+    }
 }
 
 /// Edits the file's own ID3v2 / MP4 `ilst` tag. lofty's generic `Tag` rebuilds those from scratch on save,

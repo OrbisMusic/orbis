@@ -1,9 +1,6 @@
 use orbis_control::{OrbisCore, TokioRuntimeHost};
 use orbis_db::OrbisDb;
-use orbis_remote::{
-    PairError, PairingManager, RemoteConfig, RemoteCoreClient, RemoteServer, build_qr_matrix,
-    generate_self_signed_tls_with_fp,
-};
+use orbis_remote::{PairError, PairingManager, RemoteConfig, RemoteCoreClient, RemoteServer, build_qr_matrix, generate_self_signed_tls_with_fp};
 use orbis_types::{OrbisCommand, OrbisResponse, PlaybackPolicy, Track, VolumeMode};
 use std::fs;
 use std::path::PathBuf;
@@ -43,10 +40,7 @@ fn pairing_enforces_ttl_5_attempt_lockout_qr_and_tls_cert() {
 
     // 5 failed attempts lock this client out.
     for i in 0..4 {
-        assert_eq!(
-            auth.pair_with_pin("999999", "Bad"),
-            Err(PairError::InvalidPin { remaining_attempts: 4 - i })
-        );
+        assert_eq!(auth.pair_with_pin("999999", "Bad"), Err(PairError::InvalidPin { remaining_attempts: 4 - i }));
     }
     let locked = auth.pair_with_pin("999999", "Bad");
     assert_eq!(locked, Err(PairError::LockedOut));
@@ -100,7 +94,8 @@ fn mac_to_mac_remote_core_handle_controls_host_and_enforces_dop_interlock() {
             enable_tls: false,
             tls_dir: None,
         },
-    ).expect("start remote server");
+    )
+    .expect("start remote server");
 
     // Unauthenticated WebSocket / HTTP rejected with 401.
     let ws_url = format!("ws://127.0.0.1:{}/ws", server.local_addr.port());
@@ -126,16 +121,10 @@ fn mac_to_mac_remote_core_handle_controls_host_and_enforces_dop_interlock() {
     // SetVolumeMode is local-only, so the host switches the mode; remote SetVolume must still hit the interlock.
     let _ = core.send_blocking(OrbisCommand::SetVolumeMode { mode: VolumeMode::Fixed });
     let blocked = remote.send_blocking(OrbisCommand::SetVolume { volume: 50 });
-    assert!(
-        matches!(blocked, OrbisResponse::Error { ref code, .. } if code == "dop_volume_locked"),
-        "expected DoP interlock over WebSocket, got {blocked:?}"
-    );
+    assert!(matches!(blocked, OrbisResponse::Error { ref code, .. } if code == "dop_volume_locked"), "expected DoP interlock over WebSocket, got {blocked:?}");
 
     // PlayTrack over remote WebSocket updates host core.
-    let played = remote.send_blocking(OrbisCommand::PlayTrack {
-        track_id: "pcm-2".into(),
-        policy: PlaybackPolicy::InterruptCurrent,
-    });
+    let played = remote.send_blocking(OrbisCommand::PlayTrack { track_id: "pcm-2".into(), policy: PlaybackPolicy::InterruptCurrent });
     assert!(matches!(played, OrbisResponse::Snapshot(s) if s.current_track.as_ref().is_some_and(|t| t.id == "pcm-2")));
 
     // Pairing URL uses URL fragment (#pin=...) instead of query string (?pin=...).
@@ -146,10 +135,7 @@ fn mac_to_mac_remote_core_handle_controls_host_and_enforces_dop_interlock() {
     assert!(auth.revoke_device(&dev_id).unwrap());
     let mut disconnected = false;
     for _ in 0..40 {
-        if matches!(
-            remote.send_blocking(OrbisCommand::GetSnapshot),
-            OrbisResponse::Error { .. }
-        ) {
+        if matches!(remote.send_blocking(OrbisCommand::GetSnapshot), OrbisResponse::Error { .. }) {
             disconnected = true;
             break;
         }
@@ -183,7 +169,8 @@ fn tls_1_3_wss_remote_server_and_client_handshake_and_dispatch() {
             enable_tls: true,
             tls_dir: None,
         },
-    ).expect("start TLS remote server");
+    )
+    .expect("start TLS remote server");
 
     let wss_url = format!("wss://127.0.0.1:{}/ws", server.local_addr.port());
     let remote = RemoteCoreClient::connect(&rt, &wss_url, &token).expect("connect wss remote");

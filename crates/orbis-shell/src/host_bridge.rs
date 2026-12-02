@@ -88,26 +88,11 @@ impl Default for OrbisHostSnapshot {
 /// Side-effect request queued by JS `"orbis"` or `cx.notify()` for execution by the shell host.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum ModActionRequest {
-    RunCommand {
-        name: String,
-        args: Value,
-    },
-    OpenOverlay {
-        mod_name: String,
-        props: Value,
-    },
-    CloseOverlay {
-        id: Option<String>,
-    },
-    Notify {
-        title: String,
-        body: Option<String>,
-        level: String,
-    },
-    SetShared {
-        key: String,
-        value: Value,
-    },
+    RunCommand { name: String, args: Value },
+    OpenOverlay { mod_name: String, props: Value },
+    CloseOverlay { id: Option<String> },
+    Notify { title: String, body: Option<String>, level: String },
+    SetShared { key: String, value: Value },
     NotifyRedraw,
 }
 
@@ -176,13 +161,7 @@ pub(crate) struct HostBridgeState {
 }
 
 impl HostBridgeState {
-    pub fn new(
-        manifest: ModManifest,
-        props: Value,
-        checking: bool,
-        snapshot: OrbisHostSnapshot,
-        services: ModVmServices,
-    ) -> Self {
+    pub fn new(manifest: ModManifest, props: Value, checking: bool, snapshot: OrbisHostSnapshot, services: ModVmServices) -> Self {
         let storage = LocalStorageState::load(services.home.as_ref(), &manifest.name, checking);
         let props_json = serde_json::to_string(&props).unwrap_or_else(|_| "{}".into());
         let snapshot_json = serde_json::to_string(&snapshot).unwrap_or_else(|_| "{}".into());
@@ -219,12 +198,7 @@ impl HostBridgeState {
 
     pub fn mark_dirty(&mut self) {
         self.dirty = true;
-        if !self.in_render
-            && !matches!(
-                self.pending_actions.last(),
-                Some(ModActionRequest::NotifyRedraw)
-            )
-        {
+        if !self.in_render && !matches!(self.pending_actions.last(), Some(ModActionRequest::NotifyRedraw)) {
             self.pending_actions.push(ModActionRequest::NotifyRedraw);
         }
     }

@@ -6,10 +6,7 @@ use crate::shell_host::{HostCtx, render_content};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
-use gpui::{
-    AnyElement, Context, Div, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, div,
-};
+use gpui::{AnyElement, Context, Div, InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString, StatefulInteractiveElement, Styled, div};
 use orbis_deck::{BlockContent, FloatingAlign, FloatingEdge, ModPlace};
 use serde_json::json;
 
@@ -18,18 +15,9 @@ pub(crate) fn render_docks(h: &HostCtx, main: Div, cx: &mut Context<OrbisApp>) -
     let ws = &h.app.shell.workspace;
     let mut zone = |place: ModPlace| -> Vec<AnyElement> {
         // Takeover themes suppress unrelated auto-docked mods (compose already drops them).
-        ws.auto_docked
-            .iter()
-            .filter(|(pl, _)| *pl == place && !ws.theme.takeover)
-            .filter_map(|(_, name)| dock_el(h, name, cx))
-            .collect()
+        ws.auto_docked.iter().filter(|(pl, _)| *pl == place && !ws.theme.takeover).filter_map(|(_, name)| dock_el(h, name, cx)).collect()
     };
-    let (top, left, right, bottom) = (
-        zone(ModPlace::Top),
-        zone(ModPlace::Left),
-        zone(ModPlace::Right),
-        zone(ModPlace::Bottom),
-    );
+    let (top, left, right, bottom) = (zone(ModPlace::Top), zone(ModPlace::Left), zone(ModPlace::Right), zone(ModPlace::Bottom));
     let floating = zone(ModPlace::Floating);
     let p = h.p;
     div()
@@ -40,32 +28,13 @@ pub(crate) fn render_docks(h: &HostCtx, main: Div, cx: &mut Context<OrbisApp>) -
         .flex()
         .flex_col()
         .children(top)
-        .child(
-            div()
-                .flex_1()
-                .min_h(p.px(0.0))
-                .w_full()
-                .flex()
-                .flex_row()
-                .children(left)
-                .child(main)
-                .children(right),
-        )
+        .child(div().flex_1().min_h(p.px(0.0)).w_full().flex().flex_row().children(left).child(main).children(right))
         .children(bottom)
-        .children(floating.into_iter().map(|el| {
-            div()
-                .absolute()
-                .bottom(p.px(96.0))
-                .right(p.px(24.0))
-                .child(el)
-        }))
+        .children(floating.into_iter().map(|el| div().absolute().bottom(p.px(96.0)).right(p.px(24.0)).child(el)))
 }
 
 fn dock_el(h: &HostCtx, name: &str, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
-    let content = BlockContent::Mod {
-        mod_name: name.to_string(),
-        props: json!({}),
-    };
+    let content = BlockContent::Mod { mod_name: name.to_string(), props: json!({}) };
     let el = render_content(h, &content, &format!("dock:{name}"), cx)?;
     Some(div().flex_shrink_0().child(el).into_any_element())
 }
@@ -74,25 +43,12 @@ fn dock_el(h: &HostCtx, name: &str, cx: &mut Context<OrbisApp>) -> Option<AnyEle
 pub(crate) fn render_floating(h: &HostCtx, cx: &mut Context<OrbisApp>) -> Vec<AnyElement> {
     let p = h.p;
     let mut out = Vec::new();
-    for f in h
-        .app
-        .shell
-        .workspace
-        .layout
-        .floating
-        .iter()
-        .filter(|f| !f.hidden)
-    {
+    for f in h.app.shell.workspace.layout.floating.iter().filter(|f| !f.hidden) {
         let Some(body) = render_content(h, &f.content, &format!("float:{}", f.id), cx) else {
             continue;
         };
         let horizontal = matches!(f.edge, FloatingEdge::Top | FloatingEdge::Bottom);
-        let mut el = div()
-            .id(SharedString::from(format!("float-{}", f.id)))
-            .absolute()
-            .flex()
-            .overflow_hidden()
-            .child(body);
+        let mut el = div().id(SharedString::from(format!("float-{}", f.id))).absolute().flex().overflow_hidden().child(body);
         el = match f.edge {
             FloatingEdge::Top => el.top_0(),
             FloatingEdge::Bottom => el.bottom_0(),
@@ -109,11 +65,7 @@ pub(crate) fn render_floating(h: &HostCtx, cx: &mut Context<OrbisApp>) -> Vec<An
         };
         if let Some(peek) = f.peek {
             let open = p.px(4000.0);
-            el = if horizontal {
-                el.max_h(p.px(peek)).hover(move |s| s.max_h(open))
-            } else {
-                el.max_w(p.px(peek)).hover(move |s| s.max_w(open))
-            };
+            el = if horizontal { el.max_h(p.px(peek)).hover(move |s| s.max_h(open)) } else { el.max_w(p.px(peek)).hover(move |s| s.max_w(open)) };
         }
         out.push(el.into_any_element());
     }
@@ -125,22 +77,10 @@ pub(crate) fn render_mod_overlays(h: &HostCtx, cx: &mut Context<OrbisApp>) -> Ve
     let overlays = &h.app.shell.overlays;
     let mut out = Vec::new();
     for (id, name, props) in overlays {
-        let content = BlockContent::Mod {
-            mod_name: name.clone(),
-            props: props.clone(),
-        };
+        let content = BlockContent::Mod { mod_name: name.clone(), props: props.clone() };
         if let Some(body) = render_content(h, &content, &format!("overlay:{id}"), cx) {
-            let card = div()
-                .occlude()
-                .max_w(gpui::relative(0.9))
-                .max_h(gpui::relative(0.9))
-                .child(body);
-            let layer = div()
-                .absolute()
-                .inset_0()
-                .flex()
-                .items_center()
-                .justify_center();
+            let card = div().occlude().max_w(gpui::relative(0.9)).max_h(gpui::relative(0.9)).child(body);
+            let layer = div().absolute().inset_0().flex().items_center().justify_center();
             out.push(layer.child(card).into_any_element());
         }
     }
@@ -150,7 +90,8 @@ pub(crate) fn render_mod_overlays(h: &HostCtx, cx: &mut Context<OrbisApp>) -> Ve
 /// Settings in a native modal for layouts that mount neither `stage` nor `settings`.
 pub fn render_settings_modal(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     div()
-        .id("settings-modal-backdrop").occlude()
+        .id("settings-modal-backdrop")
+        .occlude()
         .absolute()
         .inset_0()
         .bg(p.backdrop)

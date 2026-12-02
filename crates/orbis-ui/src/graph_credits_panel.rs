@@ -2,10 +2,7 @@ use crate::assets::icon_svg;
 use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::*,
-};
+use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
 use orbis_types::AlbumGraphDetails;
 
 /// Renders Classical `Works / Movements`, clickable `Credits` lineage pills (hyperlink -> Facet Lens).
@@ -23,12 +20,7 @@ pub fn render_album_graph_section(
 }
 
 /// Renders pre-fetched Classical `Works / Movements` and clickable `Credits` without hitting IPC per frame.
-pub fn render_album_graph_details(
-    app: &OrbisApp,
-    details: &AlbumGraphDetails,
-    p: Palette,
-    cx: &mut Context<OrbisApp>,
-) -> Option<AnyElement> {
+pub fn render_album_graph_details(app: &OrbisApp, details: &AlbumGraphDetails, p: Palette, cx: &mut Context<OrbisApp>) -> Option<AnyElement> {
     let loc = app.session.locale;
     let cur_id = app.current_track().map(|tr| tr.id.as_str()).unwrap_or("");
     let playing = app.is_playing();
@@ -49,14 +41,40 @@ pub fn render_album_graph_details(
                     let active = playing && mv.track_id == cur_id;
                     let tid = mv.track_id.clone();
                     div()
-                        .id(("alb-mv", wi * 128 + mi)).group("alb-mv")
-                        .w_full().px(p.px(10.0)).py(p.px(6.0)).rounded(p.r(7.0))
-                        .flex().items_center().gap(p.px(10.0)).cursor_pointer()
+                        .id(("alb-mv", wi * 128 + mi))
+                        .group("alb-mv")
+                        .w_full()
+                        .px(p.px(10.0))
+                        .py(p.px(6.0))
+                        .rounded(p.r(7.0))
+                        .flex()
+                        .items_center()
+                        .gap(p.px(10.0))
+                        .cursor_pointer()
                         .when(active, |el| el.bg(p.active_glass))
                         .hover(|s| s.bg(p.active_bg))
-                        .child(div().w(p.px(22.0)).text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(if active { p.accent } else { p.muted }).child(format!("{}.", mv.index)))
-                        .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.8)).text_color(if active { p.accent } else { p.ink }).truncate().child(mv.title.clone()))
-                        .child(div().flex_shrink_0().when(!active, |el| el.opacity(0.0).group_hover("alb-mv", |s| s.opacity(1.0))).child(icon_svg("play-fill", 10.0 * p.m.zoom, if active { p.accent } else { p.muted })))
+                        .child(
+                            div()
+                                .w(p.px(22.0))
+                                .text_size(p.text(11.4))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(if active { p.accent } else { p.muted })
+                                .child(format!("{}.", mv.index)),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(p.px(0.0))
+                                .text_size(p.text(12.8))
+                                .text_color(if active { p.accent } else { p.ink })
+                                .truncate()
+                                .child(mv.title.clone()),
+                        )
+                        .child(div().flex_shrink_0().when(!active, |el| el.opacity(0.0).group_hover("alb-mv", |s| s.opacity(1.0))).child(icon_svg(
+                            "play-fill",
+                            10.0 * p.m.zoom,
+                            if active { p.accent } else { p.muted },
+                        )))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.start_track_from_shelf(&tid);
                             cx.notify();
@@ -66,8 +84,15 @@ pub fn render_album_graph_details(
                 .collect();
 
             div()
-                .w_full().p(p.px(14.0)).rounded(p.r(12.0)).bg(p.card).border(p.bw()).border_color(p.edge)
-                .flex().flex_col().gap(p.px(6.0))
+                .w_full()
+                .p(p.px(14.0))
+                .rounded(p.r(12.0))
+                .bg(p.card)
+                .border(p.bw())
+                .border_color(p.edge)
+                .flex()
+                .flex_col()
+                .gap(p.px(6.0))
                 .child(div().text_size(p.text(14.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(work.title.clone()))
                 .child(div().text_size(p.text(11.8)).text_color(p.subtle).child(sub))
                 .when(!mv_rows.is_empty(), |el| {
@@ -87,9 +112,16 @@ pub fn render_album_graph_details(
             let person_click = cr.person.clone();
             div()
                 .id(("alb-credit", ci))
-                .px(p.px(10.0)).py(p.px(5.0)).rounded(p.r(999.0))
-                .bg(p.card).border(p.bw()).border_color(p.edge)
-                .flex().items_center().gap(p.px(6.0)).cursor_pointer()
+                .px(p.px(10.0))
+                .py(p.px(5.0))
+                .rounded(p.r(999.0))
+                .bg(p.card)
+                .border(p.bw())
+                .border_color(p.edge)
+                .flex()
+                .items_center()
+                .gap(p.px(6.0))
+                .cursor_pointer()
                 .hover(|s| s.border_color(p.accent).bg(p.active_glass))
                 .child(div().text_size(p.text(10.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(cr.role.as_str().to_uppercase()))
                 .child(div().text_size(p.text(11.8)).text_color(p.ink).child(cr.person.clone()))
@@ -103,17 +135,26 @@ pub fn render_album_graph_details(
 
     Some(
         div()
-            .w_full().flex().flex_col().gap(p.px(14.0))
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(p.px(14.0))
             .when(!work_cards.is_empty(), |el| {
                 el.child(
-                    div().flex().flex_col().gap(p.px(10.0))
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(p.px(10.0))
                         .child(div().text_size(p.text(16.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "graph.works_title")))
                         .children(work_cards),
                 )
             })
             .when(!credit_pills.is_empty(), |el| {
                 el.child(
-                    div().flex().flex_col().gap(p.px(8.0))
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(p.px(8.0))
                         .child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "graph.credits_title")))
                         .child(div().flex().flex_wrap().gap(p.px(8.0)).children(credit_pills)),
                 )

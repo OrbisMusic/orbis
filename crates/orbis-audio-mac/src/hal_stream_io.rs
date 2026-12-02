@@ -19,12 +19,16 @@ pub(super) struct IoProcContext {
 
 #[inline]
 unsafe fn write_i32_at(base: *mut u8, idx: usize, val: i32) {
-    unsafe { std::ptr::write_unaligned(base.add(idx * 4).cast::<i32>(), val); }
+    unsafe {
+        std::ptr::write_unaligned(base.add(idx * 4).cast::<i32>(), val);
+    }
 }
 
 #[inline]
 unsafe fn write_f32_at(base: *mut u8, idx: usize, val: f32) {
-    unsafe { std::ptr::write_unaligned(base.add(idx * 4).cast::<f32>(), val); }
+    unsafe {
+        std::ptr::write_unaligned(base.add(idx * 4).cast::<f32>(), val);
+    }
 }
 
 #[inline]
@@ -41,13 +45,18 @@ fn next_word(ctx: &mut IoProcContext, want_gen: u32, playing: bool) -> [i32; 2] 
     if playing {
         loop {
             match ctx.consumer.pop() {
-                Ok((g, p)) if g == want_gen => { pair = Some(p); break; }
+                Ok((g, p)) if g == want_gen => {
+                    pair = Some(p);
+                    break;
+                }
                 Ok(_) => continue,
                 Err(_) => break,
             }
         }
     }
-    if !ctx.dop_mode { return pair.unwrap_or([0, 0]); }
+    if !ctx.dop_mode {
+        return pair.unwrap_or([0, 0]);
+    }
     const SILENCE: i32 = ((u32::from_be_bytes([0, 0, DSD_SILENCE_BYTE, DSD_SILENCE_BYTE])) << 8) as i32;
     let [l, r] = pair.unwrap_or([SILENCE, SILENCE]);
     // Re-stamp the marker so seeks, underruns and dropped words can never break the 0x05/0xFA cadence.
@@ -66,16 +75,22 @@ pub(super) unsafe extern "C" fn hal_io_proc(
     _out_time: *const c_void,
     client: *mut c_void,
 ) -> OSStatus {
-    if out_data.is_null() || client.is_null() { return 0; }
+    if out_data.is_null() || client.is_null() {
+        return 0;
+    }
     let ctx = unsafe { &mut *(client as *mut IoProcContext) };
     let num_buffers = unsafe { (*out_data).num_buffers } as usize;
-    if num_buffers == 0 { return 0; }
-    let buffers = unsafe {
-        std::slice::from_raw_parts_mut(std::ptr::addr_of_mut!((*out_data).buffers).cast::<AudioBuffer>(), num_buffers)
-    };
+    if num_buffers == 0 {
+        return 0;
+    }
+    let buffers = unsafe { std::slice::from_raw_parts_mut(std::ptr::addr_of_mut!((*out_data).buffers).cast::<AudioBuffer>(), num_buffers) };
     let want_gen = ctx.active_gen.load(Ordering::Acquire);
     while let Ok((g, _)) = ctx.consumer.peek() {
-        if *g != want_gen { let _ = ctx.consumer.pop(); } else { break; }
+        if *g != want_gen {
+            let _ = ctx.consumer.pop();
+        } else {
+            break;
+        }
     }
     let playing = ctx.playing.load(Ordering::Relaxed);
     if num_buffers >= 2 && buffers[0].num_channels < 2 {
@@ -88,7 +103,9 @@ pub(super) unsafe extern "C" fn hal_io_proc(
 }
 
 fn fill_interleaved(ctx: &mut IoProcContext, buf: &mut AudioBuffer, want_gen: u32, playing: bool) {
-    if buf.data.is_null() || buf.data_byte_size == 0 { return; }
+    if buf.data.is_null() || buf.data_byte_size == 0 {
+        return;
+    }
     let ch = ctx.channels.max(1);
     let byte_len = buf.data_byte_size as usize;
     let base = buf.data.cast::<u8>();
@@ -98,8 +115,12 @@ fn fill_interleaved(ctx: &mut IoProcContext, buf: &mut AudioBuffer, want_gen: u3
                 let (pair, off) = (next_word(ctx, want_gen, playing), f * ch);
                 unsafe {
                     write_i32_at(base, off, pair[0]);
-                    if ch > 1 { write_i32_at(base, off + 1, pair[1]); }
-                    for c in 2..ch { write_i32_at(base, off + c, 0); }
+                    if ch > 1 {
+                        write_i32_at(base, off + 1, pair[1]);
+                    }
+                    for c in 2..ch {
+                        write_i32_at(base, off + c, 0);
+                    }
                 }
             }
         }
@@ -108,8 +129,12 @@ fn fill_interleaved(ctx: &mut IoProcContext, buf: &mut AudioBuffer, want_gen: u3
             for frame in bytes.chunks_exact_mut(ch * 3) {
                 let pair = next_word(ctx, want_gen, playing);
                 write_i24_le(&mut frame[0..3], pair[0]);
-                if ch > 1 { write_i24_le(&mut frame[3..6], pair[1]); }
-                for b in frame.iter_mut().skip(6) { *b = 0; }
+                if ch > 1 {
+                    write_i24_le(&mut frame[3..6], pair[1]);
+                }
+                for b in frame.iter_mut().skip(6) {
+                    *b = 0;
+                }
             }
         }
         HalFormatKind::Float32 => {
@@ -118,8 +143,12 @@ fn fill_interleaved(ctx: &mut IoProcContext, buf: &mut AudioBuffer, want_gen: u3
                 let (pair, off) = (next_word(ctx, want_gen, playing), f * ch);
                 unsafe {
                     write_f32_at(base, off, pair[0] as f32 * INV);
-                    if ch > 1 { write_f32_at(base, off + 1, pair[1] as f32 * INV); }
-                    for c in 2..ch { write_f32_at(base, off + c, 0.0); }
+                    if ch > 1 {
+                        write_f32_at(base, off + 1, pair[1] as f32 * INV);
+                    }
+                    for c in 2..ch {
+                        write_f32_at(base, off + c, 0.0);
+                    }
                 }
             }
         }
@@ -129,13 +158,18 @@ fn fill_interleaved(ctx: &mut IoProcContext, buf: &mut AudioBuffer, want_gen: u3
 fn fill_planar(ctx: &mut IoProcContext, buffers: &mut [AudioBuffer], want_gen: u32, playing: bool) {
     const INV: f32 = 1.0 / 2_147_483_648.0;
     let (b0, b1) = (&buffers[0], &buffers[1]);
-    if b0.data.is_null() || b1.data.is_null() { return; }
+    if b0.data.is_null() || b1.data.is_null() {
+        return;
+    }
     let min_bytes = (b0.data_byte_size as usize).min(b1.data_byte_size as usize);
     match ctx.fmt_kind {
         HalFormatKind::Int32 => {
             for f in 0..min_bytes / 4 {
                 let pair = next_word(ctx, want_gen, playing);
-                unsafe { write_i32_at(b0.data.cast::<u8>(), f, pair[0]); write_i32_at(b1.data.cast::<u8>(), f, pair[1]); }
+                unsafe {
+                    write_i32_at(b0.data.cast::<u8>(), f, pair[0]);
+                    write_i32_at(b1.data.cast::<u8>(), f, pair[1]);
+                }
             }
         }
         HalFormatKind::Float32 => {
@@ -164,7 +198,9 @@ fn fill_planar(ctx: &mut IoProcContext, buffers: &mut [AudioBuffer], want_gen: u
 fn zero_buffers(buffers: &mut [AudioBuffer]) {
     for extra in buffers {
         if !extra.data.is_null() && extra.data_byte_size > 0 {
-            unsafe { std::ptr::write_bytes(extra.data.cast::<u8>(), 0, extra.data_byte_size as usize); }
+            unsafe {
+                std::ptr::write_bytes(extra.data.cast::<u8>(), 0, extra.data_byte_size as usize);
+            }
         }
     }
 }
@@ -178,17 +214,30 @@ mod tests {
     fn dop_markers_alternate_across_odd_underruns_and_stale_packer_markers() {
         let (mut prod, consumer) = RingBuffer::<super::super::HalWordFrame>::new(16);
         let mut ctx = IoProcContext {
-            consumer, active_gen: Arc::new(AtomicU32::new(1)), playing: Arc::new(AtomicBool::new(true)),
-            dop_mode: true, odd_marker: false, fmt_kind: HalFormatKind::Int32, channels: 2,
+            consumer,
+            active_gen: Arc::new(AtomicU32::new(1)),
+            playing: Arc::new(AtomicBool::new(true)),
+            dop_mode: true,
+            odd_marker: false,
+            fmt_kind: HalFormatKind::Int32,
+            channels: 2,
         };
         // Packer-side markers are deliberately all EVEN (as after a seek reset); payload must survive.
         let w = (((u32::from(DOP_MARKER_EVEN) << 16) | 0x1234) << 8) as i32;
         let mut out = Vec::new();
-        for _ in 0..3 { prod.push((1, [w, w])).unwrap(); }
-        for _ in 0..4 { out.push(next_word(&mut ctx, 1, true)); } // 3 real + 1 underrun silence word
+        for _ in 0..3 {
+            prod.push((1, [w, w])).unwrap();
+        }
+        for _ in 0..4 {
+            out.push(next_word(&mut ctx, 1, true));
+        } // 3 real + 1 underrun silence word
         prod.push((0, [w, w])).unwrap(); // stale generation, dropped
-        for _ in 0..2 { prod.push((1, [w, w])).unwrap(); }
-        for _ in 0..2 { out.push(next_word(&mut ctx, 1, true)); }
+        for _ in 0..2 {
+            prod.push((1, [w, w])).unwrap();
+        }
+        for _ in 0..2 {
+            out.push(next_word(&mut ctx, 1, true));
+        }
         for (i, [l, r]) in out.iter().enumerate() {
             let want = if i % 2 == 0 { DOP_MARKER_EVEN } else { DOP_MARKER_ODD };
             assert_eq!(((*l as u32) >> 24) as u8, want, "word {i}");

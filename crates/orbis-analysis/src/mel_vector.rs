@@ -28,9 +28,7 @@ impl StreamingMel64 {
     pub fn new(sample_rate: u32) -> Self {
         let sr = f64::from(sample_rate.max(8_000));
         let filters = build_mel_filterbank(sr, FFT_SIZE, MEL_BANDS);
-        let hann = (0..FFT_SIZE)
-            .map(|i| 0.5 * (1.0 - (2.0 * PI * i as f64 / (FFT_SIZE - 1) as f64).cos()))
-            .collect();
+        let hann = (0..FFT_SIZE).map(|i| 0.5 * (1.0 - (2.0 * PI * i as f64 / (FFT_SIZE - 1) as f64).cos())).collect();
         Self {
             filters,
             hann,
@@ -97,7 +95,14 @@ impl StreamingMel64 {
         }
         let centroid = self.mag_sq.iter().enumerate().map(|(k, p)| k as f64 * p).sum::<f64>() / total * self.bin_khz;
         let mut acc = 0.0;
-        let rolloff_bin = self.mag_sq.iter().position(|p| { acc += p; acc >= 0.85 * total }).unwrap_or(0);
+        let rolloff_bin = self
+            .mag_sq
+            .iter()
+            .position(|p| {
+                acc += p;
+                acc >= 0.85 * total
+            })
+            .unwrap_or(0);
         let log_mean = self.mag_sq.iter().map(|p| (p + 1e-12).ln()).sum::<f64>() / self.mag_sq.len() as f64;
         let flatness = (log_mean.exp() / (total / self.mag_sq.len() as f64)).clamp(0.0, 1.0);
         let w = &self.mono_buf[..FFT_SIZE];
@@ -150,9 +155,7 @@ fn build_mel_filterbank(sr: f64, fft_size: usize, bands: usize) -> Vec<Vec<(usiz
         .map(|i| {
             let mel = m_min + (m_max - m_min) * (i as f64) / ((bands + 1) as f64);
             let hz = mel_to_hz(mel);
-            ((fft_size as f64 + 1.0) * hz / sr)
-                .floor()
-                .clamp(0.0, (fft_size / 2) as f64) as usize
+            ((fft_size as f64 + 1.0) * hz / sr).floor().clamp(0.0, (fft_size / 2) as f64) as usize
         })
         .collect();
 
@@ -190,7 +193,12 @@ mod tests {
 
     fn spectral_of(mut samples: impl FnMut(usize) -> f32) -> [f32; 8] {
         let mut acc = StreamingMel64::new(44_100);
-        let pcm: Vec<f32> = (0..44_100).flat_map(|i| { let x = samples(i); [x, x] }).collect();
+        let pcm: Vec<f32> = (0..44_100)
+            .flat_map(|i| {
+                let x = samples(i);
+                [x, x]
+            })
+            .collect();
         acc.push_interleaved(&pcm);
         acc.finish_full().1
     }
@@ -200,7 +208,10 @@ mod tests {
         let tone = spectral_of(|i| (2.0 * std::f32::consts::PI * 2_000.0 * i as f32 / 44_100.0).sin());
         assert!((tone[0] - 2.0).abs() < 0.3, "centroid of a 2 kHz tone ~2 kHz: {}", tone[0]);
         let mut s = 1_u32;
-        let noise = spectral_of(|_| { s = s.wrapping_mul(1_664_525).wrapping_add(1_013_904_223); (s >> 8) as f32 / 8_388_608.0 - 1.0 });
+        let noise = spectral_of(|_| {
+            s = s.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (s >> 8) as f32 / 8_388_608.0 - 1.0
+        });
         assert!(noise[2] > 0.3 && tone[2] < 0.05, "flatness noise {} vs tone {}", noise[2], tone[2]);
         assert!(noise[3] > tone[3], "noise crosses zero more often");
     }

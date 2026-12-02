@@ -1,8 +1,6 @@
 //! Capability enforcement, grant digest validation, and filesystem anti-escalation guards.
 
-use crate::path_guard::{
-    is_protected_write_target, is_sensitive_user_path, resolve_path, verify_shipped_mod,
-};
+use crate::path_guard::{is_protected_write_target, is_sensitive_user_path, resolve_path, verify_shipped_mod};
 use orbis_deck::{FsAccess, ModManifest, OrbisHome, UserSettings, valid_slug};
 use std::error::Error;
 use std::fmt;
@@ -70,13 +68,7 @@ impl CapabilityEnforcer {
     /// explicitly revoked in `settings.capability_grants`; all other mods require a matching
     /// `granted: true` entry bound to `manifest.capability_digest()`.
     #[must_use]
-    pub fn is_approved(
-        &self,
-        mod_name: &str,
-        manifest: &ModManifest,
-        shipped_verified: bool,
-        settings: &UserSettings,
-    ) -> bool {
+    pub fn is_approved(&self, mod_name: &str, manifest: &ModManifest, shipped_verified: bool, settings: &UserSettings) -> bool {
         if manifest.capabilities.is_empty() {
             return true;
         }
@@ -94,14 +86,7 @@ impl CapabilityEnforcer {
     ///
     /// # Errors
     /// Returns [`CapError::NotDeclared`], [`CapError::NotGranted`], or [`CapError::DomainNotAllowed`].
-    pub fn check_net(
-        &self,
-        mod_name: &str,
-        manifest: &ModManifest,
-        shipped_verified: bool,
-        settings: &UserSettings,
-        url: &str,
-    ) -> Result<(), CapError> {
+    pub fn check_net(&self, mod_name: &str, manifest: &ModManifest, shipped_verified: bool, settings: &UserSettings, url: &str) -> Result<(), CapError> {
         if manifest.capabilities.net.is_empty() {
             return Err(CapError::NotDeclared);
         }
@@ -161,14 +146,7 @@ impl CapabilityEnforcer {
     ///
     /// # Errors
     /// Returns [`CapError::NotDeclared`], [`CapError::NotGranted`], or [`CapError::BinaryNotAllowed`].
-    pub fn check_exec(
-        &self,
-        mod_name: &str,
-        manifest: &ModManifest,
-        shipped_verified: bool,
-        settings: &UserSettings,
-        bin: &str,
-    ) -> Result<(), CapError> {
+    pub fn check_exec(&self, mod_name: &str, manifest: &ModManifest, shipped_verified: bool, settings: &UserSettings, bin: &str) -> Result<(), CapError> {
         if manifest.capabilities.exec.is_empty() {
             return Err(CapError::NotDeclared);
         }
@@ -179,18 +157,9 @@ impl CapabilityEnforcer {
             return Err(CapError::BinaryNotAllowed);
         }
         let has_sep = bin.contains('/') || bin.contains('\\');
-        let allowed = manifest.capabilities.exec.iter().any(|entry| {
-            if has_sep {
-                entry == bin
-            } else {
-                !entry.contains('/') && !entry.contains('\\') && entry == bin
-            }
-        });
-        if allowed {
-            Ok(())
-        } else {
-            Err(CapError::BinaryNotAllowed)
-        }
+        let allowed =
+            manifest.capabilities.exec.iter().any(|entry| if has_sep { entry == bin } else { !entry.contains('/') && !entry.contains('\\') && entry == bin });
+        if allowed { Ok(()) } else { Err(CapError::BinaryNotAllowed) }
     }
 }
 
@@ -212,11 +181,7 @@ pub(crate) fn check_net_allowlist(url: &str, allowlist: &[String]) -> Result<(),
     if host.is_empty() || host.ends_with('.') || host.contains("..") {
         return Err(CapError::DomainNotAllowed);
     }
-    if allowlist.iter().any(|pat| domain_matches(&host, pat)) {
-        Ok(())
-    } else {
-        Err(CapError::DomainNotAllowed)
-    }
+    if allowlist.iter().any(|pat| domain_matches(&host, pat)) { Ok(()) } else { Err(CapError::DomainNotAllowed) }
 }
 
 fn domain_matches(host: &str, pattern: &str) -> bool {
@@ -276,10 +241,7 @@ impl reqwest::dns::Resolve for PublicOnlyResolver {
     fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
         let host = name.as_str().to_string();
         Box::pin(async move {
-            let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), 0))
-                .await?
-                .filter(|a| is_public_ip(a.ip()))
-                .collect();
+            let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), 0)).await?.filter(|a| is_public_ip(a.ip())).collect();
             if addrs.is_empty() {
                 return Err(format!("{host} resolves only to non-public addresses").into());
             }

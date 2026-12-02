@@ -17,7 +17,9 @@ extern "C" fn on_click_activate(_this: &Object, _cmd: Sel, _sender: id) {
                 let count: usize = msg_send![windows, count];
                 for i in 0..count {
                     let win: id = msg_send![windows, objectAtIndex: i];
-                    if win == nil { continue; }
+                    if win == nil {
+                        continue;
+                    }
                     let can_main: BOOL = msg_send![win, canBecomeMainWindow];
                     if can_main != NO {
                         let mini: BOOL = msg_send![win, isMiniaturized];
@@ -38,10 +40,7 @@ fn target_class() -> &'static Class {
     REGISTER.call_once(|| {
         if let Some(mut decl) = ClassDecl::new("OrbisMenuBarTarget", class!(NSObject)) {
             unsafe {
-                decl.add_method(
-                    sel!(activateOrbis:),
-                    on_click_activate as extern "C" fn(&Object, Sel, id),
-                );
+                decl.add_method(sel!(activateOrbis:), on_click_activate as extern "C" fn(&Object, Sel, id));
             }
             decl.register();
         }

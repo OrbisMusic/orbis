@@ -19,11 +19,7 @@ pub fn render_agents_md() -> String {
     out.push_str("| Command | Group | Description | Args |\n");
     out.push_str("| :--- | :--- | :--- | :--- |\n");
     for cmd in COMMAND_CATALOG {
-        let _ = writeln!(
-            out,
-            "| `{}` | `{}` | {} | `{}` |",
-            cmd.name, cmd.group, cmd.description, cmd.args_schema
-        );
+        let _ = writeln!(out, "| `{}` | `{}` | {} | `{}` |", cmd.name, cmd.group, cmd.description, cmd.args_schema);
     }
     out
 }

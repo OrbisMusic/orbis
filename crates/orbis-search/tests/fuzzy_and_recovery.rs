@@ -27,7 +27,8 @@ fn fuzzy_search_handles_typos_and_recovers_from_crash_outbox() {
         cover_path: None,
         audio_path: PathBuf::from("/tmp/rach2.flac"),
     };
-    db.ingest_batch(vec![IngestTrack { facts: Default::default(),
+    db.ingest_batch(vec![IngestTrack {
+        facts: Default::default(),
         track,
         label: "LSO Live".into(),
         fingerprint_blake3: "fp-rach".into(),
@@ -35,12 +36,15 @@ fn fuzzy_search_handles_typos_and_recovers_from_crash_outbox() {
         credits: vec![
             Credit { track_id: "rach-2".into(), person: "Valery Gergiev".into(), role: CreditRole::Conductor },
             Credit { track_id: "rach-2".into(), person: "James Mallinson".into(), role: CreditRole::Producer },
-        ], year: None,
-    }]).unwrap();
+        ],
+        year: None,
+    }])
+    .unwrap();
     db.save_work(
         Work { id: "work-op27".into(), title: "Symphony No. 2".into(), composer: "Sergei Rachmaninoff".into(), catalog_no: Some("Op. 27".into()) },
         vec![Movement { work_id: "work-op27".into(), index: 1, title: "Largo - Allegro moderato".into(), track_id: "rach-2".into() }],
-    ).unwrap();
+    )
+    .unwrap();
 
     let idx_dir = dir.join("tantivy");
     let index = SearchIndex::open(&idx_dir).expect("open tantivy");
@@ -59,7 +63,8 @@ fn fuzzy_search_handles_typos_and_recovers_from_crash_outbox() {
     db.save_work(
         Work { id: "work-goldberg".into(), title: "Goldberg Variations".into(), composer: "Johann Sebastian Bach".into(), catalog_no: Some("BWV 988".into()) },
         vec![],
-    ).unwrap();
+    )
+    .unwrap();
     let reopened = SearchIndex::open(&idx_dir).expect("reopen tantivy");
     assert!(db.max_search_seq().unwrap() > reopened.synced_seq());
     reopened.sync_from_db(&db).expect("crash recovery replay");
@@ -75,14 +80,29 @@ fn recreated_index_reenqueues_all_tracks_after_outbox_prune() {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let db = OrbisDb::open(&dir.join("db.sqlite")).expect("open db");
-    let mk = |id: &str, title: &str| IngestTrack { facts: Default::default(),
+    let mk = |id: &str, title: &str| IngestTrack {
+        facts: Default::default(),
         track: Track {
-            id: id.into(), title: title.into(), album: "Album".into(), artist: "Artist".into(), genre: "Jazz".into(),
-            duration: 60.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false,
-            wave: vec![], cover_path: None, audio_path: PathBuf::from(format!("/tmp/{id}.flac")),
+            id: id.into(),
+            title: title.into(),
+            album: "Album".into(),
+            artist: "Artist".into(),
+            genre: "Jazz".into(),
+            duration: 60.0,
+            sample_rate: 44_100,
+            bit_depth: 16,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: vec![],
+            cover_path: None,
+            audio_path: PathBuf::from(format!("/tmp/{id}.flac")),
         },
-        label: "".into(), fingerprint_blake3: "".into(), curation: CurationState::Standard,
-        credits: vec![Credit { track_id: id.into(), person: "Bill Evans".into(), role: CreditRole::Soloist }], year: None,
+        label: "".into(),
+        fingerprint_blake3: "".into(),
+        curation: CurationState::Standard,
+        credits: vec![Credit { track_id: id.into(), person: "Bill Evans".into(), role: CreditRole::Soloist }],
+        year: None,
     };
     db.ingest_batch(vec![mk("t1", "Peace Piece"), mk("t2", "Waltz Debby")]).unwrap();
     let idx_dir = dir.join("tantivy");
@@ -116,15 +136,32 @@ fn slash_names_match_and_reingest_drops_stale_credit_docs() {
     fs::create_dir_all(&dir).unwrap();
     let db = OrbisDb::open(&dir.join("db.sqlite")).expect("open db");
     let track = Track {
-        id: "hb".into(), title: "Highway to Hell".into(), album: "Highway to Hell".into(), artist: "AC/DC".into(),
-        genre: "Rock".into(), duration: 208.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(),
-        is_lossy: false, is_dsd: false, wave: vec![], cover_path: None, audio_path: PathBuf::from("/tmp/hb.flac"),
+        id: "hb".into(),
+        title: "Highway to Hell".into(),
+        album: "Highway to Hell".into(),
+        artist: "AC/DC".into(),
+        genre: "Rock".into(),
+        duration: 208.0,
+        sample_rate: 44_100,
+        bit_depth: 16,
+        format: "FLAC".into(),
+        is_lossy: false,
+        is_dsd: false,
+        wave: vec![],
+        cover_path: None,
+        audio_path: PathBuf::from("/tmp/hb.flac"),
     };
     let ingest = |person: &str| {
-        db.ingest_batch(vec![IngestTrack { facts: Default::default(),
-            track: track.clone(), label: String::new(), fingerprint_blake3: "fp-hb".into(), curation: CurationState::Standard,
-            credits: vec![Credit { track_id: "hb".into(), person: person.into(), role: CreditRole::Producer }], year: None,
-        }]).unwrap();
+        db.ingest_batch(vec![IngestTrack {
+            facts: Default::default(),
+            track: track.clone(),
+            label: String::new(),
+            fingerprint_blake3: "fp-hb".into(),
+            curation: CurationState::Standard,
+            credits: vec![Credit { track_id: "hb".into(), person: person.into(), role: CreditRole::Producer }],
+            year: None,
+        }])
+        .unwrap();
     };
     let index = SearchIndex::open(&dir.join("tantivy")).expect("open tantivy");
 
@@ -149,11 +186,23 @@ fn vietnamese_search_ignores_diacritics_both_ways() {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let db = OrbisDb::open(&dir.join("db.sqlite")).expect("open db");
-    let mk = |id: &str, title: &str, artist: &str| IngestTrack { facts: Default::default(),
+    let mk = |id: &str, title: &str, artist: &str| IngestTrack {
+        facts: Default::default(),
         track: Track {
-            id: id.into(), title: title.into(), album: "Album".into(), artist: artist.into(), genre: "V-Pop".into(),
-            duration: 200.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false,
-            wave: vec![1; 4], cover_path: None, audio_path: PathBuf::from(format!("/tmp/{id}.flac")),
+            id: id.into(),
+            title: title.into(),
+            album: "Album".into(),
+            artist: artist.into(),
+            genre: "V-Pop".into(),
+            duration: 200.0,
+            sample_rate: 44_100,
+            bit_depth: 16,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: vec![1; 4],
+            cover_path: None,
+            audio_path: PathBuf::from(format!("/tmp/{id}.flac")),
         },
         label: String::new(),
         fingerprint_blake3: format!("fp-{id}"),
@@ -165,7 +214,8 @@ fn vietnamese_search_ignores_diacritics_both_ways() {
         mk("vi-1", "Chúng Ta Của Hiện Tại", "Sơn Tùng M-TP"),
         // NFD tag, as written from macOS filenames.
         mk("vi-2", "Bài Này Chill Phết", "\u{110}en Va\u{302}u"),
-    ]).unwrap();
+    ])
+    .unwrap();
     let index = SearchIndex::open(&dir.join("tantivy")).expect("open tantivy");
     index.sync_from_db(&db).expect("sync");
 
@@ -185,23 +235,40 @@ fn lens_text_query_uses_index_prefixes_and_keeps_other_filters() {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let db = OrbisDb::open(&dir.join("db.sqlite")).expect("open db");
-    let mk = |id: &str, title: &str, artist: &str, format: &str| IngestTrack { facts: Default::default(),
+    let mk = |id: &str, title: &str, artist: &str, format: &str| IngestTrack {
+        facts: Default::default(),
         track: Track {
-            id: id.into(), title: title.into(), album: "Kind of Blue".into(), artist: artist.into(), genre: "Jazz".into(),
-            duration: 300.0, sample_rate: 44_100, bit_depth: 16, format: format.into(), is_lossy: format == "MP3", is_dsd: false,
-            wave: vec![80; 16], cover_path: None, audio_path: PathBuf::from(format!("/tmp/{id}.flac")),
+            id: id.into(),
+            title: title.into(),
+            album: "Kind of Blue".into(),
+            artist: artist.into(),
+            genre: "Jazz".into(),
+            duration: 300.0,
+            sample_rate: 44_100,
+            bit_depth: 16,
+            format: format.into(),
+            is_lossy: format == "MP3",
+            is_dsd: false,
+            wave: vec![80; 16],
+            cover_path: None,
+            audio_path: PathBuf::from(format!("/tmp/{id}.flac")),
         },
-        label: "Columbia".into(), fingerprint_blake3: format!("fp-{id}"), curation: CurationState::Standard, credits: vec![], year: None,
+        label: "Columbia".into(),
+        fingerprint_blake3: format!("fp-{id}"),
+        curation: CurationState::Standard,
+        credits: vec![],
+        year: None,
     };
-    db.ingest_batch(vec![
-        mk("a", "So What", "Miles Davis", "FLAC"),
-        mk("b", "Blue in Green", "Miles Davis", "MP3"),
-        mk("c", "Người Lạ Ơi", "Karik", "FLAC"),
-    ]).unwrap();
+    db.ingest_batch(vec![mk("a", "So What", "Miles Davis", "FLAC"), mk("b", "Blue in Green", "Miles Davis", "MP3"), mk("c", "Người Lạ Ơi", "Karik", "FLAC")])
+        .unwrap();
     let index = SearchIndex::open(&dir.join("tantivy")).expect("open tantivy");
     index.sync_from_db(&db).expect("sync");
 
-    let ids = |q: &str| { let mut v = index.track_ids_matching(q).unwrap().unwrap(); v.sort(); v };
+    let ids = |q: &str| {
+        let mut v = index.track_ids_matching(q).unwrap().unwrap();
+        v.sort();
+        v
+    };
     assert_eq!(ids("mil kin"), ["a", "b"], "every word is a prefix match, AND across words");
     assert_eq!(ids("nguoi la"), ["c"], "accent-folded");
     assert!(ids("zzz").is_empty());
@@ -220,14 +287,29 @@ fn lens_text_query_uses_index_prefixes_and_keeps_other_filters() {
 }
 
 fn plain_track(id: &str, title: &str, path: PathBuf) -> IngestTrack {
-    IngestTrack { facts: Default::default(),
+    IngestTrack {
+        facts: Default::default(),
         track: Track {
-            id: id.into(), title: title.into(), album: "Album".into(), artist: "Artist".into(), genre: "Jazz".into(),
-            duration: 60.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false,
-            wave: vec![], cover_path: None, audio_path: path,
+            id: id.into(),
+            title: title.into(),
+            album: "Album".into(),
+            artist: "Artist".into(),
+            genre: "Jazz".into(),
+            duration: 60.0,
+            sample_rate: 44_100,
+            bit_depth: 16,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: vec![],
+            cover_path: None,
+            audio_path: path,
         },
-        label: "".into(), fingerprint_blake3: "".into(), curation: CurationState::Standard,
-        credits: vec![Credit { track_id: id.into(), person: "Bill Evans".into(), role: CreditRole::Soloist }], year: None,
+        label: "".into(),
+        fingerprint_blake3: "".into(),
+        curation: CurationState::Standard,
+        credits: vec![Credit { track_id: id.into(), person: "Bill Evans".into(), role: CreditRole::Soloist }],
+        year: None,
     }
 }
 
@@ -266,7 +348,8 @@ fn removed_tracks_leave_db_and_index_but_offline_and_present_files_stay() {
         plain_track("gone", "Peace Piece", gone.clone()),
         plain_track("kept", "Waltz Debby", kept),
         plain_track("nas", "Blue In Green", PathBuf::from("/Volumes/OrbisNoSuchVolume/x.flac")),
-    ]).unwrap();
+    ])
+    .unwrap();
     let index = SearchIndex::open(&dir.join("tantivy")).unwrap();
     index.sync_from_db(&db).unwrap();
 

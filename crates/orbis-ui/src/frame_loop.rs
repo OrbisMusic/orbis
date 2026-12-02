@@ -35,10 +35,7 @@ pub fn tree_motion(root: &UiNodeSpec) -> (bool, bool) {
     let mut stack = vec![root];
     while let Some(n) = stack.pop() {
         anims |= !n.anims.is_empty();
-        meters |= matches!(
-            n.kind,
-            UiNodeKind::VuMeter { .. } | UiNodeKind::Spectrum { .. } | UiNodeKind::Waveform { .. }
-        );
+        meters |= matches!(n.kind, UiNodeKind::VuMeter { .. } | UiNodeKind::Spectrum { .. } | UiNodeKind::Waveform { .. });
         stack.extend(n.children.iter());
     }
     (anims, meters)
@@ -47,18 +44,10 @@ pub fn tree_motion(root: &UiNodeSpec) -> (bool, bool) {
 impl OrbisApp {
     pub(crate) fn frame_demand(&self, transient: bool) -> FrameDemand {
         let root = &self.shell.workspace.layout.root;
-        let native_meter = [
-            NativeSlot::VuRack,
-            NativeSlot::Spectrum,
-            NativeSlot::Waveform,
-        ]
-        .into_iter()
-        .any(|s| tree_has_slot(root, s));
+        let native_meter = [NativeSlot::VuRack, NativeSlot::Spectrum, NativeSlot::Waveform].into_iter().any(|s| tree_has_slot(root, s));
         FrameDemand {
             playing: self.is_playing() || self.audio.preview_active,
-            meter_visible: native_meter
-                || self.shell.tree_meters
-                || self.mini_player.active,
+            meter_visible: native_meter || self.shell.tree_meters || self.mini_player.active,
             native_anim: self.shell.tree_anims,
             transient,
             dragging: self.wave_dragging
@@ -75,12 +64,20 @@ impl OrbisApp {
     pub(crate) fn frame_regions(&self, root_anim: bool, player_anim: bool, stage_anim: bool) -> u8 {
         use crate::slot_view::region;
         let d = self.frame_demand(root_anim || player_anim || stage_anim);
-        if !should_request_next_frame(d) { return 0; }
-        if self.resizing_sidebar || self.shell.drag.is_some() { return region::ALL; }
+        if !should_request_next_frame(d) {
+            return 0;
+        }
+        if self.resizing_sidebar || self.shell.drag.is_some() {
+            return region::ALL;
+        }
         let mut r = 0;
         // Meter slots and mod trees render inline in the root pass, outside the cached regions.
-        if (d.playing && d.meter_visible) || d.native_anim || root_anim { r |= region::ROOT; }
-        if player_anim || self.wave_dragging || self.vol_ui.dragging { r |= region::PLAYER; }
+        if (d.playing && d.meter_visible) || d.native_anim || root_anim {
+            r |= region::ROOT;
+        }
+        if player_anim || self.wave_dragging || self.vol_ui.dragging {
+            r |= region::PLAYER;
+        }
         if stage_anim || self.search_view.selecting || self.engine_ui.peq_dragging_band.is_some() || self.engine_ui.hs_drag.is_some() {
             r |= region::STAGE;
         }
@@ -96,7 +93,9 @@ impl OrbisApp {
                 self.shell.reload_due = Some(now + Duration::from_millis(80));
             }
         }
-        if self.shell.reload_due.is_none_or(|due| now < due) { return false; }
+        if self.shell.reload_due.is_none_or(|due| now < due) {
+            return false;
+        }
         self.shell.reload_due = None;
         let changes = std::mem::take(&mut self.shell.pending);
         let snap = self.shell_snapshot();
@@ -143,12 +142,7 @@ impl OrbisApp {
 }
 
 /// Runs `on_tick` whenever the core or the config watcher wakes us, or the tick deadline passes.
-pub(crate) fn spawn_event_loop(
-    cx: &mut Context<OrbisApp>,
-    core_events: Receiver<orbis_types::CoreEvent>,
-    wake_tx: Sender<()>,
-    wake_rx: Receiver<()>,
-) {
+pub(crate) fn spawn_event_loop(cx: &mut Context<OrbisApp>, core_events: Receiver<orbis_types::CoreEvent>, wake_tx: Sender<()>, wake_rx: Receiver<()>) {
     crate::bg_cache::set_waker(wake_tx.clone());
     cx.background_executor()
         .spawn(async move {

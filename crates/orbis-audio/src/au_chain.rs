@@ -25,9 +25,13 @@ pub struct AuChainManager {
 }
 
 impl AuChainManager {
-    pub fn list_plugins() -> Vec<AuPluginInfo> { orbis_audio_mac::list_au_effects() }
+    pub fn list_plugins() -> Vec<AuPluginInfo> {
+        orbis_audio_mac::list_au_effects()
+    }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> { self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner) }
+    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
 
     /// Applies `chain` on a loader thread and returns at once. The lock is never held while a
     /// plugin loads: an out-of-process AUv3 may wait on the main thread, which may itself be
@@ -41,7 +45,9 @@ impl AuChainManager {
         }
         let me = self.clone();
         let spawned = std::thread::Builder::new().name("orbis-au-load".into()).spawn(move || me.load(chain, rate, generation, tx));
-        if spawned.is_err() { self.lock().status = Vec::new(); }
+        if spawned.is_err() {
+            self.lock().status = Vec::new();
+        }
     }
 
     fn load(&self, chain: AuChainConfig, rate: u32, generation: u64, tx: Option<Sender<AudioCmd>>) {
@@ -80,7 +86,9 @@ impl AuChainManager {
             status.push(st);
         }
         let mut g = self.lock();
-        if self.generation.load(Ordering::Acquire) != generation { return; } // a newer edit won
+        if self.generation.load(Ordering::Acquire) != generation {
+            return;
+        } // a newer edit won
         g.live = live;
         g.status = status;
         // Send while still holding the lock so the worker receives chains in commit order: a stale
@@ -96,7 +104,9 @@ impl AuChainManager {
     pub fn capture(&self, with_state: bool) -> (AuChainConfig, Vec<AuSlotStatus>) {
         let g = self.lock();
         let mut chain = g.chain.clone();
-        if !with_state { return (chain, g.status.clone()); }
+        if !with_state {
+            return (chain, g.status.clone());
+        }
         for slot in &mut chain.slots {
             let restore_failed = g.status.iter().any(|st| st.slot_id == slot.slot_id && st.error.is_some());
             if !restore_failed
@@ -117,7 +127,9 @@ impl AuChainManager {
     /// Names and total latency (ms) of plugins audio passes through, for the ledger.
     pub fn active_summary(&self) -> Option<(Vec<String>, f64)> {
         let g = self.lock();
-        if !g.chain.enabled { return None; }
+        if !g.chain.enabled {
+            return None;
+        }
         let mut names = Vec::new();
         let mut latency = 0.0;
         for slot in g.chain.slots.iter().filter(|s| !s.bypass) {
@@ -138,7 +150,9 @@ mod tests {
     use std::sync::mpsc;
     use std::time::Duration;
 
-    const fn code(s: &[u8; 4]) -> u32 { u32::from_be_bytes(*s) }
+    const fn code(s: &[u8; 4]) -> u32 {
+        u32::from_be_bytes(*s)
+    }
     const LOWPASS: AuPluginId = AuPluginId { kind: code(b"aufx"), subtype: code(b"lpas"), manufacturer: code(b"appl") };
 
     fn chain(enabled: bool, bypass: bool) -> AuChainConfig {
@@ -155,9 +169,12 @@ mod tests {
     fn treble_rms(rack: &mut AuRack) -> f32 {
         let mut acc = 0.0;
         for block in 0..30 {
-            let mut buf: Vec<f32> = (0..1_024).map(|i| 0.5 * (2.0 * std::f32::consts::PI * 18_000.0 * ((block * 512 + i / 2) as f32) / 48_000.0).sin()).collect();
+            let mut buf: Vec<f32> =
+                (0..1_024).map(|i| 0.5 * (2.0 * std::f32::consts::PI * 18_000.0 * ((block * 512 + i / 2) as f32) / 48_000.0).sin()).collect();
             rack.process(&mut buf);
-            if block >= 15 { acc += buf.iter().map(|v| v * v).sum::<f32>() / buf.len() as f32; }
+            if block >= 15 {
+                acc += buf.iter().map(|v| v * v).sum::<f32>() / buf.len() as f32;
+            }
         }
         (acc / 15.0).sqrt()
     }

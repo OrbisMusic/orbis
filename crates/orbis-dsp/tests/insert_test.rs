@@ -11,7 +11,10 @@ fn insert_sees_unclipped_signal_and_dither_runs_after_it() {
     let mut buf: Vec<f32> = (0..512).map(|i| 0.3 * ((i as f32) * 0.05).sin()).collect();
     let mut seen_peak = 0.0_f32;
     dsp.process_stereo_f32_with(&mut buf, &mut |b: &mut [f32]| {
-        for s in b.iter_mut() { *s *= 4.0; seen_peak = seen_peak.max(s.abs()); }
+        for s in b.iter_mut() {
+            *s *= 4.0;
+            seen_peak = seen_peak.max(s.abs());
+        }
     });
     assert!(seen_peak > 1.0, "the plugin must get headroom above full scale, saw {seen_peak}");
     for &s in &buf {

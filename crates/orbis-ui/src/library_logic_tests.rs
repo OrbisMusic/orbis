@@ -101,9 +101,18 @@ fn every_track_of_an_album_shares_the_album_cards_cover_seed() {
 
 #[test]
 fn contains_ci_matches_like_lowercase_contains() {
-    for (hay, needle) in [("Kind of Blue", "blue"), ("Kind of Blue", "kind of"), ("Kind of Blue", "red"), ("ab", "abc"), ("x", ""),
-        ("Hương Sen", "hương"), ("HƯƠNG SEN", "ương s"), ("Đồi Cỏ Non", "đồi cỏ"), ("Đồi", "doi"), ("Ab", "")]
-    {
+    for (hay, needle) in [
+        ("Kind of Blue", "blue"),
+        ("Kind of Blue", "kind of"),
+        ("Kind of Blue", "red"),
+        ("ab", "abc"),
+        ("x", ""),
+        ("Hương Sen", "hương"),
+        ("HƯƠNG SEN", "ương s"),
+        ("Đồi Cỏ Non", "đồi cỏ"),
+        ("Đồi", "doi"),
+        ("Ab", ""),
+    ] {
         assert_eq!(contains_ci(hay, needle), hay.to_lowercase().contains(needle), "{hay:?} / {needle:?}");
     }
 }
@@ -118,7 +127,8 @@ fn keyed_cache_rebuilds_only_when_the_key_changes() {
     assert!(!Rc::ptr_eq(&first, &cache.get((2_u64, GenreSort::ByAlbums), build)), "a new catalog rev rebuilds");
     // The cached index form resolves to the same groups as the borrowed one.
     let resolved: Vec<_> = first.iter().map(|g| g.resolve(&tracks)).map(|g| (g.name, g.tracks.len(), g.lead.map(|t| t.id.clone()))).collect();
-    let direct: Vec<_> = group_genres(&tracks, GenreSort::ByAlbums, false).into_iter().map(|g| (g.name, g.tracks.len(), g.lead.map(|t| t.id.clone()))).collect();
+    let direct: Vec<_> =
+        group_genres(&tracks, GenreSort::ByAlbums, false).into_iter().map(|g| (g.name, g.tracks.len(), g.lead.map(|t| t.id.clone()))).collect();
     assert_eq!(resolved, direct);
 }
 

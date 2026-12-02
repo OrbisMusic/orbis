@@ -154,14 +154,31 @@ mod tests {
         std::fs::write(&bad, b"not audio at all").unwrap();
         let db = orbis_db::OrbisDb::open(&dir.join("t.sqlite")).unwrap();
         let track = orbis_types::Track {
-            id: "b".into(), title: "B".into(), album: "A".into(), artist: "X".into(), genre: String::new(), duration: 1.0,
-            sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: Vec::new(),
-            cover_path: None, audio_path: bad.clone(),
+            id: "b".into(),
+            title: "B".into(),
+            album: "A".into(),
+            artist: "X".into(),
+            genre: String::new(),
+            duration: 1.0,
+            sample_rate: 44_100,
+            bit_depth: 16,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: Vec::new(),
+            cover_path: None,
+            audio_path: bad.clone(),
         };
-        db.ingest_batch(vec![orbis_db::IngestTrack { facts: Default::default(),
-            track, label: String::new(), fingerprint_blake3: "fp".into(), curation: orbis_types::CurationState::Standard,
-            credits: Vec::new(), year: None,
-        }]).unwrap();
+        db.ingest_batch(vec![orbis_db::IngestTrack {
+            facts: Default::default(),
+            track,
+            label: String::new(),
+            fingerprint_blake3: "fp".into(),
+            curation: orbis_types::CurationState::Standard,
+            credits: Vec::new(),
+            year: None,
+        }])
+        .unwrap();
         super::analyze_and_store(&db, "b", &bad);
         assert!(db.settled_analysis_ids(crate::EMBEDDING_DIM).unwrap().contains("b"));
         let _ = std::fs::remove_dir_all(&dir);
@@ -173,11 +190,30 @@ mod tests {
         let wav = std::env::temp_dir().join(format!("orbis-wave-cap-{}.wav", std::process::id()));
         let frames = 2 * super::ANALYSIS_RATE;
         let mut b = Vec::new();
-        for chunk in [&b"RIFF"[..], &(36 + frames * 4).to_le_bytes(), b"WAVEfmt ", &16_u32.to_le_bytes(), &1_u16.to_le_bytes(),
-            &2_u16.to_le_bytes(), &super::ANALYSIS_RATE.to_le_bytes(), &(super::ANALYSIS_RATE * 4).to_le_bytes(), &4_u16.to_le_bytes(),
-            &16_u16.to_le_bytes(), b"data", &(frames * 4).to_le_bytes()] { b.extend_from_slice(chunk); }
+        for chunk in [
+            &b"RIFF"[..],
+            &(36 + frames * 4).to_le_bytes(),
+            b"WAVEfmt ",
+            &16_u32.to_le_bytes(),
+            &1_u16.to_le_bytes(),
+            &2_u16.to_le_bytes(),
+            &super::ANALYSIS_RATE.to_le_bytes(),
+            &(super::ANALYSIS_RATE * 4).to_le_bytes(),
+            &4_u16.to_le_bytes(),
+            &16_u16.to_le_bytes(),
+            b"data",
+            &(frames * 4).to_le_bytes(),
+        ] {
+            b.extend_from_slice(chunk);
+        }
         for i in 0..frames {
-            let s = if i < super::ANALYSIS_RATE { 0 } else if i % 50 < 25 { 16_000_i16 } else { -16_000 };
+            let s = if i < super::ANALYSIS_RATE {
+                0
+            } else if i % 50 < 25 {
+                16_000_i16
+            } else {
+                -16_000
+            };
             b.extend_from_slice(&s.to_le_bytes());
             b.extend_from_slice(&s.to_le_bytes());
         }

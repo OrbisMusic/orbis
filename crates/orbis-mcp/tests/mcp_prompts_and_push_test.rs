@@ -1,8 +1,5 @@
 use orbis_control::{OrbisCore, TokioRuntimeHost};
-use orbis_mcp::{
-    OrbisMcpServer, URI_ACTIVE_DECK, URI_FIDELITY_LEDGER, URI_NOW_PLAYING,
-    validate_ptt_input_isolation,
-};
+use orbis_mcp::{OrbisMcpServer, URI_ACTIVE_DECK, URI_FIDELITY_LEDGER, URI_NOW_PLAYING, validate_ptt_input_isolation};
 use orbis_types::{AudioTargetInfo, Track};
 use serde_json::json;
 use std::fs;
@@ -45,10 +42,13 @@ fn mcp_exposes_9_tools_4_resources_3_prompts_and_pushes_live_subscriptions() {
         let prompts_resp = server.handle_rpc(json!({"jsonrpc":"2.0","id":2,"method":"prompts/list"})).await.unwrap();
         let prompts = prompts_resp["result"]["prompts"].as_array().unwrap();
         assert_eq!(prompts.len(), 3);
-        let audit_prompt = server.handle_rpc(json!({
-            "jsonrpc":"2.0","id":3,"method":"prompts/get",
-            "params":{"name":"edition-mastering-auditor","arguments":{"album_query":"Kind of Blue"}}
-        })).await.unwrap();
+        let audit_prompt = server
+            .handle_rpc(json!({
+                "jsonrpc":"2.0","id":3,"method":"prompts/get",
+                "params":{"name":"edition-mastering-auditor","arguments":{"album_query":"Kind of Blue"}}
+            }))
+            .await
+            .unwrap();
         assert!(audit_prompt["result"]["messages"][0]["content"]["text"].as_str().unwrap().contains("LRA"));
 
         // Subscribe to fidelity-ledger & active-deck and trigger live update events.
@@ -58,10 +58,13 @@ fn mcp_exposes_9_tools_4_resources_3_prompts_and_pushes_live_subscriptions() {
         let _ = server.handle_rpc(json!({"jsonrpc":"2.0","id":6,"method":"resources/subscribe","params":{"uri":URI_NOW_PLAYING}})).await;
 
         // Call configure_dsp_peq -> emits LedgerUpdated & StateChanged.
-        let _ = server.handle_rpc(json!({
-            "jsonrpc":"2.0","id":7,"method":"tools/call",
-            "params":{"name":"configure_dsp_peq","arguments":{"profile_id":"hd650-harman"}}
-        })).await.unwrap();
+        let _ = server
+            .handle_rpc(json!({
+                "jsonrpc":"2.0","id":7,"method":"tools/call",
+                "params":{"name":"configure_dsp_peq","arguments":{"profile_id":"hd650-harman"}}
+            }))
+            .await
+            .unwrap();
 
         let ev = events_rx.recv().await.unwrap();
         let pushed = server.notifications_for_event(&ev).await;
@@ -69,17 +72,20 @@ fn mcp_exposes_9_tools_4_resources_3_prompts_and_pushes_live_subscriptions() {
         assert_eq!(pushed[0]["method"], "notifications/resources/updated");
 
         // Reject unsafe JS widget in generate_ui_deck before touching user decks.
-        let bad_deck = server.handle_rpc(json!({
-            "jsonrpc":"2.0","id":8,"method":"tools/call",
-            "params":{
-                "name":"generate_ui_deck",
-                "arguments":{
-                    "slug":"bad-loop",
-                    "layout_json": serde_json::to_string(&orbis_deck::studio_reference_layout()).unwrap(),
-                    "widget_js":"function render(s){ while(true){} }"
+        let bad_deck = server
+            .handle_rpc(json!({
+                "jsonrpc":"2.0","id":8,"method":"tools/call",
+                "params":{
+                    "name":"generate_ui_deck",
+                    "arguments":{
+                        "slug":"bad-loop",
+                        "layout_json": serde_json::to_string(&orbis_deck::studio_reference_layout()).unwrap(),
+                        "widget_js":"function render(s){ while(true){} }"
+                    }
                 }
-            }
-        })).await.unwrap();
+            }))
+            .await
+            .unwrap();
         assert_eq!(bad_deck["result"]["isError"], true);
     });
 
@@ -97,13 +103,9 @@ fn mcp_exposes_9_tools_4_resources_3_prompts_and_pushes_live_subscriptions() {
 
     // Streamable HTTP MCP must enforce Bearer token + DNS-rebinding Host & Origin guards.
     rt.block_on(async {
-        let bound = orbis_mcp::serve_http_mcp_with_token(
-            OrbisMcpServer::new(core.clone()),
-            "127.0.0.1:0".parse().unwrap(),
-            "test-secret-token".into(),
-        )
-        .await
-        .expect("start http mcp");
+        let bound = orbis_mcp::serve_http_mcp_with_token(OrbisMcpServer::new(core.clone()), "127.0.0.1:0".parse().unwrap(), "test-secret-token".into())
+            .await
+            .expect("start http mcp");
         let url = format!("http://{bound}/mcp");
         let body = json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
         let _ = rustls::crypto::ring::default_provider().install_default();
@@ -112,33 +114,15 @@ fn mcp_exposes_9_tools_4_resources_3_prompts_and_pushes_live_subscriptions() {
         let no_auth = client.post(&url).json(&body).send().await.unwrap();
         assert_eq!(no_auth.status(), reqwest::StatusCode::UNAUTHORIZED);
 
-        let bad_origin = client
-            .post(&url)
-            .header("Authorization", "Bearer test-secret-token")
-            .header("Origin", "https://evil.example")
-            .json(&body)
-            .send()
-            .await
-            .unwrap();
+        let bad_origin =
+            client.post(&url).header("Authorization", "Bearer test-secret-token").header("Origin", "https://evil.example").json(&body).send().await.unwrap();
         assert_eq!(bad_origin.status(), reqwest::StatusCode::FORBIDDEN);
 
-        let bad_host = client
-            .post(&url)
-            .header("Host", "evil.example:47674")
-            .header("Authorization", "Bearer test-secret-token")
-            .json(&body)
-            .send()
-            .await
-            .unwrap();
+        let bad_host =
+            client.post(&url).header("Host", "evil.example:47674").header("Authorization", "Bearer test-secret-token").json(&body).send().await.unwrap();
         assert_eq!(bad_host.status(), reqwest::StatusCode::FORBIDDEN);
 
-        let ok = client
-            .post(&url)
-            .header("Authorization", "Bearer test-secret-token")
-            .json(&body)
-            .send()
-            .await
-            .unwrap();
+        let ok = client.post(&url).header("Authorization", "Bearer test-secret-token").json(&body).send().await.unwrap();
         assert_eq!(ok.status(), reqwest::StatusCode::OK);
     });
 

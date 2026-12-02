@@ -38,9 +38,8 @@ impl VisualizerState {
 }
 
 /// Keys that drive the open visualizer (fixed, not rebindable): key glyph, i18n label.
-pub const KEYS: [(&str, &str); 6] = [
-    ("]", "viz.k_next"), ("[", "viz.k_prev"), ("L", "viz.k_lock"), ("H", "viz.k_fav"), ("F", "viz.k_full"), ("Esc", "viz.k_exit"),
-];
+pub const KEYS: [(&str, &str); 6] =
+    [("]", "viz.k_next"), ("[", "viz.k_prev"), ("L", "viz.k_lock"), ("H", "viz.k_fav"), ("F", "viz.k_full"), ("Esc", "viz.k_exit")];
 
 /// `Group/Author - Title.milk` → `Author - Title`.
 pub fn preset_label(rel: &str) -> &str {
@@ -50,19 +49,27 @@ pub fn preset_label(rel: &str) -> &str {
 
 impl OrbisApp {
     #[cfg(all(target_os = "macos", feature = "visualizer"))]
-    fn viz_stage(&self) -> Option<&mac::Stage> { self.visualizer.stage.as_deref() }
+    fn viz_stage(&self) -> Option<&mac::Stage> {
+        self.visualizer.stage.as_deref()
+    }
 
     /// The preset on screen, as `Group/name.milk`.
     pub fn viz_current(&self) -> Option<String> {
         #[cfg(all(target_os = "macos", feature = "visualizer"))]
-        { self.viz_stage().and_then(|s| s.current()) }
+        {
+            self.viz_stage().and_then(|s| s.current())
+        }
         #[cfg(not(all(target_os = "macos", feature = "visualizer")))]
-        { None }
+        {
+            None
+        }
     }
 
     /// Next/previous preset; stepping away from a locked preset unlocks it.
     pub(crate) fn viz_step(&mut self, forward: bool) {
-        if self.session.visualizer_locked.take().is_some() { self.persist(); }
+        if self.session.visualizer_locked.take().is_some() {
+            self.persist();
+        }
         #[cfg(all(target_os = "macos", feature = "visualizer"))]
         if let Some(s) = self.viz_stage() {
             s.set_prefs(self.session.visualizer_favorites_only, &self.session.visualizer_favorites, None);
@@ -77,15 +84,21 @@ impl OrbisApp {
     /// regular toast (it lands in the notification history and shows once the visualizer closes).
     fn viz_flash(&mut self, text: String, success: bool) {
         #[cfg(all(target_os = "macos", feature = "visualizer"))]
-        if let Some(s) = self.viz_stage() { s.flash(&text); }
+        if let Some(s) = self.viz_stage() {
+            s.flash(&text);
+        }
         if success { self.toast_success(text) } else { self.notify_toast(text) }
     }
 
-    pub(crate) fn viz_toggle_fullscreen(&mut self) { self.visualizer.fullscreen = !self.visualizer.fullscreen; }
+    pub(crate) fn viz_toggle_fullscreen(&mut self) {
+        self.visualizer.fullscreen = !self.visualizer.fullscreen;
+    }
 
     /// Full screen: touching the bottom edge reveals the player bar; leaving its area hides it again.
     pub(crate) fn viz_pointer(&mut self, y: f32, viewport_h: f32) -> bool {
-        if !self.visualizer.fullscreen { return false; }
+        if !self.visualizer.fullscreen {
+            return false;
+        }
         let bar_h = self.layout.player_h * self.engine_ui.theme_metrics.zoom;
         let want = if self.visualizer.bar_want { y >= viewport_h - bar_h - 12.0 } else { y >= viewport_h - 15.0 };
         want != std::mem::replace(&mut self.visualizer.bar_want, want)
@@ -95,7 +108,11 @@ impl OrbisApp {
     pub(crate) fn step_viz_bar(&mut self, now: std::time::Instant) -> bool {
         let v = &mut self.visualizer;
         let target = if v.fullscreen && v.bar_want { 1.0 } else { 0.0 };
-        if (v.bar_t - target).abs() < 0.001 { v.bar_t = target; v.bar_at = None; return false; }
+        if (v.bar_t - target).abs() < 0.001 {
+            v.bar_t = target;
+            v.bar_at = None;
+            return false;
+        }
         let dt = v.bar_at.map_or(1.0 / 120.0, |t| now.duration_since(t).as_secs_f32()).min(1.0 / 30.0);
         v.bar_at = Some(now);
         v.bar_t += (target - v.bar_t) * (1.0 - (-14.0 * dt).exp());
@@ -133,16 +150,22 @@ impl OrbisApp {
     pub(crate) fn viz_play(&mut self, rel: String) {
         self.session.visualizer_locked = Some(rel);
         self.persist();
-        if !self.visualizer.open { self.toggle_visualizer(); }
+        if !self.visualizer.open {
+            self.toggle_visualizer();
+        }
     }
 
     pub(crate) fn viz_toggle_favorite(&mut self, rel: &str) {
         let favs = &mut self.session.visualizer_favorites;
         match favs.iter().position(|f| f == rel) {
-            Some(i) => { favs.remove(i); }
+            Some(i) => {
+                favs.remove(i);
+            }
             None => favs.push(rel.to_string()),
         }
-        if self.visualizer.browse == Some(VisualizerState::FAVORITES) { self.visualizer.browse_list = self.session.visualizer_favorites.clone(); }
+        if self.visualizer.browse == Some(VisualizerState::FAVORITES) {
+            self.visualizer.browse_list = self.session.visualizer_favorites.clone();
+        }
         self.persist();
     }
 
@@ -154,7 +177,8 @@ impl OrbisApp {
             s.tick_hud();
             let changed = s.take_changed();
             // After `]` / `[`, name the preset that actually landed (the render thread picks it).
-            if changed && std::mem::take(&mut self.visualizer.announce)
+            if changed
+                && std::mem::take(&mut self.visualizer.announce)
                 && let Some(rel) = self.viz_current()
                 && let Some(s) = self.viz_stage()
             {
@@ -164,7 +188,9 @@ impl OrbisApp {
             changed
         }
         #[cfg(not(all(target_os = "macos", feature = "visualizer")))]
-        { false }
+        {
+            false
+        }
     }
 
     /// Shows a group's presets (or the starred ones) in the Settings browser; the same name again closes it.
@@ -186,7 +212,10 @@ impl OrbisApp {
             // ~1-2k file names: listed off the UI thread.
             let list = cx.background_executor().spawn(async move { presets::group_presets(group) }).await;
             let _ = this.update(cx, |app, cx| {
-                if app.visualizer.browse == Some(group) { app.visualizer.browse_list = list; cx.notify(); }
+                if app.visualizer.browse == Some(group) {
+                    app.visualizer.browse_list = list;
+                    cx.notify();
+                }
             });
         })
         .detach();
@@ -195,21 +224,33 @@ impl OrbisApp {
     }
 
     pub(crate) fn toggle_visualizer(&mut self) {
-        if !self.session.visualizer_enabled && !self.visualizer.open { return; }
+        if !self.session.visualizer_enabled && !self.visualizer.open {
+            return;
+        }
         self.visualizer.open = !self.visualizer.open;
-        if self.visualizer.open { self.karaoke_open = false; }
+        if self.visualizer.open {
+            self.karaoke_open = false;
+        }
     }
 
     /// Starts the GPU stage when the overlay opens, drops it (and its layer) when it closes, and hides the
     /// layer while a popover or modal would otherwise sit underneath it.
     pub(crate) fn sync_visualizer(&mut self, window: &Window) {
-        if !self.session.visualizer_enabled { self.visualizer.open = false; }
-        if !self.visualizer.open { self.visualizer.fullscreen = false; }
-        if !self.visualizer.fullscreen { self.visualizer.bar_want = false; }
+        if !self.session.visualizer_enabled {
+            self.visualizer.open = false;
+        }
+        if !self.visualizer.open {
+            self.visualizer.fullscreen = false;
+        }
+        if !self.visualizer.fullscreen {
+            self.visualizer.bar_want = false;
+        }
         if self.visualizer.fullscreen != self.visualizer.native_fs {
             // Only undo a full screen we entered; one the user chose before opening stays.
             if !self.visualizer.fullscreen {
-                if window.is_fullscreen() { window.toggle_fullscreen(); }
+                if window.is_fullscreen() {
+                    window.toggle_fullscreen();
+                }
                 self.visualizer.native_fs = false;
             } else if !window.is_fullscreen() {
                 window.toggle_fullscreen();
@@ -241,24 +282,37 @@ impl OrbisApp {
 pub fn render_visualizer_overlay(app: &OrbisApp, p: Palette) -> AnyElement {
     let full = app.visualizer.fullscreen;
     // Ease-out: the bar rises quickly and settles.
-    let reveal = { let t = app.visualizer.bar_t; 1.0 - (1.0 - t) * (1.0 - t) };
+    let reveal = {
+        let t = app.visualizer.bar_t;
+        1.0 - (1.0 - t) * (1.0 - t)
+    };
     let left = if app.layout.sidebar_pinned() && !full { app.layout.sidebar_w } else { 0.0 };
     #[cfg(all(target_os = "macos", feature = "visualizer"))]
     let stage = app.visualizer.stage.clone();
     div()
-        .id("visualizer-overlay").occlude()
+        .id("visualizer-overlay")
+        .occlude()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
         // Up through the titlebar row in both modes; full screen also covers the sidebar and player bar.
-        .absolute().top_0().left(p.px(left)).right_0().bottom(p.px(if full { app.layout.player_h * reveal } else { app.layout.player_h }))
+        .absolute()
+        .top_0()
+        .left(p.px(left))
+        .right_0()
+        .bottom(p.px(if full { app.layout.player_h * reveal } else { app.layout.player_h }))
         .bg(rgb(0x000000))
         .child(
-            canvas(|_, _, _| {}, move |bounds, _, window, _| {
-                #[cfg(all(target_os = "macos", feature = "visualizer"))]
-                if let Some(s) = &stage { s.place(bounds, window.scale_factor()); }
-                #[cfg(not(all(target_os = "macos", feature = "visualizer")))]
-                let _ = (bounds, window);
-            })
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| {
+                    #[cfg(all(target_os = "macos", feature = "visualizer"))]
+                    if let Some(s) = &stage {
+                        s.place(bounds, window.scale_factor());
+                    }
+                    #[cfg(not(all(target_os = "macos", feature = "visualizer")))]
+                    let _ = (bounds, window);
+                },
+            )
             .size_full(),
         )
         .into_any_element()
@@ -314,19 +368,37 @@ pub(crate) mod presets {
     static GENERATION: AtomicU64 = AtomicU64::new(0);
 
     #[derive(Clone, Copy, PartialEq, Eq)]
-    pub enum State { Installed, Installing, Absent }
+    pub enum State {
+        Installed,
+        Installing,
+        Absent,
+    }
 
-    fn job() -> std::sync::MutexGuard<'static, Job> { JOB.lock().unwrap_or_else(|e| e.into_inner()) }
-    pub fn root() -> PathBuf { orbis_db::OrbisStore::app_support_dir().join("visualizer-presets") }
-    pub fn generation() -> u64 { GENERATION.load(Ordering::Relaxed) }
-    pub fn busy() -> bool { job().running }
-    pub fn last_error() -> Option<String> { job().error.clone() }
+    fn job() -> std::sync::MutexGuard<'static, Job> {
+        JOB.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    pub fn root() -> PathBuf {
+        orbis_db::OrbisStore::app_support_dir().join("visualizer-presets")
+    }
+    pub fn generation() -> u64 {
+        GENERATION.load(Ordering::Relaxed)
+    }
+    pub fn busy() -> bool {
+        job().running
+    }
+    pub fn last_error() -> Option<String> {
+        job().error.clone()
+    }
 
     pub fn state(name: &str) -> State {
         let j = job();
-        if j.pending.contains(name) || j.active.contains(name) { State::Installing }
-        else if root().join(name).is_dir() { State::Installed }
-        else { State::Absent }
+        if j.pending.contains(name) || j.active.contains(name) {
+            State::Installing
+        } else if root().join(name).is_dir() {
+            State::Installed
+        } else {
+            State::Absent
+        }
     }
 
     /// Queues a group; `true` when the caller must run [`run_pending`] on a background thread.
@@ -344,14 +416,18 @@ pub(crate) mod presets {
         let trash = root().join(format!(".trash-{name}-{}", std::process::id()));
         if std::fs::rename(&dir, &trash).is_ok() {
             GENERATION.fetch_add(1, Ordering::Relaxed);
-            std::thread::spawn(move || { let _ = std::fs::remove_dir_all(trash); });
+            std::thread::spawn(move || {
+                let _ = std::fs::remove_dir_all(trash);
+            });
         }
     }
 
     /// Installs the default groups the first time the visualizer opens; `true` if a job must run.
     /// The root only appears once a download succeeded, so a failed first run seeds again next time.
     pub fn seed_defaults() -> bool {
-        if root().exists() { return false; }
+        if root().exists() {
+            return false;
+        }
         DEFAULT.iter().fold(false, |run, g| add(g) | run)
     }
 
@@ -360,7 +436,11 @@ pub(crate) mod presets {
         loop {
             let batch = {
                 let mut j = job();
-                if j.pending.is_empty() { j.running = false; j.active.clear(); return; }
+                if j.pending.is_empty() {
+                    j.running = false;
+                    j.active.clear();
+                    return;
+                }
                 j.active = std::mem::take(&mut j.pending);
                 j.active.clone()
             };
@@ -393,7 +473,9 @@ pub(crate) mod presets {
             std::fs::create_dir_all(&r)?;
             for g in groups {
                 let dest = r.join(g);
-                if !dest.exists() { std::fs::rename(top.join(g), dest)?; }
+                if !dest.exists() {
+                    std::fs::rename(top.join(g), dest)?;
+                }
             }
             Ok(())
         })();
@@ -450,7 +532,9 @@ pub(crate) mod presets {
         let Ok(rd) = std::fs::read_dir(dir) else { return };
         for e in rd.flatten() {
             let p = e.path();
-            if e.file_name().to_string_lossy().starts_with('.') { continue; }
+            if e.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
             if p.is_dir() {
                 walk(&p, out);
             } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("milk")) {
@@ -506,9 +590,17 @@ mod mac {
         pub locked: Option<String>,
     }
 
-    enum Cmd { Prefs(Prefs), Next, Prev }
+    enum Cmd {
+        Prefs(Prefs),
+        Next,
+        Prev,
+    }
     #[derive(Clone, Copy, Debug, PartialEq)]
-    enum Pick { Locked, Next, Prev }
+    enum Pick {
+        Locked,
+        Next,
+        Prev,
+    }
 
     /// Which preset goes on screen next: lock, history (`[` / `]`) and random rotation. Pure, so it is tested
     /// without a GPU; the render loop only reads files and calls lactea.
@@ -547,16 +639,19 @@ mod mac {
                 Pick::Prev => self.back.last().cloned(),
                 Pick::Next => self.fwd.last().cloned().or_else(|| {
                     // Favourites from a removed group are skipped; none left means the whole list.
-                    let favs: Vec<PathBuf> = if prefs.favorites_only {
-                        prefs.favorites.iter().map(|r| root.join(r)).filter(|p| list.contains(p)).collect()
-                    } else {
-                        Vec::new()
-                    };
+                    let favs: Vec<PathBuf> =
+                        if prefs.favorites_only { prefs.favorites.iter().map(|r| root.join(r)).filter(|p| list.contains(p)).collect() } else { Vec::new() };
                     let pool: &[PathBuf] = if favs.is_empty() { list } else { &favs };
-                    if pool.is_empty() { return None; }
-                    self.rng ^= self.rng << 13; self.rng ^= self.rng >> 7; self.rng ^= self.rng << 17;
+                    if pool.is_empty() {
+                        return None;
+                    }
+                    self.rng ^= self.rng << 13;
+                    self.rng ^= self.rng >> 7;
+                    self.rng ^= self.rng << 17;
                     let mut i = (self.rng % pool.len() as u64) as usize;
-                    if pool.len() > 1 && self.current.as_ref() == Some(&pool[i]) { i = (i + 1) % pool.len(); }
+                    if pool.len() > 1 && self.current.as_ref() == Some(&pool[i]) {
+                        i = (i + 1) % pool.len();
+                    }
                     Some(pool[i].clone())
                 }),
             }
@@ -565,11 +660,19 @@ mod mac {
         /// `path` is on screen now: move the history the way the pick went.
         fn landed(&mut self, pick: Pick, path: PathBuf) {
             match pick {
-                Pick::Prev => { self.back.pop(); self.fwd.extend(self.current.take()); }
-                Pick::Next if self.fwd.last() == Some(&path) => { self.fwd.pop(); self.back.extend(self.current.take()); }
+                Pick::Prev => {
+                    self.back.pop();
+                    self.fwd.extend(self.current.take());
+                }
+                Pick::Next if self.fwd.last() == Some(&path) => {
+                    self.fwd.pop();
+                    self.back.extend(self.current.take());
+                }
                 _ => {
                     self.back.extend(self.current.take());
-                    if self.back.len() > 64 { self.back.remove(0); }
+                    if self.back.len() > 64 {
+                        self.back.remove(0);
+                    }
                 }
             }
             self.current = Some(path);
@@ -605,23 +708,30 @@ mod mac {
                 let _: () = msg_send![parent, addSubview: view];
                 (view, layer)
             };
-            let shared = Arc::new(Shared { size: AtomicU64::new(0), hidden: AtomicBool::new(false), stop: AtomicBool::new(false), preset_secs: AtomicU64::new(20), current: Mutex::new(None), current_gen: AtomicU64::new(0) });
+            let shared = Arc::new(Shared {
+                size: AtomicU64::new(0),
+                hidden: AtomicBool::new(false),
+                stop: AtomicBool::new(false),
+                preset_secs: AtomicU64::new(20),
+                current: Mutex::new(None),
+                current_gen: AtomicU64::new(0),
+            });
             let (tx, rx) = std::sync::mpsc::channel();
             // The thread owns one retain on the layer, so it outlives the view when the overlay closes first.
             let _: id = unsafe { msg_send![layer, retain] };
             let layer_addr = layer as usize; // raw pointers aren't Send
             let sh = Arc::clone(&shared);
             let capture = core.clone();
-            let spawned = std::thread::Builder::new()
-                .name("orbis-visualizer".into())
-                .spawn(move || {
-                    // Utility QoS: the scheduler always prefers the UI and audio threads over this one.
-                    unsafe { pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0); }
-                    if let Err(e) = render_loop(layer_addr, &sh, &rx, core, sample_rate) {
-                        eprintln!("orbis: visualizer stopped: {e}");
-                    }
-                    let _: () = unsafe { msg_send![layer_addr as id, release] };
-                });
+            let spawned = std::thread::Builder::new().name("orbis-visualizer".into()).spawn(move || {
+                // Utility QoS: the scheduler always prefers the UI and audio threads over this one.
+                unsafe {
+                    pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
+                }
+                if let Err(e) = render_loop(layer_addr, &sh, &rx, core, sample_rate) {
+                    eprintln!("orbis: visualizer stopped: {e}");
+                }
+                let _: () = unsafe { msg_send![layer_addr as id, release] };
+            });
             if spawned.is_err() {
                 // Nothing will release the layer or ever stop capturing: undo everything set up above.
                 unsafe {
@@ -632,12 +742,24 @@ mod mac {
                 return None;
             }
             capture.set_pcm_capture(true);
-            Some(Self { view, parent, shared, core: capture, last_frame: Cell::new([0.0; 4]), tx, sent: RefCell::new(None), seen_gen: Cell::new(0), hud: Cell::new(None), hud_until: Cell::new(None) })
+            Some(Self {
+                view,
+                parent,
+                shared,
+                core: capture,
+                last_frame: Cell::new([0.0; 4]),
+                tx,
+                sent: RefCell::new(None),
+                seen_gen: Cell::new(0),
+                hud: Cell::new(None),
+                hud_until: Cell::new(None),
+            })
         }
 
         /// Moves the layer onto the overlay's bounds (GPUI: top-left origin, logical points).
         pub fn place(&self, b: Bounds<Pixels>, scale: f32) {
-            let (x, y, w, hgt) = (f64::from(f32::from(b.origin.x)), f64::from(f32::from(b.origin.y)), f64::from(f32::from(b.size.width)), f64::from(f32::from(b.size.height)));
+            let (x, y, w, hgt) =
+                (f64::from(f32::from(b.origin.x)), f64::from(f32::from(b.origin.y)), f64::from(f32::from(b.size.width)), f64::from(f32::from(b.size.height)));
             let frame = [x, y, w, hgt];
             if self.last_frame.get() != frame {
                 self.last_frame.set(frame);
@@ -654,13 +776,14 @@ mod mac {
             self.shared.size.store(((pw as u64) << 32) | ph as u64, Ordering::Relaxed);
         }
 
-        pub fn set_preset_secs(&self, secs: u16) { self.shared.preset_secs.store(u64::from(secs.max(5)), Ordering::Relaxed); }
+        pub fn set_preset_secs(&self, secs: u16) {
+            self.shared.preset_secs.store(u64::from(secs.max(5)), Ordering::Relaxed);
+        }
 
         /// Sends the prefs when they differ from what the render thread already has (no allocation otherwise).
         pub fn set_prefs(&self, favorites_only: bool, favorites: &[String], locked: Option<&String>) {
-            let same = self.sent.borrow().as_ref().is_some_and(|s| {
-                s.favorites_only == favorites_only && s.favorites == favorites && s.locked.as_ref() == locked
-            });
+            let same =
+                self.sent.borrow().as_ref().is_some_and(|s| s.favorites_only == favorites_only && s.favorites == favorites && s.locked.as_ref() == locked);
             if !same {
                 let p = Prefs { favorites_only, favorites: favorites.to_vec(), locked: locked.cloned() };
                 *self.sent.borrow_mut() = Some(p.clone());
@@ -668,9 +791,15 @@ mod mac {
             }
         }
 
-        pub fn next(&self) { let _ = self.tx.send(Cmd::Next); }
-        pub fn prev(&self) { let _ = self.tx.send(Cmd::Prev); }
-        pub fn current(&self) -> Option<String> { self.shared.current.lock().ok()?.clone() }
+        pub fn next(&self) {
+            let _ = self.tx.send(Cmd::Next);
+        }
+        pub fn prev(&self) {
+            let _ = self.tx.send(Cmd::Prev);
+        }
+        pub fn current(&self) -> Option<String> {
+            self.shared.current.lock().ok()?.clone()
+        }
 
         /// `true` once per change of the preset on screen (the titlebar label then repaints).
         pub fn take_changed(&self) -> bool {
@@ -724,13 +853,19 @@ mod mac {
         pub fn tick_hud(&self) {
             if self.hud_until.get().is_some_and(|t| Instant::now() >= t) {
                 self.hud_until.set(None);
-                if let Some((pill, _)) = self.hud.get() { unsafe { let _: () = msg_send![pill, setHidden: YES]; } }
+                if let Some((pill, _)) = self.hud.get() {
+                    unsafe {
+                        let _: () = msg_send![pill, setHidden: YES];
+                    }
+                }
             }
         }
 
         pub fn set_hidden(&self, hidden: bool) {
             if self.shared.hidden.swap(hidden, Ordering::Relaxed) != hidden {
-                unsafe { let _: () = msg_send![self.view, setHidden: if hidden { YES } else { NO }]; }
+                unsafe {
+                    let _: () = msg_send![self.view, setHidden: if hidden { YES } else { NO }];
+                }
             }
         }
     }
@@ -758,9 +893,10 @@ mod mac {
     }
 
     fn render_loop(layer_addr: usize, sh: &Shared, rx: &Receiver<Cmd>, core: CoreHandle, sample_rate: u32) -> Result<(), String> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends: wgpu::Backends::METAL, ..wgpu::InstanceDescriptor::new_without_display_handle() });
-        let surface = unsafe { instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(layer_addr as *mut _)) }
-            .map_err(|e| e.to_string())?;
+        let instance =
+            wgpu::Instance::new(wgpu::InstanceDescriptor { backends: wgpu::Backends::METAL, ..wgpu::InstanceDescriptor::new_without_display_handle() });
+        let surface =
+            unsafe { instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(layer_addr as *mut _)) }.map_err(|e| e.to_string())?;
         let adapter = ready(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::LowPower,
             compatible_surface: Some(&surface),
@@ -772,14 +908,18 @@ mod mac {
         let mut config = surface.get_default_config(&adapter, 64, 64).ok_or("surface unsupported")?;
         config.format = config.format.remove_srgb_suffix();
         config.present_mode = wgpu::PresentMode::Fifo;
-        let mut engine = Engine::new(&device, &queue, EngineConfig {
-            width: 64,
-            height: 64,
-            output_format: config.format,
-            sample_rate: sample_rate.max(8_000),
-            preset_duration: sh.preset_secs.load(Ordering::Relaxed) as f64,
-            ..Default::default()
-        })
+        let mut engine = Engine::new(
+            &device,
+            &queue,
+            EngineConfig {
+                width: 64,
+                height: 64,
+                output_format: config.format,
+                sample_rate: sample_rate.max(8_000),
+                preset_duration: sh.preset_secs.load(Ordering::Relaxed) as f64,
+                ..Default::default()
+            },
+        )
         .map_err(|e| e.to_string())?;
         engine.load_idle_preset().map_err(|e| e.to_string())?;
 
@@ -799,7 +939,9 @@ mod mac {
         while !sh.stop.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_millis(16));
             let size = sh.size.load(Ordering::Relaxed);
-            if size == 0 || sh.hidden.load(Ordering::Relaxed) { continue; }
+            if size == 0 || sh.hidden.load(Ordering::Relaxed) {
+                continue;
+            }
             if size != configured {
                 configured = size;
                 (config.width, config.height) = ((size >> 32) as u32, size as u32);
@@ -818,7 +960,9 @@ mod mac {
                 seen_gen = generation;
                 let (tx, rx) = std::sync::mpsc::channel();
                 std::thread::spawn(move || {
-                    if super::presets::seed_defaults() { super::presets::run_pending(); }
+                    if super::presets::seed_defaults() {
+                        super::presets::run_pending();
+                    }
                     let _ = tx.send(super::presets::list());
                 });
                 preset_rx = Some(rx);
@@ -827,7 +971,9 @@ mod mac {
                 let first = list.is_empty();
                 list = l;
                 preset_rx = None;
-                if first { next_switch = 0.0; }
+                if first {
+                    next_switch = 0.0;
+                }
             }
             let mut want = None;
             while let Ok(cmd) = rx.try_recv() {
@@ -846,17 +992,24 @@ mod mac {
                 // A preset lactea can't read or compile keeps the current one running; the next slot tries another.
                 if let Some(path) = rot.path(pick, &prefs, &root, &list)
                     && let Ok(bytes) = std::fs::read(&path)
-                    && engine.load_preset(&bytes, &path.file_stem().map(|s| s.to_string_lossy()).unwrap_or_default(), Transition::Soft { seconds: BLEND_SECS }).is_ok()
+                    && engine
+                        .load_preset(&bytes, &path.file_stem().map(|s| s.to_string_lossy()).unwrap_or_default(), Transition::Soft { seconds: BLEND_SECS })
+                        .is_ok()
                 {
                     let rel = path.strip_prefix(&root).unwrap_or(&path).to_string_lossy().into_owned();
-                    if let Ok(mut c) = sh.current.lock() { *c = Some(rel); }
+                    if let Ok(mut c) = sh.current.lock() {
+                        *c = Some(rel);
+                    }
                     sh.current_gen.fetch_add(1, Ordering::Relaxed);
                     rot.landed(pick, path);
                 }
             }
             let tex = match surface.get_current_texture() {
                 wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
-                wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => { configured = 0; continue; }
+                wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                    configured = 0;
+                    continue;
+                }
                 _ => continue,
             };
             let target = tex.texture.create_view(&Default::default());
@@ -873,7 +1026,9 @@ mod mac {
     mod tests {
         use super::*;
 
-        fn p(s: &str) -> PathBuf { Path::new("/r").join(s) }
+        fn p(s: &str) -> PathBuf {
+            Path::new("/r").join(s)
+        }
 
         #[test]
         fn rotation_lock_history_and_favourites() {
@@ -912,9 +1067,13 @@ mod mac {
 /// A preset group is downloading; the Settings spinner needs display-rate frames until it lands.
 pub fn presets_busy() -> bool {
     #[cfg(all(target_os = "macos", feature = "visualizer"))]
-    { presets::busy() }
+    {
+        presets::busy()
+    }
     #[cfg(not(all(target_os = "macos", feature = "visualizer")))]
-    { false }
+    {
+        false
+    }
 }
 
 /// Settings ▸ Visualizer: playback, keyboard and the preset library.
@@ -934,16 +1093,28 @@ pub fn render_settings_tab(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<Or
     let secs_ctrl = segment_group(
         [10_u16, 20, 30, 60]
             .into_iter()
-            .map(|s| segment_btn(format!("set-viz-secs-{s}"), format!("{s}s"), secs_now == s, p, move |a, _| {
-                a.session.visualizer_secs = s;
-                a.persist();
-            }, cx))
+            .map(|s| {
+                segment_btn(
+                    format!("set-viz-secs-{s}"),
+                    format!("{s}s"),
+                    secs_now == s,
+                    p,
+                    move |a, _| {
+                        a.session.visualizer_secs = s;
+                        a.persist();
+                    },
+                    cx,
+                )
+            })
             .collect(),
         p,
     );
 
     let states: Vec<State> = presets::GROUPS.iter().map(|g| presets::state(g.name)).collect();
-    let (n_on, mb_on) = presets::GROUPS.iter().zip(&states).filter(|(_, s)| **s == State::Installed)
+    let (n_on, mb_on) = presets::GROUPS
+        .iter()
+        .zip(&states)
+        .filter(|(_, s)| **s == State::Installed)
         .fold((0_u32, 0_u32), |(n, mb), (g, _)| (n + u32::from(g.count), mb + u32::from(g.tenth_mb)));
     let busy = presets::busy();
     let error = presets::last_error();
@@ -954,41 +1125,83 @@ pub fn render_settings_tab(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<Or
         let browsing = app.visualizer.browse == Some(name);
         let badge: AnyElement = match st {
             State::Installing => render_spinner(14.0 * p.m.zoom, spin, Rgba { a: 0.25, ..p.accent }, p.accent),
-            State::Installed => div().size(p.px(20.0)).rounded(p.r(999.0)).bg(p.accent).flex().items_center().justify_center()
-                .child(icon_svg("check", 12.0 * p.m.zoom, p.primary_ink)).into_any_element(),
-            State::Absent => div().size(p.px(20.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge).flex().items_center().justify_center()
-                .child(icon_svg("plus", 12.0 * p.m.zoom, p.subtle)).into_any_element(),
+            State::Installed => div()
+                .size(p.px(20.0))
+                .rounded(p.r(999.0))
+                .bg(p.accent)
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon_svg("check", 12.0 * p.m.zoom, p.primary_ink))
+                .into_any_element(),
+            State::Absent => div()
+                .size(p.px(20.0))
+                .rounded(p.r(999.0))
+                .border(p.bw())
+                .border_color(p.edge)
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon_svg("plus", 12.0 * p.m.zoom, p.subtle))
+                .into_any_element(),
         };
         div()
             .id(("set-viz-group", i))
-            .flex_1().min_w(p.px(200.0)).p(p.px(12.0)).rounded(p.r(12.0))
+            .flex_1()
+            .min_w(p.px(200.0))
+            .p(p.px(12.0))
+            .rounded(p.r(12.0))
             .bg(if on { p.active_bg } else { p.canvas })
-            .border(p.px(if browsing { 2.0 } else { 1.0 })).border_color(if on { p.accent } else { p.edge })
-            .flex().flex_col().gap(p.px(6.0))
+            .border(p.px(if browsing { 2.0 } else { 1.0 }))
+            .border_color(if on { p.accent } else { p.edge })
+            .flex()
+            .flex_col()
+            .gap(p.px(6.0))
             .cursor_pointer()
             .hover(|s| s.border_color(p.accent))
             .active(|s| s.opacity(0.8))
             .child(
-                div().flex().items_center().gap(p.px(9.0))
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(p.px(9.0))
                     .child(div().size(p.px(20.0)).flex().items_center().justify_center().child(badge))
                     .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(13.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(name))
                     .child(div().text_size(p.text(11.2)).text_color(p.subtle).child(format!("{}.{} MB", g.tenth_mb / 10, g.tenth_mb % 10))),
             )
             .child(div().text_size(p.text(11.8)).text_color(p.muted).child(t(loc, g.desc_key)))
             .child(
-                div().flex().items_center().justify_between().gap(p.px(8.0))
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(p.px(8.0))
                     .child(div().text_size(p.text(11.2)).text_color(if st == State::Installing { p.accent } else { p.subtle }).child(match st {
                         State::Installing => t(loc, "viz.installing").to_string(),
                         _ => format!("{} {}", g.count, t(loc, "viz.presets")),
                     }))
                     .when(st == State::Installed, |el| {
                         el.child(
-                            div().flex().items_center().gap(p.px(4.0))
-                                .child(div().text_size(p.text(11.2)).font_weight(FontWeight::MEDIUM).text_color(p.accent)
-                                    .child(t(loc, if browsing { "viz.hide" } else { "viz.browse" })))
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(p.px(4.0))
                                 .child(
-                                    div().id(("set-viz-remove", i)).icon_tip(t(loc, "viz.remove"), p)
-                                        .size(p.px(24.0)).rounded(p.r(999.0)).flex().items_center().justify_center()
+                                    div()
+                                        .text_size(p.text(11.2))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(p.accent)
+                                        .child(t(loc, if browsing { "viz.hide" } else { "viz.browse" })),
+                                )
+                                .child(
+                                    div()
+                                        .id(("set-viz-remove", i))
+                                        .icon_tip(t(loc, "viz.remove"), p)
+                                        .size(p.px(24.0))
+                                        .rounded(p.r(999.0))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
                                         .hover(|s| s.bg(gpui::rgba(0xef444426)))
                                         .child(icon_svg("trash-2", 12.5 * p.m.zoom, p.subtle))
                                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -999,7 +1212,9 @@ pub fn render_settings_tab(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<Or
                                                 this.session.visualizer_locked = None;
                                                 this.persist();
                                             }
-                                            if this.visualizer.browse == Some(name) { this.viz_browse(name, cx); }
+                                            if this.visualizer.browse == Some(name) {
+                                                this.viz_browse(name, cx);
+                                            }
                                             cx.notify();
                                         })),
                                 ),
@@ -1027,41 +1242,83 @@ pub fn render_settings_tab(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<Or
 
     let summary = format!("{} {} · {}.{} MB", n_on, t(loc, "viz.presets"), mb_on / 10, mb_on % 10);
     let library = div()
-        .w_full().px(p.px(16.0)).py(p.px(14.0))
-        .flex().flex_col().gap(p.px(12.0))
+        .w_full()
+        .px(p.px(16.0))
+        .py(p.px(14.0))
+        .flex()
+        .flex_col()
+        .gap(p.px(12.0))
         .child(
-            div().flex().items_center().justify_between().gap(p.px(12.0))
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(p.px(12.0))
                 .child(
-                    div().flex().flex_col()
+                    div()
+                        .flex()
+                        .flex_col()
                         .child(div().text_size(p.text(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "viz.library")))
                         .child(div().mt(p.px(2.0)).text_size(p.text(12.0)).text_color(p.muted).child(t(loc, "viz.library_desc"))),
                 )
                 .child(
-                    div().flex_shrink_0().h(p.px(28.0)).px(p.px(11.0)).rounded(p.r(999.0))
-                        .bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
-                        .flex().items_center().gap(p.px(6.0))
+                    div()
+                        .flex_shrink_0()
+                        .h(p.px(28.0))
+                        .px(p.px(11.0))
+                        .rounded(p.r(999.0))
+                        .bg(p.badge_bg)
+                        .border(p.bw())
+                        .border_color(p.badge_border)
+                        .flex()
+                        .items_center()
+                        .gap(p.px(6.0))
                         .when(busy, |el| el.child(render_spinner(11.0 * p.m.zoom, spin, Rgba { a: 0.25, ..p.accent }, p.accent)))
                         .child(div().text_size(p.text(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(summary)),
                 ),
         )
         .when_some(error, |el, e| {
             el.child(
-                div().px(p.px(10.0)).py(p.px(8.0)).rounded(p.r(9.0)).bg(gpui::rgba(0xef44441f)).border(p.bw()).border_color(gpui::rgba(0xef444466))
-                    .text_size(p.text(11.8)).text_color(gpui::rgba(0xf87171ff))
+                div()
+                    .px(p.px(10.0))
+                    .py(p.px(8.0))
+                    .rounded(p.r(9.0))
+                    .bg(gpui::rgba(0xef44441f))
+                    .border(p.bw())
+                    .border_color(gpui::rgba(0xef444466))
+                    .text_size(p.text(11.8))
+                    .text_color(gpui::rgba(0xf87171ff))
                     .child(format!("{} {e}", t(loc, "viz.error"))),
             )
         })
-        .child(div().flex().child(
-            div().id("set-viz-favs")
-                .h(p.px(30.0)).px(p.px(12.0)).rounded(p.r(999.0)).flex_shrink_0()
-                .bg(if app.visualizer.browse == Some(VisualizerState::FAVORITES) { p.active_bg } else { p.canvas })
-                .border(p.bw()).border_color(if app.visualizer.browse == Some(VisualizerState::FAVORITES) { p.accent } else { p.edge })
-                .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
-                .child(icon_svg("heart-fill", 12.5 * p.m.zoom, p.accent))
-                .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink)
-                    .child(format!("{} ({})", t(loc, "viz.favorites"), app.session.visualizer_favorites.len())))
-                .on_click(cx.listener(|this, _, _, cx| { this.viz_browse(VisualizerState::FAVORITES, cx); cx.notify(); })),
-        ))
+        .child(
+            div().flex().child(
+                div()
+                    .id("set-viz-favs")
+                    .h(p.px(30.0))
+                    .px(p.px(12.0))
+                    .rounded(p.r(999.0))
+                    .flex_shrink_0()
+                    .bg(if app.visualizer.browse == Some(VisualizerState::FAVORITES) { p.active_bg } else { p.canvas })
+                    .border(p.bw())
+                    .border_color(if app.visualizer.browse == Some(VisualizerState::FAVORITES) { p.accent } else { p.edge })
+                    .flex()
+                    .items_center()
+                    .gap(p.px(7.0))
+                    .cursor_pointer()
+                    .hover(|s| s.border_color(p.accent))
+                    .child(icon_svg("heart-fill", 12.5 * p.m.zoom, p.accent))
+                    .child(div().text_size(p.text(12.2)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(format!(
+                        "{} ({})",
+                        t(loc, "viz.favorites"),
+                        app.session.visualizer_favorites.len()
+                    )))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.viz_browse(VisualizerState::FAVORITES, cx);
+                        cx.notify();
+                    })),
+            ),
+        )
         .child(div().flex().flex_wrap().gap(p.px(10.0)).children(cards))
         .children(render_browser(app, p, cx))
         .child(div().text_size(p.text(11.2)).text_color(p.subtle).child(t(loc, "viz.footnote")))
@@ -1070,26 +1327,51 @@ pub fn render_settings_tab(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<Or
     // The toggle chord is rebindable (Settings ▸ Shortcuts); the in-view keys are fixed.
     let toggle_caps: Vec<String> = app.shortcut_chord("app.visualizer").map(|c| crate::shortcuts::glyphs(&c)).unwrap_or_default();
     let key_row = |label: String, caps: Vec<String>, last: bool| {
-        div().w_full().px(p.px(16.0)).py(p.px(10.0))
+        div()
+            .w_full()
+            .px(p.px(16.0))
+            .py(p.px(10.0))
             .when(!last, |el| el.border_b(p.bw()).border_color(p.row_border))
-            .flex().items_center().justify_between().gap(p.px(12.0))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(p.px(12.0))
             .child(div().text_size(p.text(13.4)).text_color(p.ink).child(label))
             .child(div().flex().gap(p.px(3.0)).children(caps.into_iter().map(|g| keycap(g, false, p))))
             .into_any_element()
     };
     let mut key_rows = vec![
-        div().w_full().px(p.px(16.0)).py(p.px(12.0)).border_b(p.bw()).border_color(p.row_border)
-            .flex().items_center().justify_between().gap(p.px(12.0))
+        div()
+            .w_full()
+            .px(p.px(16.0))
+            .py(p.px(12.0))
+            .border_b(p.bw())
+            .border_color(p.row_border)
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(p.px(12.0))
             .child(
-                div().flex().flex_col()
+                div()
+                    .flex()
+                    .flex_col()
                     .child(div().text_size(p.text(13.8)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(t(loc, "tip.visualizer")))
                     .child(div().mt(p.px(2.0)).text_size(p.text(12.0)).text_color(p.muted).child(t(loc, "viz.toggle_desc"))),
             )
             .child(
-                div().id("set-viz-toggle-key").flex().items_center().gap(p.px(3.0)).cursor_pointer().hover(|s| s.opacity(0.8))
+                div()
+                    .id("set-viz-toggle-key")
+                    .flex()
+                    .items_center()
+                    .gap(p.px(3.0))
+                    .cursor_pointer()
+                    .hover(|s| s.opacity(0.8))
                     .children(toggle_caps.into_iter().map(|g| keycap(g, false, p)))
                     .child(div().ml(p.px(6.0)).child(icon_svg("chevron-right", 12.0 * p.m.zoom, p.subtle)))
-                    .on_click(cx.listener(|this, _, _, cx| { this.open_settings_tab(crate::state::SettingsTab::Shortcuts); cx.notify(); })),
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.open_settings_tab(crate::state::SettingsTab::Shortcuts);
+                        cx.notify();
+                    })),
             )
             .into_any_element(),
     ];
@@ -1097,44 +1379,97 @@ pub fn render_settings_tab(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<Or
     key_rows.extend(KEYS.iter().enumerate().map(|(i, (k, l))| key_row(t(loc, l).to_string(), vec![(*k).to_string()], i == last)));
     let favs_n = app.session.visualizer_favorites.len();
     let fav_only = app.session.visualizer_favorites_only;
-    let mode_ctrl = div().flex().items_center().gap(p.px(8.0))
+    let mode_ctrl = div()
+        .flex()
+        .items_center()
+        .gap(p.px(8.0))
         .when_some(app.session.visualizer_locked.clone(), |el, rel| {
             el.child(
-                div().id("set-viz-locked").icon_tip(t(loc, "viz.unlock"), p)
-                    .h(p.px(28.0)).max_w(p.px(220.0)).pl(p.px(9.0)).pr(p.px(7.0)).rounded(p.r(999.0))
-                    .bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
-                    .flex().items_center().gap(p.px(6.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                div()
+                    .id("set-viz-locked")
+                    .icon_tip(t(loc, "viz.unlock"), p)
+                    .h(p.px(28.0))
+                    .max_w(p.px(220.0))
+                    .pl(p.px(9.0))
+                    .pr(p.px(7.0))
+                    .rounded(p.r(999.0))
+                    .bg(p.badge_bg)
+                    .border(p.bw())
+                    .border_color(p.badge_border)
+                    .flex()
+                    .items_center()
+                    .gap(p.px(6.0))
+                    .cursor_pointer()
+                    .hover(|s| s.border_color(p.accent))
                     .child(icon_svg("lock", 12.0 * p.m.zoom, p.accent))
                     .child(div().min_w(p.px(0.0)).truncate().text_size(p.text(11.8)).text_color(p.accent).child(preset_label(&rel).to_string()))
                     .child(icon_svg("x", 11.0 * p.m.zoom, p.subtle))
-                    .on_click(cx.listener(|this, _, _, cx| { this.viz_toggle_lock(); cx.notify(); })),
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.viz_toggle_lock();
+                        cx.notify();
+                    })),
             )
         })
         .child(segment_group(
             vec![
-                segment_btn("set-viz-rot-all", t(loc, "viz.rot_all"), !fav_only, p, |a, _| { a.session.visualizer_favorites_only = false; a.persist(); }, cx),
-                segment_btn("set-viz-rot-fav", format!("{} ({favs_n})", t(loc, "viz.rot_fav")), fav_only, p, |a, _| { a.session.visualizer_favorites_only = true; a.persist(); }, cx),
+                segment_btn(
+                    "set-viz-rot-all",
+                    t(loc, "viz.rot_all"),
+                    !fav_only,
+                    p,
+                    |a, _| {
+                        a.session.visualizer_favorites_only = false;
+                        a.persist();
+                    },
+                    cx,
+                ),
+                segment_btn(
+                    "set-viz-rot-fav",
+                    format!("{} ({favs_n})", t(loc, "viz.rot_fav")),
+                    fav_only,
+                    p,
+                    |a, _| {
+                        a.session.visualizer_favorites_only = true;
+                        a.persist();
+                    },
+                    cx,
+                ),
             ],
             p,
         ))
         .into_any_element();
 
     let enabled = app.session.visualizer_enabled;
-    let enable_sw = crate::settings::toggle_switch("set-viz-enabled", enabled, p, |a, _| {
-        a.session.visualizer_enabled = !a.session.visualizer_enabled;
-        a.persist();
-    }, cx);
+    let enable_sw = crate::settings::toggle_switch(
+        "set-viz-enabled",
+        enabled,
+        p,
+        |a, _| {
+            a.session.visualizer_enabled = !a.session.visualizer_enabled;
+            a.persist();
+        },
+        cx,
+    );
     div()
-        .w_full().min_w(p.px(0.0)).flex().flex_col().gap(p.px(20.0))
+        .w_full()
+        .min_w(p.px(0.0))
+        .flex()
+        .flex_col()
+        .gap(p.px(20.0))
         .child(section_card(t(loc, "viz.sec_feature"), vec![setting_row(t(loc, "viz.enable"), t(loc, "viz.enable_desc"), enable_sw, true, p)], p))
         // Off: only the switch; the rest would configure something that never runs.
-        .when(enabled, |el| el
-        .child(section_card(t(loc, "viz.sec_play"), vec![
-            setting_row(t(loc, "viz.duration"), t(loc, "viz.duration_desc"), secs_ctrl, false, p),
-            setting_row(t(loc, "viz.rotation"), t(loc, "viz.rotation_desc"), mode_ctrl, true, p),
-        ], p))
-        .child(section_card(t(loc, "viz.sec_keys"), key_rows, p))
-        .child(section_card(t(loc, "viz.library"), vec![library], p)))
+        .when(enabled, |el| {
+            el.child(section_card(
+                t(loc, "viz.sec_play"),
+                vec![
+                    setting_row(t(loc, "viz.duration"), t(loc, "viz.duration_desc"), secs_ctrl, false, p),
+                    setting_row(t(loc, "viz.rotation"), t(loc, "viz.rotation_desc"), mode_ctrl, true, p),
+                ],
+                p,
+            ))
+            .child(section_card(t(loc, "viz.sec_keys"), key_rows, p))
+            .child(section_card(t(loc, "viz.library"), vec![library], p))
+        })
         .into_any_element()
 }
 
@@ -1162,83 +1497,169 @@ fn render_browser(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<OrbisApp>) 
     let total = matches.len();
     let title = if group == VisualizerState::FAVORITES { t(loc, "viz.favorites").to_string() } else { group.to_string() };
 
-    let rows = matches.into_iter().take(BROWSE_MAX_ROWS).enumerate().map(|(i, rel)| {
-        let on_screen = current.as_deref() == Some(rel.as_str());
-        let is_locked = locked == Some(rel.as_str());
-        let fav = favs.contains(rel);
-        let (play_rel, fav_rel) = (rel.clone(), rel.clone());
-        div()
-            .id(("viz-row", i))
-            .w_full().h(p.px(34.0)).px(p.px(8.0)).rounded(p.r(8.0))
-            .flex().items_center().gap(p.px(8.0))
-            .bg(if on_screen { p.active_bg } else { gpui::rgba(0x00000000) })
-            .hover(|s| s.bg(p.active_glass))
-            .cursor_pointer()
-            .child(
-                div().size(p.px(24.0)).rounded(p.r(999.0)).flex_shrink_0().flex().items_center().justify_center()
-                    .bg(if on_screen { p.accent } else { p.badge_bg })
-                    .child(icon_svg(if is_locked { "lock" } else { "play-fill" }, 11.0 * p.m.zoom, if on_screen { p.primary_ink } else { p.accent })),
-            )
-            .child(div().flex_1().min_w(p.px(0.0)).truncate().text_size(p.text(12.4))
-                .font_weight(if on_screen { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
-                .text_color(if on_screen { p.accent } else { p.ink }).child(preset_label(rel).to_string()))
-            .when(group == VisualizerState::FAVORITES, |el| {
-                el.child(div().flex_shrink_0().text_size(p.text(10.6)).text_color(p.subtle).child(rel.split('/').next().unwrap_or("").to_string()))
-            })
-            .child(
-                div().id(("viz-row-fav", i)).icon_tip(t(loc, "viz.favorite"), p)
-                    .size(p.px(26.0)).rounded(p.r(999.0)).flex_shrink_0().flex().items_center().justify_center()
-                    .hover(|s| s.bg(p.active_glass))
-                    .child(icon_svg(if fav { "heart-fill" } else { "heart" }, 13.0 * p.m.zoom, if fav { p.accent } else { p.subtle }))
-                    .on_click(cx.listener(move |this, _, _, cx| { cx.stop_propagation(); this.viz_toggle_favorite(&fav_rel); cx.notify(); })),
-            )
-            .on_click(cx.listener(move |this, _, _, cx| { this.viz_play(play_rel.clone()); cx.notify(); }))
-            .into_any_element()
-    }).collect::<Vec<_>>();
+    let rows = matches
+        .into_iter()
+        .take(BROWSE_MAX_ROWS)
+        .enumerate()
+        .map(|(i, rel)| {
+            let on_screen = current.as_deref() == Some(rel.as_str());
+            let is_locked = locked == Some(rel.as_str());
+            let fav = favs.contains(rel);
+            let (play_rel, fav_rel) = (rel.clone(), rel.clone());
+            div()
+                .id(("viz-row", i))
+                .w_full()
+                .h(p.px(34.0))
+                .px(p.px(8.0))
+                .rounded(p.r(8.0))
+                .flex()
+                .items_center()
+                .gap(p.px(8.0))
+                .bg(if on_screen { p.active_bg } else { gpui::rgba(0x00000000) })
+                .hover(|s| s.bg(p.active_glass))
+                .cursor_pointer()
+                .child(
+                    div()
+                        .size(p.px(24.0))
+                        .rounded(p.r(999.0))
+                        .flex_shrink_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .bg(if on_screen { p.accent } else { p.badge_bg })
+                        .child(icon_svg(if is_locked { "lock" } else { "play-fill" }, 11.0 * p.m.zoom, if on_screen { p.primary_ink } else { p.accent })),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(p.px(0.0))
+                        .truncate()
+                        .text_size(p.text(12.4))
+                        .font_weight(if on_screen { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+                        .text_color(if on_screen { p.accent } else { p.ink })
+                        .child(preset_label(rel).to_string()),
+                )
+                .when(group == VisualizerState::FAVORITES, |el| {
+                    el.child(div().flex_shrink_0().text_size(p.text(10.6)).text_color(p.subtle).child(rel.split('/').next().unwrap_or("").to_string()))
+                })
+                .child(
+                    div()
+                        .id(("viz-row-fav", i))
+                        .icon_tip(t(loc, "viz.favorite"), p)
+                        .size(p.px(26.0))
+                        .rounded(p.r(999.0))
+                        .flex_shrink_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .hover(|s| s.bg(p.active_glass))
+                        .child(icon_svg(if fav { "heart-fill" } else { "heart" }, 13.0 * p.m.zoom, if fav { p.accent } else { p.subtle }))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.viz_toggle_favorite(&fav_rel);
+                            cx.notify();
+                        })),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.viz_play(play_rel.clone());
+                    cx.notify();
+                }))
+                .into_any_element()
+        })
+        .collect::<Vec<_>>();
 
     let empty_key = if st.browse_list.is_empty() {
         if group == VisualizerState::FAVORITES { Some("viz.no_favorites") } else { Some("viz.loading") }
-    } else if total == 0 { Some("viz.no_match") } else { None };
+    } else if total == 0 {
+        Some("viz.no_match")
+    } else {
+        None
+    };
 
     Some(
         div()
-            .w_full().rounded(p.r(12.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
-            .flex().flex_col()
+            .w_full()
+            .rounded(p.r(12.0))
+            .bg(p.canvas)
+            .border(p.bw())
+            .border_color(p.edge)
+            .flex()
+            .flex_col()
             .child(
-                div().px(p.px(12.0)).py(p.px(10.0)).border_b(p.bw()).border_color(p.row_border)
-                    .flex().flex_wrap().items_center().justify_between().gap(p.px(10.0))
+                div()
+                    .px(p.px(12.0))
+                    .py(p.px(10.0))
+                    .border_b(p.bw())
+                    .border_color(p.row_border)
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_between()
+                    .gap(p.px(10.0))
                     .child(
-                        div().flex().items_baseline().gap(p.px(8.0))
+                        div()
+                            .flex()
+                            .items_baseline()
+                            .gap(p.px(8.0))
                             .child(div().text_size(p.text(13.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(title))
                             .child(div().text_size(p.text(11.2)).text_color(p.subtle).child(format!("{total} {}", t(loc, "viz.presets")))),
                     )
                     .child(
-                        div().flex().items_center().gap(p.px(6.0))
-                            .child(render_filter_control(app, FilterControlSpec {
-                                id_prefix: "viz",
-                                placeholder_key: "viz.filter_placeholder",
-                                active: st.filter_active,
-                                query: &st.filter,
-                                on_activate: |a| a.visualizer.filter_active = true,
-                                on_clear: |a| a.visualizer.clear_filter(),
-                            }, p, cx))
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(p.px(6.0))
+                            .child(render_filter_control(
+                                app,
+                                FilterControlSpec {
+                                    id_prefix: "viz",
+                                    placeholder_key: "viz.filter_placeholder",
+                                    active: st.filter_active,
+                                    query: &st.filter,
+                                    on_activate: |a| a.visualizer.filter_active = true,
+                                    on_clear: |a| a.visualizer.clear_filter(),
+                                },
+                                p,
+                                cx,
+                            ))
                             .child(
-                                div().id("viz-browse-close").icon_tip(t(loc, "tip.close"), p)
-                                    .size(p.px(28.0)).rounded(p.r(999.0)).flex().items_center().justify_center().cursor_pointer()
+                                div()
+                                    .id("viz-browse-close")
+                                    .icon_tip(t(loc, "tip.close"), p)
+                                    .size(p.px(28.0))
+                                    .rounded(p.r(999.0))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
                                     .hover(|s| s.bg(p.active_glass))
                                     .child(icon_svg("x", 13.0 * p.m.zoom, p.subtle))
-                                    .on_click(cx.listener(move |this, _, _, cx| { this.viz_browse(group, cx); cx.notify(); })),
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.viz_browse(group, cx);
+                                        cx.notify();
+                                    })),
                             ),
                     ),
             )
             .child(
-                div().id("viz-browse-list").max_h(p.px(360.0)).overflow_y_scroll().p(p.px(6.0))
-                    .flex().flex_col().gap(p.px(1.0))
+                div()
+                    .id("viz-browse-list")
+                    .max_h(p.px(360.0))
+                    .overflow_y_scroll()
+                    .p(p.px(6.0))
+                    .flex()
+                    .flex_col()
+                    .gap(p.px(1.0))
                     .children(rows)
-                    .when_some(empty_key, |el, k| el.child(div().py(p.px(18.0)).flex().justify_center().text_size(p.text(12.0)).text_color(p.muted).child(t(loc, k))))
+                    .when_some(empty_key, |el, k| {
+                        el.child(div().py(p.px(18.0)).flex().justify_center().text_size(p.text(12.0)).text_color(p.muted).child(t(loc, k)))
+                    })
                     .when(total > BROWSE_MAX_ROWS, |el| {
-                        el.child(div().py(p.px(10.0)).flex().justify_center().text_size(p.text(11.4)).text_color(p.subtle)
-                            .child(format!("+{} · {}", total - BROWSE_MAX_ROWS, t(loc, "viz.refine"))))
+                        el.child(div().py(p.px(10.0)).flex().justify_center().text_size(p.text(11.4)).text_color(p.subtle).child(format!(
+                            "+{} · {}",
+                            total - BROWSE_MAX_ROWS,
+                            t(loc, "viz.refine")
+                        )))
                     }),
             )
             .into_any_element(),
@@ -1246,4 +1667,6 @@ fn render_browser(app: &OrbisApp, p: Palette, cx: &mut gpui::Context<OrbisApp>) 
 }
 
 #[cfg(not(all(target_os = "macos", feature = "visualizer")))]
-pub fn render_settings_tab(_: &OrbisApp, _: Palette, _: &mut gpui::Context<OrbisApp>) -> AnyElement { div().into_any_element() }
+pub fn render_settings_tab(_: &OrbisApp, _: Palette, _: &mut gpui::Context<OrbisApp>) -> AnyElement {
+    div().into_any_element()
+}

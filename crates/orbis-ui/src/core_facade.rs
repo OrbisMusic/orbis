@@ -1,7 +1,6 @@
 use orbis_control::CoreHandle;
 use orbis_types::{
-    AudioTargetInfo, ChainStage, CoreSnapshot, DspConfig, FidelityLedger, IntegrityTier,
-    MeterTapSnapshot, OrbisCommand, OrbisResponse, Track, VolumeMode,
+    AudioTargetInfo, ChainStage, CoreSnapshot, DspConfig, FidelityLedger, IntegrityTier, MeterTapSnapshot, OrbisCommand, OrbisResponse, Track, VolumeMode,
 };
 use std::path::PathBuf;
 use std::time::Instant;
@@ -45,8 +44,12 @@ impl CoreAudioFacade {
         me
     }
 
-    pub fn handle(&self) -> CoreHandle { self.core.clone() }
-    pub fn is_remote(&self) -> bool { self.is_remote }
+    pub fn handle(&self) -> CoreHandle {
+        self.core.clone()
+    }
+    pub fn is_remote(&self) -> bool {
+        self.is_remote
+    }
 
     pub fn send(&self, cmd: OrbisCommand) -> OrbisResponse {
         if self.is_remote {
@@ -79,7 +82,10 @@ impl CoreAudioFacade {
 
     pub fn preview_file(&mut self, path: &std::path::Path) -> Result<(), String> {
         match self.send(OrbisCommand::PreviewFile { path: path.display().to_string() }) {
-            OrbisResponse::Snapshot(s) => { self.apply_snapshot(&s); Ok(()) }
+            OrbisResponse::Snapshot(s) => {
+                self.apply_snapshot(&s);
+                Ok(())
+            }
             OrbisResponse::Error { message, .. } => Err(message),
             _ => Ok(()),
         }
@@ -128,7 +134,10 @@ impl CoreAudioFacade {
 
     /// Installed Audio Unit effects; empty in remote mode (plugins run on the host).
     pub fn au_plugins(&self) -> Vec<orbis_types::AuPluginInfo> {
-        match self.send(OrbisCommand::ListAuPlugins) { OrbisResponse::AuPlugins(list) => list, _ => Vec::new() }
+        match self.send(OrbisCommand::ListAuPlugins) {
+            OrbisResponse::AuPlugins(list) => list,
+            _ => Vec::new(),
+        }
     }
 
     /// Applies the chain; `Err` carries the engine's refusal (e.g. the DoP interlock).
@@ -142,7 +151,10 @@ impl CoreAudioFacade {
 
     /// The live chain (with fresh plugin state unless `status_only`) and per-slot status.
     pub fn capture_au_chain(&self, status_only: bool) -> Option<(orbis_types::AuChainConfig, Vec<orbis_types::AuSlotStatus>)> {
-        match self.send(OrbisCommand::CaptureAuChain { status_only }) { OrbisResponse::AuChain { chain, slots } => Some((chain, slots)), _ => None }
+        match self.send(OrbisCommand::CaptureAuChain { status_only }) {
+            OrbisResponse::AuChain { chain, slots } => Some((chain, slots)),
+            _ => None,
+        }
     }
 
     pub fn open_au_editor(&self, slot_id: u64) -> bool {
@@ -165,14 +177,13 @@ impl CoreAudioFacade {
         }
     }
 
-    pub fn current_target(&self) -> AudioTargetInfo { self.target.clone() }
+    pub fn current_target(&self) -> AudioTargetInfo {
+        self.target.clone()
+    }
 
     pub fn select_target(&mut self, name: &str, exclusive: bool, resync_delay_ms: u16) -> AudioTargetInfo {
-        if let OrbisResponse::Targets(list) = self.send(OrbisCommand::SelectTarget {
-            name: name.to_string(),
-            exclusive,
-            resync_delay_ms,
-        }) && let Some(info) = list.into_iter().next()
+        if let OrbisResponse::Targets(list) = self.send(OrbisCommand::SelectTarget { name: name.to_string(), exclusive, resync_delay_ms })
+            && let Some(info) = list.into_iter().next()
         {
             self.target = info.clone();
             self.device_name = info.name.clone();
@@ -200,22 +211,21 @@ impl CoreAudioFacade {
         }
     }
 
-    pub fn is_playing(&self) -> bool { self.playing }
+    pub fn is_playing(&self) -> bool {
+        self.playing
+    }
 
     pub fn elapsed(&self) -> f64 {
-        if self.playing {
-            self.elapsed + self.elapsed_anchor.elapsed().as_secs_f64()
-        } else {
-            self.elapsed
-        }
+        if self.playing { self.elapsed + self.elapsed_anchor.elapsed().as_secs_f64() } else { self.elapsed }
     }
 
     pub fn meter_snapshot(&self) -> MeterTapSnapshot {
         self.core.meter_snapshot_fast().unwrap_or_else(|| self.last_meter.clone())
     }
 
-    pub fn pcm_since(&self, cursor: &mut u64, out: &mut Vec<f32>) { self.core.meter_pcm_since(cursor, out); }
-
+    pub fn pcm_since(&self, cursor: &mut u64, out: &mut Vec<f32>) {
+        self.core.meter_pcm_since(cursor, out);
+    }
 
     pub fn build_ledger(&self, track: &Track, dsp: &DspConfig, vol_mode: VolumeMode, vol: u8) -> FidelityLedger {
         if let Some(ref l) = self.last_ledger {

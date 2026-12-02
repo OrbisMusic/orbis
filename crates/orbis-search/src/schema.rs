@@ -1,7 +1,5 @@
 use tantivy::schema::{FAST, Field, IndexRecordOption, STORED, STRING, Schema, TextFieldIndexing, TextOptions};
-use tantivy::tokenizer::{
-    AsciiFoldingFilter, LowerCaser, RemoveLongFilter, SimpleTokenizer, TextAnalyzer, Token, TokenStream, Tokenizer,
-};
+use tantivy::tokenizer::{AsciiFoldingFilter, LowerCaser, RemoveLongFilter, SimpleTokenizer, TextAnalyzer, Token, TokenStream, Tokenizer};
 
 /// Accent-insensitive tokenizer name; changing its pipeline requires renaming it so old indexes get rebuilt.
 pub const FOLD_TOKENIZER: &str = "orbis_fold_v1";
@@ -17,9 +15,7 @@ pub struct SearchFields {
 }
 
 pub fn build_schema() -> (Schema, SearchFields) {
-    let indexing = TextFieldIndexing::default()
-        .set_tokenizer(FOLD_TOKENIZER)
-        .set_index_option(IndexRecordOption::WithFreqsAndPositions);
+    let indexing = TextFieldIndexing::default().set_tokenizer(FOLD_TOKENIZER).set_index_option(IndexRecordOption::WithFreqsAndPositions);
     let text = TextOptions::default().set_indexing_options(indexing);
     let mut b = Schema::builder();
     let doc_key = b.add_text_field("doc_key", STRING);
@@ -33,11 +29,7 @@ pub fn build_schema() -> (Schema, SearchFields) {
 
 /// "Sơn Tùng", NFD "So\u{31B}n Tu\u{300}ng" and "son tung" all yield ["son", "tung"]; "Đen" -> "den".
 pub fn fold_analyzer() -> TextAnalyzer {
-    TextAnalyzer::builder(StripMarksTokenizer::default())
-        .filter(RemoveLongFilter::limit(40))
-        .filter(LowerCaser)
-        .filter(AsciiFoldingFilter)
-        .build()
+    TextAnalyzer::builder(StripMarksTokenizer::default()).filter(RemoveLongFilter::limit(40)).filter(LowerCaser).filter(AsciiFoldingFilter).build()
 }
 
 /// Drops combining diacritics (U+0300..U+036F) before splitting, so NFD text (macOS filenames, some tag

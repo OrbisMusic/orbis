@@ -31,16 +31,14 @@ pub fn parse_slash_command(input: &str) -> Option<OrbisCommand> {
         "/orbit" => {
             let seed = args.first().map(|s| (*s).to_string()).unwrap_or_default();
             let limit = args.get(1).and_then(|s| s.parse::<usize>().ok()).unwrap_or(15).min(100);
-            Some(OrbisCommand::StartOrbitRadio {
-                seed_track_id: seed,
-                limit,
-                policy: PlaybackPolicy::EnqueueNext,
-            })
+            Some(OrbisCommand::StartOrbitRadio { seed_track_id: seed, limit, policy: PlaybackPolicy::EnqueueNext })
         }
         "/edition" => {
             let cluster = args.first()?.to_string();
             let label = args.get(1..)?.join(" ");
-            if label.is_empty() { return None; }
+            if label.is_empty() {
+                return None;
+            }
             Some(OrbisCommand::SwitchEdition { cluster_key: cluster, edition_label: label })
         }
         "/gear" => {
@@ -49,15 +47,13 @@ pub fn parse_slash_command(input: &str) -> Option<OrbisCommand> {
         }
         "/deck" => {
             let name = args.first().copied().unwrap_or("studio-reference");
-            if name.eq_ignore_ascii_case("reset") {
-                Some(OrbisCommand::ResetDeckSafe)
-            } else {
-                Some(OrbisCommand::SwitchDeck { deck_id: name.to_string() })
-            }
+            if name.eq_ignore_ascii_case("reset") { Some(OrbisCommand::ResetDeckSafe) } else { Some(OrbisCommand::SwitchDeck { deck_id: name.to_string() }) }
         }
         "/search" => {
             let q = args.join(" ");
-            if q.is_empty() { return None; }
+            if q.is_empty() {
+                return None;
+            }
             Some(OrbisCommand::Search { query: q, limit: 25 })
         }
         _ => None,
@@ -96,9 +92,13 @@ pub fn parse_lens_args(args: &[&str]) -> LensCriteria {
     for &tok in args {
         let low = tok.to_ascii_lowercase();
         if let Some(rest) = low.strip_prefix("+lra>=").or_else(|| low.strip_prefix("lra>=")) {
-            if let Ok(v) = rest.parse::<f32>() { c.min_lra = Some(v); }
+            if let Ok(v) = rest.parse::<f32>() {
+                c.min_lra = Some(v);
+            }
         } else if let Some(rest) = low.strip_prefix("+sr>=").or_else(|| low.strip_prefix("sr>=")) {
-            if let Ok(v) = rest.parse::<u32>() { c.min_sample_rate = Some(v); }
+            if let Ok(v) = rest.parse::<u32>() {
+                c.min_sample_rate = Some(v);
+            }
         } else if let Some(rest) = low.strip_prefix("year>=") {
             c.min_year = rest.parse().ok();
         } else if let Some(rest) = low.strip_prefix("year<=") {
@@ -134,7 +134,9 @@ pub fn parse_lens_args(args: &[&str]) -> LensCriteria {
         } else {
             // Bare words are search terms; every one must match (title/artist/album/genre).
             let q = c.query.get_or_insert_with(String::new);
-            if !q.is_empty() { q.push(' '); }
+            if !q.is_empty() {
+                q.push(' ');
+            }
             q.push_str(tok);
         }
     }

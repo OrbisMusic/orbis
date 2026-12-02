@@ -37,11 +37,7 @@ impl QueueUiState {
 
 pub fn format_remaining_duration(seconds: f64) -> String {
     let total = if seconds.is_finite() { seconds.max(0.0).round() as u64 } else { 0 };
-    if total >= 3600 {
-        format!("{}h {:02}m", total / 3600, (total % 3600) / 60)
-    } else {
-        format_clock(total as f64)
-    }
+    if total >= 3600 { format!("{}h {:02}m", total / 3600, (total % 3600) / 60) } else { format_clock(total as f64) }
 }
 
 pub fn format_relative_ago(elapsed: Duration, locale: LocaleId) -> String {

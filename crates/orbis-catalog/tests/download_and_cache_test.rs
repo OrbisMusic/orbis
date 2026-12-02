@@ -68,10 +68,7 @@ async fn spawn_mock_server(wav: Vec<u8>) -> std::net::SocketAddr {
                 }
             }),
         )
-        .route(
-            "/redirect-local",
-            get(|| async { (StatusCode::FOUND, [(header::LOCATION, "http://127.0.0.1:9/evil")]) }),
-        );
+        .route("/redirect-local", get(|| async { (StatusCode::FOUND, [(header::LOCATION, "http://127.0.0.1:9/evil")]) }));
 
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let addr = listener.local_addr().expect("addr");
@@ -139,8 +136,7 @@ async fn downloader_streams_tags_imports_and_cleans_cancelled_parts() {
     assert_eq!(track.artist, "Chopin Mock");
     assert_eq!(track.album, "Open Masters");
     let tagged = lofty::probe::Probe::open(&track.audio_path).unwrap().read().unwrap();
-    let comment = lofty::file::TaggedFileExt::primary_tag(&tagged)
-        .and_then(|t| lofty::tag::Accessor::comment(t).map(|c| c.into_owned()));
+    let comment = lofty::file::TaggedFileExt::primary_tag(&tagged).and_then(|t| lofty::tag::Accessor::comment(t).map(|c| c.into_owned()));
     assert_eq!(comment.as_deref(), Some("Internet Archive · Public Domain"));
 
     // 1b. Re-download reuses the identical file; a different file already at that name gets a numbered sibling.
@@ -169,7 +165,9 @@ async fn downloader_streams_tags_imports_and_cleans_cancelled_parts() {
 
     let mut saw_cancel = false;
     while let Ok(ev) = rx2.try_recv() {
-        if matches!(ev, TransferEvent::Cancelled) { saw_cancel = true; }
+        if matches!(ev, TransferEvent::Cancelled) {
+            saw_cancel = true;
+        }
     }
     assert!(saw_cancel, "expected Cancelled event");
     let album_dir = tmp.join("Chopin Mock/Open Masters");

@@ -1,9 +1,7 @@
 use orbis_deck::{
-    AppearanceMode, COMMAND_CATALOG, CapabilityGrant, CapabilitySpec, FsAccess, KeyBindingAction,
-    KeyScope, KeymapConfig, ModManifest, ModOverrides, ModPlace, OrbisHome, OverlayKind,
-    UserSettings, is_escape_hatch, load_keymap_or_last_good, load_mod_manifest,
-    load_settings_or_last_good, migrate_legacy_theme_id, resolve_key_action, save_settings_atomic,
-    validate_command_call,
+    AppearanceMode, COMMAND_CATALOG, CapabilityGrant, CapabilitySpec, FsAccess, KeyBindingAction, KeyScope, KeymapConfig, ModManifest, ModOverrides, ModPlace,
+    OrbisHome, OverlayKind, UserSettings, is_escape_hatch, load_keymap_or_last_good, load_mod_manifest, load_settings_or_last_good, migrate_legacy_theme_id,
+    resolve_key_action, save_settings_atomic, validate_command_call,
 };
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -15,8 +13,7 @@ static TEST_SEQ: AtomicU64 = AtomicU64::new(0);
 
 fn fresh_home(tag: &str) -> (PathBuf, OrbisHome) {
     let seq = TEST_SEQ.fetch_add(1, Ordering::Relaxed);
-    let root =
-        std::env::temp_dir().join(format!("orbis-deck-t2-{tag}-{}-{seq}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("orbis-deck-t2-{tag}-{}-{seq}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     let home = OrbisHome::open(root.clone()).expect("open home");
     (root, home)
@@ -44,10 +41,7 @@ fn mod_manifest_loads_and_capability_digest_tracks_all_fields() {
     assert_eq!(manifest.place, ModPlace::Right);
     assert_eq!(manifest.size, Some(320.0));
     assert!(manifest.focusable);
-    assert_eq!(
-        manifest.overlay.as_ref().map(|o| o.kind),
-        Some(OverlayKind::Dialog)
-    );
+    assert_eq!(manifest.overlay.as_ref().map(|o| o.kind), Some(OverlayKind::Dialog));
     assert_eq!(manifest.palette.len(), 1);
     assert_eq!(manifest.capabilities.fs, Some(FsAccess::ReadOnly));
 
@@ -61,11 +55,7 @@ fn mod_manifest_loads_and_capability_digest_tracks_all_fields() {
     fs_diff.capabilities.fs = Some(FsAccess::ReadWrite);
     let mut exec_diff = manifest.clone();
     exec_diff.capabilities.exec.push("jq".into());
-    let no_caps = ModManifest {
-        name: "pure-ui".into(),
-        capabilities: CapabilitySpec::default(),
-        ..Default::default()
-    };
+    let no_caps = ModManifest { name: "pure-ui".into(), capabilities: CapabilitySpec::default(), ..Default::default() };
     for other in [net_diff, fs_diff, exec_diff, no_caps] {
         assert_ne!(base, other.capability_digest());
     }
@@ -82,23 +72,14 @@ fn mod_manifest_loads_and_capability_digest_tracks_all_fields() {
 fn settings_file_preserves_prev_writes_error_clamps_zoom_and_migrates_legacy_themes() {
     let (root, home) = fresh_home("settings");
     let d = UserSettings::default();
-    assert_eq!(
-        (d.locale.as_str(), d.theme.as_str(), d.zoom),
-        ("en", "studio-reference", 1.0)
-    );
+    assert_eq!((d.locale.as_str(), d.theme.as_str(), d.zoom), ("en", "studio-reference", 1.0));
 
-    let grant = CapabilityGrant {
-        digest: "abc123".into(),
-        granted: true,
-    };
+    let grant = CapabilityGrant { digest: "abc123".into(), granted: true };
     let good_prev = UserSettings {
         zoom: 1.4,
         appearance: AppearanceMode::Dark,
         theme: "analog-vu-rack".into(),
-        mods: ModOverrides {
-            enable: vec!["status-bar".into()],
-            disable: vec![],
-        },
+        mods: ModOverrides { enable: vec!["status-bar".into()], disable: vec![] },
         ui_font: Some("Inter".into()),
         mono_font: Some("JetBrains Mono".into()),
         colors: BTreeMap::from([("accent".into(), "#f59e0b".into())]),
@@ -114,11 +95,7 @@ fn settings_file_preserves_prev_writes_error_clamps_zoom_and_migrates_legacy_the
         assert!(root.join("settings.error").is_file());
     }
 
-    fs::write(
-        &home.paths().settings,
-        r#"{"zoom":9.5,"theme":"retro-98","appearance":"light"}"#,
-    )
-    .unwrap();
+    fs::write(&home.paths().settings, r#"{"zoom":9.5,"theme":"retro-98","appearance":"light"}"#).unwrap();
     let updated = load_settings_or_last_good(&home, &good_prev);
     assert_eq!(updated.zoom, 2.5);
     assert_eq!(updated.theme, "retro-98");
@@ -145,10 +122,7 @@ fn settings_file_preserves_prev_writes_error_clamps_zoom_and_migrates_legacy_the
 fn keymap_enforces_scope_precedence_error_recovery_and_escape_hatches() {
     let (root, home) = fresh_home("keys");
     let mut fallback = KeymapConfig::new();
-    let toggle = KeyBindingAction {
-        command: "playback.toggle".into(),
-        args: json!({}),
-    };
+    let toggle = KeyBindingAction { command: "playback.toggle".into(), args: json!({}) };
     fallback.bind(KeyScope::Global, "space", toggle);
 
     fs::write(&home.paths().keys, "{ broken json").unwrap();
@@ -170,30 +144,13 @@ fn keymap_enforces_scope_precedence_error_recovery_and_escape_hatches() {
     assert!(!root.join("keys.error").exists());
 
     let res = |c, m, p, t| resolve_key_action(&cfg, c, t, m, p).unwrap().command;
-    assert_eq!(
-        res("space", Some("lyrics-panel"), true, "retro-98"),
-        "overlay.close"
-    );
+    assert_eq!(res("space", Some("lyrics-panel"), true, "retro-98"), "overlay.close");
     assert_eq!(res("space", None, true, "retro-98"), "theme.reset");
-    assert_eq!(
-        res("space", None, true, "studio-reference"),
-        "playback.play"
-    );
-    assert_eq!(
-        res("space", None, false, "studio-reference"),
-        "playback.toggle"
-    );
-    assert_eq!(
-        res("cmd-shift-k", None, false, "studio-reference"),
-        "app.palette"
-    );
+    assert_eq!(res("space", None, true, "studio-reference"), "playback.play");
+    assert_eq!(res("space", None, false, "studio-reference"), "playback.toggle");
+    assert_eq!(res("cmd-shift-k", None, false, "studio-reference"), "app.palette");
 
-    for hatch in [
-        "cmd-shift-r",
-        "Shift+Cmd+R",
-        "ctrl-alt-shift-escape",
-        "Alt+Shift+Ctrl+Esc",
-    ] {
+    for hatch in ["cmd-shift-r", "Shift+Cmd+R", "ctrl-alt-shift-escape", "Alt+Shift+Ctrl+Esc"] {
         assert!(is_escape_hatch(hatch));
         let act = resolve_key_action(&cfg, hatch, "retro-98", Some("lyrics-panel"), true).unwrap();
         assert_eq!((act.command.as_str(), &act.args), ("app.reset", &json!({})));
@@ -228,10 +185,7 @@ fn command_catalog_covers_spec_and_validates_args_strictly() {
     ok("theme.switch", r#"{"id":"retro-98"}"#);
     ok("layout.resize", r#"{"node_id":"sidebar","size":260}"#);
     ok("layout.select", r#"{"stack_id":"main","active":1}"#);
-    ok(
-        "mod.open",
-        r#"{"name":"lyrics-panel","props":{"role":"dialog"}}"#,
-    );
+    ok("mod.open", r#"{"name":"lyrics-panel","props":{"role":"dialog"}}"#);
 
     err("nonexistent.cmd", "{}");
     err("playback.play", r#""not-an-object""#);

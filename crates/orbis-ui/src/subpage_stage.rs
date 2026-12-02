@@ -20,7 +20,8 @@ use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, 
 pub(crate) fn render_subpage_stage(app: &OrbisApp, nav: &ActiveNav, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     // One scroll offset per page (and per list vs detail view), so switching pages starts at the top.
     let detail = app.selected_album.is_some() || app.artists_view.selected_artist.is_some() || app.tracks_view.selected_track.is_some();
-    let base = div().id(SharedString::from(format!("main-scroll-{nav:?}-{detail}"))).flex_1().min_w(p.px(0.0)).h_full().bg(p.canvas).px(p.px(app.layout.main_pad_x));
+    let base =
+        div().id(SharedString::from(format!("main-scroll-{nav:?}-{detail}"))).flex_1().min_w(p.px(0.0)).h_full().bg(p.canvas).px(p.px(app.layout.main_pad_x));
     match nav {
         ActiveNav::Tracks => base.overflow_y_scroll().child(render_tracks_page(app, p, cx)).into_any_element(),
         ActiveNav::Search => base.overflow_y_scroll().child(render_search_page(app, p, cx)).into_any_element(),

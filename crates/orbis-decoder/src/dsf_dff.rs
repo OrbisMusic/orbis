@@ -133,11 +133,7 @@ impl DsdStream {
                 }
                 self.bytes_read += frame_bytes as u64;
                 let left = normalize_bits(&buf[..keep], self.meta.lsb_first);
-                let right = if ch > 1 {
-                    normalize_bits(&buf[blk..blk + keep], self.meta.lsb_first)
-                } else {
-                    left.clone()
-                };
+                let right = if ch > 1 { normalize_bits(&buf[blk..blk + keep], self.meta.lsb_first) } else { left.clone() };
                 Some((left, right))
             }
             DsdContainer::Dff => {

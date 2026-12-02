@@ -31,7 +31,9 @@ impl OrbisApp {
     pub fn lower_headroom(&mut self) {
         let mut cfg = self.session.dsp.clone();
         cfg.preamp_db = (cfg.preamp_db - 3.0).max(-24.0);
-        if cfg.preamp_db >= self.session.dsp.preamp_db { return; } // already at the floor
+        if cfg.preamp_db >= self.session.dsp.preamp_db {
+            return;
+        } // already at the floor
         let db = format!("{:.1}", cfg.preamp_db);
         if self.apply_dsp_silent(cfg) {
             self.toast_success(tf(self.session.locale, "toast.headroom_lowered", &[("db", &db)]));
@@ -155,9 +157,13 @@ impl OrbisApp {
             let _ = this.update(cx, |app, cx| {
                 let before = app.session.library_folders.len();
                 for p in paths {
-                    if !app.session.library_folders.contains(&p) { app.session.library_folders.push(p); }
+                    if !app.session.library_folders.contains(&p) {
+                        app.session.library_folders.push(p);
+                    }
                 }
-                if app.session.library_folders.len() == before { return; }
+                if app.session.library_folders.len() == before {
+                    return;
+                }
                 app.library_folders_changed();
                 app.import_library_folders(cx);
                 cx.notify();
@@ -181,13 +187,17 @@ impl OrbisApp {
 
     /// Points the core's file watcher at the session's folder list.
     pub fn sync_library_watcher(&mut self) {
-        if self.remote_bridge.is_remote_client() { return; }
+        if self.remote_bridge.is_remote_client() {
+            return;
+        }
         let paths = self.session.library_folders.iter().map(|p| p.display().to_string()).collect();
         let _ = self.audio.send(OrbisCommand::WatchFolders { paths });
     }
 
     pub fn import_library_folders(&mut self, cx: &mut Context<Self>) {
-        if self.importing { return; }
+        if self.importing {
+            return;
+        }
         let loc = self.session.locale;
         let folders = self.session.library_folders.clone();
         if folders.is_empty() {
@@ -215,7 +225,9 @@ impl OrbisApp {
                     let mut picked = removed;
                     for dir in &folders {
                         let left = MAX_SCAN_FILES.saturating_sub(list.len());
-                        if left == 0 { break; }
+                        if left == 0 {
+                            break;
+                        }
                         let found = scan_music_folder(dir, left, &seen, unchanged_since);
                         // Nested or overlapping folders would otherwise import the same file twice.
                         list.extend(found.into_iter().filter(|t| picked.insert(t.id.clone())));
@@ -223,13 +235,7 @@ impl OrbisApp {
                     if list.len() >= MAX_SCAN_FILES {
                         eprintln!("orbis: music scan stopped at {MAX_SCAN_FILES} files; library truncated");
                     }
-                    let ok = if list.is_empty() {
-                        true
-                    } else {
-                        OrbisStore::open_default()
-                            .and_then(|st| st.save_user_tracks(&list))
-                            .is_ok()
-                    };
+                    let ok = if list.is_empty() { true } else { OrbisStore::open_default().and_then(|st| st.save_user_tracks(&list)).is_ok() };
                     (list, ok, scan_started)
                 })
                 .await;
@@ -237,8 +243,7 @@ impl OrbisApp {
                 app.importing = false;
                 // A separator change during the scan reset the time to force a full re-read; keep that reset.
                 if saved_ok && app.session.last_library_scan_unix == prev_scan {
-                    app.session.last_library_scan_unix =
-                        scan_started.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                    app.session.last_library_scan_unix = scan_started.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
                     app.persist();
                 }
                 let loc = app.session.locale;

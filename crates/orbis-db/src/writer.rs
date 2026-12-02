@@ -1,19 +1,18 @@
 use crate::bookmarks_and_profiles::{
-    exec_delete_bookmark, exec_save_bookmark, exec_save_credits_batch, exec_save_device_profile,
-    exec_set_track_tag, query_bookmarks, query_device_profile, query_track_tags, query_user_tags,
+    exec_delete_bookmark, exec_save_bookmark, exec_save_credits_batch, exec_save_device_profile, exec_set_track_tag, query_bookmarks, query_device_profile,
+    query_track_tags, query_user_tags,
 };
 use crate::editions::{list_album_editions, set_preferred_edition};
 use crate::graph_queries::{query_album_graph, query_track_loudness_db};
 use crate::lens::query_lens;
 use crate::writer_ops::{
-    exec_ingest_batch, exec_reenqueue_all_search, exec_relink_path, exec_remove_tracks, exec_save_analysis, exec_save_work,
-    exec_set_volumes_online, open_rw_connection,
+    exec_ingest_batch, exec_reenqueue_all_search, exec_relink_path, exec_remove_tracks, exec_save_analysis, exec_save_work, exec_set_volumes_online,
+    open_rw_connection,
 };
 use anyhow::Result;
 use orbis_types::{
-    AlbumEdition, AlbumGraphDetails, Credit, CurationState, DeviceAudioProfile, FacetBucket,
-    LensBookmark, LensCriteria, LensResult, LoudnessNormMode, Movement, PairedDevice,
-    Track, TrackAnalysis, Work,
+    AlbumEdition, AlbumGraphDetails, Credit, CurationState, DeviceAudioProfile, FacetBucket, LensBookmark, LensCriteria, LensResult, LoudnessNormMode,
+    Movement, PairedDevice, Track, TrackAnalysis, Work,
 };
 use rusqlite::{Connection, OpenFlags, params};
 use std::path::{Path, PathBuf};
@@ -80,7 +79,9 @@ const ANALYSIS_FAILED: &str = "null";
 
 impl OrbisDb {
     pub fn open(db_path: &Path) -> Result<Self> {
-        if let Some(parent) = db_path.parent() && !parent.as_os_str().is_empty() {
+        if let Some(parent) = db_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
             std::fs::create_dir_all(parent)?;
             crate::restrict_private_dir(parent);
         }
@@ -93,32 +94,67 @@ impl OrbisDb {
             while let Ok(op) = rx.recv() {
                 // A panicking op drops its reply sender (the caller gets an error); the actor keeps serving.
                 let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match op {
-                    WriteOp::IngestBatch(items, r) => { let _ = r.send(exec_ingest_batch(&mut conn, &items)); }
-                    WriteOp::SaveAnalysis(an, r) => { let _ = r.send(exec_save_analysis(&conn, &an)); }
-                    WriteOp::MarkAnalysisFailed(id, r) => {
-                        let _ = r.send(conn.execute("UPDATE tracks SET mel_json = ?1 WHERE id = ?2", params![ANALYSIS_FAILED, id]).map(|_| ()).map_err(Into::into));
+                    WriteOp::IngestBatch(items, r) => {
+                        let _ = r.send(exec_ingest_batch(&mut conn, &items));
                     }
-                    WriteOp::SaveWork(w, mvs, r) => { let _ = r.send(exec_save_work(&mut conn, &w, &mvs)); }
+                    WriteOp::SaveAnalysis(an, r) => {
+                        let _ = r.send(exec_save_analysis(&conn, &an));
+                    }
+                    WriteOp::MarkAnalysisFailed(id, r) => {
+                        let _ =
+                            r.send(conn.execute("UPDATE tracks SET mel_json = ?1 WHERE id = ?2", params![ANALYSIS_FAILED, id]).map(|_| ()).map_err(Into::into));
+                    }
+                    WriteOp::SaveWork(w, mvs, r) => {
+                        let _ = r.send(exec_save_work(&mut conn, &w, &mvs));
+                    }
                     WriteOp::SetCuration(id, st, r) => {
-                        let _ = r.send(conn.execute("UPDATE tracks SET curation_state = ?1 WHERE id = ?2", params![st.as_str(), id]).map(|_| ()).map_err(Into::into));
+                        let _ = r.send(
+                            conn.execute("UPDATE tracks SET curation_state = ?1 WHERE id = ?2", params![st.as_str(), id]).map(|_| ()).map_err(Into::into),
+                        );
                     }
                     WriteOp::SetOnline(id, on, r) => {
-                        let _ = r.send(conn.execute("UPDATE tracks SET is_online = ?1 WHERE id = ?2", params![i64::from(on), id]).map(|_| ()).map_err(Into::into));
+                        let _ =
+                            r.send(conn.execute("UPDATE tracks SET is_online = ?1 WHERE id = ?2", params![i64::from(on), id]).map(|_| ()).map_err(Into::into));
                     }
                     WriteOp::RelinkPath(fp, path, r) => {
                         let _ = r.send(exec_relink_path(&conn, &fp, &path));
                     }
-                    WriteOp::RemoveTracks(ids, force, r) => { let _ = r.send(exec_remove_tracks(&mut conn, &ids, force)); }
-                    WriteOp::SetPreferredEdition(ck, ed, r) => { let _ = r.send(set_preferred_edition(&conn, &ck, &ed)); }
-                    WriteOp::SetVolumesOnline(vols, r) => { let _ = r.send(exec_set_volumes_online(&mut conn, &vols)); }
-                    WriteOp::ReenqueueAllSearch(r) => { let _ = r.send(exec_reenqueue_all_search(&mut conn)); }
-                    WriteOp::SaveDeviceProfile(p, r) => { let _ = r.send(exec_save_device_profile(&conn, &p)); }
-                    WriteOp::SaveBookmark(n, c, r) => { let _ = r.send(exec_save_bookmark(&conn, &n, &c)); }
-                    WriteOp::DeleteBookmark(id, r) => { let _ = r.send(exec_delete_bookmark(&conn, &id)); }
-                    WriteOp::SetTrackTag(tid, tag, on, r) => { let _ = r.send(exec_set_track_tag(&conn, &tid, &tag, on)); }
-                    WriteOp::SaveCreditsBatch(cs, r) => { let _ = r.send(exec_save_credits_batch(&mut conn, &cs)); }
+                    WriteOp::RemoveTracks(ids, force, r) => {
+                        let _ = r.send(exec_remove_tracks(&mut conn, &ids, force));
+                    }
+                    WriteOp::SetPreferredEdition(ck, ed, r) => {
+                        let _ = r.send(set_preferred_edition(&conn, &ck, &ed));
+                    }
+                    WriteOp::SetVolumesOnline(vols, r) => {
+                        let _ = r.send(exec_set_volumes_online(&mut conn, &vols));
+                    }
+                    WriteOp::ReenqueueAllSearch(r) => {
+                        let _ = r.send(exec_reenqueue_all_search(&mut conn));
+                    }
+                    WriteOp::SaveDeviceProfile(p, r) => {
+                        let _ = r.send(exec_save_device_profile(&conn, &p));
+                    }
+                    WriteOp::SaveBookmark(n, c, r) => {
+                        let _ = r.send(exec_save_bookmark(&conn, &n, &c));
+                    }
+                    WriteOp::DeleteBookmark(id, r) => {
+                        let _ = r.send(exec_delete_bookmark(&conn, &id));
+                    }
+                    WriteOp::SetTrackTag(tid, tag, on, r) => {
+                        let _ = r.send(exec_set_track_tag(&conn, &tid, &tag, on));
+                    }
+                    WriteOp::SaveCreditsBatch(cs, r) => {
+                        let _ = r.send(exec_save_credits_batch(&mut conn, &cs));
+                    }
                     WriteOp::SaveRemoteDevice(dev, hash, r) => {
-                        let _ = r.send(conn.execute("INSERT OR REPLACE INTO remote_devices (id, name, token_hash, created_at, revoked) VALUES (?1, ?2, ?3, ?4, ?5)", params![dev.id, dev.name, hash, dev.created_at as i64, i64::from(dev.revoked)]).map(|_| ()).map_err(Into::into));
+                        let _ = r.send(
+                            conn.execute(
+                                "INSERT OR REPLACE INTO remote_devices (id, name, token_hash, created_at, revoked) VALUES (?1, ?2, ?3, ?4, ?5)",
+                                params![dev.id, dev.name, hash, dev.created_at as i64, i64::from(dev.revoked)],
+                            )
+                            .map(|_| ())
+                            .map_err(Into::into),
+                        );
                     }
                     WriteOp::RevokeRemoteDevice(id, r) => {
                         let _ = r.send(conn.execute("UPDATE remote_devices SET revoked = 1 WHERE id = ?1", params![id]).map(|_| ()).map_err(Into::into));
@@ -147,43 +183,95 @@ impl OrbisDb {
         rx.recv().map_err(|_| anyhow::anyhow!("db writer actor dropped reply"))?
     }
 
-    pub fn ingest_batch(&self, items: Vec<IngestTrack>) -> Result<u64> { self.send_op(|tx| WriteOp::IngestBatch(items, tx)) }
-    pub fn save_analysis(&self, analysis: TrackAnalysis) -> Result<()> { self.send_op(|tx| WriteOp::SaveAnalysis(analysis, tx)) }
+    pub fn ingest_batch(&self, items: Vec<IngestTrack>) -> Result<u64> {
+        self.send_op(|tx| WriteOp::IngestBatch(items, tx))
+    }
+    pub fn save_analysis(&self, analysis: TrackAnalysis) -> Result<()> {
+        self.send_op(|tx| WriteOp::SaveAnalysis(analysis, tx))
+    }
     /// Stops bootstrap from re-enqueueing a file whose analysis failed (until its content changes).
-    pub fn mark_analysis_failed(&self, track_id: &str) -> Result<()> { self.send_op(|tx| WriteOp::MarkAnalysisFailed(track_id.into(), tx)) }
-    pub fn save_work(&self, work: Work, movements: Vec<Movement>) -> Result<u64> { self.send_op(|tx| WriteOp::SaveWork(work, movements, tx)) }
-    pub fn set_curation(&self, track_id: &str, state: CurationState) -> Result<()> { self.send_op(|tx| WriteOp::SetCuration(track_id.into(), state, tx)) }
-    pub fn set_online(&self, track_id: &str, online: bool) -> Result<()> { self.send_op(|tx| WriteOp::SetOnline(track_id.into(), online, tx)) }
-    pub fn relink_by_fingerprint(&self, fp: &str, new_path: &Path) -> Result<bool> { self.send_op(|tx| WriteOp::RelinkPath(fp.into(), new_path.to_path_buf(), tx)) }
+    pub fn mark_analysis_failed(&self, track_id: &str) -> Result<()> {
+        self.send_op(|tx| WriteOp::MarkAnalysisFailed(track_id.into(), tx))
+    }
+    pub fn save_work(&self, work: Work, movements: Vec<Movement>) -> Result<u64> {
+        self.send_op(|tx| WriteOp::SaveWork(work, movements, tx))
+    }
+    pub fn set_curation(&self, track_id: &str, state: CurationState) -> Result<()> {
+        self.send_op(|tx| WriteOp::SetCuration(track_id.into(), state, tx))
+    }
+    pub fn set_online(&self, track_id: &str, online: bool) -> Result<()> {
+        self.send_op(|tx| WriteOp::SetOnline(track_id.into(), online, tx))
+    }
+    pub fn relink_by_fingerprint(&self, fp: &str, new_path: &Path) -> Result<bool> {
+        self.send_op(|tx| WriteOp::RelinkPath(fp.into(), new_path.to_path_buf(), tx))
+    }
     /// Deletes tracks whose files are gone from an online volume (rows + search docs); returns how many.
     /// Ids whose file still exists or whose volume is unmounted are kept.
-    pub fn remove_tracks(&self, ids: Vec<String>) -> Result<u64> { self.send_op(|tx| WriteOp::RemoveTracks(ids, false, tx)) }
+    pub fn remove_tracks(&self, ids: Vec<String>) -> Result<u64> {
+        self.send_op(|tx| WriteOp::RemoveTracks(ids, false, tx))
+    }
     /// Like [`Self::remove_tracks`] but also drops tracks whose files still exist.
-    pub fn forget_tracks(&self, ids: Vec<String>) -> Result<u64> { self.send_op(|tx| WriteOp::RemoveTracks(ids, true, tx)) }
-    pub fn set_preferred_edition(&self, ck: &str, ed: &str) -> Result<()> { self.send_op(|tx| WriteOp::SetPreferredEdition(ck.into(), ed.into(), tx)) }
+    pub fn forget_tracks(&self, ids: Vec<String>) -> Result<u64> {
+        self.send_op(|tx| WriteOp::RemoveTracks(ids, true, tx))
+    }
+    pub fn set_preferred_edition(&self, ck: &str, ed: &str) -> Result<()> {
+        self.send_op(|tx| WriteOp::SetPreferredEdition(ck.into(), ed.into(), tx))
+    }
     /// Marks every track under each `/Volumes/<name>/` prefix online/offline in one transaction.
-    pub fn set_volumes_online(&self, volumes: Vec<(String, bool)>) -> Result<u64> { self.send_op(|tx| WriteOp::SetVolumesOnline(volumes, tx)) }
+    pub fn set_volumes_online(&self, volumes: Vec<(String, bool)>) -> Result<u64> {
+        self.send_op(|tx| WriteOp::SetVolumesOnline(volumes, tx))
+    }
     /// Re-inserts outbox rows for every track, credit and work (used after the search index was wiped).
-    pub fn reenqueue_all_search(&self) -> Result<u64> { self.send_op(WriteOp::ReenqueueAllSearch) }
-    pub fn save_device_profile(&self, p: DeviceAudioProfile) -> Result<()> { self.send_op(|tx| WriteOp::SaveDeviceProfile(p, tx)) }
-    pub fn get_device_profile(&self, name: &str) -> Result<Option<DeviceAudioProfile>> { self.with_reader(|c| query_device_profile(c, name)) }
-    pub fn save_lens_bookmark(&self, name: &str, criteria: LensCriteria) -> Result<LensBookmark> { self.send_op(|tx| WriteOp::SaveBookmark(name.into(), criteria, tx)) }
-    pub fn delete_lens_bookmark(&self, id: &str) -> Result<()> { self.send_op(|tx| WriteOp::DeleteBookmark(id.into(), tx)) }
-    pub fn list_lens_bookmarks(&self) -> Result<Vec<LensBookmark>> { self.with_reader(query_bookmarks) }
-    pub fn set_track_tag(&self, track_id: &str, tag: &str, attached: bool) -> Result<()> { self.send_op(|tx| WriteOp::SetTrackTag(track_id.into(), tag.into(), attached, tx)) }
-    pub fn list_track_tags(&self, track_id: &str) -> Result<Vec<String>> { self.with_reader(|c| query_track_tags(c, track_id)) }
-    pub fn list_user_tags(&self) -> Result<Vec<FacetBucket>> { self.with_reader(query_user_tags) }
-    pub fn save_credits_batch(&self, credits: Vec<Credit>) -> Result<u64> { self.send_op(|tx| WriteOp::SaveCreditsBatch(credits, tx)) }
-    pub fn save_remote_device(&self, d: PairedDevice, hash: String) -> Result<()> { self.send_op(|tx| WriteOp::SaveRemoteDevice(d, hash, tx)) }
-    pub fn revoke_remote_device(&self, id: &str) -> Result<()> { self.send_op(|tx| WriteOp::RevokeRemoteDevice(id.into(), tx)) }
-    pub fn prune_outbox_up_to(&self, seq: u64) -> Result<()> { self.send_op(|tx| WriteOp::PruneOutbox(seq, tx)) }
+    pub fn reenqueue_all_search(&self) -> Result<u64> {
+        self.send_op(WriteOp::ReenqueueAllSearch)
+    }
+    pub fn save_device_profile(&self, p: DeviceAudioProfile) -> Result<()> {
+        self.send_op(|tx| WriteOp::SaveDeviceProfile(p, tx))
+    }
+    pub fn get_device_profile(&self, name: &str) -> Result<Option<DeviceAudioProfile>> {
+        self.with_reader(|c| query_device_profile(c, name))
+    }
+    pub fn save_lens_bookmark(&self, name: &str, criteria: LensCriteria) -> Result<LensBookmark> {
+        self.send_op(|tx| WriteOp::SaveBookmark(name.into(), criteria, tx))
+    }
+    pub fn delete_lens_bookmark(&self, id: &str) -> Result<()> {
+        self.send_op(|tx| WriteOp::DeleteBookmark(id.into(), tx))
+    }
+    pub fn list_lens_bookmarks(&self) -> Result<Vec<LensBookmark>> {
+        self.with_reader(query_bookmarks)
+    }
+    pub fn set_track_tag(&self, track_id: &str, tag: &str, attached: bool) -> Result<()> {
+        self.send_op(|tx| WriteOp::SetTrackTag(track_id.into(), tag.into(), attached, tx))
+    }
+    pub fn list_track_tags(&self, track_id: &str) -> Result<Vec<String>> {
+        self.with_reader(|c| query_track_tags(c, track_id))
+    }
+    pub fn list_user_tags(&self) -> Result<Vec<FacetBucket>> {
+        self.with_reader(query_user_tags)
+    }
+    pub fn save_credits_batch(&self, credits: Vec<Credit>) -> Result<u64> {
+        self.send_op(|tx| WriteOp::SaveCreditsBatch(credits, tx))
+    }
+    pub fn save_remote_device(&self, d: PairedDevice, hash: String) -> Result<()> {
+        self.send_op(|tx| WriteOp::SaveRemoteDevice(d, hash, tx))
+    }
+    pub fn revoke_remote_device(&self, id: &str) -> Result<()> {
+        self.send_op(|tx| WriteOp::RevokeRemoteDevice(id.into(), tx))
+    }
+    pub fn prune_outbox_up_to(&self, seq: u64) -> Result<()> {
+        self.send_op(|tx| WriteOp::PruneOutbox(seq, tx))
+    }
 
-    pub fn query_lens(&self, criteria: &LensCriteria) -> Result<LensResult> { self.with_reader(|c| query_lens(c, criteria, None)) }
+    pub fn query_lens(&self, criteria: &LensCriteria) -> Result<LensResult> {
+        self.with_reader(|c| query_lens(c, criteria, None))
+    }
     /// Lens restricted to `ids` (text matches already resolved by the search index); `criteria.query` is ignored.
     pub fn query_lens_in(&self, criteria: &LensCriteria, ids: &[String]) -> Result<LensResult> {
         self.with_reader(|c| query_lens(c, criteria, Some(ids)))
     }
-    pub fn list_album_editions(&self) -> Result<Vec<AlbumEdition>> { self.with_reader(list_album_editions) }
+    pub fn list_album_editions(&self) -> Result<Vec<AlbumEdition>> {
+        self.with_reader(list_album_editions)
+    }
     pub fn track_loudness_db(&self, track_id: &str, mode: LoudnessNormMode) -> Option<f64> {
         self.with_reader(|c| Ok(query_track_loudness_db(c, track_id, mode))).ok().flatten()
     }
@@ -200,7 +288,8 @@ impl OrbisDb {
 
     pub fn fetch_outbox_since(&self, since_seq: u64) -> Result<Vec<SearchOutboxDoc>> {
         self.with_reader(|conn| {
-            let mut stmt = conn.prepare("SELECT seq, entity_kind, entity_id, title, subtitle, body FROM search_outbox WHERE seq > ?1 ORDER BY seq ASC LIMIT 2000")?;
+            let mut stmt =
+                conn.prepare("SELECT seq, entity_kind, entity_id, title, subtitle, body FROM search_outbox WHERE seq > ?1 ORDER BY seq ASC LIMIT 2000")?;
             let capped = since_seq.min(i64::MAX as u64) as i64;
             let rows = stmt.query_map(params![capped], |r| {
                 Ok(SearchOutboxDoc {
@@ -237,7 +326,8 @@ impl OrbisDb {
     /// Ids that need no (re-)analysis: a `dim`-long vector, or a recorded failure.
     pub fn settled_analysis_ids(&self, dim: usize) -> Result<std::collections::HashSet<String>> {
         self.with_reader(|c| {
-            let mut stmt = c.prepare("SELECT id FROM tracks WHERE mel_json = ?1 OR CASE WHEN json_valid(mel_json) THEN json_array_length(mel_json) END = ?2")?;
+            let mut stmt =
+                c.prepare("SELECT id FROM tracks WHERE mel_json = ?1 OR CASE WHEN json_valid(mel_json) THEN json_array_length(mel_json) END = ?2")?;
             let rows = stmt.query_map(params![ANALYSIS_FAILED, dim as i64], |r| r.get(0))?;
             Ok(rows.flatten().collect())
         })
@@ -248,12 +338,7 @@ impl OrbisDb {
             let mut stmt = conn.prepare("SELECT id, curation_state, is_online, mel_json FROM tracks")?;
             let rows = stmt.query_map([], |r| {
                 let mel_str: String = r.get(3)?;
-                Ok((
-                    r.get(0)?,
-                    CurationState::parse(&r.get::<_, String>(1)?),
-                    r.get::<_, i64>(2)? != 0,
-                    serde_json::from_str(&mel_str).unwrap_or_default(),
-                ))
+                Ok((r.get(0)?, CurationState::parse(&r.get::<_, String>(1)?), r.get::<_, i64>(2)? != 0, serde_json::from_str(&mel_str).unwrap_or_default()))
             })?;
             Ok(rows.flatten().collect())
         })
@@ -277,12 +362,7 @@ impl OrbisDb {
             let mut stmt = conn.prepare("SELECT id, name, created_at, revoked, token_hash FROM remote_devices ORDER BY created_at DESC")?;
             let rows = stmt.query_map([], |r| {
                 Ok((
-                    PairedDevice {
-                        id: r.get(0)?,
-                        name: r.get(1)?,
-                        created_at: r.get::<_, i64>(2)?.max(0) as u64,
-                        revoked: r.get::<_, i64>(3)? != 0,
-                    },
+                    PairedDevice { id: r.get(0)?, name: r.get(1)?, created_at: r.get::<_, i64>(2)?.max(0) as u64, revoked: r.get::<_, i64>(3)? != 0 },
                     r.get(4)?,
                 ))
             })?;

@@ -9,9 +9,7 @@ use serde_json::{Value, json};
 const MAX_SNAPSHOT_TRACKS: usize = 5000;
 
 fn fnv(h: u64, bytes: &[u8]) -> u64 {
-    bytes
-        .iter()
-        .fold(h, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3))
+    bytes.iter().fold(h, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3))
 }
 
 impl OrbisApp {
@@ -45,10 +43,7 @@ impl OrbisApp {
             u64::from(s.dsp.crossfeed_enabled),
             s.dsp.preamp_db.to_bits(),
         ];
-        for n in nums
-            .into_iter()
-            .chain(s.dsp.bands.iter().map(|b| b.gain_db.to_bits()))
-        {
+        for n in nums.into_iter().chain(s.dsp.bands.iter().map(|b| b.gain_db.to_bits())) {
             h = fnv(h, &n.to_le_bytes());
         }
         fnv(h, s.dsp.preset_name.as_bytes())
@@ -79,24 +74,13 @@ impl OrbisApp {
         let s = &self.session;
         let cur = self.current_track();
         // Mods see a window: the current track, then the next ones the core shares (not the whole queue).
-        let items: Vec<Value> = cur
-            .into_iter()
-            .chain(self.queue.upcoming.iter().filter_map(|id| self.track_by_id(id)))
-            .map(|t| self.track_json(t))
-            .collect();
+        let items: Vec<Value> = cur.into_iter().chain(self.queue.upcoming.iter().filter_map(|id| self.track_by_id(id))).map(|t| self.track_json(t)).collect();
         let repeat = match s.repeat {
             RepeatMode::Off => "off",
             RepeatMode::Queue => "queue",
             RepeatMode::One => "one",
         };
-        let bands: Vec<Value> = s
-            .dsp
-            .bands
-            .iter()
-            .map(
-                |b| json!({ "freq": b.freq_hz, "gain": b.gain_db, "q": b.q, "enabled": b.enabled }),
-            )
-            .collect();
+        let bands: Vec<Value> = s.dsp.bands.iter().map(|b| json!({ "freq": b.freq_hz, "gain": b.gain_db, "q": b.q, "enabled": b.enabled })).collect();
         OrbisHostSnapshot {
             playback: json!({
                 "playing": self.is_playing(), "elapsed": s.elapsed,

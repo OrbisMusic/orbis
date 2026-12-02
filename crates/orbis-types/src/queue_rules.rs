@@ -98,9 +98,20 @@ mod radio_tests {
 
     fn track(i: usize) -> Track {
         Track {
-            id: format!("t{i}"), title: String::new(), album: String::new(), artist: format!("a{}", i % 3),
-            genre: ["Jazz", "Rock"][i % 2].into(), duration: 1.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(),
-            is_lossy: false, is_dsd: false, wave: Vec::new(), cover_path: None, audio_path: Default::default(),
+            id: format!("t{i}"),
+            title: String::new(),
+            album: String::new(),
+            artist: format!("a{}", i % 3),
+            genre: ["Jazz", "Rock"][i % 2].into(),
+            duration: 1.0,
+            sample_rate: 44_100,
+            bit_depth: 16,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: Vec::new(),
+            cover_path: None,
+            audio_path: Default::default(),
         }
     }
 
@@ -111,12 +122,16 @@ mod radio_tests {
         for limit in [0, 1, 5, 37, 199, 500] {
             // The previous implementation: score everything, stable sort by score, take `limit`.
             let seed = &tracks[4];
-            let mut all: Vec<(u8, String)> = tracks.iter().filter(|t| t.id != seed.id).map(|t| {
-                let unqueued = if queued.contains(&t.id) { 0 } else { 4 };
-                let genre = if t.primary_genre().eq_ignore_ascii_case(seed.primary_genre()) { 2 } else { 0 };
-                let other = if !t.artist.eq_ignore_ascii_case(&seed.artist) { 1 } else { 0 };
-                (unqueued + genre + other, t.id.clone())
-            }).collect();
+            let mut all: Vec<(u8, String)> = tracks
+                .iter()
+                .filter(|t| t.id != seed.id)
+                .map(|t| {
+                    let unqueued = if queued.contains(&t.id) { 0 } else { 4 };
+                    let genre = if t.primary_genre().eq_ignore_ascii_case(seed.primary_genre()) { 2 } else { 0 };
+                    let other = if !t.artist.eq_ignore_ascii_case(&seed.artist) { 1 } else { 0 };
+                    (unqueued + genre + other, t.id.clone())
+                })
+                .collect();
             all.sort_by_key(|a| std::cmp::Reverse(a.0));
             let want: Vec<String> = all.into_iter().take(limit).map(|(_, id)| id).collect();
             assert_eq!(pick_orbit_radio_tracks(&tracks, &queued, Some("t4"), limit), want, "limit {limit}");

@@ -56,13 +56,7 @@ impl CatalogDownloader {
     }
 
     /// Streams `req` into `base_dir`, tags missing metadata via `lofty`, and emits [`TransferEvent`] updates.
-    pub async fn download_track(
-        &self,
-        req: DownloadRequest,
-        base_dir: PathBuf,
-        cancel: Arc<AtomicBool>,
-        events: Sender<TransferEvent>,
-    ) {
+    pub async fn download_track(&self, req: DownloadRequest, base_dir: PathBuf, cancel: Arc<AtomicBool>, events: Sender<TransferEvent>) {
         let Ok(url) = validate_allowed_url(&req.download_url) else {
             let _ = events.send(TransferEvent::Failed("Disallowed download URL".into())).await;
             return;
@@ -94,9 +88,15 @@ impl CatalogDownloader {
             return;
         }
         match run_transfer(&target.client, target.url, target.cover_url, &req, &base_dir, &cancel, &events).await {
-            Ok(Some(track)) => { let _ = events.send(TransferEvent::Completed { track: Box::new(track) }).await; }
-            Ok(None) => { let _ = events.send(TransferEvent::Cancelled).await; }
-            Err(err) => { let _ = events.send(TransferEvent::Failed(err.to_string())).await; }
+            Ok(Some(track)) => {
+                let _ = events.send(TransferEvent::Completed { track: Box::new(track) }).await;
+            }
+            Ok(None) => {
+                let _ = events.send(TransferEvent::Cancelled).await;
+            }
+            Err(err) => {
+                let _ = events.send(TransferEvent::Failed(err.to_string())).await;
+            }
         }
     }
 }
@@ -110,14 +110,7 @@ async fn run_transfer(
     cancel: &AtomicBool,
     events: &Sender<TransferEvent>,
 ) -> Result<Option<orbis_types::Track>> {
-    let dest = build_download_path(
-        base_dir,
-        &req.artist,
-        &req.album,
-        &req.title,
-        req.track_num,
-        req.format.extension(),
-    )?;
+    let dest = build_download_path(base_dir, &req.artist, &req.album, &req.title, req.track_num, req.format.extension())?;
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -164,17 +157,13 @@ async fn run_transfer(
     Ok(Some(track))
 }
 
-async fn stream_to_part(
-    client: &Client,
-    url: reqwest::Url,
-    part: &Path,
-    cancel: &AtomicBool,
-    events: &Sender<TransferEvent>,
-) -> Result<bool> {
+async fn stream_to_part(client: &Client, url: reqwest::Url, part: &Path, cancel: &AtomicBool, events: &Sender<TransferEvent>) -> Result<bool> {
     // No total timeout: 500 MB on a slow link is legit; the shared client's connect/read timeouts catch stalls.
     let mut resp = client.get(url).send().await?.error_for_status()?;
     let total = resp.content_length();
-    if let Some(len) = total && len > MAX_AUDIO_DOWNLOAD_BYTES {
+    if let Some(len) = total
+        && len > MAX_AUDIO_DOWNLOAD_BYTES
+    {
         bail!("file exceeds 500 MB safety limit");
     }
     let mut file = File::create(part)?;

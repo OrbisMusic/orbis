@@ -1,7 +1,6 @@
 use orbis_control::{CoreHandle, ui_sock_request};
 use orbis_deck::{
-    DeckLayout, DeckSandbox, DeckTheme, HomePaths, OrbisHome, PREVIEW_STATE_JSON, ThemePack, resolve_home_dir, valid_slug,
-    validate_command_call, write_atomic,
+    DeckLayout, DeckSandbox, DeckTheme, HomePaths, OrbisHome, PREVIEW_STATE_JSON, ThemePack, resolve_home_dir, valid_slug, validate_command_call, write_atomic,
 };
 use orbis_types::{OrbisCommand, OrbisResponse};
 use serde_json::{Value, json};
@@ -29,36 +28,21 @@ pub async fn apply_generated_deck_safe(
     widget_js: Option<String>,
 ) -> OrbisResponse {
     if slug.trim().is_empty() || slug.len() > 64 {
-        return OrbisResponse::Error {
-            code: "invalid_slug".into(),
-            message: "Deck slug must be 1..=64 characters".into(),
-        };
+        return OrbisResponse::Error { code: "invalid_slug".into(), message: "Deck slug must be 1..=64 characters".into() };
     }
     if layout_json.len() > MAX_LAYOUT_BYTES {
-        return OrbisResponse::Error {
-            code: "layout_too_large".into(),
-            message: "layout_json exceeded 64 KiB limit".into(),
-        };
+        return OrbisResponse::Error { code: "layout_too_large".into(), message: "layout_json exceeded 64 KiB limit".into() };
     }
     if serde_json::from_str::<DeckLayout>(&layout_json).is_err() {
-        return OrbisResponse::Error {
-            code: "invalid_layout_json".into(),
-            message: "layout_json failed DeckLayout schema validation".into(),
-        };
+        return OrbisResponse::Error { code: "invalid_layout_json".into(), message: "layout_json failed DeckLayout schema validation".into() };
     }
     let clean_theme = match theme_json {
         Some(raw) => {
             if raw.len() > MAX_THEME_BYTES {
-                return OrbisResponse::Error {
-                    code: "theme_too_large".into(),
-                    message: "theme_json exceeded 32 KiB limit".into(),
-                };
+                return OrbisResponse::Error { code: "theme_too_large".into(), message: "theme_json exceeded 32 KiB limit".into() };
             }
             let Ok(mut theme) = serde_json::from_str::<DeckTheme>(&raw) else {
-                return OrbisResponse::Error {
-                    code: "invalid_theme_json".into(),
-                    message: "theme_json failed DeckTheme schema validation".into(),
-                };
+                return OrbisResponse::Error { code: "invalid_theme_json".into(), message: "theme_json failed DeckTheme schema validation".into() };
             };
             if let Some(ref fp) = theme.custom_font_path
                 && !is_safe_relative_font(fp)
@@ -75,19 +59,10 @@ pub async fn apply_generated_deck_safe(
     };
     if let Some(ref js) = widget_js {
         if js.len() > MAX_WIDGET_BYTES {
-            return OrbisResponse::Error {
-                code: "widget_too_large".into(),
-                message: "widget_js exceeded 64 KiB limit".into(),
-            };
+            return OrbisResponse::Error { code: "widget_too_large".into(), message: "widget_js exceeded 64 KiB limit".into() };
         }
         let js_owned = js.clone();
-        let preview = tokio::task::spawn_blocking(move || {
-            DeckSandbox::default().render_widget(
-                &js_owned,
-                PREVIEW_STATE_JSON,
-            )
-        })
-        .await;
+        let preview = tokio::task::spawn_blocking(move || DeckSandbox::default().render_widget(&js_owned, PREVIEW_STATE_JSON)).await;
         match preview {
             Ok(p) if !p.tripped => {}
             Ok(p) => {
@@ -97,10 +72,7 @@ pub async fn apply_generated_deck_safe(
                 };
             }
             Err(e) => {
-                return OrbisResponse::Error {
-                    code: "widget_sandbox_rejected".into(),
-                    message: format!("QuickJS sandbox task failed: {e}"),
-                };
+                return OrbisResponse::Error { code: "widget_sandbox_rejected".into(), message: format!("QuickJS sandbox task failed: {e}") };
             }
         }
     }
@@ -122,13 +94,7 @@ pub fn install_generated_theme(home: &OrbisHome, slug: &str, theme_json: &str) -
 }
 
 /// `generate_ui_deck`: legacy deck install, then (best effort) theme install + `ui.sock` switch.
-pub async fn generate_ui_deck(
-    core: &CoreHandle,
-    slug: String,
-    layout_json: String,
-    theme_json: Option<String>,
-    widget_js: Option<String>,
-) -> OrbisResponse {
+pub async fn generate_ui_deck(core: &CoreHandle, slug: String, layout_json: String, theme_json: Option<String>, widget_js: Option<String>) -> OrbisResponse {
     let theme = theme_json.clone();
     let resp = apply_generated_deck_safe(core, slug.clone(), layout_json, theme_json, widget_js).await;
     if matches!(resp, OrbisResponse::Error { .. }) {

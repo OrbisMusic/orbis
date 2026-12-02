@@ -1,10 +1,7 @@
 mod remote_cmd;
 mod ui_cmds;
 
-use orbis_control::{
-    OrbisCore, TokioRuntimeHost, UdsClient, UdsDaemon, connect_uds_handle, default_socket_path,
-    parse_slash_command,
-};
+use orbis_control::{OrbisCore, TokioRuntimeHost, UdsClient, UdsDaemon, connect_uds_handle, default_socket_path, parse_slash_command};
 use orbis_db::{OrbisDb, OrbisStore};
 use orbis_mcp::{OrbisMcpServer, serve_http_mcp};
 use orbis_remote::{PIN_TTL_SECS, PairingManager, RemoteConfig, RemoteServer, discover_remote_hosts};
@@ -63,10 +60,7 @@ fn main() -> ExitCode {
 }
 
 fn cmd_discover() -> ExitCode {
-    let out: Vec<_> = discover_remote_hosts(1_500)
-        .into_iter()
-        .map(|h| serde_json::json!({"name": h.fullname, "host": h.host, "port": h.port}))
-        .collect();
+    let out: Vec<_> = discover_remote_hosts(1_500).into_iter().map(|h| serde_json::json!({"name": h.fullname, "host": h.host, "port": h.port})).collect();
     println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
     ExitCode::SUCCESS
 }
@@ -98,19 +92,30 @@ fn cmd_daemon(args: &[String]) -> ExitCode {
     let sock = default_socket_path();
     let _uds = match UdsDaemon::start(&rt, core.clone(), &sock) {
         Ok(d) => d,
-        Err(e) => { eprintln!("orbis daemon: UDS error: {e}"); return ExitCode::FAILURE; }
+        Err(e) => {
+            eprintln!("orbis daemon: UDS error: {e}");
+            return ExitCode::FAILURE;
+        }
     };
     let db = OrbisDb::open(&app_dir.join("orbis.sqlite")).ok();
     let auth = Arc::new(PairingManager::new(db));
     let server = match RemoteServer::start(
-        &rt, core, Arc::clone(&auth),
+        &rt,
+        core,
+        Arc::clone(&auth),
         RemoteConfig {
-            bind_addr: bind, instance_name: "Orbis Music".into(), advertise_mdns: !bind.ip().is_loopback(), enable_tls,
+            bind_addr: bind,
+            instance_name: "Orbis Music".into(),
+            advertise_mdns: !bind.ip().is_loopback(),
+            enable_tls,
             tls_dir: Some(app_dir.join("remote-tls")),
         },
     ) {
         Ok(s) => s,
-        Err(e) => { eprintln!("orbis daemon: remote error: {e}"); return ExitCode::FAILURE; }
+        Err(e) => {
+            eprintln!("orbis daemon: remote error: {e}");
+            return ExitCode::FAILURE;
+        }
     };
     println!("Orbis Daemon listening on {} (TLS={enable_tls})", server.local_addr);
     if let Some(ref fp) = server.cert_fingerprint_sha256 {
@@ -125,7 +130,9 @@ fn cmd_daemon(args: &[String]) -> ExitCode {
                 let mut tick = tokio::time::interval(std::time::Duration::from_secs(PIN_TTL_SECS));
                 loop {
                     tick.tick().await;
-                    if tokio::time::Instant::now() >= deadline { break; }
+                    if tokio::time::Instant::now() >= deadline {
+                        break;
+                    }
                     println!("6-Digit Pairing PIN: {}", auth.rotate_pin());
                 }
                 auth.expire_pin_now();
@@ -134,7 +141,9 @@ fn cmd_daemon(args: &[String]) -> ExitCode {
         }
         None => println!("Pairing closed; run `orbis daemon --pair [MINUTES]` to pair a device"),
     }
-    rt.block_on(async { let _ = tokio::signal::ctrl_c().await; });
+    rt.block_on(async {
+        let _ = tokio::signal::ctrl_c().await;
+    });
     ExitCode::SUCCESS
 }
 
@@ -154,14 +163,20 @@ fn cmd_ctl(args: &[String]) -> ExitCode {
         match args[i].as_str() {
             "--json" | "--no-tls" | "--token-stdin" => i += 1,
             "--host" | "--token" | "--cert-fp" => i += 2,
-            other => { payload.push(other); i += 1; }
+            other => {
+                payload.push(other);
+                i += 1;
+            }
         }
     }
     let joined = payload.join(" ");
     let cmd = if joined.trim().starts_with('{') {
         match serde_json::from_str::<OrbisCommand>(&joined) {
             Ok(c) => c,
-            Err(e) => { eprintln!("orbis ctl: invalid JSON command: {e}"); return ExitCode::FAILURE; }
+            Err(e) => {
+                eprintln!("orbis ctl: invalid JSON command: {e}");
+                return ExitCode::FAILURE;
+            }
         }
     } else if joined.trim().is_empty() || joined.trim() == "snapshot" {
         OrbisCommand::GetSnapshot
@@ -181,8 +196,14 @@ fn cmd_ctl(args: &[String]) -> ExitCode {
     }
 
     match UdsClient::new(&default_socket_path()).send(&cmd) {
-        Ok(resp) => { println!("{}", serde_json::to_string_pretty(&orbis_control::response_json(&resp)).unwrap_or_default()); ExitCode::SUCCESS }
-        Err(e) => { eprintln!("orbis ctl: failed to reach daemon at {}: {e}", default_socket_path().display()); ExitCode::FAILURE }
+        Ok(resp) => {
+            println!("{}", serde_json::to_string_pretty(&orbis_control::response_json(&resp)).unwrap_or_default());
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("orbis ctl: failed to reach daemon at {}: {e}", default_socket_path().display());
+            ExitCode::FAILURE
+        }
     }
 }
 
@@ -207,7 +228,10 @@ fn cmd_mcp(args: &[String]) -> ExitCode {
     if let Some(addr_str) = flag_value(args, "--http") {
         let addr: SocketAddr = match addr_str.parse() {
             Ok(a) => a,
-            Err(_) => { eprintln!("orbis mcp: invalid --http address '{addr_str}'"); return ExitCode::FAILURE; }
+            Err(_) => {
+                eprintln!("orbis mcp: invalid --http address '{addr_str}'");
+                return ExitCode::FAILURE;
+            }
         };
         rt.block_on(async {
             match serve_http_mcp(server, addr).await {
@@ -223,7 +247,10 @@ fn cmd_mcp(args: &[String]) -> ExitCode {
     }
     match rt.block_on(server.serve_stdio()) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(e) => { eprintln!("orbis mcp: stdio error: {e}"); ExitCode::FAILURE }
+        Err(e) => {
+            eprintln!("orbis mcp: stdio error: {e}");
+            ExitCode::FAILURE
+        }
     }
 }
 

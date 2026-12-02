@@ -37,7 +37,12 @@ enum CoverSrc {
     File(PathBuf),
     Asset(&'static str),
     /// Generated cover art (`cover_pattern`), keyed by its tint so a theme change redraws it.
-    Pattern { idx: u8, accent: u32, canvas: u32, side: u32 },
+    Pattern {
+        idx: u8,
+        accent: u32,
+        canvas: u32,
+        side: u32,
+    },
 }
 
 /// Card covers rarely exceed 300pt; heroes are ~1600pt wide but only show a thin band.
@@ -94,11 +99,7 @@ fn load_source(src: &CoverSrc, cx: &App) -> Option<Arc<image::RgbaImage>> {
         }
     };
     let decoded = crate::thumb_cache::decode_bounded(&bytes)?;
-    let decoded = if decoded.width().max(decoded.height()) > MAX_SOURCE_SIDE {
-        decoded.thumbnail(MAX_SOURCE_SIDE, MAX_SOURCE_SIDE)
-    } else {
-        decoded
-    };
+    let decoded = if decoded.width().max(decoded.height()) > MAX_SOURCE_SIDE { decoded.thumbnail(MAX_SOURCE_SIDE, MAX_SOURCE_SIDE) } else { decoded };
     Some(Arc::new(decoded.to_rgba8()))
 }
 

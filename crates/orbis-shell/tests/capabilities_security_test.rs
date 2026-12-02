@@ -1,8 +1,6 @@
 use orbis_control::TokioRuntimeHost;
 use orbis_deck::{CapabilityGrant, CapabilitySpec, FsAccess, ModManifest, OrbisHome, UserSettings};
-use orbis_shell::{
-    AsyncIoBackend, CapError, CapabilityEnforcer, MAX_TEXT_FILE_BYTES, is_shipped_mod_verified,
-};
+use orbis_shell::{AsyncIoBackend, CapError, CapabilityEnforcer, MAX_TEXT_FILE_BYTES, is_shipped_mod_verified};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -22,99 +20,49 @@ fn fresh_home(tag: &str) -> (PathBuf, OrbisHome) {
 fn cap_mod(name: &str, net: &[&str], fs_acc: Option<FsAccess>, exec: &[&str]) -> ModManifest {
     ModManifest {
         name: name.into(),
-        capabilities: CapabilitySpec {
-            net: net.iter().map(|s| (*s).into()).collect(),
-            fs: fs_acc,
-            exec: exec.iter().map(|s| (*s).into()).collect(),
-        },
+        capabilities: CapabilitySpec { net: net.iter().map(|s| (*s).into()).collect(), fs: fs_acc, exec: exec.iter().map(|s| (*s).into()).collect() },
         ..Default::default()
     }
 }
 
 fn grant(name: &str, m: &ModManifest, granted: bool) -> UserSettings {
-    let g = CapabilityGrant {
-        digest: m.capability_digest(),
-        granted,
-    };
-    UserSettings {
-        capability_grants: BTreeMap::from([(name.into(), g)]),
-        ..Default::default()
-    }
+    let g = CapabilityGrant { digest: m.capability_digest(), granted };
+    UserSettings { capability_grants: BTreeMap::from([(name.into(), g)]), ..Default::default() }
 }
 
 #[test]
 fn undeclared_and_grant_digest_checks_enforce_policy() {
     let (root, home) = fresh_home("grants");
     let enf = CapabilityEnforcer::new(home.clone());
-    let (empty, cfg, f) = (
-        cap_mod("pure", &[], None, &[]),
-        UserSettings::default(),
-        root.join("a"),
-    );
+    let (empty, cfg, f) = (cap_mod("pure", &[], None, &[]), UserSettings::default(), root.join("a"));
     let net = |n, m, sv, c, u| enf.check_net(n, m, sv, c, u);
     let fs_chk = |n, m, sv, c, w| enf.check_fs(n, m, sv, c, &f, w);
     assert!(enf.is_approved("pure", &empty, false, &cfg));
-    assert_eq!(
-        net("pure", &empty, false, &cfg, "https://lrclib.net"),
-        Err(CapError::NotDeclared)
-    );
-    assert_eq!(
-        fs_chk("pure", &empty, false, &cfg, false),
-        Err(CapError::NotDeclared)
-    );
-    assert_eq!(
-        fs_chk("pure", &empty, false, &cfg, true),
-        Err(CapError::NotDeclared)
-    );
-    assert_eq!(
-        enf.check_exec("pure", &empty, false, &cfg, "curl"),
-        Err(CapError::NotDeclared)
-    );
+    assert_eq!(net("pure", &empty, false, &cfg, "https://lrclib.net"), Err(CapError::NotDeclared));
+    assert_eq!(fs_chk("pure", &empty, false, &cfg, false), Err(CapError::NotDeclared));
+    assert_eq!(fs_chk("pure", &empty, false, &cfg, true), Err(CapError::NotDeclared));
+    assert_eq!(enf.check_exec("pure", &empty, false, &cfg, "curl"), Err(CapError::NotDeclared));
 
     let ro = cap_mod("ro", &[], Some(FsAccess::ReadOnly), &[]);
     let ro_cfg = grant("ro", &ro, true);
     assert!(fs_chk("ro", &ro, false, &ro_cfg, false).is_ok());
-    assert_eq!(
-        fs_chk("ro", &ro, false, &ro_cfg, true),
-        Err(CapError::NotDeclared)
-    );
+    assert_eq!(fs_chk("ro", &ro, false, &ro_cfg, true), Err(CapError::NotDeclared));
 
-    let m = cap_mod(
-        "lyrics",
-        &["lrclib.net"],
-        Some(FsAccess::AppHome),
-        &["curl"],
-    );
+    let m = cap_mod("lyrics", &["lrclib.net"], Some(FsAccess::AppHome), &["curl"]);
     let url = "https://lrclib.net/api";
     assert!(!enf.is_approved("lyrics", &m, false, &cfg));
-    assert_eq!(
-        net("lyrics", &m, false, &cfg, url),
-        Err(CapError::NotGranted)
-    );
-    assert!(
-        enf.is_approved("lyrics", &m, true, &cfg) && net("lyrics", &m, true, &cfg, url).is_ok()
-    );
+    assert_eq!(net("lyrics", &m, false, &cfg, url), Err(CapError::NotGranted));
+    assert!(enf.is_approved("lyrics", &m, true, &cfg) && net("lyrics", &m, true, &cfg, url).is_ok());
 
     let revoked = grant("lyrics", &m, false);
     assert!(!enf.is_approved("lyrics", &m, true, &revoked));
-    assert_eq!(
-        net("lyrics", &m, true, &revoked, url),
-        Err(CapError::NotGranted)
-    );
+    assert_eq!(net("lyrics", &m, true, &revoked, url), Err(CapError::NotGranted));
 
     let granted = grant("lyrics", &m, true);
-    let up = cap_mod(
-        "lyrics",
-        &["lrclib.net", "evil.com"],
-        Some(FsAccess::AppHome),
-        &["curl"],
-    );
+    let up = cap_mod("lyrics", &["lrclib.net", "evil.com"], Some(FsAccess::AppHome), &["curl"]);
     assert!(enf.is_approved("lyrics", &m, false, &granted));
     assert!(!enf.is_approved("lyrics", &up, false, &granted));
-    assert_eq!(
-        net("lyrics", &up, false, &granted, "https://evil.com"),
-        Err(CapError::NotGranted)
-    );
+    assert_eq!(net("lyrics", &up, false, &granted, "https://evil.com"), Err(CapError::NotGranted));
 
     let mod_dir = home.paths().mods.join("lyrics");
     fs::create_dir_all(&mod_dir).unwrap();
@@ -139,21 +87,12 @@ fn undeclared_and_grant_digest_checks_enforce_policy() {
 fn net_and_exec_allowlists_enforce_strict_boundaries() {
     let (root, home) = fresh_home("allow");
     let enf = CapabilityEnforcer::new(home);
-    let m = cap_mod(
-        "ne",
-        &["lrclib.net", "*.example.com"],
-        None,
-        &["curl", "/usr/bin/ffprobe"],
-    );
+    let m = cap_mod("ne", &["lrclib.net", "*.example.com"], None, &["curl", "/usr/bin/ffprobe"]);
     let cfg = grant("ne", &m, true);
     let net = |u| enf.check_net("ne", &m, false, &cfg, u);
     let ex = |b| enf.check_exec("ne", &m, false, &cfg, b);
 
-    for u in [
-        "https://LRCLIB.NET/api",
-        "http://api.example.com:8080/v1",
-        "https://a.b.example.com",
-    ] {
+    for u in ["https://LRCLIB.NET/api", "http://api.example.com:8080/v1", "https://a.b.example.com"] {
         assert!(net(u).is_ok(), "{u}");
     }
     let bad_net = "ftp://lrclib.net/x file:///etc/passwd https://evil-example.com/ https://example.com/ https://lrclib.net@evil.com/x not-a-url";
@@ -163,8 +102,7 @@ fn net_and_exec_allowlists_enforce_strict_boundaries() {
     for b in ["curl", "/usr/bin/ffprobe"] {
         assert!(ex(b).is_ok(), "{b}");
     }
-    let bad_exec = std::iter::once("")
-        .chain(". ./curl /tmp/curl ./evil /tmp/evil ffprobe jq".split_whitespace());
+    let bad_exec = std::iter::once("").chain(". ./curl /tmp/curl ./evil /tmp/evil ffprobe jq".split_whitespace());
     for b in bad_exec {
         assert_eq!(ex(b), Err(CapError::BinaryNotAllowed), "{b}");
     }
@@ -186,18 +124,13 @@ fn fs_anti_escalation_blocks_protected_targets_and_fifo_oversized_reads() {
         fs::create_dir_all(home.paths().mods.join(d)).unwrap();
         fs::write(home.paths().mods.join(d).join("main.js"), txt).unwrap();
     }
-    let (s_set, s_ins, s_ext) = (
-        root.join("data/ls"),
-        root.join("data/li"),
-        root.join("data/le"),
-    );
+    let (s_set, s_ins, s_ext) = (root.join("data/ls"), root.join("data/li"), root.join("data/le"));
     symlink(&home.paths().settings, &s_set).unwrap();
     symlink(&home.paths().installed, &s_ins).unwrap();
     symlink(ext.join("out.txt"), &s_ext).unwrap();
 
     let enf = CapabilityEnforcer::new(home.clone());
-    let chk =
-        |m: &ModManifest, c: &UserSettings, p: &Path, w| enf.check_fs("self", m, false, c, p, w);
+    let chk = |m: &ModManifest, c: &UserSettings, p: &Path, w| enf.check_fs("self", m, false, c, p, w);
     let rw = cap_mod("self", &[], Some(FsAccess::ReadWrite), &[]);
     let rw_cfg = grant("self", &rw, true);
     let denied = [

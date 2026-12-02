@@ -56,11 +56,15 @@ impl QueueView {
         self.can_undo = s.queue_can_undo;
     }
 
-    pub fn is_empty(&self) -> bool { self.len == 0 }
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
 
     /// `(tracks left, seconds left)` from the current track at `elapsed` to the end, as `remaining_summary_with` did.
     pub fn remaining(&self, current_dur: Option<f64>, elapsed: f64) -> (u64, f64) {
-        if self.slot >= self.len { return (0, 0.0); }
+        if self.slot >= self.len {
+            return (0, 0.0);
+        }
         let cur_rem = (current_dur.unwrap_or(0.0) - elapsed.max(0.0)).max(0.0);
         (self.len - self.slot, cur_rem + self.remaining_secs)
     }
@@ -68,14 +72,26 @@ impl QueueView {
     /// The id at queue row `idx`: the current one and the snapshot's upcoming ids always; other rows from fetched
     /// pages, asking for the page (see `take_wanted`) when it is missing for this queue revision.
     pub fn get(&self, idx: u64) -> Option<String> {
-        if idx >= self.len { return None; }
-        if idx == self.slot { return self.current.clone(); }
-        if idx > self.slot && let Some(id) = self.upcoming.get((idx - self.slot - 1) as usize) { return Some(id.clone()); }
+        if idx >= self.len {
+            return None;
+        }
+        if idx == self.slot {
+            return self.current.clone();
+        }
+        if idx > self.slot
+            && let Some(id) = self.upcoming.get((idx - self.slot - 1) as usize)
+        {
+            return Some(id.clone());
+        }
         let page = idx / WINDOW * WINDOW;
         let pages = self.pages.lock().unwrap_or_else(|e| e.into_inner());
         if pages.rev == self.rev {
-            if let Some(rows) = pages.rows.get(&page) { return rows.get((idx - page) as usize).cloned(); }
-            if pages.asked.contains(&page) { return None; }
+            if let Some(rows) = pages.rows.get(&page) {
+                return rows.get((idx - page) as usize).cloned();
+            }
+            if pages.asked.contains(&page) {
+                return None;
+            }
         }
         drop(pages);
         self.wanted.borrow_mut().insert(page);
@@ -85,7 +101,9 @@ impl QueueView {
     /// Pages to fetch now, `(start, limit)`, each marked as asked so a slow answer is not asked for again.
     pub fn take_wanted(&self) -> Vec<(u64, u64)> {
         let wanted = std::mem::take(&mut *self.wanted.borrow_mut());
-        if wanted.is_empty() { return Vec::new(); }
+        if wanted.is_empty() {
+            return Vec::new();
+        }
         let mut pages = self.pages.lock().unwrap_or_else(|e| e.into_inner());
         if pages.rev != self.rev {
             *pages = Pages { rev: self.rev, ..Default::default() };
@@ -99,14 +117,21 @@ impl QueueView {
     }
 
     /// True once after a page landed.
-    pub fn take_landed(&self) -> bool { self.landed.swap(false, Ordering::Relaxed) }
+    pub fn take_landed(&self) -> bool {
+        self.landed.swap(false, Ordering::Relaxed)
+    }
 }
 
 /// Puts a fetched page where `QueueView::get` reads it; a page for an older queue revision is dropped.
 pub fn store_window(sink: &PageSink, start: u64, ids: Vec<String>) {
     let mut pages = sink.pages.lock().unwrap_or_else(|e| e.into_inner());
-    if pages.rev != sink.rev { return; }
-    if pages.rows.len() >= MAX_PAGES { pages.rows.clear(); pages.asked.clear(); }
+    if pages.rev != sink.rev {
+        return;
+    }
+    if pages.rows.len() >= MAX_PAGES {
+        pages.rows.clear();
+        pages.asked.clear();
+    }
     pages.rows.insert(start, ids);
     sink.landed.store(true, Ordering::Relaxed);
 }
@@ -173,5 +198,4 @@ mod tests {
         assert_eq!(v.get(550), None);
         assert_eq!(v.take_wanted(), vec![(500, WINDOW)], "the new revision asks again");
     }
-
 }

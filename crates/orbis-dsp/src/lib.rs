@@ -13,9 +13,9 @@ mod vdsp_fft;
 pub use biquad::{BiquadCoeffs, SlewedSection, magnitude_response_curve, parse_autoeq_parametric};
 pub use convolution::PartitionedConvolver;
 pub use dither::Requantizer;
-pub use headspace::{HeadModel, HeadSpace};
 pub use dsd_pcm::{DOP_MARKER_EVEN, DOP_MARKER_ODD, DSD_SILENCE_BYTE, DoPPacker, DsdToPcm64};
 pub use headphone_catalog::{HeadphoneForm, HeadphonePreset, builtin_headphone_catalog};
+pub use headspace::{HeadModel, HeadSpace};
 pub use meter_tap::{MeterTap, MeterWriter};
 pub use resampler::SincResampler;
 pub use sdm::StereoSdm;
@@ -54,25 +54,42 @@ impl DspProcessor {
         let tap = Arc::new(MeterTap::new());
         let init_bands: Vec<_> = cfg.bands.iter().take(MAX_PEQ_BANDS).copied().map(orbis_types::PeqBand::clamped).collect();
         let mut proc = Self {
-            sample_rate: sr, slew_alpha, cur_gain: 1.0, target_gain: 1.0, loudness_gain_db: 0.0,
+            sample_rate: sr,
+            slew_alpha,
+            cur_gain: 1.0,
+            target_gain: 1.0,
+            loudness_gain_db: 0.0,
             sections: vec![SlewedSection::default(); init_bands.len().clamp(8, MAX_PEQ_BANDS)],
-            last_bands: init_bands, crossfeed_enabled: false,
-            headspace: HeadSpace::new(sr, &cfg.headspace), headspace_cfg: cfg.headspace,
+            last_bands: init_bands,
+            crossfeed_enabled: false,
+            headspace: HeadSpace::new(sr, &cfg.headspace),
+            headspace_cfg: cfg.headspace,
             speaker: SpeakerSetupProcessor::new(sample_rate, cfg.speaker),
-            convolver: None, dither_24bit: false,
-            dither: Requantizer::new(cfg.dither, sr), dither_cfg: cfg.dither,
-            meter: MeterWriter::new(tap), clipped_samples: 0, last_headroom_x: 120.0, peak_lr: [0.0; 2],
+            convolver: None,
+            dither_24bit: false,
+            dither: Requantizer::new(cfg.dither, sr),
+            dither_cfg: cfg.dither,
+            meter: MeterWriter::new(tap),
+            clipped_samples: 0,
+            last_headroom_x: 120.0,
+            peak_lr: [0.0; 2],
         };
         proc.update_config(cfg, initial_volume);
         proc.cur_gain = proc.target_gain;
-        for sec in &mut proc.sections { sec.cur = sec.target; }
+        for sec in &mut proc.sections {
+            sec.cur = sec.target;
+        }
         proc
     }
 
     /// Noise shaper actually running (Psychoacoustic falls back to Light above 50 kHz).
-    pub fn effective_noise_shaping(&self) -> orbis_types::NoiseShaping { self.dither.effective_shaping() }
+    pub fn effective_noise_shaping(&self) -> orbis_types::NoiseShaping {
+        self.dither.effective_shaping()
+    }
 
-    pub fn meter_tap(&self) -> Arc<MeterTap> { self.meter.tap() }
+    pub fn meter_tap(&self) -> Arc<MeterTap> {
+        self.meter.tap()
+    }
 
     pub fn set_loudness_gain_db(&mut self, gain_db: f64) {
         self.loudness_gain_db = if gain_db.is_finite() { gain_db.clamp(-24.0, 12.0) } else { 0.0 };
@@ -99,16 +116,27 @@ impl DspProcessor {
             _ => self.convolver = Some(PartitionedConvolver::new(ir_l, ir_r, block, self.sample_rate)),
         }
     }
-    pub fn clear_impulse_response(&mut self) { self.convolver = None; }
-    pub fn has_impulse_response(&self) -> bool { self.convolver.is_some() }
+    pub fn clear_impulse_response(&mut self) {
+        self.convolver = None;
+    }
+    pub fn has_impulse_response(&self) -> bool {
+        self.convolver.is_some()
+    }
 
     pub fn reset_stream_state(&mut self) {
-        for sec in &mut self.sections { sec.z1 = [0.0; 2]; sec.z2 = [0.0; 2]; }
+        for sec in &mut self.sections {
+            sec.z1 = [0.0; 2];
+            sec.z2 = [0.0; 2];
+        }
         self.headspace.reset();
         self.dither.reset();
         self.speaker.reset();
-        if let Some(ref mut conv) = self.convolver { conv.reset(); }
-        self.clipped_samples = 0; self.peak_lr = [0.0; 2]; self.meter.tap().clear();
+        if let Some(ref mut conv) = self.convolver {
+            conv.reset();
+        }
+        self.clipped_samples = 0;
+        self.peak_lr = [0.0; 2];
+        self.meter.tap().clear();
     }
 
     pub fn update_config(&mut self, cfg: &DspConfig, linear_volume: f64) {
@@ -116,28 +144,43 @@ impl DspProcessor {
         let vol = if linear_volume.is_finite() { linear_volume } else { 0.0 };
         let total_db = (preamp_db + self.loudness_gain_db).clamp(-36.0, 12.0);
         self.target_gain = (10.0_f64.powf(total_db / 20.0) * vol.clamp(0.0, 1.0)).clamp(0.0, 4.0);
-        if !self.cur_gain.is_finite() { self.cur_gain = self.target_gain; }
+        if !self.cur_gain.is_finite() {
+            self.cur_gain = self.target_gain;
+        }
         self.crossfeed_enabled = cfg.crossfeed_enabled;
         self.dither_24bit = cfg.dither_24bit;
-        if cfg.headspace != self.headspace_cfg { self.headspace_cfg = cfg.headspace; self.headspace.update(&cfg.headspace); }
-        if cfg.dither != self.dither_cfg { self.dither_cfg = cfg.dither; self.dither = Requantizer::new(cfg.dither, self.sample_rate); }
+        if cfg.headspace != self.headspace_cfg {
+            self.headspace_cfg = cfg.headspace;
+            self.headspace.update(&cfg.headspace);
+        }
+        if cfg.dither != self.dither_cfg {
+            self.dither_cfg = cfg.dither;
+            self.dither = Requantizer::new(cfg.dither, self.sample_rate);
+        }
         self.speaker.update(cfg.speaker);
         let capped: Vec<_> = cfg.bands.iter().take(MAX_PEQ_BANDS).copied().map(orbis_types::PeqBand::clamped).collect();
-        if capped.len() > self.sections.len() { self.sections.resize(capped.len().min(MAX_PEQ_BANDS), SlewedSection::default()); }
-        else if self.sections.len() > MAX_PEQ_BANDS { self.sections.truncate(MAX_PEQ_BANDS); }
+        if capped.len() > self.sections.len() {
+            self.sections.resize(capped.len().min(MAX_PEQ_BANDS), SlewedSection::default());
+        } else if self.sections.len() > MAX_PEQ_BANDS {
+            self.sections.truncate(MAX_PEQ_BANDS);
+        }
         for (i, sec) in self.sections.iter_mut().enumerate() {
             sec.set_target(capped.get(i).copied().map(|b| BiquadCoeffs::from_band(b, self.sample_rate)).unwrap_or_default());
         }
         self.last_bands = capped;
     }
 
-    fn is_unity_bypass(&self) -> bool { !self.dither_24bit && self.is_core_identity() }
+    fn is_unity_bypass(&self) -> bool {
+        !self.dither_24bit && self.is_core_identity()
+    }
 
     /// Every stage before the clip guard / dither is a settled no-op.
     fn is_core_identity(&self) -> bool {
-        !self.crossfeed_enabled && self.convolver.is_none()
+        !self.crossfeed_enabled
+            && self.convolver.is_none()
             && self.speaker.is_settled_identity()
-            && (self.cur_gain - 1.0).abs() < 1e-9 && (self.target_gain - 1.0).abs() < 1e-9
+            && (self.cur_gain - 1.0).abs() < 1e-9
+            && (self.target_gain - 1.0).abs() < 1e-9
             && self.sections.iter().all(SlewedSection::is_settled_identity)
     }
 
@@ -158,7 +201,9 @@ impl DspProcessor {
         x[1] = if x[1].is_finite() { x[1] * self.cur_gain } else { 0.0 };
         for sec in &mut self.sections {
             sec.slew(self.slew_alpha);
-            if sec.bypass { continue; }
+            if sec.bypass {
+                continue;
+            }
             for ch in 0..2 {
                 let y = sec.cur.b0 * x[ch] + sec.z1[ch];
                 let z1 = sec.cur.b1 * x[ch] - sec.cur.a1 * y + sec.z2[ch];
@@ -170,9 +215,15 @@ impl DspProcessor {
                 }
             }
         }
-        if let Some(ref mut conv) = self.convolver { x = conv.process_frame(x); }
-        if self.crossfeed_enabled { x = self.headspace.process_frame(x); }
-        if !self.speaker.is_settled_identity() { x = self.speaker.process_frame(x); }
+        if let Some(ref mut conv) = self.convolver {
+            x = conv.process_frame(x);
+        }
+        if self.crossfeed_enabled {
+            x = self.headspace.process_frame(x);
+        }
+        if !self.speaker.is_settled_identity() {
+            x = self.speaker.process_frame(x);
+        }
         x
     }
 
@@ -180,25 +231,36 @@ impl DspProcessor {
     #[inline]
     fn finalize_frame(&mut self, mut x: [f64; 2]) -> [f64; 2] {
         for (ch, s) in x.iter_mut().enumerate() {
-            if !s.is_finite() { *s = 0.0; } else if s.abs() > 1.0 {
+            if !s.is_finite() {
+                *s = 0.0;
+            } else if s.abs() > 1.0 {
                 self.clipped_samples = self.clipped_samples.saturating_add(1);
                 *s = s.clamp(-1.0, 1.0);
             }
             // Requantise last so the DAC receives exact target-word-length samples.
-            if self.dither_24bit { *s = self.dither.process(*s, ch); }
+            if self.dither_24bit {
+                *s = self.dither.process(*s, ch);
+            }
         }
         x
     }
 
     pub fn process_stereo_f32(&mut self, interleaved: &mut [f32]) {
-        if interleaved.len() < 2 { return; }
+        if interleaved.len() < 2 {
+            return;
+        }
         let started = Instant::now();
         let mut peak = [0.0_f32; 2];
         if self.is_unity_bypass() {
             for frame in interleaved.as_chunks_mut::<2>().0 {
                 for (ch, slot) in frame.iter_mut().enumerate() {
                     let s = if slot.is_finite() { *slot } else { 0.0 };
-                    *slot = if s.abs() > 1.0 { self.clipped_samples = self.clipped_samples.saturating_add(1); s.clamp(-1.0, 1.0) } else { s };
+                    *slot = if s.abs() > 1.0 {
+                        self.clipped_samples = self.clipped_samples.saturating_add(1);
+                        s.clamp(-1.0, 1.0)
+                    } else {
+                        s
+                    };
                     peak[ch] = peak[ch].max(slot.abs());
                 }
             }
@@ -216,7 +278,9 @@ impl DspProcessor {
     /// Like [`Self::process_stereo_f32`], with `insert` (an external plugin chain) run on the
     /// unclipped signal between the core stages and the clip guard + dither.
     pub fn process_stereo_f32_with(&mut self, interleaved: &mut [f32], insert: &mut dyn FnMut(&mut [f32])) {
-        if interleaved.len() < 2 { return; }
+        if interleaved.len() < 2 {
+            return;
+        }
         let started = Instant::now();
         if !self.is_core_identity() {
             for frame in interleaved.as_chunks_mut::<2>().0 {

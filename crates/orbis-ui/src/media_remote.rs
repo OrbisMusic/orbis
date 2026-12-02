@@ -3,9 +3,20 @@
 use std::sync::OnceLock;
 
 #[derive(Debug, Clone, Copy)]
-pub enum RemoteCmd { Play, Pause, Toggle, Next, Prev, Seek(f64) }
+pub enum RemoteCmd {
+    Play,
+    Pause,
+    Toggle,
+    Next,
+    Prev,
+    Seek(f64),
+}
 
-struct Chan { tx: async_channel::Sender<RemoteCmd>, rx: async_channel::Receiver<RemoteCmd>, wake: async_channel::Sender<()> }
+struct Chan {
+    tx: async_channel::Sender<RemoteCmd>,
+    rx: async_channel::Receiver<RemoteCmd>,
+    wake: async_channel::Sender<()>,
+}
 
 static CHAN: OnceLock<Chan> = OnceLock::new();
 
@@ -19,7 +30,9 @@ fn push(cmd: RemoteCmd) {
 /// Registers the handlers once; `wake` nudges the tick loop, which sleeps while paused.
 pub fn install(wake: async_channel::Sender<()>) {
     let (tx, rx) = async_channel::unbounded();
-    if CHAN.set(Chan { tx, rx, wake }).is_err() { return; }
+    if CHAN.set(Chan { tx, rx, wake }).is_err() {
+        return;
+    }
     #[cfg(target_os = "macos")]
     macos::register();
 }
@@ -61,7 +74,10 @@ mod macos {
 
     macro_rules! handler {
         ($name:ident, $cmd:expr) => {
-            extern "C" fn $name(_this: &Object, _cmd: Sel, _event: id) -> isize { push($cmd); OK }
+            extern "C" fn $name(_this: &Object, _cmd: Sel, _event: id) -> isize {
+                push($cmd);
+                OK
+            }
         };
     }
     handler!(on_play, RemoteCmd::Play);
@@ -95,7 +111,9 @@ mod macos {
             // Never released: the handlers stay registered for the app's lifetime.
             let target: id = msg_send![target_cls, new];
             let center: id = msg_send![center_cls, sharedCommandCenter];
-            if center == nil || target == nil { return; }
+            if center == nil || target == nil {
+                return;
+            }
             let bind = |getter: Sel, action: Sel| {
                 let command: id = msg_send![center, performSelector: getter];
                 if command != nil {

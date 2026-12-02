@@ -9,11 +9,7 @@ use std::time::Duration;
 /// Whole-request budget (headers are bounded by hyper; this bounds a slow-dripped body). WS sessions run after the upgrade, outside it.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
-pub(crate) async fn security_guard_layer(
-    State(allowed_hosts): State<Arc<Vec<String>>>,
-    req: Request,
-    next: Next,
-) -> Response {
+pub(crate) async fn security_guard_layer(State(allowed_hosts): State<Arc<Vec<String>>>, req: Request, next: Next) -> Response {
     let headers = req.headers();
     if headers.get_all(header::HOST).iter().count() > 1 || headers.get_all(header::ORIGIN).iter().count() > 1 {
         return StatusCode::BAD_REQUEST.into_response();
@@ -37,21 +33,28 @@ pub(crate) async fn security_guard_layer(
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
-    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(
-        "default-src 'self'; img-src 'self' blob:; connect-src 'self' ws: wss:; frame-ancestors 'none'",
-    ));
+    h.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("default-src 'self'; img-src 'self' blob:; connect-src 'self' ws: wss:; frame-ancestors 'none'"),
+    );
     resp
 }
 
 pub(crate) fn is_allowed_authority(raw: &str, allowed: &[String]) -> bool {
     let h = raw.trim().to_ascii_lowercase();
-    if h.is_empty() || h.contains('@') || h.contains('/') || h.contains('?') { return false; }
+    if h.is_empty() || h.contains('@') || h.contains('/') || h.contains('?') {
+        return false;
+    }
     let host_only = if let Some(rest) = h.strip_prefix('[') {
         let Some((ip, tail)) = rest.split_once(']') else { return false };
-        if !tail.is_empty() && !tail.strip_prefix(':').is_some_and(|p| p.parse::<u16>().is_ok()) { return false; }
+        if !tail.is_empty() && !tail.strip_prefix(':').is_some_and(|p| p.parse::<u16>().is_ok()) {
+            return false;
+        }
         ip
     } else if let Some((host, port)) = h.rsplit_once(':') {
-        if port.parse::<u16>().is_err() { return false; }
+        if port.parse::<u16>().is_err() {
+            return false;
+        }
         host
     } else {
         h.as_str()
@@ -63,7 +66,9 @@ pub(crate) fn is_allowed_authority(raw: &str, allowed: &[String]) -> bool {
 pub(crate) fn is_allowed_origin(origin: &str, allowed: &[String]) -> bool {
     let trimmed = origin.trim();
     let Some(rest) = trimmed.strip_prefix("https://").or_else(|| trimmed.strip_prefix("http://")) else { return false };
-    if rest.contains('/') || rest.contains('?') || rest.contains('#') { return false; }
+    if rest.contains('/') || rest.contains('?') || rest.contains('#') {
+        return false;
+    }
     is_allowed_authority(rest, allowed)
 }
 
@@ -74,10 +79,15 @@ pub(crate) fn extract_bearer_header(headers: &HeaderMap) -> Option<String> {
 }
 
 pub(crate) fn detect_image_mime(bytes: &[u8]) -> Option<&'static str> {
-    if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) { Some("image/png") }
-    else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) { Some("image/jpeg") }
-    else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" { Some("image/webp") }
-    else { None }
+    if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        Some("image/png")
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]

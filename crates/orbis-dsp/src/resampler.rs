@@ -42,7 +42,9 @@ impl Kernel {
                 sum += *slot;
             }
             if sum.abs() > 1e-12 {
-                for slot in row.iter_mut() { *slot /= sum; }
+                for slot in row.iter_mut() {
+                    *slot /= sum;
+                }
             }
         }
         Self { taps, phases, coeffs }
@@ -59,7 +61,9 @@ impl Kernel {
         }
         let k = Arc::new(Self::build(f64::from(src_rate) / f64::from(out_rate)));
         // shortcut: unbounded only in theory; a session sees a handful of rate pairs. Cap at 16 to be safe.
-        if guard.len() >= 16 { guard.remove(0); }
+        if guard.len() >= 16 {
+            guard.remove(0);
+        }
         guard.push(((src_rate, out_rate), Arc::clone(&k)));
         k
     }
@@ -83,19 +87,13 @@ impl SincResampler {
         let or = out_rate.clamp(8_000, 768_000);
         let kernel = if sr == or { Arc::new(Kernel { taps: 2, phases: 1, coeffs: vec![0.0; 4] }) } else { Kernel::shared(sr, or) };
         let taps = kernel.taps;
-        Self {
-            src_rate: sr,
-            out_rate: or,
-            ratio: f64::from(sr) / f64::from(or),
-            phase_pos: 0.0,
-            kernel,
-            history: vec![[0.0; 2]; taps * 2],
-            hist_len: taps / 2,
-        }
+        Self { src_rate: sr, out_rate: or, ratio: f64::from(sr) / f64::from(or), phase_pos: 0.0, kernel, history: vec![[0.0; 2]; taps * 2], hist_len: taps / 2 }
     }
 
     /// Group delay in input frames (linear-phase FIR centre).
-    pub fn latency_frames(&self) -> usize { if self.is_passthrough() { 0 } else { self.kernel.taps / 2 } }
+    pub fn latency_frames(&self) -> usize {
+        if self.is_passthrough() { 0 } else { self.kernel.taps / 2 }
+    }
 
     pub fn is_passthrough(&self) -> bool {
         self.src_rate == self.out_rate
@@ -110,7 +108,9 @@ impl SincResampler {
     /// Pushes the filter's tail at end of stream: the last ~`taps / 2` input frames only reach the
     /// output once zeros follow them. Call once when the source ends.
     pub fn flush(&mut self, out: &mut Vec<[f32; 2]>) -> usize {
-        if self.is_passthrough() { return 0; }
+        if self.is_passthrough() {
+            return 0;
+        }
         let tail = vec![[0.0_f32; 2]; self.kernel.taps / 2];
         self.process_stereo_f32(&tail, out)
     }
@@ -128,10 +128,7 @@ impl SincResampler {
         while consumed < input.len() {
             while self.hist_len < taps && consumed < input.len() {
                 let f = input[consumed];
-                self.history[self.hist_len] = [
-                    if f[0].is_finite() { f64::from(f[0]) } else { 0.0 },
-                    if f[1].is_finite() { f64::from(f[1]) } else { 0.0 },
-                ];
+                self.history[self.hist_len] = [if f[0].is_finite() { f64::from(f[0]) } else { 0.0 }, if f[1].is_finite() { f64::from(f[1]) } else { 0.0 }];
                 self.hist_len += 1;
                 consumed += 1;
             }
@@ -210,7 +207,11 @@ mod tests {
         for (i, v) in y.iter().enumerate() {
             let w = 2.0 * std::f64::consts::PI * freq * i as f64 / rate;
             let (s, c) = w.sin_cos();
-            ss += s * s; cc += c * c; sc += s * c; ys += v * s; yc += v * c;
+            ss += s * s;
+            cc += c * c;
+            sc += s * c;
+            ys += v * s;
+            yc += v * c;
         }
         let det = ss * cc - sc * sc;
         let (a, b) = ((ys * cc - yc * sc) / det, (yc * ss - ys * sc) / det);
@@ -226,10 +227,12 @@ mod tests {
     fn run(src: u32, dst: u32, freq: f64, secs: f64) -> Vec<f64> {
         let mut rs = SincResampler::new(src, dst);
         let n = (f64::from(src) * secs) as usize;
-        let input: Vec<[f32; 2]> = (0..n).map(|i| {
-            let s = (0.5 * (2.0 * std::f64::consts::PI * freq * i as f64 / f64::from(src)).sin()) as f32;
-            [s, s]
-        }).collect();
+        let input: Vec<[f32; 2]> = (0..n)
+            .map(|i| {
+                let s = (0.5 * (2.0 * std::f64::consts::PI * freq * i as f64 / f64::from(src)).sin()) as f32;
+                [s, s]
+            })
+            .collect();
         let mut out = Vec::new();
         rs.process_stereo_f32(&input, &mut out);
         // Drop the filter warm-up and the trailing edge.

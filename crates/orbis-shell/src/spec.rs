@@ -124,22 +124,12 @@ impl UiNodeSpec {
     /// Creates a node of `kind` with default styling, empty events, and no animations or children.
     #[must_use]
     pub fn new(kind: UiNodeKind) -> Self {
-        Self {
-            id: None,
-            kind,
-            style: StyleSpec::default(),
-            events: EventSpec::default(),
-            anims: Vec::new(),
-            children: Vec::new(),
-        }
+        Self { id: None, kind, style: StyleSpec::default(), events: EventSpec::default(), anims: Vec::new(), children: Vec::new() }
     }
 
     /// Creates an isolated [`UiNodeKind::ErrorCard`] node for a failed or tripped mod.
     #[must_use]
     pub fn error_card(title: impl Into<String>, detail: impl Into<String>) -> Self {
-        Self::new(UiNodeKind::ErrorCard {
-            title: title.into(),
-            detail: detail.into(),
-        })
+        Self::new(UiNodeKind::ErrorCard { title: title.into(), detail: detail.into() })
     }
 }

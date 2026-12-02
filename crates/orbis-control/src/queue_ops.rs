@@ -49,7 +49,10 @@ fn run_save_jobs(
     let (mut full, mut slot, mut acks) = (retry.take(), None, Vec::new());
     for job in jobs {
         match job {
-            SaveJob::Full(model, at) => { full = Some((model, at)); slot = None; }
+            SaveJob::Full(model, at) => {
+                full = Some((model, at));
+                slot = None;
+            }
             SaveJob::Slot(at) => slot = Some(at),
             SaveJob::Flush(ack) => acks.push(ack),
         }
@@ -58,7 +61,9 @@ fn run_save_jobs(
         (Some((model, at)), later) => {
             let at = later.unwrap_or(at);
             let done = save_full(&model, at);
-            if done.is_err() { *retry = Some((model, at)); }
+            if done.is_err() {
+                *retry = Some((model, at));
+            }
             done
         }
         (None, Some(at)) => save_slot(at),
@@ -67,7 +72,9 @@ fn run_save_jobs(
     if let Err(e) = done {
         eprintln!("orbis: queue save failed, kept for the next save: {e}");
     }
-    for ack in acks { let _ = ack.send(()); }
+    for ack in acks {
+        let _ = ack.send(());
+    }
 }
 
 /// `remove_slot`'s rule for the slot after rows at `positions` (old positions, any order) are removed from `len` rows.
@@ -78,7 +85,13 @@ pub(crate) fn slot_after_removal(len: u64, slot: u64, positions: &[u64]) -> u64 
     let (mut left, mut s) = (len, slot);
     for p in desc {
         left -= 1;
-        if left == 0 { s = 0 } else if p < s { s -= 1 } else if s >= left { s = left - 1 }
+        if left == 0 {
+            s = 0
+        } else if p < s {
+            s -= 1
+        } else if s >= left {
+            s = left - 1
+        }
     }
     s
 }
@@ -118,7 +131,11 @@ pub(crate) fn restore_queue(db_path: &Path, tracks: &[Track], index: &HashMap<St
         let order = LibraryQuery { sort: QuerySort::Index, ..Default::default() };
         let entries = QueueStore::fill_from_query(&conn, &order).unwrap_or_default();
         // A fresh install's catalog is filled by the UI's first display sync, which may not have run yet.
-        if entries.is_empty() { queue = library_queue() } else { queue.replace(entries, None); }
+        if entries.is_empty() {
+            queue = library_queue()
+        } else {
+            queue.replace(entries, None);
+        }
     }
     let slot = slot.min(queue.len().saturating_sub(1));
     let (tx, rx) = mpsc::channel::<SaveJob>();
@@ -185,7 +202,9 @@ impl OrbisCore {
 
     pub(crate) fn step_queue(&mut self, delta: i64) -> OrbisResponse {
         let len = self.queue.len();
-        if len == 0 { return OrbisResponse::Snapshot(self.snapshot()); }
+        if len == 0 {
+            return OrbisResponse::Snapshot(self.snapshot());
+        }
         self.slot = (self.slot as i64 + delta).rem_euclid(len as i64) as u64;
         if let Some(tr) = self.current_track().cloned() {
             self.audio.load(tr.audio_path, 0.0, tr.duration, self.playing);
@@ -205,8 +224,9 @@ impl OrbisCore {
             self.emit_state_and_ledger();
             return OrbisResponse::Snapshot(self.snapshot());
         }
-        if let Some(pos) = self.queue.position_of(&track_id) { self.slot = pos; }
-        else {
+        if let Some(pos) = self.queue.position_of(&track_id) {
+            self.slot = pos;
+        } else {
             let entry = self.queue_entry(track_id);
             self.queue.append(vec![entry]);
             self.slot = self.queue.len() - 1;
@@ -243,13 +263,8 @@ impl OrbisCore {
             if seed_genre.is_empty() {
                 return OrbisResponse::Error { code: "orbit_no_seed".into(), message: "seed track is not analysed yet and has no genre to match".into() };
             }
-            picks = self
-                .tracks
-                .iter()
-                .filter(|t| t.id != seed_id && t.primary_genre().eq_ignore_ascii_case(&seed_genre))
-                .take(cap)
-                .map(|t| t.id.clone())
-                .collect();
+            picks =
+                self.tracks.iter().filter(|t| t.id != seed_id && t.primary_genre().eq_ignore_ascii_case(&seed_genre)).take(cap).map(|t| t.id.clone()).collect();
         }
         if self.playing && policy == PlaybackPolicy::EnqueueNext {
             // Each lands at slot + 1, so the last pick goes in first.
@@ -408,7 +423,9 @@ impl OrbisCore {
                 self.queue.dedupe_from(slot);
             }
             QueueEdit::Undo => {
-                if let Some(s) = self.queue.undo() { self.slot = s; }
+                if let Some(s) = self.queue.undo() {
+                    self.slot = s;
+                }
             }
             QueueEdit::Reshuffle { seed } => {
                 let current = self.queue.id_at(slot).map(str::to_string);
@@ -467,9 +484,20 @@ mod tests {
 
     fn track(id: &str) -> Track {
         Track {
-            id: id.into(), title: format!("Track {id}"), album: "Album".into(), artist: "Artist".into(), genre: "Jazz".into(),
-            duration: 180.0, sample_rate: 48_000, bit_depth: 24, format: "FLAC".into(), is_lossy: false, is_dsd: false,
-            wave: vec![], cover_path: None, audio_path: PathBuf::from(format!("/tmp/nonexistent-{id}.flac")),
+            id: id.into(),
+            title: format!("Track {id}"),
+            album: "Album".into(),
+            artist: "Artist".into(),
+            genre: "Jazz".into(),
+            duration: 180.0,
+            sample_rate: 48_000,
+            bit_depth: 24,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: vec![],
+            cover_path: None,
+            audio_path: PathBuf::from(format!("/tmp/nonexistent-{id}.flac")),
         }
     }
 
@@ -482,9 +510,20 @@ mod tests {
         let (rate, frames) = (8_000_u32, 8_000 * 60_u32);
         let data = frames * 4;
         let mut b = Vec::with_capacity(44 + data as usize);
-        for chunk in [&b"RIFF"[..], &(36 + data).to_le_bytes(), b"WAVEfmt ", &16_u32.to_le_bytes(), &1_u16.to_le_bytes(),
-            &2_u16.to_le_bytes(), &rate.to_le_bytes(), &(rate * 4).to_le_bytes(), &4_u16.to_le_bytes(), &16_u16.to_le_bytes(),
-            b"data", &data.to_le_bytes()] {
+        for chunk in [
+            &b"RIFF"[..],
+            &(36 + data).to_le_bytes(),
+            b"WAVEfmt ",
+            &16_u32.to_le_bytes(),
+            &1_u16.to_le_bytes(),
+            &2_u16.to_le_bytes(),
+            &rate.to_le_bytes(),
+            &(rate * 4).to_le_bytes(),
+            &4_u16.to_le_bytes(),
+            &16_u16.to_le_bytes(),
+            b"data",
+            &data.to_le_bytes(),
+        ] {
             b.extend_from_slice(chunk);
         }
         b.resize(44 + data as usize, 0);
@@ -682,7 +721,9 @@ mod tests {
     fn all_playable(dir: &std::path::Path, ids: &[&str]) -> Vec<Track> {
         let mut all = playable(dir, ids);
         let wav = all[0].audio_path.clone();
-        for t in &mut all { t.audio_path = wav.clone(); }
+        for t in &mut all {
+            t.audio_path = wav.clone();
+        }
         all
     }
 
@@ -768,7 +809,14 @@ mod tests {
         assert_eq!((s.queue_len, s.slot, current(&s), s.playing), (20, 5, "t5", true), "unknown ids are dropped");
         let s = snap(&core, OrbisCommand::ReplaceQueue { fill: fill(5, Some(9)), autoplay: true, start_sec: 0.0 });
         assert_eq!((s.slot, current(&s)), (0, "t5"), "shuffled: the anchor plays first");
-        let s = snap(&core, OrbisCommand::ReplaceQueue { fill: orbis_types::QueueFill::Ids { ids: vec!["nope".into()], pos: 0, shuffle_seed: None }, autoplay: true, start_sec: 0.0 });
+        let s = snap(
+            &core,
+            OrbisCommand::ReplaceQueue {
+                fill: orbis_types::QueueFill::Ids { ids: vec!["nope".into()], pos: 0, shuffle_seed: None },
+                autoplay: true,
+                start_sec: 0.0,
+            },
+        );
         assert_eq!(s.queue_len, 20, "nothing valid: the queue is left alone");
         let s = snap(&core, OrbisCommand::QueueJump { slot: 7, autoplay: true });
         assert_eq!(s.slot, 7);
@@ -818,7 +866,9 @@ mod tests {
         let mut fail_next = true;
         let mut full = |m: &QueueModel, at: u64| {
             log.push(format!("full {} @{at}", m.len()));
-            if std::mem::take(&mut fail_next) { anyhow::bail!("database is locked") }
+            if std::mem::take(&mut fail_next) {
+                anyhow::bail!("database is locked")
+            }
             Ok(())
         };
         run_save_jobs(vec![SaveJob::Full(model, 0)], &mut retry, &mut full, &mut |_| Ok(()));

@@ -9,15 +9,15 @@ pub mod view;
 pub use logic::QueueUiState;
 
 use crate::assets::icon_svg;
-use crate::popover_menu::menu_btn;
 use crate::i18n::{repeat_toast, t, tf};
+use crate::popover_menu::menu_btn;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use footer::{render_empty_state, render_orbit_radio_footer};
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString, StatefulInteractiveElement, Styled, div,
+    prelude::*,
 };
 use logic::{count_orbit_radio_candidates, format_remaining_duration};
 use menu::{render_header_popover, toolbar_icon_btn};
@@ -69,11 +69,21 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
             active_and_upcoming.push(
                 div()
                     .id("q-show-more")
-                    .mt(p.px(8.0)).h(p.px(34.0)).px(p.px(16.0)).rounded(p.r(999.0))
-                    .bg(p.card).border(p.bw()).border_color(p.edge)
-                    .flex().items_center().justify_center().cursor_pointer()
+                    .mt(p.px(8.0))
+                    .h(p.px(34.0))
+                    .px(p.px(16.0))
+                    .rounded(p.r(999.0))
+                    .bg(p.card)
+                    .border(p.bw())
+                    .border_color(p.edge)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
                     .hover(|s| s.border_color(p.accent).bg(p.active_glass))
-                    .text_size(p.text(12.4)).font_weight(FontWeight::MEDIUM).text_color(p.ink)
+                    .text_size(p.text(12.4))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(p.ink)
                     .child(tf(loc, "common.show_more", &[("n", &n)]))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.queue_ui.upcoming_limit = this.queue_ui.upcoming_cap() + 100;
@@ -98,19 +108,33 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
 
     div()
         .id("queue-page-root")
-        .w_full().min_h_full().flex().flex_col()
-        .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
-            if this.queue_ui.has_open_menu() {
-                this.queue_ui.close_menus();
-                cx.notify();
-            }
-        }))
+        .w_full()
+        .min_h_full()
+        .flex()
+        .flex_col()
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _, _, cx| {
+                if this.queue_ui.has_open_menu() {
+                    this.queue_ui.close_menus();
+                    cx.notify();
+                }
+            }),
+        )
         .child(header)
         .when(!history_rows.is_empty(), |el| {
             el.child(
-                div().mb(p.px(14.0)).flex().flex_col().gap(p.px(4.0))
+                div()
+                    .mb(p.px(14.0))
+                    .flex()
+                    .flex_col()
+                    .gap(p.px(4.0))
                     .child(
-                        div().mb(p.px(6.0)).flex().items_center().gap(p.px(10.0))
+                        div()
+                            .mb(p.px(6.0))
+                            .flex()
+                            .items_center()
+                            .gap(p.px(10.0))
                             .child(div().text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.muted).child(t(loc, "queue.previously_played")))
                             .child(div().flex_1().h(p.px(1.0)).bg(p.edge)),
                     )
@@ -120,7 +144,13 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         .child(divider)
         .child(
             div()
-                .flex_1().min_h(p.px(220.0)).pt(p.px(8.0)).pb(p.px(28.0)).flex().flex_col().gap(p.px(4.0))
+                .flex_1()
+                .min_h(p.px(220.0))
+                .pt(p.px(8.0))
+                .pb(p.px(28.0))
+                .flex()
+                .flex_col()
+                .gap(p.px(4.0))
                 .when(active_and_upcoming.is_empty(), |el| el.child(render_empty_state(app, p, cx)))
                 .children(active_and_upcoming),
         )
@@ -128,50 +158,77 @@ pub fn render_queue_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>)
         .into_any_element()
 }
 
-fn render_header(
-    app: &OrbisApp,
-    summary_text: &str,
-    history_count: usize,
-    upcoming_count: usize,
-    p: Palette,
-    cx: &mut Context<OrbisApp>,
-) -> AnyElement {
+fn render_header(app: &OrbisApp, summary_text: &str, history_count: usize, upcoming_count: usize, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let menu_open = app.queue_ui.header_menu_open;
     let compact = app.layout.content_w < 620.0;
     let bar = div()
         .relative()
-        .mt(p.px(42.0)).min_h(p.px(58.0)).pt(p.px(8.0)).mb(p.px(14.0))
-        .pb(p.px(14.0)).border_b(p.bw()).border_color(p.row_border)
-        .flex().flex_wrap().items_center().justify_between().gap(p.px(12.0))
+        .mt(p.px(42.0))
+        .min_h(p.px(58.0))
+        .pt(p.px(8.0))
+        .mb(p.px(14.0))
+        .pb(p.px(14.0))
+        .border_b(p.bw())
+        .border_color(p.row_border)
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .justify_between()
+        .gap(p.px(12.0))
         .child(
-            div().flex().flex_wrap().items_end().gap_x(p.px(12.0))
+            div()
+                .flex()
+                .flex_wrap()
+                .items_end()
+                .gap_x(p.px(12.0))
                 .child(
-                    div().flex().items_baseline()
+                    div()
+                        .flex()
+                        .items_baseline()
                         .child(div().text_size(p.text(32.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child(t(loc, "nav.queue")))
                         .child(div().px(p.px(1.0)).text_size(p.text(32.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(".")),
                 )
                 .child(div().pb(p.px(8.5)).text_size(p.text(13.6)).text_color(p.subtle).child(summary_text.to_string())),
         )
         .child(
-            div().flex().items_center().gap(p.px(6.0))
+            div()
+                .flex()
+                .items_center()
+                .gap(p.px(6.0))
                 .when(app.queue.can_undo, |el| {
                     el.child(
                         div()
                             .id("q-btn-undo")
-                            .h(p.px(30.0)).px(p.px(10.0)).rounded(p.r(999.0))
-                            .bg(p.badge_bg).border(p.bw()).border_color(p.badge_border)
-                            .flex().items_center().gap(p.px(5.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+                            .h(p.px(30.0))
+                            .px(p.px(10.0))
+                            .rounded(p.r(999.0))
+                            .bg(p.badge_bg)
+                            .border(p.bw())
+                            .border_color(p.badge_border)
+                            .flex()
+                            .items_center()
+                            .gap(p.px(5.0))
+                            .cursor_pointer()
+                            .hover(|s| s.border_color(p.accent))
                             .child(icon_svg("undo-2", 13.0 * p.m.zoom, p.accent))
                             .child(div().text_size(p.text(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(t(loc, "queue.undo")))
-                            .on_click(cx.listener(|this, _, _, cx| { this.undo_queue_change(); cx.notify(); })),
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.undo_queue_change();
+                                cx.notify();
+                            })),
                     )
                 })
                 .child(
                     div()
                         .id("q-btn-clear-up")
                         .when(compact, |el| el.icon_tip(t(loc, "queue.clear_upcoming"), p))
-                        .h(p.px(30.0)).px(p.px(if compact { 8.0 } else { 11.0 })).rounded(p.r(8.0)).flex().items_center().gap(p.px(6.0))
+                        .h(p.px(30.0))
+                        .px(p.px(if compact { 8.0 } else { 11.0 }))
+                        .rounded(p.r(8.0))
+                        .flex()
+                        .items_center()
+                        .gap(p.px(6.0))
                         .when(upcoming_count > 0, |el| el.cursor_pointer().hover(|s| s.bg(p.active_glass)))
                         .when(upcoming_count == 0, |el| el.opacity(0.42))
                         .child(icon_svg("x", 13.5 * p.m.zoom, p.subtle))
@@ -179,7 +236,10 @@ fn render_header(
                             el.child(div().text_size(p.text(12.8)).font_weight(FontWeight::MEDIUM).text_color(p.subtle).child(t(loc, "queue.clear_upcoming")))
                         })
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if upcoming_count > 0 { this.clear_upcoming(); cx.notify(); }
+                            if upcoming_count > 0 {
+                                this.clear_upcoming();
+                                cx.notify();
+                            }
                         })),
                 )
                 .child(toolbar_icon_btn(
@@ -196,9 +256,18 @@ fn render_header(
                     },
                     cx,
                 ))
-                .child(toolbar_icon_btn("q-btn-shuffle", "shuffle", t(app.session.locale, "genres.shuffle"), app.session.shuffle, p, OrbisApp::toggle_shuffle, cx))
+                .child(toolbar_icon_btn(
+                    "q-btn-shuffle",
+                    "shuffle",
+                    t(app.session.locale, "genres.shuffle"),
+                    app.session.shuffle,
+                    p,
+                    OrbisApp::toggle_shuffle,
+                    cx,
+                ))
                 .child(
-                    div().relative()
+                    div()
+                        .relative()
                         .child(
                             menu_btn("q-btn-more", 32.0, false, menu_open, p, cx, |this| {
                                 this.queue_ui.close_menus();
@@ -224,13 +293,19 @@ fn render_section_divider(app: &OrbisApp, history_count: usize, p: Palette, cx: 
     };
 
     div()
-        .mb(p.px(8.0)).flex().items_center().gap(p.px(12.0))
+        .mb(p.px(8.0))
+        .flex()
+        .items_center()
+        .gap(p.px(12.0))
         .child(div().text_size(p.text(11.6)).font_weight(FontWeight::SEMIBOLD).text_color(p.subtle).child(t(loc, "queue.upcoming")))
         .child(div().flex_1().h(p.px(1.0)).bg(p.edge))
         .child(
             div()
                 .id("q-toggle-history")
-                .px(p.px(8.0)).py(p.px(3.0)).rounded(p.r(6.0)).text_size(p.text(11.6))
+                .px(p.px(8.0))
+                .py(p.px(3.0))
+                .rounded(p.r(6.0))
+                .text_size(p.text(11.6))
                 .text_color(if history_count > 0 { p.subtle } else { p.muted })
                 .when(history_count > 0, |el| el.cursor_pointer().hover(|s| s.bg(p.active_glass).text_color(p.ink)))
                 .child(right_label)

@@ -1,9 +1,6 @@
 use crate::host_bridge::{AsyncCompletion, HostBridgeState};
 use rquickjs::function::This;
-use rquickjs::{
-    CatchResultExt, CaughtError, Constructor, Context, Ctx, Error, Exception, Function, Object,
-    Runtime, Value,
-};
+use rquickjs::{CatchResultExt, CaughtError, Constructor, Context, Ctx, Error, Exception, Function, Object, Runtime, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -20,12 +17,7 @@ impl Drop for InterruptGuard {
     }
 }
 
-pub(crate) fn run_with_budget<T, F>(
-    rt: &Runtime,
-    ctx: &Context,
-    budget_ms: u64,
-    f: F,
-) -> Result<T, String>
+pub(crate) fn run_with_budget<T, F>(rt: &Runtime, ctx: &Context, budget_ms: u64, f: F) -> Result<T, String>
 where
     F: FnOnce(&Ctx<'_>, &AtomicBool) -> Result<T, String>,
 {
@@ -47,35 +39,22 @@ where
     Ok(val)
 }
 
-pub(crate) fn instantiate_view<'js>(
-    ctx: &Ctx<'js>,
-    ns: &Object<'js>,
-) -> rquickjs::Result<Object<'js>> {
+pub(crate) fn instantiate_view<'js>(ctx: &Ctx<'js>, ns: &Object<'js>) -> rquickjs::Result<Object<'js>> {
     let default_val: Value = ns.get("default")?;
     let instance = if let Ok(ctor) = Constructor::from_value(default_val.clone()) {
         ctor.construct::<_, Object>(())?
     } else if let Some(obj) = default_val.into_object() {
         obj
     } else {
-        return Err(Exception::throw_type(
-            ctx,
-            "mod must default-export a View class",
-        ));
+        return Err(Exception::throw_type(ctx, "mod must default-export a View class"));
     };
     if !instance.get::<_, Value>("render")?.is_function() {
-        return Err(Exception::throw_type(
-            ctx,
-            "mod View must define render(cx)",
-        ));
+        return Err(Exception::throw_type(ctx, "mod View must define render(cx)"));
     }
     Ok(instance)
 }
 
-pub(crate) fn call_view_init<'js>(
-    ctx: &Ctx<'js>,
-    view: &Object<'js>,
-    bridge: &Rc<RefCell<HostBridgeState>>,
-) -> rquickjs::Result<()> {
+pub(crate) fn call_view_init<'js>(ctx: &Ctx<'js>, view: &Object<'js>, bridge: &Rc<RefCell<HostBridgeState>>) -> rquickjs::Result<()> {
     let init_val: Value = view.get("init")?;
     let Some(init_fn) = init_val.into_function() else {
         return Ok(());
@@ -88,13 +67,7 @@ pub(crate) fn call_view_init<'js>(
     init_fn.call::<_, ()>((This(view.clone()), props_val, cx_val))
 }
 
-pub(crate) fn drain_jobs(
-    rt: &Runtime,
-    started: Instant,
-    budget: Duration,
-    timed_out: &AtomicBool,
-    budget_ms: u64,
-) -> Result<(), String> {
+pub(crate) fn drain_jobs(rt: &Runtime, started: Instant, budget: Duration, timed_out: &AtomicBool, budget_ms: u64) -> Result<(), String> {
     while rt.is_job_pending() {
         if timed_out.load(Ordering::Relaxed) || started.elapsed() >= budget {
             timed_out.store(true, Ordering::Relaxed);
@@ -116,11 +89,7 @@ pub(crate) fn drain_jobs(
 }
 
 pub(crate) fn collect_due_timers(st: &mut HostBridgeState, now: Instant) -> Vec<(u64, bool)> {
-    let due_ids: Vec<u64> = st
-        .timers
-        .iter()
-        .filter_map(|(&id, t)| (t.next_fire <= now).then_some(id))
-        .collect();
+    let due_ids: Vec<u64> = st.timers.iter().filter_map(|(&id, t)| (t.next_fire <= now).then_some(id)).collect();
     let mut out = Vec::with_capacity(due_ids.len());
     for id in due_ids {
         if let Some(t) = st.timers.get_mut(&id) {
@@ -145,11 +114,7 @@ pub(crate) fn drain_completions(st: &mut HostBridgeState) -> Vec<AsyncCompletion
     out
 }
 
-pub(crate) fn format_caught(
-    timed_out: &AtomicBool,
-    budget_ms: u64,
-    err: CaughtError<'_>,
-) -> String {
+pub(crate) fn format_caught(timed_out: &AtomicBool, budget_ms: u64, err: CaughtError<'_>) -> String {
     if timed_out.load(Ordering::Relaxed) {
         return format!("mod exceeded {budget_ms}ms execution budget");
     }
@@ -163,12 +128,6 @@ pub(crate) fn format_caught(
     text
 }
 
-pub(crate) fn js_err<T>(
-    ctx: &Ctx<'_>,
-    res: rquickjs::Result<T>,
-    timed_out: &AtomicBool,
-    budget_ms: u64,
-) -> Result<T, String> {
-    res.catch(ctx)
-        .map_err(|e| format_caught(timed_out, budget_ms, e))
+pub(crate) fn js_err<T>(ctx: &Ctx<'_>, res: rquickjs::Result<T>, timed_out: &AtomicBool, budget_ms: u64) -> Result<T, String> {
+    res.catch(ctx).map_err(|e| format_caught(timed_out, budget_ms, e))
 }

@@ -1,7 +1,5 @@
 use crate::ai_guard::extract_json_object;
-use orbis_types::{
-    AiCliKind, AiCliModelPref, AlbumMetadata, ArtistMetadata, Track, TrackMetadata, format_clock, parse_lrc,
-};
+use orbis_types::{AiCliKind, AiCliModelPref, AlbumMetadata, ArtistMetadata, Track, TrackMetadata, format_clock, parse_lrc};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -37,11 +35,7 @@ pub fn fast_metadata_cli_pref(kind: AiCliKind, pref: Option<&AiCliModelPref>) ->
 
 pub(crate) fn clean_json_slice(raw: &str) -> &str {
     let s = raw.trim();
-    let unfenced = s
-        .strip_prefix("```json")
-        .or_else(|| s.strip_prefix("```"))
-        .map(|rest| rest.trim().strip_suffix("```").unwrap_or(rest).trim())
-        .unwrap_or(s);
+    let unfenced = s.strip_prefix("```json").or_else(|| s.strip_prefix("```")).map(|rest| rest.trim().strip_suffix("```").unwrap_or(rest).trim()).unwrap_or(s);
     extract_json_object(unfenced)
 }
 
@@ -88,21 +82,22 @@ pub fn parse_album_tracks_json(raw: &str) -> Result<Vec<TrackMetadata>, String> 
     serde_json::from_str::<RawTracks>(clean_json_slice(raw)).map(|r| r.tracks.into_iter().map(scrub_track).collect()).map_err(|e| e.to_string())
 }
 
-pub(crate) fn finalize_track_meta(
-    mut meta: TrackMetadata,
-    track: &Track,
-    real_lyrics: Option<(String, String)>,
-    ts: u64,
-) -> TrackMetadata {
+pub(crate) fn finalize_track_meta(mut meta: TrackMetadata, track: &Track, real_lyrics: Option<(String, String)>, ts: u64) -> TrackMetadata {
     meta.track_id = track.id.clone();
     meta.title = track.title.clone();
     meta.artist = track.artist.clone();
     meta.album = track.album.clone();
-    if let Some(bpm) = meta.bpm { meta.bpm = Some(bpm.clamp(20.0, 300.0)); }
-    if let Some(e) = meta.energy { meta.energy = Some(e.min(100)); }
+    if let Some(bpm) = meta.bpm {
+        meta.bpm = Some(bpm.clamp(20.0, 300.0));
+    }
+    if let Some(e) = meta.energy {
+        meta.energy = Some(e.min(100));
+    }
     if let Some((text, src)) = real_lyrics {
         (meta.lyrics_lrc, meta.lyrics_source, meta.is_instrumental) = (Some(text), Some(src), false);
-    } else if let Some(ref lrc) = meta.lyrics_lrc && !lrc.trim().is_empty() {
+    } else if let Some(ref lrc) = meta.lyrics_lrc
+        && !lrc.trim().is_empty()
+    {
         meta.lyrics_source = Some(if parse_lrc(lrc).synced { "AI Synced LRC".into() } else { "AI Lyrics".into() });
     } else {
         (meta.lyrics_lrc, meta.lyrics_source) = (None, None);
@@ -119,7 +114,12 @@ pub(crate) fn fallback_album_metadata(tracks: &[Track]) -> AlbumMetadata {
         artist: lead.artist.clone(),
         edition_notes: Some(format!("{spec} · {} tracks ({})", tracks.len(), format_clock(total_sec))),
         genres: if lead.genre.trim().is_empty() { Vec::new() } else { vec![lead.genre.clone()] },
-        review_summary: format!("{} by {} — {spec} across {} tracks. Configure an AI Engine in Settings to enrich full liner notes and credits.", lead.album, lead.artist, tracks.len()),
+        review_summary: format!(
+            "{} by {} — {spec} across {} tracks. Configure an AI Engine in Settings to enrich full liner notes and credits.",
+            lead.album,
+            lead.artist,
+            tracks.len()
+        ),
         generated_by: "Local Audio Inspector".into(),
         ..Default::default()
     }

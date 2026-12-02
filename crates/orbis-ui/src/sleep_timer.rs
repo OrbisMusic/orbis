@@ -75,23 +75,31 @@ impl OrbisApp {
     /// A manual skip moves "end of track" to the new track instead of pausing it.
     pub(crate) fn follow_sleep_timer_track(&mut self) {
         let cur = self.current_track().map(|t| t.id.clone());
-        if let (Some(SleepTimer::EndOfTrack(id)), Some(cur)) = (&mut self.sleep_timer, cur) { *id = cur; }
+        if let (Some(SleepTimer::EndOfTrack(id)), Some(cur)) = (&mut self.sleep_timer, cur) {
+            *id = cur;
+        }
     }
 
     /// Called every tick; returns true when it paused playback.
     pub(crate) fn poll_sleep_timer(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(timer) = &self.sleep_timer else {
             // drop_expired_sleep_timer has no cx to rebuild the menu; untick it here.
-            if ACTIVE.load(Ordering::Relaxed) != 0 { self.sync_sleep_menu(0, cx); }
+            if ACTIVE.load(Ordering::Relaxed) != 0 {
+                self.sync_sleep_menu(0, cx);
+            }
             return false;
         };
         let cur = self.current_track().map(|t| (t.id.as_str(), self.session.elapsed, t.duration));
         let (due, moved_on) = sleep_due(timer, Instant::now(), cur);
         // Radio is not part of is_playing(); toggle_play stops it.
-        if !due || !(self.is_playing() || self.radio_player.is_playing()) { return false; }
+        if !due || !(self.is_playing() || self.radio_player.is_playing()) {
+            return false;
+        }
         self.sleep_timer = None;
         self.toggle_play();
-        if moved_on { self.seek_to(0.0); }
+        if moved_on {
+            self.seek_to(0.0);
+        }
         self.notify_toast(t(self.session.locale, "toast.sleep_paused"));
         self.sync_sleep_menu(0, cx);
         true

@@ -1,7 +1,6 @@
 use orbis_deck::ModManifest;
 use orbis_shell::{
-    ModActionRequest, ModModuleResolver, ModVmInstance, OrbisHostSnapshot, SHELL_HEAP_LIMIT_BYTES,
-    SHELL_RENDER_BUDGET_MS, UiNodeKind, UiNodeSpec,
+    ModActionRequest, ModModuleResolver, ModVmInstance, OrbisHostSnapshot, SHELL_HEAP_LIMIT_BYTES, SHELL_RENDER_BUDGET_MS, UiNodeKind, UiNodeSpec,
 };
 use rquickjs::{Context, Runtime, loader::Resolver};
 use serde_json::json;
@@ -28,10 +27,7 @@ fn temp_mod(tag: &str, files: &[(&str, &str)]) -> PathBuf {
 
 fn mount_js(tag: &str, main_js: &str, snap: &OrbisHostSnapshot) -> (PathBuf, ModVmInstance) {
     let dir = temp_mod(tag, &[("main.js", main_js)]);
-    let m = ModManifest {
-        name: tag.into(),
-        ..Default::default()
-    };
+    let m = ModManifest { name: tag.into(), ..Default::default() };
     let vm = ModVmInstance::mount(&dir, m, json!({}), false, snap);
     (dir, vm)
 }
@@ -47,10 +43,7 @@ fn find_text<'a>(node: &'a UiNodeSpec, prefix: &str) -> Option<&'a str> {
 
 #[test]
 fn multifile_es_mod_mounts_once_preserves_state_and_renders_lazily() {
-    assert_eq!(
-        (SHELL_HEAP_LIMIT_BYTES, SHELL_RENDER_BUDGET_MS),
-        (32 * 1024 * 1024, 16)
-    );
+    assert_eq!((SHELL_HEAP_LIMIT_BYTES, SHELL_RENDER_BUDGET_MS), (32 * 1024 * 1024, 16));
     let main_js = r#"
 import { View, v_flex, text, button } from "orbis-ui";
 import { currentTrack, props, run, checking } from "orbis";
@@ -70,32 +63,10 @@ export default class CounterPanel extends View {
   }
 }
 "#;
-    let mod_dir = temp_mod(
-        "dsl",
-        &[
-            (
-                "sub/helper.js",
-                "export const formatBadge = (t, c) => `${t}:${c}`;",
-            ),
-            ("main.js", main_js),
-        ],
-    );
-    let mut snap = OrbisHostSnapshot {
-        revision: 1,
-        current_track: Some(json!({ "id": "t1", "title": "Blue Note" })),
-        ..Default::default()
-    };
-    let m = ModManifest {
-        name: "counter".into(),
-        ..Default::default()
-    };
-    let mut vm = ModVmInstance::mount(
-        &mod_dir,
-        m,
-        json!({ "start": 5, "role": "panel" }),
-        false,
-        &snap,
-    );
+    let mod_dir = temp_mod("dsl", &[("sub/helper.js", "export const formatBadge = (t, c) => `${t}:${c}`;"), ("main.js", main_js)]);
+    let mut snap = OrbisHostSnapshot { revision: 1, current_track: Some(json!({ "id": "t1", "title": "Blue Note" })), ..Default::default() };
+    let m = ModManifest { name: "counter".into(), ..Default::default() };
+    let mut vm = ModVmInstance::mount(&mod_dir, m, json!({ "start": 5, "role": "panel" }), false, &snap);
     assert!(!vm.is_tripped(), "mount error: {:?}", vm.error_message());
 
     let t1 = vm.render_if_dirty(&snap).clone();
@@ -104,31 +75,19 @@ export default class CounterPanel extends View {
     assert_eq!(find_text(&t1, "badge:"), Some("badge:Blue Note:5"));
     assert_eq!(find_text(&t1, "check:"), Some("check:false|role:panel"));
     // Unchanged revision and no cx.notify() MUST skip JS render().
-    assert_eq!(
-        find_text(vm.render_if_dirty(&snap), "renders:"),
-        Some("renders:1")
-    );
+    assert_eq!(find_text(vm.render_if_dirty(&snap), "renders:"), Some("renders:1"));
 
     let acts = vm.dispatch_event(t1.children[3].events.click.unwrap(), json!({ "step": 3 }));
-    assert!(acts.contains(&ModActionRequest::RunCommand {
-        name: "playback.toggle".into(),
-        args: json!({})
-    }));
+    assert!(acts.contains(&ModActionRequest::RunCommand { name: "playback.toggle".into(), args: json!({}) }));
     assert!(acts.contains(&ModActionRequest::NotifyRedraw));
 
     let t3 = vm.render_if_dirty(&snap).clone();
-    assert_eq!(
-        (find_text(&t3, "renders:"), find_text(&t3, "badge:")),
-        (Some("renders:2"), Some("badge:Blue Note:8"))
-    );
+    assert_eq!((find_text(&t3, "renders:"), find_text(&t3, "badge:")), (Some("renders:2"), Some("badge:Blue Note:8")));
 
     snap.revision = 2;
     snap.current_track = Some(json!({ "id": "t2", "title": "Kind of Blue" }));
     let t4 = vm.render_if_dirty(&snap).clone();
-    assert_eq!(
-        (find_text(&t4, "renders:"), find_text(&t4, "badge:")),
-        (Some("renders:3"), Some("badge:Kind of Blue:8"))
-    );
+    assert_eq!((find_text(&t4, "renders:"), find_text(&t4, "badge:")), (Some("renders:3"), Some("badge:Kind of Blue:8")));
     vm.shutdown();
     let _ = fs::remove_dir_all(mod_dir.parent().unwrap());
 }
@@ -136,16 +95,10 @@ export default class CounterPanel extends View {
 #[test]
 fn infinite_loop_and_oom_trip_cleanly_into_error_card() {
     let snap = OrbisHostSnapshot::default();
-    let (spin_dir, mut spin_vm) = mount_js(
-        "spin",
-        "import { View } from 'orbis-ui'; export default class S extends View { render() { while (true) {} } }",
-        &snap,
-    );
+    let (spin_dir, mut spin_vm) =
+        mount_js("spin", "import { View } from 'orbis-ui'; export default class S extends View { render() { while (true) {} } }", &snap);
     let t0 = Instant::now();
-    assert!(matches!(
-        spin_vm.render_if_dirty(&snap).kind,
-        UiNodeKind::ErrorCard { .. }
-    ));
+    assert!(matches!(spin_vm.render_if_dirty(&snap).kind, UiNodeKind::ErrorCard { .. }));
     assert!(t0.elapsed() < Duration::from_millis(120));
     spin_vm.shutdown();
 
@@ -154,10 +107,7 @@ fn infinite_loop_and_oom_trip_cleanly_into_error_card() {
         "import { View, div } from 'orbis-ui'; export default class O extends View { render() { this.b = new Uint8Array(40_000_000); return div(); } }",
         &snap,
     );
-    assert!(matches!(
-        oom_vm.render_if_dirty(&snap).kind,
-        UiNodeKind::ErrorCard { .. }
-    ));
+    assert!(matches!(oom_vm.render_if_dirty(&snap).kind, UiNodeKind::ErrorCard { .. }));
     oom_vm.shutdown();
 
     // A mod overriding the input hook with a spin loop must trip, not hang the UI thread on a keystroke.
@@ -185,12 +135,7 @@ fn module_loader_rejects_outside_relative_symlink_and_bare_imports() {
         "import { View, div } from 'orbis-ui'; import { s } from '../../outside.js'; export default class E extends View { render() { return div().id(s); } }",
         &snap,
     );
-    let outside = mod_dir
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("outside.js");
+    let outside = mod_dir.parent().unwrap().parent().unwrap().join("outside.js");
     fs::write(&outside, "export const s = 'pwn';").unwrap();
     #[cfg(unix)]
     std::os::unix::fs::symlink(&outside, mod_dir.join("link.js")).unwrap();
@@ -199,28 +144,16 @@ fn module_loader_rejects_outside_relative_symlink_and_bare_imports() {
     let ctx = Context::full(&rt).unwrap();
     let mut resolver = ModModuleResolver::new(&mod_dir).unwrap();
     ctx.with(|ctx| {
-        let base = mod_dir
-            .canonicalize()
-            .unwrap()
-            .join("main.js")
-            .to_string_lossy()
-            .to_string();
+        let base = mod_dir.canonicalize().unwrap().join("main.js").to_string_lossy().to_string();
         assert!(resolver.resolve(&ctx, &base, "orbis-ui", None).is_ok());
         assert!(resolver.resolve(&ctx, &base, "orbis", None).is_ok());
-        assert!(
-            resolver
-                .resolve(&ctx, &base, "../../outside.js", None)
-                .is_err()
-        );
+        assert!(resolver.resolve(&ctx, &base, "../../outside.js", None).is_err());
         assert!(resolver.resolve(&ctx, &base, "node:fs", None).is_err());
         #[cfg(unix)]
         assert!(resolver.resolve(&ctx, &base, "./link.js", None).is_err());
     });
 
-    assert!(matches!(
-        vm.render_if_dirty(&snap).kind,
-        UiNodeKind::ErrorCard { .. }
-    ));
+    assert!(matches!(vm.render_if_dirty(&snap).kind, UiNodeKind::ErrorCard { .. }));
     let _ = fs::remove_file(&outside);
     let _ = fs::remove_dir_all(mod_dir.parent().unwrap());
 }
@@ -235,14 +168,7 @@ fn close_hook_runs_on_shutdown_and_caps_at_250ms() {
     );
     let _ = ok_vm.render_if_dirty(&snap);
     ok_vm.shutdown();
-    assert!(
-        ok_vm
-            .drain_actions()
-            .contains(&ModActionRequest::SetShared {
-                key: "closed_cleanly".into(),
-                value: json!(true)
-            })
-    );
+    assert!(ok_vm.drain_actions().contains(&ModActionRequest::SetShared { key: "closed_cleanly".into(), value: json!(true) }));
 
     let (hang_dir, mut hang_vm) = mount_js(
         "close-hang",
@@ -253,10 +179,7 @@ fn close_hook_runs_on_shutdown_and_caps_at_250ms() {
     let t0 = Instant::now();
     hang_vm.shutdown();
     let elapsed = t0.elapsed();
-    assert!(
-        elapsed >= Duration::from_millis(200) && elapsed < Duration::from_millis(800),
-        "{elapsed:?}"
-    );
+    assert!(elapsed >= Duration::from_millis(200) && elapsed < Duration::from_millis(800), "{elapsed:?}");
     let _ = fs::remove_dir_all(ok_dir.parent().unwrap());
     let _ = fs::remove_dir_all(hang_dir.parent().unwrap());
 }

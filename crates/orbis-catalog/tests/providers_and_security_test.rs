@@ -22,8 +22,7 @@ fn url_allowlist_blocks_ssrf_http_ip_and_credentials() {
 #[test]
 fn path_sanitizer_neutralizes_traversal_and_illegal_chars() {
     let base = Path::new("/tmp/orbis-dl");
-    let path = build_download_path(base, "../../etc", "passwd/..\\root", "a:b*c?d<e>f|g", Some(3), "FLAC")
-        .expect("safe download path");
+    let path = build_download_path(base, "../../etc", "passwd/..\\root", "a:b*c?d<e>f|g", Some(3), "FLAC").expect("safe download path");
     assert!(path.starts_with(base), "path must remain inside base dir: {path:?}");
     let s = path.to_string_lossy();
     assert!(!s.contains(".."), "no parent traversal allowed: {s}");

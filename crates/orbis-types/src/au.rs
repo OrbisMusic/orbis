@@ -50,7 +50,9 @@ pub struct AuChainConfig {
 
 impl AuChainConfig {
     /// True when audio actually passes through at least one plugin.
-    pub fn is_active(&self) -> bool { self.enabled && self.slots.iter().any(|s| !s.bypass) }
+    pub fn is_active(&self) -> bool {
+        self.enabled && self.slots.iter().any(|s| !s.bypass)
+    }
 
     pub fn sanitized(mut self) -> Self {
         self.slots.truncate(MAX_AU_SLOTS);
@@ -64,7 +66,9 @@ impl AuChainConfig {
     /// A slot id unused by this chain.
     pub fn fresh_slot_id(&self) -> u64 {
         let mut id = self.slots.iter().map(|s| s.slot_id).max().unwrap_or(0).wrapping_add(1).max(1);
-        while self.slots.iter().any(|s| s.slot_id == id) { id = id.wrapping_add(1).max(1); }
+        while self.slots.iter().any(|s| s.slot_id == id) {
+            id = id.wrapping_add(1).max(1);
+        }
         id
     }
 }

@@ -7,12 +7,9 @@ use crate::shell_input::render_input;
 use crate::shell_style::{apply_anims, apply_style};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use crate::vu_spectrum_canvas::{
-    render_analog_vu_card, render_retro_lcd_strip, render_spectrum_canvas,
-};
+use crate::vu_spectrum_canvas::{render_analog_vu_card, render_retro_lcd_strip, render_spectrum_canvas};
 use gpui::{
-    AnyElement, Context, CursorStyle, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement, ScrollWheelEvent, SharedString,
+    AnyElement, Context, CursorStyle, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, ScrollWheelEvent, SharedString,
     StatefulInteractiveElement, Styled, Transformation, div, px, radians, svg,
 };
 use orbis_shell::{UiNodeKind, UiNodeSpec};
@@ -29,12 +26,7 @@ pub struct MatCtx<'a> {
 }
 
 /// Renders `node` (and children) as GPUI elements; events dispatch back into `ShellRuntime`.
-pub fn materialize_ui_node(
-    c: &MatCtx,
-    node: &UiNodeSpec,
-    path: &str,
-    cx: &mut Context<OrbisApp>,
-) -> AnyElement {
+pub fn materialize_ui_node(c: &MatCtx, node: &UiNodeSpec, path: &str, cx: &mut Context<OrbisApp>) -> AnyElement {
     let (p, colors) = (c.p, &c.app.shell.workspace.theme.colors);
     let id = SharedString::from(match &node.id {
         Some(id) => format!("{}#{id}", c.key),
@@ -81,59 +73,27 @@ pub fn materialize_ui_node(
             let radius = if node.style.rounded_full == Some(true) { px(9999.0) } else { p.px(node.style.rounded.unwrap_or(0.0)) };
             Some(crate::cover::render_cover_image(PathBuf::from(path), radius))
         }
-        UiNodeKind::Input {
-            state_id,
-            placeholder,
-            value,
-        } => {
-            let (next, leaf) = render_input(
-                el,
-                c,
-                state_id,
-                placeholder,
-                value,
-                node.events.key_down,
-                cx,
-            );
+        UiNodeKind::Input { state_id, placeholder, value } => {
+            let (next, leaf) = render_input(el, c, state_id, placeholder, value, node.events.key_down, cx);
             el = next;
             Some(leaf)
         }
         UiNodeKind::Button { label } => {
             el = el.cursor(CursorStyle::PointingHand);
-            label.clone().map(|l| {
-                div()
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(l)
-                    .into_any_element()
-            })
+            label.clone().map(|l| div().font_weight(FontWeight::MEDIUM).child(l).into_any_element())
         }
         UiNodeKind::ScrollArea { handle_id, axis } => {
             let key = format!("{}:{}", c.key, handle_id.as_deref().unwrap_or(path));
             el = el.track_scroll(&c.app.shell.scroll_handle(&key));
-            el = if axis.as_deref() == Some("x") {
-                el.overflow_x_scroll()
-            } else {
-                el.overflow_y_scroll()
-            };
+            el = if axis.as_deref() == Some("x") { el.overflow_x_scroll() } else { el.overflow_y_scroll() };
             None
         }
-        UiNodeKind::VirtualList {
-            handle_id,
-            item_height,
-            ..
-        } => {
+        UiNodeKind::VirtualList { handle_id, item_height, .. } => {
             let key = format!("{}:{}", c.key, handle_id.as_deref().unwrap_or(path));
             let h = p.px(*item_height);
             el = el.flex().flex_col().overflow_y_scroll();
             el = el.track_scroll(&c.app.shell.scroll_handle(&key));
-            let rows = node.children.iter().enumerate().map(|(i, ch)| {
-                div().h(h).flex_shrink_0().child(materialize_ui_node(
-                    c,
-                    ch,
-                    &format!("{path}.{i}"),
-                    cx,
-                ))
-            });
+            let rows = node.children.iter().enumerate().map(|(i, ch)| div().h(h).flex_shrink_0().child(materialize_ui_node(c, ch, &format!("{path}.{i}"), cx)));
             return el.children(rows.collect::<Vec<_>>()).into_any_element();
         }
         UiNodeKind::NativeSlot { slot } => render_native_slot(c.app, *slot, p, c.meter, cx),
@@ -141,37 +101,17 @@ pub fn materialize_ui_node(
             Some("lcd" | "retro") => render_retro_lcd_strip(c.app, c.meter, p),
             _ => render_analog_vu_card(label.as_deref().unwrap_or("VU"), c.meter, p),
         }),
-        UiNodeKind::Spectrum { bins } => Some(render_spectrum_canvas(
-            c.meter.clone(),
-            usize::from(bins.unwrap_or(48).max(4)),
-            p,
-        )),
+        UiNodeKind::Spectrum { bins } => Some(render_spectrum_canvas(c.meter.clone(), usize::from(bins.unwrap_or(48).max(4)), p)),
         UiNodeKind::Waveform { .. } => Some(render_waveform(c.app, p, cx)),
         UiNodeKind::CoverArt { track_id, radius } => Some(render_cover(c, track_id, *radius)),
-        UiNodeKind::PeqCanvas { .. } => Some(render_peq_canvas(
-            &c.app.session.dsp.bands,
-            c.app.engine_ui.peq_selected_band,
-            c.app.audio.device_rate,
-            p,
-            cx,
-        )),
+        UiNodeKind::PeqCanvas { .. } => Some(render_peq_canvas(&c.app.session.dsp.bands, c.app.engine_ui.peq_selected_band, c.app.audio.device_rate, p, cx)),
         UiNodeKind::ErrorCard { title, detail } => Some(render_error_card(title, detail, p)),
     };
-    let children: Vec<AnyElement> = node
-        .children
-        .iter()
-        .enumerate()
-        .map(|(i, ch)| materialize_ui_node(c, ch, &format!("{path}.{i}"), cx))
-        .collect();
+    let children: Vec<AnyElement> = node.children.iter().enumerate().map(|(i, ch)| materialize_ui_node(c, ch, &format!("{path}.{i}"), cx)).collect();
     el.children(leaf).children(children).into_any_element()
 }
 
-fn wire_events(
-    mut el: gpui::Stateful<gpui::Div>,
-    node: &UiNodeSpec,
-    key: &str,
-    cx: &mut Context<OrbisApp>,
-) -> gpui::Stateful<gpui::Div> {
+fn wire_events(mut el: gpui::Stateful<gpui::Div>, node: &UiNodeSpec, key: &str, cx: &mut Context<OrbisApp>) -> gpui::Stateful<gpui::Div> {
     let ev = &node.events;
     if let Some(id) = ev.click {
         let key = key.to_string();
@@ -232,18 +172,7 @@ pub fn render_error_card(title: &str, detail: &str, p: Palette) -> AnyElement {
         .flex()
         .flex_col()
         .gap(p.px(4.0))
-        .child(
-            div()
-                .text_size(p.text(12.5))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(p.danger)
-                .child(title.to_string()),
-        )
-        .child(
-            div()
-                .text_size(p.text(11.0))
-                .text_color(p.muted)
-                .child(detail.to_string()),
-        )
+        .child(div().text_size(p.text(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(p.danger).child(title.to_string()))
+        .child(div().text_size(p.text(11.0)).text_color(p.muted).child(detail.to_string()))
         .into_any_element()
 }

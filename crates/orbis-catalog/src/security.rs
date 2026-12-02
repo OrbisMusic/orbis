@@ -123,32 +123,18 @@ pub fn sanitize_component(raw: &str, fallback: &str) -> String {
 /// Returns the default `~/Music/Orbis Downloads` directory for 1-click catalog downloads.
 #[must_use]
 pub fn default_downloads_dir() -> PathBuf {
-    dirs::audio_dir()
-        .or_else(|| dirs::home_dir().map(|h| h.join("Music")))
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("Orbis Downloads")
+    dirs::audio_dir().or_else(|| dirs::home_dir().map(|h| h.join("Music"))).unwrap_or_else(|| PathBuf::from(".")).join("Orbis Downloads")
 }
 
 /// Builds a containment-verified file path `<base_dir>/<Artist>/<Album>/<[NN - ]Title>.<ext>`.
 ///
 /// # Errors
 /// Returns an error if the resulting path escapes `base_dir` or contains parent-dir traversal.
-pub fn build_download_path(
-    base_dir: &Path,
-    artist: &str,
-    album: &str,
-    title: &str,
-    track_num: Option<u16>,
-    ext: &str,
-) -> Result<PathBuf> {
+pub fn build_download_path(base_dir: &Path, artist: &str, album: &str, title: &str, track_num: Option<u16>, ext: &str) -> Result<PathBuf> {
     let safe_artist = sanitize_component(artist, "Unknown Artist");
     let safe_album = sanitize_component(album, "Singles");
     let safe_title = sanitize_component(title, "Track");
-    let safe_ext = ext
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .collect::<String>()
-        .to_ascii_lowercase();
+    let safe_ext = ext.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
     let ext_final = if safe_ext.is_empty() { "mp3".to_string() } else { safe_ext };
     let stem = match track_num {
         Some(n) if n > 0 => format!("{n:02} - {safe_title}"),

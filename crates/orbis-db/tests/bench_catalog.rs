@@ -11,12 +11,16 @@ impl Xorshift {
         self.0 ^= self.0 << 17;
         self.0
     }
-    fn below(&mut self, n: usize) -> usize { (self.next() % n as u64) as usize }
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n as u64) as usize
+    }
 }
 
 const VI: [&str; 6] = ["Nguyễn Văn", "Trần Thị", "Lê Hoàng", "Phạm Đức", "Đặng Thùy", "Bùi Ánh"];
 
-fn is_offline(i: usize) -> bool { i % 50 == 0 } // 2%
+fn is_offline(i: usize) -> bool {
+    i % 50 == 0
+} // 2%
 
 /// Builds `n` tracks in batches of 10_000; returns the offline count.
 /// Online tracks need distinct paths (load shows each file once) that count as available without 1M real files:
@@ -47,9 +51,20 @@ fn generate_library(store: &OrbisStore, n: usize, seed: u64, dir: &std::path::Pa
                     p
                 };
                 Track {
-                    id: format!("bench-{i}"), title: format!("Track {i}"), album, artist, genre,
-                    duration: 180.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(),
-                    is_lossy: false, is_dsd: false, wave: vec![128; 8], cover_path: None, audio_path,
+                    id: format!("bench-{i}"),
+                    title: format!("Track {i}"),
+                    album,
+                    artist,
+                    genre,
+                    duration: 180.0,
+                    sample_rate: 44_100,
+                    bit_depth: 16,
+                    format: "FLAC".into(),
+                    is_lossy: false,
+                    is_dsd: false,
+                    wave: vec![128; 8],
+                    cover_path: None,
+                    audio_path,
                 }
             })
             .collect();
@@ -102,7 +117,13 @@ fn p95(mut ms: Vec<f64>) -> f64 {
 }
 
 fn timed(runs: usize, mut f: impl FnMut()) -> f64 {
-    p95((0..runs).map(|_| { let t = Instant::now(); f(); t.elapsed().as_secs_f64() * 1000.0 }).collect())
+    p95((0..runs)
+        .map(|_| {
+            let t = Instant::now();
+            f();
+            t.elapsed().as_secs_f64() * 1000.0
+        })
+        .collect())
 }
 
 /// Spec budgets on 1M tracks: any page query (count + first 100 ids) and grid window ≤ 100 ms p95, a track's
@@ -121,7 +142,9 @@ fn bench_queries_1m() {
     session.liked = shown.iter().step_by((shown.len() / 5_000).max(1)).map(|t| t.id.clone()).collect();
     for (i, t) in shown.iter().enumerate().step_by((shown.len() / 100_000).max(1)) {
         session.play_counts.insert(t.id.clone(), (i % 9 + 1) as u32);
-        if i % 5 == 0 { session.ratings.insert(format!("t:{}", t.id), (i % 5 + 1) as u8); }
+        if i % 5 == 0 {
+            session.ratings.insert(format!("t:{}", t.id), (i % 5 + 1) as u8);
+        }
     }
     store.save_session(&session).expect("save session");
 
@@ -136,25 +159,42 @@ fn bench_queries_1m() {
         ("title love", LibraryQuery { title_q: "track 12".into(), ..Default::default() }),
         ("title lo", LibraryQuery { title_q: "12".into(), ..Default::default() }),
     ];
-    let sorts = [QuerySort::Index, QuerySort::Title, QuerySort::Duration, QuerySort::Artist, QuerySort::Album, QuerySort::Format,
-                 QuerySort::Genre, QuerySort::Rating, QuerySort::Plays];
+    let sorts = [
+        QuerySort::Index,
+        QuerySort::Title,
+        QuerySort::Duration,
+        QuerySort::Artist,
+        QuerySort::Album,
+        QuerySort::Format,
+        QuerySort::Genre,
+        QuerySort::Rating,
+        QuerySort::Plays,
+    ];
     let mut worst = 0.0_f64;
     for (name, base) in &filters {
         for sort in sorts {
             for asc in [true, false] {
                 let q = LibraryQuery { sort, asc, ..base.clone() };
-                let ms = timed(20, || { store.query_count(&q).unwrap(); store.query_ids(&q, 0, 100).unwrap(); });
+                let ms = timed(20, || {
+                    store.query_count(&q).unwrap();
+                    store.query_ids(&q, 0, 100).unwrap();
+                });
                 println!("page {name} {sort:?} asc={asc}: p95 {ms:.1} ms");
                 worst = worst.max(ms);
             }
         }
     }
     let q = LibraryQuery { sort: QuerySort::Title, ..Default::default() };
-    let pos = timed(20, || { store.query_position(&q, &probe.id).unwrap(); });
+    let pos = timed(20, || {
+        store.query_position(&q, &probe.id).unwrap();
+    });
     println!("position: p95 {pos:.1} ms");
     let mut grid_worst = 0.0_f64;
     for kind in [GroupKind::Album, GroupKind::Artist, GroupKind::Genre] {
-        let ms = timed(20, || { store.query_group_count(kind).unwrap(); store.query_groups(kind, 0, 200).unwrap(); });
+        let ms = timed(20, || {
+            store.query_group_count(kind).unwrap();
+            store.query_groups(kind, 0, 200).unwrap();
+        });
         println!("grid {kind:?}: p95 {ms:.1} ms");
         grid_worst = grid_worst.max(ms);
     }
@@ -173,24 +213,43 @@ fn bench_queue_1m() {
     let n: u64 = std::env::var("ORBIS_BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(1_000_000);
     let entries = || (0..n).map(|i| QueueEntry::new(format!("local-{i:016x}"), 180.0)).collect::<Vec<_>>();
     let mut q = QueueModel::default();
-    let replace = timed(1, || { q.replace(entries(), None); });
+    let replace = timed(1, || {
+        q.replace(entries(), None);
+    });
     let mut shuffled = QueueModel::default();
-    let shuffle = timed(1, || { shuffled.replace(entries(), Some((n / 2, 0xC0FFEE))); });
+    let shuffle = timed(1, || {
+        shuffled.replace(entries(), Some((n / 2, 0xC0FFEE)));
+    });
     let move_ms = timed(5, || q.move_row(2, 3));
     let insert_ms = timed(5, || q.insert_next(QueueEntry::new("x", 1.0), 1));
     let remove_ms = timed(5, || q.remove_rows(&[2]));
     let shuffled_edit = timed(5, || shuffled.remove_rows(&[2]));
-    let dedupe_ms = timed(3, || { q.dedupe_from(0); });
-    let window_ms = timed(20, || { std::hint::black_box(q.window(n / 2, 50)); });
-    let remaining_ms = timed(20, || { std::hint::black_box(q.remaining_secs(1)); });
+    let dedupe_ms = timed(3, || {
+        q.dedupe_from(0);
+    });
+    let window_ms = timed(20, || {
+        std::hint::black_box(q.window(n / 2, 50));
+    });
+    let remaining_ms = timed(20, || {
+        std::hint::black_box(q.remaining_secs(1));
+    });
     let dir = bench_dir("queue");
     let conn = orbis_db::open_rw_connection(&dir.join("db.sqlite")).expect("db");
     let save_ms = timed(1, || orbis_db::QueueStore::save(&conn, &q, 0).expect("save"));
-    println!("replace {replace:.0} shuffle {shuffle:.0} move {move_ms:.1} insert {insert_ms:.1} remove {remove_ms:.1} \
-              shuffled-remove {shuffled_edit:.1} dedupe {dedupe_ms:.1} window {window_ms:.2} remaining {remaining_ms:.1} save {save_ms:.0} (ms)");
+    println!(
+        "replace {replace:.0} shuffle {shuffle:.0} move {move_ms:.1} insert {insert_ms:.1} remove {remove_ms:.1} \
+              shuffled-remove {shuffled_edit:.1} dedupe {dedupe_ms:.1} window {window_ms:.2} remaining {remaining_ms:.1} save {save_ms:.0} (ms)"
+    );
     let _ = fs::remove_dir_all(&dir);
-    for (name, ms, budget) in [("move", move_ms, 500.0), ("insert", insert_ms, 500.0), ("remove", remove_ms, 500.0),
-        ("shuffled remove", shuffled_edit, 500.0), ("dedupe", dedupe_ms, 500.0), ("window", window_ms, 5.0), ("remaining", remaining_ms, 100.0)] {
+    for (name, ms, budget) in [
+        ("move", move_ms, 500.0),
+        ("insert", insert_ms, 500.0),
+        ("remove", remove_ms, 500.0),
+        ("shuffled remove", shuffled_edit, 500.0),
+        ("dedupe", dedupe_ms, 500.0),
+        ("window", window_ms, 5.0),
+        ("remaining", remaining_ms, 100.0),
+    ] {
         assert!(ms <= budget, "{name} p95 {ms:.1} ms > {budget} ms");
     }
 }

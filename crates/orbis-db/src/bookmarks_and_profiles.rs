@@ -10,11 +10,8 @@ fn now_unix() -> i64 {
 /// Unix seconds a track joined the library, for tracks scanned before `added_at` existed: the file's
 /// creation time (when it was copied in), else its modified time. Offline files stay NULL until rescanned.
 fn backfill_added_at(conn: &Connection) -> Result<()> {
-    let rows: Vec<(String, String)> = conn
-        .prepare("SELECT id, audio_path FROM tracks WHERE added_at IS NULL")?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-        .flatten()
-        .collect();
+    let rows: Vec<(String, String)> =
+        conn.prepare("SELECT id, audio_path FROM tracks WHERE added_at IS NULL")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.flatten().collect();
     let mut upd = conn.prepare("UPDATE tracks SET added_at = ?2 WHERE id = ?1")?;
     for (id, path) in rows {
         let Ok(meta) = std::fs::metadata(&path) else { continue };
@@ -56,11 +53,8 @@ pub fn ensure_v3_schema(conn: &Connection) -> Result<()> {
         conn.execute("ALTER TABLE credits ADD COLUMN from_tags INTEGER NOT NULL DEFAULT 0", [])?;
     }
     // v4: movements were keyed (work_id, idx), so two recordings of one work overwrote each other.
-    let old_movements_pk: bool = conn.query_row(
-        "SELECT COUNT(*) FROM pragma_table_info('movements') WHERE name = 'idx' AND pk > 0",
-        [],
-        |r| r.get::<_, i64>(0),
-    )? > 0;
+    let old_movements_pk: bool =
+        conn.query_row("SELECT COUNT(*) FROM pragma_table_info('movements') WHERE name = 'idx' AND pk > 0", [], |r| r.get::<_, i64>(0))? > 0;
     if old_movements_pk {
         conn.execute_batch(
             "BEGIN IMMEDIATE; \
@@ -81,9 +75,7 @@ pub fn ensure_v3_schema(conn: &Connection) -> Result<()> {
     )?;
     conn.execute_batch("CREATE INDEX IF NOT EXISTS idx_movements_track ON movements(track_id);")?;
     // Covering index for `query_lens`: facet scans read these narrow columns in id order instead of wide track rows.
-    conn.execute_batch(
-        "CREATE INDEX IF NOT EXISTS idx_tracks_lens ON tracks(id, genre, format, sample_rate, lra, dr_score, curation_state, is_online);",
-    )?;
+    conn.execute_batch("CREATE INDEX IF NOT EXISTS idx_tracks_lens ON tracks(id, genre, format, sample_rate, lra, dr_score, curation_state, is_online);")?;
     Ok(())
 }
 
@@ -93,21 +85,13 @@ pub(crate) fn exec_save_device_profile(conn: &Connection, profile: &DeviceAudioP
         return Ok(());
     }
     let json = serde_json::to_string(profile)?;
-    conn.execute(
-        "INSERT OR REPLACE INTO device_profiles (device_name, payload, updated_at) VALUES (?1, ?2, ?3)",
-        params![key, json, now_unix()],
-    )?;
+    conn.execute("INSERT OR REPLACE INTO device_profiles (device_name, payload, updated_at) VALUES (?1, ?2, ?3)", params![key, json, now_unix()])?;
     Ok(())
 }
 
 pub(crate) fn query_device_profile(conn: &Connection, device_name: &str) -> Result<Option<DeviceAudioProfile>> {
-    let raw: Option<String> = conn
-        .query_row(
-            "SELECT payload FROM device_profiles WHERE LOWER(device_name) = LOWER(?1)",
-            params![device_name.trim()],
-            |r| r.get(0),
-        )
-        .ok();
+    let raw: Option<String> =
+        conn.query_row("SELECT payload FROM device_profiles WHERE LOWER(device_name) = LOWER(?1)", params![device_name.trim()], |r| r.get(0)).ok();
     Ok(raw.and_then(|j| serde_json::from_str::<DeviceAudioProfile>(&j).ok()).map(|mut p| {
         if let Some(d) = p.dsp.as_mut() {
             *d = d.sanitized();
@@ -120,12 +104,7 @@ pub(crate) fn query_device_profile(conn: &Connection, device_name: &str) -> Resu
 pub(crate) fn exec_save_bookmark(conn: &Connection, name: &str, criteria: &LensCriteria) -> Result<LensBookmark> {
     let clean: String = name.trim().chars().take(80).collect();
     let final_name = if clean.is_empty() { "Saved Lens".to_string() } else { clean };
-    let slug: String = final_name
-        .chars()
-        .filter(|c| c.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .take(32)
-        .collect();
+    let slug: String = final_name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).take(32).collect();
     let ts = now_unix().max(0) as u64;
     let id = format!("bm-{}-{ts}", if slug.is_empty() { "lens" } else { &slug });
     let json = serde_json::to_string(criteria)?;
@@ -142,27 +121,15 @@ pub(crate) fn exec_delete_bookmark(conn: &Connection, id: &str) -> Result<()> {
 }
 
 pub(crate) fn query_bookmarks(conn: &Connection) -> Result<Vec<LensBookmark>> {
-    let mut stmt = conn.prepare(
-        "SELECT id, name, criteria_json, created_at FROM lens_bookmarks ORDER BY created_at DESC LIMIT 64",
-    )?;
+    let mut stmt = conn.prepare("SELECT id, name, criteria_json, created_at FROM lens_bookmarks ORDER BY created_at DESC LIMIT 64")?;
     let rows = stmt.query_map([], |r| {
         let json: String = r.get(2)?;
-        Ok((
-            r.get::<_, String>(0)?,
-            r.get::<_, String>(1)?,
-            json,
-            r.get::<_, i64>(3)?.max(0) as u64,
-        ))
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, json, r.get::<_, i64>(3)?.max(0) as u64))
     })?;
     Ok(rows
         .flatten()
         .filter_map(|(id, name, json, created_at)| {
-            serde_json::from_str::<LensCriteria>(&json).ok().map(|criteria| LensBookmark {
-                id,
-                name,
-                criteria,
-                created_at,
-            })
+            serde_json::from_str::<LensCriteria>(&json).ok().map(|criteria| LensBookmark { id, name, criteria, created_at })
         })
         .collect())
 }
@@ -180,10 +147,7 @@ pub(crate) fn exec_set_track_tag(conn: &Connection, track_id: &str, tag: &str, a
             params![track_id, clean],
         )?;
     } else {
-        conn.execute(
-            "DELETE FROM track_tags WHERE track_id = ?1 AND LOWER(tag) = LOWER(?2)",
-            params![track_id, clean],
-        )?;
+        conn.execute("DELETE FROM track_tags WHERE track_id = ?1 AND LOWER(tag) = LOWER(?2)", params![track_id, clean])?;
     }
     Ok(())
 }
@@ -208,9 +172,7 @@ pub(crate) fn query_user_tags(conn: &Connection) -> Result<Vec<FacetBucket>> {
             GROUP BY LOWER(t.tag) \
          ) ORDER BY cnt DESC, LOWER(name) ASC LIMIT 128",
     )?;
-    let rows = stmt.query_map([], |r| {
-        Ok(FacetBucket { label: r.get(0)?, count: r.get::<_, i64>(1)?.max(0) as u64 })
-    })?;
+    let rows = stmt.query_map([], |r| Ok(FacetBucket { label: r.get(0)?, count: r.get::<_, i64>(1)?.max(0) as u64 }))?;
     Ok(rows.flatten().collect())
 }
 
@@ -226,10 +188,7 @@ pub(crate) fn exec_save_credits_batch(conn: &mut Connection, credits: &[Credit])
         if c.track_id.trim().is_empty() || person.is_empty() {
             continue;
         }
-        tx.execute(
-            "INSERT INTO credits (track_id, person, role) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING",
-            params![c.track_id, person, c.role.as_str()],
-        )?;
+        tx.execute("INSERT INTO credits (track_id, person, role) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING", params![c.track_id, person, c.role.as_str()])?;
         if indexed_people.insert((person.to_ascii_lowercase(), c.role.as_str())) {
             tx.execute(
                 "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('credit', ?1, ?2, ?3, ?4)",
@@ -265,7 +224,9 @@ mod tests {
         insert("ogg", "OGG");
         insert("flac", "FLAC");
         ensure_v3_schema(&conn).unwrap();
-        let state = |id: &str| conn.query_row("SELECT lufs, mel_json FROM tracks WHERE id = ?1", [id], |r| Ok((r.get::<_, Option<f64>>(0)?, r.get::<_, String>(1)?))).unwrap();
+        let state = |id: &str| {
+            conn.query_row("SELECT lufs, mel_json FROM tracks WHERE id = ?1", [id], |r| Ok((r.get::<_, Option<f64>>(0)?, r.get::<_, String>(1)?))).unwrap()
+        };
         assert_eq!(state("ogg"), (None, "[]".into()));
         assert_eq!(state("flac"), (Some(-70.0), "[1.0]".into()));
         // Runs once: a silent OGG analysed after the fix keeps its analysis on the next launch.

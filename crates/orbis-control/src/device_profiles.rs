@@ -9,11 +9,7 @@ const NEW_DEVICE_VOLUME_CAP: u8 = 50;
 impl OrbisCore {
     pub(crate) fn save_active_device_profile(&self) {
         let target = self.audio.current_target();
-        let name = if target.name.trim().is_empty() {
-            self.audio.device_name.clone()
-        } else {
-            target.name
-        };
+        let name = if target.name.trim().is_empty() { self.audio.device_name.clone() } else { target.name };
         if name.trim().is_empty() {
             return;
         }
@@ -100,19 +96,14 @@ impl OrbisCore {
                 }
             }
             let suffix = if was_playing { " — playback paused safely" } else { "" };
-            self.emit(CoreEvent::Toast {
-                message: format!("Audio output disconnected; switched to {fallback}{suffix}"),
-            });
+            self.emit(CoreEvent::Toast { message: format!("Audio output disconnected; switched to {fallback}{suffix}") });
             self.known_device_names = live_names;
             self.emit_state_and_ledger();
             return;
         }
 
-        let newly_plugged: Vec<String> = targets
-            .iter()
-            .filter(|t| !self.known_device_names.contains(&t.name.to_ascii_lowercase()))
-            .map(|t| t.name.clone())
-            .collect();
+        let newly_plugged: Vec<String> =
+            targets.iter().filter(|t| !self.known_device_names.contains(&t.name.to_ascii_lowercase())).map(|t| t.name.clone()).collect();
         self.known_device_names = live_names;
 
         // A DAC we already have a profile for was plugged in: move to it and bring back its EQ/volume,
@@ -141,11 +132,7 @@ impl OrbisCore {
         if !newly_plugged.is_empty() {
             for name in newly_plugged {
                 let has_prof = self.db.get_device_profile(&name).ok().flatten().is_some();
-                let msg = if has_prof {
-                    format!("Audio device connected: {name} (saved profile ready)")
-                } else {
-                    format!("Audio device connected: {name}")
-                };
+                let msg = if has_prof { format!("Audio device connected: {name} (saved profile ready)") } else { format!("Audio device connected: {name}") };
                 self.emit(CoreEvent::Toast { message: msg });
             }
             self.emit_state_and_ledger();

@@ -1,6 +1,6 @@
 use orbis_deck::{
-    COMMAND_CATALOG, HomeChangeKind, HomeHotWatcher, NativeSlot, OrbisHome, classify_home_path,
-    render_agents_md, render_orbis_api_dts, render_orbis_ui_dts, write_agent_docs,
+    COMMAND_CATALOG, HomeChangeKind, HomeHotWatcher, NativeSlot, OrbisHome, classify_home_path, render_agents_md, render_orbis_api_dts, render_orbis_ui_dts,
+    write_agent_docs,
 };
 use std::collections::HashSet;
 use std::fs;
@@ -13,10 +13,7 @@ static TEST_SEQ: AtomicU64 = AtomicU64::new(0);
 
 fn fresh_temp_root(tag: &str) -> PathBuf {
     let seq = TEST_SEQ.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "orbis-deck-docs-watch-{tag}-{}-{seq}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("orbis-deck-docs-watch-{tag}-{}-{seq}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     dir
 }
@@ -27,21 +24,14 @@ fn agents_md_and_dts_cover_every_command_slot_and_spec_rule() {
     let (orbis_dts, ui_dts) = (render_orbis_api_dts(), render_orbis_ui_dts());
     for dts in [&orbis_dts, &ui_dts] {
         for line in dts.lines() {
-            assert!(
-                !line.starts_with("export ") && !line.starts_with("import "),
-                "top-level export/import breaks ambient module declaration: {line}"
-            );
+            assert!(!line.starts_with("export ") && !line.starts_with("import "), "top-level export/import breaks ambient module declaration: {line}");
         }
     }
 
     for cmd in COMMAND_CATALOG {
         assert!(agents.contains(cmd.name), "AGENTS.md missing {}", cmd.name);
         let quoted = format!("\"{}\"", cmd.name);
-        assert!(
-            orbis_dts.contains(&quoted),
-            "ORBIS_API_DTS missing {}",
-            cmd.name
-        );
+        assert!(orbis_dts.contains(&quoted), "ORBIS_API_DTS missing {}", cmd.name);
     }
     for slot in NativeSlot::ALL {
         let name = slot.as_str();
@@ -111,18 +101,9 @@ fn write_agent_docs_writes_three_files_and_never_touches_agents_local() {
     write_agent_docs(&home).expect("write docs first time");
     let p = home.paths();
     assert!(!root.join("AGENTS.local.md").exists());
-    assert_eq!(
-        fs::read_to_string(&p.agents_md).unwrap(),
-        render_agents_md()
-    );
-    assert_eq!(
-        fs::read_to_string(&p.orbis_dts).unwrap(),
-        render_orbis_api_dts()
-    );
-    assert_eq!(
-        fs::read_to_string(&p.orbis_ui_dts).unwrap(),
-        render_orbis_ui_dts()
-    );
+    assert_eq!(fs::read_to_string(&p.agents_md).unwrap(), render_agents_md());
+    assert_eq!(fs::read_to_string(&p.orbis_dts).unwrap(), render_orbis_api_dts());
+    assert_eq!(fs::read_to_string(&p.orbis_ui_dts).unwrap(), render_orbis_ui_dts());
 
     let local_path = root.join("AGENTS.local.md");
     fs::write(&local_path, "personal notes stay intact").unwrap();
@@ -132,10 +113,7 @@ fn write_agent_docs_writes_three_files_and_never_touches_agents_local() {
     write_agent_docs(&home).expect("write docs idempotent");
     let local_after = fs::read_to_string(&local_path).unwrap();
     assert_eq!(local_after, "personal notes stay intact");
-    assert_eq!(
-        fs::read_to_string(&p.agents_md).unwrap(),
-        render_agents_md()
-    );
+    assert_eq!(fs::read_to_string(&p.agents_md).unwrap(), render_agents_md());
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -145,37 +123,15 @@ fn classify_home_path_maps_edits_and_ignores_generated_or_internal_files() {
     let cases = [
         ("settings.json", HomeChangeKind::Settings),
         ("keys.json", HomeChangeKind::Keys),
-        (
-            "layouts/studio-reference.json",
-            HomeChangeKind::Layout("studio-reference".into()),
-        ),
-        (
-            "themes/retro-98.json",
-            HomeChangeKind::Theme("retro-98".into()),
-        ),
-        (
-            "mods/status-bar/main.js",
-            HomeChangeKind::Mod("status-bar".into()),
-        ),
-        (
-            "mods/status-bar/sub/helper.js",
-            HomeChangeKind::Mod("status-bar".into()),
-        ),
-        (
-            "fonts/Inter.ttf",
-            HomeChangeKind::Asset("fonts/Inter.ttf".into()),
-        ),
-        (
-            "assets/wallpaper.png",
-            HomeChangeKind::Asset("assets/wallpaper.png".into()),
-        ),
+        ("layouts/studio-reference.json", HomeChangeKind::Layout("studio-reference".into())),
+        ("themes/retro-98.json", HomeChangeKind::Theme("retro-98".into())),
+        ("mods/status-bar/main.js", HomeChangeKind::Mod("status-bar".into())),
+        ("mods/status-bar/sub/helper.js", HomeChangeKind::Mod("status-bar".into())),
+        ("fonts/Inter.ttf", HomeChangeKind::Asset("fonts/Inter.ttf".into())),
+        ("assets/wallpaper.png", HomeChangeKind::Asset("assets/wallpaper.png".into())),
     ];
     for (rel, expected) in cases {
-        assert_eq!(
-            classify_home_path(root, &root.join(rel)),
-            Some(expected),
-            "case {rel}"
-        );
+        assert_eq!(classify_home_path(root, &root.join(rel)), Some(expected), "case {rel}");
     }
 
     let ignored = "\
@@ -186,20 +142,10 @@ fn classify_home_path_maps_edits_and_ignores_generated_or_internal_files() {
         data/status-bar.json .tmp-999-1 themes/.tmp-999-1 mods/status-bar/.DS_Store \
         layouts themes mods mods/status-bar themes/nested/retro.json";
     for rel in ignored.split_whitespace() {
-        assert_eq!(
-            classify_home_path(root, &root.join(rel)),
-            None,
-            "ignored {rel}"
-        );
+        assert_eq!(classify_home_path(root, &root.join(rel)), None, "ignored {rel}");
     }
-    assert_eq!(
-        classify_home_path(root, &root.join("layouts/bad slug.json")),
-        None
-    );
-    assert_eq!(
-        classify_home_path(root, Path::new("/outside/settings.json")),
-        None
-    );
+    assert_eq!(classify_home_path(root, &root.join("layouts/bad slug.json")), None);
+    assert_eq!(classify_home_path(root, Path::new("/outside/settings.json")), None);
 }
 
 #[test]

@@ -1,8 +1,8 @@
 use crate::ai_http::ensure_tls_provider;
+pub use crate::updater_install::swap_app_dir_atomic;
+use crate::updater_install::{install_macos_archive, install_target};
 use orbis_types::is_newer_version;
 use serde::Deserialize;
-use crate::updater_install::{install_macos_archive, install_target};
-pub use crate::updater_install::swap_app_dir_atomic;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
@@ -35,20 +35,28 @@ pub enum UpdateStatus {
 }
 
 #[derive(Debug, Deserialize)]
-struct GithubAsset { name: String, browser_download_url: String }
+struct GithubAsset {
+    name: String,
+    browser_download_url: String,
+}
 
 #[derive(Debug, Deserialize)]
 struct GithubRelease {
     tag_name: String,
-    #[serde(default)] body: String,
-    #[serde(default)] html_url: String,
-    #[serde(default)] assets: Vec<GithubAsset>,
+    #[serde(default)]
+    body: String,
+    #[serde(default)]
+    html_url: String,
+    #[serde(default)]
+    assets: Vec<GithubAsset>,
 }
 
 pub fn parse_release_update(current_version: &str, json_body: &str) -> Result<Option<UpdateInfo>, String> {
     let rel: GithubRelease = serde_json::from_str(json_body).map_err(|e| format!("Invalid release JSON: {e}"))?;
     let clean_ver = rel.tag_name.trim().trim_start_matches('v').to_string();
-    if clean_ver.is_empty() || !is_newer_version(current_version, &clean_ver) { return Ok(None); }
+    if clean_ver.is_empty() || !is_newer_version(current_version, &clean_ver) {
+        return Ok(None);
+    }
     let picked = pick_macos_asset(&rel.assets);
     Ok(Some(UpdateInfo {
         version: clean_ver,
@@ -64,7 +72,9 @@ fn pick_macos_asset(assets: &[GithubAsset]) -> Option<&GithubAsset> {
         let l = n.to_ascii_lowercase();
         l.ends_with(".dmg") || l.ends_with(".zip") || l.contains("macos") || l.contains("darwin") || l.contains("universal")
     };
-    assets.iter().find(|a| a.name.to_ascii_lowercase().ends_with(".zip") && is_mac(&a.name))
+    assets
+        .iter()
+        .find(|a| a.name.to_ascii_lowercase().ends_with(".zip") && is_mac(&a.name))
         .or_else(|| assets.iter().find(|a| a.name.to_ascii_lowercase().ends_with(".dmg")))
         .or_else(|| assets.iter().find(|a| is_mac(&a.name)))
 }
@@ -72,18 +82,23 @@ fn pick_macos_asset(assets: &[GithubAsset]) -> Option<&GithubAsset> {
 pub fn is_trusted_github_url(raw: &str) -> bool {
     let Ok(url) = reqwest::Url::parse(raw.trim()) else { return false };
     let Some(host) = url.host_str().map(str::to_ascii_lowercase) else { return false };
-    url.scheme() == "https" && (matches!(host.as_str(), "github.com" | "api.github.com" | "raw.githubusercontent.com") || host.ends_with(".githubusercontent.com"))
+    url.scheme() == "https"
+        && (matches!(host.as_str(), "github.com" | "api.github.com" | "raw.githubusercontent.com") || host.ends_with(".githubusercontent.com"))
 }
 
 /// Checks the GitHub Releases API (`vunamhung/orbis-music`); only published releases are announced.
 pub async fn check_for_updates(current_version: &str) -> Result<Option<UpdateInfo>, String> {
     ensure_tls_provider();
     let client = reqwest::Client::builder().timeout(Duration::from_secs(7)).user_agent(orbis_catalog::USER_AGENT).build().map_err(|e| e.to_string())?;
-    let resp = client.get(GITHUB_LATEST_RELEASE_API).header("Accept", "application/vnd.github+json").send().await
-        .map_err(|e| format!("Update check failed: {e}"))?;
+    let resp =
+        client.get(GITHUB_LATEST_RELEASE_API).header("Accept", "application/vnd.github+json").send().await.map_err(|e| format!("Update check failed: {e}"))?;
     // 404 = no published release yet.
-    if resp.status() == reqwest::StatusCode::NOT_FOUND { return Ok(None); }
-    if !resp.status().is_success() { return Err(format!("Update server returned {}", resp.status())); }
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    if !resp.status().is_success() {
+        return Err(format!("Update server returned {}", resp.status()));
+    }
     let body = resp.text().await.map_err(|e| format!("Read release failed: {e}"))?;
     parse_release_update(current_version, &body)
 }
@@ -91,7 +106,9 @@ pub async fn check_for_updates(current_version: &str) -> Result<Option<UpdateInf
 /// Verifies `data` against a `.minisig` file with `key`; an empty key always refuses. The signed trusted
 /// comment must be exactly `orbis-music {version}`, so an older signed build can't be replayed as `version`.
 fn verify_update_signature(key: &str, data: &[u8], minisig: &str, version: &str) -> Result<(), String> {
-    if key.trim().is_empty() { return Err("no update signing key configured".into()); }
+    if key.trim().is_empty() {
+        return Err("no update signing key configured".into());
+    }
     let pk = minisign_verify::PublicKey::from_base64(key.trim()).map_err(|e| format!("bad public key: {e}"))?;
     let sig = minisign_verify::Signature::decode(minisig).map_err(|e| format!("bad signature file: {e}"))?;
     pk.verify(data, &sig, false).map_err(|e| format!("signature mismatch: {e}"))?;
@@ -108,7 +125,9 @@ fn open_release_page(info: &UpdateInfo) {
 
 async fn fetch_capped(client: &reqwest::Client, url: &str, max: usize) -> Result<Vec<u8>, String> {
     let resp = client.get(url).send().await.map_err(|e| format!("Download failed: {e}"))?;
-    if !resp.status().is_success() { return Err(format!("Download failed: HTTP {}", resp.status())); }
+    if !resp.status().is_success() {
+        return Err(format!("Download failed: HTTP {}", resp.status()));
+    }
     orbis_catalog::read_response_bounded(resp, max).await
 }
 
@@ -120,7 +139,9 @@ pub async fn download_and_install_update(info: &UpdateInfo) -> Result<(String, b
         open_release_page(info);
         return Ok((format!("v{} available — see release notes in browser", info.version), false));
     };
-    if !is_trusted_github_url(asset_url) { return Err("Blocked untrusted update download host".into()); }
+    if !is_trusted_github_url(asset_url) {
+        return Err("Blocked untrusted update download host".into());
+    }
     if UPDATE_PUBLIC_KEY.trim().is_empty() {
         open_release_page(info);
         return Err(format!("Update v{} could not be verified (no signing key) — opened release page", info.version));
@@ -136,18 +157,21 @@ pub async fn download_and_install_update(info: &UpdateInfo) -> Result<(String, b
         }
     });
     let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(30))
-        .redirect(policy).user_agent(orbis_catalog::USER_AGENT)
-        .build().map_err(|e| e.to_string())?;
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(30))
+        .redirect(policy)
+        .user_agent(orbis_catalog::USER_AGENT)
+        .build()
+        .map_err(|e| e.to_string())?;
     let bytes = fetch_capped(&client, asset_url, MAX_ASSET_BYTES).await?;
-    let minisig = fetch_capped(&client, &format!("{asset_url}.minisig"), 64 * 1024).await
+    let minisig = fetch_capped(&client, &format!("{asset_url}.minisig"), 64 * 1024)
+        .await
         .and_then(|b| String::from_utf8(b).map_err(|_| "signature file is not text".to_string()));
     if let Err(e) = minisig.and_then(|sig| verify_update_signature(UPDATE_PUBLIC_KEY, &bytes, &sig, &info.version)) {
         open_release_page(info);
         return Err(format!("Update v{} could not be verified ({e}) — opened release page", info.version));
     }
-    let name = Path::new(info.asset_name.as_deref().unwrap_or("orbis-update.zip"))
-        .file_name().and_then(|s| s.to_str()).unwrap_or("orbis-update.zip");
+    let name = Path::new(info.asset_name.as_deref().unwrap_or("orbis-update.zip")).file_name().and_then(|s| s.to_str()).unwrap_or("orbis-update.zip");
     let work_dir = std::env::temp_dir().join(format!("orbis-update-{}-{}", info.version, std::process::id()));
     let _ = std::fs::remove_dir_all(&work_dir);
     let archive_path = work_dir.join(name);
@@ -156,8 +180,12 @@ pub async fn download_and_install_update(info: &UpdateInfo) -> Result<(String, b
         .map_err(|e| e.to_string())
         .and_then(|()| install_macos_archive(&archive_path, &work_dir, &info.version, &install_target()));
     // Only the "opened archive/folder for the user" fallbacks still need the files.
-    if !matches!(res, Ok((_, false))) { let _ = std::fs::remove_dir_all(&work_dir); }
-    if res.is_err() { open_release_page(info); }
+    if !matches!(res, Ok((_, false))) {
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
+    if res.is_err() {
+        open_release_page(info);
+    }
     res
 }
 

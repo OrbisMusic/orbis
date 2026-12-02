@@ -4,10 +4,8 @@ use crate::shell_state::{ShellHostState, installed_mods, mount_specs};
 use anyhow::Result;
 use orbis_control::TokioRuntimeHost;
 use orbis_deck::{
-    ComposedWorkspace, HomeChangeKind, OrbisHome, SHIPPED_ASSETS, SharedStore, UserSettings,
-    load_keymap_or_last_good, load_settings_or_last_good, migrate_legacy_theme_id,
-    register_custom_font, resolve_home_dir, resolve_workspace, save_settings_atomic,
-    sync_shipped_workspace, write_agent_docs,
+    ComposedWorkspace, HomeChangeKind, OrbisHome, SHIPPED_ASSETS, SharedStore, UserSettings, load_keymap_or_last_good, load_settings_or_last_good,
+    migrate_legacy_theme_id, register_custom_font, resolve_home_dir, resolve_workspace, save_settings_atomic, sync_shipped_workspace, write_agent_docs,
 };
 use orbis_shell::{CapabilityEnforcer, ModMountSpec, OrbisHostSnapshot, ShellRuntime};
 use serde_json::json;
@@ -22,9 +20,7 @@ pub fn startup_sync(legacy_theme: &str) -> (Option<OrbisHome>, Vec<String>) {
     let Ok(home) = OrbisHome::open(resolve_home_dir()) else {
         return (None, Vec::new());
     };
-    let rescued = sync_shipped_workspace(&home, SHIPPED_ASSETS)
-        .map(|r| r.rescued)
-        .unwrap_or_default();
+    let rescued = sync_shipped_workspace(&home, SHIPPED_ASSETS).map(|r| r.rescued).unwrap_or_default();
     let _ = write_agent_docs(&home);
     migrate_session_theme(&home, legacy_theme);
     register_bundled_fonts(&home);
@@ -36,10 +32,7 @@ pub fn migrate_session_theme(home: &OrbisHome, legacy_theme: &str) {
     if home.paths().settings.exists() {
         return;
     }
-    let settings = UserSettings {
-        theme: migrate_legacy_theme_id(legacy_theme).into(),
-        ..UserSettings::default()
-    };
+    let settings = UserSettings { theme: migrate_legacy_theme_id(legacy_theme).into(), ..UserSettings::default() };
     let _ = save_settings_atomic(home, &settings);
 }
 
@@ -50,11 +43,7 @@ pub fn register_bundled_fonts(home: &OrbisHome) -> usize {
     if let Ok(mods) = fs::read_dir(&p.mods) {
         dirs.extend(mods.flatten().map(|e| e.path().join("fonts")));
     }
-    dirs.iter()
-        .filter_map(|d| fs::read_dir(d).ok())
-        .flat_map(|rd| rd.flatten().map(|e| e.path()))
-        .filter(|f| is_font(f) && register_custom_font(f))
-        .count()
+    dirs.iter().filter_map(|d| fs::read_dir(d).ok()).flat_map(|rd| rd.flatten().map(|e| e.path())).filter(|f| is_font(f) && register_custom_font(f)).count()
 }
 
 /// Escape Hatch: moves the active theme, its layout + `.state/`, and `keys.json` aside to
@@ -66,35 +55,20 @@ pub fn reset_workspace_safe(home: &OrbisHome, layout_slug: &str) -> Result<Vec<P
     let p = home.paths();
     let raw = fs::read(&p.settings).unwrap_or_default();
     let parsed = serde_json::from_slice::<UserSettings>(&raw).ok();
-    let theme = parsed
-        .as_ref()
-        .map_or("studio-reference", |s| s.theme.as_str());
-    let ts = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
+    let theme = parsed.as_ref().map_or("studio-reference", |s| s.theme.as_str());
+    let ts = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
     // Untouched shipped files are not personal edits; moving them aside only churns the sync.
     let unshipped = |rel: String, path: PathBuf| {
-        let pristine = orbis_deck::shipped_bytes(&rel)
-            .is_some_and(|b| fs::read(&path).ok().as_deref() == Some(b));
+        let pristine = orbis_deck::shipped_bytes(&rel).is_some_and(|b| fs::read(&path).ok().as_deref() == Some(b));
         (!pristine).then_some(path)
     };
     let mut candidates: Vec<PathBuf> = [
-        unshipped(
-            format!("themes/{theme}.json"),
-            p.themes.join(format!("{theme}.json")),
-        ),
-        unshipped(
-            format!("layouts/{layout_slug}.json"),
-            p.layouts.join(format!("{layout_slug}.json")),
-        ),
+        unshipped(format!("themes/{theme}.json"), p.themes.join(format!("{theme}.json"))),
+        unshipped(format!("layouts/{layout_slug}.json"), p.layouts.join(format!("{layout_slug}.json"))),
     ]
     .into_iter()
     .flatten()
-    .chain([
-        p.layout_state.join(format!("{layout_slug}.json")),
-        p.keys.clone(),
-    ])
+    .chain([p.layout_state.join(format!("{layout_slug}.json")), p.keys.clone()])
     .collect();
     if parsed.is_none() {
         candidates.push(p.settings.clone());
@@ -105,10 +79,7 @@ pub fn reset_workspace_safe(home: &OrbisHome, layout_slug: &str) -> Result<Vec<P
         fs::rename(&path, &aside)?;
         moved.push(aside);
     }
-    let settings = UserSettings {
-        theme: "studio-reference".into(),
-        ..parsed.unwrap_or_default()
-    };
+    let settings = UserSettings { theme: "studio-reference".into(), ..parsed.unwrap_or_default() };
     save_settings_atomic(home, &settings)?;
     Ok(moved)
 }
@@ -116,11 +87,7 @@ pub fn reset_workspace_safe(home: &OrbisHome, layout_slug: &str) -> Result<Vec<P
 impl ShellHostState {
     /// Loads settings, keys, and the composed workspace from `home` (built-in when `None`).
     pub fn open(home: Option<OrbisHome>, is_light: bool) -> Self {
-        let mut st = Self::with(
-            ComposedWorkspace::studio_reference(is_light),
-            home,
-            is_light,
-        );
+        let mut st = Self::with(ComposedWorkspace::studio_reference(is_light), home, is_light);
         if st.home.is_some() {
             st.reload(&OrbisHostSnapshot::default());
         }
@@ -136,13 +103,7 @@ impl ShellHostState {
         self.keymap = load_keymap_or_last_good(&home, &self.keymap);
         self.zoom = self.settings.zoom;
         let mods = installed_mods(&home);
-        let ws = resolve_workspace(
-            &home,
-            &self.settings,
-            self.is_light,
-            &mods,
-            Some(&self.workspace),
-        );
+        let ws = resolve_workspace(&home, &self.settings, self.is_light, &mods, Some(&self.workspace));
         self.workspace = ws;
         if let Some(rt) = self.runtime.as_mut() {
             rt.set_settings(self.settings.clone());
@@ -172,10 +133,7 @@ impl ShellHostState {
                 _ => {}
             }
         }
-        if changes
-            .iter()
-            .any(|c| !matches!(c, HomeChangeKind::Keys | HomeChangeKind::Asset(_)))
-        {
+        if changes.iter().any(|c| !matches!(c, HomeChangeKind::Keys | HomeChangeKind::Asset(_))) {
             self.reload(snap);
         }
     }
@@ -194,36 +152,21 @@ impl ShellHostState {
         {
             let enforcer = Arc::new(CapabilityEnforcer::new(home.clone()));
             let tokio = TokioRuntimeHost::start().ok().map(Arc::new);
-            let mut rt =
-                ShellRuntime::with_tokio(home.clone(), enforcer, tokio, self.settings.clone());
+            let mut rt = ShellRuntime::with_tokio(home.clone(), enforcer, tokio, self.settings.clone());
             rt.set_shared_store(SharedStore::load(&home.paths().shared));
             self.runtime = Some(rt);
         }
         if let Some(rt) = self.runtime.as_mut() {
             rt.sync_mounts(&specs, snap);
         }
-        self.trees
-            .retain(|k, _| specs.iter().any(|s| &s.mount_key == k));
+        self.trees.retain(|k, _| specs.iter().any(|s| &s.mount_key == k));
         self.mounts = specs;
     }
 
     /// Keymap lookup for `chord` (escape hatches > mod > theme > player > global).
-    pub fn resolve_key(
-        &self,
-        chord: &str,
-        in_player: bool,
-    ) -> Option<orbis_deck::KeyBindingAction> {
-        let focused = self
-            .focused_mod
-            .as_deref()
-            .and_then(|k| self.mod_name_of(k));
-        orbis_deck::resolve_key_action(
-            &self.keymap,
-            chord,
-            &self.workspace.theme.id,
-            focused,
-            in_player,
-        )
+    pub fn resolve_key(&self, chord: &str, in_player: bool) -> Option<orbis_deck::KeyBindingAction> {
+        let focused = self.focused_mod.as_deref().and_then(|k| self.mod_name_of(k));
+        orbis_deck::resolve_key_action(&self.keymap, chord, &self.workspace.theme.id, focused, in_player)
     }
 
     /// `window.reload`: re-reads every config file and re-registers bundled fonts.
@@ -237,7 +180,5 @@ impl ShellHostState {
 }
 
 fn is_font(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "ttf" | "otf"))
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "ttf" | "otf"))
 }

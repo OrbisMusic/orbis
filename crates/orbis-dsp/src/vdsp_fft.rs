@@ -31,19 +31,11 @@ pub fn vdsp_fft_inplace(buf: &mut [Complex64], inverse: bool) -> bool {
     #[link(name = "Accelerate", kind = "framework")]
     unsafe extern "C" {
         fn vDSP_create_fftsetupD(log2n: usize, radix: i32) -> *mut c_void;
-        fn vDSP_fft_zipD(
-            setup: *mut c_void,
-            c: *const DspDoubleSplitComplex,
-            ic: isize,
-            log2n: usize,
-            direction: i32,
-        );
+        fn vDSP_fft_zipD(setup: *mut c_void, c: *const DspDoubleSplitComplex, ic: isize, log2n: usize, direction: i32);
     }
 
     static FFT_SETUP: OnceLock<usize> = OnceLock::new();
-    let setup_addr = *FFT_SETUP.get_or_init(|| unsafe {
-        vDSP_create_fftsetupD(MAX_LOG2N, K_FFT_RADIX2) as usize
-    });
+    let setup_addr = *FFT_SETUP.get_or_init(|| unsafe { vDSP_create_fftsetupD(MAX_LOG2N, K_FFT_RADIX2) as usize });
     if setup_addr == 0 {
         return false;
     }

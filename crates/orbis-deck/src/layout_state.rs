@@ -28,10 +28,7 @@ pub struct LayoutClickBaseline {
 
 impl LayoutClickBaseline {
     fn is_empty(&self) -> bool {
-        self.sizes.is_empty()
-            && self.hidden.is_empty()
-            && self.stack_active.is_empty()
-            && self.floating_positions.is_empty()
+        self.sizes.is_empty() && self.hidden.is_empty() && self.stack_active.is_empty() && self.floating_positions.is_empty()
     }
 }
 
@@ -68,21 +65,12 @@ impl LayoutClickState {
         }
         for id in self.stack_active.keys() {
             if let Some(LayoutNodeV2::Stack { active, .. }) = tree.root.find_by_id(id) {
-                self.baseline
-                    .stack_active
-                    .insert(id.clone(), active.clone());
+                self.baseline.stack_active.insert(id.clone(), active.clone());
             }
         }
         for id in self.floating_positions.keys() {
             if let Some(f) = tree.floating.iter().find(|f| f.id == *id) {
-                self.baseline.floating_positions.insert(
-                    id.clone(),
-                    FloatingSnap {
-                        edge: f.edge,
-                        align: f.align,
-                        offset: None,
-                    },
-                );
+                self.baseline.floating_positions.insert(id.clone(), FloatingSnap { edge: f.edge, align: f.align, offset: None });
             }
         }
     }
@@ -107,8 +95,7 @@ impl LayoutClickState {
         }
         for (id, &hid) in &self.hidden {
             if let Some(node) = tree.root.find_by_id_mut(id) {
-                let allow =
-                    hash_matches || self.baseline.hidden.get(id) == Some(&node.props().hidden);
+                let allow = hash_matches || self.baseline.hidden.get(id) == Some(&node.props().hidden);
                 if allow {
                     node.props_mut().hidden = hid;
                 }
@@ -120,16 +107,8 @@ impl LayoutClickState {
             }
         }
         for (id, next_active) in &self.stack_active {
-            if let Some(LayoutNodeV2::Stack {
-                active, children, ..
-            }) = tree.root.find_by_id_mut(id)
-            {
-                let allow = hash_matches
-                    || self
-                        .baseline
-                        .stack_active
-                        .get(id)
-                        .is_some_and(|b| b == active);
+            if let Some(LayoutNodeV2::Stack { active, children, .. }) = tree.root.find_by_id_mut(id) {
+                let allow = hash_matches || self.baseline.stack_active.get(id).is_some_and(|b| b == active);
                 if allow && stack_target_exists(children, next_active) {
                     *active = Some(next_active.clone());
                 }
@@ -137,17 +116,8 @@ impl LayoutClickState {
         }
         for (id, snap) in &self.floating_positions {
             if let Some(f) = tree.floating.iter_mut().find(|n| n.id == *id) {
-                let cur = FloatingSnap {
-                    edge: f.edge,
-                    align: f.align,
-                    offset: None,
-                };
-                let allow = hash_matches
-                    || self
-                        .baseline
-                        .floating_positions
-                        .get(id)
-                        .is_some_and(|b| b.edge == cur.edge && b.align == cur.align);
+                let cur = FloatingSnap { edge: f.edge, align: f.align, offset: None };
+                let allow = hash_matches || self.baseline.floating_positions.get(id).is_some_and(|b| b.edge == cur.edge && b.align == cur.align);
                 if allow {
                     f.edge = snap.edge;
                     f.align = snap.align;
@@ -162,10 +132,7 @@ pub fn load_layout_click_state(home: &OrbisHome, layout_name: &str) -> Option<La
     if !valid_slug(layout_name) {
         return None;
     }
-    let path = home
-        .paths()
-        .layout_state
-        .join(format!("{layout_name}.json"));
+    let path = home.paths().layout_state.join(format!("{layout_name}.json"));
     let bytes = fs::read(path).ok()?;
     serde_json::from_slice(&bytes).ok()
 }
@@ -174,18 +141,11 @@ pub fn load_layout_click_state(home: &OrbisHome, layout_name: &str) -> Option<La
 ///
 /// # Errors
 /// Returns an error if `layout_name` is not a valid slug or serialization/write fails.
-pub fn save_layout_click_state(
-    home: &OrbisHome,
-    layout_name: &str,
-    state: &LayoutClickState,
-) -> Result<()> {
+pub fn save_layout_click_state(home: &OrbisHome, layout_name: &str, state: &LayoutClickState) -> Result<()> {
     if !valid_slug(layout_name) {
         bail!("invalid layout slug {layout_name:?} for click state");
     }
-    let path = home
-        .paths()
-        .layout_state
-        .join(format!("{layout_name}.json"));
+    let path = home.paths().layout_state.join(format!("{layout_name}.json"));
     let bytes = serde_json::to_vec_pretty(state).context("serialize layout click state")?;
     write_atomic(&path, &bytes)
 }
@@ -200,9 +160,7 @@ fn apply_node_size(node: &mut LayoutNodeV2, raw: f32) {
     let props = node.props_mut();
     let min = props.min.unwrap_or(0.0).max(0.0);
     let max = props.max.unwrap_or(f32::MAX).max(min);
-    props.size = Some(NodeSize::Px {
-        px: raw.clamp(min, max),
-    });
+    props.size = Some(NodeSize::Px { px: raw.clamp(min, max) });
 }
 
 fn stack_target_exists(children: &[LayoutNodeV2], target: &StackActive) -> bool {

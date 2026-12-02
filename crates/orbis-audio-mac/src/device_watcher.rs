@@ -38,14 +38,7 @@ impl AudioDeviceWatcher {
             let prev = ACTIVE_WATCHERS.fetch_add(1, Ordering::AcqRel);
             if prev == 0 {
                 let a = addr(K_AUDIO_HARDWARE_PROP_DEVICES, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
-                let st = unsafe {
-                    AudioObjectAddPropertyListener(
-                        K_AUDIO_OBJECT_SYSTEM_OBJECT,
-                        &a,
-                        on_devices_changed,
-                        std::ptr::null_mut(),
-                    )
-                };
+                let st = unsafe { AudioObjectAddPropertyListener(K_AUDIO_OBJECT_SYSTEM_OBJECT, &a, on_devices_changed, std::ptr::null_mut()) };
                 if st != 0 {
                     ACTIVE_WATCHERS.fetch_sub(1, Ordering::AcqRel);
                     return Self { registered: false };

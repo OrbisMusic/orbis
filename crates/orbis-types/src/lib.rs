@@ -19,28 +19,27 @@ use std::path::PathBuf;
 
 pub use ai::{AiApiProvider, AiCliKind, AiCliModelPref, AiEngineConfig, AiEngineMode};
 pub use lyrics::{LyricLine, LyricWord, ParsedLyrics, parse_lrc};
-pub use metadata::{AlbumMetadata, ArtistEra, ArtistMetadata, ALBUM_FACT_FIELDS, MatchConfidence, MetadataCredit, OnlineTrackInfo, PinnedRelease, TagFacts, TrackMetadata, is_mbid, is_verified_source};
+pub use metadata::{
+    ALBUM_FACT_FIELDS, AlbumMetadata, ArtistEra, ArtistMetadata, MatchConfidence, MetadataCredit, OnlineTrackInfo, PinnedRelease, TagFacts, TrackMetadata,
+    is_mbid, is_verified_source,
+};
 
+pub use au::{AuChainConfig, AuPluginId, AuPluginInfo, AuSlotConfig, AuSlotStatus, MAX_AU_SLOTS};
 pub use control::{
-    AudioTargetInfo, CoreEvent, CoreSnapshot, DeviceAudioProfile, GearProfile, MeterTapSnapshot,
-    OrbisCommand, OrbisResponse, PairedDevice, PlaybackPolicy, QueueEdit, QueueFill, TagDiff, TagPatch,
+    AudioTargetInfo, CoreEvent, CoreSnapshot, DeviceAudioProfile, GearProfile, MeterTapSnapshot, OrbisCommand, OrbisResponse, PairedDevice, PlaybackPolicy,
+    QueueEdit, QueueFill, TagDiff, TagPatch,
 };
 pub use deck::{ColorMode, DeckThemeId, LayoutSlots, LocaleId};
 pub use graph::{
-    AlbumEdition, TrackStat, AlbumGraphDetails, Credit, CreditRole, CurationState, FacetBucket, LensBookmark,
-    LensCriteria, LensResult, Movement, SearchHit, SearchHitKind, TrackAnalysis, Work, parse_key_token,
+    AlbumEdition, AlbumGraphDetails, Credit, CreditRole, CurationState, FacetBucket, LensBookmark, LensCriteria, LensResult, Movement, SearchHit,
+    SearchHitKind, TrackAnalysis, TrackStat, Work, parse_key_token,
 };
-pub use signal::{
-    ChainStage, DspConfig, FidelityLedger, IntegrityTier, LoudnessNormMode, MAX_PEQ_BANDS,
-    PeqBand, PeqFilterKind, StreamMode, UpsampleMode, VolumeMode,
-};
-pub use au::{AuChainConfig, AuPluginId, AuPluginInfo, AuSlotConfig, AuSlotStatus, MAX_AU_SLOTS};
 pub use headspace::{DitherBits, DitherConfig, HeadSpaceConfig, NoiseShaping};
-pub use speaker::{DsdModulatorMode, SpeakerSetupConfig};
-pub use version::{
-    APP_VERSION, CHANGELOG_MD, ChangelogEntry, is_newer_version, parse_changelog_entries,
-    parse_latest_version_from_changelog,
+pub use signal::{
+    ChainStage, DspConfig, FidelityLedger, IntegrityTier, LoudnessNormMode, MAX_PEQ_BANDS, PeqBand, PeqFilterKind, StreamMode, UpsampleMode, VolumeMode,
 };
+pub use speaker::{DsdModulatorMode, SpeakerSetupConfig};
+pub use version::{APP_VERSION, CHANGELOG_MD, ChangelogEntry, is_newer_version, parse_changelog_entries, parse_latest_version_from_changelog};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Track {
@@ -77,7 +76,9 @@ impl Track {
         let lead = |s: &str| s.chars().take_while(char::is_ascii_digit).count();
         let stem = self.audio_path.file_stem()?.to_str()?.trim_start();
         let digits = lead(stem);
-        if !(1..=3).contains(&digits) { return None; }
+        if !(1..=3).contains(&digits) {
+            return None;
+        }
         let first: u16 = stem[..digits].parse().ok()?;
         if let Some(after) = stem[digits..].strip_prefix('-') {
             let d2 = lead(after);
@@ -100,10 +101,7 @@ impl Track {
         let norm = |s: &str| {
             // "(What's the Story) Morning Glory?" has nothing before the bracket: keep the whole title.
             let base = s.split(['(', '[']).next().filter(|b| b.chars().any(char::is_alphanumeric)).unwrap_or(s);
-            base.chars()
-                .filter(|c| c.is_alphanumeric())
-                .flat_map(char::to_lowercase)
-                .collect::<String>()
+            base.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>()
         };
         if !self.has_album() {
             return format!("{}::#{}", norm(&self.artist), self.id);
@@ -172,13 +170,47 @@ pub struct Condition {
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-pub enum RuleField { Title, Artist, Album, Genre, Format, Rating, Plays, LastPlayed, Added, Year, SampleRate, BitDepth, Duration, Liked }
+pub enum RuleField {
+    Title,
+    Artist,
+    Album,
+    Genre,
+    Format,
+    Rating,
+    Plays,
+    LastPlayed,
+    Added,
+    Year,
+    SampleRate,
+    BitDepth,
+    Duration,
+    Liked,
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-pub enum RuleOp { Contains, NotContains, Is, IsNot, AtLeast, AtMost, InLast, NotInLast }
+pub enum RuleOp {
+    Contains,
+    NotContains,
+    Is,
+    IsNot,
+    AtLeast,
+    AtMost,
+    InLast,
+    NotInLast,
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
-pub enum SmartSort { #[default] Natural, Title, Artist, Album, Rating, MostPlayed, LastPlayed, Added }
+pub enum SmartSort {
+    #[default]
+    Natural,
+    Title,
+    Artist,
+    Album,
+    Rating,
+    MostPlayed,
+    LastPlayed,
+    Added,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PlayHistoryEntry {
@@ -270,11 +302,25 @@ mod file_number_tests {
 
     #[test]
     fn reads_the_number_a_file_name_starts_with() {
-        let n = |name: &str| Track {
-            id: String::new(), title: String::new(), album: String::new(), artist: String::new(), genre: String::new(),
-            duration: 1.0, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false,
-            wave: vec![], cover_path: None, audio_path: name.into(),
-        }.file_position();
+        let n = |name: &str| {
+            Track {
+                id: String::new(),
+                title: String::new(),
+                album: String::new(),
+                artist: String::new(),
+                genre: String::new(),
+                duration: 1.0,
+                sample_rate: 44_100,
+                bit_depth: 16,
+                format: "FLAC".into(),
+                is_lossy: false,
+                is_dsd: false,
+                wave: vec![],
+                cover_path: None,
+                audio_path: name.into(),
+            }
+            .file_position()
+        };
         assert_eq!(n("/a/03 - Tim Em La Cua Anh.wav"), Some((None, 3)));
         assert_eq!(n("/a/7. Title.flac"), Some((None, 7)));
         assert_eq!(n("/a/12_Title.flac"), Some((None, 12)));

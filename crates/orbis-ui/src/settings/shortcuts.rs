@@ -41,15 +41,11 @@ pub fn render_about_tab(app: &OrbisApp, p: Palette) -> AnyElement {
         .items_center()
         .gap(p.px(14.0))
         .child(
-            div()
-                .size(p.px(46.0))
-                .rounded(p.r(12.0))
-                .bg(Rgba { a: 0.14, ..p.accent })
-                .flex()
-                .items_center()
-                .justify_center()
-                .flex_shrink_0()
-                .child(icon_svg("orbit", 26.0 * p.m.zoom, p.accent)),
+            div().size(p.px(46.0)).rounded(p.r(12.0)).bg(Rgba { a: 0.14, ..p.accent }).flex().items_center().justify_center().flex_shrink_0().child(icon_svg(
+                "orbit",
+                26.0 * p.m.zoom,
+                p.accent,
+            )),
         )
         .child(
             div()
@@ -63,7 +59,9 @@ pub fn render_about_tab(app: &OrbisApp, p: Palette) -> AnyElement {
                         .items_baseline()
                         .gap(p.px(8.0))
                         .child(div().text_size(p.text(16.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).child("Orbis Music"))
-                        .child(div().text_size(p.text(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(format!("v{}", orbis_types::APP_VERSION))),
+                        .child(
+                            div().text_size(p.text(11.8)).font_weight(FontWeight::MEDIUM).text_color(p.accent).child(format!("v{}", orbis_types::APP_VERSION)),
+                        ),
                 )
                 .child(div().mt(p.px(3.0)).text_size(p.text(12.2)).text_color(p.muted).child(t(loc, "settings.about_engine"))),
         )

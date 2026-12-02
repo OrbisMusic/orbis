@@ -31,9 +31,7 @@ impl HeadModel {
         let az = (c.angle_deg / 2.0).to_radians();
         // Woodworth ray-traced ITD around a rigid sphere.
         let itd = HEAD_RADIUS_M / SPEED_OF_SOUND * (az + az.sin());
-        let alpha = |incidence_deg: f64| {
-            (1.0 + ALPHA_MIN / 2.0) + (1.0 - ALPHA_MIN / 2.0) * (incidence_deg / THETA_MIN_DEG * PI).cos()
-        };
+        let alpha = |incidence_deg: f64| (1.0 + ALPHA_MIN / 2.0) + (1.0 - ALPHA_MIN / 2.0) * (incidence_deg / THETA_MIN_DEG * PI).cos();
         // Incidence is measured from each ear's axis: the far ear sees 90° + azimuth, the near ear 90° - azimuth.
         let half = c.angle_deg / 2.0;
         let (alpha_far, alpha_near) = (alpha(90.0 + half), alpha(90.0 - half));
@@ -49,7 +47,9 @@ struct Bq {
 }
 
 impl Bq {
-    fn new(c: BiquadCoeffs) -> Self { Self { c, z1: 0.0, z2: 0.0 } }
+    fn new(c: BiquadCoeffs) -> Self {
+        Self { c, z1: 0.0, z2: 0.0 }
+    }
     #[inline]
     fn run(&mut self, x: f64) -> f64 {
         let y = self.c.b0 * x + self.z1;
@@ -57,7 +57,10 @@ impl Bq {
         self.z2 = self.c.b2 * x - self.c.a2 * y;
         y
     }
-    fn clear(&mut self) { self.z1 = 0.0; self.z2 = 0.0; }
+    fn clear(&mut self) {
+        self.z1 = 0.0;
+        self.z2 = 0.0;
+    }
 }
 
 /// Linkwitz-Riley 4th-order 3-way split at 800 Hz / 4 kHz.
@@ -80,7 +83,10 @@ impl BandSplit {
     }
     #[inline]
     fn run(&mut self, x: f64, g: [f64; 3]) -> f64 {
-        let cascade = |b: &mut [Bq; 2], v: f64| { let t = b[0].run(v); b[1].run(t) };
+        let cascade = |b: &mut [Bq; 2], v: f64| {
+            let t = b[0].run(v);
+            b[1].run(t)
+        };
         let lo = cascade(&mut self.lo, x);
         let rest = cascade(&mut self.hi, x);
         let mid = cascade(&mut self.mid, rest);
@@ -88,7 +94,9 @@ impl BandSplit {
         g[0] * lo + g[1] * mid + g[2] * top
     }
     fn clear(&mut self) {
-        for b in self.lo.iter_mut().chain(&mut self.hi).chain(&mut self.mid).chain(&mut self.top) { b.clear(); }
+        for b in self.lo.iter_mut().chain(&mut self.hi).chain(&mut self.mid).chain(&mut self.top) {
+            b.clear();
+        }
     }
 }
 
@@ -178,12 +186,18 @@ impl HeadSpace {
         self.ring.fill([0.0; 2]);
         self.shadow_state = [[0.0; 2]; 2];
         self.refl_state = [0.0; 2];
-        for s in &mut self.split { s.clear(); }
-        for b in self.treble.iter_mut().chain(&mut self.bass) { b.clear(); }
+        for s in &mut self.split {
+            s.clear();
+        }
+        for b in self.treble.iter_mut().chain(&mut self.bass) {
+            b.clear();
+        }
     }
 
     #[inline]
-    fn tap(&self, ch: usize, delay: usize) -> f64 { self.ring[self.w.wrapping_sub(delay) & self.mask][ch] }
+    fn tap(&self, ch: usize, delay: usize) -> f64 {
+        self.ring[self.w.wrapping_sub(delay) & self.mask][ch]
+    }
 
     /// 4-point Lagrange fractional delay (flat to well past 10 kHz at 44.1 kHz for sub-ms ITDs).
     #[inline]
@@ -202,7 +216,9 @@ impl HeadSpace {
     pub fn process_frame(&mut self, x: [f64; 2]) -> [f64; 2] {
         self.ring[self.w] = x;
         let a = self.slew;
-        for p in [&mut self.itd, &mut self.amount, &mut self.refl, &mut self.norm] { p.0 += a * (p.1 - p.0); }
+        for p in [&mut self.itd, &mut self.amount, &mut self.refl, &mut self.norm] {
+            p.0 += a * (p.1 - p.0);
+        }
         let mut y = [0.0; 2];
         for (ear, out) in y.iter_mut().enumerate() {
             let src = 1 - ear;
@@ -226,7 +242,9 @@ impl HeadSpace {
 mod tests {
     use super::*;
 
-    fn cfg() -> HeadSpaceConfig { HeadSpaceConfig { reflector: 0.0, ..Default::default() } }
+    fn cfg() -> HeadSpaceConfig {
+        HeadSpaceConfig { reflector: 0.0, ..Default::default() }
+    }
 
     fn steady_rms(hs: &mut HeadSpace, f: f64, sr: f64, input_l: bool) -> [f64; 2] {
         let n = (sr * 0.5) as usize;
@@ -234,7 +252,10 @@ mod tests {
         for i in 0..n {
             let s = (2.0 * PI * f * i as f64 / sr).sin();
             let y = hs.process_frame(if input_l { [s, 0.0] } else { [s, s] });
-            if i > n / 2 { acc[0] += y[0] * y[0]; acc[1] += y[1] * y[1]; }
+            if i > n / 2 {
+                acc[0] += y[0] * y[0];
+                acc[1] += y[1] * y[1];
+            }
         }
         acc.map(|v| (v / (n / 2) as f64).sqrt())
     }
@@ -299,7 +320,8 @@ mod tests {
     #[test]
     fn stays_finite_across_rates_and_settings() {
         for sr in [44_100.0, 192_000.0, 768_000.0] {
-            let mut hs = HeadSpace::new(sr, &HeadSpaceConfig { angle_deg: 120.0, reflector: 1.0, band_mid: 1.5, treble_db: 6.0, bass_db: -6.0, ..Default::default() });
+            let mut hs =
+                HeadSpace::new(sr, &HeadSpaceConfig { angle_deg: 120.0, reflector: 1.0, band_mid: 1.5, treble_db: 6.0, bass_db: -6.0, ..Default::default() });
             let mut seed = 1_u64;
             for _ in 0..20_000 {
                 seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);

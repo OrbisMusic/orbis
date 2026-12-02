@@ -24,22 +24,12 @@ impl Default for LayoutMetrics {
 }
 
 impl LayoutMetrics {
-    pub fn compute(
-        win_w: f32,
-        win_h: f32,
-        want_sidebar: bool,
-        raw_sidebar_w: f32,
-        drawer_open: bool,
-    ) -> Self {
+    pub fn compute(win_w: f32, win_h: f32, want_sidebar: bool, raw_sidebar_w: f32, drawer_open: bool) -> Self {
         let win_w = win_w.max(320.0);
         let win_h = win_h.max(240.0);
         let compact_win = win_w < SIDEBAR_COLLAPSE_W;
         let max_side = (win_w * 0.34).clamp(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
-        let sidebar_w = if compact_win {
-            SIDEBAR_MIN_WIDTH.min((win_w - 48.0).max(200.0))
-        } else {
-            raw_sidebar_w.clamp(SIDEBAR_MIN_WIDTH, max_side)
-        };
+        let sidebar_w = if compact_win { SIDEBAR_MIN_WIDTH.min((win_w - 48.0).max(200.0)) } else { raw_sidebar_w.clamp(SIDEBAR_MIN_WIDTH, max_side) };
         let pinned = want_sidebar && !compact_win;
         let main_pad_x = if win_w >= 1120.0 {
             36.0
@@ -52,16 +42,7 @@ impl LayoutMetrics {
         let content_w = (win_w - taken_side - main_pad_x * 2.0).max(240.0);
         let player_h = if win_w < 900.0 { 92.0 } else { 78.0 };
 
-        Self {
-            win_w,
-            win_h,
-            want_sidebar,
-            drawer_open: want_sidebar && compact_win && drawer_open,
-            sidebar_w,
-            main_pad_x,
-            content_w,
-            player_h,
-        }
+        Self { win_w, win_h, want_sidebar, drawer_open: want_sidebar && compact_win && drawer_open, sidebar_w, main_pad_x, content_w, player_h }
     }
 
     pub fn compute_zoomed(win_w: f32, win_h: f32, zoom: f32, want_sidebar: bool, raw_sidebar_w: f32, drawer_open: bool) -> Self {
@@ -69,27 +50,50 @@ impl LayoutMetrics {
         Self::compute(win_w / zoom, win_h / zoom, want_sidebar, raw_sidebar_w, drawer_open)
     }
 
-    pub fn is_compact_window(&self) -> bool { self.win_w < SIDEBAR_COLLAPSE_W }
-    pub fn sidebar_pinned(&self) -> bool { self.want_sidebar && !self.is_compact_window() }
-    pub fn sidebar_overlay(&self) -> bool { self.drawer_open }
-    pub fn sidebar_shown(&self) -> bool { self.sidebar_pinned() || self.sidebar_overlay() }
+    pub fn is_compact_window(&self) -> bool {
+        self.win_w < SIDEBAR_COLLAPSE_W
+    }
+    pub fn sidebar_pinned(&self) -> bool {
+        self.want_sidebar && !self.is_compact_window()
+    }
+    pub fn sidebar_overlay(&self) -> bool {
+        self.drawer_open
+    }
+    pub fn sidebar_shown(&self) -> bool {
+        self.sidebar_pinned() || self.sidebar_overlay()
+    }
 
-    pub fn player_compact(&self) -> bool { self.win_w < 900.0 }
-    pub fn player_hide_badge_text(&self) -> bool { self.win_w < 780.0 }
+    pub fn player_compact(&self) -> bool {
+        self.win_w < 900.0
+    }
+    pub fn player_hide_badge_text(&self) -> bool {
+        self.win_w < 780.0
+    }
 
     pub fn shelf_cols(&self) -> usize {
-        if self.content_w >= 980.0 { 5 }
-        else if self.content_w >= 740.0 { 4 }
-        else if self.content_w >= 500.0 { 3 }
-        else { 2 }
+        if self.content_w >= 980.0 {
+            5
+        } else if self.content_w >= 740.0 {
+            4
+        } else if self.content_w >= 500.0 {
+            3
+        } else {
+            2
+        }
     }
 
     pub fn album_cols(&self) -> usize {
-        if self.content_w >= 1220.0 { 6 }
-        else if self.content_w >= 960.0 { 5 }
-        else if self.content_w >= 720.0 { 4 }
-        else if self.content_w >= 480.0 { 3 }
-        else { 2 }
+        if self.content_w >= 1220.0 {
+            6
+        } else if self.content_w >= 960.0 {
+            5
+        } else if self.content_w >= 720.0 {
+            4
+        } else if self.content_w >= 480.0 {
+            3
+        } else {
+            2
+        }
     }
 
     pub fn album_card_h(&self, cols: usize, gap: f32) -> f32 {
@@ -98,10 +102,15 @@ impl LayoutMetrics {
     }
 
     pub fn artist_cols(&self) -> usize {
-        if self.content_w >= 960.0 { 5 }
-        else if self.content_w >= 720.0 { 4 }
-        else if self.content_w >= 480.0 { 3 }
-        else { 2 }
+        if self.content_w >= 960.0 {
+            5
+        } else if self.content_w >= 720.0 {
+            4
+        } else if self.content_w >= 480.0 {
+            3
+        } else {
+            2
+        }
     }
 
     pub fn artist_avatar_sz(&self, cols: usize, gap: f32) -> f32 {
@@ -110,14 +119,24 @@ impl LayoutMetrics {
     }
 
     pub fn genre_cols(&self) -> usize {
-        if self.content_w >= 760.0 { 3 }
-        else if self.content_w >= 460.0 { 2 }
-        else { 1 }
+        if self.content_w >= 760.0 {
+            3
+        } else if self.content_w >= 460.0 {
+            2
+        } else {
+            1
+        }
     }
 
-    pub fn settings_stacked(&self) -> bool { self.content_w < 700.0 }
-    pub fn album_detail_stacked(&self) -> bool { self.content_w < 640.0 }
-    pub fn show_track_row_album(&self) -> bool { self.content_w >= 580.0 }
+    pub fn settings_stacked(&self) -> bool {
+        self.content_w < 700.0
+    }
+    pub fn album_detail_stacked(&self) -> bool {
+        self.content_w < 640.0
+    }
+    pub fn show_track_row_album(&self) -> bool {
+        self.content_w >= 580.0
+    }
 
     pub fn modal_size(&self) -> (f32, f32) {
         self.modal_size_for(false)

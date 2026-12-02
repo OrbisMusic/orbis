@@ -109,16 +109,16 @@ impl NavHistory {
         self.idx = self.stack.len() - 1;
     }
 
-    pub fn can_back(&self) -> bool { self.idx > 0 }
-    pub fn can_forward(&self) -> bool { self.idx + 1 < self.stack.len() }
+    pub fn can_back(&self) -> bool {
+        self.idx > 0
+    }
+    pub fn can_forward(&self) -> bool {
+        self.idx + 1 < self.stack.len()
+    }
 
     /// Nearest entry behind (`back`) or ahead of the cursor that still passes `ok`; the cursor does not move.
     pub fn find(&self, back: bool, ok: impl Fn(&NavLocation) -> bool) -> Option<usize> {
-        if back {
-            (0..self.idx).rev().find(|&i| ok(&self.stack[i]))
-        } else {
-            (self.idx + 1..self.stack.len()).find(|&i| ok(&self.stack[i]))
-        }
+        if back { (0..self.idx).rev().find(|&i| ok(&self.stack[i])) } else { (self.idx + 1..self.stack.len()).find(|&i| ok(&self.stack[i])) }
     }
 
     pub fn jump(&mut self, i: usize) -> Option<NavLocation> {
@@ -157,14 +157,22 @@ impl OrbisApp {
         match &loc.nav {
             ActiveNav::Albums => self.selected_album = d,
             ActiveNav::Artists => self.artists_view.selected_artist = d,
-            ActiveNav::Genres => { self.selected_genre = d; self.genre_bio_expanded = false; }
+            ActiveNav::Genres => {
+                self.selected_genre = d;
+                self.genre_bio_expanded = false;
+            }
             ActiveNav::Composers => self.composers_view.selected = d,
             ActiveNav::Tags => {
                 self.user_tags_view.adding_tracks = false;
-                if d.is_none() { self.refresh_user_tags(); }
+                if d.is_none() {
+                    self.refresh_user_tags();
+                }
                 self.user_tags_view.selected_tag_id = d;
             }
-            ActiveNav::Tracks => { self.tracks_view.selected_track = None; self.tracks_view.detail_return_nav = None; }
+            ActiveNav::Tracks => {
+                self.tracks_view.selected_track = None;
+                self.tracks_view.detail_return_nav = None;
+            }
             _ => {}
         }
         // Back/forward to another playlist or mix: don't carry the previous one's sort and column filters over.
@@ -179,13 +187,19 @@ impl OrbisApp {
         self.nav = loc.nav.clone();
     }
 
-    pub fn go_back(&mut self, cx: &mut gpui::Context<Self>) { self.step_history(true, cx); }
-    pub fn go_forward(&mut self, cx: &mut gpui::Context<Self>) { self.step_history(false, cx); }
+    pub fn go_back(&mut self, cx: &mut gpui::Context<Self>) {
+        self.step_history(true, cx);
+    }
+    pub fn go_forward(&mut self, cx: &mut gpui::Context<Self>) {
+        self.step_history(false, cx);
+    }
 
     /// Skips pages whose target was deleted (playlist, album, track) instead of showing a blank view.
     fn step_history(&mut self, back: bool, cx: &mut gpui::Context<Self>) {
         let Some(i) = self.nav_history.find(back, |l| self.describe_location(l).is_some()) else { return };
-        if let Some(loc) = self.nav_history.jump(i) { self.apply_location(&loc, cx); }
+        if let Some(loc) = self.nav_history.jump(i) {
+            self.apply_location(&loc, cx);
+        }
     }
 
     /// Label of the page one level up from the current detail view; `None` on top-level pages.
@@ -208,10 +222,16 @@ impl OrbisApp {
                 Some(ActiveNav::Home) => t(loc, "nav.home").into(),
                 Some(ActiveNav::Bookmarks) => t(loc, "nav.bookmarks").into(),
                 Some(ActiveNav::MadeForYou) => t(loc, "nav.made_for_you").into(),
-                Some(ActiveNav::Mix(key)) => self.mixes.iter().find(|m| m.key == *key)
-                    .map(crate::made_for_you::cards::mix_title).unwrap_or_else(|| t(loc, "nav.made_for_you").into()),
-                Some(ActiveNav::Playlist(key)) => self.session.playlists.iter().find(|pl| pl.key == *key)
-                    .map(|pl| pl.name.clone()).unwrap_or_else(|| t(loc, "bookmarks.kind_playlist").into()),
+                Some(ActiveNav::Mix(key)) => {
+                    self.mixes.iter().find(|m| m.key == *key).map(crate::made_for_you::cards::mix_title).unwrap_or_else(|| t(loc, "nav.made_for_you").into())
+                }
+                Some(ActiveNav::Playlist(key)) => self
+                    .session
+                    .playlists
+                    .iter()
+                    .find(|pl| pl.key == *key)
+                    .map(|pl| pl.name.clone())
+                    .unwrap_or_else(|| t(loc, "bookmarks.kind_playlist").into()),
                 _ => t(loc, "tracks.title").into(),
             },
             _ => return None,
@@ -223,9 +243,15 @@ impl OrbisApp {
         match &self.nav {
             ActiveNav::Albums => self.selected_album = None,
             ActiveNav::Artists => self.artists_view.selected_artist = None,
-            ActiveNav::Genres => { self.selected_genre = None; self.genre_bio_expanded = false; }
+            ActiveNav::Genres => {
+                self.selected_genre = None;
+                self.genre_bio_expanded = false;
+            }
             ActiveNav::Composers => self.composers_view.selected = None,
-            ActiveNav::Tags => { self.user_tags_view.selected_tag_id = None; self.user_tags_view.adding_tracks = false; }
+            ActiveNav::Tags => {
+                self.user_tags_view.selected_tag_id = None;
+                self.user_tags_view.adding_tracks = false;
+            }
             ActiveNav::Tracks => self.close_track_detail(),
             _ => {}
         }
@@ -236,9 +262,13 @@ impl OrbisApp {
 mod tests {
     use super::*;
 
-    fn loc(nav: ActiveNav, d: Option<&str>) -> NavLocation { NavLocation { nav, detail: d.map(String::from) } }
+    fn loc(nav: ActiveNav, d: Option<&str>) -> NavLocation {
+        NavLocation { nav, detail: d.map(String::from) }
+    }
 
-    fn back(h: &mut NavHistory) -> Option<NavLocation> { h.find(true, |_| true).and_then(|i| h.jump(i)) }
+    fn back(h: &mut NavHistory) -> Option<NavLocation> {
+        h.find(true, |_| true).and_then(|i| h.jump(i))
+    }
 
     #[test]
     fn history_back_forward_and_branch_truncation() {
@@ -260,7 +290,9 @@ mod tests {
     #[test]
     fn history_skips_deleted_pages_without_moving_on_failure() {
         let mut h = NavHistory::default();
-        for n in [ActiveNav::Home, ActiveNav::Playlist("gone".into()), ActiveNav::Queue] { h.record(loc(n, None)); }
+        for n in [ActiveNav::Home, ActiveNav::Playlist("gone".into()), ActiveNav::Queue] {
+            h.record(loc(n, None));
+        }
         let alive = |l: &NavLocation| !matches!(l.nav, ActiveNav::Playlist(_));
         assert_eq!(h.find(true, alive).and_then(|i| h.jump(i)), Some(loc(ActiveNav::Home, None)));
         assert_eq!(h.find(false, alive).and_then(|i| h.jump(i)), Some(loc(ActiveNav::Queue, None)));
@@ -272,17 +304,46 @@ mod tests {
     fn routes_round_trip() {
         // Every variant: this match stops compiling when a page is added, so `parse` cannot be forgotten.
         let all = |n: &ActiveNav| match n {
-            ActiveNav::Home | ActiveNav::Search | ActiveNav::Genres | ActiveNav::ListenLater | ActiveNav::Tags
-            | ActiveNav::Queue | ActiveNav::History | ActiveNav::Albums | ActiveNav::Artists | ActiveNav::Tracks
-            | ActiveNav::Favorites | ActiveNav::Composers | ActiveNav::Compositions | ActiveNav::LiveRadio
-            | ActiveNav::Playlist(_) | ActiveNav::Settings | ActiveNav::Bookmarks | ActiveNav::MadeForYou | ActiveNav::Mix(_) => (),
+            ActiveNav::Home
+            | ActiveNav::Search
+            | ActiveNav::Genres
+            | ActiveNav::ListenLater
+            | ActiveNav::Tags
+            | ActiveNav::Queue
+            | ActiveNav::History
+            | ActiveNav::Albums
+            | ActiveNav::Artists
+            | ActiveNav::Tracks
+            | ActiveNav::Favorites
+            | ActiveNav::Composers
+            | ActiveNav::Compositions
+            | ActiveNav::LiveRadio
+            | ActiveNav::Playlist(_)
+            | ActiveNav::Settings
+            | ActiveNav::Bookmarks
+            | ActiveNav::MadeForYou
+            | ActiveNav::Mix(_) => (),
         };
         let navs = [
-            ActiveNav::Home, ActiveNav::Search, ActiveNav::Genres, ActiveNav::ListenLater, ActiveNav::Tags,
-            ActiveNav::Queue, ActiveNav::History, ActiveNav::Albums, ActiveNav::Artists, ActiveNav::Tracks,
-            ActiveNav::Favorites, ActiveNav::Composers, ActiveNav::Compositions, ActiveNav::LiveRadio,
-            ActiveNav::Playlist("afterdark".into()), ActiveNav::Settings, ActiveNav::Bookmarks,
-            ActiveNav::MadeForYou, ActiveNav::Mix("discover".into()),
+            ActiveNav::Home,
+            ActiveNav::Search,
+            ActiveNav::Genres,
+            ActiveNav::ListenLater,
+            ActiveNav::Tags,
+            ActiveNav::Queue,
+            ActiveNav::History,
+            ActiveNav::Albums,
+            ActiveNav::Artists,
+            ActiveNav::Tracks,
+            ActiveNav::Favorites,
+            ActiveNav::Composers,
+            ActiveNav::Compositions,
+            ActiveNav::LiveRadio,
+            ActiveNav::Playlist("afterdark".into()),
+            ActiveNav::Settings,
+            ActiveNav::Bookmarks,
+            ActiveNav::MadeForYou,
+            ActiveNav::Mix("discover".into()),
         ];
         assert_eq!(navs.len(), 19, "add the new variant to `navs` too");
         for n in navs {

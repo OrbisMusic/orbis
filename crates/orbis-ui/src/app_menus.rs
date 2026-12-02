@@ -1,25 +1,14 @@
 #[path = "layout_menu.rs"]
 mod layout_menu;
-use layout_menu::SwitchLayoutMenu;
 use crate::i18n::t;
 use crate::state::OrbisApp;
 use gpui::{App, KeyBinding, Keystroke, Menu, MenuItem, SystemMenuType, WindowHandle, actions};
+use layout_menu::SwitchLayoutMenu;
+use orbis_types::LocaleId;
 use std::collections::BTreeMap;
 use std::time::Instant;
-use orbis_types::LocaleId;
 
-actions!(orbis_menu, [
-    AppAbout,
-    CheckUpdates,
-    HideApp,
-    HideOtherApps,
-    ShowAllApps,
-    QuitApp,
-    OpenRemotePair,
-    ResetDeckMenu,
-    WindowMinimize,
-    WindowZoom,
-]);
+actions!(orbis_menu, [AppAbout, CheckUpdates, HideApp, HideOtherApps, ShowAllApps, QuitApp, OpenRemotePair, ResetDeckMenu, WindowMinimize, WindowZoom,]);
 
 /// Every editable shortcut (`crate::shortcuts::CATALOG`) runs through this one action, so menu items
 /// show whatever chord the user bound.
@@ -155,9 +144,12 @@ pub fn install_app_menus(cx: &mut App, handle: WindowHandle<OrbisApp>, loc: Loca
         cx.on_app_quit(|app, _| {
             app.flush_persist_if_due(Instant::now(), true);
             // The core saves the queue a second after a change; quitting must not lose that second.
-            if !app.remote_bridge.is_remote_client() { let _ = app.audio.send(orbis_types::OrbisCommand::FlushQueue); }
+            if !app.remote_bridge.is_remote_client() {
+                let _ = app.audio.send(orbis_types::OrbisCommand::FlushQueue);
+            }
             async {}
-        }).detach();
+        })
+        .detach();
         cx.on_release(|app, _| app.flush_persist_if_due(Instant::now(), true)).detach();
     });
 
@@ -176,22 +168,40 @@ pub fn install_app_menus(cx: &mut App, handle: WindowHandle<OrbisApp>, loc: Loca
         };
     }
 
-    on_app!(AppAbout, |app, _w, _cx| { app.open_about_modal(); });
-    on_app!(CheckUpdates, |app, _w, cx| { app.check_for_updates(true, cx); });
-    on_app!(OpenRemotePair, |app, _w, _cx| { app.open_remote_pair(); });
-    on_app!(ResetDeckMenu, |app, _w, _cx| { let _ = app.reset_workspace_safe(); });
-    on_app!(WindowMinimize, |_app, win, _cx| { win.minimize_window(); });
-    on_app!(WindowZoom, |_app, win, _cx| { win.zoom_window(); });
+    on_app!(AppAbout, |app, _w, _cx| {
+        app.open_about_modal();
+    });
+    on_app!(CheckUpdates, |app, _w, cx| {
+        app.check_for_updates(true, cx);
+    });
+    on_app!(OpenRemotePair, |app, _w, _cx| {
+        app.open_remote_pair();
+    });
+    on_app!(ResetDeckMenu, |app, _w, _cx| {
+        let _ = app.reset_workspace_safe();
+    });
+    on_app!(WindowMinimize, |_app, win, _cx| {
+        win.minimize_window();
+    });
+    on_app!(WindowZoom, |_app, win, _cx| {
+        win.zoom_window();
+    });
     cx.on_action(move |a: &crate::sleep_timer::SetSleepTimer, cx| {
         let minutes = a.minutes;
         cx.defer(move |cx| {
-            let _ = handle.update(cx, |app, _w, cx| { app.set_sleep_timer(minutes, cx); cx.notify(); });
+            let _ = handle.update(cx, |app, _w, cx| {
+                app.set_sleep_timer(minutes, cx);
+                cx.notify();
+            });
         });
     });
     cx.on_action(move |a: &RunShortcut, cx| {
         let id = a.id.clone();
         cx.defer(move |cx| {
-            let _ = handle.update(cx, |app, _w, cx| { app.run_shortcut(&id, cx); cx.notify(); });
+            let _ = handle.update(cx, |app, _w, cx| {
+                app.run_shortcut(&id, cx);
+                cx.notify();
+            });
         });
     });
     // Recording a shortcut must see chords before they fire their bindings; also hides the ⌘ hints on any key.
@@ -201,11 +211,15 @@ pub fn install_app_menus(cx: &mut App, handle: WindowHandle<OrbisApp>, loc: Loca
             if entity.update(cx, |app, cx| app.intercept_keystroke(&ev.keystroke, cx)).unwrap_or(false) {
                 cx.stop_propagation();
             }
-        }).detach();
+        })
+        .detach();
         // ⌘-tab away never delivers the ⌘ release; drop the hint state when the window deactivates.
         cx.observe_window_activation(window, |app, window, cx| {
-            if !window.is_window_active() { app.on_modifiers(gpui::Modifiers::default(), cx); }
-        }).detach();
+            if !window.is_window_active() {
+                app.on_modifiers(gpui::Modifiers::default(), cx);
+            }
+        })
+        .detach();
     });
 }
 
@@ -224,4 +238,3 @@ pub fn bind_all_keys(cx: &mut App, overrides: &BTreeMap<String, String>) {
         KeyBinding::new(&chord, RunShortcut { id: id.into() }, ctx)
     }));
 }
-

@@ -1,15 +1,25 @@
 use super::*;
-use crate::rating::{Ratings, track_key};
 use crate::i18n::t;
+use crate::rating::{Ratings, track_key};
 use orbis_types::LocaleId;
 use std::path::PathBuf;
 
 fn mk(id: &str, title: &str, artist: &str, album: &str, dur: f64, fmt: &str, lossy: bool) -> Track {
     Track {
-        id: id.into(), title: title.into(), album: album.into(), artist: artist.into(),
-        genre: "Electronic".into(), duration: dur, sample_rate: if lossy { 44_100 } else { 96_000 },
-        bit_depth: if lossy { 16 } else { 24 }, format: fmt.into(), is_lossy: lossy, is_dsd: false,
-        wave: vec![64; 8], cover_path: None, audio_path: PathBuf::from("demo.flac"),
+        id: id.into(),
+        title: title.into(),
+        album: album.into(),
+        artist: artist.into(),
+        genre: "Electronic".into(),
+        duration: dur,
+        sample_rate: if lossy { 44_100 } else { 96_000 },
+        bit_depth: if lossy { 16 } else { 24 },
+        format: fmt.into(),
+        is_lossy: lossy,
+        is_dsd: false,
+        wave: vec![64; 8],
+        cover_path: None,
+        audio_path: PathBuf::from("demo.flac"),
     }
 }
 
@@ -40,7 +50,9 @@ fn filters_and_sorts_tracks_accurately() {
 fn sorts_and_filters_by_rating_and_refreshes_after_rating_change() {
     let tracks: Vec<Track> = ["1", "2", "3", "4"].iter().map(|id| mk(id, id, "A", "B", 200.0, "FLAC", false)).collect();
     let mut ratings: Ratings = [(track_key("2"), 3), (track_key("3"), 5), (track_key("4"), 3)].into_iter().collect();
-    let ids = |st: &TracksViewState, r: &Ratings| st.visible_indices(&tracks, 0, &[], r, &Default::default()).iter().map(|&i| tracks[i].id.clone()).collect::<Vec<_>>();
+    let ids = |st: &TracksViewState, r: &Ratings| {
+        st.visible_indices(&tracks, 0, &[], r, &Default::default()).iter().map(|&i| tracks[i].id.clone()).collect::<Vec<_>>()
+    };
     let mut st = TracksViewState::default();
     st.toggle_sort(TrackSortColumn::Rating);
     assert_eq!(ids(&st, &ratings), ["3", "2", "4", "1"]);
@@ -90,13 +102,28 @@ fn detail_navigation_preserves_return_nav_and_caches_album_siblings() {
 #[test]
 fn all_tracks_locale_keys_resolve_across_locales() {
     let keys = [
-        "tracks.title", "tracks.filtered_count", "tracks.focus",
-        "tracks.focus_lossless", "tracks.focus_hires", "tracks.clear_filters",
-        "tracks.col_track", "tracks.col_length", "tracks.col_artist",
-        "tracks.col_album", "tracks.col_format", "tracks.col_genre",
-        "tracks.filter_placeholder", "tracks.shuffle_all", "tracks.add_all_queue",
-        "tracks.orbit_radio", "tracks.reset_columns", "tracks.queued_all",
-        "tracks.empty_library", "tracks.empty_filtered", "tracks.col_rating", "tracks.rating_any",
+        "tracks.title",
+        "tracks.filtered_count",
+        "tracks.focus",
+        "tracks.focus_lossless",
+        "tracks.focus_hires",
+        "tracks.clear_filters",
+        "tracks.col_track",
+        "tracks.col_length",
+        "tracks.col_artist",
+        "tracks.col_album",
+        "tracks.col_format",
+        "tracks.col_genre",
+        "tracks.filter_placeholder",
+        "tracks.shuffle_all",
+        "tracks.add_all_queue",
+        "tracks.orbit_radio",
+        "tracks.reset_columns",
+        "tracks.queued_all",
+        "tracks.empty_library",
+        "tracks.empty_filtered",
+        "tracks.col_rating",
+        "tracks.rating_any",
     ];
     for loc in [LocaleId::En, LocaleId::Vi, LocaleId::Ja] {
         for key in keys {
@@ -126,7 +153,8 @@ fn page_tables_scope_to_album_artist_and_local_tracks() {
         mk("local-2", "B", "Bond", "Shine", 200.0, "FLAC", false),
         mk("demo-3", "C", "Bond", "Born", 200.0, "FLAC", false),
     ];
-    let ids = |st: &TracksViewState| st.filter_and_sort(&tracks, 0, &[], &Ratings::new(), &Default::default()).iter().map(|(_, t)| t.id.clone()).collect::<Vec<_>>();
+    let ids =
+        |st: &TracksViewState| st.filter_and_sort(&tracks, 0, &[], &Ratings::new(), &Default::default()).iter().map(|(_, t)| t.id.clone()).collect::<Vec<_>>();
     let mut st = TracksViewState::album_page();
     st.only_album = Some(tracks[0].cluster_key());
     assert_eq!(ids(&st), ["local-1", "demo-3"]);
@@ -159,10 +187,19 @@ fn in_place_retag_refreshes_cached_page_list_once_rev_bumps() {
 fn to_query_maps_every_filter() {
     use orbis_types::library_query::QuerySort;
     let st = TracksViewState {
-        sort_col: TrackSortColumn::Plays, sort_asc: false, favorites_only: true, liked_table: true,
-        only_artist: Some("miles davis".into()), only_album: Some("miles::kind".into()), local_only: true,
-        focus_format: Some("hires".into()), focus_genre: Some("Jazz".into()), min_rating: 3,
-        title_query: "  So What ".into(), artist_query: "  Miles ".into(), album_query: " KIND ".into(),
+        sort_col: TrackSortColumn::Plays,
+        sort_asc: false,
+        favorites_only: true,
+        liked_table: true,
+        only_artist: Some("miles davis".into()),
+        only_album: Some("miles::kind".into()),
+        local_only: true,
+        focus_format: Some("hires".into()),
+        focus_genre: Some("Jazz".into()),
+        min_rating: 3,
+        title_query: "  So What ".into(),
+        artist_query: "  Miles ".into(),
+        album_query: " KIND ".into(),
         ..Default::default()
     };
     let q = st.to_query();

@@ -106,11 +106,7 @@ impl ModManifest {
         exec.sort_unstable();
         exec.dedup();
 
-        let canonical = CanonicalCapabilities {
-            net,
-            fs: self.capabilities.fs,
-            exec,
-        };
+        let canonical = CanonicalCapabilities { net, fs: self.capabilities.fs, exec };
         let bytes = serde_json::to_vec(&canonical).unwrap_or_default();
         blake3::hash(&bytes).to_hex().to_string()
     }
@@ -123,10 +119,8 @@ impl ModManifest {
 /// or if numeric dimensions are non-finite or non-positive.
 pub fn load_mod_manifest(mod_dir: &Path) -> Result<ModManifest> {
     let manifest_path = mod_dir.join("mod.json");
-    let bytes = fs::read(&manifest_path)
-        .with_context(|| format!("read mod manifest {}", manifest_path.display()))?;
-    let manifest: ModManifest = serde_json::from_slice(&bytes)
-        .with_context(|| format!("parse mod manifest {}", manifest_path.display()))?;
+    let bytes = fs::read(&manifest_path).with_context(|| format!("read mod manifest {}", manifest_path.display()))?;
+    let manifest: ModManifest = serde_json::from_slice(&bytes).with_context(|| format!("parse mod manifest {}", manifest_path.display()))?;
 
     if !valid_slug(&manifest.name) {
         bail!("invalid mod manifest name {:?}", manifest.name);
@@ -139,10 +133,7 @@ pub fn load_mod_manifest(mod_dir: &Path) -> Result<ModManifest> {
     if let Some(ref overlay) = manifest.overlay {
         for dim in [overlay.width, overlay.height].into_iter().flatten() {
             if !dim.is_finite() || dim <= 0.0 {
-                bail!(
-                    "invalid overlay dimension {dim} in {}",
-                    manifest_path.display()
-                );
+                bail!("invalid overlay dimension {dim} in {}", manifest_path.display());
             }
         }
     }

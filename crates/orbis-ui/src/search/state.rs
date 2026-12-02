@@ -1,9 +1,6 @@
 use super::cache::{LocalLibraryIndex, OfflineCache};
 use super::text_edit::SharedInputLayout;
-use orbis_catalog::{
-    CatalogDownloader, OnlineItem, OnlineSource, ProviderStatus, ReleaseTrack,
-    SearchFilter,
-};
+use orbis_catalog::{CatalogDownloader, OnlineItem, OnlineSource, ProviderStatus, ReleaseTrack, SearchFilter};
 use orbis_types::{SearchHit, Track};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -54,8 +51,16 @@ pub enum DownloadState {
 pub enum PreviewStatus {
     #[default]
     Idle,
-    Buffering { id: String, title: String, artist: String },
-    Playing { id: String, title: String, artist: String },
+    Buffering {
+        id: String,
+        title: String,
+        artist: String,
+    },
+    Playing {
+        id: String,
+        title: String,
+        artist: String,
+    },
 }
 
 impl PreviewStatus {
@@ -199,18 +204,12 @@ impl SearchViewState {
     pub fn filtered_online_items(&self) -> Vec<&OnlineItem> {
         self.online_items
             .iter()
-            .filter(|it| {
-                self.source.as_online_source().is_none_or(|src| it.source == src)
-                    && (!self.lossless_only || it.format.is_lossless())
-            })
+            .filter(|it| self.source.as_online_source().is_none_or(|src| it.source == src) && (!self.lossless_only || it.format.is_lossless()))
             .collect()
     }
 
     pub fn active_download_count(&self) -> usize {
-        self.downloads
-            .values()
-            .filter(|s| matches!(s, DownloadState::Queued { .. } | DownloadState::Downloading { .. } | DownloadState::Tagging))
-            .count()
+        self.downloads.values().filter(|s| matches!(s, DownloadState::Queued { .. } | DownloadState::Downloading { .. } | DownloadState::Tagging)).count()
     }
 
     pub fn has_active_spinners(&self) -> bool {

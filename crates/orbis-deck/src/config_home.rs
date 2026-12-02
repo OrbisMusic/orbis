@@ -10,11 +10,7 @@ static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Returns `true` when `name` is a safe single-segment identifier (`[A-Za-z0-9_-]{1,64}`).
 pub fn valid_slug(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= MAX_SLUG_LEN
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    !name.is_empty() && name.len() <= MAX_SLUG_LEN && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 /// Resolves the Orbis config directory using `$ORBIS_HOME` > `$XDG_CONFIG_HOME/orbis-music` > `~/.config/orbis-music`.
@@ -92,17 +88,8 @@ impl OrbisHome {
     /// Returns an error if creating `root` or any standard subdirectory fails.
     pub fn open(root: PathBuf) -> Result<Self> {
         let paths = HomePaths::from_root(root);
-        for dir in [
-            &paths.root,
-            &paths.layouts,
-            &paths.layout_state,
-            &paths.mods,
-            &paths.themes,
-            &paths.data,
-            &paths.fonts,
-        ] {
-            fs::create_dir_all(dir)
-                .with_context(|| format!("create config dir {}", dir.display()))?;
+        for dir in [&paths.root, &paths.layouts, &paths.layout_state, &paths.mods, &paths.themes, &paths.data, &paths.fonts] {
+            fs::create_dir_all(dir).with_context(|| format!("create config dir {}", dir.display()))?;
         }
         Ok(Self { paths })
     }
@@ -149,23 +136,15 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
     };
-    fs::create_dir_all(parent)
-        .with_context(|| format!("create parent dir {}", parent.display()))?;
+    fs::create_dir_all(parent).with_context(|| format!("create parent dir {}", parent.display()))?;
 
     let pid = std::process::id();
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
     let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp_path = parent.join(format!(".tmp-{pid}-{nanos}-{seq}"));
 
     let write_res = (|| -> Result<()> {
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp_path)
-            .with_context(|| format!("create temp file {}", tmp_path.display()))?;
+        let mut file = OpenOptions::new().write(true).create_new(true).open(&tmp_path).with_context(|| format!("create temp file {}", tmp_path.display()))?;
         file.write_all(bytes)?;
         file.sync_all()?;
         Ok(())
@@ -178,13 +157,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 
     if let Err(err) = fs::rename(&tmp_path, path) {
         let _ = fs::remove_file(&tmp_path);
-        return Err(err).with_context(|| {
-            format!(
-                "rename temp file {} -> {}",
-                tmp_path.display(),
-                path.display()
-            )
-        });
+        return Err(err).with_context(|| format!("rename temp file {} -> {}", tmp_path.display(), path.display()));
     }
     Ok(())
 }

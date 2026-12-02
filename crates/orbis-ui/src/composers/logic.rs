@@ -150,7 +150,9 @@ impl<G: ClassicalGroup> ClassicalViewState<G> {
 
 fn clean_composer_name(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() { return None; }
+    if trimmed.is_empty() {
+        return None;
+    }
     let low = trimmed.to_lowercase();
     if matches!(low.as_str(), "unknown" | "unknown artist" | "various" | "various artists" | "music") {
         return None;
@@ -172,12 +174,7 @@ fn resolve_track_composers(tr: &Track, graph: &ClassicalGraphIndex) -> Vec<Strin
     clean_composer_name(&tr.artist).into_iter().collect()
 }
 
-pub fn group_composers(
-    tracks: &[Track],
-    liked: &[String],
-    graph: &ClassicalGraphIndex,
-    st: &ComposersViewState,
-) -> Vec<CachedComposerGroup> {
+pub fn group_composers(tracks: &[Track], liked: &[String], graph: &ClassicalGraphIndex, st: &ComposersViewState) -> Vec<CachedComposerGroup> {
     let has_local = tracks.iter().any(|t| t.id.starts_with("local-"));
     let liked_set: HashSet<&str> = liked.iter().map(String::as_str).collect();
     let q = st.filter.trim().to_lowercase();
@@ -186,11 +183,19 @@ pub fn group_composers(
     let mut groups: Vec<(String, String, HashSet<String>, Vec<usize>)> = Vec::new();
 
     for (ti, tr) in tracks.iter().enumerate() {
-        if has_local && !tr.id.starts_with("local-") { continue; }
+        if has_local && !tr.id.starts_with("local-") {
+            continue;
+        }
         let has_work = graph.work_by_track.contains_key(&tr.id);
-        if st.classical_only && !has_work && resolve_track_genre(tr) != "Classical" { continue; }
-        if st.focus_lossless && tr.is_lossy { continue; }
-        if st.focus_hires && !is_hires_track(tr) { continue; }
+        if st.classical_only && !has_work && resolve_track_genre(tr) != "Classical" {
+            continue;
+        }
+        if st.focus_lossless && tr.is_lossy {
+            continue;
+        }
+        if st.focus_hires && !is_hires_track(tr) {
+            continue;
+        }
         let alb = tr.cluster_key();
         for name in resolve_track_composers(tr, graph) {
             let key = name.to_lowercase();
@@ -209,8 +214,7 @@ pub fn group_composers(
     let mut out: Vec<CachedComposerGroup> = groups
         .into_iter()
         .filter(|(_, sort_key, _, list)| {
-            (!st.fav_only || list.iter().any(|&i| liked_set.contains(tracks[i].id.as_str())))
-                && (q.is_empty() || sort_key.contains(&q))
+            (!st.fav_only || list.iter().any(|&i| liked_set.contains(tracks[i].id.as_str()))) && (q.is_empty() || sort_key.contains(&q))
         })
         .map(|(name, sort_key, albs, list)| {
             let lead_idx = list.iter().copied().find(|&i| tracks[i].cover_path.is_some()).unwrap_or(list[0]);
@@ -220,9 +224,7 @@ pub fn group_composers(
 
     match st.sort {
         ClassicalSort::ByName => out.sort_by(|a, b| a.sort_key.cmp(&b.sort_key)),
-        ClassicalSort::ByCount => out.sort_by(|a, b| {
-            b.track_indices.len().cmp(&a.track_indices.len()).then_with(|| a.sort_key.cmp(&b.sort_key))
-        }),
+        ClassicalSort::ByCount => out.sort_by(|a, b| b.track_indices.len().cmp(&a.track_indices.len()).then_with(|| a.sort_key.cmp(&b.sort_key))),
     }
     out
 }
@@ -234,10 +236,20 @@ mod tests {
 
     fn mk(id: &str, title: &str, artist: &str, genre: &str) -> Track {
         Track {
-            id: id.into(), title: title.into(), album: "Alb".into(), artist: artist.into(),
-            genre: genre.into(), duration: 200.0, sample_rate: 96_000, bit_depth: 24,
-            format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: vec![],
-            cover_path: None, audio_path: PathBuf::from("a.flac"),
+            id: id.into(),
+            title: title.into(),
+            album: "Alb".into(),
+            artist: artist.into(),
+            genre: genre.into(),
+            duration: 200.0,
+            sample_rate: 96_000,
+            bit_depth: 24,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: vec![],
+            cover_path: None,
+            audio_path: PathBuf::from("a.flac"),
         }
     }
 

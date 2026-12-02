@@ -2,7 +2,7 @@ use crate::convolution::{Complex64, fft_radix2};
 use orbis_types::MeterTapSnapshot;
 use std::f64::consts::PI;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
 
 const FFT_N: usize = 512;
 /// Recent output kept for the visualizer: 8192 stereo frames (~170ms at 48kHz).
@@ -47,18 +47,9 @@ impl MeterTap {
 
     pub fn snapshot(&self) -> MeterTapSnapshot {
         MeterTapSnapshot {
-            rms_db: [
-                f32::from_bits(self.rms_l.load(Ordering::Relaxed)),
-                f32::from_bits(self.rms_r.load(Ordering::Relaxed)),
-            ],
-            peak_db: [
-                f32::from_bits(self.peak_l.load(Ordering::Relaxed)),
-                f32::from_bits(self.peak_r.load(Ordering::Relaxed)),
-            ],
-            peak_linear: [
-                f32::from_bits(self.peak_lin_l.load(Ordering::Relaxed)),
-                f32::from_bits(self.peak_lin_r.load(Ordering::Relaxed)),
-            ],
+            rms_db: [f32::from_bits(self.rms_l.load(Ordering::Relaxed)), f32::from_bits(self.rms_r.load(Ordering::Relaxed))],
+            peak_db: [f32::from_bits(self.peak_l.load(Ordering::Relaxed)), f32::from_bits(self.peak_r.load(Ordering::Relaxed))],
+            peak_linear: [f32::from_bits(self.peak_lin_l.load(Ordering::Relaxed)), f32::from_bits(self.peak_lin_r.load(Ordering::Relaxed))],
             spectrum_64: self.bins.iter().map(|b| b.load(Ordering::Relaxed)).collect(),
         }
     }
@@ -125,15 +116,7 @@ impl MeterWriter {
             let b1 = ((1.0 * (max_bin as f64).powf(t1)).ceil() as usize).max(b0 + 1).min(max_bin);
             *slot = (b0.max(1), b1.max(b0.max(1) + 1).min(max_bin + 1));
         }
-        Self {
-            tap,
-            hann,
-            ring: [0.0; FFT_N],
-            ring_pos: 0,
-            pcm_pos: 0,
-            work: [Complex64::default(); FFT_N],
-            bin_ranges,
-        }
+        Self { tap, hann, ring: [0.0; FFT_N], ring_pos: 0, pcm_pos: 0, work: [Complex64::default(); FFT_N], bin_ranges }
     }
 
     pub fn tap(&self) -> Arc<MeterTap> {

@@ -17,7 +17,9 @@ const OVERSCAN: usize = 6;
 
 /// Rows of a list `top` px below the window top that intersect a `vh` px viewport, plus overscan.
 pub fn row_range(top: f32, vh: f32, row_h: f32, count: usize) -> Range<usize> {
-    if row_h <= 0.0 { return 0..count; }
+    if row_h <= 0.0 {
+        return 0..count;
+    }
     let first = ((-top) / row_h).floor().max(0.0) as usize;
     let last = ((vh - top) / row_h).ceil().max(0.0) as usize;
     first.saturating_sub(OVERSCAN).min(count)..last.saturating_add(OVERSCAN).min(count)
@@ -31,18 +33,24 @@ pub fn windowed_rows(win: &RowWindow, count: usize, row_h: Pixels, mut row: impl
     let range = row_range(top, vh, h, count);
     let (win, shown) = (win.clone(), range.clone());
     div()
-        .relative().w_full().flex().flex_col()
+        .relative()
+        .w_full()
+        .flex()
+        .flex_col()
         .child(
             canvas(
                 move |b, window, _| {
                     let m = (f32::from(b.origin.y), f32::from(window.viewport_size().height));
                     win.set(m);
                     // Scrolled (or laid out) past what was built: build again from the new position.
-                    if row_range(m.0, m.1, h, count) != shown { window.request_animation_frame(); }
+                    if row_range(m.0, m.1, h, count) != shown {
+                        window.request_animation_frame();
+                    }
                 },
                 |_, _, _, _| {},
             )
-            .absolute().size_full(),
+            .absolute()
+            .size_full(),
         )
         .child(div().flex_shrink_0().h(row_h * range.start as f32))
         .children(range.clone().map(&mut row))

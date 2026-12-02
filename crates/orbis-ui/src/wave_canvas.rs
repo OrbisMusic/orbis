@@ -1,19 +1,13 @@
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Bounds, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Styled, canvas, div, fill, point, px, size,
+    AnyElement, Bounds, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Styled, canvas, div, fill, point, px, size,
 };
 
 /// Most hairline bars the seek bar draws; the play head moves one bar at a time.
 pub const MAX_WAVE_COLS: usize = 260;
 
-pub fn render_waveform_seekbar(
-    wave_bars: Vec<u8>,
-    progress: f32,
-    p: Palette,
-    cx: &mut Context<OrbisApp>,
-) -> AnyElement {
+pub fn render_waveform_seekbar(wave_bars: Vec<u8>, progress: f32, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let entity_wave = cx.entity().downgrade();
     div()
         .id("wave-seek-hitbox")
@@ -61,11 +55,14 @@ pub fn render_waveform_seekbar(
                         let bw = bar_w;
                         let x = f32::from(bounds.origin.x) + (i as f32 + 0.5) * step - bw * 0.5;
                         let y = f32::from(bounds.origin.y) + (h - bar_h) * 0.5;
-                        let color = if is_head { p.ink } else if i < head { p.accent } else { p.wave_idle };
-                        window.paint_quad(
-                            fill(Bounds { origin: point(px(x), px(y)), size: size(px(bw), px(bar_h)) }, color)
-                                .corner_radii(p.px(bw * 0.5)),
-                        );
+                        let color = if is_head {
+                            p.ink
+                        } else if i < head {
+                            p.accent
+                        } else {
+                            p.wave_idle
+                        };
+                        window.paint_quad(fill(Bounds { origin: point(px(x), px(y)), size: size(px(bw), px(bar_h)) }, color).corner_radii(p.px(bw * 0.5)));
                     }
                 },
             )

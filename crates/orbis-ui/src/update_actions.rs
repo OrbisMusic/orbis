@@ -45,14 +45,12 @@ impl OrbisApp {
             self.notify_toast(t(loc, "update.checking"));
         }
         cx.spawn(async move |this, cx| {
-            let outcome = cx
-                .background_executor()
-                .spawn(async move {
-                    orbis_control::TokioRuntimeHost::start()
-                        .map_err(|e| e.to_string())
-                        .and_then(|rt| rt.block_on(check_for_updates(APP_VERSION)))
-                })
-                .await;
+            let outcome =
+                cx.background_executor()
+                    .spawn(async move {
+                        orbis_control::TokioRuntimeHost::start().map_err(|e| e.to_string()).and_then(|rt| rt.block_on(check_for_updates(APP_VERSION)))
+                    })
+                    .await;
             let _ = this.update(cx, |app, cx| {
                 let loc = app.session.locale;
                 match outcome {
@@ -96,9 +94,7 @@ impl OrbisApp {
             let res = cx
                 .background_executor()
                 .spawn(async move {
-                    orbis_control::TokioRuntimeHost::start()
-                        .map_err(|e| e.to_string())
-                        .and_then(|rt| rt.block_on(download_and_install_update(&info)))
+                    orbis_control::TokioRuntimeHost::start().map_err(|e| e.to_string()).and_then(|rt| rt.block_on(download_and_install_update(&info)))
                 })
                 .await;
             let _ = this.update(cx, |app, cx| {

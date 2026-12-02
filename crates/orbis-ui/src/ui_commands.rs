@@ -40,7 +40,16 @@ impl OrbisApp {
                     self.go_home();
                 } else if let Some(tab) = text("tab").as_deref().and_then(|t| {
                     use crate::state::SettingsTab as T;
-                    Some(match t { "general" => T::General, "themes_mods" => T::ThemesMods, "audio" => T::Audio, "ai" => T::AiEngine, "library" => T::Library, "shortcuts" => T::Shortcuts, "about" => T::About, _ => return None })
+                    Some(match t {
+                        "general" => T::General,
+                        "themes_mods" => T::ThemesMods,
+                        "audio" => T::Audio,
+                        "ai" => T::AiEngine,
+                        "library" => T::Library,
+                        "shortcuts" => T::Shortcuts,
+                        "about" => T::About,
+                        _ => return None,
+                    })
                 }) {
                     self.open_settings_tab(tab);
                 } else {
@@ -59,7 +68,10 @@ impl OrbisApp {
                 let kind = text("kind").and_then(|k| crate::desktop_widgets::model::WidgetKind::from_slug(&k)).ok_or("unknown widget kind")?;
                 self.add_widget_quick(kind);
             }
-            "widgets.remove" => { self.desktop_widgets.remove(&text("id").unwrap_or_default()); self.request_widget_sync(); }
+            "widgets.remove" => {
+                self.desktop_widgets.remove(&text("id").unwrap_or_default());
+                self.request_widget_sync();
+            }
             "widgets.skin" => {
                 let s = text("skin").unwrap_or_default();
                 self.desktop_widgets.file.skin = crate::desktop_widgets::model::WidgetSkin::from_slug(&s);
@@ -78,8 +90,7 @@ impl OrbisApp {
             "playback.next" => self.move_track(1, false),
             "playback.prev" => self.move_track(-1, false),
             "playback.seek" => {
-                let to =
-                    num("seconds").unwrap_or(self.session.elapsed) + num("delta").unwrap_or(0.0);
+                let to = num("seconds").unwrap_or(self.session.elapsed) + num("delta").unwrap_or(0.0);
                 self.seek_to(to.max(0.0));
             }
             "playback.volume" => self.set_volume(num("volume").unwrap_or(0.0) as u8),
@@ -100,25 +111,18 @@ impl OrbisApp {
                 }
             }
             "queue.orbit_radio" => {
-                let seed = text("seed_track_id")
-                    .or_else(|| self.current_track().map(|t| t.id.clone()))
-                    .ok_or("queue.orbit_radio: nothing is playing")?;
+                let seed = text("seed_track_id").or_else(|| self.current_track().map(|t| t.id.clone())).ok_or("queue.orbit_radio: nothing is playing")?;
                 self.start_orbit_radio_from(&seed);
             }
             "dsp.apply_profile" => {
                 let id = text("profile_id").unwrap_or_default();
                 let store = GearProfileStore::new();
-                let gp = store
-                    .get(&id)
-                    .ok_or(format!("dsp.apply_profile: unknown profile {id:?}"))?;
+                let gp = store.get(&id).ok_or(format!("dsp.apply_profile: unknown profile {id:?}"))?;
                 self.apply_dsp(gp.dsp.clone());
             }
             "dsp.toggle_crossfeed" => {
                 let mut cfg = self.session.dsp.clone();
-                cfg.crossfeed_enabled = a
-                    .get("enabled")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(!cfg.crossfeed_enabled);
+                cfg.crossfeed_enabled = a.get("enabled").and_then(Value::as_bool).unwrap_or(!cfg.crossfeed_enabled);
                 self.apply_dsp_silent(cfg);
             }
             "queue.shuffle" => self.toggle_shuffle(),
@@ -141,10 +145,7 @@ impl OrbisApp {
             }
             "window.resize" => {
                 let w = num("width").ok_or("window.resize: missing width")?;
-                crate::mini_player::resize_main_window(
-                    w as f32,
-                    num("height").unwrap_or(0.0) as f32,
-                );
+                crate::mini_player::resize_main_window(w as f32, num("height").unwrap_or(0.0) as f32);
             }
             _ => return Err(format!("unknown command: {cmd}")),
         }
@@ -172,8 +173,7 @@ impl OrbisApp {
 
     pub(crate) fn sync_theme_metrics(&mut self) {
         if self.shell.home.is_some() {
-            self.engine_ui.theme_metrics =
-                ThemeMetrics::from_resolved(&self.shell.workspace.theme, self.shell.zoom);
+            self.engine_ui.theme_metrics = ThemeMetrics::from_resolved(&self.shell.workspace.theme, self.shell.zoom);
         }
     }
 }

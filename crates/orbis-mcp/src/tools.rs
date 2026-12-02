@@ -1,10 +1,7 @@
-use crate::deck_tool::{generate_ui_deck, run_ui_command};
 use crate::ai_guard::guard_ai_command;
+use crate::deck_tool::{generate_ui_deck, run_ui_command};
 use orbis_control::CoreHandle;
-use orbis_types::{
-    DspConfig, LensCriteria, MAX_PEQ_BANDS, OrbisCommand, OrbisResponse, PeqBand, PlaybackPolicy,
-    TagPatch,
-};
+use orbis_types::{DspConfig, LensCriteria, MAX_PEQ_BANDS, OrbisCommand, OrbisResponse, PeqBand, PlaybackPolicy, TagPatch};
 use serde_json::{Value, json};
 
 pub fn tool_schemas() -> Vec<Value> {
@@ -186,10 +183,7 @@ pub async fn dispatch_tool(core: &CoreHandle, name: &str, args: Value) -> OrbisR
                     Some(v) => OrbisCommand::AiSetVolume { volume: v.min(100) as u8 },
                     None => return OrbisResponse::Error { code: "bad_args".into(), message: "volume action needs \"volume\" (0-100)".into() },
                 },
-                "play_track" => OrbisCommand::PlayTrack {
-                    track_id: args.get("track_id").and_then(Value::as_str).unwrap_or("").to_string(),
-                    policy,
-                },
+                "play_track" => OrbisCommand::PlayTrack { track_id: args.get("track_id").and_then(Value::as_str).unwrap_or("").to_string(), policy },
                 _ => return OrbisResponse::Error { code: "bad_action".into(), message: format!("unknown action: {action}") },
             };
             core.send(cmd).await
@@ -205,10 +199,7 @@ pub async fn dispatch_tool(core: &CoreHandle, name: &str, args: Value) -> OrbisR
             if let Some(pid) = args.get("profile_id").and_then(Value::as_str) {
                 return core.send(OrbisCommand::ApplyGearProfile { profile_id: pid.to_string() }).await;
             }
-            let mut bands: Vec<PeqBand> = args
-                .get("bands")
-                .and_then(|v| serde_json::from_value(v.clone()).ok())
-                .unwrap_or_default();
+            let mut bands: Vec<PeqBand> = args.get("bands").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
             bands.truncate(MAX_PEQ_BANDS);
             let cfg = DspConfig {
                 preamp_db: args.get("preamp_db").and_then(Value::as_f64).unwrap_or(0.0),
@@ -216,7 +207,11 @@ pub async fn dispatch_tool(core: &CoreHandle, name: &str, args: Value) -> OrbisR
                 crossfeed_enabled: args.get("crossfeed_enabled").and_then(Value::as_bool).unwrap_or(false),
                 dither_24bit: true,
                 preset_name: args.get("preset_name").and_then(Value::as_str).unwrap_or("AI Calibrated PEQ").chars().take(80).collect(),
-                headspace: args.get("headspace").and_then(|v| serde_json::from_value::<orbis_types::HeadSpaceConfig>(v.clone()).ok()).unwrap_or_default().sanitized(),
+                headspace: args
+                    .get("headspace")
+                    .and_then(|v| serde_json::from_value::<orbis_types::HeadSpaceConfig>(v.clone()).ok())
+                    .unwrap_or_default()
+                    .sanitized(),
                 dither: args.get("dither").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
                 ..Default::default()
             };
@@ -228,10 +223,7 @@ pub async fn dispatch_tool(core: &CoreHandle, name: &str, args: Value) -> OrbisR
             core.send(OrbisCommand::SwitchEdition { cluster_key: ck, edition_label: ed }).await
         }
         "stage_tag_edit" => {
-            let mut patches: Vec<TagPatch> = args
-                .get("patches")
-                .and_then(|v| serde_json::from_value(v.clone()).ok())
-                .unwrap_or_default();
+            let mut patches: Vec<TagPatch> = args.get("patches").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
             patches.truncate(64);
             let dry_run = args.get("dry_run").and_then(Value::as_bool).unwrap_or(true);
             if !dry_run {

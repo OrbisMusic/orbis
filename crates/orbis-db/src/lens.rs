@@ -49,10 +49,14 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria, only_ids: Option<&
         let vals: Vec<Value> = criteria.exclude_formats.iter().take(MAX_FACET_FILTERS).map(|f| Value::from(f.to_uppercase())).collect();
         cond = cond.add(Expr::col(Alias::new("format")).is_not_in(vals));
     }
-    if let Some(min_lra) = criteria.min_lra && min_lra.is_finite() {
+    if let Some(min_lra) = criteria.min_lra
+        && min_lra.is_finite()
+    {
         cond = cond.add(Expr::col(Alias::new("lra")).gte(f64::from(min_lra)));
     }
-    if let Some(min_dr) = criteria.min_dr && min_dr.is_finite() {
+    if let Some(min_dr) = criteria.min_dr
+        && min_dr.is_finite()
+    {
         cond = cond.add(Expr::cust_with_values("COALESCE(dr_score, lra) >= ?", [Value::from(f64::from(min_dr))]));
     }
     for tag in criteria.include_tags.iter().take(16) {
@@ -73,7 +77,9 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria, only_ids: Option<&
             ));
         }
     }
-    if let Some(ref person) = criteria.credit_person && !person.trim().is_empty() {
+    if let Some(ref person) = criteria.credit_person
+        && !person.trim().is_empty()
+    {
         let trimmed: String = person.trim().chars().take(MAX_QUERY_CHARS).collect();
         cond = cond.add(Expr::cust_with_values(
             // Dossier/MusicBrainz credits aren't in `credits`, so the track artist also counts as a match.
@@ -87,23 +93,35 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria, only_ids: Option<&
     if let Some(y) = criteria.max_year {
         cond = cond.add(Expr::col(Alias::new("year")).lte(i64::from(y)));
     }
-    if let Some(v) = criteria.min_bpm && v.is_finite() {
+    if let Some(v) = criteria.min_bpm
+        && v.is_finite()
+    {
         cond = cond.add(Expr::col(Alias::new("bpm")).gte(f64::from(v)));
     }
-    if let Some(v) = criteria.max_bpm && v.is_finite() {
+    if let Some(v) = criteria.max_bpm
+        && v.is_finite()
+    {
         cond = cond.add(Expr::col(Alias::new("bpm")).lte(f64::from(v)));
     }
     // "Bb", "Am" and "A minor" all mean the stored spelling ("A# major", "A minor").
-    let keys: Vec<Value> = criteria.keys.iter().take(MAX_FACET_FILTERS).map(|k| k.trim())
+    let keys: Vec<Value> = criteria
+        .keys
+        .iter()
+        .take(MAX_FACET_FILTERS)
+        .map(|k| k.trim())
         .map(|k| orbis_types::parse_key_token(&k.replace(' ', "")).unwrap_or_else(|| k.to_string()).to_lowercase())
-        .filter(|k| !k.is_empty()).map(Value::from).collect();
+        .filter(|k| !k.is_empty())
+        .map(Value::from)
+        .collect();
     if !keys.is_empty() {
         cond = cond.add(Expr::cust("LOWER(musical_key)").is_in(keys));
     }
     if let Some(min_sr) = criteria.min_sample_rate {
         cond = cond.add(Expr::col(Alias::new("sample_rate")).gte(i64::from(min_sr)));
     }
-    if let Some(ref lbl) = criteria.label && !lbl.trim().is_empty() {
+    if let Some(ref lbl) = criteria.label
+        && !lbl.trim().is_empty()
+    {
         let trimmed: String = lbl.trim().chars().take(MAX_QUERY_CHARS).collect();
         cond = cond.add(Expr::col(Alias::new("label")).eq(trimmed));
     }
@@ -137,10 +155,7 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria, only_ids: Option<&
         .order_by(Alias::new("id"), Order::Asc)
         .build(SqliteQueryBuilder);
 
-    let rusqlite_params: Vec<rusqlite::types::Value> = sea_values
-        .into_iter()
-        .map(sea_to_rusqlite_value)
-        .collect();
+    let rusqlite_params: Vec<rusqlite::types::Value> = sea_values.into_iter().map(sea_to_rusqlite_value).collect();
 
     let mut stmt = conn.prepare(&sql)?;
     let mut rows = stmt.query(rusqlite::params_from_iter(rusqlite_params.iter()))?;
@@ -178,7 +193,9 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria, only_ids: Option<&
             bump(&mut genres, g);
         }
         bump(&mut formats, format);
-        if let Some(k) = key { bump(&mut keys, k); }
+        if let Some(k) = key {
+            bump(&mut keys, k);
+        }
         *sample_rates.entry(sr).or_insert(0) += 1;
         let dr_lbl = match dr.or(lra) {
             Some(v) if v >= 12.0 => "DR 12+ (Audiophile)",
@@ -188,8 +205,7 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria, only_ids: Option<&
         };
         *lra_buckets.entry(dr_lbl).or_insert(0) += 1;
     }
-    let sample_rates: BTreeMap<String, u64> =
-        sample_rates.into_iter().map(|(sr, n)| (format!("{:.1} kHz", f64::from(sr) / 1000.0), n)).collect();
+    let sample_rates: BTreeMap<String, u64> = sample_rates.into_iter().map(|(sr, n)| (format!("{:.1} kHz", f64::from(sr) / 1000.0), n)).collect();
     let lra_buckets: BTreeMap<String, u64> = lra_buckets.into_iter().map(|(k, n)| (k.to_string(), n)).collect();
 
     Ok(LensResult {
@@ -206,15 +222,14 @@ pub fn query_lens(conn: &Connection, criteria: &LensCriteria, only_ids: Option<&
 fn bump(map: &mut BTreeMap<String, u64>, key: &str) {
     match map.get_mut(key) {
         Some(n) => *n += 1,
-        None => { map.insert(key.to_string(), 1); }
+        None => {
+            map.insert(key.to_string(), 1);
+        }
     }
 }
 
 fn sorted_buckets(map: BTreeMap<String, u64>) -> Vec<FacetBucket> {
-    let mut out: Vec<FacetBucket> = map
-        .into_iter()
-        .map(|(label, count)| FacetBucket { label, count })
-        .collect();
+    let mut out: Vec<FacetBucket> = map.into_iter().map(|(label, count)| FacetBucket { label, count }).collect();
     out.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.label.cmp(&b.label)));
     out
 }

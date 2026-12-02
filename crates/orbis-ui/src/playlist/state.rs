@@ -62,13 +62,21 @@ pub fn filter_add_candidates(tracks: &[Track], existing: &[String], query: &str,
     let q = query.trim().to_lowercase();
     let (mut fresh, mut already) = (Vec::new(), Vec::new());
     for (i, tr) in tracks.iter().enumerate() {
-        if fresh.len() == limit { break; }
+        if fresh.len() == limit {
+            break;
+        }
         let hit = q.is_empty()
             || crate::library_logic::contains_ci(&tr.title, &q)
             || crate::library_logic::contains_ci(&tr.artist, &q)
             || crate::library_logic::contains_ci(&tr.album, &q);
-        if !hit { continue; }
-        if !in_pl.contains(tr.id.as_str()) { fresh.push((i, false)); } else if already.len() < limit { already.push((i, true)); }
+        if !hit {
+            continue;
+        }
+        if !in_pl.contains(tr.id.as_str()) {
+            fresh.push((i, false));
+        } else if already.len() < limit {
+            already.push((i, true));
+        }
     }
     fresh.extend(already);
     fresh.truncate(limit);
@@ -100,10 +108,20 @@ mod tests {
 
     fn mk(id: &str, title: &str, artist: &str, dur: f64) -> Track {
         Track {
-            id: id.into(), title: title.into(), album: "Session".into(), artist: artist.into(),
-            genre: "Jazz".into(), duration: dur, sample_rate: 96_000, bit_depth: 24,
-            format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: vec![64; 8],
-            cover_path: None, audio_path: PathBuf::from("demo.flac"),
+            id: id.into(),
+            title: title.into(),
+            album: "Session".into(),
+            artist: artist.into(),
+            genre: "Jazz".into(),
+            duration: dur,
+            sample_rate: 96_000,
+            bit_depth: 24,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: vec![64; 8],
+            cover_path: None,
+            audio_path: PathBuf::from("demo.flac"),
         }
     }
 
@@ -152,15 +170,28 @@ mod tests {
     #[test]
     fn all_playlist_locale_keys_resolve_across_locales() {
         let keys = [
-            "playlist.badge", "playlist.add_tracks",
-            "playlist.add_placeholder", "playlist.add_btn", "playlist.added_btn",
-            "playlist.done_adding", "playlist.rename", "playlist.rename_hint",
-            "playlist.duplicate", "playlist.remove_dupes", "playlist.delete",
-            "playlist.remove_track", "playlist.empty_title", "playlist.empty_desc",
-            "playlist.empty_filtered", "playlist.no_candidates",
-            "playlist.toast_renamed", "playlist.toast_duplicated",
-            "playlist.toast_deleted", "playlist.toast_removed_track",
-            "playlist.toast_no_dupes", "playlist.toast_deduped",
+            "playlist.badge",
+            "playlist.add_tracks",
+            "playlist.add_placeholder",
+            "playlist.add_btn",
+            "playlist.added_btn",
+            "playlist.done_adding",
+            "playlist.rename",
+            "playlist.rename_hint",
+            "playlist.duplicate",
+            "playlist.remove_dupes",
+            "playlist.delete",
+            "playlist.remove_track",
+            "playlist.empty_title",
+            "playlist.empty_desc",
+            "playlist.empty_filtered",
+            "playlist.no_candidates",
+            "playlist.toast_renamed",
+            "playlist.toast_duplicated",
+            "playlist.toast_deleted",
+            "playlist.toast_removed_track",
+            "playlist.toast_no_dupes",
+            "playlist.toast_deduped",
             "playlist.toast_queued_all",
         ];
         for loc in [LocaleId::En, LocaleId::Vi, LocaleId::Ja] {

@@ -37,7 +37,15 @@ impl TracksViewState {
         self.visible_indices_at(&Arc::new(tracks.to_vec()), rev, liked, ratings, plays, InputRevs::of(liked, ratings, plays))
     }
 
-    pub fn visible_indices_at(&self, tracks: &Arc<Vec<Track>>, rev: u64, liked: &[String], ratings: &Ratings, plays: &PlayCounts, revs: InputRevs) -> Arc<Vec<usize>> {
+    pub fn visible_indices_at(
+        &self,
+        tracks: &Arc<Vec<Track>>,
+        rev: u64,
+        liked: &[String],
+        ratings: &Ratings,
+        plays: &PlayCounts,
+        revs: InputRevs,
+    ) -> Arc<Vec<usize>> {
         let uses_rating = self.sort_col == TrackSortColumn::Rating || self.min_rating > 0;
         let mut h = DefaultHasher::new();
         Self::tracks_fingerprint(tracks, rev).hash(&mut h);
@@ -49,11 +57,15 @@ impl TracksViewState {
         self.only_artist.hash(&mut h);
         self.only_album.hash(&mut h);
         self.local_only.hash(&mut h);
-        if only_liked { revs.liked.hash(&mut h); }
+        if only_liked {
+            revs.liked.hash(&mut h);
+        }
         self.focus_format.hash(&mut h);
         self.focus_genre.hash(&mut h);
         self.min_rating.hash(&mut h);
-        if uses_rating || self.sort_col == TrackSortColumn::Plays { revs.stats.hash(&mut h); }
+        if uses_rating || self.sort_col == TrackSortColumn::Plays {
+            revs.stats.hash(&mut h);
+        }
         self.title_query.hash(&mut h);
         self.artist_query.hash(&mut h);
         self.album_query.hash(&mut h);
@@ -74,11 +86,7 @@ impl TracksViewState {
     /// Filters and sorts a playlist's rows (`(slot, track)`, slot = position in the playlist) by this table's
     /// column searches and sort; `#` is playlist order. Duplicates stay separate rows.
     pub fn sort_slots<'a>(&self, rows: Vec<(usize, &'a Track)>, ratings: &Ratings, plays: &PlayCounts) -> Vec<(usize, &'a Track)> {
-        let (tq, aq, alq) = (
-            self.title_query.trim().to_lowercase(),
-            self.artist_query.trim().to_lowercase(),
-            self.album_query.trim().to_lowercase(),
-        );
+        let (tq, aq, alq) = (self.title_query.trim().to_lowercase(), self.artist_query.trim().to_lowercase(), self.album_query.trim().to_lowercase());
         let mut keyed: Vec<(usize, &'a Track, String, u8)> = rows
             .into_iter()
             .filter(|(_, tr)| query_hit(tr, &tq, &aq, &alq))
@@ -92,14 +100,24 @@ impl TracksViewState {
     }
 
     /// [`Self::sort_slots`] of a playlist's songs, as slots, cached like [`Self::visible_indices`] (pages redraw every frame).
-    pub fn playlist_slots<'a>(&self, songs: &[String], rev: u64, ratings: &Ratings, plays: &PlayCounts, stats_rev: u64, lookup: impl Fn(&str) -> Option<&'a Track>) -> Arc<Vec<usize>> {
+    pub fn playlist_slots<'a>(
+        &self,
+        songs: &[String],
+        rev: u64,
+        ratings: &Ratings,
+        plays: &PlayCounts,
+        stats_rev: u64,
+        lookup: impl Fn(&str) -> Option<&'a Track>,
+    ) -> Arc<Vec<usize>> {
         let mut h = DefaultHasher::new();
         "playlist".hash(&mut h);
         songs.hash(&mut h);
         rev.hash(&mut h);
         self.sort_col.hash(&mut h);
         self.sort_asc.hash(&mut h);
-        if matches!(self.sort_col, TrackSortColumn::Rating | TrackSortColumn::Plays) { stats_rev.hash(&mut h); }
+        if matches!(self.sort_col, TrackSortColumn::Rating | TrackSortColumn::Plays) {
+            stats_rev.hash(&mut h);
+        }
         self.title_query.hash(&mut h);
         self.artist_query.hash(&mut h);
         self.album_query.hash(&mut h);
@@ -126,17 +144,23 @@ impl TracksViewState {
     }
 }
 
-pub fn play_count(plays: &PlayCounts, tr: &Track) -> u32 { plays.get(&tr.id).copied().unwrap_or(0) }
+pub fn play_count(plays: &PlayCounts, tr: &Track) -> u32 {
+    plays.get(&tr.id).copied().unwrap_or(0)
+}
 
 /// Column searches (already trimmed + lowercased); empty means no filter.
 fn query_hit(tr: &Track, tq: &str, aq: &str, alq: &str) -> bool {
-    (tq.is_empty() || contains_ci(&tr.title, tq))
-        && (aq.is_empty() || contains_ci(&tr.artist, aq))
-        && (alq.is_empty() || contains_ci(&tr.album, alq))
+    (tq.is_empty() || contains_ci(&tr.title, tq)) && (aq.is_empty() || contains_ci(&tr.artist, aq)) && (alq.is_empty() || contains_ci(&tr.album, alq))
 }
 
 /// One comparison for every table: `(position, track, resolved genre, rating, plays)`; `index_ord` is the `#` order.
-fn cmp_rows(sort_col: TrackSortColumn, sort_asc: bool, (ia, a, ga, ra, pa): (usize, &Track, &str, u8, u32), (ib, b, gb, rb, pb): (usize, &Track, &str, u8, u32), index_ord: Ordering) -> Ordering {
+fn cmp_rows(
+    sort_col: TrackSortColumn,
+    sort_asc: bool,
+    (ia, a, ga, ra, pa): (usize, &Track, &str, u8, u32),
+    (ib, b, gb, rb, pb): (usize, &Track, &str, u8, u32),
+    index_ord: Ordering,
+) -> Ordering {
     let ord = match sort_col {
         TrackSortColumn::Index => index_ord,
         TrackSortColumn::Title => cmp_ci(&a.title, &b.title),
@@ -195,29 +219,38 @@ impl RowQuery {
         let uses_rating = self.sort_col == TrackSortColumn::Rating || self.min_rating > 0;
         let liked_set: HashSet<&str> = if self.only_liked { liked.iter().map(String::as_str).collect() } else { HashSet::new() };
         // `liked` is oldest-first; the liked table's `#` order is newest-liked first.
-        let like_rank: HashMap<&str, usize> = if self.liked_table {
-            liked.iter().rev().enumerate().map(|(i, id)| (id.as_str(), i)).collect()
-        } else {
-            HashMap::new()
-        };
+        let like_rank: HashMap<&str, usize> =
+            if self.liked_table { liked.iter().rev().enumerate().map(|(i, id)| (id.as_str(), i)).collect() } else { HashMap::new() };
         let pre_ratings: Vec<u8> = if uses_rating { tracks.iter().map(|tr| rating_in(ratings, &track_key(&tr.id))).collect() } else { Vec::new() };
         let skip_non_local = self.local_only && tracks.iter().any(|t| t.id.starts_with("local-"));
         let mut indices: Vec<usize> = tracks
             .iter()
             .enumerate()
             .filter(|&(i, tr)| {
-                if self.min_rating > 0 && pre_ratings[i] < self.min_rating { return false; }
-                if self.only_liked && !liked_set.contains(tr.id.as_str()) { return false; }
-                if self.only_artist.as_ref().is_some_and(|k| crate::artists::state::artist_key(&tr.artist) != *k) { return false; }
-                if self.only_album.as_ref().is_some_and(|k| tr.cluster_key() != *k) { return false; }
-                if skip_non_local && !tr.id.starts_with("local-") { return false; }
+                if self.min_rating > 0 && pre_ratings[i] < self.min_rating {
+                    return false;
+                }
+                if self.only_liked && !liked_set.contains(tr.id.as_str()) {
+                    return false;
+                }
+                if self.only_artist.as_ref().is_some_and(|k| crate::artists::state::artist_key(&tr.artist) != *k) {
+                    return false;
+                }
+                if self.only_album.as_ref().is_some_and(|k| tr.cluster_key() != *k) {
+                    return false;
+                }
+                if skip_non_local && !tr.id.starts_with("local-") {
+                    return false;
+                }
                 if let Some(fmt) = self.focus_format.as_deref() {
                     let ok = match fmt {
                         "lossless" => !tr.is_lossy,
                         "hires" => tr.sample_rate >= 88_200 || tr.bit_depth >= 24 || tr.is_dsd,
                         other => tr.format.eq_ignore_ascii_case(other),
                     };
-                    if !ok { return false; }
+                    if !ok {
+                        return false;
+                    }
                 }
                 if let Some(genre) = self.focus_genre.as_deref()
                     && !resolve_track_genre(tr).eq_ignore_ascii_case(genre)
@@ -235,7 +268,13 @@ impl RowQuery {
             let index_ord = if self.liked_table { like_rank[a.id.as_str()].cmp(&like_rank[b.id.as_str()]) } else { ia.cmp(&ib) };
             let genre = |i: usize| pre_genres.get(i).map_or("", String::as_str);
             let rating = |i: usize| pre_ratings.get(i).copied().unwrap_or(0);
-            cmp_rows(self.sort_col, self.sort_asc, (ia, a, genre(ia), rating(ia), play_count(plays, a)), (ib, b, genre(ib), rating(ib), play_count(plays, b)), index_ord)
+            cmp_rows(
+                self.sort_col,
+                self.sort_asc,
+                (ia, a, genre(ia), rating(ia), play_count(plays, a)),
+                (ib, b, genre(ib), rating(ib), play_count(plays, b)),
+                index_ord,
+            )
         });
         indices
     }

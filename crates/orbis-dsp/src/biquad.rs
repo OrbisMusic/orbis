@@ -42,13 +42,7 @@ impl BiquadCoeffs {
         let alpha = w0.sin() / (2.0 * band.q);
         let cos_w0 = w0.cos();
         let a0 = 1.0 + alpha / a;
-        Self {
-            b0: (1.0 + alpha * a) / a0,
-            b1: (-2.0 * cos_w0) / a0,
-            b2: (1.0 - alpha * a) / a0,
-            a1: (-2.0 * cos_w0) / a0,
-            a2: (1.0 - alpha / a) / a0,
-        }
+        Self { b0: (1.0 + alpha * a) / a0, b1: (-2.0 * cos_w0) / a0, b2: (1.0 - alpha * a) / a0, a1: (-2.0 * cos_w0) / a0, a2: (1.0 - alpha / a) / a0 }
     }
 
     /// RBJ 2nd-order low-pass (`q` = 1/√2 → Butterworth; two in cascade = Linkwitz-Riley 4).
@@ -113,11 +107,7 @@ impl BiquadCoeffs {
 
     #[inline]
     pub fn is_identity(&self) -> bool {
-        (self.b0 - 1.0).abs() < 1e-9
-            && self.b1.abs() < 1e-9
-            && self.b2.abs() < 1e-9
-            && self.a1.abs() < 1e-9
-            && self.a2.abs() < 1e-9
+        (self.b0 - 1.0).abs() < 1e-9 && self.b1.abs() < 1e-9 && self.b2.abs() < 1e-9 && self.a1.abs() < 1e-9 && self.a2.abs() < 1e-9
     }
 
     #[inline]
@@ -165,7 +155,9 @@ impl SlewedSection {
     /// One per-sample slew step; snaps to `target` once within 1e-9 so later samples skip the work.
     #[inline]
     pub fn slew(&mut self, alpha: f64) {
-        if self.settled { return; }
+        if self.settled {
+            return;
+        }
         self.cur.slew_towards(&self.target, alpha);
         let (c, t) = (&self.cur, &self.target);
         let near = [c.b0 - t.b0, c.b1 - t.b1, c.b2 - t.b2, c.a1 - t.a1, c.a2 - t.a2].iter().all(|d| d.abs() < 1e-9);
@@ -245,14 +237,7 @@ pub fn parse_autoeq_parametric(name: impl Into<String>, text: &str) -> DspConfig
             bands.push(PeqBand { freq_hz: f, gain_db: g, q: qv, enabled, kind }.clamped());
         }
     }
-    DspConfig {
-        preamp_db,
-        bands,
-        crossfeed_enabled: false,
-        dither_24bit: true,
-        preset_name: name.into(),
-        ..Default::default()
-    }
+    DspConfig { preamp_db, bands, crossfeed_enabled: false, dither_24bit: true, preset_name: name.into(), ..Default::default() }
 }
 
 #[cfg(test)]

@@ -11,57 +11,17 @@ use orbis_deck::{OrbisHome, ThemePack, UserSettings, save_settings_atomic};
 use serde_json::{Value, json};
 use std::fs;
 
-pub(super) fn render_themes_mods_tab(
-    app: &OrbisApp,
-    p: Palette,
-    cx: &mut Context<OrbisApp>,
-) -> AnyElement {
+pub(super) fn render_themes_mods_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     // Theme Pack lives in `session`, so it stays usable without a config folder.
-    let colors = section_card(
-        t(loc, "settings.tm_sec_colors"),
-        vec![super::general::render_theme_pack_row(app, p, cx)],
-        p,
-    );
+    let colors = section_card(t(loc, "settings.tm_sec_colors"), vec![super::general::render_theme_pack_row(app, p, cx)], p);
     let Some(home) = app.shell.home.clone() else {
-        return div()
-            .flex()
-            .flex_col()
-            .gap(p.px(20.0))
-            .child(colors)
-            .child(error_banner(t(loc, "settings.tm_no_home").to_string(), p))
-            .into_any_element();
+        return div().flex().flex_col().gap(p.px(20.0)).child(colors).child(error_banner(t(loc, "settings.tm_no_home").to_string(), p)).into_any_element();
     };
-    let open = segment_btn(
-        "tm-open-home",
-        t(loc, "settings.tm_open_folder"),
-        false,
-        p,
-        |a, _| a.open_config_folder(),
-        cx,
-    );
-    let folder = setting_row(
-        t(loc, "settings.tm_folder"),
-        home.paths().root.display().to_string(),
-        open,
-        false,
-        p,
-    );
-    let reset_btn = segment_btn(
-        "tm-reset",
-        t(loc, "settings.tm_reset_btn"),
-        false,
-        p,
-        |a, cx| a.run_ws_command("app.reset", json!({}), cx),
-        cx,
-    );
-    let reset = setting_row(
-        t(loc, "settings.tm_reset"),
-        t(loc, "settings.tm_reset_desc"),
-        reset_btn,
-        true,
-        p,
-    );
+    let open = segment_btn("tm-open-home", t(loc, "settings.tm_open_folder"), false, p, |a, _| a.open_config_folder(), cx);
+    let folder = setting_row(t(loc, "settings.tm_folder"), home.paths().root.display().to_string(), open, false, p);
+    let reset_btn = segment_btn("tm-reset", t(loc, "settings.tm_reset_btn"), false, p, |a, cx| a.run_ws_command("app.reset", json!({}), cx), cx);
+    let reset = setting_row(t(loc, "settings.tm_reset"), t(loc, "settings.tm_reset_desc"), reset_btn, true, p);
     div()
         .flex()
         .flex_col()
@@ -69,20 +29,11 @@ pub(super) fn render_themes_mods_tab(
         .child(colors)
         .child(render_themes_card(app, &home, p, cx))
         .child(render_mods_card(app, &home, p, cx))
-        .child(section_card(
-            t(loc, "settings.tm_sec_files"),
-            vec![folder, reset],
-            p,
-        ))
+        .child(section_card(t(loc, "settings.tm_sec_files"), vec![folder, reset], p))
         .into_any_element()
 }
 
-fn render_themes_card(
-    app: &OrbisApp,
-    home: &OrbisHome,
-    p: Palette,
-    cx: &mut Context<OrbisApp>,
-) -> AnyElement {
+fn render_themes_card(app: &OrbisApp, home: &OrbisHome, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let active = app.shell.workspace.theme.id.clone();
     let themes = installed_themes(home);
@@ -97,29 +48,13 @@ fn render_themes_card(
                 vec![
                     segment_btn(
                         format!("tm-th-apply-{}", theme.id),
-                        t(
-                            loc,
-                            if is_active {
-                                "settings.tm_active"
-                            } else {
-                                "settings.tm_apply"
-                            },
-                        ),
+                        t(loc, if is_active { "settings.tm_active" } else { "settings.tm_apply" }),
                         is_active,
                         p,
-                        move |a, cx| {
-                            a.run_ws_command("theme.switch", json!({ "id": apply_id }), cx)
-                        },
+                        move |a, cx| a.run_ws_command("theme.switch", json!({ "id": apply_id }), cx),
                         cx,
                     ),
-                    segment_btn(
-                        format!("tm-th-dup-{}", theme.id),
-                        t(loc, "settings.tm_duplicate"),
-                        false,
-                        p,
-                        move |a, cx| a.duplicate_theme(&dup_id, cx),
-                        cx,
-                    ),
+                    segment_btn(format!("tm-th-dup-{}", theme.id), t(loc, "settings.tm_duplicate"), false, p, move |a, cx| a.duplicate_theme(&dup_id, cx), cx),
                 ],
                 p,
             );
@@ -128,15 +63,9 @@ fn render_themes_card(
                 desc.push_str(" · ");
                 desc.push_str(t(loc, "settings.tm_takeover"));
             }
-            let swatch = parse_hex_rgba(&theme.palette.resolve(theme.mode, false).accent)
-                .unwrap_or(p.accent);
-            let controls = div()
-                .flex()
-                .items_center()
-                .gap(p.px(10.0))
-                .child(div().size(p.px(14.0)).rounded(p.r(999.0)).bg(swatch))
-                .child(controls)
-                .into_any_element();
+            let swatch = parse_hex_rgba(&theme.palette.resolve(theme.mode, false).accent).unwrap_or(p.accent);
+            let controls =
+                div().flex().items_center().gap(p.px(10.0)).child(div().size(p.px(14.0)).rounded(p.r(999.0)).bg(swatch)).child(controls).into_any_element();
             let row = setting_row(theme.name.clone(), desc, controls, i == last, p);
             with_error(row, read_error(home, &format!("themes/{}", theme.id)), p)
         })
@@ -170,10 +99,7 @@ pub(super) fn read_error(home: &OrbisHome, stem: &str) -> Option<String> {
 
 pub(super) fn with_error(row: AnyElement, err: Option<String>, p: Palette) -> AnyElement {
     match err {
-        Some(msg) => div()
-            .child(row)
-            .child(error_banner(msg, p))
-            .into_any_element(),
+        Some(msg) => div().child(row).child(error_banner(msg, p)).into_any_element(),
         None => row,
     }
 }
@@ -201,10 +127,7 @@ pub(super) fn personal_slug(dir: &std::path::Path, base: &str, json: bool) -> St
             1 => format!("{base}-personal"),
             _ => format!("{base}-personal-{n}"),
         })
-        .find(|s| {
-            !dir.join(if json { format!("{s}.json") } else { s.clone() })
-                .exists()
-        })
+        .find(|s| !dir.join(if json { format!("{s}.json") } else { s.clone() }).exists())
         .unwrap_or_default()
 }
 
@@ -244,17 +167,14 @@ impl OrbisApp {
         if let Ok(mut v) = serde_json::from_slice::<Value>(&fs::read(&path).unwrap_or_default()) {
             v["id"] = json!(slug);
             v["name"] = json!(crate::i18n::tf(self.session.locale, "settings.theme_personal_name", &[("name", v["name"].as_str().unwrap_or(id))]));
-            let _ =
-                orbis_deck::write_atomic(&path, &serde_json::to_vec_pretty(&v).unwrap_or_default());
+            let _ = orbis_deck::write_atomic(&path, &serde_json::to_vec_pretty(&v).unwrap_or_default());
         }
     }
 
     /// Reveals `~/.config/orbis-music/` in Finder.
     pub(crate) fn open_config_folder(&mut self) {
         if let Some(home) = &self.shell.home {
-            let _ = std::process::Command::new("open")
-                .arg(&home.paths().root)
-                .spawn();
+            let _ = std::process::Command::new("open").arg(&home.paths().root).spawn();
         }
     }
 }

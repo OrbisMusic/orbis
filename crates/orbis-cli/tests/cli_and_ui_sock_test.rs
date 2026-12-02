@@ -20,11 +20,7 @@ fn temp_root(tag: &str) -> PathBuf {
 }
 
 fn orbis(home: &PathBuf, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_orbis"))
-        .args(args)
-        .env("ORBIS_HOME", home)
-        .output()
-        .expect("run orbis")
+    Command::new(env!("CARGO_BIN_EXE_orbis")).args(args).env("ORBIS_HOME", home).output().expect("run orbis")
 }
 
 #[test]
@@ -36,10 +32,7 @@ fn a_ui_sock_is_0600_and_round_trips_status_and_do() {
     let (server, rx) = UiSocketServer::start(&sock).expect("bind ui.sock");
     let mode = fs::metadata(&sock).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600);
-    assert!(
-        UiSocketServer::start(&sock).is_err(),
-        "must not steal a live socket"
-    );
+    assert!(UiSocketServer::start(&sock).is_err(), "must not steal a live socket");
 
     // Stub handler in place of GPUI's `execute_ui_command`.
     std::thread::spawn(move || {
@@ -54,10 +47,7 @@ fn a_ui_sock_is_0600_and_round_trips_status_and_do() {
     let status = ui_sock_request(&sock, "status", &json!({})).unwrap();
     assert_eq!(status["result"]["theme"], "studio-reference");
     let done = ui_sock_request(&sock, "theme.switch", &json!({ "id": "retro-98" })).unwrap();
-    assert_eq!(
-        done["result"],
-        json!({ "ran": "theme.switch", "args": { "id": "retro-98" } })
-    );
+    assert_eq!(done["result"], json!({ "ran": "theme.switch", "args": { "id": "retro-98" } }));
 
     // Independent of `orbis.sock`: no daemon socket is involved, and bad input is rejected.
     assert!(parse_request(r#"{"cmd":"../x"}"#).is_err());
@@ -75,17 +65,9 @@ fn b_check_exits_zero_on_valid_and_reports_exact_errors() {
     let good = home.paths().mods.join("good");
     fs::create_dir_all(&good).unwrap();
     fs::write(good.join("mod.json"), r#"{"name":"good"}"#).unwrap();
-    fs::write(
-        good.join("main.js"),
-        "import { View, text } from 'orbis-ui'; export default class G extends View { render() { return text('ok'); } }",
-    )
-    .unwrap();
+    fs::write(good.join("main.js"), "import { View, text } from 'orbis-ui'; export default class G extends View { render() { return text('ok'); } }").unwrap();
     let ok = orbis(&root, &["check", good.to_str().unwrap()]);
-    assert!(
-        ok.status.success(),
-        "{}",
-        String::from_utf8_lossy(&ok.stderr)
-    );
+    assert!(ok.status.success(), "{}", String::from_utf8_lossy(&ok.stderr));
 
     let bad = home.paths().mods.join("bad");
     fs::create_dir_all(&bad).unwrap();
@@ -136,35 +118,17 @@ fn e_generate_ui_deck_stays_backwards_compatible() {
     std::thread::spawn(move || {
         while let Ok((cmd, reply)) = req_rx.recv_blocking() {
             log.lock().unwrap().push(format!("{cmd:?}"));
-            let _ = reply.send_blocking(OrbisResponse::Ok {
-                message: "applied".into(),
-            });
+            let _ = reply.send_blocking(OrbisResponse::Ok { message: "applied".into() });
         }
     });
     let layout = serde_json::to_string(&orbis_deck::studio_reference_layout()).unwrap();
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     rt.block_on(async {
-        let ok = dispatch_tool(
-            &core,
-            "generate_ui_deck",
-            json!({ "slug": "ai", "layout_json": layout }),
-        )
-        .await;
+        let ok = dispatch_tool(&core, "generate_ui_deck", json!({ "slug": "ai", "layout_json": layout })).await;
         assert!(matches!(ok, OrbisResponse::Ok { .. }), "{ok:?}");
-        let bad = dispatch_tool(
-            &core,
-            "generate_ui_deck",
-            json!({ "slug": "x", "layout_json": "{" }),
-        )
-        .await;
-        assert!(
-            matches!(bad, OrbisResponse::Error { ref code, .. } if code == "invalid_layout_json")
-        );
-        let denied =
-            dispatch_tool(&core, "run_ui_command", json!({ "command": "app.reset" })).await;
+        let bad = dispatch_tool(&core, "generate_ui_deck", json!({ "slug": "x", "layout_json": "{" })).await;
+        assert!(matches!(bad, OrbisResponse::Error { ref code, .. } if code == "invalid_layout_json"));
+        let denied = dispatch_tool(&core, "run_ui_command", json!({ "command": "app.reset" })).await;
         assert!(matches!(denied, OrbisResponse::Error { ref code, .. } if code == "denied"));
     });
     assert_eq!(seen.lock().unwrap().len(), 1);

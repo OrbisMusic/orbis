@@ -1,13 +1,18 @@
-use super::state::{
-    ArtistIndexGroup, ArtistSort, artist_index_groups, artist_monogram, filter_and_sort_artists,
-    visible_artist_track_ids,
-};
+use super::state::{ArtistIndexGroup, ArtistSort, artist_index_groups, artist_monogram, filter_and_sort_artists, visible_artist_track_ids};
 use crate::rating::Ratings;
 use orbis_types::Track;
 use std::path::PathBuf;
 
 /// The groups `filter_and_sort_artists` keeps, in its order.
-fn sorted<'a>(groups: &'a [ArtistIndexGroup], tracks: &[Track], liked: &[String], fav: bool, q: &str, sort: ArtistSort, r: &Ratings) -> Vec<&'a ArtistIndexGroup> {
+fn sorted<'a>(
+    groups: &'a [ArtistIndexGroup],
+    tracks: &[Track],
+    liked: &[String],
+    fav: bool,
+    q: &str,
+    sort: ArtistSort,
+    r: &Ratings,
+) -> Vec<&'a ArtistIndexGroup> {
     filter_and_sort_artists(groups, tracks, liked, fav, q, sort, r).into_iter().map(|i| &groups[i]).collect()
 }
 

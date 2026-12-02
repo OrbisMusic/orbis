@@ -1,8 +1,5 @@
 use crate::theme::Palette;
-use gpui::{
-    AnyElement, FontStyle, FontWeight, HighlightStyle, IntoElement, ParentElement, Styled,
-    StyledText, div,
-};
+use gpui::{AnyElement, FontStyle, FontWeight, HighlightStyle, IntoElement, ParentElement, Styled, StyledText, div};
 use std::ops::Range;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,21 +66,9 @@ fn render_inline(raw: &str, p: Palette) -> StyledText {
         .into_iter()
         .map(|(range, style)| {
             let hs = match style {
-                InlineStyle::Bold => HighlightStyle {
-                    font_weight: Some(FontWeight::SEMIBOLD),
-                    color: Some(p.ink.into()),
-                    ..Default::default()
-                },
-                InlineStyle::Italic => HighlightStyle {
-                    font_style: Some(FontStyle::Italic),
-                    color: Some(p.subtle.into()),
-                    ..Default::default()
-                },
-                InlineStyle::Code => HighlightStyle {
-                    color: Some(p.accent.into()),
-                    background_color: Some(p.badge_bg.into()),
-                    ..Default::default()
-                },
+                InlineStyle::Bold => HighlightStyle { font_weight: Some(FontWeight::SEMIBOLD), color: Some(p.ink.into()), ..Default::default() },
+                InlineStyle::Italic => HighlightStyle { font_style: Some(FontStyle::Italic), color: Some(p.subtle.into()), ..Default::default() },
+                InlineStyle::Code => HighlightStyle { color: Some(p.accent.into()), background_color: Some(p.badge_bg.into()), ..Default::default() },
             };
             (range, hs)
         })
@@ -124,28 +109,40 @@ pub fn render_markdown(md: &str, p: Palette) -> AnyElement {
         if let Some(h) = trimmed.strip_prefix("### ").or_else(|| trimmed.strip_prefix("## ")).or_else(|| trimmed.strip_prefix("# ")) {
             let size = if trimmed.starts_with("# ") { 14.0 } else { 12.8 };
             blocks.push(
-                div().mt(p.px(4.0)).text_size(p.text(size)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink)
-                    .child(render_inline(h.trim(), p)).into_any_element(),
+                div()
+                    .mt(p.px(4.0))
+                    .text_size(p.text(size))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(p.ink)
+                    .child(render_inline(h.trim(), p))
+                    .into_any_element(),
             );
         } else if let Some(item) = trimmed.strip_prefix("- ").or_else(|| trimmed.strip_prefix("* ")) {
             blocks.push(
-                div().pl(p.px(4.0)).flex().items_start().gap(p.px(7.0))
+                div()
+                    .pl(p.px(4.0))
+                    .flex()
+                    .items_start()
+                    .gap(p.px(7.0))
                     .child(div().text_size(p.text(12.2)).text_color(p.accent).flex_shrink_0().child("•"))
-                    .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.2)).line_height(p.px(18.0)).text_color(p.ink).child(render_inline(item.trim(), p)))
+                    .child(
+                        div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.2)).line_height(p.px(18.0)).text_color(p.ink).child(render_inline(item.trim(), p)),
+                    )
                     .into_any_element(),
             );
         } else if let Some((num, item)) = split_ordered_item(trimmed) {
             blocks.push(
-                div().pl(p.px(2.0)).flex().items_start().gap(p.px(6.0))
+                div()
+                    .pl(p.px(2.0))
+                    .flex()
+                    .items_start()
+                    .gap(p.px(6.0))
                     .child(div().text_size(p.text(12.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.accent).flex_shrink_0().child(num.to_string()))
                     .child(div().flex_1().min_w(p.px(0.0)).text_size(p.text(12.2)).line_height(p.px(18.0)).text_color(p.ink).child(render_inline(item, p)))
                     .into_any_element(),
             );
         } else {
-            blocks.push(
-                div().w_full().text_size(p.text(12.2)).line_height(p.px(18.0)).text_color(p.ink)
-                    .child(render_inline(trimmed, p)).into_any_element(),
-            );
+            blocks.push(div().w_full().text_size(p.text(12.2)).line_height(p.px(18.0)).text_color(p.ink).child(render_inline(trimmed, p)).into_any_element());
         }
     }
     if !code_lines.is_empty() {
@@ -157,8 +154,16 @@ pub fn render_markdown(md: &str, p: Palette) -> AnyElement {
 
 fn render_code_block(code: &str, p: Palette) -> AnyElement {
     div()
-        .w_full().px(p.px(10.0)).py(p.px(8.0)).rounded(p.r(7.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
-        .text_size(p.text(11.4)).line_height(p.px(16.5)).text_color(p.subtle)
+        .w_full()
+        .px(p.px(10.0))
+        .py(p.px(8.0))
+        .rounded(p.r(7.0))
+        .bg(p.canvas)
+        .border(p.bw())
+        .border_color(p.edge)
+        .text_size(p.text(11.4))
+        .line_height(p.px(16.5))
+        .text_color(p.subtle)
         .child(code.to_string())
         .into_any_element()
 }

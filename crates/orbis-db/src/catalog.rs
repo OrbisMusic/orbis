@@ -99,8 +99,13 @@ pub(crate) fn set_derived_columns(tx: &Connection, t: &Track) -> Result<()> {
          WHERE id = ?1 AND disp_sig IS NULL",
     )?
     .execute(params![
-        t.id, sort_key(&t.title), sort_key(&t.artist), sort_key(&t.album), artist_key(&t.artist),
-        resolve_track_genre(t), i64::from(t.has_album())
+        t.id,
+        sort_key(&t.title),
+        sort_key(&t.artist),
+        sort_key(&t.album),
+        artist_key(&t.artist),
+        resolve_track_genre(t),
+        i64::from(t.has_album())
     ])?;
     Ok(())
 }
@@ -148,9 +153,8 @@ pub(crate) fn sync_display_batched(conn: &Connection, tracks: &[Track], batch: u
                    play_count = COALESCE((SELECT n FROM play_counts WHERE track_id = ?1), 0) WHERE id = ?1",
             )?;
             let mut fts_del = tx.prepare_cached("DELETE FROM tracks_fts WHERE rowid = (SELECT rowid FROM tracks WHERE id = ?1)")?;
-            let mut fts_add = tx.prepare_cached(
-                "INSERT INTO tracks_fts (rowid, disp_title, disp_artist, disp_album) SELECT rowid, ?2, ?3, ?4 FROM tracks WHERE id = ?1",
-            )?;
+            let mut fts_add =
+                tx.prepare_cached("INSERT INTO tracks_fts (rowid, disp_title, disp_artist, disp_album) SELECT rowid, ?2, ?3, ?4 FROM tracks WHERE id = ?1")?;
             let mut hide = tx.prepare_cached("UPDATE tracks SET visible = 0 WHERE id = ?1")?;
             for op in chunk {
                 match op {
@@ -158,9 +162,22 @@ pub(crate) fn sync_display_batched(conn: &Connection, tracks: &[Track], batch: u
                         let cover = t.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned());
                         let genre = resolve_track_genre(t);
                         update.execute(params![
-                            t.id, t.title, t.album, t.artist, cover, sig, sort_key(&t.title), sort_key(&t.artist), sort_key(&t.album),
-                            artist_key(&t.artist), genre, sort_key(&genre), t.cluster_key(), i64::from(t.has_album()),
-                            i64::from(t.sample_rate > 48_000 || t.bit_depth >= 24 || t.is_dsd), pos
+                            t.id,
+                            t.title,
+                            t.album,
+                            t.artist,
+                            cover,
+                            sig,
+                            sort_key(&t.title),
+                            sort_key(&t.artist),
+                            sort_key(&t.album),
+                            artist_key(&t.artist),
+                            genre,
+                            sort_key(&genre),
+                            t.cluster_key(),
+                            i64::from(t.has_album()),
+                            i64::from(t.sample_rate > 48_000 || t.bit_depth >= 24 || t.is_dsd),
+                            pos
                         ])?;
                         if *text_changed {
                             fts_del.execute([&t.id])?;
@@ -205,10 +222,7 @@ fn fill_fts_if_empty(conn: &Connection, batch: usize) -> Result<()> {
 
 /// A stable fingerprint of every input the display columns are computed from.
 fn display_sig(t: &Track, cover: Option<&str>) -> i64 {
-    let joined = format!(
-        "{}\0{}\0{}\0{}\0{}\0{}\0{}\0{}",
-        t.title, t.album, t.artist, t.genre, cover.unwrap_or(""), t.sample_rate, t.bit_depth, t.is_dsd
-    );
+    let joined = format!("{}\0{}\0{}\0{}\0{}\0{}\0{}\0{}", t.title, t.album, t.artist, t.genre, cover.unwrap_or(""), t.sample_rate, t.bit_depth, t.is_dsd);
     crate::fnv1a(joined.as_bytes()) as i64
 }
 
@@ -225,9 +239,7 @@ mod tests {
         OrbisStore::open(&db, dir.clone()).unwrap();
         OrbisStore::open(&db, dir.clone()).unwrap();
         let conn = Connection::open(&db).unwrap();
-        let names = |sql: &str| -> Vec<String> {
-            conn.prepare(sql).unwrap().query_map([], |r| r.get(0)).unwrap().flatten().collect()
-        };
+        let names = |sql: &str| -> Vec<String> { conn.prepare(sql).unwrap().query_map([], |r| r.get(0)).unwrap().flatten().collect() };
         let cols = names("SELECT name FROM pragma_table_info('tracks')");
         for c in ["scan_order", "title_sort", "artist_sort", "album_sort", "artist_key", "genre_resolved", "has_album"] {
             assert!(cols.iter().any(|x| x == c), "missing column {c}");
@@ -241,9 +253,20 @@ mod tests {
 
     fn track(id: &str, artist: &str, genre: &str) -> orbis_types::Track {
         orbis_types::Track {
-            id: id.into(), title: "T".into(), album: "A".into(), artist: artist.into(), genre: genre.into(), duration: 1.0,
-            sample_rate: 44_100, bit_depth: 16, format: "flac".into(), is_lossy: false, is_dsd: false, wave: Vec::new(),
-            cover_path: None, audio_path: format!("/x/{id}.flac").into(),
+            id: id.into(),
+            title: "T".into(),
+            album: "A".into(),
+            artist: artist.into(),
+            genre: genre.into(),
+            duration: 1.0,
+            sample_rate: 44_100,
+            bit_depth: 16,
+            format: "flac".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: Vec::new(),
+            cover_path: None,
+            audio_path: format!("/x/{id}.flac").into(),
         }
     }
 
@@ -263,7 +286,8 @@ mod tests {
         let (s, dir) = store("derived");
         let t = track("a", " Miles Davis ", "Lossless");
         s.save_user_tracks(std::slice::from_ref(&t)).unwrap();
-        let (key, genre): (String, String) = Connection::open(dir.join("db.sqlite")).unwrap()
+        let (key, genre): (String, String) = Connection::open(dir.join("db.sqlite"))
+            .unwrap()
             .query_row("SELECT artist_key, genre_resolved FROM tracks WHERE id = 'a'", [], |r| Ok((r.get(0)?, r.get(1)?)))
             .unwrap();
         assert_eq!(key, "miles davis");
@@ -289,8 +313,13 @@ mod tests {
         let (_s, dir) = store("ingest");
         let mut conn = crate::writer_ops::open_rw_connection(&dir.join("db.sqlite")).unwrap();
         let item = crate::writer::IngestTrack {
-            track: track("new", "Z", "Rock"), label: String::new(), fingerprint_blake3: String::new(),
-            curation: Default::default(), credits: Vec::new(), year: None, facts: Default::default(),
+            track: track("new", "Z", "Rock"),
+            label: String::new(),
+            fingerprint_blake3: String::new(),
+            curation: Default::default(),
+            credits: Vec::new(),
+            year: None,
+            facts: Default::default(),
         };
         crate::writer_ops::exec_ingest_batch(&mut conn, &[item]).unwrap();
         assert_eq!(scan_order(&dir.join("db.sqlite"), "new"), None);
@@ -340,8 +369,13 @@ mod tests {
         s.sync_display(&[orbis_types::Track { title: "Zed".into(), ..raw.clone() }]).unwrap();
         let mut conn = crate::writer_ops::open_rw_connection(&dir.join("db.sqlite")).unwrap();
         let item = crate::writer::IngestTrack {
-            track: raw, label: String::new(), fingerprint_blake3: String::new(),
-            curation: Default::default(), credits: Vec::new(), year: None, facts: Default::default(),
+            track: raw,
+            label: String::new(),
+            fingerprint_blake3: String::new(),
+            curation: Default::default(),
+            credits: Vec::new(),
+            year: None,
+            facts: Default::default(),
         };
         crate::writer_ops::exec_ingest_batch(&mut conn, &[item]).unwrap();
         assert_eq!(display_row(&conn, "a").1.as_deref(), Some("zed"), "raw tags must not overwrite display sort keys");
@@ -359,8 +393,12 @@ mod tests {
         super::sync_display_batched(&s.conn, &shown, 2).unwrap();
         let conn = Connection::open(dir.join("db.sqlite")).unwrap();
         let rows: Vec<String> = conn
-            .prepare("SELECT id || ':' || IFNULL(lib_order, '-') || ':' || visible || ':' || IFNULL(disp_title, '-') FROM tracks ORDER BY id").unwrap()
-            .query_map([], |r| r.get(0)).unwrap().flatten().collect();
+            .prepare("SELECT id || ':' || IFNULL(lib_order, '-') || ':' || visible || ':' || IFNULL(disp_title, '-') FROM tracks ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .flatten()
+            .collect();
         assert_eq!(rows, ["t0:4:1:T", "t1:3:1:T", "t2:2:1:T", "t3:1:1:Renamed", "t4:0:1:T", "t5:-:0:-", "t6:-:0:-"]);
         let fts: i64 = conn.query_row("SELECT COUNT(*) FROM tracks_fts", [], |r| r.get(0)).unwrap();
         assert_eq!(fts, 5);

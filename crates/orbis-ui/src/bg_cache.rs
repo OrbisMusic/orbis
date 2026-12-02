@@ -17,10 +17,14 @@ static LANDED: AtomicBool = AtomicBool::new(false);
 static WAKE: OnceLock<async_channel::Sender<()>> = OnceLock::new();
 
 /// Wakes the UI event loop when a background build lands (set once by the event loop).
-pub fn set_waker(tx: async_channel::Sender<()>) { let _ = WAKE.set(tx); }
+pub fn set_waker(tx: async_channel::Sender<()>) {
+    let _ = WAKE.set(tx);
+}
 
 /// `true` once per batch of landed builds: the next frame shows them.
-pub fn take_landed() -> bool { LANDED.swap(false, Ordering::AcqRel) }
+pub fn take_landed() -> bool {
+    LANDED.swap(false, Ordering::AcqRel)
+}
 
 struct Job<T> {
     key: u64,
@@ -37,16 +41,22 @@ struct State<T> {
 pub struct BgCache<T>(RefCell<State<T>>);
 
 impl<T> Default for BgCache<T> {
-    fn default() -> Self { Self(RefCell::new(State { ready: None, job: None })) }
+    fn default() -> Self {
+        Self(RefCell::new(State { ready: None, job: None }))
+    }
 }
 
 /// Clones share the landed value, not the running build.
 impl<T> Clone for BgCache<T> {
-    fn clone(&self) -> Self { Self(RefCell::new(State { ready: self.0.borrow().ready.clone(), job: None })) }
+    fn clone(&self) -> Self {
+        Self(RefCell::new(State { ready: self.0.borrow().ready.clone(), job: None }))
+    }
 }
 
 impl<T> std::fmt::Debug for BgCache<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("BgCache") }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("BgCache")
+    }
 }
 
 impl<T: Send + Sync + Default + 'static> BgCache<T> {
@@ -54,9 +64,15 @@ impl<T: Send + Sync + Default + 'static> BgCache<T> {
     /// (nothing valid, or `inline`) built right here. `make` gathers the build's owned inputs; it only runs when a
     /// build starts, never on a hit or while one is already running.
     pub fn get<F: FnOnce() -> T + Send + 'static>(&self, key: u64, valid: u64, inline: bool, make: impl FnOnce() -> F) -> Arc<T> {
-        if let Some(v) = self.try_get(key, valid, inline, make) { return v; }
+        if let Some(v) = self.try_get(key, valid, inline, make) {
+            return v;
+        }
         let mut st = self.0.borrow_mut();
-        if let Some((_, v, val)) = &st.ready && *v == valid { return Arc::clone(val); }
+        if let Some((_, v, val)) = &st.ready
+            && *v == valid
+        {
+            return Arc::clone(val);
+        }
         // Nothing valid to show: wait for the build (a panicked build shows empty rather than taking the UI down).
         let job = st.job.take().expect("try_get started it");
         let v = Arc::new(job.rx.recv().unwrap_or_default());
@@ -68,7 +84,11 @@ impl<T: Send + Sync + Default + 'static> BgCache<T> {
     /// caller keeps what it already shows. Never waits.
     pub fn try_get<F: FnOnce() -> T + Send + 'static>(&self, key: u64, valid: u64, inline: bool, make: impl FnOnce() -> F) -> Option<Arc<T>> {
         let mut st = self.0.borrow_mut();
-        if let Some((k, _, v)) = &st.ready && *k == key { return Some(Arc::clone(v)); }
+        if let Some((k, _, v)) = &st.ready
+            && *k == key
+        {
+            return Some(Arc::clone(v));
+        }
         if inline {
             st.job = None;
             let v = Arc::new(make()());
@@ -81,7 +101,11 @@ impl<T: Send + Sync + Default + 'static> BgCache<T> {
                 Err(TryRecvError::Empty) => st.job = Some(job),
                 Err(TryRecvError::Disconnected) => {}
             }
-            if let Some((k, _, v)) = &st.ready && *k == key { return Some(Arc::clone(v)); }
+            if let Some((k, _, v)) = &st.ready
+                && *k == key
+            {
+                return Some(Arc::clone(v));
+            }
         }
         if st.job.as_ref().is_none_or(|j| j.key != key) {
             let (tx, rx) = channel();
@@ -89,7 +113,9 @@ impl<T: Send + Sync + Default + 'static> BgCache<T> {
             std::thread::spawn(move || {
                 if tx.send(build()).is_ok() {
                     LANDED.store(true, Ordering::Release);
-                    if let Some(w) = WAKE.get() { let _ = w.try_send(()); }
+                    if let Some(w) = WAKE.get() {
+                        let _ = w.try_send(());
+                    }
                 }
             });
             st.job = Some(Job { key, valid, rx });
@@ -110,12 +136,19 @@ mod tests {
 
         // A slow build for key 2 on the same data: key 1's rows stand in.
         let (go, wait) = mpsc::channel::<()>();
-        let first = cache.get(2, 7, false, move || move || { wait.recv().unwrap(); vec![2] });
+        let first = cache.get(2, 7, false, move || {
+            move || {
+                wait.recv().unwrap();
+                vec![2]
+            }
+        });
         assert_eq!(*first, [1], "stale but still valid");
         go.send(()).unwrap();
         let landed = loop {
             let v = cache.get(2, 7, false, || -> fn() -> Vec<u32> { unreachable!("already building") });
-            if *v == [2] { break v; }
+            if *v == [2] {
+                break v;
+            }
             std::thread::yield_now();
         };
         assert_eq!(*landed, [2]);

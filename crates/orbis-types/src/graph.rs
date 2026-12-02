@@ -181,7 +181,16 @@ pub struct LensCriteria {
 pub fn parse_key_token(raw: &str) -> Option<String> {
     const SHARPS: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
     let mut chars = raw.chars();
-    let base = match chars.next()?.to_ascii_uppercase() { 'C' => 0, 'D' => 2, 'E' => 4, 'F' => 5, 'G' => 7, 'A' => 9, 'B' => 11, _ => return None };
+    let base = match chars.next()?.to_ascii_uppercase() {
+        'C' => 0,
+        'D' => 2,
+        'E' => 4,
+        'F' => 5,
+        'G' => 7,
+        'A' => 9,
+        'B' => 11,
+        _ => return None,
+    };
     let rest = chars.as_str();
     let (shift, mode) = match rest.chars().next() {
         Some('#') => (1, &rest[1..]),
@@ -190,7 +199,11 @@ pub fn parse_key_token(raw: &str) -> Option<String> {
         _ => (0, rest),
     };
     let mode = mode.trim_start_matches(['-', '_', ' ']).to_ascii_lowercase();
-    let minor = match mode.as_str() { "" | "maj" | "major" => false, "m" | "min" | "minor" => true, _ => return None };
+    let minor = match mode.as_str() {
+        "" | "maj" | "major" => false,
+        "m" | "min" | "minor" => true,
+        _ => return None,
+    };
     Some(format!("{} {}", SHARPS[(base + shift) % 12], if minor { "minor" } else { "major" }))
 }
 

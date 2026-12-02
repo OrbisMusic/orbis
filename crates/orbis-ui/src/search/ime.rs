@@ -104,7 +104,9 @@ impl EntityInputHandler for OrbisApp {
     }
 
     fn selected_text_range(&mut self, _: bool, _: &mut Window, _: &mut Context<Self>) -> Option<UTF16Selection> {
-        if !self.search_ime_active() { return self.active_text_buf().map(|b| crate::text_field::ime_selection(b)); }
+        if !self.search_ime_active() {
+            return self.active_text_buf().map(|b| crate::text_field::ime_selection(b));
+        }
         let q = &self.search_view.query;
         let sel = clamp_utf8_range(q, self.search_view.selected_range.clone());
         Some(UTF16Selection { range: range_utf8_to_utf16(q, sel), reversed: self.search_view.selection_reversed })
@@ -120,7 +122,9 @@ impl EntityInputHandler for OrbisApp {
     }
 
     fn unmark_text(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        if self.search_view.marked_range.take().is_some() | crate::text_field::ime_unmark() { cx.notify(); }
+        if self.search_view.marked_range.take().is_some() | crate::text_field::ime_unmark() {
+            cx.notify();
+        }
     }
 
     fn replace_text_in_range(&mut self, range: Option<Range<usize>>, text: &str, _: &mut Window, cx: &mut Context<Self>) {
@@ -171,7 +175,9 @@ impl EntityInputHandler for OrbisApp {
     }
 
     fn character_index_for_point(&mut self, point: Point<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
-        if !self.search_ime_active() { return self.active_text_buf().map(|b| crate::text_field::ime_index_for_x(b, point.x)); }
+        if !self.search_ime_active() {
+            return self.active_text_buf().map(|b| crate::text_field::ime_index_for_x(b, point.x));
+        }
         let idx = index_for_window_x(&self.search_view.input_layout.borrow(), point.x);
         Some(utf8_to_utf16(&self.search_view.query, idx))
     }

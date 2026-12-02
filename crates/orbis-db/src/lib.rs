@@ -3,15 +3,15 @@ mod catalog;
 pub mod catalog_graph;
 pub mod editions;
 mod graph_queries;
-mod library_query;
 pub mod lens;
+mod library_query;
 pub mod metadata_store;
 pub mod queue_store;
 pub mod scanner;
 pub mod separators;
 mod session;
-mod user_state;
 pub mod tag_credits;
+mod user_state;
 pub mod writer;
 mod writer_ops;
 
@@ -75,8 +75,12 @@ pub fn fnv1a(bytes: &[u8]) -> u64 {
     h
 }
 
-pub fn restrict_private_dir(path: &Path) { restrict_mode(path, 0o700); }
-pub fn restrict_private_file(path: &Path) { restrict_mode(path, 0o600); }
+pub fn restrict_private_dir(path: &Path) {
+    restrict_mode(path, 0o700);
+}
+pub fn restrict_private_file(path: &Path) {
+    restrict_mode(path, 0o600);
+}
 
 fn restrict_mode(path: &Path, mode: u32) {
     #[cfg(unix)]
@@ -90,9 +94,7 @@ fn restrict_mode(path: &Path, mode: u32) {
 
 impl OrbisStore {
     pub fn app_support_dir() -> PathBuf {
-        dirs::data_dir()
-            .unwrap_or_else(|| std::env::temp_dir().join(format!("orbis-data-{}", std::process::id())))
-            .join("app.orbis.music")
+        dirs::data_dir().unwrap_or_else(|| std::env::temp_dir().join(format!("orbis-data-{}", std::process::id()))).join("app.orbis.music")
     }
 
     pub fn open_default() -> Result<Self> {
@@ -125,17 +127,32 @@ impl OrbisStore {
                 };
                 seen_ids.insert(st.id.clone());
                 tracks.push(Track {
-                    id: st.id, title: st.title, album: st.album, artist: st.artist, genre: st.genre,
-                    duration: st.duration, sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(),
-                    is_lossy: false, is_dsd: false, wave,
+                    id: st.id,
+                    title: st.title,
+                    album: st.album,
+                    artist: st.artist,
+                    genre: st.genre,
+                    duration: st.duration,
+                    sample_rate: 44_100,
+                    bit_depth: 16,
+                    format: "FLAC".into(),
+                    is_lossy: false,
+                    is_dsd: false,
+                    wave,
                     cover_path: Some(st.cover_path).filter(|p| p.exists()),
                     audio_path: st.audio_path,
                 });
             }
             for (i, sm) in seed.mixes.into_iter().enumerate() {
                 mixes.push(Mix {
-                    key: format!("seed:{i}"), art: (i % 10) as u8, first: sm.first, last: sm.last, genre: sm.genre, description: sm.description,
-                    ids: sm.ids, cover_path: Some(sm.cover_path).filter(|p| p.exists()),
+                    key: format!("seed:{i}"),
+                    art: (i % 10) as u8,
+                    first: sm.first,
+                    last: sm.last,
+                    genre: sm.genre,
+                    description: sm.description,
+                    ids: sm.ids,
+                    cover_path: Some(sm.cover_path).filter(|p| p.exists()),
                 });
             }
         }
@@ -149,9 +166,17 @@ impl OrbisStore {
              FROM tracks WHERE scan_order IS NOT NULL ORDER BY scan_order DESC",
         ) && let Ok(rows) = stmt.query_map([], |r| {
             Ok(Track {
-                id: r.get(0)?, title: r.get(1)?, album: r.get(2)?, artist: r.get(3)?, genre: r.get(4)?,
-                duration: r.get(5)?, sample_rate: r.get(6)?, bit_depth: r.get(7)?, format: r.get(8)?,
-                is_lossy: r.get(9)?, is_dsd: r.get(10)?,
+                id: r.get(0)?,
+                title: r.get(1)?,
+                album: r.get(2)?,
+                artist: r.get(3)?,
+                genre: r.get(4)?,
+                duration: r.get(5)?,
+                sample_rate: r.get(6)?,
+                bit_depth: r.get(7)?,
+                format: r.get(8)?,
+                is_lossy: r.get(9)?,
+                is_dsd: r.get(10)?,
                 wave: Vec::new(),
                 cover_path: r.get::<_, Option<String>>(11)?.map(PathBuf::from),
                 audio_path: PathBuf::from(r.get::<_, String>(12)?),
@@ -162,16 +187,17 @@ impl OrbisStore {
             tracks.extend(rows.into_iter().zip(up).filter(|(t, up)| *up && keep(t)).map(|(t, _)| t));
         }
         // Titles already stored before capitalization existed get it on load too.
-        for t in &mut tracks { scanner::capitalize_words(&mut t.title); }
+        for t in &mut tracks {
+            scanner::capitalize_words(&mut t.title);
+        }
         (tracks, mixes)
     }
 
     /// One track's waveform and whether it is the analysed one (else the scanner's placeholder, until the
     /// background analysis saves the real 256-band wave).
     pub fn waveform(&self, id: &str) -> Option<(Vec<u8>, bool)> {
-        let (json, analysed): (String, bool) = self.conn
-            .query_row("SELECT waveform_json, lufs IS NOT NULL FROM tracks WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
-            .ok()?;
+        let (json, analysed): (String, bool) =
+            self.conn.query_row("SELECT waveform_json, lufs IS NOT NULL FROM tracks WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).ok()?;
         serde_json::from_str::<Vec<u8>>(&json).ok().filter(|w| !w.is_empty()).map(|w| (w, analysed))
     }
 

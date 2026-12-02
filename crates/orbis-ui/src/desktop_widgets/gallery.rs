@@ -3,7 +3,12 @@
 use super::model::{WidgetKind, WidgetSize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Category { All, Playback, Meters, Library }
+pub enum Category {
+    All,
+    Playback,
+    Meters,
+    Library,
+}
 
 pub fn kind_label_key(kind: WidgetKind) -> &'static str {
     match kind {

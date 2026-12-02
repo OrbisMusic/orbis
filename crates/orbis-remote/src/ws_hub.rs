@@ -69,7 +69,9 @@ fn grows_queue(cmd: &OrbisCommand) -> bool {
         OrbisCommand::PlayTrack { .. }
             | OrbisCommand::EnqueueTrack { .. }
             | OrbisCommand::StartOrbitRadio { .. }
-            | OrbisCommand::QueueEdit { edit: QueueEdit::Append { .. } | QueueEdit::InsertNext { .. } | QueueEdit::CopyOrMoveNext { .. } | QueueEdit::AppendRadio { .. } }
+            | OrbisCommand::QueueEdit {
+                edit: QueueEdit::Append { .. } | QueueEdit::InsertNext { .. } | QueueEdit::CopyOrMoveNext { .. } | QueueEdit::AppendRadio { .. }
+            }
     )
 }
 
@@ -77,10 +79,7 @@ fn grows_queue(cmd: &OrbisCommand) -> bool {
 /// `MAX_REMOTE_QUEUE_IDS` (the same bound a replaced queue gets), so a remote can't grow it without limit.
 pub(crate) async fn forward_remote_command(core: &CoreHandle, cmd: OrbisCommand) -> OrbisResponse {
     if !is_remote_command_allowed(&cmd) {
-        return OrbisResponse::Error {
-            code: "forbidden_remote_command".into(),
-            message: "command is restricted to local desktop control".into(),
-        };
+        return OrbisResponse::Error { code: "forbidden_remote_command".into(), message: "command is restricted to local desktop control".into() };
     }
     if grows_queue(&cmd)
         && let OrbisResponse::Snapshot(s) = core.send(OrbisCommand::GetSnapshot).await
@@ -91,24 +90,13 @@ pub(crate) async fn forward_remote_command(core: &CoreHandle, cmd: OrbisCommand)
     core.send(cmd).await
 }
 
-async fn send_timed(
-    ws_tx: &mut futures_util::stream::SplitSink<WebSocket, Message>,
-    msg: Message,
-) -> bool {
-    tokio::time::timeout(WS_WRITE_TIMEOUT, ws_tx.send(msg))
-        .await
-        .is_ok_and(|r| r.is_ok())
+async fn send_timed(ws_tx: &mut futures_util::stream::SplitSink<WebSocket, Message>, msg: Message) -> bool {
+    tokio::time::timeout(WS_WRITE_TIMEOUT, ws_tx.send(msg)).await.is_ok_and(|r| r.is_ok())
 }
 
 /// Handles one authenticated remote WebSocket session with allowlisted commands, lock-free metering,
 /// write timeouts, and immediate revocation termination.
-pub async fn handle_ws_session(
-    socket: WebSocket,
-    core: CoreHandle,
-    auth: Arc<PairingManager>,
-    device_id: String,
-    _permit: OwnedSemaphorePermit,
-) {
+pub async fn handle_ws_session(socket: WebSocket, core: CoreHandle, auth: Arc<PairingManager>, device_id: String, _permit: OwnedSemaphorePermit) {
     let (mut ws_tx, mut ws_rx) = socket.split();
     let mut revoked_rx = auth.subscribe_revocations();
     if !auth.is_device_active(&device_id) {
@@ -224,17 +212,8 @@ pub async fn handle_ws_session(
     }
 }
 
-async fn send_revoked_close(
-    ws_tx: &mut futures_util::stream::SplitSink<WebSocket, Message>,
-) {
-    let _ = send_timed(
-        ws_tx,
-        Message::Close(Some(CloseFrame {
-            code: WS_CLOSE_REVOKED,
-            reason: "device revoked".into(),
-        })),
-    )
-    .await;
+async fn send_revoked_close(ws_tx: &mut futures_util::stream::SplitSink<WebSocket, Message>) {
+    let _ = send_timed(ws_tx, Message::Close(Some(CloseFrame { code: WS_CLOSE_REVOKED, reason: "device revoked".into() }))).await;
 }
 
 #[cfg(test)]

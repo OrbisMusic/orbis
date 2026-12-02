@@ -74,11 +74,7 @@ impl Default for UserSettings {
 impl UserSettings {
     /// Returns a normalized copy with `zoom` clamped to `0.5..=2.5` and non-empty `locale`.
     pub fn normalized(mut self) -> Self {
-        self.zoom = if self.zoom.is_finite() {
-            self.zoom.clamp(ZOOM_MIN, ZOOM_MAX)
-        } else {
-            1.0
-        };
+        self.zoom = if self.zoom.is_finite() { self.zoom.clamp(ZOOM_MIN, ZOOM_MAX) } else { 1.0 };
         if self.locale.trim().is_empty() {
             self.locale = "en".into();
         }

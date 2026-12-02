@@ -1,9 +1,6 @@
 use orbis_control::TokioRuntimeHost;
 use orbis_deck::{CapabilityGrant, CapabilitySpec, FsAccess, ModManifest, OrbisHome, UserSettings};
-use orbis_shell::{
-    AsyncIoBackend, CapabilityEnforcer, ModActionRequest, ModVmInstance, ModVmServices,
-    OrbisHostSnapshot, UiNodeKind, UiNodeSpec,
-};
+use orbis_shell::{AsyncIoBackend, CapabilityEnforcer, ModActionRequest, ModVmInstance, ModVmServices, OrbisHostSnapshot, UiNodeKind, UiNodeSpec};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::fs;
@@ -67,37 +64,19 @@ export default class T extends View {
   }
 }
 "#,
-    ).unwrap();
-    let manifest = ModManifest {
-        name: "timer-mod".into(),
-        ..Default::default()
-    };
+    )
+    .unwrap();
+    let manifest = ModManifest { name: "timer-mod".into(), ..Default::default() };
     let snap = OrbisHostSnapshot {
         tracks: vec![json!({ "title": "Kind of Blue", "artist": "Miles", "liked": true })],
         albums: vec![json!({ "title": "Blue", "artist": "Miles Davis" })],
         shared: BTreeMap::from([("k".into(), json!("ok"))]),
         ..Default::default()
     };
-    let svc = ModVmServices {
-        home: Some(home.clone()),
-        ..Default::default()
-    };
-    let mut vm = ModVmInstance::mount_with_services(
-        &mod_dir,
-        manifest.clone(),
-        json!({}),
-        false,
-        &snap,
-        svc.clone(),
-    );
-    assert!(vm.drain_actions().contains(&ModActionRequest::SetShared {
-        key: "spawned".into(),
-        value: json!(true)
-    }));
-    assert_eq!(
-        find_text(vm.render_if_dirty(&snap), "sh:"),
-        Some("sh:ok|t:1|a:1")
-    );
+    let svc = ModVmServices { home: Some(home.clone()), ..Default::default() };
+    let mut vm = ModVmInstance::mount_with_services(&mod_dir, manifest.clone(), json!({}), false, &snap, svc.clone());
+    assert!(vm.drain_actions().contains(&ModActionRequest::SetShared { key: "spawned".into(), value: json!(true) }));
+    assert_eq!(find_text(vm.render_if_dirty(&snap), "sh:"), Some("sh:ok|t:1|a:1"));
     assert_eq!(vm.active_timer_count(), 2);
 
     let now = Instant::now() + Duration::from_millis(30);
@@ -108,22 +87,12 @@ export default class T extends View {
     assert_eq!(find_text(&t2, "ticks:"), Some("ticks:2|after:true"));
 
     let acts = vm.dispatch_event(t2.children[2].events.click.unwrap(), json!({}));
-    assert!(acts.contains(&ModActionRequest::OpenOverlay {
-        mod_name: "dlg".into(),
-        props: json!({"id": 1})
-    }));
-    assert!(acts.contains(&ModActionRequest::CloseOverlay {
-        id: Some("dlg".into())
-    }));
-    assert!(acts.contains(&ModActionRequest::Notify {
-        title: "Hi".into(),
-        body: None,
-        level: "success".into()
-    }));
+    assert!(acts.contains(&ModActionRequest::OpenOverlay { mod_name: "dlg".into(), props: json!({"id": 1}) }));
+    assert!(acts.contains(&ModActionRequest::CloseOverlay { id: Some("dlg".into()) }));
+    assert!(acts.contains(&ModActionRequest::Notify { title: "Hi".into(), body: None, level: "success".into() }));
     vm.shutdown();
 
-    let mut chk_vm =
-        ModVmInstance::mount_with_services(&mod_dir, manifest, json!({}), true, &snap, svc);
+    let mut chk_vm = ModVmInstance::mount_with_services(&mod_dir, manifest, json!({}), true, &snap, svc);
     let _ = chk_vm.tick_timers(Instant::now() + Duration::from_millis(30));
     chk_vm.shutdown();
     drop(vm); // localStorage is saved on a background thread; dropping waits for it.
@@ -145,10 +114,7 @@ fn async_io_bridge_honors_timeout_ms_and_skips_during_check() {
             let mut buf = [0u8; 256];
             let _ = sock.read(&mut buf).await;
             let body = r#"{"msg":"hi"}"#;
-            let resp = format!(
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
-                body.len()
-            );
+            let resp = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len());
             let _ = sock.write_all(resp.as_bytes()).await;
         });
         addr
@@ -188,38 +154,16 @@ export default class IoMod extends View {
 
     let manifest = ModManifest {
         name: "io-mod".into(),
-        capabilities: CapabilitySpec {
-            net: vec!["127.0.0.1".into()],
-            fs: Some(FsAccess::AppHome),
-            exec: vec!["/bin/sh".into()],
-        },
+        capabilities: CapabilitySpec { net: vec!["127.0.0.1".into()], fs: Some(FsAccess::AppHome), exec: vec!["/bin/sh".into()] },
         ..Default::default()
     };
-    let grant = CapabilityGrant {
-        digest: manifest.capability_digest(),
-        granted: true,
-    };
-    let settings = UserSettings {
-        capability_grants: BTreeMap::from([("io-mod".into(), grant)]),
-        ..Default::default()
-    };
-    let svc = ModVmServices {
-        home: Some(home),
-        io: Some(io),
-        settings,
-        shipped_verified: false,
-    };
+    let grant = CapabilityGrant { digest: manifest.capability_digest(), granted: true };
+    let settings = UserSettings { capability_grants: BTreeMap::from([("io-mod".into(), grant)]), ..Default::default() };
+    let svc = ModVmServices { home: Some(home), io: Some(io), settings, shipped_verified: false };
     let snap = OrbisHostSnapshot::default();
     let props = json!({ "url": format!("http://{addr}/data"), "file": note_path });
 
-    let mut chk = ModVmInstance::mount_with_services(
-        &mod_dir,
-        manifest.clone(),
-        props.clone(),
-        true,
-        &snap,
-        svc.clone(),
-    );
+    let mut chk = ModVmInstance::mount_with_services(&mod_dir, manifest.clone(), props.clone(), true, &snap, svc.clone());
     assert!(!chk.check_warnings().is_empty() && chk.pending_async_count() == 0);
     chk.shutdown();
 
@@ -232,19 +176,9 @@ export default class IoMod extends View {
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(
-        t0.elapsed() < Duration::from_millis(1500),
-        "took {:?}",
-        t0.elapsed()
-    );
-    assert_eq!(
-        find_text(vm.render_if_dirty(&snap), "status:"),
-        Some("status:hi:ok:true")
-    );
-    assert_eq!(
-        fs::read_to_string(root.join("data/note.txt")).unwrap(),
-        "hi"
-    );
+    assert!(t0.elapsed() < Duration::from_millis(1500), "took {:?}", t0.elapsed());
+    assert_eq!(find_text(vm.render_if_dirty(&snap), "status:"), Some("status:hi:ok:true"));
+    assert_eq!(fs::read_to_string(root.join("data/note.txt")).unwrap(), "hi");
     vm.shutdown();
     let _ = fs::remove_dir_all(&root);
 }
@@ -264,7 +198,8 @@ export default class F extends View {
   render() { return v_flex().children(Array.from({ length: 5000 }, () => text("x"))); }
 }
 "#,
-    ).unwrap();
+    )
+    .unwrap();
     let manifest = ModManifest { name: "flood-mod".into(), ..Default::default() };
     let snap = OrbisHostSnapshot::default();
     let svc = ModVmServices { home: Some(home.clone()), ..Default::default() };
@@ -284,9 +219,7 @@ fn mount_js(tag: &str, js: &str) -> (PathBuf, ModVmInstance) {
     fs::write(mod_dir.join("main.js"), js).unwrap();
     let manifest = ModManifest { name: tag.into(), ..Default::default() };
     let svc = ModVmServices { home: Some(home), ..Default::default() };
-    let vm = ModVmInstance::mount_with_services(
-        &mod_dir, manifest, json!({}), false, &OrbisHostSnapshot::default(), svc,
-    );
+    let vm = ModVmInstance::mount_with_services(&mod_dir, manifest, json!({}), false, &OrbisHostSnapshot::default(), svc);
     (root, vm)
 }
 

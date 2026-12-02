@@ -64,7 +64,9 @@ pub struct ToastQueue {
 }
 
 impl Default for ToastQueue {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl ToastQueue {
@@ -72,17 +74,29 @@ impl ToastQueue {
         Self { items: Vec::new(), inbox: Vec::new(), next_id: 1, expanded: false, last_step: Instant::now() }
     }
 
-    pub fn is_empty(&self) -> bool { self.items.is_empty() }
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
 
-    pub fn live_count(&self) -> usize { self.items.iter().filter(|t| t.dismissed_at.is_none()).count() }
+    pub fn live_count(&self) -> usize {
+        self.items.iter().filter(|t| t.dismissed_at.is_none()).count()
+    }
 
-    pub fn unread_count(&self) -> usize { self.inbox.iter().filter(|e| e.unread).count() }
+    pub fn unread_count(&self) -> usize {
+        self.inbox.iter().filter(|e| e.unread).count()
+    }
 
-    pub fn mark_all_read(&mut self) { self.inbox.iter_mut().for_each(|e| e.unread = false); }
+    pub fn mark_all_read(&mut self) {
+        self.inbox.iter_mut().for_each(|e| e.unread = false);
+    }
 
-    pub fn remove_entry(&mut self, id: u64) { self.inbox.retain(|e| e.id != id); }
+    pub fn remove_entry(&mut self, id: u64) {
+        self.inbox.retain(|e| e.id != id);
+    }
 
-    pub fn clear_inbox(&mut self) { self.inbox.clear(); }
+    pub fn clear_inbox(&mut self) {
+        self.inbox.clear();
+    }
 
     /// Seconds since the newest unread entry arrived while the bell is still swinging.
     pub fn ring_secs(&self, now: Instant) -> Option<f32> {
@@ -98,7 +112,9 @@ impl ToastQueue {
         }
         let mut count = 1;
         if let Some(top) = self.inbox.first()
-            && top.id != id && top.kind == kind && top.message == msg
+            && top.id != id
+            && top.kind == kind
+            && top.message == msg
         {
             count = top.count + 1;
             self.inbox.remove(0);
@@ -121,17 +137,20 @@ impl ToastQueue {
         let closable = kind == ToastKind::Update;
         let message: String = msg.into();
         self.log(id, kind, &message, now);
-        self.items.insert(0, ToastItem {
-            id,
-            kind,
-            message,
-            created_at: now,
-            icon_at: now,
-            duration: kind.default_duration(),
-            elapsed_live: Duration::ZERO,
-            dismissed_at: None,
-            closable,
-        });
+        self.items.insert(
+            0,
+            ToastItem {
+                id,
+                kind,
+                message,
+                created_at: now,
+                icon_at: now,
+                duration: kind.default_duration(),
+                elapsed_live: Duration::ZERO,
+                dismissed_at: None,
+                closable,
+            },
+        );
         id
     }
 
@@ -176,7 +195,9 @@ impl ToastQueue {
         let mut changed = false;
         if !self.expanded {
             for item in &mut self.items {
-                if item.dismissed_at.is_none() && let Some(dur) = item.duration {
+                if item.dismissed_at.is_none()
+                    && let Some(dur) = item.duration
+                {
                     let step = dt.min(now.saturating_duration_since(item.created_at));
                     item.elapsed_live += step;
                     if item.elapsed_live >= dur {
@@ -187,9 +208,7 @@ impl ToastQueue {
             }
         }
         let before = self.items.len();
-        self.items.retain(|t| {
-            t.dismissed_at.is_none_or(|d| now.saturating_duration_since(d).as_secs_f32() < EXIT_SECS)
-        });
+        self.items.retain(|t| t.dismissed_at.is_none_or(|d| now.saturating_duration_since(d).as_secs_f32() < EXIT_SECS));
         if self.items.is_empty() {
             self.expanded = false;
         }
@@ -201,14 +220,14 @@ impl ToastQueue {
 
     pub fn step(&mut self, now: Instant) -> bool {
         self.tick(now);
-        self.ring_secs(now).is_some() || self.items.iter().any(|t| {
-            t.dismissed_at.is_some()
-                || t.kind == ToastKind::Loading
-                || now.saturating_duration_since(t.created_at).as_secs_f32() < ENTER_SECS
-                || (matches!(t.kind, ToastKind::Success | ToastKind::Error)
-                    && now.saturating_duration_since(t.icon_at).as_secs_f32()
-                        < ICON_DELAY_SECS + ICON_POP_SECS + 0.05)
-        })
+        self.ring_secs(now).is_some()
+            || self.items.iter().any(|t| {
+                t.dismissed_at.is_some()
+                    || t.kind == ToastKind::Loading
+                    || now.saturating_duration_since(t.created_at).as_secs_f32() < ENTER_SECS
+                    || (matches!(t.kind, ToastKind::Success | ToastKind::Error)
+                        && now.saturating_duration_since(t.icon_at).as_secs_f32() < ICON_DELAY_SECS + ICON_POP_SECS + 0.05)
+            })
     }
 }
 
@@ -286,7 +305,9 @@ mod tests {
         q.push_at(ToastKind::Blank, "Shuffle off", t0);
         assert_eq!(q.inbox.len(), 3, "acknowledgements stay out of the inbox");
 
-        for i in 0..100 { q.push_at(ToastKind::Success, format!("m{i}"), t0); }
+        for i in 0..100 {
+            q.push_at(ToastKind::Success, format!("m{i}"), t0);
+        }
         assert_eq!(q.inbox.len(), INBOX_CAP);
     }
 }

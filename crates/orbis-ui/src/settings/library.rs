@@ -5,8 +5,8 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
+    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, div,
+    prelude::FluentBuilder,
 };
 use orbis_db::OrbisStore;
 
@@ -54,7 +54,12 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         .opacity(if app.importing { 0.6 } else { 1.0 })
         .hover(|s| s.opacity(0.9))
         .child(icon_svg("folder", 14.0 * p.m.zoom, p.primary_ink))
-        .child(div().text_size(p.text(12.5)).font_weight(FontWeight::SEMIBOLD).child(t(loc, if app.importing { "settings.scanning" } else { "settings.scan_now" })))
+        .child(
+            div()
+                .text_size(p.text(12.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(t(loc, if app.importing { "settings.scanning" } else { "settings.scan_now" })),
+        )
         .on_click(cx.listener(|this, _, _, cx| {
             this.import_library_folders(cx);
             cx.notify();
@@ -64,8 +69,17 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     let n_removed = app.session.removed_tracks.len().to_string();
     let restore_btn = div()
         .id("set-restore-removed")
-        .h(p.px(34.0)).px(p.px(15.0)).rounded(p.r(999.0)).border(p.bw()).border_color(p.edge).text_color(p.ink)
-        .flex().items_center().gap(p.px(7.0)).cursor_pointer().hover(|s| s.border_color(p.accent))
+        .h(p.px(34.0))
+        .px(p.px(15.0))
+        .rounded(p.r(999.0))
+        .border(p.bw())
+        .border_color(p.edge)
+        .text_color(p.ink)
+        .flex()
+        .items_center()
+        .gap(p.px(7.0))
+        .cursor_pointer()
+        .hover(|s| s.border_color(p.accent))
         .child(icon_svg("undo-2", 14.0 * p.m.zoom, p.ink))
         .child(div().text_size(p.text(12.5)).font_weight(FontWeight::SEMIBOLD).child(tf(loc, "library.restore_removed", &[("n", &n_removed)])))
         .on_click(cx.listener(|this, _, _, cx| {
@@ -103,7 +117,17 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
             .gap(p.px(12.0))
             .border_b(p.bw())
             .border_color(p.row_border)
-            .child(div().size(p.px(36.0)).rounded(p.r(10.0)).bg(Rgba { a: 0.14, ..p.accent }).flex().items_center().justify_center().flex_shrink_0().child(icon_svg("folder", 18.0 * p.m.zoom, p.accent)))
+            .child(
+                div()
+                    .size(p.px(36.0))
+                    .rounded(p.r(10.0))
+                    .bg(Rgba { a: 0.14, ..p.accent })
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .flex_shrink_0()
+                    .child(icon_svg("folder", 18.0 * p.m.zoom, p.accent)),
+            )
             .child(
                 div()
                     .flex_1()
@@ -137,13 +161,26 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     let mut folder_rows: Vec<AnyElement> = app.session.library_folders.iter().enumerate().map(|(i, f)| folder_row(i, f)).collect();
     if folder_rows.is_empty() {
         folder_rows.push(
-            div().w_full().px(p.px(16.0)).py(p.px(14.0)).border_b(p.bw()).border_color(p.row_border)
-                .text_size(p.text(12.5)).text_color(p.muted).child(t(loc, "settings.no_folders"))
+            div()
+                .w_full()
+                .px(p.px(16.0))
+                .py(p.px(14.0))
+                .border_b(p.bw())
+                .border_color(p.row_border)
+                .text_size(p.text(12.5))
+                .text_color(p.muted)
+                .child(t(loc, "settings.no_folders"))
                 .into_any_element(),
         );
     }
     folder_rows.push(
-        div().w_full().px(p.px(16.0)).py(p.px(12.0)).flex().justify_end().gap(p.px(10.0))
+        div()
+            .w_full()
+            .px(p.px(16.0))
+            .py(p.px(12.0))
+            .flex()
+            .justify_end()
+            .gap(p.px(10.0))
             .when(!app.session.removed_tracks.is_empty() && !app.importing, |el| el.child(restore_btn))
             .child(add_btn)
             .child(scan_btn)
@@ -174,15 +211,28 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
         let on = app.session.extra_separators.iter().any(|s| s == sep);
         div()
             .id(SharedString::from(format!("set-sep-{sep}")))
-            .min_w(p.px(30.0)).h(p.px(28.0)).px(p.px(9.0)).rounded(p.r(7.0))
-            .flex().items_center().justify_center().cursor_pointer()
+            .min_w(p.px(30.0))
+            .h(p.px(28.0))
+            .px(p.px(9.0))
+            .rounded(p.r(7.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
             .bg(if on { p.active_bg } else { p.canvas })
-            .border(p.bw()).border_color(if on { p.accent } else { p.edge })
-            .text_size(p.text(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(if on { p.accent } else { p.subtle })
+            .border(p.bw())
+            .border_color(if on { p.accent } else { p.edge })
+            .text_size(p.text(13.0))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(if on { p.accent } else { p.subtle })
             .child(sep)
             .on_click(cx.listener(move |this, _, _, cx| {
                 let seps = &mut this.session.extra_separators;
-                if let Some(i) = seps.iter().position(|s| s == sep) { seps.remove(i); } else { seps.push(sep.to_string()); }
+                if let Some(i) = seps.iter().position(|s| s == sep) {
+                    seps.remove(i);
+                } else {
+                    seps.push(sep.to_string());
+                }
                 orbis_db::separators::set_extra_separators(&this.session.extra_separators);
                 // Unchanged files are skipped by the next scan; forget the scan time so every file is re-read.
                 this.session.last_library_scan_unix = 0;
@@ -199,14 +249,24 @@ pub fn render_library_tab(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>
     );
 
     let acoustid_active = app.ai_ui.active_field == Some(crate::settings::ai_state::AiInputField::AcoustIdKey);
-    let acoustid_controls = div().flex().items_center().gap(p.px(6.0))
+    let acoustid_controls = div()
+        .flex()
+        .items_center()
+        .gap(p.px(6.0))
         .child(super::ai_engine::editable_input(
-            "set-acoustid-input", crate::settings::ai_state::AiInputField::AcoustIdKey, app.ai_ui.acoustid_draft.clone(),
+            "set-acoustid-input",
+            crate::settings::ai_state::AiInputField::AcoustIdKey,
+            app.ai_ui.acoustid_draft.clone(),
             t(loc, if app.ai_ui.acoustid_saved { "settings.acoustid_saved_placeholder" } else { "settings.acoustid_placeholder" }).into(),
-            acoustid_active, true, p, cx,
+            acoustid_active,
+            true,
+            p,
+            cx,
         ))
         .child(super::ai_engine::pill_btn("set-acoustid-save", t(loc, "settings.ai_save").into(), true, p, |a, cx| a.save_acoustid_key(cx), cx))
-        .when(app.ai_ui.acoustid_saved, |el| el.child(super::ai_engine::pill_btn("set-acoustid-clear", t(loc, "settings.ai_clear").into(), false, p, |a, cx| a.clear_acoustid_key(cx), cx)));
+        .when(app.ai_ui.acoustid_saved, |el| {
+            el.child(super::ai_engine::pill_btn("set-acoustid-clear", t(loc, "settings.ai_clear").into(), false, p, |a, cx| a.clear_acoustid_key(cx), cx))
+        });
     let ident_card = section_card(
         t(loc, "settings.sec.identification"),
         vec![setting_row(t(loc, "settings.acoustid"), t(loc, "settings.acoustid_desc"), acoustid_controls.into_any_element(), true, p)],

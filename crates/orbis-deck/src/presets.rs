@@ -21,7 +21,9 @@ fn write_regular_deck_file(path: &Path, content: &str) -> Result<()> {
     if content.len() as u64 > MAX_DECK_FILE_BYTES {
         bail!("deck file exceeds {MAX_DECK_FILE_BYTES} bytes limit");
     }
-    if let Ok(meta) = fs::symlink_metadata(path) && !meta.file_type().is_file() {
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && !meta.file_type().is_file()
+    {
         bail!("refusing to overwrite non-regular file {}", path.display());
     }
     // Temp + rename so the hot-reload watcher never reads a half-written file; `.tmp` is ignored by the watcher.
@@ -29,7 +31,9 @@ fn write_regular_deck_file(path: &Path, content: &str) -> Result<()> {
     let _ = fs::remove_file(&tmp);
     // create_new refuses to follow a pre-planted symlink at the temp path.
     fs::OpenOptions::new().write(true).create_new(true).open(&tmp)?.write_all(content.as_bytes())?;
-    fs::rename(&tmp, path).inspect_err(|_| { let _ = fs::remove_file(&tmp); })?;
+    fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = fs::remove_file(&tmp);
+    })?;
     Ok(())
 }
 
@@ -118,24 +122,14 @@ impl DeckStore {
         }
         let slug = deck_id.strip_prefix("personal/").unwrap_or(deck_id);
         let dir = self.root_dir.join("personal").join(sanitize_slug(slug));
-        let layout = read_regular_deck_file(&dir.join("layout.json"))
-            .map(|s| DeckLayout::from_json_or_safe(&s))
-            .unwrap_or_else(studio_reference_layout);
-        let theme = read_regular_deck_file(&dir.join("theme.json"))
-            .map(|s| DeckTheme::from_json_or_default(&s))
-            .unwrap_or_default();
+        let layout = read_regular_deck_file(&dir.join("layout.json")).map(|s| DeckLayout::from_json_or_safe(&s)).unwrap_or_else(studio_reference_layout);
+        let theme = read_regular_deck_file(&dir.join("theme.json")).map(|s| DeckTheme::from_json_or_default(&s)).unwrap_or_default();
         let widget_js = read_regular_deck_file(&dir.join("main.js"));
         DeckBundle { layout, theme, widget_js }
     }
 
     /// Saves a personal deck — never mutates shipped built-in presets (auto-clones into `personal/<slug>`).
-    pub fn save_personal(
-        &self,
-        slug: &str,
-        mut layout: DeckLayout,
-        mut theme: DeckTheme,
-        widget_js: Option<&str>,
-    ) -> Result<String> {
+    pub fn save_personal(&self, slug: &str, mut layout: DeckLayout, mut theme: DeckTheme, widget_js: Option<&str>) -> Result<String> {
         let clean = sanitize_slug(slug);
         let full_id = format!("personal/{clean}");
         layout.id = full_id.clone();
@@ -159,13 +153,7 @@ impl DeckStore {
     }
 
     /// Saves under a fresh `personal/<slug>[-N]` (never overwrites an existing personal deck); returns the final id.
-    pub fn save_new_personal(
-        &self,
-        slug: &str,
-        layout: DeckLayout,
-        theme: DeckTheme,
-        widget_js: Option<&str>,
-    ) -> Result<String> {
+    pub fn save_new_personal(&self, slug: &str, layout: DeckLayout, theme: DeckTheme, widget_js: Option<&str>) -> Result<String> {
         let base = sanitize_slug(slug);
         let personal = self.root_dir.join("personal");
         for n in 1..1000 {

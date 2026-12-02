@@ -34,11 +34,24 @@ impl CoreHandle {
     pub fn from_channel(req_tx: Sender<RpcRequest>, event_subs: Arc<Mutex<Vec<Sender<CoreEvent>>>>) -> Self {
         Self { req_tx, event_subs, meter_tap: None }
     }
-    pub fn with_meter_tap(mut self, tap: Arc<MeterTap>) -> Self { self.meter_tap = Some(tap); self }
-    pub fn meter_snapshot_fast(&self) -> Option<MeterTapSnapshot> { self.meter_tap.as_ref().map(|t| t.snapshot()) }
-    pub fn set_pcm_capture(&self, on: bool) { if let Some(t) = &self.meter_tap { t.set_pcm_capture(on); } }
+    pub fn with_meter_tap(mut self, tap: Arc<MeterTap>) -> Self {
+        self.meter_tap = Some(tap);
+        self
+    }
+    pub fn meter_snapshot_fast(&self) -> Option<MeterTapSnapshot> {
+        self.meter_tap.as_ref().map(|t| t.snapshot())
+    }
+    pub fn set_pcm_capture(&self, on: bool) {
+        if let Some(t) = &self.meter_tap {
+            t.set_pcm_capture(on);
+        }
+    }
     /// Output PCM since `cursor` for the visualizer; nothing for a remote core.
-    pub fn meter_pcm_since(&self, cursor: &mut u64, out: &mut Vec<f32>) { if let Some(t) = &self.meter_tap { t.read_pcm_since(cursor, out); } }
+    pub fn meter_pcm_since(&self, cursor: &mut u64, out: &mut Vec<f32>) {
+        if let Some(t) = &self.meter_tap {
+            t.read_pcm_since(cursor, out);
+        }
+    }
 
     pub async fn send(&self, cmd: OrbisCommand) -> OrbisResponse {
         let (tx, rx) = async_channel::bounded(1);
@@ -132,12 +145,35 @@ impl OrbisCore {
             let known_device_names = audio.list_targets().into_iter().map(|d| d.name.to_ascii_lowercase()).collect();
             let device_watcher = AudioDeviceWatcher::start();
             let mut core = Self {
-                db, search, decks, gear, audio, analyzer, watcher, device_watcher, known_device_names, output_pinned: false,
-                tracks: initial_tracks, track_index, orbit_cache: None, queue, slot, queue_saver, db_path: db_path.clone(), volume: 72,
-                volume_mode: VolumeMode::Dsp64Bit, muted: false, playing: false,
-                loaded_track_id: None, preview_cache_dir, preview_path: None, resume_elapsed: None,
+                db,
+                search,
+                decks,
+                gear,
+                audio,
+                analyzer,
+                watcher,
+                device_watcher,
+                known_device_names,
+                output_pinned: false,
+                tracks: initial_tracks,
+                track_index,
+                orbit_cache: None,
+                queue,
+                slot,
+                queue_saver,
+                db_path: db_path.clone(),
+                volume: 72,
+                volume_mode: VolumeMode::Dsp64Bit,
+                muted: false,
+                playing: false,
+                loaded_track_id: None,
+                preview_cache_dir,
+                preview_path: None,
+                resume_elapsed: None,
                 active_deck: "studio-reference".into(),
-                dsp, event_subs: subs_bg, last_reconcile: Instant::now(),
+                dsp,
+                event_subs: subs_bg,
+                last_reconcile: Instant::now(),
             };
             let init_dev = core.audio.device_name.clone();
             let _ = core.restore_device_profile(&init_dev);
@@ -182,7 +218,9 @@ impl OrbisCore {
     pub(crate) fn emit(&self, ev: CoreEvent) {
         let mut subs = self.event_subs.lock().unwrap_or_else(|e| e.into_inner());
         subs.retain(|s| !s.is_closed());
-        for s in subs.iter() { let _ = s.try_send(ev.clone()); }
+        for s in subs.iter() {
+            let _ = s.try_send(ev.clone());
+        }
     }
 
     pub(crate) fn track(&self, id: &str) -> Option<&Track> {
@@ -199,12 +237,22 @@ impl OrbisCore {
         let preview_active = self.preview_path.is_some();
         let elapsed = if preview_active { self.resume_elapsed.unwrap_or(0.0) } else { self.audio.elapsed() };
         CoreSnapshot {
-            playing: self.playing, preview_active, elapsed, volume: self.volume,
-            volume_mode: self.volume_mode, muted: self.muted, current_track: cur,
+            playing: self.playing,
+            preview_active,
+            elapsed,
+            volume: self.volume,
+            volume_mode: self.volume_mode,
+            muted: self.muted,
+            current_track: cur,
             // shortcut: the whole queue is still copied for the UI, which mirrors it until it reads windows (Task 4).
-            slot: self.slot as usize, active_deck: self.active_deck.clone(),
-            dsp: self.dsp.clone(), ledger, target: self.audio.current_target(),
-            protocol: 2, queue_len: self.queue.len(), queue_rev: self.queue.rev(),
+            slot: self.slot as usize,
+            active_deck: self.active_deck.clone(),
+            dsp: self.dsp.clone(),
+            ledger,
+            target: self.audio.current_target(),
+            protocol: 2,
+            queue_len: self.queue.len(),
+            queue_rev: self.queue.rev(),
             upcoming: self.queue.window(self.slot + 1, UPCOMING).iter().map(|e| e.id.to_string()).collect(),
             remaining_secs: self.queue.remaining_secs(self.slot),
             queue_can_undo: self.queue.can_undo(),
@@ -212,7 +260,13 @@ impl OrbisCore {
     }
 
     pub(crate) fn sync_dsp(&self) {
-        let lin = if self.muted { 0.0 } else if matches!(self.volume_mode, VolumeMode::Fixed | VolumeMode::DeviceHardware) { 1.0 } else { f64::from(self.volume) / 100.0 };
+        let lin = if self.muted {
+            0.0
+        } else if matches!(self.volume_mode, VolumeMode::Fixed | VolumeMode::DeviceHardware) {
+            1.0
+        } else {
+            f64::from(self.volume) / 100.0
+        };
         let lufs_db = self.current_track().and_then(|t| self.db.track_loudness_db(&t.id, self.dsp.loudness_norm)).unwrap_or(0.0);
         self.audio.update_dsp_full(self.dsp.clone(), lin, lufs_db, self.volume_mode, self.volume);
     }
@@ -227,12 +281,16 @@ impl OrbisCore {
     pub(crate) fn emit_state_and_ledger(&self) {
         self.sync_now_playing();
         let snap = self.snapshot();
-        if let Some(ref l) = snap.ledger { self.emit(CoreEvent::LedgerUpdated(l.clone())); }
+        if let Some(ref l) = snap.ledger {
+            self.emit(CoreEvent::LedgerUpdated(l.clone()));
+        }
         self.emit(CoreEvent::StateChanged(snap));
     }
 
     pub(crate) fn preload_next_slot(&self) {
-        if let Some(next_id) = self.queue.id_at(self.slot + 1) && let Some(tr) = self.track(next_id) {
+        if let Some(next_id) = self.queue.id_at(self.slot + 1)
+            && let Some(tr) = self.track(next_id)
+        {
             let same_album = self.current_track().is_some_and(|cur| cur.cluster_key() == tr.cluster_key());
             self.audio.preload_next(tr.audio_path.clone(), tr.duration, same_album);
         }
@@ -245,22 +303,31 @@ impl OrbisCore {
         if self.device_watcher.take_default_changed() {
             self.follow_system_default_output();
         }
-        if self.audio.sync_hal_output() { self.emit_state_and_ledger(); }
+        if self.audio.sync_hal_output() {
+            self.emit_state_and_ledger();
+        }
         if self.audio.take_load_failed() {
-            if self.preview_path.is_some() { self.on_preview_load_failed(); } else {
+            if self.preview_path.is_some() {
+                self.on_preview_load_failed();
+            } else {
                 self.playing = false;
                 self.emit(CoreEvent::LoadFailed { message: "Could not decode or open audio file".into() });
                 self.emit_state_and_ledger();
             }
         }
-        if self.preview_path.is_none() && self.audio.take_gapless_advanced() && let Some(next) = gapless_slot(self.queue.len(), self.slot) {
+        if self.preview_path.is_none()
+            && self.audio.take_gapless_advanced()
+            && let Some(next) = gapless_slot(self.queue.len(), self.slot)
+        {
             self.slot = next;
             self.loaded_track_id = self.queue.id_at(self.slot).map(String::from);
             self.sync_dsp();
             self.preload_next_slot();
             self.emit_state_and_ledger();
         } else if self.audio.take_ended() {
-            if self.preview_path.is_some() { self.on_preview_ended(); } else {
+            if self.preview_path.is_some() {
+                self.on_preview_ended();
+            } else {
                 self.playing = false;
                 self.emit(CoreEvent::TrackEnded);
                 self.emit_state_and_ledger();

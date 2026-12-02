@@ -64,9 +64,7 @@ fn find_cutoff(s: &Spectrogram) -> (Option<u32>, bool) {
     if loud.is_empty() || s.rows == 0 {
         return (None, false);
     }
-    let profile: Vec<f32> = (0..s.rows)
-        .map(|r| loud.iter().map(|&c| f32::from(s.at(c, r))).sum::<f32>() / loud.len() as f32)
-        .collect();
+    let profile: Vec<f32> = (0..s.rows).map(|r| loud.iter().map(|&c| f32::from(s.at(c, r))).sum::<f32>() / loud.len() as f32).collect();
     let Some(top) = profile.iter().rposition(|&p| p > PRESENT) else { return (None, false) };
     let row_hz = s.sample_rate as f32 / 2.0 / s.rows as f32;
     let cut = (top + 1) as f32 * row_hz;
@@ -90,16 +88,22 @@ mod tests {
     /// 40 identical columns: a loud 1 kHz row (content) plus `level(hz)` everywhere else.
     fn mat(rate: u32, level: impl Fn(f32) -> u8) -> Spectrogram {
         let nyq = rate as f32 / 2.0;
-        let col: Vec<u8> = (0..ROWS).map(|r| {
-            let hz = (r as f32 + 0.5) / ROWS as f32 * nyq;
-            if (900.0..1_100.0).contains(&hz) { 230 } else { level(hz) }
-        }).collect();
+        let col: Vec<u8> = (0..ROWS)
+            .map(|r| {
+                let hz = (r as f32 + 0.5) / ROWS as f32 * nyq;
+                if (900.0..1_100.0).contains(&hz) { 230 } else { level(hz) }
+            })
+            .collect();
         Spectrogram { sample_rate: rate, duration_s: 10.0, cols: 40, rows: ROWS, db: col.repeat(40), fits_16bit: false }
     }
 
-    fn wall(at: f32) -> impl Fn(f32) -> u8 { move |hz| if hz < at { 140 } else { 0 } }
+    fn wall(at: f32) -> impl Fn(f32) -> u8 {
+        move |hz| if hz < at { 140 } else { 0 }
+    }
 
-    fn pcm(rate: u32, bits: u8) -> Claims { Claims { sample_rate: rate, bit_depth: bits, is_lossy: false, is_dsd: false } }
+    fn pcm(rate: u32, bits: u8) -> Claims {
+        Claims { sample_rate: rate, bit_depth: bits, is_lossy: false, is_dsd: false }
+    }
 
     #[test]
     fn hires_with_wall_at_22k_is_upsampled_from_441() {

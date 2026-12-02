@@ -99,10 +99,7 @@ pub fn render_orbis_ui_dts() -> String {
     let rows = NativeSlot::ALL
         .chunks(5)
         .map(|row| {
-            let row = row
-                .iter()
-                .map(|x| format!("\"{}\"", x.as_str()))
-                .collect::<Vec<_>>();
+            let row = row.iter().map(|x| format!("\"{}\"", x.as_str())).collect::<Vec<_>>();
             format!("    | {}", row.join(" | "))
         })
         .collect::<Vec<_>>();

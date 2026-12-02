@@ -21,10 +21,7 @@ pub enum ThemeMode {
 #[serde(untagged)]
 #[allow(clippy::large_enum_variant)]
 pub enum ThemePalette {
-    Pair {
-        light: SemanticColors,
-        dark: SemanticColors,
-    },
+    Pair { light: SemanticColors, dark: SemanticColors },
     Single(SemanticColors),
 }
 
@@ -65,11 +62,7 @@ pub struct ThemeTypography {
 
 impl Default for ThemeTypography {
     fn default() -> Self {
-        Self {
-            ui_font: None,
-            mono_font: None,
-            base_size: 13.0,
-        }
+        Self { ui_font: None, mono_font: None, base_size: 13.0 }
     }
 }
 
@@ -176,10 +169,7 @@ impl ThemePack {
             preview: None,
             mode: ThemeMode::Adaptive,
             takeover: false,
-            palette: ThemePalette::Pair {
-                light: SemanticColors::default_light(),
-                dark: SemanticColors::default_dark(),
-            },
+            palette: ThemePalette::Pair { light: SemanticColors::default_light(), dark: SemanticColors::default_dark() },
             typography: ThemeTypography::default(),
             chrome: ThemeChrome::default(),
             layout: ThemeLayoutRef::Named("studio-reference".into()),

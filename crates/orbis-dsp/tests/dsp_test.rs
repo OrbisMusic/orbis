@@ -77,14 +77,7 @@ fn nan_input_never_latches_or_poisons_biquad_state() {
 fn more_than_eight_peq_bands_are_applied() {
     let mut bands = vec![PeqBand::peaking(200.0, 0.0, 1.0, false); 9];
     bands.push(PeqBand::peaking(1_000.0, 6.0, 1.0, true));
-    let cfg = DspConfig {
-        preamp_db: 0.0,
-        bands,
-        crossfeed_enabled: false,
-        dither_24bit: false,
-        preset_name: "10-Band".into(),
-        ..Default::default()
-    };
+    let cfg = DspConfig { preamp_db: 0.0, bands, crossfeed_enabled: false, dither_24bit: false, preset_name: "10-Band".into(), ..Default::default() };
     let mut dsp = DspProcessor::new(48_000, &cfg, 1.0);
     let mut buf = vec![0.0_f32; 2_400];
     for (i, pair) in buf.as_chunks_mut::<2>().0.iter_mut().enumerate() {

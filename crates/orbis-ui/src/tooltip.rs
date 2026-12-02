@@ -3,8 +3,8 @@ use crate::assets::icon_svg;
 use crate::theme::Palette;
 use crate::theme_metrics::DEFAULT_UI_FONT;
 use gpui::{
-    Bounds, Context, IntoElement, ParentElement, Pixels, Point, Render, SharedString, StatefulInteractiveElement,
-    Styled, TextRun, Transformation, Window, canvas, div, font, prelude::*, px, radians,
+    Bounds, Context, IntoElement, ParentElement, Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled, TextRun, Transformation, Window,
+    canvas, div, font, prelude::*, px, radians,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -20,10 +20,7 @@ pub(crate) trait IconTip: StatefulInteractiveElement + ParentElement + Sized {
         // window bounds each frame so the arrow can point at the element's center.
         let anchor: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::default();
         let probe = anchor.clone();
-        self.child(
-            canvas(move |b, _, _| probe.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full(),
-        )
-        .tooltip(move |window, cx| {
+        self.child(canvas(move |b, _, _| probe.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full()).tooltip(move |window, cx| {
             let mouse = window.mouse_position();
             let anchor = anchor.get().unwrap_or(Bounds::new(mouse, Default::default()));
             let text = text.clone();
@@ -63,20 +60,13 @@ impl Render for Tip {
         let (pad_x, pad_y, arrow, gap) = (p.px(8.0), p.px(4.0), p.px(10.0), p.px(4.0));
         let font_size = p.text(11.5);
         let line_h = font_size * 1.4;
-        let run = TextRun {
-            len: self.text.len(),
-            font: font(DEFAULT_UI_FONT),
-            color: p.ink.into(),
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
+        let run =
+            TextRun { len: self.text.len(), font: font(DEFAULT_UI_FONT), color: p.ink.into(), background_color: None, underline: None, strikethrough: None };
         let text_w = window.text_system().shape_line(self.text.clone(), font_size, &[run], None).width;
         let bw2 = p.bw() * 2.0;
         let (w, h) = (text_w + pad_x * 2.0 + bw2 + px(1.0), line_h + pad_y * 2.0 + bw2);
         let half_arrow = arrow / 2.0;
-        let Place { bubble_x, bubble_y, arrow_x, above } =
-            place(self.anchor, w, h, arrow, gap, p.px(6.0), window.viewport_size().width);
+        let Place { bubble_x, bubble_y, arrow_x, above } = place(self.anchor, w, h, arrow, gap, p.px(6.0), window.viewport_size().width);
         // gpui paints the tooltip root at mouse + 1px; offset back to window coords.
         let origin = self.mouse + gpui::point(px(1.0), px(1.0));
         let mut arrow_svg = icon_svg("tip-arrow", 0.0, p.modal).w(arrow).h(half_arrow);

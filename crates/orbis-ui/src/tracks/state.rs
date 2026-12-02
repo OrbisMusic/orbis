@@ -10,26 +10,67 @@ use std::sync::Arc;
 pub type FacetCounts = Vec<(String, usize)>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum TrackSortColumn { Index, Title, Duration, #[default] Artist, Album, Format, Genre, Rating, Plays }
+pub enum TrackSortColumn {
+    Index,
+    Title,
+    Duration,
+    #[default]
+    Artist,
+    Album,
+    Format,
+    Genre,
+    Rating,
+    Plays,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TrackFilterColumn { Title, Artist, Album }
+pub enum TrackFilterColumn {
+    Title,
+    Artist,
+    Album,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TracksPopover { PlayMenu, Columns }
+pub enum TracksPopover {
+    PlayMenu,
+    Columns,
+}
 
 /// Which tracks table the shared header, rows and popovers drive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TableScope { Library, Favorites, Artist, Album, Genre, Playlist, Mix }
+pub enum TableScope {
+    Library,
+    Favorites,
+    Artist,
+    Album,
+    Genre,
+    Playlist,
+    Mix,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum TrackDetailTab { #[default] Tracks, Credits }
+pub enum TrackDetailTab {
+    #[default]
+    Tracks,
+    Credits,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TrackColumnVisibility { pub index: bool, pub length: bool, pub artist: bool, pub album: bool, pub format: bool, pub genre: bool, pub rating: bool, pub plays: bool }
+pub struct TrackColumnVisibility {
+    pub index: bool,
+    pub length: bool,
+    pub artist: bool,
+    pub album: bool,
+    pub format: bool,
+    pub genre: bool,
+    pub rating: bool,
+    pub plays: bool,
+}
 
 impl Default for TrackColumnVisibility {
-    fn default() -> Self { Self { index: true, length: true, artist: true, album: true, format: true, genre: false, rating: true, plays: true } }
+    fn default() -> Self {
+        Self { index: true, length: true, artist: true, album: true, format: true, genre: false, rating: true, plays: true }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -102,8 +143,11 @@ impl TracksViewState {
 
     /// Rows are in the playlist's own order with nothing hidden, so dragging a row maps to a real move.
     pub fn custom_order(&self) -> bool {
-        self.sort_col == TrackSortColumn::Index && self.sort_asc
-            && self.title_query.trim().is_empty() && self.artist_query.trim().is_empty() && self.album_query.trim().is_empty()
+        self.sort_col == TrackSortColumn::Index
+            && self.sort_asc
+            && self.title_query.trim().is_empty()
+            && self.artist_query.trim().is_empty()
+            && self.album_query.trim().is_empty()
     }
 
     pub fn genre_page() -> Self {
@@ -114,13 +158,32 @@ impl TracksViewState {
 impl Default for TracksViewState {
     fn default() -> Self {
         Self {
-            sort_col: TrackSortColumn::Artist, sort_asc: true, focus_open: false, favorites_only: false, liked_table: false, only_artist: None, only_album: None, local_only: false,
-            focus_format: None, focus_genre: None, min_rating: 0,
-            title_query: String::new(), artist_query: String::new(), album_query: String::new(),
-            active_search: None, popover: None, columns: TrackColumnVisibility::default(),
-            selected_track: None, detail_tab: TrackDetailTab::Tracks, detail_return_nav: None,
-            title_hover: None, actions_row: None,
-            title_col_w: Default::default(), row_w: Default::default(), bar_w: Default::default(), row_window: Default::default(),
+            sort_col: TrackSortColumn::Artist,
+            sort_asc: true,
+            focus_open: false,
+            favorites_only: false,
+            liked_table: false,
+            only_artist: None,
+            only_album: None,
+            local_only: false,
+            focus_format: None,
+            focus_genre: None,
+            min_rating: 0,
+            title_query: String::new(),
+            artist_query: String::new(),
+            album_query: String::new(),
+            active_search: None,
+            popover: None,
+            columns: TrackColumnVisibility::default(),
+            selected_track: None,
+            detail_tab: TrackDetailTab::Tracks,
+            detail_return_nav: None,
+            title_hover: None,
+            actions_row: None,
+            title_col_w: Default::default(),
+            row_w: Default::default(),
+            bar_w: Default::default(),
+            row_window: Default::default(),
             cache: RefCell::new(TracksCache::default()),
         }
     }
@@ -164,10 +227,17 @@ impl TracksViewState {
     }
 
     pub fn toggle_sort(&mut self, col: TrackSortColumn) {
-        if self.sort_col == col { self.sort_asc = !self.sort_asc; } else { self.sort_col = col; self.sort_asc = true; }
+        if self.sort_col == col {
+            self.sort_asc = !self.sort_asc;
+        } else {
+            self.sort_col = col;
+            self.sort_asc = true;
+        }
     }
 
-    pub fn close_popovers(&mut self) { self.popover = None; }
+    pub fn close_popovers(&mut self) {
+        self.popover = None;
+    }
     /// Page tables (artist / album / genre) are shared across pages: drop what was typed or opened for the last one.
     /// A playlist or mix opened anew: its own order, no column filters.
     pub fn reset_to_own_order(&mut self) {
@@ -183,7 +253,9 @@ impl TracksViewState {
         self.artist_query.clear();
         self.album_query.clear();
     }
-    pub fn toggle_popover(&mut self, kind: TracksPopover) { self.popover = if self.popover == Some(kind) { None } else { Some(kind) }; }
+    pub fn toggle_popover(&mut self, kind: TracksPopover) {
+        self.popover = if self.popover == Some(kind) { None } else { Some(kind) };
+    }
 
     pub fn query_for(&self, col: TrackFilterColumn) -> &str {
         match col {
@@ -202,7 +274,10 @@ impl TracksViewState {
     }
 
     pub fn has_active_filters(&self) -> bool {
-        self.favorites_only || self.focus_format.is_some() || self.focus_genre.is_some() || self.min_rating > 0
+        self.favorites_only
+            || self.focus_format.is_some()
+            || self.focus_genre.is_some()
+            || self.min_rating > 0
             || !self.title_query.trim().is_empty()
             || !self.artist_query.trim().is_empty()
             || !self.album_query.trim().is_empty()
@@ -224,8 +299,12 @@ impl TracksViewState {
         let mut h = DefaultHasher::new();
         rev.hash(&mut h);
         tracks.len().hash(&mut h);
-        if let Some(first) = tracks.first() { first.id.hash(&mut h); }
-        if let Some(last) = tracks.last() { last.id.hash(&mut h); }
+        if let Some(first) = tracks.first() {
+            first.id.hash(&mut h);
+        }
+        if let Some(last) = tracks.last() {
+            last.id.hash(&mut h);
+        }
         h.finish()
     }
 

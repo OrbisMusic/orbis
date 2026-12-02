@@ -21,11 +21,7 @@ pub(crate) fn resolve_path(home_root: &Path, target: &Path) -> Result<PathBuf, C
         return Err(CapError::IoError("invalid empty or null path".into()));
     }
     let abs_root = std::path::absolute(home_root).map_err(|e| CapError::IoError(e.to_string()))?;
-    let initial = if target.is_absolute() {
-        target.to_path_buf()
-    } else {
-        abs_root.join(target)
-    };
+    let initial = if target.is_absolute() { target.to_path_buf() } else { abs_root.join(target) };
 
     let mut queue = steps_of(&initial);
     let mut cur = PathBuf::new();
@@ -44,12 +40,9 @@ pub(crate) fn resolve_path(home_root: &Path, target: &Path) -> Result<PathBuf, C
                     Ok(meta) if meta.file_type().is_symlink() => {
                         hops += 1;
                         if hops > MAX_SYMLINK_HOPS {
-                            return Err(CapError::IoError(
-                                "too many levels of symbolic links".into(),
-                            ));
+                            return Err(CapError::IoError("too many levels of symbolic links".into()));
                         }
-                        let link =
-                            fs::read_link(&next).map_err(|e| CapError::IoError(e.to_string()))?;
+                        let link = fs::read_link(&next).map_err(|e| CapError::IoError(e.to_string()))?;
                         if link.is_absolute() {
                             cur.clear();
                         }
@@ -90,22 +83,14 @@ fn steps_of(path: &Path) -> VecDeque<Step> {
 
 /// Returns `true` when `mod_name` writing `resolved` must be unconditionally denied to prevent
 /// self-escalation or tampering with host state and other mods' data.
-pub(crate) fn is_protected_write_target(
-    resolved: &Path,
-    canon_root: &Path,
-    paths: &HomePaths,
-    mod_name: &str,
-) -> Result<bool, CapError> {
+pub(crate) fn is_protected_write_target(resolved: &Path, canon_root: &Path, paths: &HomePaths, mod_name: &str) -> Result<bool, CapError> {
     let mut exact = vec![canon_root.to_path_buf()];
     for p in [&paths.settings, &paths.installed, &paths.keys, &paths.shared] {
         exact.push(resolve_path(canon_root, p)?);
     }
     let canon_mods = resolve_path(canon_root, &paths.mods)?;
     let canon_state = resolve_path(canon_root, &paths.layout_state)?;
-    if exact.iter().any(|p| p == resolved)
-        || resolved.starts_with(&canon_mods)
-        || resolved.starts_with(&canon_state)
-    {
+    if exact.iter().any(|p| p == resolved) || resolved.starts_with(&canon_mods) || resolved.starts_with(&canon_state) {
         return Ok(true);
     }
 
@@ -120,29 +105,16 @@ pub(crate) fn is_protected_write_target(
         })
         .collect();
     let eq = |a: &str, b: &str| {
-        if cfg!(any(target_os = "macos", target_os = "windows")) {
-            a.eq_ignore_ascii_case(b)
-        } else {
-            a == b
-        }
+        if cfg!(any(target_os = "macos", target_os = "windows")) { a.eq_ignore_ascii_case(b) } else { a == b }
     };
     match names.as_slice() {
         // Case-variants of host files on case-insensitive filesystems (macOS APFS / Windows).
         [first, ..] if eq(first, "mods") => Ok(true),
-        [only] if ["settings.json", "installed.json", "keys.json", "shared.json"]
-            .iter()
-            .any(|f| eq(only, f)) =>
-        {
-            Ok(true)
-        }
+        [only] if ["settings.json", "installed.json", "keys.json", "shared.json"].iter().any(|f| eq(only, f)) => Ok(true),
         [layouts, state, ..] if eq(layouts, "layouts") && eq(state, ".state") => Ok(true),
         // `data/<other>.json` (another mod's localStorage) or `data/<other>/...`.
         [data, entry, rest @ ..] if eq(data, "data") => {
-            let owner = if rest.is_empty() {
-                entry.strip_suffix(".json").unwrap_or(entry)
-            } else {
-                entry.as_str()
-            };
+            let owner = if rest.is_empty() { entry.strip_suffix(".json").unwrap_or(entry) } else { entry.as_str() };
             Ok(!eq(owner, mod_name) && valid_slug(owner) && paths.mods.join(owner).is_dir())
         }
         _ => Ok(false),
@@ -179,9 +151,7 @@ pub(crate) fn is_sensitive_user_path(resolved: &Path, user_home: &Path, write: b
         &["library", "keychains"],
         &["library", "cookies"],
     ];
-    SECRETS
-        .iter()
-        .any(|p| names.len() >= p.len() && names.iter().zip(p.iter()).all(|(a, b)| a == b))
+    SECRETS.iter().any(|p| names.len() >= p.len() && names.iter().zip(p.iter()).all(|(a, b)| a == b))
 }
 
 /// Verifies `mods/<mod_name>/` against BLAKE3 hashes in `installed.json` with no extra or tampered files.
@@ -247,11 +217,7 @@ fn verify_mod_dir_tree(mod_dir: &Path, expected: &BTreeMap<String, String>) -> b
             let Some(name) = entry.file_name().to_str().map(str::to_string) else {
                 return false;
             };
-            let rel = if rel_dir.is_empty() {
-                name
-            } else {
-                format!("{rel_dir}/{name}")
-            };
+            let rel = if rel_dir.is_empty() { name } else { format!("{rel_dir}/{name}") };
             if meta.is_dir() {
                 stack.push((path, rel));
             } else if meta.is_file() {
@@ -278,7 +244,5 @@ fn is_clean_rel(rel: &str) -> bool {
         && !rel.contains('\0')
         && !rel.contains('\\')
         && !Path::new(rel).is_absolute()
-        && Path::new(rel)
-            .components()
-            .all(|c| matches!(c, Component::Normal(_)))
+        && Path::new(rel).components().all(|c| matches!(c, Component::Normal(_)))
 }

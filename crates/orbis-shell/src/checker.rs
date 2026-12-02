@@ -27,10 +27,7 @@ pub fn check_path(home: &OrbisHome, target: &Path) -> CheckReport {
     let meta = match fs::metadata(target) {
         Ok(m) => m,
         Err(err) => {
-            return fail_report(
-                "unknown",
-                format!("cannot access {}: {err}", target.display()),
-            );
+            return fail_report("unknown", format!("cannot access {}: {err}", target.display()));
         }
     };
     if meta.is_dir() {
@@ -42,13 +39,7 @@ pub fn check_path(home: &OrbisHome, target: &Path) -> CheckReport {
 fn check_directory(home: &OrbisHome, dir: &Path) -> CheckReport {
     let has_mod_files = dir.join("mod.json").exists() || dir.join("main.js").exists();
     if !has_mod_files && !is_child_of(dir, &home.paths().mods) {
-        return fail_report(
-            "unknown",
-            format!(
-                "directory {} is not a mod (missing mod.json and main.js)",
-                dir.display()
-            ),
-        );
+        return fail_report("unknown", format!("directory {} is not a mod (missing mod.json and main.js)", dir.display()));
     }
 
     let manifest = match load_mod_manifest(dir) {
@@ -56,53 +47,24 @@ fn check_directory(home: &OrbisHome, dir: &Path) -> CheckReport {
         Err(err) => {
             let mut errors = vec![format!("{err:#}")];
             if !dir.join("main.js").is_file() {
-                errors.push(format!(
-                    "missing entrypoint {}",
-                    dir.join("main.js").display()
-                ));
+                errors.push(format!("missing entrypoint {}", dir.join("main.js").display()));
             }
-            return CheckReport {
-                ok: false,
-                kind: "mod".into(),
-                errors,
-                warnings: Vec::new(),
-                capabilities: None,
-            };
+            return CheckReport { ok: false, kind: "mod".into(), errors, warnings: Vec::new(), capabilities: None };
         }
     };
 
     let capabilities = Some(manifest.capabilities.clone());
     let snap = OrbisHostSnapshot::default();
-    let services = ModVmServices {
-        home: Some(home.clone()),
-        io: None,
-        settings: UserSettings::default(),
-        shipped_verified: false,
-    };
-    let mut vm = ModVmInstance::mount_with_services(
-        dir,
-        manifest,
-        Value::Object(Default::default()),
-        true,
-        &snap,
-        services,
-    );
+    let services = ModVmServices { home: Some(home.clone()), io: None, settings: UserSettings::default(), shipped_verified: false };
+    let mut vm = ModVmInstance::mount_with_services(dir, manifest, Value::Object(Default::default()), true, &snap, services);
 
     let mut errors = Vec::new();
     if vm.is_tripped() {
-        errors.push(
-            vm.error_message()
-                .unwrap_or("mod failed to initialize")
-                .to_string(),
-        );
+        errors.push(vm.error_message().unwrap_or("mod failed to initialize").to_string());
     } else {
         let tree = vm.render_if_dirty(&snap).clone();
         if vm.is_tripped() {
-            errors.push(
-                vm.error_message()
-                    .unwrap_or("mod failed during render")
-                    .to_string(),
-            );
+            errors.push(vm.error_message().unwrap_or("mod failed during render").to_string());
         } else if let UiNodeKind::ErrorCard { title, detail } = tree.kind {
             errors.push(format!("{title}: {detail}"));
         }
@@ -116,11 +78,5 @@ fn check_directory(home: &OrbisHome, dir: &Path) -> CheckReport {
         errors.push(close_err.to_string());
     }
 
-    CheckReport {
-        ok: errors.is_empty(),
-        kind: "mod".into(),
-        errors,
-        warnings,
-        capabilities,
-    }
+    CheckReport { ok: errors.is_empty(), kind: "mod".into(), errors, warnings, capabilities }
 }

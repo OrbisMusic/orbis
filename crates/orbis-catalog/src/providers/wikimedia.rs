@@ -97,11 +97,8 @@ pub fn parse_search_json(raw: &str, lossless_only: bool) -> Result<Vec<OnlineIte
             continue;
         }
         let title = clean_file_title(&page.title);
-        let artist = meta_text(&info.extmetadata, "Artist")
-            .or_else(|| meta_text(&info.extmetadata, "Credit"))
-            .unwrap_or_else(|| "Wikimedia Commons".into());
-        let license_label = meta_text(&info.extmetadata, "LicenseShortName")
-            .unwrap_or_else(|| "Public Domain".into());
+        let artist = meta_text(&info.extmetadata, "Artist").or_else(|| meta_text(&info.extmetadata, "Credit")).unwrap_or_else(|| "Wikimedia Commons".into());
+        let license_label = meta_text(&info.extmetadata, "LicenseShortName").unwrap_or_else(|| "Public Domain".into());
         let license_url = meta_text(&info.extmetadata, "LicenseUrl");
         let attribution = meta_text(&info.extmetadata, "Attribution");
 
@@ -170,7 +167,10 @@ pub fn strip_html(input: &str) -> String {
     for ch in input.chars() {
         match ch {
             '<' => in_tag = true,
-            '>' => { in_tag = false; out.push(' '); }
+            '>' => {
+                in_tag = false;
+                out.push(' ');
+            }
             c if !in_tag => out.push(c),
             _ => {}
         }

@@ -3,8 +3,7 @@ use std::time::Duration;
 
 pub fn is_local_endpoint(url: &str) -> bool {
     let Ok(parsed) = reqwest::Url::parse(url.trim()) else { return false };
-    matches!(parsed.scheme(), "http" | "https")
-        && matches!(parsed.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
+    matches!(parsed.scheme(), "http" | "https") && matches!(parsed.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
 }
 
 pub fn validate_api_endpoint(endpoint: &str) -> Result<reqwest::Url, String> {
@@ -39,11 +38,7 @@ pub(crate) use orbis_catalog::ensure_tls_provider;
 
 pub(crate) fn no_redirect_client(timeout: Duration) -> Result<reqwest::Client, String> {
     ensure_tls_provider();
-    reqwest::Client::builder()
-        .timeout(timeout)
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| e.to_string())
+    reqwest::Client::builder().timeout(timeout).redirect(reqwest::redirect::Policy::none()).build().map_err(|e| e.to_string())
 }
 
 pub(crate) async fn read_response_bounded(resp: reqwest::Response, max_bytes: usize) -> Result<String, String> {
@@ -66,16 +61,10 @@ pub fn build_probe_url(endpoint: &str) -> Result<String, String> {
     Ok(url.to_string())
 }
 
-pub(crate) fn run_sync_future<T: Send + 'static>(
-    fut: impl std::future::Future<Output = Result<T, String>> + Send + 'static,
-) -> Result<T, String> {
+pub(crate) fn run_sync_future<T: Send + 'static>(fut: impl std::future::Future<Output = Result<T, String>> + Send + 'static) -> Result<T, String> {
     let runner = move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
         rt.block_on(fut)
     };
-    if tokio::runtime::Handle::try_current().is_ok() {
-        std::thread::spawn(runner).join().map_err(|_| "async worker panicked".to_string())?
-    } else {
-        runner()
-    }
+    if tokio::runtime::Handle::try_current().is_ok() { std::thread::spawn(runner).join().map_err(|_| "async worker panicked".to_string())? } else { runner() }
 }

@@ -148,9 +148,13 @@ impl OrbisApp {
     }
 
     pub fn undo_queue_change(&mut self) {
-        if !self.queue.can_undo { return; }
+        if !self.queue.can_undo {
+            return;
+        }
         self.queue_edit(QueueEdit::Undo);
-        if self.queue.is_empty() { self.session.elapsed = 0.0; }
+        if self.queue.is_empty() {
+            self.session.elapsed = 0.0;
+        }
         self.notify_toast(t(self.session.locale, "queue.toast_undone"));
     }
 }

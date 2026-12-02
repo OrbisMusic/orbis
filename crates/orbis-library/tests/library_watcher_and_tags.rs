@@ -1,8 +1,5 @@
 use orbis_db::{IngestTrack, OrbisDb};
-use orbis_library::{
-    ArtworkStore, RgbaImage, apply_tag_patches, fingerprint_file, reconcile_online_volumes,
-    scale_rgba_vimage,
-};
+use orbis_library::{ArtworkStore, RgbaImage, apply_tag_patches, fingerprint_file, reconcile_online_volumes, scale_rgba_vimage};
 use orbis_types::{CurationState, TagPatch, Track};
 use std::fs;
 use std::path::PathBuf;
@@ -53,13 +50,16 @@ fn fingerprint_relinks_moved_track_preserves_offline_and_stages_dry_run_tags() {
         cover_path: None,
         audio_path: file_a.clone(),
     };
-    db.ingest_batch(vec![IngestTrack { facts: Default::default(),
+    db.ingest_batch(vec![IngestTrack {
+        facts: Default::default(),
         track: tr.clone(),
         label: "".into(),
         fingerprint_blake3: fp.clone(),
         curation: CurationState::Favorite,
-        credits: vec![], year: None,
-    }]).unwrap();
+        credits: vec![],
+        year: None,
+    }])
+    .unwrap();
 
     let file_b = dir.join("renamed.flac");
     fs::rename(&file_a, &file_b).unwrap();
@@ -80,11 +80,8 @@ fn fingerprint_relinks_moved_track_preserves_offline_and_stages_dry_run_tags() {
     assert_eq!(diffs[0].after, "New Title");
 
     // Non-dry-run patch on a missing file must be reported as a failure, never as an applied diff.
-    let (applied, failures) = apply_tag_patches(
-        &[tr],
-        &[TagPatch { track_id: "t-move".into(), title: Some("New Title".into()), artist: None, album: None, genre: None }],
-        false,
-    );
+    let (applied, failures) =
+        apply_tag_patches(&[tr], &[TagPatch { track_id: "t-move".into(), title: Some("New Title".into()), artist: None, album: None, genre: None }], false);
     assert!(applied.is_empty() && failures.len() == 1, "non-dry-run tag write on missing file must fail");
 
     // vImage scaler rejects overflow / oversized image dimensions cleanly.
@@ -125,9 +122,20 @@ fn tag_batch_continues_past_failures_and_preserves_file_mode() {
     fs::set_permissions(&wav, fs::Permissions::from_mode(0o644)).unwrap();
 
     let base = Track {
-        id: "ok".into(), title: "Old".into(), album: "A".into(), artist: "B".into(), genre: "".into(),
-        duration: 0.1, sample_rate: 44_100, bit_depth: 16, format: "WAV".into(), is_lossy: false, is_dsd: false,
-        wave: vec![], cover_path: None, audio_path: wav.clone(),
+        id: "ok".into(),
+        title: "Old".into(),
+        album: "A".into(),
+        artist: "B".into(),
+        genre: "".into(),
+        duration: 0.1,
+        sample_rate: 44_100,
+        bit_depth: 16,
+        format: "WAV".into(),
+        is_lossy: false,
+        is_dsd: false,
+        wave: vec![],
+        cover_path: None,
+        audio_path: wav.clone(),
     };
     let missing = Track { id: "gone".into(), audio_path: dir.join("missing.wav"), ..base.clone() };
     let cue = Track { id: "cue".into(), format: "CUE".into(), ..base.clone() };
@@ -153,10 +161,10 @@ fn minimal_mp3() -> Vec<u8> {
 
 #[test]
 fn tag_edit_keeps_frames_the_editor_does_not_touch() {
+    use lofty::TextEncoding;
     use lofty::config::WriteOptions;
     use lofty::id3::v2::{BinaryFrame, CommentFrame, Frame, FrameId, Id3v2Tag, PrivateFrame};
     use lofty::tag::{Accessor, TagExt};
-    use lofty::TextEncoding;
 
     let dir = std::env::temp_dir().join(format!("orbis-lib-tagframes-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
@@ -175,9 +183,20 @@ fn tag_edit_keeps_frames_the_editor_does_not_touch() {
     tag.save_to_path(&mp3, WriteOptions::default()).unwrap();
 
     let tr = Track {
-        id: "mp3".into(), title: "Old".into(), album: "A".into(), artist: "B".into(), genre: "".into(),
-        duration: 0.2, sample_rate: 44_100, bit_depth: 16, format: "MP3".into(), is_lossy: true, is_dsd: false,
-        wave: vec![], cover_path: None, audio_path: mp3.clone(),
+        id: "mp3".into(),
+        title: "Old".into(),
+        album: "A".into(),
+        artist: "B".into(),
+        genre: "".into(),
+        duration: 0.2,
+        sample_rate: 44_100,
+        bit_depth: 16,
+        format: "MP3".into(),
+        is_lossy: true,
+        is_dsd: false,
+        wave: vec![],
+        cover_path: None,
+        audio_path: mp3.clone(),
     };
     let patch = TagPatch { track_id: "mp3".into(), title: Some("New".into()), artist: None, album: None, genre: None };
     let (diffs, failures) = apply_tag_patches(&[tr], &[patch], false);

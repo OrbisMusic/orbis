@@ -3,9 +3,7 @@ use crate::state::{ModalKind, OrbisApp};
 use gpui::Context;
 use orbis_control::GearProfileStore;
 use orbis_mcp::ai_engine::ActiveBackend;
-use orbis_mcp::ai_runtime::{
-    AiLiveContext, AiStreamEvent, register_mcp_in_cli, run_ai_turn_stream, visible_stream_markdown,
-};
+use orbis_mcp::ai_runtime::{AiLiveContext, AiStreamEvent, register_mcp_in_cli, run_ai_turn_stream, visible_stream_markdown};
 use orbis_types::AiCliKind;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -13,22 +11,30 @@ use std::sync::Arc;
 const MAX_AI_STREAM_BYTES: usize = 128 * 1024;
 
 fn clean_meta(raw: &str, max_chars: usize) -> String {
-    raw.chars()
-        .filter(|c| !c.is_control() && *c != '`')
-        .take(max_chars)
-        .collect()
+    raw.chars().filter(|c| !c.is_control() && *c != '`').take(max_chars).collect()
 }
 
 pub(crate) fn compact_ai_preview(raw: &str, max_chars: usize) -> String {
     let body = raw.split_once("\n\n").filter(|(h, _)| h.trim_start().starts_with("**")).map(|(_, b)| b).unwrap_or(raw);
     let (mut out, mut n, mut sp) = (String::new(), 0usize, true);
     for ch in body.chars() {
-        if matches!(ch, '*' | '`' | '#') { continue; }
+        if matches!(ch, '*' | '`' | '#') {
+            continue;
+        }
         if ch.is_whitespace() {
-            if !sp && n > 0 { out.push(' '); n += 1; sp = true; }
+            if !sp && n > 0 {
+                out.push(' ');
+                n += 1;
+                sp = true;
+            }
         } else {
-            if n >= max_chars { out.push('…'); break; }
-            out.push(ch); n += 1; sp = false;
+            if n >= max_chars {
+                out.push('…');
+                break;
+            }
+            out.push(ch);
+            n += 1;
+            sp = false;
         }
     }
     out.trim_end().to_string()
@@ -50,9 +56,14 @@ impl OrbisApp {
         let now_playing = self.current_track().map(|t| {
             format!(
                 "{} — {} (id={}, album={}, genre={}, {} {}-bit/{:.1}kHz)",
-                clean_meta(&t.title, 80), clean_meta(&t.artist, 80), clean_meta(&t.id, 64),
-                clean_meta(&t.album, 80), clean_meta(&t.genre, 48), clean_meta(&t.format, 16),
-                t.bit_depth, f64::from(t.sample_rate) / 1000.0
+                clean_meta(&t.title, 80),
+                clean_meta(&t.artist, 80),
+                clean_meta(&t.id, 64),
+                clean_meta(&t.album, 80),
+                clean_meta(&t.genre, 48),
+                clean_meta(&t.format, 16),
+                t.bit_depth,
+                f64::from(t.sample_rate) / 1000.0
             )
         });
         let audio_output = format!(
@@ -64,12 +75,14 @@ impl OrbisApp {
             self.exclusive_mode
         );
         let dsp = &self.session.dsp;
-        let bands: Vec<String> = dsp.bands.iter().take(16)
-            .map(|b| format!("{:.0}Hz:{:+.1}dB", b.freq_hz, b.gain_db))
-            .collect();
+        let bands: Vec<String> = dsp.bands.iter().take(16).map(|b| format!("{:.0}Hz:{:+.1}dB", b.freq_hz, b.gain_db)).collect();
         let dsp_summary = format!(
             "preset='{}', preamp={:+.1}dB, crossfeed={}, dither24={}, bands=[{}]",
-            clean_meta(&dsp.preset_name, 48), dsp.preamp_db, dsp.crossfeed_enabled, dsp.dither_24bit, bands.join(", ")
+            clean_meta(&dsp.preset_name, 48),
+            dsp.preamp_db,
+            dsp.crossfeed_enabled,
+            dsp.dither_24bit,
+            bands.join(", ")
         );
         let mut genres: BTreeMap<&str, usize> = BTreeMap::new();
         for t in self.tracks.iter() {
@@ -80,14 +93,14 @@ impl OrbisApp {
         let mut top_genres: Vec<(&str, usize)> = genres.into_iter().collect();
         top_genres.sort_by_key(|g| std::cmp::Reverse(g.1));
         let genre_str = top_genres.into_iter().take(6).map(|(g, n)| format!("{}({n})", clean_meta(g, 32))).collect::<Vec<_>>().join(", ");
-        let sample_tracks = self.tracks.iter().take(12)
+        let sample_tracks = self
+            .tracks
+            .iter()
+            .take(12)
             .map(|t| format!("{}={} - {}", clean_meta(&t.id, 48), clean_meta(&t.title, 60), clean_meta(&t.artist, 60)))
             .collect::<Vec<_>>()
             .join("; ");
-        let library_summary = format!(
-            "{} tracks; top genres: [{}]; sample tracks: [{}]",
-            self.tracks.len(), genre_str, sample_tracks
-        );
+        let library_summary = format!("{} tracks; top genres: [{}]; sample tracks: [{}]", self.tracks.len(), genre_str, sample_tracks);
         let gear_profiles = GearProfileStore::new().list().iter().map(|g| g.id.clone()).collect();
         AiLiveContext { now_playing, audio_output, dsp_summary, library_summary, gear_profiles }
     }
@@ -125,7 +138,9 @@ impl OrbisApp {
         let (tx, rx) = async_channel::bounded::<AiStreamEvent>(128);
         let emit: Arc<dyn Fn(AiStreamEvent) + Send + Sync> = Arc::new(move |ev| {
             // Reserve 8 slots for Started/Done so Delta bursts can never drop completion events.
-            if matches!(ev, AiStreamEvent::Delta(_)) && tx.len() >= 120 { return; }
+            if matches!(ev, AiStreamEvent::Delta(_)) && tx.len() >= 120 {
+                return;
+            }
             let _ = tx.try_send(ev);
         });
 
@@ -170,8 +185,12 @@ impl OrbisApp {
                             let formatted = format!("{header}\n\n{}", out.reply);
                             app.engine_ui.ai_reply = Some(formatted.clone());
                             app.engine_ui.ai_history.push((prompt_for_hist.clone(), formatted));
-                            if app.engine_ui.ai_history.len() > 3 { app.engine_ui.ai_history.remove(0); }
-                            if let Some(hits) = out.search_hits { app.engine_ui.search_hits = hits; }
+                            if app.engine_ui.ai_history.len() > 3 {
+                                app.engine_ui.ai_history.remove(0);
+                            }
+                            if let Some(hits) = out.search_hits {
+                                app.engine_ui.search_hits = hits;
+                            }
                             if let Some(lens) = out.lens_result {
                                 app.engine_ui.lens_result = Some(lens);
                                 app.modal = Some(ModalKind::FacetLens);
@@ -215,9 +234,7 @@ impl OrbisApp {
         };
         self.ai_ui.testing = true;
         cx.spawn(async move |this, cx| {
-            let res = cx.background_executor().spawn(async move {
-                register_mcp_in_cli(kind, &cli_bin, &orbis_bin)
-            }).await;
+            let res = cx.background_executor().spawn(async move { register_mcp_in_cli(kind, &cli_bin, &orbis_bin) }).await;
             let _ = this.update(cx, |app, cx| {
                 app.ai_ui.testing = false;
                 match &res {

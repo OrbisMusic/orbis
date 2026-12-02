@@ -8,10 +8,7 @@ static TEST_SEQ: AtomicU64 = AtomicU64::new(0);
 
 fn fresh_temp_root(tag: &str) -> PathBuf {
     let seq = TEST_SEQ.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!(
-        "orbis-deck-config-home-{tag}-{}-{seq}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("orbis-deck-config-home-{tag}-{}-{seq}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     dir
 }
@@ -68,10 +65,7 @@ fn orbis_home_creates_layout_and_error_files_atomically() {
     assert!(p.fonts.is_dir());
 
     home.write_error_file("settings", "bad json on line 2");
-    assert_eq!(
-        fs::read_to_string(root.join("settings.error")).unwrap(),
-        "bad json on line 2"
-    );
+    assert_eq!(fs::read_to_string(root.join("settings.error")).unwrap(), "bad json on line 2");
     home.clear_error_file("settings");
     assert!(!root.join("settings.error").exists());
     home.clear_error_file("settings");
@@ -89,38 +83,20 @@ fn shared_store_backs_up_corrupt_json_and_writes_atomically() {
     let mut store = SharedStore::load(shared_path);
     assert!(store.get("volume_boost").is_none());
 
-    let backups: Vec<_> = fs::read_dir(&root)
-        .unwrap()
-        .filter_map(|e| e.ok())
-        .filter(|e| {
-            e.file_name()
-                .to_string_lossy()
-                .starts_with("shared.json.corrupt-")
-        })
-        .collect();
+    let backups: Vec<_> =
+        fs::read_dir(&root).unwrap().filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().starts_with("shared.json.corrupt-")).collect();
     assert_eq!(backups.len(), 1, "expected exactly one corrupt backup");
 
-    store
-        .set_and_save("last_tab".into(), json!("lyrics"))
-        .expect("save");
+    store.set_and_save("last_tab".into(), json!("lyrics")).expect("save");
     let reloaded = SharedStore::load(shared_path);
     assert_eq!(reloaded.get("last_tab"), Some(&json!("lyrics")));
 
     let mod_data_path = home.paths().data.join("status-bar.json");
     let mut mod_store = SharedStore::load(&mod_data_path);
-    mod_store
-        .set_and_save("count".into(), json!(42))
-        .expect("save mod data");
-    assert_eq!(
-        SharedStore::load(&mod_data_path).get("count"),
-        Some(&json!(42))
-    );
+    mod_store.set_and_save("count".into(), json!(42)).expect("save mod data");
+    assert_eq!(SharedStore::load(&mod_data_path).get("count"), Some(&json!(42)));
 
-    let leftovers: Vec<_> = fs::read_dir(&root)
-        .unwrap()
-        .filter_map(|e| e.ok())
-        .filter(|e| e.file_name().to_string_lossy().starts_with(".tmp-"))
-        .collect();
+    let leftovers: Vec<_> = fs::read_dir(&root).unwrap().filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().starts_with(".tmp-")).collect();
     assert!(leftovers.is_empty(), "temp files must be cleaned up");
 
     let _ = fs::remove_dir_all(&root);

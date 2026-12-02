@@ -7,15 +7,20 @@ use super::store;
 use super::window_ctl;
 use crate::state::OrbisApp;
 use gpui::{
-    AnyWindowHandle, App, AppContext, Bounds, Context, DisplayId, Entity, WindowBackgroundAppearance, WindowBounds,
-    WindowHandle, WindowKind, WindowOptions, point, px, size,
+    AnyWindowHandle, App, AppContext, Bounds, Context, DisplayId, Entity, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions,
+    point, px, size,
 };
 use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// What a live widget window was opened for; a change means reopen it.
 #[derive(Debug, Clone, PartialEq)]
-struct Placed { display: String, col: u16, row: u16, size: WidgetSize }
+struct Placed {
+    display: String,
+    col: u16,
+    row: u16,
+    size: WidgetSize,
+}
 
 #[derive(Default)]
 pub struct DesktopWidgets {
@@ -60,14 +65,20 @@ impl DesktopWidgets {
         self.loaded = true;
     }
 
-    pub fn is_loaded(&self) -> bool { self.loaded }
-    pub fn count(&self) -> usize { self.file.widget_count() }
+    pub fn is_loaded(&self) -> bool {
+        self.loaded
+    }
+    pub fn count(&self) -> usize {
+        self.file.widget_count()
+    }
 
     pub fn spec(&self, id: &str) -> Option<&WidgetSpec> {
         self.placed.iter().map(|(_, s)| s).find(|s| s.id == id)
     }
 
-    pub fn placed(&self) -> &[(String, WidgetSpec)] { &self.placed }
+    pub fn placed(&self) -> &[(String, WidgetSpec)] {
+        &self.placed
+    }
 
     pub fn save(&self) {
         if let Some(p) = &self.path
@@ -87,31 +98,47 @@ impl DesktopWidgets {
     pub fn add(&mut self, kind: WidgetKind, size: WidgetSize, display: &str, at: Option<(u16, u16)>, grid: (u16, u16)) -> Option<String> {
         let empty = Vec::new();
         let list = self.file.displays.get(display).unwrap_or(&empty);
-        let (col, row) = match at { Some(p) => p, None => first_free(list, size, grid.0, grid.1)? };
+        let (col, row) = match at {
+            Some(p) => p,
+            None => first_free(list, size, grid.0, grid.1)?,
+        };
         let id = self.fresh_id();
         self.file.displays.entry(display.to_string()).or_default().push(WidgetSpec {
-            id: id.clone(), kind, size, col, row, skin: None, opts: Default::default(),
+            id: id.clone(),
+            kind,
+            size,
+            col,
+            row,
+            skin: None,
+            opts: Default::default(),
         });
         self.save();
         Some(id)
     }
 
     pub fn remove(&mut self, id: &str) {
-        for list in self.file.displays.values_mut() { list.retain(|s| s.id != id); }
+        for list in self.file.displays.values_mut() {
+            list.retain(|s| s.id != id);
+        }
         self.file.displays.retain(|_, v| !v.is_empty());
         self.save();
     }
 
     /// Edits a saved widget in place; a widget shown as a temporary fallback is edited in its home display.
     pub fn update(&mut self, id: &str, f: impl FnOnce(&mut WidgetSpec)) {
-        if let Some(s) = self.file.find_mut(id) { f(s); self.save(); }
+        if let Some(s) = self.file.find_mut(id) {
+            f(s);
+            self.save();
+        }
     }
 
     /// Moves a widget to `display` at `(col,row)` (drag in edit mode).
     pub fn move_to(&mut self, id: &str, display: &str, col: u16, row: u16) {
         let mut taken = None;
         for list in self.file.displays.values_mut() {
-            if let Some(i) = list.iter().position(|s| s.id == id) { taken = Some(list.remove(i)); }
+            if let Some(i) = list.iter().position(|s| s.id == id) {
+                taken = Some(list.remove(i));
+            }
         }
         if let Some(mut s) = taken {
             (s.col, s.row) = (col, row);
@@ -130,15 +157,18 @@ impl DesktopWidgets {
             now.len() != had.len() || now.iter().zip(had).any(|(a, b)| a != b)
         }
     }
-
 }
 
 impl OrbisApp {
-    pub fn request_widget_sync(&mut self) { self.desktop_widgets.resync = true; }
+    pub fn request_widget_sync(&mut self) {
+        self.desktop_widgets.resync = true;
+    }
 
     /// Applies what widget actions queued: reopen moved/added/removed windows, open or close edit mode.
     pub fn flush_widget_sync(&mut self, cx: &mut Context<Self>) {
-        if std::mem::take(&mut self.desktop_widgets.resync) { self.sync_desktop_widgets(cx); }
+        if std::mem::take(&mut self.desktop_widgets.resync) {
+            self.sync_desktop_widgets(cx);
+        }
         self.apply_widget_edit(cx);
     }
 
@@ -152,7 +182,12 @@ impl OrbisApp {
         let screen = dw.display_sizes.iter().find(|d| d.0 == disp).or(dw.display_sizes.first()).map(|d| (d.2, d.3));
         let Some(screen) = screen else { return };
         let slot = super::grid::resize_slot(&others, size, cur, screen);
-        self.desktop_widgets.update(id, |s| { s.size = size; if let Some((c, r)) = slot { (s.col, s.row) = (c, r); } });
+        self.desktop_widgets.update(id, |s| {
+            s.size = size;
+            if let Some((c, r)) = slot {
+                (s.col, s.row) = (c, r);
+            }
+        });
         self.request_widget_sync();
     }
 
@@ -186,7 +221,9 @@ impl OrbisApp {
         for (disp, spec) in &placed {
             let want = Placed { display: disp.clone(), col: spec.col, row: spec.row, size: spec.size };
             if let Some((h, have)) = self.desktop_widgets.windows.get(&spec.id) {
-                if *have == want { continue; }
+                if *have == want {
+                    continue;
+                }
                 // shortcut: gpui 0.2 has no public set_bounds, so a moved/resized widget reopens; fine for edit-time moves.
                 let h = *h;
                 close_deferred(h.into(), cx);
@@ -198,16 +235,18 @@ impl OrbisApp {
         self.desktop_widgets.placed = placed;
         self.sync_menubar();
         cx.notify();
-        if to_open.is_empty() { return; }
+        if to_open.is_empty() {
+            return;
+        }
         // A new window renders synchronously and reads OrbisApp, so open outside this update.
         let app = cx.entity();
         cx.defer(move |cx| {
-            let opened: Vec<_> = to_open
-                .into_iter()
-                .filter_map(|(spec, disp, want)| open_widget_window(app.clone(), &spec, disp, cx).map(|h| (spec.id, h, want)))
-                .collect();
+            let opened: Vec<_> =
+                to_open.into_iter().filter_map(|(spec, disp, want)| open_widget_window(app.clone(), &spec, disp, cx).map(|h| (spec.id, h, want))).collect();
             app.update(cx, |app, _| {
-                for (id, h, want) in opened { app.desktop_widgets.windows.insert(id, (h, want)); }
+                for (id, h, want) in opened {
+                    app.desktop_widgets.windows.insert(id, (h, want));
+                }
             });
         });
     }
@@ -216,7 +255,9 @@ impl OrbisApp {
 /// Closes a window after the current event finishes. gpui takes a window out of the app while
 /// it handles its own input, so closing it from inside that handler would silently fail.
 pub fn close_deferred(h: AnyWindowHandle, cx: &mut App) {
-    cx.defer(move |cx| { let _ = h.update(cx, |_, w, _| w.remove_window()); });
+    cx.defer(move |cx| {
+        let _ = h.update(cx, |_, w, _| w.remove_window());
+    });
 }
 
 fn open_widget_window(app: Entity<OrbisApp>, spec: &WidgetSpec, display: DisplayId, cx: &mut App) -> Option<WindowHandle<WidgetHost>> {

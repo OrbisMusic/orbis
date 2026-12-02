@@ -3,7 +3,10 @@ use crate::voice_whisper::{MAX_WHISPER_RESPONSE_BYTES, transcribe_via_local_whis
 use anyhow::{Result, bail};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use orbis_types::AudioTargetInfo;
-use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::{Duration, Instant};
 
 const TARGET_SAMPLE_RATE: u32 = 16_000;
@@ -52,7 +55,9 @@ pub fn select_isolated_input_device(active_output: &AudioTargetInfo) -> Result<(
         return Ok((def, name));
     }
     for dev in host.input_devices()? {
-        if let Ok(name) = dev.name() && validate_ptt_input_isolation(&name, active_output) {
+        if let Ok(name) = dev.name()
+            && validate_ptt_input_isolation(&name, active_output)
+        {
             return Ok((dev, name));
         }
     }
@@ -60,11 +65,7 @@ pub fn select_isolated_input_device(active_output: &AudioTargetInfo) -> Result<(
 }
 
 /// Records microphone audio via `cpal` from an isolated non-BT input and returns `(device_name, 16kHz mono WAV)`.
-pub fn record_isolated_wav(
-    active_output: &AudioTargetInfo,
-    stop: Arc<AtomicBool>,
-    max_duration: Duration,
-) -> Result<(String, Vec<u8>)> {
+pub fn record_isolated_wav(active_output: &AudioTargetInfo, stop: Arc<AtomicBool>, max_duration: Duration) -> Result<(String, Vec<u8>)> {
     let (device, dev_name) = select_isolated_input_device(active_output)?;
     let cfg = device.default_input_config()?;
     let src_rate = cfg.sample_rate().0.max(8_000);
@@ -75,14 +76,24 @@ pub fn record_isolated_wav(
 
     let stream = match cfg.sample_format() {
         cpal::SampleFormat::F32 => device.build_input_stream(&sc, move |d: &[f32], _| push_mono(&b, &st, d, ch, cap), |_| {}, None)?,
-        cpal::SampleFormat::I16 => device.build_input_stream(&sc, move |d: &[i16], _| {
-            let f: Vec<f32> = d.iter().map(|&s| f32::from(s) / 32768.0).collect();
-            push_mono(&b, &st, &f, ch, cap);
-        }, |_| {}, None)?,
-        cpal::SampleFormat::U16 => device.build_input_stream(&sc, move |d: &[u16], _| {
-            let f: Vec<f32> = d.iter().map(|&s| (f32::from(s) - 32768.0) / 32768.0).collect();
-            push_mono(&b, &st, &f, ch, cap);
-        }, |_| {}, None)?,
+        cpal::SampleFormat::I16 => device.build_input_stream(
+            &sc,
+            move |d: &[i16], _| {
+                let f: Vec<f32> = d.iter().map(|&s| f32::from(s) / 32768.0).collect();
+                push_mono(&b, &st, &f, ch, cap);
+            },
+            |_| {},
+            None,
+        )?,
+        cpal::SampleFormat::U16 => device.build_input_stream(
+            &sc,
+            move |d: &[u16], _| {
+                let f: Vec<f32> = d.iter().map(|&s| (f32::from(s) - 32768.0) / 32768.0).collect();
+                push_mono(&b, &st, &f, ch, cap);
+            },
+            |_| {},
+            None,
+        )?,
         other => bail!("Unsupported microphone sample format: {other:?}"),
     };
 
@@ -98,26 +109,34 @@ pub fn record_isolated_wav(
 }
 
 fn push_mono(buf: &Arc<Mutex<Vec<f32>>>, stop: &AtomicBool, data: &[f32], ch: usize, cap: usize) {
-    if stop.load(Ordering::Relaxed) { return; }
+    if stop.load(Ordering::Relaxed) {
+        return;
+    }
     if let Ok(mut g) = buf.lock() {
         for frame in data.chunks(ch) {
-            if g.len() >= cap { break; }
+            if g.len() >= cap {
+                break;
+            }
             g.push(frame.iter().copied().sum::<f32>() / frame.len().max(1) as f32);
         }
     }
 }
 
 fn downsample_16k_i16(mono: &[f32], src_rate: u32) -> Vec<i16> {
-    if mono.is_empty() { return Vec::new(); }
+    if mono.is_empty() {
+        return Vec::new();
+    }
     let ratio = f64::from(src_rate) / f64::from(TARGET_SAMPLE_RATE);
     let out_len = ((mono.len() as f64) / ratio).max(1.0) as usize;
-    (0..out_len).map(|i| {
-        let pos = i as f64 * ratio;
-        let idx = (pos as usize).min(mono.len() - 1);
-        let next = (idx + 1).min(mono.len() - 1);
-        let frac = (pos - idx as f64) as f32;
-        ((mono[idx] * (1.0 - frac) + mono[next] * frac).clamp(-1.0, 1.0) * 32767.0) as i16
-    }).collect()
+    (0..out_len)
+        .map(|i| {
+            let pos = i as f64 * ratio;
+            let idx = (pos as usize).min(mono.len() - 1);
+            let next = (idx + 1).min(mono.len() - 1);
+            let frac = (pos - idx as f64) as f32;
+            ((mono[idx] * (1.0 - frac) + mono[next] * frac).clamp(-1.0, 1.0) * 32767.0) as i16
+        })
+        .collect()
 }
 
 /// On-device Push-to-Talk controller supporting local Whisper HTTP + local `whisper-cli` fallback.
@@ -127,9 +146,7 @@ pub struct VoicePttController {
 
 impl Default for VoicePttController {
     fn default() -> Self {
-        Self {
-            backend: PttBackend::LocalWhisperHttp("http://127.0.0.1:8080/inference".into()),
-        }
+        Self { backend: PttBackend::LocalWhisperHttp("http://127.0.0.1:8080/inference".into()) }
     }
 }
 
@@ -150,14 +167,15 @@ impl VoicePttController {
                         .ok()
                         .and_then(|j| j.get("text").and_then(|v| v.as_str()).map(str::to_string))
                         .unwrap_or(text);
-                    if !parsed.trim().is_empty() { return Ok(parsed.trim().to_string()); }
+                    if !parsed.trim().is_empty() {
+                        return Ok(parsed.trim().to_string());
+                    }
                 }
-                let cli_res = tokio::time::timeout(
-                    Duration::from_secs(16),
-                    tokio::task::spawn_blocking(move || transcribe_via_local_whisper_cli(&wav_bytes)),
-                )
-                .await;
-                if let Ok(Ok(Some(cli_text))) = cli_res { return Ok(cli_text); }
+                let cli_res =
+                    tokio::time::timeout(Duration::from_secs(16), tokio::task::spawn_blocking(move || transcribe_via_local_whisper_cli(&wav_bytes))).await;
+                if let Ok(Ok(Some(cli_text))) = cli_res {
+                    return Ok(cli_text);
+                }
                 bail!("No local Whisper server ({url}) or whisper-cli available")
             }
         }

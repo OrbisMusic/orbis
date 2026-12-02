@@ -86,13 +86,7 @@ pub struct SharedStore {
 impl SharedStore {
     fn with_data(path: &Path, data: BTreeMap<String, Value>) -> Self {
         let bytes = data.iter().map(|(k, v)| shared_entry_bytes(k, v)).sum();
-        Self {
-            path: path.to_path_buf(),
-            data,
-            bytes,
-            dirty: false,
-            writer: BackgroundWriter::new(path.to_path_buf()),
-        }
+        Self { path: path.to_path_buf(), data, bytes, dirty: false, writer: BackgroundWriter::new(path.to_path_buf()) }
     }
 
     /// Loads JSON object state from `path`, backing up corrupt files without panicking.
@@ -156,9 +150,7 @@ impl SharedStore {
         let prev = self.data.get(&key).cloned();
         let prev_bytes = self.bytes;
         self.set(key.clone(), val)?;
-        let write_res = serde_json::to_vec_pretty(&self.data)
-            .context("serialize shared state")
-            .and_then(|bytes| write_atomic(&self.path, &bytes));
+        let write_res = serde_json::to_vec_pretty(&self.data).context("serialize shared state").and_then(|bytes| write_atomic(&self.path, &bytes));
         if let Err(err) = write_res {
             match prev {
                 Some(old) => self.data.insert(key, old),
@@ -183,18 +175,11 @@ fn backup_corrupt_file(path: &Path) {
     let Some(parent) = path.parent() else {
         return;
     };
-    let parent = if parent.as_os_str().is_empty() {
-        Path::new(".")
-    } else {
-        parent
-    };
+    let parent = if parent.as_os_str().is_empty() { Path::new(".") } else { parent };
     let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
         return;
     };
-    let secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
+    let secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
     let base = parent.join(format!("{file_name}.corrupt-{secs}"));
     let target = if !base.exists() {
         base

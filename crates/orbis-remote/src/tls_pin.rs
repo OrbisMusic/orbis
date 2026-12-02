@@ -34,11 +34,7 @@ impl ServerCertVerifier for PinnedTlsVerifier {
             ServerName::IpAddress(ip) => std::net::IpAddr::from(*ip).is_loopback(),
             _ => false,
         };
-        if is_loopback {
-            Ok(ServerCertVerified::assertion())
-        } else {
-            Err(rustls::Error::InvalidCertificate(CertificateError::UnknownIssuer))
-        }
+        if is_loopback { Ok(ServerCertVerified::assertion()) } else { Err(rustls::Error::InvalidCertificate(CertificateError::UnknownIssuer)) }
     }
 
     fn verify_tls12_signature(
@@ -47,12 +43,7 @@ impl ServerCertVerifier for PinnedTlsVerifier {
         cert: &CertificateDer<'_>,
         dss: &DigitallySignedStruct,
     ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
-        rustls::crypto::verify_tls12_signature(
-            message,
-            cert,
-            dss,
-            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
-        )
+        rustls::crypto::verify_tls12_signature(message, cert, dss, &rustls::crypto::ring::default_provider().signature_verification_algorithms)
     }
 
     fn verify_tls13_signature(
@@ -61,25 +52,15 @@ impl ServerCertVerifier for PinnedTlsVerifier {
         cert: &CertificateDer<'_>,
         dss: &DigitallySignedStruct,
     ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
-        rustls::crypto::verify_tls13_signature(
-            message,
-            cert,
-            dss,
-            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
-        )
+        rustls::crypto::verify_tls13_signature(message, cert, dss, &rustls::crypto::ring::default_provider().signature_verification_algorithms)
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        rustls::crypto::ring::default_provider()
-            .signature_verification_algorithms
-            .supported_schemes()
+        rustls::crypto::ring::default_provider().signature_verification_algorithms.supported_schemes()
     }
 }
 
 pub fn pinned_rustls_client_config(expected_sha256: Option<String>) -> rustls::ClientConfig {
     let _ = rustls::crypto::ring::default_provider().install_default();
-    rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(PinnedTlsVerifier { expected_sha256 }))
-        .with_no_client_auth()
+    rustls::ClientConfig::builder().dangerous().with_custom_certificate_verifier(Arc::new(PinnedTlsVerifier { expected_sha256 })).with_no_client_auth()
 }

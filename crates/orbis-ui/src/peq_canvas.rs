@@ -2,8 +2,8 @@ use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
-    AnyElement, Bounds, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Pixels, Point, Rgba, Styled, canvas, div, fill, point, px, size,
+    AnyElement, Bounds, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Rgba, Styled, canvas, div, fill,
+    point, px, size,
 };
 use orbis_control::enforce_safe_headroom;
 use orbis_dsp::magnitude_response_curve;
@@ -24,13 +24,7 @@ fn plot_metrics(bounds: Bounds<Pixels>, device_rate: u32) -> (f32, f32, f32, f32
 }
 
 /// Interactive 120Hz 64-bit Parametric EQ canvas (drag any of up to 10 nodes to sweep freq & gain with 10ms slewing).
-pub fn render_peq_canvas(
-    bands: &[PeqBand],
-    selected_idx: usize,
-    sample_rate: u32,
-    p: Palette,
-    cx: &mut Context<OrbisApp>,
-) -> AnyElement {
+pub fn render_peq_canvas(bands: &[PeqBand], selected_idx: usize, sample_rate: u32, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
     let curve = magnitude_response_curve(bands, sample_rate, 128);
     let band_pts: Vec<(f32, f32, bool)> = bands.iter().map(|b| (b.freq_hz as f32, b.gain_db as f32, b.enabled)).collect();
     let view = cx.entity().downgrade();
@@ -38,12 +32,21 @@ pub fn render_peq_canvas(
     div()
         .id("peq-interactive-canvas")
         .relative()
-        .w_full().h(p.px(164.0)).rounded(p.r(10.0)).bg(p.canvas).border(p.bw()).border_color(p.edge)
-        .overflow_hidden().cursor_pointer()
-        .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, _, cx| {
-            this.begin_peq_drag(ev.position);
-            cx.notify();
-        }))
+        .w_full()
+        .h(p.px(164.0))
+        .rounded(p.r(10.0))
+        .bg(p.canvas)
+        .border(p.bw())
+        .border_color(p.edge)
+        .overflow_hidden()
+        .cursor_pointer()
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, ev: &MouseDownEvent, _, cx| {
+                this.begin_peq_drag(ev.position);
+                cx.notify();
+            }),
+        )
         .child(
             canvas(
                 move |bounds, _, cx| {
@@ -76,8 +79,7 @@ pub fn render_peq_canvas(
                         let bh = (cy - mid_y).abs().max(1.0);
                         window.paint_quad(fill(Bounds { origin: point(px(bx), px(top)), size: size(px(step.max(1.5)), px(bh)) }, fill_col));
                         window.paint_quad(
-                            fill(Bounds { origin: point(px(bx), px(cy - 1.2)), size: size(px(step.max(2.0)), px(2.4)) }, p.accent)
-                                .corner_radii(p.px(1.0)),
+                            fill(Bounds { origin: point(px(bx), px(cy - 1.2)), size: size(px(step.max(2.0)), px(2.4)) }, p.accent).corner_radii(p.px(1.0)),
                         );
                     }
 
@@ -88,32 +90,51 @@ pub fn render_peq_canvas(
                         if i == selected_idx {
                             let halo = Rgba { a: 0.35, ..p.accent };
                             window.paint_quad(
-                                fill(Bounds { origin: point(px(px_x - 8.5), px(px_y - 8.5)), size: size(px(17.0), px(17.0)) }, halo)
-                                    .corner_radii(p.px(999.0)),
+                                fill(Bounds { origin: point(px(px_x - 8.5), px(px_y - 8.5)), size: size(px(17.0), px(17.0)) }, halo).corner_radii(p.px(999.0)),
                             );
                         }
-                        let col = if i == selected_idx { p.accent } else if enabled { p.ink } else { p.muted };
+                        let col = if i == selected_idx {
+                            p.accent
+                        } else if enabled {
+                            p.ink
+                        } else {
+                            p.muted
+                        };
                         window.paint_quad(
-                            fill(Bounds { origin: point(px(px_x - 4.5), px(px_y - 4.5)), size: size(px(9.0), px(9.0)) }, col)
-                                .corner_radii(p.px(999.0)),
+                            fill(Bounds { origin: point(px(px_x - 4.5), px(px_y - 4.5)), size: size(px(9.0), px(9.0)) }, col).corner_radii(p.px(999.0)),
                         );
                     }
                 },
             )
-            .absolute().size_full(),
+            .absolute()
+            .size_full(),
         )
         .child(
             div()
-                .absolute().top(p.px(6.0)).left(p.px(8.0)).bottom(p.px(18.0))
-                .flex().flex_col().justify_between()
-                .text_size(p.text(9.5)).text_color(p.muted)
-                .child("+12").child("0 dB").child("-12"),
+                .absolute()
+                .top(p.px(6.0))
+                .left(p.px(8.0))
+                .bottom(p.px(18.0))
+                .flex()
+                .flex_col()
+                .justify_between()
+                .text_size(p.text(9.5))
+                .text_color(p.muted)
+                .child("+12")
+                .child("0 dB")
+                .child("-12"),
         )
         .child(
             div()
-                .absolute().left(p.px(14.0)).right(p.px(12.0)).bottom(p.px(3.0))
-                .flex().items_center().justify_between()
-                .text_size(p.text(9.5)).text_color(p.muted)
+                .absolute()
+                .left(p.px(14.0))
+                .right(p.px(12.0))
+                .bottom(p.px(3.0))
+                .flex()
+                .items_center()
+                .justify_between()
+                .text_size(p.text(9.5))
+                .text_color(p.muted)
                 .children(AXIS_LABELS.into_iter().map(|lbl| div().child(lbl))),
         )
         .into_any_element()

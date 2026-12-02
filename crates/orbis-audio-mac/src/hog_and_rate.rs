@@ -45,14 +45,7 @@ impl HogGuard {
             // CoreAudio mutates `*inData` in place with the resulting owner `pid_t`.
             let mut pid = my_pid;
             let st = unsafe {
-                AudioObjectSetPropertyData(
-                    device_id,
-                    &a,
-                    0,
-                    std::ptr::null(),
-                    std::mem::size_of::<i32>() as u32,
-                    std::ptr::addr_of_mut!(pid).cast(),
-                )
+                AudioObjectSetPropertyData(device_id, &a, 0, std::ptr::null(), std::mem::size_of::<i32>() as u32, std::ptr::addr_of_mut!(pid).cast())
             };
             if st == 0 && pid == my_pid {
                 Self { device_id, acquired: true, status: HogStatus::Acquired }
@@ -105,34 +98,16 @@ fn read_hog_pid(device_id: u32, prop: &crate::devices::ffi::AudioObjectPropertyA
     use crate::devices::ffi::AudioObjectGetPropertyData;
     let mut owner: i32 = -1;
     let mut sz = std::mem::size_of::<i32>() as u32;
-    let st = unsafe {
-        AudioObjectGetPropertyData(
-            device_id,
-            prop,
-            0,
-            std::ptr::null(),
-            &mut sz,
-            std::ptr::addr_of_mut!(owner).cast(),
-        )
-    };
+    let st = unsafe { AudioObjectGetPropertyData(device_id, prop, 0, std::ptr::null(), &mut sz, std::ptr::addr_of_mut!(owner).cast()) };
     (st == 0).then_some(owner)
 }
 
 /// Requests CoreAudio nominal sample rate lock and waits up to `timeout_ms` (`1500ms` default)
 /// before falling back cleanly to `SystemResampled`.
-pub fn lock_nominal_sample_rate(
-    device_id: u32,
-    target_rate: u32,
-    supported_rates: &[u32],
-    timeout_ms: u64,
-) -> RateLockOutcome {
+pub fn lock_nominal_sample_rate(device_id: u32, target_rate: u32, supported_rates: &[u32], timeout_ms: u64) -> RateLockOutcome {
     if !supported_rates.contains(&target_rate) {
         let actual = supported_rates.first().copied().unwrap_or(48_000);
-        return RateLockOutcome::FallbackShared {
-            requested: target_rate,
-            actual,
-            reason: "requested rate unsupported by device".into(),
-        };
+        return RateLockOutcome::FallbackShared { requested: target_rate, actual, reason: "requested rate unsupported by device".into() };
     }
     #[cfg(target_os = "macos")]
     {
@@ -143,16 +118,7 @@ pub fn lock_nominal_sample_rate(
         }
         let a = addr(K_AUDIO_DEVICE_PROP_NOMINAL_RATE, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
         let rate_f64 = f64::from(target_rate);
-        let st = unsafe {
-            AudioObjectSetPropertyData(
-                device_id,
-                &a,
-                0,
-                std::ptr::null(),
-                std::mem::size_of::<f64>() as u32,
-                (&rate_f64 as *const f64).cast(),
-            )
-        };
+        let st = unsafe { AudioObjectSetPropertyData(device_id, &a, 0, std::ptr::null(), std::mem::size_of::<f64>() as u32, (&rate_f64 as *const f64).cast()) };
         if st != 0 {
             return RateLockOutcome::FallbackShared {
                 requested: target_rate,
@@ -177,11 +143,7 @@ pub fn lock_nominal_sample_rate(
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (device_id, timeout_ms);
-        RateLockOutcome::FallbackShared {
-            requested: target_rate,
-            actual: 48_000,
-            reason: "non-macOS platform".into(),
-        }
+        RateLockOutcome::FallbackShared { requested: target_rate, actual: 48_000, reason: "non-macOS platform".into() }
     }
 }
 

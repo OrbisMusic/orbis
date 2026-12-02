@@ -47,11 +47,7 @@ fn split_chord_parts(raw: &str) -> Option<Vec<&str>> {
 }
 
 fn normalize_key_token(raw: &str) -> Option<String> {
-    let k = if raw == " " {
-        "space".to_string()
-    } else {
-        raw.trim().to_ascii_lowercase()
-    };
+    let k = if raw == " " { "space".to_string() } else { raw.trim().to_ascii_lowercase() };
     (!k.is_empty()).then(|| match k.as_str() {
         "esc" => "escape".into(),
         "return" => "enter".into(),
@@ -62,8 +58,5 @@ fn normalize_key_token(raw: &str) -> Option<String> {
 /// Returns `true` if `chord` matches either un-rebindable safe-reset escape hatch
 /// (`cmd-shift-r` or `ctrl-alt-shift-escape`).
 pub fn is_escape_hatch(chord: &str) -> bool {
-    matches!(
-        normalize_chord(chord).as_deref(),
-        Some("shift-cmd-r" | "ctrl-alt-shift-escape")
-    )
+    matches!(normalize_chord(chord).as_deref(), Some("shift-cmd-r" | "ctrl-alt-shift-escape"))
 }

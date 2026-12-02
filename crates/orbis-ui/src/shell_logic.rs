@@ -3,8 +3,7 @@
 use crate::shell_state::ShellHostState;
 use anyhow::{Context as _, Result};
 use orbis_deck::{
-    BlockContent, ComposedWorkspace, LayoutNodeV2, LayoutTree, NativeSlot, NodeSize, OrbisHome,
-    load_layout_click_state, save_layout_click_state,
+    BlockContent, ComposedWorkspace, LayoutNodeV2, LayoutTree, NativeSlot, NodeSize, OrbisHome, load_layout_click_state, save_layout_click_state,
 };
 
 const MIN_PANEL_PX: f32 = 24.0;
@@ -18,11 +17,7 @@ pub fn settings_as_modal(layout: &LayoutTree) -> bool {
 pub fn clamp_divider(start: f32, delta: f32, min: Option<f32>, max: Option<f32>) -> f32 {
     let lo = min.unwrap_or(MIN_PANEL_PX).max(0.0);
     let hi = max.unwrap_or(f32::MAX).max(lo);
-    let raw = if delta.is_finite() {
-        start + delta
-    } else {
-        start
-    };
+    let raw = if delta.is_finite() { start + delta } else { start };
     raw.clamp(lo, hi)
 }
 
@@ -30,12 +25,7 @@ pub fn clamp_divider(start: f32, delta: f32, min: Option<f32>, max: Option<f32>)
 ///
 /// # Errors
 /// Fails when `node_id` is not in the layout or the state file cannot be written.
-pub fn persist_divider_size(
-    home: &OrbisHome,
-    ws: &mut ComposedWorkspace,
-    node_id: &str,
-    size: f32,
-) -> Result<f32> {
+pub fn persist_divider_size(home: &OrbisHome, ws: &mut ComposedWorkspace, node_id: &str, size: f32) -> Result<f32> {
     let v = set_node_px(ws, node_id, size).context("divider node not found in layout")?;
     let slug = &ws.layout_state_slug;
     let mut state = load_layout_click_state(home, slug).unwrap_or_default();
@@ -61,14 +51,9 @@ pub fn tree_has_slot(node: &LayoutNodeV2, slot: NativeSlot) -> bool {
         LayoutNodeV2::Block { content, .. } => {
             matches!(content, BlockContent::Native { native } if *native == slot)
         }
-        LayoutNodeV2::Row { children, .. } | LayoutNodeV2::Column { children, .. } => {
-            children.iter().any(|c| tree_has_slot(c, slot))
-        }
-        LayoutNodeV2::Stack {
-            header, children, ..
-        } => {
-            header.as_deref().is_some_and(|h| tree_has_slot(h, slot))
-                || children.iter().any(|c| tree_has_slot(c, slot))
+        LayoutNodeV2::Row { children, .. } | LayoutNodeV2::Column { children, .. } => children.iter().any(|c| tree_has_slot(c, slot)),
+        LayoutNodeV2::Stack { header, children, .. } => {
+            header.as_deref().is_some_and(|h| tree_has_slot(h, slot)) || children.iter().any(|c| tree_has_slot(c, slot))
         }
     }
 }
@@ -91,9 +76,7 @@ impl ShellHostState {
             return false;
         };
         let size = self.workspace.layout.root.find_by_id(&d.node_id);
-        if let (Some(home), Some(NodeSize::Px { px })) =
-            (&self.home, size.and_then(|n| n.props().size))
-        {
+        if let (Some(home), Some(NodeSize::Px { px })) = (&self.home, size.and_then(|n| n.props().size)) {
             let _ = persist_divider_size(home, &mut self.workspace, &d.node_id, px);
         }
         true

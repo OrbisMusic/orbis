@@ -46,7 +46,10 @@ pub fn is_newer_version(current: &str, candidate: &str) -> bool {
 /// shortcut: pre-releases of the same version compare equal (rc.1 == rc.2); compare identifiers if we ever ship several rcs.
 fn parse_semver_tuple(raw: &str) -> (u64, u64, u64, bool) {
     let core = raw.trim().trim_start_matches('v').split('+').next().unwrap_or("");
-    let (nums_part, is_release) = match core.split_once('-') { Some((n, _)) => (n, false), None => (core, true) };
+    let (nums_part, is_release) = match core.split_once('-') {
+        Some((n, _)) => (n, false),
+        None => (core, true),
+    };
     let mut nums = nums_part.split('.').map(|s| s.parse::<u64>().unwrap_or(0));
     (nums.next().unwrap_or(0), nums.next().unwrap_or(0), nums.next().unwrap_or(0), is_release)
 }

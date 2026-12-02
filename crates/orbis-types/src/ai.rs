@@ -54,13 +54,7 @@ pub enum AiApiProvider {
 }
 
 impl AiApiProvider {
-    pub const ALL: [Self; 5] = [
-        Self::Anthropic,
-        Self::OpenAi,
-        Self::DeepSeek,
-        Self::Gemini,
-        Self::Custom,
-    ];
+    pub const ALL: [Self; 5] = [Self::Anthropic, Self::OpenAi, Self::DeepSeek, Self::Gemini, Self::Custom];
 
     pub fn id(self) -> &'static str {
         match self {

@@ -63,12 +63,7 @@ pub async fn search(client: &Client, query: &str, limit: usize) -> Result<Vec<On
     let resp = client
         .get(ENDPOINT)
         .timeout(SEARCH_TIMEOUT)
-        .query(&[
-            ("q", trimmed),
-            ("category", "music"),
-            ("source", "jamendo"),
-            ("page_size", page_size.as_str()),
-        ])
+        .query(&[("q", trimmed), ("category", "music"), ("source", "jamendo"), ("page_size", page_size.as_str())])
         .send()
         .await?
         .error_for_status()?;
@@ -86,16 +81,8 @@ pub fn parse_search_json(raw: &str) -> Result<Vec<OnlineItem>> {
         };
         let title = rec.title.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "Untitled Track".into());
         let artist = rec.creator.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "Jamendo Artist".into());
-        let album = rec
-            .audio_set
-            .and_then(|s| s.title)
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| "Jamendo Singles".into());
-        let genre = rec
-            .genres
-            .and_then(|g| g.into_iter().next())
-            .map(|g| capitalize_first(&g))
-            .unwrap_or_else(|| "Independent".into());
+        let album = rec.audio_set.and_then(|s| s.title).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "Jamendo Singles".into());
+        let genre = rec.genres.and_then(|g| g.into_iter().next()).map(|g| capitalize_first(&g)).unwrap_or_else(|| "Independent".into());
         let duration_sec = rec.duration.filter(|&d| d.is_finite() && d > 0.0).map(|ms| ms / 1000.0);
         let format = parse_format(rec.filetype.as_deref());
         let cover_url = rec.thumbnail.filter(|u| validate_allowed_url(u).is_ok());
@@ -134,12 +121,7 @@ fn parse_format(ft: Option<&str>) -> AudioFormat {
     }
 }
 
-fn build_license(
-    code: Option<&str>,
-    version: Option<&str>,
-    url: Option<String>,
-    attribution: Option<String>,
-) -> OnlineLicense {
+fn build_license(code: Option<&str>, version: Option<&str>, url: Option<String>, attribution: Option<String>) -> OnlineLicense {
     let c = code.unwrap_or("by").trim().to_ascii_lowercase();
     let label = match c.as_str() {
         "cc0" => "CC0".into(),

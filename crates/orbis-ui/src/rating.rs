@@ -8,11 +8,19 @@ use std::collections::BTreeMap;
 
 pub type Ratings = BTreeMap<String, u8>;
 
-pub fn track_key(id: &str) -> String { format!("t:{id}") }
-pub fn album_key(key: &str) -> String { format!("al:{key}") }
-pub fn artist_key(key: &str) -> String { format!("ar:{key}") }
+pub fn track_key(id: &str) -> String {
+    format!("t:{id}")
+}
+pub fn album_key(key: &str) -> String {
+    format!("al:{key}")
+}
+pub fn artist_key(key: &str) -> String {
+    format!("ar:{key}")
+}
 
-pub fn rating_in(ratings: &Ratings, key: &str) -> u8 { ratings.get(key).copied().unwrap_or(0) }
+pub fn rating_in(ratings: &Ratings, key: &str) -> u8 {
+    ratings.get(key).copied().unwrap_or(0)
+}
 
 /// Highest first with unrated (0) always last; `reverse` flips only the rated part.
 pub fn cmp_rating(a: u8, b: u8, reverse: bool) -> Ordering {
@@ -33,15 +41,23 @@ pub fn sort_by_rating<T>(items: &mut Vec<T>, rating_of: impl Fn(&T) -> u8) {
 }
 
 /// Clicking the current value clears it; anything else sets it.
-fn next_rating(current: u8, clicked: u8) -> u8 { if current == clicked { 0 } else { clicked.min(5) } }
+fn next_rating(current: u8, clicked: u8) -> u8 {
+    if current == clicked { 0 } else { clicked.min(5) }
+}
 
 impl OrbisApp {
-    pub fn rating(&self, key: &str) -> u8 { rating_in(&self.session.ratings, key) }
+    pub fn rating(&self, key: &str) -> u8 {
+        rating_in(&self.session.ratings, key)
+    }
 
     pub fn rate(&mut self, key: &str, clicked: u8) {
         match next_rating(self.rating(key), clicked) {
-            0 => { self.session.ratings.remove(key); }
-            v => { self.session.ratings.insert(key.to_string(), v); }
+            0 => {
+                self.session.ratings.remove(key);
+            }
+            v => {
+                self.session.ratings.insert(key.to_string(), v);
+            }
         }
         self.stats_rev = self.stats_rev.wrapping_add(1);
         self.mark_persist_dirty();
@@ -58,7 +74,8 @@ pub fn render_rating(app: &OrbisApp, key: String, size: f32, p: Palette, cx: &mu
         let on = i <= shown;
         div()
             .id(SharedString::from(format!("rate-{key}-{i}")))
-            .p(p.px(2.0)).cursor_pointer()
+            .p(p.px(2.0))
+            .cursor_pointer()
             .child(star(on, size, p))
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                 if *hovered {

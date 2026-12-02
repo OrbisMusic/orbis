@@ -55,21 +55,8 @@ impl Drop for ModVmInstance {
 impl ModVmInstance {
     /// Mounts a mod directory with default host services (`localStorage` in-memory, no async I/O).
     #[must_use]
-    pub fn mount(
-        mod_dir: &Path,
-        manifest: ModManifest,
-        props: serde_json::Value,
-        checking: bool,
-        host_snap: &OrbisHostSnapshot,
-    ) -> Self {
-        Self::mount_with_services(
-            mod_dir,
-            manifest,
-            props,
-            checking,
-            host_snap,
-            ModVmServices::default(),
-        )
+    pub fn mount(mod_dir: &Path, manifest: ModManifest, props: serde_json::Value, checking: bool, host_snap: &OrbisHostSnapshot) -> Self {
+        Self::mount_with_services(mod_dir, manifest, props, checking, host_snap, ModVmServices::default())
     }
 
     /// Mounts a mod directory with explicit [`ModVmServices`] (`OrbisHome`, `AsyncIoBackend`, grants).
@@ -82,13 +69,7 @@ impl ModVmInstance {
         host_snap: &OrbisHostSnapshot,
         services: ModVmServices,
     ) -> Self {
-        let bridge = Rc::new(RefCell::new(HostBridgeState::new(
-            manifest,
-            props,
-            checking,
-            host_snap.clone(),
-            services,
-        )));
+        let bridge = Rc::new(RefCell::new(HostBridgeState::new(manifest, props, checking, host_snap.clone(), services)));
         let Ok(rt) = Runtime::new() else {
             let rt = Runtime::new().expect("fallback QuickJS runtime");
             let mut vm = Self::empty(rt, None, bridge);
@@ -98,10 +79,7 @@ impl ModVmInstance {
         rt.set_memory_limit(SHELL_HEAP_LIMIT_BYTES);
         rt.set_max_stack_size(SHELL_STACK_LIMIT_BYTES);
 
-        let (resolver, loader) = match (
-            ModModuleResolver::new(mod_dir),
-            ModModuleLoader::new(mod_dir),
-        ) {
+        let (resolver, loader) = match (ModModuleResolver::new(mod_dir), ModModuleLoader::new(mod_dir)) {
             (Ok(r), Ok(l)) => (r, l),
             (Err(e), _) | (_, Err(e)) => {
                 let mut vm = Self::empty(rt, None, bridge);

@@ -7,12 +7,7 @@ const MAX_SEARCH_DURATION_DIFF_SEC: f64 = 15.0;
 
 static LRCLIB_CLIENT: LazyLock<Option<reqwest::Client>> = LazyLock::new(|| {
     crate::ai_http::ensure_tls_provider();
-    reqwest::Client::builder()
-        .timeout(Duration::from_secs(3))
-        .redirect(reqwest::redirect::Policy::none())
-        .user_agent(orbis_catalog::USER_AGENT)
-        .build()
-        .ok()
+    reqwest::Client::builder().timeout(Duration::from_secs(3)).redirect(reqwest::redirect::Policy::none()).user_agent(orbis_catalog::USER_AGENT).build().ok()
 });
 const MAX_LRCLIB_RESPONSE_BYTES: usize = 256 * 1024;
 
@@ -33,12 +28,7 @@ struct LrclibRecord {
 
 /// Queries the public zero-key LRCLIB database for synced LRC (or plain) lyrics.
 /// Prefers exact `/api/get` lookup and falls back to `/api/search` guarded by artist & duration tolerance.
-pub async fn fetch_lrclib_lyrics(
-    artist: &str,
-    title: &str,
-    album: &str,
-    duration_sec: f64,
-) -> Option<(String, String)> {
+pub async fn fetch_lrclib_lyrics(artist: &str, title: &str, album: &str, duration_sec: f64) -> Option<(String, String)> {
     let clean_title = title.trim();
     let clean_artist = artist.trim();
     if clean_title.is_empty() {
@@ -47,10 +37,7 @@ pub async fn fetch_lrclib_lyrics(
     let client = LRCLIB_CLIENT.as_ref()?;
 
     // 1. Exact lookup via /api/get
-    let mut get_params = vec![
-        ("track_name", clean_title.to_string()),
-        ("artist_name", clean_artist.to_string()),
-    ];
+    let mut get_params = vec![("track_name", clean_title.to_string()), ("artist_name", clean_artist.to_string())];
     if !album.trim().is_empty() {
         get_params.push(("album_name", album.trim().to_string()));
     }

@@ -21,14 +21,7 @@ pub struct ThemeScale {
 
 impl Default for ThemeScale {
     fn default() -> Self {
-        Self {
-            zoom: 1.0,
-            base_size: DEFAULT_BASE_FONT_SIZE,
-            radius_sm: 6.0,
-            radius_md: 12.0,
-            radius_lg: 15.0,
-            border_w: 1.0,
-        }
+        Self { zoom: 1.0, base_size: DEFAULT_BASE_FONT_SIZE, radius_sm: 6.0, radius_md: 12.0, radius_lg: 15.0, border_w: 1.0 }
     }
 }
 
@@ -52,11 +45,7 @@ impl ThemeScale {
     }
 
     pub fn bw(self) -> Pixels {
-        if self.border_w <= 0.0 {
-            px(0.0)
-        } else {
-            px((self.border_w * self.zoom).max(1.0))
-        }
+        if self.border_w <= 0.0 { px(0.0) } else { px((self.border_w * self.zoom).max(1.0)) }
     }
 }
 
@@ -90,17 +79,9 @@ impl Default for ThemeMetrics {
 
 impl ThemeMetrics {
     pub fn from_resolved(theme: &ResolvedTheme, zoom: f32) -> Self {
-        let zoom = if zoom.is_finite() {
-            zoom.clamp(0.5, 2.5)
-        } else {
-            1.0
-        };
+        let zoom = if zoom.is_finite() { zoom.clamp(0.5, 2.5) } else { 1.0 };
         let b = theme.typography.base_size;
-        let base_size = if b.is_finite() {
-            b.clamp(9.0, 24.0)
-        } else {
-            DEFAULT_BASE_FONT_SIZE
-        };
+        let base_size = if b.is_finite() { b.clamp(9.0, 24.0) } else { DEFAULT_BASE_FONT_SIZE };
         let r = theme.chrome.corner_radius;
         let radius_md = if r.is_finite() { r.max(0.0) } else { 12.0 };
         let bw = theme.chrome.border_width;
@@ -163,9 +144,7 @@ pub fn parse_hex_rgba(raw: &str) -> Option<Rgba> {
             let r = u8::from_str_radix(&hex[0..1], 16).ok()? * 17;
             let g = u8::from_str_radix(&hex[1..2], 16).ok()? * 17;
             let b = u8::from_str_radix(&hex[2..3], 16).ok()? * 17;
-            Some(gpui::rgb(
-                (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b),
-            ))
+            Some(gpui::rgb((u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b)))
         }
         6 => u32::from_str_radix(hex, 16).ok().map(gpui::rgb),
         8 => u32::from_str_radix(hex, 16).ok().map(gpui::rgba),
@@ -188,11 +167,7 @@ pub fn sync_native_appearance(mode: ColorMode) {
             return;
         }
         let pool = NSAutoreleasePool::new(nil);
-        let name = if mode.is_light() {
-            "NSAppearanceNameAqua"
-        } else {
-            "NSAppearanceNameDarkAqua"
-        };
+        let name = if mode.is_light() { "NSAppearanceNameAqua" } else { "NSAppearanceNameDarkAqua" };
         let ns_name: id = NSString::alloc(nil).init_str(name);
         let appearance: id = msg_send![class!(NSAppearance), appearanceNamed: ns_name];
         let app = NSApp();

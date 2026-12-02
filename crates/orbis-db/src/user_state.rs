@@ -36,12 +36,8 @@ fn playlists_hash(s: &PersistedSession) -> u64 {
 
 /// One read per run (ratings and play counts are a few hundred thousand rows at most).
 pub(crate) fn load_synced(conn: &Connection) -> Result<SyncedState> {
-    let hashes: Option<String> = conn
-        .query_row("SELECT val FROM kv_state WHERE key = 'user_state_hashes'", [], |r| r.get(0))
-        .optional()?;
-    let (likes, playlists) = hashes
-        .and_then(|h| h.split_once(',').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))))
-        .unwrap_or((0, 0));
+    let hashes: Option<String> = conn.query_row("SELECT val FROM kv_state WHERE key = 'user_state_hashes'", [], |r| r.get(0)).optional()?;
+    let (likes, playlists) = hashes.and_then(|h| h.split_once(',').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))).unwrap_or((0, 0));
     let ratings = conn.prepare("SELECT key, value FROM ratings")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
     let plays = conn.prepare("SELECT track_id, n FROM play_counts")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
     Ok(SyncedState { likes, playlists, ratings, plays })
@@ -83,11 +79,15 @@ pub(crate) fn sync_user_state(tx: &Connection, s: &PersistedSession, last: &Sync
         let mut mirror = tx.prepare_cached("UPDATE tracks SET rating = ?2 WHERE id = ?1 AND rating != ?2")?;
         for (k, v) in s.ratings.iter().filter(|(k, v)| last.ratings.get(*k) != Some(v)) {
             up.execute(params![k, v])?;
-            if let Some(id) = k.strip_prefix("t:") { mirror.execute(params![id, v])?; }
+            if let Some(id) = k.strip_prefix("t:") {
+                mirror.execute(params![id, v])?;
+            }
         }
         for k in last.ratings.keys().filter(|k| !s.ratings.contains_key(*k)) {
             del.execute([k])?;
-            if let Some(id) = k.strip_prefix("t:") { mirror.execute(params![id, 0])?; }
+            if let Some(id) = k.strip_prefix("t:") {
+                mirror.execute(params![id, 0])?;
+            }
         }
     }
     if plays_changed {
@@ -120,9 +120,20 @@ mod tests {
 
     fn track(id: &str) -> Track {
         Track {
-            id: id.into(), title: id.into(), album: "A".into(), artist: "X".into(), genre: "Jazz".into(), duration: 1.0,
-            sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: Vec::new(),
-            cover_path: None, audio_path: format!("/x/{id}.flac").into(),
+            id: id.into(),
+            title: id.into(),
+            album: "A".into(),
+            artist: "X".into(),
+            genre: "Jazz".into(),
+            duration: 1.0,
+            sample_rate: 44_100,
+            bit_depth: 16,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: Vec::new(),
+            cover_path: None,
+            audio_path: format!("/x/{id}.flac").into(),
         }
     }
 

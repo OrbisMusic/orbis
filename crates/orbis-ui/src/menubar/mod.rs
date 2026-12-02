@@ -72,14 +72,7 @@ impl MenuBarMarquee {
     }
 
     /// `force` keeps the item up (as "Orbis" when idle) so desktop widgets always have a way back to the app.
-    pub fn sync(
-        &mut self,
-        enabled: bool,
-        is_playing: bool,
-        track: Option<(&str, &str)>,
-        force: bool,
-        now: Instant,
-    ) {
+    pub fn sync(&mut self, enabled: bool, is_playing: bool, track: Option<(&str, &str)>, force: bool, now: Instant) {
         let label = track.map(|(t, a)| format_now_playing(t, a)).unwrap_or_default();
         let Some(label) = status_label(enabled, is_playing, label, force) else {
             self.hide();

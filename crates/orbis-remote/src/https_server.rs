@@ -1,8 +1,8 @@
 use crate::http_routes::{AppState, PeerIp, build_router};
 use crate::mdns_advertise::MdnsAdvertiser;
 use crate::pairing_auth::PairingManager;
-pub use crate::tls_cert::{generate_self_signed_tls_with_fp, load_or_create_persistent_tls};
 use crate::tls_cert::build_tls_sans;
+pub use crate::tls_cert::{generate_self_signed_tls_with_fp, load_or_create_persistent_tls};
 use anyhow::Result;
 use axum::Router;
 use orbis_control::{CoreHandle, TokioRuntimeHost};
@@ -29,13 +29,7 @@ pub struct RemoteConfig {
 
 impl Default for RemoteConfig {
     fn default() -> Self {
-        Self {
-            bind_addr: "0.0.0.0:47675".parse().unwrap(),
-            instance_name: "Orbis Music".into(),
-            advertise_mdns: true,
-            enable_tls: true,
-            tls_dir: None,
-        }
+        Self { bind_addr: "0.0.0.0:47675".parse().unwrap(), instance_name: "Orbis Music".into(), advertise_mdns: true, enable_tls: true, tls_dir: None }
     }
 }
 
@@ -53,18 +47,9 @@ impl RemoteServer {
         let listener = rt.block_on(async { TcpListener::bind(cfg.bind_addr).await })?;
         let local_addr = listener.local_addr()?;
         let sans = build_tls_sans(local_addr, &cfg.instance_name);
-        let state = AppState {
-            core,
-            auth: Arc::clone(&auth),
-            allowed_hosts: Arc::new(sans.clone()),
-            ws_sem: Arc::new(Semaphore::new(MAX_WS_CONNS)),
-        };
+        let state = AppState { core, auth: Arc::clone(&auth), allowed_hosts: Arc::new(sans.clone()), ws_sem: Arc::new(Semaphore::new(MAX_WS_CONNS)) };
         let app = build_router(state);
-        let mdns = if cfg.advertise_mdns && !local_addr.ip().is_loopback() {
-            MdnsAdvertiser::start(&cfg.instance_name, local_addr.port()).ok()
-        } else {
-            None
-        };
+        let mdns = if cfg.advertise_mdns && !local_addr.ip().is_loopback() { MdnsAdvertiser::start(&cfg.instance_name, local_addr.port()).ok() } else { None };
         let (tls_acceptor, cert_fp) = if cfg.enable_tls {
             let tls_bundle = match &cfg.tls_dir {
                 Some(dir) => load_or_create_persistent_tls(dir, sans)?,
@@ -89,7 +74,9 @@ impl RemoteServer {
 }
 
 impl Drop for RemoteServer {
-    fn drop(&mut self) { self.task.abort(); }
+    fn drop(&mut self) {
+        self.task.abort();
+    }
 }
 
 async fn serve_connections(listener: TcpListener, acceptor: Option<TlsAcceptor>, app: Router) {
@@ -114,17 +101,12 @@ async fn serve_connections(listener: TcpListener, acceptor: Option<TlsAcceptor>,
         let peer_ip = PeerIp(peer.ip());
         tokio::spawn(async move {
             let _permit = permit;
-            let svc = TowerToHyperService::new(
-                router.into_service().map_request(move |mut r: axum::http::Request<hyper::body::Incoming>| {
-                    r.extensions_mut().insert(peer_ip);
-                    r.map(axum::body::Body::new)
-                }),
-            );
+            let svc = TowerToHyperService::new(router.into_service().map_request(move |mut r: axum::http::Request<hyper::body::Incoming>| {
+                r.extensions_mut().insert(peer_ip);
+                r.map(axum::body::Body::new)
+            }));
             let mut builder = Builder::new(hyper_util::rt::TokioExecutor::new());
-            builder
-                .http1()
-                .timer(hyper_util::rt::TokioTimer::new())
-                .header_read_timeout(Duration::from_secs(10));
+            builder.http1().timer(hyper_util::rt::TokioTimer::new()).header_read_timeout(Duration::from_secs(10));
             if let Some(tls_acc) = acc {
                 let Ok(Ok(tls)) = tokio::time::timeout(HANDSHAKE_TIMEOUT, tls_acc.accept(tcp)).await else { return };
                 let _ = builder.serve_connection_with_upgrades(TokioIo::new(tls), svc).await;

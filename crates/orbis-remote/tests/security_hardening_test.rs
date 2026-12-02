@@ -6,9 +6,7 @@ use std::net::{IpAddr, Ipv4Addr};
 fn remote_command_allowlist_blocks_local_privilege_commands() {
     assert!(!is_remote_command_allowed(&OrbisCommand::IngestTracks { tracks: Vec::new(), append_to_queue: false }));
     assert!(!is_remote_command_allowed(&OrbisCommand::StageTagEdits { patches: Vec::new(), dry_run: false }));
-    assert!(!is_remote_command_allowed(&OrbisCommand::ApplyGeneratedDeck {
-        slug: "evil".into(), layout_json: "{}".into(), theme_json: None, widget_js: None,
-    }));
+    assert!(!is_remote_command_allowed(&OrbisCommand::ApplyGeneratedDeck { slug: "evil".into(), layout_json: "{}".into(), theme_json: None, widget_js: None }));
     assert!(!is_remote_command_allowed(&OrbisCommand::LoadIr { path: Some("/etc/passwd".into()) }));
     assert!(!is_remote_command_allowed(&OrbisCommand::SwitchOutput { name: "Built-in".into() }));
     assert!(is_remote_command_allowed(&OrbisCommand::Play));

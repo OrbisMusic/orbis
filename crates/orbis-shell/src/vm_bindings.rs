@@ -8,10 +8,7 @@ use std::time::{Duration, Instant};
 /// Most live timers one mod may hold.
 const MAX_TIMERS: usize = 256;
 
-pub(crate) fn register_host_bindings<'js>(
-    ctx: &Ctx<'js>,
-    bridge: &Rc<RefCell<HostBridgeState>>,
-) -> JsResult<()> {
+pub(crate) fn register_host_bindings<'js>(ctx: &Ctx<'js>, bridge: &Rc<RefCell<HostBridgeState>>) -> JsResult<()> {
     let host = Object::new(ctx.clone())?;
     bind_readers_and_actions(ctx, &host, bridge)?;
     bind_storage_and_timers(ctx, &host, bridge)?;
@@ -20,45 +17,23 @@ pub(crate) fn register_host_bindings<'js>(
     Ok(())
 }
 
-fn bind_readers_and_actions<'js>(
-    ctx: &Ctx<'js>,
-    host: &Object<'js>,
-    bridge: &Rc<RefCell<HostBridgeState>>,
-) -> JsResult<()> {
+fn bind_readers_and_actions<'js>(ctx: &Ctx<'js>, host: &Object<'js>, bridge: &Rc<RefCell<HostBridgeState>>) -> JsResult<()> {
     let b = Rc::clone(bridge);
-    host.set(
-        "snapshotRevision",
-        Function::new(ctx.clone(), move || b.borrow().snapshot.revision)?,
-    )?;
+    host.set("snapshotRevision", Function::new(ctx.clone(), move || b.borrow().snapshot.revision)?)?;
     let b = Rc::clone(bridge);
-    host.set(
-        "snapshotJson",
-        Function::new(ctx.clone(), move || b.borrow().snapshot_json.clone())?,
-    )?;
+    host.set("snapshotJson", Function::new(ctx.clone(), move || b.borrow().snapshot_json.clone())?)?;
     let b = Rc::clone(bridge);
-    host.set(
-        "propsJson",
-        Function::new(ctx.clone(), move || b.borrow().props_json.clone())?,
-    )?;
+    host.set("propsJson", Function::new(ctx.clone(), move || b.borrow().props_json.clone())?)?;
     let b = Rc::clone(bridge);
-    host.set(
-        "isChecking",
-        Function::new(ctx.clone(), move || b.borrow().checking)?,
-    )?;
+    host.set("isChecking", Function::new(ctx.clone(), move || b.borrow().checking)?)?;
     let b = Rc::clone(bridge);
-    host.set(
-        "notifyDirty",
-        Function::new(ctx.clone(), move || b.borrow_mut().mark_dirty())?,
-    )?;
+    host.set("notifyDirty", Function::new(ctx.clone(), move || b.borrow_mut().mark_dirty())?)?;
     let b = Rc::clone(bridge);
     host.set(
         "sharedGet",
         Function::new(ctx.clone(), move |key: String| -> Option<String> {
             let st = b.borrow();
-            let val = st
-                .shared_overrides
-                .get(&key)
-                .or_else(|| st.snapshot.shared.get(&key))?;
+            let val = st.shared_overrides.get(&key).or_else(|| st.snapshot.shared.get(&key))?;
             serde_json::to_string(val).ok()
         })?,
     )?;
@@ -72,16 +47,9 @@ fn bind_readers_and_actions<'js>(
     Ok(())
 }
 
-fn bind_storage_and_timers<'js>(
-    ctx: &Ctx<'js>,
-    host: &Object<'js>,
-    bridge: &Rc<RefCell<HostBridgeState>>,
-) -> JsResult<()> {
+fn bind_storage_and_timers<'js>(ctx: &Ctx<'js>, host: &Object<'js>, bridge: &Rc<RefCell<HostBridgeState>>) -> JsResult<()> {
     let b = Rc::clone(bridge);
-    host.set(
-        "storageGet",
-        Function::new(ctx.clone(), move |k: String| b.borrow().storage.get(&k))?,
-    )?;
+    host.set("storageGet", Function::new(ctx.clone(), move |k: String| b.borrow().storage.get(&k))?)?;
     let b = Rc::clone(bridge);
     host.set(
         "storageSet",
@@ -97,28 +65,20 @@ fn bind_storage_and_timers<'js>(
         })?,
     )?;
     let b = Rc::clone(bridge);
-    host.set(
-        "storageClear",
-        Function::new(ctx.clone(), move || b.borrow_mut().storage.clear())?,
-    )?;
+    host.set("storageClear", Function::new(ctx.clone(), move || b.borrow_mut().storage.clear())?)?;
     let b = Rc::clone(bridge);
     host.set(
         "timerSchedule",
         Function::new(ctx.clone(), move |ms: u64, repeat: bool| -> u64 {
             let mut st = b.borrow_mut();
             // Timers live outside the QuickJS memory cap and are scanned every tick; 0 = not scheduled.
-            if st.timers.len() >= MAX_TIMERS { return 0; }
+            if st.timers.len() >= MAX_TIMERS {
+                return 0;
+            }
             let id = st.next_timer_id;
             st.next_timer_id += 1;
             let delay = Duration::from_millis(if repeat { ms.max(1) } else { ms });
-            st.timers.insert(
-                id,
-                ModTimer {
-                    id,
-                    interval: repeat.then_some(delay),
-                    next_fire: Instant::now() + delay,
-                },
-            );
+            st.timers.insert(id, ModTimer { id, interval: repeat.then_some(delay), next_fire: Instant::now() + delay });
             id
         })?,
     )?;
@@ -132,20 +92,13 @@ fn bind_storage_and_timers<'js>(
     Ok(())
 }
 
-fn bind_async_and_diag<'js>(
-    ctx: &Ctx<'js>,
-    host: &Object<'js>,
-    bridge: &Rc<RefCell<HostBridgeState>>,
-) -> JsResult<()> {
+fn bind_async_and_diag<'js>(ctx: &Ctx<'js>, host: &Object<'js>, bridge: &Rc<RefCell<HostBridgeState>>) -> JsResult<()> {
     let b = Rc::clone(bridge);
     host.set(
         "startAsync",
-        Function::new(
-            ctx.clone(),
-            move |id: u64, op: String, payload_json: String| -> Option<String> {
-                start_host_async(&mut b.borrow_mut(), id, &op, &payload_json).err()
-            },
-        )?,
+        Function::new(ctx.clone(), move |id: u64, op: String, payload_json: String| -> Option<String> {
+            start_host_async(&mut b.borrow_mut(), id, &op, &payload_json).err()
+        })?,
     )?;
     let b = Rc::clone(bridge);
     host.set(

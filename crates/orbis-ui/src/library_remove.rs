@@ -51,9 +51,13 @@ impl OrbisApp {
         let s = &mut self.session;
         s.liked.retain(|id| !is_gone(id));
         self.liked_rev = self.liked_rev.wrapping_add(1);
-        for pl in &mut s.playlists { pl.songs.retain(|id| !is_gone(id)); }
+        for pl in &mut s.playlists {
+            pl.songs.retain(|id| !is_gone(id));
+        }
         s.listen_later.retain(|it| !(it.kind == ListenLaterKind::Track && is_gone(&it.key)));
-        if !delete_files { s.removed_tracks.extend(ids.iter().cloned()); }
+        if !delete_files {
+            s.removed_tracks.extend(ids.iter().cloned());
+        }
 
         if self.selected_album.as_ref().is_some_and(|k| !self.tracks.iter().any(|tr| &tr.cluster_key() == k)) {
             self.selected_album = None;
@@ -71,7 +75,9 @@ impl OrbisApp {
 /// Moves a file to the Trash; where there is none (some network shares) it is deleted outright.
 /// A file that is already gone counts as removed, unless its folder is missing too (unmounted volume).
 fn trash_or_delete(path: &Path) -> bool {
-    if trash(path) { return true; }
+    if trash(path) {
+        return true;
+    }
     std::fs::remove_file(path).is_ok() || (!path.exists() && path.parent().is_some_and(Path::exists))
 }
 
@@ -93,5 +99,6 @@ fn trash(path: &Path) -> bool {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn trash(_path: &Path) -> bool { false }
-
+fn trash(_path: &Path) -> bool {
+    false
+}

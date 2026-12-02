@@ -34,8 +34,8 @@ impl OrbisApp {
         let dac_name = target.name.clone();
         std::thread::spawn(move || {
             let outcome = record_isolated_wav(&target, stop, Duration::from_millis(4_500)).map(|(mic, wav)| {
-                let text_res = orbis_control::TokioRuntimeHost::start()
-                    .and_then(|rt| rt.block_on(VoicePttController::default().transcribe_wav_local(wav, &target)));
+                let text_res =
+                    orbis_control::TokioRuntimeHost::start().and_then(|rt| rt.block_on(VoicePttController::default().transcribe_wav_local(wav, &target)));
                 (mic, text_res)
             });
             let _ = tx.send_blocking(outcome);

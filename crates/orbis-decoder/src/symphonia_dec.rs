@@ -1,8 +1,8 @@
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use crate::probe_native_audio;
 use anyhow::{Context, Result};
 use orbis_dsp::SincResampler;
 use std::fs::File;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use symphonia::core::audio::{AudioBufferRef, Channels, SampleBuffer, SignalSpec};
 use symphonia::core::codecs::{CODEC_TYPE_NULL, Decoder, DecoderOptions};
@@ -31,22 +31,18 @@ impl SymphoniaInner {
     /// Symphonia can panic on malformed files; a panic here would kill the audio worker thread for good,
     /// so it becomes an ordinary open error (the core then reports "could not decode").
     pub(crate) fn open(path: &Path, ext: &str, out_rate: u32) -> Result<(Self, u32)> {
-        catch_unwind(|| Self::open_inner(path, ext, out_rate))
-            .unwrap_or_else(|_| Err(anyhow::anyhow!("decoder panicked on {}", path.display())))
+        catch_unwind(|| Self::open_inner(path, ext, out_rate)).unwrap_or_else(|_| Err(anyhow::anyhow!("decoder panicked on {}", path.display())))
     }
 
     fn open_inner(path: &Path, ext: &str, out_rate: u32) -> Result<(Self, u32)> {
         let file = File::open(path).with_context(|| format!("open {}", path.display()))?;
-        Self::open_mss(MediaSourceStream::new(Box::new(file), Default::default()), ext, out_rate, || {
-            probe_native_audio(path).map(|i| i.sample_rate)
-        })
+        Self::open_mss(MediaSourceStream::new(Box::new(file), Default::default()), ext, out_rate, || probe_native_audio(path).map(|i| i.sample_rate))
     }
 
     /// Opens a live, unseekable byte stream (internet radio); the probe runs on the caller's thread.
     pub(crate) fn open_stream(source: Box<dyn MediaSource>, ext: &str, out_rate: u32) -> Result<(Self, u32)> {
         let mss = MediaSourceStream::new(source, Default::default());
-        catch_unwind(AssertUnwindSafe(|| Self::open_mss(mss, ext, out_rate, || None)))
-            .unwrap_or_else(|_| Err(anyhow::anyhow!("decoder panicked on stream")))
+        catch_unwind(AssertUnwindSafe(|| Self::open_mss(mss, ext, out_rate, || None))).unwrap_or_else(|_| Err(anyhow::anyhow!("decoder panicked on stream")))
     }
 
     fn open_mss(mss: MediaSourceStream, ext: &str, out_rate: u32, fallback_rate: impl FnOnce() -> Option<u32>) -> Result<(Self, u32)> {
@@ -54,25 +50,12 @@ impl SymphoniaInner {
         if !ext.is_empty() {
             hint.with_extension(ext);
         }
-        let probed = symphonia::default::get_probe().format(
-            &hint,
-            mss,
-            &FormatOptions { enable_gapless: true, ..Default::default() },
-            &MetadataOptions::default(),
-        )?;
+        let probed =
+            symphonia::default::get_probe().format(&hint, mss, &FormatOptions { enable_gapless: true, ..Default::default() }, &MetadataOptions::default())?;
         let reader = probed.format;
-        let track = reader
-            .tracks()
-            .iter()
-            .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
-            .context("no supported audio track")?;
+        let track = reader.tracks().iter().find(|t| t.codec_params.codec != CODEC_TYPE_NULL).context("no supported audio track")?;
         let track_id = track.id;
-        let src_rate = track
-            .codec_params
-            .sample_rate
-            .or_else(fallback_rate)
-            .unwrap_or(44_100)
-            .clamp(8_000, 768_000);
+        let src_rate = track.codec_params.sample_rate.or_else(fallback_rate).unwrap_or(44_100).clamp(8_000, 768_000);
         let decoder = symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default())?;
         Ok((
             Self {
@@ -119,18 +102,19 @@ impl SymphoniaInner {
                 }
             };
             let Some(packet) = packet else {
-                if self.flushed { return None; }
+                if self.flushed {
+                    return None;
+                }
                 self.flushed = true;
                 self.resampler.flush(&mut self.out_frames);
                 continue;
             };
             let (decoder, sample_buf, sample_spec, raw) = (&mut self.decoder, &mut self.sample_buf, &mut self.sample_spec, &mut self.raw_frames);
-            let decoded = catch_unwind(AssertUnwindSafe(|| {
-                decoder.decode(&packet).map(|buf| extract_interleaved(sample_buf, sample_spec, buf, raw))
-            }))
-            .ok()?;
+            let decoded = catch_unwind(AssertUnwindSafe(|| decoder.decode(&packet).map(|buf| extract_interleaved(sample_buf, sample_spec, buf, raw)))).ok()?;
             match decoded {
-                Ok(()) => { self.resampler.process_stereo_f32(&self.raw_frames, &mut self.out_frames); }
+                Ok(()) => {
+                    self.resampler.process_stereo_f32(&self.raw_frames, &mut self.out_frames);
+                }
                 Err(SymphoniaError::DecodeError(_)) => continue,
                 Err(_) => return None,
             }
@@ -205,7 +189,9 @@ mod tests {
         let mut buf = AudioBuffer::<f32>::new(1, SignalSpec::new(48_000, layout));
         buf.render_reserved(Some(1));
         // FL, FR, C, LFE, BL, BR
-        for (i, v) in [0.1, 0.2, 0.3, 0.9, 0.4, 0.5].into_iter().enumerate() { buf.chan_mut(i)[0] = v; }
+        for (i, v) in [0.1, 0.2, 0.3, 0.9, 0.4, 0.5].into_iter().enumerate() {
+            buf.chan_mut(i)[0] = v;
+        }
         let mut out = Vec::new();
         extract_interleaved(&mut None, &mut None, AudioBufferRef::F32(std::borrow::Cow::Borrowed(&buf)), &mut out);
         let h = std::f32::consts::FRAC_1_SQRT_2;

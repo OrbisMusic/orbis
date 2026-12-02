@@ -135,11 +135,7 @@ impl AssetSource for OrbisAssets {
 
 pub fn icon_svg(name: &'static str, size_px: f32, color: impl Into<Hsla>) -> Svg {
     use gpui::Styled as _;
-    svg()
-        .path(SharedString::from(format!("icons/{name}.svg")))
-        .size(px(size_px))
-        .flex_shrink_0()
-        .text_color(color.into())
+    svg().path(SharedString::from(format!("icons/{name}.svg"))).size(px(size_px)).flex_shrink_0().text_color(color.into())
 }
 
 /// Animated circular spinner reusing `loader-track` and `loader-arc` SVGs.
@@ -147,11 +143,20 @@ pub fn render_spinner(size_px: f32, secs: f32, track: impl Into<Hsla>, head: imp
     use gpui::{IntoElement as _, ParentElement as _, Styled as _, Transformation, div, radians};
     let angle = (secs * std::f32::consts::TAU) % std::f32::consts::TAU;
     div()
-        .relative().size(px(size_px)).flex_shrink_0().flex().items_center().justify_center()
+        .relative()
+        .size(px(size_px))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
         .child(icon_svg("loader-track", size_px, track))
         .child(
             div()
-                .absolute().inset_0().flex().items_center().justify_center()
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
                 .child(icon_svg("loader-arc", size_px, head).with_transformation(Transformation::rotate(radians(angle)))),
         )
         .into_any_element()

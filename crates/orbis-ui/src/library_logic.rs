@@ -114,10 +114,7 @@ pub fn genre_index_groups(tracks: &[Track], sort: GenreSort, include_all: bool) 
     }
     match sort {
         GenreSort::ByAlbums => out.sort_by(|a, b| {
-            b.album_count
-                .cmp(&a.album_count)
-                .then_with(|| b.tracks.len().cmp(&a.tracks.len()))
-                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            b.album_count.cmp(&a.album_count).then_with(|| b.tracks.len().cmp(&a.tracks.len())).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
         }),
         GenreSort::Alphabetical => {
             out.sort_by_key(|a| a.name.to_lowercase());
@@ -130,16 +127,22 @@ pub fn genre_index_groups(tracks: &[Track], sort: GenreSort, include_all: bool) 
 pub struct KeyedCache<T>(RefCell<Option<(u64, Rc<T>)>>);
 
 impl<T> Default for KeyedCache<T> {
-    fn default() -> Self { Self(RefCell::new(None)) }
+    fn default() -> Self {
+        Self(RefCell::new(None))
+    }
 }
 
 /// Clones share the cached value; a clone rebuilds on its own once its key moves on.
 impl<T> Clone for KeyedCache<T> {
-    fn clone(&self) -> Self { Self(RefCell::new(self.0.borrow().clone())) }
+    fn clone(&self) -> Self {
+        Self(RefCell::new(self.0.borrow().clone()))
+    }
 }
 
 impl<T> std::fmt::Debug for KeyedCache<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("KeyedCache") }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("KeyedCache")
+    }
 }
 
 impl<T> KeyedCache<T> {
@@ -206,19 +209,13 @@ pub fn tracks_in_album<'a>(tracks: &'a [Track], seed_track_id: &str) -> Vec<&'a 
 
 /// Shared search predicate for both preview rows and Enter submission.
 pub fn track_matches_query(t: &Track, query_lower: &str) -> bool {
-    contains_ci(&t.title, query_lower)
-        || contains_ci(&t.artist, query_lower)
-        || contains_ci(&t.album, query_lower)
-        || contains_ci(&t.genre, query_lower)
+    contains_ci(&t.title, query_lower) || contains_ci(&t.artist, query_lower) || contains_ci(&t.album, query_lower) || contains_ci(&t.genre, query_lower)
 }
 
 pub use orbis_types::catalog_keys::{build_shuffled_queue, contains_ci, fisher_yates_shuffle};
 
 pub fn fresh_shuffle_seed() -> u64 {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos() as u64)
-        .unwrap_or(0x9E37_79B9_7F4A_7C15);
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0x9E37_79B9_7F4A_7C15);
     nanos ^ 0xA076_1D64_78BD_642F
 }
 

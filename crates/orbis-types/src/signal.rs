@@ -61,11 +61,7 @@ pub struct FidelityLedger {
 
 impl FidelityLedger {
     pub fn derive_tier(&self) -> IntegrityTier {
-        self.stages
-            .iter()
-            .map(|s| s.tier)
-            .max()
-            .unwrap_or(IntegrityTier::BitPerfect)
+        self.stages.iter().map(|s| s.tier).max().unwrap_or(IntegrityTier::BitPerfect)
     }
 
     /// First stage that alters the bits; `None` means bit-perfect end to end.
@@ -103,11 +99,19 @@ pub enum PeqFilterKind {
 
 impl PeqFilterKind {
     pub fn short_label(self) -> &'static str {
-        match self { Self::Peak => "PK", Self::LowShelf => "LS", Self::HighShelf => "HS" }
+        match self {
+            Self::Peak => "PK",
+            Self::LowShelf => "LS",
+            Self::HighShelf => "HS",
+        }
     }
 
     pub fn next(self) -> Self {
-        match self { Self::Peak => Self::LowShelf, Self::LowShelf => Self::HighShelf, Self::HighShelf => Self::Peak }
+        match self {
+            Self::Peak => Self::LowShelf,
+            Self::LowShelf => Self::HighShelf,
+            Self::HighShelf => Self::Peak,
+        }
     }
 }
 
@@ -140,11 +144,20 @@ impl PeqBand {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
-pub enum LoudnessNormMode { #[default] Off, Track, Album }
+pub enum LoudnessNormMode {
+    #[default]
+    Off,
+    Track,
+    Album,
+}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
-pub enum UpsampleMode { #[default] Off, MaxPcmPow2 }
+pub enum UpsampleMode {
+    #[default]
+    Off,
+    MaxPcmPow2,
+}
 
 pub const MAX_PEQ_BANDS: usize = 32;
 
@@ -192,10 +205,7 @@ impl Default for DspConfig {
 
 impl DspConfig {
     pub fn iso_ten_band_flat() -> Vec<PeqBand> {
-        [31.0, 62.0, 125.0, 250.0, 500.0, 1_000.0, 2_000.0, 4_000.0, 8_000.0, 16_000.0]
-            .into_iter()
-            .map(|f| PeqBand::peaking(f, 0.0, 1.41, true))
-            .collect()
+        [31.0, 62.0, 125.0, 250.0, 500.0, 1_000.0, 2_000.0, 4_000.0, 8_000.0, 16_000.0].into_iter().map(|f| PeqBand::peaking(f, 0.0, 1.41, true)).collect()
     }
 
     pub fn sanitized(&self) -> Self {
@@ -247,11 +257,21 @@ impl DspConfig {
 
     /// Full safety interlock accounting for software mute and active convolution IR.
     pub fn resolve_stream_mode_checked(&self, is_dsd: bool, vol_mode: VolumeMode, vol_pct: u8, muted: bool, convolver_active: bool) -> StreamMode {
-        if muted || convolver_active { return StreamMode::ActiveDspF64; }
+        if muted || convolver_active {
+            return StreamMode::ActiveDspF64;
+        }
         let unity_vol = matches!(vol_mode, VolumeMode::Fixed | VolumeMode::DeviceHardware) || (vol_pct == 100 && self.is_identity());
         if is_dsd {
-            if self.is_identity() && matches!(vol_mode, VolumeMode::Fixed | VolumeMode::DeviceHardware) { StreamMode::BitPerfectDoP } else { StreamMode::ActiveDspF64 }
-        } else if self.is_identity() && unity_vol { StreamMode::BitPerfectPcm } else { StreamMode::ActiveDspF64 }
+            if self.is_identity() && matches!(vol_mode, VolumeMode::Fixed | VolumeMode::DeviceHardware) {
+                StreamMode::BitPerfectDoP
+            } else {
+                StreamMode::ActiveDspF64
+            }
+        } else if self.is_identity() && unity_vol {
+            StreamMode::BitPerfectPcm
+        } else {
+            StreamMode::ActiveDspF64
+        }
     }
 
     pub fn warm_late_night() -> Self {
@@ -263,7 +283,9 @@ impl DspConfig {
                 PeqBand::peaking(3_200.0, -1.6, 1.4, true),
                 PeqBand { freq_hz: 7_500.0, gain_db: -1.2, q: 0.9, enabled: true, kind: PeqFilterKind::HighShelf },
             ],
-            crossfeed_enabled: true, dither_24bit: true, preset_name: "Late Night Warmth + Crossfeed".into(),
+            crossfeed_enabled: true,
+            dither_24bit: true,
+            preset_name: "Late Night Warmth + Crossfeed".into(),
             ..Default::default()
         }
     }
@@ -276,7 +298,9 @@ impl DspConfig {
                 PeqBand::peaking(1_800.0, 1.0, 1.2, true),
                 PeqBand::peaking(6_000.0, -1.5, 1.8, true),
             ],
-            crossfeed_enabled: false, dither_24bit: true, preset_name: "Reference Headphone Target".into(),
+            crossfeed_enabled: false,
+            dither_24bit: true,
+            preset_name: "Reference Headphone Target".into(),
             ..Default::default()
         }
     }

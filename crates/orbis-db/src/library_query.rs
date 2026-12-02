@@ -124,12 +124,9 @@ pub(crate) fn position(conn: &Connection, q: &LibraryQuery, id: &str) -> Result<
 fn group_parts(kind: GroupKind) -> (&'static str, &'static str, &'static str, &'static str) {
     const LOCAL_RULE: &str = "(t.id LIKE 'local-%' OR NOT EXISTS (SELECT 1 FROM tracks t2 WHERE t2.visible = 1 AND t2.id LIKE 'local-%'))";
     match kind {
-        GroupKind::Artist => (
-            "t.artist_key",
-            "CASE WHEN trim(f.disp_artist) = '' THEN 'Unknown Artist' ELSE trim(f.disp_artist) END",
-            "COUNT(DISTINCT t.album_key)",
-            "1",
-        ),
+        GroupKind::Artist => {
+            ("t.artist_key", "CASE WHEN trim(f.disp_artist) = '' THEN 'Unknown Artist' ELSE trim(f.disp_artist) END", "COUNT(DISTINCT t.album_key)", "1")
+        }
         GroupKind::Genre => ("t.genre_sort", "f.genre_resolved", "COUNT(DISTINCT CASE WHEN t.has_album = 1 THEN t.album_key END)", LOCAL_RULE),
         GroupKind::Album => ("t.album_key", "f.disp_album", "1", "t.has_album = 1"),
     }
@@ -155,25 +152,35 @@ pub(crate) fn groups(conn: &Connection, kind: GroupKind, offset: u64, limit: u64
          ORDER BY sort_key(name), g.first LIMIT ? OFFSET ?"
     );
     let mut stmt = conn.prepare_cached(&sql)?;
-    let rows = stmt.query_map(
-        [i64::try_from(limit).unwrap_or(-1), i64::try_from(offset).unwrap_or(i64::MAX)],
-        |r| Ok(GroupRow { key: r.get(0)?, name: r.get(1)?, track_count: r.get::<_, i64>(2)? as u64, album_count: r.get::<_, i64>(3)? as u64, lead_id: r.get(4)? }),
-    )?;
+    let rows = stmt.query_map([i64::try_from(limit).unwrap_or(-1), i64::try_from(offset).unwrap_or(i64::MAX)], |r| {
+        Ok(GroupRow { key: r.get(0)?, name: r.get(1)?, track_count: r.get::<_, i64>(2)? as u64, album_count: r.get::<_, i64>(3)? as u64, lead_id: r.get(4)? })
+    })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 #[cfg(test)]
 mod tests {
     use crate::OrbisStore;
+    use orbis_types::Track;
     use orbis_types::catalog_keys::contains_ci;
     use orbis_types::library_query::{LibraryQuery, QuerySort};
-    use orbis_types::Track;
 
     fn track(id: &str, title: &str) -> Track {
         Track {
-            id: id.into(), title: title.into(), album: "A".into(), artist: "X".into(), genre: "Jazz".into(), duration: 1.0,
-            sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: Vec::new(),
-            cover_path: None, audio_path: format!("/x/{id}.flac").into(),
+            id: id.into(),
+            title: title.into(),
+            album: "A".into(),
+            artist: "X".into(),
+            genre: "Jazz".into(),
+            duration: 1.0,
+            sample_rate: 44_100,
+            bit_depth: 16,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: Vec::new(),
+            cover_path: None,
+            audio_path: format!("/x/{id}.flac").into(),
         }
     }
 

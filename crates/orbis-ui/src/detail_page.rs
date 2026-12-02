@@ -61,9 +61,8 @@ impl OrbisApp {
     pub fn detail_page(&self, page: &str, members: &[usize]) -> Rc<DetailPage> {
         let fp = crate::tracks::TracksViewState::tracks_fingerprint(&self.tracks, self.tracks_rev);
         let liked = self.liked_set();
-        self.detail_page_cache.get((fp, page, members.len(), self.liked_rev, self.session.liked.len()), || {
-            build_detail_page(&self.tracks, members, |id| liked.contains(id))
-        })
+        self.detail_page_cache
+            .get((fp, page, members.len(), self.liked_rev, self.session.liked.len()), || build_detail_page(&self.tracks, members, |id| liked.contains(id)))
     }
 }
 
@@ -73,9 +72,20 @@ mod tests {
 
     fn tr(id: &str, album: &str, cover: bool) -> Track {
         Track {
-            id: id.into(), title: id.into(), album: album.into(), artist: "A".into(), genre: "Jazz".into(), duration: 60.0,
-            sample_rate: 44_100, bit_depth: 16, format: "FLAC".into(), is_lossy: false, is_dsd: false, wave: vec![],
-            cover_path: cover.then(|| "c.jpg".into()), audio_path: Default::default(),
+            id: id.into(),
+            title: id.into(),
+            album: album.into(),
+            artist: "A".into(),
+            genre: "Jazz".into(),
+            duration: 60.0,
+            sample_rate: 44_100,
+            bit_depth: 16,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: vec![],
+            cover_path: cover.then(|| "c.jpg".into()),
+            audio_path: Default::default(),
         }
     }
 

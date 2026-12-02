@@ -11,7 +11,9 @@ use std::sync::{Arc, RwLock};
 
 /// Rings hold ~400 ms at the stream rate (a fixed frame count is only 46 ms at 352.8 kHz),
 /// covering worker stalls from NAS reads and IR loads.
-pub fn ring_frames_for(rate: u32) -> usize { (rate as usize * 2 / 5).max(16_384) }
+pub fn ring_frames_for(rate: u32) -> usize {
+    (rate as usize * 2 / 5).max(16_384)
+}
 const MAX_IR_FRAMES: usize = 131_072;
 
 pub type RingFrame = (u32, [f32; 2]);
@@ -51,12 +53,22 @@ pub struct SharedTelemetry {
 impl Default for SharedTelemetry {
     fn default() -> Self {
         Self {
-            playing: Arc::new(AtomicBool::new(false)), ended: AtomicBool::new(false),
-            gapless_advanced: AtomicBool::new(false), load_failed: AtomicBool::new(false),
-            hal_direct_active: AtomicBool::new(false), sdm_active: AtomicBool::new(false), hal_changed: AtomicBool::new(false),
-            device_rate: AtomicU32::new(48_000), active_gen: Arc::new(AtomicU32::new(0)),
-            elapsed_bits: AtomicU64::new(0.0_f64.to_bits()), headroom_bits: Arc::new(AtomicU32::new(120.0_f32.to_bits())),
-            clipped_samples: AtomicU64::new(0), peak_l_bits: AtomicU32::new(0), peak_r_bits: AtomicU32::new(0), convolver_active: AtomicBool::new(false), au_active: AtomicBool::new(false),
+            playing: Arc::new(AtomicBool::new(false)),
+            ended: AtomicBool::new(false),
+            gapless_advanced: AtomicBool::new(false),
+            load_failed: AtomicBool::new(false),
+            hal_direct_active: AtomicBool::new(false),
+            sdm_active: AtomicBool::new(false),
+            hal_changed: AtomicBool::new(false),
+            device_rate: AtomicU32::new(48_000),
+            active_gen: Arc::new(AtomicU32::new(0)),
+            elapsed_bits: AtomicU64::new(0.0_f64.to_bits()),
+            headroom_bits: Arc::new(AtomicU32::new(120.0_f32.to_bits())),
+            clipped_samples: AtomicU64::new(0),
+            peak_l_bits: AtomicU32::new(0),
+            peak_r_bits: AtomicU32::new(0),
+            convolver_active: AtomicBool::new(false),
+            au_active: AtomicBool::new(false),
         }
     }
 }
@@ -75,8 +87,13 @@ pub fn load_ir_channels(path: &Path, sample_rate: u32) -> Option<(Vec<f64>, Vec<
     let (mut ir_l, mut ir_r, mut chunk) = (Vec::new(), Vec::new(), vec![0.0_f32; 4_096]);
     while !dec.ended && ir_l.len() < MAX_IR_FRAMES {
         let frames = dec.fill_stereo(&mut chunk);
-        if frames == 0 { break; }
-        for pair in chunk[..frames * 2].as_chunks::<2>().0 { ir_l.push(f64::from(pair[0])); ir_r.push(f64::from(pair[1])); }
+        if frames == 0 {
+            break;
+        }
+        for pair in chunk[..frames * 2].as_chunks::<2>().0 {
+            ir_l.push(f64::from(pair[0]));
+            ir_r.push(f64::from(pair[1]));
+        }
     }
     // The resampler keeps DC gain 1 per output sample, so the tap sum grows by out/src; undo that.
     let k = f64::from(dec.src_rate) / f64::from(dec.out_rate);
@@ -97,7 +114,9 @@ impl DirectHalChannel {
     /// Under the HAL lock: `(device id, is_dop)` when an exclusive stream should open. Clears `direct_error`.
     pub fn plan(hal: &mut MacAudioHal, mode: StreamMode, expected_hw_rate: u32, pcm_to_dop: bool) -> Option<(u32, bool)> {
         hal.direct_error = None;
-        if !hal.target.exclusive_hog { return None; }
+        if !hal.target.exclusive_hog {
+            return None;
+        }
         let is_dop = mode == StreamMode::BitPerfectDoP || pcm_to_dop;
         if is_dop && (!hal.target.dop_capable || !matches!(hal.last_rate_lock, RateLockOutcome::LockedNative(r) if r == expected_hw_rate)) {
             return None;
@@ -106,7 +125,14 @@ impl DirectHalChannel {
     }
 
     /// Opens the planned stream. Call it with no HAL lock held: a refusing device is retried for up to 0.3 s.
-    pub fn open(dev_id: u32, is_dop: bool, pcm_to_dop: bool, expected_hw_rate: u32, active_gen: Arc<AtomicU32>, playing: Arc<AtomicBool>) -> Result<Self, String> {
+    pub fn open(
+        dev_id: u32,
+        is_dop: bool,
+        pcm_to_dop: bool,
+        expected_hw_rate: u32,
+        active_gen: Arc<AtomicU32>,
+        playing: Arc<AtomicBool>,
+    ) -> Result<Self, String> {
         let (producer, consumer) = RingBuffer::<HalWordFrame>::new(ring_frames_for(expected_hw_rate));
         let stream = HalOutputStream::open(dev_id, consumer, active_gen, playing, is_dop)?;
         Ok(Self { _stream: stream, producer, packer: DoPPacker::new(), sdm: pcm_to_dop.then(StereoSdm::new), is_dop })
@@ -119,7 +145,9 @@ impl DirectHalChannel {
     pub fn push_pcm_f32(&mut self, stream_gen: u32, stereo: &[[f32; 2]]) -> usize {
         let mut pushed = 0_usize;
         for &[l, r] in stereo {
-            if self.producer.push((stream_gen, [f32_to_i32_msb(l), f32_to_i32_msb(r)])).is_err() { break; }
+            if self.producer.push((stream_gen, [f32_to_i32_msb(l), f32_to_i32_msb(r)])).is_err() {
+                break;
+            }
             pushed += 1;
         }
         pushed
@@ -129,7 +157,9 @@ impl DirectHalChannel {
 fn push_dop_words(producer: &mut Producer<HalWordFrame>, stream_gen: u32, words: &[[u32; 2]]) -> usize {
     let mut pushed = 0_usize;
     for &[l, r] in words {
-        if producer.push((stream_gen, [(l << 8) as i32, (r << 8) as i32])).is_err() { break; }
+        if producer.push((stream_gen, [(l << 8) as i32, (r << 8) as i32])).is_err() {
+            break;
+        }
         pushed += 1;
     }
     pushed
@@ -143,7 +173,9 @@ fn push_pending_dop(producer: &mut Producer<HalWordFrame>, stream_gen: u32, dop_
 
 #[inline]
 pub fn f32_to_i32_msb(sample: f32) -> i32 {
-    if !sample.is_finite() { return 0; }
+    if !sample.is_finite() {
+        return 0;
+    }
     // 2^31 (not 2^31-1) so decoder samples `s / 2^31` map back to `s` exactly; `as` saturates +1.0 to i32::MAX.
     (f64::from(sample.clamp(-1.0, 1.0)) * 2_147_483_648.0).round() as i32
 }
@@ -156,7 +188,11 @@ pub fn update_telemetry(tel: &SharedTelemetry, elapsed: f64, dsp: &DspProcessor)
     tel.peak_r_bits.store(dsp.peak_lr[1].to_bits(), Ordering::Relaxed);
 }
 
-pub enum DirectPump { Busy, Ended, Idle }
+pub enum DirectPump {
+    Busy,
+    Ended,
+    Idle,
+}
 
 pub struct DirectPumpCtx<'a> {
     pub preloaded: &'a mut Option<DecodedStream>,
@@ -170,10 +206,19 @@ pub struct DirectPumpCtx<'a> {
 
 #[allow(clippy::too_many_arguments)]
 pub fn pump_direct_hal(
-    direct: &mut DirectHalChannel, hal_lock: &RwLock<MacAudioHal>, dsp: &mut DspProcessor,
-    active: &mut Option<DecodedStream>, eof_pending: &mut bool, stream_gen: u32, device_rate: u32,
-    tel: &SharedTelemetry, scratch: &mut [f32], silence: &mut [[f32; 2]], dop_buf: &mut Vec<[u32; 2]>,
-    xf: DirectPumpCtx<'_>, rack: &mut crate::au_rack::AuRack,
+    direct: &mut DirectHalChannel,
+    hal_lock: &RwLock<MacAudioHal>,
+    dsp: &mut DspProcessor,
+    active: &mut Option<DecodedStream>,
+    eof_pending: &mut bool,
+    stream_gen: u32,
+    device_rate: u32,
+    tel: &SharedTelemetry,
+    scratch: &mut [f32],
+    silence: &mut [[f32; 2]],
+    dop_buf: &mut Vec<[u32; 2]>,
+    xf: DirectPumpCtx<'_>,
+    rack: &mut crate::au_rack::AuRack,
 ) -> DirectPump {
     if hal_lock.read().map(|h| h.barrier.remaining_frames()).unwrap_or(0) > 0 && direct.producer.slots() >= 256 {
         if let Ok(mut hal) = hal_lock.write() {
@@ -192,26 +237,45 @@ pub fn pump_direct_hal(
         if direct.producer.slots() >= direct.producer.buffer().capacity() {
             *eof_pending = false;
             tel.playing.store(false, Ordering::Relaxed);
-            if let Ok(mut hal) = hal_lock.write() { hal.set_playback_active(false); }
+            if let Ok(mut hal) = hal_lock.write() {
+                hal.set_playback_active(false);
+            }
             tel.ended.store(true, Ordering::Relaxed);
         }
         return DirectPump::Idle;
     }
     if direct.is_dop && direct.sdm.is_none() {
-        if direct.producer.slots() >= 256 && let Some(dec) = active.as_mut() {
-            if dop_buf.is_empty() { dec.fill_dop(dop_buf, 512); }
+        if direct.producer.slots() >= 256
+            && let Some(dec) = active.as_mut()
+        {
+            if dop_buf.is_empty() {
+                dec.fill_dop(dop_buf, 512);
+            }
             if !dop_buf.is_empty() {
                 push_pending_dop(&mut direct.producer, stream_gen, dop_buf);
                 tel.elapsed_bits.store(dec.position_secs.to_bits(), Ordering::Relaxed);
                 return DirectPump::Busy;
-            } else if dec.ended { return DirectPump::Ended; }
+            } else if dec.ended {
+                return DirectPump::Ended;
+            }
         }
-    } else if direct.producer.slots() >= scratch.len() / 2 && let Some(dec) = active.as_mut() {
+    } else if direct.producer.slots() >= scratch.len() / 2
+        && let Some(dec) = active.as_mut()
+    {
         let frames = dec.fill_stereo(scratch);
         if frames > 0 {
             let promoted = maybe_mix_smart_crossfade(
-                active, xf.preloaded, xf.same_album, xf.crossfade_secs, xf.active_duration, xf.preloaded_duration,
-                device_rate, xf.cf, xf.xfade_scratch, &mut scratch[..frames * 2], frames,
+                active,
+                xf.preloaded,
+                xf.same_album,
+                xf.crossfade_secs,
+                xf.active_duration,
+                xf.preloaded_duration,
+                device_rate,
+                xf.cf,
+                xf.xfade_scratch,
+                &mut scratch[..frames * 2],
+                frames,
             );
             process_block(dsp, rack, &mut scratch[..frames * 2]);
             if let Some(ref mut sdm) = direct.sdm {
@@ -223,16 +287,24 @@ pub fn pump_direct_hal(
             let pos = active.as_ref().map(|d| d.position_secs).unwrap_or(0.0);
             let q_s = (direct.producer.buffer().capacity().saturating_sub(direct.producer.slots()) as f64) / f64::from(device_rate.max(8_000));
             update_telemetry(tel, pos - q_s, dsp);
-            if promoted { tel.gapless_advanced.store(true, Ordering::Release); }
+            if promoted {
+                tel.gapless_advanced.store(true, Ordering::Release);
+            }
             return DirectPump::Busy;
-        } else if dec.ended { return DirectPump::Ended; }
+        } else if dec.ended {
+            return DirectPump::Ended;
+        }
     }
     DirectPump::Idle
 }
 
 /// DSP for one block, routing through the Audio Unit rack when it is active.
 pub fn process_block(dsp: &mut DspProcessor, rack: &mut crate::au_rack::AuRack, buf: &mut [f32]) {
-    if rack.is_active() { dsp.process_stereo_f32_with(buf, &mut |b| rack.process(b)); } else { dsp.process_stereo_f32(buf); }
+    if rack.is_active() {
+        dsp.process_stereo_f32_with(buf, &mut |b| rack.process(b));
+    } else {
+        dsp.process_stereo_f32(buf);
+    }
 }
 
 #[cfg(test)]
@@ -246,11 +318,26 @@ mod tests {
         // 48 kHz stereo 16-bit WAV holding a single full-scale impulse mid-file.
         let frames = 4_000_u32;
         let mut wav = Vec::new();
-        for chunk in [&b"RIFF"[..], &(36 + frames * 4).to_le_bytes(), b"WAVEfmt ", &16_u32.to_le_bytes(), &1_u16.to_le_bytes(), &2_u16.to_le_bytes(),
-            &48_000_u32.to_le_bytes(), &(48_000_u32 * 4).to_le_bytes(), &4_u16.to_le_bytes(), &16_u16.to_le_bytes(), b"data", &(frames * 4).to_le_bytes()] {
+        for chunk in [
+            &b"RIFF"[..],
+            &(36 + frames * 4).to_le_bytes(),
+            b"WAVEfmt ",
+            &16_u32.to_le_bytes(),
+            &1_u16.to_le_bytes(),
+            &2_u16.to_le_bytes(),
+            &48_000_u32.to_le_bytes(),
+            &(48_000_u32 * 4).to_le_bytes(),
+            &4_u16.to_le_bytes(),
+            &16_u16.to_le_bytes(),
+            b"data",
+            &(frames * 4).to_le_bytes(),
+        ] {
             wav.extend_from_slice(chunk);
         }
-        for i in 0..frames { let s: i16 = if i == 1_000 { i16::MAX } else { 0 }; wav.extend_from_slice(&[s.to_le_bytes(), s.to_le_bytes()].concat()); }
+        for i in 0..frames {
+            let s: i16 = if i == 1_000 { i16::MAX } else { 0 };
+            wav.extend_from_slice(&[s.to_le_bytes(), s.to_le_bytes()].concat());
+        }
         let path = std::env::temp_dir().join(format!("orbis-ir-impulse-{}.wav", std::process::id()));
         std::fs::write(&path, wav).unwrap();
         for rate in [96_000, 24_000, 48_000] {
@@ -268,9 +355,14 @@ mod tests {
         let (mut next, mut got) = (0_u32, Vec::new());
         for _ in 0..20 {
             // DSF refills ~2048 words at once, far more than the ring holds.
-            if buf.is_empty() { buf.extend((0..2048).map(|i| [next + i, next + i])); next += 2048; }
+            if buf.is_empty() {
+                buf.extend((0..2048).map(|i| [next + i, next + i]));
+                next += 2048;
+            }
             push_pending_dop(&mut prod, 7, &mut buf);
-            while let Ok((_, [l, _])) = cons.pop() { got.push((l as u32) >> 8); }
+            while let Ok((_, [l, _])) = cons.pop() {
+                got.push((l as u32) >> 8);
+            }
         }
         assert!(got.len() > 2048);
         assert!(got.iter().enumerate().all(|(i, &w)| w == i as u32), "DoP words lost or reordered");
@@ -286,9 +378,13 @@ mod tests {
 
     #[test]
     fn f32_to_i32_msb_scales_and_guards_nan() {
-        assert_eq!(f32_to_i32_msb(0.0), 0); assert_eq!(f32_to_i32_msb(1.0), i32::MAX);
+        assert_eq!(f32_to_i32_msb(0.0), 0);
+        assert_eq!(f32_to_i32_msb(1.0), i32::MAX);
         assert_eq!(f32_to_i32_msb(-1.0), i32::MIN);
         // Every 16-bit code survives the decoder's f32 scaling bit-exactly.
-        for s in i16::MIN..=i16::MAX { assert_eq!(f32_to_i32_msb(f32::from(s) / 32_768.0), i32::from(s) << 16, "sample {s}"); } assert_eq!(f32_to_i32_msb(f32::NAN), 0);
+        for s in i16::MIN..=i16::MAX {
+            assert_eq!(f32_to_i32_msb(f32::from(s) / 32_768.0), i32::from(s) << 16, "sample {s}");
+        }
+        assert_eq!(f32_to_i32_msb(f32::NAN), 0);
     }
 }

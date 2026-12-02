@@ -31,10 +31,16 @@ impl Requantizer {
 
     /// The shaper actually in use (differs from the request when Psychoacoustic falls back at high rates).
     pub fn effective_shaping(&self) -> NoiseShaping {
-        match self.coeffs.len() { 0 => NoiseShaping::Off, 1 => NoiseShaping::Light, _ => NoiseShaping::Psychoacoustic }
+        match self.coeffs.len() {
+            0 => NoiseShaping::Off,
+            1 => NoiseShaping::Light,
+            _ => NoiseShaping::Psychoacoustic,
+        }
     }
 
-    pub fn reset(&mut self) { self.err = [[0.0; 9]; 2]; }
+    pub fn reset(&mut self) {
+        self.err = [[0.0; 9]; 2];
+    }
 
     #[inline]
     fn uniform(&mut self) -> f64 {
@@ -74,7 +80,10 @@ mod tests {
         while f <= f_hi {
             let w = 2.0 * PI * f / sr;
             let (mut re, mut im) = (0.0, 0.0);
-            for (i, v) in e.iter().enumerate() { re += v * (w * i as f64).cos(); im -= v * (w * i as f64).sin(); }
+            for (i, v) in e.iter().enumerate() {
+                re += v * (w * i as f64).cos();
+                im -= v * (w * i as f64).sin();
+            }
             p += (re * re + im * im) / n;
             f += 250.0;
         }
@@ -83,10 +92,12 @@ mod tests {
 
     fn error_signal(shaping: NoiseShaping) -> Vec<f64> {
         let mut q = Requantizer::new(DitherConfig { bits: DitherBits::Bits16, shaping }, 44_100.0);
-        (0..16_384).map(|i| {
-            let x = 0.25 * (2.0 * PI * 997.0 * i as f64 / 44_100.0).sin();
-            q.process(x, 0) - x
-        }).collect()
+        (0..16_384)
+            .map(|i| {
+                let x = 0.25 * (2.0 * PI * 997.0 * i as f64 / 44_100.0).sin();
+                q.process(x, 0) - x
+            })
+            .collect()
     }
 
     #[test]

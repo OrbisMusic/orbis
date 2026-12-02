@@ -41,22 +41,14 @@ struct IaDoc {
 
 /// Searches Internet Archive music collections (`etree`, `netlabels`, `audio_music`, `musopen`).
 pub async fn search(client: &Client, query: &str, lossless_only: bool, limit: usize) -> Result<Vec<OnlineItem>> {
-    let safe_q: String = query
-        .chars()
-        .map(|c| if c.is_alphanumeric() || c.is_whitespace() || c == '-' { c } else { ' ' })
-        .collect();
+    let safe_q: String = query.chars().map(|c| if c.is_alphanumeric() || c.is_whitespace() || c == '-' { c } else { ' ' }).collect();
     let trimmed = safe_q.trim();
     if trimmed.is_empty() {
         return Ok(Vec::new());
     }
-    let fmt_clause = if lossless_only {
-        r#" AND (format:Flac OR format:"24bit Flac" OR format:Wave)"#
-    } else {
-        ""
-    };
-    let solr = format!(
-        "mediatype:audio AND (collection:etree OR collection:netlabels OR collection:audio_music OR collection:musopen){fmt_clause} AND ({trimmed})"
-    );
+    let fmt_clause = if lossless_only { r#" AND (format:Flac OR format:"24bit Flac" OR format:Wave)"# } else { "" };
+    let solr =
+        format!("mediatype:audio AND (collection:etree OR collection:netlabels OR collection:audio_music OR collection:musopen){fmt_clause} AND ({trimmed})");
     let rows = limit.clamp(1, 24).to_string();
     let resp = client
         .get(SEARCH_ENDPOINT)

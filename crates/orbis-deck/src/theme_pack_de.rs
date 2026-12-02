@@ -1,9 +1,6 @@
 use crate::config_home::valid_slug;
 use crate::layout_v2::BlockContent;
-use crate::theme_pack::{
-    MiniPlayerOverride, SemanticColors, ThemeChrome, ThemeLayoutRef, ThemeMode, ThemeModsSpec,
-    ThemePack, ThemePalette, ThemeTypography,
-};
+use crate::theme_pack::{MiniPlayerOverride, SemanticColors, ThemeChrome, ThemeLayoutRef, ThemeMode, ThemeModsSpec, ThemePack, ThemePalette, ThemeTypography};
 use anyhow::{Result, bail};
 use serde::{Deserialize, Deserializer};
 use std::collections::BTreeMap;
@@ -11,10 +8,7 @@ use std::collections::BTreeMap;
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum RawPalette {
-    Pair {
-        light: BTreeMap<String, String>,
-        dark: BTreeMap<String, String>,
-    },
+    Pair { light: BTreeMap<String, String>, dark: BTreeMap<String, String> },
     Single(BTreeMap<String, String>),
 }
 
@@ -65,21 +59,13 @@ impl<'de> Deserialize<'de> for ThemePack {
             None => match raw.mode {
                 ThemeMode::Light => ThemePalette::Single(SemanticColors::default_light()),
                 ThemeMode::Dark => ThemePalette::Single(SemanticColors::default_dark()),
-                ThemeMode::Adaptive => ThemePalette::Pair {
-                    light: SemanticColors::default_light(),
-                    dark: SemanticColors::default_dark(),
-                },
+                ThemeMode::Adaptive => ThemePalette::Pair { light: SemanticColors::default_light(), dark: SemanticColors::default_dark() },
             },
-            Some(RawPalette::Pair { light, dark }) => ThemePalette::Pair {
-                light: SemanticColors::default_light().with_overrides(&light),
-                dark: SemanticColors::default_dark().with_overrides(&dark),
-            },
+            Some(RawPalette::Pair { light, dark }) => {
+                ThemePalette::Pair { light: SemanticColors::default_light().with_overrides(&light), dark: SemanticColors::default_dark().with_overrides(&dark) }
+            }
             Some(RawPalette::Single(map)) => {
-                let base = if raw.mode == ThemeMode::Light {
-                    SemanticColors::default_light()
-                } else {
-                    SemanticColors::default_dark()
-                };
+                let base = if raw.mode == ThemeMode::Light { SemanticColors::default_light() } else { SemanticColors::default_dark() };
                 ThemePalette::Single(base.with_overrides(&map))
             }
         };
@@ -117,13 +103,7 @@ pub(crate) fn validate_theme_pack(pack: &mut ThemePack, fallback_slug: Option<&s
     if !valid_slug(&pack.id) {
         bail!("invalid theme id {:?}", pack.id);
     }
-    for slug in pack
-        .mods
-        .enable
-        .iter()
-        .chain(&pack.mods.disable)
-        .chain(pack.mods.config.keys())
-    {
+    for slug in pack.mods.enable.iter().chain(&pack.mods.disable).chain(pack.mods.config.keys()) {
         if !valid_slug(slug) {
             bail!("invalid mod slug {slug:?} in theme.mods");
         }

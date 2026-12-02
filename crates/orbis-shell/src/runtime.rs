@@ -5,8 +5,7 @@ use crate::capabilities::CapabilityEnforcer;
 use crate::host_bridge::{ModActionRequest, OrbisHostSnapshot};
 use crate::io_backend::AsyncIoBackend;
 use crate::runtime_ops::{
-    MountEnv, MountedMod, apply_shared_actions, persist_shared_actions, record_runtime_trip,
-    reload_mod_impl, shutdown_entry, step_all_vms, sync_mounts_impl,
+    MountEnv, MountedMod, apply_shared_actions, persist_shared_actions, record_runtime_trip, reload_mod_impl, shutdown_entry, step_all_vms, sync_mounts_impl,
 };
 use crate::spec::UiNodeSpec;
 use crate::vm_instance::ModVmInstance;
@@ -53,12 +52,7 @@ impl ShellRuntime {
 
     /// Creates a `ShellRuntime` wired with an optional `TokioRuntimeHost` and effective [`UserSettings`].
     #[must_use]
-    pub fn with_tokio(
-        home: OrbisHome,
-        enforcer: Arc<CapabilityEnforcer>,
-        tokio: Option<Arc<TokioRuntimeHost>>,
-        settings: UserSettings,
-    ) -> Self {
+    pub fn with_tokio(home: OrbisHome, enforcer: Arc<CapabilityEnforcer>, tokio: Option<Arc<TokioRuntimeHost>>, settings: UserSettings) -> Self {
         let io = tokio.map(|rt| AsyncIoBackend::new(rt.as_ref(), enforcer));
         Self {
             home,
@@ -67,10 +61,7 @@ impl ShellRuntime {
             shared_store: None,
             mounts: BTreeMap::new(),
             queued_actions: Vec::new(),
-            missing_mount_tree: UiNodeSpec::error_card(
-                "Mod Not Mounted",
-                "mount key is not registered in ShellRuntime",
-            ),
+            missing_mount_tree: UiNodeSpec::error_card("Mod Not Mounted", "mount key is not registered in ShellRuntime"),
         }
     }
 
@@ -97,18 +88,8 @@ impl ShellRuntime {
     /// Reconciles active mounts with `mounts`: shuts down removed keys, keeps unchanged mounts
     /// alive, mounts new or modified keys, and isolates failures into `ErrorCard` + `.error` files.
     pub fn sync_mounts(&mut self, mounts: &[ModMountSpec], snap: &OrbisHostSnapshot) {
-        let env = MountEnv {
-            home: &self.home,
-            io: self.io.as_ref(),
-            settings: &self.settings,
-        };
-        sync_mounts_impl(
-            env,
-            &mut self.mounts,
-            &mut self.queued_actions,
-            mounts,
-            snap,
-        );
+        let env = MountEnv { home: &self.home, io: self.io.as_ref(), settings: &self.settings };
+        sync_mounts_impl(env, &mut self.mounts, &mut self.queued_actions, mounts, snap);
     }
 
     /// Hot-reloads all mounted instances of `mod_name`, retaining working VMs and `last_good_tree`
@@ -118,18 +99,8 @@ impl ShellRuntime {
     /// Returns an error string when manifest loading, JS compilation, `init`, or initial `render`
     /// fails or trips runtime limits; previous live VMs remain active in that case.
     pub fn reload_mod(&mut self, mod_name: &str, snap: &OrbisHostSnapshot) -> Result<(), String> {
-        let env = MountEnv {
-            home: &self.home,
-            io: self.io.as_ref(),
-            settings: &self.settings,
-        };
-        reload_mod_impl(
-            env,
-            &mut self.mounts,
-            &mut self.queued_actions,
-            mod_name,
-            snap,
-        )
+        let env = MountEnv { home: &self.home, io: self.io.as_ref(), settings: &self.settings };
+        reload_mod_impl(env, &mut self.mounts, &mut self.queued_actions, mod_name, snap)
     }
 
     /// Renders `mount_key` if dirty or when `snap.revision` changed, returning the active [`UiNodeSpec`].
@@ -149,12 +120,7 @@ impl ShellRuntime {
     }
 
     /// Dispatches a rendered UI callback on `mount_key`, returning queued actions.
-    pub fn dispatch_event(
-        &mut self,
-        mount_key: &str,
-        handler_id: u32,
-        payload: Value,
-    ) -> Vec<ModActionRequest> {
+    pub fn dispatch_event(&mut self, mount_key: &str, handler_id: u32, payload: Value) -> Vec<ModActionRequest> {
         let Some(entry) = self.mounts.get_mut(mount_key) else {
             return Vec::new();
         };
@@ -183,10 +149,7 @@ impl ShellRuntime {
     #[must_use]
     pub fn has_live_motion(&self) -> bool {
         self.mounts.values().any(|entry| {
-            let tree = entry
-                .vm
-                .as_ref()
-                .map_or(&entry.last_good_tree, ModVmInstance::current_tree);
+            let tree = entry.vm.as_ref().map_or(&entry.last_good_tree, ModVmInstance::current_tree);
             tree_has_live_motion(tree)
         })
     }
@@ -194,10 +157,7 @@ impl ShellRuntime {
     /// `true` while any mounted VM has live timers or in-flight async calls (host must keep ticking).
     #[must_use]
     pub fn has_pending_work(&self) -> bool {
-        self.mounts.values().any(|e| {
-            e.vm.as_ref()
-                .is_some_and(|vm| vm.active_timer_count() + vm.pending_async_count() > 0)
-        })
+        self.mounts.values().any(|e| e.vm.as_ref().is_some_and(|vm| vm.active_timer_count() + vm.pending_async_count() > 0))
     }
 
     /// Updates an active `InputState` value inside `mount_key`.

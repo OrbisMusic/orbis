@@ -58,15 +58,10 @@ impl UserTagsViewState {
 
 pub fn filter_and_sort_tags<'a>(tags: &'a [UserTag], sort: UserTagSort, query: &str) -> Vec<&'a UserTag> {
     let q = query.trim().to_lowercase();
-    let mut out: Vec<&'a UserTag> = tags
-        .iter()
-        .filter(|t| q.is_empty() || t.name.to_lowercase().contains(&q))
-        .collect();
+    let mut out: Vec<&'a UserTag> = tags.iter().filter(|t| q.is_empty() || t.name.to_lowercase().contains(&q)).collect();
     match sort {
         UserTagSort::ByName => out.sort_by_key(|t| t.name.to_lowercase()),
-        UserTagSort::ByTracks => out.sort_by(|a, b| {
-            b.track_ids.len().cmp(&a.track_ids.len()).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-        }),
+        UserTagSort::ByTracks => out.sort_by(|a, b| b.track_ids.len().cmp(&a.track_ids.len()).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))),
     }
     out
 }

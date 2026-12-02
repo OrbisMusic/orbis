@@ -1,8 +1,7 @@
 use orbis_deck::{
-    AppearanceMode, BlockContent, ComposedWorkspace, FloatingEdge, LayoutClickState, LayoutNodeV2,
-    LayoutTree, ModManifest, ModOverrides, ModPlace, NativeSlot, NodeSize, OrbisHome, OverlayKind,
-    OverlaySpec, ResolvedTheme, SemanticColors, StackActive, TitlebarMode, UserSettings,
-    resolve_workspace, save_layout_click_state,
+    AppearanceMode, BlockContent, ComposedWorkspace, FloatingEdge, LayoutClickState, LayoutNodeV2, LayoutTree, ModManifest, ModOverrides, ModPlace, NativeSlot,
+    NodeSize, OrbisHome, OverlayKind, OverlaySpec, ResolvedTheme, SemanticColors, StackActive, TitlebarMode, UserSettings, resolve_workspace,
+    save_layout_click_state,
 };
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -14,41 +13,23 @@ static TEST_SEQ: AtomicU64 = AtomicU64::new(0);
 
 fn fresh_home(tag: &str) -> (PathBuf, OrbisHome) {
     let seq = TEST_SEQ.fetch_add(1, Ordering::Relaxed);
-    let root =
-        std::env::temp_dir().join(format!("orbis-deck-t3-{tag}-{}-{seq}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("orbis-deck-t3-{tag}-{}-{seq}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     (root.clone(), OrbisHome::open(root).expect("open home"))
 }
 
 fn mod_entry(name: &str, place: ModPlace, overlay: Option<OverlayKind>) -> (String, ModManifest) {
-    let ov = overlay.map(|kind| OverlaySpec {
-        kind,
-        width: None,
-        height: None,
-    });
-    (
-        name.into(),
-        ModManifest {
-            name: name.into(),
-            place,
-            overlay: ov,
-            ..Default::default()
-        },
-    )
+    let ov = overlay.map(|kind| OverlaySpec { kind, width: None, height: None });
+    (name.into(), ModManifest { name: name.into(), place, overlay: ov, ..Default::default() })
 }
 
 fn cfg(theme: &str) -> UserSettings {
-    UserSettings {
-        theme: theme.into(),
-        ..Default::default()
-    }
+    UserSettings { theme: theme.into(), ..Default::default() }
 }
 
 fn child(node: &LayoutNodeV2, idx: usize) -> &LayoutNodeV2 {
     match node {
-        LayoutNodeV2::Row { children, .. } | LayoutNodeV2::Column { children, .. } => {
-            &children[idx]
-        }
+        LayoutNodeV2::Row { children, .. } | LayoutNodeV2::Column { children, .. } => &children[idx],
         _ => panic!("expected container"),
     }
 }
@@ -79,28 +60,16 @@ fn adaptive_palette_switches_and_user_color_overrides_win() {
     assert_eq!(light.theme.colors.ink, SemanticColors::default_light().ink);
 
     s.appearance = AppearanceMode::Dark;
-    assert_eq!(
-        resolve_workspace(&home, &s, true, &empty, None)
-            .theme
-            .colors
-            .canvas,
-        "#0d0d12"
-    );
+    assert_eq!(resolve_workspace(&home, &s, true, &empty, None).theme.colors.canvas, "#0d0d12");
 
     s.appearance = AppearanceMode::Light;
-    s.colors = BTreeMap::from([
-        ("accent".into(), "#f59e0b".into()),
-        ("danger".into(), "#ef4444".into()),
-    ]);
+    s.colors = BTreeMap::from([("accent".into(), "#f59e0b".into()), ("danger".into(), "#ef4444".into())]);
     let over = resolve_workspace(&home, &s, false, &empty, None);
     assert_eq!(over.theme.colors.accent, "#f59e0b");
     assert_eq!(over.theme.colors.danger, "#ef4444");
     assert_eq!(over.theme.typography.ui_font.as_deref(), Some("Inter"));
     assert_eq!(over.theme.chrome.corner_radius, 8.0);
-    assert_eq!(
-        (NativeSlot::ALL.len(), SemanticColors::TOKENS.len()),
-        (25, 33)
-    );
+    assert_eq!((NativeSlot::ALL.len(), SemanticColors::TOKENS.len()), (25, 33));
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -120,40 +89,20 @@ fn tristate_mods_takeover_suppression_and_slot_overrides_compose() {
         mod_entry("retro-nav", ModPlace::None, None),
     ]);
     let mut settings = cfg("normal-pack");
-    settings.mods = ModOverrides {
-        enable: vec!["eq-drawer".into()],
-        disable: vec!["lyrics-panel".into()],
-    };
+    settings.mods = ModOverrides { enable: vec!["eq-drawer".into()], disable: vec!["lyrics-panel".into()] };
 
     let ws = resolve_workspace(&home, &settings, false, &installed, None);
     assert_eq!(ws.enabled_mods, ["status-bar", "custom-toast", "eq-drawer"]);
-    assert_eq!(
-        ws.auto_docked,
-        [
-            (ModPlace::Top, "status-bar".into()),
-            (ModPlace::Bottom, "eq-drawer".into())
-        ]
-    );
+    assert_eq!(ws.auto_docked, [(ModPlace::Top, "status-bar".into()), (ModPlace::Bottom, "eq-drawer".into())]);
     assert_eq!(ws.active_toast_mod.as_deref(), Some("custom-toast"));
     assert!(ws.has_stage_or_settings);
-    assert_eq!(
-        ws.theme.mini_player.as_ref().map(|m| &*m.mod_name),
-        Some("mini-viz")
-    );
+    assert_eq!(ws.theme.mini_player.as_ref().map(|m| &*m.mod_name), Some("mini-viz"));
 
     fs::write(&theme_path, theme_base.replace("false", "true")).unwrap();
     let tk = resolve_workspace(&home, &settings, false, &installed, None);
     assert!(tk.theme.takeover && tk.auto_docked.is_empty() && tk.active_toast_mod.is_none());
-    let LayoutNodeV2::Block { content, .. } = child(&tk.layout.root, 0) else {
-        panic!("block")
-    };
-    assert_eq!(
-        *content,
-        BlockContent::Mod {
-            mod_name: "retro-nav".into(),
-            props: json!({"role": "nav"})
-        }
-    );
+    let LayoutNodeV2::Block { content, .. } = child(&tk.layout.root, 0) else { panic!("block") };
+    assert_eq!(*content, BlockContent::Mod { mod_name: "retro-nav".into(), props: json!({"role": "nav"}) });
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -187,20 +136,12 @@ fn click_state_merges_when_hash_matches_and_yields_on_file_edit() {
 
     let merged = resolve_workspace(&home, &s, false, &empty, None);
     assert_eq!(px_at(&merged.layout.root, 0), Some(310.0));
-    let LayoutNodeV2::Stack {
-        active, children, ..
-    } = child(&merged.layout.root, 1)
-    else {
-        panic!("stack")
-    };
+    let LayoutNodeV2::Stack { active, children, .. } = child(&merged.layout.root, 1) else { panic!("stack") };
     assert_eq!(*active, Some(StackActive::Index(1)));
     assert!(children[0].props().hidden && merged.layout.floating[0].edge == FloatingEdge::Top);
 
     let mut edited: LayoutTree = serde_json::from_str(raw).unwrap();
-    if let LayoutNodeV2::Row {
-        ref mut children, ..
-    } = edited.root
-    {
+    if let LayoutNodeV2::Row { ref mut children, .. } = edited.root {
         children[0].props_mut().size = Some(NodeSize::Px { px: 280.0 });
     }
     fs::write(&layout_path, serde_json::to_vec_pretty(&edited).unwrap()).unwrap();

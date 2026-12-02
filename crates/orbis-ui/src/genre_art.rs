@@ -71,8 +71,16 @@ pub fn genre_bytes(path: &str) -> Option<&'static [u8]> {
 /// Bundled "Made for you" mix backdrops; `Mix::art` picks one (a file of the same name in the app
 /// support `mixes/` folder overrides it).
 pub const MIX_ART: [&str; 10] = [
-    "mixes/mix-0.jpg", "mixes/mix-1.jpg", "mixes/mix-2.jpg", "mixes/mix-3.jpg", "mixes/mix-4.jpg",
-    "mixes/mix-5.jpg", "mixes/mix-6.jpg", "mixes/mix-7.jpg", "mixes/mix-8.jpg", "mixes/mix-9.jpg",
+    "mixes/mix-0.jpg",
+    "mixes/mix-1.jpg",
+    "mixes/mix-2.jpg",
+    "mixes/mix-3.jpg",
+    "mixes/mix-4.jpg",
+    "mixes/mix-5.jpg",
+    "mixes/mix-6.jpg",
+    "mixes/mix-7.jpg",
+    "mixes/mix-8.jpg",
+    "mixes/mix-9.jpg",
 ];
 
 pub fn mix_art_bytes(path: &str) -> Option<&'static [u8]> {

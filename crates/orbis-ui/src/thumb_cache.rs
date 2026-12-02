@@ -158,8 +158,5 @@ fn manager() -> &'static Mutex<ThumbManager> {
 /// Resolves any cover path into a `vImage`-scaled `320px` (or `1024px` hero) cached thumbnail
 /// under the `48MB` LRU cap so raw high-res artwork is never passed to `gpui::img`.
 pub fn resolve_thumbnail(path: &Path, hero: bool) -> PathBuf {
-    manager()
-        .lock()
-        .map(|mut m| m.resolve(path, hero))
-        .unwrap_or_else(|_| path.to_path_buf())
+    manager().lock().map(|mut m| m.resolve(path, hero)).unwrap_or_else(|_| path.to_path_buf())
 }

@@ -10,13 +10,30 @@ pub const SWATCHES: [u32; 10] = [0x8b5cf6, 0x22c55e, 0x0ea5e9, 0xf59e0b, 0xf43f5
 pub const ICONS: [&str; 12] = ["music-2", "heart", "star", "sparkles", "moon", "sun", "activity", "headphones", "guitar", "disc-3", "radio", "mic-vocal"];
 
 pub const FIELDS: [RuleField; 14] = [
-    RuleField::Title, RuleField::Artist, RuleField::Album, RuleField::Genre, RuleField::Format, RuleField::Rating,
-    RuleField::Plays, RuleField::LastPlayed, RuleField::Added, RuleField::Year, RuleField::SampleRate, RuleField::BitDepth,
-    RuleField::Duration, RuleField::Liked,
+    RuleField::Title,
+    RuleField::Artist,
+    RuleField::Album,
+    RuleField::Genre,
+    RuleField::Format,
+    RuleField::Rating,
+    RuleField::Plays,
+    RuleField::LastPlayed,
+    RuleField::Added,
+    RuleField::Year,
+    RuleField::SampleRate,
+    RuleField::BitDepth,
+    RuleField::Duration,
+    RuleField::Liked,
 ];
 pub const SORTS: [SmartSort; 8] = [
-    SmartSort::Natural, SmartSort::Title, SmartSort::Artist, SmartSort::Album, SmartSort::Rating,
-    SmartSort::MostPlayed, SmartSort::LastPlayed, SmartSort::Added,
+    SmartSort::Natural,
+    SmartSort::Title,
+    SmartSort::Artist,
+    SmartSort::Album,
+    SmartSort::Rating,
+    SmartSort::MostPlayed,
+    SmartSort::LastPlayed,
+    SmartSort::Added,
 ];
 
 /// The ops a field offers; the first is the default when the field is picked.
@@ -30,32 +47,53 @@ pub fn ops_for(field: RuleField) -> &'static [RuleOp] {
     }
 }
 
-pub fn takes_value(field: RuleField) -> bool { field != RuleField::Liked }
+pub fn takes_value(field: RuleField) -> bool {
+    field != RuleField::Liked
+}
 
 pub fn field_key(f: RuleField) -> &'static str {
     use RuleField::*;
     match f {
-        Title => "smart.f.title", Artist => "smart.f.artist", Album => "smart.f.album", Genre => "smart.f.genre",
-        Format => "smart.f.format", Rating => "smart.f.rating", Plays => "smart.f.plays", LastPlayed => "smart.f.last_played", Added => "smart.f.added",
-        Year => "smart.f.year", SampleRate => "smart.f.sample_rate", BitDepth => "smart.f.bit_depth",
-        Duration => "smart.f.duration", Liked => "smart.f.liked",
+        Title => "smart.f.title",
+        Artist => "smart.f.artist",
+        Album => "smart.f.album",
+        Genre => "smart.f.genre",
+        Format => "smart.f.format",
+        Rating => "smart.f.rating",
+        Plays => "smart.f.plays",
+        LastPlayed => "smart.f.last_played",
+        Added => "smart.f.added",
+        Year => "smart.f.year",
+        SampleRate => "smart.f.sample_rate",
+        BitDepth => "smart.f.bit_depth",
+        Duration => "smart.f.duration",
+        Liked => "smart.f.liked",
     }
 }
 
 pub fn op_key(o: RuleOp) -> &'static str {
     match o {
-        RuleOp::Contains => "smart.op.contains", RuleOp::NotContains => "smart.op.not_contains",
-        RuleOp::Is => "smart.op.is", RuleOp::IsNot => "smart.op.is_not",
-        RuleOp::AtLeast => "smart.op.at_least", RuleOp::AtMost => "smart.op.at_most",
-        RuleOp::InLast => "smart.op.in_last", RuleOp::NotInLast => "smart.op.not_in_last",
+        RuleOp::Contains => "smart.op.contains",
+        RuleOp::NotContains => "smart.op.not_contains",
+        RuleOp::Is => "smart.op.is",
+        RuleOp::IsNot => "smart.op.is_not",
+        RuleOp::AtLeast => "smart.op.at_least",
+        RuleOp::AtMost => "smart.op.at_most",
+        RuleOp::InLast => "smart.op.in_last",
+        RuleOp::NotInLast => "smart.op.not_in_last",
     }
 }
 
 pub fn sort_key(s: SmartSort) -> &'static str {
     match s {
-        SmartSort::Natural => "smart.sort.natural", SmartSort::Title => "smart.sort.title", SmartSort::Artist => "smart.sort.artist",
-        SmartSort::Album => "smart.sort.album", SmartSort::Rating => "smart.sort.rating", SmartSort::MostPlayed => "smart.sort.most_played",
-        SmartSort::LastPlayed => "smart.sort.last_played", SmartSort::Added => "smart.sort.added",
+        SmartSort::Natural => "smart.sort.natural",
+        SmartSort::Title => "smart.sort.title",
+        SmartSort::Artist => "smart.sort.artist",
+        SmartSort::Album => "smart.sort.album",
+        SmartSort::Rating => "smart.sort.rating",
+        SmartSort::MostPlayed => "smart.sort.most_played",
+        SmartSort::LastPlayed => "smart.sort.last_played",
+        SmartSort::Added => "smart.sort.added",
     }
 }
 
@@ -93,13 +131,23 @@ impl<'a> SmartCtx<'a> {
         Self { tracks, liked: liked.iter().map(String::as_str).collect(), ratings, plays, last, dates, now }
     }
 
-    fn plays(&self, t: &Track) -> u32 { self.plays.get(&t.id).copied().unwrap_or(0) }
-    fn last(&self, t: &Track) -> u64 { self.last.get(t.id.as_str()).copied().unwrap_or(0) }
-    fn stars(&self, t: &Track) -> u8 { self.ratings.get(&crate::rating::track_key(&t.id)).copied().unwrap_or(0) }
+    fn plays(&self, t: &Track) -> u32 {
+        self.plays.get(&t.id).copied().unwrap_or(0)
+    }
+    fn last(&self, t: &Track) -> u64 {
+        self.last.get(t.id.as_str()).copied().unwrap_or(0)
+    }
+    fn stars(&self, t: &Track) -> u8 {
+        self.ratings.get(&crate::rating::track_key(&t.id)).copied().unwrap_or(0)
+    }
     /// Scan order; a track scanned since launch is not in `dates` yet and is the newest.
-    fn added(&self, t: &Track) -> i64 { self.dates.get(&t.id).map_or(i64::MAX, |d| d.0) }
+    fn added(&self, t: &Track) -> i64 {
+        self.dates.get(&t.id).map_or(i64::MAX, |d| d.0)
+    }
     /// Unix seconds it joined the library (0 = unknown); one scanned since launch joined just now.
-    fn added_unix(&self, t: &Track) -> u64 { self.dates.get(&t.id).map_or(self.now, |d| d.2) }
+    fn added_unix(&self, t: &Track) -> u64 {
+        self.dates.get(&t.id).map_or(self.now, |d| d.2)
+    }
 
     fn number(&self, f: RuleField, t: &Track) -> Option<f64> {
         Some(match f {
@@ -118,8 +166,11 @@ impl<'a> SmartCtx<'a> {
         match c.field {
             RuleField::Title | RuleField::Artist | RuleField::Album | RuleField::Genre | RuleField::Format => {
                 let hay = match c.field {
-                    RuleField::Title => &t.title, RuleField::Artist => &t.artist, RuleField::Album => &t.album,
-                    RuleField::Genre => &t.genre, _ => &t.format,
+                    RuleField::Title => &t.title,
+                    RuleField::Artist => &t.artist,
+                    RuleField::Album => &t.album,
+                    RuleField::Genre => &t.genre,
+                    _ => &t.format,
                 }
                 .to_lowercase();
                 let v = v.to_lowercase();
@@ -222,11 +273,9 @@ pub fn preset_rules(id: &str, ctx: &SmartCtx) -> SmartRules {
         "fav_artists" => (ctx.favorites_group(RuleField::Artist, 5, |t| &t.artist), SmartSort::MostPlayed, None),
         "top_rated" => (all(vec![cond(RuleField::Rating, RuleOp::AtLeast, "4")]), SmartSort::Rating, None),
         "never_played" => (all(vec![cond(RuleField::Plays, RuleOp::AtMost, "0")]), SmartSort::Added, None),
-        "forgotten" => (
-            all(vec![cond(RuleField::Plays, RuleOp::AtLeast, "3"), cond(RuleField::LastPlayed, RuleOp::NotInLast, "90")]),
-            SmartSort::MostPlayed,
-            None,
-        ),
+        "forgotten" => {
+            (all(vec![cond(RuleField::Plays, RuleOp::AtLeast, "3"), cond(RuleField::LastPlayed, RuleOp::NotInLast, "90")]), SmartSort::MostPlayed, None)
+        }
         "recently_added" => (all(vec![cond(RuleField::Added, RuleOp::InLast, "30")]), SmartSort::Added, None),
         _ => (
             RuleGroup { any: true, rules: vec![cond(RuleField::SampleRate, RuleOp::AtLeast, "88.2"), cond(RuleField::BitDepth, RuleOp::AtLeast, "24")] },
@@ -263,9 +312,20 @@ mod tests {
 
     fn mk(id: &str, title: &str, artist: &str, genre: &str, sr: u32, bits: u8) -> Track {
         Track {
-            id: id.into(), title: title.into(), album: "A".into(), artist: artist.into(), genre: genre.into(),
-            duration: 200.0, sample_rate: sr, bit_depth: bits, format: "FLAC".into(), is_lossy: false, is_dsd: false,
-            wave: Vec::new(), cover_path: None, audio_path: PathBuf::new(),
+            id: id.into(),
+            title: title.into(),
+            album: "A".into(),
+            artist: artist.into(),
+            genre: genre.into(),
+            duration: 200.0,
+            sample_rate: sr,
+            bit_depth: bits,
+            format: "FLAC".into(),
+            is_lossy: false,
+            is_dsd: false,
+            wave: Vec::new(),
+            cover_path: None,
+            audio_path: PathBuf::new(),
         }
     }
 
@@ -276,15 +336,13 @@ mod tests {
     #[test]
     fn evaluates_rules_sort_limit_and_presets() {
         let now = 1000 * DAY;
-        let tracks = vec![
-            mk("1", "So What", "Miles", "Jazz", 44_100, 16),
-            mk("2", "Blue", "Bill", "Jazz", 96_000, 24),
-            mk("3", "Rain", "Chet", "Pop", 44_100, 24),
-        ];
+        let tracks =
+            vec![mk("1", "So What", "Miles", "Jazz", 44_100, 16), mk("2", "Blue", "Bill", "Jazz", 96_000, 24), mk("3", "Rain", "Chet", "Pop", 44_100, 24)];
         let liked = vec!["3".to_string()];
         let ratings: BTreeMap<String, u8> = [("t:2".to_string(), 5)].into();
         let history = vec![play("1", now - DAY), play("1", now - 2 * DAY), play("1", now - 3 * DAY), play("2", now - 200 * DAY)];
-        let dates: AlbumDates = [("1".into(), (1, Some(1959), now - 400 * DAY)), ("2".into(), (2, None, 0)), ("3".into(), (3, Some(2001), now - 5 * DAY))].into();
+        let dates: AlbumDates =
+            [("1".into(), (1, Some(1959), now - 400 * DAY)), ("2".into(), (2, None, 0)), ("3".into(), (3, Some(2001), now - 5 * DAY))].into();
         let plays: BTreeMap<String, u32> = [("1".to_string(), 3), ("2".to_string(), 1)].into();
         let ctx = SmartCtx::new(&tracks, &liked, &ratings, &plays, &history, &dates, now);
         let ids = |r: &SmartRules| ctx.evaluate(r);
@@ -324,7 +382,13 @@ mod tests {
 
     #[test]
     fn paths_reach_nested_rules() {
-        let mut root = RuleGroup { any: false, rules: vec![cond(RuleField::Title, RuleOp::Contains, "a"), Rule::Group(RuleGroup { any: true, rules: vec![cond(RuleField::Artist, RuleOp::Is, "b")] })] };
+        let mut root = RuleGroup {
+            any: false,
+            rules: vec![
+                cond(RuleField::Title, RuleOp::Contains, "a"),
+                Rule::Group(RuleGroup { any: true, rules: vec![cond(RuleField::Artist, RuleOp::Is, "b")] }),
+            ],
+        };
         assert_eq!(cond_at(&mut root, &[1, 0]).map(|c| c.value.clone()), Some("b".into()));
         assert!(cond_at(&mut root, &[1]).is_none());
         assert!(group_at(&mut root, &[1]).is_some_and(|g| g.any));
