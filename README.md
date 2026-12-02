@@ -100,17 +100,17 @@ Orbis needs a recent stable Rust toolchain (edition 2024) and Xcode command line
 ```sh
 git clone https://github.com/vunamhung/orbis-music.git
 cd orbis-music
-make run        # build, dev-sign and launch a debug build
-make test       # run the workspace tests
-make mac        # build a release Orbis Music.app
-make help       # list every target
+just run        # build, dev-sign and launch a debug build
+just test       # run the workspace tests
+just mac        # build a release Orbis Music.app
+just --list     # list every recipe
 ```
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) to see how the crates fit together.
 
 ## Contributing
 
-Bug reports and pull requests are welcome. For a larger change, open an issue first so we can agree on the approach. Please run `make test` before sending a pull request.
+Bug reports and pull requests are welcome. For a larger change, open an issue first so we can agree on the approach. Please run `just test` before sending a pull request.
 
 ## License
 
