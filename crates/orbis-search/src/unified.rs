@@ -1,5 +1,5 @@
+use crate::Result;
 use crate::{MAX_FUZZY_CHARS, SearchIndex};
-use anyhow::Result;
 use orbis_types::{SearchHit, SearchHitKind};
 use tantivy::Term;
 use tantivy::collector::TopDocs;

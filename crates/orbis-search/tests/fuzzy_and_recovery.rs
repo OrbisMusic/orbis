@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 use orbis_db::{IngestTrack, OrbisDb};
 use orbis_search::SearchIndex;
 use orbis_types::{Credit, CreditRole, CurationState, Movement, SearchHitKind, Track, Work};

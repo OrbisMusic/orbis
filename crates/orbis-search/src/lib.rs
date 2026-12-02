@@ -1,7 +1,8 @@
+mod error;
 mod schema;
 mod unified;
 
-use anyhow::Result;
+pub use error::{Error, Result};
 use orbis_db::OrbisDb;
 use schema::{FOLD_TOKENIZER, SearchFields, build_schema, fold_analyzer, fold_tokens};
 use std::collections::{HashMap, HashSet};

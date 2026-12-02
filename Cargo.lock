@@ -4785,10 +4785,10 @@ dependencies = [
 name = "orbis-search"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "orbis-db",
  "orbis-types",
  "tantivy",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
