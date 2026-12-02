@@ -1,132 +1,27 @@
 #![allow(clippy::unwrap_used)]
-//! Synthetic-library generator and on-demand `display_candidates` benchmark (Phase 1 baseline).
+//! Synthetic-library generator and the catalog's page-query benchmark.
+#[path = "bench_catalog/gen.rs"]
+mod gen;
+
+use gen::{bench_dir, generate_library, setup, timed};
 use orbis_db::{OrbisDb, OrbisStore};
 use orbis_types::StoreWrite;
-use orbis_types::{Track, catalog_keys::artist_key};
-use std::{fs, path::PathBuf, time::Instant};
-
-struct Xorshift(u64);
-impl Xorshift {
-    fn next(&mut self) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0
-    }
-    fn below(&mut self, n: usize) -> usize {
-        (self.next() % n as u64) as usize
-    }
-}
-
-const VI: [&str; 6] = ["Nguyễn Văn", "Trần Thị", "Lê Hoàng", "Phạm Đức", "Đặng Thùy", "Bùi Ánh"];
-
-fn is_offline(i: usize) -> bool {
-    i % 50 == 0
-} // 2%
-
-/// Builds `n` tracks in batches of 10_000; returns the offline count.
-/// Online tracks need distinct paths (load shows each file once) that count as available without 1M real files:
-/// under a mounted `/Volumes/<name>` only the volume root is checked; elsewhere each file is written.
-fn generate_library(db: &OrbisDb, n: usize, seed: u64, dir: &std::path::Path) -> usize {
-    let mounted = fs::read_dir("/Volumes").ok().and_then(|mut d| d.find_map(|e| e.ok())).map(|e| e.path());
-    let mut rng = Xorshift(seed | 1);
-    let (albums, artists) = ((n / 12).max(1), (n / 120).max(1));
-    let mut offline = 0;
-    for start in (0..n).step_by(10_000) {
-        let batch: Vec<Track> = (start..(start + 10_000).min(n))
-            .map(|i| {
-                // Each album belongs to one artist, so album and artist grids group like a real library.
-                let album_no = rng.below(albums);
-                let artist_no = album_no % artists;
-                let vi = rng.below(10) == 0;
-                let artist = if vi { format!("{} {artist_no}", VI[artist_no % VI.len()]) } else { format!("Artist {artist_no}") };
-                let album = if rng.below(100) < 3 { "Local Library".to_string() } else { format!("Album {album_no}") };
-                let genre = if rng.below(100) < 5 { "Lossless".to_string() } else { format!("Genre {}", rng.below(24)) };
-                let audio_path = if is_offline(i) {
-                    offline += 1;
-                    PathBuf::from(format!("/Volumes/OrbisBenchNas/Music/{artist_no}/{i}.flac"))
-                } else if let Some(root) = &mounted {
-                    root.join(format!("OrbisBench-{}/{i}.flac", std::process::id()))
-                } else {
-                    let p = dir.join(format!("{i}.flac"));
-                    fs::write(&p, b"x").unwrap();
-                    p
-                };
-                Track {
-                    id: format!("bench-{i}"),
-                    title: format!("Track {i}"),
-                    album,
-                    artist,
-                    genre,
-                    duration: 180.0,
-                    sample_rate: 44_100,
-                    bit_depth: 16,
-                    format: "FLAC".into(),
-                    is_lossy: false,
-                    is_dsd: false,
-                    wave: vec![128; 8],
-                    cover_path: None,
-                    audio_path,
-                }
-            })
-            .collect();
-        db.store(StoreWrite::UserTracks(batch)).expect("save batch");
-    }
-    offline
-}
-
-fn bench_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("orbis-bench-{tag}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
-fn setup(tag: &str, n: usize) -> (PathBuf, OrbisStore, usize) {
-    let dir = bench_dir(tag);
-    let db = OrbisDb::open(&dir.join("db.sqlite")).expect("open writer");
-    let store = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).expect("open store");
-    let offline = generate_library(&db, n, 0x9E37_79B9_7F4A_7C15, &dir);
-    (dir, store, offline)
-}
+use orbis_types::catalog_keys::artist_key;
+use std::fs;
 
 #[test]
 fn generator_smoke() {
     let n = 2_000;
     let (dir, store, offline) = setup("smoke", n);
-    let tracks = store.display_candidates();
-    assert_eq!(tracks.len(), n - offline);
-    assert!(tracks.iter().all(|t| !artist_key(&t.artist).is_empty()));
+    assert_eq!(store.library_facets().unwrap().total as usize, n - offline, "each save shows its rows at once");
     let _ = fs::remove_dir_all(dir);
 }
 
-#[test]
-#[ignore]
-fn bench_display_candidates_1m() {
-    let n = std::env::var("ORBIS_BENCH_N").ok().and_then(|v| v.parse().ok()).unwrap_or(1_000_000);
-    let (dir, store, offline) = setup("1m", n);
-    let t = Instant::now();
-    let tracks = store.display_candidates();
-    let load_ms = t.elapsed().as_millis();
-    let heap: usize = tracks.iter().map(|t| t.id.len() + t.title.len() + t.album.len() + t.artist.len() + t.genre.len() + t.format.len() + t.wave.len()).sum();
-    println!("load_ms={load_ms} tracks={} offline={offline} approx_heap_mb={}", tracks.len(), heap / 1_000_000);
-    assert_eq!(tracks.len(), n - offline);
-    let _ = fs::remove_dir_all(dir);
-}
-
-fn p95(mut ms: Vec<f64>) -> f64 {
-    ms.sort_by(f64::total_cmp);
-    ms[(ms.len() * 95 / 100).min(ms.len() - 1)]
-}
-
-fn timed(runs: usize, mut f: impl FnMut()) -> f64 {
-    p95((0..runs)
-        .map(|_| {
-            let t = Instant::now();
-            f();
-            t.elapsed().as_secs_f64() * 1000.0
-        })
-        .collect())
+/// The ids the library shows, in "#" order (a benchmark's fixture: the app never holds them all).
+fn shown_ids(dir: &std::path::Path) -> Vec<String> {
+    let conn = rusqlite::Connection::open(dir.join("db.sqlite")).unwrap();
+    let mut stmt = conn.prepare("SELECT id FROM tracks WHERE visible = 1 ORDER BY lib_order").unwrap();
+    stmt.query_map([], |r| r.get(0)).unwrap().collect::<rusqlite::Result<_>>().unwrap()
 }
 
 /// Spec budgets on 1M tracks: any page query (count + first 100 ids) and grid window ≤ 100 ms p95, a track's
@@ -140,22 +35,21 @@ fn bench_queries_1m() {
     let db = OrbisDb::open(&dir.join("db.sqlite")).expect("open writer");
     let store = OrbisStore::open(&dir.join("db.sqlite"), dir.clone()).expect("open store");
     generate_library(&db, n, 0xC0FFEE, &dir);
-    let shown = std::sync::Arc::new(store.display_candidates());
-    db.sync_display(shown.clone()).expect("sync display");
+    let shown = shown_ids(&dir);
     let mut session = orbis_types::PersistedSession::default();
-    session.liked = shown.iter().step_by((shown.len() / 5_000).max(1)).map(|t| t.id.clone()).collect();
-    for (i, t) in shown.iter().enumerate().step_by((shown.len() / 100_000).max(1)) {
-        session.play_counts.insert(t.id.clone(), (i % 9 + 1) as u32);
+    session.liked = shown.iter().step_by((shown.len() / 5_000).max(1)).cloned().collect();
+    for (i, id) in shown.iter().enumerate().step_by((shown.len() / 100_000).max(1)) {
+        session.play_counts.insert(id.clone(), (i % 9 + 1) as u32);
         if i % 5 == 0 {
-            session.ratings.insert(format!("t:{}", t.id), (i % 5 + 1) as u8);
+            session.ratings.insert(format!("t:{id}"), (i % 5 + 1) as u8);
         }
     }
     db.store(StoreWrite::Session(Box::new(session))).expect("save session");
 
-    let probe = &shown[shown.len() / 2];
+    let probe = store.rows(&shown[shown.len() / 2..=shown.len() / 2]).unwrap().remove(0);
     let filters: Vec<(&str, LibraryQuery)> = vec![
         ("all", LibraryQuery::default()),
-        ("artist", LibraryQuery { artist_key: Some(orbis_types::catalog_keys::artist_key(&probe.artist)), ..Default::default() }),
+        ("artist", LibraryQuery { artist_key: Some(artist_key(&probe.artist)), ..Default::default() }),
         ("album", LibraryQuery { album_key: Some(probe.cluster_key()), ..Default::default() }),
         ("genre", LibraryQuery { focus_genre: Some("Genre 3".into()), ..Default::default() }),
         ("liked", LibraryQuery { liked_only: true, ..Default::default() }),

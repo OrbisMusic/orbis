@@ -1,7 +1,10 @@
-// gemv_cosine calls Accelerate's cblas_sgemv (an Apple API).
-#![allow(unsafe_code)]
-use crate::tempo_key::TempoKey;
-use orbis_types::{CurationState, PlayHistoryEntry};
+mod embed;
+mod gemv;
+
+pub use embed::{embed, orbit_pairs};
+
+use gemv::gemv_cosine;
+use orbis_types::CurationState;
 use std::collections::HashMap;
 
 /// Raw per-track feature vector, standardized per library at index time. Groups (start..end):
@@ -16,56 +19,6 @@ const MISSING_IF_ZERO: [usize; 3] = [72, 73, 82];
 const HARMONY: (usize, usize) = GROUPS[3];
 /// Prior group weights (timbre, spectral, rhythm, harmony, dynamics); listening history adjusts them.
 pub const DEFAULT_WEIGHTS: [f32; 5] = [0.35, 0.20, 0.15, 0.15, 0.15];
-
-/// Packs one track's measurements into the raw `EMBEDDING_DIM` vector stored in the DB.
-pub fn embed(mel: &[f32], spectral: &[f32; 8], tk: &TempoKey, lufs: f32, lra: f32, dr: Option<f32>) -> Vec<f32> {
-    let felt_bpm = tk.bpm.map_or(0.0, |mut b| {
-        // Half/double-time detections describe the same groove: fold into one octave.
-        while b < 80.0 {
-            b *= 2.0;
-        }
-        while b >= 160.0 {
-            b /= 2.0;
-        }
-        b
-    });
-    let sum: f32 = tk.chroma.iter().sum();
-    let harmony = (1..=6).map(|k| {
-        if sum <= 1e-6 {
-            return 0.0;
-        }
-        let (re, im) = tk.chroma.iter().enumerate().fold((0.0_f32, 0.0_f32), |(re, im), (n, c)| {
-            let a = -2.0 * std::f32::consts::PI * (k * n) as f32 / 12.0;
-            (re + c * a.cos(), im + c * a.sin())
-        });
-        (re * re + im * im).sqrt() / sum
-    });
-    let finite = |x: f32| if x.is_finite() { x } else { 0.0 };
-    mel.iter()
-        .copied()
-        .chain(spectral.iter().copied())
-        .chain([felt_bpm, tk.stability])
-        .chain(harmony)
-        .chain([finite(lufs), finite(lra), dr.filter(|d| d.is_finite()).unwrap_or(0.0)])
-        .collect()
-}
-
-/// Consecutive plays from history: `true` = both played through (they flowed), `false` = the second was
-/// skipped right after a full play. Newest-first or any order is fine; entries are sorted by time.
-pub fn orbit_pairs(history: &[PlayHistoryEntry]) -> Vec<(String, String, bool)> {
-    let mut h: Vec<&PlayHistoryEntry> = history.iter().collect();
-    h.sort_by_key(|e| e.played_at_unix);
-    h.windows(2)
-        .filter(|w| w[0].track_id != w[1].track_id && w[0].played_pct >= 80)
-        // played_at is the last progress tick, so the gap is roughly the second track's listening time.
-        .filter(|w| w[1].played_at_unix.saturating_sub(w[0].played_at_unix) as f64 <= w[1].duration.max(0.0) + 600.0)
-        .filter_map(|w| match w[1].played_pct {
-            80.. => Some((w[0].track_id.clone(), w[1].track_id.clone(), true)),
-            0..30 => Some((w[0].track_id.clone(), w[1].track_id.clone(), false)),
-            _ => None,
-        })
-        .collect()
-}
 
 /// Contiguous L2-normalized embedding matrix for `< 0.5ms` Orbit Radio similarity via Apple `Accelerate` `cblas_sgemv`.
 pub struct OrbitIndex {
@@ -222,100 +175,6 @@ impl OrbitIndex {
     }
 }
 
-#[cfg(target_os = "macos")]
-fn gemv_cosine(matrix: &[f32], rows: usize, cols: usize, x: &[f32], y: &mut [f32]) {
-    const CBLAS_ROW_MAJOR: i32 = 101;
-    const CBLAS_NO_TRANS: i32 = 111;
-    // SAFETY: the signature matches cblas_sgemv in Accelerate/vecLib/cblas.h.
-    #[link(name = "Accelerate", kind = "framework")]
-    unsafe extern "C" {
-        fn cblas_sgemv(
-            order: i32,
-            trans: i32,
-            m: i32,
-            n: i32,
-            alpha: f32,
-            a: *const f32,
-            lda: i32,
-            x: *const f32,
-            incx: i32,
-            beta: f32,
-            y: *mut f32,
-            incy: i32,
-        );
-    }
-    // SAFETY: matrix holds rows * cols floats, x at least cols and y at least rows (nearest passes the
-    // index matrix, one of its rows and an n-long score vector); BLAS reads matrix and x and writes only y.
-    unsafe {
-        cblas_sgemv(CBLAS_ROW_MAJOR, CBLAS_NO_TRANS, rows as i32, cols as i32, 1.0, matrix.as_ptr(), cols as i32, x.as_ptr(), 1, 0.0, y.as_mut_ptr(), 1);
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-fn gemv_cosine(matrix: &[f32], rows: usize, cols: usize, x: &[f32], y: &mut [f32]) {
-    for r in 0..rows {
-        let row = &matrix[r * cols..(r + 1) * cols];
-        y[r] = row.iter().zip(x.iter()).map(|(a, b)| a * b).sum();
-    }
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn tk(bpm: f32, chroma: [f32; 12]) -> TempoKey {
-        TempoKey { bpm: Some(bpm), key: None, stability: 0.5, chroma }
-    }
-
-    #[test]
-    fn harmony_is_transposition_invariant_and_tempo_octave_folded() {
-        let c_major = [1.0, 0.0, 0.5, 0.0, 0.8, 0.6, 0.0, 0.9, 0.0, 0.5, 0.0, 0.3];
-        let mut d_major = c_major;
-        d_major.rotate_right(2);
-        let (mel, sp) = (vec![0.1; 64], [1.0; 8]);
-        let a = embed(&mel, &sp, &tk(60.0, c_major), -14.0, 6.0, Some(10.0));
-        let b = embed(&mel, &sp, &tk(120.0, d_major), -14.0, 6.0, None);
-        assert_eq!(a.len(), EMBEDDING_DIM);
-        for d in HARMONY.0..HARMONY.1 {
-            assert!((a[d] - b[d]).abs() < 1e-5, "dim {d}: {} vs {}", a[d], b[d]);
-        }
-        assert_eq!((a[72], b[72]), (120.0, 120.0), "60 BPM folds to 120");
-        assert_eq!(b[82], 0.0, "unknown DR stays 0 (= missing)");
-    }
-
-    #[test]
-    fn learns_to_trust_the_group_that_predicts_skips() {
-        // Timbre is random noise; rhythm (tempo) alone decides whether the next track was kept or skipped.
-        let mut rows = Vec::new();
-        let mut seed = 7_u32;
-        let mut rnd = || {
-            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            (seed >> 8) as f32 / 16_777_216.0
-        };
-        for i in 0..60 {
-            let bpm = if i % 2 == 0 { 90.0 } else { 150.0 };
-            let mel: Vec<f32> = (0..64).map(|_| rnd()).collect();
-            let sp: [f32; 8] = std::array::from_fn(|_| rnd());
-            let mut chroma = [0.0; 12];
-            chroma.iter_mut().for_each(|c| *c = rnd());
-            rows.push((format!("t{i}"), CurationState::Standard, true, embed(&mel, &sp, &tk(bpm, chroma), -14.0 + rnd(), 5.0 + rnd(), Some(8.0 + rnd()))));
-        }
-        let mut pairs = Vec::new();
-        for i in 0..58 {
-            pairs.push((format!("t{i}"), format!("t{}", i + 2), true)); // same tempo -> kept
-            pairs.push((format!("t{i}"), format!("t{}", i + 1), false)); // other tempo -> skipped
-        }
-        let w = OrbitIndex::build_personalized(rows.clone(), &pairs).weights();
-        assert!(w[2] > DEFAULT_WEIGHTS[2] * 1.5, "rhythm weight should grow: {w:?}");
-        assert!((w.iter().sum::<f32>() - 1.0).abs() < 1e-5);
-        assert_eq!(OrbitIndex::build_personalized(rows, &pairs[..10]).weights(), DEFAULT_WEIGHTS, "thin history keeps the prior");
-    }
-
-    #[test]
-    fn pairs_from_history_mark_flow_and_skips() {
-        let e = |id: u64, t: &str, at: u64, pct: u8| PlayHistoryEntry { id, track_id: t.into(), played_at_unix: at, played_pct: pct, duration: 200.0 };
-        // Newest first, like the UI stores it.
-        let h = vec![e(4, "d", 5_000, 100), e(3, "c", 420, 10), e(2, "b", 400, 95), e(1, "a", 200, 100)];
-        assert_eq!(orbit_pairs(&h), vec![("a".into(), "b".into(), true), ("b".into(), "c".into(), false)], "d is hours later: no pair");
-    }
-}
+#[allow(clippy::unwrap_used)]
+mod tests;
