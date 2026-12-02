@@ -50,6 +50,7 @@ pub(crate) fn ensure_catalog_schema(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "CREATE VIRTUAL TABLE IF NOT EXISTS tracks_fts USING fts5(disp_title, disp_artist, disp_album, \
            content='', contentless_delete=1, tokenize='trigram');",
+    conn.execute_batch(crate::classical_index::SCHEMA)?;
     )?;
     // The saved play queue (see `queue_store`): catalog rows (`tracks.rowid`) at dense positions `0..len`; `queue_state`
     // holds `slot` and `shuffled`. The id-string tables of older releases are dropped (owner ruling: no compatibility).
@@ -145,6 +146,7 @@ pub(crate) fn sync_display_batched(conn: &Connection, tracks: &[Track], batch: u
         {
             let mut update = tx.prepare_cached(
                 "UPDATE tracks SET disp_title = ?2, disp_album = ?3, disp_artist = ?4, disp_cover = ?5, disp_sig = ?6, \
+    crate::classical_index::fill_if_empty(conn, batch)?;
                    title_sort = ?7, artist_sort = ?8, album_sort = ?9, artist_key = ?10, genre_resolved = ?11, genre_sort = ?12, \
                    album_key = ?13, has_album = ?14, is_hires = ?15, lib_order = ?16, visible = 1, \
                    rating = COALESCE((SELECT value FROM ratings WHERE key = 't:' || ?1), 0), \
@@ -185,6 +187,7 @@ pub(crate) fn sync_display_batched(conn: &Connection, tracks: &[Track], batch: u
                     DisplayOp::Hide(id) => {
                         hide.execute([id])?;
                     }
+                            crate::classical_index::refresh_track(&tx, &t.id)?;
                 }
             }
         }

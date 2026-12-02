@@ -11,6 +11,8 @@ pub enum QueryRequest {
     Open(Listing, Reply<ListingInfo>),
     TrackPage(ListingId, u64, Reply<Vec<String>>),
     GroupPage(ListingId, u64, Reply<Vec<GroupRow>>),
+    /// A Compositions listing's page.
+    WorkPage(ListingId, u64, Reply<Vec<crate::classical_view::WorkRow>>),
     /// A playlist listing's page as `(slot, track id)`: the slot is the row's place in the playlist.
     SlotPage(ListingId, u64, Reply<Vec<(u64, String)>>),
     /// A user-list page's read (`user_reads`).
@@ -35,8 +37,8 @@ pub enum QueryRequest {
     ArtistTotal(Reply<u64>),
     /// The genre page's hero and leading albums: the genre's name and how many album cards to read.
     GenreFacts(String, usize, Reply<GenreFacts>),
-    /// The Composers/Compositions pages' candidate tracks in library order; `true` keeps only classical ones (works or genre).
-    ClassicalTracks(bool, Reply<Vec<Track>>),
+    /// The tracks of one composer or work (its key) that the page's query keeps, in library order: the open group's page.
+    ClassicalGroup(crate::classical_view::ClassicalKind, crate::classical_view::ClassicalQuery, String, Reply<crate::classical_view::ClassicalGroupRows>),
     /// The Search page's local section besides its listing: the lowercased query and the index's track hits.
     SearchSection(String, Vec<String>, Reply<SearchSection>),
 }
@@ -103,7 +105,7 @@ pub struct GenreAlbum {
 impl QueryRequest {
     /// Listing requests share their connection's anchors, so one reader serves them all.
     pub fn is_listing(&self) -> bool {
-        matches!(self, Self::Open(..) | Self::TrackPage(..) | Self::GroupPage(..) | Self::SlotPage(..))
+        matches!(self, Self::Open(..) | Self::TrackPage(..) | Self::GroupPage(..) | Self::WorkPage(..) | Self::SlotPage(..))
     }
 }
 

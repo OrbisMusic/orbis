@@ -1,9 +1,8 @@
-use super::logic::CachedComposerGroup;
 use crate::assets::icon_svg;
 use crate::cover::{render_cover_fill, render_track_cover};
 use crate::i18n::{t, tf};
 use crate::library_logic::album_index_groups;
-use crate::library_view::ClassicalSnapshot;
+use crate::library_view::GroupTracks;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -19,27 +18,22 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-pub fn render_composer_detail(
-    app: &OrbisApp,
-    snap: &ClassicalSnapshot<CachedComposerGroup>,
-    g: &CachedComposerGroup,
-    p: Palette,
-    cx: &mut Context<'_, OrbisApp>,
-) -> AnyElement {
+pub fn render_composer_detail(app: &OrbisApp, name: &str, group: &GroupTracks, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
-    let Some(lead) = snap.tracks.get(g.lead_idx) else {
+    let tracks = group.tracks.as_slice();
+    let d = composer_detail(app, name, group);
+    let Some(lead) = tracks.get(d.lead_idx) else {
         return div().into_any_element();
     };
-    let d = composer_detail(app, snap, g);
-    let (d_p, d_s, name_p, name_s, name_l) = (Rc::clone(&d), Rc::clone(&d), g.name.clone(), g.name.clone(), g.name.clone());
-    let in_later = app.is_in_listen_later(ListenLaterKind::Artist, &g.name);
-    let (alb_n, tr_n) = (g.album_count.to_string(), g.track_indices.len().to_string());
+    let (d_p, d_s, name_p, name_s, name_l) = (Rc::clone(&d), Rc::clone(&d), name.to_string(), name.to_string(), name.to_string());
+    let in_later = app.is_in_listen_later(ListenLaterKind::Artist, name);
+    let (alb_n, tr_n) = (d.album_count.to_string(), tracks.len().to_string());
     let meta = format!("{} · {}", tf(loc, "shelf.albums_count", &[("n", &alb_n)]), tf(loc, "modal.tracks_count", &[("n", &tr_n)]));
 
     let album_cards: Vec<AnyElement> = d
         .album_leads
         .iter()
-        .filter_map(|&i| snap.tracks.get(i))
+        .filter_map(|&i| tracks.get(i))
         .map(|lead| {
             let tid = lead.id.clone();
             div()
@@ -90,7 +84,7 @@ pub fn render_composer_detail(
 
     // `render_track_row` rows are 56px tall (min height), like the user tag page.
     let rows = ROWS.with(|win| {
-        windowed_rows(win, g.track_indices.len(), p.px(56.0), |n| match snap.tracks.get(g.track_indices[n]) {
+        windowed_rows(win, tracks.len(), p.px(56.0), |n| match tracks.get(n) {
             Some(tr) => render_track_row(app, tr, &format!("comp-tr-{}", tr.id), None, true, p, cx),
             None => div().h(p.px(56.0)).into_any_element(),
         })
@@ -116,7 +110,7 @@ pub fn render_composer_detail(
                     .gap(p.px(20.0))
                     .child(div().relative().size(p.px(112.0)).rounded(p.r(999.0)).overflow_hidden().bg(p.canvas).flex_shrink_0().child(render_cover_fill(
                         lead.cover_path.as_deref(),
-                        &g.name,
+                        name,
                         p.r(56.0),
                     )))
                     .child(
@@ -126,7 +120,7 @@ pub fn render_composer_detail(
                             .flex()
                             .flex_col()
                             .gap(p.px(8.0))
-                            .child(div().text_size(p.text(28.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(g.name.clone()))
+                            .child(div().text_size(p.text(28.0)).font_weight(FontWeight::SEMIBOLD).text_color(p.ink).truncate().child(name.to_string()))
                             .child(div().text_size(p.text(12.8)).text_color(p.muted).child(meta))
                             .child(
                                 div()
@@ -202,6 +196,9 @@ pub fn render_composer_detail(
 
 /// Per-composer data rebuilt only when the composer or catalog changes; renders run every playback frame.
 struct ComposerDetail {
+    /// The first track with a cover, else the first.
+    lead_idx: usize,
+    album_count: usize,
     /// Lead track index of the first six albums.
     album_leads: Vec<usize>,
     /// (work id, title, recordings) — a recording is one (album, artist) pair — sorted by title.
@@ -214,33 +211,34 @@ thread_local! {
     static ROWS: RowWindow = RowWindow::default();
 }
 
-fn composer_detail(app: &OrbisApp, snap: &ClassicalSnapshot<CachedComposerGroup>, g: &CachedComposerGroup) -> Rc<ComposerDetail> {
-    let fp = snap.seq;
-    if let Some(d) = DETAIL.with_borrow(|c| c.as_ref().filter(|(n, k, _)| *n == g.name && *k == fp).map(|c| Rc::clone(&c.2))) {
+fn composer_detail(app: &OrbisApp, name: &str, group: &GroupTracks) -> Rc<ComposerDetail> {
+    if let Some(d) = DETAIL.with_borrow(|c| c.as_ref().filter(|(n, k, _)| n == name && *k == group.seq).map(|c| Rc::clone(&c.2))) {
         return d;
     }
-    let d = Rc::new(build_composer_detail(&snap.tracks, &g.track_indices, &app.classical_graph));
-    DETAIL.set(Some((g.name.clone(), fp, Rc::clone(&d))));
+    let d = Rc::new(build_composer_detail(&group.tracks, &app.classical_graph));
+    DETAIL.set(Some((name.to_string(), group.seq, Rc::clone(&d))));
     d
 }
 
-fn build_composer_detail(all: &[Track], indices: &[usize], graph: &ClassicalGraphIndex) -> ComposerDetail {
-    let indices: Vec<usize> = indices.iter().copied().filter(|&i| i < all.len()).collect();
-    let tracks: Vec<&Track> = indices.iter().map(|&i| &all[i]).collect();
-    let album_leads = album_index_groups(&tracks).iter().take(6).map(|(_, ix)| indices[ix[0]]).collect();
+fn build_composer_detail(tracks: &[Track], graph: &ClassicalGraphIndex) -> ComposerDetail {
+    let album_leads = album_index_groups(tracks).iter().take(6).map(|(_, ix)| ix[0]).collect();
+    let album_count = tracks.iter().map(Track::cluster_key).collect::<HashSet<_>>().len();
+    let lead_idx = tracks.iter().position(|t| t.cover_path.is_some()).unwrap_or(0);
     type Recordings = HashSet<(String, String)>;
     let mut works: Vec<(String, String, Recordings)> = Vec::new();
     let mut by_id: HashMap<&str, usize> = HashMap::new();
-    for tr in &tracks {
+    for tr in tracks {
         let Some((wid, wtitle, _)) = graph.work_by_track.get(&tr.id) else { continue };
         let at = *by_id.entry(wid.as_str()).or_insert_with(|| {
             works.push((wid.clone(), wtitle.clone(), HashSet::new()));
             works.len() - 1
         });
-        works[at].2.insert((crate::compositions::logic::album_without_disc(&tr.album).to_lowercase(), tr.artist.to_lowercase()));
+        works[at].2.insert((orbis_types::classical_view::album_without_disc(&tr.album).to_lowercase(), tr.artist.to_lowercase()));
     }
     works.sort_by_key(|w| w.1.to_lowercase());
     ComposerDetail {
+        lead_idx,
+        album_count,
         album_leads,
         works: works.into_iter().map(|(id, title, recs)| (id, title, recs.len())).collect(),
         track_ids: tracks.iter().map(|t| t.id.clone()).collect(),

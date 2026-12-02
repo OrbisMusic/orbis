@@ -1,6 +1,7 @@
 mod artist_detail;
 pub mod bookmarks_and_profiles;
 mod catalog;
+mod classical_index;
 pub mod catalog_graph;
 pub mod editions;
 mod error;

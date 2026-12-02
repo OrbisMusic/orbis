@@ -130,6 +130,27 @@ pub enum QueueFill {
         from_start: bool,
         shuffle_seed: Option<u64>,
     },
+    /// The tracks of the composers the grid lists, composer by composer in the grid's order, each in library order.
+    Composers {
+        query: crate::classical_view::ClassicalQuery,
+        /// Only this composer (a card's play button).
+        key: Option<String>,
+        /// A shuffle anchors on the first track (Play with shuffle on) instead of the seed's pick (Shuffle all).
+        from_start: bool,
+        shuffle_seed: Option<u64>,
+    },
+    /// One recording of each work the list shows, movements together and in order, works in the list's order.
+    Compositions {
+        query: crate::classical_view::ClassicalQuery,
+        /// Work key -> the recording key pinned as its reference; a work without a (valid) pin plays its first recording.
+        pinned: std::collections::BTreeMap<String, String>,
+        /// Shuffles the works, never their movements.
+        work_shuffle: Option<u64>,
+        /// Only this work (a row's play button).
+        only: Option<String>,
+        /// With a track shuffle on, the chosen recording's movements are shuffled (anchored on the first).
+        shuffle_seed: Option<u64>,
+    },
     /// The tracks of the albums the grid lists, album by album in the grid's order, each album in library order.
     Albums {
         query: crate::library_query::AlbumQuery,

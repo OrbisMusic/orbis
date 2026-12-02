@@ -2,6 +2,7 @@ pub mod ai;
 pub mod artist_view;
 pub mod au;
 pub mod catalog_keys;
+pub mod classical_view;
 pub mod control;
 pub mod deck;
 pub mod dop_consent;

@@ -1,109 +1,100 @@
+mod empty;
 pub mod logic;
 #[cfg(test)]
+mod old_grouping;
+mod open_work;
+#[cfg(test)]
 mod oracle_tests;
+mod play;
 mod recording_row;
 mod work_row;
 
 pub use logic::CompositionsViewState;
 
 use crate::album_card::{FilterControlSpec, render_filter_control};
-use crate::assets::icon_svg;
 use crate::i18n::t;
-use crate::library_view::{ClassicalKey, ClassicalSnapshot, after_render};
+use crate::library_view::after_render;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use crate::tracks::page_rows::windowed_rows;
+use crate::tracks::page_rows::{row_range, windowed_rows};
 use crate::view_controls::{render_focus_chips, render_focus_fav_controls, render_play_shuffle_pill};
+use empty::render_empty_works;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
-use logic::CachedCompositionGroup;
+use open_work::open_work;
+use orbis_types::classical_view::normalize_composition_title;
+use orbis_types::library_query::Listing;
 use work_row::{render_work_row, work_row_h};
 
-impl OrbisApp {
-    fn work_queue_ids(&self, snap: &ClassicalSnapshot<CachedCompositionGroup>, shuffle_seed: Option<u64>) -> Vec<String> {
-        logic::work_queue(&snap.groups, &self.session.reference_recordings, shuffle_seed)
-            .into_iter()
-            .filter_map(|i| snap.tracks.get(i).map(|t| t.id.clone()))
-            .collect()
+/// The key of the work the playing track belongs to: its work, else its normalised title.
+fn current_work_key(app: &OrbisApp) -> Option<String> {
+    let tr = app.current_track()?;
+    match app.classical_graph.work_by_track.get(&tr.id) {
+        Some((wid, ..)) => Some(format!("work:{wid}")),
+        None => Some(normalize_composition_title(&tr.title).to_lowercase()).filter(|k| !k.is_empty()),
     }
 }
 
 pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.compositions_view;
-    let key = ClassicalKey { filter: st.spec(), liked_rev: if st.fav_only { app.liked_rev } else { 0 } };
-    after_render(cx, move |pages, cx| pages.compositions.want(key, cx));
-    // Until the first grouping lands the page draws no rows and no empty state.
-    let snap = app.pages.compositions.get().cloned();
-    let groups = snap.as_deref().map_or(&[][..], |s| s.groups.as_slice());
-    // Play and shuffle go work by work: one recording each (the pinned reference), movements in order.
-    let (snap_play, snap_shuf) = (snap.clone(), snap.clone());
-    let can_play = !groups.is_empty();
+    let src = &app.pages.compositions;
+    let n = usize::try_from(src.total().unwrap_or(0)).unwrap_or(usize::MAX);
+    let can_play = n > 0;
     let title_key = if st.classical_only { "compositions.title_classical" } else { "compositions.title_all" };
     let toggle_key = if st.classical_only { "compositions.show_all" } else { "compositions.show_classical" };
-
-    let body = match snap.as_deref() {
-        None => div().into_any_element(),
-        Some(s) if s.groups.is_empty() => div()
-            .w_full()
-            .py(p.px(68.0))
-            .flex()
-            .justify_center()
-            .child(
-                div()
-                    .w(p.px(330.0))
-                    .p(p.px(28.0))
-                    .rounded(p.r(14.0))
-                    .bg(p.card)
-                    .border(p.bw())
-                    .border_color(p.edge)
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(p.px(14.0))
-                    .child(icon_svg("composition", 28.0 * p.m.zoom, p.subtle))
-                    .child(div().text_size(p.text(13.4)).text_color(p.subtle).child(t(loc, "compositions.empty_title")))
-                    .child(
-                        div()
-                            .id("compo-add-music")
-                            .h(p.px(38.0))
-                            .px(p.px(20.0))
-                            .rounded(p.r(999.0))
-                            .bg(p.primary_btn)
-                            .text_color(p.primary_ink)
-                            .flex()
-                            .items_center()
-                            .cursor_pointer()
-                            .hover(|s| s.opacity(0.92))
-                            .text_size(p.text(13.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(t(loc, "composers.add_music"))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.import_library_folders(cx);
-                            })),
-                    ),
-            )
-            .into_any_element(),
-        Some(snap) => {
-            let groups = snap.groups.as_slice();
-            let row_h = work_row_h(p) + p.bw();
-            let n = groups.len();
-            let sel = st.selected.as_deref().and_then(|k| groups.iter().position(|g| g.key == k)).unwrap_or(n);
-            let [before, after] = &st.row_windows;
-            // Only rows near the viewport are built; the open work is taller, so the lists before and after it window separately.
-            let mut list = div()
-                .w_full()
-                .border_t(p.bw())
-                .border_color(p.edge)
-                .flex()
-                .flex_col()
-                .child(windowed_rows(before, sel, row_h, |i| render_work_row(app, snap, &groups[i], i, p, cx)));
-            if sel < n {
-                list = list
-                    .child(render_work_row(app, snap, &groups[sel], sel, p, cx))
-                    .child(windowed_rows(after, n - sel - 1, row_h, |i| render_work_row(app, snap, &groups[sel + 1 + i], sel + 1 + i, p, cx)));
-            }
-            list.into_any_element()
+    let row_h = work_row_h(p) + p.bw();
+    // The open work sits among the rows at its place in the list, known once its tracks are read.
+    let [before, after] = &st.row_windows;
+    let at = |range: &std::ops::Range<usize>, offset: usize| (range.start + offset) as u64..(range.end + offset) as u64;
+    let place = st.selected.as_deref().and_then(|k| app.pages.work_group.get(k)?.rank);
+    let sel = place.and_then(|r| usize::try_from(r).ok()).filter(|&r| r < n).unwrap_or(n);
+    let (top, vh) = before.get();
+    let first = row_range(top, vh, f32::from(row_h), sel);
+    let (top, vh) = after.get();
+    let last = row_range(top, vh, f32::from(row_h), n.saturating_sub(sel + 1));
+    let wanted = if sel < n {
+        match (first.is_empty(), last.is_empty()) {
+            (false, false) => first.start as u64..(sel + 1 + last.end) as u64,
+            (true, false) => (if last.start == 0 { sel } else { sel + 1 + last.start }) as u64..(sel + 1 + last.end) as u64,
+            (false, true) => first.start as u64..(if first.end == sel { sel + 1 } else { first.end }) as u64,
+            (true, true) => sel as u64..(sel + 1) as u64,
         }
+    } else {
+        at(&first, 0)
+    };
+    let leads: Vec<String> = (wanted.start..wanted.end).filter_map(|i| src.row(i)).map(|r| r.lead_id.clone()).collect();
+    let (listing, query, open_key) = (Listing::Compositions(app.compositions_query()), app.compositions_query(), st.selected.clone());
+    after_render(cx, move |pages, cx| {
+        pages.compositions.set_listing(listing);
+        pages.compositions.want(wanted, cx);
+        for id in &leads {
+            pages.cache.get(id, cx);
+        }
+        if let Some(key) = open_key {
+            pages.work_group.want(query, key, cx);
+        }
+    });
+    let current = current_work_key(app);
+
+    let body = if src.total().is_none() {
+        div().into_any_element()
+    } else if src.is_empty() {
+        render_empty_works(loc, p, cx)
+    } else {
+        let row = |i: usize, cx: &mut Context<'_, OrbisApp>| match src.row(i as u64) {
+            // A row not read yet keeps its height.
+            None => div().w_full().h(row_h).into_any_element(),
+            Some(g) => {
+                let open = (st.selected.as_deref() == Some(g.key.as_str())).then(|| open_work(app, &g.key)).flatten();
+                render_work_row(app, g, open.as_ref(), current.as_deref(), p, cx)
+            }
+        };
+        // Only rows near the viewport are built; the open work is taller, so the lists before and after it window separately.
+        let mut list = div().w_full().border_t(p.bw()).border_color(p.edge).flex().flex_col().child(windowed_rows(before, sel, row_h, |i| row(i, cx)));
+        if sel < n {
+            list = list.child(row(sel, cx)).child(windowed_rows(after, n - sel - 1, row_h, |i| row(sel + 1 + i, cx)));
+        }
+        list.into_any_element()
     };
 
     div()
@@ -207,18 +198,8 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_,
                                     t(loc, "genres.shuffle"),
                                     can_play,
                                     p,
-                                    move |this| {
-                                        let ids = snap_play.as_deref().map(|s| this.work_queue_ids(s, None)).unwrap_or_default();
-                                        this.session.shuffle = false;
-                                        this.start_queue(ids, 0, t(this.session.locale, "nav.compositions"), None);
-                                    },
-                                    move |this| {
-                                        let seed = crate::library_logic::fresh_shuffle_seed();
-                                        let ids = snap_shuf.as_deref().map(|s| this.work_queue_ids(s, Some(seed))).unwrap_or_default();
-                                        // Track shuffle would scatter movements; the works are already in random order.
-                                        this.session.shuffle = false;
-                                        this.start_queue(ids, 0, t(this.session.locale, "nav.compositions"), None);
-                                    },
+                                    |this| this.play_works(false),
+                                    |this| this.play_works(true),
                                     cx,
                                 )),
                         ),

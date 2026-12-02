@@ -85,6 +85,8 @@ impl Listings {
             Listing::Albums(q) => super::albums::count(conn, q)?,
             Listing::LikedAlbums(filter) => super::user::count_liked_albums(conn, filter)?,
             Listing::Artists(q) => super::artists::count(conn, q)?,
+            Listing::Composers(q) => super::composers::count(conn, q)?,
+            Listing::Compositions(q) => super::compositions::count(conn, q)?,
         };
         self.next_id += 1;
         let id = ListingId(self.next_id);

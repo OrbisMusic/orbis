@@ -99,6 +99,7 @@ pub(crate) fn exec_ingest_batch(conn: &mut Connection, items: &[IngestTrack]) ->
                 params![c.track_id, c.person, c.role.as_str()],
             )?;
         }
+        crate::classical_index::refresh_track(&tx, &t.id)?;
         tx.execute("INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('credit_clear', ?1, '', '', '')", params![t.id])?;
         tx.execute(
             "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) \
@@ -130,6 +131,7 @@ pub(crate) fn exec_save_work(conn: &mut Connection, w: &Work, movements: &[Movem
             params![mv.work_id, mv.index, mv.title, mv.track_id],
         )?;
     }
+    crate::classical_index::refresh_work(&tx, &w.id)?;
     let body = format!("{} {} {}", w.title, w.composer, w.catalog_no.as_deref().unwrap_or(""));
     tx.execute(
         "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('work', ?1, ?2, ?3, ?4)",

@@ -1,9 +1,9 @@
 use super::logic;
+use super::open_work::OpenWork;
 use super::recording_row::render_recording_header;
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
-use crate::library_view::ClassicalSnapshot;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -11,6 +11,7 @@ use crate::track_list::render_track_row;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
 };
+use orbis_types::classical_view::WorkRow;
 use orbis_types::format_clock;
 
 /// Height of a collapsed work row (plus its bottom border), fixed so the list can be windowed: 60px, or taller
@@ -19,35 +20,33 @@ pub(super) fn work_row_h(p: Palette) -> gpui::Pixels {
     p.px(60.0).max(p.text((13.8 + 11.8) * 1.618) + p.px(18.0))
 }
 
+/// One work's row; `open` is the expanded work's tracks and recordings once they are read, `current` the work key of the playing track.
 pub(super) fn render_work_row(
     app: &OrbisApp,
-    snap: &ClassicalSnapshot<logic::CachedCompositionGroup>,
-    g: &logic::CachedCompositionGroup,
-    idx: usize,
+    g: &WorkRow,
+    open: Option<&OpenWork>,
+    current: Option<&str>,
     p: Palette,
     cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
-    let tracks = snap.tracks.as_slice();
+    let tracks = open.map_or(&[][..], |o| o.group.tracks.as_slice());
+    let recordings = open.map_or(&[][..], |o| o.recordings.as_slice());
     let loc = app.session.locale;
     let st = &app.compositions_view;
-    let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
     let is_live = app.is_playing();
     let expanded = st.selected.as_deref() == Some(g.key.as_str());
-    let playing = is_live && g.recording_indices.iter().any(|&i| tracks.get(i).is_some_and(|t| t.id == cur_id));
+    let playing = is_live && current == Some(g.key.as_str());
     let pinned = app.session.reference_recordings.get(&g.key).map(String::as_str);
-    let rec_ids: Vec<String> = logic::reference_recording(g, pinned)
-        .map(|r| r.track_indices.iter().filter_map(|&i| tracks.get(i).map(|t| t.id.clone())).collect())
-        .unwrap_or_default();
     let work_liked = app.session.liked_works.contains(&g.key);
     let k_like = g.key.clone();
-    let lead = tracks.get(g.lead_idx);
-    let (k_tog, title_play) = (g.key.clone(), g.title.clone());
-    let rec_n = g.recordings.len().to_string();
+    let lead = app.pages.cache.cached(&g.lead_id);
+    let (k_tog, k_play, title_play) = (g.key.clone(), g.key.clone(), g.title.clone());
+    let rec_n = g.recording_count.to_string();
     let rec_badge = tf(loc, "compositions.recordings_count", &[("n", &rec_n)]);
-    let multi_movement = g.recordings.iter().any(|r| r.track_indices.len() > 1);
+    let multi_movement = recordings.iter().any(|r| r.track_indices.len() > 1);
     let rec_rows: Vec<AnyElement> = if expanded {
         let mut rows = Vec::new();
-        if g.recordings.len() > 1 {
+        if recordings.len() > 1 {
             rows.push(
                 div()
                     .pt(p.px(4.0))
@@ -69,15 +68,15 @@ pub(super) fn render_work_row(
                     .into_any_element(),
             );
         }
-        for (ri, rec) in st.recording_sort.apply(&g.recordings, pinned).into_iter().enumerate() {
+        for (ri, rec) in st.recording_sort.apply(recordings, pinned).into_iter().enumerate() {
             let is_ref = pinned == Some(rec.key.as_str());
             // One header per performance, so recordings of the same work can be compared and played whole.
             if multi_movement {
-                rows.push(render_recording_header(app, tracks, g, rec, idx, ri, is_ref, p, cx));
+                rows.push(render_recording_header(app, tracks, g, rec, ri, is_ref, p, cx));
             }
             for (i, &ti) in rec.track_indices.iter().enumerate() {
                 if let Some(tr) = tracks.get(ti) {
-                    rows.push(render_track_row(app, tr, &format!("compo-{idx}-{ri}-{i}-{}", tr.id), None, true, p, cx));
+                    rows.push(render_track_row(app, tr, &format!("compo-{}-{ri}-{i}-{}", g.key, tr.id), None, true, p, cx));
                 }
             }
         }
@@ -94,7 +93,7 @@ pub(super) fn render_work_row(
         .border_color(p.row_border)
         .child(
             div()
-                .id(SharedString::from(format!("compo-row-{idx}")))
+                .id(SharedString::from(format!("compo-row-{}", g.key)))
                 .group("compo-row")
                 .h(work_row_h(p))
                 .py(p.px(8.0))
@@ -146,7 +145,7 @@ pub(super) fn render_work_row(
                 .child(div().w(p.px(46.0)).text_size(p.text(11.6)).text_color(p.muted).child(format_clock(g.duration)))
                 .child(
                     div()
-                        .id(SharedString::from(format!("compo-like-{idx}")))
+                        .id(SharedString::from(format!("compo-like-{}", g.key)))
                         .icon_tip(t(loc, if work_liked { "compositions.unlike_work" } else { "compositions.like_work" }), p)
                         .size(p.px(30.0))
                         .rounded(p.r(999.0))
@@ -166,7 +165,6 @@ pub(super) fn render_work_row(
                             } else {
                                 works.push(k_like.clone());
                             }
-                            // The ♥ filter's cached groups are keyed on liked_rev.
                             this.liked_rev = this.liked_rev.wrapping_add(1);
                             this.persist();
                             cx.notify();
@@ -174,7 +172,7 @@ pub(super) fn render_work_row(
                 )
                 .child(
                     div()
-                        .id(SharedString::from(format!("compo-play-{idx}")))
+                        .id(SharedString::from(format!("compo-play-{}", g.key)))
                         .icon_tip(t(loc, "track.play"), p)
                         .size(p.px(30.0))
                         .rounded(p.r(999.0))
@@ -189,7 +187,7 @@ pub(super) fn render_work_row(
                         .child(icon_svg("play-fill", 12.0 * p.m.zoom, p.accent))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
-                            this.start_queue(rec_ids.clone(), 0, title_play.clone(), None);
+                            this.play_work(k_play.clone(), title_play.clone());
                             cx.notify();
                         })),
                 )

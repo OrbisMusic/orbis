@@ -7,6 +7,7 @@ use super::track_cache::TrackCache;
 use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use gpui::Context;
+use orbis_types::classical_view::WorkRow;
 use orbis_types::library_query::{GroupRow, ListingId};
 use orbis_types::{QueryHandle, QueryRequest, Track};
 use std::future::Future;
@@ -35,6 +36,12 @@ impl PageRow for Track {
 impl PageRow for GroupRow {
     fn read_page(queries: QueryHandle, id: ListingId, page: u64) -> impl Future<Output = Option<Vec<Self>>> + 'static {
         async move { queries.ask(|r| QueryRequest::GroupPage(id, page, r)).await }
+    }
+}
+
+impl PageRow for WorkRow {
+    fn read_page(queries: QueryHandle, id: ListingId, page: u64) -> impl Future<Output = Option<Vec<Self>>> + 'static {
+        async move { queries.ask(|r| QueryRequest::WorkPage(id, page, r)).await }
     }
 }
 

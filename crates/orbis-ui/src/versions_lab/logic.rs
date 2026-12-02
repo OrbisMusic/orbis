@@ -1,4 +1,4 @@
-use crate::compositions::logic::normalize_composition_title;
+use orbis_types::classical_view::normalize_composition_title;
 use crate::library_logic::norm_key;
 use std::collections::HashMap;
 

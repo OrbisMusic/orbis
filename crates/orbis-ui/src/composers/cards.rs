@@ -1,9 +1,7 @@
-use super::logic::CachedComposerGroup;
 use crate::artists::card::render_artist_avatar;
 use crate::artists::state::artist_monogram;
 use crate::assets::icon_svg;
 use crate::i18n::tf;
-use crate::library_view::ClassicalSnapshot;
 use crate::play_morph::play_pause_icon;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -12,18 +10,15 @@ use gpui::{
     Animation, AnimationExt, AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled,
     div, linear_color_stop, linear_gradient, prelude::FluentBuilder, rgb, rgba,
 };
+use orbis_types::library_query::GroupRow;
 use std::time::Duration;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_composer_card(
     app: &OrbisApp,
-    snap: Option<&ClassicalSnapshot<CachedComposerGroup>>,
-    g: &CachedComposerGroup,
-    r_idx: usize,
-    c_idx: usize,
+    g: &GroupRow,
     avatar_sz: f32,
-    cur_id: Option<&str>,
-    is_live: bool,
+    (current, is_live): (&[String], bool),
     p: Palette,
     cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
@@ -31,12 +26,12 @@ pub(super) fn render_composer_card(
     let radius = avatar_sz * 0.5;
     let name = g.name.clone();
     let queue_name = g.name.clone();
-    let tracks = snap.map_or(&[][..], |s| s.tracks.as_slice());
-    let playing = is_live && cur_id.is_some_and(|c| g.track_indices.iter().any(|&i| tracks.get(i).is_some_and(|t| t.id == c)));
-    let tr_n = g.track_indices.len().to_string();
-    let lead = tracks.get(g.lead_idx);
+    let queue_key = g.key.clone();
+    let playing = is_live && current.iter().any(|c| c.to_lowercase() == g.key);
+    let tr_n = g.track_count.to_string();
+    let lead = app.pages.cache.cached(&g.lead_id);
     div()
-        .id(SharedString::from(format!("comp-card-{r_idx}-{c_idx}")))
+        .id(SharedString::from(format!("comp-card-{}", g.key)))
         .group("comp-card")
         .flex_1()
         .min_w(p.px(0.0))
@@ -49,17 +44,11 @@ pub(super) fn render_composer_card(
                 .relative()
                 .size(p.px(avatar_sz))
                 .rounded(p.r(radius))
-                .child(render_artist_avatar(
-                    &artist_monogram(&g.name),
-                    lead.map_or("", |t| t.id.as_str()),
-                    lead.and_then(|t| t.cover_path.as_deref()),
-                    avatar_sz,
-                    p,
-                ))
+                .child(render_artist_avatar(&artist_monogram(&g.name), &g.lead_id, lead.and_then(|t| t.cover_path.as_deref()), avatar_sz, p))
                 .child(div().absolute().inset_0().rounded(p.r(radius)).border(p.bw()).border_color(rgba(0x00000000)).hover(|s| s.border_color(p.accent)))
                 .child(
                     div()
-                        .id(SharedString::from(format!("comp-play-{r_idx}-{c_idx}")))
+                        .id(SharedString::from(format!("comp-play-{}", g.key)))
                         .absolute()
                         .right(p.px(6.0))
                         .bottom(p.px(6.0))
@@ -72,16 +61,13 @@ pub(super) fn render_composer_card(
                         .justify_center()
                         .when(!playing, |el| el.opacity(0.0).group_hover("comp-card", |s| s.opacity(1.0)))
                         .hover(|s| s.opacity(0.9))
-                        .child(play_pause_icon(SharedString::from(format!("comp-morph-{r_idx}-{c_idx}")), playing, 15.5, p.primary_ink))
+                        .child(play_pause_icon(SharedString::from(format!("comp-morph-{}", g.key)), playing, 15.5, p.primary_ink))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             if playing {
                                 this.toggle_play();
                             } else {
-                                let ids = this.composer_track_ids(Some(&queue_name));
-                                if !ids.is_empty() {
-                                    this.start_queue(ids, 0, queue_name.clone(), None);
-                                }
+                                this.play_composer(queue_key.clone(), queue_name.clone());
                             }
                             cx.notify();
                         })),

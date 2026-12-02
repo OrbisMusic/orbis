@@ -2,81 +2,95 @@ mod cards;
 mod detail;
 pub mod logic;
 #[cfg(test)]
+pub(crate) mod old_grouping;
+#[cfg(test)]
+pub(crate) mod oracle_fixture;
+#[cfg(test)]
 pub(crate) mod oracle_tests;
+mod play;
 
 pub use logic::ComposersViewState;
 
 use crate::album_card::{FilterControlSpec, render_filter_control};
 use crate::i18n::{t, tf};
-use crate::library_view::{ClassicalKey, ClassicalSnapshot, after_render};
+use crate::library_view::after_render;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
-use crate::tracks::page_rows::windowed_rows;
+use crate::tracks::page_rows::{row_range, windowed_rows};
 use crate::view_controls::{render_empty_hero_panel, render_focus_chips, render_focus_fav_controls, render_hero_btn, render_play_shuffle_pill};
 use cards::{render_composer_card, render_composer_medallions};
 use detail::render_composer_detail;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder};
-use logic::CachedComposerGroup;
-
-impl OrbisApp {
-    /// Track ids of composer `name`, or of every composer shown; gathered on click, not per frame.
-    pub(super) fn composer_track_ids(&self, name: Option<&str>) -> Vec<String> {
-        let Some(snap) = self.pages.composers.get() else { return Vec::new() };
-        snap.groups
-            .iter()
-            .filter(|g| name.is_none_or(|n| g.name == n))
-            .flat_map(|g| g.track_indices.iter().filter_map(|&i| snap.tracks.get(i).map(|t| t.id.clone())))
-            .collect()
-    }
-}
+use logic::resolve_track_composers;
+use orbis_types::library_query::Listing;
 
 pub fn render_composers_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let st = &app.composers_view;
-    let key = ClassicalKey { filter: st.spec(), liked_rev: if st.fav_only { app.liked_rev } else { 0 } };
-    after_render(cx, move |pages, cx| pages.composers.want(key, cx));
-    // Until the first grouping lands the page draws no cards and no empty state.
-    let snap = app.pages.composers.get().cloned();
-    let groups = snap.as_deref().map_or(&[][..], |s| s.groups.as_slice());
-    if let Some(sel) = st.selected.as_deref()
-        && let Some(group) = groups.iter().find(|g| g.name.eq_ignore_ascii_case(sel))
-        && let Some(snap) = snap.as_deref()
-    {
-        return render_composer_detail(app, snap, group, p, cx);
+    if let Some(name) = st.selected.as_deref() {
+        let (key, query) = (name.to_lowercase(), st.query());
+        let want = key.clone();
+        after_render(cx, move |pages, cx| pages.composer_group.want(query, want, cx));
+        match app.pages.composer_group.get(&key) {
+            Some(group) if !group.tracks.is_empty() => return render_composer_detail(app, name, group, p, cx),
+            // The composer is read; until it lands the page draws nothing.
+            None => return div().into_any_element(),
+            // Its tracks are gone: the grid.
+            Some(_) => {}
+        }
     }
-    render_composers_grid(app, snap.as_deref(), p, cx)
+    render_composers_grid(app, p, cx)
 }
 
-fn render_composers_grid(app: &OrbisApp, snap: Option<&ClassicalSnapshot<CachedComposerGroup>>, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
-    let groups = snap.map_or(&[][..], |s| s.groups.as_slice());
+fn render_composers_grid(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+    let src = &app.pages.composers;
+    let count = usize::try_from(src.total().unwrap_or(0)).unwrap_or(usize::MAX);
     let loc = app.session.locale;
     let st = &app.composers_view;
-    let can_play = groups.iter().any(|g| !g.track_indices.is_empty());
-    let count_n = groups.len().to_string();
+    let can_play = count > 0;
+    let count_n = count.to_string();
     let title_key = if st.classical_only { "composers.title_classical" } else { "composers.title_all" };
     let toggle_key = if st.classical_only { "composers.show_all" } else { "composers.show_classical" };
     let cols = app.layout.artist_cols().max(1);
     let gap = if app.layout.content_w < 640.0 { 16.0 } else { 24.0 };
     let avatar_sz = app.layout.artist_avatar_sz(cols, gap);
-    let cur_id = app.current_track().map(|t| t.id.as_str());
+    let cur = app.current_track().map(|t| resolve_track_composers(t, &app.classical_graph)).unwrap_or_default();
     let is_live = app.is_playing();
     // Avatar + 12px + 2px margins + 26px row padding, plus the name and count lines (font-scaled, line-height 1.618).
     let row_h = p.px(avatar_sz + 40.0) + p.text((13.8 + 11.8) * 1.618);
 
-    let rows = windowed_rows(&st.row_windows[0], groups.len().div_ceil(cols), row_h, |r_idx| {
-        let chunk = &groups[r_idx * cols..((r_idx + 1) * cols).min(groups.len())];
-        let mut cards: Vec<AnyElement> = Vec::with_capacity(cols);
-        for (c_idx, g) in chunk.iter().enumerate() {
-            cards.push(render_composer_card(app, snap, g, r_idx, c_idx, avatar_sz, cur_id, is_live, p, cx));
+    // The cards on screen (and the covers they need) are read after this frame; a page landing repaints.
+    let row_count = count.div_ceil(cols);
+    let (top, vh) = st.row_windows[0].get();
+    let visible = row_range(top, vh, f32::from(row_h), row_count);
+    let wanted = (visible.start * cols) as u64..((visible.end * cols).min(count)) as u64;
+    let leads: Vec<String> = (wanted.start..wanted.end).filter_map(|n| src.row(n)).map(|g| g.lead_id.clone()).collect();
+    let listing = Listing::Composers(st.query());
+    after_render(cx, move |pages, cx| {
+        pages.composers.set_listing(listing);
+        pages.composers.want(wanted, cx);
+        for id in &leads {
+            pages.cache.get(id, cx);
         }
-        for _ in chunk.len()..cols {
+    });
+
+    let rows = windowed_rows(&st.row_windows[0], row_count, row_h, |r_idx| {
+        let mut cards: Vec<AnyElement> = Vec::with_capacity(cols);
+        for n in r_idx * cols..((r_idx + 1) * cols).min(count) {
+            // A card not read yet leaves its cell blank in a row of the same height.
+            cards.push(match src.row(n as u64) {
+                Some(g) => render_composer_card(app, g, avatar_sz, (cur.as_slice(), is_live), p, cx),
+                None => div().flex_1().min_w(p.px(0.0)).into_any_element(),
+            });
+        }
+        for _ in cards.len()..cols {
             cards.push(div().flex_1().min_w(p.px(0.0)).into_any_element());
         }
         div().w_full().h(row_h).flex().gap(p.px(gap)).children(cards).into_any_element()
     });
 
-    let body = if snap.is_none() {
+    let body = if src.total().is_none() {
         div().into_any_element()
-    } else if groups.is_empty() {
+    } else if src.is_empty() {
         let mut actions =
             vec![render_hero_btn("comp-add-music", "plus", t(loc, "composers.add_music"), true, p, |this, cx| this.import_library_folders(cx), cx)];
         if st.classical_only {
@@ -208,14 +222,8 @@ fn render_composers_grid(app: &OrbisApp, snap: Option<&ClassicalSnapshot<CachedC
                                     t(loc, "genres.shuffle"),
                                     can_play,
                                     p,
-                                    |this| {
-                                        let ids = this.composer_track_ids(None);
-                                        this.start_queue(ids, 0, t(this.session.locale, "nav.composers"), None)
-                                    },
-                                    |this| {
-                                        let ids = this.composer_track_ids(None);
-                                        this.start_shuffled_queue(ids, t(this.session.locale, "nav.composers"), None)
-                                    },
+                                    |this| this.play_composers(false),
+                                    |this| this.play_composers(true),
                                     cx,
                                 )),
                         ),

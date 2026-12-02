@@ -21,7 +21,7 @@ mod wall;
 mod tests;
 
 pub use album_order::AlbumOrders;
-pub use classical::{Classical, ClassicalKey, ClassicalSnapshot};
+pub use classical::{GroupTracks, OpenGroup};
 pub use fetch::after_render;
 pub use page_source::PageSource;
 pub use read_all::{album_tracks_query, artist_tracks_query, read_query_tracks};
@@ -29,9 +29,8 @@ pub use track_cache::TrackCache;
 pub use user_reads::{SlotTrack, UserPages};
 pub use wall::{AlbumWall, WallKey};
 
-use crate::composers::logic::CachedComposerGroup;
-use crate::compositions::logic::CachedCompositionGroup;
 use orbis_types::artist_view::ArtistQuery;
+use orbis_types::classical_view::{ClassicalKind, ClassicalQuery, WorkRow};
 use orbis_types::library_query::{AlbumQuery, GroupKind, GroupRow, LibraryQuery, Listing};
 use orbis_types::{QueryHandle, Track};
 
@@ -62,9 +61,12 @@ pub struct LibraryPages {
     pub genre_tracks: PageSource<Track>,
     /// The tracks table of the open artist page.
     pub artist_tracks: PageSource<Track>,
-    /// The Composers and Compositions groupings.
-    pub composers: Classical<CachedComposerGroup>,
-    pub compositions: Classical<CachedCompositionGroup>,
+    /// The Composers grid and the Compositions list.
+    pub composers: PageSource<GroupRow>,
+    pub compositions: PageSource<WorkRow>,
+    /// The tracks of the open composer and of the expanded work.
+    pub composer_group: OpenGroup,
+    pub work_group: OpenGroup,
     /// A few albums' tracks in album-page order (the Versions lab).
     pub album_orders: AlbumOrders,
     /// The Album wall widgets' tiles.
@@ -100,8 +102,10 @@ impl LibraryPages {
             modal_album: PageSource::new(all(), queries.clone(), |p| &mut p.modal_album),
             genre_tracks: PageSource::new(all(), queries.clone(), |p| &mut p.genre_tracks),
             artist_tracks: PageSource::new(all(), queries.clone(), |p| &mut p.artist_tracks),
-            composers: Classical::new(queries.clone(), |p| &mut p.composers),
-            compositions: Classical::new(queries.clone(), |p| &mut p.compositions),
+            composers: PageSource::new(Listing::Composers(ClassicalQuery::default()), queries.clone(), |p| &mut p.composers),
+            compositions: PageSource::new(Listing::Compositions(ClassicalQuery::default()), queries.clone(), |p| &mut p.compositions),
+            composer_group: OpenGroup::new(ClassicalKind::Composer, queries.clone(), |p| &mut p.composer_group),
+            work_group: OpenGroup::new(ClassicalKind::Composition, queries.clone(), |p| &mut p.work_group),
             album_orders: AlbumOrders::new(queries.clone()),
             wall: AlbumWall::new(queries.clone()),
             cache: TrackCache::new(queries.clone()),
@@ -139,6 +143,8 @@ impl LibraryPages {
             | self.artist_page.invalidate()
             | self.composers.invalidate()
             | self.compositions.invalidate()
+            | self.composer_group.invalidate()
+            | self.work_group.invalidate()
             | self.album_orders.invalidate()
             | self.wall.invalidate()
             | self.user.invalidate()

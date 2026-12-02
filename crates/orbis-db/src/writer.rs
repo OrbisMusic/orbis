@@ -140,6 +140,21 @@ impl OrbisDb {
         self.with_reader(|c| crate::listing::artists::fill_entries(c, q, keep))
     }
     /// `(id, row, duration)` of each of `ids` with a catalog row, in their order (duplicates kept): ids enter the queue here.
+    /// The tracks of the composers `q` lists (or of `only`), composer by composer in the grid's order, as queue rows; only those whose id `keep` accepts.
+    pub fn fill_queue_composers(&self, q: &orbis_types::classical_view::ClassicalQuery, only: Option<&str>, keep: impl FnMut(&str) -> bool) -> Result<Vec<QueueEntry>> {
+        self.with_reader(|c| crate::listing::composers::fill_entries(c, q, only, keep))
+    }
+    /// One recording of each work `q` lists as queue rows (see `listing::compositions::fill_entries`).
+    pub fn fill_queue_compositions(
+        &self,
+        q: &orbis_types::classical_view::ClassicalQuery,
+        pinned: &std::collections::BTreeMap<String, String>,
+        work_shuffle: Option<u64>,
+        only: Option<&str>,
+        keep: impl FnMut(&str) -> bool,
+    ) -> Result<Vec<QueueEntry>> {
+        self.with_reader(|c| crate::listing::compositions::fill_entries(c, q, pinned, work_shuffle, only, keep))
+    }
     pub fn rows_for_ids(&self, ids: &[String]) -> Result<Vec<(String, i64, f32)>> {
         self.with_reader(|c| QueueStore::rows_for_ids(c, ids))
     }

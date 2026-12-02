@@ -1,4 +1,4 @@
-use super::logic;
+use super::logic::Recording;
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
@@ -7,15 +7,15 @@ use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
 };
+use orbis_types::classical_view::WorkRow;
 use orbis_types::{Track, format_clock};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_recording_header(
     app: &OrbisApp,
     tracks: &[Track],
-    g: &logic::CachedCompositionGroup,
-    rec: &logic::Recording,
-    idx: usize,
+    g: &WorkRow,
+    rec: &Recording,
     ri: usize,
     is_ref: bool,
     p: Palette,
@@ -26,7 +26,7 @@ pub(super) fn render_recording_header(
     let (mv_n, label) = (rec.track_indices.len().to_string(), format!("{} — {}", g.title, rec.performer));
     let (wk, rk) = (g.key.clone(), rec.key.clone());
     div()
-        .id(SharedString::from(format!("compo-rec-{idx}-{ri}")))
+        .id(SharedString::from(format!("compo-rec-{}-{ri}", g.key)))
         .group("compo-rec")
         .mt(p.px(if ri == 0 { 2.0 } else { 10.0 }))
         .py(p.px(6.0))
@@ -62,7 +62,7 @@ pub(super) fn render_recording_header(
         .child(div().w(p.px(46.0)).text_size(p.text(11.2)).text_color(p.muted).child(format_clock(rec.duration)))
         .child(
             div()
-                .id(SharedString::from(format!("compo-pin-{idx}-{ri}")))
+                .id(SharedString::from(format!("compo-pin-{}-{ri}", g.key)))
                 .icon_tip(t(loc, if is_ref { "compositions.unpin_reference" } else { "compositions.pin_reference" }), p)
                 .size(p.px(24.0))
                 .rounded(p.r(999.0))

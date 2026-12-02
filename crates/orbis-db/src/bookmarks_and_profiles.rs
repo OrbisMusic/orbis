@@ -187,12 +187,16 @@ pub(crate) fn exec_save_credits_batch(conn: &mut Connection, credits: &[Credit])
     let tx = conn.transaction()?;
     let mut last_seq = 0_u64;
     let mut indexed_people = std::collections::HashSet::<(String, &'static str)>::new();
+    let mut composed = std::collections::HashSet::<&str>::new();
     for c in credits.iter().take(4_096) {
         let person = c.person.trim();
         if c.track_id.trim().is_empty() || person.is_empty() {
             continue;
         }
         tx.execute("INSERT INTO credits (track_id, person, role) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING", params![c.track_id, person, c.role.as_str()])?;
+        if c.role.as_str().eq_ignore_ascii_case("composer") {
+            composed.insert(c.track_id.as_str());
+        }
         if indexed_people.insert((person.to_ascii_lowercase(), c.role.as_str())) {
             tx.execute(
                 "INSERT INTO search_outbox (entity_kind, entity_id, title, subtitle, body) VALUES ('credit', ?1, ?2, ?3, ?4)",
@@ -201,6 +205,8 @@ pub(crate) fn exec_save_credits_batch(conn: &mut Connection, credits: &[Credit])
             last_seq = tx.last_insert_rowid().max(0) as u64;
         }
     }
+    // Once per track, after all its credits are in: the group rows list every composer credit.
+    composed.into_iter().try_for_each(|id| crate::classical_index::refresh_track(&tx, id))?;
     tx.commit()?;
     Ok(last_seq)
 }

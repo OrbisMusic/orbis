@@ -3,6 +3,7 @@
 
 use crate::Result;
 use orbis_types::catalog_keys::{contains_ci, sort_key};
+use orbis_types::classical_view::catalog_hit;
 use orbis_types::library_query::{GroupKind, GroupRow, LibraryQuery, QuerySort};
 use rusqlite::functions::FunctionFlags;
 use rusqlite::types::Value;
@@ -14,6 +15,11 @@ pub(crate) fn register_functions(conn: &Connection) -> Result<()> {
         let hay = ctx.get_raw(0).as_str_or_null()?.unwrap_or("");
         let needle = ctx.get_raw(1).as_str_or_null()?.unwrap_or("");
         Ok(contains_ci(hay, needle))
+    })?;
+    conn.create_scalar_function("catalog_hit", 2, FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC, |ctx| {
+        let hay = ctx.get_raw(0).as_str_or_null()?.unwrap_or("");
+        let needle = ctx.get_raw(1).as_str_or_null()?.unwrap_or("");
+        Ok(catalog_hit(hay, needle))
     })?;
     conn.create_scalar_function("sort_key", 1, FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC, |ctx| {
         Ok(sort_key(ctx.get_raw(0).as_str_or_null()?.unwrap_or("")))

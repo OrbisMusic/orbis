@@ -102,6 +102,10 @@ pub enum Listing {
     Groups(GroupKind),
     /// The artist grid with its filter and sort.
     Artists(crate::artist_view::ArtistQuery),
+    /// The Composers grid: one card per composer (`track_composers`).
+    Composers(crate::classical_view::ClassicalQuery),
+    /// The Compositions list: one row per work or normalised title (`track_works`).
+    Compositions(crate::classical_view::ClassicalQuery),
     /// The genre grid, sorted and scoped as the Genres page offers.
     Genres(GenreCards),
     /// The albums of the liked tracks whose title, artist, album or genre contains the text, newest-liked first.

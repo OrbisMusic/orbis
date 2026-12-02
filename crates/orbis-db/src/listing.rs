@@ -5,6 +5,11 @@ pub(crate) mod albums;
 mod anchors;
 pub(crate) mod artists;
 mod classical;
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod classical_tests;
+pub(crate) mod compositions;
+pub(crate) mod composers;
 mod genre_facts;
 mod genres;
 mod home;
@@ -20,6 +25,7 @@ pub(crate) use anchors::Listings;
 
 use crate::library_query::{GROUP_KEYS, from_where, group_row, group_select, groups_from, order_clause, sort_keys};
 use crate::{OrbisStore, Result};
+use orbis_types::classical_view::WorkRow;
 use orbis_types::library_query::{GroupKind, GroupRow, Listing, ListingId, ListingInfo};
 use orbis_types::{LibraryFacets, Track};
 use rusqlite::types::Value;
@@ -47,6 +53,8 @@ impl Order {
             Listing::Albums(q) => albums::order(q),
             Listing::LikedAlbums(filter) => user::liked_albums(filter),
             Listing::Artists(q) => artists::order(q),
+            Listing::Composers(q) => composers::order(q),
+            Listing::Compositions(q) => compositions::order(q),
         }
     }
 
@@ -176,9 +184,19 @@ impl OrbisStore {
             Listing::Genres(_) => Some(group_select(GroupKind::Genre)),
             Listing::LikedAlbums(_) => Some(user::SELECT.to_owned()),
             Listing::Artists(_) => Some(group_select(GroupKind::Artist)),
-            Listing::Tracks(_) | Listing::Albums(_) => None,
+            Listing::Composers(q) => Some(composers::select(q)),
+            Listing::Tracks(_) | Listing::Albums(_) | Listing::Compositions(_) => None,
         };
         self.listings.borrow_mut().page(&self.conn, id, page, select, |r| Ok(group_row(r)?))
+    }
+
+    /// Rows of page `page` of a Compositions listing (up to `PAGE_ROWS`); empty past the end.
+    pub fn work_page(&self, id: ListingId, page: u64) -> Result<Vec<WorkRow>> {
+        let select = |l: &Listing| match l {
+            Listing::Compositions(q) => Some(compositions::select(q)),
+            _ => None,
+        };
+        self.listings.borrow_mut().page(&self.conn, id, page, select, |r| Ok(compositions::work_row(r)?))
     }
 
     /// The catalog rows of `ids`, in the order of `ids`; ids without a row are left out.
