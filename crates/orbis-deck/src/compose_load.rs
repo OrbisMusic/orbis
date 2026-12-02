@@ -1,17 +1,17 @@
 use crate::config_home::{OrbisHome, valid_slug};
+use crate::error::{Context, Error, Result};
 use crate::layout_v2::{BlockContent, LayoutTree, studio_reference_layout_v2};
 use crate::layout_v2_ops::MAX_LAYOUT_BYTES;
 use crate::mod_manifest::{ModManifest, ModPlace, OverlayKind};
 use crate::settings_file::UserSettings;
 use crate::theme_pack::{MiniPlayerOverride, ThemeLayoutRef, ThemePack};
-use anyhow::{Context, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::ErrorKind;
 
 pub(crate) fn load_active_theme(home: &OrbisHome, slug: &str) -> Result<(ThemePack, Vec<u8>)> {
     if !valid_slug(slug) {
-        anyhow::bail!("invalid theme slug {slug:?}");
+        crate::error::bail!("invalid theme slug {slug:?}");
     }
     let path = home.paths().themes.join(format!("{slug}.json"));
     let bytes = match fs::read(&path) {
@@ -34,7 +34,7 @@ pub(crate) fn load_active_layout(
     home: &OrbisHome,
     theme: &ThemePack,
     theme_bytes: &[u8],
-) -> std::result::Result<(LayoutTree, String, String), (String, anyhow::Error)> {
+) -> std::result::Result<(LayoutTree, String, String), (String, Error)> {
     match &theme.layout {
         ThemeLayoutRef::Inline(inline) => {
             let mut tree = (**inline).clone();
@@ -52,7 +52,7 @@ pub(crate) fn load_active_layout(
     }
 }
 
-fn load_named_layout(home: &OrbisHome, slug: &str) -> std::result::Result<(LayoutTree, String, String), (String, anyhow::Error)> {
+fn load_named_layout(home: &OrbisHome, slug: &str) -> std::result::Result<(LayoutTree, String, String), (String, Error)> {
     let path = home.paths().layouts.join(format!("{slug}.json"));
     let bytes = match fs::read(&path) {
         Ok(b) => b,
@@ -63,11 +63,11 @@ fn load_named_layout(home: &OrbisHome, slug: &str) -> std::result::Result<(Layou
             return Ok((builtin, slug.to_string(), hash));
         }
         Err(err) => {
-            return Err((slug.to_string(), anyhow::Error::new(err).context(format!("read layout {}", path.display()))));
+            return Err((slug.to_string(), Error::Context { context: format!("read layout {}", path.display()), source: Box::new(err.into()) }));
         }
     };
     if bytes.len() > MAX_LAYOUT_BYTES {
-        return Err((slug.to_string(), anyhow::anyhow!("layout {} exceeds {MAX_LAYOUT_BYTES} bytes", path.display())));
+        return Err((slug.to_string(), Error::Invalid(format!("layout {} exceeds {MAX_LAYOUT_BYTES} bytes", path.display()))));
     }
     let mut tree: LayoutTree = serde_json::from_slice(&bytes).with_context(|| format!("parse layout {}", path.display())).map_err(|e| (slug.to_string(), e))?;
     if tree.id.is_empty() {

@@ -1,7 +1,7 @@
+use crate::error::Result;
 use crate::layout_v2::{BlockContent, LayoutTree};
 pub use crate::theme_palette::SemanticColors;
 use crate::theme_tokens::ShaderMode;
-use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;

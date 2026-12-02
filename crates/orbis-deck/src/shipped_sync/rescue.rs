@@ -1,6 +1,6 @@
 use super::{AssetKind, ShippedAsset, SyncReport, blake3_hex};
 use crate::config_home::OrbisHome;
-use anyhow::{Context, Result};
+use crate::error::{Context, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;

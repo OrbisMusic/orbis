@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use orbis_deck::{CapabilitySpec, FsAccess, OrbisHome, SharedStore};
 use orbis_shell::{CapabilityEnforcer, ModActionRequest, ModMountSpec, OrbisHostSnapshot, ShellRuntime, UiNodeKind, UiNodeSpec, check_path};
 use serde_json::json;
@@ -89,7 +91,7 @@ fn reload_mod_keeps_last_good_tree_on_error_and_recovers_on_fix() {
     assert_eq!(find_text(rt.render_block("p", &snap), "v1:"), Some("v1:1"));
 
     fs::write(dir.join("main.js"), "import { View } from 'orbis-ui'; export default class L extends View { render() { while (true) {} } }").unwrap();
-    assert!(rt.reload_mod("panel", &snap).is_err());
+    assert!(matches!(rt.reload_mod("panel", &snap), Err(orbis_shell::Error::Mount(_))));
     assert_eq!(find_text(rt.render_block("p", &snap), "v1:"), Some("v1:1"));
 
     fs::write(dir.join("helper.js"), "export const tag = () => 'v2';").unwrap();

@@ -1,6 +1,6 @@
+use crate::error::{Result, bail};
 use crate::layout_tree::{DeckLayout, DockSide, LayoutNode, SlotKind, SplitDir, sanitize_slug};
 use crate::theme_tokens::DeckTheme;
-use anyhow::{Result, bail};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};

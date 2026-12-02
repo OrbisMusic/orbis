@@ -27,8 +27,8 @@ impl ModModuleResolver {
     ///
     /// # Errors
     /// Returns an error if `mod_dir` cannot be canonicalized or is not a directory.
-    pub fn new(mod_dir: &Path) -> std::result::Result<Self, String> {
-        let canon_mod_dir = canonicalize_mod_dir(mod_dir)?;
+    pub fn new(mod_dir: &Path) -> crate::error::Result<Self> {
+        let canon_mod_dir = canonicalize_mod_dir(mod_dir).map_err(crate::error::Error::ModDir)?;
         Ok(Self { canon_mod_dir })
     }
 
@@ -59,8 +59,8 @@ impl ModModuleLoader {
     ///
     /// # Errors
     /// Returns an error if `mod_dir` cannot be canonicalized or is not a directory.
-    pub fn new(mod_dir: &Path) -> std::result::Result<Self, String> {
-        let canon_mod_dir = canonicalize_mod_dir(mod_dir)?;
+    pub fn new(mod_dir: &Path) -> crate::error::Result<Self> {
+        let canon_mod_dir = canonicalize_mod_dir(mod_dir).map_err(crate::error::Error::ModDir)?;
         Ok(Self { canon_mod_dir })
     }
 }

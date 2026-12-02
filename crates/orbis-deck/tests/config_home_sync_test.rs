@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use orbis_deck::{OrbisHome, SharedStore, resolve_home_dir, resolve_home_dir_with, valid_slug};
 use serde_json::json;
 use std::fs;

@@ -74,11 +74,11 @@ export default class IoMod extends View {
     let snap = OrbisHostSnapshot::default();
     let props = json!({ "url": format!("http://{addr}/data"), "file": note_path });
 
-    let mut chk = ModVmInstance::mount_with_services(&mod_dir, manifest.clone(), props.clone(), true, &snap, svc.clone());
+    let mut chk = ModVmInstance::mount_with_services(&mod_dir, manifest.clone(), props.clone(), true, &snap, svc.clone()).expect("mount");
     assert!(!chk.check_warnings().is_empty() && chk.pending_async_count() == 0);
     chk.shutdown();
 
-    let mut vm = ModVmInstance::mount_with_services(&mod_dir, manifest, props, false, &snap, svc);
+    let mut vm = ModVmInstance::mount_with_services(&mod_dir, manifest, props, false, &snap, svc).expect("mount");
     let t0 = Instant::now();
     while t0.elapsed() < Duration::from_secs(2) {
         let _ = vm.poll_async();

@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use orbis_deck::{LayoutClickState, LayoutNodeV2, LayoutTree, NodeSize, OrbisHome, StackActive, UserSettings, resolve_workspace, save_layout_click_state};
 use std::collections::BTreeMap;
 use std::fs;

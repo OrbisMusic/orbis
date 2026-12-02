@@ -1,5 +1,5 @@
 use crate::config_home::valid_slug;
-use anyhow::{Context, Result, bail};
+use crate::error::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs;

@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use orbis_deck::{
     OrbisHome, SHIPPED_ASSETS, ThemePack, UserSettings, load_mod_manifest, resolve_workspace, studio_reference_layout_v2, sync_shipped_workspace,
 };

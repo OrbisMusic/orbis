@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use orbis_deck::{
     AppearanceMode, BlockContent, ComposedWorkspace, FloatingEdge, LayoutClickState, LayoutNodeV2, LayoutTree, ModManifest, ModOverrides, ModPlace, NativeSlot,
     NodeSize, OrbisHome, OverlayKind, OverlaySpec, ResolvedTheme, SemanticColors, StackActive, TitlebarMode, UserSettings, resolve_workspace,

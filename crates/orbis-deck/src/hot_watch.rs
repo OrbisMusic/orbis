@@ -1,5 +1,5 @@
 use crate::config_home::{OrbisHome, valid_slug};
-use anyhow::Result;
+use crate::error::Result;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::BTreeSet;
 use std::fs;

@@ -17,7 +17,7 @@ pub fn load(path: &Path) -> WidgetsFile {
 }
 
 pub fn save(path: &Path, file: &WidgetsFile) -> anyhow::Result<()> {
-    orbis_deck::config_home::write_atomic(path, serde_json::to_string_pretty(file)?.as_bytes())
+    Ok(orbis_deck::config_home::write_atomic(path, serde_json::to_string_pretty(file)?.as_bytes())?)
 }
 
 /// Where each widget shows right now. Widgets of displays that are not connected go to `main`,

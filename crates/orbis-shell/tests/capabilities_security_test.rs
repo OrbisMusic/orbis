@@ -1,3 +1,7 @@
+#![allow(clippy::unwrap_used)]
+// `libc::mkfifo` builds a FIFO to prove non-regular files are refused.
+#![allow(unsafe_code)]
+
 use orbis_control::TokioRuntimeHost;
 use orbis_deck::{CapabilityGrant, CapabilitySpec, FsAccess, ModManifest, OrbisHome, UserSettings};
 use orbis_shell::{AsyncIoBackend, CapError, CapabilityEnforcer, MAX_TEXT_FILE_BYTES, is_shipped_mod_verified};
@@ -158,6 +162,7 @@ fn fs_anti_escalation_blocks_protected_targets_and_fifo_oversized_reads() {
 
     let fifo = root.join("data/pipe.fifo");
     let c_fifo = CString::new(fifo.as_os_str().as_bytes()).unwrap();
+    // SAFETY: `c_fifo` is a valid NUL-terminated path that outlives the call.
     assert_eq!(unsafe { libc::mkfifo(c_fifo.as_ptr(), 0o600) }, 0);
     let fifo_link = root.join("data/pipe_link");
     symlink(&fifo, &fifo_link).unwrap();

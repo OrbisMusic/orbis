@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use orbis_control::TokioRuntimeHost;
 use orbis_deck::{CapabilityGrant, OrbisHome, SharedStore, UserSettings};
 use orbis_shell::{CapabilityEnforcer, ModMountSpec, OrbisHostSnapshot, ShellRuntime, UiNodeKind, UiNodeSpec, check_path};

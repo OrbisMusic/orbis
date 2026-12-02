@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use orbis_deck::{DeckSandbox, VirtualNode, is_safe_widget_command, resolve_confined_font};
 
 #[test]

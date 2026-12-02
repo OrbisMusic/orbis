@@ -18,7 +18,7 @@ impl ModVmInstance {
         let t0 = Instant::now();
         let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
             let b = SHELL_RENDER_BUDGET_MS;
-            let invoke: Function = js_err(c, c.globals().get("__orbis_invoke_handler"), flag, b)?;
+            let invoke: Function<'_> = js_err(c, c.globals().get("__orbis_invoke_handler"), flag, b)?;
             js_err(c, invoke.call::<_, bool>((handler_id, payload_json)), flag, b)?;
             Ok(())
         });
@@ -45,7 +45,7 @@ impl ModVmInstance {
         let t0 = Instant::now();
         let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
             let b = SHELL_RENDER_BUDGET_MS;
-            let invoke: Function = js_err(c, c.globals().get("__orbis_invoke_timer"), flag, b)?;
+            let invoke: Function<'_> = js_err(c, c.globals().get("__orbis_invoke_timer"), flag, b)?;
             for (id, oneshot) in due {
                 js_err(c, invoke.call::<_, ()>((id, oneshot)), flag, b)?;
             }
@@ -75,7 +75,7 @@ impl ModVmInstance {
         let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
             let b = SHELL_RENDER_BUDGET_MS;
             if !completed.is_empty() {
-                let settle: Function = js_err(c, c.globals().get("__orbis_settle_async"), flag, b)?;
+                let settle: Function<'_> = js_err(c, c.globals().get("__orbis_settle_async"), flag, b)?;
                 for item in completed {
                     let (ok, payload) = match item.result {
                         Ok(json) => (true, json),
@@ -107,9 +107,9 @@ impl ModVmInstance {
             let res = run_with_budget(&self.rt, &ctx, SHELL_CLOSE_BUDGET_MS, |c, flag| {
                 let b = SHELL_CLOSE_BUDGET_MS;
                 let view = js_err(c, view_p.restore(c), flag, b)?;
-                let close_val: Value = js_err(c, view.get("close"), flag, b)?;
+                let close_val: Value<'_> = js_err(c, view.get("close"), flag, b)?;
                 if let Some(close_fn) = close_val.into_function() {
-                    let cx_val: Value = js_err(c, c.globals().get("__orbis_cx"), flag, b)?;
+                    let cx_val: Value<'_> = js_err(c, c.globals().get("__orbis_cx"), flag, b)?;
                     js_err(c, close_fn.call::<_, ()>((This(view), cx_val)), flag, b)?;
                 }
                 Ok(())
@@ -134,7 +134,7 @@ impl ModVmInstance {
             let t0 = Instant::now();
             let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
                 let b = SHELL_RENDER_BUDGET_MS;
-                let f: Function = js_err(c, c.globals().get("__orbis_set_input"), flag, b)?;
+                let f: Function<'_> = js_err(c, c.globals().get("__orbis_set_input"), flag, b)?;
                 js_err(c, f.call::<_, ()>((state_id, value)), flag, b)
             });
             let res = self.charge_cpu(t0, res);

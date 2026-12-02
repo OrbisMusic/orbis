@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use orbis_deck::ModManifest;
 use orbis_shell::{
     ModActionRequest, ModModuleResolver, ModVmInstance, OrbisHostSnapshot, SHELL_HEAP_LIMIT_BYTES, SHELL_RENDER_BUDGET_MS, UiNodeKind, UiNodeSpec,
@@ -28,7 +30,7 @@ fn temp_mod(tag: &str, files: &[(&str, &str)]) -> PathBuf {
 fn mount_js(tag: &str, main_js: &str, snap: &OrbisHostSnapshot) -> (PathBuf, ModVmInstance) {
     let dir = temp_mod(tag, &[("main.js", main_js)]);
     let m = ModManifest { name: tag.into(), ..Default::default() };
-    let vm = ModVmInstance::mount(&dir, m, json!({}), false, snap);
+    let vm = ModVmInstance::mount(&dir, m, json!({}), false, snap).expect("mount");
     (dir, vm)
 }
 
@@ -66,7 +68,7 @@ export default class CounterPanel extends View {
     let mod_dir = temp_mod("dsl", &[("sub/helper.js", "export const formatBadge = (t, c) => `${t}:${c}`;"), ("main.js", main_js)]);
     let mut snap = OrbisHostSnapshot { revision: 1, current_track: Some(json!({ "id": "t1", "title": "Blue Note" })), ..Default::default() };
     let m = ModManifest { name: "counter".into(), ..Default::default() };
-    let mut vm = ModVmInstance::mount(&mod_dir, m, json!({ "start": 5, "role": "panel" }), false, &snap);
+    let mut vm = ModVmInstance::mount(&mod_dir, m, json!({ "start": 5, "role": "panel" }), false, &snap).expect("mount");
     assert!(!vm.is_tripped(), "mount error: {:?}", vm.error_message());
 
     let t1 = vm.render_if_dirty(&snap).clone();

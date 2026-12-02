@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use orbis_deck::{DeckLayout, DeckSandbox, DeckStore, DeckTheme, VirtualNode, export_orbis_deck_dts};
 use std::fs;
 use std::time::{Duration, Instant};

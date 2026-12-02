@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use orbis_deck::{ModManifest, OrbisHome};
 use orbis_shell::{ModActionRequest, ModVmInstance, ModVmServices, OrbisHostSnapshot, UiNodeKind, UiNodeSpec};
 use serde_json::json;
@@ -72,7 +74,7 @@ export default class T extends View {
         ..Default::default()
     };
     let svc = ModVmServices { home: Some(home.clone()), ..Default::default() };
-    let mut vm = ModVmInstance::mount_with_services(&mod_dir, manifest.clone(), json!({}), false, &snap, svc.clone());
+    let mut vm = ModVmInstance::mount_with_services(&mod_dir, manifest.clone(), json!({}), false, &snap, svc.clone()).expect("mount");
     assert!(vm.drain_actions().contains(&ModActionRequest::SetShared { key: "spawned".into(), value: json!(true) }));
     assert_eq!(find_text(vm.render_if_dirty(&snap), "sh:"), Some("sh:ok|t:1|a:1"));
     assert_eq!(vm.active_timer_count(), 2);
@@ -90,7 +92,7 @@ export default class T extends View {
     assert!(acts.contains(&ModActionRequest::Notify { title: "Hi".into(), body: None, level: "success".into() }));
     vm.shutdown();
 
-    let mut chk_vm = ModVmInstance::mount_with_services(&mod_dir, manifest, json!({}), true, &snap, svc);
+    let mut chk_vm = ModVmInstance::mount_with_services(&mod_dir, manifest, json!({}), true, &snap, svc).expect("mount");
     let _ = chk_vm.tick_timers(Instant::now() + Duration::from_millis(30));
     chk_vm.shutdown();
     drop(vm); // localStorage is saved on a background thread; dropping waits for it.
@@ -119,7 +121,7 @@ export default class F extends View {
     let manifest = ModManifest { name: "flood-mod".into(), ..Default::default() };
     let snap = OrbisHostSnapshot::default();
     let svc = ModVmServices { home: Some(home.clone()), ..Default::default() };
-    let mut vm = ModVmInstance::mount_with_services(&mod_dir, manifest, json!({}), false, &snap, svc);
+    let mut vm = ModVmInstance::mount_with_services(&mod_dir, manifest, json!({}), false, &snap, svc).expect("mount");
     let queued = vm.drain_actions().len();
     assert!((1..=64).contains(&queued), "queued {queued} actions");
     let _ = vm.render_if_dirty(&snap);
@@ -135,7 +137,7 @@ fn mount_js(tag: &str, js: &str) -> (PathBuf, ModVmInstance) {
     fs::write(mod_dir.join("main.js"), js).unwrap();
     let manifest = ModManifest { name: tag.into(), ..Default::default() };
     let svc = ModVmServices { home: Some(home), ..Default::default() };
-    let vm = ModVmInstance::mount_with_services(&mod_dir, manifest, json!({}), false, &OrbisHostSnapshot::default(), svc);
+    let vm = ModVmInstance::mount_with_services(&mod_dir, manifest, json!({}), false, &OrbisHostSnapshot::default(), svc).expect("mount");
     (root, vm)
 }
 

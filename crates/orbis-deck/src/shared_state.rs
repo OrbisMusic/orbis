@@ -1,5 +1,5 @@
 use crate::config_home::write_atomic;
-use anyhow::{Context, Result, bail};
+use crate::error::{Context, Result, bail};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fs;

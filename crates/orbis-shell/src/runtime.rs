@@ -98,9 +98,9 @@ impl ShellRuntime {
     /// # Errors
     /// Returns an error string when manifest loading, JS compilation, `init`, or initial `render`
     /// fails or trips runtime limits; previous live VMs remain active in that case.
-    pub fn reload_mod(&mut self, mod_name: &str, snap: &OrbisHostSnapshot) -> Result<(), String> {
+    pub fn reload_mod(&mut self, mod_name: &str, snap: &OrbisHostSnapshot) -> crate::error::Result<()> {
         let env = MountEnv { home: &self.home, io: self.io.as_ref(), settings: &self.settings };
-        reload_mod_impl(env, &mut self.mounts, &mut self.queued_actions, mod_name, snap)
+        reload_mod_impl(env, &mut self.mounts, &mut self.queued_actions, mod_name, snap).map_err(crate::error::Error::Mount)
     }
 
     /// Renders `mount_key` if dirty or when `snap.revision` changed, returning the active [`UiNodeSpec`].

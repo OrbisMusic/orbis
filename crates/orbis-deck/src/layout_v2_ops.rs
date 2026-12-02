@@ -1,7 +1,7 @@
 use crate::config_home::valid_slug;
+use crate::error::{Error, Result, bail};
 use crate::layout_v2::{FloatingNode, LayoutNodeV2, LayoutTree};
-use crate::layout_v2_types::{BlockContent, NativeSlot, NodeProps, NodeSize, StackActive};
-use anyhow::{Result, bail};
+use crate::layout_v2_types::{BlockContent, NativeSlot, NodeProps, NodeSize, StackActive, TitlebarMode};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Largest layout file read from disk (`64 KiB`).
@@ -154,6 +154,35 @@ pub(crate) fn collect_node_mods(node: &LayoutNodeV2, out: &mut BTreeSet<String>)
 /// Built-in safe `studio-reference` Layout v2 fallback, parsed from the shipped `defaults/` file.
 pub fn studio_reference_layout_v2() -> LayoutTree {
     let bytes = crate::shipped_catalog::shipped_bytes("layouts/studio-reference.json");
-    // The shipped file is covered by `shipped_packs_check_test`, so parsing cannot fail at runtime.
-    serde_json::from_slice(bytes.unwrap_or_default()).expect("shipped studio-reference layout")
+    // `shipped_layout_parses` proves the shipped file parses; a lone stage keeps the app usable if it ever did not.
+    parse_shipped_layout(bytes.unwrap_or_default()).unwrap_or_else(|_| LayoutTree {
+        id: "studio-reference".into(),
+        name: "Default".into(),
+        titlebar: TitlebarMode::default(),
+        traffic_lights: None,
+        window_blur: None,
+        toast_mod: None,
+        context_menu_mod: None,
+        mini_player_mod: None,
+        mini_player_size: None,
+        preview: None,
+        root: LayoutNodeV2::Block { props: NodeProps::default(), content: BlockContent::Native { native: NativeSlot::Stage } },
+        floating: Vec::new(),
+    })
+}
+
+fn parse_shipped_layout(bytes: &[u8]) -> Result<LayoutTree> {
+    serde_json::from_slice(bytes).map_err(Error::ShippedLayout)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, parse_shipped_layout};
+
+    #[test]
+    fn shipped_layout_parses() {
+        let bytes = crate::shipped_catalog::shipped_bytes("layouts/studio-reference.json").unwrap_or_default();
+        assert!(parse_shipped_layout(bytes).is_ok());
+        assert!(matches!(parse_shipped_layout(b"{"), Err(Error::ShippedLayout(_))));
+    }
 }

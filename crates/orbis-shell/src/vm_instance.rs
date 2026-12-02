@@ -2,6 +2,7 @@
 
 mod state;
 
+use crate::error::Result;
 use crate::host_bridge::{HostBridgeState, ModVmServices, OrbisHostSnapshot};
 use crate::module_loader::{ModModuleLoader, ModModuleResolver};
 use crate::spec::UiNodeSpec;
@@ -56,13 +57,14 @@ impl Drop for ModVmInstance {
 
 impl ModVmInstance {
     /// Mounts a mod directory with default host services (`localStorage` in-memory, no async I/O).
-    #[must_use]
-    pub fn mount(mod_dir: &Path, manifest: ModManifest, props: serde_json::Value, checking: bool, host_snap: &OrbisHostSnapshot) -> Self {
+    ///
+    /// # Errors
+    /// Returns [`crate::Error::Runtime`] when QuickJS cannot allocate a runtime at all.
+    pub fn mount(mod_dir: &Path, manifest: ModManifest, props: serde_json::Value, checking: bool, host_snap: &OrbisHostSnapshot) -> Result<Self> {
         Self::mount_with_services(mod_dir, manifest, props, checking, host_snap, ModVmServices::default())
     }
 
     /// Mounts a mod directory with explicit [`ModVmServices`] (`OrbisHome`, `AsyncIoBackend`, grants).
-    #[must_use]
     pub fn mount_with_services(
         mod_dir: &Path,
         manifest: ModManifest,
@@ -70,13 +72,13 @@ impl ModVmInstance {
         checking: bool,
         host_snap: &OrbisHostSnapshot,
         services: ModVmServices,
-    ) -> Self {
+    ) -> Result<Self> {
         let bridge = Rc::new(RefCell::new(HostBridgeState::new(manifest, props, checking, host_snap.clone(), services)));
         let Ok(rt) = Runtime::new() else {
-            let rt = Runtime::new().expect("fallback QuickJS runtime");
+            let rt = Runtime::new()?;
             let mut vm = Self::empty(rt, None, bridge);
             vm.trip("QuickJS runtime init failed");
-            return vm;
+            return Ok(vm);
         };
         rt.set_memory_limit(SHELL_HEAP_LIMIT_BYTES);
         rt.set_max_stack_size(SHELL_STACK_LIMIT_BYTES);
@@ -86,7 +88,7 @@ impl ModVmInstance {
             (Err(e), _) | (_, Err(e)) => {
                 let mut vm = Self::empty(rt, None, bridge);
                 vm.trip(&format!("Mod load error: {e}"));
-                return vm;
+                return Ok(vm);
             }
         };
         rt.set_loader(resolver, loader);
@@ -94,12 +96,12 @@ impl ModVmInstance {
         let Ok(ctx) = Context::full(&rt) else {
             let mut vm = Self::empty(rt, None, bridge);
             vm.trip("Failed to initialize QuickJS context");
-            return vm;
+            return Ok(vm);
         };
 
         let mut vm = Self::empty(rt, Some(ctx), bridge);
         vm.initialize_module();
-        vm
+        Ok(vm)
     }
 
     fn empty(rt: Runtime, ctx: Option<Context>, bridge: Rc<RefCell<HostBridgeState>>) -> Self {
@@ -127,7 +129,7 @@ impl ModVmInstance {
             let b = SHELL_RENDER_BUDGET_MS;
             js_err(c, register_host_bindings(c, &self.bridge), flag, b)?;
             let prom = js_err(c, Module::import(c, "./main.js"), flag, b)?;
-            let ns: Object = js_err(c, prom.finish(), flag, b)?;
+            let ns: Object<'_> = js_err(c, prom.finish(), flag, b)?;
             let view = js_err(c, instantiate_view(c, &ns), flag, b)?;
             js_err(c, call_view_init(c, &view, &self.bridge), flag, b)?;
             Ok(Persistent::save(c, view))
@@ -158,13 +160,13 @@ impl ModVmInstance {
         let t0 = Instant::now();
         let res = run_with_budget(&self.rt, &ctx, SHELL_RENDER_BUDGET_MS, |c, flag| {
             let b = SHELL_RENDER_BUDGET_MS;
-            let begin: Function = js_err(c, c.globals().get("__orbis_begin_render"), flag, b)?;
+            let begin: Function<'_> = js_err(c, c.globals().get("__orbis_begin_render"), flag, b)?;
             js_err(c, begin.call::<_, ()>(()), flag, b)?;
             let view = js_err(c, view_p.restore(c), flag, b)?;
-            let render_fn: Function = js_err(c, view.get("render"), flag, b)?;
-            let cx_val: Value = js_err(c, c.globals().get("__orbis_cx"), flag, b)?;
-            let el: Value = js_err(c, render_fn.call((This(view), cx_val)), flag, b)?;
-            let ser: Function = js_err(c, c.globals().get("__orbis_serialize_node"), flag, b)?;
+            let render_fn: Function<'_> = js_err(c, view.get("render"), flag, b)?;
+            let cx_val: Value<'_> = js_err(c, c.globals().get("__orbis_cx"), flag, b)?;
+            let el: Value<'_> = js_err(c, render_fn.call((This(view), cx_val)), flag, b)?;
+            let ser: Function<'_> = js_err(c, c.globals().get("__orbis_serialize_node"), flag, b)?;
             js_err(c, ser.call::<_, String>((el,)), flag, b)
         });
         self.bridge.borrow_mut().in_render = false;

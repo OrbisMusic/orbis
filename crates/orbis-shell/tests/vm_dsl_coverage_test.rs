@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use orbis_deck::{ModManifest, NativeSlot};
 use orbis_shell::{AnimProp, AnimSpec, ModActionRequest, ModVmInstance, OrbisHostSnapshot, UiNodeKind};
 use serde_json::json;
@@ -57,7 +59,7 @@ export default class DslMod extends View {
 
     let snap = OrbisHostSnapshot::default();
     let manifest = ModManifest { name: "dsl-full".into(), ..Default::default() };
-    let mut vm = ModVmInstance::mount(&mod_dir, manifest, json!({}), false, &snap);
+    let mut vm = ModVmInstance::mount(&mod_dir, manifest, json!({}), false, &snap).expect("mount");
     assert!(!vm.is_tripped(), "{:?}", vm.error_message());
 
     let tree = vm.render_if_dirty(&snap).clone();
@@ -98,7 +100,7 @@ fn missing_render_or_syntax_error_produces_error_card() {
     fs::write(mod_dir.join("main.js"), "import { View } from 'orbis-ui'; export default class Bad extends View {}").unwrap();
     let snap = OrbisHostSnapshot::default();
     let manifest = ModManifest { name: "bad".into(), ..Default::default() };
-    let mut vm = ModVmInstance::mount(&mod_dir, manifest, json!({}), false, &snap);
+    let mut vm = ModVmInstance::mount(&mod_dir, manifest, json!({}), false, &snap).expect("mount");
     assert!(vm.is_tripped());
     assert!(matches!(vm.render_if_dirty(&snap).kind, UiNodeKind::ErrorCard { .. }));
     vm.shutdown();
@@ -118,7 +120,7 @@ fn event_handler_infinite_loop_trips_into_error_card() {
     .unwrap();
     let snap = OrbisHostSnapshot::default();
     let manifest = ModManifest { name: "ev-spin".into(), ..Default::default() };
-    let mut vm = ModVmInstance::mount(&mod_dir, manifest, json!({}), false, &snap);
+    let mut vm = ModVmInstance::mount(&mod_dir, manifest, json!({}), false, &snap).expect("mount");
     let click_id = vm.render_if_dirty(&snap).events.click.unwrap();
     assert!(vm.dispatch_event(click_id, json!({})).contains(&ModActionRequest::NotifyRedraw));
     assert!(vm.is_tripped() && matches!(vm.render_if_dirty(&snap).kind, UiNodeKind::ErrorCard { .. }));

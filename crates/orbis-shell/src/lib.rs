@@ -4,6 +4,7 @@ pub mod anim;
 pub mod capabilities;
 pub mod checker;
 mod checker_json;
+pub mod error;
 pub mod host_bridge;
 pub mod io_backend;
 mod io_ops;
@@ -23,6 +24,7 @@ mod vm_ops;
 pub use anim::{AnimClock, AnimProp, AnimSample, AnimSpec, FRAME_INTERVAL_120HZ, TARGET_REFRESH_HZ, tree_has_live_motion};
 pub use capabilities::{CapError, CapabilityEnforcer, is_shipped_mod_verified};
 pub use checker::{CheckReport, check_path};
+pub use error::{Error, Result};
 pub use host_bridge::{AsyncOpKind, ModActionRequest, ModTimer, ModVmServices, OrbisHostSnapshot, PendingAsyncCall};
 pub use io_backend::{
     AsyncIoBackend, DEFAULT_IO_TIMEOUT_MS, ExecOptions, ExecResult, FetchOptions, FetchResponse, MAX_EXEC_OUTPUT_BYTES, MAX_FETCH_BODY_BYTES,

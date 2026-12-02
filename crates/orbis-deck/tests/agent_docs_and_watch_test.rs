@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use orbis_deck::{
     COMMAND_CATALOG, HomeChangeKind, HomeHotWatcher, NativeSlot, OrbisHome, classify_home_path, render_agents_md, render_orbis_api_dts, render_orbis_ui_dts,
     write_agent_docs,

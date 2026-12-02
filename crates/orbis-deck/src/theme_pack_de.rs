@@ -1,7 +1,7 @@
 use crate::config_home::valid_slug;
+use crate::error::{Result, bail};
 use crate::layout_v2::BlockContent;
 use crate::theme_pack::{MiniPlayerOverride, SemanticColors, ThemeChrome, ThemeLayoutRef, ThemeMode, ThemeModsSpec, ThemePack, ThemePalette, ThemeTypography};
-use anyhow::{Result, bail};
 use serde::{Deserialize, Deserializer};
 use std::collections::BTreeMap;
 

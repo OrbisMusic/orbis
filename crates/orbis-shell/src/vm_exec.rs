@@ -40,30 +40,30 @@ where
 }
 
 pub(crate) fn instantiate_view<'js>(ctx: &Ctx<'js>, ns: &Object<'js>) -> rquickjs::Result<Object<'js>> {
-    let default_val: Value = ns.get("default")?;
+    let default_val: Value<'_> = ns.get("default")?;
     let instance = if let Ok(ctor) = Constructor::from_value(default_val.clone()) {
-        ctor.construct::<_, Object>(())?
+        ctor.construct::<_, Object<'_>>(())?
     } else if let Some(obj) = default_val.into_object() {
         obj
     } else {
         return Err(Exception::throw_type(ctx, "mod must default-export a View class"));
     };
-    if !instance.get::<_, Value>("render")?.is_function() {
+    if !instance.get::<_, Value<'_>>("render")?.is_function() {
         return Err(Exception::throw_type(ctx, "mod View must define render(cx)"));
     }
     Ok(instance)
 }
 
 pub(crate) fn call_view_init<'js>(ctx: &Ctx<'js>, view: &Object<'js>, bridge: &Rc<RefCell<HostBridgeState>>) -> rquickjs::Result<()> {
-    let init_val: Value = view.get("init")?;
+    let init_val: Value<'_> = view.get("init")?;
     let Some(init_fn) = init_val.into_function() else {
         return Ok(());
     };
     let props_json = bridge.borrow().props_json.clone();
-    let json_ns: Object = ctx.globals().get("JSON")?;
-    let parse_fn: Function = json_ns.get("parse")?;
-    let props_val: Value = parse_fn.call((props_json,))?;
-    let cx_val: Value = ctx.globals().get("__orbis_cx")?;
+    let json_ns: Object<'_> = ctx.globals().get("JSON")?;
+    let parse_fn: Function<'_> = json_ns.get("parse")?;
+    let props_val: Value<'_> = parse_fn.call((props_json,))?;
+    let cx_val: Value<'_> = ctx.globals().get("__orbis_cx")?;
     init_fn.call::<_, ()>((This(view.clone()), props_val, cx_val))
 }
 

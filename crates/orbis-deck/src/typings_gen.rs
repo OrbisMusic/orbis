@@ -1,4 +1,4 @@
-use anyhow::Result;
+use crate::error::Result;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -42,6 +42,7 @@ pub fn export_orbis_deck_dts(decks_dir: &Path) -> Result<PathBuf> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::{ORBIS_DECK_DTS, PREVIEW_STATE_JSON};
 

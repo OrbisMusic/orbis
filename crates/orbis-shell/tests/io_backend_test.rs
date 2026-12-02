@@ -1,3 +1,7 @@
+#![allow(clippy::unwrap_used)]
+// `libc::kill(pid, 0)` probes whether the backgrounded grandchild survived.
+#![allow(unsafe_code)]
+
 use orbis_control::TokioRuntimeHost;
 use orbis_deck::{CapabilityGrant, CapabilitySpec, FsAccess, ModManifest, OrbisHome, UserSettings};
 use orbis_shell::{AsyncIoBackend, CapError, CapabilityEnforcer, ExecOptions, FetchOptions, MAX_TEXT_FILE_BYTES};
@@ -164,9 +168,11 @@ fn exec_env_is_cleared_to_allowlist_and_timeout_kills_process_group() {
     let pid: i32 = fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
     // kill(pid, 0) fails once the process is gone (a zombie is reaped by launchd/init quickly).
+    // SAFETY: signal 0 only checks that `pid` exists; it sends nothing.
     while unsafe { libc::kill(pid, 0) } == 0 && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
+    // SAFETY: signal 0 only checks that `pid` exists; it sends nothing.
     assert_ne!(unsafe { libc::kill(pid, 0) }, 0, "grandchild {pid} survived timeout");
     let _ = fs::remove_dir_all(&root);
 }

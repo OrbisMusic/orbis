@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use orbis_deck::{
     AppearanceMode, COMMAND_CATALOG, CapabilityGrant, CapabilitySpec, FsAccess, KeyBindingAction, KeyScope, KeymapConfig, ModManifest, ModOverrides, ModPlace,
     OrbisHome, OverlayKind, UserSettings, is_escape_hatch, load_keymap_or_last_good, load_mod_manifest, load_settings_or_last_good, migrate_legacy_theme_id,

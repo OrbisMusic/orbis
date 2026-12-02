@@ -2,39 +2,9 @@
 
 use crate::path_guard::{is_protected_write_target, is_sensitive_user_path, resolve_path, verify_shipped_mod};
 use orbis_deck::{FsAccess, ModManifest, OrbisHome, UserSettings, valid_slug};
-use std::error::Error;
-use std::fmt;
 use std::path::{Path, PathBuf};
 
-/// Capability enforcement and bounded async I/O errors.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CapError {
-    NotDeclared,
-    NotGranted,
-    ProtectedPath,
-    DomainNotAllowed,
-    BinaryNotAllowed,
-    NotRegularFile,
-    FileTooLarge,
-    IoError(String),
-}
-
-impl fmt::Display for CapError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NotDeclared => f.write_str("capability not declared in mod manifest"),
-            Self::NotGranted => f.write_str("capability not granted by user settings"),
-            Self::ProtectedPath => f.write_str("path is protected by anti-escalation guard"),
-            Self::DomainNotAllowed => f.write_str("network domain not allowed by manifest"),
-            Self::BinaryNotAllowed => f.write_str("executable binary not allowed by manifest"),
-            Self::NotRegularFile => f.write_str("target path is not a regular file"),
-            Self::FileTooLarge => f.write_str("file exceeds 1 MiB size limit"),
-            Self::IoError(msg) => write!(f, "io error: {msg}"),
-        }
-    }
-}
-
-impl Error for CapError {}
+pub use crate::error::CapError;
 
 /// Verifies `mods/<mod_name>/` files match `installed.json` BLAKE3 hashes with no extra files.
 #[must_use]
@@ -167,4 +137,5 @@ mod net;
 pub(crate) use net::{PublicOnlyResolver, check_net_allowlist};
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests;

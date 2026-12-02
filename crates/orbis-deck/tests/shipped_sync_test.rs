@@ -1,3 +1,5 @@
+#![allow(clippy::unwrap_used)]
+
 use orbis_deck::{OrbisHome, ShippedAsset, sync_shipped_workspace};
 use std::collections::HashMap;
 use std::fs;

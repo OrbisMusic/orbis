@@ -1,7 +1,7 @@
 use crate::config_home::{OrbisHome, valid_slug, write_atomic};
+use crate::error::{Context, Result, bail};
 use crate::layout_v2::{LayoutNodeV2, LayoutTree};
 use crate::layout_v2_types::{FloatingAlign, FloatingEdge, NodeSize, StackActive};
-use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;

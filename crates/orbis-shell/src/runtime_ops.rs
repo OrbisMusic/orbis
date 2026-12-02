@@ -124,7 +124,7 @@ fn mount_fresh_vm(env: &MountEnv<'_>, mod_name: &str, props: &Value, snap: &Orbi
         settings: env.settings.clone(),
         shipped_verified: is_shipped_mod_verified(env.home, mod_name),
     };
-    let mut vm = ModVmInstance::mount_with_services(&mod_dir, manifest, props.clone(), false, snap, services);
+    let mut vm = ModVmInstance::mount_with_services(&mod_dir, manifest, props.clone(), false, snap, services).map_err(|e| e.to_string())?;
     if vm.is_tripped() {
         let msg = vm.error_message().unwrap_or("mod init failed").to_string();
         vm.shutdown();

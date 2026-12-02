@@ -1,6 +1,6 @@
 use crate::config_home::{OrbisHome, valid_slug};
+use crate::error::{Result, bail};
 pub use crate::keymap_chord::{is_escape_hatch, normalize_chord};
-use anyhow::{Result, bail};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 use std::collections::BTreeMap;
