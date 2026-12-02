@@ -1,30 +1,30 @@
 # Agent & Contributor Guide
 
-Orbis Music is a local music player for macOS (Rust + GPUI), being upgraded in place to these rules. These rules are binding.
+Orbis Music is a local music player for macOS (Rust + GPUI). These rules are binding.
 
 UI, UX and behaviour stay identical while the code changes: layout, visual and timing constants, i18n keys, `ElementId`s, keys, menus, sort orders, queue semantics and notifications do not change unless the owner decides otherwise. Existing tests are the oracle.
 
-## Migration status
-
-Wave 9 in progress: see `.github/conformance/oversize.txt`; crates without `[lints] workspace = true` are not yet conformant.
-
 ## Architecture
 
-Target dependency graph. The 17 crates keep their `orbis-*` names; the binary `orbis` is built by `orbis-cli`.
+Dependency graph across the 17 workspace crates (the binary `orbis` is built by `orbis-cli`). All crates inherit `[lints] workspace = true`.
 
 ```text
 orbis-cli ──► orbis-ui ──► orbis-control ──► orbis-audio ──► orbis-audio-mac, orbis-decoder, orbis-dsp
-    │             │              └────────► orbis-db, orbis-library, orbis-search, orbis-analysis
-    │             ├──► orbis-deck, orbis-shell, orbis-remote, orbis-mcp, orbis-catalog
-    └──► orbis-control
-every crate ──► orbis-types
+    │             │              ├────────► orbis-db, orbis-library, orbis-search, orbis-analysis, orbis-deck
+    │             │              └────────► orbis-types
+    │             ├──► orbis-shell ──► orbis-control, orbis-deck
+    │             ├──► orbis-remote ──► orbis-control, orbis-db, orbis-types
+    │             ├──► orbis-mcp ──► orbis-control, orbis-analysis, orbis-catalog, orbis-deck, orbis-types
+    │             ├──► orbis-catalog ──► orbis-db, orbis-types
+    │             └──► orbis-deck
+    └──► orbis-control, orbis-db, orbis-mcp, orbis-remote, orbis-deck, orbis-shell
+every crate except orbis-deck, orbis-decoder, orbis-shell ──► orbis-types (orbis-decoder ──► orbis-dsp ──► orbis-types)
 ```
-
-Today `orbis-ui` still depends directly on `orbis-audio`, `orbis-db`, `orbis-dsp`, `orbis-library` and `orbis-analysis`; these edges are being removed and no new ones may be added.
 
 - `orbis-types` holds domain types, commands, events, queries and errors, with no I/O.
 - Dependencies point one way. The UI stack is raw GPUI, vendored and patched at `vendor/gpui` (with `vendor/taffy`); only `orbis-ui` imports `gpui`.
-- `orbis-ui` may depend only on `orbis-types`, `orbis-control`, `orbis-deck`, `orbis-shell`, `orbis-remote`, `orbis-mcp` and `orbis-catalog`; never on `orbis-audio`, `orbis-audio-mac`, `orbis-decoder`, `orbis-dsp`, `orbis-db`, `orbis-library`, `orbis-search` or `orbis-analysis`. Types the UI needs move into `orbis-types` or travel as core commands and events.
+- `orbis-ui` depends only on `orbis-types`, `orbis-control`, `orbis-deck`, `orbis-shell`, `orbis-remote`, `orbis-mcp` and `orbis-catalog`; never on `orbis-audio`, `orbis-audio-mac`, `orbis-decoder`, `orbis-dsp`, `orbis-db`, `orbis-library`, `orbis-search` or `orbis-analysis` (enforced by `crates/orbis-ui/tests/ui_dependencies_test.rs`; `orbis-control` currently re-exports `analysis`, `audio`, `db`, `dsp` and `library`).
+- Neither `OrbisCore` nor `OrbisApp` holds the library in RAM (`core_struct_has_no_library_vec` in `orbis-control`, `no_whole_library_structures` in `orbis-ui`). Pages read bounded keyset pages (`LibraryPages` / `PageSource` / `TrackCache`).
 
 ## Performance budgets
 
@@ -51,8 +51,10 @@ Design every data path for 1,000,000 tracks from the start:
 
 ## Threads
 
-- The UI never waits on the core or the disk, and never calls SQLite or CoreAudio. It sends commands, receives events and requests pages of data asynchronously.
-- Only `orbis-db` opens SQLite for writing; the writer actor in `orbis-db` is the single writer.
+- The UI never waits on the core or the disk (`CoreHandle::post`, `OrbisApp::store_write`, `QueryHandle`; guarded by `crates/orbis-ui/tests/no_blocking_core_calls.rs`), and never calls SQLite or CoreAudio directly.
+- Only `orbis-db` opens SQLite for writing; `OrbisDb` (`orbis-db-writer` thread) is the single writer actor, while `start_readers` runs read-only connections behind `QueryHandle`.
+- QuickJS mod VMs run on the dedicated `orbis-shell` thread (`ShellThread`) with per-VM (`32 MiB` heap, `16 ms` render, `250 ms` close) and global (`8` VMs, `128 MiB` heap, `25%` CPU) budgets.
+- Folder scanning (`orbis-scan`) and missing-file reconciliation (`orbis-reconcile`) run on background threads at utility QoS, paced to `SCAN_CPU_SHARE` (`25%` of one core).
 - No allocation, lock or I/O in the audio callback.
 - The bit-perfect path never modifies samples.
 
@@ -60,14 +62,15 @@ Design every data path for 1,000,000 tracks from the start:
 
 - `unsafe` only in modules that call Apple or OS APIs, opened with `#![allow(unsafe_code)]`, with a `SAFETY` comment on every block.
 - `unwrap` and `expect` only in tests (`#[allow(clippy::unwrap_used)]` on the test module). Never silence lints broadly; a pedantic exception goes in the crate that needs it, with the reason.
-- Libraries return typed errors (`thiserror`, `pub enum Error` in `src/error.rs`); `orbis-ui` and `orbis-cli` are the app layer and use `anyhow::Result`. Surface errors the user needs to the UI as notifications.
-- Format with the root `rustfmt.toml`. Files are at most 250 lines after `cargo fmt`. Files listed in `.github/conformance/oversize.txt` are exempt until split; the `conformance` test in `orbis-cli` fails when an unlisted file exceeds 250 lines or a listed one no longer does, so the list only shrinks.
+- Libraries return typed errors (`thiserror`, `pub enum Error` in `src/error.rs`); `orbis-ui` and `orbis-cli` are the app layer and use `anyhow::Result`. Surface errors the user needs to the UI as notifications (including mid-track read errors via `CoreEvent::ReadFailed`).
+- Format with the root `rustfmt.toml` (`edition = "2024"`, `max_width = 160`, `use_small_heuristics = "Max"`). Files are at most 250 lines after `cargo fmt`.
+- Ratchets in `crates/orbis-cli/tests/conformance.rs` enforce that `.github/conformance/oversize.txt` and `MAX_RAW_APP_NOTIFY` (`317`) only shrink, and ban `window.refresh()` in `orbis-ui`.
 - `ElementId`s are stable and keyed by domain IDs (e.g. `("note-row", uid)`), never by vector index.
 - Ported code brings its tests; split long files while porting and leave out-of-scope code behind.
 
 ## Verification
 
-All four must pass in CI before every merge (`cargo-deny` is required):
+All four must pass in CI before every merge (`cargo-deny` is required; see `justfile` recipes `just lint`, `just test`, `just deny`):
 
 ```bash
 cargo fmt --all -- --check

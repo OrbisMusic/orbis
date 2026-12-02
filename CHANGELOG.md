@@ -13,6 +13,8 @@ Update the top version heading here (`## [X.Y.Z] - YYYY-MM-DD`) to update the ve
 - Media keys, Control Center and AirPods buttons control playback.
 
 ### Changed
+- Big libraries use far less memory; the library is read from the catalog page by page.
+- Read errors during playback show a notice.
 - Mix titles end in Playfair Display Italic on the hero, the daylist card and the mix page.
 - Spotlight scrolls through up to 50 results and keeps the selection in view; long titles end in an ellipsis.
 - Up Next rows drop the AI and ⋯ buttons.

@@ -101,9 +101,13 @@ Orbis needs a recent stable Rust toolchain (edition 2024) and Xcode command line
 git clone https://github.com/vunamhung/orbis-music.git
 cd orbis-music
 just run        # build, dev-sign and launch a debug build
+just check      # type-check all workspace crates and targets
 just test       # run the workspace tests
+just lint       # check rustfmt.toml formatting and clippy -D warnings
+just deny       # check licenses and advisories with cargo-deny
 just mac        # build a release Orbis Music.app
-just --list     # list every recipe
+just dist       # build the smallest CI distribution binary
+just --list     # list every recipe (profile, release, fmt, doc, sign, clean, ...)
 ```
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) to see how the crates fit together.
@@ -112,11 +116,11 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) to see how the crates fit together.
 
 Orbis is developed by one maintainer working with AI coding agents (Claude). Most commits are co-authored by an agent, and the `Co-Authored-By` trailers in the history say which.
 
-The checks that hold that work to a standard are in the repository:
+The architecture and checks that hold that work to a standard are in the repository:
 
-- [AGENTS.md](AGENTS.md) holds the rules that bind agents and people alike: the crate dependency graph, the thread rules, the performance budgets, and where `unsafe` is allowed.
-- CI runs `cargo fmt`, `cargo clippy -D warnings`, the workspace tests and `cargo deny` on every push and pull request, and a release is tagged only after they pass.
-- The workspace has more than 600 tests, and the audio, DSP and library crates do not depend on the UI, so they are tested without a window.
+- [AGENTS.md](AGENTS.md) holds the binding rules: the 17-crate dependency graph (with `orbis-ui` decoupled from audio/DB/library crates), single-writer SQLite (`OrbisDb`) with keyset-paged `Listing`s (`PageSource` / `TrackCache`), on-demand utility-QoS scanning, targeted rendering (`Dirty` regions, cached leaf views, `RenderCounters`), the dedicated `orbis-shell` QuickJS mod thread with per-VM and global budgets, and 1,000,000-track performance budgets (`< 500 MB` peak RAM, `< 50%` of one core, `<= 8.3 ms` frame time).
+- CI runs `cargo fmt` (configured by [rustfmt.toml](rustfmt.toml)), `cargo clippy -D warnings`, the workspace tests (including the conformance ratchets in `crates/orbis-cli/tests/conformance.rs` and `.github/conformance/oversize.txt`), and `cargo deny` on every push and pull request; a release is tagged only after they pass.
+- The workspace has more than 800 tests, and the audio, DSP and library crates do not depend on the UI, so they are tested without a window.
 - The Fidelity Ledger reports what the audio path did for each track, so you can check a bit-perfect claim on your own DAC.
 
 If the app does something this README says it does not, or the other way round, please [open an issue](https://github.com/vunamhung/orbis-music/issues/new/choose).
