@@ -82,7 +82,6 @@ fn scale_bench() {
     table.title_query = "track 12".into();
     time("table rows (title filter)", || table.visible_indices(&tracks, 1, &liked, &ratings, &plays));
 
-    time("offline search (\"artist 7\")", || crate::search::cache::offline_matches(&tracks, &[], "artist 7"));
     let biggest = artists.iter().max_by_key(|g| g.tracks.len()).expect("artists");
     time("artist detail page", || crate::detail_page::build_detail_page(&tracks, &biggest.tracks, |_| false));
 }

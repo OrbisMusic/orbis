@@ -2,6 +2,7 @@
 //! scans from the nearest known anchor (`anchors`), and is read with index seeks from there, never `OFFSET`.
 
 mod anchors;
+pub(crate) mod search;
 pub(crate) mod artists;
 mod home;
 mod genre_facts;

@@ -1,116 +1,109 @@
 use crate::album_card::AlbumCardData;
-use crate::library_logic::{group_albums, norm_key, track_matches_query};
+use crate::library_logic::norm_key;
+use crate::library_view::LibraryPages;
+use crate::region_views::Dirty;
+use crate::state::OrbisApp;
+use gpui::Context;
 use orbis_catalog::{AudioFormat, build_download_path, default_downloads_dir};
-use orbis_types::{SearchHit, SearchHitKind, Track};
-use std::collections::{HashMap, HashSet};
+use orbis_types::queries::SearchSection;
+use orbis_types::{QueryHandle, QueryRequest, Track};
+use std::collections::HashMap;
 use std::path::PathBuf;
 
-#[derive(Debug, Clone, Default)]
+/// `(catalog epoch, query, hits_rev)` a section was read for.
+type SectionKey = (u64, String, u64);
+
+/// The Search page's local section besides `pages.search` (`SearchSection`) for the newest query and hits, read once
+/// per catalog change; the last answer stays shown until the next one lands, like the listing's rows.
 pub struct OfflineCache {
-    query_norm: String,
-    tracks_rev: u64,
-    hits_rev: u64,
-    /// Shared by every result row's click handler, so it must be cheap to clone (a broad query matches millions).
-    pub track_ids: std::sync::Arc<[String]>,
-    pub(crate) albums: Vec<AlbumCardData>,
-    pub artists: Vec<String>,
-    /// The match for the newest query; big libraries scan on a worker and the previous results stay meanwhile.
-    build: crate::bg_cache::BgCache<OfflineMatches>,
+    shown: Option<OfflineMatches>,
+    /// Bumped on every catalog change.
+    epoch: u64,
+    /// The last read sent; only its answer is taken.
+    asked: Option<SectionKey>,
+    queries: QueryHandle,
 }
 
-/// Library matches of one query: ids only, so a result from an older query or catalog is safe to show.
+/// The index's track hits the library shows, how many of them the text matches too, and the first albums and artists.
 #[derive(Debug, Default)]
 pub(crate) struct OfflineMatches {
-    track_ids: std::sync::Arc<[String]>,
-    albums: Vec<AlbumCardData>,
-    artists: Vec<String>,
+    pub hits: Vec<Track>,
+    pub hits_in_listing: u64,
+    pub albums: Vec<AlbumCardData>,
+    pub artists: Vec<String>,
+}
+
+impl OfflineMatches {
+    pub(crate) fn of(s: SearchSection) -> Self {
+        let albums = s
+            .albums
+            .into_iter()
+            .map(|a| AlbumCardData {
+                key: a.key,
+                lead_id: a.lead.id,
+                album: a.lead.album,
+                artist: a.lead.artist,
+                cover_path: a.lead.cover_path,
+                track_ids: a.track_ids,
+            })
+            .collect();
+        Self { hits: s.hits, hits_in_listing: s.hits_in_listing, albums, artists: s.artists }
+    }
+
+    /// Matches in all: the hits, then the listing's `listed` rows the hits do not already hold.
+    pub(crate) fn track_total(&self, listed: u64) -> u64 {
+        self.hits.len() as u64 + listed.saturating_sub(self.hits_in_listing)
+    }
 }
 
 impl OfflineCache {
-    pub fn clear(&mut self) {
-        self.query_norm.clear();
-        self.track_ids = Default::default();
-        self.albums.clear();
-        self.artists.clear();
+    pub fn new(queries: QueryHandle) -> Self {
+        Self { shown: None, epoch: 0, asked: None, queries }
     }
 
-    pub fn sync(
-        &mut self,
-        tracks: &std::sync::Arc<Vec<Track>>,
-        track_index: &HashMap<String, usize>,
-        offline_hits: &[SearchHit],
-        query: &str,
-        tracks_rev: u64,
-        hits_rev: u64,
-    ) {
-        let q = query.trim().to_lowercase();
-        if self.query_norm == q && self.tracks_rev == tracks_rev && self.hits_rev == hits_rev {
-            return;
-        }
-        if q.is_empty() {
-            self.clear();
-            (self.tracks_rev, self.hits_rev) = (tracks_rev, hits_rev);
-            return;
-        }
-        let key = {
-            use std::hash::{Hash, Hasher};
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            (&q, tracks_rev, hits_rev).hash(&mut h);
-            h.finish()
-        };
-        let inline = tracks.len() < crate::bg_cache::BG_MIN_ITEMS;
-        let Some(m) = self.build.try_get(key, 0, inline, || {
-            let hits: Vec<usize> = offline_hits.iter().filter(|h| h.kind == SearchHitKind::Track).filter_map(|h| track_index.get(&h.id).copied()).collect();
-            let (tracks, q) = (std::sync::Arc::clone(tracks), q.clone());
-            move || offline_matches(&tracks, &hits, &q)
-        }) else {
-            return;
-        };
-        (self.query_norm, self.tracks_rev, self.hits_rev) = (q, tracks_rev, hits_rev);
-        self.track_ids = std::sync::Arc::clone(&m.track_ids);
-        self.albums = m.albums.clone();
-        self.artists = m.artists.clone();
+    pub fn invalidate(&mut self) {
+        self.epoch += 1;
+    }
+
+    /// The last answer, possibly for an older query until the newest lands.
+    pub(crate) fn shown(&self) -> Option<&OfflineMatches> {
+        self.shown.as_ref()
+    }
+
+    /// True when `(q, hits_rev)` was not asked since the last catalog change.
+    pub(crate) fn needs(&self, q: &str, hits_rev: u64) -> bool {
+        self.asked.as_ref().is_none_or(|(epoch, asked_q, rev)| (*epoch, asked_q.as_str(), *rev) != (self.epoch, q, hits_rev))
+    }
+
+    /// Takes the answer to `key`; true when it is the newest read's (repaint).
+    fn landed(&mut self, key: &SectionKey, got: Option<SearchSection>) -> bool {
+        let Some(s) = got.filter(|_| self.asked.as_ref() == Some(key)) else { return false };
+        self.shown = Some(OfflineMatches::of(s));
+        true
     }
 }
 
-/// Index hits first (`hits`: track positions), then every other track matching `q` (trimmed, lowercased).
-pub(crate) fn offline_matches(tracks: &[Track], hits: &[usize], q: &str) -> OfflineMatches {
-    let mut seen_ids = HashSet::new();
-    let mut matched: Vec<&Track> = Vec::new();
-    for tr in hits.iter().filter_map(|&i| tracks.get(i)) {
-        if seen_ids.insert(tr.id.as_str()) {
-            matched.push(tr);
+impl LibraryPages {
+    /// Reads the section for `q` (trimmed, lowercased) and the index's track `hits` unless asked since the last change;
+    /// call (via `after_render`) while the section is shown. A failed read is not retried before the next change.
+    pub(crate) fn want_offline(&mut self, q: String, hits: Vec<String>, hits_rev: u64, cx: &mut Context<'_, OrbisApp>) {
+        let c = &mut self.offline;
+        if !c.needs(&q, hits_rev) {
+            return;
         }
-    }
-    for tr in tracks {
-        if track_matches_query(tr, q) && seen_ids.insert(tr.id.as_str()) {
-            matched.push(tr);
-        }
-    }
-    let albums = group_albums(&matched)
-        .into_iter()
-        .take(6)
-        .map(|g| AlbumCardData {
-            key: g.key,
-            lead_id: g.lead.id.clone(),
-            album: g.lead.album.clone(),
-            artist: g.lead.artist.clone(),
-            cover_path: g.lead.cover_path.clone(),
-            track_ids: g.tracks.iter().map(|t| t.id.clone()).collect(),
+        let key = (c.epoch, q.clone(), hits_rev);
+        c.asked = Some(key.clone());
+        let queries = c.queries.clone();
+        cx.spawn(async move |this, cx| {
+            let got = queries.ask(|r| QueryRequest::SearchSection(q, hits, r)).await;
+            let _ = this.update(cx, |app, cx| {
+                if app.pages.offline.landed(&key, got) {
+                    app.invalidate(Dirty::Library, cx);
+                }
+            });
         })
-        .collect();
-    let mut artist_seen = HashSet::new();
-    let mut artists = Vec::new();
-    for tr in &matched {
-        let low = tr.artist.to_lowercase();
-        if low.contains(q) && artist_seen.insert(low) {
-            artists.push(tr.artist.clone());
-            if artists.len() >= 8 {
-                break;
-            }
-        }
+        .detach();
     }
-    OfflineMatches { track_ids: matched.iter().map(|t| t.id.clone()).collect(), albums, artists }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -175,5 +168,31 @@ impl LocalLibraryIndex {
         }
         let n_artist = norm_key(artist);
         self.by_title.get(&n_title)?.iter().find_map(|(a, id)| (n_artist.is_empty() || a == &n_artist).then_some(id.as_str()))
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::OfflineCache;
+    use orbis_types::QueryHandle;
+    use orbis_types::queries::SearchSection;
+
+    #[test]
+    fn section_reads_once_per_query_and_change_and_drops_stale_answers() {
+        let mut c = OfflineCache::new(QueryHandle(async_channel::bounded(1).0));
+        assert!(c.needs("anh", 1));
+        let first = (c.epoch, "anh".to_string(), 1);
+        c.asked = Some(first.clone());
+        assert!(!c.needs("anh", 1), "asked already");
+        assert!(c.needs("anh", 2), "new hits");
+        let newer = (c.epoch, "anh".to_string(), 2);
+        c.asked = Some(newer.clone());
+        assert!(!c.landed(&first, Some(SearchSection::default())), "an older read is dropped");
+        assert!(c.shown().is_none());
+        assert!(c.landed(&newer, Some(SearchSection { hits_in_listing: 3, ..Default::default() })));
+        c.invalidate();
+        assert!(c.needs("anh", 2), "a catalog change reads again");
+        assert_eq!(c.shown().unwrap().hits_in_listing, 3, "kept until the new answer");
     }
 }

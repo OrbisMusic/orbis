@@ -32,6 +32,8 @@ pub struct LibraryQuery {
     pub title_q: String,
     pub artist_q: String,
     pub album_q: String,
+    /// Matches the title, artist, album or genre (the Search page's local tracks).
+    pub any_q: String,
     pub sort: QuerySort,
     pub asc: bool,
 }
@@ -50,6 +52,7 @@ impl Default for LibraryQuery {
             title_q: String::new(),
             artist_q: String::new(),
             album_q: String::new(),
+            any_q: String::new(),
             sort: QuerySort::Artist,
             asc: true,
         }

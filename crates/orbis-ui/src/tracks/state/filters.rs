@@ -32,6 +32,7 @@ impl TracksViewState {
             title_q: norm(&self.title_query),
             artist_q: norm(&self.artist_query),
             album_q: norm(&self.album_query),
+            any_q: String::new(),
             sort,
             asc: self.sort_asc,
         }

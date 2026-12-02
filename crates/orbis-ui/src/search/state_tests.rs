@@ -103,8 +103,6 @@ fn sync_caches_and_clear_query_stay_consistent() {
     let lib = std::sync::Arc::new(tracks.clone());
     st.sync_caches(&lib, &index, 1);
 
-    assert_eq!(&*st.offline_cache.track_ids, ["t1"]);
-    assert_eq!(st.offline_cache.albums.len(), 1);
     let find = |st: &SearchViewState| st.local_index.find_existing("Miles Davis", "Alb", "So What", None, &AudioFormat::Flac).map(str::to_string);
     assert_eq!(find(&st), None, "no online results: the library index is not built");
     st.local_index.sync(&tracks, 1);
@@ -115,6 +113,5 @@ fn sync_caches_and_clear_query_stay_consistent() {
     st.clear_query();
     assert!(st.query.is_empty());
     assert!(st.committed_query.is_empty());
-    assert!(st.offline_cache.track_ids.is_empty());
     assert!(st.confirm_album_id.is_none());
 }

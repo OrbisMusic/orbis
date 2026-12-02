@@ -1,25 +1,20 @@
 #![allow(clippy::unwrap_used)]
 
-use super::state::SearchViewState;
-use orbis_types::{SearchHit, SearchHitKind, Track};
-use std::collections::HashMap;
-use std::sync::Arc;
+use super::cache::OfflineMatches;
+use super::offline_section::local_query;
+use crate::tracks::query_equivalence_tests::{Library, library_of, query_ids};
+use orbis_types::{PersistedSession, SearchHitKind};
 
 const ANH_TITLES: [&str; 5] = ["Anh Còn Nợ Em", "Thành phố buồn", "Bức Tranh", "Thanh Xuân", "Ánh Trăng"];
 
-fn oracle_library() -> (Arc<Vec<Track>>, HashMap<String, usize>) {
+fn oracle_library() -> Library {
     let mut tracks = crate::tracks::query_equivalence_tests::fixture(2_000);
     for (i, tr) in tracks.iter_mut().enumerate() {
         if i % 23 == 0 {
             tr.title = ANH_TITLES[(i / 23) % ANH_TITLES.len()].into();
         }
     }
-    let index = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
-    (Arc::new(tracks), index)
-}
-
-fn hit(kind: SearchHitKind, id: &str) -> SearchHit {
-    SearchHit { kind, id: id.into(), title: String::new(), subtitle: String::new(), score: 1.0 }
+    library_of("search-oracle", tracks, PersistedSession::default())
 }
 
 fn digest_strs<'a>(items: impl IntoIterator<Item = &'a str>) -> String {
@@ -31,8 +26,9 @@ fn digest_strs<'a>(items: impl IntoIterator<Item = &'a str>) -> String {
     h.finalize().to_hex()[..16].to_string()
 }
 
-fn run_search_case(tracks: &Arc<Vec<Track>>, index: &HashMap<String, usize>, name: &str) -> (usize, usize, String, String, String, String) {
-    let (query, hits) = match name {
+/// The section as the page builds it: the section read (hits, albums, artists), then the text listing without the hits.
+fn run_search_case(lib: &Library, name: &str) -> (usize, usize, String, String, String, String) {
+    let (query, hits): (&str, Vec<(SearchHitKind, &str)>) = match name {
         "anh" => ("anh", vec![]),
         "anh_ws" => ("  Anh  ", vec![]),
         "so_what" => ("so what", vec![]),
@@ -43,25 +39,26 @@ fn run_search_case(tracks: &Arc<Vec<Track>>, index: &HashMap<String, usize>, nam
         "anh_hits" => (
             "anh",
             vec![
-                hit(SearchHitKind::Track, "local-5"),
-                hit(SearchHitKind::Track, "seed-0"),
-                hit(SearchHitKind::Album, "local-1"),
-                hit(SearchHitKind::Track, "missing-9999"),
+                (SearchHitKind::Track, "local-5"),
+                (SearchHitKind::Track, "seed-0"),
+                (SearchHitKind::Album, "local-1"),
+                (SearchHitKind::Track, "missing-9999"),
             ],
         ),
         "none_zzz" => ("zzzz-no-hit", vec![]),
         other => panic!("unknown search case {other}"),
     };
-    let mut st = SearchViewState { query: query.into(), committed_query: query.into(), offline_hits: hits, offline_hits_rev: 1, ..Default::default() };
-    st.sync_caches(tracks, index, 1);
-    let c = &st.offline_cache;
-    let total = c.track_ids.len();
-    let section_total = c.track_ids.len() + c.albums.len();
-    let digest = digest_strs(c.track_ids.iter().map(String::as_str));
-    let first20 = c.track_ids.iter().take(20).map(String::as_str).collect::<Vec<_>>().join(",");
-    let albums = c.albums.iter().map(|a| format!("{}={}", a.key, a.lead_id)).collect::<Vec<_>>().join(";");
-    let artists = c.artists.join(";");
-    (total, section_total, digest, first20, albums, artists)
+    let q = query.trim().to_lowercase();
+    let hit_ids: Vec<String> = hits.iter().filter(|(kind, _)| *kind == SearchHitKind::Track).map(|(_, id)| (*id).to_string()).collect();
+    let listed = query_ids(lib, &local_query(&q));
+    let m = OfflineMatches::of(lib.store.search_section(&q, &hit_ids).unwrap());
+    let mut ids: Vec<&str> = m.hits.iter().map(|t| t.id.as_str()).collect();
+    ids.extend(listed.iter().map(String::as_str).filter(|id| !m.hits.iter().any(|t| t.id == *id)));
+    assert_eq!(m.track_total(listed.len() as u64), ids.len() as u64, "{name}: the count the page shows");
+    let digest = digest_strs(ids.iter().copied());
+    let first20 = ids.iter().take(20).copied().collect::<Vec<_>>().join(",");
+    let albums = m.albums.iter().map(|a| format!("{}={}", a.key, a.lead_id)).collect::<Vec<_>>().join(";");
+    (ids.len(), ids.len() + m.albums.len(), digest, first20, albums, m.artists.join(";"))
 }
 
 const CASES: [&str; 9] = ["anh", "anh_ws", "so_what", "miles", "dat", "kind_blue", "jazz", "anh_hits", "none_zzz"];
@@ -80,7 +77,7 @@ none_zzz|0|0|af1349b9f5f9a1a6|||
 
 #[test]
 fn search_local_matches_old_order() {
-    let (tracks, index) = oracle_library();
+    let lib = oracle_library();
     let lines: Vec<&str> = GOLDEN.lines().filter(|l| !l.is_empty()).collect();
     assert_eq!(lines.len(), CASES.len());
     for line in lines {
@@ -88,7 +85,7 @@ fn search_local_matches_old_order() {
         assert_eq!(p.len(), 7, "bad golden row: {line}");
         let (name, exp_total, exp_sec, exp_digest, exp_first20, exp_albums, exp_artists) =
             (p[0], p[1].parse::<usize>().unwrap(), p[2].parse::<usize>().unwrap(), p[3], p[4], p[5], p[6]);
-        let (total, sec_total, digest, first20, albums, artists) = run_search_case(&tracks, &index, name);
+        let (total, sec_total, digest, first20, albums, artists) = run_search_case(&lib, name);
         assert_eq!(total, exp_total, "{name}: total");
         assert_eq!(sec_total, exp_sec, "{name}: section total");
         assert_eq!(digest, exp_digest, "{name}: digest");

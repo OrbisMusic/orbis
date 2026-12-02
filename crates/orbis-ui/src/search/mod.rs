@@ -3,6 +3,7 @@ pub(crate) mod cache;
 mod header;
 pub(crate) mod ime;
 pub(crate) mod input_box;
+mod offline_row;
 mod offline_section;
 mod online_section;
 mod ops;
@@ -16,6 +17,7 @@ mod state_tests;
 pub(crate) mod text_edit;
 mod transfers;
 
+pub(crate) use offline_section::local_query;
 pub(crate) use ops::SEARCH_DEBOUNCE_MS;
 pub use state::{PreviewStatus, SearchScope, SearchViewState, SourceFilter};
 
@@ -46,17 +48,20 @@ pub fn render_search_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, Orbis
     let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| (d.as_millis() % 60_000) as f32 / 1000.0).unwrap_or(0.0);
 
     let committed = app.search_view.committed_query.trim();
-    let offline = &app.search_view.offline_cache;
     let online = app.search_view.filtered_online_items();
-    let offline_n = offline.track_ids.len() + offline.albums.len();
+    let (offline_tracks, offline_albums) = offline_section::offline_counts(app);
+    let offline_n = usize::try_from(offline_tracks).unwrap_or(usize::MAX).saturating_add(offline_albums);
     let online_n = online.len();
 
+    if !committed.is_empty() {
+        offline_section::want_section(app, cx);
+    }
     let body: AnyElement = if committed.is_empty() && !app.search_view.online_loading {
         render_discovery_empty(app, p, cx)
     } else {
         let mut sections = div().w_full().pt(p.px(16.0)).pb(p.px(40.0)).flex().flex_col();
         if app.search_view.scope != SearchScope::Online {
-            sections = sections.child(render_offline_section(app, offline, p, cx));
+            sections = sections.child(render_offline_section(app, p, cx));
         }
         if app.search_view.scope != SearchScope::Offline {
             sections = sections.child(render_online_section(app, &online, secs, p, cx));

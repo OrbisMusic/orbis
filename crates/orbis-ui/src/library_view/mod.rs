@@ -56,6 +56,8 @@ pub struct LibraryPages {
     /// The Album wall widgets' tiles.
     pub wall: AlbumWall,
     pub cache: TrackCache,
+    /// The Search page's local section besides `search` (its hits, albums and artists).
+    pub offline: crate::search::cache::OfflineCache,
     facets: facets::Facets,
     home: home::HomeRead,
     genre_page: genre::GenrePage,
@@ -84,6 +86,7 @@ impl LibraryPages {
             album_orders: AlbumOrders::new(queries.clone()),
             wall: AlbumWall::new(queries.clone()),
             cache: TrackCache::new(queries.clone()),
+            offline: crate::search::cache::OfflineCache::new(queries.clone()),
             facets: facets::Facets::default(),
             home: home::HomeRead::default(),
             genre_page: genre::GenrePage::default(),
@@ -96,6 +99,7 @@ impl LibraryPages {
     /// again. True when something shown may be stale, so the owner repaints the stage once.
     pub fn invalidate(&mut self) -> bool {
         self.facets.invalidate();
+        self.offline.invalidate();
         self.home.invalidate();
         self.genre_page.invalidate();
         // Non-short-circuit `|`: every source must be marked.

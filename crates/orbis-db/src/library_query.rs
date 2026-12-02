@@ -71,6 +71,10 @@ pub(crate) fn from_where(q: &LibraryQuery) -> (String, Vec<Value>) {
             push(&mut sql, &format!("contains_ci(tracks.{col}, ?)"), Some(needle.clone().into()));
         }
     }
+    if !q.any_q.is_empty() {
+        sql.push_str(&format!(" AND {}", crate::listing::search::ANY_Q));
+        args.extend(std::iter::repeat_n(Value::from(q.any_q.clone()), 4));
+    }
     (sql, args)
 }
 

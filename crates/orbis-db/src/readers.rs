@@ -74,6 +74,7 @@ fn serve(store: &OrbisStore, request: QueryRequest) {
         QueryRequest::UserTags(r) => answer(&r, || Some(store.load_user_tags())),
         QueryRequest::TagFacts(ids, r) => answer(&r, || Some(store.load_tag_facts(&ids))),
         QueryRequest::LibraryFacets(r) => answer(&r, || store.library_facets().ok()),
+        QueryRequest::SearchSection(q, hits, r) => answer(&r, || store.search_section(&q, &hits).ok()),
         QueryRequest::ArtistDetail(key, r) => answer(&r, || store.artist_detail(&key).ok()),
         QueryRequest::ArtistsPresent(keys, r) => answer(&r, || store.artists_present(&keys).ok()),
         QueryRequest::ArtistTotal(r) => answer(&r, || store.artist_total().ok()),
