@@ -1,5 +1,5 @@
+use crate::error::Result;
 use crate::tls_cert::sanitize_host_label;
-use anyhow::Result;
 use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};

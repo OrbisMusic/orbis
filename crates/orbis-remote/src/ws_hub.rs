@@ -217,4 +217,5 @@ async fn send_revoked_close(ws_tx: &mut futures_util::stream::SplitSink<WebSocke
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests;

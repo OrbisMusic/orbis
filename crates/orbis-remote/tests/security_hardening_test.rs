@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 use orbis_remote::{PairError, PairingManager, is_remote_command_allowed};
 use orbis_types::OrbisCommand;
 use std::net::{IpAddr, Ipv4Addr};

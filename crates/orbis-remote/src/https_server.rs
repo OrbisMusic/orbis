@@ -1,9 +1,9 @@
+use crate::error::Result;
 use crate::http_routes::{AppState, PeerIp, build_router};
 use crate::mdns_advertise::MdnsAdvertiser;
 use crate::pairing_auth::PairingManager;
 use crate::tls_cert::build_tls_sans;
 pub use crate::tls_cert::{generate_self_signed_tls_with_fp, load_or_create_persistent_tls};
-use anyhow::Result;
 use axum::Router;
 use orbis_control::{CoreHandle, TokioRuntimeHost};
 use std::net::SocketAddr;
@@ -29,7 +29,7 @@ pub struct RemoteConfig {
 
 impl Default for RemoteConfig {
     fn default() -> Self {
-        Self { bind_addr: "0.0.0.0:47675".parse().unwrap(), instance_name: "Orbis Music".into(), advertise_mdns: true, enable_tls: true, tls_dir: None }
+        Self { bind_addr: SocketAddr::from(([0, 0, 0, 0], 47675)), instance_name: "Orbis Music".into(), advertise_mdns: true, enable_tls: true, tls_dir: None }
     }
 }
 

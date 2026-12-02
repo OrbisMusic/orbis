@@ -1,7 +1,10 @@
 use qrcode::QrCode;
 
 fn fill_random(buf: &mut [u8]) {
-    getrandom::fill(buf).expect("OS CSPRNG unavailable");
+    // Without OS entropy every PIN and token would be guessable; there is no safe value to fall back to.
+    if let Err(e) = getrandom::fill(buf) {
+        panic!("OS CSPRNG unavailable: {e}");
+    }
 }
 
 pub(crate) fn random_six_digit_pin() -> String {

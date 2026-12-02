@@ -1,4 +1,4 @@
-use anyhow::Result;
+use crate::error::Result;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -177,6 +177,7 @@ pub fn sha256_hex(data: &[u8]) -> String {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

@@ -1,3 +1,4 @@
+mod error;
 mod http_guards;
 mod http_routes;
 pub mod https_server;
@@ -10,6 +11,7 @@ pub mod tls_cert;
 pub mod tls_pin;
 pub mod ws_hub;
 
+pub use error::{Error, Result};
 pub use https_server::{RemoteConfig, RemoteServer, generate_self_signed_tls_with_fp, load_or_create_persistent_tls};
 pub use mdns_advertise::{DiscoveredHost, MdnsAdvertiser, ORBIS_MDNS_TYPE, discover_remote_hosts};
 pub use pairing_auth::{PIN_TTL_SECS, PairError, PairingManager, build_qr_matrix};

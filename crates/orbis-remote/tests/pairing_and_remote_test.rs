@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 use orbis_control::{OrbisCore, TokioRuntimeHost};
 use orbis_db::OrbisDb;
 use orbis_remote::{PairError, PairingManager, RemoteConfig, RemoteCoreClient, RemoteServer, build_qr_matrix, generate_self_signed_tls_with_fp};

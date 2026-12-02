@@ -1,6 +1,6 @@
+use crate::error::{Error, Result};
 use crate::tls_pin::pinned_rustls_client_config;
 use crate::ws_hub::WS_CLOSE_REVOKED;
-use anyhow::{Result, bail};
 use futures_util::{SinkExt, StreamExt};
 use orbis_control::{CoreHandle, RpcRequest, TokioRuntimeHost};
 use orbis_types::{CoreEvent, OrbisResponse};
@@ -32,7 +32,7 @@ impl RemoteCoreClient {
         let use_tls = ws_base_url.get(..6).is_some_and(|p| p.eq_ignore_ascii_case("wss://"));
         let is_plain = ws_base_url.get(..5).is_some_and(|p| p.eq_ignore_ascii_case("ws://"));
         if !use_tls && !is_plain {
-            bail!("remote WebSocket URL must start with wss:// or ws://");
+            return Err(Error::BadWsUrl);
         }
         let url_owned = ws_base_url.to_string();
         let auth_header = format!("Bearer {}", bearer_token.trim());

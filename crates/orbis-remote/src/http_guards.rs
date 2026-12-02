@@ -91,6 +91,7 @@ pub(crate) fn detect_image_mime(bytes: &[u8]) -> Option<&'static str> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
