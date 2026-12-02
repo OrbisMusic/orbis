@@ -74,7 +74,7 @@ impl Default for TrackColumnVisibility {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(super) struct TracksCache {
+pub(crate) struct TracksCache {
     /// The table's rows (see `visible_indices_at`).
     pub(super) rows: crate::bg_cache::BgCache<Vec<usize>>,
     /// Playlist tables' rows (`playlist_slots`).
@@ -127,7 +127,7 @@ pub struct TracksViewState {
     pub bar_w: std::rc::Rc<std::cell::Cell<f32>>,
     /// Page tables only: where the rows sat last paint, to build just the visible ones.
     pub row_window: super::page_rows::RowWindow,
-    pub(super) cache: RefCell<TracksCache>,
+    pub(crate) cache: RefCell<TracksCache>,
 }
 
 impl TracksViewState {
