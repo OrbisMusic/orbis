@@ -41,7 +41,7 @@ impl DirectHalChannel {
         playing: Arc<AtomicBool>,
     ) -> Result<Self, String> {
         let (producer, consumer) = RingBuffer::<HalWordFrame>::new(ring_frames_for(expected_hw_rate));
-        let stream = HalOutputStream::open(dev_id, consumer, active_gen, playing, is_dop)?;
+        let stream = HalOutputStream::open(dev_id, consumer, active_gen, playing, is_dop).map_err(|e| e.to_string())?;
         Ok(Self { _stream: stream, producer, packer: DoPPacker::new(), sdm: pcm_to_dop.then(StereoSdm::new), is_dop })
     }
 

@@ -4613,6 +4613,7 @@ dependencies = [
  "orbis-dsp",
  "orbis-types",
  "rtrb",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

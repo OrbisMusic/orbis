@@ -1,3 +1,6 @@
+// The CoreAudio IOProc: writes into HAL-owned buffers through raw pointers.
+#![allow(unsafe_code)]
+
 use super::HalFormatKind;
 use crate::devices::ffi::*;
 use orbis_dsp::{DOP_MARKER_EVEN, DOP_MARKER_ODD, DSD_SILENCE_BYTE};
@@ -17,15 +20,21 @@ pub(super) struct IoProcContext {
     pub channels: usize,
 }
 
+/// # Safety
+/// `base` must be valid for writes of `(idx + 1) * 4` bytes; no alignment is required.
 #[inline]
 unsafe fn write_i32_at(base: *mut u8, idx: usize, val: i32) {
+    // SAFETY: the caller guarantees `base + idx * 4 .. + 4` is writable; `write_unaligned` needs no alignment.
     unsafe {
         std::ptr::write_unaligned(base.add(idx * 4).cast::<i32>(), val);
     }
 }
 
+/// # Safety
+/// `base` must be valid for writes of `(idx + 1) * 4` bytes; no alignment is required.
 #[inline]
 unsafe fn write_f32_at(base: *mut u8, idx: usize, val: f32) {
+    // SAFETY: the caller guarantees `base + idx * 4 .. + 4` is writable; `write_unaligned` needs no alignment.
     unsafe {
         std::ptr::write_unaligned(base.add(idx * 4).cast::<f32>(), val);
     }
@@ -66,6 +75,10 @@ fn next_word(ctx: &mut IoProcContext, want_gen: u32, playing: bool) -> [i32; 2] 
 }
 
 /// Real-time CoreAudio IOProc: zero heap allocations, zero locks, handles planar & unaligned buffers safely.
+///
+/// # Safety
+/// `out_data`, when non-null, points at a HAL buffer list whose `num_buffers` entries are valid for the call;
+/// `client`, when non-null, is the `IoProcContext` registered with this IOProc and only this thread touches it.
 pub(super) unsafe extern "C" fn hal_io_proc(
     _dev: AudioObjectID,
     _now: *const c_void,
@@ -78,11 +91,16 @@ pub(super) unsafe extern "C" fn hal_io_proc(
     if out_data.is_null() || client.is_null() {
         return 0;
     }
+    // SAFETY: `client` is non-null (checked above) and is the boxed `IoProcContext` passed to
+    // `AudioDeviceCreateIOProcID`; it outlives the IOProc and only the HAL IO thread uses it.
     let ctx = unsafe { &mut *(client as *mut IoProcContext) };
+    // SAFETY: `out_data` is non-null (checked above); the HAL owns the buffer list for the duration of the callback.
     let num_buffers = unsafe { (*out_data).num_buffers } as usize;
     if num_buffers == 0 {
         return 0;
     }
+    // SAFETY: `out_data` is non-null and the HAL lays out `num_buffers` (> 0) contiguous `AudioBuffer`s from
+    // `buffers`, all owned by the HAL for the duration of the callback; nothing else aliases them meanwhile.
     let buffers = unsafe { std::slice::from_raw_parts_mut(std::ptr::addr_of_mut!((*out_data).buffers).cast::<AudioBuffer>(), num_buffers) };
     let want_gen = ctx.active_gen.load(Ordering::Acquire);
     while let Ok((g, _)) = ctx.consumer.peek() {
@@ -113,6 +131,8 @@ fn fill_interleaved(ctx: &mut IoProcContext, buf: &mut AudioBuffer, want_gen: u3
         HalFormatKind::Int32 => {
             for f in 0..(byte_len / 4) / ch {
                 let (pair, off) = (next_word(ctx, want_gen, playing), f * ch);
+                // SAFETY: `buf.data` is non-null (checked above) and holds `byte_len` bytes; `f < byte_len / 4 / ch`
+                // so every index `off + c < byte_len / 4`.
                 unsafe {
                     write_i32_at(base, off, pair[0]);
                     if ch > 1 {
@@ -125,6 +145,7 @@ fn fill_interleaved(ctx: &mut IoProcContext, buf: &mut AudioBuffer, want_gen: u3
             }
         }
         HalFormatKind::Int24Packed => {
+            // SAFETY: `base` is the non-null HAL buffer of `byte_len` bytes, exclusively ours during the callback.
             let bytes = unsafe { std::slice::from_raw_parts_mut(base, byte_len) };
             for frame in bytes.chunks_exact_mut(ch * 3) {
                 let pair = next_word(ctx, want_gen, playing);
@@ -141,6 +162,8 @@ fn fill_interleaved(ctx: &mut IoProcContext, buf: &mut AudioBuffer, want_gen: u3
             const INV: f32 = 1.0 / 2_147_483_648.0;
             for f in 0..(byte_len / 4) / ch {
                 let (pair, off) = (next_word(ctx, want_gen, playing), f * ch);
+                // SAFETY: `buf.data` is non-null (checked above) and holds `byte_len` bytes; `f < byte_len / 4 / ch`
+                // so every index `off + c < byte_len / 4`.
                 unsafe {
                     write_f32_at(base, off, pair[0] as f32 * INV);
                     if ch > 1 {
@@ -166,6 +189,7 @@ fn fill_planar(ctx: &mut IoProcContext, buffers: &mut [AudioBuffer], want_gen: u
         HalFormatKind::Int32 => {
             for f in 0..min_bytes / 4 {
                 let pair = next_word(ctx, want_gen, playing);
+                // SAFETY: both planes are non-null (checked above) and hold at least `min_bytes`; `f < min_bytes / 4`.
                 unsafe {
                     write_i32_at(b0.data.cast::<u8>(), f, pair[0]);
                     write_i32_at(b1.data.cast::<u8>(), f, pair[1]);
@@ -175,6 +199,7 @@ fn fill_planar(ctx: &mut IoProcContext, buffers: &mut [AudioBuffer], want_gen: u
         HalFormatKind::Float32 => {
             for f in 0..min_bytes / 4 {
                 let pair = next_word(ctx, want_gen, playing);
+                // SAFETY: both planes are non-null (checked above) and hold at least `min_bytes`; `f < min_bytes / 4`.
                 unsafe {
                     write_f32_at(b0.data.cast::<u8>(), f, pair[0] as f32 * INV);
                     write_f32_at(b1.data.cast::<u8>(), f, pair[1] as f32 * INV);
@@ -183,7 +208,9 @@ fn fill_planar(ctx: &mut IoProcContext, buffers: &mut [AudioBuffer], want_gen: u
         }
         HalFormatKind::Int24Packed => {
             let frames = min_bytes / 3;
+            // SAFETY: plane 0 is non-null and holds at least `min_bytes >= frames * 3` bytes owned by the HAL.
             let s0 = unsafe { std::slice::from_raw_parts_mut(b0.data.cast::<u8>(), frames * 3) };
+            // SAFETY: plane 1 likewise; the two planes are distinct HAL buffers, so the slices do not alias.
             let s1 = unsafe { std::slice::from_raw_parts_mut(b1.data.cast::<u8>(), frames * 3) };
             for f in 0..frames {
                 let pair = next_word(ctx, want_gen, playing);
@@ -198,6 +225,7 @@ fn fill_planar(ctx: &mut IoProcContext, buffers: &mut [AudioBuffer], want_gen: u
 fn zero_buffers(buffers: &mut [AudioBuffer]) {
     for extra in buffers {
         if !extra.data.is_null() && extra.data_byte_size > 0 {
+            // SAFETY: non-null HAL buffer of exactly `data_byte_size` writable bytes for this callback.
             unsafe {
                 std::ptr::write_bytes(extra.data.cast::<u8>(), 0, extra.data_byte_size as usize);
             }
@@ -206,44 +234,6 @@ fn zero_buffers(buffers: &mut [AudioBuffer]) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use rtrb::RingBuffer;
-
-    #[test]
-    fn dop_markers_alternate_across_odd_underruns_and_stale_packer_markers() {
-        let (mut prod, consumer) = RingBuffer::<super::super::HalWordFrame>::new(16);
-        let mut ctx = IoProcContext {
-            consumer,
-            active_gen: Arc::new(AtomicU32::new(1)),
-            playing: Arc::new(AtomicBool::new(true)),
-            dop_mode: true,
-            odd_marker: false,
-            fmt_kind: HalFormatKind::Int32,
-            channels: 2,
-        };
-        // Packer-side markers are deliberately all EVEN (as after a seek reset); payload must survive.
-        let w = (((u32::from(DOP_MARKER_EVEN) << 16) | 0x1234) << 8) as i32;
-        let mut out = Vec::new();
-        for _ in 0..3 {
-            prod.push((1, [w, w])).unwrap();
-        }
-        for _ in 0..4 {
-            out.push(next_word(&mut ctx, 1, true));
-        } // 3 real + 1 underrun silence word
-        prod.push((0, [w, w])).unwrap(); // stale generation, dropped
-        for _ in 0..2 {
-            prod.push((1, [w, w])).unwrap();
-        }
-        for _ in 0..2 {
-            out.push(next_word(&mut ctx, 1, true));
-        }
-        for (i, [l, r]) in out.iter().enumerate() {
-            let want = if i % 2 == 0 { DOP_MARKER_EVEN } else { DOP_MARKER_ODD };
-            assert_eq!(((*l as u32) >> 24) as u8, want, "word {i}");
-            assert_eq!(l, r);
-        }
-        assert_eq!((out[0][0] as u32 >> 8) & 0xFFFF, 0x1234);
-        assert_eq!((out[3][0] as u32 >> 8) & 0xFFFF, 0x6969);
-    }
-}
+#[allow(clippy::unwrap_used)]
+#[path = "hal_stream_io_tests.rs"]
+mod tests;

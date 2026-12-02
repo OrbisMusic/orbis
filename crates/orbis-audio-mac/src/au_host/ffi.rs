@@ -1,3 +1,6 @@
+// Declares and calls AudioToolbox / CoreFoundation functions.
+#![allow(unsafe_code)]
+
 use orbis_types::AuPluginId;
 use std::ffi::c_void;
 use std::ptr::null_mut;
@@ -123,6 +126,9 @@ unsafe extern "C" {
 }
 
 /// Takes ownership of a CF string (+1) and converts it.
+///
+/// # Safety
+/// `s` must be null or a live CFString the caller owns (+1); it is released here.
 pub(super) unsafe fn take_cf_string(s: CFTypeRef) -> String {
     if s.is_null() {
         return String::new();
@@ -130,6 +136,7 @@ pub(super) unsafe fn take_cf_string(s: CFTypeRef) -> String {
     let mut buf = [0_u8; 512];
     // SAFETY: `s` is a live CFString; the buffer length is passed.
     let ok = unsafe { CFStringGetCString(s, buf.as_mut_ptr(), buf.len() as isize, CF_UTF8) } != 0;
+    // SAFETY: the caller handed over its +1 reference to the non-null `s`; released exactly once.
     unsafe { CFRelease(s) };
     if !ok {
         return String::new();

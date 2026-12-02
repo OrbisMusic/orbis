@@ -27,6 +27,7 @@ pub use stub::*;
 
 #[cfg(not(target_os = "macos"))]
 mod stub {
+    use crate::{Error, Result};
     use orbis_types::{AuPluginId, AuPluginInfo};
     use std::sync::Arc;
 
@@ -39,8 +40,8 @@ mod stub {
         pub name: String,
     }
     impl AuInstance {
-        pub fn new(_id: AuPluginId, _name: &str) -> Result<Arc<Self>, String> {
-            Err("Audio Units need macOS".into())
+        pub fn new(_id: AuPluginId, _name: &str) -> Result<Arc<Self>> {
+            Err(Error::AuNeedsMacos)
         }
         pub fn latency_secs(&self) -> f64 {
             0.0
@@ -48,8 +49,8 @@ mod stub {
         pub fn state(&self) -> Option<Vec<u8>> {
             None
         }
-        pub fn set_state(&self, _b: &[u8]) -> Result<(), String> {
-            Err("Audio Units need macOS".into())
+        pub fn set_state(&self, _b: &[u8]) -> Result<()> {
+            Err(Error::AuNeedsMacos)
         }
     }
 
@@ -63,8 +64,8 @@ mod stub {
         pub fn rate(&self) -> u32 {
             0
         }
-        pub fn configure(&mut self, _rate: u32) -> Result<(), String> {
-            Err("Audio Units need macOS".into())
+        pub fn configure(&mut self, _rate: u32) -> Result<()> {
+            Err(Error::AuNeedsMacos)
         }
         pub fn render(&mut self, _l: &mut [f32], _r: &mut [f32]) -> bool {
             true

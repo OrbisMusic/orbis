@@ -1,9 +1,14 @@
+// Registers CoreAudio property listeners.
+#![allow(unsafe_code)]
+
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 static DEVICE_LIST_CHANGED: AtomicBool = AtomicBool::new(false);
 static DEFAULT_OUTPUT_CHANGED: AtomicBool = AtomicBool::new(false);
 static ACTIVE_WATCHERS: AtomicUsize = AtomicUsize::new(0);
 
+/// # Safety
+/// `addrs` must be null or point at `num_addrs` property addresses valid for the call (the HAL guarantees it).
 #[cfg(target_os = "macos")]
 unsafe extern "C" fn on_devices_changed(
     _obj: crate::coreaudio_ffi::AudioObjectID,
@@ -11,6 +16,7 @@ unsafe extern "C" fn on_devices_changed(
     addrs: *const crate::coreaudio_ffi::AudioObjectPropertyAddress,
     _client_data: *mut std::ffi::c_void,
 ) -> crate::coreaudio_ffi::OSStatus {
+    // SAFETY: non-null `addrs` points at `num_addrs` addresses the HAL keeps alive for this callback.
     let addrs = if addrs.is_null() { &[][..] } else { unsafe { std::slice::from_raw_parts(addrs, num_addrs as usize) } };
     for a in addrs {
         if a.selector == crate::coreaudio_ffi::K_AUDIO_HARDWARE_PROP_DEFAULT_OUTPUT {
@@ -38,6 +44,7 @@ impl AudioDeviceWatcher {
             let prev = ACTIVE_WATCHERS.fetch_add(1, Ordering::AcqRel);
             if prev == 0 {
                 let a = addr(K_AUDIO_HARDWARE_PROP_DEVICES, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
+                // SAFETY: `a` is a live local; the callback is a `'static` fn and the null client data is never read.
                 let st = unsafe { AudioObjectAddPropertyListener(K_AUDIO_OBJECT_SYSTEM_OBJECT, &a, on_devices_changed, std::ptr::null_mut()) };
                 if st != 0 {
                     ACTIVE_WATCHERS.fetch_sub(1, Ordering::AcqRel);
@@ -45,6 +52,7 @@ impl AudioDeviceWatcher {
                 }
                 // Best effort: without it we still catch hot-plug, just not menu-bar default switches.
                 let d = addr(K_AUDIO_HARDWARE_PROP_DEFAULT_OUTPUT, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
+                // SAFETY: as above, for the default-output selector.
                 let _ = unsafe { AudioObjectAddPropertyListener(K_AUDIO_OBJECT_SYSTEM_OBJECT, &d, on_devices_changed, std::ptr::null_mut()) };
             }
             Self { registered: true }
@@ -82,6 +90,7 @@ impl Drop for AudioDeviceWatcher {
             if ACTIVE_WATCHERS.fetch_sub(1, Ordering::AcqRel) == 1 {
                 for sel in WATCHED {
                     let a = addr(sel, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
+                    // SAFETY: removes the exact (selector, callback, null data) pair registered in `start`.
                     let _ = unsafe { AudioObjectRemovePropertyListener(K_AUDIO_OBJECT_SYSTEM_OBJECT, &a, on_devices_changed, std::ptr::null_mut()) };
                 }
             }
@@ -110,6 +119,7 @@ mod tests {
         let w = AudioDeviceWatcher::start();
         let _ = w.take_default_changed();
         let a = addr(K_AUDIO_HARDWARE_PROP_DEFAULT_OUTPUT, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
+        // SAFETY: `a` is one live address, matching `num_addrs = 1`.
         unsafe { super::on_devices_changed(K_AUDIO_OBJECT_SYSTEM_OBJECT, 1, &a, std::ptr::null_mut()) };
         assert!(w.take_default_changed());
     }

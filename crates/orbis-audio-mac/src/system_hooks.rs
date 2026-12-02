@@ -1,3 +1,6 @@
+// Calls IOKit power assertions and MediaPlayer (objc).
+#![allow(unsafe_code)]
+
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -33,6 +36,8 @@ impl SleepAssertion {
         const UTF8: u32 = 0x0800_0100;
         const KIND: &[u8] = b"PreventUserIdleSystemSleep";
         let reason_bytes = reason.as_bytes();
+        // SAFETY: both byte slices are valid for their lengths and copied by CF; the assertion only reads the
+        // non-null CFStrings, each released exactly once; `id` is a valid out-pointer.
         unsafe {
             let cf_type = CFStringCreateWithBytes(std::ptr::null(), KIND.as_ptr(), KIND.len() as isize, UTF8, 0);
             let cf_name = CFStringCreateWithBytes(std::ptr::null(), reason_bytes.as_ptr(), reason_bytes.len() as isize, UTF8, 0);
@@ -73,6 +78,7 @@ impl Drop for SleepAssertion {
             unsafe extern "C" {
                 fn IOPMAssertionRelease(assertion_id: u32) -> i32;
             }
+            // SAFETY: `id` came from a successful `IOPMAssertionCreateWithName` and is released once (`take`).
             unsafe {
                 let _ = IOPMAssertionRelease(id);
             }
@@ -109,6 +115,8 @@ pub fn update_now_playing(meta: &NowPlayingMetadata) {
     let Some(num_cls) = Class::get("NSNumber") else { return };
     let Some(pool_cls) = Class::get("NSAutoreleasePool") else { return };
 
+    // SAFETY: every class was looked up above; created objects are autoreleased into `pool`, drained at the end,
+    // and each is null-checked before it is stored; `clean` outlives the `stringWithUTF8String:` call that copies it.
     unsafe {
         let pool: *mut Object = msg_send![pool_cls, new];
         let dict: *mut Object = msg_send![dict_cls, dictionaryWithCapacity: 6_usize];

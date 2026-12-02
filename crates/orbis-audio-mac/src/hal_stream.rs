@@ -1,3 +1,7 @@
+// Calls the CoreAudio HAL (IOProc create/start/stop/destroy) through FFI.
+#![allow(unsafe_code)]
+
+use crate::Result;
 use rtrb::Consumer;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32};
@@ -32,6 +36,7 @@ mod hal_stream_io;
 mod mac {
     use super::hal_stream_io::{IoProcContext, hal_io_proc};
     use super::*;
+    use crate::Error;
     use crate::devices::ffi::*;
 
     /// Reads the stream's **VirtualFormat** (`'sfmt'`), which defines the exact IOProc buffer format.
@@ -41,6 +46,7 @@ mod mac {
         let a = addr(K_AUDIO_STREAM_PROP_VIRTUAL_FORMAT, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
         let mut asbd = AudioStreamBasicDescription::default();
         let mut sz = std::mem::size_of::<AudioStreamBasicDescription>() as u32;
+        // SAFETY: `a` and `asbd` are live locals and `sz` is exactly the ASBD size CoreAudio may write.
         if unsafe { AudioObjectGetPropertyData(sid, &a, 0, std::ptr::null(), &mut sz, (&mut asbd as *mut AudioStreamBasicDescription).cast()) } != 0 {
             return None;
         }
@@ -80,34 +86,40 @@ mod mac {
             active_gen: Arc<AtomicU32>,
             playing: Arc<AtomicBool>,
             dop_mode: bool,
-        ) -> Result<Self, String> {
-            let (fmt_kind, channels) = detect_stream_format(device_id).ok_or_else(|| "Unable to read supported CoreAudio virtual stream format".to_string())?;
+        ) -> Result<Self> {
+            let (fmt_kind, channels) = detect_stream_format(device_id).ok_or(Error::StreamFormatUnreadable)?;
             if dop_mode && fmt_kind == HalFormatKind::Float32 {
-                return Err("DoP v1.1 requires integer CoreAudio virtual stream; refusing float output".into());
+                return Err(Error::DopNeedsIntegerStream);
             }
             let ctx = Box::new(IoProcContext { consumer, active_gen, playing, dop_mode, odd_marker: false, fmt_kind, channels });
             let ctx_ptr = Box::into_raw(ctx);
             let mut proc_id: AudioDeviceIOProcID = std::ptr::null_mut();
+            // SAFETY: `hal_io_proc` matches `AudioDeviceIOProc`; `ctx_ptr` is a live boxed `IoProcContext` that stays
+            // allocated until the IOProc is destroyed; `proc_id` is a valid out-pointer.
             let st = unsafe { AudioDeviceCreateIOProcID(device_id, hal_io_proc, ctx_ptr.cast(), &mut proc_id) };
             if st != 0 || proc_id.is_null() {
+                // SAFETY: no IOProc was registered, so nothing else can reach `ctx_ptr`; it came from `Box::into_raw`.
                 unsafe {
                     drop(Box::from_raw(ctx_ptr));
                 }
-                return Err(format!("AudioDeviceCreateIOProcID failed: OSStatus {st}"));
+                return Err(Error::CreateIoProc(st));
             }
             let mut st2 = 0;
             let started = retry_start(|| {
+                // SAFETY: `proc_id` was just created for `device_id` and is not destroyed yet.
                 st2 = unsafe { AudioDeviceStart(device_id, proc_id) };
                 st2 == 0
             });
             if !started {
+                // SAFETY: `proc_id` is live; `ctx_ptr` (from `Box::into_raw`) is freed only once CoreAudio reports the
+                // IOProc destroyed or its device gone, so the HAL can never call back into freed memory.
                 unsafe {
                     let dst = AudioDeviceDestroyIOProcID(device_id, proc_id);
                     if safe_to_free_ctx(dst) {
                         drop(Box::from_raw(ctx_ptr));
                     }
                 }
-                return Err(format!("AudioDeviceStart refused 4 times: OSStatus {st2} ({})", orbis_types::AuPluginId::fourcc(st2 as u32)));
+                return Err(Error::StartRefused(st2));
             }
             Ok(Self { device_id, proc_id, ctx_ptr })
         }
@@ -115,6 +127,8 @@ mod mac {
 
     impl Drop for HalOutputStream {
         fn drop(&mut self) {
+            // SAFETY: `proc_id` belongs to `device_id` and is stopped/destroyed exactly once here; `ctx_ptr` (from
+            // `Box::into_raw`) is freed only after the destroy succeeded or the device is gone, then nulled.
             unsafe {
                 let _ = AudioDeviceStop(self.device_id, self.proc_id);
                 let dst = AudioDeviceDestroyIOProcID(self.device_id, self.proc_id);
@@ -135,8 +149,8 @@ pub struct HalOutputStream;
 
 #[cfg(not(target_os = "macos"))]
 impl HalOutputStream {
-    pub fn open(_: u32, _: Consumer<HalWordFrame>, _: Arc<AtomicU32>, _: Arc<AtomicBool>, _: bool) -> Result<Self, String> {
-        Err("CoreAudio HAL stream is only available on macOS".into())
+    pub fn open(_: u32, _: Consumer<HalWordFrame>, _: Arc<AtomicU32>, _: Arc<AtomicBool>, _: bool) -> Result<Self> {
+        Err(crate::Error::HalNeedsMacos)
     }
 }
 

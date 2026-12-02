@@ -1,9 +1,13 @@
+// Calls AudioToolbox / CoreFoundation to load plugins and move their state.
+#![allow(unsafe_code)]
+
 use super::ffi::{
     AUFX, AUMF, AudioComponent, AudioComponentCopyName, AudioComponentFindNext, AudioComponentGetDescription, AudioComponentInstanceNew, AudioUnit,
     AudioUnitGetProperty, AudioUnitSetProperty, CF_PLIST_BINARY, CFDataCreate, CFDataGetBytePtr, CFDataGetLength, CFPropertyListCreateData,
     CFPropertyListCreateWithData, CFRelease, CFTypeRef, ComponentDesc, PROP_CLASS_INFO, PROP_LATENCY, SCOPE_GLOBAL, find_component, split_component_name,
     take_cf_string,
 };
+use crate::{Error, Result};
 use orbis_types::{AuPluginId, AuPluginInfo};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
@@ -47,21 +51,22 @@ pub struct AuInstance {
 // SAFETY: the handle is only used through AudioUnit property/render calls, which the AU API
 // allows from any thread; render buffers live in the worker-owned `AuRender`.
 unsafe impl Send for AuInstance {}
+// SAFETY: as for `Send`: shared access only reaches the thread-safe AU property calls.
 unsafe impl Sync for AuInstance {}
 
 impl AuInstance {
     /// Instantiates synchronously. Call off the main thread: an out-of-process AUv3 may need
     /// the main run loop to finish loading.
-    pub fn new(id: AuPluginId, name: &str) -> Result<Arc<Self>, String> {
+    pub fn new(id: AuPluginId, name: &str) -> Result<Arc<Self>> {
         let comp = find_component(id);
         if comp.is_null() {
-            return Err("plugin is not installed".into());
+            return Err(Error::PluginNotInstalled);
         }
         let mut unit: AudioUnit = null_mut();
         // SAFETY: `comp` came from the registry; `unit` is a valid out-pointer.
         let st = unsafe { AudioComponentInstanceNew(comp, &mut unit) };
         if st != 0 || unit.is_null() {
-            return Err(format!("could not load plugin (OSStatus {st})"));
+            return Err(Error::PluginLoad(st));
         }
         Ok(Arc::new(Self { unit, id, name: name.to_string() }))
     }
@@ -95,21 +100,21 @@ impl AuInstance {
         }
     }
 
-    pub fn set_state(&self, bytes: &[u8]) -> Result<(), String> {
+    pub fn set_state(&self, bytes: &[u8]) -> Result<()> {
         // SAFETY: CFData/CFPropertyList are created and released here; ClassInfo copies the plist.
         unsafe {
             let data = CFDataCreate(null(), bytes.as_ptr(), bytes.len() as isize);
             if data.is_null() {
-                return Err("out of memory".into());
+                return Err(Error::OutOfMemory);
             }
             let plist = CFPropertyListCreateWithData(null(), data, 0, null_mut(), null_mut());
             CFRelease(data);
             if plist.is_null() {
-                return Err("saved state is not a property list".into());
+                return Err(Error::StateNotPropertyList);
             }
             let st = AudioUnitSetProperty(self.unit, PROP_CLASS_INFO, SCOPE_GLOBAL, 0, (&raw const plist).cast(), size_of::<CFTypeRef>() as u32);
             CFRelease(plist);
-            if st == 0 { Ok(()) } else { Err(format!("plugin rejected saved state (OSStatus {st})")) }
+            if st == 0 { Ok(()) } else { Err(Error::StateRejected(st)) }
         }
     }
 }

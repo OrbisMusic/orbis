@@ -1,3 +1,6 @@
+// Sets CoreAudio hog mode, nominal rate and physical format.
+#![allow(unsafe_code)]
+
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +47,7 @@ impl HogGuard {
             }
             // CoreAudio mutates `*inData` in place with the resulting owner `pid_t`.
             let mut pid = my_pid;
+            // SAFETY: `pid` is a live, mutable i32 slot of the size passed; CoreAudio may write the owner back into it.
             let st = unsafe {
                 AudioObjectSetPropertyData(device_id, &a, 0, std::ptr::null(), std::mem::size_of::<i32>() as u32, std::ptr::addr_of_mut!(pid).cast())
             };
@@ -79,6 +83,7 @@ impl Drop for HogGuard {
             }
             // Mutable stack slot: CoreAudio writes the updated owner `pid_t` back into `inData`.
             let mut release_pid: i32 = -1;
+            // SAFETY: `release_pid` is a live, mutable i32 slot of the size passed.
             let _ = unsafe {
                 AudioObjectSetPropertyData(
                     self.device_id,
@@ -98,6 +103,7 @@ fn read_hog_pid(device_id: u32, prop: &crate::devices::ffi::AudioObjectPropertyA
     use crate::devices::ffi::AudioObjectGetPropertyData;
     let mut owner: i32 = -1;
     let mut sz = std::mem::size_of::<i32>() as u32;
+    // SAFETY: `owner` is a live i32 and `sz` its size.
     let st = unsafe { AudioObjectGetPropertyData(device_id, prop, 0, std::ptr::null(), &mut sz, std::ptr::addr_of_mut!(owner).cast()) };
     (st == 0).then_some(owner)
 }
@@ -118,6 +124,7 @@ pub fn lock_nominal_sample_rate(device_id: u32, target_rate: u32, supported_rate
         }
         let a = addr(K_AUDIO_DEVICE_PROP_NOMINAL_RATE, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
         let rate_f64 = f64::from(target_rate);
+        // SAFETY: `rate_f64` is a live f64 and the size passed is its size.
         let st = unsafe { AudioObjectSetPropertyData(device_id, &a, 0, std::ptr::null(), std::mem::size_of::<f64>() as u32, (&rate_f64 as *const f64).cast()) };
         if st != 0 {
             return RateLockOutcome::FallbackShared {
@@ -170,6 +177,7 @@ fn try_enable_integer_format(device_id: u32, target_rate: u32) {
             .max_by_key(|d| d.format.bits_per_channel);
         if let Some(mut chosen) = best {
             chosen.format.sample_rate = target_f;
+            // SAFETY: `chosen.format` is a live ASBD and the size passed is its size; CoreAudio only reads it.
             let _ = unsafe {
                 AudioObjectSetPropertyData(
                     sid,

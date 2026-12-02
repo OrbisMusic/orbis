@@ -5,6 +5,7 @@ pub mod device_watcher;
 pub mod devices;
 pub mod disk_arb;
 pub mod drain_barrier;
+mod error;
 pub mod hal_stream;
 pub mod hog_and_rate;
 pub mod system_hooks;
@@ -15,6 +16,7 @@ pub use device_watcher::AudioDeviceWatcher;
 pub use devices::{default_output_target, list_output_devices};
 pub use disk_arb::DiskVolumeWatcher;
 pub use drain_barrier::DrainBarrier;
+pub use error::{Error, Result};
 pub use hal_stream::{HalFormatKind, HalOutputStream, HalWordFrame, retry_start};
 pub use hog_and_rate::{HogGuard, HogStatus, RateLockOutcome, lock_nominal_sample_rate};
 pub use system_hooks::{NowPlayingMetadata, SleepAssertion, is_volume_online, update_now_playing};
@@ -186,6 +188,7 @@ fn is_builtin_speaker(transport: u32, data_source: u32) -> bool {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod wireless_tests {
     use super::*;
 

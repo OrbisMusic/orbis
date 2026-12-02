@@ -1,3 +1,6 @@
+// CoreAudio HAL and CoreFoundation declarations.
+#![allow(unsafe_code)]
+
 #[cfg(target_os = "macos")]
 use std::ffi::c_void;
 

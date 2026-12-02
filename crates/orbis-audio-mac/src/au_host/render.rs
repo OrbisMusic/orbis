@@ -1,9 +1,13 @@
+// Calls AudioUnitRender and serves the plugin's input callback.
+#![allow(unsafe_code)]
+
 use super::AU_MAX_FRAMES;
 use super::ffi::{
     Asbd, AudioBuffer, AudioTimeStamp, AudioUnitInitialize, AudioUnitRender, AudioUnitReset, AudioUnitSetProperty, AudioUnitUninitialize, F32_NONINTERLEAVED,
     LPCM, OSStatus, PROP_MAX_FRAMES, PROP_RENDER_CALLBACK, PROP_STREAM_FORMAT, RenderCallback, SCOPE_GLOBAL, SCOPE_INPUT, SCOPE_OUTPUT, StereoBufferList,
 };
 use super::instance::AuInstance;
+use crate::{Error, Result};
 use std::ffi::c_void;
 use std::sync::Arc;
 
@@ -54,7 +58,7 @@ impl AuRender {
     }
 
     /// (Re)initialises the plugin for stereo f32 at `rate`. Errors name the failing step.
-    pub fn configure(&mut self, rate: u32) -> Result<(), String> {
+    pub fn configure(&mut self, rate: u32) -> Result<()> {
         let u = self.inst.unit;
         let asbd = Asbd {
             rate: f64::from(rate),
@@ -76,16 +80,16 @@ impl AuRender {
             for scope in [SCOPE_INPUT, SCOPE_OUTPUT] {
                 let st = AudioUnitSetProperty(u, PROP_STREAM_FORMAT, scope, 0, (&raw const asbd).cast(), size_of::<Asbd>() as u32);
                 if st != 0 {
-                    return Err(format!("plugin does not accept stereo float audio (OSStatus {st})"));
+                    return Err(Error::StereoFloatRejected(st));
                 }
             }
             let st = AudioUnitSetProperty(u, PROP_RENDER_CALLBACK, SCOPE_INPUT, 0, (&raw const cb).cast(), size_of::<RenderCallback>() as u32);
             if st != 0 {
-                return Err(format!("plugin refused audio input (OSStatus {st})"));
+                return Err(Error::InputRefused(st));
             }
             let st = AudioUnitInitialize(u);
             if st != 0 {
-                return Err(format!("plugin failed to initialise (OSStatus {st})"));
+                return Err(Error::InitFailed(st));
             }
         }
         self.rate = rate;

@@ -68,7 +68,7 @@ impl AuChainManager {
                     if let Some(bytes) = slot.state_b64.as_deref().and_then(|s| B64.decode(s).ok())
                         && let Err(e) = inst.set_state(&bytes)
                     {
-                        st.error = Some(e);
+                        st.error = Some(e.to_string());
                     }
                     let mut render = AuRender::new(inst.clone());
                     match render.configure(rate) {
@@ -78,10 +78,10 @@ impl AuChainManager {
                             live.push((slot.slot_id, inst));
                             entries.push(RackEntry::New(render, slot.bypass));
                         }
-                        Err(e) => st.error = Some(e),
+                        Err(e) => st.error = Some(e.to_string()),
                     }
                 }
-                Err(e) => st.error = Some(e),
+                Err(e) => st.error = Some(e.to_string()),
             }
             status.push(st);
         }

@@ -1,3 +1,6 @@
+// Reads CoreAudio device properties.
+#![allow(unsafe_code)]
+
 use orbis_types::AudioTargetInfo;
 
 #[cfg(target_os = "macos")]
@@ -7,6 +10,7 @@ pub(crate) mod ffi {
 
     pub fn read_prop_vec<T: Default + Clone>(obj: AudioObjectID, prop: &AudioObjectPropertyAddress) -> Option<Vec<T>> {
         let mut sz = 0_u32;
+        // SAFETY: `prop` is a valid address and `sz` a valid out-pointer.
         if unsafe { AudioObjectGetPropertyDataSize(obj, prop, 0, std::ptr::null(), &mut sz) } != 0 || sz == 0 {
             return None;
         }
@@ -17,6 +21,7 @@ pub(crate) mod ffi {
         }
         let mut buf = vec![T::default(); count];
         let mut byte_sz = (count * elem_sz) as u32;
+        // SAFETY: `buf` holds `count` plain-data `T`s, i.e. at least `byte_sz` writable bytes.
         if unsafe { AudioObjectGetPropertyData(obj, prop, 0, std::ptr::null(), &mut byte_sz, buf.as_mut_ptr().cast()) } != 0 {
             return None;
         }
@@ -28,12 +33,15 @@ pub(crate) mod ffi {
         let a = addr(K_AUDIO_OBJECT_PROP_NAME, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
         let mut cf_str: *const c_void = std::ptr::null();
         let mut sz = std::mem::size_of::<*const c_void>() as u32;
+        // SAFETY: `cf_str` is a pointer-sized out slot and `sz` says so; CoreAudio returns a +1 CFString.
         let st = unsafe { AudioObjectGetPropertyData(dev_id, &a, 0, std::ptr::null(), &mut sz, (&mut cf_str as *mut *const c_void).cast()) };
         if st != 0 || cf_str.is_null() {
             return None;
         }
         let mut buf = [0_u8; 256];
+        // SAFETY: `cf_str` is a live non-null CFString; `buf` and its length are passed together.
         let ok = unsafe { CFStringGetCString(cf_str, buf.as_mut_ptr(), buf.len() as isize, 0x0800_0100) };
+        // SAFETY: releases the +1 reference returned by the property read, exactly once.
         unsafe { CFRelease(cf_str) };
         if ok == 0 {
             return None;
@@ -47,6 +55,7 @@ pub(crate) mod ffi {
         let a = addr(K_AUDIO_DEVICE_PROP_NOMINAL_RATE, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
         let mut rate = 0.0_f64;
         let mut sz = std::mem::size_of::<f64>() as u32;
+        // SAFETY: `rate` is a live f64 and `sz` its size.
         let st = unsafe { AudioObjectGetPropertyData(dev_id, &a, 0, std::ptr::null(), &mut sz, (&mut rate as *mut f64).cast()) };
         (st == 0 && rate.is_finite() && rate >= 8_000.0).then(|| rate.round() as u32)
     }
@@ -64,6 +73,7 @@ pub(crate) mod ffi {
     fn read_u32(dev_id: AudioObjectID, a: &AudioObjectPropertyAddress) -> u32 {
         let mut t = 0_u32;
         let mut sz = std::mem::size_of::<u32>() as u32;
+        // SAFETY: `t` is a live u32 and `sz` its size.
         let st = unsafe { AudioObjectGetPropertyData(dev_id, a, 0, std::ptr::null(), &mut sz, (&mut t as *mut u32).cast()) };
         if st == 0 { t } else { 0 }
     }
@@ -107,6 +117,7 @@ pub(crate) mod ffi {
         let a = addr(K_AUDIO_HARDWARE_PROP_DEFAULT_OUTPUT, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL);
         let mut id: AudioObjectID = 0;
         let mut sz = std::mem::size_of::<AudioObjectID>() as u32;
+        // SAFETY: `id` is a live AudioObjectID and `sz` its size.
         let st = unsafe { AudioObjectGetPropertyData(K_AUDIO_OBJECT_SYSTEM_OBJECT, &a, 0, std::ptr::null(), &mut sz, (&mut id as *mut u32).cast()) };
         if st == 0 && id != 0 { Some(id) } else { None }
     }

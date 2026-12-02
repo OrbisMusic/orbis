@@ -1,3 +1,6 @@
+// Runs a DiskArbitration session on a CoreFoundation run loop.
+#![allow(unsafe_code)]
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -87,6 +90,8 @@ mod mac {
         fn DASessionUnscheduleFromRunLoop(session: DaSessionRef, rl: CfRunLoopRef, mode: CfStringRef);
     }
 
+    /// # Safety
+    /// `ctx` must be null or the `AtomicBool` leaked by `spawn_da_thread`, alive until the callback is unregistered.
     unsafe extern "C" fn on_disk_event(_disk: DaDiskRef, ctx: *mut c_void) {
         if !ctx.is_null() {
             // SAFETY: `ctx` comes from `Arc::into_raw` and remains valid until after `DAUnregisterCallback`.
@@ -98,6 +103,9 @@ mod mac {
     pub fn spawn_da_thread(dirty: Arc<AtomicBool>, stop: Arc<AtomicBool>, run_loop_slot: Arc<Mutex<Option<usize>>>) -> Option<JoinHandle<()>> {
         thread::Builder::new()
             .name("orbis-disk-arb".into())
+            // SAFETY: the session, run loop and context are created, retained and released on this thread in
+            // matched pairs; `ctx_ptr` (from `Arc::into_raw`) stays valid until after `DAUnregisterCallback`, and the
+            // run loop is published under the mutex so `Drop` only stops it while it is still retained.
             .spawn(move || unsafe {
                 if stop.load(Ordering::Acquire) {
                     return;

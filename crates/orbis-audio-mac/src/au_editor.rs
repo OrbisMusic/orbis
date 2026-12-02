@@ -2,6 +2,9 @@
 //! the GPUI thread may itself be blocked waiting on the core). Disposal is queued behind the
 //! window close so a view never outlives its plugin.
 
+// Opens AppKit windows (objc) and reads AudioToolbox view properties through FFI.
+#![allow(unsafe_code)]
+
 #[cfg(target_os = "macos")]
 pub use imp::*;
 
@@ -94,20 +97,27 @@ mod imp {
         if EDITORS_USED.load(Ordering::Acquire) { on_main(dispose) } else { dispose() }
     }
 
+    /// # Safety
+    /// Main thread only; `unit` must be a live Audio Unit for the whole call.
     unsafe fn show(unit: AudioUnit, title: &str) {
         let key = unit as usize;
+        // SAFETY: main thread (caller contract); `sharedApplication` is a class method with no arguments.
         let app: id = unsafe { msg_send![class!(NSApplication), sharedApplication] };
         if let Some(win) = WINDOWS.with(|w| w.borrow().get(&key).copied()) {
+            // SAFETY: main thread; `win` is a window we retained in `WINDOWS` and release only in `dispose_unit`.
             unsafe {
                 let _: () = msg_send![win as id, makeKeyAndOrderFront: nil];
                 let _: () = msg_send![app, activateIgnoringOtherApps: YES];
             }
             return;
         }
+        // SAFETY: main thread and live `unit`, as this function's own contract requires.
         let view = unsafe { make_view(unit) };
         if view == nil {
             return;
         }
+        // SAFETY: main thread; `view` is a non-nil NSView; the new window is retained by us (releasedWhenClosed = NO)
+        // and `ns_title` is released after `setTitle:` copied it.
         unsafe {
             let frame: NSRect = msg_send![view, frame];
             let size = NSSize::new(frame.size.width.max(360.0), frame.size.height.max(160.0));
@@ -127,17 +137,26 @@ mod imp {
     }
 
     /// The plugin's Cocoa view (`kAudioUnitProperty_CocoaUI`), else `AUGenericView`.
+    ///
+    /// # Safety
+    /// Main thread only; `unit` must be a live Audio Unit.
     unsafe fn make_view(unit: AudioUnit) -> id {
         let mut size = 0_u32;
         let mut writable = 0_u8;
+        // SAFETY: `unit` is live (caller contract); `size` and `writable` are valid out-pointers.
         let info_ok = unsafe { AudioUnitGetPropertyInfo(unit, PROP_COCOA_UI, 0, 0, &mut size, &mut writable) } == 0;
         if info_ok && size as usize >= 2 * size_of::<*const c_void>() {
             let mut buf = vec![0_u8; size as usize];
+            // SAFETY: `buf` is writable for `size` bytes, the size the plugin itself reported for this property.
             if unsafe { AudioUnitGetProperty(unit, PROP_COCOA_UI, 0, 0, buf.as_mut_ptr().cast(), &mut size) } == 0 {
                 // AudioUnitCocoaViewInfo { CFURLRef bundle; CFStringRef classes[]; } — both +1.
+                // SAFETY: `buf` holds at least two pointers (size checked above); unaligned reads need no alignment.
                 let url = unsafe { buf.as_ptr().cast::<*const c_void>().read_unaligned() };
+                // SAFETY: as above, second pointer-sized slot of the same buffer.
                 let class_name = unsafe { buf.as_ptr().cast::<*const c_void>().add(1).read_unaligned() };
+                // SAFETY: main thread, live `unit`; `cocoa_view` checks both CF pointers for null.
                 let view = unsafe { cocoa_view(unit, url, class_name) };
+                // SAFETY: both CF objects were returned +1 by the property read and are released once, if non-null.
                 unsafe {
                     if !url.is_null() {
                         CFRelease(url)
@@ -151,13 +170,18 @@ mod imp {
                 }
             }
         }
+        // SAFETY: main thread and live `unit`, as this function's own contract requires.
         unsafe { generic_view(unit) }
     }
 
+    /// # Safety
+    /// Main thread only; `unit` live; `url` / `class_name` null or a live CFURL / CFString.
     unsafe fn cocoa_view(unit: AudioUnit, url: *const c_void, class_name: *const c_void) -> id {
         if url.is_null() || class_name.is_null() {
             return nil;
         }
+        // SAFETY: main thread; `url` and `class_name` are non-null CF objects toll-free bridged to NSURL / NSString;
+        // every returned object is nil-checked before use and the factory is released once.
         unsafe {
             let bundle: id = msg_send![class!(NSBundle), bundleWithURL: url as id];
             if bundle == nil {
@@ -179,7 +203,11 @@ mod imp {
         }
     }
 
+    /// # Safety
+    /// Main thread only; `unit` must be a live Audio Unit.
     unsafe fn generic_view(unit: AudioUnit) -> id {
+        // SAFETY: main thread; `path` is released once after use; the view is nil-checked before any message
+        // and autoreleased so the window that adopts it owns it.
         unsafe {
             if Class::get("AUGenericView").is_none() {
                 let path = NSString::alloc(nil).init_str("/System/Library/Frameworks/CoreAudioKit.framework");
