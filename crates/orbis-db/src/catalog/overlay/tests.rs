@@ -105,8 +105,7 @@ fn two_disc_folders_and_apple_disc_names_do_not_interleave() {
 
 #[test]
 fn album_tracks_follow_release_order_without_leaving_their_slots() {
-    let mut tracks =
-        vec![track("c", "C", None), track("x", "Other album", None), track("u", "Unnumbered", None), track("a", "A", None), track("b", "B", None)];
+    let mut tracks = vec![track("c", "C", None), track("x", "Other album", None), track("u", "Unnumbered", None), track("a", "A", None), track("b", "B", None)];
     tracks[1].album = "Elsewhere".into();
     let ck = tracks[0].cluster_key();
     let num = |id: &str, n| (id.to_string(), TrackMetadata { track_id: id.into(), track_number: Some(n), ..Default::default() });

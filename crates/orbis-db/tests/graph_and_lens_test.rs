@@ -101,12 +101,8 @@ fn writer_actor_handles_concurrent_writes_editions_and_facet_lens_histograms() {
     let store = orbis_db::OrbisStore::open(&dir.join("graph.sqlite"), dir.clone()).unwrap();
     assert_eq!(store.measured_tempo_key("ed-cd"), Some((Some(128.0), Some("A minor".to_string()))));
     // The measured BPM wins over the AI guess; the measured key only fills a missing one.
-    let ai = |key: Option<&str>| orbis_types::TrackMetadata {
-        track_id: "ed-cd".into(),
-        bpm: Some(120.0),
-        musical_key: key.map(Into::into),
-        ..Default::default()
-    };
+    let ai =
+        |key: Option<&str>| orbis_types::TrackMetadata { track_id: "ed-cd".into(), bpm: Some(120.0), musical_key: key.map(Into::into), ..Default::default() };
     let (mut keyed, mut keyless) = (ai(Some("C major")), ai(None));
     store.apply_measured(&mut keyed);
     store.apply_measured(&mut keyless);

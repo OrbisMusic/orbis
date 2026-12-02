@@ -84,6 +84,8 @@ fn ticks_leave_page_alone(nav: ActiveNav, ticks: &[Dirty], cx: &mut TestAppConte
         let grew = grew(&window, &core, cx, |app, cx| app.invalidate(d.clone(), cx));
         assert!(!grew.contains_key(&stage), "{d:?} redrew the page: {grew:?}");
     }
-    let idle = grew(&window, &core, cx, |app, cx| app.on_tick(cx));
+    let idle = grew(&window, &core, cx, |app, cx| {
+        app.on_tick(cx);
+    });
     assert!(idle.is_empty(), "{idle:?}");
 }

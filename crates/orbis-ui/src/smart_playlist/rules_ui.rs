@@ -25,15 +25,7 @@ fn add_condition(ed: &mut SmartEditor, group: &[usize]) {
     }
 }
 
-fn match_select(
-    id: String,
-    any: bool,
-    group: Vec<usize>,
-    ed: &SmartEditor,
-    loc: LocaleId,
-    p: Palette,
-    cx: &mut Context<'_, OrbisApp>,
-) -> AnyElement {
+fn match_select(id: String, any: bool, group: Vec<usize>, ed: &SmartEditor, loc: LocaleId, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let opts = [(false, "smart.match_all"), (true, "smart.match_any")]
         .into_iter()
         .map(|(v, k)| {

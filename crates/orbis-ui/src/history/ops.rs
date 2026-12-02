@@ -64,12 +64,7 @@ impl OrbisApp {
 
     pub fn unique_history_track_ids(&self) -> Vec<String> {
         let mut seen = HashSet::new();
-        self.session
-            .play_history
-            .iter()
-            .filter(|e| seen.insert(e.track_id.clone()))
-            .map(|e| e.track_id.clone())
-            .collect()
+        self.session.play_history.iter().filter(|e| seen.insert(e.track_id.clone())).map(|e| e.track_id.clone()).collect()
     }
 
     pub fn play_from_history(&mut self, entry_id: u64) {

@@ -67,7 +67,6 @@ impl TracksViewState {
     fn cmp_rows(&self, a: (usize, &Track, &str, u8, u32), b: (usize, &Track, &str, u8, u32), index_ord: Ordering) -> Ordering {
         cmp_rows(self.sort_col, self.sort_asc, a, b, index_ord)
     }
-
 }
 
 pub fn play_count(plays: &PlayCounts, tr: &Track) -> u32 {

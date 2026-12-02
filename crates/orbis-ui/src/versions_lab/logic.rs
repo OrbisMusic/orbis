@@ -1,5 +1,5 @@
-use orbis_types::classical_view::normalize_composition_title;
 use crate::library_logic::norm_key;
+use orbis_types::classical_view::normalize_composition_title;
 use std::collections::HashMap;
 
 /// One song across all editions: `cells[e]` is its index in edition `e`'s track list, if that edition has it.

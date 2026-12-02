@@ -1,7 +1,7 @@
 use helpers::{cur, replace, sample_tracks, snap, write_test_wav};
 use orbis_control::OrbisCore;
-use orbis_deck::{DeckSandbox, DeckStore, DeckTheme};
 use orbis_control::library::ArtworkStore;
+use orbis_deck::{DeckSandbox, DeckStore, DeckTheme};
 use orbis_types::{ColorMode, DeckThemeId, DspConfig, LensCriteria, OrbisCommand, OrbisResponse, PlaybackPolicy, QueueEdit, Track, VolumeMode};
 use orbis_ui::core_facade::CoreAudioFacade;
 use orbis_ui::deck_materializer::apply_deck_theme;
@@ -43,7 +43,8 @@ fn queue_commands_keep_the_old_vec_behaviour_on_a_big_queue() {
             audio_path: wav.clone(),
         })
         .collect();
-    let facade = CoreAudioFacade::from_handle(OrbisCore::start(&dir, orbis_control::db::OrbisDb::open(&dir.join("orbis.sqlite")).unwrap(), tracks).unwrap(), false);
+    let facade =
+        CoreAudioFacade::from_handle(OrbisCore::start(&dir, orbis_control::db::OrbisDb::open(&dir.join("orbis.sqlite")).unwrap(), tracks).unwrap(), false);
     let all: Vec<&str> = ids.iter().map(String::as_str).collect();
 
     let s = replace(&facade, &all, 10, true);

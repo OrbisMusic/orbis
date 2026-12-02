@@ -101,8 +101,7 @@ fn library(tag: &str) -> Lib {
     db.sync_display(std::sync::Arc::new(tracks.clone())).unwrap();
     let session = PersistedSession { liked, ratings, play_counts, ..Default::default() };
     db.store(StoreWrite::Session(Box::new(session.clone()))).unwrap();
-    let dates: AlbumDates =
-        tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), (i as i64 + 1, (i % 4 != 0).then(|| 1955 + (i % 70) as u16), 0))).collect();
+    let dates: AlbumDates = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), (i as i64 + 1, (i % 4 != 0).then(|| 1955 + (i % 70) as u16), 0))).collect();
     Lib { db, store, tracks, session, dates, dir }
 }
 

@@ -49,13 +49,7 @@ impl MetadataUiState {
                 parsed_lyrics.insert(id.clone(), (src, Arc::new(parse_lrc(raw))));
             }
         }
-        Self {
-            album_meta: store.load_all_album_metadata(),
-            artist_meta: store.load_all_artist_metadata(),
-            track_meta,
-            parsed_lyrics,
-            ..Default::default()
-        }
+        Self { album_meta: store.load_all_album_metadata(), artist_meta: store.load_all_artist_metadata(), track_meta, parsed_lyrics, ..Default::default() }
     }
 
     pub fn refresh_parsed_lyrics(&mut self, track_id: &str) {

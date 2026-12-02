@@ -8,8 +8,8 @@ mod classical;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod classical_tests;
-pub(crate) mod compositions;
 pub(crate) mod composers;
+pub(crate) mod compositions;
 mod genre_facts;
 mod genres;
 mod home;

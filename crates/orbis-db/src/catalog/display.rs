@@ -109,8 +109,7 @@ pub(crate) fn display_sig(t: &Track, scan_order: i64, pos: Option<(Option<u16>, 
 
 /// One profile from `kv_state`; one that no longer parses (older/newer schema) is skipped, like `load_meta`.
 pub(crate) fn meta<T: DeserializeOwned>(conn: &Connection, prefix: &str, id: &str) -> Result<Option<T>> {
-    let json: Option<String> =
-        conn.prepare_cached("SELECT val FROM kv_state WHERE key = ?1")?.query_row([format!("{prefix}{id}")], |r| r.get(0)).optional()?;
+    let json: Option<String> = conn.prepare_cached("SELECT val FROM kv_state WHERE key = ?1")?.query_row([format!("{prefix}{id}")], |r| r.get(0)).optional()?;
     Ok(json.and_then(|j| serde_json::from_str(&j).ok()))
 }
 
@@ -136,8 +135,7 @@ fn refresh_rows(conn: &Connection, ids: &[String], renames: &mut Renames) -> Res
             cover_path: r.get::<_, Option<String>>(11)?.map(PathBuf::from),
             audio_path: PathBuf::from(r.get::<_, String>(12)?),
         };
-        let prev =
-            Prev { scan_order: r.get(13)?, missing: r.get(14)?, album_key: r.get(15)?, sig: r.get(16)?, lib_order: r.get(17)?, visible: r.get(18)? };
+        let prev = Prev { scan_order: r.get(13)?, missing: r.get(14)?, album_key: r.get(15)?, sig: r.get(16)?, lib_order: r.get(17)?, visible: r.get(18)? };
         Ok((track, prev))
     })?;
     for row in rows {
@@ -183,14 +181,13 @@ fn write_rows(conn: &Connection, tracks: &[Track], prevs: &[Prev], release_pos: 
     let mut fts_add =
         conn.prepare_cached("INSERT INTO tracks_fts (rowid, disp_title, disp_artist, disp_album) SELECT rowid, ?2, ?3, ?4 FROM tracks WHERE id = ?1")?;
     // The newest row of a file shows; an older one (a relinked id) stays hidden.
-    let mut newer = conn
-        .prepare_cached("SELECT EXISTS (SELECT 1 FROM tracks WHERE audio_path = ?1 AND id != ?2 AND missing = 0 AND scan_order > ?3)")?;
+    let mut newer = conn.prepare_cached("SELECT EXISTS (SELECT 1 FROM tracks WHERE audio_path = ?1 AND id != ?2 AND missing = 0 AND scan_order > ?3)")?;
     // One check per `/Volumes/<name>` root, not per file: a dead NAS must not stall the writer per track.
     let mut volumes: HashMap<PathBuf, bool> = HashMap::new();
     let mut albums = HashSet::new();
     for (t, prev) in tracks.iter().zip(prevs) {
-        let up = crate::reconcile::volume_root(&t.audio_path)
-            .is_none_or(|root| *volumes.entry(root).or_insert_with_key(|r| crate::reconcile::volume_online(r)));
+        let up =
+            crate::reconcile::volume_root(&t.audio_path).is_none_or(|root| *volumes.entry(root).or_insert_with_key(|r| crate::reconcile::volume_online(r)));
         let twin_newer: bool = newer.query_row(params![t.audio_path.to_string_lossy(), t.id, prev.scan_order], |r| r.get(0))?;
         let visible = !prev.missing && up && !twin_newer;
         let pos = release_pos.get(&t.id).copied();

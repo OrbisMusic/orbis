@@ -32,8 +32,8 @@ use crate::user_tags::UserTagsViewState;
 use gpui::{Bounds, FocusHandle, Pixels};
 use orbis_control::db::OrbisStore;
 use orbis_remote::PairingManager;
-use orbis_types::{ClassicalGraphIndex, PersistedSession};
 use orbis_types::Mix;
+use orbis_types::{ClassicalGraphIndex, PersistedSession};
 use std::sync::Arc;
 use std::time::Instant;
 

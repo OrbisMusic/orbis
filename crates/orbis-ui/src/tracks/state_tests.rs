@@ -50,9 +50,8 @@ fn filters_and_sorts_tracks_accurately() {
 fn sorts_and_filters_by_rating_and_refreshes_after_rating_change() {
     let tracks: Vec<Track> = ["1", "2", "3", "4"].iter().map(|id| mk(id, id, "A", "B", 200.0, "FLAC", false)).collect();
     let mut ratings: Ratings = [(track_key("2"), 3), (track_key("3"), 5), (track_key("4"), 3)].into_iter().collect();
-    let ids = |st: &TracksViewState, r: &Ratings| {
-        st.visible_indices(&tracks, &[], r, &Default::default()).iter().map(|&i| tracks[i].id.clone()).collect::<Vec<_>>()
-    };
+    let ids =
+        |st: &TracksViewState, r: &Ratings| st.visible_indices(&tracks, &[], r, &Default::default()).iter().map(|&i| tracks[i].id.clone()).collect::<Vec<_>>();
     let mut st = TracksViewState::default();
     st.toggle_sort(TrackSortColumn::Rating);
     assert_eq!(ids(&st, &ratings), ["3", "2", "4", "1"]);

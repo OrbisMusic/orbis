@@ -6,8 +6,8 @@ use gpui::{
     AnyElement, Bounds, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Rgba, Styled, canvas, div, fill,
     point, px, size,
 };
-use orbis_control::enforce_safe_headroom;
 use orbis_control::dsp::magnitude_response_curve;
+use orbis_control::enforce_safe_headroom;
 use orbis_types::{OrbisCommand, PeqBand};
 
 const GRID_FREQS: [f32; 9] = [62.0, 125.0, 250.0, 500.0, 1_000.0, 2_000.0, 4_000.0, 8_000.0, 16_000.0];

@@ -30,16 +30,31 @@ pub enum ShellRequest {
     Snapshot(Arc<OrbisHostSnapshot>),
     Mounts(Vec<ModMountSpec>),
     /// Hot-reloads `mod_name`; `report` turns a failure into an error toast.
-    Reload { mod_name: String, report: bool },
-    Event { mount_key: String, handler: u32, payload: Value },
-    InputValue { mount_key: String, state_id: String, value: String },
+    Reload {
+        mod_name: String,
+        report: bool,
+    },
+    Event {
+        mount_key: String,
+        handler: u32,
+        payload: Value,
+    },
+    InputValue {
+        mount_key: String,
+        state_id: String,
+        value: String,
+    },
 }
 
 /// A message from the shell thread to the UI.
 #[derive(Debug)]
 pub enum ShellReply {
     /// The latest tree of `mount_key` (an `ErrorCard` when the mod failed) and its error; sent only when either changed.
-    Tree { mount_key: String, tree: Arc<UiNodeSpec>, error: Option<String> },
+    Tree {
+        mount_key: String,
+        tree: Arc<UiNodeSpec>,
+        error: Option<String>,
+    },
     Actions(Vec<ModActionRequest>),
 }
 

@@ -1,9 +1,9 @@
 #![allow(clippy::unwrap_used)]
 //! Synthetic-library generator and the catalog's page-query benchmark.
-#[path = "bench_catalog/gen.rs"]
-mod gen;
+#[path = "bench_catalog/library_gen.rs"]
+mod library_gen;
 
-use gen::{bench_dir, generate_library, setup, timed};
+use library_gen::{bench_dir, generate_library, setup, timed};
 use orbis_db::{OrbisDb, OrbisStore};
 use orbis_types::StoreWrite;
 use orbis_types::catalog_keys::artist_key;
