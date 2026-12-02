@@ -74,6 +74,7 @@ fn serve(store: &OrbisStore, request: QueryRequest) {
         QueryRequest::UserTags(r) => answer(&r, || Some(store.load_user_tags())),
         QueryRequest::TagFacts(ids, r) => answer(&r, || Some(store.load_tag_facts(&ids))),
         QueryRequest::LibraryFacets(r) => answer(&r, || store.library_facets().ok()),
+        QueryRequest::ClassicalTracks(only, r) => answer(&r, || store.classical_tracks(only).ok()),
         QueryRequest::GenreFacts(name, albums, r) => answer(&r, || store.genre_facts(&name, albums).ok()),
     }
 }

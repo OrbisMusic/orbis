@@ -1,14 +1,17 @@
 pub mod logic;
+#[cfg(test)]
+mod oracle_tests;
 
 use crate::assets::icon_svg;
 use crate::i18n::{t, tf};
+use crate::library_view::after_render;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
 };
 use logic::align_versions;
-use orbis_types::{OrbisCommand, format_clock};
+use orbis_types::{OrbisCommand, Track, format_clock};
 use std::collections::HashMap;
 
 fn fmt_opt(v: Option<f32>, digits: usize) -> String {
@@ -18,7 +21,7 @@ fn fmt_opt(v: Option<f32>, digits: usize) -> String {
 /// Versions lab: every edition of one album side by side (dynamic range, loudness, peak) with
 /// song-by-song rows. Clicking a cell plays that edition's take, jumping to the same moment when
 /// another edition of the same song is playing, so masters can be compared A/B.
-pub fn render_versions_lab_body(app: &OrbisApp, cluster_key: &str, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+pub fn render_versions_lab_body(app: &OrbisApp, cluster_key: &str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
     let title = t(loc, "versions.title").to_string();
     // Nothing until the core answers, so "needs two editions" never flashes.
@@ -29,18 +32,30 @@ pub fn render_versions_lab_body(app: &OrbisApp, cluster_key: &str, p: Palette, c
         return (title, div().text_size(p.text(12.6)).text_color(p.muted).child(t(loc, "versions.need_two")).into_any_element());
     }
 
-    // Each edition's tracks in library (album page) order, as positions into `track_ids` / `track_stats`.
-    let lib_pos: HashMap<&str, usize> = app.tracks.iter().enumerate().map(|(i, t)| (t.id.as_str(), i)).collect();
+    // Each edition's tracks in library (album page) order, as positions into `track_ids` / `track_stats`; the albums are read
+    // from the catalog, and the lab stays empty until all have landed.
+    let keys: Vec<String> = editions.iter().map(|e| e.cluster_key.clone()).collect();
+    after_render(cx, move |pages, cx| keys.iter().for_each(|k| pages.album_orders.want(k, cx)));
+    let Some(albums) = editions.iter().map(|e| app.pages.album_orders.get(&e.cluster_key)).collect::<Option<Vec<_>>>() else {
+        return (title, div().into_any_element());
+    };
+    // Per edition: track id -> (position in the album page, row).
+    let lib: Vec<HashMap<&str, (usize, &Track)>> = albums.iter().map(|a| a.iter().enumerate().map(|(i, t)| (t.id.as_str(), (i, t))).collect()).collect();
     let orders: Vec<Vec<usize>> = editions
         .iter()
-        .map(|ed| {
-            let mut v: Vec<usize> = (0..ed.track_ids.len()).filter(|&i| lib_pos.contains_key(ed.track_ids[i].as_str())).collect();
-            v.sort_by_key(|&i| lib_pos[ed.track_ids[i].as_str()]);
+        .zip(&lib)
+        .map(|(ed, pos)| {
+            let mut v: Vec<usize> = (0..ed.track_ids.len()).filter(|&i| pos.contains_key(ed.track_ids[i].as_str())).collect();
+            v.sort_by_key(|&i| pos[ed.track_ids[i].as_str()].0);
             v
         })
         .collect();
     let ordered_ids: Vec<Vec<String>> = editions.iter().zip(&orders).map(|(ed, o)| o.iter().map(|&i| ed.track_ids[i].clone()).collect()).collect();
-    let titles: Vec<Vec<&str>> = ordered_ids.iter().map(|ids| ids.iter().filter_map(|id| app.track_by_id(id).map(|t| t.title.as_str())).collect()).collect();
+    let titles: Vec<Vec<&str>> = ordered_ids
+        .iter()
+        .zip(&lib)
+        .map(|(ids, pos)| ids.iter().filter_map(|id| pos.get(id.as_str()).map(|r| r.1.title.as_str())).collect())
+        .collect();
     let rows = align_versions(&titles);
 
     let most_dynamic = editions.iter().enumerate().filter_map(|(i, e)| e.avg_dr.map(|d| (i, d))).max_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0);
@@ -57,7 +72,7 @@ pub fn render_versions_lab_body(app: &OrbisApp, cluster_key: &str, p: Palette, c
         .iter()
         .enumerate()
         .map(|(e, ed)| {
-            let dur: f64 = ordered_ids[e].iter().filter_map(|id| app.track_by_id(id)).map(|t| t.duration).sum();
+            let dur: f64 = ordered_ids[e].iter().filter_map(|id| lib[e].get(id.as_str())).map(|r| r.1.duration).sum();
             let peak = ed.track_stats.iter().filter_map(|s| s.true_peak_dbtp).reduce(f32::max);
             let (n, ids, ck, lbl) = (ordered_ids[e].len().to_string(), ordered_ids[e].clone(), ed.cluster_key.clone(), ed.edition_label.clone());
             let source = format!("{} · {}", ed.album_title, ed.edition_label);

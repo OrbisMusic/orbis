@@ -4,7 +4,7 @@
 mod back;
 
 use super::kinds::{self, WidgetCtx, widget_wants_frame};
-use super::model::{WidgetSkin, resolve_skin};
+use super::model::{WidgetKind, WidgetSkin, resolve_skin};
 use super::skin::{card, ink};
 use super::window_ctl;
 use crate::state::OrbisApp;
@@ -72,6 +72,10 @@ impl Render for WidgetHost {
             cx.notify();
         });
         let handle = self.app.clone();
+        let wall_spec = handle.read(cx).desktop_widgets.spec(&self.id).filter(|s| s.kind == WidgetKind::AlbumWall).cloned();
+        if let Some(spec) = wall_spec {
+            kinds::album_wall::want(handle.clone(), &spec, cx);
+        }
         let app = self.app.read(cx);
         let Some(spec) = app.desktop_widgets.spec(&self.id).cloned() else { return div().into_any_element() };
         let light = app.session.color_mode.is_light();

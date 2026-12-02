@@ -19,6 +19,8 @@ pub enum QueryRequest {
     UserTags(Reply<Vec<UserTag>>),
     TagFacts(Vec<String>, Reply<HashMap<String, TagFacts>>),
     LibraryFacets(Reply<LibraryFacets>),
+    /// The Composers/Compositions pages' candidate tracks in library order; `true` keeps only classical ones (works or genre).
+    ClassicalTracks(bool, Reply<Vec<Track>>),
     /// The genre page's hero and leading albums: the genre's name and how many album cards to read.
     GenreFacts(String, usize, Reply<GenreFacts>),
 }

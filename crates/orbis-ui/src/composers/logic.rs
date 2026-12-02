@@ -2,9 +2,7 @@ use crate::genre_catalog::resolve_track_genre;
 use crate::library_logic::is_hires_track;
 use orbis_types::ClassicalGraphIndex;
 use orbis_types::Track;
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
 
 /// Two-way sort shared by Composers (name / track count) and Compositions (title / performances).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -30,17 +28,15 @@ pub fn sort_label_key(sort: ClassicalSort) -> &'static str {
     }
 }
 
+/// What decides which groups a page shows; the page asks for a new grouping whenever it changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct ClassicalCacheKey {
-    tracks_rev: u64,
-    tracks_len: usize,
-    liked_rev: u64,
-    classical_only: bool,
-    focus_lossless: bool,
-    focus_hires: bool,
-    fav_only: bool,
-    sort: ClassicalSort,
-    filter: String,
+pub struct ClassicalFilter {
+    pub classical_only: bool,
+    pub focus_lossless: bool,
+    pub focus_hires: bool,
+    pub fav_only: bool,
+    pub sort: ClassicalSort,
+    pub filter: String,
 }
 
 #[derive(Debug, Clone)]
@@ -48,6 +44,7 @@ pub struct CachedComposerGroup {
     pub name: String,
     pub sort_key: String,
     pub album_count: usize,
+    /// Indices into the page's `ClassicalSnapshot::tracks`.
     pub lead_idx: usize,
     pub track_indices: Vec<usize>,
 }
@@ -55,18 +52,18 @@ pub struct CachedComposerGroup {
 /// A Composers or Compositions grid entry, built from the shared filter state.
 pub trait ClassicalGroup: Sized {
     /// `liked_works`: work keys the user favourited (Compositions only; Composers ignores it).
-    fn build(tracks: &[Track], liked: &[String], liked_works: &[String], graph: &ClassicalGraphIndex, st: &ClassicalViewState<Self>) -> Vec<Self>;
+    fn build(tracks: &[Track], liked: &[String], liked_works: &[String], graph: &ClassicalGraphIndex, st: &ClassicalFilter) -> Vec<Self>;
 }
 
 impl ClassicalGroup for CachedComposerGroup {
-    fn build(tracks: &[Track], liked: &[String], _liked_works: &[String], graph: &ClassicalGraphIndex, st: &ClassicalViewState<Self>) -> Vec<Self> {
+    fn build(tracks: &[Track], liked: &[String], _liked_works: &[String], graph: &ClassicalGraphIndex, st: &ClassicalFilter) -> Vec<Self> {
         group_composers(tracks, liked, graph, st)
     }
 }
 
-/// Filter/sort state and grouping cache shared by the Composers and Compositions pages.
+/// Filter/sort state shared by the Composers and Compositions pages (the groups live in `LibraryPages`).
 #[derive(Debug)]
-pub struct ClassicalViewState<G> {
+pub struct ClassicalViewState {
     pub classical_only: bool,
     pub focus_open: bool,
     pub focus_lossless: bool,
@@ -81,12 +78,11 @@ pub struct ClassicalViewState<G> {
     pub recording_sort: crate::compositions::logic::RecordingSort,
     /// Windows of the page's rows: Compositions' work rows before and after the expanded one; Composers' grid uses the first.
     pub row_windows: [crate::tracks::page_rows::RowWindow; 2],
-    cache: RefCell<Option<(ClassicalCacheKey, Rc<Vec<G>>)>>,
 }
 
-pub type ComposersViewState = ClassicalViewState<CachedComposerGroup>;
+pub type ComposersViewState = ClassicalViewState;
 
-impl<G> Default for ClassicalViewState<G> {
+impl Default for ClassicalViewState {
     fn default() -> Self {
         Self {
             classical_only: true,
@@ -100,12 +96,11 @@ impl<G> Default for ClassicalViewState<G> {
             selected: None,
             recording_sort: Default::default(),
             row_windows: Default::default(),
-            cache: RefCell::new(None),
         }
     }
 }
 
-impl<G: ClassicalGroup> ClassicalViewState<G> {
+impl ClassicalViewState {
     pub fn clear_filter(&mut self) {
         self.filter.clear();
         self.filter_active = false;
@@ -115,36 +110,15 @@ impl<G: ClassicalGroup> ClassicalViewState<G> {
         self.filter_active = false;
     }
 
-    /// Returns cached groups in O(1) when tracks/filters/likes have not changed.
-    pub fn grouped(
-        &self,
-        tracks: &[Track],
-        liked: &[String],
-        liked_works: &[String],
-        graph: &ClassicalGraphIndex,
-        tracks_rev: u64,
-        liked_rev: u64,
-    ) -> Rc<Vec<G>> {
-        let key = ClassicalCacheKey {
-            tracks_rev,
-            tracks_len: tracks.len(),
-            // Likes only change the groups through the ♥ filter; without it a like must not regroup the library.
-            liked_rev: if self.fav_only { liked_rev } else { 0 },
+    pub fn spec(&self) -> ClassicalFilter {
+        ClassicalFilter {
             classical_only: self.classical_only,
             focus_lossless: self.focus_lossless,
             focus_hires: self.focus_hires,
             fav_only: self.fav_only,
             sort: self.sort,
             filter: self.filter.clone(),
-        };
-        if let Some((ref cached_key, ref groups)) = *self.cache.borrow()
-            && *cached_key == key
-        {
-            return Rc::clone(groups);
         }
-        let computed = Rc::new(G::build(tracks, liked, liked_works, graph, self));
-        *self.cache.borrow_mut() = Some((key, Rc::clone(&computed)));
-        computed
     }
 }
 
@@ -174,7 +148,7 @@ fn resolve_track_composers(tr: &Track, graph: &ClassicalGraphIndex) -> Vec<Strin
     clean_composer_name(&tr.artist).into_iter().collect()
 }
 
-pub fn group_composers(tracks: &[Track], liked: &[String], graph: &ClassicalGraphIndex, st: &ComposersViewState) -> Vec<CachedComposerGroup> {
+pub fn group_composers(tracks: &[Track], liked: &[String], graph: &ClassicalGraphIndex, st: &ClassicalFilter) -> Vec<CachedComposerGroup> {
     let has_local = tracks.iter().any(|t| t.id.starts_with("local-"));
     let liked_set: HashSet<&str> = liked.iter().map(String::as_str).collect();
     let q = st.filter.trim().to_lowercase();
@@ -264,14 +238,12 @@ mod tests {
         graph.composers_by_track.insert("local-1".into(), vec!["Ludwig van Beethoven".into()]);
 
         let mut st = ComposersViewState::default();
-        let classical = st.grouped(&tracks, &[], &[], &graph, 1, 0);
+        let classical = group_composers(&tracks, &[], &graph, &st.spec());
         assert_eq!(classical.len(), 2);
         assert_eq!(classical[0].name, "Frederic Chopin");
         assert_eq!(classical[1].name, "Ludwig van Beethoven");
-        // Cache hit returns the exact same Rc allocation
-        assert!(Rc::ptr_eq(&classical, &st.grouped(&tracks, &[], &[], &graph, 1, 0)));
 
         st.classical_only = false;
-        assert_eq!(st.grouped(&tracks, &[], &[], &graph, 1, 0).len(), 3);
+        assert_eq!(group_composers(&tracks, &[], &graph, &st.spec()).len(), 3);
     }
 }

@@ -5,7 +5,6 @@ use orbis_control::GearProfileStore;
 use orbis_mcp::ai_engine::ActiveBackend;
 use orbis_mcp::ai_runtime::{AiLiveContext, AiStreamEvent, register_mcp_in_cli, run_ai_turn_stream, visible_stream_markdown};
 use orbis_types::AiCliKind;
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 const MAX_AI_STREAM_BYTES: usize = 128 * 1024;
@@ -84,28 +83,23 @@ impl OrbisApp {
             dsp.dither_24bit,
             bands.join(", ")
         );
-        let mut genres: BTreeMap<&str, usize> = BTreeMap::new();
-        for t in self.tracks.iter() {
-            if !t.genre.trim().is_empty() {
-                *genres.entry(t.genre.as_str()).or_default() += 1;
-            }
-        }
-        let mut top_genres: Vec<(&str, usize)> = genres.into_iter().collect();
-        top_genres.sort_by_key(|g| std::cmp::Reverse(g.1));
-        let genre_str = top_genres.into_iter().take(6).map(|(g, n)| format!("{}({n})", clean_meta(g, 32))).collect::<Vec<_>>().join(", ");
-        let sample_tracks = self
-            .tracks
-            .iter()
-            .take(12)
+        // From what the pages already read: the library size and genre counts once the Tracks facets landed, and the rows of
+        // the Tracks table on screen. The prompt is context, not an inventory.
+        let facets = self.pages.facets();
+        let total = facets.map(|f| f.total).or_else(|| self.pages.tracks.total()).unwrap_or(0);
+        let genres = facets.map_or_else(Vec::new, |f| f.genres.iter().take(6).map(|(g, n)| format!("{}({n})", clean_meta(g, 32))).collect());
+        let genre_str = genres.join(", ");
+        let sample_tracks = (0..12)
+            .filter_map(|n| self.pages.tracks.row(n))
             .map(|t| format!("{}={} - {}", clean_meta(&t.id, 48), clean_meta(&t.title, 60), clean_meta(&t.artist, 60)))
             .collect::<Vec<_>>()
             .join("; ");
-        let library_summary = format!("{} tracks; top genres: [{}]; sample tracks: [{}]", self.tracks.len(), genre_str, sample_tracks);
+        let library_summary = format!("{total} tracks; top genres: [{genre_str}]; sample tracks: [{sample_tracks}]");
         let gear_profiles = GearProfileStore::new().list().iter().map(|g| g.id.clone()).collect();
         AiLiveContext { now_playing, audio_output, dsp_summary, library_summary, gear_profiles }
     }
 
-    pub fn ask_ai_with_prompt(&mut self, prompt: String, open_palette: bool, cx: &mut Context<Self>) {
+    pub fn ask_ai_with_prompt(&mut self, prompt: String, open_palette: bool, cx: &mut Context<'_, Self>) {
         if open_palette {
             self.input_text = prompt.clone();
             self.modal = Some(ModalKind::Search);
@@ -113,7 +107,7 @@ impl OrbisApp {
         self.dispatch_ai_prompt(prompt, cx);
     }
 
-    pub fn dispatch_ai_prompt(&mut self, raw: String, cx: &mut Context<Self>) {
+    pub fn dispatch_ai_prompt(&mut self, raw: String, cx: &mut Context<'_, Self>) {
         let prompt = raw.trim().to_string();
         if prompt.is_empty() || self.engine_ui.ai_busy {
             return;
@@ -219,7 +213,7 @@ impl OrbisApp {
         .detach();
     }
 
-    pub fn connect_cli_mcp(&mut self, kind: AiCliKind, cx: &mut Context<Self>) {
+    pub fn connect_cli_mcp(&mut self, kind: AiCliKind, cx: &mut Context<'_, Self>) {
         if self.ai_ui.testing {
             return;
         }

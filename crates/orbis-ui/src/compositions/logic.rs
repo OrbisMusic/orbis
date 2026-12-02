@@ -1,4 +1,4 @@
-use crate::composers::logic::{ClassicalGroup, ClassicalSort, ClassicalViewState};
+use crate::composers::logic::{ClassicalFilter, ClassicalGroup, ClassicalSort, ClassicalViewState};
 use crate::genre_catalog::resolve_track_genre;
 use crate::library_logic::{fisher_yates_shuffle, is_hires_track};
 use orbis_types::ClassicalGraphIndex;
@@ -179,10 +179,10 @@ pub fn work_queue(groups: &[CachedCompositionGroup], pinned: &std::collections::
     picks.into_iter().flat_map(|r| r.track_indices.iter().copied()).collect()
 }
 
-pub type CompositionsViewState = ClassicalViewState<CachedCompositionGroup>;
+pub type CompositionsViewState = ClassicalViewState;
 
 impl ClassicalGroup for CachedCompositionGroup {
-    fn build(tracks: &[Track], liked: &[String], liked_works: &[String], graph: &ClassicalGraphIndex, st: &ClassicalViewState<Self>) -> Vec<Self> {
+    fn build(tracks: &[Track], liked: &[String], liked_works: &[String], graph: &ClassicalGraphIndex, st: &ClassicalFilter) -> Vec<Self> {
         group_compositions(tracks, liked, liked_works, graph, st)
     }
 }
@@ -199,7 +199,7 @@ pub fn group_compositions(
     liked: &[String],
     liked_works: &[String],
     graph: &ClassicalGraphIndex,
-    st: &CompositionsViewState,
+    st: &ClassicalFilter,
 ) -> Vec<CachedCompositionGroup> {
     let has_local = tracks.iter().any(|t| t.id.starts_with("local-"));
     let liked_set: HashSet<&str> = liked.iter().map(String::as_str).collect();
@@ -298,7 +298,6 @@ pub fn group_compositions(
 mod tests {
     use super::*;
     use std::path::PathBuf;
-    use std::rc::Rc;
 
     fn mk(id: &str, title: &str, artist: &str, genre: &str) -> Track {
         Track {
@@ -333,13 +332,12 @@ mod tests {
         graph.work_by_track.insert("local-2".into(), ("w-9".into(), "Symphony No. 9".into(), "Ludwig van Beethoven".into()));
 
         let st = CompositionsViewState::default();
-        let cl = st.grouped(&tracks, &[], &[], &graph, 1, 0);
+        let cl = group_compositions(&tracks, &[], &[], &graph, &st.spec());
         assert_eq!(cl.len(), 2);
         assert_eq!(cl[1].title, "Symphony No. 9");
         assert_eq!(cl[1].composer, "Ludwig van Beethoven");
         assert_eq!(cl[1].recording_indices.len(), 2);
         assert_eq!(cl[1].duration, 420.0);
-        assert!(Rc::ptr_eq(&cl, &st.grouped(&tracks, &[], &[], &graph, 1, 0)));
     }
 
     #[test]
@@ -358,7 +356,7 @@ mod tests {
         tracks.push(mk("local-x", "Solo piece", "Someone", "Classical"));
         let mut st = CompositionsViewState::default();
         st.sort = ClassicalSort::ByCount;
-        let cl = group_compositions(&tracks, &[], &[], &graph, &st);
+        let cl = group_compositions(&tracks, &[], &[], &graph, &st.spec());
         let w = &cl[0];
         assert_eq!(w.title, "Symphony No. 5", "2 recordings sort before 1");
         assert_eq!(w.recordings.len(), 2);
@@ -397,7 +395,7 @@ mod tests {
                 t
             })
             .collect();
-        let cl = group_compositions(&tracks, &[], &[], &graph, &CompositionsViewState::default());
+        let cl = group_compositions(&tracks, &[], &[], &graph, &CompositionsViewState::default().spec());
         assert_eq!(cl[0].recordings.len(), 1);
         assert_eq!((cl[0].recordings[0].album.as_str(), cl[0].recordings[0].year), ("Box", Some(1964)));
     }
@@ -447,14 +445,14 @@ mod tests {
     fn movements_play_in_order_and_catalogue_numbers_search() {
         let (tracks, graph) = classical_fixture();
         let st = CompositionsViewState::default();
-        let all = group_compositions(&tracks, &[], &[], &graph, &st);
+        let all = group_compositions(&tracks, &[], &[], &graph, &st.spec());
         let sym = all.iter().find(|g| g.key == "work:w-7").unwrap();
         assert_eq!(sym.catalog, "Op. 92");
         assert_eq!(sym.recordings[0].track_indices, [1, 2, 0], "movement 1, 2, 3 whatever the library order");
         let find = |q: &str| {
             let mut st = CompositionsViewState::default();
             st.filter = q.into();
-            group_compositions(&tracks, &[], &[], &graph, &st).into_iter().map(|g| g.title).collect::<Vec<_>>()
+            group_compositions(&tracks, &[], &[], &graph, &st.spec()).into_iter().map(|g| g.title).collect::<Vec<_>>()
         };
         assert_eq!(find("op 92"), ["Symphony No. 7 in A major"], "tag catalogue, spacing ignored");
         assert_eq!(find("bwv1007"), ["Cello Suite No. 1, BWV 1007"], "catalogue inside the title");
@@ -464,7 +462,7 @@ mod tests {
     #[test]
     fn reference_recording_plays_and_work_shuffle_keeps_movements_together() {
         let (tracks, graph) = classical_fixture();
-        let groups = group_compositions(&tracks, &[], &[], &graph, &CompositionsViewState::default());
+        let groups = group_compositions(&tracks, &[], &[], &graph, &CompositionsViewState::default().spec());
         let sym = groups.iter().find(|g| g.key == "work:w-7").unwrap();
         assert_eq!(reference_recording(sym, None).unwrap().performer, "Karajan", "no pin: the first recording");
         assert_eq!(reference_recording(sym, Some("b|abbado")).unwrap().performer, "Abbado");
@@ -480,7 +478,7 @@ mod tests {
         assert_eq!(work_queue(&groups, &pins, None).len(), 4);
         let mut fav = CompositionsViewState::default();
         fav.fav_only = true;
-        let liked = group_compositions(&tracks, &[], &["work:w-7".to_string()], &graph, &fav);
+        let liked = group_compositions(&tracks, &[], &["work:w-7".to_string()], &graph, &fav.spec());
         assert_eq!(liked.len(), 1, "a favourited work passes the ♥ filter without liked tracks");
     }
 }

@@ -3,6 +3,7 @@ use crate::artists::card::render_artist_avatar;
 use crate::artists::state::artist_monogram;
 use crate::assets::icon_svg;
 use crate::i18n::tf;
+use crate::library_view::ClassicalSnapshot;
 use crate::play_morph::play_pause_icon;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
@@ -16,11 +17,12 @@ use std::time::Duration;
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_composer_card(
     app: &OrbisApp,
+    snap: Option<&ClassicalSnapshot<CachedComposerGroup>>,
     g: &CachedComposerGroup,
     r_idx: usize,
     c_idx: usize,
     avatar_sz: f32,
-    cur_idx: Option<usize>,
+    cur_id: Option<&str>,
     is_live: bool,
     p: Palette,
     cx: &mut Context<'_, OrbisApp>,
@@ -29,9 +31,10 @@ pub(super) fn render_composer_card(
     let radius = avatar_sz * 0.5;
     let name = g.name.clone();
     let queue_name = g.name.clone();
-    let playing = is_live && cur_idx.is_some_and(|c| g.track_indices.contains(&c));
+    let tracks = snap.map_or(&[][..], |s| s.tracks.as_slice());
+    let playing = is_live && cur_id.is_some_and(|c| g.track_indices.iter().any(|&i| tracks.get(i).is_some_and(|t| t.id == c)));
     let tr_n = g.track_indices.len().to_string();
-    let lead = app.tracks.get(g.lead_idx);
+    let lead = tracks.get(g.lead_idx);
     div()
         .id(SharedString::from(format!("comp-card-{r_idx}-{c_idx}")))
         .group("comp-card")

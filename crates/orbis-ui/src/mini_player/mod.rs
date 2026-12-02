@@ -86,7 +86,9 @@ pub(super) fn lcd_ink(a: Rgba) -> Rgba {
 
 fn render_empty_mini(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
-    let has_tracks = !app.tracks.is_empty();
+    // The library size comes from the facets read; until it lands the empty screen offers to leave.
+    crate::library_view::after_render(cx, |pages, cx| pages.want_facets(cx));
+    let has_tracks = app.pages.facets().is_some_and(|f| f.total > 0);
     let ink = lcd_ink(p.accent);
     div()
         .id("mini-empty-cta")
@@ -106,8 +108,8 @@ fn render_empty_mini(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>)
         )
         .on_click(cx.listener(move |this, _, _, cx| {
             if has_tracks {
-                let all: Vec<String> = this.tracks.iter().map(|tr| tr.id.clone()).collect();
-                this.start_queue(all, 0, "Your Shelf", None);
+                let library = orbis_types::library_query::LibraryQuery { sort: orbis_types::library_query::QuerySort::Index, ..Default::default() };
+                this.start_query_queue(library, None, false, "Your Shelf");
             } else {
                 this.exit_mini_player();
             }

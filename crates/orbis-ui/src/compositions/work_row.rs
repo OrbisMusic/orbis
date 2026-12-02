@@ -3,6 +3,7 @@ use super::recording_row::render_recording_header;
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
+use crate::library_view::ClassicalSnapshot;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
@@ -18,20 +19,28 @@ pub(super) fn work_row_h(p: Palette) -> gpui::Pixels {
     p.px(60.0).max(p.text((13.8 + 11.8) * 1.618) + p.px(18.0))
 }
 
-pub(super) fn render_work_row(app: &OrbisApp, g: &logic::CachedCompositionGroup, idx: usize, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+pub(super) fn render_work_row(
+    app: &OrbisApp,
+    snap: &ClassicalSnapshot<logic::CachedCompositionGroup>,
+    g: &logic::CachedCompositionGroup,
+    idx: usize,
+    p: Palette,
+    cx: &mut Context<'_, OrbisApp>,
+) -> AnyElement {
+    let tracks = snap.tracks.as_slice();
     let loc = app.session.locale;
     let st = &app.compositions_view;
     let cur_id = app.current_track().map(|t| t.id.as_str()).unwrap_or("");
     let is_live = app.is_playing();
     let expanded = st.selected.as_deref() == Some(g.key.as_str());
-    let playing = is_live && g.recording_indices.iter().any(|&i| app.tracks.get(i).is_some_and(|t| t.id == cur_id));
+    let playing = is_live && g.recording_indices.iter().any(|&i| tracks.get(i).is_some_and(|t| t.id == cur_id));
     let pinned = app.session.reference_recordings.get(&g.key).map(String::as_str);
     let rec_ids: Vec<String> = logic::reference_recording(g, pinned)
-        .map(|r| r.track_indices.iter().filter_map(|&i| app.tracks.get(i).map(|t| t.id.clone())).collect())
+        .map(|r| r.track_indices.iter().filter_map(|&i| tracks.get(i).map(|t| t.id.clone())).collect())
         .unwrap_or_default();
     let work_liked = app.session.liked_works.contains(&g.key);
     let k_like = g.key.clone();
-    let lead = app.tracks.get(g.lead_idx);
+    let lead = tracks.get(g.lead_idx);
     let (k_tog, title_play) = (g.key.clone(), g.title.clone());
     let rec_n = g.recordings.len().to_string();
     let rec_badge = tf(loc, "compositions.recordings_count", &[("n", &rec_n)]);
@@ -64,10 +73,10 @@ pub(super) fn render_work_row(app: &OrbisApp, g: &logic::CachedCompositionGroup,
             let is_ref = pinned == Some(rec.key.as_str());
             // One header per performance, so recordings of the same work can be compared and played whole.
             if multi_movement {
-                rows.push(render_recording_header(app, g, rec, idx, ri, is_ref, p, cx));
+                rows.push(render_recording_header(app, tracks, g, rec, idx, ri, is_ref, p, cx));
             }
             for (i, &ti) in rec.track_indices.iter().enumerate() {
-                if let Some(tr) = app.tracks.get(ti) {
+                if let Some(tr) = tracks.get(ti) {
                     rows.push(render_track_row(app, tr, &format!("compo-{idx}-{ri}-{i}-{}", tr.id), None, true, p, cx));
                 }
             }

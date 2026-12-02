@@ -1,6 +1,7 @@
 use crate::artists::state::artist_key;
 use crate::i18n::{t, tf};
 use crate::library_logic::norm_key;
+use crate::library_view::{album_tracks_query, artist_tracks_query, read_query_tracks};
 use crate::state::{ModalKind, OrbisApp};
 use crate::toast::ToastKind;
 use futures_util::StreamExt;
@@ -343,6 +344,12 @@ impl OrbisApp {
     }
 }
 
+/// Tracks of one album the generators read (box sets are far smaller).
+const MAX_ALBUM_TRACKS: u64 = 2_048;
+
+/// Tracks of one artist the profile prompt is built from (an artist has far fewer).
+const MAX_ARTIST_TRACKS: u64 = 5_000;
+
 /// Library facts handed to the artist dossier generator (owned, so they can cross into the background task).
 pub struct ArtistGenRequest {
     pub key: String,
@@ -353,23 +360,25 @@ pub struct ArtistGenRequest {
 }
 
 impl OrbisApp {
-    /// What the AI profile of artist `key` is built from; `None` once the artist left the library.
-    pub fn artist_gen_request(&self, key: &str) -> Option<ArtistGenRequest> {
-        let groups = self.artist_groups();
-        let g = groups.iter().find(|g| g.key == key)?;
-        let mut albums: Vec<String> = g.tracks.iter().map(|&i| self.tracks[i].album.clone()).collect();
-        albums.sort();
-        albums.dedup();
-        Some(ArtistGenRequest {
-            key: g.key.clone(),
-            name: g.name.clone(),
-            genres: g.genres.clone(),
-            albums,
-            track_titles: g.tracks.iter().map(|&i| self.tracks[i].title.clone()).collect(),
+    /// Reads the albums and titles of artist `key` from the catalog, then generates the artist's AI profile; nothing
+    /// happens once the artist left the library.
+    pub fn request_artist_metadata_ai(&mut self, key: String, name: String, genres: Vec<String>, cx: &mut Context<'_, Self>) {
+        let queries = self.queries.clone();
+        cx.spawn(async move |this, cx| {
+            let Some(tracks) = read_query_tracks(&queries, artist_tracks_query(&key), MAX_ARTIST_TRACKS).await.filter(|t| !t.is_empty()) else { return };
+            let mut albums: Vec<String> = tracks.iter().map(|t| t.album.clone()).collect();
+            albums.sort();
+            albums.dedup();
+            let req = ArtistGenRequest { key, name, genres, albums, track_titles: tracks.into_iter().map(|t| t.title).collect() };
+            let _ = this.update(cx, |app, cx| {
+                app.generate_artist_metadata_ai(req, cx);
+                cx.notify();
+            });
         })
+        .detach();
     }
 
-    pub fn generate_artist_metadata_ai(&mut self, req: ArtistGenRequest, cx: &mut Context<Self>) {
+    pub fn generate_artist_metadata_ai(&mut self, req: ArtistGenRequest, cx: &mut Context<'_, Self>) {
         if !self.engine_ui.meta.busy_artists.insert(req.key.clone()) {
             return;
         }
@@ -538,13 +547,13 @@ fn keep_known_lyrics(new: &mut TrackMetadata, old: Option<&TrackMetadata>) {
 }
 
 impl OrbisApp {
-    pub fn open_track_metadata(&mut self, track_id: &str, cx: &mut Context<Self>) {
+    pub fn open_track_metadata(&mut self, track_id: &str, cx: &mut Context<'_, Self>) {
         self.probe_local_lyrics_async(track_id.to_string(), cx);
         self.modal = Some(ModalKind::TrackMetadata(track_id.to_string()));
     }
 
     /// Probes `.lrc` / embedded tag lyrics off the GPUI UI thread so slow external/NAS drives never stall frames.
-    pub fn probe_local_lyrics_async(&mut self, track_id: String, cx: &mut Context<Self>) {
+    pub fn probe_local_lyrics_async(&mut self, track_id: String, cx: &mut Context<'_, Self>) {
         if self.engine_ui.meta.local_lyrics.contains_key(&track_id) || !self.engine_ui.meta.probing_lyrics.insert(track_id.clone()) {
             return;
         }
@@ -575,7 +584,7 @@ impl OrbisApp {
         self.current_track().is_some_and(|t| self.track_has_lyrics(&t.id))
     }
 
-    pub fn toggle_karaoke(&mut self, cx: &mut Context<Self>) {
+    pub fn toggle_karaoke(&mut self, cx: &mut Context<'_, Self>) {
         if self.karaoke_open {
             self.karaoke_open = false;
             return;
@@ -591,27 +600,37 @@ impl OrbisApp {
     }
 
     /// Album dossier plus metadata for the album's tracks that have none yet.
-    pub fn generate_album_metadata_ai(&mut self, cluster_key: String, cx: &mut Context<Self>) {
+    pub fn generate_album_metadata_ai(&mut self, cluster_key: String, cx: &mut Context<'_, Self>) {
         self.run_album_generation(cluster_key, false, cx);
     }
 
     /// Album dossier plus fresh metadata for every track of the album, replacing what they had.
-    pub fn generate_album_tracks_ai(&mut self, cluster_key: String, cx: &mut Context<Self>) {
+    pub fn generate_album_tracks_ai(&mut self, cluster_key: String, cx: &mut Context<'_, Self>) {
         self.run_album_generation(cluster_key, true, cx);
     }
 
-    fn run_album_generation(&mut self, cluster_key: String, every_track: bool, cx: &mut Context<Self>) {
-        // Tracks per LLM call (more overflows the output budget) and tracks-only calls in flight at once.
-        const BATCH: usize = 8;
-        const PARALLEL: usize = 3;
+    fn run_album_generation(&mut self, cluster_key: String, every_track: bool, cx: &mut Context<'_, Self>) {
         if !self.engine_ui.meta.busy_albums.insert(cluster_key.clone()) {
             return;
         }
-        let album_tracks: Vec<Track> = self.tracks.iter().filter(|t| t.cluster_key() == cluster_key).cloned().collect();
-        if album_tracks.is_empty() {
-            self.engine_ui.meta.busy_albums.remove(&cluster_key);
-            return;
-        }
+        let queries = self.queries.clone();
+        cx.spawn(async move |this, cx| {
+            let tracks = read_query_tracks(&queries, album_tracks_query(&cluster_key), MAX_ALBUM_TRACKS).await.unwrap_or_default();
+            let _ = this.update(cx, |app, cx| {
+                if tracks.is_empty() {
+                    app.engine_ui.meta.busy_albums.remove(&cluster_key);
+                } else {
+                    app.start_album_generation(cluster_key, every_track, tracks, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn start_album_generation(&mut self, cluster_key: String, every_track: bool, album_tracks: Vec<Track>, cx: &mut Context<'_, Self>) {
+        // Tracks per LLM call (more overflows the output budget) and tracks-only calls in flight at once.
+        const BATCH: usize = 8;
+        const PARALLEL: usize = 3;
         // Tracks already being generated on their own are left to that run.
         let tracks_needing_meta: Vec<Track> = album_tracks
             .iter()
@@ -779,8 +798,18 @@ impl OrbisApp {
     }
 
     /// Opens "Wrong match?" for an album and fetches up to 8 catalog candidates in the background.
-    pub fn open_release_picker(&mut self, cluster_key: String, cx: &mut Context<Self>) {
-        let Some(lead) = self.tracks.iter().find(|t| t.cluster_key() == cluster_key).cloned() else { return };
+    pub fn open_release_picker(&mut self, cluster_key: String, cx: &mut Context<'_, Self>) {
+        let queries = self.queries.clone();
+        cx.spawn(async move |this, cx| {
+            let lead = read_query_tracks(&queries, album_tracks_query(&cluster_key), 1).await.and_then(|v| v.into_iter().next());
+            if let Some(lead) = lead {
+                let _ = this.update(cx, |app, cx| app.show_release_picker(cluster_key, lead, cx));
+            }
+        })
+        .detach();
+    }
+
+    fn show_release_picker(&mut self, cluster_key: String, lead: Track, cx: &mut Context<'_, Self>) {
         self.engine_ui.meta.release_picker = Some((cluster_key.clone(), None));
         self.modal = Some(ModalKind::ReleasePicker(cluster_key.clone()));
         let (tx, rx) = async_channel::bounded::<Vec<ReleaseCandidate>>(1);
@@ -801,7 +830,7 @@ impl OrbisApp {
     }
 
     /// Pins (or with `None`, unpins) the album's release, then re-fetches its metadata with that choice.
-    pub fn set_release_pin(&mut self, cluster_key: String, pin: Option<orbis_types::PinnedRelease>, cx: &mut Context<Self>) {
+    pub fn set_release_pin(&mut self, cluster_key: String, pin: Option<orbis_types::PinnedRelease>, cx: &mut Context<'_, Self>) {
         let meta = self
             .engine_ui
             .meta
@@ -816,7 +845,7 @@ impl OrbisApp {
         self.generate_album_metadata_ai(cluster_key, cx);
     }
 
-    pub fn generate_track_metadata_ai(&mut self, track_id: String, open_modal: bool, cx: &mut Context<Self>) {
+    pub fn generate_track_metadata_ai(&mut self, track_id: String, open_modal: bool, cx: &mut Context<'_, Self>) {
         if open_modal {
             self.open_track_metadata(&track_id, cx);
         }
@@ -1222,3 +1251,5 @@ mod overlay_tests {
         assert!(!carry_renamed_keys(&r, &mut metas, &mut s).1, "second pass changes nothing");
     }
 }
+#[cfg(test)]
+mod oracle_tests;

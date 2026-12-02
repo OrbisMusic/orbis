@@ -10,7 +10,6 @@ crates/orbis-ui/src/album_logic.rs
 crates/orbis-ui/src/artists/state.rs
 crates/orbis-ui/src/bookmarks.rs
 crates/orbis-ui/src/cmd_k_palette.rs
-crates/orbis-ui/src/composers/logic.rs
 crates/orbis-ui/src/compositions/logic.rs
 crates/orbis-ui/src/core_sync.rs
 crates/orbis-ui/src/device_actions.rs

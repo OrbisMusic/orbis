@@ -1,4 +1,6 @@
 pub mod logic;
+#[cfg(test)]
+mod oracle_tests;
 mod recording_row;
 mod work_row;
 
@@ -7,35 +9,41 @@ pub use logic::CompositionsViewState;
 use crate::album_card::{FilterControlSpec, render_filter_control};
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::library_view::{ClassicalKey, ClassicalSnapshot, after_render};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tracks::page_rows::windowed_rows;
 use crate::view_controls::{render_focus_chips, render_focus_fav_controls, render_play_shuffle_pill};
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
+use logic::CachedCompositionGroup;
 use work_row::{render_work_row, work_row_h};
 
 impl OrbisApp {
-    fn work_queue_ids(&self, groups: &[logic::CachedCompositionGroup], shuffle_seed: Option<u64>) -> Vec<String> {
-        logic::work_queue(groups, &self.session.reference_recordings, shuffle_seed)
+    fn work_queue_ids(&self, snap: &ClassicalSnapshot<CachedCompositionGroup>, shuffle_seed: Option<u64>) -> Vec<String> {
+        logic::work_queue(&snap.groups, &self.session.reference_recordings, shuffle_seed)
             .into_iter()
-            .filter_map(|i| self.tracks.get(i).map(|t| t.id.clone()))
+            .filter_map(|i| snap.tracks.get(i).map(|t| t.id.clone()))
             .collect()
     }
 }
 
-pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.compositions_view;
-    let groups = st.grouped(&app.tracks, &app.session.liked, &app.session.liked_works, &app.classical_graph, app.tracks_rev, app.liked_rev);
+    let key = ClassicalKey { filter: st.spec(), liked_rev: if st.fav_only { app.liked_rev } else { 0 } };
+    after_render(cx, move |pages, cx| pages.compositions.want(key, cx));
+    // Until the first grouping lands the page draws no rows and no empty state.
+    let snap = app.pages.compositions.get().cloned();
+    let groups = snap.as_deref().map_or(&[][..], |s| s.groups.as_slice());
     // Play and shuffle go work by work: one recording each (the pinned reference), movements in order.
-    let groups_play = groups.clone();
-    let groups_shuf = groups.clone();
+    let (snap_play, snap_shuf) = (snap.clone(), snap.clone());
     let can_play = !groups.is_empty();
     let title_key = if st.classical_only { "compositions.title_classical" } else { "compositions.title_all" };
     let toggle_key = if st.classical_only { "compositions.show_all" } else { "compositions.show_classical" };
 
-    let body = if groups.is_empty() {
-        div()
+    let body = match snap.as_deref() {
+        None => div().into_any_element(),
+        Some(s) if s.groups.is_empty() => div()
             .w_full()
             .py(p.px(68.0))
             .flex()
@@ -74,26 +82,28 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                             })),
                     ),
             )
-            .into_any_element()
-    } else {
-        let row_h = work_row_h(p) + p.bw();
-        let n = groups.len();
-        let sel = st.selected.as_deref().and_then(|k| groups.iter().position(|g| g.key == k)).unwrap_or(n);
-        let [before, after] = &st.row_windows;
-        // Only rows near the viewport are built; the open work is taller, so the lists before and after it window separately.
-        let mut list = div()
-            .w_full()
-            .border_t(p.bw())
-            .border_color(p.edge)
-            .flex()
-            .flex_col()
-            .child(windowed_rows(before, sel, row_h, |i| render_work_row(app, &groups[i], i, p, cx)));
-        if sel < n {
-            list = list
-                .child(render_work_row(app, &groups[sel], sel, p, cx))
-                .child(windowed_rows(after, n - sel - 1, row_h, |i| render_work_row(app, &groups[sel + 1 + i], sel + 1 + i, p, cx)));
+            .into_any_element(),
+        Some(snap) => {
+            let groups = snap.groups.as_slice();
+            let row_h = work_row_h(p) + p.bw();
+            let n = groups.len();
+            let sel = st.selected.as_deref().and_then(|k| groups.iter().position(|g| g.key == k)).unwrap_or(n);
+            let [before, after] = &st.row_windows;
+            // Only rows near the viewport are built; the open work is taller, so the lists before and after it window separately.
+            let mut list = div()
+                .w_full()
+                .border_t(p.bw())
+                .border_color(p.edge)
+                .flex()
+                .flex_col()
+                .child(windowed_rows(before, sel, row_h, |i| render_work_row(app, snap, &groups[i], i, p, cx)));
+            if sel < n {
+                list = list
+                    .child(render_work_row(app, snap, &groups[sel], sel, p, cx))
+                    .child(windowed_rows(after, n - sel - 1, row_h, |i| render_work_row(app, snap, &groups[sel + 1 + i], sel + 1 + i, p, cx)));
+            }
+            list.into_any_element()
         }
-        list.into_any_element()
     };
 
     div()
@@ -198,12 +208,13 @@ pub fn render_compositions_page(app: &OrbisApp, p: Palette, cx: &mut Context<Orb
                                     can_play,
                                     p,
                                     move |this| {
-                                        let ids = this.work_queue_ids(&groups_play, None);
+                                        let ids = snap_play.as_deref().map(|s| this.work_queue_ids(s, None)).unwrap_or_default();
                                         this.session.shuffle = false;
                                         this.start_queue(ids, 0, t(this.session.locale, "nav.compositions"), None);
                                     },
                                     move |this| {
-                                        let ids = this.work_queue_ids(&groups_shuf, Some(crate::library_logic::fresh_shuffle_seed()));
+                                        let seed = crate::library_logic::fresh_shuffle_seed();
+                                        let ids = snap_shuf.as_deref().map(|s| this.work_queue_ids(s, Some(seed))).unwrap_or_default();
                                         // Track shuffle would scatter movements; the works are already in random order.
                                         this.session.shuffle = false;
                                         this.start_queue(ids, 0, t(this.session.locale, "nav.compositions"), None);

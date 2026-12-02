@@ -7,11 +7,12 @@ use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
 };
-use orbis_types::format_clock;
+use orbis_types::{Track, format_clock};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_recording_header(
     app: &OrbisApp,
+    tracks: &[Track],
     g: &logic::CachedCompositionGroup,
     rec: &logic::Recording,
     idx: usize,
@@ -21,7 +22,7 @@ pub(super) fn render_recording_header(
     cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let loc = app.session.locale;
-    let ids: Vec<String> = rec.track_indices.iter().filter_map(|&i| app.tracks.get(i).map(|t| t.id.clone())).collect();
+    let ids: Vec<String> = rec.track_indices.iter().filter_map(|&i| tracks.get(i).map(|t| t.id.clone())).collect();
     let (mv_n, label) = (rec.track_indices.len().to_string(), format!("{} — {}", g.title, rec.performer));
     let (wk, rk) = (g.key.clone(), rec.key.clone());
     div()

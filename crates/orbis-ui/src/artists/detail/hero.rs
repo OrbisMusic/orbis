@@ -54,6 +54,7 @@ pub(super) fn render_artist_hero(
     let photo_credit = portrait.as_ref().and(meta).and_then(|m| m.image_credit.clone());
 
     let gen_key = grp.key.clone();
+    let (gen_name, gen_genres) = (grp.name.clone(), grp.genres.clone());
     let stacked = app.layout.album_detail_stacked();
     let hero_h = hero_height(stacked);
     let white = rgb(0xffffff);
@@ -171,9 +172,7 @@ pub(super) fn render_artist_hero(
                 .child(div().text_size(p.text(12.2)).font_weight(FontWeight::SEMIBOLD).text_color(white).child(profile_lbl))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     // Built on click, not per frame: it copies every album and title of the artist.
-                    if let Some(r) = this.artist_gen_request(&gen_key) {
-                        this.generate_artist_metadata_ai(r, cx);
-                    }
+                    this.request_artist_metadata_ai(gen_key.clone(), gen_name.clone(), gen_genres.clone(), cx);
                     cx.notify();
                 })),
         )

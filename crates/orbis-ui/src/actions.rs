@@ -1,14 +1,13 @@
 use crate::i18n::t;
 use crate::library_logic::fresh_shuffle_seed;
 use crate::state::OrbisApp;
-use orbis_types::library_query::LibraryQuery;
+use orbis_types::library_query::{LibraryQuery, QuerySort};
 use orbis_types::{OrbisCommand, Playlist, QueueEdit, QueueFill, RepeatMode};
 
 mod mixes;
 #[cfg(test)]
 mod tests;
 
-const SHELF_WINDOW: usize = 500;
 
 pub fn next_playlist_key(playlists: &[Playlist]) -> String {
     let max_n = playlists.iter().filter_map(|p| p.key.strip_prefix("pl-").and_then(|s| s.parse::<usize>().ok())).max().unwrap_or(0);
@@ -117,11 +116,9 @@ impl OrbisApp {
     }
 
     pub fn start_track_from_shelf(&mut self, id: &str) {
-        // shortcut: queues a 500-track library window around the click; pass the visible list once rows know their source list.
-        let Some(&pos) = self.track_index.get(id) else { return };
-        let start = pos.saturating_sub(SHELF_WINDOW / 2);
-        let ids: Vec<String> = self.tracks.iter().skip(start).take(SHELF_WINDOW).map(|t| t.id.clone()).collect();
-        self.start_queue(ids, pos - start, "Your Shelf", None);
+        // The whole library in library order, starting at the track: the core finds its place, no id list is built here.
+        let library = LibraryQuery { sort: QuerySort::Index, ..LibraryQuery::default() };
+        self.start_query_queue(library, Some(id.to_string()), false, "Your Shelf");
     }
 
     pub fn move_track(&mut self, delta: isize, automatic: bool) {

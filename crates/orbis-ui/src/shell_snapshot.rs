@@ -2,11 +2,12 @@
 
 use crate::state::OrbisApp;
 use orbis_shell::OrbisHostSnapshot;
+use orbis_types::library_query::PAGE_ROWS;
 use orbis_types::{RepeatMode, Track};
 use serde_json::{Value, json};
 
-// shortcut: mods see at most this many library tracks; page via tracks(filter) when libraries outgrow it.
-const MAX_SNAPSHOT_TRACKS: usize = 5000;
+// shortcut: mods see the first page of the Tracks table's current listing (its filter and sort), not the library; page via
+// tracks(filter) when mods need more.
 
 fn fnv(h: u64, bytes: &[u8]) -> u64 {
     bytes.iter().fold(h, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3))
@@ -20,6 +21,11 @@ impl OrbisApp {
             "sampleRate": t.sample_rate, "bitDepth": t.bit_depth,
             "liked": self.is_liked(&t.id),
         })
+    }
+
+    /// The rows of the Tracks table's first page that have landed.
+    fn first_page(&self) -> impl Iterator<Item = &Track> {
+        (0..PAGE_ROWS).map_while(|n| self.pages.tracks.row(n))
     }
 
     /// Cheap key over everything the snapshot exposes; a change forces a rebuild and mod re-render.
@@ -37,7 +43,7 @@ impl OrbisApp {
             self.queue.rev,
             u64::from(s.shuffle),
             s.repeat as u64,
-            self.tracks.len() as u64,
+            self.pages.tracks.total().unwrap_or(0),
             self.liked_rev,
             self.shell.shared_rev,
             u64::from(s.dsp.crossfeed_enabled),
@@ -54,7 +60,7 @@ impl OrbisApp {
     /// the clock alone changes the revision every second while playing.
     pub(crate) fn cached_snapshot(&mut self) -> OrbisHostSnapshot {
         let rev = self.snapshot_revision();
-        let lib_key = (self.tracks_rev, self.tracks.len(), self.liked_rev);
+        let lib_key = (self.pages.tracks.total().unwrap_or(0), self.first_page().count(), self.liked_rev);
         match self.shell.snap_cache.take() {
             Some(snap) if snap.revision == rev => snap,
             Some(snap) if self.shell.snap_tracks_key == lib_key => self.shell_snapshot_with(snap.tracks),
@@ -66,7 +72,7 @@ impl OrbisApp {
     }
 
     pub(crate) fn shell_snapshot(&self) -> OrbisHostSnapshot {
-        let tracks = self.tracks.iter().take(MAX_SNAPSHOT_TRACKS).map(|t| self.track_json(t)).collect();
+        let tracks = self.first_page().map(|t| self.track_json(t)).collect();
         self.shell_snapshot_with(tracks)
     }
 

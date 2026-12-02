@@ -1,8 +1,10 @@
 // Moves files to the Trash through NSFileManager (objc).
 #![allow(unsafe_code)]
 use crate::i18n::{t, tf};
+use crate::library_view::{album_tracks_query, read_query_tracks};
 use crate::region_views::Dirty;
 use crate::state::OrbisApp;
+use gpui::Context;
 use orbis_types::{ListenLaterKind, OrbisCommand, OrbisResponse};
 use std::collections::HashSet;
 use std::path::Path;
@@ -40,14 +42,14 @@ impl OrbisApp {
                 app.toast_error(message);
                 return;
             }
-            app.forget_removed_tracks(&ids, delete_files);
+            app.forget_removed_tracks(&ids, delete_files, cx);
             // Library, likes, playlists and Listen Later all lose the tracks.
             app.invalidate(Dirty::All, cx);
         });
     }
 
     /// The UI side of a removal the core accepted: library, queue, likes, playlists, Listen Later.
-    fn forget_removed_tracks(&mut self, ids: &[String], delete_files: bool) {
+    fn forget_removed_tracks(&mut self, ids: &[String], delete_files: bool, cx: &mut Context<'_, Self>) {
         let loc = self.session.locale;
         let gone: HashSet<&str> = ids.iter().map(String::as_str).collect();
         let is_gone = |id: &String| gone.contains(id.as_str());
@@ -79,8 +81,20 @@ impl OrbisApp {
             s.removed_tracks.extend(ids.iter().cloned());
         }
 
-        if self.selected_album.as_ref().is_some_and(|k| !self.tracks.iter().any(|tr| &tr.cluster_key() == k)) {
-            self.selected_album = None;
+        // The open album page closes once the catalog has no track of it.
+        if let Some(key) = self.selected_album.clone() {
+            let queries = self.queries.clone();
+            cx.spawn(async move |this, cx| {
+                if read_query_tracks(&queries, album_tracks_query(&key), 1).await.is_some_and(|rows| rows.is_empty()) {
+                    let _ = this.update(cx, |app, cx| {
+                        if app.selected_album.as_ref() == Some(&key) {
+                            app.selected_album = None;
+                            app.invalidate(Dirty::All, cx);
+                        }
+                    });
+                }
+            })
+            .detach();
         }
         self.persist();
         self.toast_success(tf(loc, "library.toast_removed", &[("n", &ids.len().to_string())]));

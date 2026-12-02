@@ -3,12 +3,12 @@ use crate::assets::icon_svg;
 use crate::cover::{render_cover_fill, render_track_cover};
 use crate::i18n::{t, tf};
 use crate::library_logic::album_index_groups;
+use crate::library_view::ClassicalSnapshot;
 use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::track_list::render_track_row;
 use crate::tracks::page_rows::{RowWindow, windowed_rows};
-use crate::tracks::state::TracksViewState;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*, rgba,
@@ -19,12 +19,18 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-pub fn render_composer_detail(app: &OrbisApp, g: &CachedComposerGroup, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+pub fn render_composer_detail(
+    app: &OrbisApp,
+    snap: &ClassicalSnapshot<CachedComposerGroup>,
+    g: &CachedComposerGroup,
+    p: Palette,
+    cx: &mut Context<'_, OrbisApp>,
+) -> AnyElement {
     let loc = app.session.locale;
-    let Some(lead) = app.tracks.get(g.lead_idx) else {
+    let Some(lead) = snap.tracks.get(g.lead_idx) else {
         return div().into_any_element();
     };
-    let d = composer_detail(app, g);
+    let d = composer_detail(app, snap, g);
     let (d_p, d_s, name_p, name_s, name_l) = (Rc::clone(&d), Rc::clone(&d), g.name.clone(), g.name.clone(), g.name.clone());
     let in_later = app.is_in_listen_later(ListenLaterKind::Artist, &g.name);
     let (alb_n, tr_n) = (g.album_count.to_string(), g.track_indices.len().to_string());
@@ -33,7 +39,7 @@ pub fn render_composer_detail(app: &OrbisApp, g: &CachedComposerGroup, p: Palett
     let album_cards: Vec<AnyElement> = d
         .album_leads
         .iter()
-        .filter_map(|&i| app.tracks.get(i))
+        .filter_map(|&i| snap.tracks.get(i))
         .map(|lead| {
             let tid = lead.id.clone();
             div()
@@ -84,7 +90,7 @@ pub fn render_composer_detail(app: &OrbisApp, g: &CachedComposerGroup, p: Palett
 
     // `render_track_row` rows are 56px tall (min height), like the user tag page.
     let rows = ROWS.with(|win| {
-        windowed_rows(win, g.track_indices.len(), p.px(56.0), |n| match app.tracks.get(g.track_indices[n]) {
+        windowed_rows(win, g.track_indices.len(), p.px(56.0), |n| match snap.tracks.get(g.track_indices[n]) {
             Some(tr) => render_track_row(app, tr, &format!("comp-tr-{}", tr.id), None, true, p, cx),
             None => div().h(p.px(56.0)).into_any_element(),
         })
@@ -208,12 +214,12 @@ thread_local! {
     static ROWS: RowWindow = RowWindow::default();
 }
 
-fn composer_detail(app: &OrbisApp, g: &CachedComposerGroup) -> Rc<ComposerDetail> {
-    let fp = TracksViewState::tracks_fingerprint(&app.tracks, app.tracks_rev);
+fn composer_detail(app: &OrbisApp, snap: &ClassicalSnapshot<CachedComposerGroup>, g: &CachedComposerGroup) -> Rc<ComposerDetail> {
+    let fp = snap.seq;
     if let Some(d) = DETAIL.with_borrow(|c| c.as_ref().filter(|(n, k, _)| *n == g.name && *k == fp).map(|c| Rc::clone(&c.2))) {
         return d;
     }
-    let d = Rc::new(build_composer_detail(&app.tracks, &g.track_indices, &app.classical_graph));
+    let d = Rc::new(build_composer_detail(&snap.tracks, &g.track_indices, &app.classical_graph));
     DETAIL.set(Some((g.name.clone(), fp, Rc::clone(&d))));
     d
 }

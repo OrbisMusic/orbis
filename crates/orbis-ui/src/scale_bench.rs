@@ -66,12 +66,12 @@ fn scale_bench() {
     time("group_composers (all)", || {
         let mut st = crate::composers::logic::ComposersViewState::default();
         st.classical_only = false;
-        crate::composers::logic::group_composers(&tracks, &liked, &graph, &st)
+        crate::composers::logic::group_composers(&tracks, &liked, &graph, &st.spec())
     });
     time("group_compositions (all)", || {
         let mut st = crate::compositions::CompositionsViewState::default();
         st.classical_only = false;
-        crate::compositions::logic::group_compositions(&tracks, &liked, &[], &graph, &st)
+        crate::compositions::logic::group_compositions(&tracks, &liked, &[], &graph, &st.spec())
     });
 
     // Artists: a sort change, then a filter keystroke.

@@ -2,21 +2,31 @@
 //! Each render a page draws `row(n)` or a same-height placeholder and, through `after_render` (a render sees only
 //! `&OrbisApp`), calls `set_listing` with its filter and sort and `want` with the rows on screen.
 
+mod album_order;
+mod classical;
 mod facets;
 mod fetch;
 mod genre;
 mod lru;
 mod page_cache;
 mod page_source;
+mod read_all;
 mod track_cache;
+mod wall;
 
 #[cfg(test)]
 mod tests;
 
+pub use album_order::AlbumOrders;
+pub use classical::{Classical, ClassicalKey, ClassicalSnapshot};
 pub use fetch::after_render;
 pub use page_source::PageSource;
+pub use read_all::{album_tracks_query, artist_tracks_query, read_query_tracks};
 pub use track_cache::TrackCache;
+pub use wall::{AlbumWall, WallKey, WallTile};
 
+use crate::composers::logic::CachedComposerGroup;
+use crate::compositions::logic::CachedCompositionGroup;
 use orbis_types::library_query::{GroupKind, GroupRow, LibraryQuery, Listing};
 use orbis_types::{QueryHandle, Track};
 
@@ -33,6 +43,13 @@ pub struct LibraryPages {
     pub detail: PageSource<Track>,
     /// The tracks table of the open genre page.
     pub genre_tracks: PageSource<Track>,
+    /// The Composers and Compositions groupings.
+    pub composers: Classical<CachedComposerGroup>,
+    pub compositions: Classical<CachedCompositionGroup>,
+    /// A few albums' tracks in album-page order (the Versions lab).
+    pub album_orders: AlbumOrders,
+    /// The Album wall widgets' tiles.
+    pub wall: AlbumWall,
     pub cache: TrackCache,
     facets: facets::Facets,
     genre_page: genre::GenrePage,
@@ -54,6 +71,10 @@ impl LibraryPages {
             search: PageSource::new(all(), queries.clone(), |p| &mut p.search),
             detail: PageSource::new(all(), queries.clone(), |p| &mut p.detail),
             genre_tracks: PageSource::new(all(), queries.clone(), |p| &mut p.genre_tracks),
+            composers: Classical::new(queries.clone(), |p| &mut p.composers),
+            compositions: Classical::new(queries.clone(), |p| &mut p.compositions),
+            album_orders: AlbumOrders::new(queries.clone()),
+            wall: AlbumWall::new(queries.clone()),
             cache: TrackCache::new(queries.clone()),
             facets: facets::Facets::default(),
             genre_page: genre::GenrePage::default(),
@@ -75,6 +96,10 @@ impl LibraryPages {
             | self.playlist.invalidate()
             | self.search.invalidate()
             | self.detail.invalidate()
+            | self.composers.invalidate()
+            | self.compositions.invalidate()
+            | self.album_orders.invalidate()
+            | self.wall.invalidate()
             | self.genre_tracks.invalidate()
             | self.cache.invalidate()
     }
