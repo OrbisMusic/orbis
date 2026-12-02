@@ -4,6 +4,9 @@ use rusqlite::Connection;
 use sea_query::{Alias, Cond, Expr, ExprTrait, LikeExpr, Order, Query, SqliteQueryBuilder, Value};
 use std::collections::{BTreeMap, HashSet};
 
+mod value;
+use value::sea_to_rusqlite_value;
+
 const MAX_FACET_FILTERS: usize = 64;
 const MAX_QUERY_CHARS: usize = 256;
 const MAX_ID_LOOKUPS: usize = 5_000;
@@ -232,23 +235,4 @@ fn sorted_buckets(map: BTreeMap<String, u64>) -> Vec<FacetBucket> {
     let mut out: Vec<FacetBucket> = map.into_iter().map(|(label, count)| FacetBucket { label, count }).collect();
     out.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.label.cmp(&b.label)));
     out
-}
-
-fn sea_to_rusqlite_value(v: Value) -> rusqlite::types::Value {
-    match v {
-        Value::Bool(Some(b)) => rusqlite::types::Value::Integer(i64::from(b)),
-        Value::TinyInt(Some(n)) => rusqlite::types::Value::Integer(i64::from(n)),
-        Value::SmallInt(Some(n)) => rusqlite::types::Value::Integer(i64::from(n)),
-        Value::Int(Some(n)) => rusqlite::types::Value::Integer(i64::from(n)),
-        Value::BigInt(Some(n)) => rusqlite::types::Value::Integer(n),
-        Value::TinyUnsigned(Some(n)) => rusqlite::types::Value::Integer(i64::from(n)),
-        Value::SmallUnsigned(Some(n)) => rusqlite::types::Value::Integer(i64::from(n)),
-        Value::Unsigned(Some(n)) => rusqlite::types::Value::Integer(i64::from(n)),
-        Value::BigUnsigned(Some(n)) => rusqlite::types::Value::Integer(n as i64),
-        Value::Float(Some(f)) => rusqlite::types::Value::Real(f64::from(f)),
-        Value::Double(Some(f)) => rusqlite::types::Value::Real(f),
-        Value::String(Some(s)) => rusqlite::types::Value::Text(s),
-        Value::Bytes(Some(b)) => rusqlite::types::Value::Blob(b),
-        _ => rusqlite::types::Value::Null,
-    }
 }

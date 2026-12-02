@@ -1,16 +1,16 @@
 mod schema;
+mod unified;
 
 use anyhow::Result;
 use orbis_db::OrbisDb;
-use orbis_types::{SearchHit, SearchHitKind};
 use schema::{FOLD_TOKENIZER, SearchFields, build_schema, fold_analyzer, fold_tokens};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use tantivy::collector::{DocSetCollector, TopDocs};
-use tantivy::query::{BooleanQuery, FuzzyTermQuery, Occur, Query, RegexQuery, TermQuery};
-use tantivy::schema::{IndexRecordOption, TantivyDocument, Value};
+use tantivy::collector::DocSetCollector;
+use tantivy::query::{BooleanQuery, Occur, Query, RegexQuery, TermQuery};
+use tantivy::schema::IndexRecordOption;
 use tantivy::{Index, IndexReader, IndexWriter, ReloadPolicy, TantivyError, Term, doc};
 
 const MAX_QUERY_BYTES: usize = 256;
@@ -204,53 +204,5 @@ impl SearchIndex {
             col.dictionary().sorted_ords_to_term_cb(&ords, |b| ids.push(String::from_utf8_lossy(b).into_owned()))?;
         }
         Ok(Some(ids))
-    }
-
-    /// Typo-tolerant multi-entity fuzzy search (`limit <= 100`, bounded tokens/length to prevent DFA OOM).
-    pub fn unified_search(&self, query: &str, limit: usize) -> Result<Vec<SearchHit>> {
-        let tokens = self.query_tokens(query)?;
-        if tokens.is_empty() {
-            return Ok(Vec::new());
-        }
-        let cap = if limit == 0 { 25 } else { limit.min(100) };
-        let searcher = self.reader.searcher();
-
-        let mut must_clauses: Vec<(Occur, Box<dyn Query>)> = Vec::with_capacity(tokens.len());
-        for tok in tokens {
-            let char_len = tok.chars().count();
-            let dist: u8 = if char_len > MAX_FUZZY_CHARS {
-                0
-            } else if char_len >= 6 {
-                2
-            } else if char_len >= 3 {
-                1
-            } else {
-                0
-            };
-            let q_title = FuzzyTermQuery::new(Term::from_field_text(self.fields.title, &tok), dist, true);
-            let q_sub = FuzzyTermQuery::new(Term::from_field_text(self.fields.subtitle, &tok), dist, true);
-            let q_body = FuzzyTermQuery::new(Term::from_field_text(self.fields.body, &tok), dist, true);
-            let any_field = BooleanQuery::new(vec![(Occur::Should, Box::new(q_title)), (Occur::Should, Box::new(q_sub)), (Occur::Should, Box::new(q_body))]);
-            must_clauses.push((Occur::Must, Box::new(any_field)));
-        }
-        let combined = BooleanQuery::new(must_clauses);
-        let top_docs = searcher.search(&combined, &TopDocs::with_limit(cap).order_by_score())?;
-        let mut hits = Vec::with_capacity(top_docs.len());
-        for (score, addr) in top_docs {
-            let doc: TantivyDocument = searcher.doc(addr)?;
-            let kind_str = doc.get_first(self.fields.entity_kind).and_then(|v| v.as_str()).unwrap_or("track");
-            let id = doc.get_first(self.fields.entity_id).and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let title = doc.get_first(self.fields.title).and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let subtitle = doc.get_first(self.fields.subtitle).and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let kind = match kind_str {
-                "work" => SearchHitKind::Work,
-                "credit" => SearchHitKind::Credit,
-                "album" => SearchHitKind::Album,
-                "artist" => SearchHitKind::Artist,
-                _ => SearchHitKind::Track,
-            };
-            hits.push(SearchHit { kind, id, title, subtitle, score });
-        }
-        Ok(hits)
     }
 }
