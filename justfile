@@ -5,6 +5,8 @@ dev_app := "target/debug/Orbis.app"
 release_bin := "target/release/orbis"
 app_bundle := "target/release/bundle/Orbis Music.app"
 
+alias dev := run
+
 # List the available recipes
 default:
     @just --list
