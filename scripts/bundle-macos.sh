@@ -18,12 +18,20 @@ for arg in "$@"; do
 done
 
 PROFILE="${ORBIS_PROFILE:-release}" # CI sets ORBIS_PROFILE=dist for the smallest binary
-BIN_PATH="$ROOT_DIR/target/$PROFILE/$BIN_NAME"
+TARGET="${ORBIS_TARGET:-}"
+CARGO_ARGS=(--profile "$PROFILE" -p orbis-cli --manifest-path "$ROOT_DIR/Cargo.toml")
+if [[ -n "$TARGET" ]]; then
+  BIN_PATH="$ROOT_DIR/target/$TARGET/$PROFILE/$BIN_NAME"
+  OUT_DIR="$ROOT_DIR/target/$TARGET/release/bundle"
+  CARGO_ARGS+=(--target "$TARGET")
+else
+  BIN_PATH="$ROOT_DIR/target/$PROFILE/$BIN_NAME"
+  OUT_DIR="$ROOT_DIR/target/release/bundle"
+fi
 # Always build (no-op when up to date) so the binary matches the Info.plist version.
-echo "Building release binary..."
-cargo build --profile "$PROFILE" -p orbis-cli --manifest-path "$ROOT_DIR/Cargo.toml"
+echo "Building ${TARGET:-native} ($PROFILE) binary..."
+cargo build "${CARGO_ARGS[@]}"
 
-OUT_DIR="$ROOT_DIR/target/release/bundle"
 APP_DIR="$OUT_DIR/$APP_NAME.app"
 CONTENTS="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS/MacOS"

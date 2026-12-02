@@ -61,6 +61,10 @@ dist:
 mac:
     ./scripts/bundle-macos.sh --build
 
+# Build and package Orbis Music.app for Intel Mac (x86_64)
+mac-intel:
+    PATH="$HOME/.cargo/bin:$PATH" MACOSX_DEPLOYMENT_TARGET=11.0 ORBIS_TARGET=x86_64-apple-darwin ./scripts/bundle-macos.sh --build
+
 # Package Orbis Music.app from the existing release binary
 bundle:
     ./scripts/bundle-macos.sh
