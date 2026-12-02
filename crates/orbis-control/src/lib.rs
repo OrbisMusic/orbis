@@ -9,6 +9,7 @@ pub mod gear_profiles;
 mod graph_dispatch;
 mod preview;
 mod queue_ops;
+mod scan_job;
 pub mod slash_parser;
 pub mod tokio_bridge;
 pub mod uds_client;

@@ -4,7 +4,7 @@ use orbis_types::Track;
 use orbis_types::catalog_keys::{artist_key, resolve_track_genre, sort_key};
 use rusqlite::{Connection, params};
 
-const COLUMNS: [(&str, &str); 19] = [
+const COLUMNS: [(&str, &str); 20] = [
     ("scan_order", "INTEGER"),
     ("title_sort", "TEXT"),
     ("artist_sort", "TEXT"),
@@ -25,6 +25,8 @@ const COLUMNS: [(&str, &str); 19] = [
     ("rating", "INTEGER NOT NULL DEFAULT 0"),
     ("play_count", "INTEGER NOT NULL DEFAULT 0"),
     ("is_hires", "INTEGER NOT NULL DEFAULT 0"),
+    // The file is gone (`reconcile`): the row is kept but never visible, so a returning file keeps its id and history.
+    ("missing", "INTEGER NOT NULL DEFAULT 0"),
 ];
 
 /// `(name, columns after visible)` of the listing indexes; `_asc` / `_desc` serve that direction of the sort.
@@ -95,7 +97,7 @@ pub(crate) fn upsert_catalog_track(tx: &Connection, t: &Track, scan_order: Optio
            duration = excluded.duration, sample_rate = excluded.sample_rate, bit_depth = excluded.bit_depth, \
            format = excluded.format, is_lossy = excluded.is_lossy, is_dsd = excluded.is_dsd, \
            cluster_key = excluded.cluster_key, edition_label = excluded.edition_label, \
-           cover_path = COALESCE(excluded.cover_path, tracks.cover_path), \
+           cover_path = COALESCE(excluded.cover_path, tracks.cover_path), missing = 0, \
            waveform_json = CASE WHEN tracks.lufs IS NOT NULL THEN tracks.waveform_json ELSE excluded.waveform_json END",
     )?
     .execute(params![
@@ -134,7 +136,8 @@ const SYNC_BATCH: usize = 5_000;
 
 /// Mirrors the library exactly as the UI shows it (after the online overlay), in display order: display values,
 /// their sort/group keys, `lib_order` = position, `visible` = shown. Rows the UI does not show (offline volume,
-/// missing file) become invisible. Unchanged rows are skipped, so a repeat call writes nothing.
+/// missing file) become invisible; rows flagged `missing` stay invisible. Unchanged rows are skipped, so a repeat call
+/// writes nothing.
 pub(crate) fn sync_display(conn: &Connection, tracks: &[Track]) -> Result<()> {
     sync_display_batched(conn, tracks, SYNC_BATCH)
 }
@@ -147,7 +150,7 @@ enum DisplayOp<'a> {
 pub(crate) fn sync_display_batched(conn: &Connection, tracks: &[Track], batch: usize) -> Result<()> {
     // Plan without a lock: what the table holds now, and what has to change.
     let mut current: std::collections::HashMap<String, (Option<i64>, Option<i64>, i64)> = conn
-        .prepare("SELECT id, disp_sig, lib_order, visible FROM tracks")?
+        .prepare("SELECT id, disp_sig, lib_order, visible FROM tracks WHERE missing = 0")?
         .query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?, r.get(3)?))))?
         .collect::<rusqlite::Result<_>>()?;
     let mut ops = Vec::new();
@@ -262,7 +265,7 @@ mod tests {
         let conn = Connection::open(&db).unwrap();
         let names = |sql: &str| -> Vec<String> { conn.prepare(sql).unwrap().query_map([], |r| r.get(0)).unwrap().flatten().collect() };
         let cols = names("SELECT name FROM pragma_table_info('tracks')");
-        for c in ["scan_order", "title_sort", "artist_sort", "album_sort", "artist_key", "genre_resolved", "has_album"] {
+        for c in ["scan_order", "title_sort", "artist_sort", "album_sort", "artist_key", "genre_resolved", "has_album", "missing"] {
             assert!(cols.iter().any(|x| x == c), "missing column {c}");
         }
         let idx = names("SELECT name FROM pragma_index_list('tracks')");

@@ -41,6 +41,7 @@ fn every_response_variant_round_trips_through_json() {
         OrbisResponse::AuPlugins(Vec::new()),
         OrbisResponse::AuChain { chain: Default::default(), slots: Vec::new() },
         OrbisResponse::Stored { changed: true },
+        OrbisResponse::Scanned { tracks: Vec::new(), done: true, saved: true },
         OrbisResponse::Error { code: "c".into(), message: "m".into() },
     ];
     for resp in all {

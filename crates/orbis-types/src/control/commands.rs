@@ -75,6 +75,16 @@ pub enum OrbisCommand {
     WatchFolders {
         paths: Vec<String>,
     },
+    /// Imports new or changed audio files from the library folders on one background scan of the core (a quarter of one
+    /// core, batches saved as they are found and appended to the queue, like `IngestTracks`). Ids in `skip_ids` stay
+    /// out; files the library knows and that are unchanged since `unchanged_since` (unix seconds) are not re-read.
+    /// While a scan runs, sending it again collects what was imported since the last call (`OrbisResponse::Scanned`).
+    ScanFolders {
+        paths: Vec<String>,
+        unchanged_since: u64,
+        #[serde(default)]
+        skip_ids: Vec<String>,
+    },
     PreviewFile {
         path: String,
     },

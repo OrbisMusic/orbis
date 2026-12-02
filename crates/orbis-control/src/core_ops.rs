@@ -35,11 +35,7 @@ impl OrbisCore {
     pub(crate) fn bootstrap_graph_and_analysis(&mut self) {
         let pending = tracks_needing_ingest(&self.db, &self.tracks);
         if !pending.is_empty() {
-            let (items, works) = build_ingest_batch(&pending);
-            let _ = self.db.ingest_batch(items);
-            for (w, mvs) in works {
-                let _ = self.db.save_work(w, mvs);
-            }
+            ingest_into_db(&self.db, &pending);
         }
         let _ = self.search.sync_from_db(&self.db);
         let analyzed = self.db.settled_analysis_ids(orbis_analysis::EMBEDDING_DIM).unwrap_or_default();
@@ -50,7 +46,8 @@ impl OrbisCore {
         }
     }
 
-    pub(crate) fn handle_ingest_tracks(&mut self, incoming: Vec<Track>, append_to_queue: bool) -> OrbisResponse {
+    /// `persist: false` when the caller already wrote the tracks' rows (a folder scan, `scan_job`).
+    pub(crate) fn handle_ingest_tracks(&mut self, incoming: Vec<Track>, append_to_queue: bool, persist: bool) -> OrbisResponse {
         let (mut fresh, mut retagged, mut queued) = (Vec::new(), Vec::new(), Vec::new());
         for tr in incoming {
             match self.track_index.get(&tr.id) {
@@ -73,11 +70,9 @@ impl OrbisCore {
         }
         self.queue.append(queued);
         if !fresh.is_empty() || !retagged.is_empty() {
-            let all: Vec<Track> = fresh.iter().chain(&retagged).cloned().collect();
-            let (items, works) = build_ingest_batch(&all);
-            let _ = self.db.ingest_batch(items);
-            for (w, mvs) in works {
-                let _ = self.db.save_work(w, mvs);
+            if persist {
+                let all: Vec<Track> = fresh.iter().chain(&retagged).cloned().collect();
+                ingest_into_db(&self.db, &all);
             }
             let _ = self.search.sync_from_db(&self.db);
             for tr in &fresh {
@@ -173,11 +168,7 @@ impl OrbisCore {
             }
         }
         if !updated.is_empty() {
-            let (items, works) = build_ingest_batch(&updated);
-            let _ = self.db.ingest_batch(items);
-            for (w, mvs) in works {
-                let _ = self.db.save_work(w, mvs);
-            }
+            ingest_into_db(&self.db, &updated);
             let _ = self.search.sync_from_db(&self.db);
         }
     }
@@ -206,9 +197,9 @@ impl OrbisCore {
         for id in &gone_ids {
             let _ = self.db.set_online(id, false);
         }
-        let gone_ids_empty = gone_ids.is_empty();
+        let moved = !unknown.is_empty();
         // A copy of thousands of files must not freeze play/pause: fingerprint moved files off the core thread.
-        if !unknown.is_empty() || !gone_ids.is_empty() {
+        if moved {
             let db = self.db.clone();
             std::thread::spawn(move || {
                 for path in unknown {
@@ -216,20 +207,19 @@ impl OrbisCore {
                         let _ = db.relink_by_fingerprint(&fp, &path);
                     }
                 }
-                // After relinking so a moved file keeps its row; remove_tracks itself skips unmounted volumes
-                // and files that exist again.
-                if !gone_ids.is_empty() {
-                    let _ = db.remove_tracks(gone_ids);
-                }
             });
         }
         if !retagged.is_empty() {
-            let _ = self.handle_ingest_tracks(retagged, false);
+            let _ = self.handle_ingest_tracks(retagged, false, true);
         }
         if volumes_changed {
             let _ = reconcile_online_volumes(&self.db, &self.tracks);
         }
-        if volumes_changed || !gone_ids_empty {
+        // Gone files are hidden (`missing`), never deleted: an unmounted disk or a move must not cost a row.
+        if volumes_changed || !gone_ids.is_empty() || moved {
+            self.spawn_reconcile();
+        }
+        if volumes_changed || !gone_ids.is_empty() {
             self.orbit_cache = None;
         }
     }
@@ -242,6 +232,15 @@ fn tracks_needing_ingest(db: &orbis_db::OrbisDb, tracks: &[Track]) -> Vec<Track>
     }
     let pending = db.uningested_track_ids().unwrap_or_default();
     tracks.iter().filter(|t| pending.contains(&t.id)).cloned().collect()
+}
+
+/// Writes the tracks' graph rows (fingerprint, credits, works) and search docs through the writer.
+pub(crate) fn ingest_into_db(db: &orbis_db::OrbisDb, tracks: &[Track]) {
+    let (items, works) = build_ingest_batch(tracks);
+    let _ = db.ingest_batch(items);
+    for (w, mvs) in works {
+        let _ = db.save_work(w, mvs);
+    }
 }
 
 fn build_ingest_batch(tracks: &[Track]) -> (Vec<IngestTrack>, Vec<(Work, Vec<Movement>)>) {

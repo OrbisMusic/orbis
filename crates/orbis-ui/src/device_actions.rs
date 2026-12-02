@@ -3,11 +3,12 @@ use crate::state::OrbisApp;
 use crate::toast::ToastKind;
 use gpui::{Context, PathPromptOptions};
 use orbis_control::enforce_safe_headroom;
-use orbis_db::scanner::{MAX_SCAN_FILES, scan_music_folder};
 use orbis_deck::{AppearanceMode, save_settings_atomic};
-use orbis_types::{ColorMode, DeckThemeId, DspConfig, LayoutSlots, OrbisCommand};
-use std::collections::HashSet;
-use std::time::Instant;
+use orbis_types::{ColorMode, DeckThemeId, DspConfig, LayoutSlots, OrbisCommand, OrbisResponse};
+use std::time::{Duration, Instant};
+
+/// How often a running import collects what the core's scan imported.
+const SCAN_POLL: Duration = Duration::from_millis(250);
 
 impl OrbisApp {
     pub fn apply_dsp_silent(&mut self, mut cfg: DspConfig) -> bool {
@@ -205,41 +206,33 @@ impl OrbisApp {
             return;
         }
         self.importing = true;
-        // Already-imported files untouched since the last scan are skipped; edited ones are re-read.
-        let seen: HashSet<String> = self.tracks.iter().map(|t| t.id.clone()).collect();
-        let removed: HashSet<String> = self.session.removed_tracks.iter().cloned().collect();
-        let had_local = seen.iter().any(|id| id.starts_with("local-"));
-        // One hour of slack: NAS/SMB mtimes come from the server clock, which may run behind this Mac.
+        let had_local = self.tracks.iter().any(|t| t.id.starts_with("local-"));
         let prev_scan = self.session.last_library_scan_unix;
-        let unchanged_since = std::time::UNIX_EPOCH + std::time::Duration::from_secs(prev_scan.saturating_sub(3600));
+        // The core scans on its own thread, saves and queues each batch, and skips the tracks the user removed.
+        // Already-imported files untouched since the last scan are skipped; edited ones are re-read.
+        let scan = OrbisCommand::ScanFolders {
+            paths: folders.iter().map(|p| p.display().to_string()).collect(),
+            // One hour of slack: NAS/SMB mtimes come from the server clock, which may run behind this Mac.
+            unchanged_since: prev_scan.saturating_sub(3600),
+            skip_ids: self.session.removed_tracks.clone(),
+        };
+        let core = self.audio.handle();
         let toast_id = self.toast_loading(t(loc, "toast.scanning_music"));
-        let writes = self.writes.clone();
         cx.spawn(async move |this, cx| {
-            let (found, saved_ok, scan_started) = cx
-                .background_executor()
-                .spawn(async move {
-                    let scan_started = std::time::SystemTime::now();
-                    let mut list = Vec::new();
-                    // `seen` tells the scanner which files exist already; `picked` only dedupes overlapping folders,
-                    // so re-read (retagged) known tracks still reach the core.
-                    // Pre-filled with tracks the user removed from the library so they stay out.
-                    let mut picked = removed;
-                    for dir in &folders {
-                        let left = MAX_SCAN_FILES.saturating_sub(list.len());
-                        if left == 0 {
-                            break;
+            let scan_started = std::time::SystemTime::now();
+            let mut found = Vec::new();
+            let saved_ok = loop {
+                match core.send(scan.clone()).await {
+                    OrbisResponse::Scanned { tracks, done, saved } => {
+                        found.extend(tracks);
+                        if done {
+                            break saved;
                         }
-                        let found = scan_music_folder(dir, left, &seen, unchanged_since);
-                        // Nested or overlapping folders would otherwise import the same file twice.
-                        list.extend(found.into_iter().filter(|t| picked.insert(t.id.clone())));
                     }
-                    if list.len() >= MAX_SCAN_FILES {
-                        eprintln!("orbis: music scan stopped at {MAX_SCAN_FILES} files; library truncated");
-                    }
-                    let ok = if list.is_empty() { true } else { writes.write(orbis_types::StoreWrite::UserTracks(list.clone())).is_ok() };
-                    (list, ok, scan_started)
-                })
-                .await;
+                    _ => break false,
+                }
+                cx.background_executor().timer(SCAN_POLL).await;
+            };
             let _ = this.update(cx, |app, cx| {
                 app.importing = false;
                 // A separator change during the scan reset the time to force a full re-read; keep that reset.
@@ -248,18 +241,15 @@ impl OrbisApp {
                     app.persist();
                 }
                 let loc = app.session.locale;
-                if found.is_empty() && !had_local {
-                    app.resolve_toast(toast_id, ToastKind::Blank, t(loc, "toast.music_empty"));
-                    cx.notify();
-                    return;
-                }
-                if !saved_ok {
+                if !saved_ok && found.is_empty() {
                     app.resolve_toast(toast_id, ToastKind::Error, t(loc, "toast.save_tracks_failed"));
                     cx.notify();
                     return;
                 }
-                if !found.is_empty() {
-                    let _ = app.audio.send(OrbisCommand::IngestTracks { tracks: found.clone(), append_to_queue: true });
+                if found.is_empty() && !had_local {
+                    app.resolve_toast(toast_id, ToastKind::Blank, t(loc, "toast.music_empty"));
+                    cx.notify();
+                    return;
                 }
                 let had_current = app.current_track().is_some();
                 let mut added = 0_usize;
@@ -275,7 +265,7 @@ impl OrbisApp {
                     app.classical_graph = app.store.load_classical_graph();
                     app.engine_ui.ipc_cache.borrow_mut().clear();
                 }
-                // The core appended the new tracks (IngestTracks); start at the first when nothing was current.
+                // The core appended the new tracks as it found them; start at the first when nothing was current.
                 app.queue_cmd(OrbisCommand::GetSnapshot);
                 if !had_current && !app.queue.is_empty() {
                     app.queue_cmd(OrbisCommand::QueueJump { slot: 0, autoplay: false });
@@ -283,8 +273,13 @@ impl OrbisApp {
                 } else {
                     app.persist();
                 }
-                let n = added.to_string();
-                app.resolve_toast(toast_id, ToastKind::Success, tf(loc, "toast.music_imported", &[("n", &n)]));
+                // Batches saved before a failed one stay imported (and shown); the failure is still reported.
+                if saved_ok {
+                    let n = added.to_string();
+                    app.resolve_toast(toast_id, ToastKind::Success, tf(loc, "toast.music_imported", &[("n", &n)]));
+                } else {
+                    app.resolve_toast(toast_id, ToastKind::Error, t(loc, "toast.save_tracks_failed"));
+                }
                 cx.notify();
             });
         })

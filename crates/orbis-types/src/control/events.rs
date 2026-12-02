@@ -62,6 +62,8 @@ pub enum OrbisResponse {
     AuChain { chain: crate::AuChainConfig, slots: Vec<crate::AuSlotStatus> },
     QueueWindow { start: u64, ids: Vec<String> },
     Stored { changed: bool },
+    /// Tracks a scan imported since the last `ScanFolders`; `done` once it ended, `saved` false when a batch failed to save.
+    Scanned { tracks: Vec<Track>, done: bool, saved: bool },
     Error { code: String, message: String },
 }
 

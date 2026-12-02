@@ -121,6 +121,7 @@ pub struct OrbisCore {
     pub dsp: DspConfig,
     event_subs: Arc<Mutex<Vec<Sender<CoreEvent>>>>,
     last_reconcile: Instant,
+    pub(crate) background: crate::scan_job::Background,
 }
 
 impl OrbisCore {
@@ -183,9 +184,11 @@ impl OrbisCore {
                 dsp,
                 event_subs: subs_bg,
                 last_reconcile: Instant::now(),
+                background: Default::default(),
             };
             let _ = core.restore_device_profile();
             core.bootstrap_graph_and_analysis();
+            core.spawn_reconcile();
             if let Some(first) = core.current_track().cloned() {
                 core.audio.load(first.audio_path, 0.0, first.duration, false);
                 core.loaded_track_id = Some(first.id);
@@ -333,6 +336,7 @@ impl OrbisCore {
             self.last_reconcile = Instant::now();
             self.poll_watcher(disk_ev);
         }
+        self.poll_library_jobs();
         self.poll_queue_save(false);
     }
 }

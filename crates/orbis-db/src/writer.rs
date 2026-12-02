@@ -55,6 +55,7 @@ enum WriteOp {
     RemoveTracks(Vec<String>, bool, Sender<Result<u64>>),
     SetPreferredEdition(String, String, Sender<Result<()>>),
     SetVolumesOnline(Vec<(String, bool)>, Sender<Result<u64>>),
+    MarkMissing(Vec<(String, bool)>, Sender<Result<u64>>),
     ReenqueueAllSearch(Sender<Result<u64>>),
     SaveDeviceProfile(DeviceAudioProfile, Sender<Result<()>>),
     SaveBookmark(String, LensCriteria, Sender<Result<LensBookmark>>),
@@ -135,6 +136,9 @@ impl OrbisDb {
                     }
                     WriteOp::SetVolumesOnline(vols, r) => {
                         let _ = r.send(exec_set_volumes_online(&mut conn, &vols));
+                    }
+                    WriteOp::MarkMissing(flags, r) => {
+                        let _ = r.send(crate::reconcile::exec_mark_missing(&mut conn, &flags));
                     }
                     WriteOp::ReenqueueAllSearch(r) => {
                         let _ = r.send(exec_reenqueue_all_search(&mut conn));
@@ -220,7 +224,7 @@ impl OrbisDb {
         self.with_reader(|c| QueueStore::fill_from_query(c, q))
     }
 
-    fn with_reader<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+    pub(crate) fn with_reader<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
         let guard = self.reader.lock().unwrap_or_else(|e| e.into_inner());
         f(&guard)
     }
@@ -268,6 +272,10 @@ impl OrbisDb {
     /// Marks every track under each `/Volumes/<name>/` prefix online/offline in one transaction.
     pub fn set_volumes_online(&self, volumes: Vec<(String, bool)>) -> Result<u64> {
         self.send_op(|tx| WriteOp::SetVolumesOnline(volumes, tx))
+    }
+    /// Flags tracks whose files are gone (`true`: hidden, kept) or back (`false`); returns how many changed.
+    pub fn mark_missing(&self, flags: Vec<(String, bool)>) -> Result<u64> {
+        self.send_op(|tx| WriteOp::MarkMissing(flags, tx))
     }
     /// Re-inserts outbox rows for every track, credit and work (used after the search index was wiped).
     pub fn reenqueue_all_search(&self) -> Result<u64> {

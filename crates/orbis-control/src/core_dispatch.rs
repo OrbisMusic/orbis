@@ -91,7 +91,8 @@ impl OrbisCore {
                 self.emit_state_and_ledger();
                 OrbisResponse::Snapshot(self.snapshot())
             }
-            OrbisCommand::IngestTracks { tracks, append_to_queue } => self.handle_ingest_tracks(tracks, append_to_queue),
+            OrbisCommand::IngestTracks { tracks, append_to_queue } => self.handle_ingest_tracks(tracks, append_to_queue, true),
+            OrbisCommand::ScanFolders { paths, unchanged_since, skip_ids } => self.handle_scan_folders(paths, unchanged_since, skip_ids),
             OrbisCommand::RemoveTracks { track_ids } => self.handle_remove_tracks(track_ids),
             OrbisCommand::WatchFolders { paths } => {
                 let roots: Vec<PathBuf> = paths.into_iter().map(Into::into).collect();

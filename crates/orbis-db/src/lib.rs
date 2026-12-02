@@ -11,6 +11,7 @@ pub mod metadata_store;
 mod qos;
 pub mod queue_store;
 mod readers;
+mod reconcile;
 pub mod scanner;
 pub mod separators;
 mod session;
@@ -25,6 +26,7 @@ mod writer_ops;
 pub use error::{Error, Result};
 pub use queue_store::QueueStore;
 pub use readers::start_readers;
+pub use reconcile::reconcile_missing;
 pub use session::COUNTED_PLAY_PCT;
 pub use writer::{EmbeddingRow, IngestTrack, OrbisDb, SearchOutboxDoc};
 
@@ -32,7 +34,7 @@ use orbis_types::{Mix, Track};
 use rusqlite::Connection;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Deserialize)]
 struct SeedFile {
@@ -170,7 +172,7 @@ impl OrbisStore {
         // (`waveform`) instead of parsing a JSON array per track at startup.
         if let Ok(mut stmt) = self.conn.prepare(
             "SELECT id, title, album, artist, genre, duration, sample_rate, bit_depth, format, is_lossy, is_dsd, cover_path, audio_path \
-             FROM tracks WHERE scan_order IS NOT NULL ORDER BY scan_order DESC",
+             FROM tracks WHERE scan_order IS NOT NULL AND missing = 0 ORDER BY scan_order DESC",
         ) && let Ok(rows) = stmt.query_map([], |r| {
             Ok(Track {
                 id: r.get(0)?,
@@ -190,7 +192,7 @@ impl OrbisStore {
             })
         }) {
             let rows: Vec<Track> = rows.flatten().collect();
-            let up = files_available(&rows);
+            let up = volumes_available(&rows);
             tracks.extend(rows.into_iter().zip(up).filter(|(t, up)| *up && keep(t)).map(|(t, _)| t));
         }
         // Titles already stored before capitalization existed get it on load too.
@@ -223,26 +225,12 @@ impl OrbisStore {
     }
 }
 
-/// Whether each track's file is there. One stat per `/Volumes/<name>` root, not per file (a dead NAS would block
-/// startup on every track); other files are checked on all cores, since a million sequential stats take seconds.
-fn files_available(tracks: &[Track]) -> Vec<bool> {
-    let volume_root = |p: &Path| {
-        let mut comps = p.components();
-        match (comps.next(), comps.next(), comps.next()) {
-            (Some(Component::RootDir), Some(Component::Normal(v)), Some(Component::Normal(name))) if v == "Volumes" => Some(Path::new("/Volumes").join(name)),
-            _ => None,
-        }
-    };
+/// Whether each track's volume is up: one check per `/Volumes/<name>` root, not per file (a dead NAS would block startup
+/// on every track). Other files are not stat'ed here; the core's background `reconcile_missing` hides the gone ones.
+fn volumes_available(tracks: &[Track]) -> Vec<bool> {
     let mut volume_up: HashMap<PathBuf, bool> = HashMap::new();
-    for root in tracks.iter().filter_map(|t| volume_root(&t.audio_path)) {
-        volume_up.entry(root).or_insert_with_key(|r| r.exists());
-    }
-    let check = |t: &Track| volume_root(&t.audio_path).map_or_else(|| t.audio_path.exists(), |r| volume_up[&r]);
-    let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(16);
-    let chunk = tracks.len().div_ceil(workers).max(1);
-    std::thread::scope(|s| {
-        let parts: Vec<_> = tracks.chunks(chunk).map(|part| (part.len(), s.spawn(move || part.iter().map(check).collect::<Vec<bool>>()))).collect();
-        // A failed check keeps its tracks (one bool per track either way, so the zip with `tracks` stays aligned).
-        parts.into_iter().flat_map(|(n, h)| h.join().unwrap_or_else(|_| vec![true; n])).collect()
-    })
+    tracks
+        .iter()
+        .map(|t| reconcile::volume_root(&t.audio_path).is_none_or(|root| *volume_up.entry(root).or_insert_with_key(|r| reconcile::volume_online(r))))
+        .collect()
 }

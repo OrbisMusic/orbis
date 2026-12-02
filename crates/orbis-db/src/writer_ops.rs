@@ -3,7 +3,7 @@ use crate::editions::edition_label_for;
 use crate::writer::IngestTrack;
 use orbis_types::{Movement, TrackAnalysis, Work};
 use rusqlite::{Connection, OptionalExtension, params};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 fn now_unix_secs() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
@@ -153,19 +153,15 @@ pub(crate) fn exec_relink_path(conn: &Connection, fp: &str, path: &Path) -> Resu
         .collect();
     let mut n = 0;
     for id in gone {
-        n += conn.execute("UPDATE tracks SET audio_path = ?1, is_online = 1 WHERE id = ?2", params![new_path, id])?;
+        n += conn.execute("UPDATE tracks SET audio_path = ?1, is_online = 1, missing = 0 WHERE id = ?2", params![new_path, id])?;
     }
     Ok(n > 0)
 }
 
 /// True only when the file's volume is mounted and the file itself is reported as not found
-/// (an unmounted `/Volumes/<name>` or an I/O error is never treated as a deletion).
+/// (an unmounted or empty `/Volumes/<name>` or an I/O error is never treated as a deletion).
 pub(crate) fn definitely_missing(path: &Path) -> bool {
-    let mut comps = path.components();
-    if let (Some(Component::RootDir), Some(Component::Normal(v)), Some(Component::Normal(name))) = (comps.next(), comps.next(), comps.next())
-        && v == "Volumes"
-        && std::fs::symlink_metadata(Path::new("/Volumes").join(name)).is_err()
-    {
+    if crate::reconcile::volume_root(path).is_some_and(|root| !crate::reconcile::volume_online(&root)) {
         return false;
     }
     std::fs::symlink_metadata(path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
