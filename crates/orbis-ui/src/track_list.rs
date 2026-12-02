@@ -6,10 +6,19 @@ use crate::state::{ModalKind, OrbisApp};
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use crate::tracks::hover_actions::{bind_row_hover, render_row_hover_actions};
+use crate::tracks::table_row::{FilterLinkStyle, render_filter_link_cell};
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
 };
 use orbis_types::{Track, format_clock};
+
+fn filter_tracks_by(app: &mut OrbisApp, artist: Option<String>, album: Option<String>) {
+    app.close_modal();
+    app.open_tracks();
+    app.tracks_view.clear_filters();
+    app.tracks_view.artist_query = artist.unwrap_or_default();
+    app.tracks_view.album_query = album.unwrap_or_default();
+}
 
 #[allow(clippy::too_many_arguments)]
 pub fn render_track_row(
@@ -47,7 +56,9 @@ pub fn render_track_row_with(
         6.0
     };
     let is_playing = app.is_playing() && app.current_track().is_some_and(|c| c.id == t.id);
+    let loc = app.session.locale;
     let (tid_play, tid_detail, tid_ai, tid_opt) = (t.id.clone(), t.id.clone(), t.id.clone(), t.id.clone());
+    let (art_f, art_d, alb_f, alb_k) = (t.artist.clone(), t.artist.clone(), t.album.clone(), t.cluster_key());
     let full_key = format!("tr-row-{row_key}");
     let is_hovered = app.hovered_track_row.as_deref() == Some(full_key.as_str());
 
@@ -87,10 +98,37 @@ pub fn render_track_row_with(
                                 .truncate()
                                 .child(if is_playing { format!("{}  ♪", t.title) } else { t.title.clone() }),
                         )
-                        .child(div().mt(p.px(2.0)).text_size(p.text(11.8)).text_color(p.muted).truncate().child(t.artist.clone())),
+                        .child(div().mt(p.px(2.0)).min_w(p.px(0.0)).child(render_filter_link_cell(
+                            &format!("tr-row-art-{row_key}"),
+                            t.artist.clone(),
+                            self::t(loc, "modal.view_artist"),
+                            FilterLinkStyle { size: 11.8, max_h: None, color: p.muted },
+                            move |this| filter_tracks_by(this, Some(art_f.clone()), None),
+                            move |this, cx| {
+                                this.close_modal();
+                                this.open_artist_detail(&art_d, cx);
+                            },
+                            p,
+                            cx,
+                        ))),
                 ),
         )
-        .when(show_album, |el| el.child(div().w(p.px(164.0)).min_w(p.px(0.0)).text_size(p.text(12.6)).text_color(p.subtle).truncate().child(t.album.clone())))
+        .when(show_album, |el| {
+            el.child(div().w(p.px(164.0)).min_w(p.px(0.0)).child(render_filter_link_cell(
+                &format!("tr-row-alb-{row_key}"),
+                t.album.clone(),
+                self::t(loc, "modal.view_album"),
+                FilterLinkStyle { size: 12.6, max_h: None, color: p.subtle },
+                move |this| filter_tracks_by(this, None, Some(alb_f.clone())),
+                move |this, _| {
+                    this.close_modal();
+                    this.open_albums();
+                    this.selected_album = Some(alb_k.clone());
+                },
+                p,
+                cx,
+            )))
+        })
         .when(app.layout.content_w >= 720.0, |el| el.child(div().flex_shrink_0().child(render_rating(app, track_key(&t.id), 11.0, p, cx))))
         .child(div().w(p.px(44.0)).text_size(p.text(11.5)).text_color(p.muted).child(format_clock(t.duration)))
         .when(row_buttons && !app.engine_ui.meta.track_meta.contains_key(&t.id), |el| {

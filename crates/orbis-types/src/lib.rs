@@ -1,7 +1,7 @@
 pub mod ai;
 pub mod artist_view;
-pub mod autoeq;
 pub mod au;
+pub mod autoeq;
 pub mod biquad;
 pub mod catalog_keys;
 pub mod classical_view;
@@ -14,6 +14,7 @@ pub mod headphone_catalog;
 pub mod headspace;
 pub mod home_view;
 pub mod library_query;
+pub mod local_work;
 pub mod lyrics;
 pub mod metadata;
 pub mod queries;
@@ -38,9 +39,9 @@ pub use metadata::{
     is_mbid, is_verified_source,
 };
 
+pub use au::{AuChainConfig, AuPluginId, AuPluginInfo, AuSlotConfig, AuSlotStatus, MAX_AU_SLOTS};
 pub use autoeq::parse_autoeq_parametric;
 pub use biquad::{BiquadCoeffs, magnitude_response_curve};
-pub use au::{AuChainConfig, AuPluginId, AuPluginInfo, AuSlotConfig, AuSlotStatus, MAX_AU_SLOTS};
 pub use control::{
     AudioTargetInfo, CoreEvent, CoreSnapshot, DeviceAudioProfile, GearProfile, MeterTapSnapshot, OrbisCommand, OrbisResponse, PairedDevice, PlaybackPolicy,
     QueueEdit, QueueFill, TagDiff, TagPatch,

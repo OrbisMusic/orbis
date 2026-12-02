@@ -1,0 +1,59 @@
+name: Bug report
+description: Something in Orbis Music does not work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what Orbis did instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Play …
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Orbis version
+      description: Orbis Music ▸ About Orbis.
+      placeholder: 0.9.11
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Mac and macOS
+      placeholder: MacBook Pro M3, macOS 15.2
+    validations:
+      required: true
+  - type: input
+    id: output
+    attributes:
+      label: Output device and connection
+      description: Only for sound problems. Name the DAC or speakers and how they are connected.
+      placeholder: Topping E50 over USB; built-in speakers; AirPods over Bluetooth
+  - type: input
+    id: file
+    attributes:
+      label: File format and sample rate
+      description: Only for playback problems.
+      placeholder: FLAC 24-bit / 96 kHz; DSF DSD64
+  - type: input
+    id: ledger
+    attributes:
+      label: What the Fidelity Ledger showed
+      description: Only for sound problems.
+      placeholder: BitPerfect, StudioDsp64, SystemResampled or LossyDecoded
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Screenshots, a short recording, or crash text.

@@ -133,6 +133,7 @@
   "modal.add_favorite": "お気に入りに追加",
   "modal.remove_favorite": "お気に入りから削除",
   "modal.view_album": "アルバムを見る",
+  "modal.view_artist": "アーティストを見る",
   "modal.play_playlist": "プレイリストを再生",
   "modal.create_playlist_title": "プレイリスト作成",
   "modal.create_playlist_hint": "プレイリスト名を入力して Enter または作成を押してください:",

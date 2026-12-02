@@ -29,6 +29,7 @@ pub(super) fn render_album_hero(
     let tr_n = grp.tracks.len().to_string();
     let artist_link_name = lead.artist.clone();
     let meta_rest = format!("· {} · {} · {}", lead.genre, tf(loc, "modal.tracks_count", &[("n", &tr_n)]), format_clock(total_secs));
+    let show_spec_pill = edition_pills.is_empty();
     let spec_pill = format!("{} · {}-bit / {:.1} kHz", lead.format, lead.bit_depth, f64::from(lead.sample_rate) / 1000.0);
     let cluster_key_ai = cluster_key.to_string();
     let cluster_key_all = cluster_key.to_string();
@@ -113,17 +114,19 @@ pub(super) fn render_album_hero(
                                 .items_center()
                                 .gap(p.px(8.0))
                                 .child(div().text_size(p.text(11.0)).font_weight(FontWeight::BOLD).text_color(white).child(t(loc, "modal.album_edition")))
-                                .child(
-                                    div()
-                                        .px(p.px(8.0))
-                                        .py(p.px(2.5))
-                                        .rounded(p.r(999.0))
-                                        .bg(rgba(0xffffff1f))
-                                        .text_size(p.text(10.4))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(white)
-                                        .child(spec_pill),
-                                )
+                                .when(show_spec_pill, |el| {
+                                    el.child(
+                                        div()
+                                            .px(p.px(8.0))
+                                            .py(p.px(2.5))
+                                            .rounded(p.r(999.0))
+                                            .bg(rgba(0xffffff1f))
+                                            .text_size(p.text(10.4))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(white)
+                                            .child(spec_pill),
+                                    )
+                                })
                                 .children(edition_pills),
                         )
                         .child(

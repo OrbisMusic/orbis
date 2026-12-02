@@ -14,6 +14,7 @@ use crate::playlist::state::drop_target;
 use crate::rating::{render_rating, track_key};
 use crate::state::OrbisApp;
 use crate::theme::Palette;
+pub(crate) use cells::{FilterLinkStyle, render_filter_link_cell};
 use cells::{render_album_cell, render_artist_cell, render_title_group};
 use gpui::{
     AnyElement, Context, CursorStyle, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled,
@@ -60,8 +61,8 @@ pub fn render_track_table_row(
     let hover_bg = Rgba { a: 0.08, ..p.accent };
 
     let (title_group, bar_left, row_w, bar_w) = render_title_group(scope, tr, &uid, &row_key, track_min, is_current, liked, cols.index, app, p, cx);
-    let artist_cell = render_artist_cell(scope, tr, &uid, artist_min, p, cx);
-    let album_cell = render_album_cell(tr, &uid, album_min, p, cx);
+    let artist_cell = render_artist_cell(scope, tr, &uid, artist_min, app.session.locale, p, cx);
+    let album_cell = render_album_cell(scope, tr, &uid, album_min, app.session.locale, p, cx);
     let opt_cell = render_options_cell(scope, tr, &uid, slot, menu_open, app, p, cx);
 
     div()
@@ -130,8 +131,10 @@ pub fn render_track_table_row(
         .when(cols.artist, |el| el.child(artist_cell))
         .when(cols.album, |el| el.child(album_cell))
         .when(cols.format, |el| {
+            let fmt_filter = tr.format.clone();
             el.child(
                 div()
+                    .id(SharedString::from(format!("tr-fmt-{uid}")))
                     .w(p.px(COL_FMT_W))
                     .px(p.px(10.0))
                     .flex_shrink_0()
@@ -139,8 +142,17 @@ pub fn render_track_table_row(
                     .items_baseline()
                     .gap(p.px(5.0))
                     .overflow_hidden()
+                    .cursor_pointer()
+                    .hover(|s| s.opacity(0.75))
                     .child(div().flex_shrink_0().text_size(p.text(11.4)).font_weight(FontWeight::SEMIBOLD).text_color(p.subtle).child(fmt_tag))
-                    .child(div().min_w(p.px(0.0)).text_size(p.text(11.2)).text_color(p.muted).truncate().child(fmt_detail)),
+                    .child(div().min_w(p.px(0.0)).text_size(p.text(11.2)).text_color(p.muted).truncate().child(fmt_detail))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        let tv = this.table_view_mut(scope);
+                        tv.focus_format = Some(fmt_filter.clone());
+                        tv.active_search = None;
+                        cx.notify();
+                    })),
             )
         })
         .when(cols.genre, |el| {

@@ -50,6 +50,14 @@ impl CoreHandle {
     pub fn queries(&self) -> Option<QueryHandle> {
         self.queries.clone()
     }
+    /// This handle reading `queries`, and writing to `writer` when one is given (see `LocalCatalog::attach`).
+    pub(crate) fn serving(mut self, queries: QueryHandle, writer: Option<OrbisDb>) -> Self {
+        self.queries = Some(queries);
+        if writer.is_some() {
+            self.writer = writer;
+        }
+        self
+    }
     pub fn with_meter_tap(mut self, tap: Arc<MeterTap>) -> Self {
         self.meter_tap = Some(tap);
         self
@@ -195,6 +203,7 @@ impl OrbisCore {
             core.close_queue_saver();
         })?;
 
+        let queries = crate::local_work::serve_local_work(queries);
         let mut handle = CoreHandle { queries: Some(queries), writer: Some(writer), ..CoreHandle::from_channel(req_tx, event_subs) };
         if let Ok(tap) = tap_rx.recv_timeout(Duration::from_secs(3)) {
             handle = handle.with_meter_tap(tap);

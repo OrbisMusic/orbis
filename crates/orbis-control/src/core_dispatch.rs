@@ -158,6 +158,10 @@ impl OrbisCore {
                 None => OrbisResponse::Error { code: "no_track".into(), message: "no active track".into() },
             },
             OrbisCommand::GetMeter => OrbisResponse::Meter(self.audio.meter_snapshot()),
+            OrbisCommand::SetExtraSeparators { separators } => {
+                orbis_db::separators::set_extra_separators(&separators);
+                OrbisResponse::Ok { message: "separators set".into() }
+            }
             // Only a handle without the writer gets here (`CoreHandle` sends `Store` to it directly): queued, never awaited.
             OrbisCommand::Store(write) => {
                 self.db.store_then(write, |done| {

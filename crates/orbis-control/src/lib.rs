@@ -9,6 +9,8 @@ mod device_profiles;
 mod error;
 pub mod gear_profiles;
 mod graph_dispatch;
+mod local_catalog;
+mod local_work;
 mod preview;
 mod queue_ops;
 mod scan_job;
@@ -22,6 +24,8 @@ pub use core_bus::{CoreHandle, OrbisCore, RpcRequest};
 pub use core_fake::{CoreFake, detached};
 pub use error::{Error, Result};
 pub use gear_profiles::{GearProfileStore, enforce_safe_headroom, required_headroom_db};
+pub use local_catalog::{CatalogReads, LocalCatalog};
+pub use local_work::serve_local_work;
 pub use orbis_db::set_user_initiated_qos;
 // The engine crates the UI reaches only through here (rule R24: `orbis-ui` never depends on them directly).
 pub use slash_parser::{parse_lens_args, parse_slash_command};

@@ -7,7 +7,7 @@ use crate::tooltip::IconTip;
 use crate::tracks::state::TableScope;
 use crate::tracks::table_header::{COL_ALBUM_GROW, COL_ARTIST_GROW, COL_HEART_W, COL_IDX_W, COL_OPT_W, COL_TRACK_GROW};
 use gpui::{Context, FontWeight, InteractiveElement, ParentElement, Pixels, Rgba, SharedString, StatefulInteractiveElement, Styled, canvas, div, prelude::*};
-use orbis_types::Track;
+use orbis_types::{LocaleId, Track};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -114,51 +114,128 @@ pub(super) fn render_title_group(
     (title_group, bar_left, tv.row_w.clone(), tv.bar_w.clone())
 }
 
-pub(super) fn render_artist_cell(scope: TableScope, tr: &Track, uid: &str, artist_min: f32, p: Palette, cx: &mut Context<'_, OrbisApp>) -> gpui::Div {
-    let artist_filter = tr.artist.clone();
-    let mut artist_cell = div().flex_1().min_w(p.px(artist_min)).px(p.px(10.0)).overflow_hidden().child(
-        div()
-            .id(SharedString::from(format!("tr-art-{uid}")))
-            .max_h(p.px(40.0))
-            .overflow_hidden()
-            .text_size(p.text(13.0))
-            .line_height(p.px(18.0))
-            .text_color(p.accent)
-            .cursor_pointer()
-            .hover(|s| s.opacity(0.75))
-            .child(tr.artist.clone())
-            .on_click(cx.listener(move |this, _, _, cx| {
-                cx.stop_propagation();
-                let tv = this.table_view_mut(scope);
-                tv.artist_query = artist_filter.clone();
-                tv.active_search = None;
-                cx.notify();
-            })),
-    );
+pub(crate) struct FilterLinkStyle {
+    pub size: f32,
+    pub max_h: Option<f32>,
+    pub color: Rgba,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_filter_link_cell(
+    id: &str,
+    label: String,
+    tip: &'static str,
+    style: FilterLinkStyle,
+    on_filter: impl Fn(&mut OrbisApp) + 'static,
+    on_detail: impl Fn(&mut OrbisApp, &mut Context<'_, OrbisApp>) + 'static,
+    p: Palette,
+    cx: &mut Context<'_, OrbisApp>,
+) -> gpui::Stateful<gpui::Div> {
+    let group = SharedString::from(format!("{id}-grp"));
+    let link_id = SharedString::from(format!("{id}-link"));
+    div()
+        .id(SharedString::from(id.to_string()))
+        .group(group.clone())
+        .w_full()
+        .min_w(p.px(0.0))
+        .flex()
+        .items_center()
+        .gap(p.px(4.0))
+        .cursor_pointer()
+        .on_click(cx.listener(move |this, _, _, cx| {
+            cx.stop_propagation();
+            on_filter(this);
+            cx.notify();
+        }))
+        .child(
+            div()
+                .flex_1()
+                .min_w(p.px(0.0))
+                .when_some(style.max_h, |el, h| el.max_h(p.px(h)).line_height(p.px(18.0)))
+                .when(style.max_h.is_none(), |el| el.truncate())
+                .overflow_hidden()
+                .text_size(p.text(style.size))
+                .text_color(style.color)
+                .hover(|s| s.opacity(0.75))
+                .child(label),
+        )
+        .child(
+            div()
+                .id(link_id)
+                .icon_tip(tip, p)
+                .size(p.px(20.0))
+                .rounded(p.r(6.0))
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .opacity(0.0)
+                .group_hover(group, |s| s.opacity(1.0))
+                .hover(|s| s.bg(p.active_glass))
+                .child(icon_svg("arrow-up-right", 12.0 * p.m.zoom, p.accent))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    on_detail(this, cx);
+                    cx.notify();
+                })),
+        )
+}
+
+pub(super) fn render_artist_cell(
+    scope: TableScope,
+    tr: &Track,
+    uid: &str,
+    artist_min: f32,
+    loc: LocaleId,
+    p: Palette,
+    cx: &mut Context<'_, OrbisApp>,
+) -> gpui::Div {
+    let (artist_filter, artist_detail) = (tr.artist.clone(), tr.artist.clone());
+    let mut artist_cell = div().flex_1().min_w(p.px(artist_min)).px(p.px(10.0)).overflow_hidden().child(render_filter_link_cell(
+        &format!("tr-art-{uid}"),
+        tr.artist.clone(),
+        t(loc, "modal.view_artist"),
+        FilterLinkStyle { size: 13.0, max_h: Some(40.0), color: p.accent },
+        move |this| {
+            let tv = this.table_view_mut(scope);
+            tv.artist_query = artist_filter.clone();
+            tv.active_search = None;
+        },
+        move |this, cx| this.open_artist_detail(&artist_detail, cx),
+        p,
+        cx,
+    ));
     artist_cell.style().flex_grow = Some(COL_ARTIST_GROW);
     artist_cell
 }
 
-pub(super) fn render_album_cell(tr: &Track, uid: &str, album_min: f32, p: Palette, cx: &mut Context<'_, OrbisApp>) -> gpui::Div {
-    let album_key = tr.cluster_key();
-    let mut album_cell = div().flex_1().min_w(p.px(album_min)).px(p.px(10.0)).overflow_hidden().child(
-        div()
-            .id(SharedString::from(format!("tr-alb-{uid}")))
-            .max_h(p.px(40.0))
-            .overflow_hidden()
-            .text_size(p.text(13.0))
-            .line_height(p.px(18.0))
-            .text_color(p.accent)
-            .cursor_pointer()
-            .hover(|s| s.opacity(0.75))
-            .child(tr.album.clone())
-            .on_click(cx.listener(move |this, _, _, cx| {
-                cx.stop_propagation();
-                this.open_albums();
-                this.selected_album = Some(album_key.clone());
-                cx.notify();
-            })),
-    );
+pub(super) fn render_album_cell(
+    scope: TableScope,
+    tr: &Track,
+    uid: &str,
+    album_min: f32,
+    loc: LocaleId,
+    p: Palette,
+    cx: &mut Context<'_, OrbisApp>,
+) -> gpui::Div {
+    let (album_filter, album_key) = (tr.album.clone(), tr.cluster_key());
+    let mut album_cell = div().flex_1().min_w(p.px(album_min)).px(p.px(10.0)).overflow_hidden().child(render_filter_link_cell(
+        &format!("tr-alb-{uid}"),
+        tr.album.clone(),
+        t(loc, "modal.view_album"),
+        FilterLinkStyle { size: 13.0, max_h: Some(40.0), color: p.accent },
+        move |this| {
+            let tv = this.table_view_mut(scope);
+            tv.album_query = album_filter.clone();
+            tv.active_search = None;
+        },
+        move |this, _| {
+            this.open_albums();
+            this.selected_album = Some(album_key.clone());
+        },
+        p,
+        cx,
+    ));
     album_cell.style().flex_grow = Some(COL_ALBUM_GROW);
     album_cell
 }

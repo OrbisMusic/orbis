@@ -7,7 +7,7 @@ use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
-use cells::{filterable_header, simple_sort_header};
+use cells::{filterable_header, format_header, simple_sort_header};
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*, rgba};
 
 pub const COL_IDX_W: f32 = 50.0;
@@ -100,9 +100,7 @@ pub fn render_table_header(scope: TableScope, app: &OrbisApp, p: Palette, cx: &m
         })
         .when(cols.artist, |el| el.child(artist_hdr))
         .when(cols.album, |el| el.child(album_hdr))
-        .when(cols.format, |el| {
-            el.child(simple_sort_header(scope, "hdr-fmt", t(loc, "tracks.col_format"), TrackSortColumn::Format, st, p, cx).w(p.px(COL_FMT_W)).flex_shrink_0())
-        })
+        .when(cols.format, |el| el.child(format_header(scope, app, COL_FMT_W, p, cx)))
         .when(cols.genre, |el| {
             el.child(simple_sort_header(scope, "hdr-genre", t(loc, "tracks.col_genre"), TrackSortColumn::Genre, st, p, cx).w(p.px(COL_GENRE_W)).flex_shrink_0())
         })

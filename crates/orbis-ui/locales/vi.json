@@ -133,6 +133,7 @@
   "modal.add_favorite": "Thêm vào yêu thích",
   "modal.remove_favorite": "Bỏ khỏi yêu thích",
   "modal.view_album": "Xem Album",
+  "modal.view_artist": "Xem Nghệ sĩ",
   "modal.play_playlist": "Phát danh sách",
   "modal.create_playlist_title": "Tạo danh sách phát",
   "modal.create_playlist_hint": "Nhập tên danh sách phát rồi nhấn Enter hoặc Tạo:",

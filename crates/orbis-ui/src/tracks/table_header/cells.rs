@@ -4,7 +4,8 @@ use crate::i18n::t;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
-use crate::tracks::state::{TableScope, TrackFilterColumn, TrackSortColumn, TracksViewState};
+use crate::tracks::format_popover::render_format_select_popover;
+use crate::tracks::state::{TableScope, TrackFilterColumn, TrackSortColumn, TracksPopover, TracksViewState};
 use gpui::{Context, FontWeight, InteractiveElement, MouseButton, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*, rgba};
 
 pub(super) fn simple_sort_header(
@@ -158,4 +159,73 @@ pub(super) fn filterable_header(
     };
     cell.style().flex_grow = Some(grow);
     cell
+}
+
+pub(super) fn format_header(scope: TableScope, app: &OrbisApp, width: f32, p: Palette, cx: &mut Context<'_, OrbisApp>) -> gpui::Div {
+    let st = app.table_view(scope);
+    let is_sorted = st.sort_col == TrackSortColumn::Format;
+    let has_fmt = st.focus_format.is_some();
+    let pop_open = st.popover == Some(TracksPopover::FormatSelect);
+    div()
+        .relative()
+        .w(p.px(width))
+        .h(p.px(28.0))
+        .flex_shrink_0()
+        .border_r(p.bw())
+        .border_color(p.row_border)
+        .pl(p.px(10.0))
+        .pr(p.px(4.0))
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(p.px(4.0))
+        .child(
+            div()
+                .id("hdr-fmt-sort")
+                .flex_1()
+                .min_w(p.px(0.0))
+                .flex()
+                .items_center()
+                .gap(p.px(4.0))
+                .cursor_pointer()
+                .text_size(p.text(12.2))
+                .font_weight(if is_sorted { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
+                .text_color(if is_sorted { p.accent } else { p.muted })
+                .hover(|s| s.text_color(p.ink))
+                .child(div().min_w(p.px(0.0)).truncate().child(t(app.session.locale, "tracks.col_format")))
+                .when(is_sorted, |el| {
+                    el.child(div().flex_shrink_0().text_size(p.text(9.5)).text_color(p.accent).child(if st.sort_asc { "▴" } else { "▾" }))
+                })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.table_view_mut(scope).toggle_sort(TrackSortColumn::Format);
+                    this.table_view_mut(scope).close_popovers();
+                    this.table_view_mut(scope).active_search = None;
+                    cx.notify();
+                })),
+        )
+        .child(
+            div()
+                .id("hdr-fmt-find")
+                .icon_tip(t(app.session.locale, "albums.filter"), p)
+                .size(p.px(24.0))
+                .rounded(p.r(999.0))
+                .flex_shrink_0()
+                .bg(if has_fmt || pop_open { p.active_glass } else { rgba(0x00000000) })
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(|s| s.bg(p.active_glass))
+                .when(!has_fmt && !pop_open, |el| el.opacity(0.0).group_hover(HDR_GROUP, |s| s.opacity(1.0)))
+                .child(icon_svg("search", 13.5 * p.m.zoom, if has_fmt || pop_open { p.accent } else { p.subtle }))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    let tv = this.table_view_mut(scope);
+                    tv.active_search = None;
+                    tv.format_search.clear();
+                    tv.toggle_popover(TracksPopover::FormatSelect);
+                    cx.notify();
+                })),
+        )
+        .when(pop_open, |el| el.child(render_format_select_popover(scope, app, p, cx)))
 }

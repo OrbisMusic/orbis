@@ -2,6 +2,7 @@ mod detail;
 mod detail_tabs;
 mod filter_sort;
 mod focus;
+mod format_popover;
 mod header;
 pub(crate) mod hover_actions;
 #[cfg(test)]

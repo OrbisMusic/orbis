@@ -32,7 +32,7 @@ use std::time::Instant;
 impl OrbisApp {
     /// The window's root state from a successful [`OrbisApp::boot`].
     pub(crate) fn new(cx: &mut Context<'_, Self>, boot: Boot) -> Self {
-        let Boot { mut toasts, db, store, decks_dir, mixes, mirrored, session, is_remote, remote_bridge } = boot;
+        let Boot { mut toasts, catalog, decks_dir, mixes, mirrored, session, is_remote, remote_bridge } = boot;
         let history_view = HistoryViewState::from_existing(&session.play_history);
 
         let mut audio = CoreAudioFacade::from_handle(remote_bridge.core_handle(), is_remote);
@@ -62,14 +62,13 @@ impl OrbisApp {
                 });
             }
         }
-        let writes = if is_remote { super::StoreSink::Local(db.clone()) } else { super::StoreSink::Core(remote_bridge.core_handle()) };
-        let queries = match remote_bridge.core_handle().queries() {
-            Some(q) => q,
-            // A remote core serves no catalog reads: page this Mac's own catalog. If its readers cannot start, every
-            // read answers `None` and the pages draw placeholders.
-            None => orbis_control::db::start_readers(&db, 2).unwrap_or_else(|_| orbis_types::QueryHandle(async_channel::bounded(1).0)),
-        };
-        let remote_db = Some(db);
+        let writes = super::StoreSink(remote_bridge.core_handle());
+        // `LocalCatalog::attach` gave a core that serves no catalog reads this Mac's readers; if they cannot start,
+        // every read answers `None` and the pages draw placeholders.
+        let queries = remote_bridge.core_handle().queries().unwrap_or_else(|| orbis_types::QueryHandle(async_channel::bounded(1).0));
+        let reads = catalog.window_reads();
+        let remote_db = Some(catalog.writer());
+        drop(catalog);
 
         let (wake_tx, wake_rx) = async_channel::bounded(1);
         let core_events = remote_bridge.core_handle().subscribe_events();
@@ -89,7 +88,8 @@ impl OrbisApp {
             .detach();
         }
 
-        let mut engine_ui = EngineUiState::init(&store, &decks_dir);
+        let orbis_control::CatalogReads { album_meta, artist_meta, track_meta, classical_graph, user_tags } = reads;
+        let mut engine_ui = EngineUiState::init(crate::metadata_actions::MetadataUiState::from_reads(album_meta, artist_meta, track_meta), &decks_dir);
         let (home, rescued) = if cfg!(test) { (None, Vec::new()) } else { crate::workspace_sync::startup_sync(&format!("{:?}", session.theme)) };
         if !rescued.is_empty() {
             let files = rescued.join(", ");
@@ -106,11 +106,10 @@ impl OrbisApp {
         if shell.home.is_some() {
             engine_ui.theme_metrics = crate::theme_metrics::ThemeMetrics::from_resolved(&shell.workspace.theme, shell.zoom);
         }
-        let classical_graph = store.load_classical_graph();
-        let user_tags_view = UserTagsViewState { tags: store.load_user_tags(), ..Default::default() };
+        let user_tags_view = UserTagsViewState { tags: user_tags, ..Default::default() };
+        let (artist_col, album_col) = (session.artist_page_show_artist_col, session.album_page_show_album_col);
         let mut app = Self {
             focus_handle: cx.focus_handle(),
-            store,
             writes,
             pages: crate::library_view::LibraryPages::new(&queries),
             queries,
@@ -138,7 +137,11 @@ impl OrbisApp {
             album_about: None,
             nav_history: Default::default(),
             liked_set_cache: Default::default(),
-            artists_view: ArtistsViewState::default(),
+            artists_view: {
+                let mut v = ArtistsViewState::default();
+                v.table.columns.artist = artist_col;
+                v
+            },
             modal: None,
             karaoke_open: false,
             visualizer: Default::default(),
@@ -166,7 +169,11 @@ impl OrbisApp {
             queue_ui: QueueUiState::default(),
             queue,
             tracks_view: TracksViewState::default(),
-            album_table: TracksViewState::album_page(),
+            album_table: {
+                let mut t = TracksViewState::album_page();
+                t.columns.album = album_col;
+                t
+            },
             genre_table: TracksViewState::genre_page(),
             playlist_table: TracksViewState::playlist_page(),
             mix_table: TracksViewState::playlist_page(),

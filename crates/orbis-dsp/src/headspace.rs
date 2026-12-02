@@ -1,5 +1,5 @@
-use orbis_types::{BiquadCoeffs, HeadSpaceConfig};
 use orbis_types::head_model::{HEAD_RADIUS_M, HeadModel, SPEED_OF_SOUND};
+use orbis_types::{BiquadCoeffs, HeadSpaceConfig};
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
 /// Early reflections: [same-side, opposite-side] arrival (ms) per ear, staggered so L/R decorrelate.

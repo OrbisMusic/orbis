@@ -6,9 +6,16 @@ use async_channel::Receiver;
 use orbis_types::{OrbisCommand, OrbisResponse};
 
 impl CoreHandle {
-    /// A `Store` write handed to the local writer, which answers on the returned receiver; any other command back.
+    /// A `Store` write handed to the local writer, which answers on the returned receiver, and tag separators set for
+    /// this process (whose writer parses with them); any other command back.
     fn to_writer(&self, cmd: OrbisCommand) -> std::result::Result<Receiver<OrbisResponse>, OrbisCommand> {
         match (cmd, &self.writer) {
+            (OrbisCommand::SetExtraSeparators { separators }, Some(_)) => {
+                orbis_db::separators::set_extra_separators(&separators);
+                let (tx, rx) = async_channel::bounded(1);
+                let _ = tx.try_send(OrbisResponse::Ok { message: "separators set".into() });
+                Ok(rx)
+            }
             (OrbisCommand::Store(write), Some(db)) => {
                 let (tx, rx) = async_channel::bounded(1);
                 db.store_then(write, move |done| {

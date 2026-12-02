@@ -1,16 +1,22 @@
 use crate::i18n::{t, tf};
+use crate::region_views::Dirty;
 use crate::state::OrbisApp;
-use orbis_types::{OrbisCommand, OrbisResponse, StoreWrite};
+use orbis_types::{OrbisCommand, OrbisResponse, QueryRequest, StoreWrite};
 
 impl OrbisApp {
     pub fn refresh_user_tags(&mut self) {
-        self.user_tags_view.tags = self.store.load_user_tags();
-        if let Some(sel) = self.user_tags_view.selected_tag_id.as_deref()
-            && !self.user_tags_view.tags.iter().any(|tg| tg.id == sel)
-        {
-            self.user_tags_view.selected_tag_id = None;
-            self.user_tags_view.adding_tracks = false;
-        }
+        let queries = self.queries.clone();
+        self.audio.when(async move { queries.ask(QueryRequest::UserTags).await }, |app, tags, cx| {
+            let Some(tags) = tags else { return };
+            app.user_tags_view.tags = tags;
+            if let Some(sel) = app.user_tags_view.selected_tag_id.as_deref()
+                && !app.user_tags_view.tags.iter().any(|tg| tg.id == sel)
+            {
+                app.user_tags_view.selected_tag_id = None;
+                app.user_tags_view.adding_tracks = false;
+            }
+            app.invalidate_each(Dirty::lookups(), cx);
+        });
     }
 
     pub fn open_new_tag_modal(&mut self) {

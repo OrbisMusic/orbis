@@ -68,7 +68,13 @@ impl OrbisApp {
         let gone: HashSet<&str> = ids.iter().map(String::as_str).collect();
         let is_gone = |id: &String| gone.contains(id.as_str());
 
-        self.classical_graph = self.store.load_classical_graph();
+        let queries = self.queries.clone();
+        self.audio.when(async move { queries.ask(orbis_types::QueryRequest::ClassicalGraph).await }, |app, graph, cx| {
+            if let Some(graph) = graph {
+                app.classical_graph = graph;
+                app.invalidate(Dirty::Library, cx);
+            }
+        });
         self.engine_ui.ipc_cache.borrow_mut().clear();
 
         let cur_gone = self.queue.current.as_ref().is_some_and(is_gone);

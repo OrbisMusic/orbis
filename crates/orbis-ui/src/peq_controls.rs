@@ -9,8 +9,8 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, PathPromptOptions, StatefulInteractiveElement, Styled, div, prelude::*,
 };
 use helpers::{edit_band, nudge_group};
-use orbis_types::parse_autoeq_parametric;
 use orbis_types::DspConfig;
+use orbis_types::parse_autoeq_parametric;
 
 /// Selected-band precision bar (Enable, Freq, Gain, Q) plus 10-Band Flat reset & AutoEQ .txt import.
 pub fn render_peq_controls(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {

@@ -1,4 +1,5 @@
-//! Reads served by the catalog reader threads of `orbis-db` (`orbis_db::start_readers`).
+//! Reads served by the catalog reader threads of `orbis-db` (`orbis_db::start_readers`), and the local work `orbis-control`
+//! serves in front of them (`local_work`).
 
 use crate::library_query::{GroupRow, Listing, ListingId, ListingInfo};
 use crate::{TagFacts, Track, UserTag};
@@ -43,6 +44,14 @@ pub enum QueryRequest {
     SearchSection(String, Vec<String>, Reply<SearchSection>),
     /// The BPM and key the analyzer measured for one track; `None` when it measured neither.
     Measured(String, Reply<Option<(Option<f32>, Option<String>)>>),
+    /// The release year most of these tracks share (the later one on a tie); `None` when none has one.
+    MostCommonYear(Vec<String>, Reply<u16>),
+    /// Lyrics beside or inside one audio file, as `(text, source label)`; served by `orbis-control`.
+    LocalLyrics(std::path::PathBuf, Reply<(String, String)>),
+    /// Served by `orbis-control`.
+    Spectrogram(crate::local_work::SpectrogramJob),
+    /// Served by `orbis-control`.
+    LiveRadio(crate::local_work::LiveRadioJob),
 }
 
 /// The Search page's local matches are the index's track hits, then the tracks the text matches (`any_q`) in

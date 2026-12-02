@@ -81,6 +81,12 @@ pub struct PersistedSession {
     pub visualizer_favorites_only: bool,
     /// A preset pinned on screen: no rotation while set.
     pub visualizer_locked: Option<String>,
+    /// Artist detail table: whether the user explicitly turned on the Artist column (hidden by default).
+    #[serde(default)]
+    pub artist_page_show_artist_col: bool,
+    /// Album detail table: whether the user explicitly turned on the Album column (hidden by default).
+    #[serde(default)]
+    pub album_page_show_album_col: bool,
 }
 
 /// A listen counts as a play once this much of the track was heard.
@@ -154,6 +160,8 @@ impl PersistedSession {
             visualizer_favorites: Vec::new(),
             visualizer_favorites_only: false,
             visualizer_locked: None,
+            artist_page_show_artist_col: false,
+            album_page_show_album_col: false,
         }
     }
 }

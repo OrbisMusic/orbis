@@ -1,0 +1,90 @@
+//! The app's one `QueryHandle`: catalog reads go on to `orbis-db`'s readers in order, while the work on this Mac's
+//! files and outputs (`orbis_types::local_work`) runs here, each job on a thread of its own.
+
+use orbis_audio::LiveStream;
+use orbis_types::local_work::{LiveRadio, LiveRadioJob, SpectrogramJob};
+use orbis_types::{QueryHandle, QueryRequest};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::RecvTimeoutError;
+use std::thread;
+use std::time::Duration;
+
+/// How often a live stream's thread looks whether the stream stopped on its own.
+const LIVE_HEALTH_EVERY: Duration = Duration::from_millis(100);
+
+/// A handle that serves local work and hands every catalog read to `catalog`; `catalog` itself if no thread starts.
+/// The thread stops once every clone of the returned handle is dropped.
+pub fn serve_local_work(catalog: QueryHandle) -> QueryHandle {
+    let (tx, rx) = async_channel::unbounded::<QueryRequest>();
+    let forward = catalog.clone();
+    let spawned = thread::Builder::new().name("orbis-local-work".into()).spawn(move || {
+        while let Ok(request) = rx.recv_blocking() {
+            match request {
+                QueryRequest::LocalLyrics(path, reply) => spawn("orbis-lyrics", move || {
+                    if !reply.is_closed() {
+                        let _ = reply.try_send(orbis_library::read_local_lyrics(&path));
+                    }
+                }),
+                QueryRequest::Spectrogram(job) => spawn("orbis-spectrogram", move || spectrogram(job)),
+                QueryRequest::LiveRadio(job) => spawn("orbis-live-radio", move || live_radio(job)),
+                // Readers that are gone drop the read: its reply closes, which the asker reads as `None`.
+                other => {
+                    let _ = forward.0.send_blocking(other);
+                }
+            }
+        }
+    });
+    match spawned {
+        Ok(_) => QueryHandle(tx),
+        Err(e) => {
+            eprintln!("orbis: the local work thread could not start: {e}");
+            catalog
+        }
+    }
+}
+
+/// A job whose thread cannot start is dropped, so its reply closes unanswered.
+fn spawn(name: &str, job: impl FnOnce() + Send + 'static) {
+    if let Err(e) = thread::Builder::new().name(name.into()).spawn(job) {
+        eprintln!("orbis: {name} could not start: {e}");
+    }
+}
+
+fn spectrogram(job: SpectrogramJob) {
+    let SpectrogramJob { path, duration_s, cols, rows, claims, cancel, on_column, done } = job;
+    orbis_analysis::set_utility_qos();
+    let out = orbis_analysis::spectrogram::compute_spectrogram(&path, duration_s, cols, rows, &cancel, on_column)
+        .map(|s| {
+            let v = orbis_types::spectro_verdict::assess(&s, &claims);
+            (s, v)
+        })
+        .map_err(|e| e.to_string());
+    done(out);
+}
+
+/// The output stream is not `Send`: it is opened, kept and dropped on this thread, which ends with the player's
+/// `LiveRadio`.
+fn live_radio(job: LiveRadioJob) {
+    let LiveRadioJob { reader, ext, volume, reply } = job;
+    let Some(live) = LiveStream::start(reader, &ext, volume) else {
+        let _ = reply.try_send(None);
+        return;
+    };
+    let (volume_tx, volume_rx) = std::sync::mpsc::channel::<f32>();
+    let failed = Arc::new(AtomicBool::new(false));
+    if reply.try_send(Some(LiveRadio::new(volume_tx, Arc::clone(&failed)))).is_err() {
+        return;
+    }
+    loop {
+        match volume_rx.recv_timeout(LIVE_HEALTH_EVERY) {
+            Ok(v) => live.set_volume(v),
+            Err(RecvTimeoutError::Timeout) => {
+                if live.failed() {
+                    failed.store(true, Ordering::Release);
+                }
+            }
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+    }
+}

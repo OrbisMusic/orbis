@@ -4,9 +4,8 @@ use crate::region_views::Dirty;
 use crate::state::{ModalKind, OrbisApp};
 use crate::toast::ToastKind;
 use gpui::Context;
-use orbis_control::library::read_local_lyrics;
 use orbis_mcp::metadata_gen::generate_track_metadata;
-use orbis_types::{OrbisCommand, OrbisResponse, ParsedLyrics, TagPatch, TrackMetadata};
+use orbis_types::{OrbisCommand, OrbisResponse, ParsedLyrics, QueryRequest, TagPatch, TrackMetadata};
 
 impl OrbisApp {
     pub fn open_track_metadata(&mut self, track_id: &str, cx: &mut Context<'_, Self>) {
@@ -24,8 +23,9 @@ impl OrbisApp {
             self.engine_ui.meta.local_lyrics.insert(track_id, None);
             return;
         };
+        let queries = self.queries.clone();
         cx.spawn(async move |this, cx| {
-            let found = cx.background_executor().spawn(async move { read_local_lyrics(&path) }).await;
+            let found = queries.ask(|r| QueryRequest::LocalLyrics(path, r)).await;
             let _ = this.update(cx, |app, cx| {
                 app.engine_ui.meta.probing_lyrics.remove(&track_id);
                 app.engine_ui.meta.local_lyrics.insert(track_id.clone(), found);
@@ -77,20 +77,17 @@ impl OrbisApp {
         let album = self.engine_ui.meta.album_meta.get(&track.cluster_key()).cloned();
         let (tx, rx) = async_channel::bounded::<Result<TrackMetadata, String>>(1);
 
+        let queries = self.queries.clone();
         self.remote_bridge.spawn_bg(async move {
-            let local = read_local_lyrics(&track.audio_path);
+            let local = queries.ask(|r| QueryRequest::LocalLyrics(track.audio_path.clone(), r)).await;
             let key = orbis_mcp::keychain::acoustid_key();
-            let _ = tx
-                .send(
-                    generate_track_metadata(&cfg, &clis, &track, local, &orbis_types::app_support_dir(), album.as_ref(), key.as_deref())
-                        .await
-                        .map(|mut m| {
-                            with_measured(std::slice::from_mut(&mut m));
-                            m
-                        })
-                        .map_err(|e| e.to_string()),
-                )
-                .await;
+            let mut result = generate_track_metadata(&cfg, &clis, &track, local, &orbis_types::app_support_dir(), album.as_ref(), key.as_deref())
+                .await
+                .map_err(|e| e.to_string());
+            if let Ok(ref mut m) = result {
+                with_measured(&queries, std::slice::from_mut(m)).await;
+            }
+            let _ = tx.send(result).await;
         });
 
         cx.spawn(async move |this, cx| {

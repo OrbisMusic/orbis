@@ -197,6 +197,11 @@ pub enum OrbisCommand {
     GetMeter,
     /// One UI write for the store's single writer; answered with `OrbisResponse::Stored`.
     Store(crate::StoreWrite),
+    /// The extra tag separators (of `SEPARATOR_CHOICES`) the scanner and the writer split on besides `;`. A handle
+    /// that holds this Mac's writer applies them itself, for this process.
+    SetExtraSeparators {
+        separators: Vec<String>,
+    },
 }
 
 fn default_dry_run() -> bool {

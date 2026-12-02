@@ -30,6 +30,7 @@ pub enum TrackFilterColumn {
 pub enum TracksPopover {
     PlayMenu,
     Columns,
+    FormatSelect,
 }
 
 /// Which tracks table the shared header, rows and popovers drive.
@@ -101,6 +102,7 @@ pub struct TracksViewState {
     pub album_query: String,
     pub active_search: Option<TrackFilterColumn>,
     pub popover: Option<TracksPopover>,
+    pub format_search: String,
     pub columns: TrackColumnVisibility,
     pub selected_track: Option<String>,
     pub detail_tab: TrackDetailTab,
@@ -120,6 +122,11 @@ pub struct TracksViewState {
 }
 
 impl TracksViewState {
+    /// Artist pages hide the redundant Artist column by default.
+    pub fn artist_page() -> Self {
+        Self { columns: TrackColumnVisibility { artist: false, ..Default::default() }, ..Default::default() }
+    }
+
     /// Album pages read in disc order (library order) with no redundant Album column.
     pub fn album_page() -> Self {
         Self { sort_col: TrackSortColumn::Index, columns: TrackColumnVisibility { album: false, ..Default::default() }, ..Default::default() }
@@ -163,6 +170,7 @@ impl Default for TracksViewState {
             album_query: String::new(),
             active_search: None,
             popover: None,
+            format_search: String::new(),
             columns: TrackColumnVisibility::default(),
             selected_track: None,
             detail_tab: TrackDetailTab::Tracks,

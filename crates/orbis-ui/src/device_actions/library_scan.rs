@@ -127,7 +127,13 @@ impl OrbisApp {
                 // The core saved every new or edited file it read; each save showed its rows at once.
                 let added = found.len();
                 if added > 0 {
-                    app.classical_graph = app.store.load_classical_graph();
+                    let queries = app.queries.clone();
+                    app.audio.when(async move { queries.ask(orbis_types::QueryRequest::ClassicalGraph).await }, |app, g, cx| {
+                        if let Some(g) = g {
+                            app.classical_graph = g;
+                            app.invalidate(Dirty::Library, cx);
+                        }
+                    });
                     app.engine_ui.ipc_cache.borrow_mut().clear();
                 }
                 // The core appended the new tracks as it found them; start at the first when nothing was current.

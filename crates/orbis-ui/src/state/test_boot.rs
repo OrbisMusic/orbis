@@ -5,8 +5,8 @@ use super::boot::Boot;
 use crate::remote_bridge::RemoteBridge;
 use crate::toast::ToastQueue;
 use gpui::{TestAppContext, WindowHandle};
-use orbis_control::db::{OrbisDb, OrbisStore};
-use orbis_control::{CoreFake, CoreHandle};
+use orbis_control::db::OrbisDb;
+use orbis_control::{CoreFake, CoreHandle, LocalCatalog};
 use orbis_types::{PersistedSession, StoreWrite, Track};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -49,11 +49,10 @@ fn test_boot(core: CoreHandle) -> Boot {
     let tracks: Vec<_> = (0..TRACKS).map(synthetic_track).collect();
     db.store(StoreWrite::UserTracks(tracks.clone())).expect("save the test tracks");
     db.sync_display(Arc::new(tracks)).expect("mirror the test tracks");
-    let store = OrbisStore::open(&path, dir.clone()).expect("open the test store");
+    let catalog = LocalCatalog::from_writer(db, dir.clone()).expect("open the test catalog");
     Boot {
         toasts: ToastQueue::new(),
-        db,
-        store,
+        catalog,
         decks_dir: dir.join("decks"),
         mixes: Vec::new(),
         mirrored: async_channel::unbounded().1,

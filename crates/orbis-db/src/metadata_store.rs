@@ -78,16 +78,10 @@ impl OrbisStore {
         stmt.query_row([id], |r| Ok((r.get(0)?, r.get(1)?))).ok()
     }
 
-    /// The measured BPM wins over the AI guess; the measured key (less stable than BPM) only fills a missing one.
+    /// Lays what the analyzer measured for `m`'s track over it ([`TrackMetadata::apply_measured`]).
     pub fn apply_measured(&self, m: &mut TrackMetadata) {
-        let Some((bpm, key)) = self.measured_tempo_key(&m.track_id) else { return };
-        if bpm.is_some() {
-            m.bpm = bpm;
-            m.field_sources.insert("bpm".into(), "measured".into());
-        }
-        if m.musical_key.as_deref().is_none_or(|k| k.trim().is_empty()) && key.is_some() {
-            m.musical_key = key;
-            m.field_sources.insert("musical_key".into(), "measured".into());
+        if let Some((bpm, key)) = self.measured_tempo_key(&m.track_id) {
+            m.apply_measured(bpm, key);
         }
     }
 

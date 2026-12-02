@@ -30,7 +30,6 @@ use crate::toast::ToastQueue;
 use crate::tracks::TracksViewState;
 use crate::user_tags::UserTagsViewState;
 use gpui::{Bounds, FocusHandle, Pixels};
-use orbis_control::db::OrbisStore;
 use orbis_remote::PairingManager;
 use orbis_types::Mix;
 use orbis_types::{ClassicalGraphIndex, PersistedSession};
@@ -116,8 +115,7 @@ pub enum ConfirmAction {
 
 pub struct OrbisApp {
     pub focus_handle: FocusHandle,
-    pub store: OrbisStore,
-    /// Every write the UI makes (see `StoreSink`); `store` only reads.
+    /// Every write the UI makes (see `StoreSink`).
     pub writes: StoreSink,
     /// Catalog reads off the UI thread (`orbis_db` reader threads).
     pub queries: orbis_types::QueryHandle,

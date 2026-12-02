@@ -93,4 +93,17 @@ impl TrackMetadata {
     pub fn source_of(&self, field: &str) -> Option<&str> {
         self.field_sources.get(field).map(String::as_str)
     }
+
+    /// Lays the analyzer's measurements over the profile: the measured BPM wins over the AI guess; the measured key
+    /// (less stable than BPM) only fills a missing one.
+    pub fn apply_measured(&mut self, bpm: Option<f32>, key: Option<String>) {
+        if bpm.is_some() {
+            self.bpm = bpm;
+            self.field_sources.insert("bpm".into(), "measured".into());
+        }
+        if self.musical_key.as_deref().is_none_or(|k| k.trim().is_empty()) && key.is_some() {
+            self.musical_key = key;
+            self.field_sources.insert("musical_key".into(), "measured".into());
+        }
+    }
 }

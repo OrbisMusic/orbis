@@ -52,7 +52,7 @@ pub fn render_history_row(
     let live_pct = if is_active_entry { entry.played_pct.max(calc_played_pct(app.session.elapsed, tr.duration)) } else { entry.played_pct };
     let played_label = if is_live_playing { t(loc, "history.playing_now").to_string() } else { format_played_ago(entry.played_at_unix, now_unix, loc) };
     let progress_text = format!("{live_pct}% / {}", format_clock(tr.duration));
-    let (artist_filter, album_key) = (tr.artist.clone(), tr.cluster_key());
+    let (artist_filter, artist_detail, album_filter, album_key) = (tr.artist.clone(), tr.artist.clone(), tr.album.clone(), tr.cluster_key());
     let row_bg = if is_active_entry { Rgba { a: 0.13, ..p.accent } } else { rgba(0x00000000) };
     let hover_bg = Rgba { a: 0.08, ..p.accent };
 
@@ -85,44 +85,37 @@ pub fn render_history_row(
         );
     track_cell.style().flex_grow = Some(2.2);
 
-    let mut artist_cell = div().flex_1().min_w(p.px(110.0)).px(p.px(10.0)).overflow_hidden().child(
-        div()
-            .id(SharedString::from(format!("hist-art-{entry_id}")))
-            .max_h(p.px(40.0))
-            .overflow_hidden()
-            .text_size(p.text(13.0))
-            .line_height(p.px(18.0))
-            .text_color(p.accent)
-            .cursor_pointer()
-            .hover(|s| s.opacity(0.75))
-            .child(tr.artist.clone())
-            .on_click(cx.listener(move |this, _, _, cx| {
-                cx.stop_propagation();
-                this.history_view.filter = artist_filter.clone();
-                this.history_view.filter_active = false;
-                cx.notify();
-            })),
-    );
+    let mut artist_cell = div().flex_1().min_w(p.px(110.0)).px(p.px(10.0)).overflow_hidden().child(crate::tracks::table_row::render_filter_link_cell(
+        &format!("hist-art-{entry_id}"),
+        tr.artist.clone(),
+        t(loc, "modal.view_artist"),
+        crate::tracks::table_row::FilterLinkStyle { size: 13.0, max_h: Some(40.0), color: p.accent },
+        move |this| {
+            this.history_view.filter = artist_filter.clone();
+            this.history_view.filter_active = false;
+        },
+        move |this, cx| this.open_artist_detail(&artist_detail, cx),
+        p,
+        cx,
+    ));
     artist_cell.style().flex_grow = Some(1.1);
 
-    let mut album_cell = div().flex_1().min_w(p.px(120.0)).px(p.px(10.0)).overflow_hidden().child(
-        div()
-            .id(SharedString::from(format!("hist-alb-{entry_id}")))
-            .max_h(p.px(40.0))
-            .overflow_hidden()
-            .text_size(p.text(13.0))
-            .line_height(p.px(18.0))
-            .text_color(p.accent)
-            .cursor_pointer()
-            .hover(|s| s.opacity(0.75))
-            .child(tr.album.clone())
-            .on_click(cx.listener(move |this, _, _, cx| {
-                cx.stop_propagation();
-                this.open_albums();
-                this.selected_album = Some(album_key.clone());
-                cx.notify();
-            })),
-    );
+    let mut album_cell = div().flex_1().min_w(p.px(120.0)).px(p.px(10.0)).overflow_hidden().child(crate::tracks::table_row::render_filter_link_cell(
+        &format!("hist-alb-{entry_id}"),
+        tr.album.clone(),
+        t(loc, "modal.view_album"),
+        crate::tracks::table_row::FilterLinkStyle { size: 13.0, max_h: Some(40.0), color: p.accent },
+        move |this| {
+            this.history_view.filter = album_filter.clone();
+            this.history_view.filter_active = false;
+        },
+        move |this, _| {
+            this.open_albums();
+            this.selected_album = Some(album_key.clone());
+        },
+        p,
+        cx,
+    ));
     album_cell.style().flex_grow = Some(1.3);
 
     div()

@@ -8,9 +8,8 @@ mod track_gen;
 pub use artist_gen::ArtistGenRequest;
 pub(crate) use renames::carry_renamed_keys;
 
-use orbis_control::db::OrbisStore;
 use orbis_mcp::metadata_online::ReleaseCandidate;
-use orbis_types::{AlbumMetadata, ArtistMetadata, ParsedLyrics, TrackMetadata, parse_lrc};
+use orbis_types::{AlbumMetadata, ArtistMetadata, ParsedLyrics, QueryHandle, QueryRequest, TrackMetadata, parse_lrc};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -37,9 +36,12 @@ impl MetadataUiState {
         self.track_meta.insert(m.track_id.clone(), m);
     }
 
-    pub fn load_from_store(store: &OrbisStore) -> Self {
-        // With the analyzer's measurements laid over them.
-        let track_meta = store.load_all_track_metadata();
+    /// The profiles the catalog had at launch (`LocalCatalog::window_reads`; tracks with the analyzer's measurements).
+    pub fn from_reads(
+        album_meta: HashMap<String, AlbumMetadata>,
+        artist_meta: HashMap<String, ArtistMetadata>,
+        track_meta: HashMap<String, TrackMetadata>,
+    ) -> Self {
         let mut parsed_lyrics = HashMap::new();
         for (id, tm) in &track_meta {
             if let Some(ref raw) = tm.lyrics_lrc
@@ -49,7 +51,7 @@ impl MetadataUiState {
                 parsed_lyrics.insert(id.clone(), (src, Arc::new(parse_lrc(raw))));
             }
         }
-        Self { album_meta: store.load_all_album_metadata(), artist_meta: store.load_all_artist_metadata(), track_meta, parsed_lyrics, ..Default::default() }
+        Self { album_meta, artist_meta, track_meta, parsed_lyrics, ..Default::default() }
     }
 
     pub fn refresh_parsed_lyrics(&mut self, track_id: &str) {
@@ -71,12 +73,11 @@ impl MetadataUiState {
     }
 }
 
-/// Lays the analyzer's measured BPM/key over freshly generated profiles; run it in the generating task (one read
-/// connection, dropped before its next await).
-fn with_measured(profiles: &mut [TrackMetadata]) {
-    if let Ok(store) = OrbisStore::open_default() {
-        for m in profiles {
-            store.apply_measured(m);
+/// Lays the analyzer's measured BPM/key over freshly generated profiles; run it in the generating task.
+async fn with_measured(queries: &QueryHandle, profiles: &mut [TrackMetadata]) {
+    for m in profiles {
+        if let Some(Some((bpm, key))) = queries.ask(|r| QueryRequest::Measured(m.track_id.clone(), r)).await {
+            m.apply_measured(bpm, key);
         }
     }
 }

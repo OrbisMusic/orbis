@@ -74,6 +74,7 @@ pub fn render_columns_popover(scope: TableScope, app: &OrbisApp, p: Palette, cx:
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     toggle(&mut this.table_view_mut(scope).columns);
+                    sync_scope_column_pref(this, scope);
                     cx.notify();
                 }))
                 .into_any_element()
@@ -87,7 +88,8 @@ pub fn render_columns_popover(scope: TableScope, app: &OrbisApp, p: Palette, cx:
         t(loc, "tracks.reset_columns"),
         p,
         move |a| {
-            a.table_view_mut(scope).columns = TrackColumnVisibility::default();
+            a.table_view_mut(scope).columns = default_columns_for(scope);
+            sync_scope_column_pref(a, scope);
         },
         cx,
     ));
@@ -142,4 +144,26 @@ fn pop_action(
             cx.notify();
         }))
         .into_any_element()
+}
+
+fn default_columns_for(scope: TableScope) -> TrackColumnVisibility {
+    match scope {
+        TableScope::Artist => TrackColumnVisibility { artist: false, ..Default::default() },
+        TableScope::Album => TrackColumnVisibility { album: false, ..Default::default() },
+        _ => TrackColumnVisibility::default(),
+    }
+}
+
+fn sync_scope_column_pref(app: &mut OrbisApp, scope: TableScope) {
+    match scope {
+        TableScope::Artist => {
+            app.session.artist_page_show_artist_col = app.artists_view.table.columns.artist;
+            app.mark_persist_dirty();
+        }
+        TableScope::Album => {
+            app.session.album_page_show_album_col = app.album_table.columns.album;
+            app.mark_persist_dirty();
+        }
+        _ => {}
+    }
 }

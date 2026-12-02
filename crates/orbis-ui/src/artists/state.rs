@@ -23,7 +23,7 @@ pub fn sort_label_key(sort: ArtistSort) -> &'static str {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct ArtistsViewState {
     pub sort: ArtistSort,
     pub fav_only: bool,
@@ -36,6 +36,22 @@ pub struct ArtistsViewState {
     pub table: crate::tracks::TracksViewState,
     pub grid_window: crate::tracks::page_rows::RowWindow,
     pub albums_window: crate::tracks::page_rows::RowWindow,
+}
+
+impl Default for ArtistsViewState {
+    fn default() -> Self {
+        Self {
+            sort: ArtistSort::default(),
+            fav_only: false,
+            filter: String::new(),
+            filter_active: false,
+            selected_artist: None,
+            about_tab: false,
+            table: crate::tracks::TracksViewState::artist_page(),
+            grid_window: Default::default(),
+            albums_window: Default::default(),
+        }
+    }
 }
 
 impl ArtistsViewState {

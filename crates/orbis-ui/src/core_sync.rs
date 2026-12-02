@@ -6,7 +6,6 @@ use crate::state::OrbisApp;
 use crate::tag_editor_modal::TagEditorState;
 use crate::theme_metrics::ThemeMetrics;
 use gpui::{Bounds, Context, Pixels};
-use orbis_control::db::OrbisStore;
 use orbis_deck::{DeckBundle, DeckHotWatcher, DeckStore, NativeSlot, export_orbis_deck_dts, register_deck_font};
 use orbis_mcp::updater::UpdateStatus;
 use orbis_types::{AlbumEdition, LensCriteria, LensResult, OrbisCommand, OrbisResponse, SearchHit};
@@ -55,7 +54,7 @@ pub struct EngineUiState {
 }
 
 impl EngineUiState {
-    pub fn init(store: &OrbisStore, decks_dir: &Path) -> Self {
+    pub fn init(meta: MetadataUiState, decks_dir: &Path) -> Self {
         let deck_store = DeckStore::open(decks_dir).ok();
         let _ = export_orbis_deck_dts(decks_dir);
         let deck_bundle = deck_store.as_ref().map(|s| s.load("studio-reference")).unwrap_or_else(|| DeckBundle {
@@ -84,7 +83,7 @@ impl EngineUiState {
             voice_session_id: 0,
             voice_stop: None,
             tag_editor: None,
-            meta: MetadataUiState::load_from_store(store),
+            meta,
             peq_dragging_band: None,
             peq_selected_band: 0,
             peq_bounds: None,
@@ -196,10 +195,7 @@ impl OrbisApp {
         {
             self.probe_local_lyrics_async(cur_id, cx);
         }
-        if self.refresh_current_waveform() {
-            self.invalidate(Dirty::BarColumn, cx);
-            self.notify_other_windows(cx);
-        }
+        self.refresh_current_waveform();
         // Rows by id that renders looked up and missed (`track_by_id`): read them; their landing repaints.
         self.pages.cache.ask_looked_up(cx);
         self.fetch_queue_window();
@@ -277,23 +273,30 @@ impl OrbisApp {
 
     /// Reads the playing track's waveform when the track changes, then re-checks every 5s until the background
     /// analysis replaces the scanner's placeholder with the analysed 256-band wave.
-    fn refresh_current_waveform(&mut self) -> bool {
-        let Some(cur) = self.current_track() else { return false };
+    fn refresh_current_waveform(&mut self) {
+        let Some(cur) = self.current_track() else { return };
         let id = cur.id.clone();
         let analysed = |w: &[u8]| w.len() == 256;
         if analysed(&cur.wave) || self.current_wave.as_ref().is_some_and(|(wid, w)| *wid == id && analysed(w)) {
-            return false;
+            return;
         }
         if self.wave_probe.as_ref().is_some_and(|(pid, at)| *pid == id && at.elapsed() < Duration::from_secs(5)) {
-            return false;
+            return;
         }
         self.wave_probe = Some((id.clone(), Instant::now()));
-        let Some((wave, _)) = self.store.waveform(&id) else { return false };
-        if self.current_wave.as_ref().is_some_and(|(wid, w)| *wid == id && *w == wave) {
-            return false;
-        }
-        self.current_wave = Some((id, wave));
-        true
+        let queries = self.queries.clone();
+        self.audio.when(
+            async move { queries.ask(|r| orbis_types::QueryRequest::Waveform(id.clone(), r)).await.flatten().map(|(w, _)| (id, w)) },
+            |app, res, cx| {
+                let Some((id, wave)) = res else { return };
+                if app.current_wave.as_ref().is_some_and(|(wid, w)| *wid == id && *w == wave) {
+                    return;
+                }
+                app.current_wave = Some((id, wave));
+                app.invalidate(Dirty::BarColumn, cx);
+                app.notify_other_windows(cx);
+            },
+        );
     }
 
     pub fn load_deck_bundle(&mut self, deck_id: &str) {

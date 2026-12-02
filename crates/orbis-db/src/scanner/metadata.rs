@@ -153,7 +153,6 @@ pub(crate) fn find_folder_cover(dir: Option<&Path>) -> Option<std::path::PathBuf
     None
 }
 
-
 pub(crate) fn pseudo_waveform_from_file(path: &Path) -> Vec<u8> {
     // shortcut: fast byte-entropy preview until background AnalysisCoordinator writes full EBU R128 waveform.
     let mut buf = [0_u8; 512];

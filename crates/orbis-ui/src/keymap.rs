@@ -156,6 +156,9 @@ impl OrbisApp {
             Some(_) => return None,
             None => {}
         }
+        if self.page_table_mut().is_some_and(|tv| tv.popover == Some(crate::tracks::TracksPopover::FormatSelect)) {
+            return self.page_table_mut().map(|tv| &mut tv.format_search);
+        }
         if let Some(col) = self.page_table_mut().and_then(|tv| tv.active_search) {
             return self.page_table_mut().map(|tv| tv.query_mut(col));
         }

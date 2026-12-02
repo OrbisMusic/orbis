@@ -4,7 +4,6 @@
 use orbis_types::SEPARATOR_CHOICES;
 use std::sync::RwLock;
 
-
 static EXTRA: RwLock<Vec<&'static str>> = RwLock::new(Vec::new());
 
 /// shortcut: process-wide setting, so a separate `orbis` daemon keeps the defaults; pass it through

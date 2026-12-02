@@ -133,6 +133,7 @@
   "modal.add_favorite": "Add to Favorites",
   "modal.remove_favorite": "Remove from Favorites",
   "modal.view_album": "View Album",
+  "modal.view_artist": "View Artist",
   "modal.play_playlist": "Play Playlist",
   "modal.create_playlist_title": "Create Playlist",
   "modal.create_playlist_hint": "Type playlist name and press Enter or Create:",

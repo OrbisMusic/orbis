@@ -7,10 +7,8 @@ use crate::state::OrbisApp;
 use crate::toast::ToastKind;
 use futures_util::StreamExt;
 use gpui::Context;
-use orbis_control::db::OrbisStore;
-use orbis_control::library::read_local_lyrics;
 use orbis_mcp::metadata_gen::{AlbumIdentity, generate_album_bundle, generate_album_tracks};
-use orbis_types::{AlbumMetadata, Credit, OrbisCommand, OrbisResponse, Track, TrackMetadata};
+use orbis_types::{AlbumMetadata, Credit, OrbisCommand, OrbisResponse, QueryHandle, QueryRequest, Track, TrackMetadata};
 use std::collections::HashMap;
 
 /// Tracks of one album the generators read (box sets are far smaller).
@@ -75,21 +73,35 @@ impl OrbisApp {
         let (cfg, clis, ck_bg) = (self.session.ai.clone(), self.ai_ui.clis.clone(), cluster_key.clone());
         let pinned = self.engine_ui.meta.album_meta.get(&cluster_key).and_then(|m| m.pinned_release.clone());
         let (tx, rx) = async_channel::unbounded::<AlbumGenEvent>();
+        let queries = self.queries.clone();
         self.remote_bridge.spawn_bg(async move {
             let ids: Vec<String> = album_tracks.iter().map(|t| t.id.clone()).collect();
-            // One read connection, dropped before the first await.
-            let (facts, year) = match OrbisStore::open_default() {
-                Ok(st) => (st.load_tag_facts(&ids), st.most_common_year(&ids)),
-                Err(_) => (HashMap::new(), None),
-            };
+            let facts = queries.ask(|r| QueryRequest::TagFacts(ids.clone(), r)).await.unwrap_or_default();
+            let year = queries.ask(|r| QueryRequest::MostCommonYear(ids, r)).await;
             let ident = AlbumIdentity { facts, pinned, acoustid_key: orbis_mcp::keychain::acoustid_key(), year };
-            fn lyrics_of(batch: &[Track]) -> HashMap<String, (String, String)> {
-                batch.iter().filter_map(|t| read_local_lyrics(&t.audio_path).map(|l| (t.id.clone(), l))).collect()
+            async fn lyrics_of(queries: &QueryHandle, batch: &[Track]) -> HashMap<String, (String, String)> {
+                let mut found = HashMap::new();
+                for t in batch {
+                    if let Some(l) = queries.ask(|r| QueryRequest::LocalLyrics(t.audio_path.clone(), r)).await {
+                        found.insert(t.id.clone(), l);
+                    }
+                }
+                found
             }
             // First batch: dossier + catalog lookup + its tracks, in one call (an empty batch makes the dossier alone).
             let mut batches = tracks_needing_meta.chunks(BATCH);
             let first = batches.next().unwrap_or(&[]);
-            let album = match generate_album_bundle(&cfg, &clis, &ck_bg, &album_tracks, first, &lyrics_of(first), &orbis_types::app_support_dir(), &ident).await
+            let album = match generate_album_bundle(
+                &cfg,
+                &clis,
+                &ck_bg,
+                &album_tracks,
+                first,
+                &lyrics_of(&queries, first).await,
+                &orbis_types::app_support_dir(),
+                &ident,
+            )
+            .await
             {
                 Ok(bundle) => {
                     let _ = tx.send(AlbumGenEvent::Album(Ok(bundle.album.clone()))).await;
@@ -97,7 +109,7 @@ impl OrbisApp {
                         let _ = tx.send(AlbumGenEvent::Credits(bundle.credits)).await;
                     }
                     let mut profiles = bundle.tracks;
-                    with_measured(&mut profiles);
+                    with_measured(&queries, &mut profiles).await;
                     for tm in profiles {
                         let _ = tx.send(AlbumGenEvent::Track(tm)).await;
                     }
@@ -113,14 +125,14 @@ impl OrbisApp {
             let rest: Vec<Vec<Track>> = batches.map(<[Track]>::to_vec).collect();
             let mut rest = futures_util::stream::iter(rest.into_iter().enumerate())
                 .map(|(i, batch)| {
-                    let (cfg, clis, album) = (&cfg, &clis, &album);
-                    async move { (i + 2, generate_album_tracks(cfg, clis, album, &batch, &lyrics_of(&batch)).await) }
+                    let (cfg, clis, album, queries) = (&cfg, &clis, &album, &queries);
+                    async move { (i + 2, generate_album_tracks(cfg, clis, album, &batch, &lyrics_of(queries, &batch).await).await) }
                 })
                 .buffer_unordered(PARALLEL);
             while let Some((n, res)) = rest.next().await {
                 match res {
                     Ok(mut tms) => {
-                        with_measured(&mut tms);
+                        with_measured(&queries, &mut tms).await;
                         for tm in tms {
                             let _ = tx.send(AlbumGenEvent::Track(tm)).await;
                         }
@@ -147,7 +159,13 @@ impl OrbisApp {
                         match resp {
                             OrbisResponse::Error { .. } => save_err = true,
                             _ => {
-                                app.classical_graph = app.store.load_classical_graph();
+                                let queries = app.queries.clone();
+                                app.audio.when(async move { queries.ask(QueryRequest::ClassicalGraph).await }, |app, g, cx| {
+                                    if let Some(g) = g {
+                                        app.classical_graph = g;
+                                        app.invalidate_each(Dirty::meta(), cx);
+                                    }
+                                });
                                 app.engine_ui.ipc_cache.borrow_mut().clear();
                                 // Composers / Compositions caches key on tracks_rev.
                                 app.tracks_rev = app.tracks_rev.wrapping_add(1);
