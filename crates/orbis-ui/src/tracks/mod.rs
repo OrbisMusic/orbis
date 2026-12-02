@@ -104,7 +104,6 @@ impl OrbisApp {
         let pos = ids.iter().position(|id| id == track_id).unwrap_or(0);
         let tr = self.track_by_id(track_id);
         let source = match scope {
-            TableScope::Genre => self.selected_genre.clone(),
             TableScope::Album => tr.map(|t| t.album.clone()),
             _ => tr.map(|t| t.artist.clone()),
         }

@@ -38,7 +38,7 @@ pub use graph::{
     SearchHitKind, TrackAnalysis, TrackStat, Work, parse_key_token,
 };
 pub use headspace::{DitherBits, DitherConfig, HeadSpaceConfig, NoiseShaping};
-pub use queries::{ClassicalGraphIndex, LibraryFacets, QueryHandle, QueryRequest, Reply};
+pub use queries::{ClassicalGraphIndex, GenreAlbum, GenreFacts, LibraryFacets, QueryHandle, QueryRequest, Reply};
 pub use session::{PersistedSession, default_music_dir};
 pub use signal::{
     ChainStage, DspConfig, FidelityLedger, IntegrityTier, LoudnessNormMode, MAX_PEQ_BANDS, PeqBand, PeqFilterKind, StreamMode, UpsampleMode, VolumeMode,

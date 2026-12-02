@@ -55,7 +55,8 @@ pub(crate) fn from_where(q: &LibraryQuery) -> (String, Vec<Value>) {
         None => {}
     }
     if let Some(g) = &q.focus_genre {
-        push(&mut sql, "tracks.genre_resolved = ? COLLATE NOCASE", Some(g.clone().into()));
+        // `genre_sort` is the case-folded genre: the same key the genre cards group on, and `list_genre_asc` seeks it.
+        push(&mut sql, "tracks.genre_sort = sort_key(?)", Some(g.clone().into()));
     }
     if q.min_rating > 0 {
         push(&mut sql, "tracks.rating >= ?", Some(i64::from(q.min_rating).into()));

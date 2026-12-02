@@ -149,7 +149,6 @@ impl OrbisApp {
             nav_history: Default::default(),
             page_info_cache: Default::default(),
             artist_groups_cache: Default::default(),
-            genre_groups_cache: Default::default(),
             detail_page_cache: Default::default(),
             liked_set_cache: Default::default(),
             listen_later_cache: Default::default(),

@@ -31,7 +31,7 @@ impl TrackCache {
     }
 
     /// The row read last for `id` (possibly before the last change, until its refresh lands).
-    pub(super) fn cached(&self, id: &str) -> Option<&Track> {
+    pub fn cached(&self, id: &str) -> Option<&Track> {
         self.rows.get(id).map(|(_, t)| t)
     }
 

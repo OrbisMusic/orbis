@@ -32,6 +32,8 @@ pub mod genre_art;
 pub mod genre_catalog;
 pub mod genre_data;
 pub mod genre_detail;
+#[cfg(test)]
+mod genre_oracle_tests;
 pub mod genres;
 pub mod graph_credits_panel;
 pub mod hero;

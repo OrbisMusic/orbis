@@ -19,6 +19,8 @@ pub enum QueryRequest {
     UserTags(Reply<Vec<UserTag>>),
     TagFacts(Vec<String>, Reply<HashMap<String, TagFacts>>),
     LibraryFacets(Reply<LibraryFacets>),
+    /// The genre page's hero and leading albums: the genre's name and how many album cards to read.
+    GenreFacts(String, usize, Reply<GenreFacts>),
 }
 
 /// The whole visible library's size and the Tracks page's Focus chips.
@@ -29,6 +31,29 @@ pub struct LibraryFacets {
     pub formats: Vec<(String, u64)>,
     /// The 10 largest resolved genres: most tracks first, then by name.
     pub genres: Vec<(String, u64)>,
+}
+
+/// What a genre page shows besides its tracks table: the genre's size, its cover and its first albums.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GenreFacts {
+    pub tracks: u64,
+    pub albums: u64,
+    /// The first track in library order, where Play starts when shuffle is on.
+    pub first_id: Option<String>,
+    /// The first cover among the genre's tracks, in library order.
+    pub cover: Option<std::path::PathBuf>,
+    /// The first albums by first appearance.
+    pub cards: Vec<GenreAlbum>,
+}
+
+/// One album among a genre's tracks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GenreAlbum {
+    pub key: String,
+    /// The album's first track with a cover, else its first.
+    pub lead: Track,
+    /// The album's tracks within the genre, in library order.
+    pub track_ids: std::sync::Arc<[String]>,
 }
 
 impl QueryRequest {

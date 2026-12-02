@@ -94,4 +94,45 @@ pub struct ListingInfo {
 pub enum Listing {
     Tracks(LibraryQuery),
     Groups(GroupKind),
+    /// The genre grid, sorted and scoped as the Genres page offers.
+    Genres(GenreCards),
+}
+
+/// The 27 canonical genres the Genres page can list although the library holds none of their tracks.
+pub const CANONICAL_GENRES: [&str; 27] = [
+    "Electronic",
+    "Classical",
+    "Blues",
+    "Jazz",
+    "Pop / Rock",
+    "Hip-Hop / Rap",
+    "Latin",
+    "International",
+    "Soundtrack",
+    "Ambient",
+    "Avant-Garde",
+    "Folk",
+    "Country",
+    "R&B / Soul",
+    "Reggae",
+    "New Age",
+    "Minimal",
+    "Metal",
+    "Indie / Alternative",
+    "Dance / House",
+    "Funk / Disco",
+    "Vocal",
+    "Lo-Fi / Chill",
+    "Punk",
+    "Holiday",
+    "Comedy / Spoken",
+    "Children's",
+];
+
+/// Which genre cards, in which order. Most albums first (then most tracks, then name), or by name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct GenreCards {
+    pub by_albums: bool,
+    /// Also the canonical genres the library holds no tracks of, with no tracks and no albums.
+    pub include_all: bool,
 }

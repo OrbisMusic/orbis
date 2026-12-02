@@ -81,6 +81,7 @@ impl Listings {
         let total = match listing {
             Listing::Tracks(q) => crate::library_query::count(conn, q)?,
             Listing::Groups(kind) => crate::library_query::group_count(conn, *kind)?,
+            Listing::Genres(cards) => super::genres::count(conn, *cards)?,
         };
         self.next_id += 1;
         let id = ListingId(self.next_id);

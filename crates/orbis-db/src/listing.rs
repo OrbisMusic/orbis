@@ -2,6 +2,8 @@
 //! scans from the nearest known anchor (`anchors`), and is read with index seeks from there, never `OFFSET`.
 
 mod anchors;
+mod genre_facts;
+mod genres;
 #[cfg(test)]
 mod tests;
 
@@ -9,7 +11,7 @@ pub(crate) use anchors::Listings;
 
 use crate::library_query::{GROUP_KEYS, from_where, group_row, group_select, groups_from, order_clause, sort_keys};
 use crate::{OrbisStore, Result};
-use orbis_types::library_query::{GroupRow, Listing, ListingId, ListingInfo};
+use orbis_types::library_query::{GroupKind, GroupRow, Listing, ListingId, ListingInfo};
 use orbis_types::{LibraryFacets, Track};
 use rusqlite::types::Value;
 use rusqlite::{Connection, Row, params_from_iter};
@@ -32,6 +34,7 @@ impl Order {
                 Self { from_where, args, keys: sort_keys(q) }
             }
             Listing::Groups(kind) => Self { from_where: groups_from(*kind), args: Vec::new(), keys: GROUP_KEYS.to_vec() },
+            Listing::Genres(cards) => genres::order(*cards),
         }
     }
 
@@ -149,7 +152,11 @@ impl OrbisStore {
 
     /// Cards of page `page` of a grid listing (up to `PAGE_ROWS`); empty past the end.
     pub fn group_page(&self, id: ListingId, page: u64) -> Result<Vec<GroupRow>> {
-        let select = |l: &Listing| if let Listing::Groups(kind) = l { Some(group_select(*kind)) } else { None };
+        let select = |l: &Listing| match l {
+            Listing::Groups(kind) => Some(group_select(*kind)),
+            Listing::Genres(_) => Some(group_select(GroupKind::Genre)),
+            Listing::Tracks(_) => None,
+        };
         self.listings.borrow_mut().page(&self.conn, id, page, select, |r| Ok(group_row(r)?))
     }
 

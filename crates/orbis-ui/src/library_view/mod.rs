@@ -4,6 +4,7 @@
 
 mod facets;
 mod fetch;
+mod genre;
 mod lru;
 mod page_cache;
 mod page_source;
@@ -30,8 +31,11 @@ pub struct LibraryPages {
     pub search: PageSource<Track>,
     /// The tracks of a detail view (the open track's album).
     pub detail: PageSource<Track>,
+    /// The tracks table of the open genre page.
+    pub genre_tracks: PageSource<Track>,
     pub cache: TrackCache,
     facets: facets::Facets,
+    genre_page: genre::GenrePage,
     /// `(liked_rev, stats_rev)` of the last session the writer took (`user_state_saved`).
     user_revs: Option<(u64, u64)>,
 }
@@ -49,8 +53,10 @@ impl LibraryPages {
             playlist: PageSource::new(all(), queries.clone(), |p| &mut p.playlist),
             search: PageSource::new(all(), queries.clone(), |p| &mut p.search),
             detail: PageSource::new(all(), queries.clone(), |p| &mut p.detail),
+            genre_tracks: PageSource::new(all(), queries.clone(), |p| &mut p.genre_tracks),
             cache: TrackCache::new(queries.clone()),
             facets: facets::Facets::default(),
+            genre_page: genre::GenrePage::default(),
             user_revs: None,
         }
     }
@@ -59,6 +65,7 @@ impl LibraryPages {
     /// again. True when something shown may be stale, so the owner repaints the stage once.
     pub fn invalidate(&mut self) -> bool {
         self.facets.invalidate();
+        self.genre_page.invalidate();
         // Non-short-circuit `|`: every source must be marked.
         self.tracks.invalidate()
             | self.albums.invalidate()
@@ -68,6 +75,7 @@ impl LibraryPages {
             | self.playlist.invalidate()
             | self.search.invalidate()
             | self.detail.invalidate()
+            | self.genre_tracks.invalidate()
             | self.cache.invalidate()
     }
 }

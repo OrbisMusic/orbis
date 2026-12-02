@@ -1,11 +1,10 @@
 use super::*;
 use gpui::Div;
 
-pub(super) fn genre_bio_block(app: &OrbisApp, group: &GenreIndexGroup, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Div {
+pub(super) fn genre_bio_block(app: &OrbisApp, name: &str, has_tracks: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> Div {
     let loc = app.session.locale;
-    let has_tracks = !group.tracks.is_empty();
-    let genre_meta = lookup_genre_meta(&group.name);
-    let summary = genre_meta.map(|m| t(loc, m.summary).to_string()).unwrap_or_else(|| tf(loc, "genres.fallback_bio", &[("name", &group.name)]));
+    let genre_meta = lookup_genre_meta(name);
+    let summary = genre_meta.map(|m| t(loc, m.summary).to_string()).unwrap_or_else(|| tf(loc, "genres.fallback_bio", &[("name", name)]));
     let detail = genre_meta.map(|m| t(loc, m.detail));
     let traits = genre_meta.map(|m| m.traits).unwrap_or(&[]);
     // shortcut: estimates line count from ~0.5em glyph width instead of measuring text; swap for a measured
@@ -36,7 +35,7 @@ pub(super) fn genre_bio_block(app: &OrbisApp, group: &GenreIndexGroup, p: Palett
                     div().text_size(p.text(11.0)).font_weight(FontWeight::BOLD).text_color(p.accent).child(format!(
                         "{} {}",
                         t(loc, "artists.about").to_uppercase(),
-                        group.name.to_uppercase()
+                        name.to_uppercase()
                     )),
                 ))
                 .child(

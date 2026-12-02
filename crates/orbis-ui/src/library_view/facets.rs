@@ -69,7 +69,7 @@ impl LibraryPages {
             return false;
         }
         // Non-short-circuit `|`: every source must be marked.
-        self.tracks.invalidate() | self.favorites.invalidate() | self.playlist.invalidate() | self.search.invalidate()
+        self.tracks.invalidate() | self.favorites.invalidate() | self.playlist.invalidate() | self.search.invalidate() | self.genre_tracks.invalidate()
     }
 }
 
