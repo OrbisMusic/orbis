@@ -58,7 +58,6 @@ pub mod listen_later;
 pub mod made_for_you;
 pub mod markdown;
 pub mod media_remote;
-pub mod menubar;
 pub mod metadata_actions;
 pub mod metadata_modal;
 pub mod metadata_panel;
@@ -146,9 +145,9 @@ use responsive::{LayoutMetrics, SIDEBAR_COLLAPSE_W};
 use shell_host::render_shell_window;
 use state::{OrbisApp, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH};
 use std::time::Instant;
+
 /// The Home carousels: the hero and shelf widgets, and the Home page when it draws them itself.
 const CAROUSELS: [Dirty; 3] = [Dirty::Local(ViewKey::Slot(NativeSlot::Hero)), Dirty::Local(ViewKey::Slot(NativeSlot::Shelf)), Dirty::Pages];
-
 
 /// Root pointer tracking for drags and shell `window_mouse_move`.
 fn root_mouse_move(this: &mut OrbisApp, ev: &MouseMoveEvent, zoom: f32, window: &mut Window, cx: &mut Context<'_, OrbisApp>) {
@@ -179,9 +178,9 @@ fn root_mouse_move(this: &mut OrbisApp, ev: &MouseMoveEvent, zoom: f32, window: 
             this.carousel_drag = None;
         }
         this.invalidate_each(CAROUSELS, cx);
+    } else if this.wave_dragging {
         // Seeking ends a search preview, which the search page shows.
         let preview = this.search_view.preview.active_id().is_some();
-    } else if this.wave_dragging {
         this.scrub_waveform_at(ev.position.x);
         this.invalidate_each([Dirty::ClockSecond, Dirty::BarColumn, Dirty::PlayedPercent], cx);
         if preview {

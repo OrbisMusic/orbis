@@ -137,16 +137,6 @@ fn quit_policy_table() {
 }
 
 #[test]
-fn menubar_label_when_forced() {
-    use crate::menubar::status_label;
-    assert_eq!(status_label(true, true, "So What".into(), false), Some("So What".to_string()));
-    assert_eq!(status_label(true, false, "x".into(), false), None);
-    assert_eq!(status_label(false, true, "x".into(), true), Some("x".to_string()));
-    assert_eq!(status_label(false, false, String::new(), true), Some("Orbis".to_string()));
-    assert_eq!(status_label(false, false, String::new(), false), None);
-}
-
-#[test]
 fn upcoming_slots_after_current() {
     use super::kinds::up_next::upcoming_slots;
     assert_eq!(upcoming_slots(10, 2, 3), vec![3, 4, 5]);

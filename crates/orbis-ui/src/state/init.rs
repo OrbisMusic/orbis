@@ -11,7 +11,6 @@ use crate::history::HistoryViewState;
 use crate::i18n::tf;
 use crate::library_logic::GenreSort;
 use crate::listen_later::ListenLaterViewState;
-use crate::menubar::MenuBarMarquee;
 use crate::mini_player::MiniPlayerState;
 use crate::output_picker::OutputPickerState;
 use crate::playlist::PlaylistViewState;
@@ -203,7 +202,6 @@ impl OrbisApp {
             menu_hot: None,
             shelf_step_px: 0.0,
             toasts,
-            menubar: MenuBarMarquee::new(),
             dock_icon: Default::default(),
             spectro: Default::default(),
             spectro_drawer: Default::default(),

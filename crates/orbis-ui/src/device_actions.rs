@@ -7,7 +7,7 @@ use gpui::{Context, PathPromptOptions};
 use orbis_control::enforce_safe_headroom;
 use orbis_deck::{AppearanceMode, save_settings_atomic};
 use orbis_types::{ColorMode, DeckThemeId, DspConfig, LayoutSlots, OrbisCommand, OrbisResponse};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// How often a running import collects what the core's scan imported.
 const SCAN_POLL: Duration = Duration::from_millis(250);
@@ -96,14 +96,12 @@ impl OrbisApp {
 
     pub fn sync_menubar(&mut self) {
         let playing = self.is_playing();
-        // Field by field (not `current_track`), so the dock icon and the menu bar can be updated while it is borrowed.
+        // Field by field (not `current_track`), so the dock icon can be updated while it is borrowed.
         let (track, wake) = self.queue.current.as_deref().map_or((None, false), |id| self.pages.cache.lookup(id));
         if wake {
             let _ = self.wake_tx.try_send(());
         }
         self.dock_icon.sync(track.filter(|_| playing && self.session.slots.dock_cover_art).and_then(|t| t.cover_path.as_deref()));
-        let track = track.map(|t| (t.title.as_str(), t.artist.as_str()));
-        self.menubar.sync(self.session.slots.show_menubar_marquee, playing, track, self.desktop_widgets.count() > 0, Instant::now());
     }
 
     pub fn toggle_output_picker(&mut self) {

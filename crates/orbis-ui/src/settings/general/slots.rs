@@ -9,7 +9,7 @@ pub struct LayoutSlotDef {
     pub toggle: fn(&mut LayoutSlots),
 }
 
-pub const LAYOUT_SLOT_DEFS: [LayoutSlotDef; 8] = [
+pub const LAYOUT_SLOT_DEFS: [LayoutSlotDef; 7] = [
     LayoutSlotDef {
         id_suffix: "blur",
         label_key: "modal.slot_sidebar_blur",
@@ -23,13 +23,6 @@ pub const LAYOUT_SLOT_DEFS: [LayoutSlotDef; 8] = [
         desc_key: "settings.slot_logo_pulse_desc",
         get: |s| s.logo_pulse,
         toggle: |s| s.logo_pulse = !s.logo_pulse,
-    },
-    LayoutSlotDef {
-        id_suffix: "menubar",
-        label_key: "modal.slot_menubar",
-        desc_key: "settings.slot_menubar_desc",
-        get: |s| s.show_menubar_marquee,
-        toggle: |s| s.show_menubar_marquee = !s.show_menubar_marquee,
     },
     LayoutSlotDef {
         id_suffix: "dock",

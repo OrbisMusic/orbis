@@ -156,8 +156,6 @@ impl OrbisApp {
             || self.mini_player.hud_until.is_some()
             || self.output_picker.open
             || self.spectro.is_pending()
-            // The menu bar title scrolls only when it overflows; a title that fits needs no 30Hz tick.
-            || (playing && self.menubar.is_scrolling())
             // Karaoke word colours read fine at 30Hz; only the line-to-line glide asks for 120Hz (step_karaoke_glide).
             || (playing && self.karaoke_open)
             // The logo orbit/ripple is slow; 30Hz ticks suffice. At 120Hz it forced a full-window relayout every vsync.
