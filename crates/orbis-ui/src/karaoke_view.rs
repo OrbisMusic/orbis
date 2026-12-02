@@ -24,10 +24,20 @@ impl OrbisApp {
         (self.audio.elapsed() + self.karaoke_extra_offset(track_id)).max(0.0)
     }
 
-    pub(crate) fn bump_karaoke_offset(&mut self, track_id: &str, delta: f64) {
+    pub(crate) fn bump_karaoke_offset(&mut self, track_id: &str, delta: f64, cx: &mut Context<'_, Self>) {
         let next = if delta == 0.0 { 0.0 } else { (self.karaoke_extra_offset(track_id) + delta).clamp(-5.0, 5.0) };
         self.karaoke_offset = (next.abs() >= 0.01).then(|| (track_id.to_string(), next));
         self.karaoke_peek_until = Some(Instant::now() + Duration::from_millis(1400));
+        cx.spawn(async move |this, cx| {
+            gpui::Timer::after(Duration::from_millis(1400)).await;
+            let _ = this.update(cx, |app, cx| {
+                if app.karaoke_peek_until.is_some_and(|u| u <= Instant::now()) {
+                    app.karaoke_peek_until = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// Scrolls the lyrics in step with playback: in the last moments of a line the view eases toward the
@@ -100,7 +110,7 @@ impl OrbisApp {
                 off.y = target;
                 scroll.set_offset(off);
             }
-            in_glide || arming || fading || peeking
+            in_glide || arming || fading
         }
     }
 }

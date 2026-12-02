@@ -117,7 +117,7 @@ impl OrbisApp {
             }
             "]" | "[" if self.karaoke_open => {
                 if let Some(id) = self.current_track().map(|t| t.id.clone()) {
-                    self.bump_karaoke_offset(&id, if key == "]" { 0.25 } else { -0.25 });
+                    self.bump_karaoke_offset(&id, if key == "]" { 0.25 } else { -0.25 }, cx);
                     cx.notify();
                 }
             }

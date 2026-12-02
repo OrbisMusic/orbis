@@ -163,17 +163,17 @@ pub(crate) fn render_topbar_controls(app: &OrbisApp, p: Palette, cx: &mut Contex
                 .flex()
                 .items_center()
                 .child(pill("kar-off-minus", "-0.25s".into()).on_click(cx.listener(move |this, _, _, cx| {
-                    this.bump_karaoke_offset(&tid_m, -0.25);
+                    this.bump_karaoke_offset(&tid_m, -0.25, cx);
                     cx.notify();
                 })))
                 .child(pill("kar-off-reset", label).text_color(if off.abs() >= 0.01 { p.accent } else { p.subtle }).on_click(cx.listener(
                     move |this, _, _, cx| {
-                        this.bump_karaoke_offset(&tid_r, 0.0);
+                        this.bump_karaoke_offset(&tid_r, 0.0, cx);
                         cx.notify();
                     },
                 )))
                 .child(pill("kar-off-plus", "+0.25s".into()).on_click(cx.listener(move |this, _, _, cx| {
-                    this.bump_karaoke_offset(&tid_p, 0.25);
+                    this.bump_karaoke_offset(&tid_p, 0.25, cx);
                     cx.notify();
                 }))),
         )
