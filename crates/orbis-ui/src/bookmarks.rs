@@ -1,8 +1,12 @@
 //! Roon-style bookmarks: save any page (list or detail) and jump back to it from the sidebar.
 
+#[cfg(test)]
+mod oracle_tests;
+
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
 use crate::i18n::{t, tf};
+use crate::library_view::after_render;
 use crate::listen_later::state::{format_added_ago, now_unix_secs};
 use crate::nav_history::NavLocation;
 use crate::state::{ActiveNav, OrbisApp};
@@ -12,8 +16,14 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString, StatefulInteractiveElement, Styled, div, prelude::*,
     rgb,
 };
-use orbis_types::{Bookmark, Track};
+use crate::playlist::state::playlist_all;
+use orbis_types::library_query::{LibraryQuery, QuerySort};
+use orbis_types::user_reads::UserRead;
+use orbis_types::{Bookmark, QueryRequest, Track};
 use std::path::PathBuf;
+
+/// Bookmarks whose size is read; the list is the user's own, so this is far above a real one.
+const MAX_COUNTED: usize = 200;
 
 /// What a location currently points at; `None` when the target left the library.
 #[derive(Clone)]
@@ -54,8 +64,25 @@ fn page_info(title: String, kind: &str, extra: Option<&str>, icon: &'static str,
 }
 
 fn cover_of(tracks: &[&Track]) -> Option<(Option<PathBuf>, String)> {
-    let lead = tracks.iter().find(|t| t.cover_path.is_some()).or(tracks.first())?;
+    cover_lead(tracks.iter().find(|t| t.cover_path.is_some()).or(tracks.first()).copied())
+}
+
+fn cover_lead(lead: Option<&Track>) -> Option<(Option<PathBuf>, String)> {
+    let lead = lead?;
     Some((lead.cover_path.clone(), crate::cover::track_cover_seed(lead).into_owned()))
+}
+
+/// The tracks a library page's bookmark points at, as a catalog query (its summary reads the count and the cover).
+fn library_page_query(loc: &NavLocation) -> Option<LibraryQuery> {
+    let d = loc.detail.as_deref()?;
+    let all = LibraryQuery { sort: QuerySort::Index, ..LibraryQuery::default() };
+    match &loc.nav {
+        ActiveNav::Albums => Some(LibraryQuery { album_key: Some(d.to_string()), ..all }),
+        ActiveNav::Artists => Some(LibraryQuery { artist_key: Some(d.to_string()), ..all }),
+        // Same match rule as the genre page, so a bookmark opens what it shows.
+        ActiveNav::Genres => Some(LibraryQuery { focus_genre: Some(d.to_string()), ..all }),
+        _ => None,
+    }
 }
 
 impl OrbisApp {
@@ -64,14 +91,14 @@ impl OrbisApp {
         let info = page_info;
         if let ActiveNav::Playlist(key) = &loc.nav {
             let pl = self.session.playlists.iter().find(|pl| pl.key == *key)?;
-            let songs: Vec<&Track> = pl.songs.iter().filter_map(|id| self.track_by_id(id)).collect();
-            let n = songs.len().to_string();
+            let summary = self.pages.summary(&playlist_all(key));
+            let n = summary.map_or(pl.songs.len() as u64, |s| s.count).to_string();
             return Some(info(
                 pl.name.clone(),
                 t(l, "bookmarks.kind_playlist"),
                 Some(&tf(l, "modal.tracks_count", &[("n", &n)])),
                 "list-music",
-                cover_of(&songs),
+                cover_lead(summary.and_then(|s| s.lead.as_ref())),
                 None,
             ));
         }
@@ -92,13 +119,22 @@ impl OrbisApp {
             return Some(info(t(l, key).into(), t(l, "bookmarks.kind_page"), None, icon, None, None));
         };
         match &loc.nav {
-            // These scan the whole library, and the Bookmarks page redraws every frame during playback.
+            // The catalog counts these (`want_summary`); until it answers they read as not there yet (`location_exists`).
             ActiveNav::Albums | ActiveNav::Artists | ActiveNav::Genres => {
-                let mut cache = self.page_info_cache.borrow_mut();
-                if (cache.0, cache.1) != (self.tracks_rev, l) {
-                    *cache = (self.tracks_rev, l, Default::default());
+                let s = self.pages.summary(&library_page_query(loc)?)?;
+                let lead = s.lead.as_ref();
+                match &loc.nav {
+                    ActiveNav::Albums => {
+                        let lead = lead?;
+                        Some(info(lead.album.clone(), t(l, "later.kind_album"), Some(&lead.artist), "disc-3", cover_lead(Some(lead)), None))
+                    }
+                    ActiveNav::Artists => {
+                        let lead = lead?;
+                        let n = s.count.to_string();
+                        Some(info(lead.artist.clone(), t(l, "later.kind_artist"), Some(&tf(l, "modal.tracks_count", &[("n", &n)])), "users", cover_lead(Some(lead)), None))
+                    }
+                    _ => Some(info(d.to_string(), t(l, "bookmarks.kind_genre"), None, "guitar", cover_lead(lead), None)),
                 }
-                cache.2.entry(loc.route()).or_insert_with(|| self.scan_library_page(&loc.nav, d)).clone()
             }
             ActiveNav::Tracks => {
                 let tr = self.track_by_id(d)?;
@@ -114,28 +150,9 @@ impl OrbisApp {
         }
     }
 
-    fn scan_library_page(&self, nav: &ActiveNav, d: &str) -> Option<PageInfo> {
-        let l = self.session.locale;
-        let info = page_info;
-        match nav {
-            ActiveNav::Albums => {
-                let tracks: Vec<&Track> = self.tracks.iter().filter(|t| t.cluster_key() == d).collect();
-                let lead = *tracks.first()?;
-                Some(info(lead.album.clone(), t(l, "later.kind_album"), Some(&lead.artist), "disc-3", cover_of(&tracks), None))
-            }
-            ActiveNav::Artists => {
-                let tracks: Vec<&Track> = self.tracks.iter().filter(|t| crate::artists::state::artist_key(&t.artist) == d).collect();
-                let lead = *tracks.first()?;
-                let n = tracks.len().to_string();
-                Some(info(lead.artist.clone(), t(l, "later.kind_artist"), Some(&tf(l, "modal.tracks_count", &[("n", &n)])), "users", cover_of(&tracks), None))
-            }
-            ActiveNav::Genres => {
-                // Same match rule as the genre page (`genres.rs`), so a bookmark opens what it shows.
-                let tracks: Vec<&Track> = self.tracks.iter().filter(|t| t.genre.eq_ignore_ascii_case(d)).collect();
-                Some(info(d.to_string(), t(l, "bookmarks.kind_genre"), None, "guitar", cover_of(&tracks), None))
-            }
-            _ => None,
-        }
+    /// Whether the page a location points at is (or may still be: a library page's summary not answered yet) there.
+    pub fn location_exists(&self, loc: &NavLocation) -> bool {
+        self.describe_location(loc).is_some() || library_page_query(loc).is_some_and(|q| self.pages.summary(&q).is_none())
     }
 
     pub fn is_bookmarked(&self, route: &str) -> bool {
@@ -156,14 +173,27 @@ impl OrbisApp {
             self.notify_toast(tf(loc, "toast.bookmark_removed", &[("name", &b.title)]));
             return;
         }
-        let Some(info) = self.describe_location(&here) else { return };
+        let Some(info) = self.describe_location(&here) else {
+            // A library page's summary is read first; the bookmark is added once it answers.
+            if let Some(q) = library_page_query(&here).filter(|q| self.pages.summary(q).is_none()) {
+                let queries = self.pages.queries();
+                let read = async move { queries.ask(|r| QueryRequest::User(UserRead::Summary(q.clone(), r))).await.map(|s| (q, s)) };
+                self.audio.when(read, |app, got, _| {
+                    if let Some((q, summary)) = got {
+                        app.pages.keep_summary(q, summary);
+                        app.toggle_bookmark_current();
+                    }
+                });
+            }
+            return;
+        };
         self.session.bookmarks.insert(0, Bookmark { route, title: info.title.clone(), subtitle: info.subtitle, added_at_unix: now_unix_secs() });
         self.persist();
         self.toast_success(tf(loc, "toast.bookmark_added", &[("name", &info.title)]));
     }
 
-    pub fn open_bookmark(&mut self, route: &str, cx: &mut Context<Self>) {
-        match NavLocation::parse(route).filter(|l| self.describe_location(l).is_some()) {
+    pub fn open_bookmark(&mut self, route: &str, cx: &mut Context<'_, Self>) {
+        match NavLocation::parse(route).filter(|l| self.location_exists(l)) {
             Some(l) => self.apply_location(&l, cx),
             None => self.toast_error(t(self.session.locale, "toast.bookmark_missing")),
         }
@@ -195,8 +225,21 @@ fn thumb(info: Option<&PageInfo>, size: f32, p: Palette) -> AnyElement {
     }
 }
 
-pub fn render_bookmarks_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_bookmarks_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
+    // Library pages and playlists are counted by the catalog, once per change.
+    let queries: Vec<LibraryQuery> = app
+        .session
+        .bookmarks
+        .iter()
+        .filter_map(|b| NavLocation::parse(&b.route))
+        .filter_map(|l| match &l.nav {
+            ActiveNav::Playlist(key) => Some(playlist_all(key)),
+            _ => library_page_query(&l),
+        })
+        .take(MAX_COUNTED)
+        .collect();
+    after_render(cx, move |pages, cx| queries.into_iter().for_each(|q| pages.want_summary(q, cx)));
     let n = app.session.bookmarks.len();
     let now = now_unix_secs();
     let n_s = n.to_string();
@@ -267,14 +310,16 @@ fn kbd(label: &'static str, p: Palette) -> impl IntoElement {
         .child(label)
 }
 
-fn render_row(app: &OrbisApp, idx: usize, b: &Bookmark, now: u64, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_row(app: &OrbisApp, idx: usize, b: &Bookmark, now: u64, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let target = NavLocation::parse(&b.route);
     let info = target.as_ref().and_then(|l| app.describe_location(l));
-    let available = info.is_some();
+    // A library page's answer is on its way: its saved title stands in, not "unavailable".
+    let available = info.is_some() || target.as_ref().is_some_and(|l| app.location_exists(l));
     let is_here = target.as_ref() == Some(&app.current_location());
     let (title, subtitle) = match &info {
         Some(i) => (i.title.clone(), i.subtitle.clone()),
+        None if available => (b.title.clone(), b.subtitle.clone()),
         None => (b.title.clone(), t(loc, "bookmarks.unavailable").to_string()),
     };
     let group = SharedString::from(format!("bm-row-{idx}"));

@@ -1,37 +1,54 @@
 mod header;
 mod ops;
+#[cfg(test)]
+mod oracle_tests;
 mod picker;
 pub(crate) mod rows;
 pub mod state;
 
 pub use state::PlaylistViewState;
+use state::{playlist_all, playlist_query};
 
 use crate::assets::icon_svg;
 use crate::i18n::t;
+use crate::library_view::after_render;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tracks::TableScope;
-use crate::tracks::page_rows::render_page_table_rows;
+use crate::tracks::page_rows::{self, render_page_table_rows};
 use crate::tracks::render_tracks_toolbar;
 use crate::tracks::table_header::render_table_header;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, StatefulInteractiveElement, Styled, deferred, div, prelude::*,
 };
 use header::render_playlist_hero;
+use orbis_types::library_query::Listing;
 use picker::render_add_tracks_panel;
 
-pub fn render_playlist_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+pub fn render_playlist_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let Some(pl) = app.session.playlists.iter().find(|x| x.key == key) else {
         return div().into_any_element();
     };
-    let all_songs: Vec<_> = pl.songs.iter().filter_map(|id| app.track_by_id(id)).collect();
-    let visible =
-        app.playlist_table.playlist_slots(&pl.songs, app.tracks_rev, &app.session.ratings, &app.session.play_counts, app.stats_rev, |id| app.track_by_id(id));
+    let src = &app.pages.playlist;
+    let rows = usize::try_from(src.total().unwrap_or(0)).unwrap_or(usize::MAX);
+    let (top, vh) = app.playlist_table.row_window.get();
+    let shown = page_rows::row_range(top, vh, f32::from(p.px(page_rows::TABLE_ROW_H)), rows);
+    let (listing, all) = (Listing::Tracks(playlist_query(&app.playlist_table, &pl.key)), playlist_all(&pl.key));
+    let summary = app.pages.summary(&all);
+    let want = all.clone();
+    after_render(cx, move |pages, cx| {
+        pages.playlist.set_listing(listing);
+        pages.playlist.want(shown.start as u64..shown.end as u64, cx);
+        pages.want_summary(want, cx);
+    });
+    // Until the first answer the session's own list says whether there is anything to show.
+    let has_songs = summary.map_or(!pl.songs.is_empty(), |s| s.count > 0);
     let has_menu = app.playlist_view.has_open_menu() || app.playlist_table.popover.is_some();
 
-    // Same table as the Tracks page (sort, column search, columns, hover bar); `#` is the playlist's own order.
-    let row_at = |n: usize| visible.get(n).and_then(|&slot| Some((app.track_by_id(pl.songs.get(slot)?)?, Some(slot))));
-    let rows = (!visible.is_empty()).then(|| render_page_table_rows(TableScope::Playlist, visible.len(), row_at, app, p, cx));
+    // Same table as the Tracks page (sort, column search, columns, hover bar); `#` is the playlist's own order. Rows
+    // not read yet draw a placeholder of the same height.
+    let row_at = |n: usize| src.row(n as u64).map(|r| (&r.track, Some(r.slot as usize)));
+    let body = (rows > 0).then(|| render_page_table_rows(TableScope::Playlist, rows, row_at, app, p, cx));
 
     let backdrop = div().id("pl-popover-backdrop").block_mouse_except_scroll().absolute().inset_0().on_mouse_down(
         MouseButton::Left,
@@ -49,9 +66,9 @@ pub fn render_playlist_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Cont
         .pb(p.px(40.0))
         .flex()
         .flex_col()
-        .child(render_playlist_hero(app, pl, &all_songs, p, cx))
+        .child(render_playlist_hero(app, pl, summary, p, cx))
         .when(app.playlist_view.add_drawer_open, |el| el.child(render_add_tracks_panel(app, pl, p, cx)))
-        .when(!all_songs.is_empty(), |el| {
+        .when(has_songs, |el| {
             el.child(div().mt(p.px(8.0)).child(render_tracks_toolbar(TableScope::Playlist, app, p, cx)).child(render_table_header(
                 TableScope::Playlist,
                 app,
@@ -59,13 +76,13 @@ pub fn render_playlist_page(app: &OrbisApp, key: &str, p: Palette, cx: &mut Cont
                 cx,
             )))
         })
-        .when(rows.is_none(), |el| el.child(render_empty_state(!all_songs.is_empty(), pl.smart.as_ref().map(|_| pl.key.clone()), p, app, cx)))
-        .when_some(rows, |el, rows| el.child(rows))
+        .when(src.is_empty(), |el| el.child(render_empty_state(has_songs, pl.smart.as_ref().map(|_| pl.key.clone()), p, app, cx)))
+        .when_some(body, |el, rows| el.child(rows))
         .when(has_menu, |el| el.child(deferred(backdrop).with_priority(2)))
         .into_any_element()
 }
 
-fn render_empty_state(has_songs: bool, smart_key: Option<String>, p: Palette, app: &OrbisApp, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn render_empty_state(has_songs: bool, smart_key: Option<String>, p: Palette, app: &OrbisApp, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let title = t(loc, if has_songs { "playlist.empty_filtered" } else { "playlist.empty_title" });
     let btn_lbl = t(

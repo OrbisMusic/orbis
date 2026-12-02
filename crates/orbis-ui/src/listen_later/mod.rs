@@ -1,6 +1,8 @@
 mod empty;
 mod header;
 pub(crate) mod ops;
+#[cfg(test)]
+mod oracle_tests;
 mod row;
 pub mod state;
 
@@ -12,14 +14,22 @@ use empty::render_empty_state;
 use gpui::{AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Styled, deferred, div, prelude::*};
 use header::{render_listen_later_hero, render_listen_later_toolbar};
 use row::render_item_row;
+use crate::library_view::after_render;
+use ops::item_query;
 use state::{filter_listen_later, now_unix_secs};
 
-pub fn render_listen_later_page(app: &OrbisApp, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+/// Albums and artists whose size is read; the list is the user's own, so this is far above a real one.
+const MAX_COUNTED: usize = 200;
+
+pub fn render_listen_later_page(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let total = app.session.listen_later.len();
     let visible = filter_listen_later(&app.session.listen_later, app.listen_later_view.kind_filter, &app.listen_later_view.filter);
     let shown = visible.len();
     let has_menu = app.listen_later_view.has_open_menu();
     let now_unix = now_unix_secs();
+    // Counts and leads of the albums and artists come from the catalog, once per change.
+    let queries: Vec<_> = app.session.listen_later.iter().filter_map(item_query).take(MAX_COUNTED).collect();
+    after_render(cx, move |pages, cx| queries.into_iter().for_each(|q| pages.want_summary(q, cx)));
 
     let mut rows = Vec::with_capacity(shown);
     for (idx, item) in visible.iter().enumerate() {

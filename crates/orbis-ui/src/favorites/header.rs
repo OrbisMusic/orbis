@@ -11,7 +11,7 @@ use crate::theme::Palette;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
 use orbis_types::Track;
-use std::collections::HashSet;
+use orbis_types::user_reads::SetSummary;
 
 pub fn render_favorites_header(
     app: &OrbisApp,
@@ -41,14 +41,8 @@ pub fn render_favorites_header(
         t(loc, "genres.shuffle"),
         can_play,
         p,
-        |this| {
-            let ids = this.favorites_visible_ids();
-            this.start_queue(ids, 0, t(this.session.locale, "nav.favorites"), None)
-        },
-        |this| {
-            let ids = this.favorites_visible_ids();
-            this.start_shuffled_queue(ids, t(this.session.locale, "nav.favorites"), None)
-        },
+        |this| this.play_favorites(false),
+        |this| this.play_favorites(true),
         cx,
     );
 
@@ -73,16 +67,11 @@ pub fn render_favorites_header(
         .into_any_element()
 }
 
-pub fn render_favorites_collage(app: &OrbisApp, all_fav_tracks: &[&Track], p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+pub fn render_favorites_collage(app: &OrbisApp, summary: Option<&SetSummary>, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
-    let mut seen_albums = HashSet::new();
-    let tiles: Vec<&Track> = all_fav_tracks.iter().copied().filter(|tr| seen_albums.insert(tr.cluster_key())).take(4).collect();
-    let lossless_n = all_fav_tracks.iter().filter(|t| !t.is_lossy).count();
-    let hires_n = all_fav_tracks.iter().filter(|t| t.is_dsd || t.bit_depth >= 24 || t.sample_rate > 48_000).count();
-
-    let mut seen_artists = HashSet::new();
-    let artists: Vec<&str> =
-        all_fav_tracks.iter().map(|t| t.artist.as_str()).filter(|a| !a.is_empty() && seen_artists.insert(a.to_lowercase())).take(4).collect();
+    let tiles: Vec<&Track> = summary.map_or_else(Vec::new, |s| s.covers.iter().collect());
+    let (lossless_n, hires_n) = summary.map_or((0, 0), |s| (s.lossless, s.hires));
+    let artists: Vec<&str> = summary.map_or_else(Vec::new, |s| s.artists.iter().map(String::as_str).collect());
     let featuring = if artists.is_empty() { t(loc, "favs.vault_subtitle").to_string() } else { tf(loc, "favs.featuring", &[("artists", &artists.join(", "))]) };
 
     let mosaic = if tiles.len() >= 4 {
@@ -113,7 +102,7 @@ pub fn render_favorites_collage(app: &OrbisApp, all_fav_tracks: &[&Track], p: Pa
             .child(icon_svg("heart-fill", 30.0 * p.m.zoom, p.accent))
     };
 
-    let has_tracks = !all_fav_tracks.is_empty();
+    let has_tracks = summary.map_or(!app.session.liked.is_empty(), |s| s.count > 0);
     let badge_pill = |label: String| {
         div()
             .px(p.px(8.0))

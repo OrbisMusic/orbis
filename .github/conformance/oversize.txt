@@ -12,7 +12,6 @@ crates/orbis-ui/src/core_sync.rs
 crates/orbis-ui/src/device_actions.rs
 crates/orbis-ui/src/lib.rs
 crates/orbis-ui/src/metadata_actions.rs
-crates/orbis-ui/src/smart_playlist/logic.rs
 crates/orbis-ui/src/smart_playlist/mod.rs
 crates/orbis-ui/src/state/mod.rs
 crates/orbis-ui/src/tracks/filter_sort.rs

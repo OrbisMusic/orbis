@@ -80,10 +80,14 @@ fn serve(store: &OrbisStore, request: QueryRequest) {
         QueryRequest::ArtistTotal(r) => answer(&r, || store.artist_total().ok()),
         QueryRequest::MixCandidates(history, r) => answer(&r, || store.mix_candidates(&history).ok()),
         QueryRequest::HomeFacts(history, top, r) => answer(&r, || store.home_facts(&history, top).ok()),
+        QueryRequest::SlotPage(id, page, r) => answer(&r, || store.slot_page(id, page).ok()),
+        QueryRequest::User(read) => user::serve(store, read),
         QueryRequest::ClassicalTracks(only, r) => answer(&r, || store.classical_tracks(only).ok()),
         QueryRequest::GenreFacts(name, albums, r) => answer(&r, || store.genre_facts(&name, albums).ok()),
     }
 }
 
+mod smart;
+mod user;
 #[cfg(test)]
 mod tests;

@@ -28,6 +28,9 @@ pub(crate) fn from_where(q: &LibraryQuery) -> (String, Vec<Value>) {
         // `liked_order` lists liked tracks only; `likes` stays the outer loop so its `liked_at` index drives the order.
         sql = String::from(" FROM likes INDEXED BY idx_likes_liked_at CROSS JOIN tracks ON tracks.id = likes.track_id");
     }
+    if q.playlist.is_some() {
+        // A playlist's rows: `playlist_items` stays the outer loop, so its primary key `(playlist_key, slot)` drives "#".
+        sql = String::from(" FROM playlist_items p CROSS JOIN tracks ON tracks.id = p.track_id");
     sql.push_str(" WHERE tracks.visible = 1");
     let mut args: Vec<Value> = Vec::new();
     let mut push = |sql: &mut String, clause: &str, arg: Option<Value>| {
@@ -36,6 +39,8 @@ pub(crate) fn from_where(q: &LibraryQuery) -> (String, Vec<Value>) {
         args.extend(arg);
     };
     if q.liked_only {
+    if let Some(key) = &q.playlist {
+        push(&mut sql, "p.playlist_key = ?", Some(key.clone().into()));
         push(&mut sql, "tracks.id IN (SELECT track_id FROM likes)", None);
     }
     if let Some(k) = &q.artist_key {
@@ -84,7 +89,10 @@ pub(crate) fn sort_keys(q: &LibraryQuery) -> Vec<(&'static str, bool)> {
     let d = !q.asc;
     let mut keys = match q.sort {
         QuerySort::Index if q.liked_order => return vec![("likes.liked_at", q.asc)],
+    // A playlist's last key is its slot: the same track can sit in it twice, so `lib_order` is not unique there.
+    let unique = if q.playlist.is_some() { "p.slot" } else { "tracks.lib_order" };
         QuerySort::Index => return vec![("tracks.lib_order", d)],
+        QuerySort::Index if q.playlist.is_some() => return vec![("p.slot", d)],
         QuerySort::Title => vec![("tracks.title_sort", d)],
         QuerySort::Duration => vec![("tracks.duration", d)],
         QuerySort::Artist => vec![("tracks.artist_sort", d), ("tracks.album_sort", d), ("tracks.title_sort", d)],
@@ -97,6 +105,7 @@ pub(crate) fn sort_keys(q: &LibraryQuery) -> Vec<(&'static str, bool)> {
     };
     keys.push(("tracks.lib_order", false));
     keys
+    keys.push((unique, false));
 }
 
 /// `" ORDER BY a ASC, b DESC"` for `keys`.

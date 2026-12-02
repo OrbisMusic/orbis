@@ -1,26 +1,52 @@
-use super::state::filter_add_candidates;
 use crate::assets::icon_svg;
 use crate::cover::render_track_cover;
 use crate::i18n::t;
+use crate::library_view::after_render;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, prelude::*, rgba,
 };
-use orbis_types::{Playlist, format_clock};
+use orbis_types::library_query::{LibraryQuery, Listing, QuerySort};
+use orbis_types::{Playlist, Track, format_clock};
+use std::collections::HashSet;
+
+/// Matches the drawer looks through for the tracks not in the playlist yet; it lists eight.
+const CANDIDATE_WINDOW: u64 = 256;
+const SHOWN: usize = 8;
 
 pub fn render_add_tracks_panel(app: &OrbisApp, pl: &Playlist, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let q = &app.playlist_view.add_query;
-    let fp = crate::tracks::TracksViewState::tracks_fingerprint(&app.tracks, app.tracks_rev);
-    let cands = app.playlist_view.add_cache.get((fp, q, &pl.key, pl.songs.len()), || filter_add_candidates(&app.tracks, &pl.songs, q, 8));
+    let src = &app.pages.user.picker;
+    let window = src.total().unwrap_or(0).min(CANDIDATE_WINDOW);
+    let listing = Listing::Tracks(LibraryQuery { any_q: q.trim().to_lowercase(), sort: QuerySort::Index, ..LibraryQuery::default() });
+    after_render(cx, move |pages, cx| {
+        pages.user.picker.set_listing(listing);
+        pages.user.picker.want(0..window, cx);
+    });
+    // New tracks first, then the ones already in the playlist, both in library order.
+    let in_pl: HashSet<&str> = pl.songs.iter().map(String::as_str).collect();
+    let (mut fresh, mut already): (Vec<(&Track, bool)>, Vec<(&Track, bool)>) = (Vec::new(), Vec::new());
+    for tr in (0..window).map_while(|n| src.row(n)) {
+        if fresh.len() == SHOWN {
+            break;
+        }
+        if !in_pl.contains(tr.id.as_str()) {
+            fresh.push((tr, false));
+        } else if already.len() < SHOWN {
+            already.push((tr, true));
+        }
+    }
+    fresh.extend(already);
+    fresh.truncate(SHOWN);
+    let cands = fresh;
     let pl_key = pl.key.clone();
 
     let rows: Vec<AnyElement> = cands
         .iter()
-        .map(|&(ti, already)| {
-            let tr = &app.tracks[ti];
+        .map(|&(tr, already)| {
             let (tid, key_add) = (tr.id.clone(), pl_key.clone());
             div()
                 .id(SharedString::from(format!("pl-cand-{}", tr.id)))

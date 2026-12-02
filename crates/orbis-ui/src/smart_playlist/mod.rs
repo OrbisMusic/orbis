@@ -1,9 +1,9 @@
 //! Smart playlists: a playlist whose tracks come from rules (rating, plays, genre, ...) instead of hand-picking.
 //! The rules live on `Playlist::smart`; `songs` is re-derived from them whenever the playlist is opened or played.
 
+mod eval;
 pub mod logic;
 
-use crate::actions::next_playlist_key;
 use crate::assets::icon_svg;
 use crate::history::state::now_unix_secs;
 use crate::i18n::{t, tf};
@@ -13,8 +13,10 @@ use gpui::{
     AnyElement, Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, SharedString, StatefulInteractiveElement, Styled, div,
     prelude::FluentBuilder, rgb, rgba,
 };
-use logic::{FIELDS, ICONS, PRESETS, SORTS, SWATCHES, SmartCtx, cond, cond_at, field_key, group_at, op_key, ops_for, preset_rules, sort_key, takes_value};
-use orbis_types::{Playlist, Rule, RuleField, RuleGroup, RuleOp, SmartRules};
+use crate::library_view::after_render;
+use eval::fill_from_preset;
+use logic::{FIELDS, ICONS, PRESETS, SORTS, SWATCHES, cond, mentions_last_played, cond_at, field_key, group_at, op_key, ops_for, preset_rules, sort_key, takes_value};
+use orbis_types::{Rule, RuleField, RuleGroup, RuleOp, SmartRules};
 use std::rc::Rc;
 
 /// Locale keys the editor uses besides the field / op / sort / preset tables (checked by a test).
@@ -68,18 +70,6 @@ impl SmartEditor {
 }
 
 impl OrbisApp {
-    fn smart_ctx(&self) -> SmartCtx<'_> {
-        SmartCtx::new(
-            &self.tracks,
-            &self.session.liked,
-            &self.session.ratings,
-            &self.session.play_counts,
-            &self.session.play_history,
-            &self.album_dates,
-            now_unix_secs(),
-        )
-    }
-
     pub(crate) fn smart_editor_mut(&mut self) -> Option<&mut SmartEditor> {
         match &mut self.modal {
             Some(ModalKind::SmartPlaylist(ed)) => Some(ed),
@@ -100,52 +90,9 @@ impl OrbisApp {
         let key = existing.map(|pl| pl.key.clone());
         self.modal = Some(ModalKind::SmartPlaylist(Box::new(SmartEditor { key, name, rules, limit, focus: Focus::Name, open_select: None })));
     }
-
-    pub fn save_smart_playlist(&mut self) {
-        let Some(ed) = self.smart_editor_mut().map(|ed| ed.clone()) else { return };
-        let loc = self.session.locale;
-        let name = match ed.name.trim() {
-            "" => t(loc, "smart.title").to_string(),
-            n => n.to_string(),
-        };
-        let mut rules = ed.rules;
-        rules.limit = ed.limit.trim().parse::<u32>().ok().filter(|n| *n > 0);
-        let songs = self.smart_ctx().evaluate(&rules);
-        let key = match ed.key.and_then(|k| self.session.playlists.iter_mut().find(|p| p.key == k)) {
-            Some(pl) => {
-                if self.session.source == pl.name {
-                    self.session.source = name.clone();
-                }
-                (pl.name, pl.songs, pl.smart) = (name, songs, Some(rules));
-                pl.key.clone()
-            }
-            None => {
-                let key = next_playlist_key(&self.session.playlists);
-                self.session.playlists.push(Playlist { key: key.clone(), name, songs, smart: Some(rules) });
-                key
-            }
-        };
-        self.mark_persist_dirty();
-        self.close_modal();
-        self.open_playlist(key);
-        self.toast_success(t(loc, "smart.toast_saved"));
-    }
-
-    /// Re-derives a smart playlist's tracks from its rules (no-op for a plain playlist).
-    // shortcut: runs on open / play / enqueue only, so an open page does not follow a rating or play made on it; refresh on tracks_rev / history changes if that matters.
-    pub fn refresh_smart_playlist(&mut self, key: &str) {
-        let Some(rules) = self.session.playlists.iter().find(|p| p.key == key).and_then(|p| p.smart.clone()) else { return };
-        let songs = self.smart_ctx().evaluate(&rules);
-        if let Some(pl) = self.session.playlists.iter_mut().find(|p| p.key == key)
-            && pl.songs != songs
-        {
-            pl.songs = songs;
-            self.mark_persist_dirty();
-        }
-    }
 }
 
-fn edit(f: impl Fn(&mut SmartEditor) + 'static, cx: &mut Context<OrbisApp>) -> impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static {
+fn edit(f: impl Fn(&mut SmartEditor) + 'static, cx: &mut Context<'_, OrbisApp>) -> impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static {
     cx.listener(move |this, _, _, cx| {
         cx.stop_propagation();
         if let Some(ed) = this.smart_editor_mut() {
@@ -188,7 +135,7 @@ fn select(
     opts: Vec<(&'static str, bool, Pick)>,
     ed: &SmartEditor,
     p: Palette,
-    cx: &mut Context<OrbisApp>,
+    cx: &mut Context<'_, OrbisApp>,
 ) -> AnyElement {
     let open = ed.open_select.as_deref() == Some(id.as_str());
     let toggle_id = id.clone();
@@ -245,7 +192,7 @@ fn select(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn input(id: String, value: &str, placeholder: &str, active: bool, focus: Focus, h: f32, p: Palette, cx: &mut Context<OrbisApp>) -> gpui::Stateful<Div> {
+fn input(id: String, value: &str, placeholder: &str, active: bool, focus: Focus, h: f32, p: Palette, cx: &mut Context<'_, OrbisApp>) -> gpui::Stateful<Div> {
     div()
         .id(SharedString::from(id))
         .h(p.px(h))
@@ -263,7 +210,7 @@ fn input(id: String, value: &str, placeholder: &str, active: bool, focus: Focus,
         .on_click(edit(move |ed| ed.focus = focus.clone(), cx))
 }
 
-fn link(id: String, ico: &'static str, label: &'static str, p: Palette, f: impl Fn(&mut SmartEditor) + 'static, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn link(id: String, ico: &'static str, label: &'static str, p: Palette, f: impl Fn(&mut SmartEditor) + 'static, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     div()
         .id(SharedString::from(id))
         .flex()
@@ -279,7 +226,7 @@ fn link(id: String, ico: &'static str, label: &'static str, p: Palette, f: impl 
         .into_any_element()
 }
 
-fn x_btn(id: String, p: Palette, f: impl Fn(&mut SmartEditor) + 'static, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn x_btn(id: String, p: Palette, f: impl Fn(&mut SmartEditor) + 'static, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     div()
         .id(SharedString::from(id))
         .size(p.px(26.0))
@@ -312,7 +259,15 @@ fn add_condition(ed: &mut SmartEditor, group: &[usize]) {
     }
 }
 
-fn match_select(id: String, any: bool, group: Vec<usize>, ed: &SmartEditor, loc: orbis_types::LocaleId, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn match_select(
+    id: String,
+    any: bool,
+    group: Vec<usize>,
+    ed: &SmartEditor,
+    loc: orbis_types::LocaleId,
+    p: Palette,
+    cx: &mut Context<'_, OrbisApp>,
+) -> AnyElement {
     let opts = [(false, "smart.match_all"), (true, "smart.match_any")]
         .into_iter()
         .map(|(v, k)| {
@@ -328,7 +283,14 @@ fn match_select(id: String, any: bool, group: Vec<usize>, ed: &SmartEditor, loc:
     select(id, t(loc, if any { "smart.match_any" } else { "smart.match_all" }), Some(160.0), opts, ed, p, cx)
 }
 
-fn cond_row(c: &orbis_types::Condition, path: Vec<usize>, ed: &SmartEditor, loc: orbis_types::LocaleId, p: Palette, cx: &mut Context<OrbisApp>) -> AnyElement {
+fn cond_row(
+    c: &orbis_types::Condition,
+    path: Vec<usize>,
+    ed: &SmartEditor,
+    loc: orbis_types::LocaleId,
+    p: Palette,
+    cx: &mut Context<'_, OrbisApp>,
+) -> AnyElement {
     let pid = path.iter().map(usize::to_string).collect::<Vec<_>>().join("-");
     let field_opts = FIELDS
         .iter()
@@ -386,11 +348,13 @@ fn divider(p: Palette) -> Div {
     div().h(p.px(1.0)).w_full().bg(p.edge)
 }
 
-pub fn render_smart_body(app: &OrbisApp, ed: &SmartEditor, p: Palette, cx: &mut Context<OrbisApp>) -> (String, AnyElement) {
+pub fn render_smart_body(app: &OrbisApp, ed: &SmartEditor, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (String, AnyElement) {
     let loc = app.session.locale;
-    let ctx = app.smart_ctx();
-    // shortcut: re-counts the whole library each render while the editor is open; cache by (rules, tracks_rev) if libraries get huge.
-    let n_match = ctx.matching(&ed.rules.root).len();
+    // The catalog counts the matches; the last answer stays shown while a new one is read.
+    let (root, now) = (ed.rules.root.clone(), now_unix_secs());
+    let last = if mentions_last_played(&root) { app.smart_last_played() } else { Vec::new() };
+    after_render(cx, move |pages, cx| pages.want_smart_matches(&root, || last, now, cx));
+    let n_match = app.pages.smart_matches().unwrap_or(0);
     let rules = &ed.rules;
 
     let swatches = (0..SWATCHES.len() as u8)
@@ -429,7 +393,7 @@ pub fn render_smart_body(app: &OrbisApp, ed: &SmartEditor, p: Palette, cx: &mut 
     let presets = PRESETS
         .iter()
         .map(|&(id, key, ico, color)| {
-            let rules = preset_rules(id, &ctx);
+            let ranked = matches!(id, "fav_styles" | "fav_artists");
             let label = t(loc, key);
             div()
                 .id(SharedString::from(format!("smart-p-{id}")))
@@ -446,17 +410,15 @@ pub fn render_smart_body(app: &OrbisApp, ed: &SmartEditor, p: Palette, cx: &mut 
                 .hover(|s| s.border_color(p.accent))
                 .child(icon_svg(icon(ico), 12.5 * p.m.zoom, rgb(swatch(color))))
                 .child(div().text_size(p.text(12.0)).font_weight(FontWeight::MEDIUM).text_color(p.ink).child(label))
-                .on_click(edit(
-                    move |ed| {
-                        ed.limit = rules.limit.map(|n| n.to_string()).unwrap_or_default();
-                        ed.rules = rules.clone();
-                        if ed.name.trim().is_empty() {
-                            ed.name = label.to_string();
-                        }
-                        ed.focus = Focus::Name;
-                    },
-                    cx,
-                ))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    if ranked {
+                        this.apply_ranked_preset(id, label.to_string());
+                    } else if let Some(ed) = this.smart_editor_mut() {
+                        fill_from_preset(ed, preset_rules(id, &[]), label);
+                    }
+                    cx.notify();
+                }))
         })
         .collect::<Vec<_>>();
 

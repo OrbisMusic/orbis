@@ -1,3 +1,4 @@
+use super::ops::item_query;
 use super::state::{format_added_ago, item_uid};
 use crate::assets::icon_svg;
 use crate::cover::render_cover_fill;
@@ -14,13 +15,15 @@ use orbis_types::{ListenLaterItem, ListenLaterKind};
 pub(super) fn render_item_row(app: &OrbisApp, idx: usize, item: &ListenLaterItem, now_unix: u64, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let has_menu = app.listen_later_view.has_open_menu();
-    let all_resolved = app.listen_later_resolved();
-    let pos = app.session.listen_later.iter().position(|it| it.kind == item.kind && it.key == item.key);
-    let resolved: &[String] = pos.map_or(&[], |i| &all_resolved.per_item[i]);
-    let lead =
-        resolved.iter().filter_map(|id| app.track_by_id(id)).find(|t| t.cover_path.is_some()).or_else(|| resolved.first().and_then(|id| app.track_by_id(id)));
+    // A track's own row, or the album's or artist's lead from its summary (counted by the catalog).
+    let query = item_query(item);
+    let summary = query.as_ref().and_then(|q| app.pages.summary(q));
+    let lead = match summary {
+        Some(s) => s.lead.as_ref(),
+        None => app.track_by_id(&item.key).filter(|_| item.kind == ListenLaterKind::Track),
+    };
     let cur_id = app.current_track().map(|c| c.id.as_str()).unwrap_or("");
-    let is_live = app.is_playing() && resolved.iter().any(|id| id == cur_id);
+    let is_live = app.is_playing() && app.listen_later_item_playing(item);
     let is_track = item.kind == ListenLaterKind::Track;
     let is_current = is_track && item.key == cur_id;
 
@@ -29,7 +32,7 @@ pub(super) fn render_item_row(app: &OrbisApp, idx: usize, item: &ListenLaterItem
         ListenLaterKind::Album => t(loc, "later.kind_album"),
         ListenLaterKind::Artist => t(loc, "later.kind_artist"),
     };
-    let tr_n = resolved.len().to_string();
+    let tr_n = app.listen_later_count(item).to_string();
     let subtitle = match item.kind {
         ListenLaterKind::Track => item.subtitle.clone(),
         ListenLaterKind::Album => format!("{} · {}", item.subtitle, tf(loc, "modal.tracks_count", &[("n", &tr_n)])),
@@ -152,8 +155,7 @@ pub(super) fn render_item_row(app: &OrbisApp, idx: usize, item: &ListenLaterItem
                 .hover(|s| s.bg(p.active_bg))
                 .child(icon_svg("list-music", 14.5 * p.m.zoom, p.subtle))
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    let ids = this.resolve_listen_later_tracks(&item_q);
-                    this.enqueue_listen_later_ids(ids);
+                    this.enqueue_listen_later_item(&item_q);
                     cx.notify();
                 })),
         )

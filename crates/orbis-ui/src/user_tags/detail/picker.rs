@@ -1,17 +1,28 @@
 use crate::assets::icon_svg;
 use crate::cover::render_track_cover;
 use crate::i18n::t;
-use crate::library_logic::track_matches_query;
+use crate::library_view::after_render;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div, rgba};
 use orbis_types::UserTag;
+use orbis_types::library_query::{LibraryQuery, Listing, QuerySort};
 use std::collections::HashSet;
+
+/// Tracks the picker lists.
+const SHOWN: usize = 12;
 
 pub(super) fn render_tag_picker(app: &OrbisApp, tag: &UserTag, tagged_set: &HashSet<&str>, p: Palette, cx: &mut Context<'_, OrbisApp>) -> gpui::Div {
     let loc = app.session.locale;
     let q = app.user_tags_view.picker_query.trim().to_lowercase();
-    let candidates: Vec<_> = app.tracks.iter().filter(|tr| q.is_empty() || track_matches_query(tr, &q)).take(12).collect();
+    // The first matches in library order, from the catalog; rows not read yet are simply not listed.
+    let src = &app.pages.user.picker;
+    let listing = Listing::Tracks(LibraryQuery { any_q: q, sort: QuerySort::Index, ..LibraryQuery::default() });
+    after_render(cx, move |pages, cx| {
+        pages.user.picker.set_listing(listing);
+        pages.user.picker.want(0..SHOWN as u64, cx);
+    });
+    let candidates: Vec<_> = (0..SHOWN as u64).map_while(|n| src.row(n)).collect();
     let mut pick_rows = Vec::with_capacity(candidates.len());
     for (i, tr) in candidates.iter().enumerate() {
         let in_tag = tagged_set.contains(tr.id.as_str());

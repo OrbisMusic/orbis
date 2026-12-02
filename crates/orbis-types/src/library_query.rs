@@ -34,6 +34,8 @@ pub struct LibraryQuery {
     pub album_q: String,
     /// Matches the title, artist, album or genre (the Search page's local tracks).
     pub any_q: String,
+    /// Only this playlist's tracks (its mirror in `playlist_items`); "#" is its slot order and a track in it twice is two rows.
+    pub playlist: Option<String>,
     pub sort: QuerySort,
     pub asc: bool,
 }
@@ -53,6 +55,7 @@ impl Default for LibraryQuery {
             artist_q: String::new(),
             album_q: String::new(),
             any_q: String::new(),
+            playlist: None,
             sort: QuerySort::Artist,
             asc: true,
         }
@@ -101,6 +104,8 @@ pub enum Listing {
     Artists(crate::artist_view::ArtistQuery),
     /// The genre grid, sorted and scoped as the Genres page offers.
     Genres(GenreCards),
+    /// The albums of the liked tracks whose title, artist, album or genre contains the text, newest-liked first.
+    LikedAlbums(String),
     /// The Albums grid: one lead track per album edition (`album_key`), filtered and sorted as the page offers.
     Albums(AlbumQuery),
 }

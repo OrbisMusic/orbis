@@ -1,4 +1,4 @@
-use super::state::resolve_playlist_rows;
+use super::state::{playlist_all, playlist_query};
 use crate::actions::next_playlist_key;
 use crate::i18n::{t, tf};
 use crate::state::{ActiveNav, OrbisApp};
@@ -13,7 +13,7 @@ impl OrbisApp {
             self.playlist_view.reset_transient();
             self.playlist_table.reset_to_own_order();
         }
-        self.refresh_smart_playlist(&key);
+        self.refresh_smart_playlist(&key, |_| {});
         self.nav = ActiveNav::Playlist(key);
     }
 
@@ -21,50 +21,51 @@ impl OrbisApp {
         self.session.playlists.iter().any(|p| p.key == key && p.smart.is_some())
     }
 
+    /// Plays the playlist's table (its sort and column searches) from its listing. A smart playlist is re-derived and
+    /// saved first, so the listing the core fills the queue from holds its current tracks.
     pub fn play_playlist(&mut self, key: &str, start_track_id: Option<&str>, shuffle: bool) {
         self.playlist_view.close_menus();
-        self.refresh_smart_playlist(key);
-        let Some(pl) = self.session.playlists.iter().find(|p| p.key == key).cloned() else { return };
-        let ids: Vec<String> =
-            resolve_playlist_rows(&pl.songs, &self.playlist_table, &self.session.ratings, &self.session.play_counts, |id| self.track_by_id(id))
-                .into_iter()
-                .map(|(_, tr)| tr.id.clone())
-                .collect();
-        if ids.is_empty() {
+        let (key, start) = (key.to_string(), start_track_id.map(str::to_string));
+        let then_key = key.clone();
+        self.refresh_smart_playlist(&key, move |app| app.play_playlist_now(&then_key, start.as_deref(), shuffle));
+    }
+
+    fn play_playlist_now(&mut self, key: &str, start_track_id: Option<&str>, shuffle: bool) {
+        let Some(pl) = self.session.playlists.iter().find(|p| p.key == key) else { return };
+        let name = pl.name.clone();
+        if pl.songs.is_empty() {
             return;
         }
-
         if let Some(tid) = start_track_id
-            && self.session.source == pl.name
+            && self.session.source == name
             && self.current_track().is_some_and(|c| c.id == tid)
         {
             self.toggle_play();
             return;
         }
-        if start_track_id.is_none() && !shuffle && self.session.source == pl.name && self.current_track().is_some() {
+        if start_track_id.is_none() && !shuffle && self.session.source == name && self.current_track().is_some() {
             self.toggle_play();
             return;
         }
-
-        if shuffle {
-            self.start_shuffled_queue(ids, pl.name, None);
-        } else {
-            let pos = start_track_id.and_then(|tid| ids.iter().position(|id| id == tid)).unwrap_or(0);
-            self.start_queue(ids, pos, pl.name, None);
-        }
+        // With shuffle on, Play still starts on the first row of the table.
+        let first = self.pages.playlist.row(0).map(|r| r.track.id.clone()).filter(|_| self.session.shuffle && !shuffle && start_track_id.is_none());
+        let query = playlist_query(&self.playlist_table, key);
+        self.start_query_queue(query, start_track_id.map(str::to_string).or(first), shuffle, name);
     }
 
     pub fn enqueue_playlist(&mut self, key: &str) {
         self.playlist_view.close_menus();
-        self.refresh_smart_playlist(key);
-        let Some(pl) = self.session.playlists.iter().find(|p| p.key == key).cloned() else { return };
-        let ids: Vec<String> = pl.songs.into_iter().filter(|id| self.track_by_id(id).is_some()).collect();
-        if ids.is_empty() {
-            return;
-        }
-        let n = ids.len().to_string();
-        self.queue_edit(orbis_types::QueueEdit::Append { ids });
-        self.toast_success(tf(self.session.locale, "playlist.toast_queued_all", &[("n", &n)]));
+        let key = key.to_string();
+        let then_key = key.clone();
+        self.refresh_smart_playlist(&key, move |app| {
+            let query = playlist_all(&then_key);
+            let n = app.pages.summary(&query).map(|s| s.count).or_else(|| app.session.playlists.iter().find(|p| p.key == then_key).map(|p| p.songs.len() as u64));
+            if n.unwrap_or(0) == 0 {
+                return;
+            }
+            app.queue_edit(orbis_types::QueueEdit::AppendQuery { query });
+            app.toast_success(tf(app.session.locale, "playlist.toast_queued_all", &[("n", &n.unwrap_or(0).to_string())]));
+        });
     }
 
     pub fn play_track_next(&mut self, track_id: &str) {

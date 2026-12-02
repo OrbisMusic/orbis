@@ -17,6 +17,7 @@ mod session;
 pub mod signal;
 pub mod speaker;
 pub mod store_write;
+pub mod user_reads;
 pub mod version;
 
 use serde::{Deserialize, Serialize};

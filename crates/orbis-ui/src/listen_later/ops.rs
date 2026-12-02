@@ -2,9 +2,9 @@ use super::state::now_unix_secs;
 use crate::actions::next_playlist_key;
 use crate::i18n::{t, tf};
 use crate::state::OrbisApp;
-use orbis_types::{ListenLaterItem, ListenLaterKind, Playlist, Track};
-use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use orbis_types::library_query::{LibraryQuery, QuerySort};
+use orbis_types::user_reads::{IdSource, UserRead};
+use orbis_types::{ListenLaterItem, ListenLaterKind, Playlist, QueryRequest, QueueEdit};
 
 impl OrbisApp {
     pub fn is_in_listen_later(&self, kind: ListenLaterKind, key: &str) -> bool {
@@ -66,22 +66,35 @@ impl OrbisApp {
         self.notify_toast(t(self.session.locale, "later.toast_cleared"));
     }
 
-    /// Track ids of every Listen Later item (list order) and of the whole list (deduplicated): one catalog
-    /// pass per change of the list or the catalog, not one per item per frame.
-    pub fn listen_later_resolved(&self) -> Rc<ListenLaterResolved> {
-        let fp = crate::tracks::TracksViewState::tracks_fingerprint(&self.tracks, self.tracks_rev);
-        let items = &self.session.listen_later;
-        let key: Vec<(ListenLaterKind, &str)> = items.iter().map(|it| (it.kind, it.key.as_str())).collect();
-        self.listen_later_cache.get((fp, key), || resolve_listen_later(&self.tracks, &self.track_index, items))
+    /// The tracks every item stands for (album and artist items expand), each once, in list order. The catalog reads them
+    /// when asked, so `then` runs a moment later; a failed read does nothing.
+    fn with_listen_later_ids(&self, items: &[ListenLaterItem], then: impl FnOnce(&mut OrbisApp, Vec<String>) + 'static) {
+        let sources: Vec<IdSource> = items.iter().map(|it| item_query(it).map_or_else(|| IdSource::Id(it.key.clone()), IdSource::Query)).collect();
+        let queries = self.pages.queries();
+        let read = async move { queries.ask(|r| QueryRequest::User(UserRead::Ids(sources, r))).await };
+        self.audio.when(read, move |app, ids, _| {
+            if let Some(ids) = ids {
+                then(app, ids);
+            }
+        });
     }
 
-    pub fn resolve_listen_later_tracks(&self, item: &ListenLaterItem) -> Vec<String> {
-        let resolved = self.listen_later_resolved();
-        self.session.listen_later.iter().position(|it| it.kind == item.kind && it.key == item.key).map(|i| resolved.per_item[i].clone()).unwrap_or_default()
+    /// How many tracks an item has: a track is one, an album or artist what the catalog counted last.
+    pub fn listen_later_count(&self, item: &ListenLaterItem) -> u64 {
+        match item_query(item) {
+            None => u64::from(self.track_by_id(&item.key).is_some()),
+            Some(q) => self.pages.summary(&q).map_or(0, |s| s.count),
+        }
     }
 
-    pub fn all_listen_later_track_ids(&self) -> Vec<String> {
-        self.listen_later_resolved().all.clone()
+    /// Whether the playing track is part of the item.
+    pub fn listen_later_item_playing(&self, item: &ListenLaterItem) -> bool {
+        let Some(cur) = self.current_track() else { return false };
+        match item.kind {
+            ListenLaterKind::Track => item.key == cur.id,
+            ListenLaterKind::Album => cur.cluster_key().eq_ignore_ascii_case(&item.key),
+            ListenLaterKind::Artist => orbis_types::catalog_keys::artist_key(&cur.artist) == item.key.trim().to_lowercase(),
+        }
     }
 
     pub fn play_listen_later_item(&mut self, kind: ListenLaterKind, key: &str) {
@@ -89,28 +102,49 @@ impl OrbisApp {
         let Some(item) = self.session.listen_later.iter().find(|it| it.kind == kind && it.key.eq_ignore_ascii_case(key)).cloned() else {
             return;
         };
-        let ids = self.resolve_listen_later_tracks(&item);
-        if ids.is_empty() {
+        if self.listen_later_count(&item) == 0 {
             return;
         }
-        if self.current_track().is_some_and(|c| ids.first().is_some_and(|id| id == &c.id)) && self.session.source == item.title {
+        if self.listen_later_item_playing(&item) && self.session.source == item.title {
             self.toggle_play();
             return;
         }
-        self.start_queue(ids, 0, item.title, None);
+        match item_query(&item) {
+            Some(query) => self.start_query_queue(query, None, false, item.title),
+            None => self.start_queue(vec![item.key], 0, item.title, None),
+        }
     }
 
     pub fn play_all_listen_later(&mut self, shuffle: bool) {
         self.listen_later_view.close_menus();
-        let ids = self.all_listen_later_track_ids();
-        if ids.is_empty() {
-            return;
-        }
         let source = t(self.session.locale, "later.title").to_string();
-        if shuffle {
-            self.start_shuffled_queue(ids, source, None);
-        } else {
-            self.start_queue(ids, 0, source, None);
+        // shortcut: the union of tracks, albums and artists is one id list (the user's own picks), not a query.
+        self.with_listen_later_ids(&self.session.listen_later.clone(), move |app, ids| {
+            if shuffle {
+                app.start_shuffled_queue(ids, source, None);
+            } else {
+                app.start_queue(ids, 0, source, None);
+            }
+        });
+    }
+
+    /// Adds every item's tracks to the queue.
+    pub fn enqueue_all_listen_later(&mut self) {
+        self.with_listen_later_ids(&self.session.listen_later.clone(), |app, ids| app.enqueue_listen_later_ids(ids));
+    }
+
+    /// Adds one item's tracks to the queue (an album or artist by its query, without listing the tracks here).
+    pub fn enqueue_listen_later_item(&mut self, item: &ListenLaterItem) {
+        match item_query(item) {
+            Some(query) => {
+                let n = self.listen_later_count(item);
+                if n > 0 {
+                    self.queue_edit(QueueEdit::AppendQuery { query });
+                    self.toast_success(tf(self.session.locale, "later.toast_queued", &[("n", &n.to_string())]));
+                }
+            }
+            None if self.track_by_id(&item.key).is_some() => self.enqueue_listen_later_ids(vec![item.key.clone()]),
+            None => {}
         }
     }
 
@@ -119,95 +153,54 @@ impl OrbisApp {
             return;
         }
         let count = ids.len();
-        self.queue_edit(orbis_types::QueueEdit::Append { ids });
+        self.queue_edit(QueueEdit::Append { ids });
         let n = count.to_string();
         self.toast_success(tf(self.session.locale, "later.toast_queued", &[("n", &n)]));
     }
 
     pub fn save_listen_later_as_playlist(&mut self) {
         self.listen_later_view.close_menus();
-        let ids = self.all_listen_later_track_ids();
-        if ids.is_empty() {
-            return;
-        }
-        let key = next_playlist_key(&self.session.playlists);
-        let name = t(self.session.locale, "later.title").to_string();
-        self.session.playlists.push(Playlist { key: key.clone(), name: name.clone(), songs: ids, smart: None });
-        self.mark_persist_dirty();
-        self.toast_success(tf(self.session.locale, "later.toast_saved_playlist", &[("name", &name)]));
+        self.with_listen_later_ids(&self.session.listen_later.clone(), |app, ids| {
+            if ids.is_empty() {
+                return;
+            }
+            let key = next_playlist_key(&app.session.playlists);
+            let name = t(app.session.locale, "later.title").to_string();
+            app.session.playlists.push(Playlist { key, name: name.clone(), songs: ids, smart: None });
+            app.mark_persist_dirty();
+            app.toast_success(tf(app.session.locale, "later.toast_saved_playlist", &[("name", &name)]));
+        });
     }
 }
 
+/// What an album or artist item stands for in the catalog; a track item is its id.
+pub fn item_query(item: &ListenLaterItem) -> Option<LibraryQuery> {
+    let all = LibraryQuery { sort: QuerySort::Index, ..LibraryQuery::default() };
+    match item.kind {
+        ListenLaterKind::Track => None,
+        ListenLaterKind::Album => Some(LibraryQuery { album_key: Some(item.key.to_ascii_lowercase()), ..all }),
+        ListenLaterKind::Artist => Some(LibraryQuery { artist_key: Some(item.key.trim().to_lowercase()), ..all }),
+    }
+}
+
+/// Kept for the session's field of this type (`OrbisApp::listen_later_cache`, which C15 removes with the library list).
 pub struct ListenLaterResolved {
     pub per_item: Vec<Vec<String>>,
     pub all: Vec<String>,
 }
 
-/// Albums match on cluster key, artists on the trimmed artist tag, both ASCII case-insensitive.
-pub fn resolve_listen_later(tracks: &[Track], index: &HashMap<String, usize>, items: &[ListenLaterItem]) -> ListenLaterResolved {
-    let mut per_item = vec![Vec::new(); items.len()];
-    let (mut by_album, mut by_artist): (HashMap<String, Vec<usize>>, HashMap<String, Vec<usize>>) = Default::default();
-    for (i, it) in items.iter().enumerate() {
-        match it.kind {
-            ListenLaterKind::Track => per_item[i].extend(index.get(&it.key).map(|&t| tracks[t].id.clone())),
-            ListenLaterKind::Album => by_album.entry(it.key.to_ascii_lowercase()).or_default().push(i),
-            ListenLaterKind::Artist => by_artist.entry(it.key.to_ascii_lowercase()).or_default().push(i),
-        }
-    }
-    if !by_album.is_empty() || !by_artist.is_empty() {
-        for t in tracks {
-            let album = (!by_album.is_empty()).then(|| t.cluster_key().to_ascii_lowercase()).and_then(|k| by_album.get(&k));
-            let artist = (!by_artist.is_empty()).then(|| t.artist.trim().to_ascii_lowercase()).and_then(|k| by_artist.get(&k));
-            for &i in album.into_iter().chain(artist).flatten() {
-                per_item[i].push(t.id.clone());
-            }
-        }
-    }
-    let mut seen = HashSet::new();
-    let all = per_item.iter().flatten().filter(|id| seen.insert(id.as_str())).cloned().collect();
-    ListenLaterResolved { per_item, all }
-}
-
 #[cfg(test)]
-mod resolve_tests {
+mod tests {
     use super::*;
-
-    fn tr(id: &str, album: &str, artist: &str) -> Track {
-        Track {
-            id: id.into(),
-            title: id.into(),
-            album: album.into(),
-            artist: artist.into(),
-            genre: String::new(),
-            duration: 1.0,
-            sample_rate: 44_100,
-            bit_depth: 16,
-            format: "FLAC".into(),
-            is_lossy: false,
-            is_dsd: false,
-            wave: vec![],
-            cover_path: None,
-            audio_path: Default::default(),
-        }
-    }
 
     fn item(kind: ListenLaterKind, key: &str) -> ListenLaterItem {
         ListenLaterItem { kind, key: key.into(), title: key.into(), subtitle: String::new(), added_at_unix: 0 }
     }
 
     #[test]
-    fn resolves_every_item_in_one_pass_and_dedupes_the_whole_list() {
-        let tracks = vec![tr("1", "Dawn", "Zeta"), tr("2", "Dawn", "Zeta"), tr("3", "Dusk", " zeta ")];
-        let index = tracks.iter().enumerate().map(|(i, t)| (t.id.clone(), i)).collect();
-        let album_key = tracks[0].cluster_key().to_uppercase();
-        let items = [
-            item(ListenLaterKind::Track, "3"),
-            item(ListenLaterKind::Album, &album_key),
-            item(ListenLaterKind::Artist, "ZETA"),
-            item(ListenLaterKind::Track, "gone"),
-        ];
-        let r = resolve_listen_later(&tracks, &index, &items);
-        assert_eq!(r.per_item, [vec!["3"], vec!["1", "2"], vec!["1", "2", "3"], Vec::<&str>::new()]);
-        assert_eq!(r.all, ["3", "1", "2"]);
+    fn items_stand_for_queries_except_tracks() {
+        assert_eq!(item_query(&item(ListenLaterKind::Track, "t1")), None);
+        assert_eq!(item_query(&item(ListenLaterKind::Album, "A::B")).and_then(|q| q.album_key), Some("a::b".into()));
+        assert_eq!(item_query(&item(ListenLaterKind::Artist, " Đạt ")).and_then(|q| q.artist_key), Some("đạt".into()));
     }
 }

@@ -11,6 +11,10 @@ pub enum QueryRequest {
     Open(Listing, Reply<ListingInfo>),
     TrackPage(ListingId, u64, Reply<Vec<String>>),
     GroupPage(ListingId, u64, Reply<Vec<GroupRow>>),
+    /// A playlist listing's page as `(slot, track id)`: the slot is the row's place in the playlist.
+    SlotPage(ListingId, u64, Reply<Vec<(u64, String)>>),
+    /// A user-list page's read (`user_reads`).
+    User(crate::user_reads::UserRead),
     /// Catalog rows of these ids, in their order.
     Rows(Vec<String>, Reply<Vec<Track>>),
     /// One track's waveform and whether it is the analysed one.
@@ -99,7 +103,7 @@ pub struct SearchAlbum {
 impl QueryRequest {
     /// Listing requests share their connection's anchors, so one reader serves them all.
     pub fn is_listing(&self) -> bool {
-        matches!(self, Self::Open(..) | Self::TrackPage(..) | Self::GroupPage(..))
+        matches!(self, Self::Open(..) | Self::TrackPage(..) | Self::GroupPage(..) | Self::SlotPage(..))
     }
 }
 

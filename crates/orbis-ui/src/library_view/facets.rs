@@ -62,24 +62,25 @@ impl LibraryPages {
         .detach();
     }
 
-    /// The writer took a session carrying these `(liked_rev, stats_rev)`. Track listings filter and sort on likes,
-    /// ratings and play counts, so when those moved they reopen; true when the owner should repaint once.
-    pub fn user_state_saved(&mut self, revs: (u64, u64)) -> bool {
-        if std::mem::replace(&mut self.user_revs, Some(revs)) == Some(revs) {
-            return false;
-        }
-        // Non-short-circuit `|`: every source must be marked.
-        self.tracks.invalidate()
-            | self.favorites.invalidate()
-            | self.playlist.invalidate()
-            | self.search.invalidate()
-            | self.genre_tracks.invalidate()
+    /// The writer took a session carrying these `(liked_rev, stats_rev)` and playlists hashing to `playlists`. Track
+    /// listings filter and sort on likes, ratings and play counts, and the playlist listing reads the playlists' mirror,
+    /// so when those moved they reopen; true when the owner should repaint once.
+    pub fn user_state_saved(&mut self, revs: (u64, u64), playlists: u64) -> bool {
+        let moved = std::mem::replace(&mut self.user_revs, Some(revs)) != Some(revs);
+        let listed = std::mem::replace(&mut self.user.playlists_sig, Some(playlists)) != Some(playlists);
+        let mut shown = false;
+        if moved {
+            // Non-short-circuit `|`: every source must be marked.
+            shown = self.tracks.invalidate() | self.favorites.invalidate() | self.search.invalidate() | self.genre_tracks.invalidate();
             // The artist grid filters on likes and sorts on ratings; the artist page shows whether any track is liked.
-            | self.artists.invalidate()
-            | self.artist_tracks.invalidate()
-            | self.artist_page.invalidate()
-            | self.albums.invalidate()
-            | self.album_tracks.invalidate()
+            shown |= self.artists.invalidate() | self.artist_tracks.invalidate() | self.artist_page.invalidate();
+            // The album grid filters on likes and sorts on album ratings; the album table like the Tracks table.
+            shown |= self.albums.invalidate() | self.album_tracks.invalidate();
+        }
+        if moved || listed {
+            shown |= self.playlist.invalidate() | self.user.invalidate();
+        }
+        shown
     }
 }
 

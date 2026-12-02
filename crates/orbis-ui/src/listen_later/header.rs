@@ -9,30 +9,33 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*};
+use super::ops::item_query;
 use orbis_types::ListenLaterKind;
 use std::collections::HashSet;
 
 pub fn render_listen_later_hero(app: &OrbisApp, total: usize, shown: usize, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
-    let resolved = app.listen_later_resolved();
-    let all_ids = &resolved.all;
-    let has_playable = !all_ids.is_empty();
-
+    // The first covers and artists of the list, in list order: a track's own, an album's or artist's from its summary.
+    let mut has_playable = false;
     let mut seen_covers = HashSet::new();
     let mut seen_artists = HashSet::new();
-    let mut covers = Vec::new();
+    let mut covers: Vec<&orbis_types::Track> = Vec::new();
     let mut artists: Vec<&str> = Vec::new();
-    for id in all_ids {
-        if covers.len() == 4 && artists.len() == 4 {
-            break;
-        }
-        if let Some(tr) = app.track_by_id(id) {
+    for item in &app.session.listen_later {
+        let (tracks, names): (Vec<&orbis_types::Track>, Vec<&str>) = match item_query(item) {
+            None => app.track_by_id(&item.key).map_or_else(Default::default, |tr| (vec![tr], vec![tr.artist.as_str()])),
+            Some(q) => app.pages.summary(&q).map_or_else(Default::default, |s| (s.covers.iter().collect(), s.artists.iter().map(String::as_str).collect())),
+        };
+        has_playable |= app.listen_later_count(item) > 0;
+        for tr in tracks {
             let key = tr.cover_path.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| tr.id.clone());
             if covers.len() < 4 && seen_covers.insert(key) {
                 covers.push(tr);
             }
-            if artists.len() < 4 && !tr.artist.is_empty() && seen_artists.insert(tr.artist.to_lowercase()) {
-                artists.push(tr.artist.as_str());
+        }
+        for a in names {
+            if artists.len() < 4 && !a.is_empty() && seen_artists.insert(a.to_lowercase()) {
+                artists.push(a);
             }
         }
     }
@@ -185,10 +188,7 @@ pub fn render_listen_later_hero(app: &OrbisApp, total: usize, shown: usize, p: P
                         "later-queue-all",
                         "list-music",
                         t(loc, "favs.queue_all"),
-                        |this| {
-                            let ids = this.all_listen_later_track_ids();
-                            this.enqueue_listen_later_ids(ids);
-                        },
+                        OrbisApp::enqueue_all_listen_later,
                         cx,
                     ))
                     .child(action_pill("later-save-playlist", "plus", t(loc, "later.save_playlist"), OrbisApp::save_listen_later_as_playlist, cx)),

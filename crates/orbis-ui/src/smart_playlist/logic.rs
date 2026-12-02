@@ -1,10 +1,6 @@
 //! Evaluates smart playlist rules against the library, plus the field/op tables and presets the editor offers.
 
-use crate::album_logic::AlbumDates;
-use orbis_types::{Condition, PlayHistoryEntry, Rule, RuleField, RuleGroup, RuleOp, SmartRules, SmartSort, Track};
-use std::collections::{BTreeMap, HashMap, HashSet};
-
-const DAY: u64 = 86_400;
+use orbis_types::{Condition, Rule, RuleField, RuleGroup, RuleOp, SmartRules, SmartSort};
 
 pub const SWATCHES: [u32; 10] = [0x8b5cf6, 0x22c55e, 0x0ea5e9, 0xf59e0b, 0xf43f5e, 0x6366f1, 0xec4899, 0x14b8a6, 0xf97316, 0x84cc16];
 pub const ICONS: [&str; 12] = ["music-2", "heart", "star", "sparkles", "moon", "sun", "activity", "headphones", "guitar", "disc-3", "radio", "mic-vocal"];
@@ -101,155 +97,12 @@ pub fn cond(field: RuleField, op: RuleOp, value: &str) -> Rule {
     Rule::Cond(Condition { field, op, value: value.into() })
 }
 
-/// What the rules can see of the library: listening stats, likes, ratings and import order.
-pub struct SmartCtx<'a> {
-    tracks: &'a [Track],
-    liked: HashSet<&'a str>,
-    ratings: &'a BTreeMap<String, u8>,
-    plays: &'a BTreeMap<String, u32>,
-    /// track id -> last played unix.
-    last: HashMap<&'a str, u64>,
-    dates: &'a AlbumDates,
-    now: u64,
-}
-
-impl<'a> SmartCtx<'a> {
-    pub fn new(
-        tracks: &'a [Track],
-        liked: &'a [String],
-        ratings: &'a BTreeMap<String, u8>,
-        plays: &'a BTreeMap<String, u32>,
-        history: &'a [PlayHistoryEntry],
-        dates: &'a AlbumDates,
-        now: u64,
-    ) -> Self {
-        let mut last: HashMap<&str, u64> = HashMap::new();
-        for h in history.iter().filter(|h| h.played_pct >= orbis_db::COUNTED_PLAY_PCT) {
-            let l = last.entry(h.track_id.as_str()).or_default();
-            *l = (*l).max(h.played_at_unix);
-        }
-        Self { tracks, liked: liked.iter().map(String::as_str).collect(), ratings, plays, last, dates, now }
-    }
-
-    fn plays(&self, t: &Track) -> u32 {
-        self.plays.get(&t.id).copied().unwrap_or(0)
-    }
-    fn last(&self, t: &Track) -> u64 {
-        self.last.get(t.id.as_str()).copied().unwrap_or(0)
-    }
-    fn stars(&self, t: &Track) -> u8 {
-        self.ratings.get(&crate::rating::track_key(&t.id)).copied().unwrap_or(0)
-    }
-    /// Scan order; a track scanned since launch is not in `dates` yet and is the newest.
-    fn added(&self, t: &Track) -> i64 {
-        self.dates.get(&t.id).map_or(i64::MAX, |d| d.0)
-    }
-    /// Unix seconds it joined the library (0 = unknown); one scanned since launch joined just now.
-    fn added_unix(&self, t: &Track) -> u64 {
-        self.dates.get(&t.id).map_or(self.now, |d| d.2)
-    }
-
-    fn number(&self, f: RuleField, t: &Track) -> Option<f64> {
-        Some(match f {
-            RuleField::Rating => f64::from(self.stars(t)),
-            RuleField::Plays => f64::from(self.plays(t)),
-            RuleField::Year => f64::from(self.dates.get(&t.id)?.1?),
-            RuleField::SampleRate => f64::from(t.sample_rate) / 1000.0,
-            RuleField::BitDepth => f64::from(t.bit_depth),
-            RuleField::Duration => t.duration / 60.0,
-            _ => return None,
-        })
-    }
-
-    fn cond_matches(&self, c: &Condition, t: &Track) -> bool {
-        let v = c.value.trim();
-        match c.field {
-            RuleField::Title | RuleField::Artist | RuleField::Album | RuleField::Genre | RuleField::Format => {
-                let hay = match c.field {
-                    RuleField::Title => &t.title,
-                    RuleField::Artist => &t.artist,
-                    RuleField::Album => &t.album,
-                    RuleField::Genre => &t.genre,
-                    _ => &t.format,
-                }
-                .to_lowercase();
-                let v = v.to_lowercase();
-                match c.op {
-                    RuleOp::NotContains => !hay.contains(&v),
-                    RuleOp::Is => hay.trim() == v,
-                    RuleOp::IsNot => hay.trim() != v,
-                    _ => hay.contains(&v),
-                }
-            }
-            RuleField::LastPlayed | RuleField::Added => {
-                // An unfinished value leaves the condition out rather than emptying the list mid-typing.
-                let Ok(days) = v.parse::<f64>() else { return true };
-                let at = if c.field == RuleField::Added { self.added_unix(t) } else { self.last(t) };
-                let within = at > 0 && (self.now.saturating_sub(at) as f64) <= days * DAY as f64;
-                within == (c.op == RuleOp::InLast)
-            }
-            RuleField::Liked => self.liked.contains(t.id.as_str()) == (c.op == RuleOp::Is),
-            f => {
-                let Ok(want) = v.parse::<f64>() else { return true };
-                let Some(have) = self.number(f, t) else { return false };
-                match c.op {
-                    RuleOp::AtMost => have <= want + 1e-9,
-                    RuleOp::Is => (have - want).abs() < 1e-6,
-                    RuleOp::IsNot => (have - want).abs() >= 1e-6,
-                    _ => have >= want - 1e-9,
-                }
-            }
-        }
-    }
-
-    fn group_matches(&self, g: &RuleGroup, t: &Track) -> bool {
-        let hit = |r: &Rule| match r {
-            Rule::Cond(c) => self.cond_matches(c, t),
-            Rule::Group(g) => self.group_matches(g, t),
-        };
-        // An empty group matches everything, for "any" too.
-        g.rules.is_empty() || if g.any { g.rules.iter().any(hit) } else { g.rules.iter().all(hit) }
-    }
-
-    /// Tracks matching `root`, in library order (no sort, no limit).
-    pub fn matching(&self, root: &RuleGroup) -> Vec<&'a Track> {
-        self.tracks.iter().filter(|t| self.group_matches(root, t)).collect()
-    }
-
-    /// The playlist's track ids: matches, sorted, then limited.
-    pub fn evaluate(&self, rules: &SmartRules) -> Vec<String> {
-        let mut hits = self.matching(&rules.root);
-        let low = |s: &str| s.to_lowercase();
-        match rules.sort {
-            SmartSort::Natural => {}
-            SmartSort::Title => hits.sort_by_cached_key(|t| low(&t.title)),
-            SmartSort::Artist => hits.sort_by_cached_key(|t| (low(&t.artist), low(&t.album))),
-            SmartSort::Album => hits.sort_by_cached_key(|t| low(&t.album)),
-            SmartSort::Rating => hits.sort_by_key(|t| std::cmp::Reverse(self.stars(t))),
-            SmartSort::MostPlayed => hits.sort_by_key(|t| std::cmp::Reverse(self.plays(t))),
-            SmartSort::LastPlayed => hits.sort_by_key(|t| std::cmp::Reverse(self.last(t))),
-            SmartSort::Added => hits.sort_by_key(|t| std::cmp::Reverse(self.added(t))),
-        }
-        if let Some(n) = rules.limit {
-            hits.truncate(n as usize);
-        }
-        hits.into_iter().map(|t| t.id.clone()).collect()
-    }
-
-    /// Up to `n` values of `key` the user listens to most (plays, likes x3, stars), as an "any of" group.
-    fn favorites_group(&self, field: RuleField, n: usize, key: impl Fn(&Track) -> &str) -> RuleGroup {
-        let mut score: HashMap<&str, u32> = HashMap::new();
-        for t in self.tracks {
-            let k = key(t).trim();
-            let s = self.plays(t) + 3 * u32::from(self.liked.contains(t.id.as_str())) + u32::from(self.stars(t));
-            if !k.is_empty() && s > 0 {
-                *score.entry(k).or_default() += s;
-            }
-        }
-        let mut top: Vec<(&str, u32)> = score.into_iter().collect();
-        top.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
-        RuleGroup { any: true, rules: top.into_iter().take(n).map(|(k, _)| cond(field, RuleOp::Is, k)).collect() }
-    }
+/// True when a "last played" rule is somewhere in the tree (the catalog then needs the play history).
+pub fn mentions_last_played(g: &RuleGroup) -> bool {
+    g.rules.iter().any(|r| match r {
+        Rule::Cond(c) => c.field == RuleField::LastPlayed,
+        Rule::Group(g) => mentions_last_played(g),
+    })
 }
 
 /// Presets: (id, label key, icon index, color index).
@@ -264,13 +117,14 @@ pub const PRESETS: [(&str, &str, u8, u8); 8] = [
     ("high_res", "smart.p.high_res", 7, 0),
 ];
 
-pub fn preset_rules(id: &str, ctx: &SmartCtx<'_>) -> SmartRules {
+/// `top` is what the ranked presets (`fav_styles`, `fav_artists`) pick: the values the user listens to most.
+pub fn preset_rules(id: &str, top: &[String]) -> SmartRules {
     let (icon, color) = PRESETS.iter().find(|p| p.0 == id).map_or((0, 0), |p| (p.2, p.3));
     let all = |rules: Vec<Rule>| RuleGroup { any: false, rules };
     let (root, sort, limit) = match id {
         "most_played" => (all(vec![cond(RuleField::Plays, RuleOp::AtLeast, "3")]), SmartSort::MostPlayed, Some(50)),
-        "fav_styles" => (ctx.favorites_group(RuleField::Genre, 3, |t| &t.genre), SmartSort::MostPlayed, None),
-        "fav_artists" => (ctx.favorites_group(RuleField::Artist, 5, |t| &t.artist), SmartSort::MostPlayed, None),
+        "fav_styles" => (is_any_of(RuleField::Genre, top), SmartSort::MostPlayed, None),
+        "fav_artists" => (is_any_of(RuleField::Artist, top), SmartSort::MostPlayed, None),
         "top_rated" => (all(vec![cond(RuleField::Rating, RuleOp::AtLeast, "4")]), SmartSort::Rating, None),
         "never_played" => (all(vec![cond(RuleField::Plays, RuleOp::AtMost, "0")]), SmartSort::Added, None),
         "forgotten" => {
@@ -284,6 +138,10 @@ pub fn preset_rules(id: &str, ctx: &SmartCtx<'_>) -> SmartRules {
         ),
     };
     SmartRules { color, icon, root, limit, sort }
+}
+
+fn is_any_of(field: RuleField, values: &[String]) -> RuleGroup {
+    RuleGroup { any: true, rules: values.iter().map(|v| cond(field, RuleOp::Is, v)).collect() }
 }
 
 /// The group at `path` (each index picks a nested group among its parent's rules).
@@ -308,76 +166,15 @@ mod tests {
     use super::*;
     use crate::i18n::t;
     use orbis_types::LocaleId;
-    use std::path::PathBuf;
-
-    fn mk(id: &str, title: &str, artist: &str, genre: &str, sr: u32, bits: u8) -> Track {
-        Track {
-            id: id.into(),
-            title: title.into(),
-            album: "A".into(),
-            artist: artist.into(),
-            genre: genre.into(),
-            duration: 200.0,
-            sample_rate: sr,
-            bit_depth: bits,
-            format: "FLAC".into(),
-            is_lossy: false,
-            is_dsd: false,
-            wave: Vec::new(),
-            cover_path: None,
-            audio_path: PathBuf::new(),
-        }
-    }
-
-    fn play(id: &str, at: u64) -> PlayHistoryEntry {
-        PlayHistoryEntry { id: at, track_id: id.into(), played_at_unix: at, played_pct: 100, duration: 200.0 }
-    }
 
     #[test]
-    fn evaluates_rules_sort_limit_and_presets() {
-        let now = 1000 * DAY;
-        let tracks =
-            vec![mk("1", "So What", "Miles", "Jazz", 44_100, 16), mk("2", "Blue", "Bill", "Jazz", 96_000, 24), mk("3", "Rain", "Chet", "Pop", 44_100, 24)];
-        let liked = vec!["3".to_string()];
-        let ratings: BTreeMap<String, u8> = [("t:2".to_string(), 5)].into();
-        let history = vec![play("1", now - DAY), play("1", now - 2 * DAY), play("1", now - 3 * DAY), play("2", now - 200 * DAY)];
-        let dates: AlbumDates =
-            [("1".into(), (1, Some(1959), now - 400 * DAY)), ("2".into(), (2, None, 0)), ("3".into(), (3, Some(2001), now - 5 * DAY))].into();
-        let plays: BTreeMap<String, u32> = [("1".to_string(), 3), ("2".to_string(), 1)].into();
-        let ctx = SmartCtx::new(&tracks, &liked, &ratings, &plays, &history, &dates, now);
-        let ids = |r: &SmartRules| ctx.evaluate(r);
-        let rules = |root: RuleGroup| SmartRules { root, ..Default::default() };
-        let all = |r: Vec<Rule>| RuleGroup { any: false, rules: r };
-
-        assert_eq!(ids(&rules(all(vec![cond(RuleField::Genre, RuleOp::Is, "jazz")]))), ["1", "2"]);
-        assert_eq!(ids(&rules(all(vec![cond(RuleField::Rating, RuleOp::AtLeast, "4")]))), ["2"]);
-        assert_eq!(ids(&rules(all(vec![cond(RuleField::Liked, RuleOp::Is, "")]))), ["3"]);
-        assert_eq!(ids(&rules(all(vec![cond(RuleField::Year, RuleOp::AtMost, "2000")]))), ["1"], "unknown year never matches");
-        assert_eq!(ids(&rules(all(vec![cond(RuleField::LastPlayed, RuleOp::InLast, "30")]))), ["1"]);
-        assert_eq!(ids(&rules(all(vec![cond(RuleField::Added, RuleOp::InLast, "30")]))), ["3"], "unknown date (0) is never recent");
-        assert_eq!(ids(&rules(all(vec![cond(RuleField::Added, RuleOp::NotInLast, "30")]))), ["1", "2"]);
-        assert_eq!(ids(&rules(all(vec![cond(RuleField::Plays, RuleOp::AtLeast, "")]))), ["1", "2", "3"], "blank value is ignored");
-        // all(Jazz, any(Liked, 24-bit))
-        let nested = all(vec![
-            cond(RuleField::Genre, RuleOp::Contains, "jaz"),
-            Rule::Group(RuleGroup { any: true, rules: vec![cond(RuleField::Liked, RuleOp::Is, ""), cond(RuleField::BitDepth, RuleOp::AtLeast, "24")] }),
-        ]);
-        assert_eq!(ids(&rules(nested)), ["2"]);
-
-        let mut sorted = SmartRules { sort: SmartSort::Added, limit: Some(2), ..Default::default() };
-        assert_eq!(ids(&sorted), ["3", "2"]);
-        sorted.sort = SmartSort::MostPlayed;
-        assert_eq!(ids(&sorted), ["1", "2"]);
-
-        assert_eq!(ids(&preset_rules("forgotten", &ctx)), Vec::<String>::new());
-        assert_eq!(ids(&preset_rules("high_res", &ctx)), ["2", "3"]);
-        assert_eq!(ids(&preset_rules("never_played", &ctx)), ["3"]);
-        assert_eq!(ids(&preset_rules("recently_added", &ctx)), ["3"]);
-        let fresh = [tracks[0].clone(), mk("4", "New", "Dee", "Pop", 44_100, 16)];
-        let ctx2 = SmartCtx::new(&fresh, &liked, &ratings, &plays, &history, &dates, now);
-        assert_eq!(ctx2.evaluate(&preset_rules("recently_added", &ctx2)), ["4"], "scanned since launch counts as just added");
-        let styles = preset_rules("fav_styles", &ctx);
-        assert_eq!(styles.root.rules[0], cond(RuleField::Genre, RuleOp::Is, "Jazz"));
+    fn ranked_presets_take_the_values_they_are_given() {
+        let top = vec!["Jazz".to_string(), "Pop".to_string()];
+        assert_eq!(preset_rules("fav_styles", &top).root.rules, [cond(RuleField::Genre, RuleOp::Is, "Jazz"), cond(RuleField::Genre, RuleOp::Is, "Pop")]);
+        assert!(preset_rules("fav_artists", &[]).root.rules.is_empty());
+        assert_eq!(preset_rules("most_played", &[]).limit, Some(50));
+        assert!(mentions_last_played(&preset_rules("forgotten", &[]).root));
+        assert!(!mentions_last_played(&preset_rules("top_rated", &[]).root));
     }
 
     #[test]

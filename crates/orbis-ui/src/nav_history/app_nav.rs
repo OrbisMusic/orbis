@@ -70,7 +70,7 @@ impl OrbisApp {
 
     /// Skips pages whose target was deleted (playlist, album, track) instead of showing a blank view.
     fn step_history(&mut self, back: bool, cx: &mut gpui::Context<'_, Self>) {
-        let Some(i) = self.nav_history.find(back, |l| self.describe_location(l).is_some()) else { return };
+        let Some(i) = self.nav_history.find(back, |l| self.location_exists(l)) else { return };
         if let Some(loc) = self.nav_history.jump(i) {
             self.apply_location(&loc, cx);
         }

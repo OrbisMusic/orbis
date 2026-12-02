@@ -7,7 +7,6 @@ use crate::theme::Palette;
 use crate::tooltip::IconTip;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*, rgba};
 use orbis_types::{Playlist, Track};
-use std::collections::HashSet;
 
 pub(super) fn render_playlist_title_block(app: &OrbisApp, pl: &Playlist, stacked: bool, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
@@ -115,9 +114,8 @@ pub(super) fn render_playlist_title_block(app: &OrbisApp, pl: &Playlist, stacked
     }
 }
 
-pub(super) fn render_playlist_mosaic(pl: &Playlist, songs: &[&Track], size_px: f32, p: Palette) -> AnyElement {
-    let mut seen = HashSet::new();
-    let tiles: Vec<&Track> = songs.iter().copied().filter(|t| seen.insert(t.cluster_key())).take(4).collect();
+/// `tiles` are the first tracks of up to four distinct albums (the summary's covers).
+pub(super) fn render_playlist_mosaic(pl: &Playlist, tiles: &[&Track], size_px: f32, p: Palette) -> AnyElement {
     if tiles.len() >= 4 {
         let cell_sz = (size_px - 4.0) * 0.5;
         let cell = |tr: &Track| div().size(p.px(cell_sz)).rounded(p.r(6.0)).overflow_hidden().bg(p.canvas).child(render_track_cover(tr, p.r(6.0)));

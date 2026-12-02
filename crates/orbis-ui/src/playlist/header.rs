@@ -8,26 +8,25 @@ use crate::state::OrbisApp;
 use crate::theme::Palette;
 use crate::view_controls::render_play_shuffle_pill;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, prelude::*, rgba};
+use orbis_types::user_reads::SetSummary;
 use orbis_types::{Playlist, Track};
 use parts::{render_playlist_menu_btn, render_playlist_mosaic, render_playlist_title_block};
-use std::collections::HashSet;
 
-pub fn render_playlist_hero(app: &OrbisApp, pl: &Playlist, songs: &[&Track], p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
+pub fn render_playlist_hero(app: &OrbisApp, pl: &Playlist, summary: Option<&SetSummary>, p: Palette, cx: &mut Context<'_, OrbisApp>) -> AnyElement {
     let loc = app.session.locale;
     let st = &app.playlist_view;
     let stacked = app.layout.album_detail_stacked();
     let cover_sz = if stacked { 128.0 } else { 172.0 };
     let is_live = app.is_playing() && app.session.source == pl.name;
-    let can_play = !songs.is_empty();
+    // Until the first answer the session's own list says whether there is anything to play.
+    let can_play = summary.map_or(!pl.songs.is_empty(), |s| s.count > 0);
 
-    let lossless_n = songs.iter().filter(|t| !t.is_lossy).count();
-    let hires_n = songs.iter().filter(|t| t.is_dsd || t.bit_depth >= 24 || t.sample_rate > 48_000).count();
-    let tr_n = songs.len().to_string();
-    let dur = format_playlist_duration(songs);
+    let (count, secs, lossless_n, hires_n) = summary.map_or((0, 0.0, 0, 0), |s| (s.count, s.secs, s.lossless, s.hires));
+    let tr_n = count.to_string();
+    let dur = format_playlist_duration(secs);
 
-    let mut seen_artists = HashSet::new();
-    let artists: Vec<&str> = songs.iter().map(|tr| tr.artist.as_str()).filter(|a| !a.is_empty() && seen_artists.insert(a.to_lowercase())).take(3).collect();
-    let meta_line = if songs.is_empty() {
+    let artists: Vec<&str> = summary.map_or_else(Vec::new, |s| s.artists.iter().take(3).map(String::as_str).collect());
+    let meta_line = if count == 0 {
         tf(loc, "modal.tracks_count", &[("n", &tr_n)])
     } else if artists.is_empty() {
         format!("{} · {dur}", tf(loc, "modal.tracks_count", &[("n", &tr_n)]))
@@ -35,7 +34,8 @@ pub fn render_playlist_hero(app: &OrbisApp, pl: &Playlist, songs: &[&Track], p: 
         format!("{} · {dur} · {}", tf(loc, "modal.tracks_count", &[("n", &tr_n)]), artists.join(", "))
     };
 
-    let artwork = render_playlist_mosaic(pl, songs, cover_sz, p);
+    let covers: Vec<&Track> = summary.map_or_else(Vec::new, |s| s.covers.iter().collect());
+    let artwork = render_playlist_mosaic(pl, &covers, cover_sz, p);
     let (key_play, key_shuf) = (pl.key.clone(), pl.key.clone());
     let title_block = render_playlist_title_block(app, pl, stacked, p, cx);
 

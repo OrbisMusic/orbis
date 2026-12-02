@@ -101,11 +101,12 @@ impl OrbisApp {
 
     fn write_session(&mut self) {
         let revs = (self.liked_rev, self.stats_rev);
+        let playlists = crate::playlist::state::playlists_signature(&self.session.playlists);
         let write = self.writes.write(orbis_types::StoreWrite::Session(Box::new(self.session.clone())));
         self.audio.when(write, move |app, res, cx| {
             if res.is_err() {
                 app.toast_error(t(app.session.locale, "toast.save_session_failed"));
-            } else if app.pages.user_state_saved(revs) {
+            } else if app.pages.user_state_saved(revs, playlists) {
                 // The catalog now has these likes, ratings and play counts: listings that filter or sort on them reopen.
                 app.invalidate(Dirty::Library, cx);
             }

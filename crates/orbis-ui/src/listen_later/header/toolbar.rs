@@ -122,8 +122,7 @@ pub fn render_listen_later_toolbar(app: &OrbisApp, total: usize, p: Palette, cx:
                     false,
                     p,
                     |this, _| {
-                        let ids = this.all_listen_later_track_ids();
-                        this.enqueue_listen_later_ids(ids);
+                        this.enqueue_all_listen_later();
                         this.listen_later_view.close_menus();
                     },
                     cx,

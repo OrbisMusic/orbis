@@ -7,6 +7,7 @@ pub(crate) mod search;
 pub(crate) mod artists;
 mod home;
 mod genre_facts;
+mod user;
 mod genres;
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
@@ -44,6 +45,7 @@ impl Order {
             Listing::Genres(cards) => genres::order(*cards),
             Listing::Albums(q) => albums::order(q),
             Listing::Artists(q) => artists::order(q),
+            Listing::LikedAlbums(filter) => user::liked_albums(filter),
         }
     }
 
@@ -172,6 +174,7 @@ impl OrbisStore {
             Listing::Groups(kind) => Some(group_select(*kind)),
             Listing::Genres(_) => Some(group_select(GroupKind::Genre)),
             Listing::Artists(_) => Some(group_select(GroupKind::Artist)),
+            Listing::LikedAlbums(_) => Some(user::SELECT.to_owned()),
             Listing::Tracks(_) | Listing::Albums(_) => None,
         };
         self.listings.borrow_mut().page(&self.conn, id, page, select, |r| Ok(group_row(r)?))
