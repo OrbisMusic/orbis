@@ -5,7 +5,7 @@ use crate::listing::track_rows;
 use crate::writer::EmbeddingRow;
 use crate::{OrbisDb, Result};
 use orbis_types::{CurationState, Track};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, ToSql, params};
 use std::collections::{BTreeMap, HashMap};
 
 /// Most catalog rows one Orbit Radio pick reads and ranks (≈ 2,048 × 83 f32 ≈ 0.7 MB of vectors, dropped after).
@@ -41,21 +41,21 @@ impl OrbisDb {
 }
 
 /// Up to `limit` catalog rows (`row → id`): the seed, `also` (a quarter at most), then the seed's artist (an eighth),
-/// its genre (three eighths) and the whole catalog until `limit`, each pool read from one pseudo-random row on
-/// (`salt` and the seed pick it) and wrapping around to the first row.
+/// its genre (a quarter), its decade (a quarter) and the whole catalog until `limit`, each pool read from one
+/// pseudo-random row on (`salt` and the seed pick it) and wrapping around to the first row.
 // shortcut: Orbit ranks this sample, not every track, so a better match outside it is never seen (exact while the
-// catalog holds at most `limit` rows: the last pool then reads every row); add a decade pool if `year` gets an index.
+// catalog holds at most `limit` rows: the last pool then reads every row).
 fn candidate_rows(c: &Connection, seed_id: &str, also: &[&str], salt: u64, limit: usize) -> Result<BTreeMap<i64, String>> {
     let mut out = BTreeMap::new();
     let Some(last) = c.query_row("SELECT MAX(rowid) FROM tracks", [], |r| r.get::<_, Option<i64>>(0))? else { return Ok(out) };
     if limit == 0 {
         return Ok(out);
     }
-    let seed: Option<(i64, Option<String>, Option<String>)> = c
-        .prepare_cached("SELECT rowid, artist_key, genre_resolved FROM tracks WHERE id = ?1")?
-        .query_row([seed_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+    let seed: Option<(i64, Option<String>, Option<String>, Option<i64>)> = c
+        .prepare_cached("SELECT rowid, artist_key, genre_resolved, year FROM tracks WHERE id = ?1")?
+        .query_row([seed_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
         .optional()?;
-    let (seed_row, artist, genre) = seed.unwrap_or_default();
+    let (seed_row, artist, genre, year) = seed.unwrap_or_default();
     if seed_row > 0 {
         out.insert(seed_row, seed_id.to_owned());
     }
@@ -68,14 +68,33 @@ fn candidate_rows(c: &Connection, seed_id: &str, also: &[&str], salt: u64, limit
             out.insert(row, (*id).to_owned());
         }
     }
-    let from = 1 + i64::try_from(mix(salt ^ seed_row.unsigned_abs()) % last.max(1).unsigned_abs()).unwrap_or(0);
-    for (cond, value, share) in [("artist_key = ?1 AND", artist, limit / 8), ("genre_resolved = ?1 AND", genre, limit * 3 / 8)] {
+    let spread = mix(salt ^ seed_row.unsigned_abs());
+    let from = 1 + i64::try_from(spread % last.max(1).unsigned_abs()).unwrap_or(0);
+    for (cond, value, share) in [("artist_key = ?1 AND", artist, limit / 8), ("genre_resolved = ?1 AND", genre, limit / 4)] {
         if let Some(value) = value.filter(|v| !v.is_empty()) {
-            read_pool(c, cond, &value, from, (out.len() + share).min(limit), &mut out)?;
+            let goal = (out.len() + share).min(limit);
+            read_pool(c, ["rowid >= ?2", "rowid < ?2"].map(|r| pool_sql(cond, r)), params![value, from, limit_arg(goal)], goal, &mut out)?;
         }
     }
-    read_pool(c, "", "", from, limit, &mut out)?;
+    // 0 or NULL is an unknown year: no decade pool. The window starts at a pseudo-random year of the decade.
+    if let Some(year) = year.filter(|y| *y > 0) {
+        let (first, goal) = (year - year % 10, (out.len() + limit / 4).min(limit));
+        let start = first + i64::try_from((spread >> 32) % 10).unwrap_or(0);
+        read_pool(c, DECADE_SQL.map(String::from), params![first, from, limit_arg(goal), first + 9, start], goal, &mut out)?;
+    }
+    // The catalog-wide pool never names `?1`; SQLite still counts slots up to `?3`, so binding it is harmless.
+    read_pool(c, ["rowid >= ?2", "rowid < ?2"].map(|r| pool_sql("", r)), params!["", from, limit_arg(limit)], limit, &mut out)?;
     Ok(out)
+}
+
+/// The decade pool on `idx_tracks_year` (covering): years `?1..=?4` by `(year, row)` from `(?5, ?2)` on, then wrapping.
+const DECADE_SQL: [&str; 2] = [
+    "SELECT track_row, id FROM tracks WHERE year <= ?4 AND (year, track_row) >= (?5, ?2) ORDER BY year, track_row LIMIT ?3",
+    "SELECT track_row, id FROM tracks WHERE year >= ?1 AND (year, track_row) < (?5, ?2) ORDER BY year, track_row LIMIT ?3",
+];
+
+fn limit_arg(goal: usize) -> i64 {
+    i64::try_from(goal).unwrap_or(i64::MAX)
 }
 
 /// One pool's statement: rows matching `cond` (`""` or `"… ?1 AND"`) in `range` of rows, by row.
@@ -83,15 +102,15 @@ fn pool_sql(cond: &str, range: &str) -> String {
     format!("SELECT rowid, id FROM tracks WHERE {cond} {range} ORDER BY rowid LIMIT ?3")
 }
 
-/// Adds rows matching `cond` (`?1` = `value`) from row `from` on, then from the first row, until `out` holds `goal`.
-fn read_pool(c: &Connection, cond: &str, value: &str, from: i64, goal: usize, out: &mut BTreeMap<i64, String>) -> Result<()> {
-    for range in ["rowid >= ?2", "rowid < ?2"] {
+/// Adds the `(row, id)` rows of `sqls` (the window from the start key on, then the wrap before it) until `out` holds
+/// `goal`.
+fn read_pool(c: &Connection, sqls: [String; 2], args: &[&dyn ToSql], goal: usize, out: &mut BTreeMap<i64, String>) -> Result<()> {
+    for sql in sqls {
         if out.len() >= goal {
             break;
         }
-        // The catalog-wide pool never names `?1`; SQLite still counts slots up to `?3`, so binding it is harmless.
-        let mut stmt = c.prepare_cached(&pool_sql(cond, range))?;
-        let mut rows = stmt.query(params![value, from, i64::try_from(goal).unwrap_or(i64::MAX)])?;
+        let mut stmt = c.prepare_cached(&sql)?;
+        let mut rows = stmt.query(args)?;
         while let Some(r) = rows.next()? {
             out.insert(r.get(0)?, r.get(1)?);
             if out.len() >= goal {

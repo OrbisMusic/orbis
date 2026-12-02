@@ -67,8 +67,11 @@ pub(crate) fn ensure_catalog_schema(conn: &Connection) -> Result<()> {
          CREATE INDEX IF NOT EXISTS idx_tracks_artist_key ON tracks(artist_key); \
          CREATE INDEX IF NOT EXISTS idx_tracks_genre_resolved ON tracks(genre_resolved); \
          CREATE INDEX IF NOT EXISTS idx_tracks_lib_order ON tracks(visible, lib_order); \
-         CREATE INDEX IF NOT EXISTS idx_tracks_album_key ON tracks(album_key);",
+         CREATE INDEX IF NOT EXISTS idx_tracks_album_key ON tracks(album_key); \
+         CREATE INDEX IF NOT EXISTS idx_tracks_year ON tracks(year, track_row, id);",
     )?;
+    // `idx_tracks_year` serves Orbit's same-decade candidates (`radio_reads`): seeks by `(year, row)` and reads the id
+    // from the index alone. One more index to keep on every write, deliberately: a decade is a range, no other index helps.
     // One index per sort and direction (`library_query::sort_keys`), so keyset pages never sort: "#" ties stay
     // ascending when the column flips, which a backward scan of one index cannot give.
     for (name, cols) in SORT_INDEXES {
