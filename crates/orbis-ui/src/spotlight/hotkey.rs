@@ -1,3 +1,5 @@
+// Registers a Carbon global hotkey (C API).
+#![allow(unsafe_code)]
 #[cfg(target_os = "macos")]
 mod mac {
     use std::ffi::c_void;
@@ -44,6 +46,8 @@ mod mac {
         let spec = EventTypeSpec { event_class: K_EVENT_CLASS_KEYBOARD, event_kind: K_EVENT_HOT_KEY_PRESSED };
         let id = EventHotKeyId { signature: u32::from_be_bytes(*b"orbs"), id: 1 };
         let (mut handler, mut hotkey) = (std::ptr::null_mut(), std::ptr::null_mut());
+        // SAFETY: the Carbon declarations match HIToolbox; `spec` and the out pointers live across the calls, and
+        // `on_hotkey` is a static `extern "C"` fn that ignores its pointers.
         unsafe {
             let target = GetApplicationEventTarget();
             InstallEventHandler(target, on_hotkey, 1, &spec, std::ptr::null_mut(), &mut handler) == 0

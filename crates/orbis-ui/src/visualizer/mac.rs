@@ -1,3 +1,5 @@
+// Hosts the visualizer CAMetalLayer through AppKit (objc) and wgpu.
+#![allow(unsafe_code)]
 use cocoa::base::{NO, YES, id};
 use cocoa::foundation::{NSPoint, NSRect, NSSize};
 use gpui::{Bounds, Pixels};

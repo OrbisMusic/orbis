@@ -1,4 +1,6 @@
 //! Media keys, Control Center and AirPods buttons: `MPRemoteCommandCenter` targets that queue commands for `on_tick`.
+// Registers MPRemoteCommandCenter targets through objc.
+#![allow(unsafe_code)]
 
 use std::sync::OnceLock;
 
@@ -88,6 +90,7 @@ mod macos {
 
     extern "C" fn on_seek(_this: &Object, _cmd: Sel, event: id) -> isize {
         if event != nil {
+            // SAFETY: MediaPlayer sends this action only with an MPChangePlaybackPositionCommandEvent, checked non-nil.
             let pos: f64 = unsafe { msg_send![event, positionTime] };
             push(RemoteCmd::Seek(pos));
         }
@@ -98,6 +101,7 @@ mod macos {
         let Some(center_cls) = Class::get("MPRemoteCommandCenter") else { return };
         let Some(mut decl) = ClassDecl::new("OrbisRemoteCommandTarget", class!(NSObject)) else { return };
         type H = extern "C" fn(&Object, Sel, id) -> isize;
+        // SAFETY: each handler is an `extern "C"` fn whose signature matches the `v@:@`-style action it is added for.
         unsafe {
             decl.add_method(sel!(orbisPlay:), on_play as H);
             decl.add_method(sel!(orbisPause:), on_pause as H);
@@ -107,6 +111,8 @@ mod macos {
             decl.add_method(sel!(orbisSeek:), on_seek as H);
         }
         let target_cls = decl.register();
+        // SAFETY: messages to the registered target class and the shared command center, both checked non-nil;
+        // the selectors are MPRemoteCommandCenter's documented command getters.
         unsafe {
             // Never released: the handlers stay registered for the app's lifetime.
             let target: id = msg_send![target_cls, new];

@@ -178,7 +178,7 @@ fn download(zip: &Path) -> std::io::Result<()> {
                 return Err(format!("HTTP {}", resp.status()));
             }
             // The pinned pack is ~33 MB; refuse anything far larger instead of filling the disk.
-            orbis_catalog::read_response_bounded(resp, 96 << 20).await
+            orbis_catalog::read_body_bounded(resp, 96 << 20).await.map_err(|e| e.to_string())
         })
         .map_err(std::io::Error::other)?;
     std::fs::write(zip, bytes)

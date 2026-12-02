@@ -1,3 +1,5 @@
+// wgpu surface from a raw CAMetalLayer pointer.
+#![allow(unsafe_code)]
 use super::*;
 
 /// wgpu's native futures are ready on the first poll; anything else means the GPU said no.
@@ -11,6 +13,7 @@ fn ready<F: std::future::Future>(f: F) -> Option<F::Output> {
 
 pub(super) fn render_loop(layer_addr: usize, sh: &Shared, rx: &Receiver<Cmd>, core: CoreHandle, sample_rate: u32) -> Result<(), String> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends: wgpu::Backends::METAL, ..wgpu::InstanceDescriptor::new_without_display_handle() });
+    // SAFETY: `layer_addr` is a CAMetalLayer this thread holds a retain on until `render_loop` returns, so it outlives the surface.
     let surface = unsafe { instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(layer_addr as *mut _)) }.map_err(|e| e.to_string())?;
     let adapter = ready(instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: wgpu::PowerPreference::LowPower,

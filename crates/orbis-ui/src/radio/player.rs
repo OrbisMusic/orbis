@@ -1,5 +1,7 @@
 //! Lightweight native macOS AVFoundation live HTTP/HTTPS radio stream player.
 #![allow(unexpected_cfgs)]
+// Plays HTTP radio through AVFoundation (objc).
+#![allow(unsafe_code)]
 
 #[cfg(target_os = "macos")]
 use cocoa::base::{id, nil};
@@ -67,6 +69,8 @@ impl LiveRadioPlayer {
             self.active_station_meta = Some(meta);
             return Ok(());
         }
+        // SAFETY: Foundation/AVFoundation messages with receivers checked non-nil; the player is retained here and
+        // released once in `stop`, and every early return drains the pool.
         unsafe {
             let pool = NSAutoreleasePool::new(nil);
             let ns_str = NSString::alloc(nil).init_str(trimmed);
@@ -115,6 +119,7 @@ impl LiveRadioPlayer {
         #[cfg(target_os = "macos")]
         {
             let player = self.av_player?;
+            // SAFETY: `player` is the AVPlayer retained in `play`, alive until `stop` releases it; the item is nil-checked.
             let failed = unsafe {
                 let p_status: isize = msg_send![player, status];
                 let item: id = msg_send![player, currentItem];
@@ -136,6 +141,7 @@ impl LiveRadioPlayer {
         }
         #[cfg(target_os = "macos")]
         if let Some(player) = self.av_player {
+            // SAFETY: `player` is the AVPlayer retained in `play`, alive until `stop` releases it.
             unsafe {
                 let _: () = msg_send![player, setVolume: volume.clamp(0.0, 1.0)];
             }
@@ -148,6 +154,7 @@ impl LiveRadioPlayer {
         self.live = None;
         #[cfg(target_os = "macos")]
         if let Some(player) = self.av_player.take() {
+            // SAFETY: `take` hands over the one retain from `play`, so this release balances it exactly once.
             unsafe {
                 let _: () = msg_send![player, pause];
                 let _: () = msg_send![player, release];

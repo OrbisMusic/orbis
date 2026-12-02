@@ -1,3 +1,5 @@
+// AppKit view and layer setup for the visualizer (objc).
+#![allow(unsafe_code)]
 use super::render_loop::render_loop;
 use super::*;
 
@@ -21,6 +23,7 @@ impl Stage {
         let handle = HasWindowHandle::window_handle(window).ok()?;
         let RawWindowHandle::AppKit(h) = handle.as_raw() else { return None };
         let parent = h.ns_view.as_ptr() as id;
+        // SAFETY: `parent` is the live NSView from the window handle (main thread); the view we alloc is released in `Drop`.
         let (view, layer) = unsafe {
             let layer: id = msg_send![class!(CAMetalLayer), layer];
             let view: id = msg_send![class!(NSView), alloc];
@@ -40,22 +43,26 @@ impl Stage {
         });
         let (tx, rx) = std::sync::mpsc::channel();
         // The thread owns one retain on the layer, so it outlives the view when the overlay closes first.
+        // SAFETY: `layer` is the CAMetalLayer created above; the render thread releases this retain when it exits.
         let _: id = unsafe { msg_send![layer, retain] };
         let layer_addr = layer as usize; // raw pointers aren't Send
         let sh = Arc::clone(&shared);
         let capture = core.clone();
         let spawned = std::thread::Builder::new().name("orbis-visualizer".into()).spawn(move || {
             // Utility QoS: the scheduler always prefers the UI and audio threads over this one.
+            // SAFETY: plain libSystem call that only changes the calling thread's QoS.
             unsafe {
                 pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
             }
             if let Err(e) = render_loop(layer_addr, &sh, &rx, core, sample_rate) {
                 eprintln!("orbis: visualizer stopped: {e}");
             }
+            // SAFETY: balances the retain taken before the spawn; the thread is the only owner of `layer_addr`.
             let _: () = unsafe { msg_send![layer_addr as id, release] };
         });
         if spawned.is_err() {
             // Nothing will release the layer or ever stop capturing: undo everything set up above.
+            // SAFETY: the thread never started, so nothing else releases the layer or the view created above.
             unsafe {
                 let _: () = msg_send![layer, release];
                 let _: () = msg_send![view, removeFromSuperview];
@@ -85,6 +92,7 @@ impl Stage {
         let frame = [x, y, w, hgt];
         if self.last_frame.get() != frame {
             self.last_frame.set(frame);
+            // SAFETY: `parent` and `view` stay alive while `self` exists (the view is released only in `Drop`).
             unsafe {
                 let flipped: bool = msg_send![self.parent, isFlipped];
                 let pb: NSRect = msg_send![self.parent, bounds];
@@ -132,6 +140,8 @@ impl Stage {
     /// layer, so feedback for keys pressed while it is open has to be drawn natively.
     pub fn flash(&self, text: &str) {
         use cocoa::foundation::NSString;
+        // SAFETY: AppKit calls on the main thread; `self.view` is alive, the pill is retained by its superview and the strings
+        // we alloc are released after use.
         unsafe {
             if self.hud.get().is_none() {
                 let pill: id = msg_send![class!(NSView), alloc];
@@ -175,6 +185,7 @@ impl Stage {
         if self.hud_until.get().is_some_and(|t| Instant::now() >= t) {
             self.hud_until.set(None);
             if let Some((pill, _)) = self.hud.get() {
+                // SAFETY: the pill is retained by `self.view`, which `self` keeps alive.
                 unsafe {
                     let _: () = msg_send![pill, setHidden: YES];
                 }
@@ -184,6 +195,7 @@ impl Stage {
 
     pub fn set_hidden(&self, hidden: bool) {
         if self.shared.hidden.swap(hidden, Ordering::Relaxed) != hidden {
+            // SAFETY: `self.view` is alive until `Drop`.
             unsafe {
                 let _: () = msg_send![self.view, setHidden: if hidden { YES } else { NO }];
             }
@@ -197,6 +209,7 @@ impl Drop for Stage {
         // one frame and frees the GPU objects itself; wgpu holds its own retain on the layer until then.
         self.shared.stop.store(true, Ordering::Relaxed);
         self.core.set_pcm_capture(false);
+        // SAFETY: `self.view` holds the one retain from `new`; this removes and releases it exactly once.
         unsafe {
             let _: () = msg_send![self.view, removeFromSuperview];
             let _: () = msg_send![self.view, release];
