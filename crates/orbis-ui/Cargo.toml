@@ -45,3 +45,6 @@ visualizer = ["dep:lactea", "dep:wgpu", "dep:reqwest"]
 usvg = { version = "0.45", default-features = false }
 # VisualTestContext (draw + debug_bounds) for layout regression tests.
 gpui = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true
