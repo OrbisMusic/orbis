@@ -57,8 +57,6 @@ impl Default for AudioTargetInfo {
 pub struct GearProfile {
     pub id: String,
     pub name: String,
-    /// CoreAudio UID of the output this profile switches to.
-    pub output_device_uid: Option<String>,
     pub resync_delay_ms: u16,
     pub dsp: DspConfig,
     pub loudness_target_lufs: Option<f32>,

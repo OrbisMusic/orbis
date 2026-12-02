@@ -84,7 +84,6 @@ fn builtin_gear_profiles() -> Vec<GearProfile> {
     let mut hd650 = GearProfile {
         id: "hd650-harman".into(),
         name: "Sennheiser HD 650 (Harman Reference)".into(),
-        output_device_uid: None,
         resync_delay_ms: 60,
         dsp: DspConfig {
             preamp_db: 0.0,
@@ -106,7 +105,6 @@ fn builtin_gear_profiles() -> Vec<GearProfile> {
     let mut night = GearProfile {
         id: "late-night".into(),
         name: "Late Night Loudness Contour".into(),
-        output_device_uid: None,
         resync_delay_ms: 50,
         dsp: DspConfig::warm_late_night(),
         loudness_target_lufs: Some(-18.0),
@@ -116,7 +114,6 @@ fn builtin_gear_profiles() -> Vec<GearProfile> {
     let flat = GearProfile {
         id: "bit-perfect-dac".into(),
         name: "Bit-Perfect USB DAC Direct".into(),
-        output_device_uid: None,
         resync_delay_ms: 100,
         dsp: DspConfig::default(),
         loudness_target_lufs: None,

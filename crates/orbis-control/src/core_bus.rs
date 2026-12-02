@@ -165,7 +165,7 @@ impl OrbisCore {
             let default_roots: Vec<PathBuf> = orbis_types::default_music_dir().into_iter().collect();
             let watcher = MacLibraryWatcher::start(&default_roots, 800).ok();
 
-            let known_device_uids = audio.list_targets().into_iter().map(|d| d.uid).collect();
+            let known_device_uids = audio.list_targets().into_iter().map(|d| d.uid).filter(|u| !u.is_empty()).collect();
             let device_watcher = AudioDeviceWatcher::start();
             let mut core = Self {
                 db,

@@ -37,7 +37,6 @@ fn remote_allowlist_rejects_db_writes_dsp_and_oversized_queues() {
     assert!(is_remote_command_allowed(&OrbisCommand::QueueWindow { start: 0, limit: 50 }));
     assert!(grows_queue(&append(1)) && grows_queue(&OrbisCommand::QueueEdit { edit: orbis_types::QueueEdit::InsertNext { id: "a".into() } }));
     assert!(!grows_queue(&OrbisCommand::QueueEdit { edit: orbis_types::QueueEdit::Dedupe }));
-    // Allowed only because no gear profile can switch the output device.
+    // Allowed only because a gear profile has no output device to switch to.
     assert!(is_remote_command_allowed(&OrbisCommand::ApplyGearProfile { profile_id: "hd650-harman".into() }));
-    assert!(orbis_control::gear_profiles::GearProfileStore::new().list().iter().all(|g| g.output_device_uid.is_none()));
 }

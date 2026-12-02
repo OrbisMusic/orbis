@@ -1,6 +1,6 @@
 use crate::core_bus::OrbisCore;
 use crate::gear_profiles::enforce_safe_headroom;
-use orbis_types::{AudioTargetInfo, CoreEvent, DeviceAudioProfile};
+use orbis_types::{AudioTargetInfo, CoreEvent, DeviceAudioProfile, VolumeMode};
 use std::collections::HashSet;
 
 /// Highest volume (%) a device without a saved profile starts at.
@@ -36,13 +36,12 @@ impl OrbisCore {
     pub(crate) fn restore_device_profile(&mut self) -> bool {
         let uid = self.audio.current_target().uid;
         let Some(prof) = self.device_profile(&uid) else {
-            self.adopt_device_volume(None);
+            self.adopt_device_start(None);
             self.sync_dsp();
             return false;
         };
-        self.adopt_device_volume(Some(&prof));
+        self.adopt_device_start(Some(&prof));
         let _ = self.audio.select_target(&uid, prof.exclusive_hog, prof.resync_delay_ms);
-        self.volume_mode = prof.volume_mode;
         if let Some(mut cfg) = prof.dsp {
             enforce_safe_headroom(&mut cfg);
             if cfg.is_identity() || !self.is_dop_locked() {
@@ -53,10 +52,31 @@ impl OrbisCore {
         true
     }
 
-    /// Takes the device's remembered volume; an unknown device (unknown sensitivity) is capped so a
-    /// loud speaker volume never carries into fresh headphones.
-    pub(crate) fn adopt_device_volume(&mut self, prof: Option<&DeviceAudioProfile>) {
-        self.volume = device_volume(prof, self.volume);
+    /// Takes the device's remembered volume and volume mode (see [`device_start`]).
+    pub(crate) fn adopt_device_start(&mut self, prof: Option<&DeviceAudioProfile>) {
+        (self.volume, self.volume_mode) = device_start(prof, self.volume);
+    }
+
+    /// Pauses, saves the old device, then applies device `uid`'s volume and mode BEFORE switching, so the
+    /// old device's volume never plays on the new one. A failed switch keeps the lowered volume (safe side).
+    /// Returns whether playback was running, for [`Self::resume_after_switch`].
+    pub(crate) fn prepare_device_switch(&mut self, uid: &str) -> bool {
+        let was_playing = self.playing;
+        self.playing = false;
+        self.audio.set_playing(false);
+        self.save_active_device_profile();
+        let prof = self.device_profile(uid);
+        self.adopt_device_start(prof.as_ref());
+        self.sync_dsp();
+        was_playing
+    }
+
+    /// Call before `reload_active_audio`, which autoplays only when `playing` is set.
+    pub(crate) fn resume_after_switch(&mut self, was_playing: bool) {
+        if was_playing {
+            self.playing = true;
+            self.audio.set_playing(true);
+        }
     }
 
     /// Follows the macOS default output (Bluetooth / Sound menu) like Music.app does.
@@ -66,10 +86,7 @@ impl OrbisCore {
             return;
         }
         // Pause like the disconnect path: the new device may have no saved profile, so the old volume would carry over.
-        let was_playing = self.playing;
-        self.playing = false;
-        self.audio.set_playing(false);
-        self.save_active_device_profile();
+        let was_playing = self.prepare_device_switch(&uid);
         if let Ok(info) = self.audio.switch_output(&uid) {
             let _ = self.restore_device_profile();
             self.reload_active_audio();
@@ -77,33 +94,37 @@ impl OrbisCore {
             let suffix = if was_playing { " — playback paused" } else { "" };
             self.emit(CoreEvent::Toast { message: format!("Audio output switched to {}{suffix}", info.name) });
             self.emit_state_and_ledger();
-        } else if was_playing {
-            // Switch failed: still on the old device, so resume.
-            self.playing = true;
-            self.audio.set_playing(true);
+        } else {
+            // Switch failed: still on the old device (at the lowered volume), so resume.
+            self.resume_after_switch(was_playing);
         }
     }
 
     pub(crate) fn handle_audio_device_hotplug(&mut self) {
         let targets = self.audio.list_targets();
-        let live_uids: HashSet<String> = targets.iter().map(|t| t.uid.clone()).collect();
+        let live_uids: HashSet<String> = targets.iter().filter(|t| !t.uid.is_empty()).map(|t| t.uid.clone()).collect();
         let active_uid = self.audio.current_target().uid;
 
         if !targets.is_empty() && !live_uids.contains(&active_uid) {
             let was_playing = self.playing;
             self.playing = false;
             self.audio.set_playing(false);
-            let fallback = targets[0].name.clone();
+            let fallback = targets.iter().find(|t| !t.uid.is_empty());
             // The pinned device is gone, so following the system default is fine again.
             self.output_pinned = false;
-            if self.audio.switch_output(&targets[0].uid).is_ok() {
+            let switched = fallback.is_some_and(|fb| self.audio.switch_output(&fb.uid).is_ok());
+            if switched {
                 let _ = self.restore_device_profile();
-                if let Some(tr) = self.current_track() {
+                if let Some(tr) = self.current_track().cloned() {
                     self.audio.load(tr.audio_path, self.audio.elapsed(), tr.duration, false);
                 }
             }
             let suffix = if was_playing { " — playback paused safely" } else { "" };
-            self.emit(CoreEvent::Toast { message: format!("Audio output disconnected; switched to {fallback}{suffix}") });
+            let message = match fallback {
+                Some(fb) if switched => format!("Audio output disconnected; switched to {}{suffix}", fb.name),
+                _ => format!("Audio output disconnected{suffix}"),
+            };
+            self.emit(CoreEvent::Toast { message });
             self.known_device_uids = live_uids;
             self.emit_state_and_ledger();
             return;
@@ -115,10 +136,7 @@ impl OrbisCore {
         // A DAC we already have a profile for was plugged in: move to it and bring back its EQ/volume,
         // the way the user left it. Unknown devices only get a toast.
         if let Some(uid) = pick_known_plugged(&newly_plugged, |uid| self.device_profile(uid).is_some(), &active_uid) {
-            let was_playing = self.playing;
-            self.playing = false;
-            self.audio.set_playing(false);
-            self.save_active_device_profile();
+            let was_playing = self.prepare_device_switch(&uid);
             if let Ok(info) = self.audio.switch_output(&uid) {
                 self.output_pinned = true;
                 let _ = self.restore_device_profile();
@@ -128,10 +146,8 @@ impl OrbisCore {
                 self.emit(CoreEvent::Toast { message: format!("Switched to {} — its EQ and volume profile restored{suffix}", info.name) });
                 self.emit_state_and_ledger();
                 return;
-            } else if was_playing {
-                self.playing = true;
-                self.audio.set_playing(true);
             }
+            self.resume_after_switch(was_playing);
         }
 
         if !newly_plugged.is_empty() {
@@ -145,12 +161,13 @@ impl OrbisCore {
     }
 }
 
-/// Remembered volume of a device; one never used before (no profile, unknown sensitivity) starts
-/// capped so a loud speaker volume never carries into fresh headphones.
-fn device_volume(prof: Option<&DeviceAudioProfile>, current: u8) -> u8 {
-    match prof.and_then(|p| p.volume) {
-        Some(v) => v.min(100),
-        None => current.min(NEW_DEVICE_VOLUME_CAP),
+/// Volume and mode a device starts at: its remembered ones, or for a device never used (no profile,
+/// unknown sensitivity) the capped volume on the DSP path, since a Fixed/hardware mode carried over from
+/// the last device would play it at full scale.
+fn device_start(prof: Option<&DeviceAudioProfile>, volume: u8) -> (u8, VolumeMode) {
+    match prof {
+        Some(p) => (p.volume.map_or(volume.min(NEW_DEVICE_VOLUME_CAP), |v| v.min(100)), p.volume_mode),
+        None => (volume.min(NEW_DEVICE_VOLUME_CAP), VolumeMode::Dsp64Bit),
     }
 }
 
@@ -162,7 +179,7 @@ fn pick_known_plugged(newly: &[&AudioTargetInfo], has_profile: impl Fn(&str) -> 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::{NEW_DEVICE_VOLUME_CAP, device_volume, pick_known_plugged};
+    use super::{NEW_DEVICE_VOLUME_CAP, device_start, pick_known_plugged};
     use orbis_types::{AudioTargetInfo, DeviceAudioProfile, VolumeMode};
 
     fn dev(uid: &str, name: &str) -> AudioTargetInfo {
@@ -197,10 +214,20 @@ mod tests {
     #[test]
     fn a_new_device_is_capped_at_half_when_first_used() {
         // DoP consent lives in its own store, not in the profile, so confirming DoP can never raise this.
-        assert_eq!(device_volume(None, 90), NEW_DEVICE_VOLUME_CAP);
-        assert_eq!(device_volume(None, 30), 30);
-        assert_eq!(device_volume(Some(&profile("dac", None)), 90), NEW_DEVICE_VOLUME_CAP);
-        assert_eq!(device_volume(Some(&profile("dac", Some(80))), 20), 80);
-        assert_eq!(device_volume(Some(&profile("dac", Some(250))), 20), 100);
+        let dsp = VolumeMode::Dsp64Bit;
+        assert_eq!(device_start(None, 90), (NEW_DEVICE_VOLUME_CAP, dsp));
+        assert_eq!(device_start(None, 30), (30, dsp));
+        assert_eq!(device_start(Some(&profile("dac", None)), 90), (NEW_DEVICE_VOLUME_CAP, dsp));
+        assert_eq!(device_start(Some(&profile("dac", Some(80))), 20), (80, dsp));
+        assert_eq!(device_start(Some(&profile("dac", Some(250))), 20), (100, dsp));
+    }
+
+    #[test]
+    fn a_new_device_never_inherits_fixed_or_hardware_volume_mode() {
+        // The previous device ran Fixed (lin = 1.0): a new device must still get the capped DSP volume.
+        assert_eq!(device_start(None, 100), (NEW_DEVICE_VOLUME_CAP, VolumeMode::Dsp64Bit));
+        // A device's own saved Fixed mode is its owner's choice and is kept.
+        let fixed = DeviceAudioProfile { volume_mode: VolumeMode::Fixed, ..profile("dac", Some(40)) };
+        assert_eq!(device_start(Some(&fixed), 100), (40, VolumeMode::Fixed));
     }
 }

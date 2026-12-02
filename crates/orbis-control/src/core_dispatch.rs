@@ -139,11 +139,6 @@ impl OrbisCore {
                     return Self::dop_locked_error("dop_dsp_locked", "gear profile DSP");
                 }
                 self.dsp = gp.dsp;
-                if let Some(ref uid) = gp.output_device_uid {
-                    self.output_pinned = true;
-                    let _ = self.audio.switch_output(uid);
-                    let _ = self.audio.select_target(uid, false, gp.resync_delay_ms);
-                }
                 self.sync_dsp();
                 self.save_active_device_profile();
                 self.emit_state_and_ledger();
@@ -212,23 +207,29 @@ impl OrbisCore {
             }
             OrbisCommand::StageTagEdits { patches, dry_run } => self.handle_stage_tag_edits(&patches, dry_run),
             OrbisCommand::SelectTarget { uid, exclusive, resync_delay_ms } => {
-                self.output_pinned = true;
+                let mut was_playing = self.playing;
                 if uid != self.audio.current_target().uid {
-                    self.save_active_device_profile();
-                    let _ = self.audio.switch_output(&uid);
-                    let prof = self.device_profile(&self.audio.current_target().uid);
-                    self.adopt_device_volume(prof.as_ref());
+                    was_playing = self.prepare_device_switch(&uid);
+                    if let Err(message) = self.audio.switch_output(&uid) {
+                        // Still on the old device: never retarget the HAL or save its volume under the new UID.
+                        self.resume_after_switch(was_playing);
+                        return OrbisResponse::Error { code: "output_switch_failed".into(), message };
+                    }
                 }
+                self.output_pinned = true;
                 let info = self.audio.select_target(&uid, exclusive, resync_delay_ms);
                 self.save_active_device_profile();
+                self.resume_after_switch(was_playing);
                 self.reload_active_audio();
                 self.sync_dsp();
                 self.emit_state_and_ledger();
                 OrbisResponse::Targets(vec![info])
             }
             OrbisCommand::SwitchOutput { uid } => {
-                self.save_active_device_profile();
-                match self.audio.switch_output(&uid) {
+                let was_playing = self.prepare_device_switch(&uid);
+                let switched = self.audio.switch_output(&uid);
+                self.resume_after_switch(was_playing);
+                match switched {
                     Ok(mut info) => {
                         self.output_pinned = true;
                         if self.restore_device_profile() {
