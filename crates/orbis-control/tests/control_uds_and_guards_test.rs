@@ -1,3 +1,5 @@
+mod uds_guards;
+
 use orbis_control::{GearProfileStore, OrbisCore, TokioRuntimeHost, UdsClient, UdsDaemon, enforce_safe_headroom, parse_slash_command};
 use orbis_types::{DspConfig, OrbisCommand, OrbisResponse, PeqBand, PlaybackPolicy, Track, VolumeMode};
 use std::fs;
@@ -224,51 +226,5 @@ fn uds_refuses_live_socket_takeover_and_pushes_events_to_attached_handle() {
 
     drop(daemon);
     assert!(!sock.exists(), "dropping the owner removes its own socket");
-    let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn ai_volume_steps_up_at_most_ten_keeps_mute_and_uds_replies_to_list_commands() {
-    let dir = std::env::temp_dir().join(format!("orbis-ctrl-aivol-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    let core = OrbisCore::start(&dir, vec![mk_track("t1")]).expect("start core");
-    let vol = |r: OrbisResponse| match r {
-        OrbisResponse::Snapshot(s) => (s.volume, s.muted),
-        other => panic!("unexpected: {other:?}"),
-    };
-
-    assert_eq!(vol(core.send_blocking(OrbisCommand::SetVolume { volume: 50 })), (50, false));
-    let _ = core.send_blocking(OrbisCommand::SetMute { muted: true });
-    assert_eq!(vol(core.send_blocking(OrbisCommand::AiSetVolume { volume: 100 })), (60, true), "AI raise capped at +10, stays muted");
-    assert_eq!(vol(core.send_blocking(OrbisCommand::AiSetVolume { volume: 20 })), (20, true), "AI may lower freely");
-    assert_eq!(vol(core.send_blocking(OrbisCommand::SetVolume { volume: 90 })), (90, false), "user volume unchanged: no cap, unmutes");
-
-    // Vec-carrying replies used to fail serialization and the UDS client hung until timeout.
-    let rt = TokioRuntimeHost::start().expect("start tokio");
-    let sock = dir.join("orbis.sock");
-    let _daemon = UdsDaemon::start(&rt, core.clone(), &sock).expect("start uds");
-    let client = UdsClient::new(&sock);
-    assert!(matches!(client.send(&OrbisCommand::Search { query: "Track".into(), limit: 5 }), Ok(OrbisResponse::Search(_))));
-    assert!(matches!(client.send(&OrbisCommand::ListDecks), Ok(OrbisResponse::Decks(_))));
-    let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn orbit_fallback_without_seed_genre_errors_and_keeps_queue() {
-    let dir = std::env::temp_dir().join(format!("orbis-ctrl-orbit-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    let no_genre = Track { genre: String::new(), ..mk_track("t2") };
-    let core = OrbisCore::start(&dir, vec![mk_track("t1"), no_genre, mk_track("t3")]).expect("start core");
-    let orbit =
-        |seed: &str| core.send_blocking(OrbisCommand::StartOrbitRadio { seed_track_id: seed.into(), limit: 0, policy: PlaybackPolicy::InterruptCurrent });
-
-    assert!(matches!(orbit("t2"), OrbisResponse::Error { ref code, .. } if code == "orbit_no_seed"));
-    let OrbisResponse::Snapshot(s) = core.send_blocking(OrbisCommand::GetSnapshot) else { panic!("snapshot") };
-    assert_eq!((s.queue_len, s.slot, s.upcoming.clone()), (3, 0, vec!["t2".to_string(), "t3".into()]), "queue untouched");
-    // Unanalysed seed with a genre still falls back to same-genre tracks.
-    let OrbisResponse::Snapshot(s) = orbit("t1") else { panic!("snapshot") };
-    assert_eq!((s.queue_len, s.current_track.as_ref().map(|t| t.id.as_str())), (1, Some("t3")));
     let _ = fs::remove_dir_all(&dir);
 }

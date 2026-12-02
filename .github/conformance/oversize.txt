@@ -1,11 +1,9 @@
 crates/orbis-analysis/src/orbit_matrix.rs
 crates/orbis-analysis/src/spectrogram.rs
-crates/orbis-cli/src/main.rs
 crates/orbis-control/src/core_bus.rs
 crates/orbis-control/src/core_dispatch.rs
 crates/orbis-control/src/core_ops.rs
 crates/orbis-control/src/queue_ops.rs
-crates/orbis-control/tests/control_uds_and_guards_test.rs
 crates/orbis-db/src/catalog.rs
 crates/orbis-db/src/lens.rs
 crates/orbis-db/src/lib.rs
@@ -16,13 +14,6 @@ crates/orbis-db/src/writer_ops.rs
 crates/orbis-db/tests/bench_catalog.rs
 crates/orbis-db/tests/db_test.rs
 crates/orbis-db/tests/graph_and_lens_test.rs
-crates/orbis-mcp/src/ai_cli_runner.rs
-crates/orbis-mcp/src/ai_engine.rs
-crates/orbis-mcp/src/ai_models.rs
-crates/orbis-mcp/src/metadata_gen.rs
-crates/orbis-mcp/src/metadata_online.rs
-crates/orbis-remote/src/pairing_auth.rs
-crates/orbis-remote/src/ws_hub.rs
 crates/orbis-search/src/lib.rs
 crates/orbis-search/tests/fuzzy_and_recovery.rs
 crates/orbis-shell/src/capabilities.rs
