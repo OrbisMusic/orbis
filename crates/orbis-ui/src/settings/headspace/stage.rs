@@ -8,7 +8,7 @@ use gpui::{
     AnyElement, Bounds, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Rgba, Styled, canvas, div,
     fill, point, px, size,
 };
-use orbis_dsp::HeadModel;
+use orbis_control::dsp::HeadModel;
 use orbis_types::{HeadSpaceConfig, LocaleId};
 
 /// Stage geometry: (centre x, head centre y, head radius, speaker radius).

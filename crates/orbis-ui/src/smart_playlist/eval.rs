@@ -16,7 +16,7 @@ impl OrbisApp {
     /// The play history as `(track id, last counted play)`: what the "last played" rule and sort read.
     pub(super) fn smart_last_played(&self) -> Vec<(String, u64)> {
         let mut last: HashMap<&str, u64> = HashMap::new();
-        for h in self.session.play_history.iter().filter(|h| h.played_pct >= orbis_db::COUNTED_PLAY_PCT) {
+        for h in self.session.play_history.iter().filter(|h| h.played_pct >= orbis_control::db::COUNTED_PLAY_PCT) {
             let at = last.entry(h.track_id.as_str()).or_default();
             *at = (*at).max(h.played_at_unix);
         }

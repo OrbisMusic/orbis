@@ -6,7 +6,7 @@ use crate::remote_bridge::{RemoteBridge, RemoteConnectSession};
 use crate::toast::{ToastKind, ToastQueue};
 use anyhow::Context as _;
 use orbis_control::OrbisCore;
-use orbis_db::{OrbisDb, OrbisStore};
+use orbis_control::db::{OrbisDb, OrbisStore};
 use orbis_types::{Mix, PersistedSession};
 use std::sync::Arc;
 
@@ -34,7 +34,7 @@ impl OrbisApp {
         let mut toasts = ToastQueue::new();
         let mut db_fallback = false;
         // The writer opens (and creates) the database before anything reads it.
-        let open = |path: &std::path::Path| -> orbis_db::Result<(OrbisDb, OrbisStore)> {
+        let open = |path: &std::path::Path| -> orbis_control::db::Result<(OrbisDb, OrbisStore)> {
             let db = OrbisDb::open(path)?;
             Ok((db, OrbisStore::open(path, OrbisStore::app_support_dir())?))
         };
@@ -54,7 +54,7 @@ impl OrbisApp {
         let display_sync = (!db_fallback).then(|| crate::display_mirror::spawn(db.clone(), mirrored_tx));
         let ids: Vec<String> = seed.iter().map(|t| t.id.clone()).collect();
         let session = store.load_session(&ids);
-        orbis_db::separators::set_extra_separators(&session.extra_separators);
+        orbis_control::db::separators::set_extra_separators(&session.extra_separators);
         if db_fallback {
             toasts.push(ToastKind::Error, t(session.locale, "toast.db_fallback"));
         }

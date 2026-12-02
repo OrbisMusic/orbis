@@ -6,7 +6,7 @@ use crate::region_views::Dirty;
 use crate::state::OrbisApp;
 use crate::theme::Palette;
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div};
-use orbis_dsp::{HeadphoneForm, builtin_headphone_catalog};
+use orbis_control::dsp::{HeadphoneForm, builtin_headphone_catalog};
 
 /// Renders Built-In Headphone Calibration Catalog and Speaker Setup & Room Alignment cards.
 pub(super) fn render_studio_dsp_cards(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (AnyElement, AnyElement) {

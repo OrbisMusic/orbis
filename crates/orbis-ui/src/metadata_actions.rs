@@ -7,8 +7,8 @@ use crate::state::{ModalKind, OrbisApp};
 use crate::toast::ToastKind;
 use futures_util::StreamExt;
 use gpui::Context;
-use orbis_db::OrbisStore;
-use orbis_library::read_local_lyrics;
+use orbis_control::db::OrbisStore;
+use orbis_control::library::read_local_lyrics;
 use orbis_mcp::metadata_gen::{AlbumIdentity, ArtistContext, generate_album_bundle, generate_album_tracks, generate_artist_metadata, generate_track_metadata};
 use orbis_mcp::metadata_online::{ReleaseCandidate, release_candidates};
 use orbis_types::{

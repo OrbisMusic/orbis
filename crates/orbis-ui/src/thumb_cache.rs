@@ -1,6 +1,6 @@
 use image::Limits;
-use orbis_db::OrbisStore;
-use orbis_library::{ArtworkStore, RgbaImage, scale_rgba_vimage};
+use orbis_control::db::OrbisStore;
+use orbis_control::library::{ArtworkStore, RgbaImage, scale_rgba_vimage};
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Cursor, Read};

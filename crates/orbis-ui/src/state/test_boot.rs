@@ -6,7 +6,7 @@ use crate::remote_bridge::RemoteBridge;
 use crate::toast::ToastQueue;
 use gpui::{TestAppContext, WindowHandle};
 use orbis_control::{CoreFake, CoreHandle};
-use orbis_db::{OrbisDb, OrbisStore};
+use orbis_control::db::{OrbisDb, OrbisStore};
 use orbis_types::{PersistedSession, StoreWrite, Track};
 use std::path::PathBuf;
 use std::sync::Arc;

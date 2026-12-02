@@ -3,7 +3,7 @@
 use super::MAX_TRACKS;
 use crate::i18n::tf;
 use crate::library_logic::fisher_yates_shuffle;
-use orbis_db::fnv1a;
+use orbis_control::db::fnv1a;
 use orbis_types::{LocaleId, Track};
 use std::collections::HashMap;
 

@@ -68,7 +68,7 @@ impl OrbisApp {
             Some(q) => q,
             // A remote core serves no catalog reads: page this Mac's own catalog. If its readers cannot start, every
             // read answers `None` and the pages draw placeholders.
-            None => orbis_db::start_readers(&db, 2).unwrap_or_else(|_| orbis_types::QueryHandle(async_channel::bounded(1).0)),
+            None => orbis_control::db::start_readers(&db, 2).unwrap_or_else(|_| orbis_types::QueryHandle(async_channel::bounded(1).0)),
         };
         let remote_db = Some(db);
 

@@ -116,7 +116,7 @@ fn icon_bytes(path: &str) -> Option<&'static [u8]> {
 impl AssetSource for OrbisAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         if (path.starts_with("genres/") || path.starts_with("mixes/")) && !path.contains("..") {
-            let custom = orbis_db::OrbisStore::app_support_dir().join(path);
+            let custom = orbis_control::db::OrbisStore::app_support_dir().join(path);
             if let Ok(bytes) = std::fs::read(custom) {
                 return Ok(Some(Cow::Owned(bytes)));
             }

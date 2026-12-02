@@ -19,7 +19,7 @@ fn a_download_is_found_by_the_id_its_file_gets() {
     let path = build_download_path(&base, "Bach", "Goldberg", "Aria", Some(1), "flac").unwrap();
     // The scanner names the downloaded file's track after its path: the same online result always maps to it.
     let again = build_download_path(&base, "Bach", "Goldberg", "Aria", Some(1), "flac").unwrap();
-    assert_eq!(orbis_db::scanner::track_id_for_path(&path), orbis_db::scanner::track_id_for_path(&again));
+    assert_eq!(orbis_control::db::scanner::track_id_for_path(&path), orbis_control::db::scanner::track_id_for_path(&again));
     assert_ne!(path, build_download_path(&base, "Bach", "Goldberg", "Aria", Some(2), "flac").unwrap());
 }
 

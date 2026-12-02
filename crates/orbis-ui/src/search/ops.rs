@@ -5,7 +5,7 @@ use crate::render_counters::ViewKey;
 use crate::state::{ActiveNav, OrbisApp};
 use gpui::{Context, Timer};
 use orbis_catalog::{OnlineItem, fetch_online_thumb, fetch_release_tracks, search_all};
-use orbis_db::OrbisStore;
+use orbis_control::db::OrbisStore;
 use orbis_deck::NativeSlot;
 use orbis_types::{OrbisCommand, OrbisResponse};
 use std::time::Duration;

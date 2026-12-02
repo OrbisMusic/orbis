@@ -5,7 +5,7 @@ use crate::render_counters::ViewKey;
 use crate::state::OrbisApp;
 use gpui::Context;
 use orbis_catalog::{DownloadRequest, OnlineItem, ReleaseTrack, TransferEvent, default_downloads_dir, fetch_preview_clip};
-use orbis_db::OrbisStore;
+use orbis_control::db::OrbisStore;
 use orbis_deck::NativeSlot;
 use orbis_types::OrbisCommand;
 use std::sync::Arc;

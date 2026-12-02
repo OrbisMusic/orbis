@@ -6,8 +6,8 @@ use gpui::{
     AnyElement, Bounds, Context, Corners, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderImage, Rgba, StatefulInteractiveElement, Styled,
     Window, canvas, div, fill, point, prelude::FluentBuilder, px, size,
 };
-use orbis_analysis::spectro_verdict::{Claims, Finding, Verdict, assess};
-use orbis_analysis::spectrogram::{Spectrogram, analysis_rate, compute_spectrogram};
+use orbis_control::analysis::spectro_verdict::{Claims, Finding, Verdict, assess};
+use orbis_control::analysis::spectrogram::{Spectrogram, analysis_rate, compute_spectrogram};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::PathBuf;

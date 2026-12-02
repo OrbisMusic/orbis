@@ -6,7 +6,7 @@ use crate::state::OrbisApp;
 use crate::tag_editor_modal::TagEditorState;
 use crate::theme_metrics::ThemeMetrics;
 use gpui::{Bounds, Context, Pixels};
-use orbis_db::OrbisStore;
+use orbis_control::db::OrbisStore;
 use orbis_deck::{DeckBundle, DeckHotWatcher, DeckStore, NativeSlot, export_orbis_deck_dts, register_deck_font};
 use orbis_mcp::updater::UpdateStatus;
 use orbis_types::{AlbumEdition, LensCriteria, LensResult, OrbisCommand, OrbisResponse, SearchHit};
@@ -48,7 +48,7 @@ pub struct EngineUiState {
     pub deck_store: Option<DeckStore>,
     pub deck_bundle: DeckBundle,
     pub deck_watcher: Option<DeckHotWatcher>,
-    pub hp_form_filter: Option<orbis_dsp::HeadphoneForm>,
+    pub hp_form_filter: Option<orbis_control::dsp::HeadphoneForm>,
     pub update_status: UpdateStatus,
     pub ipc_cache: std::cell::RefCell<crate::lens_bookmarks::UiIpcCache>,
     pub theme_metrics: ThemeMetrics,

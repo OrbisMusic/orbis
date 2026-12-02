@@ -29,7 +29,7 @@ pub struct LiveRadioPlayer {
     #[cfg(target_os = "macos")]
     av_player: Option<id>,
     /// Ogg FLAC/Vorbis stations, which AVPlayer cannot open.
-    live: Option<orbis_audio::LiveStream>,
+    live: Option<orbis_control::audio::LiveStream>,
     active_station_id: Option<String>,
     active_station_name: Option<String>,
     active_station_meta: Option<String>,
@@ -60,7 +60,7 @@ impl LiveRadioPlayer {
         }
         self.stop();
         if is_ogg_stream(trimmed) {
-            let Some(live) = orbis_catalog::open_live_stream(trimmed).ok().and_then(|r| orbis_audio::LiveStream::start(r, "ogg", volume)) else {
+            let Some(live) = orbis_catalog::open_live_stream(trimmed).ok().and_then(|r| orbis_control::audio::LiveStream::start(r, "ogg", volume)) else {
                 return Err(RadioPlayError::Output);
             };
             self.live = Some(live);
@@ -111,7 +111,7 @@ impl LiveRadioPlayer {
 
     /// Polls AVPlayer/AVPlayerItem health; if the stream failed, stops playback and returns the station name.
     pub fn poll_failed(&mut self) -> Option<String> {
-        if self.live.as_ref().is_some_and(orbis_audio::LiveStream::failed) {
+        if self.live.as_ref().is_some_and(orbis_control::audio::LiveStream::failed) {
             let name = self.active_station_name.clone().unwrap_or_default();
             self.stop();
             return Some(name);

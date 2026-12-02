@@ -7,7 +7,7 @@ use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, div,
     prelude::FluentBuilder,
 };
-use orbis_db::OrbisStore;
+use orbis_control::db::OrbisStore;
 
 pub(super) fn render_extra_cards(app: &OrbisApp, p: Palette, cx: &mut Context<'_, OrbisApp>) -> (AnyElement, AnyElement, AnyElement) {
     let loc = app.session.locale;
@@ -31,7 +31,7 @@ pub(super) fn render_extra_cards(app: &OrbisApp, p: Palette, cx: &mut Context<'_
             .into_any_element()
     };
 
-    let sep_chips = div().flex().gap(p.px(6.0)).children(orbis_db::separators::SEPARATOR_CHOICES.into_iter().map(|sep| {
+    let sep_chips = div().flex().gap(p.px(6.0)).children(orbis_control::db::separators::SEPARATOR_CHOICES.into_iter().map(|sep| {
         let on = app.session.extra_separators.iter().any(|s| s == sep);
         div()
             .id(SharedString::from(format!("set-sep-{sep}")))
@@ -57,7 +57,7 @@ pub(super) fn render_extra_cards(app: &OrbisApp, p: Palette, cx: &mut Context<'_
                 } else {
                     seps.push(sep.to_string());
                 }
-                orbis_db::separators::set_extra_separators(&this.session.extra_separators);
+                orbis_control::db::separators::set_extra_separators(&this.session.extra_separators);
                 // Unchanged files are skipped by the next scan; forget the scan time so every file is re-read.
                 this.session.last_library_scan_unix = 0;
                 this.persist();

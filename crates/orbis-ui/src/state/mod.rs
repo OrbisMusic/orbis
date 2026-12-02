@@ -31,7 +31,7 @@ use crate::toast::ToastQueue;
 use crate::tracks::TracksViewState;
 use crate::user_tags::UserTagsViewState;
 use gpui::{Bounds, FocusHandle, Pixels};
-use orbis_db::OrbisStore;
+use orbis_control::db::OrbisStore;
 use orbis_remote::PairingManager;
 use orbis_types::{ClassicalGraphIndex, PersistedSession};
 use orbis_types::Mix;

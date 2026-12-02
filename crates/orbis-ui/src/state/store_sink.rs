@@ -5,7 +5,7 @@ use super::OrbisApp;
 use anyhow::anyhow;
 use async_channel::Receiver;
 use orbis_control::CoreHandle;
-use orbis_db::OrbisDb;
+use orbis_control::db::OrbisDb;
 use orbis_types::{OrbisCommand, OrbisResponse, StoreWrite};
 use std::future::Future;
 

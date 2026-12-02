@@ -60,7 +60,7 @@ impl SpectroState {
         let (tx, rx) = mpsc::channel();
         let (flag, sink) = (cancel.clone(), live.clone());
         std::thread::spawn(move || {
-            orbis_analysis::set_utility_qos();
+            orbis_control::analysis::set_utility_qos();
             let on_column = |c: usize, rows: &[u8]| {
                 if let Ok(mut l) = sink.lock() {
                     l.db[c * ROWS..(c + 1) * ROWS].copy_from_slice(rows);

@@ -1,4 +1,4 @@
-use orbis_db::OrbisStore;
+use orbis_control::db::OrbisStore;
 use orbis_types::{IntegrityTier, LocaleId, RepeatMode};
 use std::collections::HashMap;
 use std::sync::OnceLock;

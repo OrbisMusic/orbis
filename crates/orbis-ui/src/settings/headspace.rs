@@ -15,7 +15,7 @@ use crate::theme::Palette;
 use controls::{group_title, slider};
 use gpui::{AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use orbis_control::enforce_safe_headroom;
-use orbis_dsp::HeadModel;
+use orbis_control::dsp::HeadModel;
 use orbis_types::{DspConfig, HeadSpaceConfig, OrbisCommand};
 
 const PRESETS: [(&str, f64, f64, f64); 3] = [("hs.preset_near", 40.0, 0.6, 0.1), ("hs.preset_studio", 60.0, 0.7, 0.25), ("hs.preset_room", 90.0, 0.8, 0.5)];

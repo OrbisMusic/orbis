@@ -3,7 +3,7 @@
 
 use super::state::{TrackSortColumn, TracksViewState};
 use crate::rating::Ratings;
-use orbis_db::{OrbisDb, OrbisStore};
+use orbis_control::db::{OrbisDb, OrbisStore};
 use orbis_types::library_query::Listing;
 use orbis_types::{PersistedSession, StoreWrite, Track};
 use std::path::PathBuf;
